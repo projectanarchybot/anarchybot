@@ -40,6 +40,15 @@ const typeCode = (page: Page) => page.getByRole('textbox', { name: 'Código de 6
 
 const settingsLoaded = appears('heading', 'Tema')
 
+const usageLoaded = appears('heading', 'Por dia')
+const usageListed = async (page: Page) => expect(page.getByRole('listitem').filter({ hasText: 'Nina' })).toBeVisible()
+
+const searching = async (page: Page) => {
+  await press(page, 'Buscar')
+  await page.getByRole('combobox', { name: 'Buscar nas conversas' }).fill('cobranca')
+  await expect(page.getByRole('option').first()).toBeVisible()
+}
+
 const opening = (button: string) => async (page: Page) => {
   await press(page, button)
   await expect(page.getByRole('dialog')).toBeVisible()
@@ -121,6 +130,13 @@ const screens: Screen[] = [
   ...(['modelos', 'limite', 'conectores', 'cofre', 'backup', 'acesso'] as const).map(
     (group): Screen => ({ name: `celular-config-${group}`, path: `/?scene=still#/configuracoes/${group}`, size: phone }),
   ),
+  { name: 'busca', path: '/?scene=still', prepare: searching },
+  { name: 'tablet-busca', path: '/?scene=still', size: tablet, prepare: searching },
+  { name: 'celular-busca', path: '/?scene=still', size: phone, prepare: searching },
+  { name: 'uso', path: '/?scene=still#/uso', prepare: usageLoaded },
+  { name: 'tablet-uso', path: '/?scene=still#/uso', size: tablet, prepare: usageLoaded },
+  { name: 'celular-uso', path: '/?scene=still#/uso', size: phone, prepare: usageListed },
+  { name: 'celular-mais', path: '/?scene=still#/mais', size: phone },
   { name: 'config-chave', path: '/?scene=still#/configuracoes', prepare: opening('Adicionar conta') },
   { name: 'config-conector', path: '/?scene=still#/configuracoes', prepare: opening('Novo conector') },
   { name: 'config-segredo', path: '/?scene=still#/configuracoes', prepare: opening('Guardar chave') },

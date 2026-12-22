@@ -6,8 +6,10 @@
   import { choosable } from './lib/agents'
   import { narrow, provideApp, type App } from './lib/app.svelte'
   import { lazy } from './lib/lazy'
+  import type { Route } from './lib/route'
   import { t } from './lib/texts'
   import MobileHome from './MobileHome.svelte'
+  import { sections } from './lib/sections'
   import Sidebar from './Sidebar.svelte'
   import Logo from './ui/Logo.svelte'
 
@@ -28,11 +30,15 @@
   const agentsPage = lazy(() => import('./agents/AgentsPage.svelte'))
   const requestsPage = lazy(() => import('./requests/RequestsPage.svelte'))
   const settingsPage = lazy(() => import('./settings/SettingsPage.svelte'))
+  const usagePage = lazy(() => import('./usage/UsagePage.svelte'))
+  const morePage = lazy(() => import('./MorePage.svelte'))
+  const search = lazy(() => import('./search/Search.svelte'))
   const newConversation = lazy(() => import('./NewConversation.svelte'))
   const folderDialog = lazy(() => import('./projects/FolderDialog.svelte'))
 
   onMount(() => {
-    const prefetch = () => void Promise.all([agentsPage(), requestsPage(), settingsPage(), newConversation(), folderDialog()])
+    const prefetch = () =>
+      void Promise.all([agentsPage(), requestsPage(), settingsPage(), usagePage(), morePage(), search(), newConversation(), folderDialog()])
     // Safari has no idle callback.
     if ('requestIdleCallback' in window) requestIdleCallback(prefetch)
     else setTimeout(prefetch, 1000)
@@ -58,11 +64,24 @@
     if (id !== undefined) return untrack(() => app.open(id))
   })
 
-  const PAGE_NAMES = { agents: t.agents, requests: t.requests, settings: t.settings }
-  const title = $derived(app.route.page in PAGE_NAMES ? PAGE_NAMES[app.route.page as keyof typeof PAGE_NAMES] : app.current?.title)
+  const PAGE_NAMES: Partial<Record<Route['page'], string>> = {
+    agents: t.agents,
+    requests: t.requests,
+    more: t.more,
+    ...Object.fromEntries(sections.map((section) => [section.page, section.label])),
+  }
+  const title = $derived(PAGE_NAMES[app.route.page] ?? app.current?.title)
+
+  function shortcut(event: KeyboardEvent) {
+    if (event.key.toLowerCase() !== 'k' || !(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return
+    // Where there is nothing to search yet, the browser keeps the keys.
+    if (!workspace || starting || app.link.state === 'signedOut') return
+    event.preventDefault()
+    app.searching = !app.searching
+  }
 </script>
 
-<svelte:window onhashchange={() => app.followRoute()} />
+<svelte:window onhashchange={() => app.followRoute()} onkeydown={shortcut} />
 <svelte:head><title>{title ? `${title} | anarchy` : 'anarchy'}</title></svelte:head>
 
 {#snippet requests(shown: NonNullable<typeof workspace>)}
@@ -71,6 +90,14 @@
 
 {#snippet settings(shown: NonNullable<typeof workspace>)}
   {#await settingsPage() then { default: SettingsPage }}<SettingsPage workspace={shown} />{/await}
+{/snippet}
+
+{#snippet usage(shown: NonNullable<typeof workspace>)}
+  {#await usagePage() then { default: UsagePage }}<UsagePage workspace={shown} />{/await}
+{/snippet}
+
+{#snippet more(shown: NonNullable<typeof workspace>)}
+  {#await morePage() then { default: MorePage }}<MorePage workspace={shown} />{/await}
 {/snippet}
 
 {#snippet agents(shown: NonNullable<typeof workspace>)}
@@ -94,6 +121,10 @@
         {@render requests(workspace)}
       {:else if app.route.page === 'settings'}
         {@render settings(workspace)}
+      {:else if app.route.page === 'usage'}
+        {@render usage(workspace)}
+      {:else if app.route.page === 'more'}
+        {@render more(workspace)}
       {:else if app.current}
         <Conversation conversation={app.current} />
       {:else if workspace.project && workspace.conversations.length === 0}
@@ -106,6 +137,9 @@
 
   {#if app.composing}
     {#await newConversation() then { default: NewConversation }}<NewConversation {workspace} />{/await}
+  {/if}
+  {#if app.searching}
+    {#await search() then { default: Search }}<Search />{/await}
   {/if}
   {#if app.openingFolder}
     {#await folderDialog() then { default: FolderDialog }}<FolderDialog {workspace} />{/await}

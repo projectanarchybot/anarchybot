@@ -6,8 +6,14 @@
 <script lang="ts">
   import { onDestroy } from 'svelte'
 
-  type Props = { value: number; bars?: number }
-  let { value, bars = 30 }: Props = $props()
+  type Props = {
+    value: number
+    bars?: number
+    /** A colour of the theme, when it is not about use in general. */
+    color?: string
+    height?: number
+  }
+  let { value, bars = 30, color = 'var(--blue)', height = 22 }: Props = $props()
 
   const animate = !played
   onDestroy(() => (played = true))
@@ -15,7 +21,7 @@
   const filled = $derived(Math.round(Math.min(1, Math.max(0, value)) * bars))
 </script>
 
-<div class={['meter', animate && 'animate']} aria-hidden="true">
+<div class={['meter', animate && 'animate']} style:--fill={color} style:height="{height}px" aria-hidden="true">
   {#each { length: bars }, index (index)}
     <span class={{ filled: index < filled }} style:--delay="{index * 28}ms"></span>
   {/each}
@@ -25,7 +31,6 @@
   .meter {
     display: flex;
     gap: 3px;
-    height: 22px;
   }
 
   span {
@@ -35,7 +40,7 @@
   }
 
   .filled {
-    background: var(--blue);
+    background: var(--fill);
   }
 
   .animate .filled {

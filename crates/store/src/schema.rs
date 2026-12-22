@@ -10,13 +10,19 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/004_files.sql"),
     include_str!("../migrations/005_connectors.sql"),
     include_str!("../migrations/006_loose_ends.sql"),
+    include_str!("../migrations/007_search.sql"),
 ];
 
 /// Brings the database to the current version, one whole step at a time.
 pub(crate) fn migrate(connection: &mut Connection) -> Result<(), StoreError> {
+    migrate_to(connection, MIGRATIONS.len())
+}
+
+/// [`migrate`] up to some step, which tests need to make a database of an older program.
+pub(crate) fn migrate_to(connection: &mut Connection, steps: usize) -> Result<(), StoreError> {
     let found = version(connection)?;
     known(found)?;
-    for (version, script) in (1_u32..).zip(MIGRATIONS).skip(found) {
+    for (version, script) in (1_u32..).zip(MIGRATIONS).take(steps).skip(found) {
         let transaction = connection.transaction()?;
         transaction.execute_batch(script)?;
         transaction.pragma_update(None, "user_version", version)?;

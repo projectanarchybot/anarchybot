@@ -361,6 +361,7 @@ dependencies = [
  "anyhow",
  "axum",
  "futures-util",
+ "rusqlite",
  "serde_json",
  "tempfile",
  "tokio",

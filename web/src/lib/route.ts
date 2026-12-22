@@ -6,6 +6,9 @@ export type Route =
   | { page: 'conversation'; id: string }
   | { page: 'agents'; id?: string; suggestedName?: string }
   | { page: 'requests' }
+  | { page: 'usage' }
+  /** The sections that do not fit in the bar of a phone. */
+  | { page: 'more' }
   /** `group` is one screen on the phone, and the card to show on a wide one. */
   | { page: 'settings'; group?: SettingsGroup }
 
@@ -17,6 +20,8 @@ export const AGENTS = '#/agentes'
 export const NEW_AGENT_ID = 'novo'
 export const REQUESTS = '#/pedidos'
 export const SETTINGS = '#/configuracoes'
+export const USAGE = '#/uso'
+export const MORE = '#/mais'
 
 export const settingsHref = (group: SettingsGroup): string => `${SETTINGS}/${group}`
 export const conversationHref = (id: string): string => `#/conversa/${encodeURIComponent(id)}`
@@ -28,6 +33,8 @@ export function readRoute(hash: string): Route {
   const conversation = /^#\/conversa\/(.+)$/.exec(hash)?.[1]
   if (conversation) return { page: 'conversation', id: decodeURIComponent(conversation) }
   if (hash === REQUESTS) return { page: 'requests' }
+  if (hash === USAGE) return { page: 'usage' }
+  if (hash === MORE) return { page: 'more' }
   const settings = /^#\/configuracoes(?:\/(.+))?$/.exec(hash)
   if (settings) return { page: 'settings', group: SETTINGS_GROUPS.find((group) => group === settings[1]) }
   const agents = /^#\/agentes(?:\/([^?]+))?(?:\?nome=(.*))?$/.exec(hash)

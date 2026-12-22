@@ -2,7 +2,8 @@
   import { useApp } from './lib/app.svelte'
   import { parentFolder } from './lib/folders'
   import type { Workspace } from './lib/protocol'
-  import { AGENTS, conversationHref, REQUESTS, SETTINGS, type Route } from './lib/route'
+  import { AGENTS, conversationHref, REQUESTS, type Route } from './lib/route'
+  import { sections } from './lib/sections'
   import { t } from './lib/texts'
   import ProjectMenu from './projects/ProjectMenu.svelte'
   import Count from './ui/Count.svelte'
@@ -40,6 +41,7 @@
   <header class="flex flex-none items-center gap-2.5">
     <Logo />
     <span class="flex-1 text-16 font-semibold">anarchy</span>
+    <IconButton icon="search" label={t.search.open} onclick={() => (app.searching = true)} />
     <span class="flex rounded-full bg-panel"><IconButton icon="squarePen" label={t.newConversation} look="outline" href="#/nova" /></span>
   </header>
 
@@ -57,7 +59,9 @@
   <nav class="flex flex-none flex-col gap-0.5" aria-label={t.sections}>
     {@render section('inbox', t.requests, 'requests', REQUESTS, app.requestsWaiting)}
     {@render section('users', t.agents, 'agents', AGENTS)}
-    {@render section('settings', t.settings, 'settings', SETTINGS)}
+    {#each sections as one (one.page)}
+      {@render section(one.icon, one.label, one.page, one.href)}
+    {/each}
   </nav>
 
   <nav class="flex min-h-0 flex-1 flex-col" aria-labelledby="conversations">

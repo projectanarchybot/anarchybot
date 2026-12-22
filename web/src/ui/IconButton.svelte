@@ -29,7 +29,7 @@
 <!-- svelte-ignore a11y_no_static_element_interactions (it is always a real link or a real button) -->
 <svelte:element
   this={href ? 'a' : 'button'}
-  class={['flex flex-none items-center justify-center rounded-full', LOOKS[look]]}
+  class={['flex flex-none items-center justify-center rounded-full disabled:opacity-40', LOOKS[look]]}
   style:width="{size}px"
   style:height="{size}px"
   aria-label={label}

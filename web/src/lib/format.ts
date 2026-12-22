@@ -3,6 +3,7 @@ import { t } from './texts'
 const day = new Intl.DateTimeFormat(t.language, { day: 'numeric', month: 'short' })
 const clock = new Intl.DateTimeFormat(t.language, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
 const month = new Intl.DateTimeFormat(t.language, { month: 'long' })
+const monthAndYear = new Intl.DateTimeFormat(t.language, { month: 'long', year: 'numeric' })
 const money = new Intl.NumberFormat(t.language, { style: 'currency', currency: 'USD' })
 const roundMoney = new Intl.NumberFormat(t.language, { style: 'currency', currency: 'USD', maximumFractionDigits: 0 })
 const oneDecimal = new Intl.NumberFormat(t.language, { maximumFractionDigits: 1 })
@@ -24,6 +25,32 @@ export const startOfDay = (at: number): number => new Date(at).setHours(0, 0, 0,
 const daysBetween = (at: number, now: number): number => Math.round((startOfDay(now) - startOfDay(at)) / 86_400_000)
 
 export const monthName = (at: number): string => month.format(at)
+
+const capitalized = (words: string): string => words.charAt(0).toLocaleUpperCase(t.language) + words.slice(1)
+
+/** The name of a month, with its year when that is not this one. */
+export const monthTitle = (first: Date, now: number): string =>
+  capitalized((first.getFullYear() === new Date(now).getFullYear() ? month : monthAndYear).format(first))
+
+export const shortDay = (at: number | Date): string => day.format(at)
+
+/** When a message was written, as told in a list of them. `brief` where room is short. */
+export function writtenAt(at: number, now: number, brief: boolean): string {
+  const days = daysBetween(at, now)
+  if (days > 1) return day.format(at)
+  const name = capitalized(days === 0 ? t.today : t.yesterday)
+  if (brief) return days === 0 ? clock.format(at) : name
+  return `${name}, ${clock.format(at)}`
+}
+
+/** The time spent on many answers: 40 s, 52 min, 3 h 12. */
+export function workTime(ms: number): string {
+  const minutes = Math.round(ms / 60_000)
+  if (ms < 60_000) return duration(ms)
+  if (minutes < 60) return `${minutes} min`
+  const rest = minutes % 60
+  return rest === 0 ? `${minutes / 60} h` : `${Math.floor(minutes / 60)} h ${String(rest).padStart(2, '0')}`
+}
 export const list = (items: string[]): string => names.format(items)
 export const plain = (value: number): string => whole.format(value)
 

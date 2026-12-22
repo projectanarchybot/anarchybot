@@ -9,7 +9,7 @@ use std::{
 
 use anarchy_core::{CoreError, OpenConversation, Request};
 use anarchy_store::{
-    AgentId, BrowserId, ConversationId, MessageId, Profile, ProjectId, StoreError,
+    AgentId, BrowserId, ConversationId, MessageId, Month, Profile, ProjectId, StoreError,
 };
 use axum::extract::ws::{Utf8Bytes, close_code};
 
@@ -110,7 +110,8 @@ impl Session {
             Command::Older {
                 conversation_id,
                 before,
-            } => return self.older(request, conversation_id, before).await,
+                until,
+            } => return self.older(request, conversation_id, before, until).await,
             Command::Settings => return self.settings_later(request, true, ready(Ok(()))),
             Command::SetKey { engine, key } => {
                 let done = core.set_api_key(engine, key).await;
@@ -216,6 +217,16 @@ impl Session {
             } => core.answer(approval_id, answer).await?,
             Command::Answered => {
                 return Ok(Some(Payload::Answered(core.answered().await?)));
+            }
+            Command::Search { text, project_id } => {
+                return Ok(Some(Payload::Found(core.search(&text, project_id).await?)));
+            }
+            Command::Usage { month, offset } => {
+                let month = Month {
+                    name: month,
+                    offset_minutes: offset,
+                };
+                return Ok(Some(Payload::Usage(core.usage(month).await?)));
             }
             Command::Typing {
                 conversation_id,
@@ -398,13 +409,19 @@ impl Session {
     }
 
     /// Answers with the page before a message, followed by what changed while it was read.
-    async fn older(&self, request: u64, conversation_id: ConversationId, before: MessageId) {
+    async fn older(
+        &self,
+        request: u64,
+        conversation_id: ConversationId,
+        before: MessageId,
+        until: Option<MessageId>,
+    ) {
         loop {
             let moment = self.tab.hold(std::slice::from_ref(&conversation_id));
             let page = self
                 .app
                 .core
-                .older(conversation_id.clone(), before.clone(), PAGE)
+                .older(conversation_id.clone(), before.clone(), until.clone(), PAGE)
                 .await;
             let frame = match page {
                 Ok(mut page) => {

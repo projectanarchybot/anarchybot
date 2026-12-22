@@ -85,6 +85,19 @@ impl Files {
         self.of(conversation_id).join(format!("{id}.{extension}"))
     }
 
+    /// What the person called the file at a path, when it is one of these.
+    pub(crate) fn name_at<'a>(
+        &self,
+        conversation_id: &ConversationId,
+        files: &'a [Attached],
+        path: &str,
+    ) -> Option<&'a str> {
+        files
+            .iter()
+            .find(|file| self.path(conversation_id, &file.attachment) == Path::new(path))
+            .map(|file| file.attachment.name.as_str())
+    }
+
     /// What an agent is told about the files, after what was asked of it. Only the new ones,
     /// unless it has to hear everything again.
     pub(crate) fn told(
@@ -365,5 +378,28 @@ mod tests {
         assert_eq!(shown("a\n\0b"), "ab");
         assert_eq!(shown(" \r"), "file");
         assert_eq!(shown(&"é".repeat(500)).chars().count(), LONGEST_NAME);
+    }
+
+    #[test]
+    fn only_the_file_of_the_conversation_goes_by_its_name() {
+        let files = Files::new("/data/files".into());
+        let (here, elsewhere) = (ConversationId::random(), ConversationId::random());
+        let attachment = Attachment {
+            id: AttachmentId::random(),
+            name: "nota.txt".to_owned(),
+            bytes: 1,
+            kind: AttachmentKind::Text,
+            extension: "txt".to_owned(),
+        };
+        let path = |conversation| files.path(conversation, &attachment).display().to_string();
+        let (known, other) = (path(&here), path(&elsewhere));
+        let attached = [Attached {
+            attachment,
+            is_new: false,
+        }];
+
+        assert_eq!(files.name_at(&here, &attached, &known), Some("nota.txt"));
+        assert_eq!(files.name_at(&here, &attached, &other), None);
+        assert_eq!(files.name_at(&here, &attached, "nota.txt"), None);
     }
 }

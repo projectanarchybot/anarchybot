@@ -14,6 +14,7 @@
   const app = useApp()
   const agent = $derived(message.agentId === undefined ? undefined : app.agent(message.agentId))
   const at = $derived(timeOfDay(message.at))
+  const found = $derived(app.marked === message.id || undefined)
 
   let row = $state<HTMLElement>()
 
@@ -26,7 +27,13 @@
 </script>
 
 {#if agent}
-  <article class="grid grid-cols-[auto_1fr] gap-x-2 mid:gap-x-3.5" id="message-{message.id}" tabindex="-1" bind:this={row}>
+  <article
+    class="grid grid-cols-[auto_1fr] gap-x-2 mid:gap-x-3.5"
+    id="message-{message.id}"
+    data-found={found}
+    tabindex="-1"
+    bind:this={row}
+  >
     <div class="flex items-start mid:row-span-2"><AgentBadge {agent} size={narrow.current ? 30 : 36} /></div>
     <header class="flex min-h-[30px] items-center gap-2 mid:min-h-6">
       <h2 class="font-semibold">{agent.name}</h2>
@@ -44,7 +51,7 @@
     </div>
   </article>
 {:else}
-  <article class="flex justify-end" id="message-{message.id}">
+  <article class="flex justify-end" id="message-{message.id}" data-found={found} tabindex="-1">
     <h2 class="sr-only">{t.you}, {at}</h2>
     <p
       class="max-w-[500px] rounded-[22px] rounded-br-lg bg-field px-4.5 py-[13px] text-15 [overflow-wrap:anywhere] whitespace-pre-wrap max-mid:max-w-[84%] max-mid:border max-mid:border-line max-mid:bg-panel max-mid:px-4 max-mid:py-3"
@@ -53,7 +60,19 @@
 {/if}
 
 <style>
+  article {
+    border-radius: 16px;
+    transition:
+      background-color 400ms,
+      box-shadow 400ms;
+  }
+
   article:focus {
     outline: none;
+  }
+
+  article[data-found] {
+    background-color: var(--blue-soft);
+    box-shadow: 0 0 0 8px var(--blue-soft);
   }
 </style>

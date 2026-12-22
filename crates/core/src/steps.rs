@@ -16,7 +16,7 @@ impl Draft<'_> {
         let step = Step {
             id: call.id.clone(),
             kind: kind_of(&call.action),
-            target: cut(&target_of(call, self.folder())),
+            target: cut(&self.step_target(call)),
             status: StepStatus::Running,
             took_ms: None,
             added: None,
@@ -25,6 +25,20 @@ impl Draft<'_> {
         self.steps
             .insert(call.id.clone(), (step.clone(), Instant::now()));
         self.put_step(step).await;
+    }
+
+    /// [`target_of`], but a file the person attached goes by the name they know.
+    fn step_target(&self, call: &ToolCall) -> String {
+        let attached = match &call.action {
+            Action::Read { path } => {
+                let turn = self.turn;
+                self.inner
+                    .files
+                    .name_at(&turn.conversation_id, &turn.files, path)
+            }
+            _ => None,
+        };
+        attached.map_or_else(|| target_of(call, self.folder()), str::to_owned)
     }
 
     pub(crate) async fn end_step(&mut self, id: &str, ok: bool, changes: Option<LineChanges>) {

@@ -41,6 +41,8 @@
   --orange-ink: light-dark(#a33e08, #ffab75);
   --green-ink: light-dark(#0b6b40, #5fe0a8);
   --violet-ink: light-dark(#5438c8, #b5a6ff);
+  /* The other days of a chart, beside the one being looked at. */
+  --blue-faded: color-mix(in srgb, var(--blue) 56%, var(--card));
   --red-ink: light-dark(#b3261b, #ff9a91);
   --blue-soft: light-dark(#e5effe, #14294a);
   --orange-soft: light-dark(#ffece0, #3d2010);
@@ -90,6 +92,7 @@
   --color-violet: var(--violet);
   --color-red: var(--red);
   --color-blue-ink: var(--blue-ink);
+  --color-blue-faded: var(--blue-faded);
   --color-orange-ink: var(--orange-ink);
   --color-green-ink: var(--green-ink);
   --color-violet-ink: var(--violet-ink);

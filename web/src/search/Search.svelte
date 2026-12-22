@@ -1,0 +1,164 @@
+<script lang="ts">
+  import { narrow, useApp } from '../lib/app.svelte'
+  import { now } from '../lib/clock.svelte'
+  import { writtenAt } from '../lib/format'
+  import { latest } from '../lib/latest.svelte'
+  import type { Found } from '../lib/protocol'
+  import { t } from '../lib/texts'
+  import AgentBadge from '../ui/AgentBadge.svelte'
+  import Alert from '../ui/Alert.svelte'
+  import Icon from '../ui/Icon.svelte'
+  import IconButton from '../ui/IconButton.svelte'
+  import IconTile from '../ui/IconTile.svelte'
+  import Modal from '../ui/Modal.svelte'
+  import Segmented from '../ui/Segmented.svelte'
+
+  /** Long enough not to ask at every letter of a word being typed. */
+  const PAUSE_MS = 80
+
+  const app = useApp()
+  const id = $props.id()
+  const titleId = `${id}-title`
+  const listId = `${id}-found`
+  const optionId = (index: number) => `${id}-found-${index}`
+
+  let text = $state('')
+  let where = $state<'all' | 'project'>('all')
+  let field = $state<HTMLInputElement>()
+
+  const projectId = $derived(where === 'project' ? app.workspace?.project?.id : undefined)
+  const search = latest(() => {
+    const asked = text.trim()
+    const within = projectId
+    return asked === '' ? undefined : () => app.ask({ type: 'search', text: asked, projectId: within })
+  }, PAUSE_MS)
+  const found = $derived(search.value ?? [])
+  const conversations = $derived(new Set(found.map((one) => one.conversationId)).size)
+
+  /** The result Enter goes to: the first, until the arrows move. */
+  let at = $derived.by(() => {
+    void found
+    return 0
+  })
+
+  const close = () => (app.searching = false)
+
+  function onkeydown(event: KeyboardEvent) {
+    const count = found.length
+    const marked = found[at]
+    if (event.isComposing || count === 0) return
+    if (event.key === 'ArrowDown') at = (at + 1) % count
+    else if (event.key === 'ArrowUp') at = (at + count - 1) % count
+    else if (event.key === 'Enter' && marked) void app.goTo(marked)
+    else return
+    event.preventDefault()
+  }
+
+  function clearOrClose() {
+    if (text === '') return close()
+    text = ''
+    field?.focus()
+  }
+
+  const author = (one: Found) => (one.agentId === undefined ? undefined : app.agent(one.agentId))
+</script>
+
+<Modal labelledby={titleId} placement="search" width={680} onclose={close}>
+  <h2 class="sr-only" id={titleId}>{t.search.open}</h2>
+  <div class="flex min-h-0 grow flex-col gap-3 p-3 max-mid:px-4 max-mid:pt-2">
+    <div class="flex flex-none items-center gap-2">
+      {#if narrow.current}
+        <IconButton icon="chevronLeft" label={t.back} size={44} iconSize={22} onclick={close} />
+      {/if}
+      <span class="relative flex min-w-0 flex-1 items-center">
+        <Icon name="search" class="pointer-events-none absolute left-4 text-muted" />
+        <input
+          class="control h-14 rounded-2xl! pr-13 pl-11 text-16 max-mid:h-12 max-mid:pr-4"
+          role="combobox"
+          aria-label={t.search.field}
+          aria-expanded={found.length > 0}
+          aria-controls={listId}
+          aria-activedescendant={found.length > 0 ? optionId(at) : undefined}
+          aria-autocomplete="list"
+          autocomplete="off"
+          autocapitalize="off"
+          spellcheck="false"
+          enterkeyhint="search"
+          placeholder={t.search.field}
+          data-autofocus
+          bind:this={field}
+          bind:value={text}
+          {onkeydown}
+        />
+        {#if !narrow.current}
+          <span class="absolute right-2">
+            <IconButton icon="x" label={text === '' ? t.close : t.search.clear} onclick={clearOrClose} />
+          </span>
+        {/if}
+      </span>
+    </div>
+
+    <div class="flex flex-none items-center justify-between gap-3 px-1.5 max-mid:px-0">
+      <Segmented
+        label={t.search.where}
+        fill={narrow.current}
+        options={[
+          { value: 'all', label: t.search.everywhere },
+          { value: 'project', label: t.search.here },
+        ]}
+        bind:value={where}
+      />
+      {#if !narrow.current && conversations > 0}
+        <p class="text-13 text-muted">{t.search.conversations(conversations)}</p>
+      {/if}
+    </div>
+
+    {#if search.failure}<Alert>{search.failure}</Alert>{/if}
+    <p class={['text-muted', found.length > 0 ? 'sr-only' : 'px-3 pb-2']} role="status">
+      {search.value ? t.search.results(found.length) : ''}
+    </p>
+
+    <!-- A list with nothing in it is not announced as one. -->
+    <div
+      class="flex max-h-[50dvh] min-h-0 flex-col gap-0.5 overflow-y-auto [scrollbar-width:thin] max-mid:max-h-none"
+      id={listId}
+      role={found.length > 0 ? 'listbox' : undefined}
+      aria-label={found.length > 0 ? t.search.found : undefined}
+    >
+      {#each found as one, index (one.messageId)}
+        {const agent = $derived(author(one))}
+        <button
+          type="button"
+          role="option"
+          id={optionId(index)}
+          tabindex="-1"
+          aria-selected={index === at}
+          class={['flex flex-none items-start gap-3.5 rounded-[18px] px-3 py-3 text-left max-mid:px-0', index === at ? 'mid:bg-field' : 'hover:bg-field/60']}
+          onclick={() => void app.goTo(one)}
+          {@attach (option) => {
+            if (index === at) option.scrollIntoView({ block: 'nearest' })
+          }}
+        >
+          {#if agent}
+            <AgentBadge {agent} />
+          {:else}
+            <IconTile icon="user" tone="field" />
+          {/if}
+          <span class="flex min-w-0 flex-1 flex-col">
+            <span class="flex items-baseline gap-3">
+              <span class="min-w-0 flex-1 truncate font-semibold">{one.title}</span>
+              <span class="sr-only">{agent?.name ?? t.you}</span>
+              <span class="flex-none text-13 text-muted tabular-nums">{writtenAt(one.at, now(), narrow.current)}</span>
+            </span>
+            <span class="line-clamp-2 text-muted [overflow-wrap:anywhere]">
+              {one.before}<strong class="font-semibold text-ink">{one.match}</strong>{one.after}
+            </span>
+          </span>
+          {#if !narrow.current}
+            <Icon name="cornerDownLeft" size={16} class={index === at ? '' : 'invisible'} />
+          {/if}
+        </button>
+      {/each}
+    </div>
+  </div>
+</Modal>

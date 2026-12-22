@@ -1,5 +1,8 @@
 //! The rules of the queue and of what is kept, on a real database file.
 
+#[path = "store/history.rs"]
+mod history;
+
 use anarchy_store::{
     AgentId, AgentTurn, Answer, Approval, ApprovalId, Ask, Autonomy, Color, Conversation,
     ConversationId, Engine, Exact, Failure, FailureKind, Line, MessageId, NewMessage, Next, Page,
@@ -113,7 +116,22 @@ impl Fixture {
             self.send(&number.to_string(), &self.nina).await?;
         }
         let id = self.conversation.id.clone();
-        Ok(self.store.messages(id, None, 2).await?)
+        Ok(self.store.messages(id, None, None, 2).await?)
+    }
+
+    /// The page before the first message of another, reaching back to `through`.
+    async fn before(&self, page: &Page, through: Option<MessageId>, limit: u32) -> Result<Page> {
+        let id = self.conversation.id.clone();
+        let before = page.messages.first().map(|one| one.id.clone());
+        Ok(self.store.messages(id, before, through, limit).await?)
+    }
+
+    /// The first turn, with what it has written so far saved.
+    async fn writing(&self, draft: &str) -> Result<StartedTurn> {
+        let turn = self.started().await?;
+        self.store
+            .save_draft(turn.answer.id.clone(), draft.to_owned());
+        Ok(turn)
     }
 
     async fn next(&self) -> Result<Option<StartedTurn>> {
@@ -145,7 +163,7 @@ impl Fixture {
 
     async fn texts(&self) -> Result<Vec<String>> {
         let id = self.conversation.id.clone();
-        let page = self.store.messages(id, None, 50).await?;
+        let page = self.store.messages(id, None, None, 50).await?;
         Ok(page.messages.into_iter().map(|one| one.text).collect())
     }
 
@@ -352,10 +370,7 @@ async fn a_restart_repeats_a_turn_that_had_said_nothing_but_only_once() -> Resul
 #[tokio::test]
 async fn a_restart_keeps_what_was_written_and_asks_the_person() -> Result<()> {
     let fixture = Fixture::new().await?;
-    let turn = fixture.started().await?;
-    fixture
-        .store
-        .save_draft(turn.answer.id.clone(), "pela metade".to_owned());
+    fixture.writing("pela metade").await?;
 
     let fixture = fixture.restart().await?;
 
@@ -373,9 +388,7 @@ async fn a_restart_keeps_what_was_written_and_asks_the_person() -> Result<()> {
 async fn pages_go_back_in_order() -> Result<()> {
     let fixture = Fixture::new().await?;
     let latest = fixture.two_latest_after_five().await?;
-    let id = fixture.conversation.id.clone();
-    let before = Some(latest.messages[0].id.clone());
-    let older = fixture.store.messages(id, before, 5).await?;
+    let older = fixture.before(&latest, None, 5).await?;
 
     let texts =
         |page: &Page| -> Vec<String> { page.messages.iter().map(|one| one.text.clone()).collect() };
@@ -397,14 +410,13 @@ async fn the_answer_being_written_stays_in_the_latest_page() -> Result<()> {
     assert_eq!(ids.len(), 5);
     assert!(ids[0] == &turn.answer.id && latest.messages[0].open);
     assert!(latest.has_older);
-    let before = Some(turn.answer.id.clone());
-    let older = fixture.store.messages(id.clone(), before, 2).await?;
+    let older = fixture.before(&latest, None, 2).await?;
     assert_eq!(older.messages.len(), 1);
     assert_eq!(older.messages[0].text, "primeiro");
     assert!(!older.has_older);
 
     fixture.finish(&turn, done("pronto")).await?;
-    let closed = fixture.store.messages(id, None, 2).await?;
+    let closed = fixture.store.messages(id, None, None, 2).await?;
     assert_eq!(closed.messages.len(), 2);
     Ok(())
 }
@@ -415,7 +427,7 @@ async fn only_the_running_answer_is_open() -> Result<()> {
     let turn = fixture.started().await?;
     let id = fixture.conversation.id.clone();
     let is_open = || async {
-        let page = fixture.store.messages(id.clone(), None, 5).await?;
+        let page = fixture.store.messages(id.clone(), None, None, 5).await?;
         anyhow::Ok(page.messages.last().context("no messages")?.open)
     };
 
@@ -661,7 +673,7 @@ async fn a_message_that_only_did_things_is_kept() -> Result<()> {
     fixture.finish(&turn, done("")).await?;
 
     let id = fixture.conversation.id.clone();
-    let page = fixture.store.messages(id, None, 5).await?;
+    let page = fixture.store.messages(id, None, None, 5).await?;
     let steps = &page.messages.last().context("no messages")?.steps;
     assert_eq!(steps.len(), 1);
     assert_eq!(steps[0].status, StepStatus::Failed);
