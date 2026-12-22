@@ -464,6 +464,7 @@ const en: PageWords = {
     noNotes: 'No notes.',
     removeNote: 'Delete note',
     removeNoteTitle: 'Delete this note?',
+    byYou: 'you',
     changedBy: (who, when) => `Changed by ${who} ${when}`,
     edit: 'Edit',
     history: 'Versions',

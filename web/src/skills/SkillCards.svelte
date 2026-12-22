@@ -6,7 +6,7 @@
   import { t } from '../lib/page-texts'
   import BadgeStack from '../ui/BadgeStack.svelte'
   import IconTile from '../ui/IconTile.svelte'
-  import type { IconName } from '../ui/icons'
+  import type { IconSource } from '../ui/icons'
   import { SKILL_ICONS } from './drafts'
 
   type Props = { overview: Skills; selected?: string }
@@ -14,7 +14,7 @@
 
   const app = useApp()
 
-  type Card = { id: string; name: string; about: string; icon: IconName; tone: AgentColor; agentIds: string[]; note: string; waiting: boolean }
+  type Card = { id: string; name: string; about: string; icon: IconSource; tone: AgentColor; agentIds: string[]; note: string; waiting: boolean }
 
   const cards = $derived<Card[]>([
     ...overview.skills.map(({ id, name, about, icon, color, agentIds, version }) => ({

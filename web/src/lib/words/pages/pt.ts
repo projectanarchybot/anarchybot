@@ -465,6 +465,7 @@ const pt = {
     noNotes: 'Nenhuma nota.',
     removeNote: 'Apagar nota',
     removeNoteTitle: 'Apagar esta nota?',
+    byYou: 'você',
     changedBy: (who: string, when: string) => `Mudada por ${who} ${when}`,
     edit: 'Editar',
     history: 'Versões',

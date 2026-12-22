@@ -17,7 +17,8 @@
   {fill}
   options={[
     { value: 'agents', label: t.kinds.agents },
-    { value: 'skills', label: t.skills.title, count: workspace.skillProposals },
+    // How many suggestions wait is written with the name.
+    { value: 'skills', label: workspace.skillProposals ? `${t.skills.title} · ${workspace.skillProposals}` : t.skills.title },
   ]}
   bind:value={() => (app.route.page === 'skills' ? 'skills' : 'agents'), (kind) => (location.hash = kind === 'skills' ? SKILLS : AGENTS)}
 />

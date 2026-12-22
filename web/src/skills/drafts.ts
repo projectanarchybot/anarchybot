@@ -1,6 +1,9 @@
 /** What a skill is while it is written, and how far it can go. The server has the same ceilings. */
+import flask from 'lucide-static/icons/flask-conical.svg?raw'
+import palette from 'lucide-static/icons/palette.svg?raw'
+import rocket from 'lucide-static/icons/rocket.svg?raw'
 import type { AgentColor, Skill, SkillDraft, SkillIcon, SkillProposal } from '../lib/protocol'
-import type { IconName } from '../ui/icons'
+import type { IconSource } from '../ui/icons'
 
 export const MOST_SKILLS = 100
 export const LONGEST_NAME = 60
@@ -10,10 +13,10 @@ export const LONGEST_TEXT = 32_000
 
 export const tooLong = (text: string): boolean => new TextEncoder().encode(text).length > LONGEST_TEXT
 
-export const SKILL_ICONS: Record<SkillIcon, IconName> = {
-  flask: 'flask',
-  rocket: 'rocket',
-  palette: 'palette',
+export const SKILL_ICONS: Record<SkillIcon, IconSource> = {
+  flask: { svg: flask },
+  rocket: { svg: rocket },
+  palette: { svg: palette },
   book: 'bookOpen',
   sparkle: 'sparkle',
   terminal: 'squareTerminal',

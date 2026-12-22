@@ -1,6 +1,6 @@
 <script lang="ts">
   import Icon from './Icon.svelte'
-  import type { IconName } from './icons'
+  import type { IconSource } from './icons'
 
   const TONES = {
     field: 'bg-field',
@@ -13,7 +13,7 @@
     pillOrange: 'bg-pill-orange-soft text-pill-orange',
   }
 
-  type Props = { icon: IconName; tone: keyof typeof TONES; size?: number; round?: boolean }
+  type Props = { icon: IconSource; tone: keyof typeof TONES; size?: number; round?: boolean }
   let { icon, tone, size = 36, round = false }: Props = $props()
 </script>
 

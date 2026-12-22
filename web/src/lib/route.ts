@@ -74,7 +74,7 @@ export function readRoute(hash: string): Route {
   const skills = /^#\/skills(?:\/([^/]+)(?:\/(abrir|mudar))?)?$/.exec(hash)
   if (skills) {
     const [, id, mode] = skills
-    return { page: 'skills', id: id && decodeURIComponent(id), mode: mode && (mode === SKILL_MODES.open ? 'open' : 'change') }
+    return { page: 'skills', id: id && decodeURIComponent(id), mode: mode ? (mode === SKILL_MODES.open ? 'open' : 'change') : undefined }
   }
   const notes = /^#\/memoria\/notas\/(.+)$/.exec(hash)?.[1]
   if (notes) return { page: 'memory', notes: decodeURIComponent(notes) }
