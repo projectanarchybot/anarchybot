@@ -27,7 +27,7 @@
 
 {#if when.kind === 'clock'}
   <div class="flex flex-wrap items-center gap-x-1 gap-y-3">
-    <fieldset class="flex min-w-0 flex-1 gap-1" disabled={when.monthDay !== undefined}>
+    <fieldset class="flex min-w-56 flex-1 gap-1" disabled={when.monthDay !== undefined}>
       <legend class="sr-only">{t.routines.days}</legend>
       {#each DAYS as day (day)}
         <label class="day">
@@ -48,7 +48,7 @@
     </fieldset>
     <input
       type="time"
-      class="control h-10 w-28! tabular-nums max-mid:h-11"
+      class="control h-10 w-auto! tabular-nums max-mid:h-11"
       aria-label={t.routines.time}
       required
       value={when.at.padStart(5, '0')}
