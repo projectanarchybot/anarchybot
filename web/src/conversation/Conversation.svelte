@@ -1,3 +1,10 @@
+<script module lang="ts">
+  import { later, lazy } from '../lib/lazy'
+
+  const attachmentsSheet = later(() => import('./AttachmentsSheet.svelte'))
+  const changesDrawer = later(() => import('./ChangesDrawer.svelte'))
+</script>
+
 <script lang="ts">
   import { tick, untrack } from 'svelte'
   import { narrow, touch, useApp, wide } from '../lib/app.svelte'
@@ -5,7 +12,6 @@
   import { choosable } from '../lib/agents'
   import { list } from '../lib/format'
   import { takesFiles } from '../lib/files'
-  import { lazy } from '../lib/lazy'
   import { newAgentHref } from '../lib/route'
   import { t } from '../lib/texts'
   import BadgeStack from '../ui/BadgeStack.svelte'
@@ -13,9 +19,7 @@
   import IconButton from '../ui/IconButton.svelte'
   import LineCount from '../ui/LineCount.svelte'
   import AttachmentsCard from './AttachmentsCard.svelte'
-  import AttachmentsSheet from './AttachmentsSheet.svelte'
   import ChangesCard from './ChangesCard.svelte'
-  import ChangesDrawer from './ChangesDrawer.svelte'
   import Composer from './Composer.svelte'
   import { Follower, whenNear } from './follow.svelte'
   import MessageRow from './MessageRow.svelte'
@@ -194,24 +198,28 @@
 />
 
 {#if listing && !beside}
-  <AttachmentsSheet {conversation} onadd={attach} onremove={takeOut} onclose={() => (listing = false)} />
+  {#await attachmentsSheet() then { default: AttachmentsSheet }}
+    <AttachmentsSheet {conversation} onadd={attach} onremove={takeOut} onclose={() => (listing = false)} />
+  {/await}
 {/if}
 
 {#if reviewing && conversation.changes}
-  <ChangesDrawer
-    {conversation}
-    changes={conversation.changes}
-    {...totals}
-    onclose={() => (reviewing = false)}
-    onaskchange={(name) => {
-      asking = name
-      reviewing = false
-    }}
-    onclosed={() => {
-      if (asking) startWith(`@${asking} `)
-      asking = undefined
-    }}
-  />
+  {#await changesDrawer() then { default: ChangesDrawer }}
+    <ChangesDrawer
+      {conversation}
+      changes={conversation.changes}
+      {...totals}
+      onclose={() => (reviewing = false)}
+      onaskchange={(name) => {
+        asking = name
+        reviewing = false
+      }}
+      onclosed={() => {
+        if (asking) startWith(`@${asking} `)
+        asking = undefined
+      }}
+    />
+  {/await}
 {/if}
 
 <style>

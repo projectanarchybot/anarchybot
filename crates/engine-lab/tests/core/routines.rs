@@ -154,7 +154,7 @@ async fn the_clock_runs_what_is_due_and_lets_go_of_what_is_old() -> Result<()> {
 async fn a_routine_whose_agent_or_folder_is_gone_turns_itself_off() -> Result<()> {
     let team = Team::start(fake(), 4).await?;
     let own = team.folder().join("own");
-    std::fs::create_dir(&own)?;
+    fs::create_dir(&own)?;
     let folder = own.to_str().context("a folder without a name")?.to_owned();
     let nina = team
         .agent_with("Nina", Engine::Claude, |profile| {
@@ -164,7 +164,7 @@ async fn a_routine_whose_agent_or_folder_is_gone_turns_itself_off() -> Result<()
     let plan = plan(&nina, "echo oi", When::Every { minutes: 60 });
     save(&team, &plan).await?;
 
-    std::fs::remove_dir(&own)?;
+    fs::remove_dir(&own)?;
     let run = team.core.run_routine(plan.id.clone()).await;
 
     assert!(matches!(run, Err(CoreError::Folder)), "{run:?}");

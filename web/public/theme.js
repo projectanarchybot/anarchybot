@@ -11,9 +11,25 @@ window.showTheme = (theme) => {
   }
 }
 
+/** A browser that keeps nothing follows the system. */
+const chosen = (key) => {
+  try {
+    return localStorage.getItem(key)
+  } catch {
+    return null
+  }
+}
+
 // Before the first paint, so that a chosen theme never flashes the other one.
-try {
-  window.showTheme(localStorage.getItem('theme'))
-} catch {
-  // A browser that keeps nothing follows the system.
+window.showTheme(chosen('theme'))
+
+window.language = (chosen('language') ?? navigator.language ?? 'pt').startsWith('pt') ? 'pt' : 'en'
+// The build says where the words of each language are. Asked for now, they come along with the program.
+const words = document.currentScript.dataset[window.language]
+if (words) {
+  const link = document.createElement('link')
+  link.rel = 'modulepreload'
+  link.crossOrigin = ''
+  link.href = words
+  document.head.append(link)
 }

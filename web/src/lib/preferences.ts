@@ -1,4 +1,4 @@
-/** What each browser chooses for itself. `public/theme.js` reads the theme before the first paint. */
+/** What each browser chooses for itself. `public/theme.js` reads it before the first paint. */
 import { remembered } from './storage'
 
 export type Theme = 'light' | 'dark' | 'system'
@@ -8,11 +8,12 @@ declare global {
   interface Window {
     /** From `public/theme.js`. */
     showTheme(theme: Theme): void
+    language: Language
   }
 }
 
 export const THEME_KEY = 'theme'
-export const LANGUAGE_KEY = 'language'
+const LANGUAGE_KEY = 'language'
 
 export function readTheme(): Theme {
   const kept = remembered.read(THEME_KEY)

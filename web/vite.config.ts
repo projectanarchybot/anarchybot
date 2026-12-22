@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { brotliCompressSync } from 'node:zlib'
 import { svelte } from '@sveltejs/vite-plugin-svelte'
 import tailwindcss from '@tailwindcss/vite'
-import type { Plugin } from 'vite'
+import type { Plugin, Rollup } from 'vite'
 import { defineConfig } from 'vitest/config'
 
 // The server sends the same rules. Tested here so that nothing on the page ever needs an exception.
@@ -22,10 +22,51 @@ const compressed: Plugin = {
   },
 }
 
+/**
+ * The page finds out what to load in steps: the language, then the program. Here it is told of all of it at once, so that
+ * nothing waits for the step before to arrive.
+ */
+const together: Plugin = {
+  name: 'together',
+  apply: 'build',
+  transformIndexHtml: {
+    order: 'post',
+    handler(html, { bundle = {} }) {
+      const chunkOf = (module: string): Rollup.OutputChunk => {
+        const found = Object.values(bundle).find((one) => one.type === 'chunk' && one.facadeModuleId?.endsWith(module))
+        if (found?.type !== 'chunk') throw new Error(`no chunk for ${module}`)
+        return found
+      }
+      const scripts = new Set<string>()
+      const styles = new Set<string>()
+      const add = (chunk: Rollup.OutputChunk) => {
+        if (scripts.has(chunk.fileName)) return
+        scripts.add(chunk.fileName)
+        for (const style of chunk.viteMetadata?.importedCss ?? []) styles.add(style)
+        for (const name of chunk.imports) {
+          const next = bundle[name]
+          if (next?.type === 'chunk') add(next)
+        }
+      }
+      add(chunkOf('/src/start.ts'))
+      const missing = (file: string) => !html.includes(`"/${file}"`)
+      const link = (rel: string, file: string) => ({ tag: 'link', attrs: { rel, crossorigin: true, href: `/${file}` } })
+      const words = (['pt', 'en'] as const).map((name) => `data-${name}="/${chunkOf(`/src/lib/words/${name}.ts`).fileName}"`)
+      return {
+        html: html.replace('src="/theme.js"', `$& ${words.join(' ')}`),
+        tags: [
+          ...[...scripts].filter(missing).map((file) => link('modulepreload', file)),
+          ...[...styles].filter(missing).map((file) => link('stylesheet', file)),
+        ],
+      }
+    },
+  },
+}
+
 export default defineConfig({
-  plugins: [svelte(), tailwindcss(), compressed],
+  plugins: [svelte(), tailwindcss(), together, compressed],
   build: { target: 'baseline-widely-available', reportCompressedSize: false },
   // The address of the app of the demo, added as the server adds the one of its preview.
   preview: { headers: { 'Content-Security-Policy': `${contentSecurityPolicy}; frame-src http://127.0.0.1:4174` } },
-  test: { include: ['src/**/*.test.ts'], environment: 'node' },
+  test: { include: ['src/**/*.test.ts'], environment: 'node', setupFiles: './src/lib/words/for-tests.ts' },
 })
