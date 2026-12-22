@@ -725,6 +725,7 @@ mod tests {
             id: id.clone(),
             agent_id: Some(AgentId::random()),
             routine: None,
+            by: None,
             at: 1,
             text: text.to_owned(),
             open,
