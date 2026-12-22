@@ -9,9 +9,8 @@ export type Route =
   | { page: 'routines'; id?: string }
   | { page: 'requests' }
   | { page: 'usage' }
-  /** Screens of their own on a phone; elsewhere they are panels beside the conversation. */
-  | { page: 'terminal' }
-  | { page: 'preview' }
+  /** A screen of its own on a phone; elsewhere it is beside the conversation. */
+  | { page: 'panel'; name: PanelName }
   /** The sections that do not fit in the bar of a phone. */
   | { page: 'more' }
   /** `group` is one screen on the phone, and the card to show on a wide one. */
@@ -29,8 +28,8 @@ export const REQUESTS = '#/pedidos'
 export const SETTINGS = '#/configuracoes'
 export const USAGE = '#/uso'
 export const MORE = '#/mais'
-export const TERMINAL = '#/terminal'
-export const PREVIEW = '#/previa'
+export type PanelName = 'terminal' | 'preview'
+export const panelHref = (name: PanelName) => `#/painel/${name}`
 
 export const settingsHref = (group: SettingsGroup): string => `${SETTINGS}/${group}`
 export const conversationHref = (id: string): string => `#/conversa/${encodeURIComponent(id)}`
@@ -45,8 +44,8 @@ export function readRoute(hash: string): Route {
   if (hash === REQUESTS) return { page: 'requests' }
   if (hash === USAGE) return { page: 'usage' }
   if (hash === MORE) return { page: 'more' }
-  if (hash === TERMINAL) return { page: 'terminal' }
-  if (hash === PREVIEW) return { page: 'preview' }
+  if (hash === panelHref('terminal')) return { page: 'panel', name: 'terminal' }
+  if (hash === panelHref('preview')) return { page: 'panel', name: 'preview' }
   const routines = /^#\/rotinas(?:\/(.+))?$/.exec(hash)
   if (routines) return { page: 'routines', id: routines[1] && decodeURIComponent(routines[1]) }
   const settings = /^#\/configuracoes(?:\/(.+))?$/.exec(hash)

@@ -146,8 +146,7 @@ export class LiveServer implements Connection {
   async terminal(id: string, events: TerminalEvents): Promise<TerminalLine> {
     // Comes with the screen of the terminal, not with the first one.
     const { connectTerminal } = await import('./terminalLine')
-    const address = this.#address.replace(/live$/, `terminal/${encodeURIComponent(id)}`)
-    return connectTerminal(address, events, async () => (await this.ask({ type: 'terminals' })).list.includes(id))
+    return connectTerminal(this.#address, id, events, (question) => this.ask(question))
   }
 
   reconnect(): void {

@@ -20,7 +20,7 @@ import type {
   TerminalLine,
   Workspace,
 } from './protocol'
-import { conversationHref, NEW_CONVERSATION, newId, PREVIEW, readRoute, TERMINAL, type Route } from './route'
+import { conversationHref, NEW_CONVERSATION, newId, panelHref, readRoute, type PanelName, type Route } from './route'
 
 const BACK_STAYS_MS = 4000
 const MARK_STAYS_MS = 2500
@@ -44,7 +44,7 @@ export class App {
   newRequest = $state('')
   openingFolder = $state(false)
   /** The panels beside the conversation. A phone gives each a screen of its own instead. */
-  docked = $state({ terminal: false, preview: false })
+  docked = $state<Record<PanelName, boolean>>({ terminal: false, preview: false })
   searching = $state(false)
   /** A message to go to, once its conversation is on screen. */
   sought = $state.raw<Pick<Found, 'conversationId' | 'messageId'> | undefined>()
@@ -140,13 +140,13 @@ export class App {
     this.settings = await this.ask(question)
   }
 
-  showPanel(panel: keyof App['docked']): void {
-    if (narrow.current) location.hash = panel === 'terminal' ? TERMINAL : PREVIEW
+  showPanel(panel: PanelName): void {
+    if (narrow.current) location.hash = panelHref(panel)
     else this.docked[panel] = true
   }
 
   /** Away from a panel: it closes, or on a phone the way back is taken. */
-  leavePanel(panel: keyof App['docked']): void {
+  leavePanel(panel: PanelName): void {
     if (narrow.current) history.back()
     else this.docked[panel] = false
   }

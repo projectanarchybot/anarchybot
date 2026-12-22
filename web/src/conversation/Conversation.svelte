@@ -1,9 +1,8 @@
 <script module lang="ts">
-  import { later, lazy } from '../lib/lazy'
+  import { later } from '../lib/lazy'
 
   const attachmentsSheet = later(() => import('./AttachmentsSheet.svelte'))
   const changesDrawer = later(() => import('./ChangesDrawer.svelte'))
-  const previewPanel = later(() => import('../preview/PreviewPanel.svelte'))
 </script>
 
 <script lang="ts">
@@ -15,6 +14,7 @@
   import { takesFiles } from '../lib/files'
   import { newAgentHref } from '../lib/route'
   import { t } from '../lib/texts'
+  import { panelPart } from '../panels/load'
   import BadgeStack from '../ui/BadgeStack.svelte'
   import Button from '../ui/Button.svelte'
   import IconButton from '../ui/IconButton.svelte'
@@ -35,8 +35,6 @@
   let { conversation }: Props = $props()
 
   const app = useApp()
-  // The emulator of the terminal is big, so it comes only when a terminal is opened.
-  const terminalPanel = lazy(() => import('../terminal/TerminalPanel.svelte'))
   // A phone gives each panel a screen of its own, and the preview takes the place of what is beside.
   const previewing = $derived(app.docked.preview && !narrow.current)
   const beside = $derived(wide.current && !previewing)
@@ -192,13 +190,13 @@
   </main>
   {#if app.docked.terminal && !narrow.current}
     <div class="flex h-[330px] max-h-1/2 flex-none flex-col">
-      {#await terminalPanel() then { default: TerminalPanel }}<TerminalPanel />{/await}
+      {#await panelPart() then { default: Panel }}<Panel name="terminal" />{/await}
     </div>
   {/if}
 </div>
 
 {#if previewing}
-  {#await previewPanel() then { default: PreviewPanel }}<PreviewPanel />{/await}
+  {#await panelPart() then { default: Panel }}<Panel name="preview" />{/await}
 {:else if beside}
   <aside class="flex w-[300px] flex-none flex-col gap-3" aria-label={t.live}>
     {@render pills()}

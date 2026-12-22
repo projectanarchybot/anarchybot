@@ -7,6 +7,7 @@
   import { narrow, provideApp, type App } from './lib/app.svelte'
   import { refuseStrayFiles } from './lib/files'
   import { fetchRest, later, lazy } from './lib/lazy'
+  import { panelPart } from './panels/load'
   import type { Route } from './lib/route'
   import { t } from './lib/texts'
   import MobileHome from './MobileHome.svelte'
@@ -37,9 +38,6 @@
   const search = later(() => import('./search/Search.svelte'))
   const newConversation = later(() => import('./NewConversation.svelte'))
   const folderDialog = later(() => import('./projects/FolderDialog.svelte'))
-  const previewPanel = later(() => import('./preview/PreviewPanel.svelte'))
-  // The emulator of the terminal is big, so it comes only when a terminal is opened.
-  const terminalPanel = lazy(() => import('./terminal/TerminalPanel.svelte'))
 
   onMount(fetchRest)
 
@@ -67,8 +65,6 @@
     agents: t.agents,
     requests: t.requests,
     more: t.more,
-    terminal: t.panelNames.terminal,
-    preview: t.panelNames.preview,
     ...Object.fromEntries(sections.map((section) => [section.page, section.label])),
   }
   const title = $derived(PAGE_NAMES[app.route.page] ?? app.current?.title)
@@ -137,13 +133,9 @@
         {@render usage(workspace)}
       {:else if app.route.page === 'more'}
         {@render more(workspace)}
-      {:else if app.route.page === 'terminal' || app.route.page === 'preview'}
+      {:else if app.route.page === 'panel'}
         <main class="flex min-h-0 min-w-0 flex-1 flex-col">
-          {#if app.route.page === 'terminal'}
-            {#await terminalPanel() then { default: TerminalPanel }}<TerminalPanel />{/await}
-          {:else}
-            {#await previewPanel() then { default: PreviewPanel }}<PreviewPanel />{/await}
-          {/if}
+          {#await panelPart() then { default: Panel }}<Panel name={app.route.name} />{/await}
         </main>
       {:else if app.current}
         <Conversation conversation={app.current} />
