@@ -951,7 +951,11 @@ impl Change {
     /// The change an event makes to one conversation, and to which.
     pub(crate) fn of(event: Event) -> Option<(ConversationId, Self)> {
         let change = match event {
-            Event::Workspace | Event::Routines | Event::Memory | Event::Skills => return None,
+            Event::Workspace
+            | Event::Routines
+            | Event::Memory
+            | Event::Skills
+            | Event::Connectors => return None,
             Event::Team {
                 conversation_id,
                 agent_ids,
