@@ -25,6 +25,7 @@ Abra o link que ele mostra. Só este computador consegue acessar.
 | `--port` | Porta | `4317` |
 | `--project` | Primeira pasta em que os agentes trabalham | a pasta atual |
 | `--data` | Onde ficam as conversas, os backups e a chave do cofre | `~/.local/share/anarchy-bot` |
+| `--files` | Onde ficam os anexos; quem alcança a pasta consegue lê-los | `files`, dentro de `--data` |
 | `--address` | Endereço público, como `https://time.exemplo.com` | só este computador |
 | `--listen` | De onde aceita conexões | `127.0.0.1` |
 
@@ -43,7 +44,7 @@ docker exec -it -u node time claude auth login   # ou use uma chave de API, em C
 docker exec -it -u node time codex login --device-auth
 ```
 
-O servidor e os agentes usam usuários diferentes dentro do contêiner: um agente não consegue ler as conversas, os backups nem o cofre.
+O servidor e os agentes usam usuários diferentes dentro do contêiner: um agente não consegue ler as conversas, os backups nem o cofre, só os anexos.
 
 ### Num servidor seu, com HTTPS
 

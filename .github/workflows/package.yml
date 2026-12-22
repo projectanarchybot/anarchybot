@@ -98,7 +98,7 @@ jobs:
           curl --fail --silent http://127.0.0.1:4317/ | grep --quiet '<title>'
           docker exec --user node team claude --version
           docker exec --user node team codex --version
-          docker exec team test -f /data/anarchy.db
+          docker exec team test -f /data/private/anarchy.db
           docker stop team
           [ "$(docker inspect --format '{{.State.ExitCode}}' team)" = 0 ]
       - name: The agents are not the server
@@ -113,7 +113,9 @@ jobs:
           cat running
           awk '/codex.*app-server/ { found = 1; if ($2 != 1000) exit 1 } END { if (!found) exit 1 }' running
           awk '$3 == "anarchy-bot" { found = 1; if ($2 != 10001) exit 1 } END { if (!found) exit 1 }' running
-          docker exec --user node team sh -c '! ls /data'
+          # Of what the server keeps, the agents read what was attached, and only read.
+          docker exec --user anarchy team sh -c 'mkdir /data/files/x && echo ok > /data/files/x/f'
+          docker exec --user node team sh -c 'cat /data/files/x/f && ! ls /data/private && ! touch /data/files/y /data/files/x/y'
           codex=$(awk '/codex.*app-server/ { print $1; exit }' running)
           grep 'Cap\(Prm\|Eff\|Amb\)\|NoNewPrivs' "/proc/$codex/status" | tee powers
           [ "$(grep --count '0000000000000000' powers)" = 3 ] && grep --quiet 'NoNewPrivs:.*1' powers
