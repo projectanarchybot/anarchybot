@@ -213,6 +213,10 @@ impl Turn<'_> {
                 let input = serde_json::from_str(input).unwrap_or_default();
                 let (text, ok) = (self.call)(name, &input);
                 (self.say)(&format!("{} {text}", if ok { "ok:" } else { "error:" }));
+                // Interrupted while the tool was still out, it ends as such.
+                if self.stop.load(Ordering::Acquire) {
+                    return End::Interrupted;
+                }
             }
             // Asks each of the teammates the same, one after the other: `each Ivo,Dora echo oi`.
             "each" => {
