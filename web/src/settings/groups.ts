@@ -5,6 +5,7 @@ type Look = { icon: IconName; tone: 'blue' | 'violet' | 'green' | 'orange' }
 
 export const groupLooks: Record<SettingsGroup | 'tema' | 'idioma', Look> = {
   modelos: { icon: 'cpu', tone: 'blue' },
+  servicos: { icon: 'server', tone: 'violet' },
   limite: { icon: 'wallet', tone: 'blue' },
   conectores: { icon: 'plug', tone: 'violet' },
   cofre: { icon: 'lock', tone: 'orange' },

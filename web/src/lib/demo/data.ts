@@ -348,6 +348,19 @@ export const states: Conversation = {
   ],
 }
 
+/** What usage limits show: an answer of another account, a turn stopped and one waiting. */
+export const limits: Conversation = {
+  ...pix,
+  messages: [
+    ...pix.messages,
+    { id: 'another', agentId: 'ivo', at: at(9, 40), text: 'Conferi de novo.', switched: { account: 'Trabalho', why: 'limit' } },
+  ],
+  activities: [
+    { agentId: 'nina', state: 'failed', kind: 'quotaExceeded', message: 'limit', resetsAt: at(23, 0) },
+    { agentId: 'tobias', state: 'paused', until: at(23, 30) },
+  ],
+}
+
 export const replies: Record<string, string> = {
   nina: 'Vou olhar isso agora. O caminho é curto:\n\n1. O pedido guarda a chave quando nasce.\n2. O pagamento usa **sempre** essa chave.\n\n```rust\nlet id = pedido.chave_unica();\n```\n\nDepois rodo os testes de `checkout` e volto com o resultado.',
   ivo: 'Conferi. O caso que faltava é o valor mudar entre um toque e outro, e ele também está coberto: valor diferente gera outra chave.',

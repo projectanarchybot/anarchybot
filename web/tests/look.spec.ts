@@ -214,7 +214,7 @@ const screens: Screen[] = [
   { name: 'config', path: '/?scene=still#/configuracoes', prepare: settingsLoaded },
   { name: 'tablet-config', path: '/?scene=still#/configuracoes', size: tablet, prepare: settingsLoaded },
   { name: 'celular-config', path: '/?scene=still#/configuracoes', size: phone, prepare: settingsLoaded },
-  ...(['modelos', 'limite', 'conectores', 'cofre', 'backup', 'acesso'] as const).map(
+  ...(['modelos', 'servicos', 'limite', 'conectores', 'cofre', 'backup', 'acesso'] as const).map(
     (group): Screen => ({ name: `celular-config-${group}`, path: `/?scene=still#/configuracoes/${group}`, size: phone }),
   ),
   { name: 'busca', path: '/?scene=still', prepare: searching },
@@ -224,7 +224,10 @@ const screens: Screen[] = [
   { name: 'tablet-uso', path: '/?scene=still#/uso', size: tablet, prepare: usageLoaded },
   { name: 'celular-uso', path: '/?scene=still#/uso', size: phone, prepare: usageListed },
   { name: 'celular-secoes', path: '/?scene=still#/mais', size: phone },
-  { name: 'config-chave', path: '/?scene=still#/configuracoes', prepare: opening('Adicionar conta') },
+  { name: 'config-conta', path: '/?scene=still#/configuracoes', prepare: opening('Adicionar conta') },
+  { name: 'config-servico', path: '/?scene=still#/configuracoes', prepare: opening('Novo serviço') },
+  { name: 'limites', path: '/?scene=limits' },
+  { name: 'celular-limites', path: '/?scene=limits#/conversa/pix', size: phone },
   { name: 'config-conector', path: '/?scene=still#/configuracoes', prepare: opening('Novo conector') },
   { name: 'config-segredo', path: '/?scene=still#/configuracoes', prepare: opening('Guardar chave') },
   { name: 'config-limite', path: '/?scene=still#/configuracoes', prepare: opening('Mudar limite') },

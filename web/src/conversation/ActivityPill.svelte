@@ -16,10 +16,11 @@
     activity: Activity
     onstop?: () => void
     onresume?: () => void
+    onwait?: () => void
     /** Takes the person to the request that is waiting. */
     onsee?: () => void
   }
-  let { activity, onstop, onresume, onsee }: Props = $props()
+  let { activity, onstop, onresume, onwait, onsee }: Props = $props()
 
   const app = useApp()
   const agent = $derived(app.agent(activity.agentId))
@@ -66,6 +67,10 @@
       <IconTile icon="check" tone="pillGreen" size={40} round />
     {:else if activity.state === 'stopped'}
       {@render action(t.pill.resume, 'play', onresume)}
+    {:else if activity.state === 'paused'}
+      {@render action(t.pill.cancel, 'x', onstop)}
+    {:else if activity.state === 'failed' && activity.resetsAt !== undefined}
+      {@render action(t.pill.waitReset, 'clock', onwait)}
     {:else if activity.state === 'failed' && activity.kind === 'signedOut'}
       {@render action(t.pill.connect, 'logIn', () => (location.hash = settingsHref('modelos')))}
     {:else if activity.state === 'failed'}

@@ -145,6 +145,11 @@ const en: Words = {
   },
   deletedFile: 'deleted',
   renamedFrom: (path) => `was ${path}`,
+  atTime: (time: string) => `at ${time}`,
+  switched: {
+    limit: (account: string) => `Went on in ${account}: the account before reached its limit`,
+    changed: (account: string) => `Account changed: a new session in ${account}, with the history kept here`,
+  },
   pill: {
     working: (name) => `${name} working`,
     writing: 'Writing',
@@ -168,6 +173,11 @@ const en: Words = {
       other: (_engine, message) => message,
     },
     connect: 'Connect',
+    limitBackAt: (when: string) => `The limit resets ${when}`,
+    waitReset: 'Continue when it resets',
+    backAt: (when: string) => `Back ${when}`,
+    paused: (name: string) => `${name} is waiting for the limit`,
+    cancel: 'Cancel',
     retry: 'Try again',
     limit: (name) => `${name} hit the monthly limit`,
     limitOfAll: (name) => `${name} stopped at the limit of everyone`,

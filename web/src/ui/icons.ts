@@ -43,6 +43,7 @@ import plug from 'lucide-static/icons/plug.svg?raw'
 import plus from 'lucide-static/icons/plus.svg?raw'
 import retry from 'lucide-static/icons/rotate-ccw.svg?raw'
 import search from 'lucide-static/icons/search.svg?raw'
+import server from 'lucide-static/icons/server.svg?raw'
 import settings from 'lucide-static/icons/settings-2.svg?raw'
 import shield from 'lucide-static/icons/shield-check.svg?raw'
 import smartphone from 'lucide-static/icons/smartphone.svg?raw'
@@ -107,6 +108,7 @@ export const icons = {
   plus,
   retry,
   search,
+  server,
   settings,
   shield,
   smartphone,

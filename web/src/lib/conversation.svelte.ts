@@ -12,6 +12,7 @@ export class MessageView {
   readonly id: string
   readonly agentId: string | undefined
   readonly routine: string | undefined
+  readonly switched: Message['switched']
   readonly at: number
   /** What the person wrote, shown as it is. Agents write markdown, shown through `blocks`. */
   readonly plainText: string
@@ -31,6 +32,7 @@ export class MessageView {
     this.id = message.id
     this.agentId = message.agentId
     this.routine = message.routine
+    this.switched = message.switched
     this.at = message.at
     this.plainText = message.text
     this.steps = message.steps ?? []

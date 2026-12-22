@@ -3,7 +3,7 @@
   import { atWork, nameProblem, newProfile, sameProfile, type NameProblem } from '../lib/agents'
   import { now } from '../lib/clock.svelte'
   import { since } from '../lib/format'
-  import type { Profile, Workspace } from '../lib/protocol'
+  import type { Profile, ProviderModels, Workspace } from '../lib/protocol'
   import { why } from '../lib/refusal'
   import { agentHref, AGENTS, NEW_AGENT_ID, newId } from '../lib/route'
   import { t } from '../lib/page-texts'
@@ -40,12 +40,20 @@
   const isNew = $derived(agentId === NEW_AGENT_ID)
   const agent = $derived(app.agent(agentId))
   const working = $derived(atWork(workspace, agentId))
+  /** The models of the services run through Codex. */
+  const services = $derived(draft?.engine === 'codex' ? (workspace.models.providers ?? []) : [])
+  const listed = $derived(services.flatMap((service) => service.models.map((model) => serviceModel(service, model))))
   const dirty = $derived(saved !== undefined && draft !== undefined && !sameProfile(draft, saved))
   const status = $derived.by(() => {
     if (isNew) return t.form.newHint
     if (working) return working.title === undefined ? t.agentState.working : t.form.workingIn(working.title)
     return agent.freeSince === undefined ? t.form.free : t.form.freeSince(since(agent.freeSince, now()))
   })
+
+  /** How a model of a service is told apart from those of the tool. */
+  function serviceModel({ id }: ProviderModels, model: string): string {
+    return `@${id}:${model}`
+  }
 
   function start(profile: Profile) {
     saved = profile
@@ -156,7 +164,7 @@
                 bind:value={draft.instructions}
               ></textarea>
             </section>
-            <LimitCard bind:limit={draft.limitUsd} spent={isNew ? 0 : (agent.spentUsd ?? 0)} estimated={!isNew && agent.spentEstimated} />
+            <LimitCard bind:limit={draft.limitUsd} spent={isNew ? 0 : (agent.spentUsd ?? 0)} estimated={!isNew && agent.spentEstimated} unpriced={draft.model.startsWith('@')} />
           </div>
 
           <div class="flex min-w-0 flex-1 flex-col gap-3.5">
@@ -176,8 +184,15 @@
                 }
               />
               <Select aria-label={t.form.model} value={draft.model} onchoose={(model) => (draft!.model = model)}>
-                {#each new Set([...workspace.models[draft.engine], draft.model]) as model (model)}
+                {#each new Set([...workspace.models[draft.engine], ...(listed.includes(draft.model) ? [] : [draft.model])]) as model (model)}
                   <option value={model}>{model}</option>
+                {/each}
+                {#each services as service (service.id)}
+                  <optgroup label={service.name}>
+                    {#each service.models as model (model)}
+                      <option value={serviceModel(service, model)}>{model}</option>
+                    {/each}
+                  </optgroup>
                 {/each}
               </Select>
               <Select icon="folder" aria-label={t.form.folder} value={draft.folder ?? ''} onchoose={(folder) => (draft!.folder = folder || undefined)}>

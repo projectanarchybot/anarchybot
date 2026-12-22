@@ -12,7 +12,8 @@
   import ConnectorsCard from './ConnectorsCard.svelte'
   import GroupList from './GroupList.svelte'
   import LanguageCard from './LanguageCard.svelte'
-  import ModelsCard from './ModelsCard.svelte'
+  import AccountsCard from './AccountsCard.svelte'
+  import ServicesCard from './ServicesCard.svelte'
   import SpendLimitCard from './SpendLimitCard.svelte'
   import ThemeCard from './ThemeCard.svelte'
   import VaultCard from './VaultCard.svelte'
@@ -35,7 +36,9 @@
 {#snippet card(name: SettingsGroup)}
   {#if settings}
     {#if name === 'modelos'}
-      <ModelsCard engines={settings.engines} wanted={group === name} />
+      <AccountsCard {settings} wanted={group === name} />
+    {:else if name === 'servicos'}
+      <ServicesCard providers={settings.providers} wanted={group === name} />
     {:else if name === 'limite'}
       <SpendLimitCard limit={settings.limitUsd} {used} {estimated} wanted={group === name} />
     {:else if name === 'conectores'}
@@ -70,6 +73,7 @@
     <div class="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] items-start gap-3.5">
       <div class="flex flex-col gap-3.5">
         {@render card('modelos')}
+        {@render card('servicos')}
         {@render card('conectores')}
         <LanguageCard />
       </div>

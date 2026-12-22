@@ -19,6 +19,7 @@
   /** What each group says of how it stands, without opening it. */
   const summaries: Record<SettingsGroup, string> = $derived({
     modelos: connected.length > 0 ? t.models.areConnected(list(connected), connected.length) : t.models.noneConnected,
+    servicos: t.services.count(settings.providers.length),
     limite: settings.limitUsd === undefined ? t.form.used(usd(used, estimated)) : `${usd(used, estimated)} ${t.outOf(usd(settings.limitUsd))}`,
     conectores: broken > 0 ? t.connectors.needAttention(broken) : t.connectors.count(settings.connectors.length),
     cofre: t.vault.count(settings.secrets.length),
@@ -43,7 +44,7 @@
   </ul>
 {/snippet}
 
-{@render group(['modelos', 'limite'])}
+{@render group(['modelos', 'servicos', 'limite'])}
 {@render group(['conectores', 'cofre', 'backup'])}
 <ThemeCard />
 <LanguageCard />

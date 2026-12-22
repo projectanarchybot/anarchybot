@@ -16,9 +16,9 @@
   /** How often a tool still to be installed is looked for. */
   const LOOK_EVERY_MS = 5000
 
-  /** `boxed` gives each tool a box of its own, where connecting one is what the screen is for. */
-  type Props = { engines: EngineInfo[]; boxed?: boolean }
-  let { engines, boxed = false }: Props = $props()
+  /** Where connecting a first account is what the screen is for. */
+  type Props = { engines: EngineInfo[] }
+  let { engines }: Props = $props()
 
   const app = useApp()
   const connecting: Record<Engine, Asking> = { claude: new Asking(), codex: new Asking() }
@@ -41,15 +41,15 @@
   }
 </script>
 
-<ul class={['flex flex-col', boxed ? 'gap-3' : 'gap-2']}>
+<ul class="flex flex-col gap-3">
   {#each engines as info (info.engine)}
     {const asking = $derived(connecting[info.engine])}
-    <li class={['flex flex-col gap-2', boxed && 'rounded-[20px] border border-line bg-card px-4 py-4']}>
+    <li class="flex flex-col gap-2 rounded-[20px] border border-line bg-card px-4 py-4">
       <div class="flex min-h-11 items-center gap-3">
-        {#if boxed}<IconTile icon="squareTerminal" tone="field" size={44} />{/if}
+        <IconTile icon="squareTerminal" tone="field" size={44} />
         <div class="flex min-w-0 flex-1 flex-col">
-          <span class={['leading-5', boxed ? 'text-15 font-semibold' : 'font-medium']}>{toolNames[info.engine]}</span>
-          <span class={boxed ? 'text-13 text-muted' : 'text-12 text-muted'}>{situation(info)}</span>
+          <span class="text-15 leading-5 font-semibold">{toolNames[info.engine]}</span>
+          <span class="text-13 text-muted">{situation(info)}</span>
         </div>
         {#if info.account}
           <Tag tone="green"><span class="size-1.5 rounded-full bg-green" aria-hidden="true"></span>{t.models.connected}</Tag>
@@ -74,15 +74,7 @@
     </li>
   {/each}
 </ul>
-<Button
-  look={boxed ? 'quiet' : 'outline'}
-  class={boxed ? 'h-11 self-start px-1 text-blue-ink!' : 'h-10 w-full px-4.5 max-mid:h-11'}
-  onclick={() => (choosingKey = true)}
->
-  {#if boxed}
-    <span class="flex items-center gap-2"><Icon name="key" size={16} />{t.models.useKey}</span>
-  {:else}
-    {t.models.addAccount}
-  {/if}
+<Button look="quiet" class="h-11 self-start px-1 text-blue-ink!" onclick={() => (choosingKey = true)}>
+  <span class="flex items-center gap-2"><Icon name="key" size={16} />{t.models.useKey}</span>
 </Button>
 {#if choosingKey}<KeyDialog {engines} onclose={() => (choosingKey = false)} />{/if}

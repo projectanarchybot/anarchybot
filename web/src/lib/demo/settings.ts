@@ -1,5 +1,5 @@
 /** The settings of the made-up computer, changed as the server would change them. */
-import { Refusal, type Engine, type Settings, type SettingsQuestion } from '../protocol'
+import { Refusal, type AccountInfo, type Engine, type ServiceReport, type Settings, type SettingsQuestion } from '../protocol'
 
 const DAY = 86_400_000
 
@@ -13,6 +13,23 @@ export const demoSettings: Settings = {
     { engine: 'claude', installed: true, version: '2.1.0', account: 'login' },
     { engine: 'codex', installed: true, version: '0.72.0', account: 'key', keyEnd: '4f2a' },
   ],
+  accounts: [
+    { id: 'claude', engine: 'claude', name: '', chosen: true, account: 'login', command: 'claude auth login' },
+    {
+      id: 'trabalho',
+      engine: 'claude',
+      name: 'Trabalho',
+      account: 'login',
+      command: "CLAUDE_CONFIG_DIR=/dados/contas/trabalho claude auth login",
+      resetsAt: at(-1, 18, 0),
+    },
+    { id: 'codex', engine: 'codex', name: '', chosen: true, account: 'key', keyEnd: '4f2a', command: 'codex login' },
+  ],
+  providers: [
+    { id: 'llama', name: 'Llama local', address: 'http://localhost:11434/v1', models: ['llama4:8b'] },
+    { id: 'roteador', name: 'OpenRouter', address: 'https://models.example.com/v1', keyEnd: '7ae3', models: ['qwen-4', 'mistral-4'] },
+  ],
+  choices: { autoSwitch: false, autoWait: false },
   limitUsd: 50,
   connectors: [
     { id: 'github', name: 'GitHub', address: 'https://mcp.example.com/github', on: true, tools: 14 },
@@ -37,6 +54,12 @@ export const emptySettings: Settings = {
     { engine: 'claude', installed: true, version: '2.1.0' },
     { engine: 'codex', installed: false },
   ],
+  accounts: [
+    { id: 'claude', engine: 'claude', name: '', chosen: true, command: 'claude auth login' },
+    { id: 'codex', engine: 'codex', name: '', chosen: true, command: 'codex login' },
+  ],
+  providers: [],
+  choices: demoSettings.choices,
   connectors: [],
   secrets: [],
   backup: { days: [], folder: demoSettings.backup.folder, copies: [] },
@@ -47,10 +70,25 @@ export const emptySettings: Settings = {
 /** The address of a connector that never answers, to see how that is told. */
 export const SILENT_ADDRESS = 'http://localhost:9'
 
-const withEngine = (settings: Settings, engine: Engine, change: Partial<Settings['engines'][number]>): Settings => ({
-  ...settings,
-  engines: settings.engines.map((one) => (one.engine === engine ? { ...one, ...change } : one)),
-})
+/** The way the account in use of an engine answers, which the engine tells as its own. */
+function signedIn(settings: Settings, engine: Engine, change: Pick<AccountInfo, 'account' | 'keyEnd'>): Settings {
+  const changed = <T extends { engine: Engine; chosen?: true }>(one: T, chosen: boolean): T =>
+    one.engine === engine && chosen ? { ...one, ...change } : one
+  return {
+    ...settings,
+    engines: settings.engines.map((one) => changed(one, true)),
+    accounts: settings.accounts.map((one) => changed(one, one.chosen === true)),
+  }
+}
+
+/** Puts an account in use, in the place of the other one of its engine. */
+function chosen(settings: Settings, id: string): Settings {
+  const next = settings.accounts.find((one) => one.id === id)
+  if (!next) return settings
+  const { engine } = next
+  const accounts = settings.accounts.map((one) => (one.engine === engine ? { ...one, chosen: one.id === id || undefined } : one))
+  return signedIn({ ...settings, accounts }, engine, { account: next.account, keyEnd: next.keyEnd })
+}
 
 export function replaced<T extends { id: string }>(list: T[], next: T): T[] {
   return list.some((one) => one.id === next.id) ? list.map((one) => (one.id === next.id ? next : one)) : [...list, next]
@@ -58,18 +96,48 @@ export function replaced<T extends { id: string }>(list: T[], next: T): T[] {
 
 export const without = <T extends { id: string }>(list: T[], id: string): T[] => list.filter((one) => one.id !== id)
 
+/** What a made-up service says when tried: the silent address answers nothing. */
+export const triedService = (address: string): ServiceReport =>
+  address.startsWith(SILENT_ADDRESS) ? { models: [], problem: 'offline' } : { models: ['llama4:8b', 'qwen-4'] }
+
 /** The settings after the change asked for. */
 export function changeSettings(settings: Settings, question: SettingsQuestion): Settings {
   switch (question.type) {
     case 'settings':
       return settings
     case 'setKey':
-      return withEngine(settings, question.engine, {
+      return signedIn(settings, question.engine, {
         account: question.key ? 'key' : undefined,
         keyEnd: question.key?.slice(-4),
       })
     case 'connect':
-      return withEngine(settings, question.engine, { account: 'login' })
+      return signedIn(settings, question.engine, { account: 'login' })
+    case 'putAccount': {
+      const { id, engine, name, key } = question
+      const before = settings.accounts.find((one) => one.id === id)
+      const command = before?.command ?? `${engine === 'claude' ? 'CLAUDE_CONFIG_DIR' : 'CODEX_HOME'}=/dados/contas/${id} ${engine} login`
+      const next: AccountInfo = { ...before, id, engine, name, command }
+      if (key !== undefined) Object.assign(next, { account: key ? 'key' : undefined, keyEnd: key.slice(-4) || undefined })
+      return { ...settings, accounts: replaced(settings.accounts, next) }
+    }
+    case 'useAccount':
+      return chosen(settings, question.id)
+    case 'removeAccount': {
+      const removed = settings.accounts.find((one) => one.id === question.id)
+      const kept = removed?.chosen ? chosen(settings, removed.engine) : settings
+      return { ...kept, accounts: without(kept.accounts, question.id) }
+    }
+    case 'setAccountChoices': {
+      const { autoSwitch, autoWait } = question
+      return { ...settings, choices: { autoSwitch, autoWait } }
+    }
+    case 'putProvider': {
+      const { id, name, address, key, models } = question
+      const keyEnd = key?.slice(-4) ?? settings.providers.find((one) => one.id === id)?.keyEnd
+      return { ...settings, providers: replaced(settings.providers, { id, name, address, keyEnd, models }) }
+    }
+    case 'removeProvider':
+      return { ...settings, providers: without(settings.providers, question.id) }
     case 'setLimit':
       return { ...settings, limitUsd: question.limitUsd }
     case 'putConnector': {

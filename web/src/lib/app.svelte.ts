@@ -251,6 +251,10 @@ export class App {
     this.#connection.resume(conversationId, agentId)
   }
 
+  waitReset(conversationId: string, agentId: string): void {
+    this.#connection.waitReset(conversationId, agentId)
+  }
+
   rename(conversation: ConversationView, title: string): void {
     this.#connection.rename(conversation.id, title)
   }

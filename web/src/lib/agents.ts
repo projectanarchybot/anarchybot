@@ -61,3 +61,6 @@ function written(one: Profile): string {
     [files, commands, web, connectors],
   ])
 }
+
+/** A model as the person knows it: one of a service is written with the service before it. */
+export const modelName = (model: string): string => model.replace(/^@[^:]+:/, '')

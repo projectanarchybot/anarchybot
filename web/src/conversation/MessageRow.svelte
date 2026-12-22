@@ -45,6 +45,9 @@
       <time class="text-13 text-muted tabular-nums">{at}</time>
     </header>
     <div class="flex min-w-0 flex-col gap-2.5 pt-2.5 max-mid:col-span-2">
+      {#if message.switched}
+        <p class="flex items-center gap-2 text-13 text-muted"><Icon name="retry" size={16} />{t.switched[message.switched.why](message.switched.account)}</p>
+      {/if}
       {#if message.blocks.length > 0 || message.open}<Markdown blocks={message.blocks} caret={message.open} />{/if}
       {#if message.steps.length > 0}<Steps steps={message.steps} />{/if}
       {#if message.approval}
