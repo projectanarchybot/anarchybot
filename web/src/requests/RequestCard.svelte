@@ -49,7 +49,7 @@
   {#if approval.reason}<p class="text-15 [overflow-wrap:anywhere]">{approval.reason}</p>{/if}
   <code class="command max-h-50">{approval.command ?? approval.target}</code>
 
-  <AnswerButtons {approval} refuseLook="danger" more={open} />
+  <AnswerButtons {approval} conversationId={request.conversationId} refuseLook="danger" more={open} />
 </article>
 
 <style>

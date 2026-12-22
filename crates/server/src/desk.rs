@@ -4,10 +4,11 @@ use std::{future::ready, path::Path, time::Instant};
 
 use anarchy_core::CoreError;
 use anarchy_store::StoreError;
+use anarchy_tools::listening;
 
 use crate::{
     access::Attempt,
-    preview::{self, Unshown},
+    preview::Unshown,
     session::{Session, refused, reply},
     terminal::Unopened,
     wire::{Command, Payload, PreviewPorts, Reason, TerminalList},
@@ -114,7 +115,7 @@ impl Session {
                 let mut ports = Vec::new();
                 if preview.is_on() {
                     let folder = self.project_folder().await?;
-                    ports = preview::listening(&self.app.find, Path::new(&folder)).await;
+                    ports = listening(&self.app.find, Path::new(&folder)).await;
                     ports.retain(|port| !preview.own_ports().contains(port));
                 }
                 Ok(Some(Payload::Preview(PreviewPorts {

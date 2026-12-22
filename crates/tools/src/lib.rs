@@ -5,6 +5,8 @@
 mod http;
 mod mcp;
 mod oauth;
+mod pass;
+mod ports;
 mod push;
 mod scrub;
 mod secret_request;
@@ -21,6 +23,8 @@ pub use oauth::{
     AuthServer, Challenge, Client, Granted, Oauth, OauthError, Pkce, Protected, authorize_url,
     decode_query, random_token,
 };
+pub use pass::{bridge, drop_hop_by_hop, send_over};
+pub use ports::listening;
 pub use push::{BadSubscription, Delivery, PushError, PushMessage, Subscription, VapidKey};
 pub use scrub::Scrubber;
 pub use secret_request::{REQUEST_TOOL, SecretRequest, request_tool};
@@ -30,3 +34,4 @@ pub use telegram::{
     within_limit,
 };
 pub use wall::Reach;
+pub use wall::is_public;

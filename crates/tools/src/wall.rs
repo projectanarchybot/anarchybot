@@ -73,7 +73,8 @@ fn is_never(ip: IpAddr) -> bool {
 }
 
 /// Whether an address is one of the web at large.
-fn is_public(ip: IpAddr) -> bool {
+#[must_use]
+pub fn is_public(ip: IpAddr) -> bool {
     if is_never(ip) {
         return false;
     }

@@ -6,6 +6,7 @@ mod mcp;
 mod oauth;
 mod serving;
 mod team;
+mod watching;
 
 use std::{
     path::Path,
@@ -26,6 +27,7 @@ pub use browser::Browser;
 pub use mcp::FakeMcp;
 pub use oauth::{Deeds, FakeSignIn, Ways};
 pub use team::{Team, events_until, request};
+pub use watching::{Came, Watching, serve_folder};
 
 /// Makes a folder a Git repository on branch `main`, with what is in it committed.
 ///
@@ -69,7 +71,7 @@ pub fn wire_profile(name: &str, engine: &str) -> Value {
     json!({
         "name": name, "role": "Tests", "instructions": "", "engine": engine,
         "model": "fake", "shape": "ring", "color": "blue", "autonomy": "ask",
-        "tools": {"files": true, "commands": true, "web": false, "connectors": [], "skills": []},
+        "tools": {"files": true, "commands": true, "web": false, "browser": false, "connectors": [], "skills": []},
         "team": {"delegates": false, "calls": [], "depth": 3},
     })
 }

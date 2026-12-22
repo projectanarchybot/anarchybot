@@ -3,7 +3,7 @@
   import { now } from '../lib/clock.svelte'
   import { stopwatch } from '../lib/format'
   import type { Activity } from '../lib/protocol'
-  import { agentHref, settingsHref } from '../lib/route'
+  import { agentHref, conversationHref, settingsHref } from '../lib/route'
   import { t } from '../lib/texts'
   import AgentBadge from '../ui/AgentBadge.svelte'
   import Icon from '../ui/Icon.svelte'
@@ -13,18 +13,19 @@
   import { describe } from './describe'
 
   type Props = {
+    conversationId: string
     activity: Activity
-    onstop?: () => void
-    onresume?: () => void
-    onwait?: () => void
-    /** Takes the person to the request that is waiting. */
+    /** Takes the person to the request that is waiting. Outside the conversation, that is to open it. */
     onsee?: () => void
   }
-  let { activity, onstop, onresume, onwait, onsee }: Props = $props()
+  let { conversationId, activity, onsee = () => (location.hash = conversationHref(conversationId)) }: Props = $props()
 
   const app = useApp()
   const agent = $derived(app.agent(activity.agentId))
   const text = $derived(describe(activity, (id) => app.agent(id)))
+
+  const stop = () => app.stop(conversationId, activity.agentId)
+  const resume = () => app.resume(conversationId, activity.agentId)
 </script>
 
 <!-- With room, the button says what it does. In the narrow column it becomes its icon. -->
@@ -33,9 +34,9 @@
     <button
       type="button"
       class={[
-      'finger flex h-10 flex-none items-center justify-center rounded-full bg-white font-semibold text-[#101214] disabled:opacity-60 @max-[360px]:w-10 @min-[360px]:px-4',
-      narrow,
-    ]}
+        'finger flex h-10 flex-none items-center justify-center rounded-full bg-white font-semibold text-[#101214] @max-[360px]:w-10 @min-[360px]:px-4',
+        narrow,
+      ]}
       aria-label={label}
       title={label}
       {onclick}
@@ -52,13 +53,13 @@
   {#snippet end()}
     {#if activity.state === 'working'}
       <span class="text-20 font-medium text-pill-green tabular-nums">{stopwatch(now() - activity.since)}</span>
-      {#if onstop}
+      {#if app.participates}
         <button
           type="button"
           class="finger flex size-10 flex-none items-center justify-center rounded-full border-2 border-pill-red"
           aria-label={t.pill.stop(agent.name)}
           title={t.pill.stop(agent.name)}
-          onclick={onstop}
+          onclick={stop}
         >
           <span class="size-[13px] rounded-[3px] bg-pill-red"></span>
         </button>
@@ -70,15 +71,15 @@
     {:else if activity.state === 'done'}
       <IconTile icon="check" tone="pillGreen" size={40} round />
     {:else if activity.state === 'stopped'}
-      {@render action(t.pill.resume, 'play', onresume)}
+      {@render action(t.pill.resume, 'play', app.participates ? resume : undefined)}
     {:else if activity.state === 'paused'}
-      {@render action(t.pill.cancel, 'x', onstop)}
+      {@render action(t.pill.cancel, 'x', app.participates ? stop : undefined)}
     {:else if activity.state === 'failed' && activity.resetsAt !== undefined}
-      {@render action(t.pill.waitReset, 'clock', onwait)}
+      {@render action(t.pill.waitReset, 'clock', app.participates ? () => app.waitReset(conversationId, activity.agentId) : undefined)}
     {:else if activity.state === 'failed' && activity.kind === 'signedOut'}
       {@render action(t.pill.connect, 'logIn', app.owns ? () => (location.hash = settingsHref('modelos')) : undefined)}
     {:else if activity.state === 'failed'}
-      {@render action(t.pill.retry, 'retry', onresume)}
+      {@render action(t.pill.retry, 'retry', app.participates ? resume : undefined)}
     {:else}
       {const raise = $derived(activity.of === 'all' ? settingsHref('limite') : agentHref(activity.agentId))}
       {@render action(t.pill.raise, 'trendingUp', app.owns ? () => (location.hash = raise) : undefined)}

@@ -7,6 +7,7 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
+anarchy-browser.workspace = true
 anarchy-engine.workspace = true
 anarchy-store.workspace = true
 anarchy-tools.workspace = true

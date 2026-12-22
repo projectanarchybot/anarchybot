@@ -286,7 +286,7 @@ async fn a_lost_vault_key_leaves_the_settings_and_the_notices_working() -> Resul
         server, folders, ..
     } = running;
     server.shutdown().await;
-    std::fs::remove_file(folders.root.path().join("data/vault.key"))?;
+    fs::remove_file(folders.root.path().join("data/vault.key"))?;
 
     let running = Running::over(folders, PING_EVERY).await?;
     let tab = running.tab().await?;

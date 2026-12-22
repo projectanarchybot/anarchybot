@@ -62,6 +62,10 @@
   --pill-red: #ff5a4d;
   --pill-green-soft: #12402c;
   --pill-orange-soft: #4a2712;
+
+  /* The mark of an agent lies over a site, not over a screen of ours: the same in both themes. */
+  --mark: #f06010;
+  --mark-ink: #a33e08;
 }
 
 /* What is drawn dark in both themes. The colours are declared on it too, so that they are read there. */
@@ -118,6 +122,8 @@
   --color-pill-red: var(--pill-red);
   --color-pill-green-soft: var(--pill-green-soft);
   --color-pill-orange-soft: var(--pill-orange-soft);
+  --color-mark: var(--mark);
+  --color-mark-ink: var(--mark-ink);
 }
 
 @theme {

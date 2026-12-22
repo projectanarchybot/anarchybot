@@ -1,0 +1,255 @@
+//! The proxy every browser goes through for everything, loopback included. It resolves a name once,
+//! checks every address it stands for, and connects to what it checked, so that no page reaches
+//! inside by a name that points there, a redirect, a frame or a socket.
+
+use std::{
+    collections::BTreeSet,
+    convert::Infallible,
+    future::Future,
+    net::{Ipv4Addr, SocketAddr},
+    pin::Pin,
+    sync::{Arc, PoisonError},
+    time::{Duration, Instant},
+};
+
+use anarchy_tools::{bridge, drop_hop_by_hop, send_over};
+use http_body_util::{BodyExt, Either, Full};
+use hyper::{
+    Method, Request, Response, StatusCode, Uri,
+    body::{Bytes, Incoming},
+    header::{self, HeaderValue},
+    server::conn::http1,
+    service::service_fn,
+    upgrade,
+};
+use hyper_util::rt::TokioIo;
+use tokio::{
+    io::copy_bidirectional,
+    net::{TcpListener, TcpStream, lookup_host},
+    sync::Mutex,
+    time::timeout,
+};
+use tokio_util::sync::{CancellationToken, DropGuard};
+
+use crate::address::{Place, place};
+
+const RESOLVE_WITHIN: Duration = Duration::from_secs(10);
+const CONNECT_WITHIN: Duration = Duration::from_secs(10);
+/// How long the app has to begin its answer. One being built may take long.
+const ANSWER_WITHIN: Duration = Duration::from_secs(5 * 60);
+/// How long the ports found are believed. A page asks for many things at once.
+const PORTS_FOR: Duration = Duration::from_secs(1);
+/// A port not among them is looked for again once they are this old, for an app just started.
+const PORTS_SETTLED: Duration = Duration::from_millis(200);
+pub(crate) const REFUSAL: &str = "anarchy does not let a page reach this address.";
+
+/// Tells the ports listened on by the apps of the project of a folder.
+pub type LocalPorts =
+    Arc<dyn Fn(String) -> Pin<Box<dyn Future<Output = Vec<u16>> + Send>> + Send + Sync>;
+
+/// What a browser may reach.
+pub(crate) struct Rule {
+    /// Names never reached: those the server is known by.
+    pub(crate) closed: Vec<String>,
+    pub(crate) ports: LocalPorts,
+    /// The folders whose apps are reached: those the agent worked in with this browser.
+    folders: std::sync::Mutex<BTreeSet<String>>,
+    seen: Mutex<Option<(Instant, Vec<u16>)>>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub(crate) enum Unreached {
+    #[error("{REFUSAL}")]
+    Forbidden,
+    #[error("the address did not answer")]
+    Unreachable,
+}
+
+impl Rule {
+    pub(crate) fn new(closed: Vec<String>, ports: LocalPorts) -> Self {
+        Self {
+            closed,
+            ports,
+            folders: std::sync::Mutex::default(),
+            seen: Mutex::default(),
+        }
+    }
+
+    fn folders(&self) -> std::sync::MutexGuard<'_, BTreeSet<String>> {
+        // Nothing done under this lock can panic halfway.
+        self.folders.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub(crate) fn serve_folder(&self, folder: &str) {
+        self.folders().insert(folder.to_owned());
+    }
+
+    /// The addresses of `host` that may be asked, or why none.
+    pub(crate) async fn check(&self, host: &str, port: u16) -> Result<Vec<SocketAddr>, Unreached> {
+        let bare = host.trim_start_matches('[').trim_end_matches(']');
+        let name = bare.trim_end_matches('.').to_ascii_lowercase();
+        if self.closed.contains(&name) {
+            return Err(Unreached::Forbidden);
+        }
+        let found = timeout(RESOLVE_WITHIN, lookup_host((bare, port))).await;
+        let Ok(Ok(found)) = found else {
+            return Err(Unreached::Unreachable);
+        };
+        let found: Vec<_> = found.collect();
+        for address in &found {
+            match place(address.ip()) {
+                Place::Public => {}
+                Place::Here if self.is_of_the_project(port).await => {}
+                // One bad address among good ones is a name not to be trusted.
+                Place::Here | Place::Forbidden => return Err(Unreached::Forbidden),
+            }
+        }
+        if found.is_empty() {
+            return Err(Unreached::Unreachable);
+        }
+        Ok(found)
+    }
+
+    async fn is_of_the_project(&self, port: u16) -> bool {
+        let mut seen = self.seen.lock().await;
+        if let Some((at, ports)) = &*seen
+            && at.elapsed() < PORTS_FOR
+            && (ports.contains(&port) || at.elapsed() < PORTS_SETTLED)
+        {
+            return ports.contains(&port);
+        }
+        let folders: Vec<_> = self.folders().iter().cloned().collect();
+        let mut ports = Vec::new();
+        for folder in folders {
+            ports.extend((self.ports)(folder).await);
+        }
+        let found = ports.contains(&port);
+        *seen = Some((Instant::now(), ports));
+        found
+    }
+
+    async fn reach(&self, host: &str, port: u16) -> Result<TcpStream, Unreached> {
+        for address in self.check(host, port).await? {
+            if let Ok(Ok(stream)) = timeout(CONNECT_WITHIN, TcpStream::connect(address)).await {
+                return Ok(stream);
+            }
+        }
+        Err(Unreached::Unreachable)
+    }
+}
+
+/// Listening on this machine until dropped, when what goes through it is cut.
+pub(crate) struct Wall {
+    pub(crate) address: SocketAddr,
+    _stop: DropGuard,
+}
+
+impl Wall {
+    pub(crate) async fn start(rule: Arc<Rule>) -> std::io::Result<Self> {
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await?;
+        let address = listener.local_addr()?;
+        let stop = CancellationToken::new();
+        let serving = stop.clone();
+        tokio::spawn(async move {
+            while let Some(Ok((stream, _))) = serving.run_until_cancelled(listener.accept()).await {
+                let (rule, stop) = (Arc::clone(&rule), serving.clone());
+                tokio::spawn(async move {
+                    let service =
+                        service_fn(|request| pass(Arc::clone(&rule), stop.clone(), request));
+                    let connection = http1::Builder::new()
+                        .serve_connection(TokioIo::new(stream), service)
+                        .with_upgrades();
+                    // Failing means the browser closed it.
+                    let _ = stop.run_until_cancelled(connection).await;
+                });
+            }
+        });
+        Ok(Self {
+            address,
+            _stop: stop.drop_guard(),
+        })
+    }
+}
+
+type Answer = Response<Either<Incoming, Full<Bytes>>>;
+
+fn refuse(status: StatusCode, why: &'static str) -> Answer {
+    let mut answer = Response::new(Either::Right(Full::new(Bytes::from_static(why.as_bytes()))));
+    *answer.status_mut() = status;
+    answer.headers_mut().insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_static("text/plain; charset=utf-8"),
+    );
+    answer
+}
+
+fn refused(why: Unreached) -> Answer {
+    match why {
+        Unreached::Forbidden => refuse(StatusCode::FORBIDDEN, REFUSAL),
+        Unreached::Unreachable => refuse(StatusCode::BAD_GATEWAY, "The address did not answer."),
+    }
+}
+
+async fn pass(
+    rule: Arc<Rule>,
+    stop: CancellationToken,
+    mut request: Request<Incoming>,
+) -> Result<Answer, Infallible> {
+    let Some(authority) = request.uri().authority().cloned() else {
+        return Ok(refuse(StatusCode::BAD_REQUEST, "Only a proxy."));
+    };
+    let is_tunnel = request.method() == Method::CONNECT;
+    // Secure pages and every socket come by a tunnel, so a plain one is all that is read.
+    if !is_tunnel && request.uri().scheme_str() != Some("http") {
+        return Ok(refuse(StatusCode::BAD_REQUEST, "Only web addresses."));
+    }
+    let port = authority
+        .port_u16()
+        .unwrap_or(if is_tunnel { 443 } else { 80 });
+    let mut server = match rule.reach(authority.host(), port).await {
+        Ok(server) => server,
+        Err(why) => return Ok(refused(why)),
+    };
+    if is_tunnel {
+        let tunnel = upgrade::on(&mut request);
+        tokio::spawn(async move {
+            stop.run_until_cancelled(async {
+                if let Ok(browser) = tunnel.await {
+                    // Failing means one of the two ends closed.
+                    let _ = copy_bidirectional(&mut TokioIo::new(browser), &mut server).await;
+                }
+            })
+            .await;
+        });
+        return Ok(Response::new(Either::Right(Full::default())));
+    }
+    let from_browser = request
+        .headers()
+        .contains_key(header::UPGRADE)
+        .then(|| upgrade::on(&mut request));
+    let (mut parts, body) = request.into_parts();
+    let path = parts.uri.path_and_query().cloned();
+    parts.uri = path.map(Uri::from).unwrap_or_default();
+    drop_hop_by_hop(&mut parts.headers);
+    if let Ok(host) = HeaderValue::from_str(authority.as_str()) {
+        parts.headers.insert(header::HOST, host);
+    }
+    let asked = Request::from_parts(parts, body.boxed());
+    let until = stop.clone().cancelled_owned();
+    let answered = timeout(ANSWER_WITHIN, send_over(server, asked, until)).await;
+    let Ok(Some(mut answer)) = answered else {
+        return Ok(refused(Unreached::Unreachable));
+    };
+    if answer.status() == StatusCode::SWITCHING_PROTOCOLS
+        && let Some(from_browser) = from_browser
+    {
+        let from_server = upgrade::on(&mut answer);
+        tokio::spawn(async move {
+            stop.run_until_cancelled(bridge(from_browser, from_server))
+                .await;
+        });
+    }
+    let (mut parts, body) = answer.into_parts();
+    drop_hop_by_hop(&mut parts.headers);
+    Ok(Response::from_parts(parts, Either::Left(body)))
+}

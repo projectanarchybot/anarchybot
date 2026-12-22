@@ -753,6 +753,7 @@ impl Session {
         }
         self.app.hub.cut(&id, &self.tab);
         self.app.terminals.end_browser(&id);
+        self.app.viewers.end_browser(&id);
         self.app.preview.end_browser(&id);
         let settings = settings::read(&self.app, &self.who, false).await;
         let done = settings.map(|it| Some(Payload::Settings(it)));

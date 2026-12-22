@@ -1,0 +1,280 @@
+//! The browser of one conversation as both see it: whose it is, what was done in it, where it is
+//! being acted on, and whether the person has taken it over.
+
+use std::{
+    collections::HashSet,
+    sync::{Arc, Mutex, MutexGuard, PoisonError},
+    time::Duration,
+};
+
+use anarchy_engine::{Deed, Needs};
+use tokio::{sync::watch, time::Instant};
+
+use crate::{
+    act::{Area, Intent, site_of},
+    page::{Frame, Page, Place, Size},
+    pool::Running,
+};
+
+const MOST_REMEMBERED: usize = 50;
+
+/// One thing the agent did.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Did {
+    pub deed: Deed,
+    pub on: String,
+    /// `None` while it is being done.
+    pub ok: Option<bool>,
+    /// Since the first thing done.
+    pub after: Duration,
+}
+
+/// What the person sees beside the picture.
+#[derive(Debug, Clone, Default)]
+pub struct View {
+    /// Whose browser it is. `None` before an agent uses one here.
+    pub agent: Option<String>,
+    pub place: Place,
+    pub loading: bool,
+    /// The size of the page, which the mark and what the person does are measured in.
+    pub size: Size,
+    /// Whether there is a page to see.
+    pub open: bool,
+    /// Whether the person has taken it over.
+    pub held: bool,
+    /// Where the agent last acted.
+    pub mark: Option<Area>,
+    pub log: Vec<Did>,
+}
+
+/// The page of a conversation and the browser it is in.
+#[derive(Clone)]
+pub(crate) struct Shown {
+    pub(crate) page: Arc<Page>,
+    pub(crate) running: Arc<Running>,
+}
+
+#[derive(Default)]
+struct State {
+    agent: Option<String>,
+    shown: Option<Shown>,
+    /// The sites the agent may act on, allowed once in this conversation.
+    sites: HashSet<String>,
+    log: Vec<Did>,
+    began: Option<Instant>,
+    /// Where it was acted on, and at which address: it means nothing at another.
+    mark: Option<(Area, String)>,
+    /// How many times the person took it over, and how many the agent was told of.
+    taken: u64,
+    told: u64,
+    watchers: usize,
+    /// When the last watcher left.
+    unwatched: Option<Instant>,
+}
+
+pub(crate) struct Window {
+    state: Mutex<State>,
+    pub(crate) held: watch::Sender<bool>,
+    /// Told when anything of what is seen changes, the page aside.
+    pub(crate) changed: watch::Sender<()>,
+}
+
+impl Default for Window {
+    fn default() -> Self {
+        Self {
+            state: Mutex::default(),
+            held: watch::Sender::new(false),
+            changed: watch::Sender::new(()),
+        }
+    }
+}
+
+impl Window {
+    fn state(&self) -> MutexGuard<'_, State> {
+        // Nothing done under this lock can panic halfway.
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn tell(&self) {
+        self.changed.send_replace(());
+    }
+
+    /// The page, when there is one that still answers.
+    pub(crate) fn shown(&self) -> Option<Shown> {
+        let shown = self.state().shown.clone();
+        shown.filter(|shown| shown.page.is_open() && !shown.running.cdp.is_gone())
+    }
+
+    /// The page of this agent.
+    pub(crate) fn shown_to(&self, agent: &str) -> Option<Shown> {
+        let is_theirs = self.state().agent.as_deref() == Some(agent);
+        self.shown().filter(|_| is_theirs)
+    }
+
+    /// Takes a page as the one of this conversation, and gives back the one it replaces.
+    pub(crate) fn show(&self, agent: &str, shown: Shown) -> Option<Shown> {
+        let mut state = self.state();
+        if state.agent.as_deref() != Some(agent) {
+            state.log.clear();
+            state.began = None;
+            state.sites.clear();
+            state.agent = Some(agent.to_owned());
+        }
+        state.mark = None;
+        let before = state.shown.replace(shown);
+        drop(state);
+        self.tell();
+        before
+    }
+
+    /// The page of a browser that is being closed.
+    pub(crate) fn lose(&self, running: &Arc<Running>) {
+        let mut state = self.state();
+        let is_it = state
+            .shown
+            .as_ref()
+            .is_some_and(|shown| Arc::ptr_eq(&shown.running, running));
+        if is_it {
+            state.shown = None;
+            state.mark = None;
+            drop(state);
+            self.tell();
+        }
+    }
+
+    /// What a use takes here, once what was already allowed in this conversation is left out.
+    pub(crate) fn needs(&self, mut intent: Intent) -> Intent {
+        let Some(site) = intent.site.clone() else {
+            return intent;
+        };
+        let acts = intent.deed == Deed::Open || intent.deed.changes();
+        if acts && intent.needs < Needs::NewSite && !self.state().sites.contains(&site) {
+            intent.needs = Needs::NewSite;
+            // What is asked about is the site it leads to.
+            if site_of(&intent.at).as_ref() != Some(&site) {
+                intent.at = format!("https://{site}");
+            }
+        }
+        intent
+    }
+
+    pub(crate) fn allow(&self, site: String) {
+        self.state().sites.insert(site);
+    }
+
+    /// Whether the person took it over since the agent was last told.
+    pub(crate) fn take_news(&self) -> bool {
+        let mut state = self.state();
+        let news = state.told < state.taken;
+        state.told = state.taken;
+        news
+    }
+
+    pub(crate) fn begin(&self, deed: Deed, on: String) {
+        let mut state = self.state();
+        let began = *state.began.get_or_insert_with(Instant::now);
+        state.mark = None;
+        if state.log.len() == MOST_REMEMBERED {
+            state.log.remove(0);
+        }
+        state.log.push(Did {
+            deed,
+            on,
+            ok: None,
+            after: began.elapsed(),
+        });
+        drop(state);
+        self.tell();
+    }
+
+    pub(crate) fn end(&self, ok: bool, mark: Option<(Area, String)>) {
+        let mut state = self.state();
+        if let Some(did) = state.log.last_mut() {
+            did.ok = Some(ok);
+        }
+        state.mark = mark;
+        drop(state);
+        self.tell();
+    }
+
+    pub(crate) fn take_over(&self) {
+        let mut state = self.state();
+        if self.held.send_replace(true) {
+            return;
+        }
+        state.taken += 1;
+        state.mark = None;
+        state.unwatched = (state.watchers == 0).then(Instant::now);
+        drop(state);
+        self.tell();
+    }
+
+    pub(crate) fn give_back(&self) {
+        if self.held.send_replace(false) {
+            self.tell();
+        }
+    }
+
+    pub(crate) fn is_held(&self) -> bool {
+        *self.held.borrow()
+    }
+
+    pub(crate) fn is_watched(&self) -> bool {
+        self.state().watchers > 0
+    }
+
+    /// How many watch, after one came or left.
+    pub(crate) fn watched(&self, came: bool) -> usize {
+        let mut state = self.state();
+        state.watchers = match came {
+            true => state.watchers + 1,
+            false => state.watchers.saturating_sub(1),
+        };
+        state.unwatched = (state.watchers == 0).then(Instant::now);
+        state.watchers
+    }
+
+    /// Gives back a browser taken over and then left alone, so that no agent waits for ever.
+    pub(crate) fn give_back_if_left(&self, after: Duration) {
+        let left = self
+            .state()
+            .unwatched
+            .is_some_and(|at| at.elapsed() >= after);
+        if left {
+            self.give_back();
+        }
+    }
+
+    pub(crate) async fn view(&self) -> View {
+        let shown = self.shown();
+        let place = match &shown {
+            Some(shown) => shown.page.place().await.unwrap_or_default(),
+            None => Place::default(),
+        };
+        let state = self.state();
+        View {
+            agent: state.agent.clone(),
+            loading: shown.as_ref().is_some_and(|shown| shown.page.is_loading()),
+            size: shown
+                .as_ref()
+                .map(|shown| shown.page.size())
+                .unwrap_or_default(),
+            open: shown.is_some(),
+            held: self.is_held(),
+            mark: state
+                .mark
+                .as_ref()
+                .filter(|(_, at)| *at == place.url)
+                .map(|(area, _)| *area),
+            log: state.log.clone(),
+            place,
+        }
+    }
+}
+
+/// What a watcher receives.
+#[derive(Debug)]
+pub enum Seen {
+    View(Box<View>),
+    Frame(Arc<Frame>),
+}

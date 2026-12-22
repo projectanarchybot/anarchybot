@@ -1,6 +1,7 @@
 //! Decides who answers, runs the turns and tells what happens. It knows nothing about HTTP.
 
 mod accounts;
+mod agent_browser;
 mod approvals;
 mod assemble;
 mod attachments;
@@ -61,6 +62,7 @@ use tokio_util::{
 };
 
 pub use accounts::{AccountStatus, Models};
+pub use agent_browser::Browsing;
 pub use anarchy_tools::ServiceProblem;
 pub use attachments::{LARGEST_FILE, Upload};
 pub use browsers::Who;
@@ -127,6 +129,7 @@ pub struct Settings {
     pub telegram_api: String,
     /// An origin taken for a push service besides those of the browsers, to test with.
     pub push_service: Option<String>,
+    pub browsing: Browsing,
 }
 
 /// Where the attached files are kept when no other folder is given, inside the data folder.
@@ -149,6 +152,7 @@ impl Settings {
             },
             sign_in_with: None,
             files: files_in(&data),
+            browsing: Browsing::none(&data),
             data,
             approval_wait: Duration::from_secs(10 * 60),
             approval_lifetime: Duration::from_secs(60 * 60),
@@ -206,6 +210,7 @@ struct Inner {
     engines: Engines,
     accounts: Accounts,
     connectors: Connectors,
+    browsers: Arc<anarchy_browser::Browsers>,
     notices: Notices,
     server_id: String,
     events: broadcast::Sender<Event>,
@@ -292,6 +297,7 @@ impl Core {
             order: Mutex::default(),
             wake: Notify::new(),
             ended: watch::Sender::new(()),
+            browsers: settings.browsing.start()?,
             rescheduled: Notify::new(),
             signals: Mutex::default(),
             turns_at_once: settings.turns_at_once.max(1),
@@ -331,6 +337,7 @@ impl Core {
         self.inner.connectors.stop().await;
         self.inner.tasks.close();
         self.inner.tasks.wait().await;
+        self.inner.browsers.shutdown().await;
         if let Some(inner) = Arc::into_inner(self.inner) {
             let _ = tokio::task::spawn_blocking(move || inner.store.close()).await;
         }
@@ -406,13 +413,17 @@ impl Core {
     ///
     /// Fails when there is no such agent.
     pub async fn remove_agent(&self, id: AgentId) -> Result<(), CoreError> {
-        let removal = self.inner.store.remove_agent(id, now()).await?;
+        let removal = self.inner.store.remove_agent(id.clone(), now()).await?;
         // Its routines turned themselves off.
         self.inner.tell(Event::Routines);
         for turn in removal.running {
             self.inner.signals(turn).await.stop.cancel();
         }
         self.inner.ended.send_replace(());
+        // What it was signed in to goes with it.
+        if let Err(error) = self.inner.browsers.forget(&id.to_string()).await {
+            log("could not erase the browser of an agent", &error);
+        }
         // The line moved where nothing was running for it to tell by itself.
         for conversation_id in removal.left_line {
             self.inner.tell_activities(&conversation_id, None).await;

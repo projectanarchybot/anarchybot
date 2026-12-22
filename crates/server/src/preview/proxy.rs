@@ -3,6 +3,7 @@
 
 use std::{sync::Arc, time::Duration};
 
+use anarchy_tools::{bridge, drop_hop_by_hop, send_over};
 use axum::{
     Router,
     body::Body,
@@ -10,25 +11,13 @@ use axum::{
     http::{HeaderMap, HeaderName, HeaderValue, Method, StatusCode, Uri, header},
     response::{IntoResponse, Response},
 };
-use hyper::{client::conn::http1, upgrade};
-use hyper_util::rt::TokioIo;
-use tokio::{io::copy_bidirectional, time::timeout};
+use hyper::upgrade;
+use tokio::time::timeout;
 
 use super::{ENTER, Grant, OUR_COOKIES, Preview, connect};
 
 /// How long the app has to begin its answer. One being built may take long.
 const ANSWER_WITHIN: Duration = Duration::from_secs(5 * 60);
-/// About one connection, not about what is sent.
-const HOP_BY_HOP: [&str; 7] = [
-    "keep-alive",
-    "proxy-authenticate",
-    "proxy-authorization",
-    "proxy-connection",
-    "te",
-    "trailer",
-    "transfer-encoding",
-];
-
 pub(crate) fn router(preview: Arc<Preview>) -> Router {
     Router::new().fallback(pass).with_state(preview)
 }
@@ -75,7 +64,7 @@ async fn pass(State(preview): State<Arc<Preview>>, mut request: Request) -> Resp
     let asked = for_app(request, origin, grant.port);
     let answered = grant.stop.run_until_cancelled(send(asked, &grant)).await;
     let mut answer = match answered {
-        Some(Ok(answer)) => answer,
+        Some(Some(answer)) => answer,
         _ => return refuse(StatusCode::BAD_GATEWAY, "The app did not answer."),
     };
     if answer.status() == StatusCode::SWITCHING_PROTOCOLS {
@@ -85,14 +74,8 @@ async fn pass(State(preview): State<Arc<Preview>>, mut request: Request) -> Resp
         let from_app = upgrade::on(&mut answer);
         let stop = grant.stop.clone();
         tokio::spawn(async move {
-            stop.run_until_cancelled(async {
-                if let (Ok(browser), Ok(app)) = tokio::join!(from_browser, from_app) {
-                    // Failing means one of the two ends closed.
-                    let _ = copy_bidirectional(&mut TokioIo::new(browser), &mut TokioIo::new(app))
-                        .await;
-                }
-            })
-            .await;
+            stop.run_until_cancelled(bridge(from_browser, from_app))
+                .await;
         });
     }
     let (mut parts, body) = answer.into_parts();
@@ -158,17 +141,12 @@ fn for_app(request: Request, origin: &str, port: u16) -> Request {
 async fn send(
     request: Request,
     grant: &Grant,
-) -> Result<axum::http::Response<hyper::body::Incoming>, ()> {
-    let stream = connect(grant.port).await.ok_or(())?;
-    let (mut sender, connection) = http1::handshake(TokioIo::new(stream)).await.map_err(drop)?;
-    let stop = grant.stop.clone();
-    // It goes on while the answer is read, and until then or until the grant ends.
-    tokio::spawn(async move {
-        // Failing means the app closed it, which whoever reads the answer learns.
-        let _ = stop.run_until_cancelled(connection.with_upgrades()).await;
-    });
-    let answer = timeout(ANSWER_WITHIN, sender.send_request(request)).await;
-    answer.map_err(drop)?.map_err(drop)
+) -> Option<axum::http::Response<hyper::body::Incoming>> {
+    let stream = connect(grant.port).await?;
+    let until = grant.stop.clone().cancelled_owned();
+    timeout(ANSWER_WITHIN, send_over(stream, request, until))
+        .await
+        .ok()?
 }
 
 /// Makes the answer of the app safe to hand to the browser. `false` when it sends it elsewhere.
@@ -245,18 +223,6 @@ fn cookie_of_app(cookie: &str) -> Option<String> {
 fn is_ours(pair: &str) -> bool {
     let name = pair.split('=').next().unwrap_or_default().trim();
     name.to_ascii_lowercase().starts_with(OUR_COOKIES)
-}
-
-/// Keeps what asks for another protocol: `Connection` and `Upgrade` go on only together.
-fn drop_hop_by_hop(headers: &mut HeaderMap) {
-    for name in HOP_BY_HOP {
-        headers.remove(name);
-    }
-    if headers.contains_key(header::UPGRADE) {
-        set(headers, header::CONNECTION, "upgrade");
-    } else {
-        headers.remove(header::CONNECTION);
-    }
 }
 
 fn set(headers: &mut HeaderMap, name: HeaderName, value: &str) {

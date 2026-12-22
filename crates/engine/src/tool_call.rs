@@ -65,8 +65,58 @@ pub enum Action {
     Ask {
         name: String,
     },
+    /// A use of the browser of the agent.
+    Browser {
+        deed: Deed,
+        /// What it is done to, in few words: an address, the name of a button or of a field.
+        on: String,
+        /// The page it is done on, or the address to open.
+        at: String,
+        needs: Needs,
+    },
     /// Anything not known here.
     Other,
+}
+
+/// What an agent does in its browser.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Deed {
+    Open,
+    Look,
+    Click,
+    Type,
+    Choose,
+    Key,
+    Scroll,
+    Back,
+    Wait,
+    Picture,
+    Download,
+}
+
+impl Deed {
+    /// Whether it can change something on a site, and not only look at it.
+    #[must_use]
+    pub fn changes(self) -> bool {
+        matches!(
+            self,
+            Self::Click | Self::Type | Self::Choose | Self::Key | Self::Download
+        )
+    }
+}
+
+/// What a use of the browser takes besides having it.
+/// Each takes more than the one before.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Needs {
+    Nothing,
+    /// The first time in this conversation at this site.
+    NewSite,
+    /// It sends something to the site, or takes a file from it.
+    Sends,
+    /// Only the person does it: a password, a code or a payment.
+    Person,
 }
 
 /// What a tool did to the lines of a file, when the engine says.

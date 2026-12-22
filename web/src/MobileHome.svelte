@@ -38,7 +38,7 @@
 
     <LinkPill />
     {#each workspace.live as { conversationId, activity } (`${conversationId} ${activity.agentId}`)}
-      <ActivityPill {activity} onstop={app.participates ? () => app.stop(conversationId, activity.agentId) : undefined} />
+      <ActivityPill {conversationId} {activity} />
     {/each}
 
     <ul class="flex flex-1 flex-col gap-3" aria-label={t.conversations}>

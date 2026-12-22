@@ -13,9 +13,32 @@ dependencies = [
 ]
 
 [[package]]
+name = "anarchy-browser"
+version = "0.0.0"
+dependencies = [
+ "anarchy-engine",
+ "anarchy-tools",
+ "anyhow",
+ "axum",
+ "base64",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "nix",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+ "tokio",
+ "tokio-util",
+ "tracing",
+]
+
+[[package]]
 name = "anarchy-core"
 version = "0.0.0"
 dependencies = [
+ "anarchy-browser",
  "anarchy-engine",
  "anarchy-store",
  "anarchy-tools",
@@ -55,9 +78,11 @@ dependencies = [
 name = "anarchy-server"
 version = "0.0.0"
 dependencies = [
+ "anarchy-browser",
  "anarchy-core",
  "anarchy-engine",
  "anarchy-store",
+ "anarchy-tools",
  "anyhow",
  "axum",
  "futures-util",
@@ -367,6 +392,7 @@ dependencies = [
 name = "engine-lab"
 version = "0.0.0"
 dependencies = [
+ "anarchy-browser",
  "anarchy-core",
  "anarchy-engine",
  "anarchy-server",

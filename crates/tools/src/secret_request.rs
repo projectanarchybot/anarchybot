@@ -255,8 +255,8 @@ impl SecretRequest {
             answer.push_str(&String::from_utf8_lossy(&read));
         }
         Ok(ToolReply {
-            text: cut(scrubber.scrub(&clean(&answer)), MODEL_READS),
             ok: status.is_success(),
+            ..ToolReply::done(cut(scrubber.scrub(&clean(&answer)), MODEL_READS))
         })
     }
 }

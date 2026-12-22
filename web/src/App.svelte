@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte'
+  import ActivityPill from './conversation/ActivityPill.svelte'
   import Conversation from './conversation/Conversation.svelte'
   import EmptyProject from './EmptyProject.svelte'
   import LinkPill from './conversation/LinkPill.svelte'
@@ -38,6 +39,7 @@
   const settingsPage = later(() => import('./settings/SettingsPage.svelte'))
   const usagePage = later(() => import('./usage/UsagePage.svelte'))
   const morePage = later(() => import('./MorePage.svelte'))
+  const browserPage = later(() => import('./browser/BrowserPage.svelte'))
   const search = later(() => import('./search/Search.svelte'))
   const newConversation = later(() => import('./NewConversation.svelte'))
   const folderDialog = later(() => import('./projects/FolderDialog.svelte'))
@@ -166,6 +168,12 @@
         <main class="flex min-h-0 min-w-0 flex-1 flex-col">
           {#await panelPart() then { default: Panel }}<Panel name={app.route.name} />{/await}
         </main>
+      {:else if app.route.page === 'browser'}
+        {#if app.current}
+          {#await browserPage() then { default: BrowserPage }}
+            {#key app.current}<BrowserPage conversation={app.current} Pill={ActivityPill} />{/key}
+          {/await}
+        {/if}
       {:else if app.current}
         <Conversation conversation={app.current} />
       {:else if workspace.project && workspace.conversations.length === 0 && app.participates}

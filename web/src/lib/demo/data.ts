@@ -24,7 +24,7 @@ export const at = (hour: number, minute: number): number => new Date().setHours(
 export const yesterday = (hour: number): number => at(hour, 0) - DAY
 
 export const agents: Agent[] = [
-  { id: 'nina', name: 'Nina', role: 'Escreve o servidor', team: { delegates: true, calls: [], depth: 3 }, engine: 'claude', model: 'Opus 5.6', shape: 'domes', color: 'orange', spentUsd: 9.1, limitUsd: 20, freeSince: at(14, 32) },
+  { id: 'nina', name: 'Nina', role: 'Escreve o servidor', team: { delegates: true, calls: [], depth: 3 }, engine: 'claude', model: 'Opus 5.6', shape: 'domes', color: 'orange', spentUsd: 9.1, limitUsd: 20, freeSince: at(14, 32), browses: true },
   { id: 'ivo', name: 'Ivo', role: 'Revisa e testa', engine: 'claude', model: 'Sonnet 5.6', shape: 'leaf', color: 'green', freeSince: at(13, 52) },
   { id: 'tobias', name: 'Tobias', role: 'Cuida das integrações', engine: 'codex', model: 'GPT-5.6', shape: 'pinwheel', color: 'blue', freeSince: at(14, 10) },
   { id: 'dora', name: 'Dora', role: 'Desenha as telas', engine: 'codex', model: 'GPT-5.6', shape: 'ring', color: 'violet', freeSince: yesterday(17) },
@@ -37,8 +37,8 @@ const instructions: Record<string, string> = {
 }
 
 /** What the server keeps about each agent beyond what the workspace tells. */
-export function profileOf({ id, name, role, engine, model, shape, color, limitUsd, team = ALONE }: Agent): Profile {
-  const tools = { files: true, commands: true, web: false, connectors: [], skills: [] }
+export function profileOf({ id, name, role, engine, model, shape, color, limitUsd, team = ALONE, browses }: Agent): Profile {
+  const tools = { files: true, commands: true, web: false, browser: browses === true, connectors: [], skills: [] }
   return { name, role, engine, model, shape, color, limitUsd, team, tools, instructions: instructions[id] ?? '', autonomy: 'ask' }
 }
 
@@ -125,6 +125,7 @@ export const workspace: Workspace = {
     { id: 'site', name: 'site-pessoal', path: '~/sites/site-pessoal', conversations: 0 },
   ],
   models,
+  browser: true,
   agents,
   conversations: [
     { id: 'pix', title: 'Pix cobrado em dobro', agentIds: ['nina', 'ivo'], latest: 'Nina espera você', waiting: 1 },

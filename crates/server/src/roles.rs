@@ -2,7 +2,7 @@
 
 use anarchy_store::Role;
 
-use crate::wire::Command;
+use crate::{browsing, wire::Command};
 
 /// The least that may ask this. Without a wildcard, so that a new command does not build until
 /// someone decides. Each role's are kept by name.
@@ -106,6 +106,23 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::Terminals
         | Command::TestProvider { .. }
         | Command::UseAccount { .. } => Role::Owner,
+    }
+}
+
+/// The same for the socket of a browser of an agent: looking is a viewer's, anything done in it,
+/// the size the page is laid out in too, a member's.
+pub(crate) fn least_in_browser(command: &browsing::Command) -> Role {
+    use browsing::Command as Asked;
+    match command {
+        Asked::Read | Asked::Shown => Role::Viewer,
+        Asked::Back
+        | Asked::Forward
+        | Asked::Give
+        | Asked::Go { .. }
+        | Asked::Input { .. }
+        | Asked::Reload
+        | Asked::Size(_)
+        | Asked::Take => Role::Member,
     }
 }
 

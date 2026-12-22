@@ -3,6 +3,7 @@
 mod access;
 mod attachments;
 mod backups;
+mod browsing;
 mod calls;
 mod connection;
 mod desk;
@@ -37,7 +38,10 @@ use std::{
 use anarchy_core::{AccountFolders, Core, Settings, Vault, files_in};
 use anarchy_store::Store;
 use anyhow::{Context, Result, ensure};
-use axum::{http::HeaderValue, serve::ListenerExt};
+use axum::{
+    http::{HeaderValue, Uri},
+    serve::ListenerExt,
+};
 use tokio::{net::TcpListener, sync::Mutex, task::JoinHandle, time::timeout};
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
 
@@ -104,6 +108,12 @@ pub struct Config {
     pub telegram_api: Option<String>,
     /// An origin taken for a push service besides those of the browsers, to test with.
     pub push_service: Option<String>,
+    /// The Chromium agents are given. Without one, none of them has a browser.
+    pub browser: Option<PathBuf>,
+    /// Where the profiles of the browser are kept, when not inside `data`.
+    pub browser_data: Option<PathBuf>,
+    /// Off only inside a container.
+    pub browser_sandbox: bool,
 }
 
 /// What the parts of a running server share.
@@ -116,6 +126,7 @@ pub(crate) struct App {
     home: Home,
     screen: Screen,
     terminals: Arc<Terminals>,
+    viewers: browsing::Viewers,
     preview: Arc<Preview>,
     find: PathBuf,
     /// What the page may do, for each address of the server that shows a preview.
@@ -169,6 +180,11 @@ impl Server {
         } else {
             None
         };
+        let closed_hosts = [address.as_deref(), preview_address.as_deref()]
+            .into_iter()
+            .flatten()
+            .filter_map(|address| Some(address.parse::<Uri>().ok()?.host()?.to_owned()))
+            .collect();
         let access = Access::new(port, address)?;
         // Absolute, because the tools run from other folders.
         let data = path::absolute(&config.data)?;
@@ -184,15 +200,23 @@ impl Server {
             settings.accounts = AccountFolders { path, owned: false };
         }
         settings.sign_in_with = config.sign_in_with;
+        if let Some(profiles) = config.browser_data {
+            settings.browsing.profiles = profiles;
+        }
+        settings.browsing.program = config.browser;
+        settings.browsing.sandbox = config.browser_sandbox;
+        settings.browsing.find.clone_from(&config.find);
+        settings.browsing.own_ports = [Some(port), bound_to(previews.as_ref())?]
+            .into_iter()
+            .flatten()
+            .collect();
+        settings.browsing.closed_hosts = closed_hosts;
         let vault = Vault::open(&config.data.join(VAULT_KEY))
             .context("could not open the key of the vault")?;
         let (core, events) = Core::start_watched(store, settings, Some(vault)).await?;
         first_project(&core, &config.project).await?;
 
-        let preview_port = match &previews {
-            Some(listener) => Some(listener.local_addr()?.port()),
-            None => None,
-        };
+        let preview_port = bound_to(previews.as_ref())?;
         let pairs = preview_port.map_or_else(Vec::new, |preview_port| {
             preview_pairs(access.origins(), preview_address, preview_port)
         });
@@ -216,6 +240,7 @@ impl Server {
             hub,
             policies: http::policies(access.origins(), &preview),
             terminals,
+            viewers: browsing::Viewers::default(),
             preview,
             find: config.find,
             access,
@@ -311,6 +336,12 @@ fn prompt_listener(
             tracing::warn!(%error, "could not turn off the delay of a connection");
         }
     })
+}
+
+fn bound_to(listener: Option<&TcpListener>) -> std::io::Result<Option<u16>> {
+    listener
+        .map(|listener| Ok(listener.local_addr()?.port()))
+        .transpose()
 }
 
 /// The origin of the preview when the server has an address of the web.

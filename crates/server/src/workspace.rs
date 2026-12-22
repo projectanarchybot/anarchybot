@@ -118,6 +118,7 @@ async fn read(app: &App, common: &Common, shown: &ProjectUse) -> Result<Utf8Byte
     let people = app.core.person_names();
     let workspace = Workspace {
         people: &people,
+        browser: app.core.has_browser(),
         project: listing(shown).project,
         projects: common.projects.iter().map(listing).collect(),
         agents: common

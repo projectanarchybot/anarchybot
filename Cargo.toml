@@ -9,6 +9,7 @@ rust-version = "1.100"
 publish = false
 
 [workspace.dependencies]
+anarchy-browser = { path = "crates/browser" }
 anarchy-core = { path = "crates/core" }
 anarchy-engine = { path = "crates/engine" }
 anarchy-server = { path = "crates/server" }

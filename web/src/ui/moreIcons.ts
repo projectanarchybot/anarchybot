@@ -1,5 +1,6 @@
 /** What the first screen does not draw, so that it does not download it. */
 import archive from 'lucide-static/icons/archive.svg?raw'
+import arrowLeft from 'lucide-static/icons/arrow-left.svg?raw'
 import arrowRight from 'lucide-static/icons/arrow-right.svg?raw'
 import bell from 'lucide-static/icons/bell.svg?raw'
 import chevronRight from 'lucide-static/icons/chevron-right.svg?raw'
@@ -15,6 +16,7 @@ import history from 'lucide-static/icons/history.svg?raw'
 import languages from 'lucide-static/icons/languages.svg?raw'
 import lock from 'lucide-static/icons/lock-keyhole.svg?raw'
 import minus from 'lucide-static/icons/minus.svg?raw'
+import mousePointer from 'lucide-static/icons/mouse-pointer-2.svg?raw'
 import plug from 'lucide-static/icons/plug.svg?raw'
 import server from 'lucide-static/icons/server.svg?raw'
 import smartphone from 'lucide-static/icons/smartphone.svg?raw'
@@ -24,6 +26,7 @@ import wallet from 'lucide-static/icons/wallet.svg?raw'
 
 export const more = {
   archive: { svg: archive },
+  arrowLeft: { svg: arrowLeft },
   arrowRight: { svg: arrowRight },
   bell: { svg: bell },
   chevronRight: { svg: chevronRight },
@@ -39,6 +42,7 @@ export const more = {
   languages: { svg: languages },
   lock: { svg: lock },
   minus: { svg: minus },
+  mousePointer: { svg: mousePointer },
   plug: { svg: plug },
   server: { svg: server },
   smartphone: { svg: smartphone },

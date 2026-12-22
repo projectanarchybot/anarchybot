@@ -16,6 +16,9 @@ import type {
   ServerEvent,
   Settings,
   SettingsQuestion,
+  BrowserEvents,
+  BrowserLine,
+  OpenBrowser,
   TerminalEvents,
   TerminalLine,
   Workspace,
@@ -75,7 +78,7 @@ export class App {
 
   /** On a wide screen, home is already the latest conversation. */
   currentId = $derived.by(() => {
-    if (this.route.page === 'conversation') return this.route.id
+    if (this.route.page === 'conversation' || this.route.page === 'browser') return this.route.id
     if (this.route.page === 'home' && !narrow.current) return this.workspace?.conversations[0]?.id
     return undefined
   })
@@ -183,6 +186,10 @@ export class App {
   leavePanel(panel: PanelName): void {
     if (narrow.current) history.back()
     else this.docked[panel] = false
+  }
+
+  browserLine(conversationId: string, events: BrowserEvents, open: OpenBrowser): BrowserLine {
+    return this.#connection.browser(conversationId, events, open)
   }
 
   terminalLine(id: string, events: TerminalEvents): Promise<TerminalLine> {

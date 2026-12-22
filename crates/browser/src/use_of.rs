@@ -1,0 +1,147 @@
+//! One use of the tools by an agent, from what it would take to what came of it.
+
+use std::{path::PathBuf, sync::Arc};
+
+use anarchy_engine::{Deed, Needs};
+use tokio::sync::watch;
+
+use crate::{
+    BrowserError,
+    act::{self, Done, Intent, site_of},
+    page::{Page, Size},
+    pool::Browsers,
+    tools::Request,
+    window::{Shown, Window},
+};
+
+const NO_PAGE: &str = "There is no page open. Open an address first.";
+const TAKEN: &str = "The person took the browser over and did things in it, so nothing was done. \
+    Read the page again before going on.";
+const STOPPED: &str = "The person took the browser over in the middle of this.";
+const CHANGED: &str =
+    "The page changed since this was allowed, so nothing was done. Read it again.";
+const TAKEN_AND_SEEN: &str = "The person took the browser over and did things in it before this.";
+
+/// One use of a tool of the browser.
+#[derive(Debug, Clone)]
+pub struct Use {
+    pub conversation: String,
+    pub agent: String,
+    /// Where the agent works: what is downloaded goes there, and the apps of its project are
+    /// reached.
+    pub folder: PathBuf,
+    pub request: Request,
+}
+
+impl Browsers {
+    /// What this use would do and take, without doing it and without starting a browser.
+    pub async fn inspect(&self, using: &Use) -> Intent {
+        let window = self.window(&using.conversation);
+        let shown = window.shown_to(&using.agent);
+        let found = intent(shown.as_ref().map(|shown| &*shown.page), &using.request).await;
+        // A page that does not answer is found out when it is used.
+        let found = match found {
+            Ok(found) => found,
+            Err(_) => intent(None, &using.request)
+                .await
+                .unwrap_or_else(|_| Intent {
+                    deed: using.request.deed(),
+                    on: String::new(),
+                    at: String::new(),
+                    needs: Needs::Person,
+                    site: None,
+                }),
+        };
+        window.needs(found)
+    }
+
+    /// Does it, having been allowed what `needs` says for what is at `at`.
+    pub async fn act(&self, using: Use, needs: Needs, at: &str) -> Done {
+        let window = self.window(&using.conversation);
+        let mut held = window.held.subscribe();
+        // The tools wait while the person has the browser.
+        if held.wait_for(|held| !held).await.is_err() {
+            return Done::failed(NO_PAGE);
+        }
+        let done = self.act_on(&window, &using, needs, at, &mut held).await;
+        done.unwrap_or_else(|error| Done::failed(format!("It was not done: {error}.")))
+    }
+
+    async fn act_on(
+        &self,
+        window: &Arc<Window>,
+        using: &Use,
+        needs: Needs,
+        at: &str,
+        held: &mut watch::Receiver<bool>,
+    ) -> Result<Done, BrowserError> {
+        let deed = using.request.deed();
+        let news = window.take_news();
+        if news && deed.changes() {
+            return Ok(Done {
+                page: Some(act::without_secrets(&window.view().await.place.url)),
+                ..Done::failed(format!("{TAKEN} The page is now at the address below."))
+            });
+        }
+        let shown = match window.shown_to(&using.agent) {
+            Some(shown) => shown,
+            None if deed == Deed::Open => self.open_window(window, &using.agent).await?,
+            None => return Ok(Done::failed(NO_PAGE)),
+        };
+        let _busy = shown.running.busy();
+        shown
+            .running
+            .rule
+            .serve_folder(&using.folder.to_string_lossy());
+
+        let now = window.needs(intent(Some(&shown.page), &using.request).await?);
+        let another_site = now.needs == Needs::NewSite && now.site != site_of(at);
+        if now.needs != Needs::Person && (now.needs > needs || another_site) {
+            return Ok(Done::failed(CHANGED));
+        }
+        if let Some(site) = now.site {
+            window.allow(site);
+        }
+
+        window.begin(deed, now.on);
+        let performing = act::perform(&shown.page, &using.request, &using.folder);
+        let (mut done, area) = tokio::select! {
+            done = performing => done?,
+            // A picture hides fields while it is taken, so it is finished.
+            _ = held.wait_for(|held| *held), if deed != Deed::Picture => {
+                window.end(false, None);
+                return Ok(Done::failed(STOPPED));
+            }
+        };
+        let mark = match area {
+            Some(area) => Some((area, shown.page.place().await?.url)),
+            None => None,
+        };
+        window.end(done.ok, mark);
+        if news {
+            done.text = format!("{TAKEN_AND_SEEN} {}", done.text);
+        }
+        Ok(done)
+    }
+
+    async fn open_window(&self, window: &Window, agent: &str) -> Result<Shown, BrowserError> {
+        let running = self.running_for(agent).await?;
+        let page = Page::open(running.cdp.clone(), Size::default()).await?;
+        if window.is_watched() {
+            page.cast(true).await?;
+        }
+        let shown = Shown { page, running };
+        if let Some(before) = window.show(agent, shown.clone()) {
+            before.page.close().await;
+        }
+        Ok(shown)
+    }
+}
+
+async fn intent(page: Option<&Page>, request: &Request) -> Result<Intent, BrowserError> {
+    let here = match page {
+        Some(page) => page.place().await?.url,
+        None => String::new(),
+    };
+    act::intend(page, &here, request).await
+}

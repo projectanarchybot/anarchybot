@@ -28,8 +28,10 @@ impl Session {
             Command::RemoveInvite { id } => core.remove_invitation(id).await?,
             Command::SetRole { id, role } => {
                 let browsers = core.set_role(id.clone(), role).await?;
-                if role < Role::Member {
-                    for browser in &browsers {
+                for browser in &browsers {
+                    // It opens again, held to what the role is now.
+                    app.viewers.end_browser(browser);
+                    if role < Role::Member {
                         app.preview.revoke(browser);
                     }
                 }
@@ -40,6 +42,7 @@ impl Session {
                 app.hub.expel(&browsers);
                 for browser in &browsers {
                     app.terminals.end_browser(browser);
+                    app.viewers.end_browser(browser);
                     app.preview.end_browser(browser);
                 }
             }

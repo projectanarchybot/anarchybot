@@ -8,6 +8,7 @@
 <script lang="ts">
   import { narrow, useApp } from '../lib/app.svelte'
   import type { ConversationView } from '../lib/conversation.svelte'
+  import { browserHref } from '../lib/route'
   import { t } from '../lib/texts'
   import Icon from '../ui/Icon.svelte'
   import { hangUnder } from '../ui/hang'
@@ -23,6 +24,7 @@
   let { conversation, onattachments }: Props = $props()
 
   const app = useApp()
+  const browses = $derived(app.workspace?.browser && app.agentsOf(conversation.agentIds).some((agent) => agent.browses))
   const id = $props.id()
 
   let menu = $state<HTMLElement>()
@@ -61,8 +63,8 @@
   </li>
 {/snippet}
 
-<!-- Whoever only reads has the attachments alone, and nothing where those are on screen. -->
-{#if app.participates || onattachments}
+<!-- Whoever only reads has the attachments and the browser alone, and nothing without either. -->
+{#if app.participates || onattachments || browses}
   <span class="flex flex-none" bind:this={opener}>
     <IconButton
       icon="ellipsis"
@@ -80,8 +82,11 @@
       {@render line('paperclip', t.conversationMenu.attachments(conversation.attachments.length), onattachments)}
     {/if}
     {#if app.owns}{@render line('squareTerminal', t.panelNames.terminal, () => app.showPanel('terminal'))}{/if}
+    {#if app.participates}{@render line('appWindow', t.panelNames.preview, () => app.showPanel('preview'))}{/if}
+    {#if browses}
+      {@render line('globe', t.panelNames.browser, () => (location.hash = browserHref(conversation.id)))}
+    {/if}
     {#if app.participates}
-      {@render line('appWindow', t.panelNames.preview, () => app.showPanel('preview'))}
       {@render line('pencil', t.conversationMenu.rename, () => (renaming = true))}
       {@render line('trash', t.conversationMenu.remove, () => (removing = true), 'text-red-ink')}
     {/if}
