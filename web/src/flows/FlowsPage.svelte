@@ -4,8 +4,7 @@
   import { flowHref, APPS, NEW_FLOW_ID, newId } from '../lib/route'
   import { t } from '../lib/page-texts'
   import SectionPage from '../SectionPage.svelte'
-  import Icon from '../ui/Icon.svelte'
-  import IconButton from '../ui/IconButton.svelte'
+  import AddLink from '../ui/AddLink.svelte'
   import FlowForm from './FlowForm.svelte'
   import FlowList from './FlowList.svelte'
   import RunDialog from './RunDialog.svelte'
@@ -40,15 +39,8 @@
 </script>
 
 {#snippet add()}
-  {#if !app.participates}
-    <!-- Whoever only reads adds nothing. -->
-  {:else if narrow.current}
-    <IconButton icon="plus" label={t.flows.add} look="strong" size={44} href={flowHref(NEW_FLOW_ID)} />
-  {:else}
-    <a class="flex h-10 flex-none items-center gap-2 rounded-full bg-strong px-4.5 font-medium text-on-strong" href={flowHref(NEW_FLOW_ID)}>
-      <Icon name="plus" size={16} />{t.flows.add}
-    </a>
-  {/if}
+  <!-- Whoever only reads adds nothing. -->
+  {#if app.participates}<AddLink label={t.flows.add} href={flowHref(NEW_FLOW_ID)} />{/if}
 {/snippet}
 
 {#if !narrow.current || !open}
