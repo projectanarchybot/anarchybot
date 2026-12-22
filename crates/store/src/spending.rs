@@ -79,7 +79,7 @@ impl Store {
     }
 }
 
-fn limit(connection: &Connection) -> rusqlite::Result<Option<f64>> {
+pub(crate) fn limit(connection: &Connection) -> rusqlite::Result<Option<f64>> {
     let sql = "SELECT limit_usd FROM settings";
     connection
         .prepare_cached(sql)?

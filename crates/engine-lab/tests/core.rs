@@ -602,7 +602,7 @@ async fn refuses_what_does_not_make_sense() -> Result<()> {
     assert!(unknown.is_err());
     let older = team
         .core
-        .older(ConversationId::random(), MessageId::random(), 15)
+        .older(ConversationId::random(), MessageId::random(), None, 15)
         .await?;
     assert_eq!(older.messages, []);
 

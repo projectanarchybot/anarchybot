@@ -9,6 +9,7 @@ mod engines;
 mod error;
 mod event;
 mod gate;
+mod history;
 mod mention;
 mod policy;
 mod prices;
@@ -203,6 +204,10 @@ impl Core {
         inner.load_keys().await?;
         let watched = inner.events.subscribe();
         let scheduler = tokio::spawn(turn::schedule(Arc::clone(&inner), stop.clone()));
+        let indexing = history::index_older(Arc::clone(&inner));
+        inner
+            .tasks
+            .spawn(stop.clone().run_until_cancelled_owned(indexing));
         let core = Self {
             inner,
             stop: stop.drop_guard(),
@@ -330,7 +335,7 @@ impl Core {
         let store = &self.inner.store;
         let ((conversation, attachments), latest, activities) = tokio::try_join!(
             store.conversation_with_files(id.clone()),
-            store.messages(id.clone(), None, messages),
+            store.messages(id.clone(), None, None, messages),
             self.inner.activities(&id),
         )?;
         let changes = self.inner.changes.latest(&id);
@@ -344,7 +349,8 @@ impl Core {
         })
     }
 
-    /// The messages right before one that is already known.
+    /// The messages right before one that is already known, reaching back to `through` when that
+    /// is older.
     ///
     /// # Errors
     ///
@@ -353,12 +359,13 @@ impl Core {
         &self,
         id: ConversationId,
         before: MessageId,
+        through: Option<MessageId>,
         messages: u32,
     ) -> Result<Page, CoreError> {
         Ok(self
             .inner
             .store
-            .messages(id, Some(before), messages)
+            .messages(id, Some(before), through, messages)
             .await?)
     }
 

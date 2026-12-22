@@ -6,7 +6,7 @@ use super::*;
 
 impl Tab {
     /// The reply of a command that must be accepted.
-    async fn reply(&mut self, command: Value) -> Result<Value> {
+    pub(super) async fn reply(&mut self, command: Value) -> Result<Value> {
         let mut frames = self.done(command).await?;
         frames.pop().context("no reply")
     }

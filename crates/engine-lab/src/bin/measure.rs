@@ -4,10 +4,14 @@
 //! measure overhead [max p95 in microseconds]    what the engine itself adds, with the fake tool
 //! measure core [max p95 in microseconds]        what the core adds, with the fake tool
 //! measure server [max p95 in microseconds]      what everything adds, up to the browser
+//! measure search [max p95 in microseconds]      searching a hundred thousand messages
 //! measure claude <program> <model>              real turns: cold, live and prewarmed
 //! measure codex <program>                       real turns: first and following
 //! measure signed-out claude|codex <program>     checks the protocol of a real tool, signed out
 //! ```
+
+#[path = "measure/search.rs"]
+mod search;
 
 use std::{
     net::Ipv4Addr,
@@ -47,6 +51,8 @@ async fn main() -> Result<()> {
         ["core", limit] => core(Some(Duration::from_micros(limit.parse()?))).await,
         ["server"] => server(None).await,
         ["server", limit] => server(Some(Duration::from_micros(limit.parse()?))).await,
+        ["search"] => search::run(None).await,
+        ["search", limit] => search::run(Some(Duration::from_micros(limit.parse()?))).await,
         ["claude", program, model] => claude(Path::new(program), model).await,
         ["codex", program] => codex(Path::new(program)).await,
         ["signed-out", "claude", program] => signed_out_claude(Path::new(program)).await,
@@ -209,11 +215,7 @@ async fn open_a_long_conversation() -> Result<()> {
     let folder = tempfile::tempdir()?;
     let path = folder.path().join("long.db");
     let store = Store::open(&path)?;
-    let project = Project {
-        id: ProjectId::random(),
-        name: "long".to_owned(),
-        path: "/long".to_owned(),
-    };
+    let project = project(&store, "long").await?;
     let id = ConversationId::random();
     let conversation = Stored {
         id: id.clone(),
@@ -226,7 +228,6 @@ async fn open_a_long_conversation() -> Result<()> {
         at,
         text: "a line of an ordinary message ".repeat(8),
     };
-    store.add_project(project, 0).await?;
     store
         .create_conversation(conversation, message(0), Vec::new())
         .await?;
@@ -255,6 +256,17 @@ async fn open_a_long_conversation() -> Result<()> {
     report_percentiles("core: open 15 of 20000 messages", &times, &[50, 95])?;
     core.shutdown().await;
     Ok(())
+}
+
+/// A project of a made-up database.
+async fn project(store: &Store, name: &str) -> Result<Project> {
+    let project = Project {
+        id: ProjectId::random(),
+        name: name.to_owned(),
+        path: format!("/{name}"),
+    };
+    store.add_project(project.clone(), 0).await?;
+    Ok(project)
 }
 
 /// From the fake tool writing a piece to a tab receiving it, with the whole server in between.

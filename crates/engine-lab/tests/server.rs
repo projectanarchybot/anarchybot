@@ -6,6 +6,8 @@ mod backups;
 mod entering;
 #[path = "server/files.rs"]
 mod files;
+#[path = "server/history.rs"]
+mod history;
 #[path = "server/permissions.rs"]
 mod permissions;
 #[path = "server/projects.rs"]

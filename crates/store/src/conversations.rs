@@ -141,7 +141,8 @@ impl Store {
     }
 
     /// The latest messages, or the ones right before `before`. The latest ones reach back to the
-    /// answer still being written, however many came after it, with no gap to load twice.
+    /// answer still being written, however many came after it, with no gap to load twice. The ones
+    /// before reach back to `through`, so that a message found by a search arrives in one go.
     ///
     /// # Errors
     ///
@@ -150,6 +151,7 @@ impl Store {
         &self,
         conversation_id: ConversationId,
         before: Option<MessageId>,
+        through: Option<MessageId>,
         limit: u32,
     ) -> Result<Page, StoreError> {
         self.read(move |connection| {
@@ -160,9 +162,11 @@ impl Store {
                 WHERE m.conversation_id = ?1
                     AND m.seq < ifnull((SELECT seq FROM messages WHERE id = ?2), 9223372036854775807)
                 ORDER BY m.seq DESC";
-            let running = match before {
-                Some(_) => None,
-                None => running_answer(connection, &conversation_id)?,
+            // The oldest message that has to come, however many that takes.
+            let oldest = match (&before, &through) {
+                (None, _) => running_answer(connection, &conversation_id)?,
+                (Some(_), Some(through)) => position(connection, &conversation_id, through)?,
+                (Some(_), None) => None,
             };
             let mut query = connection.prepare_cached(sql)?;
             let mut rows = query.query(params![conversation_id, before])?;
@@ -170,7 +174,7 @@ impl Store {
             let mut has_older = false;
             while let Some(row) = rows.next()? {
                 let seq: i64 = row.get(5)?;
-                if messages.len() >= limit as usize && running.is_none_or(|running| seq < running) {
+                if messages.len() >= limit as usize && oldest.is_none_or(|oldest| seq < oldest) {
                     has_older = true;
                     break;
                 }
@@ -203,6 +207,19 @@ impl Store {
             Ok(())
         });
     }
+}
+
+/// Where a message is in its conversation.
+fn position(
+    connection: &Connection,
+    conversation_id: &ConversationId,
+    id: &MessageId,
+) -> rusqlite::Result<Option<i64>> {
+    let sql = "SELECT seq FROM messages WHERE id = ?1 AND conversation_id = ?2";
+    connection
+        .prepare_cached(sql)?
+        .query_row(params![id, conversation_id], |row| row.get(0))
+        .optional()
 }
 
 /// Where the answer being written in a conversation is, when there is one.

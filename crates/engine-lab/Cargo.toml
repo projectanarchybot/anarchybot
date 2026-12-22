@@ -13,6 +13,7 @@ anarchy-server.workspace = true
 anarchy-store.workspace = true
 anyhow.workspace = true
 futures-util.workspace = true
+rusqlite.workspace = true
 serde_json.workspace = true
 tempfile.workspace = true
 tokio.workspace = true

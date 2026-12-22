@@ -340,6 +340,7 @@ dependencies = [
  "anarchy-store",
  "anyhow",
  "futures-util",
+ "rusqlite",
  "serde_json",
  "tempfile",
  "tokio",

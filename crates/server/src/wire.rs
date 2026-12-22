@@ -3,8 +3,8 @@
 use anarchy_core::{Activity, ActivityState, Changes, DiffLine, Event, Secret};
 use anarchy_store::{
     Agent, AgentId, AgentSpending, Answer, Approval, ApprovalId, Asked, Attachment, AttachmentId,
-    BrowserId, Color, ConversationId, Engine, FailureKind, Message, MessageId, Profile, ProjectId,
-    SecretId, Shape, Step, StepKind,
+    BrowserId, Color, ConversationId, Engine, FailureKind, Found, Message, MessageId, MonthUsage,
+    Profile, ProjectId, SecretId, Shape, Step, StepKind,
 };
 use axum::extract::ws::Utf8Bytes;
 use serde::{Deserialize, Serialize};
@@ -31,6 +31,8 @@ pub(crate) enum Command {
     Older {
         conversation_id: ConversationId,
         before: MessageId,
+        /// An older message that has to come, with everything in between.
+        until: Option<MessageId>,
     },
     Create {
         conversation_id: ConversationId,
@@ -86,6 +88,16 @@ pub(crate) enum Command {
     },
     AddProject {
         path: String,
+    },
+    Search {
+        text: String,
+        /// Only in this project. In all of them when absent.
+        project_id: Option<ProjectId>,
+    },
+    Usage {
+        month: String,
+        /// How far the clock of the tab is ahead of UTC, in minutes.
+        offset: i32,
     },
     Settings,
     SetKey {
@@ -196,6 +208,8 @@ pub(crate) enum Payload {
     Code(String),
     Lines(Vec<DiffLine>),
     Answered(Vec<Asked>),
+    Found(Vec<Found>),
+    Usage(MonthUsage),
 }
 
 #[derive(Debug, Serialize)]

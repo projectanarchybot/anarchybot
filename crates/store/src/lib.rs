@@ -14,11 +14,13 @@ mod error;
 mod overview;
 mod readers;
 mod schema;
+mod search;
 mod secrets;
 mod spending;
 mod steps;
 mod turns;
 mod types;
+mod usage;
 mod writer;
 
 use std::{
@@ -39,6 +41,7 @@ pub use browsers::Browser;
 pub use conversations::Sent;
 pub use error::StoreError;
 pub use overview::ProjectUse;
+pub use search::Found;
 pub use secrets::{Sealed, SecretSummary};
 pub use spending::{AgentSpending, Over, Spending};
 pub use turns::Next;
@@ -50,6 +53,7 @@ pub use types::{
     SecretId, Shape, StartedTurn, Step, StepKind, StepStatus, Tools, TurnEnd, TurnId, TurnResult,
     TurnState, Usage,
 };
+pub use usage::{AgentUsage, Month, MonthUsage};
 
 use readers::Readers;
 use writer::Writer;

@@ -1,0 +1,119 @@
+//! What a month of the person who looks at it took: by day and by agent.
+
+use rusqlite::{Connection, params};
+use serde::Serialize;
+
+use crate::{AgentId, Store, StoreError, spending};
+
+/// A calendar month where the person is.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Month {
+    /// As `2026-12`.
+    pub name: String,
+    /// How far the clock of the person is ahead of UTC, in minutes.
+    pub offset_minutes: i32,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MonthUsage {
+    pub spent_usd: f64,
+    /// Part of it was worked out from tokens.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub estimated: bool,
+    /// What the whole workspace may spend in a month.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub limit_usd: Option<f64>,
+    /// What was spent in each day of the month.
+    pub days: Vec<f64>,
+    /// The part of all input that had been sent before, when an engine told it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cached_share: Option<f64>,
+    /// Who answered in the month, the one that spent most first.
+    pub agents: Vec<AgentUsage>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentUsage {
+    pub agent_id: AgentId,
+    pub turns: u32,
+    /// The time the answers took.
+    pub took_ms: i64,
+    pub spent_usd: f64,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub estimated: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub limit_usd: Option<f64>,
+}
+
+/// The turns that ran and ended in the month, with `?1` as its first day and `?2` the offset.
+const IN_MONTH: &str = "started_at IS NOT NULL
+    AND ended_at >= (unixepoch(?1) - ?2 * 60) * 1000
+    AND ended_at < (unixepoch(?1, '+1 month') - ?2 * 60) * 1000";
+
+impl Store {
+    /// # Errors
+    ///
+    /// Fails when the month is not one, or the database cannot be read.
+    pub async fn usage(&self, month: Month) -> Result<MonthUsage, StoreError> {
+        self.read(move |connection| {
+            let first = format!("{}-01", month.name);
+            let offset = month.offset_minutes;
+            let agents = agents(connection, &first, offset)?;
+            let sql = format!(
+                "SELECT (ended_at / 1000 + ?2 * 60 - unixepoch(?1)) / 86400, total(cost_usd)
+                    FROM turns WHERE {IN_MONTH} GROUP BY 1"
+            );
+            let sql_days = "SELECT CAST(strftime('%d', ?1, '+1 month', '-1 day') AS INTEGER)";
+            let length: usize = connection.query_row(sql_days, [&first], |row| row.get(0))?;
+            let mut days = vec![0.0; length];
+            let mut statement = connection.prepare_cached(&sql)?;
+            let mut rows = statement.query(params![first, offset])?;
+            while let Some(row) = rows.next()? {
+                if let Some(day) = days.get_mut(row.get::<_, usize>(0)?) {
+                    *day = row.get(1)?;
+                }
+            }
+            let sql = format!(
+                "SELECT total(cached_input_tokens)
+                    / nullif(total(input_tokens) + total(cached_input_tokens), 0)
+                    FROM turns WHERE {IN_MONTH}"
+            );
+            let cached_share = connection
+                .prepare_cached(&sql)?
+                .query_row(params![first, offset], |row| row.get(0))?;
+            Ok(MonthUsage {
+                spent_usd: agents.iter().map(|agent| agent.spent_usd).sum(),
+                estimated: agents.iter().any(|agent| agent.estimated),
+                limit_usd: spending::limit(connection)?,
+                days,
+                cached_share,
+                agents,
+            })
+        })
+        .await
+    }
+}
+
+fn agents(connection: &Connection, first: &str, offset: i32) -> rusqlite::Result<Vec<AgentUsage>> {
+    let sql = format!(
+        "SELECT agent_id, count(*), sum(max(ended_at - started_at, 0)), total(cost_usd),
+                ifnull(max(cost_estimated AND cost_usd > 0), 0),
+                (SELECT limit_usd FROM agents WHERE id = turns.agent_id)
+            FROM turns WHERE {IN_MONTH} GROUP BY agent_id ORDER BY 4 DESC, 2 DESC, agent_id"
+    );
+    connection
+        .prepare_cached(&sql)?
+        .query_map(params![first, offset], |row| {
+            Ok(AgentUsage {
+                agent_id: row.get(0)?,
+                turns: row.get(1)?,
+                took_ms: row.get(2)?,
+                spent_usd: row.get(3)?,
+                estimated: row.get(4)?,
+                limit_usd: row.get(5)?,
+            })
+        })?
+        .collect()
+}
