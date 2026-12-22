@@ -16,15 +16,28 @@ pub struct OfferedTool {
 pub struct ToolReply {
     pub text: String,
     pub ok: bool,
+    /// A JPEG in base64, for a tool that shows something.
+    pub picture: Option<String>,
 }
 
 impl ToolReply {
+    /// The tool did it, and this is what it says.
+    #[must_use]
+    pub fn done(text: impl Into<String>) -> Self {
+        Self {
+            text: text.into(),
+            ok: true,
+            picture: None,
+        }
+    }
+
     /// The tool could not do it, and why.
     #[must_use]
     pub fn failed(why: impl Into<String>) -> Self {
         Self {
             text: why.into(),
             ok: false,
+            picture: None,
         }
     }
 }

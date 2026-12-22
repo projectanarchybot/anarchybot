@@ -16,7 +16,7 @@ const PATIENCE: Duration = Duration::from_secs(5);
 const LISTENING: &str = "0A";
 
 /// Empty where processes cannot be looked at: the port is then typed.
-pub(crate) async fn listening(find: &Path, folder: &Path) -> Vec<u16> {
+pub async fn listening(find: &Path, folder: &Path) -> Vec<u16> {
     let mut ports = HashMap::new();
     for table in ["/proc/net/tcp", "/proc/net/tcp6"] {
         if let Ok(table) = tokio::fs::read_to_string(table).await {

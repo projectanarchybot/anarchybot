@@ -147,8 +147,9 @@ impl McpServer {
         let result = timeout(USE, self.request("tools/call", &params))
             .await
             .map_err(|_| McpError::Offline)??;
-        let ToolReply { text, ok } = reply_of(&result);
+        let ToolReply { text, ok, .. } = reply_of(&result);
         Ok(ToolReply {
+            picture: None,
             text: cut(self.scrubber.scrub(&text), MODEL_READS),
             ok,
         })
@@ -335,8 +336,8 @@ fn reply_of(result: &Value) -> ToolReply {
         parts.push(structured.to_string());
     }
     ToolReply {
-        text: clean(&parts.join("\n")).into_owned(),
         ok,
+        ..ToolReply::done(clean(&parts.join("\n")))
     }
 }
 

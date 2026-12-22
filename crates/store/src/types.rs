@@ -157,6 +157,16 @@ text_enums! {
         Tool = "tool",
         /// A request to a teammate.
         Ask = "ask",
+        /// An address opened in the browser.
+        Visit = "visit",
+        /// The page read, waited for or scrolled.
+        Look = "look",
+        /// Something pressed on the page.
+        Press = "press",
+        /// A field written in.
+        Fill = "fill",
+        /// What only the person does in the browser.
+        Handover = "handover",
     }
     StepStatus {
         Running = "running",
@@ -333,6 +343,9 @@ pub struct Tools {
     pub files: bool,
     pub commands: bool,
     pub web: bool,
+    /// A browser of its own, when the machine has one.
+    #[serde(default)]
+    pub browser: bool,
     /// The connectors it may use.
     #[serde(default)]
     pub connectors: Vec<ConnectorId>,
@@ -344,6 +357,7 @@ impl Default for Tools {
             files: true,
             commands: true,
             web: false,
+            browser: false,
             connectors: Vec::new(),
         }
     }

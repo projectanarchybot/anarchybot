@@ -69,7 +69,11 @@ pub(crate) async fn schedule(inner: Arc<Inner>, stop: CancellationToken) {
                     log("a turn did not end as it should", &error);
                 }
             }
-            _ = tidy.tick() => inner.engines.tidy(),
+            _ = tidy.tick() => {
+                inner.engines.tidy();
+                let browsers = Arc::clone(&inner.browsers);
+                inner.spawn(async move { browsers.tidy().await });
+            }
         }
     }
     // The next start sorts out whatever is cut here.

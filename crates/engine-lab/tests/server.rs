@@ -104,6 +104,9 @@ impl Folders {
             ping_every,
             telegram_api: self.away.clone(),
             push_service: self.away.clone(),
+            browser: None,
+            browser_data: None,
+            browser_sandbox: true,
         }
     }
 }

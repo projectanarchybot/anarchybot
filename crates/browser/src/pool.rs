@@ -1,0 +1,271 @@
+//! The browsers that run: one for each agent that is using one, a few at once, each closed when
+//! left alone.
+
+use std::{
+    collections::HashMap,
+    io,
+    path::PathBuf,
+    sync::{
+        Arc, Mutex, MutexGuard, PoisonError,
+        atomic::{AtomicUsize, Ordering},
+    },
+    time::Duration,
+};
+
+use serde_json::json;
+use tokio::time::Instant;
+
+use crate::{
+    BrowserError,
+    cdp::Cdp,
+    process::Chromium,
+    wall::{LocalPorts, Rule, Wall},
+    window::Window,
+};
+
+/// How many browsers run at once. Each takes a few hundred MB.
+pub const AT_ONCE: usize = 2;
+/// How long one left alone is kept.
+pub const IDLE: Duration = Duration::from_secs(5 * 60);
+const CLOSE_WITHIN: Duration = Duration::from_secs(2);
+
+/// What the browsers are run with.
+pub struct Setup {
+    /// `None` when there is no browser on this machine.
+    pub program: Option<PathBuf>,
+    /// Holds a profile for each agent.
+    pub profiles: PathBuf,
+    /// Off only inside a container, which keeps the browser in by itself.
+    pub sandbox: bool,
+    /// The names the server is known by, which no page reaches.
+    pub closed: Vec<String>,
+    /// The ports listened on by the apps of a project.
+    pub ports: LocalPorts,
+    pub idle: Duration,
+}
+
+pub(crate) struct Running {
+    pub(crate) cdp: Cdp,
+    pub(crate) rule: Arc<Rule>,
+    /// Uses of the tools under way in it.
+    busy: AtomicUsize,
+    used: Mutex<Instant>,
+    chromium: tokio::sync::Mutex<Chromium>,
+    _wall: Wall,
+}
+
+/// Keeps a browser from being closed while it is being used.
+pub(crate) struct Busy(Arc<Running>);
+
+impl Drop for Busy {
+    fn drop(&mut self) {
+        self.0.touch();
+        self.0.busy.fetch_sub(1, Ordering::Relaxed);
+    }
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    // Nothing done under these locks can panic halfway.
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+impl Running {
+    pub(crate) fn busy(self: &Arc<Self>) -> Busy {
+        self.busy.fetch_add(1, Ordering::Relaxed);
+        Busy(Arc::clone(self))
+    }
+
+    pub(crate) fn touch(&self) {
+        *lock(&self.used) = Instant::now();
+    }
+
+    fn is_free(&self) -> bool {
+        self.busy.load(Ordering::Relaxed) == 0
+    }
+
+    fn idle_for(&self) -> Duration {
+        lock(&self.used).elapsed()
+    }
+}
+
+pub struct Browsers {
+    pub(crate) setup: Setup,
+    /// By agent. Also what keeps two from being started at the same time.
+    running: tokio::sync::Mutex<HashMap<String, Arc<Running>>>,
+    /// By conversation.
+    windows: Mutex<HashMap<String, Arc<Window>>>,
+}
+
+impl Browsers {
+    #[must_use]
+    pub fn new(setup: Setup) -> Arc<Self> {
+        Arc::new(Self {
+            setup,
+            running: tokio::sync::Mutex::default(),
+            windows: Mutex::default(),
+        })
+    }
+
+    /// Whether there is a browser on this machine to give to agents.
+    #[must_use]
+    pub fn available(&self) -> bool {
+        self.setup.program.is_some()
+    }
+
+    pub(crate) fn window(&self, conversation: &str) -> Arc<Window> {
+        let mut windows = lock(&self.windows);
+        Arc::clone(windows.entry(conversation.to_owned()).or_default())
+    }
+
+    fn windows(&self) -> Vec<Arc<Window>> {
+        lock(&self.windows).values().cloned().collect()
+    }
+
+    fn is_watched(&self, running: &Arc<Running>) -> bool {
+        self.windows().iter().any(|window| {
+            (window.is_watched() || window.is_held())
+                && window
+                    .shown()
+                    .is_some_and(|shown| Arc::ptr_eq(&shown.running, running))
+        })
+    }
+
+    /// The browser of an agent, started if it is not running.
+    pub(crate) async fn running_for(&self, agent: &str) -> Result<Arc<Running>, BrowserError> {
+        let mut running = self.running.lock().await;
+        if let Some(found) = running.get(agent) {
+            if !found.cdp.is_gone() {
+                return Ok(Arc::clone(found));
+            }
+            if let Some(gone) = running.remove(agent) {
+                self.end(&gone).await;
+            }
+        }
+        if running.len() >= AT_ONCE {
+            let oldest = running
+                .iter()
+                .filter(|(_, one)| one.is_free())
+                // One nobody looks at goes before one somebody does.
+                .min_by_key(|(_, one)| (self.is_watched(one), std::cmp::Reverse(one.idle_for())))
+                .map(|(agent, _)| agent.clone())
+                .ok_or(BrowserError::Busy)?;
+            if let Some(oldest) = running.remove(&oldest) {
+                self.end(&oldest).await;
+            }
+        }
+        let started = Arc::new(self.start(agent).await?);
+        running.insert(agent.to_owned(), Arc::clone(&started));
+        Ok(started)
+    }
+
+    async fn start(&self, agent: &str) -> Result<Running, BrowserError> {
+        let program = self.setup.program.as_ref().ok_or(BrowserError::Missing)?;
+        let profile = self.profile(agent);
+        private_folder(&profile).await?;
+        let rule = Arc::new(Rule::new(
+            self.setup.closed.clone(),
+            Arc::clone(&self.setup.ports),
+        ));
+        let wall = Wall::start(Arc::clone(&rule)).await?;
+        let (mut chromium, input, output) =
+            Chromium::launch(program, &profile, wall.address, self.setup.sandbox)?;
+        let cdp = Cdp::start(input, output);
+        let ready = async {
+            // Windows that pages open are followed.
+            cdp.call(None, "Target.setDiscoverTargets", json!({"discover": true}))
+                .await?;
+            cdp.call(
+                None,
+                "Browser.setDownloadBehavior",
+                json!({"behavior": "deny"}),
+            )
+            .await
+        };
+        if let Err(error) = ready.await {
+            chromium.end(Duration::ZERO).await;
+            let said = chromium.errors.finish().await;
+            tracing::warn!(%error, %said, "the browser did not start");
+            return Err(BrowserError::NoStart);
+        }
+        Ok(Running {
+            cdp,
+            rule,
+            busy: AtomicUsize::new(0),
+            used: Mutex::new(Instant::now()),
+            chromium: tokio::sync::Mutex::new(chromium),
+            _wall: wall,
+        })
+    }
+
+    fn profile(&self, agent: &str) -> PathBuf {
+        // Ids are ours, and hold nothing that leaves the folder.
+        self.setup.profiles.join(agent)
+    }
+
+    /// Closes a browser and leaves nothing of it behind.
+    async fn end(&self, running: &Arc<Running>) {
+        for window in self.windows() {
+            window.lose(running);
+        }
+        // Asked first, so that it writes what it keeps.
+        running.cdp.tell(None, "Browser.close", json!({}));
+        running.chromium.lock().await.end(CLOSE_WITHIN).await;
+    }
+
+    /// Closes what was left alone. Called now and then.
+    pub async fn tidy(&self) {
+        for window in self.windows() {
+            window.give_back_if_left(self.setup.idle);
+        }
+        let mut running = self.running.lock().await;
+        let idle: Vec<_> = running
+            .iter()
+            .filter(|(_, one)| {
+                one.cdp.is_gone()
+                    || (one.is_free() && one.idle_for() >= self.setup.idle && !self.is_watched(one))
+            })
+            .map(|(agent, _)| agent.clone())
+            .collect();
+        for agent in idle {
+            if let Some(one) = running.remove(&agent) {
+                self.end(&one).await;
+            }
+        }
+    }
+
+    pub async fn shutdown(&self) {
+        let mut running = self.running.lock().await;
+        for (_, one) in running.drain() {
+            self.end(&one).await;
+        }
+    }
+
+    /// Closes the browser of an agent and erases what it was signed in to.
+    ///
+    /// # Errors
+    ///
+    /// When the profile is there and cannot be erased.
+    pub async fn forget(&self, agent: &str) -> io::Result<()> {
+        let mut running = self.running.lock().await;
+        if let Some(one) = running.remove(agent) {
+            self.end(&one).await;
+        }
+        match tokio::fs::remove_dir_all(self.profile(agent)).await {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// A folder only who runs the server reads.
+async fn private_folder(folder: &std::path::Path) -> io::Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+
+    tokio::fs::create_dir_all(folder).await?;
+    let private = std::fs::Permissions::from_mode(0o700);
+    match tokio::fs::set_permissions(folder, private).await {
+        // In a container it belongs to whom the browser runs as, who made it private.
+        Err(error) if error.kind() != io::ErrorKind::PermissionDenied => Err(error),
+        _ => Ok(()),
+    }
+}

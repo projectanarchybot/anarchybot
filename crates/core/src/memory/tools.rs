@@ -166,7 +166,7 @@ impl Desk {
             } => self.propose(title, folder, text, version).await,
         };
         match done {
-            Ok(text) => ToolReply { text, ok: true },
+            Ok(text) => ToolReply::done(text),
             Err(CoreError::Store(StoreError::Changed)) => ToolReply::failed(CHANGED),
             Err(CoreError::Store(StoreError::NoRoom(_))) => ToolReply::failed(FULL),
             Err(CoreError::Invalid(why)) => ToolReply::failed(format!("Nothing was kept: {why}.")),

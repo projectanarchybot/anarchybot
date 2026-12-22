@@ -553,6 +553,9 @@ pub(crate) struct Workspace<'a> {
     pub(crate) projects: Vec<ProjectListing>,
     pub(crate) agents: Vec<Member<'a>>,
     pub(crate) models: Choices<'a>,
+    /// Whether this machine has a browser to give to agents.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) browser: bool,
     pub(crate) conversations: Vec<Summary>,
     pub(crate) live: Vec<Live>,
     /// Waiting for the person, in all projects.
@@ -615,6 +618,9 @@ pub(crate) struct Member<'a> {
     color: Color,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     removed: bool,
+    /// Whether it has a browser of its own.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    browses: bool,
     /// When its last turn ended.
     #[serde(skip_serializing_if = "Option::is_none")]
     free_since: Option<i64>,
@@ -646,6 +652,7 @@ impl<'a> Member<'a> {
             shape: profile.shape,
             color: profile.color,
             removed: agent.removed,
+            browses: profile.tools.browser,
             free_since,
             spent_usd: spent.map(|spent| spent.used_usd),
             spent_estimated: spent.is_some_and(|spent| spent.estimated),

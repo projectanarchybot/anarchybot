@@ -330,6 +330,9 @@ async fn server(limit: Option<Duration>) -> Result<()> {
         ping_every: PING_EVERY,
         telegram_api: None,
         push_service: None,
+        browser: None,
+        browser_data: None,
+        browser_sandbox: true,
     })
     .await?;
     let mut browser = Browser::open(&server).await?;

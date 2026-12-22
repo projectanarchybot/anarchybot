@@ -9,8 +9,8 @@ use std::{
 };
 
 use anarchy_engine::{
-    Conversation, Decision, EngineError, EngineEvent, TokenUsage, ToolCall, ToolReply, TurnOutcome,
-    TurnStatus,
+    Action, Conversation, Decision, EngineError, EngineEvent, TokenUsage, ToolCall, ToolReply,
+    TurnOutcome, TurnStatus,
 };
 use anarchy_store::{Answer, Approval, ApprovalId, Ask, Exact};
 use tokio::{
@@ -234,7 +234,7 @@ pub(crate) async fn converse(
             Next::Event(Ok(EngineEvent::Steered { id })) => draft.taken_in(&id).await,
             Next::Event(Ok(EngineEvent::StepStarted(mut call))) => {
                 draft.turn_the_page().await;
-                draft.toolbox.describe(&mut call);
+                draft.toolbox.describe(&mut call).await;
                 draft.begin_step(&call).await;
             }
             Next::Event(Ok(EngineEvent::StepEnded { id, ok, changes })) => {
@@ -249,7 +249,7 @@ pub(crate) async fn converse(
                 }
             }
             Next::Event(Ok(EngineEvent::ToolRequest { request, mut call })) => {
-                draft.toolbox.describe(&mut call);
+                draft.toolbox.describe(&mut call).await;
                 match draft.toolbox.prepare(&call) {
                     Ok(run) if deadline.is_none() => {
                         let wanted = Wanted {
@@ -276,6 +276,14 @@ pub(crate) async fn converse(
             Next::Event(Err(_)) if deadline.is_some() => return Ok(stopped()),
             Next::Event(Err(error)) => return Err(error),
         }
+    }
+}
+
+/// What "always" is remembered for. In the browser the same mark is another thing on another page.
+fn what_is_allowed(call: &ToolCall) -> String {
+    match &call.action {
+        Action::Browser { on, at, .. } => format!("{} {on:?} {at}", call.input),
+        _ => call.input.to_string(),
     }
 }
 
@@ -320,7 +328,7 @@ impl<'a> Draft<'a> {
                 let exact = Exact {
                     folder: self.turn.folder.clone(),
                     tool: call.tool.clone(),
-                    input: call.input.to_string(),
+                    input: what_is_allowed(&call),
                 };
                 let allowed = self.inner.store.allowed(
                     self.turn.conversation_id.clone(),

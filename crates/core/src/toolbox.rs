@@ -5,15 +5,18 @@
 use std::{
     collections::{HashMap, HashSet},
     hash::{DefaultHasher, Hash, Hasher},
+    path::PathBuf,
     sync::Arc,
 };
 
+use anarchy_browser::{Browsers, Use as Browsed, browser_tools};
 use anarchy_engine::{Action, OfferedTool, ToolCall, ToolReply};
-use anarchy_store::{Agent, ConversationId, StartedTurn};
+use anarchy_store::{Agent, Autonomy, ConversationId, StartedTurn};
 use anarchy_tools::{Http, REQUEST_TOOL, SecretRequest, request_tool, text::slug};
 
 use crate::{
     Inner,
+    agent_browser::{self, Browse},
     connectors::Link,
     log,
     memory::tools::{Desk, MemoryRequest, memory_tools},
@@ -38,6 +41,16 @@ pub(crate) struct Toolbox {
     http: Http,
     /// Absent when the agent asks nobody, and in a process started ahead.
     envoy: Option<Arc<Envoy>>,
+    /// The browser of the agent here, when it has one.
+    browsing: Option<(Arc<Browsers>, BrowserOf)>,
+}
+
+/// Whose browser a turn uses, and from where.
+#[derive(Debug)]
+struct BrowserOf {
+    conversation: String,
+    agent: String,
+    folder: PathBuf,
 }
 
 /// One use of one of these tools, ready to be done.
@@ -59,6 +72,7 @@ pub(crate) enum Use {
         request: SecretRequest,
         toolbox: Arc<Toolbox>,
     },
+    Browse(Box<Browse>),
 }
 
 impl Use {
@@ -82,6 +96,7 @@ impl Use {
                     .collect();
                 request.send(&toolbox.http, &secrets).await
             }
+            Self::Browse(browse) => browse.run().await,
         }
     }
 }
@@ -115,8 +130,20 @@ impl Toolbox {
 
     /// Says what a use of one of these tools does, in the words the policy judges. Any other is
     /// left as it is.
-    pub(crate) fn describe(&self, call: &mut ToolCall) {
+    pub(crate) async fn describe(&self, call: &mut ToolCall) {
         if call.action != Action::Other {
+            return;
+        }
+        if let Some((browsers, using)) = self.browsing(&call.tool, &call.input) {
+            if let Ok(using) = using {
+                let intent = browsers.inspect(&using).await;
+                call.action = Action::Browser {
+                    deed: intent.deed,
+                    on: intent.on,
+                    at: intent.at,
+                    needs: intent.needs,
+                };
+            }
             return;
         }
         if let Some(request) = AskRequest::parse(&call.tool, &call.input) {
@@ -145,12 +172,41 @@ impl Toolbox {
         }
     }
 
+    /// What a tool of the browser was asked, when the agent has one.
+    fn browsing(
+        &self,
+        tool: &str,
+        input: &serde_json::Value,
+    ) -> Option<(&Arc<Browsers>, Result<Browsed, String>)> {
+        let (browsers, of) = self.browsing.as_ref()?;
+        let using = agent_browser::parse(tool, input)?.map(|request| Browsed {
+            conversation: of.conversation.clone(),
+            agent: of.agent.clone(),
+            folder: of.folder.clone(),
+            request,
+        });
+        Some((browsers, using))
+    }
+
     fn is_request(&self, tool: &str) -> bool {
         tool == REQUEST_TOOL && !self.secrets.is_empty()
     }
 
     /// What a use would do, or why it cannot be done.
     pub(crate) fn prepare(self: &Arc<Self>, call: &ToolCall) -> Result<Use, ToolReply> {
+        if let Some((browsers, using)) = self.browsing(&call.tool, &call.input) {
+            let using = using.map_err(|why| agent_browser::misused(&why))?;
+            // Described just before, from the same input.
+            let Action::Browser { at, needs, .. } = &call.action else {
+                return Err(agent_browser::misused("it was not looked at"));
+            };
+            return Ok(Use::Browse(Box::new(Browse {
+                browsers: Arc::clone(browsers),
+                using,
+                needs: *needs,
+                at: at.clone(),
+            })));
+        }
         if let Some(envoy) = &self.envoy
             && let Some(request) = AskRequest::parse(&call.tool, &call.input)
         {
@@ -254,6 +310,18 @@ impl Inner {
             }
             (None, _) => None,
         };
+        let has_browser = agent.profile.tools.browser && self.browsers.available();
+        let browsing = has_browser.then(|| {
+            let changes = agent.profile.autonomy != Autonomy::Read;
+            offered.extend(browser_tools(changes));
+            let folder = turn.map_or(&agent.profile.folder, |turn| &turn.folder);
+            let of = BrowserOf {
+                conversation: conversation_id.to_string(),
+                agent: agent.id.to_string(),
+                folder: PathBuf::from(folder),
+            };
+            (Arc::clone(&self.browsers), of)
+        });
         let mut taken: HashSet<_> = offered.iter().map(|tool| tool.name.clone()).collect();
         if !secrets.is_empty() {
             let names: Vec<_> = secrets.iter().map(|(name, _)| name.as_str()).collect();
@@ -284,6 +352,7 @@ impl Inner {
             secrets,
             http: self.connectors.http.clone(),
             envoy,
+            browsing,
         })
     }
 }

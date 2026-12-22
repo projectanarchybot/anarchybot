@@ -2,7 +2,6 @@
 //! the person at the server. It has a door of its own: a ticket the socket of the person makes,
 //! good once, turned into a cookie that is worth nothing at the server.
 
-mod ports;
 mod proxy;
 
 use std::{
@@ -20,7 +19,6 @@ use tokio_util::sync::CancellationToken;
 
 use crate::access::{cookies, random_hex, same};
 
-pub(crate) use ports::listening;
 pub(crate) use proxy::router;
 
 /// The names of the cookies of every server of this kind begin like this.

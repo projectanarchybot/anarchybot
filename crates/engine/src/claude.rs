@@ -279,10 +279,11 @@ impl Conversation for ClaudeConversation {
         let Some(id) = self.parser.called.remove(request) else {
             return Ok(());
         };
-        let result = json!({
-            "content": [{"type": "text", "text": reply.text}],
-            "isError": !reply.ok,
-        });
+        let mut content = vec![json!({"type": "text", "text": reply.text})];
+        if let Some(picture) = reply.picture {
+            content.push(json!({"type": "image", "data": picture, "mimeType": "image/jpeg"}));
+        }
+        let result = json!({"content": content, "isError": !reply.ok});
         let line = encode(&mcp_response(request, &json!({"id": id, "result": result})))?;
         self.process.stdin.send(line).await
     }

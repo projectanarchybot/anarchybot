@@ -1,0 +1,46 @@
+//! A browser an agent uses, that the person watches and can take over: the Chromium of the
+//! machine, spoken to through a pipe, behind a wall that keeps its pages out of what is private.
+
+mod act;
+mod address;
+mod cdp;
+mod dom;
+mod find;
+mod page;
+mod pool;
+mod process;
+mod read;
+mod tools;
+mod use_of;
+mod viewer;
+mod wall;
+mod window;
+
+pub use act::{Area, Done, Intent};
+pub use find::find;
+pub use page::{Frame, Input, MouseButton, MouseKind, Place, Size};
+pub use pool::{AT_ONCE, Browsers, IDLE, Setup};
+pub use tools::{Direction, Request, browser_tools};
+pub use use_of::Use;
+pub use viewer::Viewer;
+pub use wall::LocalPorts;
+pub use window::{Did, Seen, View};
+
+/// Why the browser could not do what was asked.
+#[derive(Debug, thiserror::Error)]
+pub enum BrowserError {
+    #[error("there is no browser on this machine")]
+    Missing,
+    #[error("the browser did not start")]
+    NoStart,
+    #[error("as many browsers as may run are in use")]
+    Busy,
+    #[error("the browser closed")]
+    Gone,
+    #[error("the browser did not answer")]
+    Silent,
+    #[error("the browser refused: {0}")]
+    Refused(String),
+    #[error(transparent)]
+    Io(#[from] std::io::Error),
+}

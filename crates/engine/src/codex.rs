@@ -447,14 +447,17 @@ fn ask(method: &str, id: &RawValue, params: &str, shared: &Shared) -> Option<Vec
 }
 
 fn tool_answer(id: &RawValue, reply: &ToolReply) -> Result<Vec<u8>, EngineError> {
-    let content = TextInput {
-        kind: "inputText",
-        text: &reply.text,
-    };
+    let text = ToolContent::InputText { text: &reply.text };
+    let picture = reply
+        .picture
+        .as_ref()
+        .map(|picture| ToolContent::InputImage {
+            image_url: format!("data:image/jpeg;base64,{picture}"),
+        });
     encode(&Answer {
         id,
         result: Some(ToolResult {
-            content_items: [content],
+            content_items: std::iter::once(text).chain(picture).collect(),
             success: reply.ok,
         }),
         error: None,
@@ -847,8 +850,19 @@ struct ApprovalResult {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct ToolResult<'a> {
-    content_items: [TextInput<'a>; 1],
+    content_items: Vec<ToolContent<'a>>,
     success: bool,
+}
+
+#[derive(Serialize)]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+enum ToolContent<'a> {
+    InputText { text: &'a str },
+    InputImage { image_url: String },
 }
 
 #[derive(Serialize)]
