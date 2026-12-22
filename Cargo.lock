@@ -411,6 +411,7 @@ version = "0.0.0"
 dependencies = [
  "anarchy-core",
  "anarchy-engine",
+ "anarchy-platform",
  "anarchy-server",
  "anarchy-store",
  "anyhow",
@@ -420,6 +421,7 @@ dependencies = [
  "rusqlite",
  "serde_json",
  "sha2",
+ "sysinfo",
  "tempfile",
  "tokio",
  "tokio-tungstenite",

@@ -10,14 +10,16 @@ mod proxy;
 use std::{
     collections::{HashMap, HashSet},
     net::{Ipv4Addr, Ipv6Addr, SocketAddr},
+    process::Stdio,
     sync::{Mutex, MutexGuard, PoisonError},
     time::{Duration, Instant},
 };
 
+use anarchy_platform::env::inherited;
 use anarchy_store::BrowserId;
 use anyhow::Result;
 use axum::http::HeaderMap;
-use tokio::net::TcpStream;
+use tokio::{net::TcpStream, process::Command, time::timeout};
 use tokio_util::sync::CancellationToken;
 
 use crate::access::{cookies, random_hex, same};
@@ -33,6 +35,20 @@ const TICKET_FOR: Duration = Duration::from_secs(30);
 const MOST_TICKETS: usize = 32;
 /// How long listing what listens may take.
 const PATIENCE: Duration = Duration::from_secs(5);
+
+/// What a program that lists what listens writes, with nothing of the server in its variables.
+/// `None` when it cannot be run or takes too long.
+async fn said_by(mut program: Command) -> Option<Vec<u8>> {
+    let listed = program
+        .env_clear()
+        .envs(inherited())
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .kill_on_drop(true)
+        .output();
+    let listed = timeout(PATIENCE, listed).await.ok()?.ok()?;
+    Some(listed.stdout)
+}
 
 pub(crate) struct Preview {
     /// The origin of the server and the one that shows the preview to whoever is there. None when

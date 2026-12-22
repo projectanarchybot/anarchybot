@@ -315,6 +315,17 @@ fn owns_repository(folder: &Path, cwd: &str) -> bool {
     nearest == Some(folder.as_path())
 }
 
+/// A folder of a project with a repository and code, and another beside it that is none of its.
+#[cfg(test)]
+fn bare_project() -> std::io::Result<(tempfile::TempDir, PathBuf)> {
+    let root = tempfile::tempdir()?;
+    let folder = root.path().join("app");
+    std::fs::create_dir_all(folder.join(".git"))?;
+    std::fs::create_dir_all(folder.join("src"))?;
+    std::fs::create_dir(root.path().join("other"))?;
+    Ok((root, folder))
+}
+
 #[cfg(test)]
 mod tests {
     use std::fs;
@@ -337,12 +348,8 @@ mod tests {
 
     /// A project with a repository, a way out through a link and a harmless link.
     fn project() -> Result<(TempDir, PathBuf)> {
-        let root = tempfile::tempdir()?;
-        let folder = root.path().join("app");
-        fs::create_dir_all(folder.join(".git"))?;
-        fs::create_dir_all(folder.join("src"))?;
+        let (root, folder) = bare_project()?;
         fs::create_dir_all(folder.join("vendor/lib/.git"))?;
-        fs::create_dir(root.path().join("other"))?;
         symlink(root.path().join("other"), folder.join("out"))?;
         symlink(root.path().join("other/not-there"), folder.join("dangling"))?;
         symlink(folder.join(".git"), folder.join("innocent"))?;

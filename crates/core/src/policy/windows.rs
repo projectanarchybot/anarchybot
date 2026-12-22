@@ -109,7 +109,7 @@ mod tests {
     use tempfile::TempDir;
 
     use super::{
-        super::{Place, is_plain, place, stays_below},
+        super::{Place, bare_project, is_plain, place, stays_below},
         *,
     };
 
@@ -127,13 +127,9 @@ mod tests {
 
     /// A project with a repository and a secret beside it.
     fn project() -> Result<(TempDir, PathBuf)> {
-        let root = tempfile::tempdir()?;
-        let folder = root.path().join("app");
-        fs::create_dir_all(folder.join(".git"))?;
-        fs::create_dir_all(folder.join("src"))?;
-        fs::create_dir_all(folder.join(".githooks"))?;
+        let (root, folder) = bare_project()?;
+        fs::create_dir(folder.join(".githooks"))?;
         fs::write(folder.join("src").join("a.rs"), "")?;
-        fs::create_dir(root.path().join("other"))?;
         fs::write(root.path().join("other").join("secret"), "")?;
         Ok((root, folder))
     }

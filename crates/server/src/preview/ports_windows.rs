@@ -5,14 +5,13 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     env,
     path::{Path, PathBuf},
-    process::Stdio,
 };
 
-use anarchy_platform::{env::inherited, files};
+use anarchy_platform::files;
 use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
-use tokio::{process::Command, task::spawn_blocking, time::timeout};
+use tokio::{process::Command, task::spawn_blocking};
 
-use super::PATIENCE;
+use super::said_by;
 
 /// Empty where processes cannot be looked at: the port is then typed. The `find` of Unix is not
 /// used here.
@@ -20,18 +19,12 @@ pub(crate) async fn listening(_find: &Path, folder: &Path) -> Vec<u16> {
     let Some(system) = env::var_os("SystemRoot") else {
         return Vec::new();
     };
-    let listed = Command::new(PathBuf::from(system).join(r"System32\netstat.exe"))
-        .arg("-ano")
-        .env_clear()
-        .envs(inherited())
-        .stdin(Stdio::null())
-        .stderr(Stdio::null())
-        .kill_on_drop(true)
-        .output();
-    let Ok(Ok(listed)) = timeout(PATIENCE, listed).await else {
+    let mut listing = Command::new(PathBuf::from(system).join(r"System32\netstat.exe"));
+    listing.arg("-ano");
+    let Some(listed) = said_by(listing).await else {
         return Vec::new();
     };
-    let listeners = listeners(&String::from_utf8_lossy(&listed.stdout));
+    let listeners = listeners(&String::from_utf8_lossy(&listed));
     let folder = folder.to_owned();
     // Reading processes waits on the system.
     let found = spawn_blocking(move || working_in(&folder, &listeners)).await;
