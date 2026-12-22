@@ -18,7 +18,7 @@ export default defineConfig({
   projects: [
     { name: 'screen', testIgnore: ['speed.spec.ts', 'real/**'] },
     // The real server, with the fake tools. It needs the programs built by cargo.
-    { name: 'real', testMatch: 'real/**' },
+    { name: 'real', testMatch: 'real/**/*.spec.ts' },
     // On a machine of its own, one at a time, so that nothing competes with what is measured.
     { name: 'speed', testMatch: 'speed.spec.ts', fullyParallel: false, workers: 1 },
   ],

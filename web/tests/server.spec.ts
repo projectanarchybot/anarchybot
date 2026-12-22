@@ -1,5 +1,6 @@
 import { expect, test, type Page, type WebSocketRoute } from '@playwright/test'
 import type { Activity, ConversationEvent, FailureKind, Profile, ServerFrame, TabFrame, Workspace } from '../src/lib/protocol'
+import { problemsOf } from './problems'
 
 const workspace: Workspace = {
   project: { id: 'loja', name: 'loja', path: '~/loja' },
@@ -177,9 +178,7 @@ test('a removed agent cannot be chosen nor called', async ({ page }) => {
 })
 
 test('a project with no agents and no conversations does not break the page', async ({ page }) => {
-  const problems: string[] = []
-  page.on('console', (one) => one.type() === 'error' && problems.push(one.text()))
-  page.on('pageerror', (error) => problems.push(error.message))
+  const problems = problemsOf(page)
   const server = await Server.on(page)
   await page.goto('/')
   await server.welcome({ ...workspace, agents: [], conversations: [] })

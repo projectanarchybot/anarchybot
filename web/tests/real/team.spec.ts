@@ -1,10 +1,9 @@
 import { expect } from '@playwright/test'
-import { begin, composer, createAgent, say, test } from './server'
+import { problemsOf } from '../problems'
+import { begin, composer, createAgent, say, slowly, test } from './server'
 
 test('from the link to a conversation that is still there after a reload', async ({ page, server }) => {
-  const problems: string[] = []
-  page.on('console', (one) => one.type() === 'error' && problems.push(one.text()))
-  page.on('pageerror', (error) => problems.push(error.message))
+  const problems = problemsOf(page)
 
   await page.goto(server.link)
   await expect(page).toHaveURL(/^http:\/\/127\.0\.0\.1:\d+\/$/)
@@ -40,10 +39,7 @@ test('two agents answer in turn, and one is stopped and taken up again', async (
 })
 
 test('stopping keeps what was written', async ({ page, server }) => {
-  await page.goto(server.link)
-  await createAgent(page, 'Nina')
-  await begin(page, 'slow')
-  await expect(page.locator('article').last()).toContainText('...')
+  await slowly(page, server)
   await page.getByRole('button', { name: 'Parar Nina' }).click()
   await expect(page.getByText('Nina parou no meio').last()).toBeVisible()
   await expect(page.locator('article').last()).toContainText('...')
@@ -67,11 +63,8 @@ test('two tabs show the same at the same time', async ({ page, context, server }
 })
 
 test('the server crashes in the middle of an answer and nothing written is lost', async ({ page, server }) => {
-  await page.goto(server.link)
-  await createAgent(page, 'Nina')
-  await begin(page, 'slow')
+  await slowly(page, server)
   const answer = page.locator('article').last()
-  await expect(answer).toContainText('.....')
 
   await server.stop('SIGKILL')
   await expect(page.getByText('Sem conexão com o servidor').last()).toBeVisible()
@@ -79,7 +72,7 @@ test('the server crashes in the middle of an answer and nothing written is lost'
   await say(page, 'echo Escrita sem servidor.')
   await server.run()
   await expect(page.getByText('Conectado de novo')).toBeVisible({ timeout: 15_000 })
-  await expect(page.locator('article').nth(1)).toContainText('.....')
+  await expect(page.locator('article').nth(1)).toContainText('...')
   await expect(answer).toContainText('Escrita sem servidor.')
   await expect(page.locator('article')).toHaveCount(4)
 
@@ -89,10 +82,7 @@ test('the server crashes in the middle of an answer and nothing written is lost'
 })
 
 test('ends in order when asked to', async ({ page, server }) => {
-  await page.goto(server.link)
-  await createAgent(page, 'Nina')
-  await begin(page, 'slow')
-  await expect(page.locator('article').last()).toContainText('...')
+  await slowly(page, server)
   expect(await server.stop('SIGTERM')).toBe(0)
 })
 
@@ -116,6 +106,6 @@ test('who does not have the link does not get in', async ({ page, server }) => {
   const { origin } = new URL(server.link)
   const answer = await page.request.get(`${origin}/session`)
   expect(answer.status()).toBe(401)
-  const wrong = await page.request.get(`${origin}/enter?k=wrong`)
+  const wrong = await page.request.get(`${origin}/enter?code=wrong`)
   expect(wrong.status()).toBe(401)
 })

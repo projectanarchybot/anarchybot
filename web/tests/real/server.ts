@@ -98,3 +98,11 @@ export async function say(page: Page, text: string): Promise<void> {
   await composer(page).fill(text)
   await composer(page).press('Enter')
 }
+
+/** Nina is in the middle of an answer that only ends when it is stopped. */
+export async function slowly(page: Page, server: RealServer): Promise<void> {
+  await page.goto(server.link)
+  await createAgent(page, 'Nina')
+  await begin(page, 'slow')
+  await expect(page.locator('article').last()).toContainText('...')
+}
