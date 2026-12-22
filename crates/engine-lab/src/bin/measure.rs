@@ -14,12 +14,13 @@
 mod search;
 
 use std::{
+    hint::black_box,
     net::Ipv4Addr,
     path::{Path, PathBuf},
     time::{Duration, Instant},
 };
 
-use anarchy_core::{Core, Event, Programs, Settings};
+use anarchy_core::{Core, Event, Programs, Settings, choose};
 use anarchy_engine::{
     ClaudePool, Conversation, EngineEvent, FailureKind, Launch, TurnStatus,
     claude::ClaudeConversation,
@@ -27,8 +28,8 @@ use anarchy_engine::{
 };
 use anarchy_server::{Config, PING_EVERY, Server};
 use anarchy_store::{
-    Conversation as Stored, ConversationId, Engine, MessageId, NewMessage, Project, ProjectId,
-    Store,
+    Agent, AgentId, Autonomy, Color, Conversation as Stored, ConversationId, Engine, MessageId,
+    NewMessage, Profile, Project, ProjectId, Shape, Store, Tools,
 };
 use anyhow::{Context, Result, bail, ensure};
 use engine_lab::{
@@ -200,6 +201,7 @@ async fn core(limit: Option<Duration>) -> Result<()> {
     }
     team.core.shutdown().await;
     open_a_long_conversation().await?;
+    choose_who_answers()?;
     within(slowest, limit)
 }
 
@@ -227,6 +229,7 @@ async fn open_a_long_conversation() -> Result<()> {
         id: MessageId::random(),
         at,
         text: "a line of an ordinary message ".repeat(8),
+        answered: None,
     };
     store
         .create_conversation(conversation, message(0), Vec::new())
@@ -256,6 +259,44 @@ async fn open_a_long_conversation() -> Result<()> {
     report_percentiles("core: open 15 of 20000 messages", &times, &[50, 95])?;
     core.shutdown().await;
     Ok(())
+}
+
+/// Choosing among twenty agents who answers a long message has to stay under a millisecond.
+fn choose_who_answers() -> Result<()> {
+    const RUNS: usize = 200;
+
+    let words = "revisa o servidor, as integracoes, as telas e o banco de dados ";
+    let agents: Vec<Agent> = (0..20)
+        .map(|number| Agent {
+            id: AgentId::random(),
+            profile: Profile {
+                name: format!("Agent{number}"),
+                role: "Escreve o servidor".to_owned(),
+                instructions: words.repeat(300),
+                engine: Engine::Claude,
+                model: "haiku".to_owned(),
+                folder: None,
+                shape: Shape::Leaf,
+                color: Color::Green,
+                autonomy: Autonomy::Ask,
+                tools: Tools::default(),
+                limit_usd: None,
+            },
+            removed: false,
+        })
+        .collect();
+    let present: Vec<&Agent> = agents.iter().collect();
+    let text = words.repeat(1000);
+    let mut times = Vec::with_capacity(RUNS);
+    for _ in 0..RUNS {
+        let started = Instant::now();
+        black_box(choose(black_box(&text), &present, Some(&agents[0].id)));
+        times.push(started.elapsed());
+    }
+    times.sort_unstable();
+    let what = "core: choose who answers, 20 agents";
+    let slow = report_percentiles(what, &times, &[50, 99])?;
+    within(slow, Some(Duration::from_millis(1)))
 }
 
 /// A project of a made-up database.

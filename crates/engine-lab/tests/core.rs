@@ -4,6 +4,8 @@
 mod connectors;
 #[path = "core/permissions.rs"]
 mod permissions;
+#[path = "core/steering.rs"]
+mod steering;
 
 use std::path::Path;
 

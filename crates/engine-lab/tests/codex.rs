@@ -7,7 +7,7 @@ use anarchy_engine::{
     codex::{CodexConversation, CodexOptions, CodexServer},
 };
 use anyhow::{Result, bail};
-use engine_lab::run_turn;
+use engine_lab::{hears, run_turn};
 
 async fn server() -> Result<CodexServer, EngineError> {
     let launch = Launch::new(env!("CARGO_BIN_EXE_fake-cli"), std::env::temp_dir());
@@ -18,6 +18,13 @@ async fn open(server: &CodexServer) -> Result<CodexConversation, EngineError> {
     server
         .open(&std::env::temp_dir(), &CodexOptions::default())
         .await
+}
+
+#[tokio::test]
+async fn takes_what_is_said_during_a_turn() -> Result<()> {
+    let server = server().await?;
+    let mut conversation = open(&server).await?;
+    hears(&mut conversation).await
 }
 
 #[tokio::test]

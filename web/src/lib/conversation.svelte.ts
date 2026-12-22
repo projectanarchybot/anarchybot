@@ -20,6 +20,8 @@ export class MessageView {
   approval = $state.raw<Approval | undefined>()
   #asked: boolean
   open = $state(false)
+  answered = $state.raw<Message['answered']>()
+  readBy = $state<string | undefined>()
   #markdown = new MarkdownStream()
   #arrived = ''
   #hasText: boolean
@@ -33,6 +35,8 @@ export class MessageView {
     this.approval = message.approval?.answer ? undefined : message.approval
     this.#asked = message.approval !== undefined
     this.open = message.open ?? false
+    this.answered = message.answered
+    this.readBy = message.readBy
     this.#hasText = message.text !== ''
     if (message.agentId) {
       this.#markdown.push(message.text)
@@ -134,6 +138,13 @@ export class ConversationView {
   /** Adds a message unless it is already here: the person's own message appears before the server confirms it. */
   add(message: Message): void {
     if (!this.message(message.id)) this.messages = [...this.messages, new MessageView(message)]
+  }
+
+  mark(messageId: string, { answered, readBy }: Pick<Message, 'answered' | 'readBy'>): void {
+    const message = this.message(messageId)
+    if (!message) return
+    message.answered = answered
+    message.readBy = readBy
   }
 
   close(messageId: string): void {

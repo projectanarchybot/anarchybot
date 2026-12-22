@@ -131,6 +131,7 @@ async fn write(store: &Store, large: &Project, small: &Project) -> Result<()> {
             .map(|_| dice.word())
             .collect::<Vec<_>>()
             .join(" "),
+        answered: None,
     };
     let mut conversations = Vec::new();
     for number in 0..CONVERSATIONS {

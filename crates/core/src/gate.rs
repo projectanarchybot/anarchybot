@@ -119,6 +119,7 @@ impl Running {
 
 enum Next {
     Stop,
+    Said,
     GaveNoSign,
     Heard(Option<Answer>),
     Used(String, ToolReply),
@@ -135,6 +136,7 @@ pub(crate) async fn converse(
     conversation.send(prompt).await?;
     let interrupt = conversation.interrupt_handle();
     let inner = draft.inner;
+    let said = draft.signals.said.clone();
     let mut deadline = None;
     let mut queue: VecDeque<(Wanted, ToolCall)> = VecDeque::new();
     let mut running = Running::default();
@@ -153,6 +155,7 @@ pub(crate) async fn converse(
         }
         let next = tokio::select! {
             () = stop.cancelled(), if deadline.is_none() => Next::Stop,
+            () = said.notified(), if deadline.is_none() => Next::Said,
             () = sleep_until(deadline.unwrap_or_else(Instant::now)), if deadline.is_some() => {
                 Next::GaveNoSign
             }
@@ -186,6 +189,7 @@ pub(crate) async fn converse(
                     let _ = timeout_at(limit, running.settle(conversation, wanted, deny)).await;
                 }
             }
+            Next::Said => draft.hand_over(conversation).await?,
             Next::GaveNoSign => return Ok(stopped()),
             Next::Heard(answer) => {
                 let Some(mut asked) = open.take() else {
@@ -213,8 +217,13 @@ pub(crate) async fn converse(
                 running.requests.retain(|waiting| *waiting != request);
                 conversation.reply(&request, reply).await?;
             }
-            Next::Event(Ok(EngineEvent::Text(text))) => draft.add(text),
+            Next::Event(Ok(EngineEvent::Text(text))) => {
+                draft.turn_the_page().await;
+                draft.add(text);
+            }
+            Next::Event(Ok(EngineEvent::Steered { id })) => draft.taken_in(&id).await,
             Next::Event(Ok(EngineEvent::StepStarted(mut call))) => {
+                draft.turn_the_page().await;
                 draft.toolbox.describe(&mut call);
                 draft.begin_step(&call).await;
             }
@@ -358,7 +367,7 @@ impl<'a> Draft<'a> {
         let (sender, answer) = oneshot::channel();
         inner.listeners().insert(id.clone(), sender);
         let asked = inner.store.ask(Ask {
-            message_id: self.turn.answer.id.clone(),
+            message_id: self.answer_id.clone(),
             conversation_id: self.turn.conversation_id.clone(),
             agent_id: self.turn.agent.id.clone(),
             turn: self.turn.id,

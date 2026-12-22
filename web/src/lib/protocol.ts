@@ -166,7 +166,14 @@ export type Message = {
   approval?: Approval
   /** Still being written. */
   open?: boolean
+  /** Who the server chose to answer a message that named nobody. */
+  answered?: Chosen
+  /** Who read it in the middle of an answer. */
+  readBy?: string
 }
+
+/** `last` was asked last, `role` is who the words call for, `only` is alone in the conversation. */
+export type Chosen = { agentId: string; why: 'last' | 'role' | 'only' }
 
 export type FailureKind = 'signedOut' | 'quotaExceeded' | 'overloaded' | 'contextFull' | 'serverStopped' | 'other'
 
@@ -245,7 +252,7 @@ export class Refusal extends Error {
 }
 
 /** A message the server did not take, given back so that nothing typed is lost. */
-export type Refused = { type: 'refused'; command: 'create' | 'send'; conversationId: string; message: NewMessage; reason: Reason }
+export type Refused = { type: 'refused'; command: 'create' | 'send' | 'steer'; conversationId: string; message: NewMessage; reason: Reason }
 
 export type EngineInfo = {
   engine: Engine
@@ -299,6 +306,8 @@ export type ConversationEvent =
   | { type: 'step'; conversationId: string; messageId: string; step: Step }
   | { type: 'approval'; conversationId: string; messageId: string; approval: Approval }
   | { type: 'closed'; conversationId: string; messageId: string }
+  /** How a message of the person stands now: both replace what was there. */
+  | { type: 'marked'; conversationId: string; messageId: string; answered?: Chosen; readBy?: string }
   /** The whole list: it replaces the one before. */
   | { type: 'activities'; conversationId: string; activities: Activity[] }
   | { type: 'changes'; conversationId: string; changes?: Changes }
@@ -365,6 +374,10 @@ export type Order =
   | { type: 'open'; conversationId: string }
   | { type: 'create'; conversationId: string; agentIds: string[]; message: NewMessage }
   | { type: 'send'; conversationId: string; message: NewMessage }
+  /** Said to an agent without stopping it. */
+  | { type: 'steer'; conversationId: string; agentId: string; message: NewMessage }
+  /** Another agent answers a message the server had given to one of its choice. */
+  | { type: 'reassign'; conversationId: string; messageId: string; agentId: string }
   | { type: 'stop' | 'resume'; conversationId: string; agentId: string }
   | { type: 'removeAttachment'; conversationId: string; id: string }
 
@@ -423,6 +436,8 @@ export interface Connection {
   /** The files go along: the agents find them when they answer. */
   create(conversationId: string, agentIds: string[], message: Message, files?: File[]): void
   send(conversationId: string, message: Message): void
+  steer(conversationId: string, message: Message, agentId: string): void
+  reassign(conversationId: string, messageId: string, agentId: string): void
   stop(conversationId: string, agentId: string): void
   resume(conversationId: string, agentId: string): void
   /** Opens the way again, after the person entered. */

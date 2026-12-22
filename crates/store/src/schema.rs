@@ -11,6 +11,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/005_connectors.sql"),
     include_str!("../migrations/006_loose_ends.sql"),
     include_str!("../migrations/007_search.sql"),
+    include_str!("../migrations/010_steering.sql"),
 ];
 
 /// Brings the database to the current version, one whole step at a time.

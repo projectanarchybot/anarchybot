@@ -112,6 +112,14 @@ export class LiveServer implements Connection {
     this.#command({ type: 'send', conversationId, message: { id, text } })
   }
 
+  steer(conversationId: string, { id, text }: Message, agentId: string): void {
+    this.#command({ type: 'steer', conversationId, agentId, message: { id, text } })
+  }
+
+  reassign(conversationId: string, messageId: string, agentId: string): void {
+    this.#command({ type: 'reassign', conversationId, messageId, agentId })
+  }
+
   stop(conversationId: string, agentId: string): void {
     this.#command({ type: 'stop', conversationId, agentId })
   }
@@ -187,7 +195,7 @@ export class LiveServer implements Connection {
   }
 
   #command(command: Command, asker?: Waiting['asker']): void {
-    if (command.type === 'create' || command.type === 'send') {
+    if (command.type === 'create' || command.type === 'send' || command.type === 'steer') {
       const held = this.#held.get(command.conversationId)
       if (held) {
         held.commands.push(command)
@@ -251,7 +259,7 @@ export class LiveServer implements Connection {
     if (type === 'create') this.#shown.delete(conversationId)
     // Asking again for what could not be opened would go on forever.
     else if (type !== 'open') this.open(conversationId)
-    if (order.type === 'create' || order.type === 'send') {
+    if (order.type === 'create' || order.type === 'send' || order.type === 'steer') {
       this.#emit({ type: 'refused', command: order.type, conversationId, message: order.message, reason })
     }
   }

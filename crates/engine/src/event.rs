@@ -33,6 +33,9 @@ pub enum EngineEvent {
     Quota(Vec<QuotaWindow>),
     /// The engine hit a temporary failure and is trying again by itself.
     Retrying { message: String },
+    /// Something said with [`Conversation::steer`](crate::Conversation::steer) was taken into
+    /// the turn.
+    Steered { id: String },
     /// The turn is over. Always the last event of a turn.
     Done(TurnOutcome),
 }

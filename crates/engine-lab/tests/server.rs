@@ -553,6 +553,43 @@ async fn a_message_goes_the_whole_way() -> Result<()> {
 }
 
 #[tokio::test]
+async fn what_is_said_during_an_answer_reaches_it() -> Result<()> {
+    let Team {
+        running,
+        mut tab,
+        nina,
+    } = Team::start().await?;
+    let id = new_id();
+    let mut frames = tab.done(create(&id, &nina, "hear")).await?;
+    let has = |frames: &[Value], piece: &str| {
+        frames.iter().any(|frame| frame.to_string().contains(piece))
+    };
+    if !has(&frames, "waiting ") {
+        frames.extend(
+            tab.until(|frame| frame.to_string().contains("waiting "))
+                .await?,
+        );
+    }
+
+    let said = written("mais isto");
+    let steer = json!({
+        "type": "steer", "conversationId": id, "agentId": nina, "message": said,
+    });
+    let mut frames = tab.done(steer).await?;
+    let is_answer = |frame: &Value| frame["type"] == "text" && frame["text"] == "mais isto";
+    if !frames.iter().any(is_answer) {
+        frames.extend(tab.until(is_answer).await?);
+    }
+
+    let marked = frames.iter().find(|frame| frame["type"] == "marked");
+    let marked = marked.context("not marked")?;
+    assert_eq!(marked["messageId"], said["id"]);
+    assert_eq!(marked["readBy"], nina.as_str());
+    running.server.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test]
 async fn a_repeated_command_changes_nothing() -> Result<()> {
     let Team {
         running,
