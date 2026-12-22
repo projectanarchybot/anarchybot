@@ -60,7 +60,7 @@ impl Running {
 
 /// A connector the person allowed, on the way back to the server it was asked from.
 struct Allowed {
-    /// Listens while the test goes on.
+    /// Listens while the test goes on, so every test has to hold it.
     _server: FakeSignIn,
     running: Running,
     tab: Tab,
@@ -94,6 +94,7 @@ impl Allowed {
 #[tokio::test]
 async fn signs_in_over_http_and_refuses_a_return_without_the_cookie_or_twice() -> Result<()> {
     let Allowed {
+        _server,
         running,
         mut tab,
         way,
@@ -135,11 +136,11 @@ async fn signs_in_over_http_and_refuses_a_return_without_the_cookie_or_twice() -
 #[tokio::test]
 async fn the_address_a_browser_stopped_at_finishes_the_sign_in() -> Result<()> {
     let Allowed {
+        _server,
         running,
         mut tab,
         id,
         way,
-        ..
     } = Allowed::start().await?;
 
     let wrong = json!({"type": "finishSignIn", "address": "http://example.com/"});

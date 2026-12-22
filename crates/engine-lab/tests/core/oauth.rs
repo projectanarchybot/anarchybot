@@ -159,6 +159,8 @@ async fn without_registration_the_person_types_a_client() -> Result<()> {
 
     assert_eq!(signing.state().await?, (None, Some(2), true));
     assert!(signing.server.deeds(|deeds| deeds.registrations.is_empty()));
+    let exchanged = signing.server.deeds(|deeds| deeds.tokens[0].clone());
+    assert_eq!(exchanged["client_secret"], "a-secret");
     Ok(())
 }
 

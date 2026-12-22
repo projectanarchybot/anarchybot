@@ -16,7 +16,10 @@ use axum::{
     response::{IntoResponse, Response},
     routing::{get, post},
 };
-use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
+use base64::{
+    Engine as _,
+    engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD},
+};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
@@ -348,8 +351,18 @@ async fn authorize(
     }
 }
 
-async fn token(State(shared): State<Shared>, body: Bytes) -> Response {
-    let form = fields(&String::from_utf8_lossy(&body));
+/// The client that says who it is in the header, as the fields a form would have.
+fn client_of(headers: &HeaderMap) -> Option<HashMap<String, String>> {
+    let sent = headers.get(header::AUTHORIZATION)?.to_str().ok()?;
+    let both = STANDARD.decode(sent.strip_prefix("Basic ")?).ok()?;
+    let both = String::from_utf8(both).ok()?;
+    let (id, secret) = both.split_once(':')?;
+    Some(fields(&format!("client_id={id}&client_secret={secret}")))
+}
+
+async fn token(State(shared): State<Shared>, headers: HeaderMap, body: Bytes) -> Response {
+    let mut form = fields(&String::from_utf8_lossy(&body));
+    form.extend(client_of(&headers).unwrap_or_default());
     let slow = shared.kept().ways.slow;
     tokio::time::sleep(slow).await;
     let mut kept = shared.kept();
