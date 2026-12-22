@@ -133,6 +133,7 @@ pub(crate) fn with_interruption(
             StepKind::Command => "ran",
             StepKind::Web => "looked up",
             StepKind::Tool => "used",
+            StepKind::Ask => "asked a teammate",
         };
         // Writing to a string never fails.
         let _ = write!(prompt, "\n- {did} `{target}`");

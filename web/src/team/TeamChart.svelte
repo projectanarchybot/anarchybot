@@ -37,7 +37,7 @@
   const selectedId = $derived(selected?.id)
 
   const statusWords: Record<RunStatus, string> = { ...t.routinesPage.status, running: t.stepStatus.running, done: t.team.ready }
-  const TONES = { queued: 'blue', running: 'green', waiting: 'orange', done: 'field', stopped: 'field', failed: 'red', limit: 'red' } as const
+  const TONES = { queued: 'blue', running: 'green', waiting: 'orange', done: 'field', stopped: 'field', failed: 'red', limit: 'red', paused: 'orange' } as const
 
   function load(agentId: string) {
     app.ask({ type: 'profile', agentId }).then(
