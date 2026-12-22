@@ -1,12 +1,16 @@
 //! The core from end to end: a real database, and the fake command line tool.
 
+#[path = "core/connectors.rs"]
+mod connectors;
 #[path = "core/permissions.rs"]
 mod permissions;
 
 use std::path::Path;
 
 use anarchy_core::{ActivityState, CoreError, Event, OpenConversation};
-use anarchy_store::{AgentId, ConversationId, Engine, FailureKind, Message, MessageId, StoreError};
+use anarchy_store::{
+    AgentId, Approval, ConversationId, Engine, FailureKind, Message, MessageId, StoreError,
+};
 use anyhow::{Result, bail};
 use engine_lab::{LOST_SESSIONS, Team, events_until, request};
 use tokio::sync::broadcast::Receiver;
@@ -75,6 +79,19 @@ async fn until_state(
         .last()
         .and_then(|event| state_in(event, conversation, agent));
     Ok(state.cloned().unwrap_or(ActivityState::Stopped))
+}
+
+/// The next request that waits for the person, or `None` once the answer ends.
+async fn next_request(events: &mut Receiver<Event>) -> Result<Option<Approval>> {
+    let told = events_until(events, |event| {
+        matches!(event, Event::Closed { .. })
+            || matches!(event, Event::Approval { approval, .. } if approval.answer.is_none())
+    })
+    .await?;
+    Ok(match told.last() {
+        Some(Event::Approval { approval, .. }) => Some(approval.clone()),
+        _ => None,
+    })
 }
 
 async fn until_done(

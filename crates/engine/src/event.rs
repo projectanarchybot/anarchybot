@@ -22,6 +22,13 @@ pub enum EngineEvent {
         request: String,
         call: ToolCall,
     },
+    /// The engine wants a tool we offered it to be used, and waits for what it answers.
+    ToolRequest {
+        /// What [`Conversation::reply`](crate::Conversation::reply) takes.
+        request: String,
+        /// Its name is the one it was offered by.
+        call: ToolCall,
+    },
     /// The provider's current usage limits.
     Quota(Vec<QuotaWindow>),
     /// The engine hit a temporary failure and is trying again by itself.

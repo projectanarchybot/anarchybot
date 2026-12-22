@@ -12,8 +12,8 @@ use engine_lab::{RECORD_STARTS, TRIES_MORE, Team, events_until};
 use tokio::sync::broadcast::Receiver;
 
 use super::{
-    ENGINES, converse_and_wait, fake, last_text, messages, open, resumed_until, resumed_until_done,
-    until_done, until_state, until_stopped,
+    ENGINES, converse_and_wait, fake, last_text, messages, next_request, open, resumed_until,
+    resumed_until_done, until_done, until_state, until_stopped,
 };
 
 /// Long enough for an answer given at once, short enough to give up on in a test.
@@ -82,21 +82,9 @@ impl Asking {
     /// Refuses whatever is asked until the turn ends. Returns what was asked and the answer.
     async fn refusing_all(&mut self) -> Result<(Vec<String>, String)> {
         let mut asked = Vec::new();
-        loop {
-            let told = events_until(&mut self.events, |event| {
-                matches!(event, Event::Closed { .. })
-                    || matches!(event, Event::Approval { approval, .. }
-                        if approval.answer.is_none())
-            })
-            .await?;
-            match told.last() {
-                Some(Event::Approval { approval, .. }) => {
-                    asked.push(approval.target.clone());
-                    let id = approval.id.clone();
-                    self.team.core.answer(id, Answer::Refuse).await?;
-                }
-                _ => break,
-            }
+        while let Some(request) = next_request(&mut self.events).await? {
+            asked.push(request.target);
+            self.team.core.answer(request.id, Answer::Refuse).await?;
         }
         Ok((asked, last_text(&self.team, &self.id).await?))
     }
@@ -182,7 +170,7 @@ async fn a_tool_that_is_off_is_refused_without_asking() -> Result<()> {
                 files: false,
                 commands: false,
                 web: false,
-                connectors: [],
+                connectors: Vec::new(),
             };
         };
         let uses = "use write a.txt ; bash ls";

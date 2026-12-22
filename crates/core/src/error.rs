@@ -13,6 +13,8 @@ pub enum CoreError {
     NotInstalled,
     #[error("the sign-in did not finish")]
     NotSignedIn,
+    #[error("the address of the connector did not answer")]
+    Offline,
     #[error("the file is too big")]
     TooBig,
     #[error("could not use the files of the server")]

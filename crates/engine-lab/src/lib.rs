@@ -1,11 +1,13 @@
 //! Helpers shared by the tests and by the `measure` program.
 
 mod browser;
+mod mcp;
 mod team;
 
 use std::{
     path::Path,
     process::Command,
+    sync::Arc,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
@@ -17,6 +19,7 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 pub use browser::Browser;
+pub use mcp::FakeMcp;
 pub use team::{Team, events_until, request};
 
 /// Makes a folder a Git repository on branch `main`, with what is in it committed.
@@ -115,6 +118,7 @@ pub fn plain_claude(program: &Path, cwd: &Path, model: &str) -> ClaudeOptions {
         model: model.to_owned(),
         system_prompt: "Answer in one short sentence.".to_owned(),
         tools: Vec::new(),
+        offered: Arc::default(),
         read_also: Vec::new(),
         session_id: Uuid::new_v4(),
         resume: false,

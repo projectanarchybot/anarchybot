@@ -21,6 +21,7 @@ use crate::{
     engines::Answer,
     log, now, prices,
     prompt::{prompt, with_answers},
+    toolbox::Toolbox,
 };
 
 /// How much of an answer a crash may lose.
@@ -81,6 +82,8 @@ pub(crate) struct Draft<'a> {
     pub(crate) steps: HashMap<String, (Step, Instant)>,
     /// The person did not answer in time: the answer ends waiting for them.
     pub(crate) gave_up: bool,
+    /// Our own tools this turn offers.
+    pub(crate) toolbox: Arc<Toolbox>,
 }
 
 impl<'a> Draft<'a> {
@@ -155,6 +158,7 @@ impl Inner {
             saved: None,
             steps: HashMap::new(),
             gave_up: false,
+            toolbox: self.toolbox(&turn.agent, true).await,
         };
         let answer = self.answer(&turn, &stop, &mut draft).await;
         let (text, gave_up) = (draft.text, draft.gave_up);

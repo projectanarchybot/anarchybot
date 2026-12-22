@@ -77,6 +77,7 @@ text_ids!(
     MessageId,
     BrowserId,
     SecretId,
+    ConnectorId,
     AttachmentId,
     ApprovalId
 );
@@ -124,6 +125,13 @@ text_enums! {
         /// Did not start: what may be spent in the month was spent.
         Limit = "limit",
         Failed = "failed",
+    }
+    /// Why a connector gives no tools.
+    ConnectorError {
+        /// Its address does not answer.
+        Offline = "offline",
+        /// It refused the key.
+        Refused = "refused",
     }
     Autonomy {
         /// Reads, and changes nothing.
@@ -216,14 +224,14 @@ pub struct Profile {
 }
 
 /// The groups of tools an agent has.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Tools {
     pub files: bool,
     pub commands: bool,
     pub web: bool,
-    /// None can be added yet.
+    /// The connectors it may use.
     #[serde(default)]
-    pub connectors: [(); 0],
+    pub connectors: Vec<ConnectorId>,
 }
 
 impl Default for Tools {
@@ -232,7 +240,7 @@ impl Default for Tools {
             files: true,
             commands: true,
             web: false,
-            connectors: [],
+            connectors: Vec::new(),
         }
     }
 }

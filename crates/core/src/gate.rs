@@ -9,12 +9,13 @@ use std::{
 };
 
 use anarchy_engine::{
-    Action, Conversation, Decision, EngineError, EngineEvent, TokenUsage, ToolCall, TurnOutcome,
+    Conversation, Decision, EngineError, EngineEvent, TokenUsage, ToolCall, ToolReply, TurnOutcome,
     TurnStatus,
 };
 use anarchy_store::{Answer, Approval, ApprovalId, Ask, Exact};
 use tokio::{
     sync::oneshot,
+    task::JoinSet,
     time::{Instant, sleep_until, timeout_at},
 };
 use tokio_util::sync::CancellationToken;
@@ -22,7 +23,8 @@ use tokio_util::sync::CancellationToken;
 use crate::{
     Inner, log, now,
     policy::{Verdict, judge},
-    steps::{cut, kind_of, target_of},
+    steps::{command_of, cut, kind_of, target_of},
+    toolbox::Use,
     turn::Draft,
 };
 
@@ -40,8 +42,7 @@ const COULD_NOT_ASK: &str = "The person could not be asked, so this may not be d
 struct Open<'a> {
     inner: &'a Inner,
     id: ApprovalId,
-    /// What the engine knows it by.
-    request: String,
+    wanted: Wanted,
     step: String,
     answer: oneshot::Receiver<Answer>,
     until: Instant,
@@ -80,10 +81,47 @@ async fn hear(open: Option<&mut Open<'_>>) -> Option<Answer> {
     }
 }
 
+/// What the engine waits for: a permission, or what one of our tools answers.
+struct Wanted {
+    /// What the engine knows it by.
+    request: String,
+    /// Absent when it only asks whether it may.
+    run: Option<Use>,
+}
+
+/// Our tools being used right now.
+#[derive(Default)]
+struct Running {
+    tasks: JoinSet<(String, ToolReply)>,
+    requests: Vec<String>,
+}
+
+impl Running {
+    async fn settle(
+        &mut self,
+        conversation: &mut impl Conversation,
+        Wanted { request, run }: Wanted,
+        decision: Decision,
+    ) -> Result<(), EngineError> {
+        match (run, decision) {
+            (None, decision) => conversation.answer(&request, decision).await,
+            (Some(run), Decision::Allow) => {
+                self.requests.push(request.clone());
+                self.tasks.spawn(async move { (request, run.run().await) });
+                Ok(())
+            }
+            (Some(_), Decision::Deny(why)) => {
+                conversation.reply(&request, ToolReply::failed(why)).await
+            }
+        }
+    }
+}
+
 enum Next {
     Stop,
     GaveNoSign,
     Heard(Option<Answer>),
+    Used(String, ToolReply),
     Event(Result<EngineEvent, EngineError>),
 }
 
@@ -98,16 +136,17 @@ pub(crate) async fn converse(
     let interrupt = conversation.interrupt_handle();
     let inner = draft.inner;
     let mut deadline = None;
-    let mut queue = VecDeque::new();
+    let mut queue: VecDeque<(Wanted, ToolCall)> = VecDeque::new();
+    let mut running = Running::default();
     let mut open: Option<Open<'_>> = None;
     loop {
         // One at a time is put to the person; the others wait their turn.
         while open.is_none()
-            && let Some((request, call)) = queue.pop_front()
+            && let Some((wanted, call)) = queue.pop_front()
         {
-            match draft.decide(request, call).await {
-                Decided::Now(request, decision) => {
-                    conversation.answer(&request, decision).await?;
+            match draft.decide(wanted, call).await {
+                Decided::Now(wanted, decision) => {
+                    running.settle(conversation, wanted, decision).await?;
                 }
                 Decided::Asked(asked) => open = Some(asked),
             }
@@ -118,6 +157,11 @@ pub(crate) async fn converse(
                 Next::GaveNoSign
             }
             answer = hear(open.as_mut()) => Next::Heard(answer),
+            Some(used) = running.tasks.join_next() => match used {
+                Ok((request, reply)) => Next::Used(request, reply),
+                // It was given up.
+                Err(_) => continue,
+            },
             event = conversation.next_event() => Next::Event(event),
         };
         match next {
@@ -127,19 +171,24 @@ pub(crate) async fn converse(
                 // Whether it worked shows in the events that follow, or in their absence. First,
                 // so that a tool waiting for an answer finds it was stopped.
                 let _ = timeout_at(limit, interrupt.interrupt()).await;
-                let waiting = open.take().map(|open| open.request.clone());
-                for request in waiting
+                running.tasks.abort_all();
+                for request in running.requests.drain(..) {
+                    let reply = ToolReply::failed(STOPPED);
+                    let _ = timeout_at(limit, conversation.reply(&request, reply)).await;
+                }
+                let waiting = open.take().map(|mut open| open.wanted.take());
+                for wanted in waiting
                     .into_iter()
-                    .chain(queue.drain(..).map(|(request, _)| request))
+                    .chain(queue.drain(..).map(|(wanted, _)| wanted))
                 {
                     let deny = Decision::Deny(STOPPED.to_owned());
                     // The interruption below ends what this does not.
-                    let _ = timeout_at(limit, conversation.answer(&request, deny)).await;
+                    let _ = timeout_at(limit, running.settle(conversation, wanted, deny)).await;
                 }
             }
             Next::GaveNoSign => return Ok(stopped()),
             Next::Heard(answer) => {
-                let Some(asked) = open.take() else {
+                let Some(mut asked) = open.take() else {
                     continue;
                 };
                 let decision = match answer {
@@ -153,15 +202,22 @@ pub(crate) async fn converse(
                 if decision != Decision::Allow {
                     draft.refuse_step(&asked.step).await;
                 }
-                let request = asked.request.clone();
+                let wanted = asked.wanted.take();
                 drop(asked);
                 inner
                     .tell_activities(&draft.turn.conversation_id, None)
                     .await;
-                conversation.answer(&request, decision).await?;
+                running.settle(conversation, wanted, decision).await?;
+            }
+            Next::Used(request, reply) => {
+                running.requests.retain(|waiting| *waiting != request);
+                conversation.reply(&request, reply).await?;
             }
             Next::Event(Ok(EngineEvent::Text(text))) => draft.add(text),
-            Next::Event(Ok(EngineEvent::StepStarted(call))) => draft.begin_step(&call).await,
+            Next::Event(Ok(EngineEvent::StepStarted(mut call))) => {
+                draft.toolbox.describe(&mut call);
+                draft.begin_step(&call).await;
+            }
             Next::Event(Ok(EngineEvent::StepEnded { id, ok, changes })) => {
                 draft.end_step(&id, ok, changes).await;
             }
@@ -170,7 +226,25 @@ pub(crate) async fn converse(
                     let deny = Decision::Deny(STOPPED.to_owned());
                     conversation.answer(&request, deny).await?;
                 } else {
-                    queue.push_back((request, call));
+                    queue.push_back((Wanted { request, run: None }, call));
+                }
+            }
+            Next::Event(Ok(EngineEvent::ToolRequest { request, mut call })) => {
+                draft.toolbox.describe(&mut call);
+                match draft.toolbox.prepare(&call) {
+                    Ok(run) if deadline.is_none() => {
+                        let wanted = Wanted {
+                            request,
+                            run: Some(run),
+                        };
+                        queue.push_back((wanted, call));
+                    }
+                    Ok(_) => {
+                        let reply = ToolReply::failed(STOPPED);
+                        conversation.reply(&request, reply).await?;
+                    }
+                    // What cannot be done is not put to the person.
+                    Err(reply) => conversation.reply(&request, reply).await?,
                 }
             }
             Next::Event(Ok(EngineEvent::Done(outcome))) => {
@@ -195,23 +269,33 @@ pub(crate) fn stopped() -> TurnOutcome {
 }
 
 enum Decided<'a> {
-    Now(String, Decision),
+    Now(Wanted, Decision),
     Asked(Open<'a>),
 }
 
+impl Wanted {
+    /// Takes it out of an [`Open`], which is left with nothing to answer.
+    fn take(&mut self) -> Self {
+        Self {
+            request: std::mem::take(&mut self.request),
+            run: self.run.take(),
+        }
+    }
+}
+
 impl<'a> Draft<'a> {
-    async fn decide(&mut self, request: String, call: ToolCall) -> Decided<'a> {
+    async fn decide(&mut self, wanted: Wanted, call: ToolCall) -> Decided<'a> {
         let profile = &self.turn.agent.profile;
         let attached = self.inner.files.of(&self.turn.conversation_id);
         let verdict = judge(
             profile.autonomy,
-            profile.tools,
+            &profile.tools,
             self.folder(),
             &attached,
             &call.action,
         );
         let refusal = match verdict {
-            Verdict::Allow => return Decided::Now(request, Decision::Allow),
+            Verdict::Allow => return Decided::Now(wanted, Decision::Allow),
             Verdict::Refuse(why) => why,
             Verdict::Ask => {
                 let exact = Exact {
@@ -225,14 +309,14 @@ impl<'a> Draft<'a> {
                     exact.clone(),
                 );
                 match allowed.await {
-                    Ok(true) => return Decided::Now(request, Decision::Allow),
+                    Ok(true) => return Decided::Now(wanted, Decision::Allow),
                     Ok(false) if self.gave_up => LATER,
                     Ok(false) => match self.ask(&call, exact).await {
                         Some((id, answer, until)) => {
                             return Decided::Asked(Open {
                                 inner: self.inner,
                                 id,
-                                request,
+                                wanted,
                                 step: call.id,
                                 answer,
                                 until,
@@ -248,7 +332,7 @@ impl<'a> Draft<'a> {
             }
         };
         self.refuse_step(&call.id).await;
-        Decided::Now(request, Decision::Deny(refusal.to_owned()))
+        Decided::Now(wanted, Decision::Deny(refusal.to_owned()))
     }
 
     /// Puts a request to the person. Returns how the answer arrives, and until when it is waited.
@@ -264,8 +348,7 @@ impl<'a> Draft<'a> {
             id: ApprovalId::random(),
             kind: kind_of(&call.action),
             target: target_of(call, self.folder()),
-            command: matches!(call.action, Action::Command { .. })
-                .then(|| target_of(call, self.folder())),
+            command: command_of(call, self.folder()),
             reason: call.reason.as_deref().map(cut),
             expires_at: at.saturating_add(lifetime),
             answer: None,

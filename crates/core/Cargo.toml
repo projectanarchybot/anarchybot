@@ -9,6 +9,7 @@ publish.workspace = true
 [dependencies]
 anarchy-engine.workspace = true
 anarchy-store.workspace = true
+anarchy-tools.workspace = true
 chacha20poly1305.workspace = true
 getrandom.workspace = true
 serde.workspace = true

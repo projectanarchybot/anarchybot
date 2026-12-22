@@ -129,7 +129,22 @@ impl Session {
                 let done = core.remove_secret(id).await;
                 return self.settings_later(request, false, ready(done));
             }
+            Command::RemoveConnector { id } => {
+                let done = core.remove_connector(id).await;
+                return self.settings_later(request, false, ready(done));
+            }
             // These take long, and the tab goes on meanwhile.
+            Command::PutConnector {
+                id,
+                name,
+                address,
+                key,
+                on,
+            } => {
+                let app = Arc::clone(&self.app);
+                let put = async move { app.core.put_connector(id, &name, &address, key, on).await };
+                return self.settings_later(request, false, put);
+            }
             Command::Connect { engine } => {
                 let app = Arc::clone(&self.app);
                 let connected = async move { app.core.connect(engine).await };
@@ -252,6 +267,8 @@ impl Session {
             | Command::Connect { .. }
             | Command::PutSecret { .. }
             | Command::RemoveSecret { .. }
+            | Command::PutConnector { .. }
+            | Command::RemoveConnector { .. }
             | Command::BackUp
             | Command::EndSession { .. }
             | Command::WholeFile { .. }
@@ -464,6 +481,7 @@ fn refusal(error: &CoreError) -> Refusal {
         CoreError::Folder => Reason::Folder,
         CoreError::NotInstalled => Reason::NotInstalled,
         CoreError::NotSignedIn => Reason::NotSignedIn,
+        CoreError::Offline => Reason::Offline,
         CoreError::Invalid(_) => Reason::Invalid,
         _ => Reason::Server,
     };
@@ -480,6 +498,7 @@ fn explain(error: &CoreError) -> String {
         | CoreError::Folder
         | CoreError::NotInstalled
         | CoreError::NotSignedIn
+        | CoreError::Offline
         | CoreError::Store(StoreError::NotFound(_) | StoreError::Taken) => error.to_string(),
         _ => {
             tracing::error!(error = error as &dyn std::error::Error, "a request failed");

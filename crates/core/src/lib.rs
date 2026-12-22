@@ -5,6 +5,7 @@ mod approvals;
 mod attachments;
 mod browsers;
 mod changes;
+mod connectors;
 mod engines;
 mod error;
 mod event;
@@ -16,6 +17,7 @@ mod projects;
 mod prompt;
 mod secrets;
 mod steps;
+mod toolbox;
 mod turn;
 mod vault;
 mod warm;
@@ -33,6 +35,7 @@ use anarchy_store::{
     ConversationSummary, MessageId, NewMessage, Page, Profile, Project, ProjectId, Sent, Store,
     StoreError, TurnId,
 };
+use anarchy_tools::Http;
 use tokio::{
     sync::{Mutex, Notify, broadcast, oneshot},
     task::JoinHandle,
@@ -53,6 +56,7 @@ pub use vault::{Secret, Vault};
 use accounts::Accounts;
 use attachments::Files;
 use changes::Tracking;
+use connectors::Connectors;
 use engines::Engines;
 
 /// Events a watcher may leave unread before it loses the oldest and has to read everything again.
@@ -81,6 +85,10 @@ pub struct Settings {
     pub approval_wait: Duration,
     /// How long a request can be answered.
     pub approval_lifetime: Duration,
+    /// A list of the tools of a connector older than this is asked for again.
+    pub connector_stale_after: Duration,
+    /// How long the last list of a connector that stopped answering goes on being offered.
+    pub connector_kept_for: Duration,
 }
 
 impl Settings {
@@ -95,6 +103,8 @@ impl Settings {
             data,
             approval_wait: Duration::from_secs(10 * 60),
             approval_lifetime: Duration::from_secs(60 * 60),
+            connector_stale_after: Duration::from_secs(5 * 60),
+            connector_kept_for: Duration::from_secs(10 * 60),
         }
     }
 }
@@ -131,6 +141,7 @@ struct Inner {
     store: Store,
     engines: Engines,
     accounts: Accounts,
+    connectors: Connectors,
     server_id: String,
     events: broadcast::Sender<Event>,
     /// Held from a change until it is told, so that events come in the order things happened.
@@ -179,11 +190,17 @@ impl Core {
         store.recover(now()).await?;
         let server_id = store.server_id().await?;
         let stop = CancellationToken::new();
+        let http = Http::new().map_err(|_| CoreError::Crypto)?;
         let inner = Arc::new(Inner {
             server_id,
             store,
             engines: Engines::new(settings.programs, settings.codex_home),
             accounts: Accounts::new(vault),
+            connectors: Connectors::new(
+                http,
+                settings.connector_stale_after,
+                settings.connector_kept_for,
+            ),
             events: broadcast::Sender::new(EVENT_QUEUE),
             order: Mutex::default(),
             wake: Notify::new(),
@@ -201,6 +218,7 @@ impl Core {
         inner.sweep_files().await?;
         // Before the first turn, which may need them.
         inner.load_keys().await?;
+        inner.load_connectors().await?;
         let watched = inner.events.subscribe();
         let scheduler = tokio::spawn(turn::schedule(Arc::clone(&inner), stop.clone()));
         let core = Self {
@@ -216,6 +234,7 @@ impl Core {
         drop(self.stop);
         // Failing means it panicked, and then it holds nothing anymore.
         let _ = self.scheduler.await;
+        self.inner.connectors.stop().await;
         self.inner.tasks.close();
         self.inner.tasks.wait().await;
         if let Some(inner) = Arc::into_inner(self.inner) {
@@ -571,6 +590,9 @@ async fn checked(mut profile: Profile) -> Result<Profile, CoreError> {
     {
         return Err(CoreError::Invalid("the description is too long"));
     }
+    // As they are read back, so that saving the same ones changes nothing.
+    profile.tools.connectors.sort_by_key(ToString::to_string);
+    profile.tools.connectors.dedup();
     amount(profile.limit_usd)?;
     if let Some(folder) = &profile.folder {
         profile.folder = Some(existing_folder(folder).await?);

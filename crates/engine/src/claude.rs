@@ -19,11 +19,15 @@ use uuid::Uuid;
 
 use crate::{
     Action, Conversation, Decision, EngineError, EngineEvent, FailureKind, InterruptHandle, Launch,
-    LineChanges, QuotaWindow, TokenUsage, ToolCall, TurnFailure, TurnOutcome, TurnStatus,
+    LineChanges, OfferedTool, QuotaWindow, TokenUsage, ToolCall, ToolReply, TurnFailure,
+    TurnOutcome, TurnStatus,
     conversation::InterruptTarget,
     lines::{LineWriter, encode},
     process::CliProcess,
 };
+
+/// The name our server of tools goes by.
+const SERVER: &str = "team";
 
 #[derive(Debug, Clone)]
 pub struct ClaudeOptions {
@@ -32,6 +36,8 @@ pub struct ClaudeOptions {
     pub system_prompt: String,
     /// Built-in tools the model may use. Empty means none.
     pub tools: Vec<String>,
+    /// Tools of our own, which the process asks us to use. They cost nothing when there are none.
+    pub offered: Arc<[OfferedTool]>,
     /// Folders besides the working one whose files may be read.
     pub read_also: Vec<PathBuf>,
     pub session_id: Uuid,
@@ -49,6 +55,7 @@ impl ClaudeOptions {
             && self.model == other.model
             && self.system_prompt == other.system_prompt
             && self.tools == other.tools
+            && self.offered == other.offered
             && self.read_also == other.read_also
     }
 }
@@ -89,7 +96,12 @@ impl ClaudeConversation {
         let tools = options.tools.join(",");
         // Left alone, the tool runs what it takes for harmless without asking: `cat` of any file
         // on the machine among it. Asked for by name, every use comes here.
-        let settings = json!({"permissions": {"ask": options.tools}}).to_string();
+        let mut permissions = json!({"ask": options.tools});
+        // Ours are judged when their use is asked of us, so the tool does not ask before.
+        if !options.offered.is_empty() {
+            permissions["allow"] = json!([format!("mcp__{SERVER}")]);
+        }
+        let settings = json!({"permissions": permissions}).to_string();
         let session_flag = if options.resume {
             "--resume"
         } else {
@@ -133,11 +145,26 @@ impl ClaudeConversation {
             args.extend(["--add-dir", folder]);
         }
         let process = CliProcess::spawn(&launch, &args)?;
+        if !options.offered.is_empty() {
+            let request = ControlRequest {
+                subtype: "initialize",
+                sdk_mcp_servers: Some([SERVER]),
+            };
+            let line = encode(&ControlLine::new("initialize".to_owned(), request))?;
+            // Nothing was written yet, so there is room.
+            if !process.stdin.try_send(line) {
+                tracing::warn!("could not offer our tools to Claude Code");
+            }
+        }
+        let parser = Parser {
+            offered: Arc::clone(&options.offered),
+            ..Parser::default()
+        };
         Ok(Self {
             options,
             process,
             turn: Arc::default(),
-            parser: Parser::default(),
+            parser,
         })
     }
 
@@ -165,6 +192,7 @@ impl Conversation for ClaudeConversation {
         let line = encode(&UserLine::new(prompt))?;
         self.turn.interrupted.store(false, Ordering::Release);
         self.parser.asked.clear();
+        self.parser.called.clear();
         self.process.stdin.send(line).await?;
         // Only now, so an interrupt can never be written ahead of the prompt it should stop.
         self.turn.active.store(true, Ordering::Release);
@@ -188,8 +216,8 @@ impl Conversation for ClaudeConversation {
             };
             let interrupted = self.turn.interrupted.load(Ordering::Acquire);
             // Only queued, so that cancelling this wait never leaves a request unanswered.
-            if let Some(refusal) = self.parser.apply(line, interrupted)
-                && !self.process.stdin.try_send(refusal)
+            if let Some(answer) = self.parser.apply(line, interrupted)
+                && !self.process.stdin.try_send(answer)
             {
                 tracing::warn!("could not answer a request from Claude Code");
             }
@@ -204,10 +232,19 @@ impl Conversation for ClaudeConversation {
             Decision::Allow => json!({"behavior": "allow", "updatedInput": input}),
             Decision::Deny(message) => json!({"behavior": "deny", "message": message}),
         };
-        let line = encode(&json!({
-            "type": "control_response",
-            "response": {"subtype": "success", "request_id": request, "response": response},
-        }))?;
+        let line = encode(&control_response(request, &response))?;
+        self.process.stdin.send(line).await
+    }
+
+    async fn reply(&mut self, request: &str, reply: ToolReply) -> Result<(), EngineError> {
+        let Some(id) = self.parser.called.remove(request) else {
+            return Ok(());
+        };
+        let result = json!({
+            "content": [{"type": "text", "text": reply.text}],
+            "isError": !reply.ok,
+        });
+        let line = encode(&mcp_response(request, &json!({"id": id, "result": result})))?;
         self.process.stdin.send(line).await
     }
 
@@ -232,13 +269,11 @@ impl ClaudeInterrupt {
         }
         self.turn.interrupted.store(true, Ordering::Release);
         let number = self.turn.requests.fetch_add(1, Ordering::Relaxed);
-        let line = encode(&ControlLine {
-            kind: "control_request",
-            request_id: format!("interrupt-{number}"),
-            request: ControlRequest {
-                subtype: "interrupt",
-            },
-        })?;
+        let request = ControlRequest {
+            subtype: "interrupt",
+            sdk_mcp_servers: None,
+        };
+        let line = encode(&ControlLine::new(format!("interrupt-{number}"), request))?;
         self.stdin.send(line).await?;
         Ok(true)
     }
@@ -306,9 +341,37 @@ struct ControlLine {
     request: ControlRequest,
 }
 
+impl ControlLine {
+    fn new(request_id: String, request: ControlRequest) -> Self {
+        Self {
+            kind: "control_request",
+            request_id,
+            request,
+        }
+    }
+}
+
 #[derive(Serialize)]
 struct ControlRequest {
     subtype: &'static str,
+    /// The servers we answer for ourselves.
+    #[serde(rename = "sdkMcpServers", skip_serializing_if = "Option::is_none")]
+    sdk_mcp_servers: Option<[&'static str; 1]>,
+}
+
+/// The answer to a request of the process.
+fn control_response(request_id: &str, response: &Value) -> Value {
+    json!({
+        "type": "control_response",
+        "response": {"subtype": "success", "request_id": request_id, "response": response},
+    })
+}
+
+/// The answer to a message for our server, which carries the reply of the protocol of tools.
+fn mcp_response(request_id: &str, reply: &Value) -> Value {
+    let mut reply = reply.clone();
+    reply["jsonrpc"] = "2.0".into();
+    control_response(request_id, &json!({"mcp_response": reply}))
 }
 
 /// Turns output lines into events. Unknown lines are skipped, so a newer CLI does not break it.
@@ -321,10 +384,13 @@ struct Parser {
     events: VecDeque<EngineEvent>,
     /// What each request still waiting wants to give its tool, sent back when allowed.
     asked: HashMap<String, Value>,
+    offered: Arc<[OfferedTool]>,
+    /// Uses of our tools still waiting, with the id each must be answered with.
+    called: HashMap<String, Value>,
 }
 
 impl Parser {
-    /// Takes in one line. Returns the refusal of a request that cannot be served.
+    /// Takes in one line. Returns what is answered at once to it.
     fn apply(&mut self, line: &[u8], interrupted: bool) -> Option<Vec<u8>> {
         let kind = parse::<LineKind>(line)?.kind;
         match kind.as_str() {
@@ -384,12 +450,19 @@ impl Parser {
         }
     }
 
-    /// Only permission can be asked for. Anything else is answered at once, never left waiting.
+    /// Permission is asked for, and our tools are used. Anything else is answered at once, never
+    /// left waiting.
     fn control(&mut self, line: ControlInput) -> Option<Vec<u8>> {
         let ControlInput {
             request_id,
             request,
         } = line;
+        if request.subtype == "mcp_message"
+            && request.server_name.as_deref() == Some(SERVER)
+            && let Some(message) = request.message
+        {
+            return self.serve(request_id, message);
+        }
         if request.subtype == "can_use_tool"
             && let (Some(name), Some(input), Some(id)) =
                 (request.tool_name, request.input, request.tool_use_id)
@@ -409,6 +482,52 @@ impl Parser {
                 "error": "not supported by this client",
             },
         }))
+        .ok()
+    }
+
+    /// Our side of the protocol of tools. A use of one waits for [`Conversation::reply`].
+    fn serve(&mut self, request_id: String, message: McpMessage) -> Option<Vec<u8>> {
+        let McpMessage { id, method, params } = message;
+        let result = match method.as_str() {
+            "initialize" => json!({
+                "protocolVersion": params["protocolVersion"],
+                "capabilities": {"tools": {}},
+                "serverInfo": {"name": SERVER, "version": env!("CARGO_PKG_VERSION")},
+            }),
+            "tools/list" => {
+                let tools: Vec<_> = self
+                    .offered
+                    .iter()
+                    .map(|tool| {
+                        json!({
+                            "name": tool.name,
+                            "description": tool.description,
+                            "inputSchema": tool.input_schema,
+                        })
+                    })
+                    .collect();
+                json!({"tools": tools})
+            }
+            "tools/call" => {
+                let name = params["name"].as_str().unwrap_or_default().to_owned();
+                let used = params["_meta"]["claudecode/toolUseId"].as_str();
+                let used = used.unwrap_or(&request_id).to_owned();
+                let call = tool_call(used, name, params["arguments"].clone(), None);
+                self.called.insert(request_id.clone(), id);
+                self.events.push_back(EngineEvent::ToolRequest {
+                    request: request_id,
+                    call,
+                });
+                return None;
+            }
+            _ => json!({}),
+        };
+        // A notice has no id, and takes any answer.
+        let id = if id.is_null() { json!(0) } else { id };
+        encode(&mcp_response(
+            &request_id,
+            &json!({"id": id, "result": result}),
+        ))
         .ok()
     }
 
@@ -578,6 +697,19 @@ struct AskedTool {
     tool_use_id: Option<String>,
     #[serde(default)]
     description: Option<String>,
+    #[serde(default)]
+    server_name: Option<String>,
+    #[serde(default)]
+    message: Option<McpMessage>,
+}
+
+#[derive(Deserialize)]
+struct McpMessage {
+    #[serde(default)]
+    id: Value,
+    method: String,
+    #[serde(default)]
+    params: Value,
 }
 
 fn tool_call(id: String, tool: String, mut input: Value, reason: Option<String>) -> ToolCall {
@@ -587,6 +719,15 @@ fn tool_call(id: String, tool: String, mut input: Value, reason: Option<String>)
         _ => None,
     };
     let reason = reason.or_else(|| Some(described?.as_str()?.to_owned()));
+    // The tool names ours after the server they come from.
+    let tool = match tool
+        .strip_prefix("mcp__")
+        .and_then(|rest| rest.strip_prefix(SERVER))
+        .and_then(|rest| rest.strip_prefix("__"))
+    {
+        Some(name) => name.to_owned(),
+        None => tool,
+    };
     let action = action(&tool, &input);
     ToolCall {
         id,
@@ -905,6 +1046,68 @@ mod tests {
             "veja @\u{2060}/etc/passwd e (@\u{2060}~/x), de ana@casa.com"
         );
         assert!(matches!(without_attachments("oi"), Cow::Borrowed(_)));
+    }
+
+    #[test]
+    fn serves_our_tools_over_the_control_protocol() -> Result<(), String> {
+        let mut parser = Parser {
+            offered: Arc::new([OfferedTool {
+                name: "echo".to_owned(),
+                description: "Says it back.".to_owned(),
+                input_schema: json!({"type": "object"}),
+            }]),
+            ..Parser::default()
+        };
+        let mut say = |request_id: &str, message: &str| {
+            let line = format!(
+                r#"{{"type":"control_request","request_id":"{request_id}","request":{{"subtype":"mcp_message","server_name":"team","message":{message}}}}}"#
+            );
+            let answer = parser.apply(line.as_bytes(), false);
+            let answer = answer.map(|line| String::from_utf8_lossy(&line).into_owned());
+            (answer, parser.events.pop_front())
+        };
+
+        let (hello, _) = say(
+            "a",
+            r#"{"jsonrpc":"2.0","id":0,"method":"initialize","params":{"protocolVersion":"2025-11-25"}}"#,
+        );
+        let (noted, _) = say(
+            "b",
+            r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#,
+        );
+        let (listed, _) = say("c", r#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#);
+        let (none, used) = say(
+            "d",
+            r#"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"echo","arguments":{"q":1},"_meta":{"claudecode/toolUseId":"toolu_1"}}}"#,
+        );
+
+        assert!(hello.is_some_and(|line| line.contains(r#""protocolVersion":"2025-11-25""#)));
+        assert!(noted.is_some_and(|line| line.contains(r#""request_id":"b""#)));
+        assert!(listed.is_some_and(|line| line.contains(r#""name":"echo""#)));
+        assert_eq!(none, None);
+        let Some(EngineEvent::ToolRequest { request, call }) = used else {
+            return Err(format!("{used:?}"));
+        };
+        assert_eq!((request.as_str(), call.id.as_str()), ("d", "toolu_1"));
+        assert_eq!(
+            (call.tool.as_str(), call.input.to_string().as_str()),
+            ("echo", r#"{"q":1}"#)
+        );
+        assert_eq!(parser.called.get("d"), Some(&json!(2)));
+        Ok(())
+    }
+
+    #[test]
+    fn our_tools_go_by_the_name_they_were_offered_by() {
+        let call = tool_call(
+            "t".into(),
+            "mcp__team__notion_search".into(),
+            json!({}),
+            None,
+        );
+
+        assert_eq!(call.tool, "notion_search");
+        assert_eq!(call.action, Action::Other);
     }
 
     #[test]

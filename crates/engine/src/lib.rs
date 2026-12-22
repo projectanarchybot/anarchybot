@@ -9,6 +9,7 @@ mod conversation;
 mod error;
 mod event;
 mod lines;
+mod offered;
 mod pool;
 mod process;
 mod tool;
@@ -19,6 +20,7 @@ pub use error::{EngineError, ExitInfo};
 pub use event::{
     EngineEvent, FailureKind, QuotaWindow, TokenUsage, TurnFailure, TurnOutcome, TurnStatus,
 };
+pub use offered::{OfferedTool, ToolReply};
 pub use pool::{ClaudePool, PoolLimits};
 pub use process::Launch;
 pub use tool::{ToolOutput, run_tool};

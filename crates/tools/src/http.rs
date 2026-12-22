@@ -1,0 +1,241 @@
+//! One HTTP client for everything this crate asks of the network: rustls with its own roots,
+//! connections kept and reused, and nothing followed by itself, so that a key only ever goes to
+//! the address it was given for.
+
+use std::{net::IpAddr, str::FromStr, time::Duration};
+
+use http_body_util::{BodyExt, Full};
+use hyper::{Request, Response, Uri, body::Bytes, body::Incoming};
+use hyper_rustls::{HttpsConnector, HttpsConnectorBuilder};
+use hyper_util::{
+    client::legacy::{Client, connect::HttpConnector},
+    rt::TokioExecutor,
+};
+
+const CONNECT: Duration = Duration::from_secs(5);
+/// Connections not used for this long are closed.
+const IDLE: Duration = Duration::from_secs(60);
+const LONGEST_ADDRESS: usize = 2000;
+
+/// An address that may be asked: `http` or `https`, with a host and nothing about who asks.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Address(Uri);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[error("this address cannot be used")]
+pub struct BadAddress;
+
+impl Address {
+    /// # Errors
+    ///
+    /// Fails when it is not an `http` or `https` address, or carries a user or a password.
+    pub fn parse(text: &str) -> Result<Self, BadAddress> {
+        if text.len() > LONGEST_ADDRESS {
+            return Err(BadAddress);
+        }
+        let uri = Uri::from_str(text).map_err(|_| BadAddress)?;
+        let known = matches!(uri.scheme_str(), Some("http" | "https"));
+        let named = uri.authority().is_some_and(|authority| {
+            !authority.host().is_empty() && !authority.as_str().contains('@')
+        });
+        if known && named {
+            Ok(Self(uri))
+        } else {
+            Err(BadAddress)
+        }
+    }
+
+    /// Whether what is sent there cannot be read on the way: encrypted, or never leaving this
+    /// machine.
+    #[must_use]
+    pub fn is_private(&self) -> bool {
+        self.0.scheme_str() == Some("https")
+            || matches!(self.0.host(), Some("localhost" | "127.0.0.1" | "[::1]"))
+    }
+
+    /// Whether a key may be sent there: encrypted, or going no further than this machine or a
+    /// private network. A name is judged by what is written, without asking what it stands for.
+    #[must_use]
+    pub fn may_carry_a_key(&self) -> bool {
+        if self.0.scheme_str() == Some("https") {
+            return true;
+        }
+        let host = self.0.host().unwrap_or_default();
+        let bare = host.trim_start_matches('[').trim_end_matches(']');
+        if let Ok(ip) = bare.parse::<IpAddr>() {
+            return match ip.to_canonical() {
+                IpAddr::V4(ip) => ip.is_loopback() || ip.is_private(),
+                IpAddr::V6(ip) => {
+                    ip.is_loopback() || ip.is_unique_local() || ip.is_unicast_link_local()
+                }
+            };
+        }
+        let name = host.to_ascii_lowercase();
+        name.ends_with(".local") || (!name.contains('.') && !is_number(&name))
+    }
+
+    pub(crate) fn uri(&self) -> Uri {
+        self.0.clone()
+    }
+}
+
+/// Whether the system would read the name as an IPv4 address written as one number, which may be
+/// anywhere.
+fn is_number(name: &str) -> bool {
+    let (digits, radix) = match name.strip_prefix("0x") {
+        Some(digits) => (digits, 16),
+        None => (name, 10),
+    };
+    digits.chars().all(|digit| digit.is_digit(radix))
+}
+
+/// Cheap to clone: the clones share the connections.
+#[derive(Debug, Clone)]
+pub struct Http(Client<HttpsConnector<HttpConnector>, Full<Bytes>>);
+
+/// Why nothing came back. No part of what was sent is in it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub(crate) enum Unanswered {
+    #[error("the address did not answer")]
+    Unreachable,
+    #[error("the answer broke off")]
+    BrokenOff,
+}
+
+impl Http {
+    /// # Errors
+    ///
+    /// Fails when the system has no way to encrypt.
+    pub fn new() -> Result<Self, rustls::Error> {
+        let mut plain = HttpConnector::new();
+        plain.set_connect_timeout(Some(CONNECT));
+        plain.set_nodelay(true);
+        plain.enforce_http(false);
+        // Deprecated for lacking post-quantum key exchange; the one that has it builds a whole C
+        // library, too much for what connectors need today.
+        #[expect(deprecated)]
+        let provider = rustls::crypto::ring::default_provider();
+        let encrypted = HttpsConnectorBuilder::new()
+            .with_provider_and_webpki_roots(provider)?
+            .https_or_http()
+            .enable_http1()
+            .wrap_connector(plain);
+        let client = Client::builder(TokioExecutor::new())
+            .pool_idle_timeout(IDLE)
+            .build(encrypted);
+        Ok(Self(client))
+    }
+
+    pub(crate) async fn send(
+        &self,
+        request: Request<Full<Bytes>>,
+    ) -> Result<Response<Incoming>, Unanswered> {
+        self.0
+            .request(request)
+            .await
+            .map_err(|_| Unanswered::Unreachable)
+    }
+}
+
+/// Reads at most `limit` bytes of a body. The flag says whether there was more.
+pub(crate) async fn read_body(
+    mut body: Incoming,
+    limit: usize,
+) -> Result<(Vec<u8>, bool), Unanswered> {
+    let mut read = Vec::new();
+    while let Some(frame) = body.frame().await {
+        let frame = frame.map_err(|_| Unanswered::BrokenOff)?;
+        if let Some(data) = frame.data_ref() {
+            let room = limit - read.len();
+            if data.len() > room {
+                read.extend_from_slice(&data[..room]);
+                return Ok((read, true));
+            }
+            read.extend_from_slice(data);
+        }
+    }
+    Ok((read, false))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn takes_only_web_addresses_without_a_password() {
+        for good in [
+            "https://example.com/mcp",
+            "http://127.0.0.1:9/x?y=1",
+            "http://[::1]/",
+        ] {
+            assert!(Address::parse(good).is_ok(), "{good}");
+        }
+        for bad in [
+            "",
+            "example.com",
+            "/path",
+            "ftp://example.com",
+            "file:///etc/passwd",
+            "https://ana:senha@example.com",
+            "https://ana@example.com",
+            "https://exa mple.com",
+        ] {
+            assert_eq!(Address::parse(bad), Err(BadAddress), "{bad}");
+        }
+    }
+
+    #[test]
+    fn a_key_goes_in_the_open_only_to_this_machine_or_a_private_network() -> Result<(), BadAddress>
+    {
+        for (address, carries) in [
+            ("https://example.com", true),
+            ("http://localhost:1/", true),
+            ("http://127.0.0.1/", true),
+            ("http://[::1]:8/", true),
+            ("http://10.1.2.3/", true),
+            ("http://172.16.0.1/", true),
+            ("http://172.31.255.255/", true),
+            ("http://192.168.0.2/", true),
+            ("http://[fd00::1]/", true),
+            ("http://[fe80::1]/", true),
+            ("http://[::ffff:10.0.0.1]/", true),
+            ("http://printer.local/", true),
+            ("http://NAS.Local:80/", true),
+            ("http://connector:3000/", true),
+            ("http://example.com/", false),
+            ("http://8.8.8.8/", false),
+            ("http://172.32.0.1/", false),
+            ("http://169.254.1.1/", false),
+            ("http://[2001:db8::1]/", false),
+            ("http://[::ffff:8.8.8.8]/", false),
+            ("http://134744072/", false),
+            ("http://0x08080808/", false),
+            ("http://020000000000/", false),
+            ("http://10.0.0.1.example.com/", false),
+            ("http://local.example.com/", false),
+        ] {
+            assert_eq!(
+                Address::parse(address)?.may_carry_a_key(),
+                carries,
+                "{address}"
+            );
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn only_encrypted_or_local_is_private() -> Result<(), BadAddress> {
+        for (address, private) in [
+            ("https://example.com", true),
+            ("http://localhost:1/", true),
+            ("http://127.0.0.1/", true),
+            ("http://[::1]:8/", true),
+            ("http://example.com", false),
+            ("http://127.0.0.1.example.com", false),
+            ("http://192.168.0.2", false),
+        ] {
+            assert_eq!(Address::parse(address)?.is_private(), private, "{address}");
+        }
+        Ok(())
+    }
+}
