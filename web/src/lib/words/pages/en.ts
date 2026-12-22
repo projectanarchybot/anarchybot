@@ -132,6 +132,8 @@ const en: PageWords = {
     answersNote: 'When nobody is looking at it',
     routines: 'A routine failed',
     routinesNote: 'As soon as it happens',
+    limit: 'Spending limit',
+    limitNote: 'At 80% and at the end',
     withText: 'Show the beginning',
     withTextNote: 'Without it, no text is sent',
     way: 'Where the notices go',

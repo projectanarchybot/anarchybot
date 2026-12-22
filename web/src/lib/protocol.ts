@@ -381,7 +381,7 @@ export type Session = { id: string; name: string; at: number; current?: true }
 export type NoticeWay = 'push' | 'telegram'
 
 /** What is worth a notice. */
-export type NoticeKinds = { requests: boolean; answers: boolean; routines: boolean }
+export type NoticeKinds = { requests: boolean; answers: boolean; routines: boolean; limit: boolean }
 
 export type Notices = {
   push: NoticeKinds

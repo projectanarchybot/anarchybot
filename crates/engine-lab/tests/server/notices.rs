@@ -309,3 +309,22 @@ async fn a_lost_vault_key_leaves_the_settings_and_the_notices_working() -> Resul
     team.running.server.shutdown().await;
     Ok(())
 }
+
+#[tokio::test]
+async fn the_limit_of_the_month_is_told_near_its_end() -> Result<()> {
+    let (fake, mut team) = away_and_tied().await?;
+    // Each answer of the fake tool costs half a dollar.
+    let limit = json!({"type": "setLimit", "limitUsd": 0.6});
+    team.tab.settings(limit).await?;
+
+    team.answered("echo caro").await?;
+
+    let told = fake.called("sendMessage", 3).await?;
+    let text = told["text"].as_str().context("no text")?;
+    assert!(
+        text.starts_with("anarchy: ") && text.contains("80%"),
+        "{text}"
+    );
+    team.running.server.shutdown().await;
+    Ok(())
+}
