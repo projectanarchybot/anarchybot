@@ -56,7 +56,7 @@
     <ItemRow title="Telegram" detail={botDetail} wrong={bot?.error !== undefined} onopen={() => (connecting = true)}>
       {#snippet end()}
         {#if bot?.tied && !bot.error}
-          <Tag tone="green">{t.models.connected}</Tag>
+          <Tag tone="green"><span class="size-1.5 rounded-full bg-green" aria-hidden="true"></span>{t.models.connected}</Tag>
         {:else if !bot}
           <Button class="h-9 px-3.5 max-mid:h-11" onclick={() => (connecting = true)}>{t.notices.connect}</Button>
         {/if}
