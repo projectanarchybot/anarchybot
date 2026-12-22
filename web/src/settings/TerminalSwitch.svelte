@@ -25,14 +25,13 @@
     if (done) confirming = false
   }
 
-  function toggle(input: HTMLInputElement) {
-    const on = input.checked
-    // The switch shows what the server says, so it only moves once the server does.
-    input.checked = terminal.on
+  /** The switch shows what the server says, so the press moves nothing by itself. */
+  function toggle(event: MouseEvent) {
+    event.preventDefault()
     asking.failure = undefined
     code = ''
-    if (on && terminal.needsCode) confirming = true
-    else void change(on)
+    if (!terminal.on && terminal.needsCode) confirming = true
+    else void change(!terminal.on)
   }
 </script>
 
@@ -41,7 +40,7 @@
     <span class="block font-medium">{t.terminal.setting}</span>
     <span class="block text-13 text-muted">{t.terminal.settingNote}</span>
   </label>
-  <Switch {id} checked={terminal.on} onchange={(event) => toggle(event.currentTarget)} />
+  <Switch {id} checked={terminal.on} onclick={toggle} />
 </div>
 {#if asking.failure && !confirming}<Alert>{asking.failure}</Alert>{/if}
 
