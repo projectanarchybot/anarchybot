@@ -33,7 +33,7 @@
         <tr>
           <th scope="row" class="py-3 pr-2 text-left font-normal">{t.people.abilities[ability]}</th>
           {#each ROLES as role (role)}
-            {const may = ROLES.indexOf(role) >= ROLES.indexOf(least)}
+            {const may = $derived(ROLES.indexOf(role) >= ROLES.indexOf(least))}
             <td class="text-center">
               <span class={['inline-flex align-middle', may ? 'text-green-ink' : 'text-muted']} aria-hidden="true">
                 {#if may}<Icon name="check" size={16} />{:else}—{/if}
