@@ -31,3 +31,13 @@ export function botState(
   if (freeSince !== undefined && (now - freeSince < JUST_DONE_MS || freeSince > seenAt)) return 'done'
   return listening ? 'listening' : 'resting'
 }
+
+/** The colour of the words that say a state, beside the drawing. */
+export const STATE_TINTS: Record<BotState, string> = {
+  waiting: 'text-orange-ink',
+  working: 'text-green-ink',
+  thinking: 'text-violet-ink',
+  done: 'text-blue-ink',
+  listening: 'text-muted',
+  resting: 'text-muted',
+}

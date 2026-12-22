@@ -24,7 +24,7 @@ import type {
   TerminalLine,
   Workspace,
 } from './protocol'
-import { conversationHref, NEW_CONVERSATION, newId, panelHref, readRoute, type PanelName, type Route } from './route'
+import { composingIn, conversationHref, NEW_CONVERSATION, newId, panelHref, readRoute, type PanelName, type Route } from './route'
 import { botState, type BotState } from './state'
 import { remembered } from './storage'
 import { t } from './texts'
@@ -35,6 +35,8 @@ const MARK_STAYS_MS = 2500
 const OWNER = 'owner'
 /** When the person last looked at each bot, and when this device started to keep it. */
 const SEEN = 'anarchy.seen'
+/** The apps the person chose to keep in the bar, on this device. */
+const BAR = 'anarchy.bar'
 
 /** Below this, one screen at a time. */
 export const narrow = new MediaQuery('width < 820px')
@@ -50,7 +52,9 @@ export class App {
   justBack = $state(false)
   /** The page on screen. The new conversation is a dialog over it, not a page. */
   route = $state.raw<Route>(readRoute(location.hash))
-  composing = $state(location.hash === NEW_CONVERSATION)
+  composing = $state(composingIn(location.hash) !== undefined)
+  /** Who the dialog was opened to talk to. */
+  composingWith = $state.raw(composingIn(location.hash)?.agentId)
   /** What was typed for a new conversation, kept when the dialog closes. */
   newRequest = $state('')
   openingFolder = $state(false)
@@ -78,7 +82,7 @@ export class App {
   #conversations = new SvelteMap<string, ConversationView>()
   #agents = $derived(new Map(this.workspace?.agents.map((agent) => [agent.id, agent])))
   /** The address of the page on screen. */
-  #address = location.hash === NEW_CONVERSATION ? '' : location.hash
+  #address = composingIn(location.hash) ? '' : location.hash
   /** The dialog was opened from inside the app, so there is a page to go back to. */
   #openedHere = false
   /** Set by a screen with unsaved work. It asks the person, and calls `leave` if they give the work up. */
@@ -87,7 +91,8 @@ export class App {
   /** On a wide screen, home is already the latest conversation. */
   currentId = $derived.by(() => {
     if (this.route.page === 'conversation' || this.route.page === 'browser') return this.route.id
-    if ((this.route.page === 'home' || this.route.page === 'folder') && !narrow.current) return this.workspace?.conversations[0]?.id
+    const latest = this.route.page === 'home' || this.route.page === 'chats' || this.route.page === 'folder'
+    if (latest && !narrow.current) return this.workspace?.conversations[0]?.id
     return undefined
   })
   current = $derived(this.currentId === undefined ? undefined : this.#conversations.get(this.currentId))
@@ -95,6 +100,12 @@ export class App {
   /** What the role lets show. The server is what refuses. */
   participates = $derived(this.workspace?.me?.role !== 'viewer')
   owns = $derived(this.workspace?.me === undefined)
+  #mode = $derived(this.workspace?.modes?.find((one) => one.personId === (this.workspace?.me?.id ?? OWNER)))
+  /** This person asked to see everything the program has. */
+  advanced = $derived(this.#mode?.advanced ?? false)
+  /** Who the person talks to first. */
+  assistantId = $derived(this.#mode?.assistantId)
+  bar = $state.raw<string[] | undefined>(readBar())
 
   constructor(connection: Connection) {
     markVisited()
@@ -135,9 +146,11 @@ export class App {
   followRoute(): void {
     if (this.#takeInvitation()) return
     const address = location.hash
-    if (address === NEW_CONVERSATION) {
+    const composing = composingIn(address)
+    if (composing) {
       markVisited()
       this.#openedHere = true
+      this.composingWith = composing.agentId
       this.composing = true
       return
     }
@@ -156,6 +169,11 @@ export class App {
     markVisited()
     this.#address = address
     this.route = readRoute(address)
+  }
+
+  chooseBar(keys: string[]): void {
+    this.bar = keys
+    remembered.write(BAR, JSON.stringify(keys))
   }
 
   /** Until released, leaving the page asks the person first. */
@@ -463,6 +481,15 @@ export class App {
     this.#address = '#/'
     this.route = { page: 'home' }
     this.composing = true
+  }
+}
+
+function readBar(): string[] | undefined {
+  try {
+    const kept = JSON.parse(remembered.read(BAR) ?? 'null') as unknown
+    return Array.isArray(kept) ? kept.filter((one) => typeof one === 'string') : undefined
+  } catch {
+    return undefined
   }
 }
 

@@ -1,11 +1,11 @@
 import { expect } from '@playwright/test'
 import { openPanel } from '../conversationMenu'
 import { problemsOf } from '../problems'
-import { begin, createAgent, test } from './server'
+import { begin, createAgent, test, enter } from './server'
 
 test('a command runs in a shell of the project, and what it wrote is there after a reload', async ({ page, server }) => {
   const problems = problemsOf(page)
-  await page.goto(server.link)
+  await enter(page, server)
   await createAgent(page, 'Nina')
   await begin(page, 'echo oi')
   await openPanel(page, 'Terminal')

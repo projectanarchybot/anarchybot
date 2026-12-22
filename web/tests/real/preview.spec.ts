@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net'
 import { expect } from '@playwright/test'
 import { openPanel } from '../conversationMenu'
 import { problemsOf } from '../problems'
-import { begin, createAgent, test } from './server'
+import { begin, createAgent, test, enter } from './server'
 
 const APP = `<!doctype html><html lang="en"><title>shop</title><h1>Waiting</h1>
 <script>document.querySelector('h1').textContent = 'Paying at ' + location.pathname</script></html>`
@@ -16,7 +16,7 @@ test('an app of this computer is shown from another origin', async ({ page, serv
   await once(app, 'listening')
   const { port } = app.address() as AddressInfo
   try {
-    await page.goto(server.link)
+    await enter(page, server)
     await createAgent(page, 'Nina')
     await begin(page, 'echo oi')
     await openPanel(page, 'Prévia do app')

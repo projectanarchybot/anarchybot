@@ -154,6 +154,14 @@ export type FlowRun = {
   steps: (FlowStep & { tookMs?: number })[]
 }
 
+/** How one person has the program. Whoever is not listed has the simple screens. */
+export type Mode = {
+  personId: string
+  advanced: boolean
+  /** The one of the team that is their assistant. */
+  assistantId?: string
+}
+
 export type Workspace = {
   /** Who is at this tab. Absent for the owner. */
   me?: Me
@@ -168,6 +176,8 @@ export type Workspace = {
   /** The machine of the server has a browser to give to agents. */
   browser?: true
   agents: Agent[]
+  /** Of everyone who chose something. Absent while nobody did. */
+  modes?: Mode[]
   conversations: ConversationSummary[]
   /** Of every project. Absent while there is none. */
   groups?: Group[]
@@ -744,6 +754,8 @@ export type Question =
   | { type: 'createAgent'; agentId: string; profile: Profile }
   | { type: 'updateAgent'; agentId: string; profile: Profile }
   | { type: 'removeAgent'; agentId: string }
+  /** Everything the program has, or the simple screens, for whoever asks. */
+  | { type: 'setMode'; advanced: boolean }
   | { type: 'wholeFile'; conversationId: string; path: string }
   | { type: 'answer'; approvalId: string; answer: Answer; text?: string }
   /** The latest requests already answered or expired, newest first. */

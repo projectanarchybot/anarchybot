@@ -5,7 +5,7 @@
   import { minutesSince } from '../lib/format'
   import type { AnsweredRequest, Workspace } from '../lib/protocol'
   import { t } from '../lib/page-texts'
-  import Tabs from '../Tabs.svelte'
+  import Tabs from '../shell/Tabs.svelte'
   import Bot from '../ui/Bot.svelte'
   import IconTile from '../ui/IconTile.svelte'
   import Pill from '../ui/Pill.svelte'

@@ -31,7 +31,7 @@
   let field = $state<HTMLTextAreaElement>()
   let picker = $state<HTMLInputElement>()
   let files = $state.raw<File[]>([])
-  let chosen = $state.raw<string[]>(untrack(() => latestTeam(workspace)))
+  let chosen = $state.raw<string[]>(untrack(() => (app.composingWith ? [app.composingWith] : latestTeam(workspace))))
   const agents = $derived(choosable(workspace.agents))
   const team = $derived(app.agentsOf(chosen).filter((agent) => !agent.removed))
   const others = $derived(agents.filter((agent) => !chosen.includes(agent.id)))

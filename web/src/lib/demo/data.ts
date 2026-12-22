@@ -127,6 +127,8 @@ export const workspace: Workspace = {
   models,
   browser: true,
   agents,
+  // The made-up project is one of who works with code, who has everything on.
+  modes: [{ personId: 'owner', advanced: true }],
   conversations: [
     { id: 'pix', title: 'Pix cobrado em dobro', agentIds: ['nina', 'ivo'], latest: 'Nina espera você', waiting: 1 },
     { id: 'whatsapp', title: 'Lembrete por WhatsApp', agentIds: ['tobias'], latest: 'Tobias quer instalar algo', waiting: 1 },

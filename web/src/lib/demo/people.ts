@@ -6,8 +6,9 @@ const DAY_MS = 86_400_000
 const YESTERDAY_EVENING = startOfDay(Date.now()) - DAY_MS + (18 * 60 + 20) * 60_000
 
 /** What a tab of someone who only reads is told about who it is and about the others. */
-export const asViewer: Pick<Workspace, 'me' | 'people'> = {
+export const asViewer: Pick<Workspace, 'me' | 'people' | 'modes'> = {
   me: { id: 'jo', role: 'viewer' },
+  modes: [{ personId: 'jo', advanced: true }],
   people: [
     { id: 'owner', name: 'Rafa' },
     { id: 'jo', name: 'Jo' },

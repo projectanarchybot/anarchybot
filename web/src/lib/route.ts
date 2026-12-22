@@ -24,8 +24,10 @@ export type Route =
   | { page: 'usage' }
   /** A screen of its own on a phone; elsewhere it is beside the conversation. */
   | { page: 'panel'; name: PanelName }
-  /** The sections that do not fit in the bar of a phone. */
-  | { page: 'more' }
+  /** The bots and groups to talk to: a screen of its own on a phone, beside the latest elsewhere. */
+  | { page: 'chats' }
+  /** Every app, and which are in the bar. */
+  | { page: 'apps' }
   /** `group` is one screen on the phone, and the card to show on a wide one. */
   | { page: 'settings'; group?: SettingsGroup }
 
@@ -48,9 +50,16 @@ export const NEW_SKILL_ID = 'nova'
 export const REQUESTS = '#/pedidos'
 export const SETTINGS = '#/configuracoes'
 export const USAGE = '#/uso'
-export const MORE = '#/mais'
-/** The section a page is reached from, which the menus mark. */
-export const sectionOf = (page: Route['page']): Route['page'] => (page === 'skills' ? 'agents' : page === 'folder' ? 'home' : page === 'flows' ? 'routines' : page)
+export const CHATS = '#/conversas'
+export const APPS = '#/apps'
+/** The dialog of a new conversation, with one of the bots already in it. */
+export const newConversationHref = (agentId: string): string => `${NEW_CONVERSATION}/${encodeURIComponent(agentId)}`
+/** Whether an address asks for that dialog, and with whom. */
+export const composingIn = (hash: string): { agentId?: string } | undefined => {
+  if (hash === NEW_CONVERSATION) return {}
+  const agentId = hash.startsWith(`${NEW_CONVERSATION}/`) ? hash.slice(NEW_CONVERSATION.length + 1) : undefined
+  return agentId === undefined ? undefined : { agentId: decodeURIComponent(agentId) }
+}
 export type PanelName = 'terminal' | 'preview'
 export const panelHref = (name: PanelName) => `#/painel/${name}`
 
@@ -81,7 +90,8 @@ export function readRoute(hash: string): Route {
   if (folder) return { page: 'folder', id: decodeURIComponent(folder) }
   if (hash === REQUESTS) return { page: 'requests' }
   if (hash === USAGE) return { page: 'usage' }
-  if (hash === MORE) return { page: 'more' }
+  if (hash === CHATS) return { page: 'chats' }
+  if (hash === APPS) return { page: 'apps' }
   if (hash === panelHref('terminal')) return { page: 'panel', name: 'terminal' }
   if (hash === panelHref('preview')) return { page: 'panel', name: 'preview' }
   const routines = /^#\/rotinas(?:\/(.+))?$/.exec(hash)

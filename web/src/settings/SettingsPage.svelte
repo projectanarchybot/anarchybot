@@ -10,7 +10,7 @@
   import { narrow, useApp } from '../lib/app.svelte'
   import { Asking } from '../lib/asking.svelte'
   import type { Workspace } from '../lib/protocol'
-  import { MORE, SETTINGS, settingsHref, type SettingsGroup } from '../lib/route'
+  import { APPS, SETTINGS, settingsHref, type SettingsGroup } from '../lib/route'
   import { t } from '../lib/page-texts'
   import SectionPage from '../SectionPage.svelte'
   import Alert from '../ui/Alert.svelte'
@@ -23,6 +23,7 @@
   import { groupLooks, SHARED_GROUPS } from './groups'
   import InstallCard from './InstallCard.svelte'
   import LanguageCard from './LanguageCard.svelte'
+  import ModeCard from './ModeCard.svelte'
   import AccountsCard from './AccountsCard.svelte'
   import NoticesCard from './NoticesCard.svelte'
   import PlacesCard from './PlacesCard.svelte'
@@ -86,7 +87,7 @@
 {:else}
   <SectionPage
     title={alone ? t.settingsPage.groups[alone] : t.settings}
-    back={narrow.current ? (alone ? SETTINGS : MORE) : undefined}
+    back={narrow.current ? (alone ? SETTINGS : APPS) : undefined}
     aside={kept}
   >
     {#if loading.failure}<Alert>{loading.failure}</Alert>{/if}
@@ -95,7 +96,7 @@
     {:else if alone}
       <div class="flex flex-col gap-3">{@render card(alone)}</div>
     {:else if narrow.current}
-      <div class="flex flex-col gap-3"><GroupList {settings} {used} {estimated} /></div>
+      <div class="flex flex-col gap-3"><ModeCard /><GroupList {settings} {used} {estimated} /></div>
     {:else}
       <div class="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] items-start gap-3.5">
         <div class="flex flex-col gap-3.5">
@@ -111,6 +112,7 @@
         </div>
         <div class="flex flex-col gap-3.5">
           <ThemeCard />
+          <ModeCard />
           {@render card('backup')}
           {#if app.owns}
             <div class="flex-none rounded-3xl surface">

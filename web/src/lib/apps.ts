@@ -1,0 +1,65 @@
+/**
+ * Every app the program has, once: the bar, the tabs of a phone, the page of apps and the headers
+ * read from here. A new page adds its line.
+ */
+import type { IconName } from '../ui/icons'
+import type { AgentColor } from './protocol'
+import { APPS, AGENTS, CHATS, FLOWS, MEMORY, panelHref, REQUESTS, ROUTINES, settingsHref, SKILLS, USAGE, type Route } from './route'
+
+export type AppKey =
+  | 'inicio'
+  | 'conversas'
+  | 'rotinas'
+  | 'fluxos'
+  | 'apps'
+  | 'sobre'
+  | 'pedidos'
+  | 'agentes'
+  | 'skills'
+  | 'uso'
+  | 'conectores'
+  | 'terminal'
+  | 'previa'
+
+export type AppEntry = {
+  key: AppKey
+  icon: IconName
+  /** Absent for the two that are no app of their own: home and the page of apps. */
+  color?: AgentColor
+  /** `fixed` stays in the bar; the others are chosen on the page of apps. */
+  group: 'fixed' | 'work' | 'life' | 'more'
+  href: string
+  /** The pages that mark it in the bar. */
+  pages: Route['page'][]
+  /** Only exists with the advanced mode on. */
+  advanced?: true
+  /** In the bar before the person chooses anything. */
+  starts?: true
+}
+
+export const apps: readonly AppEntry[] = [
+  { key: 'inicio', icon: 'house', group: 'fixed', href: '#/', pages: ['home'] },
+  { key: 'conversas', icon: 'messageCircle', color: 'green', group: 'fixed', href: CHATS, pages: ['chats', 'conversation', 'browser', 'folder'] },
+  { key: 'pedidos', icon: 'inbox', color: 'orange', group: 'work', href: REQUESTS, pages: ['requests'], starts: true },
+  { key: 'rotinas', icon: 'alarmClock', color: 'blue', group: 'work', href: ROUTINES, pages: ['routines'], starts: true },
+  { key: 'fluxos', icon: 'waypoints', color: 'pink', group: 'work', href: FLOWS, pages: ['flows'], starts: true },
+  { key: 'sobre', icon: 'bookHeart', color: 'pink', group: 'life', href: MEMORY, pages: ['memory'] },
+  { key: 'agentes', icon: 'users', color: 'violet', group: 'more', href: AGENTS, pages: ['agents'], advanced: true, starts: true },
+  { key: 'uso', icon: 'chartColumn', color: 'blue', group: 'more', href: USAGE, pages: ['usage'], advanced: true, starts: true },
+  { key: 'skills', icon: 'sparkle', color: 'violet', group: 'more', href: SKILLS, pages: ['skills'], advanced: true },
+  { key: 'conectores', icon: 'plug', color: 'green', group: 'more', href: settingsHref('conectores'), pages: [], advanced: true },
+  { key: 'terminal', icon: 'squareTerminal', color: 'orange', group: 'more', href: panelHref('terminal'), pages: [], advanced: true },
+  { key: 'previa', icon: 'appWindow', color: 'blue', group: 'more', href: panelHref('preview'), pages: [], advanced: true },
+  { key: 'apps', icon: 'layoutGrid', group: 'fixed', href: APPS, pages: ['apps'] },
+]
+
+/** The apps there are with the mode on screen. */
+export const appsFor = (advanced: boolean): AppEntry[] => apps.filter((one) => advanced || !one.advanced)
+
+/** Which apps the bar holds, in the order of the table. `chosen` is absent before the person chose. */
+export const inBar = (advanced: boolean, chosen?: readonly string[]): AppEntry[] =>
+  appsFor(advanced).filter((one) => one.group === 'fixed' || (chosen ? chosen.includes(one.key) : one.starts))
+
+export const appOfPage = (page: Route['page']): AppEntry | undefined => apps.find((one) => one.pages.includes(page))
+
+export const appOf = (key: AppKey): AppEntry => apps.find((one) => one.key === key)!

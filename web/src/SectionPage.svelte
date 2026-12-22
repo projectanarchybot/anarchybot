@@ -1,12 +1,16 @@
 <script lang="ts">
   import type { Snippet } from 'svelte'
   import { narrow } from './lib/app.svelte'
-  import { t } from './lib/texts'
-  import Tabs from './Tabs.svelte'
+  import { appOf, type AppKey } from './lib/apps'
+  import { t } from './lib/page-texts'
+  import Tabs from './shell/Tabs.svelte'
+  import AppIcon from './ui/AppIcon.svelte'
   import IconButton from './ui/IconButton.svelte'
 
   type Props = {
-    title: string
+    title?: string
+    /** The page of an app has its drawing, its name and the sentence that says what it is for. */
+    app?: AppKey
     /** Said under the title where there is room. */
     note?: string
     /** Where the way back leads, on a screen that has one. */
@@ -15,7 +19,10 @@
     aside?: Snippet
     children: Snippet
   }
-  let { title, note, back, aside, children }: Props = $props()
+  let { title, app, note, back, aside, children }: Props = $props()
+
+  const name = $derived(title ?? (app ? t.apps[app] : ''))
+  const said = $derived(note ?? (app ? t.appNotes[app] : undefined))
 </script>
 
 <!-- A section of the app: its title, what scrolls under it, and on a phone the bar of sections. -->
@@ -24,9 +31,10 @@
     <header class="flex flex-none items-center gap-2 px-7 py-6 max-mid:px-4 max-mid:py-3">
       {#if back}<IconButton icon="chevronLeft" label={t.back} size={44} iconSize={22} href={back} />{/if}
       <!-- A section reached from another, with the way back, has the smaller title on a phone. -->
+      {#if app}<span class="mr-2 flex max-mid:hidden"><AppIcon app={appOf(app)} /></span>{/if}
       <div class="min-w-0 flex-1">
-        <h1 class={['text-28 font-semibold', back && 'max-mid:text-22']}>{title}</h1>
-        {#if note && !narrow.current}<p class="text-muted">{note}</p>{/if}
+        <h1 class={['text-28 font-semibold', back && 'max-mid:text-22']}>{name}</h1>
+        {#if said && !narrow.current}<p class={app ? 'text-15 text-muted' : 'text-muted'}>{said}</p>{/if}
       </div>
       {@render aside?.()}
     </header>

@@ -8,7 +8,7 @@
   import { agentHref, newAgentHref } from '../lib/route'
   import { t } from '../lib/page-texts'
   import KindSwitch from '../KindSwitch.svelte'
-  import Tabs from '../Tabs.svelte'
+  import Tabs from '../shell/Tabs.svelte'
   import AssembleButton from '../team/AssembleButton.svelte'
   import ViewSwitch from '../team/ViewSwitch.svelte'
   import Bot from '../ui/Bot.svelte'

@@ -7,7 +7,7 @@
   import type { Skills, Workspace } from '../lib/protocol'
   import { skillHref, SKILLS } from '../lib/route'
   import { t } from '../lib/page-texts'
-  import Tabs from '../Tabs.svelte'
+  import Tabs from '../shell/Tabs.svelte'
   import Alert from '../ui/Alert.svelte'
   import Button from '../ui/Button.svelte'
   import IconButton from '../ui/IconButton.svelte'

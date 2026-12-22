@@ -70,7 +70,7 @@ test('what was not saved is only lost when the person says so', async ({ page })
 test('on a phone a routine opens on a screen of its own', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/?scene=still')
-  await page.getByRole('link', { name: 'Mais' }).click()
+  await page.getByRole('link', { name: 'Apps' }).click()
   await page.getByRole('link', { name: 'Rotinas' }).click()
   await inList(page, 'Conferir os testes da noite').click()
   await expect(name(page)).toHaveValue('Conferir os testes da noite')

@@ -123,8 +123,8 @@ export class DemoServer implements Connection {
       this.#workspace = { ...workspace, proposals: this.#memory.waiting, skillProposals: this.#skills.waiting, ...(scene === 'viewer' && asViewer) }
       return
     }
-    const { models } = workspace
-    this.#workspace = { projects: [], models, agents: [], conversations: [], requests: [], live: [] }
+    const { models, modes } = workspace
+    this.#workspace = { projects: [], models, modes, agents: [], conversations: [], requests: [], live: [] }
     this.#settings = scene === 'keys' ? keysOnlySettings : emptySettings
     this.#routines = []
     this.#conversations.clear()
@@ -174,6 +174,10 @@ export class DemoServer implements Connection {
       case 'createAgent':
       case 'updateAgent':
         return this.#keepAgent(question.agentId, question.profile)
+      case 'setMode': {
+        const personId = this.#workspace.me?.id ?? 'owner'
+        return this.#setWorkspace({ modes: [{ personId, advanced: question.advanced }] })
+      }
       case 'removeAgent':
         return this.#setWorkspace({
           agents: this.#workspace.agents.map((agent) => (agent.id === question.agentId ? { ...agent, removed: true } : agent)),

@@ -1,0 +1,36 @@
+<script lang="ts">
+  import type { Snippet } from 'svelte'
+
+  type Props = {
+    href: string
+    current: boolean
+    /** A bot, or the bots of a group, in a square of 44. */
+    lead: Snippet
+    name: string
+    /** At the end of the line of the name. */
+    when?: string
+    /** Under the name, with what follows it. */
+    children: Snippet
+    draggable?: boolean
+    ondragstart?: (event: DragEvent) => void
+  }
+  let { href, current, lead, name, when, children, draggable, ondragstart }: Props = $props()
+</script>
+
+<!-- One bot or one group, as a person in a chat. -->
+<a
+  {href}
+  class={['flex h-15.5 items-center gap-3 rounded-[20px] px-2.5', current && 'bg-card shadow-[0_1px_3px_#0000001a]']}
+  aria-current={current ? 'page' : undefined}
+  {draggable}
+  {ondragstart}
+>
+  <span class="relative size-11 flex-none">{@render lead()}</span>
+  <span class="flex min-w-0 flex-1 flex-col gap-px">
+    <span class="flex items-center gap-2">
+      <span class="min-w-0 flex-1 truncate text-15 leading-5 font-semibold">{name}</span>
+      {#if when}<span class="flex-none text-12 text-muted tabular-nums">{when}</span>{/if}
+    </span>
+    <span class="flex items-center gap-1.5">{@render children()}</span>
+  </span>
+</a>
