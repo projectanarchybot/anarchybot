@@ -11,14 +11,9 @@ use super::{
     ical::{Component, Property},
 };
 use crate::{
-    Core, CoreError,
-    items::schedule,
-    now,
-    routines::calendar::time_of_day,
-    vault::{Secret, hex},
+    Core, CoreError, items::schedule, now, routines::calendar::time_of_day, vault::Secret,
 };
 
-const SECRET_BYTES: usize = 32;
 /// Things served at most, from a month back.
 const MOST: u32 = 2_000;
 
@@ -33,9 +28,7 @@ impl Core {
     ///
     /// Fails when the system has no random numbers or the database cannot be written.
     pub async fn new_calendar_feed(&self, person: PersonId) -> Result<Secret, CoreError> {
-        let mut bytes = [0; SECRET_BYTES];
-        getrandom::fill(&mut bytes).map_err(|_| CoreError::Crypto)?;
-        let secret = Secret::new(hex(&bytes));
+        let secret = Secret::random()?;
         let hash = hashed(secret.expose());
         self.inner
             .store

@@ -139,7 +139,7 @@ pub(crate) fn command_of(call: &ToolCall, folder: &Path) -> Option<String> {
     match &call.action {
         Action::Command { .. } => Some(target_of(call, folder)),
         Action::SecretRequest { written, .. } => Some(written.clone()),
-        Action::Outside { shown } => Some(clean(shown)),
+        Action::Outside { shown } => Some(clean(shown).into_owned()),
         Action::Browser {
             at,
             deed: Deed::HandOver,

@@ -379,23 +379,34 @@ async fn the_assistant_proposes_and_the_person_turns_it_on() -> Result<()> {
     Ok(())
 }
 
-#[tokio::test]
-async fn a_test_says_what_it_would_do_and_changes_nothing() -> Result<()> {
-    let (team, nina) = team_of_one(Engine::Claude, 4).await?;
-    let plan = plan("item_made", vec![step(&nina, &put("não anote"))]);
+/// Tests an automation of the owner, and asserts that what its bot did was refused.
+pub(super) async fn refused_in_a_test(
+    team: &Team,
+    agent: &AgentId,
+    plan: AutomationPlan,
+) -> Result<()> {
     let id = ConversationId::random();
     let mut events = team.core.watch();
-
     team.core
         .test_automation(team.project_id.clone(), PersonId::owner(), plan, id.clone())
         .await?;
-    until_done(&mut events, &id, &nina).await?;
+    until_done(&mut events, &id, agent).await?;
 
-    let said = last_text(&team, &id).await?;
+    let said = last_text(team, &id).await?;
     assert!(
         said.starts_with("error: ") && said.contains("test"),
         "{said}"
     );
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_test_says_what_it_would_do_and_changes_nothing() -> Result<()> {
+    let (team, nina) = team_of_one(Engine::Claude, 4).await?;
+    let plan = plan("item_made", vec![step(&nina, &put("não anote"))]);
+
+    refused_in_a_test(&team, &nina, plan).await?;
+
     let owner = Some(PersonId::owner());
     let items = team
         .core

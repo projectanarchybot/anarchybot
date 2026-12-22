@@ -382,6 +382,15 @@ impl Toolbox {
     }
 }
 
+/// Characters that tools add to every turn that offers them.
+#[cfg(test)]
+pub(crate) fn told_size(tools: &[OfferedTool]) -> usize {
+    tools
+        .iter()
+        .map(|tool| tool.name.len() + tool.description.len() + tool.input_schema.to_string().len())
+        .sum()
+}
+
 /// A name from the connector and the tool that no other has.
 fn name_of(connector: &str, tool: &str, taken: &mut HashSet<String>) -> String {
     let mut name = [slug(connector), slug(tool)].join("_");

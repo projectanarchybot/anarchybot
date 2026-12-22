@@ -124,7 +124,7 @@ fn duration(text: &str) -> Option<i64> {
             '0'..='9' => {
                 number = number
                     .saturating_mul(10)
-                    .saturating_add(i64::from(c) - i64::from('0'));
+                    .saturating_add(i64::from(u32::from(c) - u32::from('0')));
                 continue;
             }
             'T' => continue,

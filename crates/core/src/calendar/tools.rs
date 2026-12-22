@@ -14,7 +14,7 @@ use crate::{
     CoreError, Inner,
     items::schedule,
     now,
-    prompt::{marked, one_line},
+    prompt::{cut_line, marked},
     routines::calendar::time_of_day,
     toolbox::{own_reply, own_use},
 };
@@ -268,11 +268,7 @@ fn told(zone: &TimeZone, events: &[CalendarEvent]) -> String {
             if !event.notes.is_empty() {
                 let _ = write!(line, " - {}", event.notes);
             }
-            let line = one_line(&line);
-            match line.char_indices().nth(LINE) {
-                Some((end, _)) => format!("{}…", &line[..end]),
-                None => line,
-            }
+            cut_line(&line, LINE)
         })
         .collect();
     let mut told = marked(&lines.join("\n"));
@@ -299,12 +295,13 @@ fn free(
     while day <= last {
         let bounds = schedule::instant(zone, day.to_datetime(after))
             .zip(schedule::instant(zone, day.to_datetime(before)));
-        let Some((mut from, to)) = bounds else {
+        let Some((first_free, to)) = bounds else {
             break;
         };
+        let mut from = first_free;
         let taken = events
             .iter()
-            .filter(|one| one.day.is_none() && one.end_at > from && one.start_at < to);
+            .filter(|one| one.day.is_none() && one.end_at > first_free && one.start_at < to);
         // They come by their start.
         let mut gaps = Vec::new();
         for one in taken {
@@ -347,6 +344,7 @@ mod tests {
     use anyhow::{Context, Result};
 
     use super::*;
+    use crate::toolbox::told_size;
 
     #[test]
     fn free_time_is_what_no_event_takes() -> Result<()> {
@@ -392,13 +390,7 @@ mod tests {
     /// What the three add to the turns of who has them.
     #[test]
     fn the_tools_stay_small() {
-        let size: usize = calendar_tools()
-            .iter()
-            .map(|tool| {
-                let schema = tool.input_schema.to_string();
-                tool.name.len() + tool.description.len() + schema.len()
-            })
-            .sum();
+        let size = told_size(&calendar_tools());
 
         assert!(size <= 1_500, "{size}");
     }

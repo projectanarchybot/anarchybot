@@ -11,7 +11,7 @@ use jiff::{ToSpan, Zoned, civil::Date, tz::TimeZone};
 use serde_json::{Value, json};
 use tokio::sync::broadcast::error::TryRecvError;
 
-use super::{items::tool, *};
+use super::{automations::refused_in_a_test, items::tool, *};
 
 fn today() -> Date {
     Zoned::now().with_time_zone(TimeZone::UTC).date()
@@ -301,19 +301,9 @@ async fn one_time_of_a_repeating_event_is_cancelled_alone() -> Result<()> {
 async fn a_test_of_an_automation_writes_no_event() -> Result<()> {
     let (team, nina, server) = with_account(Engine::Claude).await?;
     let plan = automation("item_made", &nina, &new_event("Não marque")?, &[]);
-    let id = ConversationId::random();
-    let mut events = team.core.watch();
 
-    team.core
-        .test_automation(team.project_id.clone(), PersonId::owner(), plan, id.clone())
-        .await?;
-    until_done(&mut events, &id, &nina).await?;
+    refused_in_a_test(&team, &nina, plan).await?;
 
-    let said = last_text(&team, &id).await?;
-    assert!(
-        said.starts_with("error: ") && said.contains("test"),
-        "{said}"
-    );
     assert!(server.writes().is_empty());
     Ok(())
 }
@@ -382,13 +372,13 @@ async fn an_event_that_is_new_or_about_to_start_sets_automations_off_once() -> R
         format!("UID:b\nSUMMARY:Agora\nDTSTART:{start}"),
     ]);
 
-    team.core.refresh_calendars(PersonId::owner()).await?;
-
-    assert_eq!(ran(&team, &mut events, &changed.id).await?, 1);
-    assert_eq!(ran(&team, &mut events, &soon.id).await?, 1);
-    team.core.refresh_calendars(PersonId::owner()).await?;
-    assert_eq!(ran(&team, &mut events, &changed.id).await?, 1);
-    assert_eq!(ran(&team, &mut events, &soon.id).await?, 1);
+    // Looked at twice, told once.
+    for _ in 0..2 {
+        team.core.refresh_calendars(PersonId::owner()).await?;
+        for id in [&changed.id, &soon.id] {
+            assert_eq!(ran(&team, &mut events, id).await?, 1);
+        }
+    }
     Ok(())
 }
 

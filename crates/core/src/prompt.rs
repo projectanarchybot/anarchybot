@@ -208,6 +208,15 @@ pub(crate) fn outside_data(mark: &str, data: &str) -> String {
     format!("<outside-data-{mark}>\n{data}\n</outside-data-{mark}>")
 }
 
+/// [`one_line`], cut after `most` characters.
+pub(crate) fn cut_line(text: &str, most: usize) -> String {
+    let line = one_line(text);
+    match line.char_indices().nth(most) {
+        Some((end, _)) => format!("{}…", &line[..end]),
+        None => line,
+    }
+}
+
 pub(crate) fn one_line(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }

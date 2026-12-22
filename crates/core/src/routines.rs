@@ -19,7 +19,7 @@ use crate::{
     notices::Happened,
     now,
     prompt::outside_data,
-    vault::{Secret, from_hex, hex},
+    vault::{Secret, from_hex},
 };
 
 const LONGEST_NAME: usize = 80;
@@ -27,7 +27,6 @@ const LONGEST_NAME: usize = 80;
 const SHORTEST_INTERVAL: u32 = 5;
 const LONGEST_INTERVAL: u32 = 31 * 24 * 60;
 const LONGEST_DELIVERY: usize = 200;
-const SECRET_BYTES: usize = 32;
 /// Stands in for the secret of a routine that does not exist, so that the answer takes as long.
 const NOBODY: &str = "0000000000000000000000000000000000000000000000000000000000000000";
 
@@ -117,9 +116,7 @@ impl Core {
     /// Fails when there is no such routine nor automation of the person, or there is no vault to
     /// keep it.
     pub async fn new_call_secret(&self, id: RoutineId, by: PersonId) -> Result<Secret, CoreError> {
-        let mut bytes = [0; SECRET_BYTES];
-        getrandom::fill(&mut bytes).map_err(|_| CoreError::Crypto)?;
-        let secret = Secret::new(hex(&bytes));
+        let secret = Secret::random()?;
         let vault = self.inner.accounts.vault()?;
         let store = &self.inner.store;
         let sealed = vault.seal(&format!("routine:{id}"), &secret)?;
