@@ -25,7 +25,7 @@ impl Fixture {
         }
     }
 
-    async fn save(&self, plan: &AutomationPlan, proposed: bool) -> Result<(), StoreError> {
+    async fn save_plan(&self, plan: &AutomationPlan, proposed: bool) -> Result<(), StoreError> {
         let project = self.conversation.project_id.clone();
         let proposed_in = proposed.then(|| self.conversation.id.clone());
         self.store
@@ -47,11 +47,11 @@ impl Fixture {
 async fn an_event_of_one_that_was_turned_off_is_let_go() -> Result<()> {
     let fixture = Fixture::new().await?;
     let mut plan = fixture.plan();
-    fixture.save(&plan, false).await?;
+    fixture.save_plan(&plan, false).await?;
     let seq = fixture.noted(&plan).await?;
 
     plan.on = false;
-    fixture.save(&plan, false).await?;
+    fixture.save_plan(&plan, false).await?;
     let opened = Opened {
         project_id: fixture.conversation.project_id.clone(),
         person_id: PersonId::owner(),
@@ -71,7 +71,7 @@ async fn an_event_of_one_that_was_turned_off_is_let_go() -> Result<()> {
 async fn an_event_that_could_not_be_fired_is_shown_and_not_tried_again() -> Result<()> {
     let fixture = Fixture::new().await?;
     let plan = fixture.plan();
-    fixture.save(&plan, false).await?;
+    fixture.save_plan(&plan, false).await?;
     let seq = fixture.noted(&plan).await?;
 
     fixture.store.fail_event(seq).await?;
@@ -86,15 +86,15 @@ async fn an_event_that_could_not_be_fired_is_shown_and_not_tried_again() -> Resu
 async fn too_many_proposals_wait_for_nobody() -> Result<()> {
     let fixture = Fixture::new().await?;
     for _ in 0..20 {
-        fixture.save(&fixture.plan(), true).await?;
+        fixture.save_plan(&fixture.plan(), true).await?;
     }
 
-    let one_more = fixture.save(&fixture.plan(), true).await;
+    let one_more = fixture.save_plan(&fixture.plan(), true).await;
 
     assert!(
         matches!(one_more, Err(StoreError::NoRoom(_))),
         "{one_more:?}"
     );
-    fixture.save(&fixture.plan(), false).await?;
+    fixture.save_plan(&fixture.plan(), false).await?;
     Ok(())
 }

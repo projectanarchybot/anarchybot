@@ -322,16 +322,12 @@ mod tests {
     use super::*;
 
     fn step(ways: Option<&[(u32, &str)]>) -> PathStep {
-        let way = |&(to, when): &(u32, &str)| Way {
-            to,
-            when: (!when.is_empty()).then(|| when.to_owned()),
-        };
         PathStep {
             agent_id: None,
             task: "Fazer".to_owned(),
             wait: false,
             title: None,
-            ways: ways.map(|ways| ways.iter().map(way).collect()),
+            ways: ways.map(|ways| ways.iter().map(|&(to, when)| Way::new(to, when)).collect()),
         }
     }
 

@@ -43,6 +43,15 @@ pub struct Way {
     pub when: Option<String>,
 }
 
+impl Way {
+    /// An empty `when` is none.
+    #[must_use]
+    pub fn new(to: u32, when: &str) -> Self {
+        let when = (!when.is_empty()).then(|| when.to_owned());
+        Self { to, when }
+    }
+}
+
 /// A step of a flow.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -77,10 +86,7 @@ impl From<FlowStep> for PathStep {
 pub fn next_in_line(position: u32, count: usize) -> Vec<Way> {
     let to = position + 1;
     let there = (to as usize) < count;
-    there
-        .then_some(Way { to, when: None })
-        .into_iter()
-        .collect()
+    there.then(|| Way::new(to, "")).into_iter().collect()
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -1002,20 +1008,18 @@ fn read_run(connection: &Connection, row: &Row<'_>) -> rusqlite::Result<FlowRun>
 #[cfg(test)]
 mod tests {
     use anyhow::Result;
-    use rusqlite::Connection;
 
     use super::*;
-    use crate::schema::{migrate, migrate_to};
+    use crate::schema::upgraded;
 
     /// The migrations before this one.
     const BEFORE: usize = 23;
 
     #[test]
     fn a_flow_and_its_run_of_before_become_a_path() -> Result<()> {
-        let mut connection = Connection::open_in_memory()?;
-        migrate_to(&mut connection, BEFORE)?;
         // Only the rows of the flow matter here, not whom they point to.
-        connection.execute_batch(
+        let connection = upgraded(
+            BEFORE,
             "PRAGMA foreign_keys = OFF;
              INSERT INTO flows (id, project_id, name) VALUES ('f', 'p', 'Publicar');
              INSERT INTO flow_steps (flow_id, position, agent_id, task, wait)
@@ -1023,8 +1027,6 @@ mod tests {
              INSERT INTO flow_run_steps (run_id, position, agent_id, task, wait, added)
                  VALUES ('r', 0, 'nina', 'um', 0, NULL), ('r', 1, 'ivo', 'dois', 1, 'já');",
         )?;
-
-        migrate(&mut connection)?;
 
         let flow = steps(&connection, &"f".parse()?)?;
         assert_eq!(flow.len(), 2);
