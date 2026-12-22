@@ -57,5 +57,5 @@ test('on a phone the terminal is a screen of its own', async ({ page }) => {
   await openPanel(page, 'Terminal')
   await expect(written(page)).toContainText('cargo test')
   await panel(page).getByRole('button', { name: 'Voltar' }).click()
-  await expect(page.getByRole('textbox', { name: 'Escreva para o time' })).toBeVisible()
+  await expect(page.getByRole('textbox', { name: 'Peça, anote ou pergunte' })).toBeVisible()
 })

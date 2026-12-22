@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { doing } from '../conversation/describe'
+  import { atIt } from '../conversation/describe'
   import RunProgress from '../flows/RunProgress.svelte'
   import { useApp } from '../lib/app.svelte'
-  import { atWork } from '../lib/agents'
+
   import type { Agent, Workspace } from '../lib/protocol'
   import { conversationHref } from '../lib/route'
   import { STATE_TINTS } from '../lib/state'
@@ -15,24 +15,24 @@
 
   const app = useApp()
   const state = $derived(app.stateOf(agent.id))
-  const working = $derived(atWork(workspace, agent.id))
+
   const conversationId = $derived(
     workspace.requests.find((one) => one.agentId === agent.id)?.conversationId ??
       workspace.live.find((one) => one.activity.agentId === agent.id)?.conversationId,
   )
   const title = $derived(workspace.conversations.find((one) => one.id === conversationId)?.title)
   const run = $derived(workspace.runs?.find((one) => one.conversationId === conversationId && one.steps[one.step]?.agentId === agent.id))
-  const line = $derived(state !== 'waiting' && working?.step ? doing(working.step) : t.botState[state])
+  const line = $derived((state !== 'waiting' && atIt(workspace, agent.id)) || t.botState[state])
 </script>
 
-<a class="flex flex-col gap-3 rounded-3xl surface p-4" href={conversationId ? conversationHref(conversationId) : undefined}>
+<a class="flex h-full flex-col gap-3 rounded-3xl surface p-4" href={conversationId ? conversationHref(conversationId) : undefined}>
   <span class="flex items-center gap-3">
     <Bot {agent} size={48} {state} />
     <span class="flex min-w-0 flex-1 flex-col">
       <span class="truncate text-15 leading-5 font-semibold">{title ?? agent.name}</span>
-      <span class={['truncate text-13', STATE_TINTS[state]]}>{agent.name}, {line}</span>
+      <span class={['truncate text-13', STATE_TINTS[state]]}><span class="sr-only">{agent.name}. </span>{line}</span>
     </span>
   </span>
   <!-- Only a flow says how much is left. -->
-  {#if run}<RunProgress {run} />{/if}
+  {#if run}<RunProgress {run} tone={state === 'waiting' ? 'bg-orange' : 'bg-green'} />{/if}
 </a>

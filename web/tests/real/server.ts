@@ -1,4 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process'
+import { openNewConversation } from '../organize'
 import { once } from 'node:events'
 import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -102,7 +103,7 @@ export async function enter(page: Page, server: RealServer): Promise<void> {
   await page.goto(`${new URL(server.link).origin}/#/conversas`)
 }
 
-export const composer = (page: Page) => page.getByRole('textbox', { name: 'Escreva para o time' })
+export const composer = (page: Page) => page.getByRole('textbox', { name: 'Peça, anote ou pergunte' })
 
 export async function createAgent(page: Page, name: string): Promise<void> {
   await page.evaluate(() => (location.hash = '#/agentes/novo'))
@@ -114,7 +115,7 @@ export async function createAgent(page: Page, name: string): Promise<void> {
 /** Opens the dialog of a new conversation, which is offered beside the contacts. */
 export async function startNew(page: Page): Promise<void> {
   await page.evaluate(() => (location.hash = '#/conversas'))
-  await page.getByRole('link', { name: 'Nova conversa' }).click()
+  await openNewConversation(page)
 }
 
 export async function begin(page: Page, request: string): Promise<void> {

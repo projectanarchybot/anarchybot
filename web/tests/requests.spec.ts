@@ -18,8 +18,8 @@ test('answering with the keyboard moves the focus to the next request, and the l
   await push(page).getByRole('button', { name: 'Autorizar' }).press('Enter')
   await waiting(page, 'Um espera você')
   const left = card(page, 'Rodar um comando')
-  await expect(left.getByRole('button', { name: 'Recusar' })).toBeFocused()
-  await left.getByRole('button', { name: 'Recusar' }).press('Enter')
+  await expect(left.getByRole('button', { name: 'Autorizar' })).toBeFocused()
+  await left.getByRole('button', { name: 'Não autorizar' }).press('Enter')
   await expect(page.getByRole('article')).toHaveCount(0)
   await expect(greeting(page)).toBeFocused()
   await expect(page.getByRole('link', { name: 'Início', exact: true })).toBeVisible()
@@ -27,8 +27,9 @@ test('answering with the keyboard moves the focus to the next request, and the l
 
 test('a request can be allowed for the whole conversation, and its conversation opened', async ({ page }) => {
   await page.goto('/?scene=still')
-  await push(page).getByRole('button', { name: 'Abrir conversa' }).click()
+  await push(page).getByRole('button', { name: 'Mudar' }).click()
   await expect(greeting(page)).toHaveText('Pix cobrado em dobro')
+  await expect(page.getByRole('textbox', { name: 'Peça, anote ou pergunte' })).toBeFocused()
   await page.goBack()
   await push(page).getByRole('button', { name: 'Sempre nesta conversa' }).click()
   await expect(push(page)).toHaveCount(0)

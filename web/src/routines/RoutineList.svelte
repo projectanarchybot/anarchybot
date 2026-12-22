@@ -1,15 +1,18 @@
 <script lang="ts">
   import { narrow, useApp } from '../lib/app.svelte'
+  import { appOf } from '../lib/apps'
   import { now } from '../lib/clock.svelte'
   import type { Routine } from '../lib/protocol'
   import { NEW_ROUTINE_ID, routineHref } from '../lib/route'
   import { t } from '../lib/page-texts'
+  import AppIcon from '../ui/AppIcon.svelte'
   import Bot from '../ui/Bot.svelte'
   import Switch from '../ui/Switch.svelte'
   import { describeWhen, standing } from './words'
 
-  type Props = { routines: Routine[]; selected?: string; onturn: (routine: Routine, on: boolean) => void }
-  let { routines, selected, onturn }: Props = $props()
+  /** `byApp` on the page of a bot, where who does them is already said. */
+  type Props = { routines: Routine[]; selected?: string; byApp?: boolean; onturn: (routine: Routine, on: boolean) => void }
+  let { routines, selected, byApp = false, onturn }: Props = $props()
 
   const app = useApp()
 </script>
@@ -28,7 +31,7 @@
         class="flex min-w-0 flex-1 items-center gap-3.5 self-stretch rounded-[20px] py-3 pl-3.5"
         aria-current={current ? 'page' : undefined}
       >
-        <Bot agent={app.agent(routine.agentId)} size={40} />
+        {#if byApp}<AppIcon app={appOf('rotinas')} size={40} />{:else}<Bot agent={app.agent(routine.agentId)} size={40} />{/if}
         <span class="flex min-w-0 flex-1 flex-col">
           <span class="truncate text-15 font-semibold">{routine.name}</span>
           <span class="truncate text-13 text-muted">{describeWhen(routine.when)}</span>

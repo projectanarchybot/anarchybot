@@ -103,9 +103,9 @@
   <!-- What the bots would say, so that the choice is seen at once. -->
   {#if wide.current}
     <div class="flex flex-1 flex-col justify-center gap-4 px-10" aria-hidden="true">
-      {#each [{ ...main, line: t.firstUse.says }, ...ready.filter((bot) => helpers.chosen.includes(bot.key)).map((bot) => ({ ...bot, line: t.firstUse.bots[bot.key].says }))] as one, index (index)}
+      {#each [{ ...main, line: t.firstUse.says, state: 'listening' as const }, ...ready.filter((bot) => helpers.chosen.includes(bot.key)).map((bot) => ({ ...bot, line: t.firstUse.bots[bot.key].says, state: 'done' as const }))] as one, index (index)}
         <div class="flex items-end gap-3">
-          <Bot agent={one} size={48} />
+          <Bot agent={one} size={48} state={one.state} />
           <p class="w-80 rounded-[22px] rounded-bl-lg surface px-4.5 py-3 text-16">{one.line}</p>
         </div>
       {/each}

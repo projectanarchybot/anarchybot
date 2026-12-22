@@ -11,7 +11,7 @@
   import ConversationLink from '../folders/ConversationLink.svelte'
   import { takesConversation } from '../folders/drag'
   import { foldersOf, keptIn } from '../folders/folders'
-  import NewFolderButton from '../folders/NewFolderButton.svelte'
+  import NewGroupButton from '../folders/NewGroupButton.svelte'
   import { narrow, useApp } from '../lib/app.svelte'
   import { choosable } from '../lib/agents'
   import { parentFolder } from '../lib/folders'
@@ -97,8 +97,11 @@
 
       <div class="flex h-9 flex-none items-center px-2.5">
         {@render heading(t.groupsTitle, 'groups')}
-        {#if app.participates && workspace.project}<NewFolderButton projectId={workspace.project.id} size={32} iconSize={16} />{/if}
-        {#if app.participates}<IconButton icon="plus" label={t.newConversation} size={32} iconSize={17} href={NEW_CONVERSATION} />{/if}
+        {#if app.participates && workspace.project}
+          <NewGroupButton projectId={workspace.project.id} />
+        {:else if app.participates}
+          <IconButton icon="plus" label={t.newConversation} size={32} iconSize={17} href={NEW_CONVERSATION} />
+        {/if}
       </div>
       <ul class="flex flex-none flex-col gap-0.5" aria-labelledby="groups">
         {#each groups as conversation (conversation.id)}

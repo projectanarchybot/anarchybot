@@ -12,7 +12,9 @@
   import Button from '../ui/Button.svelte'
   import Confirm from '../ui/Confirm.svelte'
   import Field from '../ui/Field.svelte'
+  import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
+  import { more } from '../ui/moreIcons'
   import Segmented from '../ui/Segmented.svelte'
   import Select from '../ui/Select.svelte'
   import Unsaved from '../ui/Unsaved.svelte'
@@ -90,12 +92,16 @@
   // The connectors to choose among. Without them the form still works.
   app.change({ type: 'settings' }).catch(() => {})
 
+  const roleOf = (does: string): string => does.split(/\n|(?<=[.!?])\s/)[0]!.trim().slice(0, 80)
+
   async function save() {
     if (!draft || busy) return
     draft.name = draft.name.trim()
     nameError = nameProblem(draft.name, workspace.agents, agentId)
     if (nameError) return
     const profile = $state.snapshot(draft)
+    // Who only says what it does gets the role from the first sentence of it.
+    if (isNew && !app.advanced && profile.role === '') profile.role = roleOf(profile.instructions)
     const id = isNew ? newId() : agentId
     busy = true
     saveFailure = undefined
@@ -128,12 +134,14 @@
   }
 </script>
 
-{#snippet identity(profile: Profile, size: number)}
-  <Bot agent={profile} {size} state={isNew ? undefined : app.stateOf(agentId)} />
-  <div class="min-w-0 flex-1">
-    <h2 class="truncate text-28 font-semibold">{profile.name || t.form.newAgent}</h2>
-    <p class="truncate text-muted">{narrow.current && !isNew ? profile.role : status}</p>
-  </div>
+{#snippet talkTo()}
+  <a class="flex h-11 flex-none items-center gap-2 rounded-full bg-strong px-4.5 font-medium text-on-strong" href={latest ? conversationHref(latest.id) : newConversationHref(agentId)}>
+    <Icon name="messageCircle" size={16} />{t.form.talkToIt}
+  </a>
+{/snippet}
+
+{#snippet saveButton()}
+  <Button look="strong" class="h-11 px-5" type="submit" aria-busy={busy}>{t.form.save}</Button>
 {/snippet}
 
 <main class="flex h-full min-w-0 flex-1 flex-col mid:overflow-hidden mid:rounded-[24px] mid:surface">
@@ -147,68 +155,69 @@
         void save()
       }}
     >
-      <header class="flex flex-none items-center gap-4 max-mid:gap-2.5 max-mid:px-3 max-mid:py-2 mid:h-26 mid:px-7">
-        {#if narrow.current}
-          <IconButton icon="chevronLeft" label={t.back} size={44} iconSize={22} href={back} />
-          <span class="flex-1"></span>
-        {:else}
-          {@render identity(draft, 60)}
-        {/if}
-        <span class="text-13 text-muted" role="status">{justSaved && !dirty ? t.form.saved : ''}</span>
-        {#if app.participates && !isNew}
-          <a class="flex h-11 items-center rounded-full surface px-4 font-medium" href={latest ? conversationHref(latest.id) : newConversationHref(agentId)}>
-            {t.form.talkToIt}
-          </a>
-        {/if}
-        {#if app.participates}
-          {#if !narrow.current && !isNew}<Button look="quiet" onclick={() => (removing = true)}>{t.remove}</Button>{/if}
-          <Button look="strong" class="h-10 px-4.5 max-mid:h-11" type="submit" aria-busy={busy}>{t.form.save}</Button>
-        {/if}
+      <header class="flex flex-none items-center gap-2.5 max-mid:px-3 max-mid:py-2 mid:h-19 mid:px-6">
+        <IconButton icon={more.arrowLeft} label={t.back} size={44} iconSize={20} href={back} />
+        <!-- A phone says the name under the header, beside the face. -->
+        {#if narrow.current}<span class="flex-1"></span>{:else}<h1 class="min-w-0 flex-1 truncate text-18 font-semibold">{saved?.name || t.form.newAgent}</h1>{/if}
+        {#if app.participates && !isNew}{@render talkTo()}{/if}
+        {#if app.participates && narrow.current}{@render saveButton()}{/if}
       </header>
 
-      <div class="@container flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto pb-6 max-mid:px-4 mid:px-7">
+      <div class="@container flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto pb-7 max-mid:px-4 mid:px-8">
         {#if narrow.current}
-          <div class="flex flex-none items-center gap-4 py-2">{@render identity(draft, 64)}</div>
+          <div class="flex flex-none items-center gap-4 py-2">
+            <Bot agent={draft} size={64} state={isNew ? undefined : app.stateOf(agentId)} />
+            <div class="min-w-0 flex-1">
+              <h2 class="truncate text-28 font-semibold">{draft.name || t.form.newAgent}</h2>
+              <p class="truncate text-muted">{isNew ? t.form.newHint : draft.role}</p>
+            </div>
+          </div>
         {/if}
         {#if saveFailure !== undefined}
           <Alert>{t.form.notSaved} {saveFailure}</Alert>
         {/if}
 
         <fieldset class="contents" disabled={!app.participates}>
-        <div class="flex flex-none flex-col gap-3.5 @min-[640px]:flex-1 @min-[640px]:flex-row">
-          <div class="flex min-w-0 flex-1 flex-col gap-3.5">
-            <section class="card items-center">
+        <div class="flex flex-none flex-col gap-8 @min-[760px]:flex-1 @min-[760px]:flex-row">
+          <div class="flex min-w-0 flex-col gap-4.5 @min-[760px]:w-105 @min-[760px]:flex-none">
+            <section class="flex flex-col items-center gap-4.5 rounded-[28px] bg-field p-6 max-mid:p-4">
               <Bot agent={draft} size={148} state="listening" />
               <LookPicker bind:shape={draft.shape} bind:color={draft.color} />
             </section>
-            <section class="card flex-1">
-              <Field label={t.form.name} error={nameError && t.form.nameProblem[nameError]}>
-                {#snippet children(field)}
-                  <input class="control h-12 max-mid:text-16" autocomplete="off" {...field} bind:value={draft!.name} oninput={() => (nameError = undefined)} />
-                {/snippet}
-              </Field>
+            <Field label={t.form.name} error={nameError && t.form.nameProblem[nameError]}>
+              {#snippet children(field)}
+                <input class="control h-12 max-mid:text-16" autocomplete="off" {...field} bind:value={draft!.name} oninput={() => (nameError = undefined)} />
+              {/snippet}
+            </Field>
+            {#if app.advanced}
               <Field label={t.form.role}>
                 {#snippet children(field)}
                   <input class="control h-12 max-mid:text-16" autocomplete="off" placeholder={t.form.rolePlaceholder} {...field} bind:value={draft!.role} />
                 {/snippet}
               </Field>
-              <h3 class="text-15 font-semibold" id="instructions">{app.advanced ? t.form.instructions : t.form.does}</h3>
+            {/if}
+            <div class="flex flex-col gap-2">
+              <h3 class="font-medium" id="instructions">{app.advanced ? t.form.instructions : t.form.does}</h3>
               <textarea
-                class="control min-h-32 flex-1 resize-none py-3.5 max-mid:text-16"
+                class="control min-h-22 resize-y py-3.5 max-mid:text-16"
                 aria-labelledby="instructions"
+                aria-describedby="instructions-help"
                 placeholder={t.form.instructionsPlaceholder}
                 bind:value={draft.instructions}
               ></textarea>
-              {#if persona}
-                <h3 class="text-15 font-semibold">{t.form.talk}</h3>
+              <p class="text-13 text-muted" id="instructions-help">{t.form.doesHelp}</p>
+            </div>
+            {#if persona}
+              <div class="flex flex-col gap-2">
+                <h3 class="font-medium">{t.form.talk}</h3>
                 <TalkPicker bind:talk />
-              {/if}
-            </section>
+              </div>
+            {/if}
           </div>
 
           <div class="flex min-w-0 flex-1 flex-col gap-3.5">
-            <section class="card gap-3!">
-              <h3 class="text-15 font-semibold">{words.title}</h3>
+            <section class="card gap-2.5! rounded-3xl!">
+              <h3 class="text-16 font-semibold">{words.title}</h3>
               <Segmented
                 label={words.title}
                 fill
@@ -229,6 +238,7 @@
                     <option value={path}>{path}</option>
                   {/each}
                 </Select>
+                <p class="text-13 text-muted">{status}</p>
               </section>
               {#if app.owns}
                 <LimitCard bind:limit={draft.limitUsd} spent={isNew ? 0 : (agent.spentUsd ?? 0)} estimated={!isNew && agent.spentEstimated} unpriced={draft.model.startsWith('@')} />
@@ -239,9 +249,14 @@
                 <TeamFields team={draft.team} {others} onchange={(team) => (draft!.team = team)} />
               </section>
             {/if}
-            {#if narrow.current && !isNew && app.participates}
-              <Button look="danger" class="h-12 px-4.5" onclick={() => (removing = true)}>{t.form.removeConfirm(agent.name)}</Button>
-            {/if}
+            <span class="flex-1"></span>
+            <div class="flex flex-wrap items-center justify-end gap-2">
+              <span class="text-13 text-muted" role="status">{justSaved && !dirty ? t.form.saved : ''}</span>
+              {#if app.participates && !isNew}
+                <Button look="quiet" class="h-11 px-4" onclick={() => (removing = true)}>{t.form.removeConfirm(agent.name)}</Button>
+              {/if}
+              {#if app.participates && !narrow.current}{@render saveButton()}{/if}
+            </div>
           </div>
         </div>
         </fieldset>

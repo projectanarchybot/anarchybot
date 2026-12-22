@@ -1,4 +1,5 @@
 import { expect, test, type Page, type WebSocketRoute } from '@playwright/test'
+import { openNewConversation } from './organize'
 import { emptySettings } from '../src/lib/demo/settings'
 import type { Activity, ConversationEvent, FailureKind, Profile, ServerFrame, TabFrame, Workspace } from '../src/lib/protocol'
 import { problemsOf } from './problems'
@@ -81,7 +82,7 @@ class Server {
   }
 }
 
-const composer = (page: Page) => page.getByRole('textbox', { name: 'Escreva para o time' })
+const composer = (page: Page) => page.getByRole('textbox', { name: 'Peça, anote ou pergunte' })
 
 async function openConversation(page: Page): Promise<Server> {
   const server = await Server.on(page)
@@ -172,7 +173,7 @@ test('a removed agent cannot be chosen nor called', async ({ page }) => {
   await openConversation(page)
   await composer(page).pressSequentially('@')
   await expect(page.getByRole('option')).toHaveText([/Nina/, /Ivo/])
-  await page.getByRole('link', { name: 'Nova conversa' }).click()
+  await openNewConversation(page)
   const dialog = page.getByRole('dialog', { name: 'Nova conversa' })
   await expect(dialog.getByRole('list', { name: 'Quem participa' }).getByRole('listitem')).toHaveText(['Nina'])
   const others = dialog.getByRole('combobox', { name: 'Adicionar bot' }).locator('option:not([hidden])')
@@ -362,7 +363,7 @@ test('a message the server refuses comes back to the field with the reason', asy
 
 test('a conversation the server refuses to start reopens what was typed', async ({ page }) => {
   const server = await openConversation(page)
-  await page.getByRole('link', { name: 'Nova conversa' }).click()
+  await openNewConversation(page)
   const dialog = page.getByRole('dialog', { name: 'Nova conversa' })
   await dialog.getByRole('textbox', { name: 'O que você precisa' }).fill('Desenha o login')
   await page.keyboard.press('Enter')

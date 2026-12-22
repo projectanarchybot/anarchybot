@@ -67,6 +67,8 @@ export class App {
   searching = $state(false)
   /** The token of the invitation this address brought, until it is used or put away. */
   invitation = $state<string>()
+  /** The next field to be drawn takes the focus: the person was sent there to write. */
+  wantsToWrite = false
   /** A message to go to, once its conversation is on screen. */
   sought = $state.raw<Pick<Found, 'conversationId' | 'messageId'> | undefined>()
   /** The message just gone to, marked for a moment. */
@@ -107,6 +109,8 @@ export class App {
   advanced = $derived(this.#mode?.advanced ?? false)
   /** Who the person talks to first. */
   assistantId = $derived(this.#mode?.assistantId)
+  /** What the person likes to be called, or else the name they entered with. */
+  myName = $derived(this.#mode?.callsMe || this.workspace?.people?.find((one) => one.id === (this.workspace?.me?.id ?? OWNER))?.name || '')
   bar = $state.raw<string[] | undefined>(readBar())
 
   constructor(connection: Connection) {
@@ -212,6 +216,7 @@ export class App {
     if (!this.workspace) return 'resting'
     return botState(this.workspace, agentId, {
       listening: this.listeningTo === agentId,
+      main: this.assistantId === agentId,
       seenAt: this.#seen.agents.get(agentId) ?? this.#seen.since,
       now: roughNow(),
     })

@@ -20,14 +20,21 @@ export function markOf({ step }: FlowRun, index: number): StripItem['state'] {
   return index === step ? 'now' : 'later'
 }
 
-export type StripWords = { done: string; now: string; waiting: string; later: string; approve: string; yourTurn: string }
+export type StripWords = { done: string; now: string; waiting: string; later: string; approve: string; yourTurn: string; failed: string; stopped: string }
 
 /** The run as a strip: what is done at each step and by whom, and the person where they are asked. */
-export function stripOf(run: FlowRun, agent: (id: string) => Agent, words: StripWords): StripItem[] {
+export function stripOf(run: FlowRun, agent: (id: string) => Agent, words: StripWords, live: Workspace['live'] = []): StripItem[] {
   return run.steps.flatMap((step, index) => {
     const state = markOf(run, index)
-    const sub = state === 'now' && run.waiting ? words.waiting : words[state]
-    const own: StripItem = { agent: agent(step.agentId), label: step.task, sub, state }
+    const waiting = state === 'now' && run.waiting
+    // A flow that is over did not get past this step, and says so instead of claiming it is at it.
+    const over = state === 'now' && run.state !== 'running' ? words[run.state === 'failed' ? 'failed' : 'stopped'] : undefined
+    const sub = over ?? (waiting ? words.waiting : words[state])
+    const since =
+      state === 'now' && !waiting && !over
+        ? live.find((one) => one.conversationId === run.conversationId && one.activity.agentId === step.agentId && one.activity.state === 'working')?.activity
+        : undefined
+    const own: StripItem = { agent: agent(step.agentId), label: step.task, sub, state, waiting, ...(since?.state === 'working' && { since: since.since }) }
     if (!step.wait) return [own]
     const asked: StripItem = state === 'later' ? { label: words.approve, sub: words.yourTurn, state } : { label: words.approve, sub: words.done, state: 'done' }
     return [asked, own]

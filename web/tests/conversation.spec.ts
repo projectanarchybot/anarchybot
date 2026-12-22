@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
+import { addButton, openNewConversation } from './organize'
 
-const composer = (page: Page) => page.getByRole('textbox', { name: 'Escreva para o time' })
+const composer = (page: Page) => page.getByRole('textbox', { name: 'Peça, anote ou pergunte' })
 const distanceFromEnd = (page: Page) =>
   page.locator('[data-scroller]').evaluate((scroller) => scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight)
 
@@ -127,7 +128,7 @@ test('coming back to a long conversation shows only its end again', async ({ pag
 
 test('a new conversation starts with the chosen agents', async ({ page }) => {
   await page.goto('/?scene=still#/conversas')
-  await page.getByRole('link', { name: 'Nova conversa' }).click()
+  await openNewConversation(page)
   const dialog = page.getByRole('dialog', { name: 'Nova conversa' })
   // The latest team comes chosen.
   for (const name of ['Nina', 'Ivo']) await dialog.getByRole('button', { name: `Tirar ${name}` }).click()
@@ -144,8 +145,8 @@ test('a new conversation starts with the chosen agents', async ({ page }) => {
 
 test('the dialog keeps what was typed, calls with @ and gives the focus back', async ({ page }) => {
   await page.goto('/?scene=still#/conversas')
-  const open = page.getByRole('link', { name: 'Nova conversa' })
-  await open.click()
+  const open = addButton(page)
+  await openNewConversation(page)
   const dialog = page.getByRole('dialog', { name: 'Nova conversa' })
   const request = dialog.getByRole('textbox', { name: 'O que você precisa' })
   await expect(request).toBeFocused()
@@ -164,7 +165,7 @@ test('the dialog keeps what was typed, calls with @ and gives the focus back', a
   await expect(page).not.toHaveURL(/nova/)
   await expect(open).toBeFocused()
 
-  await open.click()
+  await openNewConversation(page)
   await expect(request).toHaveValue('Avisa o cliente, @Tobias @')
 })
 

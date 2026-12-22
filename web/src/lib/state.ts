@@ -8,6 +8,8 @@ export const JUST_DONE_MS = 10 * 60_000
 type Around = {
   /** The person is writing to it now. */
   listening: boolean
+  /** It is the one the person talks to first, which listens whenever it has nothing else to do. */
+  main?: boolean
   /** When the person last looked at what it said. */
   seenAt: number
   now: number
@@ -29,7 +31,7 @@ export function botState(
   }
   const freeSince = agents.find((one) => one.id === agentId)?.freeSince
   if (freeSince !== undefined && (now - freeSince < JUST_DONE_MS || freeSince > seenAt)) return 'done'
-  return listening ? 'listening' : 'resting'
+  return listening || main ? 'listening' : 'resting'
 }
 
 /** The colour of the words that say a state, beside the drawing. */

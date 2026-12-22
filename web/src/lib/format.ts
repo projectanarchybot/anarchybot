@@ -1,7 +1,7 @@
 import { t } from './texts'
 
 const day = new Intl.DateTimeFormat(t.language, { day: 'numeric', month: 'short' })
-const clock = new Intl.DateTimeFormat(t.language, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+const clock = new Intl.DateTimeFormat(t.language, { hour: 'numeric', minute: '2-digit', hourCycle: 'h23' })
 const month = new Intl.DateTimeFormat(t.language, { month: 'long' })
 const monthAndYear = new Intl.DateTimeFormat(t.language, { month: 'long', year: 'numeric' })
 // Canada writes dates the way ISO does.
@@ -19,6 +19,9 @@ export function since(at: number, now: number): string {
   if (days === 0) return clock.format(at)
   return days === 1 ? t.yesterday : day.format(at)
 }
+
+/** When something comes, where it stands in a list: only its time today, with its day otherwise. */
+export const comingIn = (at: number, now: number): string => (daysBetween(at, now) === 0 ? clock.format(at) : comingAt(at, now))
 
 /** When something comes: at a time today, on a date and time otherwise. */
 export function comingAt(at: number, now: number): string {

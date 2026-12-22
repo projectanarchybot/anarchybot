@@ -25,11 +25,20 @@
 <ul class="grid grid-cols-3 gap-3 max-mid:grid-cols-2">
   {#each ready as bot (bot.key)}
     {const words = $derived(t.firstUse.bots[bot.key])}
+    {const chosen = $derived(helpers.chosen.includes(bot.key))}
     <li class="flex">
-      <label class="relative flex w-full flex-col items-center gap-2.5 rounded-[26px] border border-line bg-card p-4 text-center has-checked:border-2 has-checked:border-blue has-focus-visible:outline-2 has-focus-visible:outline-blue">
-        <input type="checkbox" class="absolute top-3 right-3 size-6 accent-blue" aria-label={words.name} value={bot.key} bind:group={helpers.chosen} />
-        <Bot agent={bot} size={92} />
-        <span class="text-18 font-semibold">{words.name}</span>
+      <!-- The ring around the card is drawn inside, so that choosing does not move what is in it. -->
+      <label class="relative flex w-full flex-col items-center gap-2.5 rounded-[26px] border border-line bg-card p-4 text-center has-checked:border-blue has-checked:shadow-[inset_0_0_0_1px_var(--blue)] has-focus-visible:outline-2 has-focus-visible:outline-blue">
+        <input
+          type="checkbox"
+          class="absolute top-3 right-3 size-6 appearance-none rounded-full border-[1.5px] border-outline checked:border-0 checked:bg-blue"
+          aria-label={words.name}
+          value={bot.key}
+          bind:group={helpers.chosen}
+        />
+        {#if chosen}<span class="pointer-events-none absolute top-3 right-3 flex size-6 items-center justify-center text-white"><Icon name="check" size={14} /></span>{/if}
+        <Bot agent={bot} size={92} state={chosen ? 'done' : 'resting'} />
+        <span class="text-[17px] font-semibold">{words.name}</span>
         <span class="text-muted">{words.job}</span>
       </label>
     </li>
@@ -37,12 +46,12 @@
   <li class="flex">
     <button
       type="button"
-      class="flex min-h-40 w-full flex-col items-center justify-center gap-2.5 rounded-[26px] bg-field p-4 text-center"
+      class="flex min-h-52.5 w-full flex-col items-center justify-center gap-2.5 rounded-[26px] bg-field p-4 text-center max-mid:min-h-40"
       aria-expanded={helpers.own !== undefined}
       onclick={() => (helpers.own = helpers.own ? undefined : { name: '', does: '' })}
     >
       <span class="flex size-16 items-center justify-center rounded-full surface"><Icon name="plus" size={26} /></span>
-      <span class="text-18 font-semibold">{t.firstUse.own}</span>
+      <span class="text-[17px] font-semibold">{t.firstUse.own}</span>
       <span class="text-muted">{t.firstUse.ownNote}</span>
     </button>
   </li>

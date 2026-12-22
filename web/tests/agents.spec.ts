@@ -74,7 +74,7 @@ test('removing asks first', async ({ page }) => {
 
 test('a name nobody has leads to a new agent with it', async ({ page }) => {
   await page.goto('/?scene=still#/conversas')
-  await page.getByRole('textbox', { name: 'Escreva para o time' }).pressSequentially('@zeca')
+  await page.getByRole('textbox', { name: 'Peça, anote ou pergunte' }).pressSequentially('@zeca')
   await page.keyboard.press('Tab')
   await page.getByRole('button', { name: 'Criar bot' }).press('Enter')
   await expect(name(page)).toHaveValue('zeca')

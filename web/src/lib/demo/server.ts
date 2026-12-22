@@ -60,7 +60,7 @@ import { DemoMemory } from './memory'
 import { asViewer, DemoPeople } from './people'
 import { DemoSkills } from './skills'
 import { changeAutomations, demoAutomations } from './automations'
-import { changeRoutines, comingAfter, demoRoutines } from './routines'
+import { changeRoutines, comingAfter, dayRoutines, demoRoutines } from './routines'
 import { searchIn } from './search'
 import {
   changeSettings,
@@ -143,7 +143,7 @@ export class DemoServer implements Connection {
     if (scene === 'day') {
       this.#workspace = dayWorkspace
       this.#flows = []
-      this.#routines = []
+      this.#routines = dayRoutines
       return
     }
     if (!isNew) {

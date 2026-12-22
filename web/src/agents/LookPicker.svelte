@@ -10,8 +10,8 @@
 </script>
 
 <!-- What tells the agents apart at a glance. -->
-<div class="flex flex-wrap items-center justify-between gap-2">
-  <div class="flex gap-1.5" role="radiogroup" aria-label={t.form.shape}>
+<div class="flex flex-col items-center gap-4.5">
+  <div class="flex flex-wrap justify-center gap-2.5" role="radiogroup" aria-label={t.form.shape}>
     {#each SHAPES as option (option)}
       <label class="relative flex">
         <input type="radio" class="peer absolute inset-0 z-10 cursor-pointer appearance-none rounded-2xl" name="shape" value={option} aria-label={t.form.shapes[option]} bind:group={shape} />

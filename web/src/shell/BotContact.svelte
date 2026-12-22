@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { doing } from '../conversation/describe'
+  import { lineOf } from '../conversation/describe'
   import { useApp } from '../lib/app.svelte'
   import { atWork } from '../lib/agents'
   import { since } from '../lib/format'
@@ -9,6 +9,7 @@
   import { STATE_TINTS } from '../lib/state'
   import { t } from '../lib/texts'
   import Bot from '../ui/Bot.svelte'
+  import Count from '../ui/Count.svelte'
   import ContactRow from './ContactRow.svelte'
 
   type Props = { workspace: Workspace; agent: Agent }
@@ -20,16 +21,15 @@
   const waiting = $derived(workspace.requests.filter((one) => one.agentId === agent.id))
   const working = $derived(atWork(workspace, agent.id))
 
-  /** What it does now, or what it last did. */
+  /** What it does now, or what it last finished. Its role only where there is nothing to say. */
   const line = $derived.by(() => {
-    if (state === 'waiting') return waiting[0] && t.requestNames[waiting[0].approval.kind]
-    if (working?.step) return doing(working.step)
-    if (state === 'working' || state === 'thinking') return t.botState[state]
-    return conversation?.latest || agent.role || t.botState[state]
+    const idle = state === 'listening' && agent.id === app.assistantId
+    return lineOf(workspace, agent.id, state, idle ? t.askMe : conversation?.title) ?? (agent.role || t.botState[state])
   })
   const when = $derived.by(() => {
     if (working) return t.now
-    return agent.freeSince === undefined ? undefined : since(agent.freeSince, roughNow())
+    const at = waiting[0]?.at ?? agent.freeSince
+    return at === undefined ? undefined : since(at, roughNow())
   })
 </script>
 
@@ -45,8 +45,6 @@
     {line}
   </span>
   {#if waiting.length > 0}
-    <span class="flex h-5.5 min-w-5.5 flex-none items-center justify-center rounded-full bg-orange px-1.5 text-12 font-bold text-[#101214]">
-      {waiting.length}<span class="sr-only">{t.waitingForYou}</span>
-    </span>
+    <Count value={waiting.length} solid /><span class="sr-only">{t.waitingForYou}</span>
   {/if}
 </ContactRow>

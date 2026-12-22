@@ -447,7 +447,10 @@ const pt = {
   requests: {
     by: (agent: string, conversation: string) => `${agent} em ${conversation}`,
     expiresIn: (minutes: number) => (minutes > 0 ? `Vence em ${minutes} min` : 'Vencendo'),
-    open: 'Abrir conversa',
+    read: 'Ler',
+    change: 'Mudar',
+    dontSend: 'Não enviar',
+    dontAuthorize: 'Não autorizar',
   },
   search: {
     field: 'Buscar nas conversas',
@@ -521,7 +524,7 @@ const pt = {
     create: (n: number) => (n === 1 ? 'Criar 1 bot' : `Criar ${n} bots`),
     again: 'Mudar o objetivo',
   },
-  strip: { done: 'Pronto', now: 'Fazendo', waiting: 'Espera você', later: 'Na fila', approve: 'Aprovar', yourTurn: 'Sua vez depois' },
+  strip: { done: 'Pronto', now: 'Fazendo', waiting: 'Espera você', later: 'Na fila', approve: 'Aprovar', yourTurn: 'Sua vez depois', failed: 'Falhou', stopped: 'Parou' },
   homePage: {
     greeting: (hour: number, name: string) => (hour < 12 ? 'Bom dia' : hour < 18 ? 'Boa tarde' : 'Boa noite') + (name && `, ${name}`),
     summary: (working: number, waiting: number) => {
@@ -531,7 +534,6 @@ const pt = {
       const asks = `${spelled(waiting)} ${waiting === 1 ? 'espera' : 'esperam'} você`
       return at ? `${at} e ${asks.toLowerCase()}.` : `${asks}.`
     },
-    ask: 'Peça, anote ou pergunte',
     suggestions: ['Planejar uma viagem', 'Ler meus e-mails', 'Ver minhas contas'],
     open: 'Abrir',
     ready: 'Ficou pronto',
@@ -548,6 +550,7 @@ const pt = {
     results: 'Resultados',
     happened: 'O que aconteceu',
     asked: (name: string) => `Fez o pedido de ${name}`,
+    joins: (step: number) => `Entra no passo ${step}`,
   },
   appNotes: {
     inicio: '',
@@ -577,7 +580,7 @@ const pt = {
     takeOut: 'Tirar',
     putNamed: (name: string) => `Pôr ${name} no menu`,
     takeOutNamed: (name: string) => `Tirar ${name} do menu`,
-    waiting: (n: number) => (n === 1 ? '1 espera você' : `${n} esperam você`),
+    tip: 'Não sabe qual usar? Me conte o que precisa e eu abro o certo.',
     on: (n: number) => (n === 1 ? '1 ligada' : `${n} ligadas`),
     going: (n: number) => (n === 1 ? '1 andando' : `${n} andando`),
   },
@@ -592,10 +595,12 @@ const pt = {
     newAgent: 'Novo bot',
     talkToIt: 'Conversar',
     does: 'O que faz',
+    doesHelp: 'Escreva como falaria com alguém.',
     talk: 'Jeito de falar',
     talkNames: { short: 'Curto', explained: 'Explicado', warm: 'Carinhoso' },
     appsUsed: 'Apps que usa',
     unasked: 'Faz sem você pedir',
+    newUnasked: 'Nova',
     before: 'Antes de agir',
     beforeNames: { read: 'Só olha', ask: 'Pergunta antes', act: 'Faz direto' },
     beforeHelp: {

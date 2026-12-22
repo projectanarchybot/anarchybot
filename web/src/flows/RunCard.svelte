@@ -4,10 +4,10 @@
   import type { FlowRun } from '../lib/protocol'
   import { t } from '../lib/page-texts'
   import Bot from '../ui/Bot.svelte'
-  import Button from '../ui/Button.svelte'
   import Icon from '../ui/Icon.svelte'
   import { markOf } from './flow'
   import RunProgress from './RunProgress.svelte'
+  import StopRun from './StopRun.svelte'
 
   type Props = { run: FlowRun }
   let { run }: Props = $props()
@@ -27,8 +27,6 @@
     }
   }
 
-  // A refusal is already logged by the connection, and the card stays as it was.
-  const stop = () => void app.ask({ type: 'stopFlow', runId: run.id }).catch(() => {})
 </script>
 
 <section class="card flex-none" aria-label={run.name}>
@@ -60,5 +58,5 @@
       </li>
     {/each}
   </ol>
-  {#if going && app.participates}<Button class="h-10" onclick={stop}>{t.flows.stop}</Button>{/if}
+  <StopRun {run} class="h-10" />
 </section>

@@ -26,7 +26,7 @@ const openChanges = async (page: Page) => {
   await expect(page.getByRole('dialog')).toBeVisible()
 }
 
-const write = (text: string) => (page: Page) => page.getByRole('textbox', { name: 'Escreva para o time' }).fill(text)
+const write = (text: string) => (page: Page) => page.getByRole('textbox', { name: 'Peça, anote ou pergunte' }).fill(text)
 
 const goUp = async (page: Page) => {
   await page.locator('article').first().waitFor()
@@ -92,12 +92,6 @@ const followingFlow = async (page: Page) => {
   await expect(page.getByRole('button', { name: 'Parar o fluxo' })).toBeVisible()
 }
 
-const followingFlowOnPhone = async (page: Page) => {
-  await runningFlow(page)
-  await press(page, '3/3')
-  await expect(page.getByRole('button', { name: 'Parar o fluxo' })).toBeVisible()
-}
-
 const searching = async (page: Page) => {
   await press(page, 'Buscar')
   await page.getByRole('combobox', { name: 'Buscar nas conversas' }).fill('cobranca')
@@ -118,7 +112,19 @@ const stepsLoaded = async (page: Page) => expect(page.getByRole('heading', { nam
 
 const choosingHelpers = async (page: Page) => {
   await press(page, 'Continuar')
-  await page.getByRole('checkbox', { name: 'Nina' }).check()
+  for (const name of ['Nina', 'Tobias', 'Rui']) await page.getByRole('checkbox', { name }).check()
+}
+
+const connecting = async (page: Page) => {
+  await choosingHelpers(page)
+  await press(page, 'Continuar com 4 bots')
+  await expect(page.getByRole('heading', { name: 'Conecte a conta da IA' })).toBeVisible()
+}
+
+/** The hour of the drawings, on a device that has not yet seen what the bots ended. */
+const drawingDay = async (page: Page) => {
+  await page.clock.setFixedTime(new Date('2026-12-22T09:41:00-03:00'))
+  await page.addInitScript(() => localStorage.setItem('anarchy.seen', JSON.stringify({ since: 0, agents: [] })))
 }
 
 const callInDialog = async (page: Page) => {
@@ -248,14 +254,15 @@ const REFUSED_SESSION = /status of 401/
 
 const screens: Screen[] = [
   // The day of the drawings, to be compared with them.
-  { name: 'dia-inicio', path: '/?scene=day' },
-  { name: 'celular-dia-inicio', path: '/?scene=day', size: phone },
-  { name: 'dia-conversa', path: '/?scene=day#/conversa/viagem' },
-  { name: 'celular-dia-conversa', path: '/?scene=day#/conversa/viagem', size: phone },
-  { name: 'dia-bot', path: '/?scene=day#/agentes/lia' },
-  { name: 'celular-dia-bot', path: '/?scene=day#/agentes/lia', size: phone },
-  { name: 'dia-apps', path: '/?scene=day#/apps' },
-  { name: 'celular-dia-apps', path: '/?scene=day#/apps', size: phone },
+  ...[
+    { name: 'dia-inicio', path: '/?scene=day' },
+    { name: 'dia-conversa', path: '/?scene=day#/conversa/viagem' },
+    { name: 'dia-bot', path: '/?scene=day#/agentes/ivo' },
+    { name: 'dia-apps', path: '/?scene=day#/apps' },
+  ].flatMap((screen): Screen[] => [
+    { ...screen, setup: drawingDay },
+    { ...screen, name: `celular-${screen.name}`, size: phone, setup: drawingDay },
+  ]),
   { name: 'conversa', path: '/?scene=still#/conversas' },
   ...conversationMenu(''),
   ...conversationMenu('tablet-', tablet),
@@ -270,6 +277,8 @@ const screens: Screen[] = [
   { name: 'ajudantes', path: '/?scene=first', prepare: choosingHelpers },
   { name: 'celular-ajudantes', path: '/?scene=first', size: phone, prepare: choosingHelpers },
   { name: 'celular-passos', path: '/?scene=first', size: phone, prepare: stepsLoaded },
+  { name: 'conta', path: '/?scene=first', prepare: connecting },
+  { name: 'celular-conta', path: '/?scene=first', size: phone, prepare: connecting },
   { name: 'entrar', path: '/', setup: signedOut, prepare: typeCode, expected: REFUSED_SESSION },
   { name: 'celular-entrar', path: '/', size: phone, setup: signedOut, prepare: typeCode, expected: REFUSED_SESSION },
   { name: 'pessoas', path: people, prepare: peopleLoaded },
@@ -335,7 +344,7 @@ const screens: Screen[] = [
   { name: 'celular-fluxos', path: '/?scene=still#/fluxos', size: phone, prepare: appears('heading', 'Fluxos') },
   { name: 'celular-fluxo', path: '/?scene=still#/fluxos/publicar', size: phone, prepare: appears('textbox', 'Nome do fluxo') },
   { name: 'fluxo-correndo', path: '/?scene=still#/fluxos/publicar', prepare: followingFlow },
-  { name: 'celular-fluxo-correndo', path: '/?scene=still#/fluxos/publicar', size: phone, prepare: followingFlowOnPhone },
+  { name: 'celular-fluxo-correndo', path: '/?scene=still#/fluxos/publicar', size: phone, prepare: followingFlow },
   { name: 'memoria', path: '/?scene=still#/memoria', prepare: pageLoaded },
   { name: 'tablet-memoria', path: '/?scene=still#/memoria', size: tablet, prepare: pageLoaded },
   { name: 'celular-memoria', path: '/?scene=still#/memoria', size: phone, prepare: appears('heading', 'Nina quer guardar') },

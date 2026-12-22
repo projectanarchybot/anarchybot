@@ -442,7 +442,10 @@ const en: PageWords = {
   requests: {
     by: (agent, conversation) => `${agent} in ${conversation}`,
     expiresIn: (minutes) => (minutes > 0 ? `Expires in ${minutes} min` : 'Expiring'),
-    open: 'Open conversation',
+    read: 'Read',
+    change: 'Change',
+    dontSend: 'Don\'t send',
+    dontAuthorize: 'Don\'t authorize',
   },
   search: {
     field: 'Search the conversations',
@@ -516,7 +519,7 @@ const en: PageWords = {
     create: (n) => (n === 1 ? 'Create 1 bot' : `Create ${n} bots`),
     again: 'Change the goal',
   },
-  strip: { done: 'Done', now: 'Working', waiting: 'Waits for you', later: 'Queued', approve: 'Approve', yourTurn: 'Your turn later' },
+  strip: { done: 'Done', now: 'Working', waiting: 'Waits for you', later: 'Queued', approve: 'Approve', yourTurn: 'Your turn later', failed: 'Failed', stopped: 'Stopped' },
   homePage: {
     greeting: (hour: number, name: string) => (hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening') + (name && `, ${name}`),
     summary: (working: number, waiting: number) => {
@@ -526,7 +529,6 @@ const en: PageWords = {
       const asks = `${spelled(waiting)} ${waiting === 1 ? 'waits' : 'wait'} for you`
       return at ? `${at} and ${asks.toLowerCase()}.` : `${asks}.`
     },
-    ask: 'Ask, note or wonder',
     suggestions: ['Plan a trip', 'Read my e-mails', 'See my bills'],
     open: 'Open',
     ready: 'Ready',
@@ -543,6 +545,7 @@ const en: PageWords = {
     results: 'Results',
     happened: 'What happened',
     asked: (name: string) => `Did what ${name} asked`,
+    joins: (step: number) => `Joins at step ${step}`,
   },
   appNotes: {
     inicio: '',
@@ -572,7 +575,7 @@ const en: PageWords = {
     takeOut: 'Remove',
     putNamed: (name: string) => `Add ${name} to the menu`,
     takeOutNamed: (name: string) => `Remove ${name} from the menu`,
-    waiting: (n: number) => (n === 1 ? '1 waiting for you' : `${n} waiting for you`),
+    tip: 'Not sure which to use? Tell me what you need and I open the right one.',
     on: (n: number) => `${n} on`,
     going: (n: number) => `${n} going`,
   },
@@ -587,10 +590,12 @@ const en: PageWords = {
     newAgent: 'New bot',
     talkToIt: 'Talk',
     does: 'What it does',
+    doesHelp: 'Write as you would talk to someone.',
     talk: 'Way of talking',
     talkNames: { short: 'Short', explained: 'Explained', warm: 'Warm' },
     appsUsed: 'Apps it uses',
     unasked: 'Does without being asked',
+    newUnasked: 'New',
     before: 'Before acting',
     beforeNames: { read: 'Only looks', ask: 'Asks first', act: 'Goes ahead' },
     beforeHelp: {

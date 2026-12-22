@@ -1,6 +1,8 @@
+import { atWork } from '../lib/agents'
 import { now } from '../lib/clock.svelte'
 import { comingAt, duration, usd } from '../lib/format'
-import type { Activity, Agent, Doing, Step } from '../lib/protocol'
+import type { Activity, Agent, Doing, Step, Workspace } from '../lib/protocol'
+import type { BotState } from '../lib/state'
 import { engineNames, t } from '../lib/texts'
 
 /** What is being done, was done, or was not: "Lendo a.rs", "Leu a.rs", "Ler a.rs". */
@@ -9,34 +11,64 @@ export function doing({ kind, target }: Doing, status: Step['status'] = 'running
   return `${status === 'running' ? now : status === 'done' ? past : plain} ${target}`
 }
 
-/** The two lines of the pill: the detail on top, who and what below. */
-export function describe(activity: Activity, agentOf: (agentId: string) => Agent): { top: string; bottom: string } {
+/** A request that sends something out is asked about as such; the others by what they do. */
+export const sends = ({ kind }: Doing): boolean => kind === 'press'
+export const asking = (approval: Doing): string => (sends(approval) ? t.mayISend : t.requestNames[approval.kind])
+
+/** The part of a running flow a bot is doing now. */
+const partOf = (workspace: Workspace | undefined, agentId: string): string | undefined =>
+  workspace?.runs?.map((run) => (run.state === 'running' ? run.steps[run.step] : undefined)).find((step) => step?.agentId === agentId)?.task
+
+/** What a bot at work is at: its step, or else its part of a flow, or else the subject. */
+export function atIt(workspace: Workspace, agentId: string): string | undefined {
+  const working = atWork(workspace, agentId)
+  if (!working) return undefined
+  return working.step ? doing(working.step) : (partOf(workspace, agentId) ?? working.title)
+}
+
+/**
+ * What is said of a bot beside its face: what waits, what it does now, or else the subject it last
+ * finished. `subject` is absent where its role says more.
+ */
+export function lineOf(workspace: Workspace, agentId: string, state: BotState, subject?: string): string | undefined {
+  const waiting = workspace.requests.find((one) => one.agentId === agentId)
+  if (waiting) return asking(waiting.approval)
+  const now = atIt(workspace, agentId)
+  if (now) return now
+  return state === 'working' || state === 'thinking' ? t.botState[state] : subject
+}
+
+/** The two lines of the pill: who is doing what, and the detail below. */
+export function describe(activity: Activity, agentOf: (agentId: string) => Agent, workspace?: Workspace): { title: string; detail: string } {
   const { name, engine } = agentOf(activity.agentId)
   switch (activity.state) {
-    case 'working':
-      return { top: activity.step ? doing(activity.step) : t.pill.writing, bottom: t.pill.working(name) }
+    case 'working': {
+      if (!activity.step) return { title: t.pill.working(name), detail: t.pill.writing }
+      const what = doing(activity.step)
+      return { title: t.pill.doing(name, what.charAt(0).toLocaleLowerCase(t.language) + what.slice(1)), detail: partOf(workspace, activity.agentId) ?? '' }
+    }
     case 'queued': {
       const after = activity.afterAgentId
-      return { top: after === undefined ? '' : t.pill.startsAfter(agentOf(after).name), bottom: t.pill.queued(name) }
+      return { title: t.pill.queued(name), detail: after === undefined ? '' : t.pill.startsAfter(agentOf(after).name) }
     }
     case 'waiting':
-      return { top: t.requestNames[activity.approval.kind], bottom: t.pill.waiting(name) }
+      return { title: t.pill.waiting(name), detail: t.requestNames[activity.approval.kind] }
     case 'done':
-      return { top: t.pill.took(duration(activity.tookMs)), bottom: t.pill.done(name) }
+      return { title: t.pill.done(name), detail: t.pill.took(duration(activity.tookMs)) }
     case 'stopped':
-      return { top: t.pill.youStopped, bottom: t.pill.stopped(name) }
+      return { title: t.pill.stopped(name), detail: t.pill.youStopped }
     case 'paused':
-      return { top: t.pill.backAt(comingAt(activity.until, now())), bottom: t.pill.paused(name) }
+      return { title: t.pill.paused(name), detail: t.pill.backAt(comingAt(activity.until, now())) }
     case 'failed': {
-      const top =
+      const detail =
         activity.resetsAt === undefined
           ? t.pill.failure[activity.kind](engineNames[engine], activity.message)
           : t.pill.limitBackAt(comingAt(activity.resetsAt, now()))
-      return { top, bottom: t.pill.failed(name) }
+      return { title: t.pill.failed(name), detail }
     }
     case 'limit': {
       const limit = activity.of === 'all' ? t.pill.limitOfAll : t.pill.limit
-      return { top: t.pill.limitValue(usd(activity.usedUsd, activity.estimated), usd(activity.limitUsd)), bottom: limit(name) }
+      return { title: limit(name), detail: t.pill.limitValue(usd(activity.usedUsd, activity.estimated), usd(activity.limitUsd)) }
     }
   }
 }

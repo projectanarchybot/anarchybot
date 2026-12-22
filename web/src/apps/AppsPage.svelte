@@ -7,7 +7,9 @@
   import { t } from '../lib/page-texts'
   import Tabs from '../shell/Tabs.svelte'
   import AppIcon from '../ui/AppIcon.svelte'
+  import Bot from '../ui/Bot.svelte'
   import Button from '../ui/Button.svelte'
+  import Count from '../ui/Count.svelte'
   import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
   import Tag from '../ui/Tag.svelte'
@@ -16,6 +18,7 @@
   let { workspace }: Props = $props()
 
   const app = useApp()
+  const main = $derived(app.assistantId === undefined ? undefined : app.agent(app.assistantId))
   let query = $state('')
   /** Each card offers to be put in the bar, or taken out of it. */
   let arranging = $state(false)
@@ -43,12 +46,11 @@
     ].filter((section) => section.list.length > 0),
   )
 
+  /** How much waits for the person, told at the corner of its card by a number. */
+  const waitingIn = (key: AppKey): number => (key === 'conversas' ? app.requestsWaiting : 0)
+
   /** What the app has going on, said at the corner of its card. */
   function now(key: AppKey): { text: string; tone: 'field' | 'orange' | 'green' } | undefined {
-    if (key === 'conversas') {
-      const waiting = app.requestsWaiting
-      return waiting > 0 ? { text: t.appsPage.waiting(waiting), tone: 'orange' } : undefined
-    }
     if (key === 'sobre') {
       return workspace.proposals ? { text: t.proposalsWaiting(workspace.proposals), tone: 'orange' } : undefined
     }
@@ -75,6 +77,7 @@
 
 {#snippet card(one: AppEntry)}
   {const state = $derived(now(one.key))}
+  {const waiting = $derived(waitingIn(one.key))}
   <!-- On a phone an app is its drawing and its name, except where it offers a button. -->
   {const small = $derived(!arranging && (one.group !== 'more' || shown.has(one.key)))}
   <li
@@ -84,7 +87,7 @@
     ]}
   >
     <div class={['flex items-start gap-2', small && 'max-mid:justify-center']}>
-      <AppIcon app={one} />
+      <AppIcon app={one} size={small && narrow.current ? 64 : 52} />
       <span class={['flex-1', small && 'max-mid:hidden']}></span>
       {#if arranging || (one.group === 'more' && !shown.has(one.key))}
         <!-- Above the link that covers the card. -->
@@ -97,8 +100,16 @@
             {shown.has(one.key) ? t.appsPage.takeOut : t.appsPage.put}
           </Button>
         </span>
+      {:else if waiting > 0}
+        <span class="max-mid:absolute max-mid:top-0 max-mid:right-1">
+          <Count value={waiting} solid /><span class="sr-only">{t.waitingForYou}</span>
+        </span>
       {:else if state}
-        <span class="max-mid:hidden"><Tag tone={state.tone}>{state.text}</Tag></span>
+        <span class="max-mid:hidden">
+          <Tag tone={state.tone}>
+            {#if state.tone === 'green'}<span class="size-[7px] rounded-full bg-green"></span>{/if}{state.text}
+          </Tag>
+        </span>
       {/if}
     </div>
     <div class="flex flex-col gap-0.5">
@@ -113,7 +124,7 @@
     <header class="flex flex-none flex-wrap items-center gap-3 px-8 pt-7 pb-4.5 max-mid:px-4 max-mid:pt-3">
       <div class="min-w-0 flex-1">
         <h1 class="text-28 font-semibold">{t.apps.apps}</h1>
-        <p class="text-15 text-muted">{t.appsPage.note}</p>
+        <p class="text-15 text-muted max-mid:hidden">{t.appsPage.note}</p>
       </div>
       <label class="flex h-11 w-75 items-center gap-2.5 rounded-full border border-outline px-4 text-muted max-mid:order-last max-mid:w-full">
         <Icon name="search" size={17} />
@@ -134,6 +145,12 @@
           </ul>
         </section>
       {/each}
+      {#if narrow.current && main && app.participates}
+        <a class="flex flex-none items-center gap-3 rounded-[22px] border border-line bg-card p-3.5" href="#/" onclick={() => (app.wantsToWrite = true)}>
+          <Bot agent={main} size={44} state="listening" />
+          <span class="min-w-0 flex-1">{t.appsPage.tip}</span>
+        </a>
+      {/if}
     </div>
   </main>
   {#if narrow.current}<Tabs />{/if}

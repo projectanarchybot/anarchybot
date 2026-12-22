@@ -10,12 +10,12 @@
   const app = useApp()
   const shown = $derived(inBar(app.advanced, app.bar))
   const current = $derived(appOfPage(app.route.page)?.key)
-  const me = $derived(app.workspace?.people?.find((one) => one.id === (app.workspace?.me?.id ?? 'owner'))?.name || t.owner)
+  const me = $derived(app.myName || t.owner)
 </script>
 
 <nav class="flex w-21 flex-none flex-col items-center gap-1 py-1" aria-label={t.sections}>
-  <Logo />
-  <ul class="mt-2 flex w-full min-h-0 flex-col gap-1 overflow-y-auto">
+  <Logo size={40} />
+  <ul class="mt-3 flex w-full min-h-0 flex-col gap-1 overflow-y-auto">
     {#each shown as one (one.key)}
       <li>
         <a

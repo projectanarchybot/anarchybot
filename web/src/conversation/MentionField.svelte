@@ -23,6 +23,13 @@
   const app = useApp()
   const id = $props.id()
 
+  // Whoever was sent here to write finds the field ready for it.
+  $effect(() => {
+    if (!element || !app.wantsToWrite) return
+    app.wantsToWrite = false
+    element.focus()
+  })
+
   let caret = $state(0)
   let focused = $state(false)
   /** Where the @ is whose list was closed with Escape. */

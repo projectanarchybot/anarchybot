@@ -4,7 +4,7 @@
   import { narrow, useApp, wide } from '../lib/app.svelte'
   import { choosable } from '../lib/agents'
   import { roughNow } from '../lib/clock.svelte'
-  import { comingAt, dateOf, since } from '../lib/format'
+  import { comingIn, dateOf, since } from '../lib/format'
   import type { Home, Item, Workspace } from '../lib/protocol'
   import { conversationHref, newConversationHref, ROUTINES } from '../lib/route'
   import { remembered } from '../lib/storage'
@@ -12,6 +12,8 @@
   import RequestCard from '../requests/RequestCard.svelte'
   import Tabs from '../shell/Tabs.svelte'
   import Bot from '../ui/Bot.svelte'
+  import IconButton from '../ui/IconButton.svelte'
+  import IconTile from '../ui/IconTile.svelte'
   import Strip from '../ui/Strip.svelte'
   import Icon from '../ui/Icon.svelte'
   import { more } from '../ui/moreIcons'
@@ -96,19 +98,23 @@
   }
 </script>
 
-{#snippet beside()}
+{#snippet waits()}
   <div class="flex flex-none flex-col gap-3 empty:hidden" bind:this={asking}>
     {#each workspace.requests as request, index (request.approval.id)}
-      <RequestCard {request} first={index === 0} stacked />
+      <RequestCard {request} first={index === 0} />
     {/each}
   </div>
+{/snippet}
+
+<!-- What is over and what comes by itself. -->
+{#snippet around()}
   {#if home && home.ready.length > 0}
     <section class="flex flex-col gap-1 rounded-3xl surface p-4" aria-labelledby="ready">
       <h2 class="text-16 font-semibold" id="ready">{t.homePage.ready}</h2>
       {#each home.ready as one (one.conversationId)}
         {const agent = $derived(app.agent(one.agentId))}
         <a class="flex min-h-14 items-center gap-3" href={conversationHref(one.conversationId)}>
-          <Bot {agent} size={40} />
+          {#if one.files}<IconTile icon={more.fileText} tone="yellow" size={40} />{:else}<Bot {agent} size={40} />{/if}
           <span class="flex min-w-0 flex-1 flex-col">
             <span class="truncate leading-5 font-semibold">{one.title}</span>
             <span class="truncate text-13 text-muted">{agent.name}, {since(one.at, roughNow())}</span>
@@ -121,10 +127,10 @@
     <section class="flex flex-col gap-1 rounded-3xl surface p-4" aria-labelledby="coming">
       <h2 class="text-16 font-semibold" id="coming">{t.homePage.coming}</h2>
       {#each home.coming as one (`${one.agentId}${one.name}`)}
-        <a class="flex min-h-11 items-center gap-2.5" href={ROUTINES}>
+        <a class="flex min-h-11 items-center gap-2.5 py-1" href={ROUTINES}>
           <Bot agent={app.agent(one.agentId)} size={32} />
           <span class="min-w-0 flex-1 truncate font-medium">{one.name}</span>
-          <span class="flex-none text-13 text-muted tabular-nums">{comingAt(one.at, roughNow())}</span>
+          <span class="flex-none text-13 text-muted tabular-nums">{comingIn(one.at, roughNow())}</span>
         </a>
       {/each}
     </section>
@@ -134,11 +140,11 @@
 <div class="flex min-h-0 min-w-0 flex-1 flex-col max-mid:h-full">
   <main class="flex min-h-0 flex-1 flex-col mid:overflow-hidden mid:rounded-[24px] mid:surface">
     <div class="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-8 py-7 max-mid:gap-4 max-mid:px-4 max-mid:py-3">
-      <header class="flex items-center gap-4">
+      <header class="flex items-center gap-4.5 max-mid:gap-3">
         {#if main}<Bot agent={main} size={narrow.current ? 60 : 84} state={app.stateOf(main.id)} />{/if}
         <div class="min-w-0">
-          <h1 class="text-34 font-semibold text-balance max-mid:text-22" tabindex="-1" bind:this={heading}>{greeting}</h1>
-          <p class="text-16 text-muted" role="status">{t.homePage.summary(busy.length - waiting, waiting)}</p>
+          <h1 class="text-[32px] leading-10 font-semibold text-balance max-mid:text-[24px] max-mid:leading-[30px]" tabindex="-1" bind:this={heading}>{greeting}</h1>
+          <p class="text-16 text-muted max-mid:text-15" role="status">{t.homePage.summary(busy.length - waiting, waiting)}</p>
         </div>
       </header>
 
@@ -146,8 +152,8 @@
         <ul class="flex flex-none gap-3 overflow-x-auto" aria-label={t.yourBots}>
           {#each others as bot (bot.id)}
             <li>
-              <a class="flex w-14 flex-col items-center gap-1 text-12" href={newConversationHref(bot.id)}>
-                <Bot agent={bot} size={44} state={app.stateOf(bot.id)} />
+              <a class="flex w-15 flex-col items-center gap-1 text-13" href={newConversationHref(bot.id)}>
+                <Bot agent={bot} size={52} state={app.stateOf(bot.id)} />
                 <span class="w-full truncate text-center">{bot.name}</span>
               </a>
             </li>
@@ -163,22 +169,28 @@
           {#each t.homePage.suggestions as one, index (one)}
             <li>
               <button type="button" class="flex h-11 items-center gap-2 rounded-full surface px-4 font-medium" onclick={() => suggest(one)}>
-                <Icon name={SUGGESTED[index] ?? 'sparkle'} size={17} />{one}
+                <Icon name={SUGGESTED[index] ?? 'sparkle'} size={16} class="text-muted" />{one}
               </button>
             </li>
           {/each}
         </ul>
       {/if}
 
-      {#if !wide.current}{@render beside()}{/if}
+      {#if !wide.current}{@render waits()}{/if}
+      <!-- On a phone, what is going on comes before what is over. -->
+      {#if !wide.current && !narrow.current}{@render around()}{/if}
 
       {#each going as run (run.id)}
-        <section class="flex flex-none flex-col gap-4 rounded-3xl surface p-5" aria-label={run.name}>
+        <section class="flex flex-none flex-col gap-4 rounded-[26px] surface p-5 max-mid:gap-3 max-mid:rounded-[22px] max-mid:p-4" aria-label={run.name}>
           <header class="flex items-center gap-2">
-            <h2 class="min-w-0 flex-1 truncate text-18 font-semibold">{run.name}</h2>
-            <a class="flex h-11 items-center rounded-full surface px-4 font-medium" href={conversationHref(run.conversationId)}>{t.homePage.open}</a>
+            <h2 class="min-w-0 flex-1 truncate text-[17px] font-semibold max-mid:text-16">{run.name}</h2>
+            {#if narrow.current}
+              <IconButton icon={more.chevronRight} label={t.homePage.open} size={44} href={conversationHref(run.conversationId)} />
+            {:else}
+              <a class="finger flex h-10 items-center rounded-full surface px-4 font-medium" href={conversationHref(run.conversationId)}>{t.homePage.open}</a>
+            {/if}
           </header>
-          <Strip items={stripOf(run, (id) => app.agent(id), t.strip)} label={run.name} />
+          <Strip items={stripOf(run, (id) => app.agent(id), t.strip, workspace.live)} label={run.name} small={narrow.current} />
         </section>
       {/each}
 
@@ -191,6 +203,7 @@
       {/if}
 
       {#if due.length > 0}<Today {due} />{/if}
+      {#if narrow.current}{@render around()}{/if}
 
       {#if quiet && bots.length > 0}
         <section class="flex flex-col gap-1" aria-labelledby="can">
@@ -215,5 +228,8 @@
 </div>
 
 {#if wide.current}
-  <aside class="flex min-h-0 w-81 flex-none flex-col gap-3 overflow-y-auto">{@render beside()}</aside>
+  <aside class="flex min-h-0 w-81 flex-none flex-col gap-3 overflow-y-auto">
+    {@render waits()}
+    {@render around()}
+  </aside>
 {/if}

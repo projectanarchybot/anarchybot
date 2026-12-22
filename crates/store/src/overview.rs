@@ -28,6 +28,9 @@ pub struct Ready {
     pub title: String,
     pub agent_id: AgentId,
     pub at: i64,
+    /// That bot changed files in it, so what is ready has a file to show.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub files: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -89,7 +92,9 @@ impl Store {
     ) -> Result<Home, StoreError> {
         let calls_me = self.persona(person_id).await?.calls_me;
         self.read(move |connection| {
-            let sql = "SELECT c.id, c.title, t.agent_id, t.ended_at
+            let sql = "SELECT c.id, c.title, t.agent_id, t.ended_at, EXISTS (
+                    SELECT 1 FROM changes k
+                    WHERE k.conversation_id = c.id AND k.agent_id = t.agent_id)
                 FROM conversations c JOIN turns t ON t.id = (
                     SELECT id FROM turns WHERE conversation_id = c.id AND state = 'done'
                     ORDER BY ended_at DESC, id DESC LIMIT 1)
@@ -102,6 +107,7 @@ impl Store {
                     title: row.get(1)?,
                     agent_id: row.get(2)?,
                     at: row.get(3)?,
+                    files: row.get(4)?,
                 })
             })?;
             let ready = ready.collect::<Result<_, _>>()?;

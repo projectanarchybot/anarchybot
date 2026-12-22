@@ -2,7 +2,8 @@
   import { useApp } from '../lib/app.svelte'
   import type { Connector, Profile } from '../lib/protocol'
   import { t } from '../lib/page-texts'
-  import IconTile from '../ui/IconTile.svelte'
+  import type { AgentColor } from '../lib/protocol'
+  import AppIcon from '../ui/AppIcon.svelte'
   import type { IconSource } from '../ui/icons'
   import SwitchLine from '../ui/SwitchLine.svelte'
   import { more } from '../ui/moreIcons'
@@ -11,11 +12,11 @@
   let { tools = $bindable(), connectors }: Props = $props()
 
   const app = useApp()
-  const own: { key: 'files' | 'commands' | 'web' | 'browser'; icon: IconSource }[] = [
-    { key: 'files', icon: more.filePen },
-    { key: 'commands', icon: 'squareTerminal' },
-    { key: 'web', icon: 'globe' },
-    { key: 'browser', icon: 'appWindow' },
+  const own: { key: 'files' | 'commands' | 'web' | 'browser'; icon: IconSource; color: AgentColor }[] = [
+    { key: 'files', icon: more.filePen, color: 'yellow' },
+    { key: 'commands', icon: 'squareTerminal', color: 'orange' },
+    { key: 'web', icon: 'globe', color: 'blue' },
+    { key: 'browser', icon: 'appWindow', color: 'violet' },
   ]
   /** Files and commands are of who works with code, and only asked about with everything shown. */
   const shown = $derived(app.advanced ? own : own.filter(({ key }) => key === 'web' || key === 'browser'))
@@ -27,21 +28,22 @@
   }
 </script>
 
-{#snippet line(icon: IconSource, name: string, help: string, get: () => boolean, set: (on: boolean) => void, disabled = false)}
+{#snippet line(icon: IconSource, color: AgentColor, name: string, help: string, get: () => boolean, set: (on: boolean) => void, disabled = false)}
   <li>
-    <SwitchLine {name} {help} {get} {set} {disabled}>
-      {#snippet lead()}<IconTile {icon} tone="field" />{/snippet}
+    <SwitchLine {name} {help} {get} {set} {disabled} roomy>
+      {#snippet lead()}<AppIcon app={{ icon, color }} size={40} />{/snippet}
     </SwitchLine>
   </li>
 {/snippet}
 
-<section class="card flex-1 gap-2.5!">
-  <h3 class="text-15 font-semibold">{app.advanced ? t.form.tools : t.form.appsUsed}</h3>
-  <ul class="flex flex-col gap-1">
-    {#each shown as { key, icon } (key)}
+<section class="card flex-none gap-2.5! rounded-3xl!">
+  <h3 class="text-16 font-semibold">{app.advanced ? t.form.tools : t.form.appsUsed}</h3>
+  <ul class="flex flex-col">
+    {#each shown as { key, icon, color } (key)}
       {const missing = $derived(key === 'browser' && !installed)}
       {@render line(
         icon,
+        color,
         t.form.toolNames[key],
         missing ? t.form.noBrowser : t.form.toolHelp[key],
         () => tools[key] && !missing,
@@ -53,6 +55,7 @@
     {#each app.advanced ? connectors : [] as { id, name, on } (id)}
       {@render line(
         'plug',
+        'green',
         name,
         on ? t.connectors.one : t.connectors.off,
         () => tools.connectors.includes(id),

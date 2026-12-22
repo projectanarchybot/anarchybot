@@ -12,6 +12,9 @@ pub struct Mode {
     pub advanced: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub assistant_id: Option<AgentId>,
+    /// What their assistant calls them. Empty for no name.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub calls_me: String,
 }
 
 impl Store {
@@ -22,7 +25,7 @@ impl Store {
     /// Fails when the database cannot be read.
     pub async fn modes(&self) -> Result<Vec<Mode>, StoreError> {
         self.read(|connection| {
-            let sql = "SELECT person_id, advanced, assistant_id FROM preferences
+            let sql = "SELECT person_id, advanced, assistant_id, calls_me FROM preferences
                 ORDER BY person_id";
             let mut query = connection.prepare_cached(sql)?;
             let modes = query.query_map([], |row| {
@@ -30,6 +33,7 @@ impl Store {
                     person_id: row.get(0)?,
                     advanced: row.get(1)?,
                     assistant_id: row.get(2)?,
+                    calls_me: row.get(3)?,
                 })
             })?;
             Ok(modes.collect::<Result<_, _>>()?)

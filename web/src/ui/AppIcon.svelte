@@ -1,8 +1,9 @@
 <script lang="ts">
-  import type { AppEntry } from '../lib/apps'
+  import type { AgentColor } from '../lib/protocol'
   import Icon from './Icon.svelte'
+  import type { IconSource } from './icons'
 
-  type Props = { app: Pick<AppEntry, 'icon' | 'color'>; size?: number }
+  type Props = { app: { icon: IconSource; color?: AgentColor }; size?: number }
   let { app, size = 52 }: Props = $props()
 </script>
 

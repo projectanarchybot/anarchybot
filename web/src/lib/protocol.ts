@@ -174,6 +174,8 @@ export type Mode = {
   advanced: boolean
   /** The one of the team that is their assistant. */
   assistantId?: string
+  /** What their assistant calls them. */
+  callsMe?: string
 }
 
 export type Workspace = {
@@ -310,7 +312,8 @@ export type Home = {
   /** What the person's assistant calls them. Empty for no name. */
   callsMe: string
   /** The conversations where a bot last finished, the latest first. */
-  ready: { conversationId: string; title: string; agentId: string; at: number }[]
+  /** `files` where that bot changed files in it. */
+  ready: { conversationId: string; title: string; agentId: string; at: number; files?: true }[]
   /** The routines next in line, the soonest first. */
   coming: { agentId: string; name: string; at: number }[]
 }

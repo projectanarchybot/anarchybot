@@ -70,7 +70,7 @@ test('text arriving never holds the page', async ({ page }) => {
     Object.assign(window, { holds })
     new PerformanceObserver((list) => holds.push(...list.getEntries().map((entry) => entry.duration))).observe({ type: 'longtask' })
   })
-  await page.getByRole('textbox', { name: 'Escreva para o time' }).fill('@Nina, explica')
+  await page.getByRole('textbox', { name: 'Peça, anote ou pergunte' }).fill('@Nina, explica')
   await page.keyboard.press('Enter')
   await expect(page.getByText('volto com o resultado')).toBeVisible()
   const holds = await page.evaluate(() => (window as unknown as { holds: number[] }).holds)

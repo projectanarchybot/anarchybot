@@ -24,12 +24,12 @@
   }}
 >
   <!-- Files are attached where a conversation begins, which keeps what was written here. -->
-  <IconButton icon="paperclip" label={t.attach} size={44} href={NEW_CONVERSATION} />
+  <IconButton icon="plus" label={t.attach} size={44} href={NEW_CONVERSATION} />
   <MentionField
     class="my-2.5 max-h-40 min-h-6 min-w-0 flex-1 text-16"
     rows={1}
-    aria-label={t.homePage.ask}
-    placeholder={t.homePage.ask}
+    aria-label={t.ask}
+    placeholder={t.ask}
     presentIds={[who]}
     activities={[]}
     bind:value={app.newRequest}

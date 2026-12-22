@@ -6,7 +6,7 @@
   const sideCards = later(() => import('./SideCards.svelte'))
   // Only where a flow runs.
   const runStrip = later(() => import('./RunStrip.svelte'))
-  const runSheet = later(() => import('../flows/RunSheet.svelte'))
+  const stopRun = later(() => import('../flows/StopRun.svelte'))
   // Only while a file is being sent.
   const uploads = later(() => import('./Uploads.svelte'))
 </script>
@@ -21,7 +21,7 @@
   import { CHATS, newAgentHref, newConversationHref } from '../lib/route'
   import { t } from '../lib/texts'
   import { panelPart } from '../panels/load'
-  import BotStack from '../ui/BotStack.svelte'
+
   import Button from '../ui/Button.svelte'
   import IconButton from '../ui/IconButton.svelte'
   import Segmented from '../ui/Segmented.svelte'
@@ -63,7 +63,7 @@
   const follower = new Follower(() => untrack(() => conversation.messages[0]?.id))
 
   const run = $derived(app.workspace?.runs?.find((one) => one.conversationId === conversation.id))
-  let following = $state(false)
+
   let reviewing = $state(false)
   let listing = $state(false)
   /** The agent the person wants to ask for a change, once the drawer is out of the way. */
@@ -135,7 +135,8 @@
     {@attach takesFiles(add)}
     class="flex min-h-0 flex-1 flex-col mid:overflow-hidden mid:rounded-[24px] mid:surface"
   >
-    <header class="flex h-[72px] flex-none items-center gap-3.5 px-6 max-mid:h-15 max-mid:gap-2.5 max-mid:px-3 mid:border-b mid:border-line">
+    <header class={['flex-none mid:border-b mid:border-line', run && 'border-b border-line']}>
+      <div class={['flex items-center gap-2 px-6 max-mid:gap-2.5 max-mid:px-3', run ? 'pt-4.5 pb-4 max-mid:py-2' : 'h-[72px] max-mid:h-15']}>
       {#if narrow.current}
         <IconButton icon="chevronLeft" label={t.back} size={44} iconSize={22} href={CHATS} />
       {/if}
@@ -145,12 +146,8 @@
           {narrow.current || !app.advanced ? names : t.teamIn(names, app.workspace?.project?.name ?? '')}
         </p>
       </div>
-      {#if !narrow.current}<BotStack {agents} />{/if}
-      {#if !beside && run}
-        <Button class="h-11 px-3.5 tabular-nums" onclick={() => (following = true)}>
-          <span class="sr-only">{t.showFlow}:</span>
-          {run.step + 1}/{run.steps.length}
-        </Button>
+      {#if run}
+        {#await stopRun() then { default: StopRun }}<StopRun {run} short class="h-11 px-4 mid:h-10" />{/await}
       {/if}
       {#if !beside && conversation.changes}
         <Button class="h-11 px-3.5" onclick={() => (reviewing = true)}>
@@ -165,10 +162,11 @@
         <IconButton icon="squarePen" label={t.newSubject} look="outline" href={newConversationHref(agents[0].id)} />
       {/if}
       <MoreMenu {conversation} onattachments={beside ? undefined : () => (listing = true)} />
+      </div>
+      {#if run}
+        {#await runStrip() then { default: RunStrip }}<RunStrip {run} />{/await}
+      {/if}
     </header>
-    {#if run && beside}
-      {#await runStrip() then { default: RunStrip }}<RunStrip {run} />{/await}
-    {/if}
 
     <div class="relative flex min-h-0 flex-1 flex-col">
       {#key conversation}
@@ -196,7 +194,7 @@
       {#if conversation.uploads.length > 0}
         {#await uploads() then { default: Uploads }}<Uploads {conversation} />{/await}
       {/if}
-      {#if answering && app.participates}
+      {#if answering && app.participates && conversation.draft.trim() !== ''}
         <div class="self-center">
           <Segmented
             label={t.sayWhen}
@@ -225,12 +223,17 @@
 {#if previewing}
   {#await panelPart() then { default: Panel }}<Panel name="preview" />{/await}
 {:else if beside}
-  <aside class="flex w-[300px] flex-none flex-col gap-3 overflow-y-auto" aria-label={t.live}>
-    {#await sideCards() then { default: SideCards }}<SideCards {conversation} oncall={callSomeone} />{/await}
-    {#if conversation.changes}
-      <ChangesCard changes={conversation.changes} {...totals} onopen={() => (reviewing = true)} />
+  <aside class="flex w-74 flex-none flex-col gap-3 overflow-y-auto" aria-label={t.live}>
+    {#await sideCards() then { default: SideCards }}
+      <SideCards {conversation} oncall={callSomeone} onreview={() => (reviewing = true)} onremove={takeOut} />
+    {/await}
+    <!-- With everything shown, the changed lines and the files sent each have a card. -->
+    {#if app.advanced}
+      {#if conversation.changes}
+        <ChangesCard changes={conversation.changes} {...totals} onopen={() => (reviewing = true)} />
+      {/if}
+      <AttachmentsCard attachments={conversation.attachments} onadd={attach} onremove={takeOut} />
     {/if}
-    <AttachmentsCard attachments={conversation.attachments} onadd={attach} onremove={takeOut} />
   </aside>
 {/if}
 
@@ -251,9 +254,6 @@
   {/await}
 {/if}
 
-{#if following && run && !beside}
-  {#await runSheet() then { default: RunSheet }}<RunSheet {run} onclose={() => (following = false)} />{/await}
-{/if}
 
 {#if reviewing && conversation.changes}
   {#await changesDrawer() then { default: ChangesDrawer }}
