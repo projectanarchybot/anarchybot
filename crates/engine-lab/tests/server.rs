@@ -1,6 +1,17 @@
 //! The whole server, with a real socket and the fake command line tool.
 
-use std::{collections::HashMap, path::Path, time::Duration};
+#[path = "server/backups.rs"]
+mod backups;
+#[path = "server/entering.rs"]
+mod entering;
+#[path = "server/projects.rs"]
+mod projects;
+#[path = "server/refusals.rs"]
+mod refusals;
+#[path = "server/settings.rs"]
+mod settings;
+
+use std::{collections::HashMap, time::Duration};
 
 use anarchy_server::{Config, PING_EVERY, Programs, Server};
 use anyhow::{Context, Result, bail, ensure};
@@ -40,20 +51,25 @@ impl Folders {
             root.path().join("secret.txt"),
             root.path().join("web/leak.txt"),
         )?;
+        // Each tool under its own name, so that each has its own account.
+        for tool in ["claude", "codex"] {
+            let fake = env!("CARGO_BIN_EXE_fake-cli");
+            std::os::unix::fs::symlink(fake, root.path().join(tool))?;
+        }
         Ok(Self { root })
     }
 
     fn config(&self, ping_every: Duration) -> Config {
         let path = |name: &str| self.root.path().join(name);
-        let fake = Path::new(env!("CARGO_BIN_EXE_fake-cli"));
         Config {
             port: 0,
             data: path("data"),
             project: path("project"),
+            home: Some(self.root.path().to_owned()),
             web: path("web"),
             programs: Programs {
-                claude: fake.to_owned(),
-                codex: fake.to_owned(),
+                claude: path("claude"),
+                codex: path("codex"),
             },
             ping_every,
         }
@@ -72,9 +88,24 @@ struct Running {
 
 struct Answer {
     status: u16,
+    /// As it came, for the values that care about case.
+    raw_head: String,
     /// Lower case.
     head: String,
     body: String,
+}
+
+impl Answer {
+    /// The `name=value` of the cookie it sets.
+    fn cookie(&self) -> Result<String> {
+        let line = self
+            .raw_head
+            .lines()
+            .find(|line| line.to_lowercase().starts_with("set-cookie: "))
+            .context("no cookie")?;
+        let value = line["set-cookie: ".len()..].split(';').next();
+        Ok(value.context("an empty cookie")?.to_owned())
+    }
 }
 
 impl Running {
@@ -98,18 +129,18 @@ impl Running {
         };
         let entered = running.get(&running.enter, &[]).await?;
         ensure!(entered.status == 303, "did not get in: {}", entered.status);
-        let cookie = entered
-            .head
-            .lines()
-            .find_map(|line| line.strip_prefix("set-cookie: "))
-            .and_then(|line| line.split(';').next())
-            .context("no cookie")?;
-        running.cookie = cookie.to_owned();
+        running.cookie = entered.cookie()?;
         Ok(running)
     }
 
     /// One request written by hand, to say exactly what is meant.
-    async fn request(&self, method: &str, path: &str, headers: &[(&str, &str)]) -> Result<Answer> {
+    async fn request(
+        &self,
+        method: &str,
+        path: &str,
+        headers: &[(&str, &str)],
+        body: &str,
+    ) -> Result<Answer> {
         let mut request = format!("{method} {path} HTTP/1.1\r\nConnection: close\r\n");
         if !headers.iter().any(|(name, _)| *name == "Host") {
             request.push_str(&format!("Host: {}\r\n", self.host));
@@ -117,7 +148,11 @@ impl Running {
         for (name, value) in headers {
             request.push_str(&format!("{name}: {value}\r\n"));
         }
+        if !body.is_empty() {
+            request.push_str(&format!("Content-Length: {}\r\n", body.len()));
+        }
         request.push_str("\r\n");
+        request.push_str(body);
         let mut socket = TcpStream::connect(&self.host).await?;
         socket.write_all(request.as_bytes()).await?;
         let mut answer = String::new();
@@ -126,13 +161,14 @@ impl Running {
         let status = head.split(' ').nth(1).context("no status")?.parse()?;
         Ok(Answer {
             status,
+            raw_head: head.to_owned(),
             head: head.to_lowercase(),
             body: body.to_owned(),
         })
     }
 
     async fn get(&self, path: &str, headers: &[(&str, &str)]) -> Result<Answer> {
-        self.request("GET", path, headers).await
+        self.request("GET", path, headers, "").await
     }
 
     fn upgrade(&self, headers: &[(&'static str, &str)]) -> Result<http::Request<()>> {
@@ -145,8 +181,13 @@ impl Running {
 
     /// A tab that has not said `start` yet.
     async fn connect(&self) -> Result<Tab> {
+        self.connect_as(&self.cookie).await
+    }
+
+    /// A tab of the browser with this cookie.
+    async fn connect_as(&self, cookie: &str) -> Result<Tab> {
         let origin = format!("http://{}", self.host);
-        let request = self.upgrade(&[("cookie", &self.cookie), ("origin", &origin)])?;
+        let request = self.upgrade(&[("cookie", cookie), ("origin", &origin)])?;
         let (socket, _) = connect_async(request).await?;
         Ok(Tab {
             socket,
@@ -158,16 +199,8 @@ impl Running {
     }
 
     async fn tab_with(&self, start: Value) -> Result<Tab> {
-        let mut tab = self.connect().await?;
-        tab.say(start).await?;
-        let welcome = tab.next().await?;
-        ensure!(welcome["type"] == "welcome", "first came {welcome}");
-        tab.run = welcome["run"].as_str().context("no run")?.to_owned();
-        let workspace = tab.next().await?;
-        ensure!(workspace["type"] == "workspace", "then came {workspace}");
-        Ok(tab)
+        self.connect().await?.begun(start).await
     }
-
     async fn tab(&self) -> Result<Tab> {
         self.tab_with(json!({"type": "start", "open": []})).await
     }
@@ -184,6 +217,27 @@ struct Tab {
 }
 
 impl Tab {
+    /// Says `start` and reads the greeting.
+    async fn begun(mut self, start: Value) -> Result<Self> {
+        self.say(start).await?;
+        let welcome = self.next().await?;
+        ensure!(welcome["type"] == "welcome", "first came {welcome}");
+        self.run = welcome["run"].as_str().context("no run")?.to_owned();
+        let workspace = self.next().await?;
+        ensure!(workspace["type"] == "workspace", "then came {workspace}");
+        Ok(self)
+    }
+
+    /// The next frame about a conversation: the workspace may change at any time.
+    async fn next_change(&mut self) -> Result<Value> {
+        loop {
+            let frame = self.next().await?;
+            if frame["type"] != "workspace" {
+                return Ok(frame);
+            }
+        }
+    }
+
     /// The `start` of a tab that comes back still showing these conversations.
     fn start_again(&self, conversations: &[&str]) -> Value {
         let open: Vec<_> = conversations
@@ -198,12 +252,15 @@ impl Tab {
         Ok(self.socket.send(Message::Text(text)).await?)
     }
 
-    /// How the server ended the connection: `None` when it broke before a reason arrived.
+    /// How the server ended the connection: `None` when it gave no reason.
     async fn closing_code(&mut self) -> Result<Option<u16>> {
         loop {
             match timeout(PATIENCE, self.socket.next()).await? {
                 Some(Ok(Message::Ping(_))) => {}
-                Some(Ok(Message::Close(Some(close)))) => return Ok(Some(close.code.into())),
+                Some(Ok(Message::Text(text))) if text.contains(r#""type":"workspace""#) => {}
+                Some(Ok(Message::Close(close))) => {
+                    return Ok(close.map(|close| close.code.into()));
+                }
                 Some(Ok(message)) => bail!("not closed: {message}"),
                 Some(Err(_)) | None => return Ok(None),
             }
@@ -254,20 +311,31 @@ impl Tab {
         }
     }
 
+    /// Sends a command and reads up to its reply.
+    async fn answered(&mut self, command: Value) -> Result<Vec<Value>> {
+        let request = self.ask(command).await?;
+        self.until(|frame| frame["request"] == request).await
+    }
+
     /// Sends a command and waits for its reply, which must not be an error.
     async fn done(&mut self, command: Value) -> Result<Vec<Value>> {
-        let request = self.ask(command).await?;
-        let frames = self.until(|frame| frame["request"] == request).await?;
+        let frames = self.answered(command).await?;
         let reply = frames.last().context("no reply")?;
         ensure!(reply["error"].is_null(), "refused: {reply}");
         Ok(frames)
     }
 
     async fn refused(&mut self, command: Value) -> Result<String> {
-        let request = self.ask(command).await?;
-        let frames = self.until(|frame| frame["request"] == request).await?;
-        let error = frames.last().and_then(|reply| reply["error"].as_str());
-        Ok(error.context("it was accepted")?.to_owned())
+        Ok(self.refusal(command).await?.0)
+    }
+
+    /// The text and the reason of a command that must be refused.
+    async fn refusal(&mut self, command: Value) -> Result<(String, String)> {
+        let frames = self.answered(command).await?;
+        let reply = frames.last().context("no reply")?;
+        let text = |name: &str| reply[name].as_str().map(str::to_owned);
+        let error = text("error").context("it was accepted")?;
+        Ok((error, text("reason").context("no reason")?))
     }
 
     /// Waits until the workspace is as expected, whether it already came or not.
@@ -311,11 +379,7 @@ impl Tab {
     }
 
     async fn new_agent(&mut self, name: &str) -> Result<String> {
-        let profile = json!({
-            "name": name, "role": "Tests", "instructions": "", "engine": "claude",
-            "model": "fake", "shape": "ring", "color": "blue",
-        });
-        self.done(json!({"type": "createAgent", "profile": profile}))
+        self.done(create_agent(&new_id(), &profile(name, "claude")))
             .await?;
         let is_it = |agent: &Value| agent["name"] == name;
         let workspace = self
@@ -327,6 +391,17 @@ impl Tab {
             .context("no such agent")?;
         Ok(agent["id"].as_str().context("no id")?.to_owned())
     }
+}
+
+fn profile(name: &str, engine: &str) -> Value {
+    json!({
+        "name": name, "role": "Tests", "instructions": "", "engine": engine,
+        "model": "fake", "shape": "ring", "color": "blue",
+    })
+}
+
+fn create_agent(id: &str, profile: &Value) -> Value {
+    json!({"type": "createAgent", "agentId": id, "profile": profile})
 }
 
 /// A message with an id of its own.
@@ -539,12 +614,8 @@ async fn what_the_person_can_correct_is_told() -> Result<()> {
     let mut tab = running.tab().await?;
     tab.new_agent("Nina").await?;
 
-    let profile = json!({
-        "name": "Nina", "role": "", "instructions": "", "engine": "codex",
-        "model": "fake", "shape": "leaf", "color": "green",
-    });
     let taken = tab
-        .refused(json!({"type": "createAgent", "profile": profile}))
+        .refused(create_agent(&new_id(), &profile("Nina", "codex")))
         .await?;
     assert!(taken.contains("taken"), "{taken}");
     let nobody = tab.refused(create(&new_id(), "nobody", "oi")).await?;
@@ -586,10 +657,7 @@ async fn an_agent_is_changed_and_removed() -> Result<()> {
     let mut tab = running.tab().await?;
     let nina = tab.new_agent("Nina").await?;
 
-    let profile = json!({
-        "name": "Dora", "role": "Reviews", "instructions": "", "engine": "codex",
-        "model": "fake", "shape": "leaf", "color": "green",
-    });
+    let profile = profile("Dora", "codex");
     tab.ask(json!({"type": "updateAgent", "agentId": nina, "profile": profile}))
         .await?;
     tab.workspace_where(|it| it["agents"][0]["name"] == "Dora")
@@ -690,12 +758,12 @@ async fn a_connection_lost_between_two_snapshots_leaves_neither_behind() -> Resu
         .tab_with(json!({"type": "start", "open": open}))
         .await?;
     let mut views = [View::default(), View::default()];
-    views[0].take(&ids[0], &falling.next().await?);
+    views[0].take(&ids[0], &falling.next_change().await?);
     let start = falling.start_again(&[&ids[0], &ids[1]]);
     drop(falling);
 
     let mut back = running.tab_with(start).await?;
-    let frame = back.next().await?;
+    let frame = back.next_change().await?;
     views[1].take(&ids[1], &frame);
 
     assert_eq!(frame["conversation"]["id"], ids[1].as_str(), "{frame}");
@@ -719,7 +787,7 @@ async fn a_tab_from_another_run_reads_it_whole() -> Result<()> {
         json!({"type": "start", "run": tab.run, "open": ahead}),
     ] {
         let mut back = running.tab_with(start).await?;
-        let frame = back.next().await?;
+        let frame = back.next_change().await?;
         assert_eq!(frame["type"], "conversation", "{frame}");
         assert_eq!(frame["conversation"]["messages"][1]["text"], "oi");
     }
@@ -733,10 +801,9 @@ async fn a_tab_from_another_run_reads_it_whole() -> Result<()> {
     } = running;
     server.shutdown().await;
     let again = Running::over(folders, PING_EVERY).await?;
-    assert_eq!(again.cookie, cookie);
-    let mut back = again.tab_with(start).await?;
+    let mut back = again.connect_as(&cookie).await?.begun(start).await?;
     assert_ne!(back.run, tab.run);
-    assert_eq!(back.next().await?["type"], "conversation");
+    assert_eq!(back.next_change().await?["type"], "conversation");
     again.server.shutdown().await;
     Ok(())
 }
@@ -810,28 +877,32 @@ async fn shutting_down_tells_the_tabs() -> Result<()> {
 }
 
 #[tokio::test]
-async fn only_who_received_the_link_gets_in() -> Result<()> {
+async fn only_who_entered_reaches_the_server() -> Result<()> {
     let running = Running::start().await?;
     let cookie = ("Cookie", running.cookie.as_str());
     let wrong = format!("anarchy={}", "0".repeat(64));
 
     for (path, headers) in [
-        ("/", vec![]),
-        ("/assets/app-1a2b.js", vec![]),
         ("/live", vec![]),
-        ("/", vec![("Cookie", wrong.as_str())]),
+        ("/live", vec![("Cookie", wrong.as_str())]),
+        ("/session", vec![]),
+        ("/session", vec![("Cookie", wrong.as_str())]),
         ("/enter?code=00", vec![]),
         ("/enter", vec![cookie]),
     ] {
         let answer = running.get(path, &headers).await?;
         assert_eq!(answer.status, 401, "{path}");
-        assert!(answer.body.contains("link"), "{}", answer.body);
+    }
+    assert_eq!(running.get("/session", &[cookie]).await?.status, 204);
+    // The page and its files are for anyone on this machine.
+    for path in ["/", "/assets/app-1a2b.js"] {
+        assert_eq!(running.get(path, &[]).await?.status, 200, "{path}");
     }
     for host in ["evil.example", "127.0.0.1", "127.0.0.1:1"] {
-        let answer = running.get("/", &[cookie, ("Host", host)]).await?;
-        assert_eq!(answer.status, 403, "{host}");
-        let answer = running.get(&running.enter, &[("Host", host)]).await?;
-        assert_eq!(answer.status, 403, "{host}");
+        for path in ["/", "/session", &running.enter] {
+            let answer = running.get(path, &[cookie, ("Host", host)]).await?;
+            assert_eq!(answer.status, 403, "{host} {path}");
+        }
     }
     let localhost = running.host.replace("127.0.0.1", "localhost");
     let answer = running.get("/", &[cookie, ("Host", &localhost)]).await?;
@@ -851,7 +922,7 @@ async fn only_who_received_the_link_gets_in() -> Result<()> {
         let result = connect_async(running.upgrade(&headers)?).await;
         assert!(result.is_err(), "{headers:?}");
     }
-    let posted = running.request("POST", "/", &[cookie]).await?;
+    let posted = running.request("POST", "/", &[cookie], "").await?;
     assert_eq!(posted.status, 405);
     running.server.shutdown().await;
     Ok(())
@@ -876,7 +947,7 @@ async fn files_come_from_the_web_folder_with_their_headers() -> Result<()> {
     let script = running.get("/assets/app-1a2b.js", &[cookie]).await?;
     assert!(script.head.contains("max-age=31536000, immutable"));
     assert!(script.head.contains("content-type: text/javascript"));
-    let refused = running.get("/", &[]).await?;
+    let refused = running.get("/live", &[]).await?;
     assert!(refused.head.contains("content-security-policy"));
 
     for path in [

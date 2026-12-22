@@ -1,11 +1,16 @@
 //! Decides who answers, runs the turns and tells what happens. It knows nothing about HTTP.
 
+mod accounts;
+mod browsers;
 mod engines;
 mod error;
 mod event;
 mod mention;
+mod projects;
 mod prompt;
+mod secrets;
 mod turn;
+mod vault;
 
 use std::{
     collections::HashMap,
@@ -24,10 +29,13 @@ use tokio::{
 };
 use tokio_util::sync::{CancellationToken, DropGuard};
 
+pub use accounts::{EngineStatus, Models};
 pub use engines::Programs;
 pub use error::CoreError;
 pub use event::{Activity, ActivityState, Event};
+pub use vault::{Secret, Vault};
 
+use accounts::Accounts;
 use engines::Engines;
 
 /// Events a watcher may leave unread before it loses the oldest and has to read everything again.
@@ -75,6 +83,7 @@ pub struct Core {
 struct Inner {
     store: Store,
     engines: Engines,
+    accounts: Accounts,
     events: broadcast::Sender<Event>,
     /// Held from a change until it is told, so that events come in the order things happened.
     order: Mutex<()>,
@@ -93,11 +102,12 @@ impl Core {
     ///
     /// Fails when the database cannot be written.
     pub async fn start(store: Store, settings: Settings) -> Result<Self, CoreError> {
-        let (core, _) = Self::start_watched(store, settings).await?;
+        let (core, _) = Self::start_watched(store, settings, None).await?;
         Ok(core)
     }
 
     /// [`Core::start`], watched from before the first turn runs, so that nothing is ever missed.
+    /// Without a vault no secret or key can be kept.
     ///
     /// # Errors
     ///
@@ -105,17 +115,21 @@ impl Core {
     pub async fn start_watched(
         store: Store,
         settings: Settings,
+        vault: Option<Vault>,
     ) -> Result<(Self, broadcast::Receiver<Event>), CoreError> {
         store.recover(now()).await?;
         let inner = Arc::new(Inner {
             store,
             engines: Engines::new(settings.programs),
+            accounts: Accounts::new(vault),
             events: broadcast::Sender::new(EVENT_QUEUE),
             order: Mutex::default(),
             wake: Notify::new(),
             stops: Mutex::default(),
             turns_at_once: settings.turns_at_once.max(1),
         });
+        // Before the first turn, which may need them.
+        inner.load_keys().await?;
         let watched = inner.events.subscribe();
         let stop = CancellationToken::new();
         let scheduler = tokio::spawn(turn::schedule(Arc::clone(&inner), stop.clone()));
@@ -177,18 +191,16 @@ impl Core {
         Ok(self.inner.store.agents().await?)
     }
 
+    /// The caller makes the id, so that asking again after a lost answer is harmless.
+    ///
     /// # Errors
     ///
     /// Fails when the profile is not valid, or the name is taken.
-    pub async fn create_agent(&self, profile: Profile) -> Result<AgentId, CoreError> {
+    pub async fn create_agent(&self, id: AgentId, profile: Profile) -> Result<(), CoreError> {
         let profile = checked(profile).await?;
-        let id = AgentId::random();
-        self.inner
-            .store
-            .create_agent(id.clone(), profile, now())
-            .await?;
+        self.inner.store.create_agent(id, profile, now()).await?;
         self.inner.tell(Event::Workspace);
-        Ok(id)
+        Ok(())
     }
 
     /// Takes effect in the agent's next turn.
@@ -475,17 +487,18 @@ async fn checked(mut profile: Profile) -> Result<Profile, CoreError> {
 
 /// The real path of a folder, so that the same one is never known by two names.
 async fn existing_folder(folder: &str) -> Result<String, CoreError> {
-    const INVALID: CoreError = CoreError::Invalid("this folder cannot be used");
-
     if !Path::new(folder).is_absolute() {
-        return Err(INVALID);
+        return Err(CoreError::Folder);
     }
-    let path = tokio::fs::canonicalize(folder).await.map_err(|_| INVALID)?;
-    let metadata = tokio::fs::metadata(&path).await.map_err(|_| INVALID)?;
+    let unusable = |_| CoreError::Folder;
+    let path = tokio::fs::canonicalize(folder).await.map_err(unusable)?;
+    let metadata = tokio::fs::metadata(&path).await.map_err(unusable)?;
     if !metadata.is_dir() {
-        return Err(INVALID);
+        return Err(CoreError::Folder);
     }
-    path.into_os_string().into_string().map_err(|_| INVALID)
+    path.into_os_string()
+        .into_string()
+        .map_err(|_| CoreError::Folder)
 }
 
 #[cfg(test)]
@@ -521,7 +534,7 @@ mod tests {
         ] {
             let result = checked(profile(name, model, folder)).await;
             assert!(
-                matches!(result, Err(CoreError::Invalid(_))),
+                matches!(result, Err(CoreError::Invalid(_) | CoreError::Folder)),
                 "{name} {model} {folder:?}"
             );
         }

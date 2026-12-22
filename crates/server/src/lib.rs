@@ -1,37 +1,48 @@
 //! Puts the team behind HTTP and a WebSocket, only for this machine.
 
 mod access;
+mod backups;
 mod connection;
+mod entry;
 mod files;
+mod folders;
+mod home;
 mod http;
 mod hub;
+mod lockout;
 mod session;
+mod settings;
 mod wire;
 mod workspace;
 
 use std::{
     fs::DirBuilder,
+    future::Future,
     net::Ipv4Addr,
     os::unix::fs::DirBuilderExt,
-    path::{Path, PathBuf},
+    path::{self, Path, PathBuf},
     sync::Arc,
-    time::Duration,
+    time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
-use anarchy_core::{Core, Settings};
-use anarchy_store::{Project, Store};
+use anarchy_core::{Core, Settings, Vault};
+use anarchy_store::Store;
 use anyhow::{Context, Result};
 use axum::serve::ListenerExt;
-use tokio::{net::TcpListener, task::JoinHandle, time::timeout};
+use tokio::{net::TcpListener, sync::Mutex, task::JoinHandle, time::timeout};
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
 
 pub use anarchy_core::Programs;
 
 use access::Access;
+use backups::Backups;
+use home::Home;
 use hub::Hub;
 
 pub const PING_EVERY: Duration = Duration::from_secs(20);
 const DATABASE: &str = "anarchy.db";
+const VAULT_KEY: &str = "vault.key";
+const BACKUPS: &str = "backups";
 /// Turns running together. Each one may hold a process of its own.
 const TURNS_AT_ONCE: usize = 4;
 /// How long the connections have to end when the server stops.
@@ -41,10 +52,12 @@ const GOODBYE: Duration = Duration::from_secs(3);
 pub struct Config {
     /// 0 picks a free one.
     pub port: u16,
-    /// Where the database and the access secret are kept.
+    /// Where the database, the vault key and the backups are kept.
     pub data: PathBuf,
-    /// The folder the agents work in.
+    /// The folder the agents work in, the first one shown.
     pub project: PathBuf,
+    /// Shown and typed as `~`.
+    pub home: Option<PathBuf>,
     /// The built files of the screen.
     pub web: PathBuf,
     pub programs: Programs,
@@ -57,12 +70,25 @@ pub(crate) struct App {
     core: Core,
     hub: Arc<Hub>,
     access: Access,
-    project: Project,
+    backups: Backups,
+    home: Home,
     web: PathBuf,
     /// Tells this run of the server from any other.
     run: String,
-    tabs: TaskTracker,
+    /// Connections and what is done on their behalf.
+    tasks: TaskTracker,
+    stop: CancellationToken,
+    /// Held while a workspace is read and handed over.
+    showing: Mutex<()>,
     ping_every: Duration,
+}
+
+impl App {
+    /// Does something in the background, given up when the server stops.
+    fn spawn(&self, work: impl Future<Output = ()> + Send + 'static) {
+        self.tasks
+            .spawn(self.stop.clone().run_until_cancelled_owned(work));
+    }
 }
 
 /// A server that is listening. [`Server::shutdown`] stops it in order.
@@ -78,23 +104,21 @@ impl Server {
     ///
     /// Fails when the data folder, the database, the project or the port cannot be used.
     pub async fn start(config: Config) -> Result<Self> {
-        DirBuilder::new()
-            .recursive(true)
-            .mode(0o700)
-            .create(&config.data)
-            .context("could not create the data folder")?;
+        private_folder(&config.data)?;
         // Opened first: it also keeps a second server away from the same data.
         let store = Store::open(&config.data.join(DATABASE)).context("could not open the data")?;
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, config.port))
             .await
             .with_context(|| format!("could not listen on port {}", config.port))?;
-        let access = Access::load(&config.data, listener.local_addr()?.port())?;
+        let access = Access::new(listener.local_addr()?.port())?;
         let settings = Settings {
             programs: config.programs,
             turns_at_once: TURNS_AT_ONCE,
         };
-        let (core, events) = Core::start_watched(store, settings).await?;
-        let project = project(&core, &config.project).await?;
+        let vault = Vault::open(&config.data.join(VAULT_KEY))
+            .context("could not open the key of the vault")?;
+        let (core, events) = Core::start_watched(store, settings, Some(vault)).await?;
+        first_project(&core, &config.project).await?;
 
         let hub = Hub::new();
         let stop = CancellationToken::new();
@@ -107,18 +131,26 @@ impl Server {
             core,
             hub,
             access,
-            project,
+            // Absolute, because it is shown to whoever restores from another folder.
+            backups: Backups::new(path::absolute(&config.data)?.join(BACKUPS)),
+            home: Home::new(config.home),
             web: config.web,
             run: uuid::Uuid::new_v4().simple().to_string(),
-            tabs: TaskTracker::new(),
+            tasks: TaskTracker::new(),
+            stop: stop.clone(),
+            showing: Mutex::default(),
             ping_every: config.ping_every,
         });
-        app.hub.show_workspace(workspace::read(&app).await?);
         let keeping = tokio::spawn(workspace::keep_current(
             Arc::clone(&app),
             changes,
             stop.clone(),
         ));
+        let learning = Arc::clone(&app);
+        app.spawn(async move { learning.core.learn_codex_models().await });
+        // Not given up halfway when the server stops: it ends by itself once between copies.
+        app.tasks
+            .spawn(backups::daily(Arc::clone(&app), stop.clone()));
 
         let listener = listener.tap_io(|stream| {
             // Without it, small frames wait for one another.
@@ -136,6 +168,12 @@ impl Server {
         })
     }
 
+    /// The code that can be typed to enter.
+    #[must_use]
+    pub fn code(&self) -> String {
+        self.app.access.code()
+    }
+
     /// What to open in the browser.
     #[must_use]
     pub fn link(&self) -> String {
@@ -145,11 +183,11 @@ impl Server {
     /// Tells the open tabs to close, cuts the running turns and closes the database.
     pub async fn shutdown(mut self) {
         self.app.hub.close();
-        self.app.tabs.close();
+        self.app.tasks.close();
         self.stop.cancel();
         let ended = async {
             let _ = (&mut self.serving).await;
-            self.app.tabs.wait().await;
+            self.app.tasks.wait().await;
         };
         if timeout(GOODBYE, ended).await.is_err() {
             tracing::warn!("some connections did not end in time");
@@ -165,19 +203,33 @@ impl Server {
     }
 }
 
-/// The project of a folder, added when not known yet.
-async fn project(core: &Core, folder: &Path) -> Result<Project> {
+/// Puts a backup in the place of the database of `data`, keeping the current one aside, and
+/// returns where. The server has to be stopped.
+///
+/// # Errors
+///
+/// Fails, changing nothing, when a server is running or the file cannot be restored.
+pub fn restore(data: &Path, file: &Path) -> Result<Option<PathBuf>> {
+    private_folder(data)?;
+    let now = SystemTime::now().duration_since(UNIX_EPOCH)?;
+    let at = i64::try_from(now.as_millis())?;
+    anarchy_store::restore(&data.join(DATABASE), file, at)
+        .with_context(|| format!("could not restore {}", file.display()))
+}
+
+fn private_folder(folder: &Path) -> Result<()> {
+    DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(folder)
+        .context("could not create the data folder")
+}
+
+/// Makes the project given at the start the one in use.
+async fn first_project(core: &Core, folder: &Path) -> Result<()> {
     let unusable = || format!("{} cannot be used as the project", folder.display());
-    let path = tokio::fs::canonicalize(folder)
-        .await
-        .with_context(unusable)?
-        .into_os_string()
-        .into_string()
-        .ok()
-        .with_context(unusable)?;
-    let known = core.projects().await?;
-    match known.into_iter().find(|project| project.path == path) {
-        Some(project) => Ok(project),
-        None => core.add_project(&path).await.with_context(unusable),
-    }
+    let path = path::absolute(folder).with_context(unusable)?;
+    let path = path.to_str().with_context(unusable)?;
+    core.open_project(path).await.with_context(unusable)?;
+    Ok(())
 }

@@ -9,11 +9,20 @@ publish.workspace = true
 [dependencies]
 anarchy-engine.workspace = true
 anarchy-store.workspace = true
+chacha20poly1305.workspace = true
+getrandom.workspace = true
+serde.workspace = true
+serde_json.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
 tokio-util.workspace = true
 tracing.workspace = true
 uuid.workspace = true
+zeroize.workspace = true
+
+[dev-dependencies]
+anyhow.workspace = true
+tempfile.workspace = true
 
 [lints]
 workspace = true

@@ -9,6 +9,7 @@ use std::{
     time::Duration,
 };
 
+use anarchy_store::{BrowserId, ConversationId};
 use axum::{
     body::Bytes,
     extract::ws::{CloseFrame, Message, Utf8Bytes, WebSocket, close_code},
@@ -37,7 +38,13 @@ const START_WITHIN: Duration = Duration::from_secs(10);
 /// How long the last frames have to leave.
 const GOODBYE: Duration = Duration::from_secs(1);
 
-pub(crate) async fn serve(app: Arc<App>, socket: WebSocket, tab: Tab, inbox: Inbox) {
+pub(crate) async fn serve(
+    app: Arc<App>,
+    socket: WebSocket,
+    tab: Tab,
+    inbox: Inbox,
+    browser: BrowserId,
+) {
     let (sink, stream) = socket.split();
     let Inbox {
         out,
@@ -53,8 +60,8 @@ pub(crate) async fn serve(app: Arc<App>, socket: WebSocket, tab: Tab, inbox: Inb
         stream,
         silence: tab_is_gone_after,
     };
-    let session = Session::new(app, tab);
-    let code = read(&session, stream, stale, &gone).await;
+    let mut session = Session::new(app, tab, browser);
+    let code = read(&mut session, stream, stale, &gone).await;
     session.close(code);
     drop(session);
     let _ = timeout(GOODBYE, writer).await;
@@ -111,9 +118,9 @@ async fn write(
 /// Only waiting for the tab is ever cut short: what was asked is done to the end, even when the
 /// connection falls meanwhile.
 async fn read(
-    session: &Session,
+    session: &mut Session,
     mut incoming: Incoming,
-    mut stale: mpsc::UnboundedReceiver<anarchy_store::ConversationId>,
+    mut stale: mpsc::UnboundedReceiver<ConversationId>,
     gone: &CancellationToken,
 ) -> Option<u16> {
     let first = tokio::select! {
@@ -127,14 +134,21 @@ async fn read(
         Ok(text) => text,
         Err(code) => return code,
     };
-    let Ok(Command::Start { run, open }) = serde_json::from_str(&text) else {
+    let Ok(Command::Start {
+        run,
+        open,
+        project_id,
+    }) = serde_json::from_str(&text)
+    else {
         return Some(close_code::POLICY);
     };
-    if !session.start(run, open).await {
+    if !session.start(run, open, project_id).await {
         return Some(close_code::ERROR);
     }
     loop {
         let next = tokio::select! {
+            // A session that was ended has nothing more done for it.
+            biased;
             () = gone.cancelled() => return None,
             Some(first) = stale.recv() => {
                 let mut outdated = vec![first];

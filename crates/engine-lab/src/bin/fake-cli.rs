@@ -1,12 +1,14 @@
 //! Imitates the parts of Claude Code and Codex that the engine relies on.
 //!
 //! It runs as Codex when started with `app-server`, and as Claude Code otherwise. The first word
-//! of the prompt picks what the turn does; see [`Turn::run`].
+//! of the prompt picks what the turn does; see [`Turn::run`]. It also answers for the version and
+//! the account, which are kept in files next to the program it was started as.
 
 use std::{
     collections::HashMap,
+    fs,
     io::{self, BufRead, Write},
-    path::Path,
+    path::{Path, PathBuf},
     process::{Command, Stdio, exit},
     sync::{
         Arc, Mutex, PoisonError,
@@ -20,11 +22,30 @@ use engine_lab::{LOST_SESSIONS, unix_nanos};
 use serde_json::{Value, json};
 
 fn main() -> io::Result<()> {
-    if std::env::args().any(|arg| arg == "app-server") {
-        codex()
-    } else {
-        claude()
+    let args: Vec<String> = std::env::args().collect();
+    let words: Vec<&str> = args.iter().skip(1).map(String::as_str).collect();
+    let beside = |suffix: &str| PathBuf::from(format!("{}.{suffix}", args[0]));
+    match words.as_slice() {
+        ["--version"] => emit("9.9.9 (fake)"),
+        ["auth", "status"] => {
+            let signed_in = beside("signed-in").exists();
+            emit(&json!({"loggedIn": signed_in, "email": "person@example.com"}).to_string());
+        }
+        ["login", "status"] => exit(i32::from(!beside("signed-in").exists())),
+        ["auth", "login"] | ["login"] => {
+            // Like a person who has not finished signing in.
+            while beside("hold").exists() {
+                thread::sleep(Duration::from_millis(5));
+            }
+            if beside("refuse").exists() {
+                exit(1);
+            }
+            fs::write(beside("signed-in"), "")?;
+        }
+        ["app-server", ..] => return codex(),
+        _ => return claude(),
     }
+    Ok(())
 }
 
 /// Writes one line at once. A reader that went away ends the program, as it would the real ones.
@@ -46,6 +67,8 @@ struct Turn<'a> {
     /// What the engine was told about the session: the flag and id, or the thread.
     session: &'a str,
     stop: &'a AtomicBool,
+    /// The API key the tool was given.
+    key: Option<&'a str>,
     /// Sends one piece of the answer.
     say: &'a dyn Fn(&str),
 }
@@ -95,6 +118,11 @@ impl Turn<'_> {
                 }
             }
             "session" => (self.say)(self.session),
+            // The end of the key in use.
+            "key" => (self.say)(
+                self.key
+                    .map_or("none", |key| &key[key.len().saturating_sub(4)..]),
+            ),
             // Several messages at once: repeats all it was told.
             "<message" => (self.say)(self.prompt),
             "junk" => {
@@ -172,10 +200,12 @@ fn claude_turn(prompt: &str, session: &str, number: u32, stop: &AtomicBool) {
                 .to_string(),
         );
     };
+    let key = std::env::var("ANTHROPIC_API_KEY").ok();
     let end = Turn {
         prompt,
         session,
         stop,
+        key: key.as_deref(),
         say: &say,
     }
     .run();
@@ -209,11 +239,20 @@ fn codex() -> io::Result<()> {
     let stops = Stops::default();
     let mut threads = 0_u32;
     let mut turns = 0_u32;
+    let mut key = None;
     for line in io::stdin().lock().lines() {
         let message: Value = serde_json::from_str(&line?)?;
         let params = &message["params"];
         let result = match message["method"].as_str() {
             Some("initialize") => json!({"userAgent": "fake"}),
+            Some("account/login/start") => {
+                key = params["apiKey"].as_str().map(str::to_owned);
+                json!({"type": "apiKey"})
+            }
+            Some("model/list") => json!({"data": [
+                {"model": "fake-codex", "hidden": false},
+                {"model": "fake-hidden", "hidden": true},
+            ], "nextCursor": null}),
             Some("thread/start") => {
                 threads += 1;
                 json!({"thread": {"id": format!("thread-{threads}")}})
@@ -247,7 +286,10 @@ fn codex() -> io::Result<()> {
                     .insert(turn.clone(), Arc::clone(&stop));
                 let status = json!({"id": turn, "status": "inProgress", "error": null});
                 emit(&json!({"id": message["id"], "result": {"turn": status}}).to_string());
-                thread::spawn(move || codex_turn(&message["params"], &turn, &stop));
+                let key = key.clone();
+                thread::spawn(move || {
+                    codex_turn(&message["params"], &turn, key.as_deref(), &stop);
+                });
                 continue;
             }
             // Notifications, and answers to our own requests.
@@ -258,7 +300,7 @@ fn codex() -> io::Result<()> {
     Ok(())
 }
 
-fn codex_turn(params: &Value, turn: &str, stop: &AtomicBool) {
+fn codex_turn(params: &Value, turn: &str, key: Option<&str>, stop: &AtomicBool) {
     let thread = &params["threadId"];
     let notify = |method: &str, params: Value| {
         emit(&json!({"method": method, "params": params}).to_string());
@@ -268,6 +310,7 @@ fn codex_turn(params: &Value, turn: &str, stop: &AtomicBool) {
         prompt,
         session: thread.as_str().unwrap_or_default(),
         stop,
+        key,
         say: &|text| {
             notify(
                 "item/agentMessage/delta",

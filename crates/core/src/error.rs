@@ -5,6 +5,14 @@ use anarchy_store::StoreError;
 pub enum CoreError {
     #[error(transparent)]
     Store(#[from] StoreError),
+    #[error("could not encrypt or decrypt a secret")]
+    Crypto,
+    #[error("this folder cannot be used")]
+    Folder,
+    #[error("the tool of this engine is not installed")]
+    NotInstalled,
+    #[error("the sign-in did not finish")]
+    NotSignedIn,
     /// Something the person can correct.
     #[error("{0}")]
     Invalid(&'static str),

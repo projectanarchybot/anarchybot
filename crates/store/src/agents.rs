@@ -38,6 +38,8 @@ impl Store {
         .await
     }
 
+    /// Creating one that already exists changes nothing.
+    ///
     /// # Errors
     ///
     /// Fails with [`StoreError::Taken`] when another agent has this name.
@@ -50,7 +52,7 @@ impl Store {
         let change = move |connection: &Connection| {
             let sql = "INSERT INTO agents
                 (name, role, instructions, engine, model, folder, shape, color, id, created_at)
-                VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)";
+                VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10) ON CONFLICT (id) DO NOTHING";
             let mut insert = connection.prepare(sql)?;
             bind_profile(&mut insert, &profile)?;
             insert.raw_bind_parameter(9, &id)?;

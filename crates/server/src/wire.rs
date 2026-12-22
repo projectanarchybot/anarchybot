@@ -1,8 +1,9 @@
 //! What goes through the socket. The other side of it is `web/src/lib/protocol.ts`.
 
-use anarchy_core::{Activity, ActivityState, Event};
+use anarchy_core::{Activity, ActivityState, Event, Secret};
 use anarchy_store::{
-    Agent, AgentId, Color, ConversationId, Engine, FailureKind, Message, MessageId, Profile, Shape,
+    Agent, AgentId, BrowserId, Color, ConversationId, Engine, FailureKind, Message, MessageId,
+    Profile, ProjectId, SecretId, Shape,
 };
 use axum::extract::ws::Utf8Bytes;
 use serde::{Deserialize, Serialize};
@@ -20,6 +21,8 @@ pub(crate) enum Command {
         /// The run of the server the numbers in `open` belong to.
         run: Option<String>,
         open: Vec<Shown>,
+        /// The project the tab was last looking at.
+        project_id: Option<ProjectId>,
     },
     Open {
         conversation_id: ConversationId,
@@ -46,6 +49,7 @@ pub(crate) enum Command {
         agent_id: AgentId,
     },
     CreateAgent {
+        agent_id: AgentId,
         profile: Profile,
     },
     UpdateAgent {
@@ -55,6 +59,40 @@ pub(crate) enum Command {
     RemoveAgent {
         agent_id: AgentId,
     },
+    Profile {
+        agent_id: AgentId,
+    },
+    Project {
+        project_id: ProjectId,
+    },
+    Folders {
+        path: String,
+    },
+    AddProject {
+        path: String,
+    },
+    Settings,
+    SetKey {
+        engine: Engine,
+        key: Option<Secret>,
+    },
+    Connect {
+        engine: Engine,
+    },
+    PutSecret {
+        id: SecretId,
+        name: String,
+        value: Option<Secret>,
+        agent_ids: Vec<AgentId>,
+    },
+    RemoveSecret {
+        id: SecretId,
+    },
+    BackUp,
+    EndSession {
+        id: BrowserId,
+    },
+    NewCode,
 }
 
 #[derive(Debug, Deserialize)]
@@ -87,14 +125,132 @@ pub(crate) enum Notice<'a> {
     },
     Reply {
         request: u64,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        error: Option<&'a str>,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        older: Option<Older>,
+        #[serde(flatten)]
+        refusal: Option<Refusal>,
+        #[serde(flatten)]
+        payload: Option<Payload>,
     },
     Workspace {
         workspace: Workspace<'a>,
     },
+}
+
+#[derive(Debug, Serialize)]
+pub(crate) struct Refusal {
+    /// In English, for the log. The screen writes its own words from the reason.
+    pub(crate) error: String,
+    pub(crate) reason: Reason,
+}
+
+#[derive(Debug, Clone, Copy, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum Reason {
+    Missing,
+    Taken,
+    Folder,
+    NotInstalled,
+    NotSignedIn,
+    Invalid,
+    Server,
+}
+
+/// What a reply carries besides being ok, under its own name.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum Payload {
+    Older(Older),
+    Folders(Folders),
+    ProjectId(ProjectId),
+    Profile(Profile),
+    Settings(Settings),
+    Code(String),
+}
+
+#[derive(Debug, Serialize)]
+pub(crate) struct Folders {
+    pub(crate) path: String,
+    pub(crate) folders: Vec<Folder>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Folder {
+    pub(crate) name: String,
+    pub(crate) path: String,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) git: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) project_id: Option<ProjectId>,
+}
+
+#[derive(Debug, Serialize)]
+pub(crate) struct Settings {
+    pub(crate) engines: Vec<EngineInfo>,
+    /// None can be added yet.
+    pub(crate) connectors: [(); 0],
+    pub(crate) secrets: Vec<SecretInfo>,
+    pub(crate) backup: BackupReport,
+    pub(crate) sessions: Vec<BrowserSession>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct EngineInfo {
+    pub(crate) engine: Engine,
+    pub(crate) installed: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) version: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) account: Option<Account>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) key_end: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum Account {
+    Login,
+    Key,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct SecretInfo {
+    pub(crate) id: SecretId,
+    pub(crate) name: String,
+    pub(crate) end: String,
+    pub(crate) agent_ids: Vec<AgentId>,
+}
+
+#[derive(Debug, Serialize)]
+pub(crate) struct BackupReport {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) at: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) bytes: Option<u64>,
+    pub(crate) days: Vec<i64>,
+    /// Where the copies are, on the computer of the server.
+    pub(crate) folder: String,
+    /// The newest first.
+    pub(crate) copies: Vec<Copy>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) failed: bool,
+}
+
+#[derive(Debug, Serialize)]
+pub(crate) struct Copy {
+    pub(crate) name: String,
+    pub(crate) at: i64,
+    pub(crate) bytes: u64,
+}
+
+#[derive(Debug, Serialize)]
+pub(crate) struct BrowserSession {
+    pub(crate) id: BrowserId,
+    pub(crate) name: String,
+    pub(crate) at: i64,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) current: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -106,42 +262,66 @@ pub(crate) struct Older {
 
 #[derive(Debug, Serialize)]
 pub(crate) struct Workspace<'a> {
-    pub(crate) project: Project<'a>,
+    pub(crate) project: Project,
+    pub(crate) projects: Vec<ProjectListing>,
     pub(crate) agents: Vec<Member<'a>>,
+    pub(crate) models: Choices<'a>,
     pub(crate) conversations: Vec<Summary>,
     pub(crate) live: Vec<Live>,
 }
 
 #[derive(Debug, Serialize)]
-pub(crate) struct Project<'a> {
-    pub(crate) name: &'a str,
-    pub(crate) path: &'a str,
+pub(crate) struct Project {
+    pub(crate) id: ProjectId,
+    pub(crate) name: String,
+    pub(crate) path: String,
+}
+
+#[derive(Debug, Serialize)]
+pub(crate) struct ProjectListing {
+    #[serde(flatten)]
+    pub(crate) project: Project,
+    pub(crate) conversations: u32,
+}
+
+/// The models that can be chosen for an agent.
+#[derive(Debug, Serialize)]
+pub(crate) struct Choices<'a> {
+    pub(crate) claude: &'a [&'a str],
+    pub(crate) codex: &'a [String],
 }
 
 /// An agent, as the screen needs it.
 #[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub(crate) struct Member<'a> {
     id: &'a AgentId,
     name: &'a str,
     role: &'a str,
     engine: Engine,
+    model: &'a str,
     shape: Shape,
     color: Color,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     removed: bool,
+    /// When its last turn ended.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    free_since: Option<i64>,
 }
 
-impl<'a> From<&'a Agent> for Member<'a> {
-    fn from(agent: &'a Agent) -> Self {
+impl<'a> Member<'a> {
+    pub(crate) fn new(agent: &'a Agent, free_since: Option<i64>) -> Self {
         let profile = &agent.profile;
         Self {
             id: &agent.id,
             name: &profile.name,
             role: &profile.role,
             engine: profile.engine,
+            model: &profile.model,
             shape: profile.shape,
             color: profile.color,
             removed: agent.removed,
+            free_since,
         }
     }
 }

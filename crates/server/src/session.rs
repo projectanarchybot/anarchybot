@@ -1,37 +1,71 @@
 //! What a tab may ask, done on its behalf.
 
-use std::{collections::HashMap, sync::Arc};
+use std::{
+    collections::HashMap,
+    future::{Future, ready},
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
 use anarchy_core::{CoreError, OpenConversation, Request};
-use anarchy_store::{ConversationId, MessageId, StoreError};
-use axum::extract::ws::Utf8Bytes;
+use anarchy_store::{
+    AgentId, BrowserId, ConversationId, MessageId, Profile, ProjectId, StoreError,
+};
+use axum::extract::ws::{Utf8Bytes, close_code};
 
 use crate::{
-    App,
+    App, folders,
     hub::{Moment, Tab},
-    wire::{Change, Command, Conversation, Doing, Notice, Older, Shown, Stamped, Written, frame},
+    settings,
+    wire::{
+        Change, Command, Conversation, Doing, Notice, Older, Payload, Reason, Refusal, Shown,
+        Stamped, Written, frame,
+    },
+    workspace,
 };
 
 /// Messages sent at once when a conversation is opened, and in each older page. The same as `PAGE`
 /// in the screen: enough to fill a tall window, few enough to open at once.
 const PAGE: u32 = 15;
+/// How often an open tab notes that its browser is in use.
+const SEEN_EVERY: Duration = Duration::from_secs(60 * 60);
 
 pub(crate) struct Session {
     app: Arc<App>,
     tab: Tab,
+    browser: BrowserId,
+    /// Where its new conversations go.
+    project: Option<ProjectId>,
+    seen: Instant,
 }
 
 impl Session {
-    pub(crate) fn new(app: Arc<App>, tab: Tab) -> Self {
-        Self { app, tab }
+    pub(crate) fn new(app: Arc<App>, tab: Tab, browser: BrowserId) -> Self {
+        Self {
+            app,
+            tab,
+            browser,
+            project: None,
+            seen: Instant::now(),
+        }
     }
 
     pub(crate) fn close(&self, code: Option<u16>) {
         self.tab.close(code);
     }
 
-    /// Catches the tab up with what it shows. `false` when that could not be done.
-    pub(crate) async fn start(&self, run: Option<String>, open: Vec<Shown>) -> bool {
+    /// Shows the tab its project and catches it up with what it shows. `false` when that could not
+    /// be done.
+    pub(crate) async fn start(
+        &mut self,
+        run: Option<String>,
+        open: Vec<Shown>,
+        project_id: Option<ProjectId>,
+    ) -> bool {
+        if let Err(error) = self.switch(project_id.as_ref()).await {
+            explain(&error);
+            return false;
+        }
         // Numbers of another run mean nothing here.
         let same_run = run.is_some_and(|run| run == self.app.run);
         let seen: HashMap<_, _> = open
@@ -60,8 +94,10 @@ impl Session {
         }
     }
 
-    pub(crate) async fn handle(&self, request: u64, command: Command) {
-        let core = &self.app.core;
+    pub(crate) async fn handle(&mut self, request: u64, command: Command) {
+        self.note_use().await;
+        let app = Arc::clone(&self.app);
+        let core = &app.core;
         let done = match command {
             // Only comes first, and the connection sees to it.
             Command::Start { .. } => return,
@@ -69,46 +105,197 @@ impl Session {
                 conversation_id,
                 before,
             } => return self.older(request, conversation_id, before).await,
-            Command::Open { conversation_id } => self.show(&[conversation_id]).await,
+            Command::Settings => return self.settings_later(request, true, ready(Ok(()))),
+            Command::SetKey { engine, key } => {
+                let done = core.set_api_key(engine, key).await;
+                return self.settings_later(request, false, ready(done));
+            }
+            Command::PutSecret {
+                id,
+                name,
+                value,
+                agent_ids,
+            } => {
+                let done = core.put_secret(id, &name, value, agent_ids).await;
+                return self.settings_later(request, false, ready(done));
+            }
+            Command::RemoveSecret { id } => {
+                let done = core.remove_secret(id).await;
+                return self.settings_later(request, false, ready(done));
+            }
+            // These take long, and the tab goes on meanwhile.
+            Command::Connect { engine } => {
+                let app = Arc::clone(&self.app);
+                let connected = async move { app.core.connect(engine).await };
+                return self.settings_later(request, true, connected);
+            }
+            Command::BackUp => {
+                let app = Arc::clone(&self.app);
+                let made = async move {
+                    app.backups.make(&app.core).await;
+                    Ok(())
+                };
+                return self.settings_later(request, false, made);
+            }
+            Command::EndSession { id } => return self.end_session(request, id).await,
+            command => self.act(command).await,
+        };
+        self.tab.send(reply(request, done));
+    }
+
+    /// The commands that are answered once done.
+    async fn act(&mut self, command: Command) -> Result<Option<Payload>, CoreError> {
+        let app = Arc::clone(&self.app);
+        let core = &app.core;
+        match command {
+            Command::Open { conversation_id } => self.show(&[conversation_id]).await?,
             Command::Create {
                 conversation_id,
                 agent_ids,
                 message,
             } => {
-                let project_id = self.app.project.id.clone();
-                let created = core
-                    .create_conversation(
-                        conversation_id.clone(),
-                        project_id,
-                        agent_ids,
-                        message.into(),
-                    )
-                    .await;
-                match created {
-                    Ok(()) => self.show(&[conversation_id]).await,
-                    Err(error) => Err(error),
-                }
+                let project_id = self.project.clone();
+                let project_id = project_id.ok_or(StoreError::NotFound("project"))?;
+                core.create_conversation(
+                    conversation_id.clone(),
+                    project_id,
+                    agent_ids,
+                    message.into(),
+                )
+                .await?;
+                self.show(&[conversation_id]).await?;
             }
             Command::Send {
                 conversation_id,
                 message,
-            } => core.send(conversation_id, message.into()).await,
+            } => core.send(conversation_id, message.into()).await?,
             Command::Stop {
                 conversation_id,
                 agent_id,
-            } => core.stop(conversation_id, agent_id).await,
+            } => core.stop(conversation_id, agent_id).await?,
             Command::Resume {
                 conversation_id,
                 agent_id,
-            } => core.resume(conversation_id, agent_id).await,
-            Command::CreateAgent { profile } => core.create_agent(profile).await.map(drop),
-            Command::UpdateAgent { agent_id, profile } => {
-                core.update_agent(agent_id, profile).await
+            } => core.resume(conversation_id, agent_id).await?,
+            Command::CreateAgent { agent_id, profile } => {
+                core.create_agent(agent_id, self.typed(profile)).await?;
             }
-            Command::RemoveAgent { agent_id } => core.remove_agent(agent_id).await,
+            Command::UpdateAgent { agent_id, profile } => {
+                core.update_agent(agent_id, self.typed(profile)).await?;
+            }
+            Command::RemoveAgent { agent_id } => core.remove_agent(agent_id).await?,
+            Command::Profile { agent_id } => {
+                return Ok(Some(Payload::Profile(self.profile(&agent_id).await?)));
+            }
+            Command::Project { project_id } => {
+                let chosen = self.switch(Some(&project_id)).await?;
+                core.use_project(chosen).await?;
+            }
+            Command::Folders { path } => return self.folders(path).await,
+            Command::AddProject { path } => {
+                let id = core.open_project(&app.home.expand(&path)).await?;
+                return Ok(Some(Payload::ProjectId(id)));
+            }
+            Command::NewCode => {
+                let code = app.access.new_code().map_err(|error| {
+                    tracing::error!(%error, "could not make a code");
+                    CoreError::Crypto
+                })?;
+                return Ok(Some(Payload::Code(code)));
+            }
+            // Dealt with before: they answer in their own way.
+            Command::Start { .. }
+            | Command::Older { .. }
+            | Command::Settings
+            | Command::SetKey { .. }
+            | Command::Connect { .. }
+            | Command::PutSecret { .. }
+            | Command::RemoveSecret { .. }
+            | Command::BackUp
+            | Command::EndSession { .. } => {}
+        }
+        Ok(None)
+    }
+
+    async fn switch(&mut self, project_id: Option<&ProjectId>) -> Result<ProjectId, CoreError> {
+        let chosen = workspace::switch(&self.app, &self.tab, project_id).await?;
+        self.project = Some(chosen.clone());
+        Ok(chosen)
+    }
+
+    /// A profile as the core takes it: the person writes their home as `~`.
+    fn typed(&self, mut profile: Profile) -> Profile {
+        profile.folder = profile.folder.map(|folder| self.app.home.expand(&folder));
+        profile
+    }
+
+    async fn profile(&self, agent_id: &AgentId) -> Result<Profile, CoreError> {
+        let agents = self.app.core.agents().await?;
+        let agent = agents
+            .into_iter()
+            .find(|agent| agent.id == *agent_id && !agent.removed)
+            .ok_or(StoreError::NotFound("agent"))?;
+        let mut profile = agent.profile;
+        profile.folder = profile.folder.map(|folder| self.app.home.shorten(&folder));
+        Ok(profile)
+    }
+
+    async fn folders(&self, path: String) -> Result<Option<Payload>, CoreError> {
+        let projects = self.app.core.projects().await?;
+        let app = Arc::clone(&self.app);
+        let listed =
+            tokio::task::spawn_blocking(move || folders::list(&app.home, &path, &projects)).await;
+        let folders = listed.ok().flatten();
+        let folders = folders.ok_or(CoreError::Folder)?;
+        Ok(Some(Payload::Folders(folders)))
+    }
+
+    /// Answers with the settings once `change` is done, without keeping the tab waiting.
+    fn settings_later(
+        &self,
+        request: u64,
+        ask_again: bool,
+        change: impl Future<Output = Result<(), CoreError>> + Send + 'static,
+    ) {
+        let app = Arc::clone(&self.app);
+        let sender = self.tab.sender();
+        let browser = self.browser.clone();
+        self.app.spawn(async move {
+            let settings = match change.await {
+                Ok(()) => settings::read(&app, &browser, ask_again).await,
+                Err(error) => Err(error),
+            };
+            sender.send(reply(
+                request,
+                settings.map(|it| Some(Payload::Settings(it))),
+            ));
+        });
+    }
+
+    async fn end_session(&self, request: u64, id: BrowserId) {
+        let settings = async {
+            self.app.core.remove_browser(id.clone()).await?;
+            self.app.hub.cut(&id, &self.tab);
+            settings::read(&self.app, &self.browser, false).await
         };
-        let error = done.err().map(|error| explain(&error));
-        self.tab.send(reply(request, error.as_deref(), None));
+        let done = settings.await.map(|it| Some(Payload::Settings(it)));
+        let ended_itself = done.is_ok() && id == self.browser;
+        self.tab.send(reply(request, done));
+        // Its own tab goes only after it has the answer.
+        if ended_itself {
+            self.tab.close(Some(close_code::POLICY));
+        }
+    }
+
+    /// A tab open for days keeps its browser from ending for lack of use.
+    async fn note_use(&mut self) {
+        if self.seen.elapsed() < SEEN_EVERY {
+            return;
+        }
+        self.seen = Instant::now();
+        if let Err(error) = self.app.core.see_browser(self.browser.clone()).await {
+            explain(&error);
+        }
     }
 
     async fn show(&self, conversation_ids: &[ConversationId]) -> Result<(), CoreError> {
@@ -153,9 +340,9 @@ impl Session {
                         messages: page.messages,
                         has_older: page.has_older,
                     };
-                    reply(request, None, Some(older))
+                    reply(request, Ok(Some(Payload::Older(older))))
                 }
-                Err(error) => reply(request, Some(&explain(&error)), None),
+                Err(error) => reply(request, Err(error)),
             };
             if self.tab.release(moment.seq, &[], &[frame]) {
                 return;
@@ -193,11 +380,15 @@ fn snapshot(moment: &Moment, open: OpenConversation) -> Utf8Bytes {
     })
 }
 
-fn reply(request: u64, error: Option<&str>, older: Option<Older>) -> Utf8Bytes {
+fn reply(request: u64, done: Result<Option<Payload>, CoreError>) -> Utf8Bytes {
+    let (refusal, payload) = match done {
+        Ok(payload) => (None, payload),
+        Err(error) => (Some(refusal(&error)), None),
+    };
     frame(&Notice::Reply {
         request,
-        error,
-        older,
+        refusal,
+        payload,
     })
 }
 
@@ -205,12 +396,31 @@ fn is_missing(error: &CoreError) -> bool {
     matches!(error, CoreError::Store(StoreError::NotFound(_)))
 }
 
+/// Why a command was refused: a kind the screen has words for, and a text for the log.
+fn refusal(error: &CoreError) -> Refusal {
+    let reason = match error {
+        CoreError::Store(StoreError::NotFound(_)) => Reason::Missing,
+        CoreError::Store(StoreError::Taken) => Reason::Taken,
+        CoreError::Folder => Reason::Folder,
+        CoreError::NotInstalled => Reason::NotInstalled,
+        CoreError::NotSignedIn => Reason::NotSignedIn,
+        CoreError::Invalid(_) => Reason::Invalid,
+        _ => Reason::Server,
+    };
+    Refusal {
+        error: explain(error),
+        reason,
+    }
+}
+
 /// What the person can correct is told as it is. The rest is only for the log.
 fn explain(error: &CoreError) -> String {
     match error {
-        CoreError::Invalid(_) | CoreError::Store(StoreError::NotFound(_) | StoreError::Taken) => {
-            error.to_string()
-        }
+        CoreError::Invalid(_)
+        | CoreError::Folder
+        | CoreError::NotInstalled
+        | CoreError::NotSignedIn
+        | CoreError::Store(StoreError::NotFound(_) | StoreError::Taken) => error.to_string(),
         _ => {
             tracing::error!(error = error as &dyn std::error::Error, "a request failed");
             "the server could not do this".to_owned()

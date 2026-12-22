@@ -267,6 +267,7 @@ async fn server(limit: Option<Duration>) -> Result<()> {
         port: 0,
         data: folder.path().join("data"),
         project: folder.path().to_owned(),
+        home: None,
         web: folder.path().to_owned(),
         programs: Programs {
             claude: fake.clone(),
@@ -281,13 +282,13 @@ async fn server(limit: Option<Duration>) -> Result<()> {
         "name": "Nina", "role": "", "instructions": "", "engine": "claude", "model": "fake",
         "shape": "ring", "color": "blue",
     });
-    let create = json!({"type": "createAgent", "request": 1, "profile": profile});
+    let create =
+        json!({"type": "createAgent", "request": 1, "agentId": "nina", "profile": profile});
     browser.say(&create).await?;
-    let agents = browser.next("workspace").await?["workspace"]["agents"].take();
     let message = json!({"id": "asked", "text": format!("ticks {PIECES}")});
     let begin = json!({
         "type": "create", "request": 2, "conversationId": "measured",
-        "agentIds": [agents[0]["id"]], "message": message,
+        "agentIds": ["nina"], "message": message,
     });
     browser.say(&begin).await?;
     let mut delays = Vec::with_capacity(PIECES);
