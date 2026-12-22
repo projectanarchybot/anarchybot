@@ -4,12 +4,10 @@
   import { useApp } from './lib/app.svelte'
   import { choosable, latestTeam } from './lib/agents'
   import type { Workspace } from './lib/protocol'
-  import { newAgentHref } from './lib/route'
   import { t } from './lib/texts'
   import ProjectSelect from './projects/ProjectSelect.svelte'
   import AgentBadge from './ui/AgentBadge.svelte'
   import Alert from './ui/Alert.svelte'
-  import Button from './ui/Button.svelte'
   import Icon from './ui/Icon.svelte'
   import IconButton from './ui/IconButton.svelte'
 
@@ -62,9 +60,6 @@
       </div>
     </div>
 
-    {#if agents.length === 0}
-      <div class="flex justify-center"><Button look="strong" onclick={() => (location.hash = newAgentHref())}>{t.createAgent}</Button></div>
-    {/if}
     <fieldset>
       <legend class="sr-only">{t.whoJoins}</legend>
       <div class="grid grid-cols-4 gap-3 max-mid:grid-cols-2">

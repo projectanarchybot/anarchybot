@@ -45,6 +45,8 @@ const opening = (button: string) => async (page: Page) => {
   await expect(page.getByRole('dialog')).toBeVisible()
 }
 
+const stepsLoaded = async (page: Page) => expect(page.getByRole('button', { name: 'Conectar Claude Code' })).toBeVisible()
+
 const callInDialog = async (page: Page) => {
   await page.getByRole('textbox', { name: 'O que você precisa' }).fill('Avisar o cliente um dia antes da consulta, @')
 }
@@ -79,6 +81,8 @@ const REFUSED_SESSION = /status of 401/
 
 const screens: Screen[] = [
   { name: 'conversa', path: '/?scene=still' },
+  { name: 'passos', path: '/?scene=first', prepare: stepsLoaded },
+  { name: 'celular-passos', path: '/?scene=first', size: phone, prepare: stepsLoaded },
   { name: 'entrar', path: '/', setup: signedOut, prepare: typeCode, expected: REFUSED_SESSION },
   { name: 'celular-entrar', path: '/', size: phone, setup: signedOut, prepare: typeCode, expected: REFUSED_SESSION },
   { name: 'estados', path: '/?scene=states' },

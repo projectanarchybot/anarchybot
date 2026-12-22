@@ -13,13 +13,16 @@ import cpu from 'lucide-static/icons/cpu.svg?raw'
 import fileCode from 'lucide-static/icons/file-code.svg?raw'
 import filePen from 'lucide-static/icons/file-pen.svg?raw'
 import fileText from 'lucide-static/icons/file-text.svg?raw'
+import folderOpen from 'lucide-static/icons/folder-open.svg?raw'
 import folderPlus from 'lucide-static/icons/folder-plus.svg?raw'
+import folderSearch from 'lucide-static/icons/folder-search.svg?raw'
 import folder from 'lucide-static/icons/folder.svg?raw'
 import gitBranch from 'lucide-static/icons/git-branch.svg?raw'
 import globe from 'lucide-static/icons/globe.svg?raw'
 import hand from 'lucide-static/icons/hand.svg?raw'
 import image from 'lucide-static/icons/image.svg?raw'
 import inbox from 'lucide-static/icons/inbox.svg?raw'
+import key from 'lucide-static/icons/key-round.svg?raw'
 import languages from 'lucide-static/icons/languages.svg?raw'
 import lock from 'lucide-static/icons/lock-keyhole.svg?raw'
 import logIn from 'lucide-static/icons/log-in.svg?raw'
@@ -62,12 +65,15 @@ export const icons = {
   filePen,
   fileText,
   folder,
+  folderOpen,
   folderPlus,
+  folderSearch,
   gitBranch,
   globe,
   hand,
   image,
   inbox,
+  key,
   languages,
   lock,
   logIn,

@@ -3,6 +3,7 @@
   import Conversation from './conversation/Conversation.svelte'
   import EmptyProject from './EmptyProject.svelte'
   import LinkPill from './conversation/LinkPill.svelte'
+  import { choosable } from './lib/agents'
   import { narrow, provideApp, type App } from './lib/app.svelte'
   import { lazy } from './lib/lazy'
   import { t } from './lib/texts'
@@ -20,6 +21,8 @@
 
   // Only for who is not in yet, so it weighs nothing on who is.
   const entering = lazy(() => import('./entering/Entering.svelte'))
+  // Only until the three choices are made.
+  const firstSteps = lazy(() => import('./first/FirstSteps.svelte'))
 
   // Not needed to show the first screen, so downloaded apart, once the page has nothing else to do.
   const agentsPage = lazy(() => import('./agents/AgentsPage.svelte'))
@@ -34,6 +37,21 @@
     if ('requestIdleCallback' in window) requestIdleCallback(prefetch)
     else setTimeout(prefetch, 1000)
   })
+
+  // Which programs have an account is only told when asked.
+  const arrived = $derived(app.workspace !== undefined)
+  $effect(() => {
+    if (arrived) untrack(() => void app.change({ type: 'settings' }).catch(() => {}))
+  })
+
+  /** Home is where the choices still to be made are asked for. The other pages stay reachable. */
+  const starting = $derived(
+    app.route.page === 'home' &&
+      workspace !== undefined &&
+      (!workspace.project ||
+        choosable(workspace.agents).length === 0 ||
+        app.settings?.engines.every((engine) => !engine.account) === true),
+  )
 
   $effect(() => {
     const id = app.currentId
@@ -63,7 +81,9 @@
   {const expired = $derived(app.link.expired)}
   {#await entering() then { default: Entering }}<Entering {expired} />{/await}
 {:else if workspace}
-  {#if narrow.current && app.route.page === 'home'}
+  {#if starting}
+    {#await firstSteps() then { default: FirstSteps }}<FirstSteps {workspace} />{/await}
+  {:else if narrow.current && app.route.page === 'home'}
     <MobileHome {workspace} />
   {:else}
     <div class="flex h-full gap-3 mid:p-3">

@@ -6,6 +6,7 @@
   import Alert from '../ui/Alert.svelte'
   import Button from '../ui/Button.svelte'
   import Command from '../ui/Command.svelte'
+  import Icon from '../ui/Icon.svelte'
   import IconTile from '../ui/IconTile.svelte'
   import Spinner from '../ui/Spinner.svelte'
   import Tag from '../ui/Tag.svelte'
@@ -77,6 +78,10 @@
   class={boxed ? 'h-11 self-start px-1 text-blue-ink!' : 'h-10 w-full px-4.5 max-mid:h-11'}
   onclick={() => (choosingKey = true)}
 >
-  {boxed ? t.models.useKey : t.models.addAccount}
+  {#if boxed}
+    <span class="flex items-center gap-2"><Icon name="key" size={16} />{t.models.useKey}</span>
+  {:else}
+    {t.models.addAccount}
+  {/if}
 </Button>
 {#if choosingKey}<KeyDialog {engines} onclose={() => (choosingKey = false)} />{/if}

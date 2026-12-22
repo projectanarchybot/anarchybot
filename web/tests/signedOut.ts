@@ -1,5 +1,5 @@
 import type { Page, WebSocketRoute } from '@playwright/test'
-import type { ServerFrame, Workspace } from '../src/lib/protocol'
+import type { ServerFrame, TabFrame, Workspace } from '../src/lib/protocol'
 
 const project = { id: 'loja', name: 'loja', path: '~/loja' }
 
@@ -28,7 +28,8 @@ export async function signedOut(page: Page, tries: { status: number; headers?: R
   await page.routeWebSocket('/live', (socket) => {
     if (!inside) return void socket.close()
     open = socket
-    socket.onMessage(() => {
+    socket.onMessage((data) => {
+      if ((JSON.parse(String(data)) as TabFrame).type !== 'start') return
       const frames: ServerFrame[] = [
         { type: 'welcome', run: 'one' },
         { type: 'workspace', workspace },

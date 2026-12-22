@@ -177,15 +177,15 @@ test('a removed agent cannot be chosen nor called', async ({ page }) => {
   await expect(others).toHaveText(['Ivo', 'Criar agente…'])
 })
 
-test('a project with no agents and no conversations does not break the page', async ({ page }) => {
+test('a project with no agents shows the first steps, and the dialog can still make one', async ({ page }) => {
   const problems: string[] = []
   page.on('console', (one) => one.type() === 'error' && problems.push(one.text()))
   page.on('pageerror', (error) => problems.push(error.message))
   const server = await Server.on(page)
   await page.goto('/')
   await server.welcome({ ...workspace, agents: [], conversations: [] })
-  await expect(page.getByRole('heading', { level: 1, name: 'O que vamos fazer em loja?' })).toBeVisible()
-  await page.getByRole('link', { name: 'Nova conversa' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Três escolhas e você já conversa' })).toBeVisible()
+  await page.evaluate(() => (location.hash = '#/nova'))
   const dialog = page.getByRole('dialog', { name: 'Nova conversa' })
   await dialog.getByRole('textbox', { name: 'O que você precisa' }).fill('@')
   await page.keyboard.press('Enter')
