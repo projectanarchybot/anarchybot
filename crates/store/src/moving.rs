@@ -72,11 +72,7 @@ const LEFT_HERE: &str = "
 /// Fails when the database cannot be read.
 pub fn to_move(database: &Path) -> Result<ToMove, StoreError> {
     let connection = Connection::open_with_flags(database, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
-    let names = |sql: &str| -> rusqlite::Result<Vec<String>> {
-        let mut query = connection.prepare(sql)?;
-        let found = query.query_map([], |row| row.get(0))?;
-        found.collect()
-    };
+    let names = |sql| column(&connection, sql);
     let assistant_folders = names(
         "SELECT DISTINCT folder FROM agents JOIN preferences ON assistant_id = agents.id
          WHERE folder IS NOT NULL AND removed_at IS NULL ORDER BY folder",

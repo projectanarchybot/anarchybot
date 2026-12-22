@@ -81,12 +81,6 @@ struct Ready {
 /// A file that is only there while it is used.
 struct Scratch(PathBuf);
 
-impl AsRef<Path> for Scratch {
-    fn as_ref(&self) -> &Path {
-        &self.0
-    }
-}
-
 impl Drop for Scratch {
     fn drop(&mut self) {
         // One that stays is in the folder of the data, where the database itself is.
