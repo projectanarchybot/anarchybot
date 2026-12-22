@@ -44,7 +44,7 @@
     {#if asking.failure}<Alert>{asking.failure}</Alert>{/if}
     <NameField bind:value={name} />
     {@render children()}
-    {#each [leaving, removal] as way (way?.label)}
+    {#each [leaving, removal] as way}
       {#if way}
         <RemoveButton
           class="h-10 self-start px-4.5 max-mid:h-11"
