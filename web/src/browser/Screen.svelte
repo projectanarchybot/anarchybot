@@ -100,9 +100,10 @@
     ontouchmove={dragged}
   ></canvas>
 
+  <!-- Drawn over a site, not over our screen: the same in both themes. -->
   {#if page.mark}
     <div
-      class="pointer-events-none absolute rounded-xl border-2 border-orange"
+      class="pointer-events-none absolute scheme-light rounded-xl border-2 border-orange"
       style:left="{left + page.mark.x * scale - 4}px"
       style:top="{top + page.mark.y * scale - 4}px"
       style:width="{page.mark.width * scale + 8}px"

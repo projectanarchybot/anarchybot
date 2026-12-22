@@ -100,7 +100,7 @@ O servidor e os agentes usam usuários diferentes dentro do contêiner: um agent
 
 Para outra conta, a tela mostra o comando dela, já com o nome do contêiner usado acima (`time`); com outro nome, passe `--sign-in-with 'docker exec -it -u node <nome>'` depois de `anarchy-bot` no `docker run`.
 
-A imagem comum não tem navegador. Para dar um aos agentes, construa a variante, que ocupa mais:
+A imagem comum não tem navegador. Para dar um aos agentes, construa a variante, que ocupa cerca de 1,8 GB em vez de 1,1 GB:
 
 ```sh
 docker build -t anarchy-bot --build-arg BROWSER="chromium fonts-liberation" .
