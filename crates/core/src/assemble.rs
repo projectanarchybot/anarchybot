@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 use tokio::time::{Instant, sleep_until};
 use tokio_util::sync::CancellationToken;
 
-use crate::{Core, CoreError, checked, gate::stopped, log, now, turn::usage_of};
+use crate::{Core, CoreError, checked, gate::stopped, log, notices::Happened, now, turn::usage_of};
 
 const PROPOSE: &str = "propose_team";
 /// Agents one proposal has at most.
@@ -137,6 +137,10 @@ impl Core {
             .store
             .count_assembly(now(), usage.cost_usd, usage.estimated)
             .await?;
+        // It counts toward the limit that is told about as any turn does.
+        if let Some(cost) = usage.cost_usd.filter(|cost| *cost > 0.0) {
+            inner.notices.happened(Happened::Spent(cost));
+        }
         inner.tell(crate::Event::Workspace);
         match outcome.status {
             _ if stop.is_cancelled() => Ok(Vec::new()),
