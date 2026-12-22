@@ -1,0 +1,28 @@
+//! Drives the Claude Code and Codex command line tools as long-lived processes.
+//!
+//! Both tools are reached through the same [`Conversation`] trait. Claude Code runs one process
+//! per conversation ([`claude`]); Codex runs one process that serves many ([`codex`]).
+
+pub mod claude;
+pub mod codex;
+mod conversation;
+mod error;
+mod event;
+mod lines;
+mod pool;
+mod process;
+
+pub use conversation::{Conversation, InterruptHandle};
+pub use error::{EngineError, ExitInfo};
+pub use event::{
+    EngineEvent, FailureKind, QuotaWindow, TokenUsage, TurnFailure, TurnOutcome, TurnStatus,
+};
+pub use pool::{ClaudePool, PoolLimits};
+pub use process::Launch;
+
+use std::sync::{Mutex, MutexGuard, PoisonError};
+
+/// Locks a mutex whose data stays valid even if another holder panicked.
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}

@@ -1,0 +1,3 @@
+# Ignora versões publicadas há poucos dias: a maioria dos pacotes maliciosos é removida nesse prazo.
+[registry]
+global-min-publish-age = "7 days"

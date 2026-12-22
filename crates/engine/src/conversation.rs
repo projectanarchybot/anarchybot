@@ -1,0 +1,45 @@
+use std::future::Future;
+
+use crate::{EngineError, EngineEvent, claude::ClaudeInterrupt, codex::CodexInterrupt};
+
+/// One conversation with an engine, kept open across turns.
+///
+/// After any [`EngineError`] from [`next_event`](Self::next_event) the conversation is unusable:
+/// drop it and open a new one that resumes the same session.
+pub trait Conversation: Send {
+    /// Starts a turn. Run this future to completion: dropping it midway leaves the conversation
+    /// without knowing whether the turn began.
+    fn send(&mut self, prompt: &str) -> impl Future<Output = Result<(), EngineError>> + Send;
+
+    /// Waits for the next event of the running turn. Safe to cancel: no event is lost.
+    fn next_event(&mut self) -> impl Future<Output = Result<EngineEvent, EngineError>> + Send;
+
+    /// A handle that can stop the running turn while another task reads its events.
+    fn interrupt_handle(&self) -> InterruptHandle;
+}
+
+/// Stops whichever turn is running when [`interrupt`](Self::interrupt) is called.
+#[derive(Debug, Clone)]
+pub struct InterruptHandle(pub(crate) InterruptTarget);
+
+#[derive(Debug, Clone)]
+pub(crate) enum InterruptTarget {
+    Claude(ClaudeInterrupt),
+    Codex(CodexInterrupt),
+}
+
+impl InterruptHandle {
+    /// Asks the engine to stop. The turn still ends with its own `Done` event.
+    ///
+    /// Returns `false` when no turn was running.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the engine process is gone.
+    pub async fn interrupt(&self) -> Result<bool, EngineError> {
+        match &self.0 {
+            InterruptTarget::Claude(target) => target.interrupt().await,
+            InterruptTarget::Codex(target) => target.interrupt().await,
+        }
+    }
+}

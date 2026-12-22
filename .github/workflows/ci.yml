@@ -1,0 +1,65 @@
+name: CI
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  lint:
+    name: Lint
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+        if: ${{ !cancelled() }}
+
+  test:
+    name: Test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: cargo test --workspace --locked --no-fail-fast
+
+  measure:
+    name: Measure
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      # The versions the engine was written against. Change them only together with a green run.
+      CLAUDE_CODE: "@anthropic-ai/claude-code@2.1.354"
+      CODEX: "@openai/codex@0.179.0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: cargo build --release --locked --package engine-lab
+      - name: What the engine adds
+        run: target/release/measure overhead 5000
+      - name: Install the real tools
+        run: npm install --global "$CLAUDE_CODE" "$CODEX"
+      # No account and no key here: this checks the start, the handshake and the refusal.
+      - name: Claude Code, signed out
+        run: target/release/measure signed-out claude "$(command -v claude)"
+      - name: Codex, signed out
+        if: ${{ !cancelled() }}
+        run: target/release/measure signed-out codex "$(command -v codex)"

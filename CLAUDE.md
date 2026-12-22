@@ -8,6 +8,7 @@ Time de agentes de IA que usa Claude Code e Codex, acessado pelo navegador.
 - **Stack:** Svelte 5 + TypeScript + Vite + Tailwind v4 no frontend; Rust (`tokio`, `axum`, SQLite) no backend, sem Node em produção.
 - **Código próprio:** não copiar nem traduzir código, prompts, textos, esquema de banco ou visual de outros produtos.
 - **Repositório público:** nunca enviar chaves, dados pessoais, estudos ou planos do produto. Conferir `git status` antes de cada commit.
+- **Compilação e testes só no GitHub:** nesta máquina só se escreve o código. Compilar, clippy, testes, medições e pacotes rodam no GitHub Actions (`.github/workflows/`). Não rodar `cargo build`, `cargo check`, `cargo test`, `vite build` nem equivalentes aqui: enviar a branch e ler o resultado no Actions.
 - **Idioma:** falar com o usuário em português do Brasil.
 
 ## Design: sempre pelo OpenPencil local

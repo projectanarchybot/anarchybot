@@ -1,0 +1,96 @@
+//! Helpers shared by the engine tests and by the `measure` program.
+
+use std::{
+    path::Path,
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
+};
+
+use anarchy_engine::{
+    Conversation, EngineError, EngineEvent, Launch, TurnOutcome, claude::ClaudeOptions,
+};
+use uuid::Uuid;
+
+/// What a whole turn produced.
+#[derive(Debug)]
+pub struct FinishedTurn {
+    pub text: String,
+    pub outcome: TurnOutcome,
+    /// Time from sending the prompt to the first piece of text.
+    pub first_text: Option<Duration>,
+    pub total: Duration,
+}
+
+/// Sends a prompt and waits for the turn to end.
+///
+/// # Errors
+///
+/// Fails when the engine process or its protocol fails.
+pub async fn run_turn(
+    conversation: &mut impl Conversation,
+    prompt: &str,
+) -> Result<FinishedTurn, EngineError> {
+    let started = Instant::now();
+    conversation.send(prompt).await?;
+    let mut text = String::new();
+    let mut first_text = None;
+    loop {
+        match conversation.next_event().await? {
+            EngineEvent::Text(piece) => {
+                first_text.get_or_insert_with(|| started.elapsed());
+                text.push_str(&piece);
+            }
+            EngineEvent::Done(outcome) => {
+                return Ok(FinishedTurn {
+                    text,
+                    outcome,
+                    first_text,
+                    total: started.elapsed(),
+                });
+            }
+            _ => {}
+        }
+    }
+}
+
+/// Options for a new session without tools, working in `cwd`.
+#[must_use]
+pub fn plain_claude(program: &Path, cwd: &Path, model: &str) -> ClaudeOptions {
+    ClaudeOptions {
+        launch: Launch::new(program, cwd),
+        model: model.to_owned(),
+        system_prompt: "Answer in one short sentence.".to_owned(),
+        tools: Vec::new(),
+        session_id: Uuid::new_v4(),
+        resume: false,
+    }
+}
+
+/// Nanoseconds since the Unix epoch, comparable between processes of one machine.
+#[must_use]
+pub fn unix_nanos() -> u128 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_nanos())
+}
+
+/// The sample at `percent` of a sorted list, by the nearest-rank method.
+#[must_use]
+pub fn percentile(sorted: &[Duration], percent: usize) -> Option<Duration> {
+    let rank = (sorted.len() * percent).div_ceil(100);
+    sorted.get(rank.saturating_sub(1)).copied()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn percentiles_use_the_nearest_rank() {
+        let samples: Vec<_> = (1..=20).map(Duration::from_millis).collect();
+
+        assert_eq!(percentile(&samples, 50), Some(Duration::from_millis(10)));
+        assert_eq!(percentile(&samples, 95), Some(Duration::from_millis(19)));
+        assert_eq!(percentile(&samples, 100), Some(Duration::from_millis(20)));
+        assert_eq!(percentile(&[], 50), None);
+    }
+}

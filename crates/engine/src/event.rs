@@ -1,0 +1,69 @@
+/// Something that happened during a turn, in the order the engine reported it.
+#[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
+pub enum EngineEvent {
+    /// A piece of the visible answer.
+    Text(String),
+    /// A piece of the model's reasoning.
+    Thinking(String),
+    /// The provider's current usage limits.
+    Quota(Vec<QuotaWindow>),
+    /// The engine hit a temporary failure and is trying again by itself.
+    Retrying { message: String },
+    /// The turn is over. Always the last event of a turn.
+    Done(TurnOutcome),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct TurnOutcome {
+    pub status: TurnStatus,
+    pub usage: TokenUsage,
+    /// Cost of this turn alone, when the engine reports one.
+    pub cost_usd: Option<f64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TurnStatus {
+    Completed,
+    Interrupted,
+    Failed(TurnFailure),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TurnFailure {
+    pub kind: FailureKind,
+    pub message: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum FailureKind {
+    /// The account is not signed in, or its credential was refused.
+    SignedOut,
+    /// A usage or spending limit was reached.
+    QuotaExceeded,
+    /// The provider is overloaded or failing.
+    Overloaded,
+    /// The conversation no longer fits in the model's context.
+    ContextFull,
+    Other,
+}
+
+/// Tokens used by one turn. The two engines count differently; this is the common form.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct TokenUsage {
+    /// Input tokens that did not come from the cache.
+    pub input: u64,
+    /// Input tokens read from the cache.
+    pub cached_input: u64,
+    pub output: u64,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct QuotaWindow {
+    /// Length of the window, when known.
+    pub minutes: Option<u64>,
+    pub used_percent: f64,
+    /// Unix time, in seconds, when the window resets.
+    pub resets_at: Option<u64>,
+}
