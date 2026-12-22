@@ -1,0 +1,154 @@
+//! A real core at work with the fake tool, on a database and a project folder of its own.
+
+use std::{
+    path::{Path, PathBuf},
+    time::Duration,
+};
+
+use anarchy_core::{Core, Event, Programs, Request, Settings};
+use anarchy_store::{
+    AgentId, Color, ConversationId, Engine, MessageId, Profile, ProjectId, Shape, Store,
+};
+use anyhow::{Context, Result};
+use tempfile::TempDir;
+use tokio::{sync::broadcast::Receiver, time::timeout};
+
+/// An event that takes longer than this is not coming.
+const PATIENCE: Duration = Duration::from_secs(10);
+
+#[derive(Debug)]
+pub struct Team {
+    pub core: Core,
+    pub project_id: ProjectId,
+    settings: Settings,
+    folder: TempDir,
+}
+
+impl Team {
+    /// Both engines run `program`.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the folders or the database cannot be made.
+    pub async fn start(program: &Path, turns_at_once: usize) -> Result<Self> {
+        let folder = tempfile::tempdir()?;
+        std::fs::create_dir(project_folder(&folder))?;
+        let settings = Settings {
+            programs: Programs {
+                claude: program.to_owned(),
+                codex: program.to_owned(),
+            },
+            turns_at_once,
+        };
+        let core = core(&folder, settings.clone()).await?;
+        let path = project_folder(&folder);
+        let path = path.to_str().context("the folder has no name in UTF-8")?;
+        let project_id = core.add_project(path).await?.id;
+        Ok(Self {
+            core,
+            project_id,
+            settings,
+            folder,
+        })
+    }
+
+    /// Where the agents work.
+    #[must_use]
+    pub fn folder(&self) -> PathBuf {
+        project_folder(&self.folder)
+    }
+
+    /// Shuts the core down and starts another on the same database.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be opened again.
+    pub async fn restart(self) -> Result<Self> {
+        self.core.shutdown().await;
+        let core = core(&self.folder, self.settings.clone()).await?;
+        Ok(Self { core, ..self })
+    }
+
+    /// # Errors
+    ///
+    /// Fails when the core refuses the agent.
+    pub async fn agent(&self, name: &str, engine: Engine) -> Result<AgentId> {
+        let profile = Profile {
+            name: name.to_owned(),
+            role: "Revisa".to_owned(),
+            instructions: String::new(),
+            engine,
+            model: "fake".to_owned(),
+            folder: None,
+            shape: Shape::Leaf,
+            color: Color::Green,
+        };
+        Ok(self.core.create_agent(profile).await?)
+    }
+
+    /// Starts a conversation of these agents with a first message.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the core refuses it.
+    pub async fn converse(&self, agent_ids: &[&AgentId], text: &str) -> Result<ConversationId> {
+        let id = ConversationId::random();
+        let agent_ids = agent_ids.iter().copied().cloned().collect();
+        self.core
+            .create_conversation(
+                id.clone(),
+                self.project_id.clone(),
+                agent_ids,
+                request(text),
+            )
+            .await?;
+        Ok(id)
+    }
+
+    /// # Errors
+    ///
+    /// Fails when the core refuses the message.
+    pub async fn send(&self, id: &ConversationId, text: &str) -> Result<()> {
+        Ok(self.core.send(id.clone(), request(text)).await?)
+    }
+}
+
+/// Something to send, with an id of its own.
+#[must_use]
+pub fn request(text: &str) -> Request {
+    Request {
+        id: MessageId::random(),
+        text: text.to_owned(),
+    }
+}
+
+/// Every event up to the first one that is `last`, that one included.
+///
+/// # Errors
+///
+/// Fails when it does not come in time, or when events were lost.
+pub async fn events_until(
+    events: &mut Receiver<Event>,
+    mut last: impl FnMut(&Event) -> bool,
+) -> Result<Vec<Event>> {
+    let mut told = Vec::new();
+    loop {
+        let event = timeout(PATIENCE, events.recv())
+            .await
+            .with_context(|| format!("waited in vain after {told:?}"))??;
+        let is_last = last(&event);
+        told.push(event);
+        if is_last {
+            return Ok(told);
+        }
+    }
+}
+
+fn project_folder(folder: &TempDir) -> PathBuf {
+    folder.path().join("project")
+}
+
+async fn core(folder: &TempDir, settings: Settings) -> Result<Core> {
+    let store = Store::open(&folder.path().join("team.db"))?;
+    Ok(Core::start(store, settings).await?)
+}

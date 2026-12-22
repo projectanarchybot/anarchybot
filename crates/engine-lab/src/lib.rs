@@ -1,4 +1,6 @@
-//! Helpers shared by the engine tests and by the `measure` program.
+//! Helpers shared by the tests and by the `measure` program.
+
+mod team;
 
 use std::{
     path::Path,
@@ -9,6 +11,11 @@ use anarchy_engine::{
     Conversation, EngineError, EngineEvent, Launch, TurnOutcome, claude::ClaudeOptions,
 };
 use uuid::Uuid;
+
+pub use team::{Team, events_until, request};
+
+/// A file that, in the folder an agent works in, makes the fake tool forget every session.
+pub const LOST_SESSIONS: &str = "lost-sessions";
 
 /// What a whole turn produced.
 #[derive(Debug)]

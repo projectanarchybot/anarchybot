@@ -6,6 +6,7 @@
 use std::{
     collections::HashMap,
     io::{self, BufRead, Write},
+    path::Path,
     process::{Command, Stdio, exit},
     sync::{
         Arc, Mutex, PoisonError,
@@ -15,7 +16,7 @@ use std::{
     time::Duration,
 };
 
-use engine_lab::unix_nanos;
+use engine_lab::{LOST_SESSIONS, unix_nanos};
 use serde_json::{Value, json};
 
 fn main() -> io::Result<()> {
@@ -42,6 +43,8 @@ enum End {
 
 struct Turn<'a> {
     prompt: &'a str,
+    /// What the engine was told about the session: the flag and id, or the thread.
+    session: &'a str,
     stop: &'a AtomicBool,
     /// Sends one piece of the answer.
     say: &'a dyn Fn(&str),
@@ -56,10 +59,12 @@ impl Turn<'_> {
             "echo" => argument
                 .split_inclusive(' ')
                 .for_each(|word| (self.say)(word)),
-            // Talks until it is interrupted.
-            "slow" => {
+            // Works until it is interrupted, talking all along or without a word.
+            "slow" | "wait" => {
                 while !self.stop.load(Ordering::Acquire) {
-                    (self.say)(".");
+                    if command == "slow" {
+                        (self.say)(".");
+                    }
                     thread::sleep(Duration::from_millis(5));
                 }
                 return End::Interrupted;
@@ -89,6 +94,9 @@ impl Turn<'_> {
                     (self.say)(&child.id().to_string());
                 }
             }
+            "session" => (self.say)(self.session),
+            // Several messages at once: repeats all it was told.
+            "<message" => (self.say)(self.prompt),
             "junk" => {
                 emit("this is not json");
                 emit("");
@@ -107,6 +115,13 @@ impl Turn<'_> {
 }
 
 fn claude() -> io::Result<()> {
+    let args: Vec<String> = std::env::args().collect();
+    let session = args
+        .windows(2)
+        .find(|pair| pair[0] == "--resume" || pair[0] == "--session-id")
+        .map(|pair| pair.join(" "))
+        .unwrap_or_default();
+    let lost = session.starts_with("--resume") && Path::new(LOST_SESSIONS).exists();
     let stop = Arc::new(AtomicBool::new(false));
     let mut turns = 0_u32;
     let mut running: Option<thread::JoinHandle<()>> = None;
@@ -118,6 +133,17 @@ fn claude() -> io::Result<()> {
             emit(&json!({"type": "control_response", "response": response}).to_string());
             continue;
         }
+        if lost {
+            // Like the real one asked to resume a session it does not have.
+            let result = json!({
+                "type": "result",
+                "subtype": "error_during_execution",
+                "is_error": true,
+                "startup_failure_reason": "resume_target_not_found",
+            });
+            emit(&result.to_string());
+            exit(1);
+        }
         if let Some(running) = running.take() {
             // A turn never panics; if it did, the test sees the missing result.
             let _ = running.join();
@@ -125,17 +151,18 @@ fn claude() -> io::Result<()> {
         turns += 1;
         stop.store(false, Ordering::Release);
         let stop = Arc::clone(&stop);
+        let session = session.clone();
         running = Some(thread::spawn(move || {
             let prompt = message["message"]["content"][0]["text"]
                 .as_str()
                 .unwrap_or_default();
-            claude_turn(prompt, turns, &stop);
+            claude_turn(prompt, &session, turns, &stop);
         }));
     }
     Ok(())
 }
 
-fn claude_turn(prompt: &str, number: u32, stop: &AtomicBool) {
+fn claude_turn(prompt: &str, session: &str, number: u32, stop: &AtomicBool) {
     emit(&json!({"type": "system", "subtype": "init", "session_id": "fake"}).to_string());
     let say = |text: &str| {
         let delta = json!({"type": "text_delta", "text": text});
@@ -147,6 +174,7 @@ fn claude_turn(prompt: &str, number: u32, stop: &AtomicBool) {
     };
     let end = Turn {
         prompt,
+        session,
         stop,
         say: &say,
     }
@@ -190,7 +218,12 @@ fn codex() -> io::Result<()> {
                 threads += 1;
                 json!({"thread": {"id": format!("thread-{threads}")}})
             }
-            Some("thread/resume") if params["threadId"] == "missing" => {
+            Some("thread/resume")
+                if params["threadId"] == "missing"
+                    || params["cwd"]
+                        .as_str()
+                        .is_some_and(|cwd| Path::new(cwd).join(LOST_SESSIONS).exists()) =>
+            {
                 let error = json!({"code": -32600, "message": "no such thread"});
                 emit(&json!({"id": message["id"], "error": error}).to_string());
                 continue;
@@ -233,6 +266,7 @@ fn codex_turn(params: &Value, turn: &str, stop: &AtomicBool) {
     let prompt = params["input"][0]["text"].as_str().unwrap_or_default();
     let end = Turn {
         prompt,
+        session: thread.as_str().unwrap_or_default(),
         stop,
         say: &|text| {
             notify(
