@@ -49,8 +49,8 @@
   <MentionField
     class="my-[8.5px] max-h-40 min-h-[23px] min-w-0 flex-1 text-15 max-mid:my-[11px] max-mid:text-16"
     rows={1}
-    aria-label={app.simple ? t.askAnything : t.writeToTeamShort}
-    placeholder={app.simple ? t.askAnything : narrow.current ? t.writeToTeamShort : t.writeToTeam}
+    aria-label={t.writeToTeamShort}
+    placeholder={narrow.current ? t.writeToTeamShort : t.writeToTeam}
     presentIds={conversation.agentIds}
     activities={conversation.activities}
     bind:value={conversation.draft}

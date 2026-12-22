@@ -3,8 +3,6 @@
 /** `id` is absent on the list of agents and `NEW_AGENT_ID` on the form of a new one. */
 export type Route =
   | { page: 'home' }
-  /** The list of conversations, apart from home, which the simple screens fill with the day. */
-  | { page: 'conversations' }
   | { page: 'conversation'; id: string }
   /** The browser of a conversation. */
   | { page: 'browser'; id: string }
@@ -31,11 +29,10 @@ export type Route =
   /** `group` is one screen on the phone, and the card to show on a wide one. */
   | { page: 'settings'; group?: SettingsGroup }
 
-export const SETTINGS_GROUPS = ['assistente', 'modelos', 'servicos', 'limite', 'avisos', 'conectores', 'cofre', 'backup', 'pessoas', 'acesso'] as const
+export const SETTINGS_GROUPS = ['modelos', 'servicos', 'limite', 'avisos', 'conectores', 'cofre', 'backup', 'pessoas', 'acesso'] as const
 export type SettingsGroup = (typeof SETTINGS_GROUPS)[number]
 
 export const NEW_CONVERSATION = '#/nova'
-export const CONVERSATIONS = '#/conversas'
 export const AGENTS = '#/agentes'
 export const NEW_AGENT_ID = 'novo'
 /** In the place of the id of an agent: who can ask whom. */
@@ -82,7 +79,6 @@ export function readRoute(hash: string): Route {
   if (browser) return { page: 'browser', id: decodeURIComponent(browser) }
   const folder = /^#\/pasta\/(.+)$/.exec(hash)?.[1]
   if (folder) return { page: 'folder', id: decodeURIComponent(folder) }
-  if (hash === CONVERSATIONS) return { page: 'conversations' }
   if (hash === REQUESTS) return { page: 'requests' }
   if (hash === USAGE) return { page: 'usage' }
   if (hash === MORE) return { page: 'more' }

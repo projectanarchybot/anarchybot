@@ -76,31 +76,17 @@ export class App {
   /** Set by a screen with unsaved work. It asks the person, and calls `leave` if they give the work up. */
   #ask: ((leave: () => void) => void) | undefined
 
-  #modes = $derived(new Map(this.workspace?.modes?.map((mode) => [mode.personId, mode])))
-  /** How whoever is at this tab has the program. Absent while they chose nothing. */
-  mode = $derived(this.#modes.get(this.workspace?.me?.id ?? OWNER))
-  owns = $derived(this.workspace?.me === undefined)
-  /** Who the simple screens talk to: the person's own assistant, or that of the owner. */
-  assistant = $derived.by(() => {
-    const id = this.mode?.assistantId ?? this.#modes.get(OWNER)?.assistantId
-    return id === undefined ? undefined : this.#agents.get(id)
-  })
-  /**
-   * The screens for daily life, unless this person asked to see everything. Who only takes part has them once there is
-   * an assistant to talk to, as only the owner can make one.
-   */
-  simple = $derived(this.workspace !== undefined && !this.mode?.advanced && (this.owns || this.assistant !== undefined))
-  /** On a wide screen, the address of the conversations, or that of home with everything shown, is the latest one. */
+  /** On a wide screen, home is already the latest conversation. */
   currentId = $derived.by(() => {
-    const { route } = this
-    if (route.page === 'conversation' || route.page === 'browser') return route.id
-    const latest = route.page === 'conversations' || (!this.simple && (route.page === 'home' || route.page === 'folder'))
-    return latest && !narrow.current ? this.workspace?.conversations[0]?.id : undefined
+    if (this.route.page === 'conversation' || this.route.page === 'browser') return this.route.id
+    if ((this.route.page === 'home' || this.route.page === 'folder') && !narrow.current) return this.workspace?.conversations[0]?.id
+    return undefined
   })
   current = $derived(this.currentId === undefined ? undefined : this.#conversations.get(this.currentId))
   requestsWaiting = $derived(this.workspace?.requests.length ?? 0)
   /** What the role lets show. The server is what refuses. */
   participates = $derived(this.workspace?.me?.role !== 'viewer')
+  owns = $derived(this.workspace?.me === undefined)
 
   constructor(connection: Connection) {
     markVisited()
@@ -122,12 +108,6 @@ export class App {
     const known = this.workspace?.people
     if (!known || by === (this.workspace?.me?.id ?? OWNER)) return
     return known.find((one) => one.id === by)?.name || t.owner
-  }
-
-  /** Whether an agent is working in a conversation right now. */
-  working(conversationId: string): boolean {
-    const live = this.workspace?.live ?? []
-    return live.some((one) => one.conversationId === conversationId && one.activity.state === 'working')
   }
 
   agentsOf(ids: string[]): Agent[] {

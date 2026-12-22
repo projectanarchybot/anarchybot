@@ -1,12 +1,12 @@
 import { readdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect } from '@playwright/test'
-import { begin, createAgent, enter, test } from './server'
+import { begin, createAgent, test } from './server'
 
 const oneLine = (about: string) => new RegExp(`^[^\\n]*${about}[^\\n]*\\n$`)
 
 test('a backup brings back what there was, from the command line', async ({ page, server }) => {
-  await enter(page, server)
+  await page.goto(server.link)
   await createAgent(page, 'Nina')
   await begin(page, 'echo Antes')
   const answer = page.locator('article').last()
@@ -38,7 +38,7 @@ test('a backup brings back what there was, from the command line', async ({ page
   expect(restored.said).toMatch(oneLine('Restored'))
 
   await server.run()
-  await enter(page, server)
+  await page.goto(server.link)
   await expect(page.getByRole('link', { name: /Antes/ }).first()).toBeVisible()
   await expect(page.getByRole('link', { name: /Depois/ })).toHaveCount(0)
 })

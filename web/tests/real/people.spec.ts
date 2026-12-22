@@ -1,8 +1,8 @@
 import { expect } from '@playwright/test'
-import { begin, composer, createAgent, enter, say, test } from './server'
+import { begin, composer, createAgent, say, test } from './server'
 
 test('someone invited takes part, then only reads, and then is out', async ({ page, server, browser }) => {
-  await enter(page, server)
+  await page.goto(server.link)
   await createAgent(page, 'Nina')
   await begin(page, 'echo Oi.')
   const people = () => page.evaluate(() => (location.hash = '#/configuracoes/pessoas'))

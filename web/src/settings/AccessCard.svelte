@@ -61,7 +61,7 @@
         <p class="text-28 font-semibold tracking-widest tabular-nums">{code}</p>
       {/if}
     </div>
-    {#if !app.simple}<TerminalSwitch {terminal} />{/if}
+    <TerminalSwitch {terminal} />
     <Button class="h-10 w-full px-4.5 max-mid:h-11" onclick={() => (confirming = true)}>{t.access.changeCode}</Button>
   {/if}
 </SettingsCard>

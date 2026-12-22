@@ -21,7 +21,6 @@
 
   /** What each group says of how it stands, without opening it. */
   const summaries: Record<SettingsGroup, string> = $derived({
-    assistente: t.mode.title,
     modelos: connected.length > 0 ? t.models.areConnected(list(connected), connected.length) : t.models.noneConnected,
     servicos: t.services.count(settings.providers.length),
     limite: settings.limitUsd === undefined ? t.form.used(usd(used, estimated)) : `${usd(used, estimated)} ${t.outOf(usd(settings.limitUsd))}`,
@@ -51,7 +50,7 @@
   </ul>
 {/snippet}
 
-{@render group(['assistente', 'modelos', 'servicos', 'limite', 'avisos'])}
+{@render group(['modelos', 'servicos', 'limite', 'avisos'])}
 {@render group(['conectores', 'cofre', 'backup'])}
 <ThemeCard />
 <LanguageCard />

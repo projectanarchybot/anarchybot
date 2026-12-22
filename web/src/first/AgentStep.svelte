@@ -22,7 +22,7 @@
   const group = $props.id()
 
   /** Each one a shape and a colour, so that one press gives the whole look. */
-  const looks = COLORS.map((color, index) => ({ shape: SHAPES[index]!, color }))
+  const looks = SHAPES.map((shape, index) => ({ shape, color: COLORS[index]! }))
 
   let look = $state(0)
   let name = $state('')

@@ -104,7 +104,7 @@ async fn read(app: &App, common: &Common, shown: &ProjectUse) -> Result<Utf8Byte
                 latest,
                 waiting,
                 folder_id,
-                updated_at,
+                ..
             } = summary;
             let latest = match latest {
                 Some((author, text)) if !text.is_empty() => {
@@ -122,7 +122,6 @@ async fn read(app: &App, common: &Common, shown: &ProjectUse) -> Result<Utf8Byte
                 latest,
                 waiting,
                 folder_id,
-                updated_at,
             }
         })
         .collect();

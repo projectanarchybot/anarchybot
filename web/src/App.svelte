@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { untrack } from 'svelte'
+  import { onMount, untrack } from 'svelte'
   import ActivityPill from './conversation/ActivityPill.svelte'
   import Conversation from './conversation/Conversation.svelte'
   import EmptyProject from './EmptyProject.svelte'
@@ -12,7 +12,7 @@
   import type { Route } from './lib/route'
   import { t } from './lib/texts'
   import MobileHome from './MobileHome.svelte'
-  import { sectionsFor } from './lib/sections'
+  import { sections } from './lib/sections'
   import Sidebar from './Sidebar.svelte'
   import Logo from './ui/Logo.svelte'
 
@@ -31,51 +31,39 @@
   const firstSteps = lazy(() => import('./first/FirstSteps.svelte'))
 
   // Not needed to show the first screen.
-  const agentsPage = later(() => import('./agents/AgentsPage.svelte'), true)
-  const skillsPage = later(() => import('./skills/SkillsPage.svelte'), true)
-  const requestsPage = later(() => import('./requests/RequestsPage.svelte'), true)
+  const agentsPage = later(() => import('./agents/AgentsPage.svelte'))
+  const skillsPage = later(() => import('./skills/SkillsPage.svelte'))
+  const requestsPage = later(() => import('./requests/RequestsPage.svelte'))
   const routinesPage = later(() => import('./routines/RoutinesPage.svelte'))
-  const flowsPage = later(() => import('./flows/FlowsPage.svelte'), true)
+  const flowsPage = later(() => import('./flows/FlowsPage.svelte'))
   const memoryPage = later(() => import('./memory/MemoryPage.svelte'))
-  const settingsPage = later(() => import('./settings/SettingsPage.svelte'), true)
-  const usagePage = later(() => import('./usage/UsagePage.svelte'), true)
+  const settingsPage = later(() => import('./settings/SettingsPage.svelte'))
+  const usagePage = later(() => import('./usage/UsagePage.svelte'))
   const morePage = later(() => import('./MorePage.svelte'))
-  const browserPage = later(() => import('./browser/BrowserPage.svelte'), true)
+  const browserPage = later(() => import('./browser/BrowserPage.svelte'))
   const search = later(() => import('./search/Search.svelte'))
-  const openFolder = later(() => import('./folders/FolderPage.svelte'), true)
-  // The screens for daily life, which who sees everything does not download.
-  const simpleSettings = lazy(() => import('./simple/settings/Settings.svelte'))
-  const welcome = lazy(() => import('./simple/welcome/Welcome.svelte'))
-  const today = lazy(() => import('./simple/Today.svelte'))
-  const menu = lazy(() => import('./simple/Menu.svelte'))
-
+  const openFolder = later(() => import('./folders/FolderPage.svelte'))
   const newConversation = later(() => import('./NewConversation.svelte'))
-  const folderDialog = later(() => import('./projects/FolderDialog.svelte'), true)
-  const assembleDialog = later(() => import('./team/AssembleDialog.svelte'), true)
+  const folderDialog = later(() => import('./projects/FolderDialog.svelte'))
+  const assembleDialog = later(() => import('./team/AssembleDialog.svelte'))
+
+  onMount(fetchRest)
 
   // Which programs have an account is only told when asked.
   const arrived = $derived(app.workspace !== undefined)
   $effect(() => {
-    if (!arrived) return
-    untrack(() => {
-      fetchRest(!app.simple)
-      void app.change({ type: 'settings' }).catch(() => {})
-    })
+    if (arrived) untrack(() => void app.change({ type: 'settings' }).catch(() => {}))
   })
 
   /** Home is where the choices still to be made are asked for. The other pages stay reachable. */
   const starting = $derived(
-    !app.simple &&
-      app.route.page === 'home' &&
+    app.route.page === 'home' &&
       workspace !== undefined &&
       app.owns &&
       (!workspace.project ||
         choosable(workspace.agents).length === 0 ||
         app.settings?.engines.every((engine) => !engine.account) === true),
   )
-
-  /** The first use of the simple screens goes on until there is an assistant. */
-  const welcoming = $derived(app.route.page === 'home' && app.simple && app.owns && !app.assistant)
 
   $effect(() => {
     const id = app.currentId
@@ -91,18 +79,14 @@
     skills: 'Skills',
     requests: t.requests,
     more: t.more,
-    conversations: t.conversations,
+    ...Object.fromEntries(sections.map((section) => [section.page, section.label])),
   }
-  const title = $derived(
-    sectionsFor(app.simple).find((section) => section.page === app.route.page)?.label ??
-      PAGE_NAMES[app.route.page] ??
-      app.current?.title,
-  )
+  const title = $derived(PAGE_NAMES[app.route.page] ?? app.current?.title)
 
   function shortcut(event: KeyboardEvent) {
     if (event.key.toLowerCase() !== 'k' || !(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return
     // Where there is nothing to search yet, the browser keeps the keys.
-    if (!workspace || starting || welcoming || app.link.state === 'signedOut') return
+    if (!workspace || starting || app.link.state === 'signedOut') return
     event.preventDefault()
     app.searching = !app.searching
   }
@@ -116,10 +100,6 @@
 />
 <svelte:document onvisibilitychange={() => (visible = document.visibilityState === 'visible')} />
 <svelte:head><title>{title ? `${title} | anarchy` : 'anarchy'}</title></svelte:head>
-
-{#snippet home(shown: NonNullable<typeof workspace>)}
-  {#await today() then { default: Today }}<Today workspace={shown} />{/await}
-{/snippet}
 
 {#snippet requests(shown: NonNullable<typeof workspace>)}
   {#await requestsPage() then { default: RequestsPage }}<RequestsPage workspace={shown} />{/await}
@@ -138,11 +118,7 @@
 {/snippet}
 
 {#snippet settings(shown: NonNullable<typeof workspace>)}
-  {#if app.simple}
-    {#await simpleSettings() then { default: Settings }}<Settings workspace={shown} />{/await}
-  {:else}
-    {#await settingsPage() then { default: SettingsPage }}<SettingsPage workspace={shown} />{/await}
-  {/if}
+  {#await settingsPage() then { default: SettingsPage }}<SettingsPage workspace={shown} />{/await}
 {/snippet}
 
 {#snippet usage(shown: NonNullable<typeof workspace>)}
@@ -172,24 +148,14 @@
     {#await entering() then { default: Entering }}<Entering {expired} />{/await}
   {/if}
 {:else if workspace}
-  {#if welcoming}
-    {#await welcome() then { default: Welcome }}<Welcome />{/await}
-  {:else if starting}
+  {#if starting}
     {#await firstSteps() then { default: FirstSteps }}<FirstSteps {workspace} />{/await}
-  {:else if narrow.current && app.route.page === (app.simple ? 'conversations' : 'home')}
+  {:else if narrow.current && app.route.page === 'home'}
     <MobileHome {workspace} />
   {:else}
     <div class="flex h-full gap-3 mid:p-3">
-      {#if !narrow.current}
-        {#if app.simple}
-          {#await menu() then { default: Menu }}<Menu {workspace} />{/await}
-        {:else}
-          <Sidebar {workspace} />
-        {/if}
-      {/if}
-      {#if app.simple && app.route.page === 'home'}
-        {@render home(workspace)}
-      {:else if app.route.page === 'agents'}
+      {#if !narrow.current}<Sidebar {workspace} />{/if}
+      {#if app.route.page === 'agents'}
         {@render agents(workspace)}
       {:else if app.route.page === 'skills'}
         {@render skills(workspace)}

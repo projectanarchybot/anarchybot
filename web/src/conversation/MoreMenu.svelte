@@ -3,7 +3,7 @@
 
   const confirm = later(() => import('../ui/Confirm.svelte'))
   const renameDialog = later(() => import('./RenameDialog.svelte'))
-  const moveDialog = later(() => import('../folders/MoveDialog.svelte'), true)
+  const moveDialog = later(() => import('../folders/MoveDialog.svelte'))
 </script>
 
 <script lang="ts">
@@ -26,10 +26,7 @@
   let { conversation, onattachments }: Props = $props()
 
   const app = useApp()
-  // The computer of the server and the folders of projects are not named on the simple screens.
-  const browses = $derived(
-    !app.simple && app.workspace?.browser && app.agentsOf(conversation.agentIds).some((agent) => agent.browses),
-  )
+  const browses = $derived(app.workspace?.browser && app.agentsOf(conversation.agentIds).some((agent) => agent.browses))
   const id = $props.id()
 
   let menu = $state<HTMLElement>()
@@ -88,14 +85,14 @@
     {#if onattachments}
       {@render line('paperclip', t.conversationMenu.attachments(conversation.attachments.length), onattachments)}
     {/if}
-    {#if app.owns && !app.simple}{@render line('squareTerminal', t.panelNames.terminal, () => app.showPanel('terminal'))}{/if}
-    {#if app.participates && !app.simple}{@render line('appWindow', t.panelNames.preview, () => app.showPanel('preview'))}{/if}
+    {#if app.owns}{@render line('squareTerminal', t.panelNames.terminal, () => app.showPanel('terminal'))}{/if}
+    {#if app.participates}{@render line('appWindow', t.panelNames.preview, () => app.showPanel('preview'))}{/if}
     {#if browses}
       {@render line('globe', t.panelNames.browser, () => (location.hash = browserHref(conversation.id)))}
     {/if}
     {#if app.participates}
       {@render line('pencil', t.conversationMenu.rename, () => (renaming = true))}
-      {#if folders.length > 0 && !app.simple}{@render line('folder', t.conversationMenu.keepIn, () => (moving = true))}{/if}
+      {#if folders.length > 0}{@render line('folder', t.conversationMenu.keepIn, () => (moving = true))}{/if}
       {@render line('trash', t.conversationMenu.remove, () => (removing = true), 'text-red-ink')}
     {/if}
   </ul>

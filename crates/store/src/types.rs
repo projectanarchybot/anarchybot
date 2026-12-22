@@ -171,7 +171,7 @@ text_enums! {
         /// Also holds the accounts, the keys and the computer.
         Owner = "owner",
     }
-    Shape { Domes = "domes", Pinwheel = "pinwheel", Leaf = "leaf", Ring = "ring", Bowl = "bowl" }
+    Shape { Domes = "domes", Pinwheel = "pinwheel", Leaf = "leaf", Ring = "ring" }
     Color { Orange = "orange", Blue = "blue", Green = "green", Violet = "violet" }
     /// How an assistant talks.
     Manner { Direct = "direct", Close = "close", Formal = "formal" }

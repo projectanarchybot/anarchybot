@@ -48,7 +48,7 @@ async fn the_first_use_gives_the_owner_an_assistant_that_stays() -> Result<()> {
     let mut owner = running.tab().await?;
     let agent = new_id();
     let start = json!({"type": "startAssistant", "agentId": agent, "conversationId": new_id(),
-        "messageId": new_id(), "name": "Lia", "shape": "bowl", "color": "violet",
+        "messageId": new_id(), "name": "Lia", "shape": "ring", "color": "violet",
         "persona": chosen_persona(), "greeting": "Oi, Marina!"});
     let (_, reason) = owner.refusal(start.clone()).await?;
     assert_eq!(reason, "notSignedIn");

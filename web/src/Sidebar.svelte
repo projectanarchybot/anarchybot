@@ -2,7 +2,7 @@
   import { later } from './lib/lazy'
 
   // Only for who keeps folders.
-  const folderList = later(() => import('./folders/FolderList.svelte'), true)
+  const folderList = later(() => import('./folders/FolderList.svelte'))
 </script>
 
 <script lang="ts">
@@ -17,12 +17,12 @@
   import { sections } from './lib/sections'
   import { t } from './lib/texts'
   import ProjectMenu from './projects/ProjectMenu.svelte'
+  import Count from './ui/Count.svelte'
   import Icon from './ui/Icon.svelte'
   import IconButton from './ui/IconButton.svelte'
   import IconTile from './ui/IconTile.svelte'
   import type { IconName } from './ui/icons'
   import Logo from './ui/Logo.svelte'
-  import NavLink from './ui/NavLink.svelte'
   import SpendCard from './ui/SpendCard.svelte'
 
   type Props = { workspace: Workspace }
@@ -34,7 +34,19 @@
 </script>
 
 {#snippet section(icon: IconName, label: string, page: Route['page'], href: string, count = 0)}
-  <NavLink {icon} {label} {href} {count} current={page === sectionOf(app.route.page)} />
+  {const current = $derived(page === sectionOf(app.route.page))}
+  <a
+    class={[
+      'flex h-10.5 w-full items-center gap-3 rounded-[14px] px-3 font-medium',
+      current ? 'bg-card shadow-[0_1px_3px_#0000001a]' : 'text-muted hover:text-ink',
+    ]}
+    {href}
+    aria-current={current ? 'page' : undefined}
+  >
+    <Icon name={icon} />
+    <span class="flex-1">{label}</span>
+    {#if count > 0}<Count value={count} />{/if}
+  </a>
 {/snippet}
 
 <div class="flex w-64 flex-none flex-col gap-5 p-1">

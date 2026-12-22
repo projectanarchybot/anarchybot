@@ -1,10 +1,10 @@
 import { expect } from '@playwright/test'
 import { problemsOf } from '../problems'
-import { createAgent, enter, test } from './server'
+import { createAgent, test } from './server'
 
 test('a routine is run by hand and by a call to its address', async ({ page, server }) => {
   const problems = problemsOf(page)
-  await enter(page, server)
+  await page.goto(server.link)
   await createAgent(page, 'Nina')
   await page.evaluate(() => (location.hash = '#/rotinas/nova'))
   await page.getByRole('textbox', { name: 'Nome da rotina' }).fill('Avisos')

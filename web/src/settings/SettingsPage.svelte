@@ -6,7 +6,9 @@
 </script>
 
 <script lang="ts">
+  import { untrack } from 'svelte'
   import { narrow, useApp } from '../lib/app.svelte'
+  import { Asking } from '../lib/asking.svelte'
   import type { Workspace } from '../lib/protocol'
   import { MORE, SETTINGS, settingsHref, type SettingsGroup } from '../lib/route'
   import { t } from '../lib/page-texts'
@@ -21,8 +23,6 @@
   import { groupLooks, SHARED_GROUPS } from './groups'
   import InstallCard from './InstallCard.svelte'
   import LanguageCard from './LanguageCard.svelte'
-  import { loadSettings } from './loading.svelte'
-  import ModeCard from './ModeCard.svelte'
   import AccountsCard from './AccountsCard.svelte'
   import NoticesCard from './NoticesCard.svelte'
   import PlacesCard from './PlacesCard.svelte'
@@ -35,7 +35,16 @@
   let { workspace }: Props = $props()
 
   const app = useApp()
-  const loading = loadSettings(app, () => workspace)
+  const loading = new Asking()
+  // What changed in another tab since the last visit is seen too.
+  void loading.run(() => app.change({ type: 'settings' }))
+
+  // A sign-in finishes in another tab, and only the server knows.
+  const before = untrack(() => workspace.connectorsRev)
+  $effect(() => {
+    // A refusal is already logged by the connection.
+    if (workspace.connectorsRev !== before) untrack(() => void app.change({ type: 'settings' }).catch(() => {}))
+  })
 
   const settings = $derived(app.settings)
   const group = $derived(app.route.page === 'settings' ? app.route.group : undefined)
@@ -46,9 +55,7 @@
 
 {#snippet card(name: SettingsGroup)}
   {#if settings && (app.owns || SHARED_GROUPS.includes(name))}
-    {#if name === 'assistente'}
-      <ModeCard wanted={group === name} />
-    {:else if name === 'modelos'}
+    {#if name === 'modelos'}
       <AccountsCard {settings} wanted={group === name} />
     {:else if name === 'servicos'}
       <ServicesCard providers={settings.providers} wanted={group === name} />
@@ -92,7 +99,6 @@
     {:else}
       <div class="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] items-start gap-3.5">
         <div class="flex flex-col gap-3.5">
-          {@render card('assistente')}
           {@render card('modelos')}
           {@render card('servicos')}
           {@render card('conectores')}

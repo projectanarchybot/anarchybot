@@ -1,9 +1,9 @@
 import { expect, type Page } from '@playwright/test'
-import { type RealServer, begin, createAgent, enter, test } from './server'
+import { begin, createAgent, test, type RealServer } from './server'
 
 /** Nina wants to run `make` and waits for the person. */
 async function asking(page: Page, server: RealServer) {
-  await enter(page, server)
+  await page.goto(server.link)
   await createAgent(page, 'Nina')
   await begin(page, 'use bash make')
   const card = page.getByRole('region', { name: 'Nina quer rodar um comando' })

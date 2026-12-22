@@ -1,13 +1,4 @@
 /** What the first screen does not draw, so that it does not download it. */
-import calendar from 'lucide-static/icons/calendar.svg?raw'
-import heartPulse from 'lucide-static/icons/heart-pulse.svg?raw'
-import mail from 'lucide-static/icons/mail.svg?raw'
-import newspaper from 'lucide-static/icons/newspaper.svg?raw'
-import plane from 'lucide-static/icons/plane.svg?raw'
-import receipt from 'lucide-static/icons/receipt.svg?raw'
-import shoppingBasket from 'lucide-static/icons/shopping-basket.svg?raw'
-import smile from 'lucide-static/icons/smile.svg?raw'
-import wrench from 'lucide-static/icons/wrench.svg?raw'
 import archive from 'lucide-static/icons/archive.svg?raw'
 import arrowLeft from 'lucide-static/icons/arrow-left.svg?raw'
 import arrowRight from 'lucide-static/icons/arrow-right.svg?raw'
@@ -35,15 +26,6 @@ import user from 'lucide-static/icons/user-round.svg?raw'
 import wallet from 'lucide-static/icons/wallet.svg?raw'
 
 export const more = {
-  wrench: { svg: wrench },
-  smile: { svg: smile },
-  shoppingBasket: { svg: shoppingBasket },
-  receipt: { svg: receipt },
-  plane: { svg: plane },
-  newspaper: { svg: newspaper },
-  mail: { svg: mail },
-  heartPulse: { svg: heartPulse },
-  calendar: { svg: calendar },
   archive: { svg: archive },
   arrowLeft: { svg: arrowLeft },
   arrowRight: { svg: arrowRight },

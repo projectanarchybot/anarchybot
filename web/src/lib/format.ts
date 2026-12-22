@@ -3,7 +3,6 @@ import { t } from './texts'
 const day = new Intl.DateTimeFormat(t.language, { day: 'numeric', month: 'short' })
 const clock = new Intl.DateTimeFormat(t.language, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
 const month = new Intl.DateTimeFormat(t.language, { month: 'long' })
-const weekday = new Intl.DateTimeFormat(t.language, { weekday: 'long', day: 'numeric', month: 'long' })
 const monthAndYear = new Intl.DateTimeFormat(t.language, { month: 'long', year: 'numeric' })
 const money = new Intl.NumberFormat(t.language, { style: 'currency', currency: 'USD' })
 const roundMoney = new Intl.NumberFormat(t.language, { style: 'currency', currency: 'USD', maximumFractionDigits: 0 })
@@ -38,9 +37,6 @@ const capitalized = (words: string): string => words.charAt(0).toLocaleUpperCase
 /** The name of a month, with its year when that is not this one. */
 export const monthTitle = (first: Date, now: number): string =>
   capitalized((first.getFullYear() === new Date(now).getFullYear() ? month : monthAndYear).format(first))
-
-/** A day as said at the top of it: "Terça, 22 de dezembro". */
-export const dayTitle = (at: number): string => capitalized(weekday.format(at).replace('-feira', ''))
 
 export const shortDay = (at: number | Date): string => day.format(at)
 

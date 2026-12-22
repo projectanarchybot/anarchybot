@@ -16,12 +16,7 @@
 </script>
 
 <script lang="ts">
-  import { useApp } from '../lib/app.svelte'
-
   let { class: extra }: { class?: string } = $props()
-
-  const app = useApp()
-  const abilities = $derived(app.simple ? { ...t.people.abilities, ...t.plain.abilities } : t.people.abilities)
 </script>
 
 <section class={['card flex-none gap-3! rounded-3xl! p-5!', extra]}>
@@ -36,7 +31,7 @@
     <tbody>
       {#each ABILITIES as [ability, least] (ability)}
         <tr>
-          <th scope="row" class="py-3 pr-2 text-left font-normal">{abilities[ability]}</th>
+          <th scope="row" class="py-3 pr-2 text-left font-normal">{t.people.abilities[ability]}</th>
           {#each ROLES as role (role)}
             {const may = $derived(ROLES.indexOf(role) >= ROLES.indexOf(least))}
             <td class="text-center">
