@@ -183,6 +183,8 @@ async fn a_conversation_that_ends_wakes_who_waits_for_it() -> Result<()> {
     let asked = wait_for("conversation_ended", "slow", "echo acabou");
     let id = converse_and_wait(&team, &nina, &asked).await?;
     only_wait(&team).await?;
+    // What the first answer told is still in the other one.
+    events = team.core.watch();
 
     team.core.stop(other, nina.clone()).await?;
     until_done(&mut events, &id, &nina).await?;
@@ -306,12 +308,8 @@ async fn run_to_the_end(team: &Team, plan: &RoutinePlan) -> Result<()> {
     team.core
         .run_routine(plan.id.clone(), PersonId::owner())
         .await?;
-    events_until(&mut events, |event| {
-        matches!(event, Event::Activities { activities, .. } if activities.iter().any(|one| {
-            matches!(one.state, ActivityState::Done { .. } | ActivityState::Failed(_))
-        }))
-    })
-    .await?;
+    // Told once per run, after what it counts.
+    events_until(&mut events, |event| matches!(event, Event::Closed { .. })).await?;
     Ok(())
 }
 
