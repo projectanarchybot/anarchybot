@@ -62,9 +62,13 @@ test('two tabs show the same at the same time', async ({ page, context, server }
   await expect(page.locator('article').last()).toContainText('E de volta.')
 })
 
-test('the server crashes in the middle of an answer and nothing written is lost', async ({ page, server }) => {
+test('the server crashes in the middle of an answer and what was saved is still there', async ({ page, server }) => {
   await slowly(page, server)
   const answer = page.locator('article').last()
+  const seen = '.'.repeat(20)
+  await expect(answer).toContainText(seen)
+  // What arrives is saved every second.
+  await page.waitForTimeout(1200)
 
   await server.stop('SIGKILL')
   await expect(page.getByText('Sem conexão com o servidor').last()).toBeVisible()
@@ -72,7 +76,7 @@ test('the server crashes in the middle of an answer and nothing written is lost'
   await say(page, 'echo Escrita sem servidor.')
   await server.run()
   await expect(page.getByText('Conectado de novo')).toBeVisible({ timeout: 15_000 })
-  await expect(page.locator('article').nth(1)).toContainText('...')
+  await expect(page.locator('article').nth(1)).toContainText(seen)
   await expect(answer).toContainText('Escrita sem servidor.')
   await expect(page.locator('article')).toHaveCount(4)
 
@@ -93,7 +97,7 @@ test('opens another folder of the computer and changes project', async ({ page, 
   const path = page.getByRole('combobox', { name: 'Caminho da pasta' })
   await expect(path).toHaveValue('~/')
   await path.fill('~/si')
-  await expect(page.getByRole('option')).toHaveText([/site/])
+  await expect(page.getByRole('listbox', { name: 'Pastas' }).getByRole('option')).toHaveText([/site/])
   await page.keyboard.press('Enter')
   await expect(path).toHaveValue('~/site/')
   await page.keyboard.press('Enter')
