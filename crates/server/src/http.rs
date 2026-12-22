@@ -16,7 +16,7 @@ use axum::{
 use crate::{
     App, access, attachments, browsing, calls, connection, entry, files, oauth,
     preview::Preview,
-    terminal,
+    roles, terminal,
     wire::{Me, Notice, frame},
 };
 
@@ -219,7 +219,8 @@ async fn browser_of(
     Path(conversation): Path<ConversationId>,
     upgrade: WebSocketUpgrade,
 ) -> Response {
-    let Ok(viewer) = app.core.watch_browser(conversation.clone()).await else {
+    let acts = who.role >= roles::least_in_browser(&browsing::Command::Take);
+    let Ok(viewer) = app.core.watch_browser(conversation.clone(), acts).await else {
         return StatusCode::NOT_FOUND.into_response();
     };
     let tracked = app.tasks.token();

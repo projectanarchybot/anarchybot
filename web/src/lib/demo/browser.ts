@@ -39,12 +39,23 @@ export class DemoBrowser {
 
   line(events: BrowserEvents): BrowserLine {
     let size = { width: 880, height: 640 }
-    let latest = 0
+    // As the server does: the next picture goes only once the last is on the screen, or an older
+    // one, decoded later, could be drawn over a newer one.
+    let drawing = false
+    let stale = false
+    const picture = () => {
+      if (drawing) return void (stale = true)
+      drawing = true
+      stale = false
+      const shown = () => {
+        drawing = false
+        if (stale) picture()
+      }
+      shop(size.width, size.height).toBlob((jpeg) => jpeg && events.picture(jpeg, shown), 'image/jpeg')
+    }
     const show = () => {
       events.told(this.#state(size))
-      const made = ++latest
-      // Encoding may end out of order, and an older picture must not cover a newer one.
-      shop(size.width, size.height).toBlob((jpeg) => jpeg && made === latest && events.picture(jpeg, () => {}), 'image/jpeg')
+      picture()
     }
     // After the screen is ready to take it, as a socket would be.
     const timer = setTimeout(() => {

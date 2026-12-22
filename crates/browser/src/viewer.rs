@@ -23,6 +23,8 @@ struct Looked {
 /// The person looking. Looking ends when it is dropped.
 pub struct Viewer {
     window: Arc<Window>,
+    /// Whether they may take it over.
+    acts: bool,
     changed: watch::Receiver<()>,
     /// The page last looked at, with what it tells.
     page: Option<Looked>,
@@ -33,13 +35,15 @@ pub struct Viewer {
 }
 
 impl Browsers {
+    /// Someone who looks, and who may take it over when `acts`.
     #[must_use]
-    pub fn watch(&self, conversation: &str) -> Viewer {
+    pub fn watch(&self, conversation: &str, acts: bool) -> Viewer {
         let window = self.window(conversation);
-        window.watched(true);
+        window.come(acts);
         let changed = window.changed.subscribe();
         Viewer {
             window,
+            acts,
             changed,
             page: None,
             size: None,
@@ -237,7 +241,7 @@ impl Viewer {
 
 impl Drop for Viewer {
     fn drop(&mut self) {
-        if self.window.watched(false) > 0 {
+        if self.window.leave(self.acts) > 0 {
             return;
         }
         if let Some(shown) = self.window.shown()

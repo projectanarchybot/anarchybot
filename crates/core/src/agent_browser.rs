@@ -119,7 +119,7 @@ impl Core {
         self.inner.browsers.available()
     }
 
-    /// The browser of a conversation, for the person to look at.
+    /// The browser of a conversation, for the person to look at, and to take over when `acts`.
     ///
     /// # Errors
     ///
@@ -127,8 +127,10 @@ impl Core {
     pub async fn watch_browser(
         &self,
         conversation_id: ConversationId,
+        acts: bool,
     ) -> Result<Viewer, CoreError> {
-        let viewer = self.inner.browsers.watch(&conversation_id.to_string());
+        let browsers = &self.inner.browsers;
+        let viewer = browsers.watch(&conversation_id.to_string(), acts);
         self.inner.store.conversation(conversation_id).await?;
         Ok(viewer)
     }
