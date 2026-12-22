@@ -1,18 +1,19 @@
 //! What goes through the socket. The other side of it is `web/src/lib/protocol.ts`.
 
 use anarchy_core::{
-    Activity, ActivityState, Changes, DiffLine, Event, FoundSkill, ProviderProblem, Secret,
-    ServiceProblem,
+    Activity, ActivityState, Changes, DiffLine, Event, FoundSkill, ItemInput, ProviderProblem,
+    Secret, ServiceProblem,
 };
 use anarchy_store::{
     AccountId, Agent, AgentId, AgentSpending, Answer, Approval, ApprovalId, Asked, Attachment,
     AttachmentId, BrowserId, Chosen, Color, ConnectorError, ConnectorId, ConversationFolder,
     ConversationId, Engine, FailureKind, Flow, FlowId, FlowRun, FlowRunId, FlowStep, FolderId,
-    Found, Group, GroupId, Handoff, InvitationId, Language, MemoryOverview, MemoryPage, Message,
-    MessageId, MonthUsage, Note, NoteId, NoticeKinds, NoticePreferences, NoticeWay, PageDraft,
-    PageFound, PageId, PageVersion, PersonId, PersonName, Profile, ProjectId, ProposalId,
-    ProviderId, Role, Routine, RoutineId, RoutinePlan, SecretId, Shape, Skill, SkillDraft, SkillId,
-    SkillVersion, SkillsOverview, Step, StepKind, Teamwork,
+    Found, Group, GroupId, Handoff, InvitationId, Item, ItemChange, ItemId, Language,
+    MemoryOverview, MemoryPage, Message, MessageId, MonthUsage, Note, NoteId, NoticeKinds,
+    NoticePreferences, NoticeWay, PageDraft, PageFound, PageId, PageVersion, PersonId, PersonName,
+    Profile, ProjectId, ProposalId, ProviderId, Quiet, Role, Routine, RoutineId, RoutinePlan,
+    SecretId, Shape, Skill, SkillDraft, SkillId, SkillVersion, SkillsOverview, Step, StepKind,
+    Teamwork,
 };
 use axum::extract::ws::Utf8Bytes;
 use serde::{Deserialize, Serialize};
@@ -32,6 +33,8 @@ pub(crate) enum Command {
         open: Vec<Shown>,
         /// The project the tab was last looking at.
         project_id: Option<ProjectId>,
+        /// The time zone of the browser, in which the person reads times.
+        zone: Option<String>,
     },
     Open {
         conversation_id: ConversationId,
@@ -256,6 +259,45 @@ pub(crate) enum Command {
     WholeFile {
         conversation_id: ConversationId,
         path: String,
+    },
+    /// The things of the assistant that pass the filter, a page at a time, from page 0.
+    Items {
+        kind: Option<String>,
+        list: Option<String>,
+        /// Words of the title or the notes.
+        text: Option<String>,
+        /// The first and last day, `YYYY-MM-DD`.
+        from: Option<String>,
+        to: Option<String>,
+        done: Option<bool>,
+        #[serde(default)]
+        page: u32,
+    },
+    SaveItem {
+        item: ItemInput,
+    },
+    FinishItem {
+        id: ItemId,
+        done: bool,
+    },
+    RemoveItem {
+        id: ItemId,
+    },
+    /// Takes back the latest change of a thing.
+    UndoItem {
+        id: ItemId,
+    },
+    ItemHistory {
+        id: ItemId,
+    },
+    /// What a sealed field holds.
+    RevealItemField {
+        id: ItemId,
+        field: String,
+    },
+    /// The quiet hours of the person: read, or set when given.
+    Quiet {
+        set: Option<Quiet>,
     },
     /// The routines of the project of the tab. Each command about them answers with the list.
     Routines,
@@ -547,6 +589,11 @@ pub(crate) enum Payload {
     Found(Vec<Found>),
     Usage(MonthUsage),
     Routines(Routines),
+    Items(Vec<Item>),
+    Item(Box<Item>),
+    ItemHistory(Vec<ItemChange>),
+    Revealed(String),
+    Quiet(Option<Quiet>),
     Flows(Vec<Flow>),
     CallAddress(CallAddress),
     Memory(MemoryOverview),
@@ -872,6 +919,9 @@ pub(crate) struct Workspace<'a> {
     /// only the owner ever entered.
     #[serde(skip_serializing_if = "<[_]>::is_empty")]
     pub(crate) people: &'a [PersonName],
+    /// Another one means the things are to be asked for again.
+    #[serde(rename = "itemsRev", skip_serializing_if = "is_zero")]
+    pub(crate) items_rev: u32,
     /// Another one means the routines are to be asked for again.
     #[serde(rename = "routinesRev", skip_serializing_if = "is_zero")]
     pub(crate) routines_rev: u32,
@@ -1231,6 +1281,7 @@ impl Change {
         let change = match event {
             Event::Workspace
             | Event::Routines
+            | Event::Items
             | Event::Flows
             | Event::Memory
             | Event::Skills

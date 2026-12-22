@@ -11,7 +11,7 @@ const P256DH: &str =
 const AUTH: &str = "BTBZMqHH6r4Tts7J_aSIgg";
 
 /// Who ties the chat.
-const PERSON: i64 = 10;
+pub(super) const PERSON: i64 = 10;
 const STRANGER: i64 = 20;
 
 fn subscribe(endpoint: &str) -> Value {
@@ -31,7 +31,7 @@ fn typed(who: i64, text: &str) -> Value {
 }
 
 /// A button pressed by one person under a message.
-fn pressed(who: i64, message_id: &Value, data: &Value) -> Value {
+pub(super) fn pressed(who: i64, message_id: &Value, data: &Value) -> Value {
     json!({
         "id": new_id(), "from": {"id": who}, "data": data,
         "message": {"message_id": message_id, "chat": {"id": who, "type": "private"}},
@@ -63,7 +63,7 @@ async fn connected(tab: &mut Tab) -> Result<String> {
 }
 
 /// The same, with the chat already tied.
-async fn away_and_tied() -> Result<(FakeAway, Team)> {
+pub(super) async fn away_and_tied() -> Result<(FakeAway, Team)> {
     let (fake, mut team) = away().await?;
     let code = connected(&mut team.tab).await?;
     fake.hear("message", typed(PERSON, &code)).await?;

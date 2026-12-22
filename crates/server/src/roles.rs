@@ -13,6 +13,8 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::EndSession { .. }
         | Command::Flows
         | Command::Handoffs { .. }
+        | Command::ItemHistory { .. }
+        | Command::Items { .. }
         | Command::Memory
         | Command::MemoryNotes { .. }
         | Command::MemoryPage { .. }
@@ -21,6 +23,7 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::Open { .. }
         | Command::Profile { .. }
         | Command::Project { .. }
+        | Command::Quiet { .. }
         | Command::Routines
         | Command::Search { .. }
         | Command::SearchMemory { .. }
@@ -40,6 +43,7 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::Assemble { .. }
         | Command::Create { .. }
         | Command::CreateAgent { .. }
+        | Command::FinishItem { .. }
         | Command::MoveConversation { .. }
         | Command::NewCallAddress { .. }
         | Command::OpenPreview { .. }
@@ -58,6 +62,7 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::RemoveFlow { .. }
         | Command::RemoveFolder { .. }
         | Command::RemoveGroup { .. }
+        | Command::RemoveItem { .. }
         | Command::RemoveMemoryNote { .. }
         | Command::RemoveMemoryPage { .. }
         | Command::RemoveRoutine { .. }
@@ -66,14 +71,17 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::RestoreMemoryVersion { .. }
         | Command::RestoreSkillVersion { .. }
         | Command::Resume { .. }
+        | Command::RevealItemField { .. }
         | Command::RunFlow { .. }
         | Command::RunRoutine { .. }
+        | Command::SaveItem { .. }
         | Command::Send { .. }
         | Command::Steer { .. }
         | Command::Stop { .. }
         | Command::StopAssembly
         | Command::StopFlow { .. }
         | Command::Typing { .. }
+        | Command::UndoItem { .. }
         | Command::UpdateAgent { .. }
         | Command::WaitReset { .. } => Role::Member,
         // The accounts, the keys, the money, the computer and the people.
@@ -161,7 +169,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 105);
+        assert_eq!(kinds.len(), 113);
         Ok(())
     }
 }

@@ -164,6 +164,7 @@ async fn read(app: &App, common: &Common, shown: &ProjectUse) -> Result<Utf8Byte
         runs,
         live,
         requests: &common.requests,
+        items_rev: app.hub.items_rev(),
         routines_rev: app.hub.routines_rev(),
         flows_rev: app.hub.flows_rev(),
         memory_rev: app.hub.memory_rev(),
