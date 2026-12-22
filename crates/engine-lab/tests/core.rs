@@ -111,6 +111,40 @@ async fn until_answering(events: &mut Receiver<Event>, agent: &AgentId) -> Resul
     Ok(())
 }
 
+/// Starts a conversation where the agent talks until stopped, and waits until it does.
+async fn busy(team: &Team, agent: &AgentId) -> Result<(Receiver<Event>, ConversationId)> {
+    let mut events = team.core.watch();
+    let id = team.converse(&[agent], "slow").await?;
+    until_text(&mut events, &id).await?;
+    Ok((events, id))
+}
+
+async fn stop(
+    team: &Team,
+    events: &mut Receiver<Event>,
+    id: &ConversationId,
+    agent: &AgentId,
+) -> Result<()> {
+    team.core.stop(id.clone(), agent.clone()).await?;
+    until_stopped(events, id, agent).await
+}
+
+/// The only agent that was answering was cut by the server going down.
+fn assert_cut(opened: &OpenConversation) {
+    let states: Vec<_> = opened.activities.iter().map(|one| &one.state).collect();
+    assert!(
+        matches!(&states[..], [ActivityState::Failed(failure)]
+            if failure.kind == FailureKind::ServerStopped),
+        "{states:?}"
+    );
+}
+
+/// What was written before an answer was cut short is kept, and closed.
+fn assert_kept(messages: &[Message]) {
+    let last = messages.last();
+    assert!(last.is_some_and(|message| message.text.starts_with('.') && !message.open));
+}
+
 async fn ask(team: &Team, id: &ConversationId, agent: &AgentId, text: &str) -> Result<String> {
     let mut events = team.core.watch();
     team.send(id, text).await?;
@@ -176,9 +210,7 @@ async fn a_message_is_told_and_answered_piece_by_piece() -> Result<()> {
 #[tokio::test]
 async fn a_mention_brings_another_agent_who_waits_in_line() -> Result<()> {
     let (team, nina, ivo) = team_of_two(4).await?;
-    let mut events = team.core.watch();
-    let id = team.converse(&[&nina], "slow").await?;
-    until_answering(&mut events, &nina).await?;
+    let (mut events, id) = busy(&team, &nina).await?;
 
     team.send(&id, "@Ivo veja").await?;
 
@@ -213,17 +245,14 @@ async fn a_mention_brings_another_agent_who_waits_in_line() -> Result<()> {
 #[tokio::test]
 async fn conversations_answer_at_the_same_time() -> Result<()> {
     let (team, nina) = team_of_one(Engine::Claude, 4).await?;
-    let mut events = team.core.watch();
-    let first = team.converse(&[&nina], "slow").await?;
-    until_text(&mut events, &first).await?;
+    let (mut events, first) = busy(&team, &nina).await?;
 
     let second = team.converse(&[&nina], "slow").await?;
     until_text(&mut events, &second).await?;
     until_text(&mut events, &first).await?;
 
     for id in [first, second] {
-        team.core.stop(id.clone(), nina.clone()).await?;
-        until_stopped(&mut events, &id, &nina).await?;
+        stop(&team, &mut events, &id, &nina).await?;
     }
     Ok(())
 }
@@ -231,9 +260,7 @@ async fn conversations_answer_at_the_same_time() -> Result<()> {
 #[tokio::test]
 async fn the_limit_of_turns_makes_conversations_wait() -> Result<()> {
     let (team, nina) = team_of_one(Engine::Claude, 1).await?;
-    let mut events = team.core.watch();
-    let first = team.converse(&[&nina], "slow").await?;
-    until_text(&mut events, &first).await?;
+    let (mut events, first) = busy(&team, &nina).await?;
 
     let second = team.converse(&[&nina], "echo depois").await?;
     let waiting = open(&team, &second).await?;
@@ -256,15 +283,11 @@ async fn the_limit_of_turns_makes_conversations_wait() -> Result<()> {
 #[tokio::test]
 async fn stopping_keeps_what_was_written_and_resuming_goes_on() -> Result<()> {
     let (team, nina) = team_of_one(Engine::Claude, 4).await?;
-    let mut events = team.core.watch();
-    let id = team.converse(&[&nina], "slow").await?;
-    until_text(&mut events, &id).await?;
+    let (mut events, id) = busy(&team, &nina).await?;
 
-    team.core.stop(id.clone(), nina.clone()).await?;
-    until_stopped(&mut events, &id, &nina).await?;
+    stop(&team, &mut events, &id, &nina).await?;
 
-    let kept = messages(&team, &id).await?.pop();
-    assert!(kept.is_some_and(|message| message.text.starts_with('.') && !message.open));
+    assert_kept(&messages(&team, &id).await?);
 
     team.core.resume(id.clone(), nina.clone()).await?;
     until_done(&mut events, &id, &nina).await?;
@@ -275,15 +298,11 @@ async fn stopping_keeps_what_was_written_and_resuming_goes_on() -> Result<()> {
 #[tokio::test]
 async fn stopping_takes_an_agent_out_of_the_line() -> Result<()> {
     let (team, nina) = team_of_one(Engine::Claude, 1).await?;
-    let mut events = team.core.watch();
-    let first = team.converse(&[&nina], "slow").await?;
-    until_text(&mut events, &first).await?;
+    let (mut events, first) = busy(&team, &nina).await?;
     let second = team.converse(&[&nina], "echo nunca").await?;
 
-    team.core.stop(second.clone(), nina.clone()).await?;
-    until_stopped(&mut events, &second, &nina).await?;
-    team.core.stop(first.clone(), nina.clone()).await?;
-    until_stopped(&mut events, &first, &nina).await?;
+    stop(&team, &mut events, &second, &nina).await?;
+    stop(&team, &mut events, &first, &nina).await?;
 
     // The one stopped is older, so it would have run before this one.
     converse_and_wait(&team, &nina, "echo depois").await?;
@@ -302,9 +321,7 @@ async fn a_stop_right_after_the_start_is_not_lost() -> Result<()> {
             until_answering(&mut events, &nina).await?;
         }
 
-        team.core.stop(id.clone(), nina.clone()).await?;
-
-        until_stopped(&mut events, &id, &nina).await?;
+        stop(&team, &mut events, &id, &nina).await?;
     }
     Ok(())
 }
@@ -383,21 +400,13 @@ async fn a_failure_of_the_tool_is_told() -> Result<()> {
 #[tokio::test]
 async fn an_answer_cut_by_a_shutdown_is_left_for_the_person_to_resume() -> Result<()> {
     let (team, nina) = team_of_one(Engine::Claude, 4).await?;
-    let mut events = team.core.watch();
-    let id = team.converse(&[&nina], "slow").await?;
-    until_text(&mut events, &id).await?;
+    let (_, id) = busy(&team, &nina).await?;
 
     let team = team.restart().await?;
 
     let opened = open(&team, &id).await?;
-    let states: Vec<_> = opened.activities.into_iter().map(|one| one.state).collect();
-    assert!(
-        matches!(&states[..], [ActivityState::Failed(failure)]
-            if failure.kind == FailureKind::ServerStopped),
-        "{states:?}"
-    );
-    let kept = opened.latest.messages.last();
-    assert!(kept.is_some_and(|message| message.text.starts_with('.') && !message.open));
+    assert_cut(&opened);
+    assert_kept(&opened.latest.messages);
     let mut events = team.core.watch();
     team.core.resume(id.clone(), nina.clone()).await?;
     until_done(&mut events, &id, &nina).await?;
@@ -428,12 +437,7 @@ async fn a_turn_that_said_nothing_runs_again_but_not_forever() -> Result<()> {
 
     let opened = open(&team, &id).await?;
     assert_eq!(opened.latest.messages.len(), 1);
-    let states: Vec<_> = opened.activities.into_iter().map(|one| one.state).collect();
-    assert!(
-        matches!(&states[..], [ActivityState::Failed(failure)]
-            if failure.kind == FailureKind::ServerStopped),
-        "{states:?}"
-    );
+    assert_cut(&opened);
     Ok(())
 }
 
@@ -468,9 +472,7 @@ async fn what_arrives_twice_is_done_once() -> Result<()> {
 #[tokio::test]
 async fn removing_an_agent_stops_it_and_frees_the_line() -> Result<()> {
     let (team, nina, ivo) = team_of_two(4).await?;
-    let mut events = team.core.watch();
-    let id = team.converse(&[&nina], "slow").await?;
-    until_text(&mut events, &id).await?;
+    let (mut events, id) = busy(&team, &nina).await?;
     team.send(&id, "@Ivo veja").await?;
 
     team.core.remove_agent(nina.clone()).await?;
@@ -487,9 +489,7 @@ async fn removing_an_agent_stops_it_and_frees_the_line() -> Result<()> {
 #[tokio::test]
 async fn removing_an_agent_that_waits_tells_the_conversation() -> Result<()> {
     let (team, nina, ivo) = team_of_two(1).await?;
-    let mut events = team.core.watch();
-    let first = team.converse(&[&nina], "slow").await?;
-    until_text(&mut events, &first).await?;
+    let (mut events, first) = busy(&team, &nina).await?;
     let second = team.converse(&[&ivo], "echo nunca").await?;
 
     team.core.remove_agent(ivo).await?;
