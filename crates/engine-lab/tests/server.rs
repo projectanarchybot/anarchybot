@@ -12,6 +12,8 @@ mod permissions;
 mod projects;
 #[path = "server/refusals.rs"]
 mod refusals;
+#[path = "server/routines.rs"]
+mod routines;
 #[path = "server/settings.rs"]
 mod settings;
 

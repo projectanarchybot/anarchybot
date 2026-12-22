@@ -2,6 +2,8 @@
 
 #[path = "core/permissions.rs"]
 mod permissions;
+#[path = "core/routines.rs"]
+mod routines;
 
 use std::path::Path;
 
