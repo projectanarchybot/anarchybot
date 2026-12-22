@@ -957,6 +957,8 @@ const en: typeof pt = {
     full: 'The conversation already has too many files.',
     noSession: 'Your session ended: enter again.',
     noSpace: 'No space left on the disk.',
+    changed: 'This changed while you were writing.',
+    noRoom: 'Too big to keep, or too much is kept already.',
   },
   notDelivered: (why) => `Not sent. ${why}`,
   notStarted: (why) => `The conversation did not start. ${why}`,

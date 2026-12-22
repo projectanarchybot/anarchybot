@@ -32,7 +32,8 @@
 </script>
 
 <Modal labelledby={titleId} width={640} {onclose}>
-  <div class="flex min-h-0 flex-col gap-4 overflow-y-auto p-5">
+  <!-- A long difference scrolls inside the dialog, which sits high enough to leave this much below it. -->
+  <div class="flex max-h-[min(70dvh,640px)] min-h-0 flex-col gap-4 overflow-y-auto p-5">
     <div class="flex items-center gap-3">
       <h2 class="flex-1 text-18 font-semibold" id={titleId}>{t.memory.versions}</h2>
       <IconButton icon="x" label={t.close} onclick={onclose} />

@@ -26,6 +26,9 @@
   })
   let doomed = $state.raw<Note>()
 
+  /** Enough to know which one, short enough for the question to fit the screen. */
+  const excerpt = (text: string) => (text.length > 160 ? `${text.slice(0, 160)}…` : text)
+
   function remove(note: Note) {
     doomed = undefined
     void removing.run(() => app.ask({ type: 'removeMemoryNote', id: note.id }))
@@ -59,7 +62,7 @@
   <Confirm
     icon="trash"
     title={t.memory.removeNoteTitle}
-    text={note.text}
+    text={excerpt(note.text)}
     confirmLabel={t.form.remove}
     onconfirm={() => remove(note)}
     oncancel={() => (doomed = undefined)}

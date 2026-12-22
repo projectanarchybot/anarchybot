@@ -81,15 +81,13 @@ pub(crate) fn memory_tools() -> Vec<OfferedTool> {
 
 /// One use of these tools.
 #[derive(Debug, Deserialize)]
-#[serde(rename_all = "snake_case")]
 pub(crate) enum MemoryRequest {
-    SearchMemory {
-        query: String,
-    },
-    ReadMemory {
-        title: String,
-    },
-    ProposeMemory {
+    #[serde(rename = "search_memory")]
+    Search { query: String },
+    #[serde(rename = "read_memory")]
+    Read { title: String },
+    #[serde(rename = "propose_memory")]
+    Propose {
         title: Option<String>,
         folder: Option<String>,
         text: String,
@@ -111,9 +109,9 @@ impl MemoryRequest {
     /// The words, the title or the note, as the person is told.
     pub(crate) fn about(&self) -> String {
         match self {
-            Self::SearchMemory { query } => query,
-            Self::ReadMemory { title } => title,
-            Self::ProposeMemory { title, text, .. } => title.as_ref().unwrap_or(text),
+            Self::Search { query } => query,
+            Self::Read { title } => title,
+            Self::Propose { title, text, .. } => title.as_ref().unwrap_or(text),
         }
         .clone()
     }
@@ -156,9 +154,9 @@ impl Desk {
 
     pub(crate) async fn run(&self, request: MemoryRequest) -> ToolReply {
         let done = match request {
-            MemoryRequest::SearchMemory { query } => self.search(&query).await,
-            MemoryRequest::ReadMemory { title } => self.read(&title).await,
-            MemoryRequest::ProposeMemory {
+            MemoryRequest::Search { query } => self.search(&query).await,
+            MemoryRequest::Read { title } => self.read(&title).await,
+            MemoryRequest::Propose {
                 title,
                 folder,
                 text,
