@@ -6,10 +6,8 @@
 </script>
 
 <script lang="ts">
-  import { untrack } from 'svelte'
   import EngineList from '../../engines/EngineList.svelte'
   import { narrow, useApp } from '../../lib/app.svelte'
-  import { Asking } from '../../lib/asking.svelte'
   import type { Workspace } from '../../lib/protocol'
   import { MORE, SETTINGS, settingsHref, type SettingsGroup } from '../../lib/route'
   import { t } from '../../lib/page-texts'
@@ -19,6 +17,7 @@
   import { groupLooks, SHARED_GROUPS } from '../../settings/groups'
   import InstallCard from '../../settings/InstallCard.svelte'
   import LanguageCard from '../../settings/LanguageCard.svelte'
+  import { loadSettings } from '../../settings/loading.svelte'
   import ModeSwitch from '../../settings/ModeSwitch.svelte'
   import NoticesCard from '../../settings/NoticesCard.svelte'
   import PlacesCard from '../../settings/PlacesCard.svelte'
@@ -34,8 +33,7 @@
   let { workspace }: Props = $props()
 
   const app = useApp()
-  const loading = new Asking()
-  void loading.run(() => app.change({ type: 'settings' }))
+  const loading = loadSettings(app, () => workspace)
 
   type Group = keyof typeof t.plain.groups & SettingsGroup
   const ALL: Group[] = ['assistente', 'avisos', 'modelos', 'limite', 'pessoas', 'acesso']
@@ -47,12 +45,6 @@
   const group = $derived(groups.find((name) => name === (asked === 'backup' ? 'acesso' : asked)))
   /** With room beside the list, the first group shows until another is chosen. */
   const shown = $derived(group ?? (narrow.current ? undefined : groups[0]))
-
-  // A sign-in finishes in another tab, and only the server knows.
-  const before = untrack(() => workspace.connectorsRev)
-  $effect(() => {
-    if (workspace.connectorsRev !== before) untrack(() => void app.change({ type: 'settings' }).catch(() => {}))
-  })
 </script>
 
 {#snippet content(name: Group)}
