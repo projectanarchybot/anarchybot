@@ -152,6 +152,8 @@ impl Store {
                 "DELETE FROM changes WHERE conversation_id = ?1",
                 // The next run starts another.
                 "UPDATE routines SET conversation_id = NULL WHERE conversation_id = ?1",
+                "UPDATE automations SET conversation_id = NULL WHERE conversation_id = ?1",
+                "UPDATE automation_runs SET conversation_id = NULL WHERE conversation_id = ?1",
                 // What was kept stays, and no longer leads here.
                 "UPDATE memory_pages SET conversation_id = NULL WHERE conversation_id = ?1",
                 "UPDATE memory_notes SET conversation_id = NULL WHERE conversation_id = ?1",
@@ -255,7 +257,7 @@ impl Store {
         self.read(move |connection| {
             let sql = "SELECT m.id, m.agent_id, m.at, m.text, t.id IS NOT NULL, m.seq, m.routine,
                     m.answered_by, m.answered_why, m.read_by, m.switched_to, m.switched_why,
-                    m.person_id
+                    m.person_id, m.automation
                 FROM messages m LEFT JOIN turns t
                     ON t.conversation_id = m.conversation_id AND t.state = 'running'
                     AND t.answer = m.seq
@@ -282,6 +284,7 @@ impl Store {
                     id: row.get(0)?,
                     agent_id: row.get(1)?,
                     routine: row.get(6)?,
+                    automation: row.get(13)?,
                     at: row.get(2)?,
                     text: row.get(3)?,
                     open: row.get(4)?,

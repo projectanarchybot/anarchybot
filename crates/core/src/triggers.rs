@@ -1,0 +1,93 @@
+//! What can set an automation off, in one table. A new source adds a line here and notes its event
+//! in the change that causes it, with [`anarchy_store::Happening`] or `Store::note_event`.
+
+use anarchy_store::{
+    AFTER, BOT_DONE, BOT_FAILED, BOT_WAITS, CALLED, FILE_ARRIVED, ITEM_DONE, ITEM_DUE, ITEM_LATE,
+    ITEM_MADE, TELEGRAM,
+};
+use serde_json::{Map, Value};
+
+pub(crate) struct Trigger {
+    pub(crate) name: &'static str,
+    /// What an automation may ask the event to carry.
+    pub(crate) fields: &'static [&'static str],
+    /// What a test uses when no such event has happened yet.
+    example: &'static [(&'static str, &'static str)],
+}
+
+const THING: &[&str] = &["kind", "list"];
+const LATE: &[&str] = &["kind", "list", AFTER];
+const A_BOT: &[&str] = &["bot"];
+const A_THING: &[(&str, &str)] = &[
+    ("kind", "task"),
+    ("title", "Pagar a conta de luz"),
+    ("date", "2026-12-24"),
+];
+const AN_ANSWER: &[(&str, &str)] = &[("name", "Nina"), ("text", "Terminei o que foi pedido.")];
+const A_MESSAGE: &[(&str, &str)] = &[("text", "Cheguei em casa")];
+
+pub(crate) const TRIGGERS: &[Trigger] = &[
+    Trigger {
+        name: ITEM_MADE,
+        fields: THING,
+        example: A_THING,
+    },
+    Trigger {
+        name: ITEM_DONE,
+        fields: THING,
+        example: A_THING,
+    },
+    Trigger {
+        name: ITEM_DUE,
+        fields: THING,
+        example: A_THING,
+    },
+    Trigger {
+        name: ITEM_LATE,
+        fields: LATE,
+        example: A_THING,
+    },
+    Trigger {
+        name: FILE_ARRIVED,
+        fields: &["type"],
+        example: &[("title", "recibo.jpg"), ("type", "image")],
+    },
+    Trigger {
+        name: BOT_DONE,
+        fields: A_BOT,
+        example: AN_ANSWER,
+    },
+    Trigger {
+        name: BOT_FAILED,
+        fields: A_BOT,
+        example: AN_ANSWER,
+    },
+    Trigger {
+        name: BOT_WAITS,
+        fields: &["bot", AFTER],
+        example: AN_ANSWER,
+    },
+    Trigger {
+        name: CALLED,
+        fields: &[],
+        example: A_MESSAGE,
+    },
+    Trigger {
+        name: TELEGRAM,
+        fields: &[],
+        example: A_MESSAGE,
+    },
+];
+
+impl Trigger {
+    pub(crate) fn of(name: &str) -> Option<&'static Self> {
+        TRIGGERS.iter().find(|trigger| trigger.name == name)
+    }
+
+    pub(crate) fn example(&self) -> Map<String, Value> {
+        self.example
+            .iter()
+            .map(|(name, value)| ((*name).to_owned(), Value::from(*value)))
+            .collect()
+    }
+}

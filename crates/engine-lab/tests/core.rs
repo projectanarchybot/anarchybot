@@ -4,6 +4,8 @@
 mod accounts;
 #[path = "core/assistant.rs"]
 mod assistant;
+#[path = "core/automations.rs"]
+mod automations;
 #[path = "core/connectors.rs"]
 mod connectors;
 #[path = "core/conversations.rs"]

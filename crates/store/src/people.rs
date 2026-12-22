@@ -293,6 +293,7 @@ impl Store {
             found(connection.execute(sql, params![id, at])?, "person")?;
             let ended = browsers::of(connection, &id)?;
             connection.execute("DELETE FROM browsers WHERE person_id = ?1", [id])?;
+            connection.execute("DELETE FROM automations WHERE person_id = ?1", [id])?;
             Ok(ended)
         };
         self.writer.write(change).await

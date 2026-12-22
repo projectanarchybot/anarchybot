@@ -63,6 +63,8 @@ pub(crate) enum Happened {
         name: String,
         conversation_id: Option<ConversationId>,
     },
+    /// An automation turned itself off.
+    AutomationOff { name: String, too_often: bool },
     /// A turn cost this much, in dollars.
     Spent(f64),
 }
@@ -73,6 +75,8 @@ enum Kind {
     Answered,
     Failed,
     RoutineFailed,
+    AutomationOff,
+    TooOften,
     NearLimit,
     LimitReached,
     Reminder,
@@ -83,7 +87,7 @@ impl Kind {
         match self {
             Self::Request => kinds.requests,
             Self::Answered | Self::Failed => kinds.answers,
-            Self::RoutineFailed => kinds.routines,
+            Self::RoutineFailed | Self::AutomationOff | Self::TooOften => kinds.routines,
             Self::NearLimit | Self::LimitReached => kinds.limit,
             Self::Reminder => kinds.reminders,
         }
@@ -124,6 +128,9 @@ impl Notice {
             (Some(id), _) => (id.to_string(), format!("#/conversa/{id}")),
             (None, Kind::NearLimit | Kind::LimitReached) => {
                 ("limit".to_owned(), "#/uso".to_owned())
+            }
+            (None, Kind::AutomationOff | Kind::TooOften) => {
+                ("automations".to_owned(), "#/automacoes".to_owned())
             }
             // One that fails to start has no conversation.
             (None, _) => ("routines".to_owned(), "#/rotinas".to_owned()),
@@ -262,6 +269,18 @@ impl Inner {
             } => Notice {
                 kind: Kind::RoutineFailed,
                 conversation_id,
+                who: name,
+                about: String::new(),
+                approval_id: None,
+                item: None,
+            },
+            Happened::AutomationOff { name, too_often } => Notice {
+                kind: if too_often {
+                    Kind::TooOften
+                } else {
+                    Kind::AutomationOff
+                },
+                conversation_id: None,
                 who: name,
                 about: String::new(),
                 approval_id: None,
@@ -447,6 +466,8 @@ fn body(notice: &Notice, with_text: bool, words: &words::Words) -> String {
         Kind::Answered => words.answered,
         Kind::Failed => words.failed,
         Kind::RoutineFailed => words.routine_failed,
+        Kind::AutomationOff => words.automation_off,
+        Kind::TooOften => words.too_often,
         Kind::NearLimit => words.near_limit,
         Kind::LimitReached => words.limit_reached,
         Kind::Reminder => words.reminder,

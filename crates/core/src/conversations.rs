@@ -58,7 +58,17 @@ impl Core {
     ///
     /// Fails when the database cannot be written.
     pub async fn remove_conversation(&self, id: ConversationId) -> Result<(), CoreError> {
-        let inner = &self.inner;
+        self.inner.remove_conversation(id).await
+    }
+}
+
+impl Inner {
+    /// [`Core::remove_conversation`], which the server also asks of itself.
+    pub(crate) async fn remove_conversation(
+        self: &Arc<Self>,
+        id: ConversationId,
+    ) -> Result<(), CoreError> {
+        let inner = self;
         // So that no turn begins, ends or starts ahead while the conversation goes.
         let order = inner.order.lock().await;
         let Some(removed) = inner.store.remove_conversation(id.clone(), now()).await? else {

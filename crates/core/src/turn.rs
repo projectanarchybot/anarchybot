@@ -10,8 +10,9 @@ use anarchy_engine::{
     TurnStatus,
 };
 use anarchy_store::{
-    ConversationId, Engine, Failure, FailureKind, Message, MessageId, Next, StartedTurn, Step,
-    StepStatus, StoreError, TurnEnd, TurnResult, Usage, Via, model_of,
+    Autonomy, ConversationId, Engine, Failure, FailureKind, Guard, Message, MessageId, Next,
+    StartedTurn, Step, StepStatus, StoreError, TurnEnd, TurnResult, Usage, Via, is_not_so,
+    model_of,
 };
 use tokio::{
     task::JoinSet,
@@ -239,6 +240,15 @@ impl Inner {
         if let Some(errand) = &turn.errand {
             team::lend(&mut turn.agent.profile, &mut turn.folder, &errand.ceiling);
         }
+        // A run of an automation never does by itself what leaves, and a test changes nothing.
+        let guard = turn.step.as_ref().and_then(|step| step.guard);
+        if let Some(guard) = guard {
+            let most = match guard {
+                Guard::Test => Autonomy::Read,
+                Guard::All | Guard::Leaving => Autonomy::Ask,
+            };
+            turn.agent.profile.autonomy = turn.agent.profile.autonomy.min(most);
+        }
         let watch = self.watch_changes(&turn);
         let conversation_id = &turn.conversation_id;
         self.tell_activities(conversation_id, None).await;
@@ -310,7 +320,14 @@ impl Inner {
         // Of a flow, the person hears of the end and of what goes wrong, not of each step.
         let between =
             end.result == TurnResult::Done && turn.step.as_ref().is_some_and(|step| !step.last);
-        let worth = ends && !between && switch_to.is_none() && turn.errand.is_none();
+        // What was not so does not trouble the person, and a test is watched by who asked for it.
+        let unseen = guard == Some(Guard::Test)
+            || turn
+                .step
+                .as_ref()
+                .is_some_and(|step| step.condition.is_some())
+                && is_not_so(&end.text);
+        let worth = ends && !between && !unseen && switch_to.is_none() && turn.errand.is_none();
         let ended = worth.then(|| Happened::Ended {
             conversation_id: conversation_id.clone(),
             agent_id: turn.agent.id.clone(),
@@ -350,6 +367,11 @@ impl Inner {
         if turn.step.is_some() {
             self.after_step(conversation_id).await;
         }
+        if guard.is_some() {
+            self.tell(Event::Automations);
+        }
+        // Its end may set an automation off.
+        self.rescheduled.notify_one();
         if let Some(account) = switch_to {
             self.go_on_with(account, conversation_id, &turn.agent.id)
                 .await;

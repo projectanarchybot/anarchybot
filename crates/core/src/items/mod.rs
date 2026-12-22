@@ -149,7 +149,7 @@ impl Core {
         };
         let order = inner.order.lock().await;
         let agent = inner.store.start_item(sight, start).await?;
-        inner.tell_message(&conversation_id, message, None, Some(vec![agent]));
+        inner.tell_message(&conversation_id, message, (None, None), Some(vec![agent]));
         drop(order);
         inner.follow_up(&conversation_id).await;
         inner.items_changed();

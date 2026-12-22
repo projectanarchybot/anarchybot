@@ -8,6 +8,7 @@ mod agents;
 mod approvals;
 mod asker;
 mod attachments;
+mod automations;
 mod backup;
 mod board;
 mod browsers;
@@ -56,6 +57,11 @@ use rusqlite::Connection;
 
 pub use accounts::{Account, Choices, Provider, Via, model_of};
 pub use approvals::{Ask, Settled};
+pub use automations::{
+    AFTER, Automation, AutomationPlan, AutomationRun, BOT_DONE, BOT_FAILED, BOT_WAITS, CALLED,
+    Compared, Condition, FILE_ARRIVED, HOURLY, Happening, ITEM_DONE, ITEM_DUE, ITEM_LATE,
+    ITEM_MADE, Opened, Pending, TELEGRAM, Taken, Timed, item_data,
+};
 pub use backup::{Backup, back_up, backups, restore};
 pub use board::Start;
 pub use browsers::Browser;
@@ -63,7 +69,7 @@ pub use connectors::Connector;
 pub use conversations::{Removed, Sent};
 pub use error::StoreError;
 pub use files::{make_folder, open_to_agents};
-pub use flows::{Flow, FlowRun, FlowStep, RunStep, Starting, StepBrief};
+pub use flows::{Flow, FlowRun, FlowStep, NOT_SO, RunStep, Starting, StepBrief, is_not_so};
 pub use folders::ConversationFolder;
 pub use groups::Group;
 pub use items::{
@@ -90,15 +96,15 @@ pub use team::{Askers, HandedOff, Handing, Handoff, NoHandoff, Outcome, Withdraw
 pub use turns::Next;
 pub use types::{
     AccountId, Agent, AgentId, AgentTurn, Answer, AnswerLength, Answered, Approval, ApprovalId,
-    Asked, AskedBy, Attached, Attachment, AttachmentId, AttachmentKind, Autonomy, Before,
-    BrowserId, Ceiling, Changed, Chosen, Color, ConnectorError, ConnectorId, Conversation,
-    ConversationId, ConversationSummary, DEEPEST, Engine, Errand, Exact, Failure, FailureKind,
-    FlowId, FlowRunId, FolderId, GroupId, InvalidId, InvitationId, ItemId, Language, Line, Manner,
-    Message, MessageId, NewMessage, NoteId, NoticeWay, OffReason, Page, PageId, PersonId, Persona,
-    Place, Profile, Project, ProjectId, ProposalId, ProviderId, ReadyToStart, Removal, Role,
-    RoutineId, RunState, SecretId, Shape, SkillIcon, SkillId, Stage, StartedTurn, Step, StepKind,
-    StepStatus, Subject, SwitchWhy, Switched, Teamwork, Tools, TurnEnd, TurnId, TurnResult,
-    TurnState, Usage, Why,
+    AskBefore, Asked, AskedBy, Attached, Attachment, AttachmentId, AttachmentKind, AutomationId,
+    AutomationState, Autonomy, Before, BrowserId, Ceiling, Changed, Chosen, Color, ConnectorError,
+    ConnectorId, Conversation, ConversationId, ConversationSummary, DEEPEST, Engine, Errand, Exact,
+    Failure, FailureKind, FlowId, FlowRunId, FolderId, GroupId, Guard, InvalidId, InvitationId,
+    ItemId, Language, Line, Manner, Message, MessageId, NewMessage, NoteId, NoticeWay, OffReason,
+    Page, PageId, PersonId, Persona, Place, Profile, Project, ProjectId, ProposalId, ProviderId,
+    ReadyToStart, Removal, Role, RoutineId, RunState, SecretId, Shape, SkillIcon, SkillId, Stage,
+    StartedTurn, Step, StepKind, StepStatus, Subject, SwitchWhy, Switched, Teamwork, Tools,
+    TurnEnd, TurnId, TurnResult, TurnState, Usage, Why,
 };
 pub use usage::{AgentUsage, Month, MonthUsage};
 

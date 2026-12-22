@@ -10,8 +10,8 @@ use std::{
 };
 
 use anarchy_store::{
-    Attached, Attachment, AttachmentId, AttachmentKind, ConversationId, StoreError, make_folder,
-    open_to_agents,
+    Attached, Attachment, AttachmentId, AttachmentKind, ConversationId, PersonId, StoreError,
+    make_folder, open_to_agents,
 };
 use tokio::{fs::File, io::AsyncWriteExt};
 
@@ -36,6 +36,7 @@ pub(crate) struct Files {
 #[derive(Debug)]
 pub struct Upload {
     conversation_id: ConversationId,
+    by: PersonId,
     name: String,
     file: File,
     temporary: Temporary,
@@ -86,6 +87,20 @@ impl Files {
 
     fn path(&self, conversation_id: &ConversationId, attachment: &Attachment) -> PathBuf {
         self.of(conversation_id).join(attachment.file_name())
+    }
+
+    /// Gives a conversation a file of another. A link costs nothing, and neither side writes to it.
+    pub(crate) async fn copy(
+        &self,
+        (from, attachment): (&ConversationId, &Attachment),
+        (to, copy): (&ConversationId, &Attachment),
+    ) -> Result<(), CoreError> {
+        make_folder(&self.of(to))?;
+        let (source, target) = (self.path(from, attachment), self.path(to, copy));
+        if tokio::fs::hard_link(&source, &target).await.is_err() {
+            tokio::fs::copy(&source, &target).await?;
+        }
+        Ok(())
     }
 
     /// What the person called the file at a path, when it is one of these.
@@ -185,7 +200,7 @@ impl Inner {
 }
 
 impl Core {
-    /// Begins to receive a file for a conversation, which may not exist yet.
+    /// Begins to receive a file a person gives to a conversation, which may not exist yet.
     ///
     /// # Errors
     ///
@@ -194,6 +209,7 @@ impl Core {
         &self,
         conversation_id: ConversationId,
         name: &str,
+        by: PersonId,
     ) -> Result<Upload, CoreError> {
         let path = self.inner.files.folder.join(INCOMING);
         let path = path.join(AttachmentId::random().to_string());
@@ -205,6 +221,7 @@ impl Core {
         open_to_agents(&path, 0o644)?;
         Ok(Upload {
             conversation_id,
+            by,
             name: shown(name),
             file,
             temporary: Temporary(path),
@@ -235,12 +252,18 @@ impl Core {
         let added = self
             .inner
             .store
-            .add_attachment(upload.conversation_id.clone(), attachment.clone(), now())
+            .add_attachment(
+                upload.conversation_id.clone(),
+                attachment.clone(),
+                upload.by,
+                now(),
+            )
             .await;
         if let Err(error) = added {
             tokio::fs::remove_file(&path).await?;
             return Err(error.into());
         }
+        self.inner.rescheduled.notify_one();
         self.inner.tell_attachments(upload.conversation_id).await?;
         Ok(attachment)
     }

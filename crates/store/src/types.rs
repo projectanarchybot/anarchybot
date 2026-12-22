@@ -81,6 +81,7 @@ text_ids!(
     ConversationId,
     MessageId,
     BrowserId,
+    AutomationId,
     SecretId,
     ConnectorId,
     AttachmentId,
@@ -307,6 +308,25 @@ text_enums! {
         Folder = "folder",
         /// Its flow was removed.
         Flow = "flow",
+        /// An automation that ran too many times in an hour.
+        Often = "often",
+    }
+    /// When an automation asks the person: before the bot starts and at every change, or only
+    /// for what a bot at `ask` would. `never` asks as `outside`: nothing leaves without a yes.
+    AskBefore { Always = "always", Outside = "outside", Never = "never" }
+    /// What the turns of the run of an automation are held to.
+    Guard { All = "all", Leaving = "leaving", Test = "test" }
+    /// How a run of an automation went.
+    AutomationState {
+        /// Noted, and about to be fired.
+        Pending = "pending",
+        Running = "running",
+        Waiting = "waiting",
+        Done = "done",
+        Failed = "failed",
+        Stopped = "stopped",
+        /// What it asked to be so was not.
+        Skipped = "skipped",
     }
     /// The language of who reads what the server writes by itself.
     Language { Pt = "pt", En = "en" }
@@ -541,6 +561,9 @@ pub struct Message {
     /// The name of the routine that wrote it in the place of the person.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub routine: Option<String>,
+    /// The same, of an automation.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub automation: Option<String>,
     pub at: i64,
     pub text: String,
     /// Still being written.
