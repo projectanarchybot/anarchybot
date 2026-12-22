@@ -96,6 +96,12 @@ pub(crate) struct Flow {
     since: Instant,
 }
 
+impl std::fmt::Debug for Flow {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Flow(..)")
+    }
+}
+
 pub(crate) type Flows = HashMap<String, Flow>;
 
 const GONE: CoreError = CoreError::Invalid("this sign-in is not waiting anymore");
@@ -234,7 +240,7 @@ impl Core {
                 .ok_or(GONE)?
         };
         // One who ended their session no longer signs in.
-        let browsers = inner.store.browsers().await?;
+        let browsers = self.browsers().await?;
         if !browsers.iter().any(|one| one.id == flow.browser) {
             return Err(GONE);
         }

@@ -61,6 +61,12 @@ pub(crate) struct Held {
     renewals: AtomicU64,
 }
 
+impl std::fmt::Debug for Held {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Held(..)")
+    }
+}
+
 impl Held {
     pub(crate) fn new(address: String, login: Option<Login>) -> Self {
         Self {
