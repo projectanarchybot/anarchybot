@@ -29,6 +29,9 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/023_automations.sql"),
 ];
 
+/// The version this program writes, which is how many steps there are.
+pub const VERSION: usize = MIGRATIONS.len();
+
 /// Brings the database to the current version, one whole step at a time.
 pub(crate) fn migrate(connection: &mut Connection) -> Result<(), StoreError> {
     migrate_to(connection, MIGRATIONS.len())

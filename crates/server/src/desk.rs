@@ -1,4 +1,4 @@
-//! What a tab asks of the terminals and of the preview.
+//! What a tab asks of the terminals, of the preview and of the file of a move.
 
 use std::{future::ready, path::Path, time::Instant};
 
@@ -51,17 +51,8 @@ impl Session {
 
     async fn switch_terminal(&self, on: bool, code: Option<String>) -> Result<(), Refused> {
         let public = self.app.access.is_public();
-        if on && public {
-            let code = code.unwrap_or_default();
-            let (reason, why) = match self.app.access.prove(&code, Instant::now()) {
-                Attempt::Accepted => (None, ""),
-                Attempt::Wrong => (Some(Reason::WrongCode), "wrong code"),
-                Attempt::Shown => (Some(Reason::CodeShown), "the code was shown to a browser"),
-                Attempt::Locked(_) => (Some(Reason::TooManyTries), "too many tries"),
-            };
-            if let Some(reason) = reason {
-                return Err(Refused::As(reason, why));
-            }
+        if on {
+            self.prove(code)?;
         }
         // On from its own computer is what there is without a choice, and says nothing of
         // whether it may be on from outside.
@@ -69,6 +60,22 @@ impl Session {
         self.app.core.set_terminal_choice(choice).await?;
         self.app.terminals.switch(on);
         Ok(())
+    }
+
+    /// From outside the computer of the server, what is sensitive takes the code of its window:
+    /// a session alone could have been taken.
+    fn prove(&self, code: Option<String>) -> Result<(), Refused> {
+        if !self.app.access.is_public() {
+            return Ok(());
+        }
+        let code = code.unwrap_or_default();
+        let (reason, why) = match self.app.access.prove(&code, Instant::now()) {
+            Attempt::Accepted => return Ok(()),
+            Attempt::Wrong => (Reason::WrongCode, "wrong code"),
+            Attempt::Shown => (Reason::CodeShown, "the code was shown to a browser"),
+            Attempt::Locked(_) => (Reason::TooManyTries, "too many tries"),
+        };
+        Err(Refused::As(reason, why))
     }
 
     async fn at_desk(&self, command: Command) -> Result<Option<Payload>, Refused> {
@@ -142,6 +149,16 @@ impl Session {
                     Unshown::BadPath => Refused::As(Reason::Invalid, "not a path"),
                 })?;
                 Ok(Some(Payload::PreviewUrl(url)))
+            }
+            Command::ExportPlan => {
+                let mut plan = self.app.moving.plan(&self.app.home).await?;
+                plan.needs_code = self.app.access.is_public();
+                Ok(Some(Payload::ExportPlan(plan)))
+            }
+            Command::Export { code } => {
+                self.prove(code)?;
+                let address = self.app.moving.address(self.who.browser.clone())?;
+                Ok(Some(Payload::Link(address)))
             }
             // The connection brings no other here.
             _ => Ok(None),

@@ -18,6 +18,8 @@ use anarchy_store::{
 use axum::extract::ws::Utf8Bytes;
 use serde::{Deserialize, Serialize};
 
+use crate::Plan;
+
 /// From a tab.
 #[derive(Debug, Deserialize)]
 #[serde(
@@ -243,6 +245,13 @@ pub(crate) enum Command {
         id: ConnectorId,
     },
     BackUp,
+    /// What the file with everything would hold.
+    ExportPlan,
+    /// An address that downloads that file once. From outside the computer of the server it takes
+    /// the code of its window.
+    Export {
+        code: Option<String>,
+    },
     EndSession {
         id: BrowserId,
     },
@@ -665,6 +674,7 @@ pub(crate) enum Payload {
     Service(ServiceReport),
     People(PeopleReport),
     Link(String),
+    ExportPlan(Plan),
 }
 
 #[derive(Debug, Serialize)]

@@ -62,6 +62,7 @@ import {
   demoSettings,
   emptySettings,
   keysOnlySettings,
+  movePlan,
   replaced,
   signedTo,
   triedService,
@@ -219,6 +220,10 @@ export class DemoServer implements Connection {
         return this.#desk.respond(question, this.#settings.terminal.on)
       case 'newCode':
         return '482913'
+      case 'exportPlan':
+        return movePlan
+      case 'export':
+        return '#/configuracoes'
       case 'flows':
         return this.#flows
       case 'putFlow':

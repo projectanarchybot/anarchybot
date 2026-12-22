@@ -736,6 +736,22 @@ export type TerminalEvents = {
 /** The way to one terminal, apart from the conversations so that neither delays the other. */
 export type TerminalLine = { type(bytes: Uint8Array): void; close(): void }
 
+/** What goes in the file with everything, told before it is made. */
+export type MovePlan = {
+  /** Before it is compressed. */
+  bytes: number
+  files: number
+  folders: { from: string; to: string; carried: 'whole' | 'tooBroad' | 'missing' | 'private' }[]
+  /** Folders left out because they are made again from the rest. */
+  rebuilt: number
+  /** Links left out because they lead out of their project. */
+  links: number
+  unreadable: number
+  /** The names of what was sealed with the key that stays. */
+  typedAgain: { secrets: string[]; services: string[]; connectors: string[]; routines: string[]; bot?: string | null; items: string[] }
+  needsCode: boolean
+}
+
 export type Settings = {
   engines: EngineInfo[]
   accounts: AccountInfo[]
@@ -829,6 +845,10 @@ export type Question =
   | { type: 'newCallAddress'; id: string }
   /** A new code to enter with. */
   | { type: 'newCode' }
+  /** What the file with everything would hold. */
+  | { type: 'exportPlan' }
+  /** An address that downloads that file once. From outside the computer it takes the code. */
+  | { type: 'export'; code?: string }
   | PeopleQuestion
   | DeskQuestion
 
@@ -1109,6 +1129,7 @@ type ReplyData = {
   signIn: SignInNext
   people: People
   link: string
+  exportPlan: MovePlan
 }
 
 /** Where in its `reply` the answer to a question comes. The questions not listed here are only done or refused. */
@@ -1149,6 +1170,8 @@ export const ANSWERED_IN = {
   newTelegramCode: 'settings',
   disconnectTelegram: 'settings',
   newCode: 'code',
+  exportPlan: 'exportPlan',
+  export: 'link',
   routines: 'routines',
   flows: 'flows',
   putFlow: 'flows',
