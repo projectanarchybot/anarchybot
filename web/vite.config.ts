@@ -81,6 +81,7 @@ const together: Plugin = {
 export default defineConfig({
   plugins: [svelte(), tailwindcss(), together, worker, compressed],
   build: { target: 'baseline-widely-available', reportCompressedSize: false },
-  preview: { headers: { 'Content-Security-Policy': contentSecurityPolicy } },
+  // The address of the app of the demo, added as the server adds the one of its preview.
+  preview: { headers: { 'Content-Security-Policy': `${contentSecurityPolicy}; frame-src http://127.0.0.1:4174` } },
   test: { include: ['src/**/*.test.ts'], environment: 'node', setupFiles: './src/lib/words/for-tests.ts' },
 })

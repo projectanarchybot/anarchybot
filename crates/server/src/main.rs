@@ -15,6 +15,8 @@ use tokio::signal::unix::{SignalKind, signal};
 const USAGE: &str = "usage: anarchy-bot [--port 4317] [--data <folder>] [--project <folder>] \
     [--claude <program>] [--codex <program>]
                    [--files <folder>] [--listen 127.0.0.1] [--address https://team.example.com] [--web <folder>]
+                   [--preview-port 4318] [--preview-address https://preview.example.com]
+                   [--shell <program>] [--find <program>]
        anarchy-bot health [--port 4317]
        anarchy-bot restore <backup> [--data <folder>] [--files <folder>]";
 const PORT: u16 = 4317;
@@ -86,6 +88,10 @@ fn config(mut args: impl Iterator<Item = OsString>) -> Result<Config> {
     let mut at = PORT;
     let mut listen = IpAddr::V4(Ipv4Addr::LOCALHOST);
     let mut address = None;
+    let mut preview_port = None;
+    let mut preview_address = None;
+    let mut shell = env::var_os("SHELL").map_or_else(|| "/bin/sh".into(), PathBuf::from);
+    let mut find = PathBuf::from("find");
     let mut data = None;
     let mut files = None;
     let mut project = PathBuf::from(".");
@@ -102,10 +108,13 @@ fn config(mut args: impl Iterator<Item = OsString>) -> Result<Config> {
                 let given = value.to_str().and_then(|value| value.parse().ok());
                 listen = given.context("--listen takes an address like 0.0.0.0")?;
             }
-            Some("--address") => {
-                let given = value.into_string().ok();
-                address = Some(given.context("--address takes an address of the web")?);
+            Some("--address") => address = Some(web_address("--address", value)?),
+            Some("--preview-port") => preview_port = Some(port(&value)?),
+            Some("--preview-address") => {
+                preview_address = Some(web_address("--preview-address", value)?);
             }
+            Some("--shell") => shell = program(value)?,
+            Some("--find") => find = program(value)?,
             Some("--data") => data = Some(value.into()),
             Some("--files") => files = Some(value.into()),
             Some("--project") => project = value.into(),
@@ -119,6 +128,10 @@ fn config(mut args: impl Iterator<Item = OsString>) -> Result<Config> {
         port: at,
         listen,
         address,
+        preview_port,
+        preview_address,
+        shell,
+        find,
         data: match data {
             Some(data) => data,
             None => default_data()?,
@@ -137,6 +150,13 @@ fn config(mut args: impl Iterator<Item = OsString>) -> Result<Config> {
 fn port(value: &OsStr) -> Result<u16> {
     let port = value.to_str().and_then(|port| port.parse().ok());
     port.context("the port is a number up to 65535")
+}
+
+fn web_address(option: &str, value: OsString) -> Result<String> {
+    value
+        .into_string()
+        .ok()
+        .with_context(|| format!("{option} takes an address of the web"))
 }
 
 /// A name is looked for in `PATH`. A path has to hold from any folder, since agents run in theirs.

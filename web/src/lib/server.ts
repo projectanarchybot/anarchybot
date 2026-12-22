@@ -13,6 +13,8 @@ import {
   type ServerEvent,
   type ServerFrame,
   type TabFrame,
+  type TerminalEvents,
+  type TerminalLine,
   type Upload,
 } from './protocol'
 import { remembered } from './storage'
@@ -150,6 +152,12 @@ export class LiveServer implements Connection {
 
   remove(conversationId: string): void {
     this.#command({ type: 'removeConversation', conversationId })
+  }
+
+  async terminal(id: string, events: TerminalEvents): Promise<TerminalLine> {
+    // Comes with the screen of the terminal, not with the first one.
+    const { connectTerminal } = await import('./terminalLine')
+    return connectTerminal(this.#address, id, events, (question) => this.ask(question))
   }
 
   reconnect(): void {

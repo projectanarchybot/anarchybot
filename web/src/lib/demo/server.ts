@@ -20,6 +20,8 @@ import {
   type ReplyTo,
   type ServerEvent,
   type Settings,
+  type TerminalEvents,
+  type TerminalLine,
   type Workspace,
 } from '../protocol'
 import {
@@ -38,6 +40,7 @@ import {
   wholeFile,
   workspace,
 } from './data'
+import { DemoDesk } from './desk'
 import { DemoMemory } from './memory'
 import { changeRoutines, demoRoutines } from './routines'
 import { searchIn } from './search'
@@ -60,6 +63,7 @@ export class DemoServer implements Connection {
   #settings: Settings = demoSettings
   #answered: AnsweredRequest[] = answeredBefore
   #routines = demoRoutines
+  #desk = new DemoDesk()
   #memory: DemoMemory
   #conversations: Map<string, Conversation>
   /** What each conversation still has to answer. The first turn is the one running. */
@@ -134,6 +138,13 @@ export class DemoServer implements Connection {
         return this.#answered
       case 'wholeFile':
         return wholeFile
+      case 'terminals':
+      case 'openTerminal':
+      case 'resizeTerminal':
+      case 'closeTerminal':
+      case 'previewPorts':
+      case 'openPreview':
+        return this.#desk.respond(question, this.#settings.terminal.on)
       case 'newCode':
         return '482913'
       case 'routines':
@@ -293,6 +304,10 @@ export class DemoServer implements Connection {
     const before = this.#running.get(conversationId)?.agentId
     if (before !== undefined && before !== agentId) this.stop(conversationId, before)
     this.#queue({ conversationId, agentId, text: replies[agentId] ?? 'Certo.' })
+  }
+
+  async terminal(_: string, events: TerminalEvents): Promise<TerminalLine> {
+    return this.#desk.terminal(events)
   }
 
   stop(conversationId: string, agentId: string): void {

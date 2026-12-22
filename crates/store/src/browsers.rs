@@ -25,6 +25,30 @@ impl Store {
         .await
     }
 
+    /// What the person chose about the terminal in the browser.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn terminal_choice(&self) -> Result<Option<bool>, StoreError> {
+        self.read(|connection| {
+            let sql = "SELECT terminal FROM settings";
+            Ok(connection.query_row(sql, [], |row| row.get(0))?)
+        })
+        .await
+    }
+
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn set_terminal_choice(&self, on: Option<bool>) -> Result<(), StoreError> {
+        let change = move |connection: &Connection| {
+            connection.execute("UPDATE settings SET terminal = ?1", [on])?;
+            Ok(())
+        };
+        self.writer.write(change).await
+    }
+
     /// Adds a browser, and forgets the ones not seen since `expired`.
     ///
     /// # Errors

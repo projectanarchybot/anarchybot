@@ -16,6 +16,22 @@ impl Core {
         &self.inner.server_id
     }
 
+    /// What the person chose about the terminal in the browser.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn terminal_choice(&self) -> Result<Option<bool>, CoreError> {
+        Ok(self.inner.store.terminal_choice().await?)
+    }
+
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn set_terminal_choice(&self, on: Option<bool>) -> Result<(), CoreError> {
+        Ok(self.inner.store.set_terminal_choice(on).await?)
+    }
+
     /// # Errors
     ///
     /// Fails when the database cannot be written.

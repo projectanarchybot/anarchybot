@@ -32,9 +32,11 @@ const PAGE: u32 = 15;
 const SEEN_EVERY: Duration = Duration::from_secs(60 * 60);
 
 pub(crate) struct Session {
-    app: Arc<App>,
-    tab: Tab,
-    browser: BrowserId,
+    pub(crate) app: Arc<App>,
+    pub(crate) tab: Tab,
+    pub(crate) browser: BrowserId,
+    /// The address of the server the tab is at.
+    pub(crate) origin: String,
     /// Where its new conversations go.
     project: Option<ProjectId>,
     seen: Instant,
@@ -48,11 +50,12 @@ impl Drop for Session {
 }
 
 impl Session {
-    pub(crate) fn new(app: Arc<App>, tab: Tab, browser: BrowserId) -> Self {
+    pub(crate) fn new(app: Arc<App>, tab: Tab, browser: BrowserId, origin: String) -> Self {
         Self {
             app,
             tab,
             browser,
+            origin,
             project: None,
             seen: Instant::now(),
         }
@@ -218,6 +221,13 @@ impl Session {
                 let done = core.set_limit(limit_usd).await;
                 return self.settings_later(request, false, ready(done));
             }
+            command @ (Command::Terminals
+            | Command::OpenTerminal { .. }
+            | Command::ResizeTerminal { .. }
+            | Command::CloseTerminal { .. }
+            | Command::PreviewPorts
+            | Command::OpenPreview { .. }) => return self.desk(request, command).await,
+            Command::SetTerminal { on, code } => return self.set_terminal(request, on, code).await,
             command => self.act(command).await,
         };
         self.tab.send(reply(request, done));
@@ -413,12 +423,19 @@ impl Session {
             | Command::SetNoticeText { .. }
             | Command::ConnectTelegram { .. }
             | Command::NewTelegramCode
-            | Command::DisconnectTelegram => {}
+            | Command::DisconnectTelegram
+            | Command::Terminals
+            | Command::OpenTerminal { .. }
+            | Command::ResizeTerminal { .. }
+            | Command::CloseTerminal { .. }
+            | Command::SetTerminal { .. }
+            | Command::PreviewPorts
+            | Command::OpenPreview { .. } => {}
         }
         Ok(None)
     }
 
-    fn project(&self) -> Result<ProjectId, CoreError> {
+    pub(crate) fn project(&self) -> Result<ProjectId, CoreError> {
         let project = self.project.clone();
         Ok(project.ok_or(StoreError::NotFound("project"))?)
     }
@@ -473,7 +490,7 @@ impl Session {
     }
 
     /// Answers with the settings once `change` is done, without keeping the tab waiting.
-    fn settings_later(
+    pub(crate) fn settings_later(
         &self,
         request: u64,
         ask_again: bool,
@@ -511,6 +528,8 @@ impl Session {
         let settings = async {
             self.app.core.remove_browser(id.clone()).await?;
             self.app.hub.cut(&id, &self.tab);
+            self.app.terminals.end_browser(&id);
+            self.app.preview.end_browser(&id);
             settings::read(&self.app, &self.browser, false).await
         };
         let done = settings.await.map(|it| Some(Payload::Settings(it)));
@@ -635,7 +654,7 @@ fn snapshot(moment: &Moment, open: OpenConversation) -> Utf8Bytes {
     })
 }
 
-fn reply(request: u64, done: Result<Option<Payload>, CoreError>) -> Utf8Bytes {
+pub(crate) fn reply(request: u64, done: Result<Option<Payload>, CoreError>) -> Utf8Bytes {
     let (refusal, payload) = match done {
         Ok(payload) => (None, payload),
         Err(error) => (Some(refusal(&error)), None),

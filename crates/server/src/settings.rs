@@ -7,7 +7,7 @@ use crate::{
     App,
     wire::{
         Account, BotInfo, BrowserSession, ConnectorInfo, EngineInfo, NoticeInfo, SecretInfo,
-        Settings,
+        Settings, TerminalSwitch,
     },
 };
 
@@ -38,6 +38,10 @@ pub(crate) async fn read(
         backup: app.backups.report(&app.home).await?,
         sessions: sessions.collect(),
         notices: notice_info(notices),
+        terminal: TerminalSwitch {
+            on: app.terminals.is_on(),
+            needs_code: app.access.is_public(),
+        },
         limit_usd: spending.limit_usd,
     })
 }

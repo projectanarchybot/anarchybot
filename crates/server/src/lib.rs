@@ -5,6 +5,7 @@ mod attachments;
 mod backups;
 mod calls;
 mod connection;
+mod desk;
 mod entry;
 mod files;
 mod folders;
@@ -13,15 +14,17 @@ mod home;
 mod http;
 mod hub;
 mod lockout;
+mod preview;
 mod session;
 mod settings;
+mod terminal;
 mod wire;
 mod workspace;
 
 use std::{
     fs::DirBuilder,
     future::Future,
-    net::IpAddr,
+    net::{IpAddr, SocketAddr},
     os::unix::fs::DirBuilderExt,
     path::{self, Path, PathBuf},
     sync::Arc,
@@ -30,8 +33,8 @@ use std::{
 
 use anarchy_core::{Core, Settings, Vault, files_in};
 use anarchy_store::Store;
-use anyhow::{Context, Result};
-use axum::serve::ListenerExt;
+use anyhow::{Context, Result, ensure};
+use axum::{http::HeaderValue, serve::ListenerExt};
 use tokio::{net::TcpListener, sync::Mutex, task::JoinHandle, time::timeout};
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
 
@@ -43,6 +46,8 @@ use backups::Backups;
 use files::Screen;
 use home::Home;
 use hub::Hub;
+use preview::Preview;
+use terminal::Terminals;
 
 pub const PING_EVERY: Duration = Duration::from_secs(20);
 const DATABASE: &str = "anarchy.db";
@@ -62,6 +67,16 @@ pub struct Config {
     pub listen: IpAddr,
     /// Where people reach the server when it is not by this machine, like `https://team.example.com`.
     pub address: Option<String>,
+    /// The port of the preview. The one after the server's when absent, or a free one when that
+    /// is 0 too.
+    pub preview_port: Option<u16>,
+    /// Where people reach the preview when the server has an `address`. Without it, the preview
+    /// is then off.
+    pub preview_address: Option<String>,
+    /// The shell of the terminals.
+    pub shell: PathBuf,
+    /// The `find` that lists what listens. It runs as whoever the apps being made run as.
+    pub find: PathBuf,
     /// Where the database, the vault key and the backups are kept.
     pub data: PathBuf,
     /// Where the attached files are kept, when not inside `data`. Whoever may read its parent
@@ -91,6 +106,11 @@ pub(crate) struct App {
     calls: calls::Limit,
     home: Home,
     screen: Screen,
+    terminals: Arc<Terminals>,
+    preview: Arc<Preview>,
+    find: PathBuf,
+    /// What the page may do, for each address of the server that shows a preview.
+    policies: Vec<(String, HeaderValue)>,
     /// Tells this run of the server from any other.
     run: String,
     /// Connections and what is done on their behalf.
@@ -115,6 +135,7 @@ pub struct Server {
     stop: CancellationToken,
     serving: JoinHandle<std::io::Result<()>>,
     background: [JoinHandle<()>; 2],
+    previewing: Option<JoinHandle<std::io::Result<()>>>,
 }
 
 impl Server {
@@ -130,7 +151,16 @@ impl Server {
         let listener = TcpListener::bind((config.listen, config.port))
             .await
             .with_context(|| format!("could not listen on port {}", config.port))?;
-        let access = Access::new(listener.local_addr()?.port(), address)?;
+        let port = listener.local_addr()?.port();
+        let preview_address = preview_address(address.as_deref(), config.preview_address)?;
+        // With an address of the web, the preview needs one of its own, or stays off.
+        let previewed = address.is_none() || preview_address.is_some();
+        let previews = if previewed {
+            bind_preview(config.listen, config.preview_port, config.port, port).await?
+        } else {
+            None
+        };
+        let access = Access::new(port, address)?;
         // Absolute, because the tools run from other folders.
         let data = path::absolute(&config.data)?;
         let mut settings = Settings::new(config.programs, data.clone(), TURNS_AT_ONCE);
@@ -146,6 +176,21 @@ impl Server {
         let (core, events) = Core::start_watched(store, settings, Some(vault)).await?;
         first_project(&core, &config.project).await?;
 
+        let preview_port = match &previews {
+            Some(listener) => Some(listener.local_addr()?.port()),
+            None => None,
+        };
+        let pairs = preview_port.map_or_else(Vec::new, |preview_port| {
+            preview_pairs(access.origins(), preview_address, preview_port)
+        });
+        let preview = Arc::new(Preview::new(
+            pairs,
+            [port, preview_port.unwrap_or_default()],
+            core.server_id(),
+        ));
+        let on = core.terminal_choice().await?.unwrap_or(!access.is_public());
+        let terminals = Terminals::new(config.shell, on);
+
         let hub = Hub::new();
         let stop = CancellationToken::new();
         let changes = hub.changes();
@@ -156,6 +201,10 @@ impl Server {
         let app = Arc::new(App {
             core,
             hub,
+            policies: http::policies(access.origins(), &preview),
+            terminals,
+            preview,
+            find: config.find,
             access,
             // Absolute, because it is shown to whoever restores from another folder.
             backups: Backups::new(data.join(BACKUPS)),
@@ -179,12 +228,13 @@ impl Server {
         app.tasks
             .spawn(backups::daily(Arc::clone(&app), stop.clone()));
 
-        let listener = listener.tap_io(|stream| {
-            // Without it, small frames wait for one another.
-            if let Err(error) = stream.set_nodelay(true) {
-                tracing::warn!(%error, "could not turn off the delay of a connection");
-            }
+        let previewing = previews.map(|listener| {
+            let router = preview::router(Arc::clone(&app.preview));
+            let serving = axum::serve(prompt_listener(listener), router)
+                .with_graceful_shutdown(stop.clone().cancelled_owned());
+            tokio::spawn(async move { serving.await })
         });
+        let listener = prompt_listener(listener);
         let serving = axum::serve(listener, http::router(Arc::clone(&app)))
             .with_graceful_shutdown(stop.clone().cancelled_owned());
         Ok(Self {
@@ -192,6 +242,7 @@ impl Server {
             stop,
             serving: tokio::spawn(async move { serving.await }),
             background: [following, keeping],
+            previewing,
         })
     }
 
@@ -212,13 +263,21 @@ impl Server {
         self.app.hub.close();
         self.app.tasks.close();
         self.stop.cancel();
+        self.app.preview.shutdown();
+        self.app.terminals.shutdown().await;
         let ended = async {
             let _ = (&mut self.serving).await;
+            if let Some(previewing) = &mut self.previewing {
+                let _ = previewing.await;
+            }
             self.app.tasks.wait().await;
         };
         if timeout(GOODBYE, ended).await.is_err() {
             tracing::warn!("some connections did not end in time");
             self.serving.abort();
+            if let Some(previewing) = &self.previewing {
+                previewing.abort();
+            }
         }
         for task in self.background {
             // Failing means it panicked, and then it holds nothing anymore.
@@ -228,6 +287,77 @@ impl Server {
             app.core.shutdown().await;
         }
     }
+}
+
+/// Without it, small frames wait for one another.
+fn prompt_listener(
+    listener: TcpListener,
+) -> impl axum::serve::Listener<Addr = SocketAddr, Io = tokio::net::TcpStream> {
+    listener.tap_io(|stream| {
+        if let Err(error) = stream.set_nodelay(true) {
+            tracing::warn!(%error, "could not turn off the delay of a connection");
+        }
+    })
+}
+
+/// The origin of the preview when the server has an address of the web.
+fn preview_address(address: Option<&str>, preview: Option<String>) -> Result<Option<String>> {
+    let Some(preview) = preview else {
+        return Ok(None);
+    };
+    let preview = access::address(&preview)?;
+    let address = address.context("--preview-address goes with --address")?;
+    // The same origin would let the pages of the app act as the person at the server.
+    ensure!(
+        preview != address,
+        "--preview-address has to be another address than --address"
+    );
+    ensure!(
+        preview.starts_with("https:") || !address.starts_with("https:"),
+        "--preview-address has to be https, like --address"
+    );
+    Ok(Some(preview))
+}
+
+/// The port of the preview. One asked for has to work; the usual one may be taken, and then
+/// there is no preview.
+async fn bind_preview(
+    listen: IpAddr,
+    asked: Option<u16>,
+    server_asked: u16,
+    server_port: u16,
+) -> Result<Option<TcpListener>> {
+    if let Some(port) = asked {
+        let listener = TcpListener::bind((listen, port)).await;
+        return Ok(Some(
+            listener.with_context(|| format!("could not listen on port {port}"))?,
+        ));
+    }
+    // A free port for the server asks for a free one here too.
+    let after = if server_asked == 0 {
+        Some(0)
+    } else {
+        server_port.checked_add(1)
+    };
+    let Some(port) = after else {
+        return Ok(None);
+    };
+    Ok(TcpListener::bind((listen, port))
+        .await
+        .inspect_err(|error| tracing::warn!(%error, port, "no preview: its port is taken"))
+        .ok())
+}
+
+/// Which preview goes with each address of the server: the same name with the other port on this
+/// machine, and the address given for it from elsewhere.
+fn preview_pairs(origins: &[String], address: Option<String>, port: u16) -> Vec<(String, String)> {
+    let mut origins = origins.iter();
+    let public = address.and_then(|preview| Some((origins.next()?.clone(), preview)));
+    let here = origins.filter_map(|origin| {
+        let (name, _) = origin.rsplit_once(':')?;
+        Some((origin.clone(), format!("{name}:{port}")))
+    });
+    public.into_iter().chain(here).collect()
 }
 
 /// Puts a backup in the place of the database of `data`, keeping the current one aside, and

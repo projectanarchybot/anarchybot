@@ -44,6 +44,7 @@ pub(crate) async fn serve(
     tab: Tab,
     inbox: Inbox,
     browser: BrowserId,
+    origin: String,
 ) {
     let (sink, stream) = socket.split();
     let Inbox {
@@ -60,7 +61,7 @@ pub(crate) async fn serve(
         stream,
         silence: tab_is_gone_after,
     };
-    let mut session = Session::new(app, tab, browser);
+    let mut session = Session::new(app, tab, browser, origin);
     let code = read(&mut session, stream, stale, &gone).await;
     session.close(code);
     drop(session);

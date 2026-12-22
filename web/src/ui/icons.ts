@@ -1,3 +1,4 @@
+import appWindow from 'lucide-static/icons/app-window.svg?raw'
 import archive from 'lucide-static/icons/archive.svg?raw'
 import arrowDown from 'lucide-static/icons/arrow-down.svg?raw'
 import arrowUp from 'lucide-static/icons/arrow-up.svg?raw'
@@ -15,6 +16,7 @@ import copy from 'lucide-static/icons/copy.svg?raw'
 import cornerDownLeft from 'lucide-static/icons/corner-down-left.svg?raw'
 import cpu from 'lucide-static/icons/cpu.svg?raw'
 import ellipsis from 'lucide-static/icons/ellipsis.svg?raw'
+import externalLink from 'lucide-static/icons/external-link.svg?raw'
 import fileCode from 'lucide-static/icons/file-code.svg?raw'
 import filePen from 'lucide-static/icons/file-pen.svg?raw'
 import fileText from 'lucide-static/icons/file-text.svg?raw'
@@ -62,6 +64,7 @@ import x from 'lucide-static/icons/x.svg?raw'
 
 /** Drawn at build time: an icon on screen is one ready piece of SVG, not a component per line. */
 export const icons = {
+  appWindow,
   archive,
   arrowDown,
   arrowUp,
@@ -79,6 +82,7 @@ export const icons = {
   cornerDownLeft,
   cpu,
   ellipsis,
+  externalLink,
   fileCode,
   filePen,
   fileText,

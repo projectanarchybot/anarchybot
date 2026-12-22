@@ -187,6 +187,31 @@ pub(crate) enum Command {
     },
     /// The routines of the project of the tab. Each command about them answers with the list.
     Routines,
+    Terminals,
+    OpenTerminal {
+        cols: u16,
+        rows: u16,
+    },
+    ResizeTerminal {
+        id: String,
+        cols: u16,
+        rows: u16,
+    },
+    CloseTerminal {
+        id: String,
+    },
+    /// Turns the terminal of the browser on or off.
+    SetTerminal {
+        on: bool,
+        /// The code in the window of the program, asked for from outside its computer.
+        code: Option<String>,
+    },
+    /// The ports of the apps running in the folder of the project of the tab.
+    PreviewPorts,
+    OpenPreview {
+        port: u16,
+        path: String,
+    },
     PutRoutine {
         routine: RoutinePlan,
     },
@@ -301,6 +326,14 @@ pub(crate) enum Reason {
     Changed,
     NoRoom,
     Server,
+    WrongCode,
+    TooManyTries,
+    CodeShown,
+    TerminalOff,
+    ManyTerminals,
+    PreviewOff,
+    NotListening,
+    OwnPort,
 }
 
 /// What a reply carries besides being ok, under its own name.
@@ -324,6 +357,25 @@ pub(crate) enum Payload {
     Versions(Vec<PageVersion>),
     MemoryFound(Vec<PageFound>),
     Notes(Vec<Note>),
+    Terminals(TerminalList),
+    Preview(PreviewPorts),
+    PreviewUrl(String),
+}
+
+/// The terminals the browser has in the project of the tab.
+#[derive(Debug, Serialize)]
+pub(crate) struct TerminalList {
+    pub(crate) on: bool,
+    pub(crate) list: Vec<String>,
+    /// The one just opened.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) opened: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+pub(crate) struct PreviewPorts {
+    pub(crate) on: bool,
+    pub(crate) ports: Vec<u16>,
 }
 
 #[derive(Debug, Serialize)]
@@ -365,6 +417,7 @@ pub(crate) struct Settings {
     pub(crate) backup: BackupReport,
     pub(crate) sessions: Vec<BrowserSession>,
     pub(crate) notices: NoticeInfo,
+    pub(crate) terminal: TerminalSwitch,
     /// What the whole workspace may spend in a month.
     #[serde(rename = "limitUsd", skip_serializing_if = "Option::is_none")]
     pub(crate) limit_usd: Option<f64>,
@@ -390,6 +443,14 @@ pub(crate) struct BotInfo {
     pub(crate) code: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) error: Option<ConnectorError>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct TerminalSwitch {
+    pub(crate) on: bool,
+    /// Turning it on takes the code of the program.
+    pub(crate) needs_code: bool,
 }
 
 #[derive(Debug, Serialize)]
