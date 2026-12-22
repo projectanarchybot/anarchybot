@@ -90,6 +90,8 @@ const screens: Screen[] = [
   { name: 'pasta', path: '/?scene=still', prepare: folder },
   { name: 'vazia', path: '/?scene=still', prepare: emptyProject },
   { name: 'resposta-longa', path: '/?scene=still#/conversa/agenda' },
+  { name: 'pedidos', path: '/?scene=still#/pedidos' },
+  { name: 'tablet-pedidos', path: '/?scene=still#/pedidos', size: tablet },
   { name: 'tablet-conversa', path: '/?scene=still', size: tablet },
   { name: 'celular-inicio', path: '/?scene=still', size: phone },
   { name: 'celular-conversa', path: '/?scene=still#/conversa/pix', size: phone },
@@ -101,6 +103,7 @@ const screens: Screen[] = [
   { name: 'celular-agente', path: '/?scene=still#/agentes/nina', size: phone, prepare: form },
   { name: 'celular-trocar', path: '/?scene=still', size: phone, prepare: projects },
   { name: 'celular-pasta', path: '/?scene=still', size: phone, prepare: folder },
+  { name: 'celular-pedidos', path: '/?scene=still#/pedidos', size: phone },
 ]
 
 for (const theme of ['light', 'dark'] as const) {

@@ -265,3 +265,20 @@ test('a conversation the server refuses to start reopens what was typed', async 
   await expect(dialog.getByRole('alert')).toContainText('A conversa não começou.')
   await expect(dialog.getByRole('textbox', { name: 'O que você precisa' })).toHaveValue('Desenha o login')
 })
+
+test('a request answered in another tab leaves the list, without taking the focus away', async ({ page }) => {
+  const approval = { id: 'a1', kind: 'edit' as const, target: 'a.rs', expiresAt: Date.now() + 600_000 }
+  const at = { conversationId: 'c1', projectId: 'loja', title: 'Carrinho vazio', messageId: 'r1', agentId: 'nina', at: Date.now() }
+  const server = await Server.on(page)
+  await page.goto('/#/pedidos')
+  await server.welcome({ ...workspace, requests: [{ ...at, approval }, { ...at, approval: { ...approval, id: 'a2', target: 'b.rs' } }] })
+  await server.reply('answered', { answered: [] })
+  const cards = page.getByRole('article', { name: 'Mudar um arquivo' })
+  await expect(cards).toHaveCount(2)
+  await cards.first().getByRole('button', { name: 'Autorizar' }).focus()
+  server.send({ type: 'workspace', workspace: { ...workspace, requests: [{ ...at, approval: { ...approval, id: 'a2', target: 'b.rs' } }] } })
+  await server.reply('answered', { answered: [{ ...at, approval: { ...approval, answer: 'once' }, answeredAt: Date.now() }] })
+  await expect(cards).toHaveCount(1)
+  await expect(cards.getByRole('button', { name: 'Autorizar' })).toBeFocused()
+  await expect(page.getByRole('heading', { level: 1, name: 'Um pedido espera você' })).toBeVisible()
+})

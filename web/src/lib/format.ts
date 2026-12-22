@@ -25,6 +25,11 @@ export function usd(value: number): string {
   return Number.isInteger(value) ? roundMoney.format(value) : money.format(value)
 }
 
+/** Whole minutes left until then, counting one that has begun. */
+export const minutesUntil = (then: number, now: number): number => Math.max(0, Math.ceil((then - now) / 60_000))
+/** Whole minutes passed since then, never less than the first. */
+export const minutesSince = (then: number, now: number): number => Math.max(1, Math.floor((now - then) / 60_000))
+
 /** A running clock: 0:46, 12:05, 1:02:03. */
 export function stopwatch(ms: number): string {
   const total = Math.max(0, Math.floor(ms / 1000))

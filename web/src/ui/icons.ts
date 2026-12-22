@@ -4,6 +4,7 @@ import check from 'lucide-static/icons/check.svg?raw'
 import chevronDown from 'lucide-static/icons/chevron-down.svg?raw'
 import chevronLeft from 'lucide-static/icons/chevron-left.svg?raw'
 import chevronsUpDown from 'lucide-static/icons/chevrons-up-down.svg?raw'
+import clock from 'lucide-static/icons/clock.svg?raw'
 import cornerDownLeft from 'lucide-static/icons/corner-down-left.svg?raw'
 import fileCode from 'lucide-static/icons/file-code.svg?raw'
 import filePen from 'lucide-static/icons/file-pen.svg?raw'
@@ -42,6 +43,7 @@ export const icons = {
   chevronDown,
   chevronLeft,
   chevronsUpDown,
+  clock,
   cornerDownLeft,
   fileCode,
   filePen,

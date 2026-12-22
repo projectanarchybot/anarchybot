@@ -23,11 +23,12 @@
 
   // Not needed to show the first screen, so downloaded apart, once the page has nothing else to do.
   const agentsPage = lazy(() => import('./agents/AgentsPage.svelte'))
+  const requestsPage = lazy(() => import('./requests/RequestsPage.svelte'))
   const newConversation = lazy(() => import('./NewConversation.svelte'))
   const folderDialog = lazy(() => import('./projects/FolderDialog.svelte'))
 
   onMount(() => {
-    const prefetch = () => void Promise.all([agentsPage(), newConversation(), folderDialog()])
+    const prefetch = () => void Promise.all([agentsPage(), requestsPage(), newConversation(), folderDialog()])
     // Safari has no idle callback.
     if ('requestIdleCallback' in window) requestIdleCallback(prefetch)
     else setTimeout(prefetch, 1000)
@@ -38,11 +39,16 @@
     if (id !== undefined) return untrack(() => app.open(id))
   })
 
-  const title = $derived(app.route.page === 'agents' ? t.agents : app.current?.title)
+  const PAGE_NAMES = { agents: t.agents, requests: t.requests, settings: t.settings }
+  const title = $derived(app.route.page in PAGE_NAMES ? PAGE_NAMES[app.route.page as keyof typeof PAGE_NAMES] : app.current?.title)
 </script>
 
 <svelte:window onhashchange={() => app.followRoute()} />
 <svelte:head><title>{title ? `${title} | anarchy` : 'anarchy'}</title></svelte:head>
+
+{#snippet requests(shown: NonNullable<typeof workspace>)}
+  {#await requestsPage() then { default: RequestsPage }}<RequestsPage workspace={shown} />{/await}
+{/snippet}
 
 {#snippet agents(shown: NonNullable<typeof workspace>)}
   {#await agentsPage() then { default: AgentsPage }}<AgentsPage workspace={shown} />{/await}
@@ -59,6 +65,8 @@
       {#if !narrow.current}<Sidebar {workspace} />{/if}
       {#if app.route.page === 'agents'}
         {@render agents(workspace)}
+      {:else if app.route.page === 'requests'}
+        {@render requests(workspace)}
       {:else if app.current}
         <Conversation conversation={app.current} />
       {:else if workspace.project && workspace.conversations.length === 0}

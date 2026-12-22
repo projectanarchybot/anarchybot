@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { duration, fileSize, since, stopwatch } from './format'
+import { duration, fileSize, minutesSince, minutesUntil, since, stopwatch } from './format'
 import { t } from './texts'
 
 describe('stopwatch', () => {
@@ -38,4 +38,18 @@ describe('since', () => {
     expect(since(new Date(2026, 11, 21, 23, 59).getTime(), now)).toBe(t.yesterday)
     expect(since(new Date(2026, 11, 18, 12, 0).getTime(), now)).toMatch(/18/)
   })
+})
+
+describe('minutes', () => {
+  it.each([
+    [720_000, 12],
+    [60_001, 2],
+    [1, 1],
+    [-5, 0],
+  ])('%i ms ahead are %i left', (ahead, minutes) => expect(minutesUntil(1_000_000 + ahead, 1_000_000)).toBe(minutes))
+
+  it.each([
+    [0, 1],
+    [185_000, 3],
+  ])('%i ms ago are %i passed', (ago, minutes) => expect(minutesSince(1_000_000 - ago, 1_000_000)).toBe(minutes))
 })

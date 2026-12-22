@@ -57,5 +57,5 @@
       {/each}
     </ul>
   </svelte:element>
-  {#if narrow.current}<Tabs current="agents" />{/if}
+  {#if narrow.current}<Tabs />{/if}
 </div>
