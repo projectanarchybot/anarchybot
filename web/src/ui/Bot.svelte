@@ -1,5 +1,6 @@
 <script module lang="ts">
   import type { AgentShape } from '../lib/protocol'
+  import type { BotState } from '../lib/state'
 
   /** The six bodies, drawn in a square of 40. */
   const BODIES: Record<AgentShape, string> = {
@@ -13,13 +14,22 @@
       'M15.77 4.23A4.23 4.23 0 0 1 24.23 4.23A4.23 4.23 0 0 1 31.55 8.45A4.23 4.23 0 0 1 35.77 15.77A4.23 4.23 0 0 1 35.77 24.23A4.23 4.23 0 0 1 31.55 31.55A4.23 4.23 0 0 1 24.23 35.77A4.23 4.23 0 0 1 15.77 35.77A4.23 4.23 0 0 1 8.45 31.55A4.23 4.23 0 0 1 4.23 24.23A4.23 4.23 0 0 1 4.23 15.77A4.23 4.23 0 0 1 8.45 8.45A4.23 4.23 0 0 1 15.77 4.23Z',
   }
 
-  /** The centres of the two eyes in the visor. */
-  const EYES = [14.2, 25.8]
+  /**
+   * The two eyes of each state, as one line: a long conversation draws one bot for each message,
+   * and each element less is time saved. `width` is of a stroke, and without one the path is filled.
+   */
+  const EYES: Record<BotState, { d: string; color: string; width?: number; least?: true }> = {
+    listening: { d: 'M14.2 17.4v3.6M25.8 17.4v3.6', color: '#fff', width: 3.2 },
+    resting: { d: 'M12.3 20.4h3.8M23.9 20.4h3.8', color: '#fff', width: 1.4, least: true },
+    thinking: { d: 'M16.4 17.2h0M28 17.2h0', color: '#c9beff', width: 4 },
+    working: { d: 'M11.6 19.3h5.2v3.4h-5.2zM23.2 19.3h5.2v3.4h-5.2z', color: '#7fe9bc' },
+    waiting: { d: 'M14.2 19.2h0M25.8 19.2h0', color: '#ffb27a', width: 6.4 },
+    done: { d: 'M11.6 20a2.6 2.6 0 0 1 5.2 0M23.2 20a2.6 2.6 0 0 1 5.2 0', color: '#9cc5ff', width: 1.6, least: true },
+  }
 </script>
 
 <script lang="ts">
   import type { Agent } from '../lib/protocol'
-  import type { BotState } from '../lib/state'
 
   type Props = {
     agent: Pick<Agent, 'shape' | 'color'>
@@ -31,8 +41,9 @@
   }
   let { agent, size = 36, state, bare = false }: Props = $props()
 
-  // Lines never thinner than a pixel and a half on screen.
-  const thinnest = $derived(60 / size)
+  const eyes = $derived(EYES[state ?? 'listening'])
+  // Fine lines are never thinner than a pixel and a half on screen.
+  const width = $derived(eyes.least ? Math.max(eyes.width ?? 0, 60 / size) : eyes.width)
 </script>
 
 <!-- The state is written beside the drawing wherever it matters, so the drawing stays silent. -->
@@ -41,24 +52,14 @@
     <path d={BODIES[agent.shape]} fill={bare ? 'currentColor' : `var(--${agent.color})`} />
     {#if !bare}
       <rect x="6.8" y="12" width="26.4" height="14.4" rx="7.2" fill="#0b0c0e" />
-      <g class="eyes">
-        {#each EYES as x (x)}
-          {#if state === 'resting'}
-            {const height = $derived(Math.max(thinnest, 1.4))}
-            <rect x={x - 2.6} y={20.4 - height / 2} width="5.2" {height} rx={height / 2} fill="#fff" />
-          {:else if state === 'thinking'}
-            <circle cx={x + 2.2} cy="17.2" r="2" fill="#c9beff" />
-          {:else if state === 'working'}
-            <rect x={x - 2.6} y="19.3" width="5.2" height="3.4" rx="0.8" fill="#7fe9bc" />
-          {:else if state === 'waiting'}
-            <circle cx={x} cy="19.2" r="3.2" fill="#ffb27a" />
-          {:else if state === 'done'}
-            <path d="M{x - 2.6} 20a2.6 2.6 0 0 1 5.2 0" fill="none" stroke="#9cc5ff" stroke-width={Math.max(thinnest, 1.6)} stroke-linecap="round" />
-          {:else}
-            <rect x={x - 1.6} y="15.8" width="3.2" height="6.8" rx="1.6" fill="#fff" />
-          {/if}
-        {/each}
-      </g>
+      <path
+        class="eyes"
+        d={eyes.d}
+        fill={width ? 'none' : eyes.color}
+        stroke={width ? eyes.color : undefined}
+        stroke-width={width}
+        stroke-linecap="round"
+      />
     {/if}
   </svg>
 </span>
@@ -67,8 +68,6 @@
   .bot {
     display: block;
     flex: none;
-    /* Nothing of one that is out of sight is drawn or moved. */
-    content-visibility: auto;
   }
 
   svg {
