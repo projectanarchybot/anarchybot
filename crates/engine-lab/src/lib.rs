@@ -110,6 +110,35 @@ pub async fn run_turn(
     }
 }
 
+/// Says something in the middle of a turn of the fake tool that waits to hear it, and checks that
+/// it is told once taken in, and answered.
+///
+/// # Errors
+///
+/// Fails when the engine fails, or when what was said is not taken in.
+pub async fn hears(conversation: &mut impl Conversation) -> Result<()> {
+    conversation.send("hear").await?;
+    let (mut text, mut taken) = (String::new(), Vec::new());
+    loop {
+        match conversation.next_event().await? {
+            EngineEvent::Text(piece) => {
+                if text.is_empty() {
+                    conversation.steer("said-1", "mais isto").await?;
+                }
+                text.push_str(&piece);
+            }
+            EngineEvent::Steered { id } => taken.push(id),
+            EngineEvent::Done(_) => break,
+            _ => {}
+        }
+    }
+    ensure!(
+        text == "waiting mais isto" && taken == ["said-1"],
+        "{text:?} {taken:?}"
+    );
+    Ok(())
+}
+
 /// Options for a new session without tools, working in `cwd`.
 #[must_use]
 pub fn plain_claude(program: &Path, cwd: &Path, model: &str) -> ClaudeOptions {

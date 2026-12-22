@@ -3,9 +3,9 @@
 use anarchy_core::{Activity, ActivityState, Changes, DiffLine, Event, Secret};
 use anarchy_store::{
     Agent, AgentId, AgentSpending, Answer, Approval, ApprovalId, Asked, Attachment, AttachmentId,
-    BrowserId, Color, ConnectorError, ConnectorId, ConversationId, Engine, FailureKind, Found,
-    Message, MessageId, MonthUsage, Profile, ProjectId, Routine, RoutineId, RoutinePlan, SecretId,
-    Shape, Step, StepKind,
+    BrowserId, Chosen, Color, ConnectorError, ConnectorId, ConversationId, Engine, FailureKind,
+    Found, Message, MessageId, MonthUsage, Profile, ProjectId, Routine, RoutineId, RoutinePlan,
+    SecretId, Shape, Step, StepKind,
 };
 use axum::extract::ws::Utf8Bytes;
 use serde::{Deserialize, Serialize};
@@ -43,6 +43,18 @@ pub(crate) enum Command {
     Send {
         conversation_id: ConversationId,
         message: Written,
+    },
+    /// Said to an agent without stopping it.
+    Steer {
+        conversation_id: ConversationId,
+        agent_id: AgentId,
+        message: Written,
+    },
+    /// Another agent answers a message the server had given to one of its choice.
+    Reassign {
+        conversation_id: ConversationId,
+        message_id: MessageId,
+        agent_id: AgentId,
     },
     RenameConversation {
         conversation_id: ConversationId,
@@ -709,6 +721,15 @@ pub(crate) enum Change {
         conversation_id: ConversationId,
         message_id: MessageId,
     },
+    /// Who was chosen for a message of the person, and who read it, as it stands now.
+    Marked {
+        conversation_id: ConversationId,
+        message_id: MessageId,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        answered: Option<Chosen>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        read_by: Option<AgentId>,
+    },
     Title {
         conversation_id: ConversationId,
         title: String,
@@ -786,6 +807,20 @@ impl Change {
                 Self::Closed {
                     conversation_id,
                     message_id,
+                },
+            ),
+            Event::Marked {
+                conversation_id,
+                message_id,
+                answered,
+                read_by,
+            } => (
+                conversation_id.clone(),
+                Self::Marked {
+                    conversation_id,
+                    message_id,
+                    answered,
+                    read_by,
                 },
             ),
             Event::Title {

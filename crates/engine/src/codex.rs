@@ -628,7 +628,12 @@ impl CodexConversation {
                 if let Item::FileChange { id, changes, .. } = &item {
                     self.changes.insert(id.clone(), changes.clone());
                 }
-                item.started().map(EngineEvent::StepStarted)
+                match item {
+                    Item::UserMessage { client_id } => {
+                        client_id.map(|id| EngineEvent::Steered { id })
+                    }
+                    item => item.started().map(EngineEvent::StepStarted),
+                }
             }
             NoteKind::ItemEnded(item) => item
                 .ended()
@@ -677,6 +682,26 @@ impl Conversation for CodexConversation {
         let started: TurnStarted = self.shared.call("turn/start", &params).await?;
         *lock(&self.turn_id) = Some(started.turn.id);
         Ok(())
+    }
+
+    /// The reply is not waited for: it would hold back the events of the turn, and a refusal only
+    /// means the turn ended first, which shows in the message never becoming part of it.
+    async fn steer(&mut self, id: &str, text: &str) -> Result<(), EngineError> {
+        let Some(turn_id) = lock(&self.turn_id).clone() else {
+            return Ok(());
+        };
+        let params = SteerParams {
+            thread_id: &self.thread_id,
+            expected_turn_id: &turn_id,
+            client_user_message_id: id,
+            input: [TextInput { kind: "text", text }],
+        };
+        let line = encode(&Request {
+            id: self.shared.next_request.fetch_add(1, Ordering::Relaxed),
+            method: "turn/steer",
+            params: &params,
+        })?;
+        self.shared.writer.send(line).await
     }
 
     async fn next_event(&mut self) -> Result<EngineEvent, EngineError> {
@@ -880,6 +905,17 @@ struct DynamicTool<'a> {
 #[serde(rename_all = "camelCase")]
 struct TurnParams<'a> {
     thread_id: &'a str,
+    input: [TextInput<'a>; 1],
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SteerParams<'a> {
+    thread_id: &'a str,
+    /// Refused when another turn runs by then.
+    expected_turn_id: &'a str,
+    /// Comes back in the item of the message, when the turn takes it.
+    client_user_message_id: &'a str,
     input: [TextInput<'a>; 1],
 }
 

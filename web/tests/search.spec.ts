@@ -5,13 +5,14 @@ const results = (page: Page) => page.getByRole('option')
 const marked = (page: Page) => page.locator('article[data-found]')
 
 async function search(page: Page, text: string) {
+  // The keys are only heard once the screen is there.
+  await expect(page.locator('article').first()).toBeVisible()
   await page.keyboard.press('Control+k')
   await field(page).fill(text)
 }
 
 test('the keys open it, words are found without accents, and Enter goes to the message', async ({ page }) => {
   await page.goto('/?scene=still')
-  await expect(page.locator('article').first()).toBeVisible()
   await search(page, 'cobranca')
   await expect(results(page).first()).toContainText('Pix cobrado em dobro')
   await expect(results(page).first().locator('strong')).toHaveText('cobrança')

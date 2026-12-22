@@ -116,6 +116,8 @@ text_enums! {
     Engine { Claude = "claude", Codex = "codex" }
     Shape { Domes = "domes", Pinwheel = "pinwheel", Leaf = "leaf", Ring = "ring" }
     Color { Orange = "orange", Blue = "blue", Green = "green", Violet = "violet" }
+    /// How the server picked who answers a message that names nobody.
+    Why { Last = "last", Role = "role", Only = "only" }
     TurnState {
         Queued = "queued",
         Running = "running",
@@ -296,6 +298,19 @@ pub struct Message {
     /// What it asked for last, waiting or answered.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub approval: Option<Approval>,
+    /// Who the server chose to answer it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub answered: Option<Chosen>,
+    /// Who took it in while answering.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub read_by: Option<AgentId>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Chosen {
+    pub agent_id: AgentId,
+    pub why: Why,
 }
 
 /// One use of a tool, as the person sees it.
@@ -363,6 +378,8 @@ pub struct NewMessage {
     pub id: MessageId,
     pub at: i64,
     pub text: String,
+    /// Who the server chose to answer it, when it named nobody.
+    pub answered: Option<Chosen>,
 }
 
 /// Messages in order, the latest last.

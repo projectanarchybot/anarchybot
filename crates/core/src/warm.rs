@@ -32,9 +32,12 @@ impl Core {
     pub async fn warm(&self, conversation_id: ConversationId, text: &str) -> Result<(), CoreError> {
         let inner = &self.inner;
         let store = &inner.store;
-        let (conversation, agents) =
-            tokio::try_join!(store.conversation(conversation_id.clone()), store.agents())?;
-        let called = answering(text, &agents, &conversation.agent_ids);
+        let (conversation, agents, last) = tokio::try_join!(
+            store.conversation(conversation_id.clone()),
+            store.agents(),
+            store.last_asked(conversation_id.clone()),
+        )?;
+        let (called, _) = answering(text, &agents, &conversation.agent_ids, last.as_ref());
         let Some(agent_id) = called.into_iter().next() else {
             return Ok(());
         };

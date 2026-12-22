@@ -6,13 +6,13 @@ use crate::{
     agents::agent,
     approvals, attachments,
     conversations::{is_removed, touch},
-    spending,
+    spending, steering,
 };
 
 /// Messages an agent receives at most when it has to catch up.
 const CATCH_UP: u32 = 40;
 /// Times a turn may begin before a server that keeps going down is no longer an excuse.
-const ATTEMPTS: u32 = 2;
+pub(crate) const ATTEMPTS: u32 = 2;
 
 /// What came out of the queue.
 #[derive(Debug)]
@@ -295,6 +295,7 @@ impl Store {
                     failure_message = '' WHERE state = 'running'",
                 [at],
             )?;
+            steering::settle_all(connection)?;
             Ok(())
         };
         self.writer.write(change).await
@@ -363,6 +364,8 @@ fn begin(
             open: true,
             steps: Vec::new(),
             approval: None,
+            answered: None,
+            read_by: None,
         },
         answered: approvals::tell(connection, &conversation_id, &agent_id)?,
         conversation_id,
@@ -416,7 +419,7 @@ fn news(
 ) -> rusqlite::Result<Vec<Line>> {
     let sql = "SELECT a.name, m.text FROM messages m LEFT JOIN agents a ON a.id = m.agent_id
         WHERE m.conversation_id = ?1 AND m.seq > ifnull(?3, 0) AND m.seq <= ?4 AND m.text <> ''
-            AND (?3 IS NULL OR m.agent_id IS NOT ?2)
+            AND (?3 IS NULL OR m.agent_id IS NOT ?2 AND NOT (m.heard AND m.read_by IS ?2))
         ORDER BY m.seq DESC LIMIT ?5";
     let mut lines = connection
         .prepare_cached(sql)?
@@ -500,18 +503,13 @@ fn finish(
     let sql = "UPDATE steps SET status = 'failed' WHERE message = ?1 AND status = 'running'";
     connection.prepare_cached(sql)?.execute([answer])?;
     approvals::forget_unused(connection, &conversation_id, &agent_id)?;
-    if end.text.is_empty() {
-        // One that did something or asks something stays.
-        let sql = "DELETE FROM messages WHERE seq = ?1
-            AND seq NOT IN (SELECT message FROM steps WHERE message = ?1)
-            AND seq NOT IN (SELECT message FROM approvals WHERE message = ?1)";
-        connection.prepare_cached(sql)?.execute([answer])?;
-    } else {
-        let sql = "UPDATE messages SET text = ?2 WHERE seq = ?1";
-        connection
-            .prepare_cached(sql)?
-            .execute(params![answer, end.text])?;
-    }
+    close_answer(connection, answer, &end.text)?;
+    steering::settle(
+        connection,
+        turn,
+        state == TurnState::Stopped,
+        end.session.is_some(),
+    )?;
     if let Some(session) = &end.session {
         let sql = "INSERT INTO sessions (conversation_id, agent_id, engine, session, seen)
             VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT DO UPDATE
@@ -526,6 +524,27 @@ fn finish(
     }
     touch(connection, &conversation_id, end.at)?;
     Ok(false)
+}
+
+/// Writes the whole of an answer. One without any text leaves no message behind.
+pub(crate) fn close_answer(
+    connection: &Connection,
+    seq: Option<i64>,
+    text: &str,
+) -> rusqlite::Result<()> {
+    if text.is_empty() {
+        // One that did something or asks something stays.
+        let sql = "DELETE FROM messages WHERE seq = ?1
+            AND seq NOT IN (SELECT message FROM steps WHERE message = ?1)
+            AND seq NOT IN (SELECT message FROM approvals WHERE message = ?1)";
+        connection.prepare_cached(sql)?.execute([seq])?;
+    } else {
+        let sql = "UPDATE messages SET text = ?2 WHERE seq = ?1";
+        connection
+            .prepare_cached(sql)?
+            .execute(params![seq, text])?;
+    }
+    Ok(())
 }
 
 fn read_failure(row: &Row<'_>, first: usize) -> rusqlite::Result<Option<Failure>> {

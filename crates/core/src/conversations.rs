@@ -49,7 +49,7 @@ impl Core {
             return Ok(());
         };
         for turn in removed.running {
-            inner.stop_signal(turn).await.cancel();
+            inner.signals(turn).await.stop.cancel();
         }
         inner.engines.forget(&id, &removed.sessions);
         inner.tell(Event::Removed {
