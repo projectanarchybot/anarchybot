@@ -517,7 +517,6 @@ const pt = {
     call: 'Chamar um bot',
     results: 'Resultados',
     happened: 'O que aconteceu',
-    replied: 'Respondeu',
     asked: (name: string) => `Fez o pedido de ${name}`,
   },
   appNotes: {

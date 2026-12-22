@@ -44,6 +44,8 @@ export const narrow = new MediaQuery('width < 820px')
 export const wide = new MediaQuery('width >= 1180px')
 /** Fingers instead of a mouse, so most likely a keyboard on the screen. */
 export const touch = new MediaQuery('(pointer: coarse)')
+/** Too low for everything said above the box, as on a small window or a page zoomed in. */
+export const short = new MediaQuery('height < 600px')
 
 export class App {
   workspace = $state.raw<Workspace | undefined>()

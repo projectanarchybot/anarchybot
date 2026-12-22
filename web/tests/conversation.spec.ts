@@ -34,14 +34,14 @@ test('authorizing shows the result, records the step and clears the request', as
   await expect(card.getByRole('button', { name: 'Enviando sua resposta' })).toBeVisible()
   await expect(card.getByRole('button', { name: 'Autorizado' })).toBeVisible()
   await expect(card).toHaveCount(0)
-  await expect(page.getByRole('listitem').filter({ hasText: 'git push origin corrige-pix' })).toBeVisible()
+  await expect(page.locator('article').getByRole('listitem').filter({ hasText: 'git push origin corrige-pix' })).toBeVisible()
   await expect(page.getByRole('link', { name: 'Pix cobrado em dobro' }).getByText('espera você', { exact: true })).toHaveCount(0)
 })
 
 test('refusing marks the step as not done', async ({ page }) => {
   await page.goto('/?scene=still#/conversas')
   await page.getByRole('button', { name: 'Recusar' }).click()
-  const step = page.getByRole('listitem').filter({ hasText: 'git push origin corrige-pix' })
+  const step = page.locator('article').getByRole('listitem').filter({ hasText: 'git push origin corrige-pix' })
   await expect(step.getByRole('img', { name: 'Recusado' })).toBeVisible()
 })
 

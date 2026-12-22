@@ -13,12 +13,12 @@
 
 <script lang="ts">
   import { tick, untrack } from 'svelte'
-  import { narrow, touch, useApp, wide } from '../lib/app.svelte'
+  import { narrow, short, touch, useApp, wide } from '../lib/app.svelte'
   import type { ConversationView } from '../lib/conversation.svelte'
   import { choosable } from '../lib/agents'
   import { list } from '../lib/format'
   import { takesFiles } from '../lib/files'
-  import { newAgentHref, newConversationHref } from '../lib/route'
+  import { CHATS, newAgentHref, newConversationHref } from '../lib/route'
   import { t } from '../lib/texts'
   import { panelPart } from '../panels/load'
   import BotStack from '../ui/BotStack.svelte'
@@ -128,7 +128,7 @@
   }
 </script>
 
-{#snippet pills()}<Pills {conversation} brief={!beside} onsee={see} />{/snippet}
+{#snippet pills()}<Pills {conversation} brief={!beside || short.current} onsee={see} />{/snippet}
 
 <div class="flex h-full min-w-0 flex-1 flex-col gap-3">
   <main
@@ -137,7 +137,7 @@
   >
     <header class="flex h-[72px] flex-none items-center gap-3.5 px-6 max-mid:h-15 max-mid:gap-2.5 max-mid:px-3 mid:border-b mid:border-line">
       {#if narrow.current}
-        <IconButton icon="chevronLeft" label={t.back} size={44} iconSize={22} href="#/" />
+        <IconButton icon="chevronLeft" label={t.back} size={44} iconSize={22} href={CHATS} />
       {/if}
       <div class="min-w-0 flex-1">
         <h1 class="truncate text-18 font-semibold max-mid:text-16">{conversation.title}</h1>

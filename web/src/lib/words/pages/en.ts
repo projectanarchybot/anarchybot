@@ -512,7 +512,6 @@ const en: PageWords = {
     call: 'Call a bot',
     results: 'Results',
     happened: 'What happened',
-    replied: 'Replied',
     asked: (name: string) => `Did what ${name} asked`,
   },
   appNotes: {

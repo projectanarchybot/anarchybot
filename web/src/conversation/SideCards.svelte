@@ -37,14 +37,12 @@
   const results = $derived(app.advanced ? [] : (conversation.changes?.files ?? []))
   const happened = $derived(
     [
-      ...conversation.messages
-        .filter((message) => message.agentId !== undefined && !message.open)
-        .map((message) => ({
-          key: message.id,
-          at: message.at,
-          agentId: message.agentId ?? '',
-          text: message.asked ? t.sideCards.asked(app.agent(message.asked.agentId).name) : t.sideCards.replied,
-        })),
+      // That someone answered is read in the conversation itself: only who was called is news here.
+      ...conversation.messages.flatMap((message) =>
+        message.agentId !== undefined && message.asked
+          ? [{ key: message.id, at: message.at, agentId: message.agentId, text: t.sideCards.asked(app.agent(message.asked.agentId).name) }]
+          : [],
+      ),
       ...answered
         .filter((one) => one.conversationId === conversation.id)
         .map((one) => ({
