@@ -5,10 +5,9 @@
   import { SKILLS } from '../lib/route'
   import { t } from '../lib/page-texts'
   import Alert from '../ui/Alert.svelte'
-  import EditorActions from '../ui/EditorActions.svelte'
+  import EditorForm from '../ui/EditorForm.svelte'
   import IconButton from '../ui/IconButton.svelte'
   import MarkdownField from '../ui/MarkdownField.svelte'
-  import Meanwhile from '../ui/Meanwhile.svelte'
   import { fieldsOf, LONGEST_ABOUT, LONGEST_NAME, LONGEST_TEXT, tooLong } from './drafts'
   import IconPicker from './IconPicker.svelte'
   import UsedBy from './UsedBy.svelte'
@@ -34,7 +33,6 @@
   })
 
   const long = $derived(tooLong(editing.draft.text))
-  const saved = (done: boolean) => done && onsaved(editing.saved.id)
 
   async function remove() {
     if (await editing.remove(() => app.ask({ type: 'removeSkill', id: editing.saved.id }))) location.replace(SKILLS)
@@ -47,24 +45,18 @@
     <h1 class={['min-w-0 flex-1 truncate font-semibold', narrow.current ? 'text-22' : 'text-28']}>{editing.draft.name || t.skills.add}</h1>
   </header>
   <div class="min-h-0 flex-1 overflow-y-auto px-7 pb-7 max-mid:px-4 max-mid:pb-4">
-    <form
-      class="mx-auto flex min-h-full max-w-3xl flex-col gap-4"
-      onsubmit={(event) => {
-        event.preventDefault()
-        if (!long) void editing.save().then(saved)
-      }}
+    <EditorForm
+      {editing}
+      meanwhile={{ note: t.skills.meanwhile, label: t.skills.meanwhileDifference }}
+      blocked={long}
+      class="mx-auto max-w-3xl"
+      removal={editing.saved.version > 0
+        ? { title: t.skills.removeTitle(editing.saved.name), text: t.skills.removeText, confirmLabel: t.form.removeConfirm(editing.saved.name) }
+        : undefined}
+      onsaved={() => onsaved(editing.saved.id)}
+      onremove={() => void remove()}
+      {oncancel}
     >
-      {#if editing.asking.failure}<Alert>{editing.asking.failure}</Alert>{/if}
-      {#if editing.theirs}
-        <Meanwhile
-          note={t.skills.meanwhile}
-          label={t.skills.meanwhileDifference}
-          theirs={editing.theirs.text}
-          mine={editing.draft.text}
-          onkeep={() => void editing.keepMine().then(saved)}
-          ontake={() => editing.takeTheirs()}
-        />
-      {/if}
       <label class="flex flex-col gap-2 font-medium">
         {t.skills.name}
         <input class="control h-12 font-normal max-mid:text-16" autocomplete="off" required maxlength={LONGEST_NAME} bind:value={editing.draft.name} />
@@ -77,15 +69,6 @@
       <MarkdownField label={t.skills.text} placeholder={t.skills.textHint} preview={open} bind:value={editing.draft.text} />
       {#if long}<Alert>{t.skills.tooLong(LONGEST_TEXT / 1000)}</Alert>{/if}
       <UsedBy bind:agentIds={editing.draft.agentIds} />
-      <EditorActions
-        dirty={editing.dirty}
-        busy={editing.asking.busy}
-        removal={editing.saved.version > 0
-          ? { title: t.skills.removeTitle(editing.saved.name), text: t.skills.removeText, confirmLabel: t.form.removeConfirm(editing.saved.name) }
-          : undefined}
-        onremove={() => void remove()}
-        {oncancel}
-      />
-    </form>
+    </EditorForm>
   </div>
 </main>

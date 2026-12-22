@@ -4,10 +4,8 @@
   import type { MemoryPage } from '../lib/protocol'
   import { MEMORY, newId } from '../lib/route'
   import { t } from '../lib/page-texts'
-  import Alert from '../ui/Alert.svelte'
-  import EditorActions from '../ui/EditorActions.svelte'
+  import EditorForm from '../ui/EditorForm.svelte'
   import MarkdownField from '../ui/MarkdownField.svelte'
-  import Meanwhile from '../ui/Meanwhile.svelte'
   import PageLink from './PageLink.svelte'
 
   type Props = {
@@ -39,8 +37,6 @@
     },
   )
 
-  const saved = (done: boolean) => done && onsaved(editing.saved.id)
-
   async function remove() {
     if (await editing.remove(() => app.ask({ type: 'removeMemoryPage', id: editing.saved.id }))) location.replace(MEMORY)
   }
@@ -48,24 +44,16 @@
 
 {#snippet wiki(title: string)}<PageLink {title} {titles} />{/snippet}
 
-<form
-  class="flex min-h-full flex-col gap-4"
-  onsubmit={(event) => {
-    event.preventDefault()
-    void editing.save().then(saved)
-  }}
+<EditorForm
+  {editing}
+  meanwhile={{ note: t.memoryPage.meanwhile, label: t.memoryPage.difference }}
+  removal={editing.saved.version > 0
+    ? { title: t.memoryPage.removeTitle(editing.saved.title), text: t.memoryPage.removeText, confirmLabel: t.form.removeConfirm(editing.saved.title) }
+    : undefined}
+  onsaved={() => onsaved(editing.saved.id)}
+  onremove={() => void remove()}
+  {oncancel}
 >
-  {#if editing.asking.failure}<Alert>{editing.asking.failure}</Alert>{/if}
-  {#if editing.theirs}
-    <Meanwhile
-      note={t.memoryPage.meanwhile}
-      label={t.memoryPage.difference}
-      theirs={editing.theirs.text}
-      mine={editing.draft.text}
-      onkeep={() => void editing.keepMine().then(saved)}
-      ontake={() => editing.takeTheirs()}
-    />
-  {/if}
   <div class="flex flex-wrap gap-3">
     <label class="flex min-w-52 flex-[2] flex-col gap-2 font-medium">
       {t.memoryPage.name}
@@ -86,13 +74,4 @@
     </label>
   </div>
   <MarkdownField label={t.memoryPage.text} placeholder={t.memoryPage.textHint} bind:value={editing.draft.text} {wiki} />
-  <EditorActions
-    dirty={editing.dirty}
-    busy={editing.asking.busy}
-    removal={editing.saved.version > 0
-      ? { title: t.memoryPage.removeTitle(editing.saved.title), text: t.memoryPage.removeText, confirmLabel: t.form.removeConfirm(editing.saved.title) }
-      : undefined}
-    onremove={() => void remove()}
-    {oncancel}
-  />
-</form>
+</EditorForm>
