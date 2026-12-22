@@ -18,7 +18,7 @@ test('answering with the keyboard moves the focus to the next request, and the l
   await push(page).getByRole('button', { name: 'Autorizar', exact: true }).press('Enter')
   await waiting(page, 'Um espera você')
   const left = card(page, 'Rodar um comando')
-  await expect(left.getByRole('button', { name: 'Autorizar', exact: true })).toBeFocused()
+  await expect(left.getByRole('button', { name: 'Não autorizar' })).toBeFocused()
   await left.getByRole('button', { name: 'Não autorizar' }).press('Enter')
   await expect(page.getByRole('article')).toHaveCount(0)
   await expect(greeting(page)).toBeFocused()
