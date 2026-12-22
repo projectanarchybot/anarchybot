@@ -38,29 +38,37 @@ fn is_name_char(c: char) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use anarchy_store::{Autonomy, Color, Engine, Profile, Shape, Tools};
 
     use super::*;
 
+    /// An agent of which only these three matter.
+    pub(crate) fn agent(name: &str, role: &str, instructions: &str) -> Agent {
+        Agent {
+            id: AgentId::random(),
+            profile: Profile {
+                name: name.to_owned(),
+                role: role.to_owned(),
+                instructions: instructions.to_owned(),
+                engine: Engine::Codex,
+                model: String::new(),
+                folder: None,
+                shape: Shape::Ring,
+                color: Color::Blue,
+                autonomy: Autonomy::Ask,
+                tools: Tools::default(),
+                limit_usd: None,
+            },
+            removed: false,
+        }
+    }
+
     fn names(text: &str) -> Vec<String> {
         let mut agents: Vec<_> = ["Nina", "Ivo", "Ana", "Ana Clara", "José", "Dora"]
             .map(|name| Agent {
-                id: AgentId::random(),
-                profile: Profile {
-                    name: name.to_owned(),
-                    role: String::new(),
-                    instructions: String::new(),
-                    engine: Engine::Codex,
-                    model: String::new(),
-                    folder: None,
-                    shape: Shape::Ring,
-                    color: Color::Blue,
-                    autonomy: Autonomy::Ask,
-                    tools: Tools::default(),
-                    limit_usd: None,
-                },
                 removed: name == "Dora",
+                ..agent(name, "", "")
             })
             .into();
         let called = called(text, &agents);

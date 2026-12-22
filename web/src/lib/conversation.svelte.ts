@@ -21,6 +21,8 @@ export class MessageView {
   approval = $state.raw<Approval | undefined>()
   #asked: boolean
   open = $state(false)
+  answered = $state.raw<Message['answered']>()
+  readBy = $state<string | undefined>()
   #markdown = new MarkdownStream()
   #arrived = ''
   #hasText: boolean
@@ -35,6 +37,8 @@ export class MessageView {
     this.approval = message.approval?.answer ? undefined : message.approval
     this.#asked = message.approval !== undefined
     this.open = message.open ?? false
+    this.answered = message.answered
+    this.readBy = message.readBy
     this.#hasText = message.text !== ''
     if (message.agentId) {
       this.#markdown.push(message.text)
@@ -133,9 +137,18 @@ export class ConversationView {
     return this.messages.findLast((message) => message.id === id)
   }
 
-  /** Adds a message unless it is already here: the person's own message appears before the server confirms it. */
+  /** Adds a message unless it is already here: the person's own message appears before the server confirms it, with who it chose to answer. */
   add(message: Message): void {
-    if (!this.message(message.id)) this.messages = [...this.messages, new MessageView(message)]
+    const known = this.message(message.id)
+    if (!known) this.messages = [...this.messages, new MessageView(message)]
+    else if (message.answered) known.answered = message.answered
+  }
+
+  mark(messageId: string, { answered, readBy }: Pick<Message, 'answered' | 'readBy'>): void {
+    const message = this.message(messageId)
+    if (!message) return
+    message.answered = answered
+    message.readBy = readBy
   }
 
   close(messageId: string): void {

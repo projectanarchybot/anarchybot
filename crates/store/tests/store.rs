@@ -44,6 +44,7 @@ fn message(text: &str) -> NewMessage {
         id: MessageId::random(),
         at: 10,
         text: text.to_owned(),
+        answered: None,
     }
 }
 

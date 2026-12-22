@@ -7,8 +7,8 @@
     value: string
     /** The list keeps showing `value`: whoever uses it decides whether the choice becomes it. */
     onchoose: (chosen: string) => void
-    /** A field of a form, or a small rounded choice among other things. */
-    look?: 'field' | 'chip'
+    /** A field of a form, a small rounded choice among other things, or only its words. */
+    look?: 'field' | 'chip' | 'bare'
     icon?: IconName
     class?: string
   }
@@ -21,7 +21,9 @@
   <select
     class={[
       'appearance-none truncate',
-      look === 'field' ? 'control h-12 pr-10' : 'field-sizing-content h-9 max-w-full cursor-pointer rounded-full bg-field pr-9 pl-3.5 font-medium max-mid:h-11',
+      look === 'field' && 'control h-12 pr-10',
+      look === 'chip' && 'field-sizing-content h-9 max-w-full cursor-pointer rounded-full bg-field pr-9 pl-3.5 font-medium max-mid:h-11',
+      look === 'bare' && 'field-sizing-content h-9 cursor-pointer rounded-full bg-transparent px-2 font-semibold text-ink max-mid:h-11',
       icon && 'pl-11',
     ]}
     {value}
@@ -34,5 +36,5 @@
   >
     {@render children?.()}
   </select>
-  <Icon name="chevronDown" size={16} class="pointer-events-none absolute right-3.5 text-muted" />
+  {#if look !== 'bare'}<Icon name="chevronDown" size={16} class="pointer-events-none absolute right-3.5 text-muted" />{/if}
 </span>

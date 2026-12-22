@@ -17,6 +17,7 @@
   import BadgeStack from '../ui/BadgeStack.svelte'
   import Button from '../ui/Button.svelte'
   import IconButton from '../ui/IconButton.svelte'
+  import Segmented from '../ui/Segmented.svelte'
   import LineCount from '../ui/LineCount.svelte'
   import AttachmentsCard from './AttachmentsCard.svelte'
   import ChangesCard from './ChangesCard.svelte'
@@ -42,6 +43,13 @@
       removed: files.reduce((sum, file) => sum + file.removed, 0),
     }
   })
+
+  const newest = $derived(conversation.messages.findLast((message) => message.agentId === undefined)?.id)
+  /** Who is answering now, and can be told something without waiting. */
+  const answering = $derived(
+    conversation.activities.find((activity) => activity.state === 'working' || activity.state === 'waiting')?.agentId,
+  )
+  let when = $state<'now' | 'after'>('now')
 
   const follower = new Follower(() => untrack(() => conversation.messages[0]?.id))
 
@@ -75,7 +83,9 @@
   }
 
   function send(text: string) {
-    app.send(conversation, text)
+    // Files still on their way reach an agent only in its next answer.
+    const now = when === 'now' && conversation.uploads.length === 0
+    app.send(conversation, text, now ? answering : undefined)
     follower.toEnd()
   }
 
@@ -145,7 +155,7 @@
             {/key}
           {/if}
           {#each conversation.messages as message (message.id)}
-            <MessageRow {message} />
+            <MessageRow {conversation} {message} newest={message.id === newest} />
           {/each}
         </div>
       </div>
@@ -158,6 +168,18 @@
   >
     {#if !wide.current}{@render pills()}{/if}
     <Uploads {conversation} />
+    {#if answering}
+      <div class="self-center">
+        <Segmented
+          label={t.sayWhen}
+          options={[
+            { value: 'now', label: t.sayNow },
+            { value: 'after', label: t.sayAfter },
+          ]}
+          bind:value={when}
+        />
+      </div>
+    {/if}
     <Composer {conversation} bind:field onsend={send} onattach={attach} />
   </footer>
 </main>
