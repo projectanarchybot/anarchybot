@@ -2,7 +2,7 @@
 
 use anarchy_store::{
     AgentId, AgentTurn, Answer, Approval, ApprovalId, Ask, Autonomy, Color, Conversation,
-    ConversationId, Engine, Exact, Failure, FailureKind, Line, MessageId, NewMessage, Next,
+    ConversationId, Engine, Exact, Failure, FailureKind, Line, MessageId, NewMessage, Next, Page,
     Profile, Project, ProjectId, Sent, Shape, StartedTurn, Step, StepKind, StepStatus, Store,
     StoreError, Tools, TurnEnd, TurnResult, TurnState, Usage,
 };
@@ -107,12 +107,13 @@ impl Fixture {
         Ok(self.store.send(id, message(text), answering).await?)
     }
 
-    /// Messages "2" to "5", after the first one.
-    async fn send_up_to_five(&self) -> Result<()> {
+    /// Sends messages "2" to "5", and reads the latest page of two.
+    async fn two_latest_after_five(&self) -> Result<Page> {
         for number in 2..=5 {
             self.send(&number.to_string(), &self.nina).await?;
         }
-        Ok(())
+        let id = self.conversation.id.clone();
+        Ok(self.store.messages(id, None, 2).await?)
     }
 
     async fn next(&self) -> Result<Option<StartedTurn>> {
@@ -371,16 +372,13 @@ async fn a_restart_keeps_what_was_written_and_asks_the_person() -> Result<()> {
 #[tokio::test]
 async fn pages_go_back_in_order() -> Result<()> {
     let fixture = Fixture::new().await?;
-    fixture.send_up_to_five().await?;
+    let latest = fixture.two_latest_after_five().await?;
     let id = fixture.conversation.id.clone();
-
-    let latest = fixture.store.messages(id.clone(), None, 2).await?;
     let before = Some(latest.messages[0].id.clone());
     let older = fixture.store.messages(id, before, 5).await?;
 
-    let texts = |page: &anarchy_store::Page| -> Vec<String> {
-        page.messages.iter().map(|one| one.text.clone()).collect()
-    };
+    let texts =
+        |page: &Page| -> Vec<String> { page.messages.iter().map(|one| one.text.clone()).collect() };
     assert_eq!(texts(&latest), ["4", "5"]);
     assert!(latest.has_older);
     assert_eq!(texts(&older), ["primeiro", "2", "3"]);
@@ -392,10 +390,8 @@ async fn pages_go_back_in_order() -> Result<()> {
 async fn the_answer_being_written_stays_in_the_latest_page() -> Result<()> {
     let fixture = Fixture::new().await?;
     let turn = fixture.started().await?;
-    fixture.send_up_to_five().await?;
+    let latest = fixture.two_latest_after_five().await?;
     let id = fixture.conversation.id.clone();
-
-    let latest = fixture.store.messages(id.clone(), None, 2).await?;
 
     let ids: Vec<_> = latest.messages.iter().map(|one| &one.id).collect();
     assert_eq!(ids.len(), 5);
