@@ -148,6 +148,7 @@ const pt = {
   deletedFile: 'apagado',
   renamedFrom: (path: string) => `antes ${path}`,
   atTime: (time: string) => `às ${time}`,
+  onDay: (day: string) => `em ${day}`,
   /** Said on an answer that another account gave, whose session is a new one. */
   switched: {
     limit: (account: string) => `Continuou em ${account}: a conta anterior chegou no limite`,

@@ -138,7 +138,7 @@ const pt = {
     ownLogin: 'Login próprio',
     oneAtATime: 'Trocando de conta, a conversa começa uma sessão nova com o histórico daqui.',
     autoSwitch: 'Trocar de conta sozinho',
-    autoSwitchNote: 'No limite. Só se os termos do provedor permitirem.',
+    autoSwitchNote: 'No limite, se os termos permitirem',
     autoWait: 'Esperar o limite voltar',
     autoWaitNote: 'E continuar de onde parou',
     key: 'Chave de API, no lugar do login',

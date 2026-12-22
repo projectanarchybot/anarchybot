@@ -138,7 +138,7 @@ const en: PageWords = {
     ownLogin: 'Its own sign-in',
     oneAtATime: 'When you change accounts, a conversation starts a new session with the history kept here.',
     autoSwitch: 'Change account by itself',
-    autoSwitchNote: 'At a limit. Only if the terms of the provider allow it.',
+    autoSwitchNote: 'At a limit, if the terms allow it',
     autoWait: 'Wait for the limit to reset',
     autoWaitNote: 'And go on from where it stopped',
     key: 'API key, instead of signing in',

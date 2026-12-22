@@ -147,6 +147,7 @@ const en: Words = {
   deletedFile: 'deleted',
   renamedFrom: (path) => `was ${path}`,
   atTime: (time: string) => `at ${time}`,
+  onDay: (day) => `on ${day}`,
   switched: {
     limit: (account: string) => `Went on in ${account}: the account before reached its limit`,
     changed: (account: string) => `Account changed: a new session in ${account}, with the history kept here`,
