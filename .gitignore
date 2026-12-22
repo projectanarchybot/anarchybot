@@ -1,0 +1,19 @@
+# Segredos e arquivos locais
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+CLAUDE.local.md
+.claude/settings.local.json
+
+# Compilação
+/target/
+node_modules/
+dist/
+.svelte-kit/
+
+# Bancos locais
+*.db
+*.db-shm
+*.db-wal
