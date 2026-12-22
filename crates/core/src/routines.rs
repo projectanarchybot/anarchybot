@@ -14,7 +14,9 @@ use jiff::tz::TimeZone;
 use sha2::Sha256;
 use tokio::time::sleep;
 
-use crate::{Core, CoreError, Event, Inner, existing_folder, log, now, vault::Secret};
+use crate::{
+    Core, CoreError, Event, Inner, existing_folder, log, notices::Happened, now, vault::Secret,
+};
 
 const LONGEST_NAME: usize = 80;
 const LONGEST_TASK: usize = 20_000;
@@ -278,6 +280,10 @@ impl Inner {
             .turn_off_routine(routine.plan.id.clone(), reason)
             .await?;
         self.tell(Event::Routines);
+        self.notices.happened(Happened::RoutineOff {
+            name: routine.plan.name.clone(),
+            conversation_id: routine.conversation_id.clone(),
+        });
         Err(match reason {
             OffReason::Agent => StoreError::NotFound("agent").into(),
             OffReason::Folder => CoreError::Folder,

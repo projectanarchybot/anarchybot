@@ -446,6 +446,11 @@ impl State {
 }
 
 impl Tab {
+    /// Tells it from every other tab of this run.
+    pub(crate) fn id(&self) -> u64 {
+        self.id
+    }
+
     pub(crate) fn send(&self, frame: Utf8Bytes) {
         self.sender().send(frame);
     }

@@ -19,7 +19,9 @@ use tokio_util::sync::CancellationToken;
 use crate::{
     Activity, ActivityState, Event, Inner,
     engines::Answer,
-    log, now, prices,
+    log,
+    notices::Happened,
+    now, prices,
     prompt::{prompt, with_answers},
     toolbox::Toolbox,
 };
@@ -174,6 +176,16 @@ impl Inner {
                 took_ms: at - turn.answer.at,
             },
         });
+        // One the person stopped, or that waits for them, is not worth a notice of its own.
+        let ended = matches!(end.result, TurnResult::Done | TurnResult::Failed(_)).then(|| {
+            Happened::Ended {
+                conversation_id: conversation_id.clone(),
+                agent_id: turn.agent.id.clone(),
+                failed: end.result != TurnResult::Done,
+                routine: turn.routine,
+                text: end.text.clone(),
+            }
+        });
         let engine = turn.agent.profile.engine;
         let session = end.session.clone();
         // So that the next answer of this conversation is never told before the end of this one.
@@ -189,6 +201,8 @@ impl Inner {
         }
         if let Err(error) = finished {
             log("could not save the end of a turn", &error);
+        } else if let Some(ended) = ended {
+            self.notices.happened(ended);
         }
         self.tell(Event::Closed {
             conversation_id: conversation_id.clone(),

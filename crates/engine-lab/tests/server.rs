@@ -86,6 +86,8 @@ impl Folders {
                 codex: path("codex"),
             },
             ping_every,
+            telegram_api: None,
+            push_service: None,
         }
     }
 }

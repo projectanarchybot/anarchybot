@@ -13,6 +13,7 @@ mod connectors;
 mod conversations;
 mod error;
 mod files;
+mod notices;
 mod overview;
 mod readers;
 mod routines;
@@ -45,6 +46,9 @@ pub use connectors::Connector;
 pub use conversations::{Removed, Sent};
 pub use error::StoreError;
 pub use files::{make_folder, open_to_agents};
+pub use notices::{
+    NoticeKinds, NoticePreferences, PushSubscription, TelegramLink, TelegramMessage,
+};
 pub use overview::ProjectUse;
 pub use routines::{Fired, Firing, Routine, RoutinePlan, RoutineRun, When};
 pub use search::Found;
@@ -55,9 +59,9 @@ pub use types::{
     Agent, AgentId, AgentTurn, Answer, Answered, Approval, ApprovalId, Asked, Attached, Attachment,
     AttachmentId, AttachmentKind, Autonomy, Before, BrowserId, Changed, Color, ConnectorError,
     ConnectorId, Conversation, ConversationId, ConversationSummary, Engine, Exact, Failure,
-    FailureKind, InvalidId, Line, Message, MessageId, NewMessage, OffReason, Page, Place, Profile,
-    Project, ProjectId, ReadyToStart, Removal, RoutineId, SecretId, Shape, StartedTurn, Step,
-    StepKind, StepStatus, Tools, TurnEnd, TurnId, TurnResult, TurnState, Usage,
+    FailureKind, InvalidId, Language, Line, Message, MessageId, NewMessage, NoticeWay, OffReason,
+    Page, Place, Profile, Project, ProjectId, ReadyToStart, Removal, RoutineId, SecretId, Shape,
+    StartedTurn, Step, StepKind, StepStatus, Tools, TurnEnd, TurnId, TurnResult, TurnState, Usage,
 };
 pub use usage::{AgentUsage, Month, MonthUsage};
 

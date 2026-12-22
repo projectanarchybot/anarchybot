@@ -13,6 +13,7 @@ mod event;
 mod gate;
 mod history;
 mod mention;
+mod notices;
 mod policy;
 mod prices;
 mod projects;
@@ -38,7 +39,7 @@ use anarchy_store::{
     ConversationSummary, MessageId, NewMessage, Page, Profile, Project, ProjectId, Sent, Store,
     StoreError, TurnId,
 };
-use anarchy_tools::Http;
+use anarchy_tools::{Http, TELEGRAM_API};
 use tokio::{
     sync::{Mutex, Notify, broadcast, oneshot},
     task::JoinHandle,
@@ -54,6 +55,7 @@ pub use changes::{Changes, DiffLine, FileChange, LineKind};
 pub use engines::Programs;
 pub use error::CoreError;
 pub use event::{Activity, ActivityState, Event};
+pub use notices::{NoticeStatus, TelegramStatus};
 pub use routines::Proof;
 pub use vault::{Secret, Vault};
 
@@ -62,6 +64,7 @@ use attachments::Files;
 use changes::Tracking;
 use connectors::Connectors;
 use engines::Engines;
+use notices::Notices;
 
 /// Events a watcher may leave unread before it loses the oldest and has to read everything again.
 const EVENT_QUEUE: usize = 4096;
@@ -93,6 +96,10 @@ pub struct Settings {
     pub connector_stale_after: Duration,
     /// How long the last list of a connector that stopped answering goes on being offered.
     pub connector_kept_for: Duration,
+    /// Where the Telegram bot API is asked. Another only to test with.
+    pub telegram_api: String,
+    /// An origin taken for a push service besides those of the browsers, to test with.
+    pub push_service: Option<String>,
 }
 
 /// Where the attached files are kept when no other folder is given, inside the data folder.
@@ -115,6 +122,8 @@ impl Settings {
             approval_lifetime: Duration::from_secs(60 * 60),
             connector_stale_after: Duration::from_secs(5 * 60),
             connector_kept_for: Duration::from_secs(10 * 60),
+            telegram_api: TELEGRAM_API.to_owned(),
+            push_service: None,
         }
     }
 }
@@ -152,6 +161,7 @@ struct Inner {
     engines: Engines,
     accounts: Accounts,
     connectors: Connectors,
+    notices: Notices,
     server_id: String,
     events: broadcast::Sender<Event>,
     /// Held from a change until it is told, so that events come in the order things happened.
@@ -203,7 +213,10 @@ impl Core {
         let server_id = store.server_id().await?;
         let stop = CancellationToken::new();
         let http = Http::new().map_err(|_| CoreError::Crypto)?;
+        let (notices, happened) =
+            Notices::new(http.clone(), settings.telegram_api, settings.push_service);
         let inner = Arc::new(Inner {
+            notices,
             server_id,
             store,
             engines: Engines::new(settings.programs, settings.codex_home),
@@ -236,6 +249,8 @@ impl Core {
         let scheduler = tokio::spawn(turn::schedule(Arc::clone(&inner), stop.clone()));
         inner.spawn(history::index_older(Arc::clone(&inner)));
         inner.spawn(routines::keep_time(Arc::clone(&inner)));
+        inner.spawn(notices::deliver(Arc::clone(&inner), happened));
+        inner.spawn(notices::listen(Arc::clone(&inner)));
         let core = Self {
             inner,
             stop: stop.drop_guard(),
@@ -441,22 +456,7 @@ impl Core {
     ///
     /// Fails when the message is not valid, or there is no such conversation.
     pub async fn send(&self, id: ConversationId, request: Request) -> Result<(), CoreError> {
-        let message = accepted(request)?;
-        let store = &self.inner.store;
-        let (conversation, agents) =
-            tokio::try_join!(store.conversation(id.clone()), store.agents())?;
-        let answering = answering(&message.text, &agents, &conversation.agent_ids);
-
-        let order = self.inner.order.lock().await;
-        let sent = store.send(id.clone(), message.clone(), answering).await?;
-        let Sent::New { joined } = sent else {
-            return Ok(());
-        };
-        let team = (!joined.is_empty()).then(|| [conversation.agent_ids, joined].concat());
-        self.inner.tell_message(&id, message, None, team);
-        drop(order);
-        self.inner.follow_up(&id).await;
-        Ok(())
+        self.inner.send(id, request).await
     }
 
     /// Stops what an agent is doing in a conversation, and what it was going to do.
@@ -508,6 +508,25 @@ impl Core {
 }
 
 impl Inner {
+    async fn send(&self, id: ConversationId, request: Request) -> Result<(), CoreError> {
+        let message = accepted(request)?;
+        let store = &self.store;
+        let (conversation, agents) =
+            tokio::try_join!(store.conversation(id.clone()), store.agents())?;
+        let answering = answering(&message.text, &agents, &conversation.agent_ids);
+
+        let order = self.order.lock().await;
+        let sent = store.send(id.clone(), message.clone(), answering).await?;
+        let Sent::New { joined } = sent else {
+            return Ok(());
+        };
+        let team = (!joined.is_empty()).then(|| [conversation.agent_ids, joined].concat());
+        self.tell_message(&id, message, None, team);
+        drop(order);
+        self.follow_up(&id).await;
+        Ok(())
+    }
+
     /// Does something in the background, given up when the team stops.
     fn spawn(&self, work: impl Future<Output = ()> + Send + 'static) {
         self.tasks

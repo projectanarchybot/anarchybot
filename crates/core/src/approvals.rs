@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use anarchy_store::{Answer, ApprovalId, Asked, Spending};
 
-use crate::{Core, CoreError, Event, Inner, amount, log, now};
+use crate::{Core, CoreError, Event, Inner, amount, log, notices::Happened, now};
 
 /// Answered requests the person can look back at.
 const SHOWN_ANSWERED: u32 = 20;
@@ -17,25 +17,7 @@ impl Core {
     ///
     /// Fails when there is no such request.
     pub async fn answer(&self, id: ApprovalId, answer: Answer) -> Result<(), CoreError> {
-        if answer == Answer::Expired {
-            return Err(CoreError::Invalid("this is not an answer"));
-        }
-        let inner = &self.inner;
-        // Whoever takes the listener is the one who tells the turn.
-        let listener = inner.listeners().remove(&id);
-        let settled = inner
-            .store
-            .answer(id, answer, listener.is_some(), now())
-            .await?;
-        let stands = settled.asked.approval.answer;
-        inner.tell_approval(settled.asked.clone()).await;
-        if let Some((listener, stands)) = listener.zip(stands) {
-            // Failing means the turn is over.
-            let _ = listener.send(stands);
-        }
-        // The agent may be back in the queue.
-        inner.wake.notify_one();
-        Ok(())
+        self.inner.answer(id, answer).await
     }
 
     /// Every request waiting for the person, in all projects, the oldest first.
@@ -79,8 +61,31 @@ impl Core {
 }
 
 impl Inner {
+    pub(crate) async fn answer(&self, id: ApprovalId, answer: Answer) -> Result<(), CoreError> {
+        if answer == Answer::Expired {
+            return Err(CoreError::Invalid("this is not an answer"));
+        }
+        // Whoever takes the listener is the one who tells the turn.
+        let listener = self.listeners().remove(&id);
+        let settled = self
+            .store
+            .answer(id, answer, listener.is_some(), now())
+            .await?;
+        let stands = settled.asked.approval.answer;
+        self.tell_approval(settled.asked.clone()).await;
+        if let Some((listener, stands)) = listener.zip(stands) {
+            // Failing means the turn is over.
+            let _ = listener.send(stands);
+        }
+        // The agent may be back in the queue.
+        self.wake.notify_one();
+        Ok(())
+    }
+
     /// Tells how a request stands, and what that changes.
     pub(crate) async fn tell_approval(&self, asked: Asked) {
+        self.notices
+            .happened(Happened::Asked(Box::new(asked.clone())));
         self.tell(Event::Approval {
             conversation_id: asked.conversation_id.clone(),
             message_id: asked.message_id,

@@ -4,8 +4,8 @@ use anarchy_core::{Activity, ActivityState, Changes, DiffLine, Event, Secret};
 use anarchy_store::{
     Agent, AgentId, AgentSpending, Answer, Approval, ApprovalId, Asked, Attachment, AttachmentId,
     BrowserId, Color, ConnectorError, ConnectorId, ConversationId, Engine, FailureKind, Found,
-    Message, MessageId, MonthUsage, Profile, ProjectId, Routine, RoutineId, RoutinePlan, SecretId,
-    Shape, Step, StepKind,
+    Language, Message, MessageId, MonthUsage, NoticeKinds, NoticePreferences, NoticeWay, Profile,
+    ProjectId, Routine, RoutineId, RoutinePlan, SecretId, Shape, Step, StepKind,
 };
 use axum::extract::ws::Utf8Bytes;
 use serde::{Deserialize, Serialize};
@@ -139,6 +139,31 @@ pub(crate) enum Command {
         id: BrowserId,
     },
     NewCode,
+    /// The conversation a visible tab shows. None while the tab is out of sight.
+    Watching {
+        conversation_id: Option<ConversationId>,
+    },
+    /// Tells this browser through its push service from now on.
+    Subscribe {
+        endpoint: String,
+        p256dh: String,
+        auth: String,
+        language: Language,
+    },
+    Unsubscribe,
+    SetNotices {
+        way: NoticeWay,
+        kinds: NoticeKinds,
+    },
+    SetNoticeText {
+        on: bool,
+    },
+    ConnectTelegram {
+        token: Secret,
+        language: Language,
+    },
+    NewTelegramCode,
+    DisconnectTelegram,
     RemoveAttachment {
         conversation_id: ConversationId,
         id: AttachmentId,
@@ -286,9 +311,32 @@ pub(crate) struct Settings {
     pub(crate) secrets: Vec<SecretInfo>,
     pub(crate) backup: BackupReport,
     pub(crate) sessions: Vec<BrowserSession>,
+    pub(crate) notices: NoticeInfo,
     /// What the whole workspace may spend in a month.
     #[serde(rename = "limitUsd", skip_serializing_if = "Option::is_none")]
     pub(crate) limit_usd: Option<f64>,
+}
+
+/// How the notices stand, for the browser asking.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct NoticeInfo {
+    #[serde(flatten)]
+    pub(crate) preferences: NoticePreferences,
+    pub(crate) push_key: String,
+    pub(crate) subscribed: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) bot: Option<BotInfo>,
+}
+
+#[derive(Debug, Serialize)]
+pub(crate) struct BotInfo {
+    pub(crate) name: String,
+    pub(crate) tied: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) code: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) error: Option<ConnectorError>,
 }
 
 #[derive(Debug, Serialize)]

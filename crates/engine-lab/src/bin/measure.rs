@@ -289,6 +289,8 @@ async fn server(limit: Option<Duration>) -> Result<()> {
             codex: fake,
         },
         ping_every: PING_EVERY,
+        telegram_api: None,
+        push_service: None,
     })
     .await?;
     let mut browser = Browser::open(&server).await?;
