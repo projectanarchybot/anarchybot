@@ -46,7 +46,7 @@
     </div>
   </article>
 {:else}
-  <article class="flex justify-end">
+  <article class="flex justify-end" id="message-{message.id}">
     <h2 class="sr-only">{t.you}, {at}</h2>
     <p
       class="max-w-[500px] rounded-[22px] rounded-br-lg bg-field px-4.5 py-[13px] text-15 [overflow-wrap:anywhere] whitespace-pre-wrap max-mid:max-w-[84%] max-mid:border max-mid:border-line max-mid:bg-panel max-mid:px-4 max-mid:py-3"

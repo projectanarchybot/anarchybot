@@ -27,7 +27,8 @@ test('opens fast with everything cached', async ({ page }) => {
 /** From the click to the new conversation painted. */
 const switchTo = (page: Page, title: string) =>
   page.evaluate(async (title) => {
-    const link = [...document.querySelectorAll('nav a')].find((one) => one.textContent?.includes(title)) as HTMLElement
+    const link = [...document.querySelectorAll('nav a')].find((one) => one.textContent?.includes(title)) as HTMLElement | undefined
+    if (!link || document.querySelector('h1')?.textContent === title) throw new Error(`cannot switch to ${title}`)
     const start = performance.now()
     link.click()
     while (document.querySelector('h1')?.textContent !== title) await new Promise((done) => setTimeout(done))
@@ -45,8 +46,10 @@ test('changes conversation without a wait', async ({ page }) => {
   await expect(page.locator('article').first()).toBeVisible()
   const firsts: number[] = []
   for (let i = 0; i < 5; i++) {
-    await page.reload()
-    await expect(page.locator('article').first()).toBeVisible()
+    // Leaves and comes back: a reload would return straight to the conversation being measured.
+    await page.goto('about:blank')
+    await page.goto('/?scene=still')
+    await expect(page.getByRole('heading', { level: 1, name: 'Pix cobrado em dobro' })).toBeVisible()
     firsts.push(await switchTo(page, 'Tela de agenda no celular'))
   }
   const times: number[] = []
