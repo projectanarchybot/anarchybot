@@ -1,11 +1,11 @@
 import { expect, type BrowserContext, type Page } from '@playwright/test'
 import { problemsOf } from '../problems'
-import { begin, composer, createAgent, say, slowly, test, type RealServer } from './server'
+import { type RealServer, begin, composer, createAgent, enter, say, slowly, test } from './server'
 
 test('from the link to a conversation that is still there after a reload', async ({ page, server }) => {
   const problems = problemsOf(page)
 
-  await page.goto(server.link)
+  await enter(page, server)
   await expect(page).toHaveURL(/^http:\/\/127\.0\.0\.1:\d+\/$/)
   await expect(page.getByRole('heading', { level: 1, name: 'Três escolhas e você já conversa' })).toBeVisible()
   await page.getByRole('textbox', { name: 'Nome' }).fill('Nina')
@@ -27,7 +27,7 @@ test('from the link to a conversation that is still there after a reload', async
 })
 
 test('two agents answer in turn, and one is stopped and taken up again', async ({ page, server }) => {
-  await page.goto(server.link)
+  await enter(page, server)
   await createAgent(page, 'Nina')
   await page.getByRole('link', { name: 'Novo agente' }).click()
   await createAgent(page, 'Ivo')
@@ -51,7 +51,7 @@ test('stopping keeps what was written', async ({ page, server }) => {
 
 /** A conversation with Nina, open in this tab and in another one. */
 async function inTwoTabs(page: Page, context: BrowserContext, server: RealServer, request: string): Promise<Page> {
-  await page.goto(server.link)
+  await enter(page, server)
   await createAgent(page, 'Nina')
   await begin(page, request)
   await expect(page.locator('article')).toHaveCount(2)
@@ -109,7 +109,7 @@ test('ends in order when asked to', async ({ page, server }) => {
 })
 
 test('opens another folder of the computer and changes project', async ({ page, server }) => {
-  await page.goto(server.link)
+  await enter(page, server)
   await createAgent(page, 'Nina')
   await page.goto(`${new URL(server.link).origin}/#/`)
   await page.getByRole('button', { name: /^Projeto/ }).click()
@@ -137,5 +137,5 @@ test('only who has the link or the code gets in', async ({ page, server }) => {
   await expect(page.getByRole('heading', { name: 'Entrar no anarchy' })).toBeVisible()
   await page.keyboard.type(server.code)
   await page.keyboard.press('Enter')
-  await expect(page.getByRole('heading', { level: 1, name: 'Três escolhas e você já conversa' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Quem vai te ajudar?' })).toBeVisible()
 })

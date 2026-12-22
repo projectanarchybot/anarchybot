@@ -2,7 +2,7 @@ import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { expect, type Page } from '@playwright/test'
-import { begin, createAgent, RealServer, test } from './server'
+import { RealServer, begin, createAgent, enter, test } from './server'
 
 /** The part of the service worker that is used here: the types of a page do not know the rest. */
 type Scope = { registration: ServiceWorkerRegistration; dispatchEvent: (event: Event) => boolean }
@@ -20,7 +20,7 @@ test('a new version of the program is shown at the next opening, and only progra
   await cp(resolve('dist'), web, { recursive: true })
   const server = await RealServer.start(web)
   try {
-    await page.goto(server.link)
+    await enter(page, server)
     await controlled(page)
     await page.reload()
     await expect.poll(() => keptFiles(page)).not.toHaveLength(0)
@@ -51,7 +51,7 @@ test('a pushed message becomes a notice, and clicking it opens its conversation'
   let registrationId = ''
   session.on('ServiceWorker.workerRegistrationUpdated', ({ registrations }) => (registrationId = registrations[0]?.registrationId ?? registrationId))
   await session.send('ServiceWorker.enable')
-  await page.goto(server.link)
+  await enter(page, server)
   await createAgent(page, 'Nina')
   await begin(page, 'echo oi')
   await expect(page).toHaveURL(/#\/conversa\//)

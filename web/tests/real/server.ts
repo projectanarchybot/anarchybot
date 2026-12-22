@@ -93,6 +93,15 @@ export const test = base.extend<{ server: RealServer }>({
   },
 })
 
+/** Follows the link and turns the advanced mode on: a new server begins with the simple screens. */
+export async function enter(page: Page, server: RealServer): Promise<void> {
+  await page.goto(server.link)
+  await page.evaluate(() => (location.hash = '#/configuracoes/assistente'))
+  await page.getByRole('switch', { name: 'Modo avançado' }).check()
+  await expect(page.getByRole('link', { name: 'Agentes' })).toBeVisible()
+  await page.goto(new URL(server.link).origin)
+}
+
 export const composer = (page: Page) => page.getByRole('textbox', { name: 'Escreva para o time' })
 
 export async function createAgent(page: Page, name: string): Promise<void> {
@@ -117,7 +126,7 @@ export async function say(page: Page, text: string): Promise<void> {
 
 /** Nina is in the middle of an answer that only ends when it is stopped. */
 export async function slowly(page: Page, server: RealServer): Promise<void> {
-  await page.goto(server.link)
+  await enter(page, server)
   await createAgent(page, 'Nina')
   await begin(page, 'slow')
   await expect(page.locator('article').last()).toContainText('...')

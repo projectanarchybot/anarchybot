@@ -79,13 +79,17 @@ export class App {
   #modes = $derived(new Map(this.workspace?.modes?.map((mode) => [mode.personId, mode])))
   /** How whoever is at this tab has the program. Absent while they chose nothing. */
   mode = $derived(this.#modes.get(this.workspace?.me?.id ?? OWNER))
-  /** The screens for daily life, unless this person asked to see everything. */
-  simple = $derived(this.workspace !== undefined && !this.mode?.advanced)
+  owns = $derived(this.workspace?.me === undefined)
   /** Who the simple screens talk to: the person's own assistant, or that of the owner. */
   assistant = $derived.by(() => {
     const id = this.mode?.assistantId ?? this.#modes.get(OWNER)?.assistantId
     return id === undefined ? undefined : this.#agents.get(id)
   })
+  /**
+   * The screens for daily life, unless this person asked to see everything. Who only takes part has them once there is
+   * an assistant to talk to, as only the owner can make one.
+   */
+  simple = $derived(this.workspace !== undefined && !this.mode?.advanced && (this.owns || this.assistant !== undefined))
   /** On a wide screen, the address of the conversations, or that of home with everything shown, is the latest one. */
   currentId = $derived.by(() => {
     const { route } = this
@@ -97,7 +101,6 @@ export class App {
   requestsWaiting = $derived(this.workspace?.requests.length ?? 0)
   /** What the role lets show. The server is what refuses. */
   participates = $derived(this.workspace?.me?.role !== 'viewer')
-  owns = $derived(this.workspace?.me === undefined)
 
   constructor(connection: Connection) {
     markVisited()

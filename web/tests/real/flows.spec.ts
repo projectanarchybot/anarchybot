@@ -1,11 +1,11 @@
 import { expect } from '@playwright/test'
 import { makeFolder, saveGroup } from '../organize'
 import { problemsOf } from '../problems'
-import { begin, createAgent, test } from './server'
+import { begin, createAgent, enter, test } from './server'
 
 test('a group, a folder and a flow of three steps that waits', async ({ page, server }) => {
   const problems = problemsOf(page)
-  await page.goto(server.link)
+  await enter(page, server)
   await createAgent(page, 'Nina')
   await createAgent(page, 'Ivo')
 

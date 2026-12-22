@@ -2,7 +2,7 @@ import { once } from 'node:events'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { expect } from '@playwright/test'
-import { begin, createAgent, test } from './server'
+import { begin, createAgent, enter, test } from './server'
 
 const RESULTS: Record<string, object> = {
   initialize: { protocolVersion: '2025-06-18', capabilities: { tools: {} } },
@@ -25,7 +25,7 @@ async function connectorServer() {
 
 test('a connector added by the person gives its tool to an agent, who asks to use it', async ({ page, server }) => {
   const mcp = await connectorServer()
-  await page.goto(server.link)
+  await enter(page, server)
   await page.evaluate(() => (location.hash = '#/configuracoes'))
   await page.getByRole('button', { name: 'Novo conector' }).click()
   const form = page.getByRole('dialog', { name: 'Novo conector' })
