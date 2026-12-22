@@ -489,7 +489,7 @@ pub struct Tools {
     #[serde(default)]
     pub browser: bool,
     /// The calendar of whoever asks. The main assistant has it without this.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub calendar: bool,
     /// The connectors it may use.
     #[serde(default)]
