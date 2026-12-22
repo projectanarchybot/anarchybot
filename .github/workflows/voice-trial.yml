@@ -20,18 +20,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: faber, kind: piper, from: tts-models, model: vits-piper-pt_BR-faber-medium }
-          - { name: cadu, kind: piper, from: tts-models, model: vits-piper-pt_BR-cadu-medium }
-          - { name: dii, kind: piper, from: tts-models, model: vits-piper-pt_BR-dii-high }
-          - { name: miro, kind: piper, from: tts-models, model: vits-piper-pt_BR-miro-high }
-          - { name: kokoro, kind: kokoro, from: tts-models, model: kokoro-multi-lang-v1_0 }
-          - { name: supertonic, kind: super, from: tts-models, model: sherpa-onnx-supertonic-3-tts-int8-2026-05-11 }
-          - { name: nemotron-160, kind: live, from: asr-models, model: sherpa-onnx-nemotron-3.5-asr-streaming-0.6b-160ms-int8-2026-06-11 }
-          - { name: nemotron-560, kind: live, from: asr-models, model: sherpa-onnx-nemotron-3.5-asr-streaming-0.6b-560ms-int8-2026-06-11 }
-          - { name: parakeet, kind: whole, from: asr-models, model: sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8 }
+          - { name: supertonic-heard, kind: super, model: sherpa-onnx-supertonic-3-tts-int8-2026-05-11 }
+          - { name: kokoro-heard, kind: kokoro, model: kokoro-multi-lang-v1_0 }
     env:
       MODEL: ${{ matrix.model }}
-      FROM: ${{ matrix.from }}
       KIND: ${{ matrix.kind }}
       NAME: ${{ matrix.name }}
     steps:
@@ -40,17 +32,12 @@ jobs:
           persist-credentials: false
       - run: pip install --quiet sherpa-onnx soundfile numpy
       - run: |
-          curl -sSfL "https://github.com/k2-fsa/sherpa-onnx/releases/download/$FROM/$MODEL.tar.bz2" | tar xj
-          ls -la "$MODEL"
-          cat "$MODEL"/LICENSE* "$MODEL"/MODEL_CARD 2>/dev/null | head -40 || true
-      - if: matrix.from == 'asr-models'
-        run: |
-          mkdir fleurs && cd fleurs
-          curl -sSfLO https://huggingface.co/datasets/google/fleurs/resolve/main/data/pt_br/dev.tsv
-          curl -sSfL https://huggingface.co/datasets/google/fleurs/resolve/main/data/pt_br/audio/dev.tar.gz | tar xz
-      - run: python trial/voice.py "$KIND" "$MODEL" "$NAME"
-      - if: matrix.from == 'tts-models'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+          at=https://github.com/k2-fsa/sherpa-onnx/releases/download
+          curl -sSfL "$at/tts-models/$MODEL.tar.bz2" | tar xj &
+          curl -sSfL "$at/asr-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8.tar.bz2" | tar xj &
+          wait
+      - run: python trial/heard.py "$KIND" "$MODEL" sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: voice-${{ matrix.name }}
           path: out

@@ -3,7 +3,7 @@ import glob, os, re, resource, statistics, sys, time, unicodedata
 import numpy as np, sherpa_onnx as so, soundfile as sf
 
 kind, folder, name = sys.argv[1:4]
-one = lambda pattern: sorted(glob.glob(f"{folder}/{pattern}"))[0]
+one = lambda pattern, within=None: sorted(glob.glob(f"{within or folder}/{pattern}"))[0]
 THREADS = 2
 
 def loaded(started):
@@ -17,7 +17,7 @@ SAY = [
     "Amanhã você tem dentista às 14h30 e a conta de luz, de R$ 214,90, vence na quinta.",
 ]
 
-def speak():
+def speaker():
     model = dict(num_threads=THREADS, provider="cpu")
     if kind == "piper":
         model["vits"] = so.OfflineTtsVitsModelConfig(model=one("*.onnx"), tokens=f"{folder}/tokens.txt", data_dir=f"{folder}/espeak-ng-data")
@@ -29,6 +29,10 @@ def speak():
     started = time.time()
     tts = so.OfflineTts(so.OfflineTtsConfig(model=so.OfflineTtsModelConfig(**model)))
     loaded(started)
+    return tts
+
+def speak():
+    tts = speaker()
     # Kokoro keeps its Brazilian voices at 42 to 44, after those of the other languages.
     sids = {"piper": [0], "kokoro": [42, 43], "super": [0, 3, 6]}[kind]
     os.makedirs("out", exist_ok=True)
@@ -102,5 +106,6 @@ def listen():
     p95 = lambda v: sorted(v)[int(len(v) * 0.95)] * 1000 if v else 0
     print(f"RESULT {name}: {wrong / total:.1%} of the words wrong in {len(chosen)} clips, {lasted / spent:.1f}x faster than speech, step p95 {p95(steps):.0f} ms, from the end of the speech to the text median {statistics.median(ends) * 1000:.0f} ms, p95 {p95(ends):.0f} ms")
 
-listen() if kind in ("live", "whole") else speak()
-print(f"memory at the end {resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024:.0f} MB")
+if __name__ == "__main__":
+    listen() if kind in ("live", "whole") else speak()
+    print(f"memory at the end {resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024:.0f} MB")
