@@ -58,17 +58,43 @@ impl Running {
     }
 }
 
+/// A server with a connector that asks to be signed in to, and a tab of it.
+struct Connected {
+    server: FakeSignIn,
+    running: Running,
+    tab: Tab,
+    id: String,
+}
+
+impl Connected {
+    async fn start() -> Result<Self> {
+        let server = FakeSignIn::start().await?;
+        let running = Running::start().await?;
+        let mut tab = running.tab().await?;
+        let id = new_id();
+        let put = json!({
+            "type": "putConnector", "id": id, "name": "Crm", "address": server.address(),
+            "on": true,
+        });
+        let settings = tab.settings(put).await?;
+        ensure!(settings["connectors"][0]["error"] == "signIn", "{settings}");
+        Ok(Self {
+            server,
+            running,
+            tab,
+            id,
+        })
+    }
+}
+
 #[tokio::test]
 async fn signs_in_over_http_and_refuses_a_return_without_the_cookie_or_twice() -> Result<()> {
-    let server = FakeSignIn::start().await?;
-    let running = Running::start().await?;
-    let mut tab = running.tab().await?;
-    let id = new_id();
-    let put = json!({
-        "type": "putConnector", "id": id, "name": "Crm", "address": server.address(), "on": true,
-    });
-    let settings = tab.settings(put).await?;
-    assert_eq!(settings["connectors"][0]["error"], "signIn");
+    let Connected {
+        server: _server,
+        running,
+        mut tab,
+        id,
+    } = Connected::start().await?;
 
     let way = running.go_and_allow(&mut tab, &id).await?;
     let (_, path) = split(&way.back)?;
@@ -106,14 +132,12 @@ async fn signs_in_over_http_and_refuses_a_return_without_the_cookie_or_twice() -
 
 #[tokio::test]
 async fn the_address_a_browser_stopped_at_finishes_the_sign_in() -> Result<()> {
-    let server = FakeSignIn::start().await?;
-    let running = Running::start().await?;
-    let mut tab = running.tab().await?;
-    let id = new_id();
-    let put = json!({
-        "type": "putConnector", "id": id, "name": "Crm", "address": server.address(), "on": true,
-    });
-    tab.settings(put).await?;
+    let Connected {
+        server: _server,
+        running,
+        mut tab,
+        id,
+    } = Connected::start().await?;
     let way = running.go_and_allow(&mut tab, &id).await?;
 
     let wrong = json!({"type": "finishSignIn", "address": "http://example.com/"});

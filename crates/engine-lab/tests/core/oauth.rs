@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use anarchy_core::{CoreError, Holder, Returned, Secret, SignInStep, TypedClient};
-use anarchy_store::{Autonomy, BrowserId, ConnectorError, ConnectorId, Engine};
+use anarchy_store::{AgentId, Autonomy, BrowserId, ConnectorError, ConnectorId, Engine};
 use anyhow::{Context, Result, bail, ensure};
 use engine_lab::{FakeSignIn, Team};
 use serde_json::{Value, json};
@@ -81,6 +81,11 @@ impl Signing {
         Ok(())
     }
 
+    /// One who uses the connector without asking.
+    async fn agent(&self) -> Result<AgentId> {
+        agent_using(&self.team, Engine::Claude, Autonomy::Act, &self.connector).await
+    }
+
     /// How many times a refresh token was used.
     fn renewals(&self) -> usize {
         self.server.deeds(|deeds| {
@@ -115,13 +120,7 @@ async fn the_whole_way_registers_and_the_agent_uses_the_tools_without_seeing_a_t
     );
     let exchanged = server.deeds(|deeds| deeds.tokens[0].clone());
     assert_eq!(exchanged["resource"], server.address());
-    let nina = agent_using(
-        &signing.team,
-        Engine::Claude,
-        Autonomy::Act,
-        &signing.connector,
-    )
-    .await?;
+    let nina = signing.agent().await?;
     let id = converse_and_wait(&signing.team, &nina, SAY).await?;
     assert_eq!(last_text(&signing.team, &id).await?, SAID);
     let bearers = server.deeds(|deeds| deeds.bearers.clone());
@@ -310,13 +309,7 @@ async fn a_token_near_its_end_is_renewed_before_it_is_used() -> Result<()> {
 async fn two_turns_at_once_renew_once_and_the_new_refresh_token_is_kept() -> Result<()> {
     let mut signing = Signing::start().await?;
     signing.sign_in().await?;
-    let nina = agent_using(
-        &signing.team,
-        Engine::Claude,
-        Autonomy::Act,
-        &signing.connector,
-    )
-    .await?;
+    let nina = signing.agent().await?;
     let ivo = signing
         .team
         .agent_with("Ivo", Engine::Codex, |profile| {
@@ -352,13 +345,7 @@ async fn two_turns_at_once_renew_once_and_the_new_refresh_token_is_kept() -> Res
 async fn a_renewal_refused_is_told_to_the_agent_and_the_turn_goes_on() -> Result<()> {
     let signing = Signing::start().await?;
     signing.sign_in().await?;
-    let nina = agent_using(
-        &signing.team,
-        Engine::Claude,
-        Autonomy::Act,
-        &signing.connector,
-    )
-    .await?;
+    let nina = signing.agent().await?;
     signing.server.change(|ways| ways.refuses_renewal = true);
     signing.server.end_access();
 
