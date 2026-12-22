@@ -1,3 +1,10 @@
+<script module lang="ts">
+  import { later } from '../lib/lazy'
+
+  // Only while an agent asks for something.
+  const approvalCard = later(() => import('./ApprovalCard.svelte'))
+</script>
+
 <script lang="ts">
   import { narrow, useApp } from '../lib/app.svelte'
   import type { ConversationView, MessageView } from '../lib/conversation.svelte'
@@ -7,7 +14,6 @@
   import Icon from '../ui/Icon.svelte'
   import Markdown from '../ui/Markdown.svelte'
   import Tag from '../ui/Tag.svelte'
-  import ApprovalCard from './ApprovalCard.svelte'
   import Aside from './Aside.svelte'
   import ChosenLine from './ChosenLine.svelte'
   import Steps from './Steps.svelte'
@@ -62,7 +68,9 @@
       {#if message.steps.length > 0}<Steps steps={message.steps} />{/if}
       {#if message.approval}
         {#key message.approval.id}
-          <ApprovalCard approval={message.approval} agentName={agent.name} onleave={forgetApproval} />
+          {#await approvalCard() then { default: ApprovalCard }}
+            {#if message.approval}<ApprovalCard approval={message.approval} agentName={agent.name} onleave={forgetApproval} />{/if}
+          {/await}
         {/key}
       {/if}
     </div>
