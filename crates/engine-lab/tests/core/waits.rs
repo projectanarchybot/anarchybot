@@ -179,12 +179,11 @@ async fn an_item_done_wakes_by_itself() -> Result<()> {
 #[tokio::test]
 async fn a_conversation_that_ends_wakes_who_waits_for_it() -> Result<()> {
     let (team, nina) = team_of_one(Engine::Claude, 4).await?;
-    let (mut events, other) = busy(&team, &nina).await?;
+    let (_, other) = busy(&team, &nina).await?;
     let asked = wait_for("conversation_ended", "slow", "echo acabou");
     let id = converse_and_wait(&team, &nina, &asked).await?;
     only_wait(&team).await?;
-    // What the first answer told is still in the other one.
-    events = team.core.watch();
+    let mut events = team.core.watch();
 
     team.core.stop(other, nina.clone()).await?;
     until_done(&mut events, &id, &nina).await?;
