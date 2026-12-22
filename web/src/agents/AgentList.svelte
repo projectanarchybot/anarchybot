@@ -32,7 +32,7 @@
         {const working = $derived(atWork(workspace, agent.id))}
         {const current = $derived(agent.id === selected)}
         <li>
-          <a href={agentHref(agent.id)} class={['block rounded-full', current && 'outline-2 outline-offset-1 outline-ink']} aria-current={current ? 'page' : undefined}>
+          <a href={agentHref(agent.id)} class={['block rounded-full', current && 'outline-2 -outline-offset-2 outline-ink']} aria-current={current ? 'page' : undefined}>
             {#if working}
               <Pill lit top={working.detail ?? working.title ?? t.agentState.working} bottom={agent.name}>
                 {#snippet lead()}<AgentBadge {agent} size={40} />{/snippet}

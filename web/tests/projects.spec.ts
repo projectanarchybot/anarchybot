@@ -14,7 +14,7 @@ async function openFolderDialog(page: Page) {
 test('changes project from the menu under the card', async ({ page }) => {
   await page.goto('/?scene=still')
   await card(page).press('Enter')
-  const other = page.getByRole('button', { name: /loja-da-ana/ })
+  const other = page.getByRole('button', { name: /^loja-da-ana/ })
   await expect(other).toContainText('~/projetos, 1 conversa')
   await page.keyboard.press('Escape')
   await expect(other).toBeHidden()
@@ -49,6 +49,8 @@ test('says when a folder cannot be opened, and stays', async ({ page }) => {
   await page.getByRole('button', { name: 'Abrir pasta' }).click()
   await expect(page.getByRole('dialog').getByRole('status')).toContainText('Não deu para abrir esta pasta')
   await expect(path(page)).toHaveAttribute('aria-invalid', 'true')
+  await expect(path(page)).toBeFocused()
+  await path(page).press('End')
   await path(page).press('Backspace')
   await expect(path(page)).toHaveAttribute('aria-invalid', 'false')
 })

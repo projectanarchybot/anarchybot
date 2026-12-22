@@ -21,7 +21,7 @@
   <select
     class={[
       'appearance-none truncate',
-      look === 'field' ? 'control h-12 pr-10' : 'h-9 max-w-full cursor-pointer rounded-full bg-field pr-9 pl-3.5 font-medium max-mid:h-11',
+      look === 'field' ? 'control h-12 pr-10' : 'field-sizing-content h-9 max-w-full cursor-pointer rounded-full bg-field pr-9 pl-3.5 font-medium max-mid:h-11',
       icon && 'pl-11',
     ]}
     {value}

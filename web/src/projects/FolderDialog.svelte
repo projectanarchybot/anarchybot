@@ -66,6 +66,7 @@
       app.openingFolder = false
     } catch (error) {
       refused = error instanceof Error ? error.message : String(error)
+      field?.focus()
     }
     busy = false
   }

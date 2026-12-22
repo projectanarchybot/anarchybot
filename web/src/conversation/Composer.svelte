@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { narrow, useApp } from '../lib/app.svelte'
+  import { narrow } from '../lib/app.svelte'
   import type { ConversationView } from '../lib/conversation.svelte'
   import { t } from '../lib/texts'
   import IconButton from '../ui/IconButton.svelte'
@@ -14,7 +14,6 @@
   }
   let { conversation, field = $bindable(), onsend, onattach }: Props = $props()
 
-  const app = useApp()
   const size = $derived(narrow.current ? 44 : 40)
 
   function send() {

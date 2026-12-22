@@ -157,7 +157,7 @@ test('the dialog keeps what was typed, calls with @ and gives the focus back', a
   // The first Escape puts the list away, the next one the dialog.
   await request.pressSequentially('@')
   await page.keyboard.press('Escape')
-  await expect(dialog.getByRole('option')).toHaveCount(0)
+  await expect(dialog.getByRole('listbox')).toHaveCount(0)
   await expect(dialog).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(dialog).toHaveCount(0)

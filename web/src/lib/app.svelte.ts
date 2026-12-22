@@ -47,6 +47,7 @@ export class App {
   requestsWaiting = $derived(this.workspace?.conversations.reduce((sum, one) => sum + (one.waiting ?? 0), 0) ?? 0)
 
   constructor(connection: Connection) {
+    markVisited()
     this.#connection = connection
     this.canAttach = connection.attach !== undefined
     connection.start((event) => this.#receive(event))
@@ -66,6 +67,7 @@ export class App {
   followRoute(): void {
     const address = location.hash
     if (address === NEW_CONVERSATION) {
+      markVisited()
       this.#openedHere = true
       this.composing = true
       return
@@ -73,13 +75,16 @@ export class App {
     this.composing = false
     if (this.#ask && address !== this.#address) {
       // The change of address already happened: it is undone, and done again if the person agrees.
-      history.replaceState(null, '', this.#address || '#/')
+      // A new entry in the history has no mark yet; one gone back or forward to has it.
+      if (history.state === null) history.back()
+      else history.pushState(VISITED, '', this.#address || '#/')
       this.#ask(() => {
         this.#ask = undefined
         location.hash = address
       })
       return
     }
+    markVisited()
     this.#address = address
     this.route = readRoute(address)
   }
@@ -235,6 +240,10 @@ export class App {
 }
 
 export const [useApp, provideApp] = createContext<App>()
+
+/** Marks the entry of the history on screen, to tell a return to it from a new one. */
+const VISITED = true
+const markVisited = (): void => history.replaceState(VISITED, '')
 
 function personMessage(text: string): Message {
   return { id: newId(), at: Date.now(), text }

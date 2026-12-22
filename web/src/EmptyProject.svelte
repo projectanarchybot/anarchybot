@@ -1,7 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte'
   import MentionField from './conversation/MentionField.svelte'
-  import { narrow, useApp } from './lib/app.svelte'
+  import { useApp } from './lib/app.svelte'
   import { choosable, latestTeam } from './lib/agents'
   import type { Workspace } from './lib/protocol'
   import { newAgentHref } from './lib/route'
