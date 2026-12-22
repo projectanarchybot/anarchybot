@@ -6,6 +6,8 @@ mod backups;
 mod entering;
 #[path = "server/projects.rs"]
 mod projects;
+#[path = "server/refusals.rs"]
+mod refusals;
 #[path = "server/settings.rs"]
 mod settings;
 
@@ -250,13 +252,15 @@ impl Tab {
         Ok(self.socket.send(Message::Text(text)).await?)
     }
 
-    /// How the server ended the connection: `None` when it broke before a reason arrived.
+    /// How the server ended the connection: `None` when it gave no reason.
     async fn closing_code(&mut self) -> Result<Option<u16>> {
         loop {
             match timeout(PATIENCE, self.socket.next()).await? {
                 Some(Ok(Message::Ping(_))) => {}
                 Some(Ok(Message::Text(text))) if text.contains(r#""type":"workspace""#) => {}
-                Some(Ok(Message::Close(Some(close)))) => return Ok(Some(close.code.into())),
+                Some(Ok(Message::Close(close))) => {
+                    return Ok(close.map(|close| close.code.into()));
+                }
                 Some(Ok(message)) => bail!("not closed: {message}"),
                 Some(Err(_)) | None => return Ok(None),
             }
@@ -317,10 +321,17 @@ impl Tab {
     }
 
     async fn refused(&mut self, command: Value) -> Result<String> {
+        Ok(self.refusal(command).await?.0)
+    }
+
+    /// The text and the reason of a command that must be refused.
+    async fn refusal(&mut self, command: Value) -> Result<(String, String)> {
         let request = self.ask(command).await?;
         let frames = self.until(|frame| frame["request"] == request).await?;
-        let error = frames.last().and_then(|reply| reply["error"].as_str());
-        Ok(error.context("it was accepted")?.to_owned())
+        let reply = frames.last().context("no reply")?;
+        let text = |name: &str| reply[name].as_str().map(str::to_owned);
+        let error = text("error").context("it was accepted")?;
+        Ok((error, text("reason").context("no reason")?))
     }
 
     /// Waits until the workspace is as expected, whether it already came or not.

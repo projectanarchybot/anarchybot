@@ -18,8 +18,8 @@ use crate::{
     hub::{Moment, Tab},
     settings,
     wire::{
-        Change, Command, Conversation, Doing, Notice, Older, Payload, Shown, Stamped, Written,
-        frame,
+        Change, Command, Conversation, Doing, Notice, Older, Payload, Reason, Refusal, Shown,
+        Stamped, Written, frame,
     },
     workspace,
 };
@@ -199,7 +199,7 @@ impl Session {
             Command::NewCode => {
                 let code = app.access.new_code().map_err(|error| {
                     tracing::error!(%error, "could not make a code");
-                    CoreError::Invalid("the server could not do this")
+                    CoreError::Crypto
                 })?;
                 return Ok(Some(Payload::Code(code)));
             }
@@ -246,7 +246,7 @@ impl Session {
         let listed =
             tokio::task::spawn_blocking(move || folders::list(&app.home, &path, &projects)).await;
         let folders = listed.ok().flatten();
-        let folders = folders.ok_or(CoreError::Invalid("this folder cannot be used"))?;
+        let folders = folders.ok_or(CoreError::Folder)?;
         Ok(Some(Payload::Folders(folders)))
     }
 
@@ -381,13 +381,13 @@ fn snapshot(moment: &Moment, open: OpenConversation) -> Utf8Bytes {
 }
 
 fn reply(request: u64, done: Result<Option<Payload>, CoreError>) -> Utf8Bytes {
-    let (error, payload) = match done {
+    let (refusal, payload) = match done {
         Ok(payload) => (None, payload),
-        Err(error) => (Some(explain(&error)), None),
+        Err(error) => (Some(refusal(&error)), None),
     };
     frame(&Notice::Reply {
         request,
-        error: error.as_deref(),
+        refusal,
         payload,
     })
 }
@@ -396,12 +396,31 @@ fn is_missing(error: &CoreError) -> bool {
     matches!(error, CoreError::Store(StoreError::NotFound(_)))
 }
 
+/// Why a command was refused: a kind the screen has words for, and a text for the log.
+fn refusal(error: &CoreError) -> Refusal {
+    let reason = match error {
+        CoreError::Store(StoreError::NotFound(_)) => Reason::Missing,
+        CoreError::Store(StoreError::Taken) => Reason::Taken,
+        CoreError::Folder => Reason::Folder,
+        CoreError::NotInstalled => Reason::NotInstalled,
+        CoreError::NotSignedIn => Reason::NotSignedIn,
+        CoreError::Invalid(_) => Reason::Invalid,
+        _ => Reason::Server,
+    };
+    Refusal {
+        error: explain(error),
+        reason,
+    }
+}
+
 /// What the person can correct is told as it is. The rest is only for the log.
 fn explain(error: &CoreError) -> String {
     match error {
-        CoreError::Invalid(_) | CoreError::Store(StoreError::NotFound(_) | StoreError::Taken) => {
-            error.to_string()
-        }
+        CoreError::Invalid(_)
+        | CoreError::Folder
+        | CoreError::NotInstalled
+        | CoreError::NotSignedIn
+        | CoreError::Store(StoreError::NotFound(_) | StoreError::Taken) => error.to_string(),
         _ => {
             tracing::error!(error = error as &dyn std::error::Error, "a request failed");
             "the server could not do this".to_owned()

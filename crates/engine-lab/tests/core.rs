@@ -552,7 +552,7 @@ async fn refuses_what_does_not_make_sense() -> Result<()> {
 
     for folder in ["relativa", "/does/not/exist"] {
         let added = team.core.add_project(folder).await;
-        assert!(matches!(added, Err(CoreError::Invalid(_))), "{folder}");
+        assert!(matches!(added, Err(CoreError::Folder)), "{folder}");
     }
     let folder = team.folder().display().to_string();
     let added = team.core.add_project(&folder).await;

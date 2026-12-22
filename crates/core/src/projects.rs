@@ -2,7 +2,7 @@
 
 use std::{collections::HashMap, path::Path};
 
-use anarchy_store::{AgentId, ProjectId, ProjectUse};
+use anarchy_store::{AgentId, ProjectId, ProjectUse, StoreError};
 
 use crate::{Core, CoreError, existing_folder, now};
 
@@ -14,13 +14,25 @@ impl Core {
     /// Fails when it is not a folder.
     pub async fn open_project(&self, folder: &str) -> Result<ProjectId, CoreError> {
         let path = existing_folder(folder).await?;
-        let known = self.projects().await?;
-        let id = match known.into_iter().find(|project| project.path == path) {
-            Some(project) => project.id,
-            None => self.add_project(&path).await?.id,
+        let id = match self.project_at(&path).await? {
+            Some(id) => id,
+            None => match self.add_project(&path).await {
+                Ok(project) => project.id,
+                // Added meanwhile, by the same command sent again for example.
+                Err(taken @ CoreError::Store(StoreError::Taken)) => {
+                    self.project_at(&path).await?.ok_or(taken)?
+                }
+                Err(error) => return Err(error),
+            },
         };
         self.use_project(id.clone()).await?;
         Ok(id)
+    }
+
+    async fn project_at(&self, path: &str) -> Result<Option<ProjectId>, CoreError> {
+        let known = self.projects().await?;
+        let found = known.into_iter().find(|project| project.path == path);
+        Ok(found.map(|project| project.id))
     }
 
     /// # Errors

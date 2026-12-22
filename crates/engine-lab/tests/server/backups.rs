@@ -32,6 +32,12 @@ async fn a_backup_is_private_and_only_the_last_ones_are_kept() -> Result<()> {
     assert_eq!(backup["failed"], Value::Null);
     let files = backups(&running.folders.root.path().join("data"))?;
     assert_eq!(files.len(), 14);
+    assert_eq!(backup["folder"], "~/data/backups");
+    let newest = files.iter().rev().map(|file| file.file_name()?.to_str());
+    let names = backup["copies"].as_array().into_iter().flatten();
+    assert!(names.map(|copy| copy["name"].as_str()).eq(newest));
+    assert_eq!(backup["copies"][0]["at"], backup["at"]);
+    assert_eq!(backup["copies"][0]["bytes"], backup["bytes"]);
     for file in files {
         assert_eq!(fs::metadata(&file)?.permissions().mode() & 0o777, 0o600);
     }

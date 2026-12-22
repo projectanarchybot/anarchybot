@@ -487,17 +487,18 @@ async fn checked(mut profile: Profile) -> Result<Profile, CoreError> {
 
 /// The real path of a folder, so that the same one is never known by two names.
 async fn existing_folder(folder: &str) -> Result<String, CoreError> {
-    const INVALID: CoreError = CoreError::Invalid("this folder cannot be used");
-
     if !Path::new(folder).is_absolute() {
-        return Err(INVALID);
+        return Err(CoreError::Folder);
     }
-    let path = tokio::fs::canonicalize(folder).await.map_err(|_| INVALID)?;
-    let metadata = tokio::fs::metadata(&path).await.map_err(|_| INVALID)?;
+    let unusable = |_| CoreError::Folder;
+    let path = tokio::fs::canonicalize(folder).await.map_err(unusable)?;
+    let metadata = tokio::fs::metadata(&path).await.map_err(unusable)?;
     if !metadata.is_dir() {
-        return Err(INVALID);
+        return Err(CoreError::Folder);
     }
-    path.into_os_string().into_string().map_err(|_| INVALID)
+    path.into_os_string()
+        .into_string()
+        .map_err(|_| CoreError::Folder)
 }
 
 #[cfg(test)]
@@ -533,7 +534,7 @@ mod tests {
         ] {
             let result = checked(profile(name, model, folder)).await;
             assert!(
-                matches!(result, Err(CoreError::Invalid(_))),
+                matches!(result, Err(CoreError::Invalid(_) | CoreError::Folder)),
                 "{name} {model} {folder:?}"
             );
         }

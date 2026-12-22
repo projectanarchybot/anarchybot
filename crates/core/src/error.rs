@@ -6,7 +6,13 @@ pub enum CoreError {
     #[error(transparent)]
     Store(#[from] StoreError),
     #[error("could not encrypt or decrypt a secret")]
-    Vault,
+    Crypto,
+    #[error("this folder cannot be used")]
+    Folder,
+    #[error("the tool of this engine is not installed")]
+    NotInstalled,
+    #[error("the sign-in did not finish")]
+    NotSignedIn,
     /// Something the person can correct.
     #[error("{0}")]
     Invalid(&'static str),

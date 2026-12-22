@@ -95,11 +95,11 @@ impl Vault {
 
     pub(crate) fn seal(&self, id: &str, secret: &Secret) -> Result<Sealed, CoreError> {
         let mut nonce = XNonce::default();
-        getrandom::fill(&mut nonce).map_err(|_| CoreError::Vault)?;
+        getrandom::fill(&mut nonce).map_err(|_| CoreError::Crypto)?;
         let value = self
             .0
             .encrypt(&nonce, payload(id, secret.expose().as_bytes()))
-            .map_err(|_| CoreError::Vault)?;
+            .map_err(|_| CoreError::Crypto)?;
         Ok(Sealed {
             nonce: nonce.to_vec(),
             value,
@@ -108,14 +108,14 @@ impl Vault {
     }
 
     pub(crate) fn unseal(&self, id: &str, sealed: &Sealed) -> Result<Secret, CoreError> {
-        let nonce = XNonce::try_from(sealed.nonce.as_slice()).map_err(|_| CoreError::Vault)?;
+        let nonce = XNonce::try_from(sealed.nonce.as_slice()).map_err(|_| CoreError::Crypto)?;
         let value = self
             .0
             .decrypt(&nonce, payload(id, &sealed.value))
-            .map_err(|_| CoreError::Vault)?;
+            .map_err(|_| CoreError::Crypto)?;
         String::from_utf8(value)
             .map(Secret::new)
-            .map_err(|_| CoreError::Vault)
+            .map_err(|_| CoreError::Crypto)
     }
 }
 

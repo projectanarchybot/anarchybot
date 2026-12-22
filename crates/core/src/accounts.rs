@@ -2,7 +2,7 @@
 
 use std::{env, path::PathBuf, sync::OnceLock, time::Duration};
 
-use anarchy_engine::{Launch, ToolOutput, run_tool};
+use anarchy_engine::{EngineError, Launch, ToolOutput, run_tool};
 use anarchy_store::Engine;
 use tokio::{
     sync::Mutex,
@@ -82,7 +82,7 @@ impl Accounts {
     }
 
     pub(crate) fn vault(&self) -> Result<&Vault, CoreError> {
-        self.vault.as_ref().ok_or(CoreError::Vault)
+        self.vault.as_ref().ok_or(CoreError::Crypto)
     }
 }
 
@@ -182,16 +182,14 @@ impl Core {
             Engine::Claude => &["auth", "login"],
             Engine::Codex => &["login"],
         };
-        let signed_in = run_tool(&launch, args, SIGN_IN)
-            .await
-            .is_ok_and(|output| output.success);
+        let ended = run_tool(&launch, args, SIGN_IN).await;
         *self.inner.accounts.probes.lock().await = None;
         // The next turn starts over, with the account there is now.
         self.inner.engines.discard(engine).await;
-        if signed_in {
-            Ok(())
-        } else {
-            Err(CoreError::Invalid("the sign-in did not finish"))
+        match ended {
+            Ok(output) if output.success => Ok(()),
+            Err(EngineError::Spawn { .. }) => Err(CoreError::NotInstalled),
+            _ => Err(CoreError::NotSignedIn),
         }
     }
 

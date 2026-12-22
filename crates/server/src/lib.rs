@@ -131,7 +131,8 @@ impl Server {
             core,
             hub,
             access,
-            backups: Backups::new(config.data.join(BACKUPS)),
+            // Absolute, because it is shown to whoever restores from another folder.
+            backups: Backups::new(path::absolute(&config.data)?.join(BACKUPS)),
             home: Home::new(config.home),
             web: config.web,
             run: uuid::Uuid::new_v4().simple().to_string(),

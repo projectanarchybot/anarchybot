@@ -125,14 +125,33 @@ pub(crate) enum Notice<'a> {
     },
     Reply {
         request: u64,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        error: Option<&'a str>,
+        #[serde(flatten)]
+        refusal: Option<Refusal>,
         #[serde(flatten)]
         payload: Option<Payload>,
     },
     Workspace {
         workspace: Workspace<'a>,
     },
+}
+
+#[derive(Debug, Serialize)]
+pub(crate) struct Refusal {
+    /// In English, for the log. The screen writes its own words from the reason.
+    pub(crate) error: String,
+    pub(crate) reason: Reason,
+}
+
+#[derive(Debug, Clone, Copy, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum Reason {
+    Missing,
+    Taken,
+    Folder,
+    NotInstalled,
+    NotSignedIn,
+    Invalid,
+    Server,
 }
 
 /// What a reply carries besides being ok, under its own name.
@@ -210,8 +229,19 @@ pub(crate) struct BackupReport {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) bytes: Option<u64>,
     pub(crate) days: Vec<i64>,
+    /// Where the copies are, on the computer of the server.
+    pub(crate) folder: String,
+    /// The newest first.
+    pub(crate) copies: Vec<Copy>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub(crate) failed: bool,
+}
+
+#[derive(Debug, Serialize)]
+pub(crate) struct Copy {
+    pub(crate) name: String,
+    pub(crate) at: i64,
+    pub(crate) bytes: u64,
 }
 
 #[derive(Debug, Serialize)]
