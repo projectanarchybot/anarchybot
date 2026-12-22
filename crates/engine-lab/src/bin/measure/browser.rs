@@ -39,6 +39,9 @@ pub(crate) async fn run(limit: Option<Duration>) -> Result<()> {
         "agentIds": ["nina"], "message": {"id": "asked", "text": open},
     });
     tab.say(&begin).await?;
+    // Watched once it is there: the two answers are to the agent and to the conversation.
+    tab.next("reply").await?;
+    tab.next("reply").await?;
 
     let mut watching = tab.watch("measured").await?;
     watching.state(|state| state["title"] == "Measured").await?;
