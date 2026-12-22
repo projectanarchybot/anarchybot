@@ -12,6 +12,7 @@
   import IconTile from '../ui/IconTile.svelte'
   import Modal from '../ui/Modal.svelte'
   import Segmented from '../ui/Segmented.svelte'
+  import { more } from '../ui/moreIcons'
 
   /** Long enough not to ask at every letter of a word being typed. */
   const PAUSE_MS = 80
@@ -142,7 +143,7 @@
           {#if agent}
             <AgentBadge {agent} />
           {:else}
-            <IconTile icon="user" tone="field" />
+            <IconTile icon={more.user} tone="field" />
           {/if}
           <span class="flex min-w-0 flex-1 flex-col">
             <span class="flex items-baseline gap-3">

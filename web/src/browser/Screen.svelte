@@ -2,6 +2,7 @@
   import type { BrowserInput, BrowserState } from '../lib/protocol'
   import { t } from '../lib/page-texts'
   import Icon from '../ui/Icon.svelte'
+  import { more } from '../ui/moreIcons'
   import { isPassedAsKey, keyInput, mouseInput } from './input'
 
   type Props = {
@@ -109,7 +110,7 @@
       aria-hidden="true"
     >
       <span class="absolute top-full right-0 mt-1 flex items-start gap-1.5 text-orange">
-        <Icon name="mousePointer" size={18} />
+        <Icon name={more.mousePointer} size={18} />
         <span class="mt-2 rounded-full bg-orange-ink px-2.5 py-0.5 text-12 font-semibold whitespace-nowrap text-panel">{agentName}</span>
       </span>
     </div>

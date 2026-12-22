@@ -359,6 +359,8 @@ fn config(folder: &Path) -> Result<Config> {
             claude: fake.clone(),
             codex: fake,
         },
+        accounts: None,
+        sign_in_with: None,
         ping_every: PING_EVERY,
         telegram_api: None,
         push_service: None,

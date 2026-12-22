@@ -31,6 +31,7 @@
 
   // Not needed to show the first screen.
   const agentsPage = later(() => import('./agents/AgentsPage.svelte'))
+  const skillsPage = later(() => import('./skills/SkillsPage.svelte'))
   const requestsPage = later(() => import('./requests/RequestsPage.svelte'))
   const routinesPage = later(() => import('./routines/RoutinesPage.svelte'))
   const memoryPage = later(() => import('./memory/MemoryPage.svelte'))
@@ -70,6 +71,7 @@
 
   const PAGE_NAMES: Partial<Record<Route['page'], string>> = {
     agents: t.agents,
+    skills: 'Skills',
     requests: t.requests,
     more: t.more,
     ...Object.fromEntries(sections.map((section) => [section.page, section.label])),
@@ -118,6 +120,10 @@
   {#await morePage() then { default: MorePage }}<MorePage workspace={shown} />{/await}
 {/snippet}
 
+{#snippet skills(shown: NonNullable<typeof workspace>)}
+  {#await skillsPage() then { default: SkillsPage }}<SkillsPage workspace={shown} />{/await}
+{/snippet}
+
 {#snippet agents(shown: NonNullable<typeof workspace>)}
   {#await agentsPage() then { default: AgentsPage }}<AgentsPage workspace={shown} />{/await}
 {/snippet}
@@ -135,6 +141,8 @@
       {#if !narrow.current}<Sidebar {workspace} />{/if}
       {#if app.route.page === 'agents'}
         {@render agents(workspace)}
+      {:else if app.route.page === 'skills'}
+        {@render skills(workspace)}
       {:else if app.route.page === 'routines'}
         {@render routines(workspace)}
       {:else if app.route.page === 'memory'}

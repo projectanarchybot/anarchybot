@@ -46,7 +46,7 @@
       <Step number={1} title={t.first.model} detail={t.first.modelDetail} done={done.model || undefined} current={current === 1}>
         {#if loading.failure}<Alert>{loading.failure}</Alert>{/if}
         {#if app.settings}
-          <EngineList {engines} boxed />
+          <EngineList {engines} />
         {:else if loading.busy}
           <Spinner label={t.settingsPage.loading} />
         {/if}

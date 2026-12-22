@@ -3,6 +3,7 @@
 //! One thread writes and groups what arrives together; reads use connections of their own. Every
 //! rule that keeps the queue right lives in the database itself: see `migrations`.
 
+mod accounts;
 mod agents;
 mod approvals;
 mod attachments;
@@ -22,6 +23,7 @@ mod routines;
 mod schema;
 mod search;
 mod secrets;
+mod skills;
 mod spending;
 mod steering;
 mod steps;
@@ -43,6 +45,7 @@ use std::{
 
 use rusqlite::Connection;
 
+pub use accounts::{Account, Choices, Provider, Via, model_of};
 pub use approvals::{Ask, Settled};
 pub use backup::{Backup, backups, restore};
 pub use browsers::Browser;
@@ -59,17 +62,22 @@ pub use proposals::{Kept, MemoryOverview, Note, NoteCount, PageListing, Proposal
 pub use routines::{Fired, Firing, Routine, RoutinePlan, RoutineRun, When};
 pub use search::Found;
 pub use secrets::{Sealed, SecretSummary};
+pub use skills::{
+    AgentSkill, ProposedSkill, Skill, SkillCard, SkillDraft, SkillProposal, SkillVersion,
+    SkillsOverview,
+};
 pub use spending::{AgentSpending, Over, Spending};
 pub use team::{Askers, HandedOff, Handing, Handoff, NoHandoff, Outcome, Withdrawn};
 pub use turns::Next;
 pub use types::{
-    Agent, AgentId, AgentTurn, Answer, Answered, Approval, ApprovalId, Asked, AskedBy, Attached,
-    Attachment, AttachmentId, AttachmentKind, Autonomy, Before, BrowserId, Ceiling, Changed,
-    Chosen, Color, ConnectorError, ConnectorId, Conversation, ConversationId, ConversationSummary,
-    DEEPEST, Engine, Errand, Exact, Failure, FailureKind, InvalidId, Language, Line, Message,
-    MessageId, NewMessage, NoteId, NoticeWay, OffReason, Page, PageId, Place, Profile, Project,
-    ProjectId, ProposalId, ReadyToStart, Removal, RoutineId, SecretId, Shape, StartedTurn, Step,
-    StepKind, StepStatus, Teamwork, Tools, TurnEnd, TurnId, TurnResult, TurnState, Usage, Why,
+    AccountId, Agent, AgentId, AgentTurn, Answer, Answered, Approval, ApprovalId, Asked, AskedBy,
+    Attached, Attachment, AttachmentId, AttachmentKind, Autonomy, Before, BrowserId, Ceiling,
+    Changed, Chosen, Color, ConnectorError, ConnectorId, Conversation, ConversationId,
+    ConversationSummary, DEEPEST, Engine, Errand, Exact, Failure, FailureKind, InvalidId, Language,
+    Line, Message, MessageId, NewMessage, NoteId, NoticeWay, OffReason, Page, PageId, Place,
+    Profile, Project, ProjectId, ProposalId, ProviderId, ReadyToStart, Removal, RoutineId,
+    SecretId, Shape, SkillIcon, SkillId, StartedTurn, Step, StepKind, StepStatus, SwitchWhy,
+    Switched, Teamwork, Tools, TurnEnd, TurnId, TurnResult, TurnState, Usage, Why,
 };
 pub use usage::{AgentUsage, Month, MonthUsage};
 

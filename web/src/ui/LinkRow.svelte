@@ -2,11 +2,12 @@
   import Count from './Count.svelte'
   import Icon from './Icon.svelte'
   import IconTile from './IconTile.svelte'
-  import type { IconName } from './icons'
+  import type { IconSource } from './icons'
+  import { more } from './moreIcons'
 
   type Props = {
     href: string
-    icon: IconName
+    icon: IconSource
     tone: 'blue' | 'violet' | 'green' | 'orange'
     title: string
     /** How it stands, without opening it. */
@@ -24,5 +25,5 @@
     <span class="text-15 font-medium">{title}</span>
     <span class="truncate text-13 text-muted">{note}</span>
   </span>
-  {#if count > 0}<Count value={count} />{:else}<Icon name="chevronRight" class="text-muted" />{/if}
+  {#if count > 0}<Count value={count} />{:else}<Icon name={more.chevronRight} class="text-muted" />{/if}
 </a>

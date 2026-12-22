@@ -110,12 +110,16 @@ impl Core {
             look: names.len(),
             agents: Vec::new(),
         };
+        let via = inner.store.via_of(engine, model.to_owned()).await?;
+        let access = inner
+            .access_of(&via)
+            .ok_or(CoreError::Invalid("that service of models was removed"))?;
         let folder = &inner.assembly_folder;
         let tool = propose_tool();
         let outcome = inner
             .engines
             .consult(
-                engine,
+                &access,
                 model,
                 SYSTEM,
                 tool,
@@ -132,7 +136,7 @@ impl Core {
                 _ => CoreError::Unanswered,
             }
         })?;
-        let usage = usage_of(engine, model, &outcome);
+        let usage = usage_of(engine, model, &via, &outcome);
         inner
             .store
             .count_assembly(now(), usage.cost_usd, usage.estimated)
@@ -282,6 +286,7 @@ impl Proposal {
                     web: proposed.web,
                     browser: false,
                     connectors: Vec::new(),
+                    skills: Vec::new(),
                 },
                 team: Teamwork {
                     delegates: proposed.delegates,

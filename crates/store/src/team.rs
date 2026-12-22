@@ -174,26 +174,39 @@ impl Store {
                 TurnState::Stopped => Some(Outcome::Stopped),
                 TurnState::Limit => Some(Outcome::OverLimit),
                 TurnState::Failed => Some(Outcome::Failed(failure.unwrap_or(FailureKind::Other))),
+                // What a teammate asked never waits for a limit: it is told of it at once.
+                TurnState::Paused => Some(Outcome::Failed(FailureKind::QuotaExceeded)),
             })
         })
         .await
     }
 
     /// The one who asked has the answer. It takes its place in the conversation again once
-    /// nothing else it asked for is going on.
+    /// nothing else it asked for is going on. Returns false while another has the place, and then
+    /// it is to be tried again when a turn ends.
     ///
     /// # Errors
     ///
     /// Fails when the database cannot be written.
-    pub async fn came_back(&self, from_turn: TurnId, turn: TurnId) -> Result<(), StoreError> {
+    pub async fn came_back(&self, from_turn: TurnId, turn: TurnId) -> Result<bool, StoreError> {
         let change = move |connection: &Connection| {
             let sql = "UPDATE handoffs SET delivered = 1 WHERE turn = ?1";
             connection.prepare_cached(sql)?.execute([turn.0])?;
-            let sql = "UPDATE turns SET aside = 0 WHERE id = ?1 AND NOT EXISTS (
-                SELECT 1 FROM handoffs h JOIN turns t ON t.id = h.turn
-                WHERE h.from_turn = ?1 AND t.state IN ('queued', 'running'))";
-            connection.prepare_cached(sql)?.execute([from_turn.0])?;
-            Ok(())
+            let sql = "SELECT EXISTS (SELECT 1 FROM handoffs h JOIN turns t ON t.id = h.turn
+                    WHERE h.from_turn = ?1 AND t.state IN ('queued', 'running')),
+                EXISTS (SELECT 1 FROM turns own JOIN turns t USING (conversation_id)
+                    WHERE own.id = ?1 AND t.id <> ?1 AND t.state = 'running' AND t.aside = 0)";
+            let (asking, taken): (bool, bool) = connection
+                .prepare_cached(sql)?
+                .query_row([from_turn.0], |row| Ok((row.get(0)?, row.get(1)?)))?;
+            if asking {
+                return Ok(true);
+            }
+            if !taken {
+                let sql = "UPDATE turns SET aside = 0 WHERE id = ?1";
+                connection.prepare_cached(sql)?.execute([from_turn.0])?;
+            }
+            Ok(!taken)
         };
         self.writer.write(change).await
     }

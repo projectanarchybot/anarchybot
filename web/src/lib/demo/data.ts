@@ -38,7 +38,7 @@ const instructions: Record<string, string> = {
 
 /** What the server keeps about each agent beyond what the workspace tells. */
 export function profileOf({ id, name, role, engine, model, shape, color, limitUsd, team = ALONE, browses }: Agent): Profile {
-  const tools = { files: true, commands: true, web: false, browser: browses === true, connectors: [] }
+  const tools = { files: true, commands: true, web: false, browser: browses === true, connectors: [], skills: [] }
   return { name, role, engine, model, shape, color, limitUsd, team, tools, instructions: instructions[id] ?? '', autonomy: 'ask' }
 }
 
@@ -349,6 +349,19 @@ export const states: Conversation = {
     { agentId: 'nina', state: 'limit', usedUsd: 20, limitUsd: 20, of: 'agent' },
     { agentId: 'tobias', state: 'failed', kind: 'signedOut', message: 'codex: login expired' },
     { agentId: 'dora', state: 'queued', position: 2, afterAgentId: 'ivo' },
+  ],
+}
+
+/** What usage limits show: an answer of another account, a turn stopped and one waiting. */
+export const limits: Conversation = {
+  ...pix,
+  messages: [
+    ...pix.messages,
+    { id: 'another', agentId: 'ivo', at: at(14, 40), text: 'Conferi de novo.', switched: { account: 'Trabalho', why: 'limit' } },
+  ],
+  activities: [
+    { agentId: 'nina', state: 'failed', kind: 'quotaExceeded', message: 'limit', resetsAt: at(23, 0) },
+    { agentId: 'tobias', state: 'paused', until: at(23, 30) },
   ],
 }
 

@@ -3,8 +3,9 @@
   import type { Connector, Profile } from '../lib/protocol'
   import { t } from '../lib/page-texts'
   import IconTile from '../ui/IconTile.svelte'
-  import type { IconName } from '../ui/icons'
+  import type { IconSource } from '../ui/icons'
   import SwitchLine from '../ui/SwitchLine.svelte'
+  import { more } from '../ui/moreIcons'
 
   type Props = { tools: Profile['tools']; connectors: Connector[] }
   let { tools = $bindable(), connectors }: Props = $props()
@@ -17,15 +18,15 @@
     tools.connectors = on ? [...tools.connectors, id] : tools.connectors.filter((other) => other !== id)
   }
 
-  const own: { key: 'files' | 'commands' | 'web' | 'browser'; icon: IconName }[] = [
-    { key: 'files', icon: 'filePen' },
+  const own: { key: 'files' | 'commands' | 'web' | 'browser'; icon: IconSource }[] = [
+    { key: 'files', icon: more.filePen },
     { key: 'commands', icon: 'squareTerminal' },
     { key: 'web', icon: 'globe' },
     { key: 'browser', icon: 'appWindow' },
   ]
 </script>
 
-{#snippet line(icon: IconName, name: string, help: string, get: () => boolean, set: (on: boolean) => void, disabled = false)}
+{#snippet line(icon: IconSource, name: string, help: string, get: () => boolean, set: (on: boolean) => void, disabled = false)}
   <li>
     <SwitchLine {name} {help} {get} {set} {disabled}>
       {#snippet lead()}<IconTile {icon} tone="field" />{/snippet}
@@ -49,7 +50,7 @@
     {/each}
     {#each connectors as { id, name, on } (id)}
       {@render line(
-        'plug',
+        more.plug,
         name,
         on ? t.connectors.one : t.connectors.off,
         () => tools.connectors.includes(id),

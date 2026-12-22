@@ -86,7 +86,7 @@ pub(crate) fn judge(
         // Giving an agent a connector or a secret is what turns these on.
         Action::Connector { .. }
         | Action::SecretRequest { .. }
-        | Action::Memory { .. }
+        | Action::Own { .. }
         | Action::Ask { .. }
         | Action::Other => true,
     };
@@ -97,7 +97,7 @@ pub(crate) fn judge(
         // Reading what the team keeps changes nothing, and what is proposed waits for the person
         // in the memory itself.
         // Whom one may ask the person chose, and being asked gives nobody more than the asker has.
-        Action::Memory { .. } | Action::Ask { .. } => Verdict::Allow,
+        Action::Own { .. } | Action::Ask { .. } => Verdict::Allow,
         Action::Read { path } => reading(autonomy, folder, attached, path, None),
         Action::Search { path, pattern } => {
             reading(autonomy, folder, attached, path, pattern.as_deref())
@@ -385,6 +385,7 @@ mod tests {
         web: true,
         browser: true,
         connectors: Vec::new(),
+        skills: Vec::new(),
     };
     const LEVELS: [Autonomy; 3] = [Autonomy::Read, Autonomy::Ask, Autonomy::Act];
     const NO: Verdict = Verdict::Refuse("");
@@ -703,7 +704,7 @@ mod tests {
             verdicts(&folder, &ALL, &Action::Other),
             [NO, Verdict::Ask, Verdict::Ask]
         );
-        let memory = Action::Memory {
+        let memory = Action::Own {
             about: "Pix".to_owned(),
         };
         assert_eq!(verdicts(&folder, &ALL, &memory), [Verdict::Allow; 3]);
@@ -742,6 +743,7 @@ mod tests {
             web: false,
             browser: false,
             connectors: Vec::new(),
+            skills: Vec::new(),
         };
         for action in [
             read("src/a.rs"),

@@ -12,7 +12,7 @@ use crate::{
 };
 
 /// Versions kept of each page, besides the current one.
-const KEPT_VERSIONS: u32 = 50;
+pub(crate) const KEPT_VERSIONS: u32 = 50;
 
 /// A page as it is to be saved.
 #[derive(Debug, Clone, Deserialize)]

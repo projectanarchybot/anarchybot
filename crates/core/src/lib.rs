@@ -15,6 +15,7 @@ mod error;
 mod event;
 mod gate;
 mod history;
+mod limits;
 mod memory;
 mod mention;
 mod notices;
@@ -22,8 +23,10 @@ mod policy;
 mod prices;
 mod projects;
 mod prompt;
+mod providers;
 mod routines;
 mod secrets;
+mod skills;
 mod steering;
 mod steps;
 mod team;
@@ -42,10 +45,10 @@ use std::{
 
 use anarchy_store::{
     Agent, AgentId, Answer, ApprovalId, Askers, Attachment, Chosen, Conversation, ConversationId,
-    ConversationSummary, DEEPEST, MessageId, NewMessage, Page, Profile, Project, ProjectId, Sent,
-    Store, StoreError, TurnId,
+    ConversationSummary, DEEPEST, Engine, MessageId, NewMessage, Page, Profile, Project, ProjectId,
+    Sent, Store, StoreError, TurnId, model_of,
 };
-use anarchy_tools::{Http, TELEGRAM_API};
+use anarchy_tools::{Http, TELEGRAM_API, text::is_hidden};
 use tokio::{
     sync::{Mutex, Notify, broadcast, oneshot, watch},
     task::JoinHandle,
@@ -55,16 +58,19 @@ use tokio_util::{
     task::TaskTracker,
 };
 
-pub use accounts::{EngineStatus, Models};
+pub use accounts::{AccountStatus, Models};
 pub use agent_browser::Browsing;
+pub use anarchy_tools::ServiceProblem;
 pub use attachments::{LARGEST_FILE, Upload};
 pub use changes::{Changes, DiffLine, FileChange, LineKind};
 pub use choose::choose;
-pub use engines::Programs;
+pub use engines::{AccountFolders, Programs};
 pub use error::CoreError;
 pub use event::{Activity, ActivityState, Event};
 pub use notices::{NoticeStatus, TelegramStatus};
+pub use providers::ProviderProblem;
 pub use routines::Proof;
+pub use skills::import::{FoundSkill, ImportProblem};
 pub use vault::{Secret, Vault};
 
 use accounts::Accounts;
@@ -80,7 +86,8 @@ const EVENT_QUEUE: usize = 4096;
 const LONGEST_NAME: usize = 40;
 const LONGEST_ROLE: usize = 80;
 const LONGEST_INSTRUCTIONS: usize = 20_000;
-const LONGEST_MODEL: usize = 100;
+/// A model of a service is named with the service before it.
+const LONGEST_MODEL: usize = 150;
 const LONGEST_TITLE: usize = 120;
 const LONGEST_MESSAGE: usize = 200_000;
 const MOST_USD: f64 = 1e9;
@@ -96,6 +103,10 @@ pub struct Settings {
     pub turns_at_once: usize,
     /// A folder of its own for Codex, so that the settings of the person do not apply.
     pub codex_home: PathBuf,
+    /// Where the accounts added by the person keep their things.
+    pub accounts: AccountFolders,
+    /// What the command shown for signing in begins with, when the tools run somewhere else.
+    pub sign_in_with: Option<String>,
     /// How long a turn waits, with its process alive, for the person to answer a request.
     pub approval_wait: Duration,
     /// How long a request can be answered.
@@ -125,6 +136,11 @@ impl Settings {
             programs,
             turns_at_once,
             codex_home: data.join("codex"),
+            accounts: AccountFolders {
+                path: data.join("accounts"),
+                owned: true,
+            },
+            sign_in_with: None,
             files: files_in(&data),
             browsing: Browsing::none(&data),
             data,
@@ -244,8 +260,15 @@ impl Core {
             notices,
             server_id,
             store,
-            engines: Engines::new(settings.programs, settings.codex_home),
-            accounts: Accounts::new(vault),
+            engines: Engines::new(
+                settings.programs,
+                settings.codex_home,
+                AccountFolders {
+                    path: std::path::absolute(&settings.accounts.path)?,
+                    ..settings.accounts
+                },
+            ),
+            accounts: Accounts::new(vault, settings.sign_in_with),
             connectors: Connectors::new(
                 http,
                 settings.connector_stale_after,
@@ -272,7 +295,6 @@ impl Core {
         });
         inner.sweep_files().await?;
         // Before the first turn, which may need them.
-        inner.load_keys().await?;
         inner.load_connectors().await?;
         let watched = inner.events.subscribe();
         let scheduler = tokio::spawn(turn::schedule(Arc::clone(&inner), stop.clone()));
@@ -605,7 +627,7 @@ impl Inner {
     ) {
         self.tell(Event::Message {
             conversation_id: conversation_id.clone(),
-            message: anarchy_store::Message {
+            message: Box::new(anarchy_store::Message {
                 id: message.id,
                 agent_id: None,
                 routine,
@@ -616,8 +638,9 @@ impl Inner {
                 approval: None,
                 answered: message.answered,
                 read_by: None,
+                switched: None,
                 asked: None,
-            },
+            }),
         });
         if let Some(agent_ids) = team {
             self.tell(Event::Team {
@@ -654,7 +677,8 @@ fn log(what: &str, error: &(dyn std::error::Error + 'static)) {
 }
 
 /// Unix time in milliseconds.
-fn now() -> i64 {
+#[must_use]
+pub fn now() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .ok()
@@ -705,6 +729,15 @@ fn title(text: &str) -> String {
     line.chars().take(LONGEST_TITLE).collect()
 }
 
+/// A name the person gives to something, without what could not be seen in it.
+fn named(name: &str) -> Result<String, CoreError> {
+    let name = name.trim();
+    if !(1..=LONGEST_NAME).contains(&name.chars().count()) || name.contains(is_hidden) {
+        return Err(CoreError::Invalid("this name cannot be used"));
+    }
+    Ok(name.to_owned())
+}
+
 async fn checked(mut profile: Profile) -> Result<Profile, CoreError> {
     profile.name = profile.name.trim().to_owned();
     let is_name = (1..=LONGEST_NAME).contains(&profile.name.chars().count())
@@ -719,6 +752,11 @@ async fn checked(mut profile: Profile) -> Result<Profile, CoreError> {
         || profile.model.starts_with('-')
     {
         return Err(CoreError::Invalid("this model cannot be used"));
+    }
+    if model_of(&profile.model).0.is_some() && profile.engine != Engine::Codex {
+        return Err(CoreError::Invalid(
+            "the models of a service run through Codex",
+        ));
     }
     if profile.role.chars().count() > LONGEST_ROLE
         || profile.instructions.chars().count() > LONGEST_INSTRUCTIONS
@@ -768,7 +806,7 @@ async fn existing_folder(folder: &str) -> Result<String, CoreError> {
 
 #[cfg(test)]
 mod tests {
-    use anarchy_store::{Autonomy, Color, Engine, Shape, Teamwork, Tools};
+    use anarchy_store::{Autonomy, Color, Shape, Teamwork, Tools};
 
     use super::*;
 

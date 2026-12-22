@@ -1,16 +1,21 @@
-//! The account each engine works with: what its tool says, signing in, API keys and models.
+//! The accounts of the tools: what each tool says of them, signing in, API keys and models.
+//! A sign-in is done by the person in the tool itself, and nothing of it is ever read, copied or
+//! shown here.
 
-use std::{env, path::PathBuf, sync::OnceLock, time::Duration};
+use std::{collections::HashMap, env, sync::OnceLock, time::Duration};
 
 use anarchy_engine::{EngineError, Launch, ToolOutput, run_tool};
-use anarchy_store::Engine;
+use anarchy_store::{Account, AccountId, Engine, Sealed, StoreError, Via};
 use tokio::{
     sync::Mutex,
+    task::JoinSet,
     time::{Instant, timeout},
 };
 
 use crate::{
     Core, CoreError, Event, Inner,
+    engines::Access,
+    named, providers,
     vault::{Secret, Vault},
 };
 
@@ -33,50 +38,49 @@ const DESKTOP: [&str; 6] = [
     "DBUS_SESSION_BUS_ADDRESS",
 ];
 
-const ENGINES: [Engine; 2] = [Engine::Claude, Engine::Codex];
-
-/// How one engine stands.
+/// How one account stands.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct EngineStatus {
-    pub engine: Engine,
+pub struct AccountStatus {
+    pub account: Account,
     pub installed: bool,
     pub version: Option<String>,
-    /// Whether the tool is signed in by itself.
     pub signed_in: bool,
-    /// The end of the API key kept here, which is used instead of the sign-in. Empty when the key
-    /// is too short to show any of it.
-    pub key_end: Option<String>,
+    /// What the person types in a terminal to sign this account in.
+    pub command: String,
 }
 
-/// What can be chosen for an agent.
+/// What can be chosen for an agent, besides the models of the services.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Models {
     pub claude: &'static [&'static str],
     pub codex: Vec<String>,
 }
 
-/// What a tool said about itself.
+/// What a tool said about itself and one account.
 #[derive(Debug, Clone, Default)]
-struct Probe {
+pub(crate) struct Probe {
     version: Option<String>,
     installed: bool,
-    signed_in: bool,
+    pub(crate) signed_in: bool,
 }
 
 #[derive(Debug, Default)]
 pub(crate) struct Accounts {
     pub(crate) vault: Option<Vault>,
+    /// What the command shown for signing in begins with, when the tools run somewhere else.
+    sign_in_with: Option<String>,
     /// Held while asking, so that all who ask together share the answer.
-    probes: Mutex<Option<(Instant, [Probe; 2])>>,
+    probes: Mutex<HashMap<AccountId, (Instant, Probe)>>,
     /// One sign-in at a time for each engine.
     signing_in: [Mutex<()>; 2],
     codex_models: OnceLock<Vec<String>>,
 }
 
 impl Accounts {
-    pub(crate) fn new(vault: Option<Vault>) -> Self {
+    pub(crate) fn new(vault: Option<Vault>, sign_in_with: Option<String>) -> Self {
         Self {
             vault,
+            sign_in_with,
             ..Self::default()
         }
     }
@@ -84,79 +88,287 @@ impl Accounts {
     pub(crate) fn vault(&self) -> Result<&Vault, CoreError> {
         self.vault.as_ref().ok_or(CoreError::Crypto)
     }
-}
 
-impl Inner {
-    /// Reads the keys kept here and hands them to the engines. One that cannot be read is left
-    /// out, and can be typed again.
-    pub(crate) async fn load_keys(&self) -> Result<(), CoreError> {
-        let Some(vault) = &self.accounts.vault else {
-            return Ok(());
+    /// What was typed as a key, ready to be kept under `id`: nothing when nothing was given, and
+    /// no key when it is empty.
+    pub(crate) fn seal_typed(
+        &self,
+        id: &str,
+        key: Option<&Secret>,
+        longest: usize,
+    ) -> Result<Option<Option<Sealed>>, CoreError> {
+        let Some(key) = key else {
+            return Ok(None);
         };
-        for (engine, sealed) in self.store.api_keys().await? {
-            match vault.unseal(key_id(engine), &sealed) {
-                Ok(key) => self.engines.set_key(engine, Some(key)).await,
-                Err(_) => tracing::warn!(?engine, "could not read the key kept for an engine"),
-            }
+        let value = key.expose();
+        if value.is_empty() {
+            return Ok(Some(None));
         }
-        Ok(())
+        if value.len() > longest || !value.bytes().all(|byte| byte.is_ascii_graphic()) {
+            return Err(CoreError::Invalid("this key cannot be used"));
+        }
+        Ok(Some(Some(self.vault()?.seal(id, key)?)))
     }
 }
 
+impl Inner {
+    /// A key kept here. One that cannot be read is left out, and can be typed again.
+    pub(crate) fn unsealed(&self, id: &str, sealed: Option<&Sealed>) -> Option<Secret> {
+        let opened = self.accounts.vault.as_ref()?.unseal(id, sealed?);
+        if opened.is_err() {
+            tracing::warn!(id, "could not read a key that was kept");
+        }
+        opened.ok()
+    }
+
+    /// What a turn starts its tool with. None when its service of models was removed.
+    pub(crate) fn access_of(&self, via: &Via) -> Option<Access> {
+        match via {
+            Via::Account(account) => Some(self.account_access(account)),
+            Via::Provider(provider) => {
+                let id = &provider.id;
+                let key = self.unsealed(&providers::key_id(id), provider.key.as_ref());
+                Some(self.engines.service_access(
+                    id.as_str(),
+                    &provider.name,
+                    &provider.address,
+                    key,
+                ))
+            }
+            Via::Gone => None,
+        }
+    }
+
+    fn account_access(&self, account: &Account) -> Access {
+        let key = self.unsealed(&key_id(&account.id), account.key.as_ref());
+        self.engines
+            .account_access(&account.id, account.engine, key)
+    }
+
+    /// Puts an account in use. What was started with the one before is ended.
+    pub(crate) async fn choose(&self, id: AccountId) -> Result<(), CoreError> {
+        let engine = self.engine_of(&id).await?;
+        let before = self.store.chosen_account(engine).await?;
+        self.store.choose_account(id.clone()).await?;
+        if before.id != id {
+            self.engines.discard(engine, before.id.as_str()).await;
+            self.tell(Event::Workspace);
+        }
+        Ok(())
+    }
+
+    async fn engine_of(&self, id: &AccountId) -> Result<Engine, CoreError> {
+        let accounts = self.store.accounts().await?;
+        accounts
+            .into_iter()
+            .find(|one| one.id == *id)
+            .map(|one| one.engine)
+            .ok_or_else(|| StoreError::NotFound("account").into())
+    }
+
+    /// What the tool says of an account, asked again.
+    pub(crate) async fn probe_account(&self, account: &Account) -> Probe {
+        let asked = probe(account.engine, self.probe_launch(account)).await;
+        let mut kept = self.accounts.probes.lock().await;
+        kept.insert(account.id.clone(), (Instant::now(), asked.clone()));
+        asked
+    }
+
+    /// The tool of an account, run outside any project. Its folder has to be there.
+    fn probe_launch(&self, account: &Account) -> Launch {
+        let access = self
+            .engines
+            .account_access(&account.id, account.engine, None);
+        if let Err(error) = self.engines.prepare(&access) {
+            tracing::warn!(%error, "could not make the folder of an account");
+        }
+        self.engines.launch(&access, env::temp_dir())
+    }
+
+    /// What the tools say of these accounts. They are asked again when `ask_again`, or when what
+    /// they said is old.
+    async fn probes(&self, accounts: &[Account], ask_again: bool) -> Vec<Probe> {
+        let mut kept = self.accounts.probes.lock().await;
+        let mut asking = JoinSet::new();
+        for account in accounts {
+            let fresh = kept
+                .get(&account.id)
+                .is_some_and(|(at, _)| at.elapsed() < FRESH_FOR);
+            if ask_again || !fresh {
+                let (id, engine) = (account.id.clone(), account.engine);
+                let launch = self.probe_launch(account);
+                asking.spawn(async move { (id, probe(engine, launch).await) });
+            }
+        }
+        while let Some(asked) = asking.join_next().await {
+            // One that did not end said nothing.
+            if let Ok((id, said)) = asked {
+                kept.insert(id, (Instant::now(), said));
+            }
+        }
+        let said = |account: &Account| kept.get(&account.id).map(|(_, probe)| probe.clone());
+        accounts
+            .iter()
+            .map(|account| said(account).unwrap_or_default())
+            .collect()
+    }
+
+    /// The command that signs an account in, for the person to run.
+    fn sign_in_command(&self, account: &Account) -> String {
+        let engines = &self.engines;
+        let (program, variable, login) = match account.engine {
+            Engine::Claude => (&engines.programs.claude, "CLAUDE_CONFIG_DIR", "auth login"),
+            Engine::Codex => (&engines.programs.codex, "CODEX_HOME", "login"),
+        };
+        let folder = (!account.is_first()).then(|| {
+            let folder = engines.folder_of(account.id.as_str());
+            format!("{variable}={}", quoted(&folder.to_string_lossy()))
+        });
+        let said = match (&self.accounts.sign_in_with, folder) {
+            (Some(prefix), Some(folder)) => {
+                format!("{prefix} env {folder} {}", account.engine.name())
+            }
+            (Some(prefix), None) => format!("{prefix} {}", account.engine.name()),
+            (None, folder) => {
+                let program = quoted(&program.to_string_lossy());
+                folder.map_or(program.clone(), |folder| format!("{folder} {program}"))
+            }
+        };
+        format!("{said} {login}")
+    }
+}
+
+/// As a shell reads it back.
+fn quoted(word: &str) -> String {
+    let plain = |c: char| c.is_ascii_alphanumeric() || "/._-".contains(c);
+    if !word.is_empty() && word.chars().all(plain) {
+        return word.to_owned();
+    }
+    format!("'{}'", word.replace('\'', r"'\''"))
+}
+
 impl Core {
-    /// Keeps an API key for an engine, or removes it. The next turn works with it.
+    /// Keeps an API key for the first account of an engine, or removes it. The next turn works
+    /// with it.
     ///
     /// # Errors
     ///
     /// Fails when it does not look like a key, or cannot be saved.
     pub async fn set_api_key(&self, engine: Engine, key: Option<Secret>) -> Result<(), CoreError> {
-        let sealed = match &key {
-            Some(key) => {
-                let value = key.expose();
-                if value.is_empty()
-                    || value.len() > LONGEST_KEY
-                    || !value.bytes().all(|byte| byte.is_ascii_graphic())
-                {
-                    return Err(CoreError::Invalid("this key cannot be used"));
-                }
-                Some(self.inner.accounts.vault()?.seal(key_id(engine), key)?)
-            }
-            None => None,
+        if key.as_ref().is_some_and(|key| key.expose().is_empty()) {
+            return Err(CoreError::Invalid("this key cannot be used"));
+        }
+        let id = AccountId::first(engine);
+        let key = key.unwrap_or_else(|| Secret::new(String::new()));
+        self.save_account(id, engine, None, Some(key)).await
+    }
+
+    /// Creates or changes an account. Without a name or a key, keeps what it has; an empty key
+    /// removes it.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the name or key cannot be used, or another account has the name.
+    pub async fn put_account(
+        &self,
+        id: AccountId,
+        engine: Engine,
+        name: &str,
+        key: Option<Secret>,
+    ) -> Result<(), CoreError> {
+        let name = named(name)?;
+        let accounts = self.inner.store.accounts().await?;
+        let taken = |one: &Account| {
+            one.id != id && one.engine == engine && one.name.to_lowercase() == name.to_lowercase()
         };
-        self.inner.store.set_api_key(engine, sealed).await?;
-        self.inner.engines.set_key(engine, key).await;
+        if accounts.iter().any(taken) {
+            return Err(StoreError::Taken.into());
+        }
+        if accounts
+            .iter()
+            .any(|one| one.id == id && one.engine != engine)
+        {
+            return Err(CoreError::Invalid("an account cannot change its tool"));
+        }
+        self.save_account(id, engine, Some(name), key).await
+    }
+
+    async fn save_account(
+        &self,
+        id: AccountId,
+        engine: Engine,
+        name: Option<String>,
+        key: Option<Secret>,
+    ) -> Result<(), CoreError> {
+        let inner = &self.inner;
+        let sealed = inner
+            .accounts
+            .seal_typed(&key_id(&id), key.as_ref(), LONGEST_KEY)?;
+        inner
+            .store
+            .put_account(id.clone(), engine, name, sealed)
+            .await?;
+        if key.is_some() {
+            inner.engines.discard(engine, id.as_str()).await;
+        }
+        inner.tell(Event::Workspace);
         Ok(())
     }
 
-    /// How each engine stands. The tools are asked again when `ask_again`, or when what they said
-    /// is old.
+    /// Puts an account in use, in the place of the other one of its engine.
+    ///
+    /// # Errors
+    ///
+    /// Fails when there is no such account.
+    pub async fn use_account(&self, id: AccountId) -> Result<(), CoreError> {
+        self.inner.choose(id).await
+    }
+
+    /// Takes away an account other than the first of its engine, signing its tool out.
+    ///
+    /// # Errors
+    ///
+    /// Fails when there is no such account, or it is the first of its engine.
+    pub async fn remove_account(&self, id: AccountId) -> Result<(), CoreError> {
+        let inner = &self.inner;
+        let engine = inner.store.remove_account(id.clone()).await?;
+        inner.engines.discard(engine, id.as_str()).await;
+        inner.accounts.probes.lock().await.remove(&id);
+        let access = inner.engines.account_access(&id, engine, None);
+        let launch = inner.engines.launch(&access, env::temp_dir());
+        let args: &[&str] = match engine {
+            Engine::Claude => &["auth", "logout"],
+            Engine::Codex => &["logout"],
+        };
+        // The folder goes anyway: one that was never signed in has nothing to leave.
+        if let Err(error) = run_tool(&launch, args, LOOK).await {
+            tracing::debug!(%error, "could not sign an account out");
+        }
+        inner
+            .engines
+            .remove_folder(&inner.engines.folder_of(id.as_str()))?;
+        inner.tell(Event::Workspace);
+        Ok(())
+    }
+
+    /// How each account stands. The tools are asked again when `ask_again`, or when what they
+    /// said is old.
     ///
     /// # Errors
     ///
     /// Fails when the database cannot be read.
-    pub async fn engine_statuses(&self, ask_again: bool) -> Result<Vec<EngineStatus>, CoreError> {
-        let keys = self.inner.store.api_keys().await?;
-        let probes = {
-            let mut kept = self.inner.accounts.probes.lock().await;
-            match &*kept {
-                Some((at, probes)) if !ask_again && at.elapsed() < FRESH_FOR => probes.clone(),
-                _ => {
-                    let (claude, codex) =
-                        tokio::join!(self.probe(Engine::Claude), self.probe(Engine::Codex));
-                    let probes = [claude, codex];
-                    *kept = Some((Instant::now(), probes.clone()));
-                    probes
-                }
-            }
-        };
-        let statuses = ENGINES.into_iter().zip(probes).map(|(engine, probe)| {
-            let key = keys.iter().find(|(known, _)| *known == engine);
-            EngineStatus {
-                engine,
+    pub async fn account_statuses(&self, ask_again: bool) -> Result<Vec<AccountStatus>, CoreError> {
+        let inner = &self.inner;
+        let accounts = inner.store.accounts().await?;
+        let probes = inner.probes(&accounts, ask_again).await;
+        let statuses = accounts.into_iter().zip(probes).map(|(account, probe)| {
+            let command = inner.sign_in_command(&account);
+            AccountStatus {
+                account,
                 installed: probe.installed,
                 version: probe.version,
                 signed_in: probe.signed_in,
-                key_end: key.map(|(_, sealed)| sealed.tail.clone()),
+                command,
             }
         });
         Ok(statuses.collect())
@@ -172,7 +384,9 @@ impl Core {
         let Ok(_alone) = self.inner.accounts.signing_in[slot(engine)].try_lock() else {
             return Err(CoreError::Invalid("a sign-in is already open"));
         };
-        let mut launch = self.tool(engine);
+        let first = AccountId::first(engine);
+        let access = self.inner.engines.account_access(&first, engine, None);
+        let mut launch = self.inner.engines.launch(&access, env::temp_dir());
         for name in DESKTOP {
             if let Some(value) = env::var_os(name) {
                 launch.env.push((name.into(), value));
@@ -183,9 +397,9 @@ impl Core {
             Engine::Codex => &["login"],
         };
         let ended = run_tool(&launch, args, SIGN_IN).await;
-        *self.inner.accounts.probes.lock().await = None;
+        self.inner.accounts.probes.lock().await.remove(&first);
         // The next turn starts over, with the account there is now.
-        self.inner.engines.discard(engine).await;
+        self.inner.engines.discard(engine, first.as_str()).await;
         match ended {
             Ok(output) if output.success => Ok(()),
             Err(EngineError::Spawn { .. }) => Err(CoreError::NotInstalled),
@@ -195,8 +409,16 @@ impl Core {
 
     /// Asks Codex which models it has, once. Until it answers, and if it cannot, there are none.
     pub async fn learn_codex_models(&self) {
+        let account = match self.inner.store.chosen_account(Engine::Codex).await {
+            Ok(account) => account,
+            Err(error) => {
+                crate::log("could not read the account in use", &error);
+                return;
+            }
+        };
+        let access = self.inner.account_access(&account);
         let asked = async {
-            let server = self.inner.engines.codex().await?;
+            let server = self.inner.engines.codex(&access).await?;
             server.models().await
         };
         match timeout(LOOK, asked).await {
@@ -223,40 +445,29 @@ impl Core {
                 .unwrap_or_default(),
         }
     }
+}
 
-    /// The tool of an engine, run outside any project.
-    fn tool(&self, engine: Engine) -> Launch {
-        let programs = &self.inner.engines.programs;
-        let program: &PathBuf = match engine {
-            Engine::Claude => &programs.claude,
-            Engine::Codex => &programs.codex,
-        };
-        Launch::new(program, env::temp_dir())
-    }
-
-    async fn probe(&self, engine: Engine) -> Probe {
-        let launch = self.tool(engine);
-        let ask = async |args: &[&str]| run_tool(&launch, args, LOOK).await.ok();
-        let Some(ToolOutput {
-            success: true,
-            stdout,
-        }) = ask(&["--version"]).await
-        else {
-            return Probe::default();
-        };
-        let signed_in = match engine {
-            Engine::Claude => ask(&["auth", "status"])
-                .await
-                .is_some_and(|output| claude_signed_in(&output.stdout)),
-            Engine::Codex => ask(&["login", "status"])
-                .await
-                .is_some_and(|output| output.success),
-        };
-        Probe {
-            installed: true,
-            version: version(&stdout),
-            signed_in,
-        }
+async fn probe(engine: Engine, launch: Launch) -> Probe {
+    let ask = async |args: &[&str]| run_tool(&launch, args, LOOK).await.ok();
+    let Some(ToolOutput {
+        success: true,
+        stdout,
+    }) = ask(&["--version"]).await
+    else {
+        return Probe::default();
+    };
+    let signed_in = match engine {
+        Engine::Claude => ask(&["auth", "status"])
+            .await
+            .is_some_and(|output| claude_signed_in(&output.stdout)),
+        Engine::Codex => ask(&["login", "status"])
+            .await
+            .is_some_and(|output| output.success),
+    };
+    Probe {
+        installed: true,
+        version: version(&stdout),
+        signed_in,
     }
 }
 
@@ -267,12 +478,9 @@ fn slot(engine: Engine) -> usize {
     }
 }
 
-/// What a key is sealed under. No secret can have it: theirs begin otherwise.
-fn key_id(engine: Engine) -> &'static str {
-    match engine {
-        Engine::Claude => "key:claude",
-        Engine::Codex => "key:codex",
-    }
+/// What the key of an account is sealed under. No secret can have it: theirs begin otherwise.
+fn key_id(id: &AccountId) -> String {
+    format!("key:{id}")
 }
 
 /// The first word that is a number, as in `codex-cli 1.2.3` and `1.2.3 (Claude Code)`.
@@ -296,6 +504,12 @@ struct ClaudeStatus {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_path_is_quoted_for_the_shell() {
+        assert_eq!(quoted("/data/accounts/a-1"), "/data/accounts/a-1");
+        assert_eq!(quoted("/my data/it's"), r"'/my data/it'\''s'");
+    }
 
     #[test]
     fn reads_what_the_tools_say() {

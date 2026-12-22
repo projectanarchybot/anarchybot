@@ -394,7 +394,10 @@ impl Envoy {
         inner.tell(Event::Workspace);
         loop {
             if let Some(outcome) = store.outcome(handed.turn).await? {
-                store.came_back(self.turn, handed.turn).await?;
+                // Another may have begun to speak meanwhile, and two never do at once.
+                while !store.came_back(self.turn, handed.turn).await? {
+                    let _ = ended.changed().await;
+                }
                 return Ok(Went::Ended(outcome));
             }
             // The sender lives as long as the team.

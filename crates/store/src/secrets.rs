@@ -1,10 +1,10 @@
-//! Secrets and API keys, which arrive here already encrypted.
+//! Secrets of the agents, which arrive here already encrypted.
 
 use std::collections::HashMap;
 
 use rusqlite::{Connection, params};
 
-use crate::{AgentId, Engine, SecretId, Store, StoreError};
+use crate::{AgentId, SecretId, Store, StoreError};
 
 /// A value as the vault left it, with what may be shown of it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -26,49 +26,6 @@ pub struct SecretSummary {
 }
 
 impl Store {
-    /// The key of each engine that has one.
-    ///
-    /// # Errors
-    ///
-    /// Fails when the database cannot be read.
-    pub async fn api_keys(&self) -> Result<Vec<(Engine, Sealed)>, StoreError> {
-        self.read(|connection| {
-            let sql = "SELECT engine, nonce, value, tail FROM api_keys";
-            let mut query = connection.prepare_cached(sql)?;
-            let keys = query.query_map([], |row| {
-                Ok((
-                    row.get(0)?,
-                    Sealed {
-                        nonce: row.get(1)?,
-                        value: row.get(2)?,
-                        tail: row.get(3)?,
-                    },
-                ))
-            })?;
-            Ok(keys.collect::<Result<_, _>>()?)
-        })
-        .await
-    }
-
-    /// Without a key, removes the one there was.
-    ///
-    /// # Errors
-    ///
-    /// Fails when the database cannot be written.
-    pub async fn set_api_key(&self, engine: Engine, key: Option<Sealed>) -> Result<(), StoreError> {
-        let change = move |connection: &Connection| {
-            let Some(Sealed { nonce, value, tail }) = key else {
-                connection.execute("DELETE FROM api_keys WHERE engine = ?1", [engine])?;
-                return Ok(());
-            };
-            let sql = "INSERT OR REPLACE INTO api_keys (engine, nonce, value, tail)
-                VALUES (?1, ?2, ?3, ?4)";
-            connection.execute(sql, params![engine, nonce, value, tail])?;
-            Ok(())
-        };
-        self.writer.write(change).await
-    }
-
     /// Every secret, by name. Removed agents are left out of each.
     ///
     /// # Errors

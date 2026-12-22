@@ -1,8 +1,10 @@
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
 use crate::{
-    Agent, AgentId, AgentTurn, Asked, ConversationId, Engine, Failure, Line, Message, MessageId,
-    ReadyToStart, StartedTurn, Store, StoreError, TurnEnd, TurnId, TurnResult, TurnState,
+    Agent, AgentId, AgentTurn, Asked, ConversationId, Engine, Failure, FailureKind, Line, Message,
+    MessageId, ReadyToStart, StartedTurn, StepKind, Store, StoreError, SwitchWhy, Switched,
+    TurnEnd, TurnId, TurnResult, TurnState, Via,
+    accounts::{self, model_of},
     agents::agent,
     approvals, attachments,
     conversations::{is_removed, touch},
@@ -91,11 +93,13 @@ impl Store {
                 return Ok(None);
             }
             let agent = agent(connection, &agent_id)?;
+            let via = via(connection, &agent)?;
             let session =
-                session(connection, &conversation_id, &agent)?.map(|(session, _)| session);
+                session(connection, &conversation_id, &agent, &via)?.map(|(session, _)| session);
             Ok(Some(ReadyToStart {
                 folder: folder(connection, &conversation_id, &agent)?,
                 agent,
+                via,
                 session,
             }))
         })
@@ -152,7 +156,7 @@ impl Store {
         let change = move |connection: &Connection| {
             let sql = "UPDATE turns SET state = 'stopped', ended_at = ?3
                 WHERE conversation_id = ?1 AND agent_id = ?2
-                    AND state IN ('queued', 'waiting', 'limit')";
+                    AND state IN ('queued', 'waiting', 'limit', 'paused')";
             connection.execute(sql, params![conversation_id, agent_id, at])?;
             let cancelled = approvals::cancel(connection, Some(&conversation_id), &agent_id, at)?;
             let sql = "SELECT id FROM turns INDEXED BY turns_running
@@ -196,6 +200,76 @@ impl Store {
         self.writer.write(change).await
     }
 
+    /// Leaves an agent whose answer was cut by a usage limit to go on by itself once that comes
+    /// back. Returns `false` when there was nothing to wait for.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn wait_for_reset(
+        &self,
+        conversation_id: ConversationId,
+        agent_id: AgentId,
+        at: i64,
+    ) -> Result<bool, StoreError> {
+        let change = move |connection: &Connection| {
+            let sql = "UPDATE turns SET state = 'paused'
+                WHERE id = (SELECT max(id) FROM turns
+                        WHERE conversation_id = ?1 AND agent_id = ?2 AND asked = 0)
+                    AND state = 'failed' AND resets_at > ?3";
+            let changed = connection.execute(sql, params![conversation_id, agent_id, at])?;
+            Ok(changed > 0)
+        };
+        self.writer.write(change).await
+    }
+
+    /// Puts back in line the agents whose limit came back. Each is taken up once, whatever
+    /// happens next. Returns the conversations that changed.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn resume_due(&self, at: i64) -> Result<Vec<ConversationId>, StoreError> {
+        let change = move |connection: &Connection| {
+            let sql = "UPDATE turns SET state = 'failed'
+                WHERE state = 'paused' AND resets_at <= ?1
+                RETURNING id, conversation_id, agent_id";
+            let mut query = connection.prepare_cached(sql)?;
+            let due = query
+                .query_map([at], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
+                .collect::<rusqlite::Result<Vec<(i64, ConversationId, AgentId)>>>()?;
+            let mut changed = Vec::with_capacity(due.len());
+            for (id, conversation_id, agent_id) in due {
+                // What was asked of the agent after it takes its place.
+                let sql = "SELECT max(id) = ?3 FROM turns
+                    WHERE conversation_id = ?1 AND agent_id = ?2 AND asked = 0";
+                let is_latest: bool = connection
+                    .prepare_cached(sql)?
+                    .query_row(params![conversation_id, agent_id, id], |row| row.get(0))?;
+                if is_latest {
+                    enqueue(connection, &conversation_id, &agent_id)?;
+                }
+                changed.push(conversation_id);
+            }
+            Ok(changed)
+        };
+        self.writer.write(change).await
+    }
+
+    /// When the next agent that waits for a limit goes on.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn next_resume(&self) -> Result<Option<i64>, StoreError> {
+        self.read(|connection| {
+            let sql = "SELECT min(resets_at) FROM turns INDEXED BY turns_paused
+                WHERE state = 'paused'";
+            Ok(connection.query_row(sql, [], |row| row.get(0))?)
+        })
+        .await
+    }
+
     /// Where each agent of a conversation is: who works first, then the queue in order.
     ///
     /// # Errors
@@ -208,7 +282,7 @@ impl Store {
     ) -> Result<Vec<AgentTurn>, StoreError> {
         self.read(move |connection| {
             let sql = "SELECT t.agent_id, t.state, t.started_at, t.failure, t.failure_message,
-                    m.id, a.asked_at, a.kind, a.target, s.kind, s.target
+                    m.id, a.asked_at, a.kind, a.target, s.kind, s.target, t.resets_at
                 FROM participants p JOIN turns t ON t.id = ifnull(
                     (SELECT id FROM turns INDEXED BY turns_running
                         WHERE conversation_id = p.conversation_id AND agent_id = p.agent_id
@@ -244,7 +318,7 @@ impl Store {
                     agent_id,
                     state,
                     started_at: row.get(2)?,
-                    failure: read_failure(row, 3)?,
+                    failure: read_failure(row, 3, 11)?,
                     waiting,
                     step,
                     over,
@@ -347,19 +421,43 @@ fn begin(
         .prepare_cached(sql)?
         .execute(params![answer_id, conversation_id, agent_id, at])?;
     let answer_seq = connection.last_insert_rowid();
+    let via = via(connection, &agent)?;
+    let account = via.id();
+    let unpriced = model_of(&agent.profile.model).0.is_some();
     let sql = "UPDATE turns SET state = 'running', attempts = attempts + 1, started_at = ?2,
-        seen = ?3, answer = ?4 WHERE id = ?1";
+        seen = ?3, answer = ?4, account = ?5, unpriced = ?6 WHERE id = ?1";
     connection
         .prepare_cached(sql)?
-        .execute(params![id.0, at, latest, answer_seq])?;
+        .execute(params![id.0, at, latest, answer_seq, account, unpriced])?;
 
     let errand = team::errand(connection, id)?;
     team::answers(connection, id, answer_seq)?;
     // One a teammate asked for starts anew: what it was asked, and what it may do, stay out of
     // the session of the agent's own answers.
+    let before = match errand {
+        Some(_) => None,
+        None => before(connection, &conversation_id, &agent_id, id)?,
+    };
+    let switched = switched(connection, before.as_ref(), &via)?;
+    if let Some(switched) = &switched {
+        let sql = "UPDATE messages SET switched_to = ?2, switched_why = ?3 WHERE seq = ?1";
+        connection.prepare_cached(sql)?.execute(params![
+            answer_seq,
+            switched.account,
+            switched.why
+        ])?;
+    }
+    let interrupted = match before {
+        Some(Cut {
+            answer: Some(answer),
+            limited: true,
+            ..
+        }) => Some(done(connection, answer)?),
+        _ => None,
+    };
     let kept = match errand {
         Some(_) => None,
-        None => session(connection, &conversation_id, &agent)?,
+        None => session(connection, &conversation_id, &agent, &via)?,
     };
     let (session, seen) = kept.unzip();
     let folder = folder(connection, &conversation_id, &agent)?;
@@ -393,6 +491,7 @@ fn begin(
             approval: None,
             answered: None,
             read_by: None,
+            switched,
             asked: team::asked_by(connection, answer_seq)?,
         },
         errand,
@@ -400,23 +499,100 @@ fn begin(
         conversation_id,
         agent,
         folder,
+        via,
         session,
+        interrupted,
     })
 }
 
-/// The session to continue, and the last message it knows. One of another engine means nothing to
-/// this one.
+fn via(connection: &Connection, agent: &Agent) -> rusqlite::Result<Via> {
+    accounts::via(connection, agent.profile.engine, &agent.profile.model)
+}
+
+/// The turn of an agent in a conversation before the one that begins.
+struct Cut {
+    answer: Option<i64>,
+    /// A usage limit ended it.
+    limited: bool,
+    account: Option<String>,
+}
+
+fn before(
+    connection: &Connection,
+    conversation_id: &ConversationId,
+    agent_id: &AgentId,
+    id: TurnId,
+) -> rusqlite::Result<Option<Cut>> {
+    let sql = "SELECT answer, failure IS ?4, account FROM turns
+        WHERE conversation_id = ?1 AND agent_id = ?2 AND id < ?3 AND asked = 0
+        ORDER BY id DESC LIMIT 1";
+    let limit = FailureKind::QuotaExceeded;
+    connection
+        .prepare_cached(sql)?
+        .query_row(params![conversation_id, agent_id, id.0, limit], |row| {
+            Ok(Cut {
+                answer: row.get(0)?,
+                limited: row.get(1)?,
+                account: row.get(2)?,
+            })
+        })
+        .optional()
+}
+
+/// What to say when the answer before was made with another account of the same tool, so that
+/// this one starts from the history kept here.
+fn switched(
+    connection: &Connection,
+    before: Option<&Cut>,
+    via: &Via,
+) -> rusqlite::Result<Option<Switched>> {
+    let (Some(cut), Via::Account(account)) = (before, via) else {
+        return Ok(None);
+    };
+    let Some(earlier) = &cut.account else {
+        return Ok(None);
+    };
+    let sql = "SELECT EXISTS (SELECT 1 FROM accounts
+        WHERE id = ?1 AND id <> ?2 AND engine = ?3)";
+    let is_other: bool = connection
+        .prepare_cached(sql)?
+        .query_row(params![earlier, account.id, account.engine], |row| {
+            row.get(0)
+        })?;
+    Ok(is_other.then(|| Switched {
+        account: account.name.clone(),
+        why: if cut.limited {
+            SwitchWhy::Limit
+        } else {
+            SwitchWhy::Changed
+        },
+    }))
+}
+
+/// What an answer had already done.
+fn done(connection: &Connection, answer: i64) -> rusqlite::Result<Vec<(StepKind, String)>> {
+    let sql = "SELECT kind, target FROM steps WHERE message = ?1 AND status = 'done'
+        ORDER BY rowid";
+    connection
+        .prepare_cached(sql)?
+        .query_map([answer], |row| Ok((row.get(0)?, row.get(1)?)))?
+        .collect()
+}
+
+/// The session to continue, and the last message it knows. One of another engine, account or
+/// service means nothing to this one.
 fn session(
     connection: &Connection,
     conversation_id: &ConversationId,
     agent: &Agent,
+    via: &Via,
 ) -> rusqlite::Result<Option<(String, i64)>> {
     let sql = "SELECT session, seen FROM sessions
-        WHERE conversation_id = ?1 AND agent_id = ?2 AND engine = ?3";
+        WHERE conversation_id = ?1 AND agent_id = ?2 AND engine = ?3 AND account = ?4";
     connection
         .prepare_cached(sql)?
         .query_row(
-            params![conversation_id, agent.id, agent.profile.engine],
+            params![conversation_id, agent.id, agent.profile.engine, via.id()],
             |row| Ok((row.get(0)?, row.get(1)?)),
         )
         .optional()
@@ -475,16 +651,18 @@ fn finish(
     engine: Engine,
     end: &TurnEnd,
 ) -> Result<bool, StoreError> {
-    let sql = "SELECT t.conversation_id, t.agent_id, t.answer, t.seen, c.removed_at IS NOT NULL
+    let sql = "SELECT t.conversation_id, t.agent_id, t.answer, t.seen, c.removed_at IS NOT NULL,
+            t.account
         FROM turns t JOIN conversations c ON c.id = t.conversation_id
         WHERE t.id = ?1 AND (t.state = 'running' OR c.removed_at IS NOT NULL)";
     // A deleted conversation no longer has the answer.
-    let (conversation_id, agent_id, answer, seen, removed): (
+    let (conversation_id, agent_id, answer, seen, removed, account): (
         ConversationId,
         AgentId,
         Option<i64>,
         i64,
         bool,
+        Option<String>,
     ) = connection
         .prepare_cached(sql)?
         .query_row([turn.0], |row| {
@@ -494,6 +672,7 @@ fn finish(
                 row.get(2)?,
                 row.get(3)?,
                 row.get(4)?,
+                row.get(5)?,
             ))
         })
         .optional()?
@@ -511,10 +690,11 @@ fn finish(
         TurnResult::Waiting if !still_asking => (TurnState::Done, None),
         TurnResult::Waiting => (TurnState::Waiting, None),
         TurnResult::Failed(failure) => (TurnState::Failed, Some(failure)),
+        TurnResult::Paused(failure) => (TurnState::Paused, Some(failure)),
     };
     let sql = "UPDATE turns SET state = ?2, ended_at = ?3, failure = ?4, failure_message = ?5,
         input_tokens = ?6, cached_input_tokens = ?7, output_tokens = ?8, cost_usd = ?9,
-        cost_estimated = ?10, aside = 0
+        cost_estimated = ?10, resets_at = ?11, aside = 0
         WHERE id = ?1";
     connection.prepare_cached(sql)?.execute(params![
         turn.0,
@@ -527,6 +707,7 @@ fn finish(
         end.usage.output,
         end.usage.cost_usd,
         end.usage.estimated,
+        failure.and_then(|failure| failure.resets_at),
     ])?;
     if removed {
         return Ok(true);
@@ -542,16 +723,18 @@ fn finish(
         state == TurnState::Stopped,
         end.session.is_some(),
     )?;
-    if let Some(session) = &end.session {
-        let sql = "INSERT INTO sessions (conversation_id, agent_id, engine, session, seen)
-            VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT DO UPDATE
-            SET engine = excluded.engine, session = excluded.session, seen = excluded.seen";
+    if let (Some(session), Some(account)) = (&end.session, &account) {
+        let sql = "INSERT INTO sessions (conversation_id, agent_id, engine, session, seen, account)
+            VALUES (?1, ?2, ?3, ?4, ?5, ?6) ON CONFLICT DO UPDATE
+            SET engine = excluded.engine, session = excluded.session, seen = excluded.seen,
+                account = excluded.account";
         connection.prepare_cached(sql)?.execute(params![
             conversation_id,
             agent_id,
             engine,
             session,
-            seen
+            seen,
+            account
         ])?;
     }
     touch(connection, &conversation_id, end.at)?;
@@ -579,12 +762,17 @@ pub(crate) fn close_answer(
     Ok(())
 }
 
-fn read_failure(row: &Row<'_>, first: usize) -> rusqlite::Result<Option<Failure>> {
+fn read_failure(
+    row: &Row<'_>,
+    first: usize,
+    resets_at: usize,
+) -> rusqlite::Result<Option<Failure>> {
     let Some(kind) = row.get(first)? else {
         return Ok(None);
     };
     Ok(Some(Failure {
         kind,
         message: row.get(first + 1)?,
+        resets_at: row.get(resets_at)?,
     }))
 }

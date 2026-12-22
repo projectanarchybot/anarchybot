@@ -16,10 +16,11 @@
     activity: Activity
     onstop?: () => void
     onresume?: () => void
+    onwait?: () => void
     /** Takes the person to the request that is waiting. */
     onsee?: () => void
   }
-  let { activity, onstop, onresume, onsee }: Props = $props()
+  let { activity, onstop, onresume, onwait, onsee }: Props = $props()
 
   const app = useApp()
   const agent = $derived(app.agent(activity.agentId))
@@ -31,7 +32,7 @@
   <button
     type="button"
     class={[
-      'finger flex h-10 flex-none items-center justify-center rounded-full bg-white font-semibold text-[#101214] disabled:opacity-60 @max-[359px]:w-10 @min-[360px]:px-4',
+      'finger flex h-10 flex-none items-center justify-center rounded-full bg-white font-semibold text-[#101214] disabled:opacity-60 @max-[360px]:w-10 @min-[360px]:px-4',
       narrow,
     ]}
     aria-label={label}
@@ -39,8 +40,9 @@
     disabled={!onclick}
     {onclick}
   >
-    <span class="@max-[359px]:hidden">{label}</span>
-    <Icon name={icon} class="@min-[360px]:hidden" />
+    <span class="@max-[360px]:hidden">{label}</span>
+    <!-- The icon has its own display, which a class cannot take away. -->
+    <span class="flex @min-[360px]:hidden"><Icon name={icon} /></span>
   </button>
 {/snippet}
 
@@ -61,11 +63,15 @@
     {:else if activity.state === 'queued'}
       <span class="pr-1 text-20 font-medium text-pill-blue tabular-nums">{t.pill.position(activity.position)}</span>
     {:else if activity.state === 'waiting'}
-      {@render action(t.pill.seeRequest, 'hand', onsee, '@max-[359px]:bg-pill-orange-soft @max-[359px]:text-pill-orange')}
+      {@render action(t.pill.seeRequest, 'hand', onsee, '@max-[360px]:bg-pill-orange-soft @max-[360px]:text-pill-orange')}
     {:else if activity.state === 'done'}
       <IconTile icon="check" tone="pillGreen" size={40} round />
     {:else if activity.state === 'stopped'}
       {@render action(t.pill.resume, 'play', onresume)}
+    {:else if activity.state === 'paused'}
+      {@render action(t.pill.cancel, 'x', onstop)}
+    {:else if activity.state === 'failed' && activity.resetsAt !== undefined}
+      {@render action(t.pill.waitReset, 'clock', onwait)}
     {:else if activity.state === 'failed' && activity.kind === 'signedOut'}
       {@render action(t.pill.connect, 'logIn', () => (location.hash = settingsHref('modelos')))}
     {:else if activity.state === 'failed'}

@@ -1,5 +1,7 @@
 //! The core from end to end: a real database, and the fake command line tool.
 
+#[path = "core/accounts.rs"]
+mod accounts;
 #[path = "core/connectors.rs"]
 mod connectors;
 #[path = "core/conversations.rs"]
@@ -10,6 +12,8 @@ mod memory;
 mod permissions;
 #[path = "core/routines.rs"]
 mod routines;
+#[path = "core/skills.rs"]
+mod skills;
 #[path = "core/steering.rs"]
 mod steering;
 #[path = "core/team.rs"]

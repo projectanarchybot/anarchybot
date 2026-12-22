@@ -1,12 +1,12 @@
 <script lang="ts">
-  import { icons, type IconName } from './icons'
+  import { icons, type IconSource } from './icons'
 
-  type Props = { name: IconName; size?: number; class?: string }
+  type Props = { name: IconSource; size?: number; class?: string }
   let { name, size = 18, class: extra }: Props = $props()
 </script>
 
-<!-- Only the files listed in icons.ts, bundled with the app: nothing from outside gets here. -->
-<span class={['icon', extra]} style:--size="{size}px" aria-hidden="true">{@html icons[name]}</span>
+<!-- Only drawings bundled with the app: nothing from outside gets here. -->
+<span class={['icon', extra]} style:--size="{size}px" aria-hidden="true">{@html typeof name === 'string' ? icons[name] : name.svg}</span>
 
 <style>
   .icon {

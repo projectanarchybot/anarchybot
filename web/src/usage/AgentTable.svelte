@@ -1,10 +1,11 @@
 <script lang="ts">
-  import { usd, workTime } from '../lib/format'
+  import { modelName } from '../lib/agents'
+  import { workTime } from '../lib/format'
   import { t } from '../lib/page-texts'
   import { engineNames } from '../lib/texts'
   import Meter from '../ui/Meter.svelte'
   import AgentName from './AgentName.svelte'
-  import { share, type Row } from './rows'
+  import { type Row, share, spentOf } from './rows'
 
   type Props = { rows: Row[] }
   let { rows }: Props = $props()
@@ -25,11 +26,11 @@
       {const used = $derived(share(row))}
       <tr class="h-16 border-b border-line last:border-b-0">
         <th scope="row" class="max-w-0 px-1">
-          <AgentName agent={row.agent} detail={row.agent ? `${engineNames[row.agent.engine]}, ${row.agent.model}` : ''} />
+          <AgentName agent={row.agent} detail={row.agent ? `${engineNames[row.agent.engine]}, ${modelName(row.agent.model)}` : ''} />
         </th>
         <td class="px-3 text-right">{row.turns}</td>
         <td class="px-3 text-right whitespace-nowrap text-muted">{workTime(row.tookMs)}</td>
-        <td class="px-3 text-right font-semibold whitespace-nowrap">{usd(row.spentUsd, row.estimated)}</td>
+        <td class="px-3 text-right font-semibold whitespace-nowrap">{spentOf(row)}</td>
         <td class="px-1 text-13 whitespace-nowrap text-muted">
           <span class="flex items-center justify-end gap-2.5">
             {#if used === undefined}

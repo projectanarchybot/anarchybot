@@ -32,7 +32,7 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
-use anarchy_core::{Core, Settings, Vault, files_in};
+use anarchy_core::{AccountFolders, Core, Settings, Vault, files_in};
 use anarchy_store::Store;
 use anyhow::{Context, Result, ensure};
 use axum::{
@@ -93,6 +93,12 @@ pub struct Config {
     /// The built files of the screen. Those inside the program when absent.
     pub web: Option<PathBuf>,
     pub programs: Programs,
+    /// Where the accounts added by the person keep their things, when the tools run as another
+    /// user, who then makes that folder. Inside `data` when absent.
+    pub accounts: Option<PathBuf>,
+    /// What the command shown for signing an account in begins with, when the person cannot just
+    /// run the tool.
+    pub sign_in_with: Option<String>,
     /// How often an open tab is asked for a sign of life. [`PING_EVERY`] unless testing.
     pub ping_every: Duration,
     /// Another address of the Telegram bot API, to test with.
@@ -187,6 +193,10 @@ impl Server {
         if let Some(files) = config.files {
             settings.files = files;
         }
+        if let Some(path) = config.accounts {
+            settings.accounts = AccountFolders { path, owned: false };
+        }
+        settings.sign_in_with = config.sign_in_with;
         if let Some(profiles) = config.browser_data {
             settings.browsing.profiles = profiles;
         }

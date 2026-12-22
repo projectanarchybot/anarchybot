@@ -149,6 +149,10 @@ export class LiveServer implements Connection {
     this.#command({ type: 'resume', conversationId, agentId })
   }
 
+  waitReset(conversationId: string, agentId: string): void {
+    this.#command({ type: 'waitReset', conversationId, agentId })
+  }
+
   rename(conversationId: string, title: string): void {
     this.#command({ type: 'renameConversation', conversationId, title })
   }

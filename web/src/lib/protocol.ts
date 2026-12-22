@@ -69,7 +69,7 @@ export type Profile = {
   shape: AgentShape
   color: AgentColor
   autonomy: Autonomy
-  tools: { files: boolean; commands: boolean; web: boolean; browser: boolean; connectors: string[] }
+  tools: { files: boolean; commands: boolean; web: boolean; browser: boolean; connectors: string[]; skills: string[] }
   limitUsd?: number
   team: Teamwork
 }
@@ -101,7 +101,8 @@ export type Workspace = {
   project?: Project
   projects: (Project & { conversations: number })[]
   /** What can be chosen for an agent. */
-  models: Record<Engine, string[]>
+  /** `providers`: the services of models added by the person, whose models run through Codex. */
+  models: Record<Engine, string[]> & { providers?: ProviderModels[] }
   /** The machine of the server has a browser to give to agents. */
   browser?: true
   agents: Agent[]
@@ -113,6 +114,9 @@ export type Workspace = {
   routinesRev?: number
   /** Another one means the memory is to be asked for again. */
   memoryRev?: number
+  /** The same for the skills, and how many of their suggestions wait for the person. */
+  skillsRev?: number
+  skillProposals?: number
   /** How many proposals wait for the person. */
   proposals?: number
   /** Agents working right now, in any conversation. */
@@ -156,6 +160,8 @@ export type AgentUsage = {
   spentUsd: number
   /** Part of `spentUsd` was worked out from tokens. */
   estimated?: true
+  /** Some of it ran on a model whose cost is not known, which `spentUsd` leaves out. */
+  unpriced?: true
   limitUsd?: number
 }
 
@@ -212,11 +218,15 @@ export type Message = {
   readBy?: string
   /** The name of the routine that wrote it in the place of the person. */
   routine?: string
+  switched?: Switched
   /** Set on an answer a teammate asked for. `insteadOf` is who was asked and could not answer. */
   asked?: { agentId: string; task: string; insteadOf?: string }
 }
 
 /** `last` was asked last, `role` is who the words call for, `only` is alone in the conversation. */
+/** The answer is the first of another account than the one before, whose session does not go along. */
+export type Switched = { account: string; why: 'limit' | 'changed' }
+
 export type Chosen = { agentId: string; why: 'last' | 'role' | 'only' }
 
 export type FailureKind = 'signedOut' | 'quotaExceeded' | 'overloaded' | 'contextFull' | 'serverStopped' | 'other'
@@ -228,8 +238,10 @@ export type Activity = { agentId: string } & (
   | { state: 'waiting'; since: number; messageId: string; approval: Doing }
   | { state: 'done'; tookMs: number }
   | { state: 'stopped' }
+  /** A usage limit was reached, and it goes on by itself at `until`. */
+  | { state: 'paused'; until: number }
   /** `message` is technical, shown only when the kind says nothing. */
-  | { state: 'failed'; kind: FailureKind; message: string }
+  | { state: 'failed'; kind: FailureKind; message: string; resetsAt?: number }
   | { state: 'limit'; usedUsd: number; limitUsd: number; of: 'agent' | 'all'; estimated?: true }
 )
 
@@ -300,7 +312,7 @@ export type RoutinePlan = {
   where: 'same' | 'new'
 }
 
-export type RunStatus = 'queued' | 'running' | 'waiting' | 'done' | 'stopped' | 'failed' | 'limit'
+export type RunStatus = 'queued' | 'running' | 'waiting' | 'done' | 'stopped' | 'paused' | 'failed' | 'limit'
 
 export type Run = { at: number; status: RunStatus; tookMs?: number; spentUsd?: number; conversationId: string; messageId: string }
 
@@ -312,6 +324,61 @@ export type Routine = RoutinePlan & {
   off?: 'agent' | 'folder'
   /** The latest first. */
   runs: Run[]
+}
+
+export type SkillIcon = 'flask' | 'rocket' | 'palette' | 'book' | 'sparkle' | 'terminal' | 'globe' | 'shield'
+
+/** A skill of the team as the list shows it. */
+export type SkillCard = {
+  id: string
+  name: string
+  /** One line that says what it is for. */
+  about: string
+  icon: SkillIcon
+  color: AgentColor
+  version: number
+  /** How many times an agent read it. */
+  uses: number
+  agentIds: string[]
+}
+
+/** `agentId` is who wrote the version; absent when the person did. */
+export type Skill = SkillCard & { text: string; agentId?: string; at: number }
+
+export type SkillVersion = Pick<Skill, 'version' | 'name' | 'about' | 'text' | 'agentId' | 'at'>
+
+/** A new skill, or a change of one, that an agent suggests. */
+export type SkillProposal = {
+  id: string
+  agentId: string
+  at: number
+  /** The skill it changes; absent for a new one. */
+  skillId?: string
+  name: string
+  about: string
+  text: string
+  reason: string
+  /** The skill changed after this was written. */
+  stale?: true
+}
+
+export type Skills = { skills: SkillCard[]; proposals: SkillProposal[] }
+
+/** `version` is the one it was written from, 0 for a new skill. */
+export type SkillDraft = Pick<Skill, 'id' | 'name' | 'about' | 'text' | 'icon' | 'color' | 'version' | 'agentIds'>
+
+/** Why a skill found in a folder cannot be brought. */
+export type ImportProblem = 'outside' | 'tooBig' | 'notText' | 'incomplete' | 'unreadable'
+
+export type FoundSkill = {
+  /** Its folder, relative to the one asked for; empty for that one. */
+  folder: string
+  name: string
+  about: string
+  text: string
+  /** How many other files and folders it has, which are left out. */
+  ignored: number
+  problem?: ImportProblem
 }
 
 /** A page of the memory of a project, as the tree names it. `folder` is empty at the root. */
@@ -386,6 +453,31 @@ export type EngineInfo = {
   /** The last characters of the key in use. */
   keyEnd?: string
 }
+
+/** One of the accounts of a tool. Only one of each tool is in use. */
+export type AccountInfo = {
+  id: string
+  engine: Engine
+  /** Empty while the person has given it none. */
+  name: string
+  chosen?: true
+  account?: 'login' | 'key'
+  keyEnd?: string
+  /** What the person types in a terminal to sign it in. */
+  command: string
+  /** When a limit it reached comes back. */
+  resetsAt?: number
+}
+
+export type ProviderModels = { id: string; name: string; models: string[] }
+
+/** A service of models. `keyEnd` is there when a key is kept, empty when too short to show. */
+export type ProviderInfo = ProviderModels & { address: string; keyEnd?: string }
+
+export type ServiceProblem = 'address' | 'noModels' | 'offline' | 'redirect' | 'key' | 'noResponses' | 'failing'
+
+/** What a service of models said when it was tried. */
+export type ServiceReport = { models: string[]; problem?: ServiceProblem }
 
 export type Connector = {
   id: string
@@ -497,6 +589,9 @@ export type TerminalLine = { type(bytes: Uint8Array): void; close(): void }
 
 export type Settings = {
   engines: EngineInfo[]
+  accounts: AccountInfo[]
+  providers: ProviderInfo[]
+  choices: { autoSwitch: boolean; autoWait: boolean }
   limitUsd?: number
   connectors: Connector[]
   secrets: Secret[]
@@ -563,6 +658,8 @@ export type Question =
   | { type: 'answer'; approvalId: string; answer: Answer }
   /** The latest requests already answered or expired, newest first. */
   | { type: 'answered' }
+  /** Tries a service of models without keeping anything. */
+  | { type: 'testProvider'; id?: string; address: string; key?: string }
   /** What agents asked of one another since `since`, newest first. */
   | { type: 'handoffs'; since: number }
   /** A coordinator proposes agents for `goal`. None of them exists until the person creates it. */
@@ -571,6 +668,7 @@ export type Question =
   | SettingsQuestion
   | RoutineQuestion
   | MemoryQuestion
+  | SkillQuestion
   /** Ends the secret the address had. */
   | { type: 'newCallAddress'; id: string }
   /** A new code to enter with. */
@@ -594,6 +692,18 @@ export type RoutineQuestion =
   | { type: 'removeRoutine'; id: string }
   | { type: 'runRoutine'; id: string }
 
+/** About the skills of the team. */
+export type SkillQuestion =
+  | { type: 'skills' }
+  | { type: 'skill'; id: string }
+  /** `answers`: the suggestion the person accepts with it. */
+  | { type: 'putSkill'; skill: SkillDraft; answers?: string }
+  | { type: 'removeSkill'; id: string }
+  | { type: 'skillVersions'; id: string }
+  | { type: 'restoreSkillVersion'; id: string; version: number }
+  | { type: 'refuseSkillProposal'; id: string }
+  | { type: 'skillFolder'; path: string }
+
 export type MemoryQuestion =
   | { type: 'memory' }
   | { type: 'memoryPage'; id: string }
@@ -615,6 +725,13 @@ export type SettingsQuestion =
   | { type: 'setKey'; engine: Engine; key?: string }
   /** Opens the login of the tool on the computer of the server; answered when it ends. */
   | { type: 'connect'; engine: Engine }
+  /** Creates an account, or changes its name or key. Without a key keeps it, and an empty one removes it. */
+  | { type: 'putAccount'; id: string; engine: Engine; name: string; key?: string }
+  | { type: 'useAccount'; id: string }
+  | { type: 'removeAccount'; id: string }
+  | { type: 'setAccountChoices'; autoSwitch: boolean; autoWait: boolean }
+  | { type: 'putProvider'; id: string; name: string; address: string; key?: string; models: string[] }
+  | { type: 'removeProvider'; id: string }
   | { type: 'setLimit'; limitUsd?: number }
   | { type: 'putConnector'; id: string; name: string; address: string; key?: string; on: boolean }
   | { type: 'removeConnector'; id: string }
@@ -640,7 +757,7 @@ export type Order =
   | { type: 'steer'; conversationId: string; agentId: string; message: NewMessage }
   /** Another agent answers a message the server had given to one of its choice. */
   | { type: 'reassign'; conversationId: string; messageId: string; agentId: string }
-  | { type: 'stop' | 'resume'; conversationId: string; agentId: string }
+  | { type: 'stop' | 'resume' | 'waitReset'; conversationId: string; agentId: string }
   | { type: 'renameConversation'; conversationId: string; title: string }
   | { type: 'removeConversation'; conversationId: string }
   | { type: 'removeAttachment'; conversationId: string; id: string }
@@ -657,6 +774,7 @@ type ReplyData = {
   lines: DiffLine[]
   answered: AnsweredRequest[]
   settings: Settings
+  service: ServiceReport
   code: string
   found: Found[]
   usage: MonthUsage
@@ -670,6 +788,10 @@ type ReplyData = {
   versions: PageVersion[]
   memoryFound: PageFound[]
   notes: Note[]
+  skills: Skills
+  skill: Skill
+  skillVersions: SkillVersion[]
+  skillFolder: FoundSkill[]
   handoffs: Handoff[]
   proposals: Profile[]
 }
@@ -687,6 +809,13 @@ export const ANSWERED_IN = {
   settings: 'settings',
   setKey: 'settings',
   connect: 'settings',
+  putAccount: 'settings',
+  useAccount: 'settings',
+  removeAccount: 'settings',
+  setAccountChoices: 'settings',
+  putProvider: 'settings',
+  removeProvider: 'settings',
+  testProvider: 'service',
   setLimit: 'settings',
   putConnector: 'settings',
   removeConnector: 'settings',
@@ -720,6 +849,12 @@ export const ANSWERED_IN = {
   memoryVersions: 'versions',
   searchMemory: 'memoryFound',
   memoryNotes: 'notes',
+  skills: 'skills',
+  skill: 'skill',
+  putSkill: 'skill',
+  restoreSkillVersion: 'skill',
+  skillVersions: 'skillVersions',
+  skillFolder: 'skillFolder',
   handoffs: 'handoffs',
   assemble: 'proposals',
 } as const
@@ -747,6 +882,8 @@ export interface Connection {
   reassign(conversationId: string, messageId: string, agentId: string): void
   stop(conversationId: string, agentId: string): void
   resume(conversationId: string, agentId: string): void
+  /** Lets a turn stopped by a limit go on by itself when the limit resets. */
+  waitReset(conversationId: string, agentId: string): void
   rename(conversationId: string, title: string): void
   remove(conversationId: string): void
   terminal(id: string, events: TerminalEvents): Promise<TerminalLine>

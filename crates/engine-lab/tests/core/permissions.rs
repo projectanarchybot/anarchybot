@@ -172,6 +172,7 @@ async fn a_tool_that_is_off_is_refused_without_asking() -> Result<()> {
                 web: false,
                 browser: false,
                 connectors: Vec::new(),
+                skills: Vec::new(),
             };
         };
         let uses = "use write a.txt ; bash ls";

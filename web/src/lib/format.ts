@@ -18,6 +18,12 @@ export function since(at: number, now: number): string {
   return days === 1 ? t.yesterday : day.format(at)
 }
 
+/** When something comes: at a time today, on a date and time otherwise. */
+export function comingAt(at: number, now: number): string {
+  const time = clock.format(at)
+  return daysBetween(at, now) === 0 ? t.atTime(time) : t.onDay(`${day.format(at)}, ${time}`)
+}
+
 /** The day something happened: "today", "yesterday", or a date. */
 export const dayOf = (at: number, now: number): string => (daysBetween(at, now) === 0 ? t.today : since(at, now))
 

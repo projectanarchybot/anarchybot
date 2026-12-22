@@ -1,6 +1,6 @@
-//! The tools of our own that one turn offers its engine: those of the memory of the team, those of
-//! the connectors of the agent, and the web request with its secrets. Their use is judged like any
-//! other, and done here.
+//! The tools of our own that one turn offers its engine: those of the memory of the team and of
+//! the skills, those of the connectors of the agent, and the web request with its secrets. Their use
+//! is judged like any other, and done here.
 
 use std::{
     collections::{HashMap, HashSet},
@@ -11,15 +11,18 @@ use std::{
 
 use anarchy_browser::{Browsers, Use as Browsed, browser_tools};
 use anarchy_engine::{Action, OfferedTool, ToolCall, ToolReply};
-use anarchy_store::{Agent, Autonomy, ConversationId, StartedTurn};
+use anarchy_store::{Agent, Autonomy, ConversationId, StartedTurn, StoreError};
 use anarchy_tools::{Http, REQUEST_TOOL, SecretRequest, request_tool, text::slug};
+use serde::de::DeserializeOwned;
+use serde_json::{Value, json};
 
 use crate::{
-    Inner,
+    CoreError, Inner,
     agent_browser::{self, Browse},
     connectors::Link,
     log,
     memory::tools::{Desk, MemoryRequest, memory_tools},
+    skills::tools::{SkillDesk, SkillRequest, skill_tools},
     team::{AskRequest, Envoy, Mates},
     vault::Secret,
 };
@@ -28,13 +31,66 @@ use crate::{
 const LONGEST_NAME: usize = 48;
 const MOST_TOOLS: usize = 128;
 
-/// The tools of the memory are always there, so that a session never restarts over them. An agent
-/// without connectors or secrets pays for nothing else.
+/// What our tools answer when something is left for the person to say.
+pub(crate) const WAITS: &str = "It waits for the person to accept it. Do not propose it again.";
+const FULL: &str = "Nothing was kept: there is no room. The person has to answer or delete some.";
+
+/// One of our own tools, whose input is an object.
+pub(crate) fn own_tool(
+    name: &str,
+    description: &str,
+    properties: &[(&str, Value)],
+    required: &[&str],
+) -> OfferedTool {
+    let properties: serde_json::Map<_, _> = properties
+        .iter()
+        .map(|(name, property)| ((*name).to_owned(), property.clone()))
+        .collect();
+    OfferedTool {
+        name: name.to_owned(),
+        description: description.to_owned(),
+        input_schema: json!({"type": "object", "properties": properties, "required": required}),
+    }
+}
+
+/// What one of these tools answers, however it went. `what` is for the log.
+pub(crate) fn own_reply(done: Result<String, CoreError>, what: &str, failed: &str) -> ToolReply {
+    match done {
+        Ok(text) => ToolReply::done(text),
+        Err(CoreError::Store(StoreError::NoRoom(_))) => ToolReply::failed(FULL),
+        Err(CoreError::Invalid(why)) => ToolReply::failed(format!("Nothing was kept: {why}.")),
+        Err(error) => {
+            log(what, &error);
+            ToolReply::failed(failed)
+        }
+    }
+}
+
+pub(crate) fn text_property(description: &str) -> Value {
+    json!({"type": "string", "description": description})
+}
+
+/// Reads a use of one of the tools `names`, which `T` tells apart by name. `None` for another.
+pub(crate) fn own_use<T: DeserializeOwned>(
+    names: &[&str],
+    tool: &str,
+    input: &Value,
+) -> Option<Result<T, String>> {
+    if !names.contains(&tool) {
+        return None;
+    }
+    let tagged = Value::Object([(tool.to_owned(), input.clone())].into_iter().collect());
+    Some(serde_json::from_value(tagged).map_err(|error| error.to_string()))
+}
+
+/// The tools of the memory and of the skills are always there, so that a session never restarts over
+/// them. An agent without connectors or secrets pays for nothing else.
 #[derive(Debug)]
 pub(crate) struct Toolbox {
     offered: Arc<[OfferedTool]>,
     desk: Arc<Desk>,
-    /// What the agent is told is kept in memory. Empty when nothing is.
+    skills: Arc<SkillDesk>,
+    /// What the agent is told is kept in memory, and the skills it has. Empty when there is none.
     brief: String,
     connected: HashMap<String, (Arc<Link>, String)>,
     secrets: Vec<(String, Secret)>,
@@ -63,10 +119,14 @@ pub(crate) enum Use {
         request: MemoryRequest,
         desk: Arc<Desk>,
     },
+    Skill {
+        request: SkillRequest,
+        desk: Arc<SkillDesk>,
+    },
     Connector {
         link: Arc<Link>,
         tool: String,
-        arguments: serde_json::Value,
+        arguments: Value,
     },
     Request {
         request: SecretRequest,
@@ -80,6 +140,7 @@ impl Use {
         match self {
             Self::Ask { envoy, request } => envoy.ask(request).await,
             Self::Memory { request, desk } => desk.run(request).await,
+            Self::Skill { request, desk } => desk.run(request).await,
             Self::Connector {
                 link,
                 tool,
@@ -153,9 +214,15 @@ impl Toolbox {
             call.action = Action::Ask {
                 name: known.unwrap_or(name),
             };
-        } else if let Some(request) = MemoryRequest::parse(&call.tool, &call.input) {
-            call.action = Action::Memory {
-                about: request.map_or_else(|_| String::new(), |request| request.about()),
+        } else if let Some(about) = MemoryRequest::parse(&call.tool, &call.input)
+            .map(|request| request.map(|request| request.about()))
+            .or_else(|| {
+                SkillRequest::parse(&call.tool, &call.input)
+                    .map(|request| request.map(|request| request.about()))
+            })
+        {
+            call.action = Action::Own {
+                about: about.unwrap_or_default(),
             };
         } else if let Some((link, tool)) = self.connected.get(&call.tool) {
             call.action = Action::Connector {
@@ -219,6 +286,12 @@ impl Toolbox {
             return Ok(Use::Memory {
                 request: request.map_err(ToolReply::failed)?,
                 desk: Arc::clone(&self.desk),
+            });
+        }
+        if let Some(request) = SkillRequest::parse(&call.tool, &call.input) {
+            return Ok(Use::Skill {
+                request: request.map_err(ToolReply::failed)?,
+                desk: Arc::clone(&self.skills),
             });
         }
         if let Some((link, tool)) = self.connected.get(&call.tool) {
@@ -290,8 +363,10 @@ impl Inner {
             Err(error) => log("could not read the secrets of an agent", &error),
         }
         let desk = Desk::new(Arc::clone(self), agent, conversation_id.clone());
-        let brief = desk.brief().await;
+        let skills = SkillDesk::new(Arc::clone(self), agent.id.clone());
+        let brief = desk.brief().await + &skills.brief().await;
         let mut offered = memory_tools();
+        offered.extend(skill_tools());
         // Nothing is read for an agent that asks nobody.
         let mates = match agent.profile.team.delegates {
             true => match self.store.agents().await {
@@ -348,6 +423,7 @@ impl Inner {
         Arc::new(Toolbox {
             offered: offered.into(),
             desk: Arc::new(desk),
+            skills: Arc::new(skills),
             brief,
             connected,
             secrets,

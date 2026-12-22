@@ -29,8 +29,11 @@ const write = (text: string) => (page: Page) => page.getByRole('textbox', { name
 const goUp = async (page: Page) => {
   await page.locator('article').first().waitFor()
   await page.locator('[data-scroller]').hover({ position: { x: 100, y: 100 } })
-  await page.mouse.wheel(0, -500)
-  await expect(page.getByRole('button', { name: /Ir para o fim|espera você/ })).toBeVisible()
+  // What loads late takes the page back to the end, so one turn of the wheel may not be enough.
+  await expect(async () => {
+    await page.mouse.wheel(0, -500)
+    await expect(page.getByRole('button', { name: /Ir para o fim|espera você/ })).toBeVisible({ timeout: 500 })
+  }).toPass()
 }
 
 const appears = (role: 'dialog' | 'textbox' | 'heading', name: string) => (page: Page) => expect(page.getByRole(role, { name })).toBeVisible()
@@ -47,6 +50,14 @@ const usageLoaded = appears('heading', 'Por dia')
 const usageListed = async (page: Page) => expect(page.getByRole('listitem').filter({ hasText: 'Nina' })).toBeVisible()
 
 const pageLoaded = appears('heading', 'Como o pagamento funciona')
+
+const suggestionLoaded = appears('heading', 'Ivo sugere uma melhoria')
+
+const importing = async (page: Page) => {
+  await press(page, 'Importar skills')
+  await press(page, 'Procurar')
+  await expect(page.getByRole('checkbox', { name: /Revisar mudança/ })).toBeChecked()
+}
 
 const searching = async (page: Page) => {
   await press(page, 'Buscar')
@@ -249,10 +260,21 @@ const screens: Screen[] = [
   { name: 'memoria-nova', path: '/?scene=still#/memoria/nova', prepare: appears('textbox', 'Título') },
   { name: 'memoria-versoes', path: '/?scene=still#/memoria/pagamento', prepare: opening('Versões') },
   { name: 'memoria-notas', path: '/?scene=still#/memoria/notas/nina', prepare: appears('heading', 'Notas de Nina') },
+  { name: 'skills', path: '/?scene=still#/skills/pagamento', prepare: suggestionLoaded },
+  { name: 'skills-lista', path: '/?scene=still#/skills', prepare: appears('heading', 'Skills') },
+  { name: 'tablet-skills', path: '/?scene=still#/skills', size: tablet, prepare: appears('heading', 'Skills') },
+  { name: 'tablet-skill', path: '/?scene=still#/skills/pagamento', size: tablet, prepare: suggestionLoaded },
+  { name: 'celular-skills', path: '/?scene=still#/skills', size: phone, prepare: appears('heading', 'Skills') },
+  { name: 'celular-skill', path: '/?scene=still#/skills/pagamento', size: phone, prepare: suggestionLoaded },
+  { name: 'skill-nova', path: '/?scene=still#/skills/nova', prepare: appears('textbox', 'Nome') },
+  { name: 'skill-abrir', path: '/?scene=still#/skills/pagamento/abrir', prepare: appears('textbox', 'Nome') },
+  { name: 'celular-skill-mudar', path: '/?scene=still#/skills/pagamento/mudar', size: phone, prepare: appears('textbox', 'Texto') },
+  { name: 'skills-importar', path: '/?scene=still#/skills', prepare: importing },
+  { name: 'skills-vazia', path: '/?scene=first#/skills', prepare: appears('heading', 'Skills') },
   { name: 'config', path: '/?scene=still#/configuracoes', prepare: settingsLoaded },
   { name: 'tablet-config', path: '/?scene=still#/configuracoes', size: tablet, prepare: settingsLoaded },
   { name: 'celular-config', path: '/?scene=still#/configuracoes', size: phone, prepare: settingsLoaded },
-  ...(['modelos', 'limite', 'avisos', 'conectores', 'cofre', 'backup', 'acesso'] as const).map(
+  ...(['modelos', 'servicos', 'limite', 'avisos', 'conectores', 'cofre', 'backup', 'acesso'] as const).map(
     (group): Screen => ({ name: `celular-config-${group}`, path: `/?scene=still#/configuracoes/${group}`, size: phone }),
   ),
   { name: 'busca', path: '/?scene=still', prepare: searching },
@@ -262,7 +284,10 @@ const screens: Screen[] = [
   { name: 'tablet-uso', path: '/?scene=still#/uso', size: tablet, prepare: usageLoaded },
   { name: 'celular-uso', path: '/?scene=still#/uso', size: phone, prepare: usageListed },
   { name: 'celular-secoes', path: '/?scene=still#/mais', size: phone },
-  { name: 'config-chave', path: '/?scene=still#/configuracoes', prepare: opening('Adicionar conta') },
+  { name: 'config-conta', path: '/?scene=still#/configuracoes', prepare: opening('Adicionar conta') },
+  { name: 'config-servico', path: '/?scene=still#/configuracoes', prepare: opening('Novo serviço') },
+  { name: 'limites', path: '/?scene=limits' },
+  { name: 'celular-limites', path: '/?scene=limits#/conversa/pix', size: phone },
   { name: 'config-conector', path: '/?scene=still#/configuracoes', prepare: opening('Novo conector') },
   { name: 'config-segredo', path: '/?scene=still#/configuracoes', prepare: opening('Guardar chave') },
   { name: 'config-limite', path: '/?scene=still#/configuracoes', prepare: opening('Mudar limite') },

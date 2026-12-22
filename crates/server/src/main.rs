@@ -17,6 +17,7 @@ const USAGE: &str = "usage: anarchy-bot [--port 4317] [--data <folder>] [--proje
                    [--files <folder>] [--listen 127.0.0.1] [--address https://team.example.com] [--web <folder>]
                    [--preview-port 4318] [--preview-address https://preview.example.com]
                    [--shell <program>] [--find <program>]
+                   [--accounts <folder>] [--sign-in-with <command>]
                    [--browser <program>] [--browser-data <folder>] [--no-browser-sandbox]
        anarchy-bot health [--port 4317]
        anarchy-bot restore <backup> [--data <folder>] [--files <folder>]";
@@ -99,6 +100,8 @@ fn config(mut args: impl Iterator<Item = OsString>) -> Result<Config> {
     let mut web = None;
     let mut claude = PathBuf::from("claude");
     let mut codex = PathBuf::from("codex");
+    let mut accounts = None;
+    let mut sign_in_with = None;
     let mut browser = None;
     let mut browser_data = None;
     let mut browser_sandbox = true;
@@ -121,10 +124,10 @@ fn config(mut args: impl Iterator<Item = OsString>) -> Result<Config> {
                 let given = value.to_str().and_then(|value| value.parse().ok());
                 listen = given.context("--listen takes an address like 0.0.0.0")?;
             }
-            Some("--address") => address = Some(web_address("--address", value)?),
+            Some("--address") => address = Some(text("--address", value)?),
             Some("--preview-port") => preview_port = Some(port(&value)?),
             Some("--preview-address") => {
-                preview_address = Some(web_address("--preview-address", value)?);
+                preview_address = Some(text("--preview-address", value)?);
             }
             Some("--shell") => shell = program(value)?,
             Some("--find") => find = program(value)?,
@@ -134,6 +137,8 @@ fn config(mut args: impl Iterator<Item = OsString>) -> Result<Config> {
             Some("--web") => web = Some(value.into()),
             Some("--claude") => claude = program(value)?,
             Some("--codex") => codex = program(value)?,
+            Some("--accounts") => accounts = Some(path::absolute(value)?),
+            Some("--sign-in-with") => sign_in_with = Some(text("--sign-in-with", value)?),
             _ => bail!("{USAGE}"),
         }
     }
@@ -161,6 +166,8 @@ fn config(mut args: impl Iterator<Item = OsString>) -> Result<Config> {
         home: env::var_os("HOME").map(PathBuf::from),
         web,
         programs: Programs { claude, codex },
+        accounts,
+        sign_in_with,
         ping_every: PING_EVERY,
         telegram_api: None,
         push_service: None,
@@ -179,11 +186,11 @@ fn port(value: &OsStr) -> Result<u16> {
     port.context("the port is a number up to 65535")
 }
 
-fn web_address(option: &str, value: OsString) -> Result<String> {
+fn text(option: &str, value: OsString) -> Result<String> {
     value
         .into_string()
         .ok()
-        .with_context(|| format!("{option} takes an address of the web"))
+        .with_context(|| format!("{option} takes text"))
 }
 
 /// A name is looked for in `PATH`. A path has to hold from any folder, since agents run in theirs.

@@ -46,6 +46,9 @@
       <time class="text-13 text-muted tabular-nums">{at}</time>
     </header>
     <div class="flex min-w-0 flex-col gap-2.5 pt-2.5 max-mid:col-span-2">
+      {#if message.switched}
+        <Aside icon="retry">{t.switched[message.switched.why](message.switched.account)}</Aside>
+      {/if}
       {#if message.asked}
         {const from = $derived(app.agent(message.asked.agentId).name)}
         {const instead = $derived(message.asked.insteadOf)}

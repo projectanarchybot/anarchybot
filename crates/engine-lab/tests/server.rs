@@ -28,6 +28,8 @@ mod refusals;
 mod routines;
 #[path = "server/settings.rs"]
 mod settings;
+#[path = "server/skills.rs"]
+mod skills;
 #[path = "server/team.rs"]
 mod team;
 #[path = "server/terminal.rs"]
@@ -103,6 +105,8 @@ impl Folders {
                 claude: path("claude"),
                 codex: path("codex"),
             },
+            accounts: None,
+            sign_in_with: None,
             ping_every,
             telegram_api: self.away.clone(),
             push_service: self.away.clone(),

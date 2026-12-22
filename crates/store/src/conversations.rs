@@ -2,8 +2,8 @@ use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::{
     AgentId, Attachment, Chosen, Conversation, ConversationId, ConversationSummary, Engine,
-    Message, MessageId, NewMessage, Page, ProjectId, Store, StoreError, TurnId, Why, approvals,
-    attachments, steps, team, turns::enqueue,
+    Message, MessageId, NewMessage, Page, ProjectId, Store, StoreError, SwitchWhy, Switched,
+    TurnId, Why, approvals, attachments, steps, team, turns::enqueue,
 };
 
 /// How much of the last message a summary carries.
@@ -135,7 +135,7 @@ impl Store {
             for sql in [
                 "DELETE FROM handoffs WHERE turn IN
                     (SELECT id FROM turns WHERE conversation_id = ?1)",
-                "DELETE FROM turns WHERE conversation_id = ?1 AND state IN ('queued', 'limit')",
+                "DELETE FROM turns WHERE conversation_id = ?1 AND state IN ('queued', 'limit', 'paused')",
                 "UPDATE turns SET failure = NULL, failure_message = NULL
                     WHERE conversation_id = ?1",
                 "DELETE FROM messages WHERE conversation_id = ?1",
@@ -241,7 +241,7 @@ impl Store {
     ) -> Result<Page, StoreError> {
         self.read(move |connection| {
             let sql = "SELECT m.id, m.agent_id, m.at, m.text, t.id IS NOT NULL, m.seq, m.routine,
-                    m.answered_by, m.answered_why, m.read_by
+                    m.answered_by, m.answered_why, m.read_by, m.switched_to, m.switched_why
                 FROM messages m LEFT JOIN turns t
                     ON t.conversation_id = m.conversation_id AND t.state = 'running'
                     AND t.answer = m.seq
@@ -275,6 +275,7 @@ impl Store {
                     approval: approvals::latest_of(connection, seq)?,
                     answered: chosen(row.get(7)?, row.get(8)?),
                     read_by: row.get(9)?,
+                    switched: switched(row.get(10)?, row.get(11)?),
                     asked: team::asked_by(connection, seq)?,
                 });
             }
@@ -310,6 +311,12 @@ fn position(
         .prepare_cached(sql)?
         .query_row(params![id, conversation_id], |row| row.get(0))
         .optional()
+}
+
+fn switched(account: Option<String>, why: Option<SwitchWhy>) -> Option<Switched> {
+    account
+        .zip(why)
+        .map(|(account, why)| Switched { account, why })
 }
 
 fn chosen(agent_id: Option<AgentId>, why: Option<Why>) -> Option<Chosen> {

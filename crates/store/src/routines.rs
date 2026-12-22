@@ -86,7 +86,7 @@ impl Routine {
         self.runs.first().is_some_and(|run| {
             matches!(
                 run.status,
-                TurnState::Queued | TurnState::Running | TurnState::Waiting
+                TurnState::Queued | TurnState::Running | TurnState::Waiting | TurnState::Paused
             )
         })
     }

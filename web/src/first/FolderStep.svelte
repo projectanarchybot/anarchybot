@@ -7,6 +7,7 @@
   import Alert from '../ui/Alert.svelte'
   import Button from '../ui/Button.svelte'
   import Icon from '../ui/Icon.svelte'
+  import { more } from '../ui/moreIcons'
 
   type Props = { workspace: Workspace }
   let { workspace }: Props = $props()
@@ -26,7 +27,7 @@
         aria-pressed={chosen}
         onclick={() => void asking.run(() => app.changeProject(project.id))}
       >
-        <Icon name={chosen ? 'folderOpen' : 'folder'} size={20} class={chosen ? 'text-blue-ink' : 'text-muted'} />
+        <Icon name={chosen ? more.folderOpen : 'folder'} size={20} class={chosen ? 'text-blue-ink' : 'text-muted'} />
         <span class="flex min-w-0 flex-1 flex-col">
           <span class="truncate font-medium">{project.name}</span>
           <span class="truncate text-12 text-muted">{parentFolder(project.path)}</span>
@@ -37,5 +38,5 @@
   {/each}
 </ul>
 <Button class="flex h-11 w-full items-center justify-center gap-2 px-4.5" onclick={() => (app.openingFolder = true)}>
-  <Icon name="folderSearch" />{t.projects.open}
+  <Icon name={more.folderSearch} />{t.projects.open}
 </Button>

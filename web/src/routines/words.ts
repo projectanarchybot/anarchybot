@@ -49,7 +49,7 @@ export function describeWhen(when: When): string {
 export function standing(routine: Routine, now: number): string {
   if (routine.off) return t.routinesPage.offReasons[routine.off]
   const status = routine.runs[0]?.status
-  if (status === 'queued' || status === 'running' || status === 'waiting') return t.routinesPage.status[status]
+  if (status === 'queued' || status === 'running' || status === 'waiting' || status === 'paused') return t.routinesPage.status[status]
   if (!routine.on) return t.routinesPage.off
   return routine.next === undefined ? t.routinesPage.waiting : moment(routine.next, now)
 }

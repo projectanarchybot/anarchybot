@@ -42,7 +42,7 @@ export function newProfile({ agents, models }: Workspace, name = ''): Profile {
     shape: SHAPES.find((shape) => others.every((agent) => agent.shape !== shape)) ?? 'domes',
     color: COLORS.find((color) => others.every((agent) => agent.color !== color)) ?? 'orange',
     autonomy: 'ask',
-    tools: { files: true, commands: true, web: false, browser: false, connectors: [] },
+    tools: { files: true, commands: true, web: false, browser: false, connectors: [], skills: [] },
     team: ALONE,
   }
 }
@@ -63,12 +63,15 @@ export function sameProfile(a: Profile, b: Profile): boolean {
 }
 
 function written(one: Profile): string {
-  const { files, commands, web, connectors } = one.tools
+  const { files, commands, web, connectors, skills } = one.tools
   const { delegates, calls, depth, fallback } = one.team
   return JSON.stringify([
     [one.name, one.role, one.instructions, one.engine, one.model, one.folder, one.shape, one.color, one.autonomy, one.limitUsd],
-    [files, commands, web, connectors],
+    [files, commands, web, connectors, skills],
     // The server keeps the list in its own order.
     [delegates, [...calls].sort(), depth, fallback],
   ])
 }
+
+/** A model as the person knows it: one of a service is written with the service before it. */
+export const modelName = (model: string): string => model.replace(/^@[^:]+:/, '')

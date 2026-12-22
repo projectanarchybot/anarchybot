@@ -12,6 +12,7 @@
   import Button from '../ui/Button.svelte'
   import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
+  import { more } from '../ui/moreIcons'
   import Screen from './Screen.svelte'
 
   /** How long the room has to stay still before the page is laid out in it again. */
@@ -106,11 +107,11 @@
   <main class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden max-wide:min-h-[70%] max-wide:flex-none mid:rounded-[24px] mid:surface">
     <header class="flex flex-none items-center gap-1.5 border-b border-line px-3 py-3 max-mid:flex-wrap">
       <h1 class="sr-only">{t.browser.title}</h1>
-      <IconButton icon="arrowLeft" label={t.browser.back} size={narrow.current ? 44 : 36} disabled={!page.canBack} onclick={() => send({ type: 'back' })} />
-      <IconButton icon="arrowRight" label={t.browser.forward} size={narrow.current ? 44 : 36} disabled={!page.canForward} onclick={() => send({ type: 'forward' })} />
+      <IconButton icon={more.arrowLeft} label={t.browser.back} size={narrow.current ? 44 : 36} disabled={!page.canBack} onclick={() => send({ type: 'back' })} />
+      <IconButton icon={more.arrowRight} label={t.browser.forward} size={narrow.current ? 44 : 36} disabled={!page.canForward} onclick={() => send({ type: 'forward' })} />
       <IconButton icon="retry" label={t.browser.reload} size={narrow.current ? 44 : 36} disabled={!page.open} onclick={() => send({ type: 'reload' })} />
       <form class="flex h-11 min-w-0 flex-1 items-center gap-2 rounded-full bg-field px-4 max-mid:order-last max-mid:basis-full" onsubmit={go}>
-        {#if page.url.startsWith('https:')}<span class="flex text-muted"><Icon name="lock" size={14} /></span>{/if}
+        {#if page.url.startsWith('https:')}<span class="flex text-muted"><Icon name={more.lock} size={14} /></span>{/if}
         <input
           class="min-w-0 flex-1 bg-transparent font-mono text-13"
           aria-label={t.browser.address}
@@ -129,7 +130,7 @@
         disabled={!page.open}
         onclick={() => send({ type: page.held ? 'give' : 'take' })}
       >
-        {#if !page.held}<Icon name="mousePointer" size={16} />{/if}
+        {#if !page.held}<Icon name={more.mousePointer} size={16} />{/if}
         {page.held ? t.browser.give : t.browser.take}
       </Button>
     </header>

@@ -1,6 +1,6 @@
 <script lang="ts">
   import Icon from './Icon.svelte'
-  import type { IconName } from './icons'
+  import type { IconSource } from './icons'
 
   const LOOKS = {
     bare: '',
@@ -10,7 +10,7 @@
   }
 
   type Props = {
-    icon: IconName
+    icon: IconSource
     /** Said by screen readers and shown when the pointer rests on it. */
     label: string
     look?: keyof typeof LOOKS

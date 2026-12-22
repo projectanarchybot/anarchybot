@@ -6,7 +6,9 @@ if [ "$1" = restore ]; then
 else
     set -- --listen 0.0.0.0 --data /data/private --files /data/files --project /projects \
         --claude /usr/local/agent/claude --codex /usr/local/agent/codex \
-        --shell /usr/local/agent/bash --find /usr/local/agent/find "$@"
+        --shell /usr/local/agent/bash --find /usr/local/agent/find \
+        --accounts /home/node/.anarchy-accounts \
+        --sign-in-with 'docker exec -it -u node time' "$@"
     # In the variant with a browser. A container lets Chromium make no sandbox of its own, so the
     # browser is kept in by the container, and runs as the user of the agents.
     if [ -e /usr/local/agent/chromium ]; then

@@ -49,13 +49,17 @@ impl Core {
         let Some(ready) = ready else {
             return Ok(());
         };
+        // Its service was removed: the turn will say so.
+        let Some(access) = inner.access_of(&ready.via) else {
+            return Ok(());
+        };
         let toolbox = inner
             .toolbox(&ready.agent, &conversation_id, false, None)
             .await;
         let files = inner.files.of(&conversation_id);
         inner
             .engines
-            .warm(conversation_id, ready, &files, &toolbox)
+            .warm(conversation_id, ready, &access, &files, &toolbox)
             .await
             .map_err(|error| {
                 tracing::warn!(

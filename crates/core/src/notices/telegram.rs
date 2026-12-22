@@ -410,7 +410,9 @@ impl Inner {
         let still_working = activities(turns.await?).iter().any(|one| {
             matches!(
                 one.state,
-                ActivityState::Working { .. } | ActivityState::Queued { .. }
+                ActivityState::Working { .. }
+                    | ActivityState::Queued { .. }
+                    | ActivityState::Paused { .. }
             )
         });
         if !still_working {

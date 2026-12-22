@@ -39,6 +39,7 @@
     {activity}
     onstop={() => app.stop(conversation.id, activity.agentId)}
     onresume={() => app.resume(conversation.id, activity.agentId)}
+    onwait={() => app.waitReset(conversation.id, activity.agentId)}
     onsee={() => activity.state === 'waiting' && onsee(activity.messageId)}
   />
 {/each}

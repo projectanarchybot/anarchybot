@@ -4,6 +4,8 @@
 mod history;
 #[path = "store/memory.rs"]
 mod memory;
+#[path = "store/team.rs"]
+mod team;
 
 use std::os::unix::fs::MetadataExt;
 
@@ -302,6 +304,7 @@ async fn an_answer_without_text_leaves_no_message() -> Result<()> {
     let failure = Failure {
         kind: FailureKind::SignedOut,
         message: "sign in".to_owned(),
+        resets_at: None,
     };
 
     fixture

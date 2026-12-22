@@ -65,6 +65,7 @@ const pt = {
     stopped: 'Parou no meio',
     failed: 'Não respondeu',
     limit: 'No limite do mês',
+    paused: 'Esperando o limite',
   },
   toEnd: 'Ir para o fim',
   writing: (name: string) => `${name} está escrevendo`,
@@ -157,6 +158,13 @@ const pt = {
   },
   deletedFile: 'apagado',
   renamedFrom: (path: string) => `antes ${path}`,
+  atTime: (time: string) => `às ${time}`,
+  onDay: (day: string) => `em ${day}`,
+  /** Said on an answer that another account gave, whose session is a new one. */
+  switched: {
+    limit: (account: string) => `Continuou em ${account}: a conta anterior chegou no limite`,
+    changed: (account: string) => `Conta trocada: sessão nova em ${account}, com o histórico daqui`,
+  },
   pill: {
     working: (name: string) => `${name} trabalhando`,
     writing: 'Escrevendo',
@@ -180,6 +188,11 @@ const pt = {
       other: (_engine: string, message: string) => message,
     },
     connect: 'Conectar',
+    limitBackAt: (when: string) => `O limite volta ${when}`,
+    waitReset: 'Esperar',
+    backAt: (when: string) => `Volta ${when}`,
+    paused: (name: string) => `${name} espera o limite`,
+    cancel: 'Cancelar',
     retry: 'Tentar de novo',
     limit: (name: string) => `${name} no limite do mês`,
     limitOfAll: (name: string) => `${name} parou no limite de todos`,
