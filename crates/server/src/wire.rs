@@ -1282,7 +1282,8 @@ pub(crate) enum Change {
     },
     Message {
         conversation_id: ConversationId,
-        message: Message,
+        /// Boxed, as in the event it comes from.
+        message: Box<Message>,
     },
     Text {
         conversation_id: ConversationId,
@@ -1363,7 +1364,7 @@ impl Change {
                 conversation_id.clone(),
                 Self::Message {
                     conversation_id,
-                    message: *message,
+                    message,
                 },
             ),
             Event::Text {
