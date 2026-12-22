@@ -12,8 +12,8 @@ use engine_lab::{RECORD_STARTS, TRIES_MORE, Team, events_until};
 use tokio::sync::broadcast::Receiver;
 
 use super::{
-    ENGINES, converse_and_wait, fake, last_text, messages, open, until_done, until_state,
-    until_stopped,
+    ENGINES, converse_and_wait, fake, last_text, messages, open, resumed_until, resumed_until_done,
+    until_done, until_state, until_stopped,
 };
 
 /// Long enough for an answer given at once, short enough to give up on in a test.
@@ -361,15 +361,10 @@ async fn a_spent_limit_holds_the_next_turn_until_it_is_raised() -> Result<()> {
     profile.limit_usd = None;
     team.core.update_agent(nina.clone(), profile).await?;
     team.core.set_limit(Some(0.1)).await?;
-    // What was told before is not looked at again.
-    let mut events = team.core.watch();
-    team.core.resume(id.clone(), nina.clone()).await?;
-    let over = until_state(&mut events, &id, &nina, is_over).await?;
+    let over = resumed_until(&team, &id, &nina, is_over).await?;
     assert!(matches!(over, ActivityState::Limit { of_all: true, .. }));
     team.core.set_limit(None).await?;
-    let mut events = team.core.watch();
-    team.core.resume(id.clone(), nina.clone()).await?;
-    until_done(&mut events, &id, &nina).await?;
+    resumed_until_done(&team, &id, &nina).await?;
     assert_eq!(last_text(&team, &id).await?, "dois");
     Ok(())
 }

@@ -920,14 +920,14 @@ struct TurnError {
     message: String,
     /// Either a plain code, or an object whose only key is the code.
     #[serde(default)]
-    codex_error_info: serde_json::Value,
+    codex_error_info: Value,
 }
 
 impl TurnError {
     fn kind(&self) -> FailureKind {
         let (code, details) = match &self.codex_error_info {
-            serde_json::Value::String(code) => (code.as_str(), None),
-            serde_json::Value::Object(fields) => match fields.iter().next() {
+            Value::String(code) => (code.as_str(), None),
+            Value::Object(fields) => match fields.iter().next() {
                 Some((code, details)) => (code.as_str(), Some(details)),
                 None => return FailureKind::Other,
             },
@@ -935,7 +935,7 @@ impl TurnError {
         };
         let http_status = details
             .and_then(|details| details.get("httpStatusCode"))
-            .and_then(serde_json::Value::as_u64);
+            .and_then(Value::as_u64);
         match (code, http_status) {
             ("unauthorized", _) | (_, Some(401)) => FailureKind::SignedOut,
             (
@@ -1011,7 +1011,7 @@ mod tests {
 
     use super::*;
 
-    fn kind(info: serde_json::Value) -> FailureKind {
+    fn kind(info: Value) -> FailureKind {
         TurnError {
             message: String::new(),
             codex_error_info: info,

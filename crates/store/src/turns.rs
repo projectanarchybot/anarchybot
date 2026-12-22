@@ -2,8 +2,8 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 
 use crate::{
     Agent, AgentId, AgentTurn, Asked, ConversationId, Engine, Failure, Line, Message, MessageId,
-    StartedTurn, Store, StoreError, TurnEnd, TurnId, TurnResult, TurnState, agents::agent,
-    approvals, conversations::touch, spending,
+    ReadyToStart, StartedTurn, Store, StoreError, TurnEnd, TurnId, TurnResult, TurnState,
+    agents::agent, approvals, conversations::touch, spending,
 };
 
 /// Messages an agent receives at most when it has to catch up.
@@ -340,7 +340,7 @@ fn begin(
         news: news(connection, &conversation_id, &agent_id, seen, latest)?,
         answer: Message {
             id: answer_id,
-            agent_id: Some(agent_id),
+            agent_id: Some(agent_id.clone()),
             at,
             text: String::new(),
             open: true,

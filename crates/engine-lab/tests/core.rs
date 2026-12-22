@@ -97,6 +97,31 @@ async fn until_stopped(
     Ok(())
 }
 
+/// Takes the agent up again, and waits for it to be in a state. What was told before is not
+/// looked at again.
+async fn resumed_until(
+    team: &Team,
+    conversation: &ConversationId,
+    agent: &AgentId,
+    wanted: impl Fn(&ActivityState) -> bool,
+) -> Result<ActivityState> {
+    let mut events = team.core.watch();
+    team.core
+        .resume(conversation.clone(), agent.clone())
+        .await?;
+    until_state(&mut events, conversation, agent, wanted).await
+}
+
+async fn resumed_until_done(
+    team: &Team,
+    conversation: &ConversationId,
+    agent: &AgentId,
+) -> Result<()> {
+    let done = |state: &ActivityState| matches!(state, ActivityState::Done { .. });
+    resumed_until(team, conversation, agent, done).await?;
+    Ok(())
+}
+
 async fn until_text(events: &mut Receiver<Event>, conversation: &ConversationId) -> Result<()> {
     events_until(events, |event| {
         matches!(event, Event::Text { conversation_id, .. } if conversation_id == conversation)
@@ -322,8 +347,7 @@ async fn stopping_keeps_what_was_written_and_resuming_goes_on() -> Result<()> {
 
     assert_kept(&messages(&team, &id).await?);
 
-    team.core.resume(id.clone(), nina.clone()).await?;
-    until_done(&mut events, &id, &nina).await?;
+    resumed_until_done(&team, &id, &nina).await?;
     assert_eq!(last_text(&team, &id).await?, "ok");
     Ok(())
 }
@@ -444,9 +468,7 @@ async fn an_answer_cut_by_a_shutdown_is_left_for_the_person_to_resume() -> Resul
     let opened = open(&team, &id).await?;
     assert_cut(&opened);
     assert_kept(&opened.latest.messages);
-    let mut events = team.core.watch();
-    team.core.resume(id.clone(), nina.clone()).await?;
-    until_done(&mut events, &id, &nina).await?;
+    resumed_until_done(&team, &id, &nina).await?;
     Ok(())
 }
 
