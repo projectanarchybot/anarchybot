@@ -116,6 +116,15 @@ text_enums! {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct TurnId(pub(crate) i64);
 
+/// What removing an agent leaves to be done.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Removal {
+    /// Its running turns, which only the engine can stop.
+    pub running: Vec<TurnId>,
+    /// The conversations where it was waiting in line.
+    pub left_line: Vec<ConversationId>,
+}
+
 /// A folder the agents work in.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Project {

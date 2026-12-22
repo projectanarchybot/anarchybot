@@ -7,9 +7,12 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
+anarchy-core.workspace = true
 anarchy-engine.workspace = true
+anarchy-store.workspace = true
 anyhow.workspace = true
 serde_json.workspace = true
+tempfile.workspace = true
 tokio.workspace = true
 uuid.workspace = true
 

@@ -1,0 +1,590 @@
+//! The core from end to end: a real database, and the fake command line tool.
+
+use std::path::Path;
+
+use anarchy_core::{ActivityState, CoreError, Event, OpenConversation};
+use anarchy_store::{AgentId, ConversationId, Engine, FailureKind, Message, MessageId, StoreError};
+use anyhow::{Result, bail};
+use engine_lab::{LOST_SESSIONS, Team, events_until, request};
+use tokio::sync::broadcast::Receiver;
+
+const ENGINES: [Engine; 2] = [Engine::Claude, Engine::Codex];
+
+fn fake() -> &'static Path {
+    Path::new(env!("CARGO_BIN_EXE_fake-cli"))
+}
+
+/// A team with one agent, ready to be asked.
+async fn team_of_one(engine: Engine, turns_at_once: usize) -> Result<(Team, AgentId)> {
+    let team = Team::start(fake(), turns_at_once).await?;
+    let nina = team.agent("Nina", engine).await?;
+    Ok((team, nina))
+}
+
+async fn team_of_two(turns_at_once: usize) -> Result<(Team, AgentId, AgentId)> {
+    let (team, nina) = team_of_one(Engine::Claude, turns_at_once).await?;
+    let ivo = team.agent("Ivo", Engine::Claude).await?;
+    Ok((team, nina, ivo))
+}
+
+async fn open(team: &Team, id: &ConversationId) -> Result<OpenConversation> {
+    Ok(team.core.open(id.clone(), 50).await?)
+}
+
+async fn messages(team: &Team, id: &ConversationId) -> Result<Vec<Message>> {
+    Ok(open(team, id).await?.latest.messages)
+}
+
+async fn last_text(team: &Team, id: &ConversationId) -> Result<String> {
+    let last = messages(team, id).await?.pop();
+    Ok(last.map(|message| message.text).unwrap_or_default())
+}
+
+fn state_in<'a>(
+    event: &'a Event,
+    conversation: &ConversationId,
+    agent: &AgentId,
+) -> Option<&'a ActivityState> {
+    match event {
+        Event::Activities {
+            conversation_id,
+            activities,
+        } if conversation_id == conversation => activities
+            .iter()
+            .find(|one| one.agent_id == *agent)
+            .map(|one| &one.state),
+        _ => None,
+    }
+}
+
+/// Waits until the agent is told to be in a state, and returns it.
+async fn until_state(
+    events: &mut Receiver<Event>,
+    conversation: &ConversationId,
+    agent: &AgentId,
+    wanted: impl Fn(&ActivityState) -> bool,
+) -> Result<ActivityState> {
+    let told = events_until(events, |event| {
+        state_in(event, conversation, agent).is_some_and(&wanted)
+    })
+    .await?;
+    let state = told
+        .last()
+        .and_then(|event| state_in(event, conversation, agent));
+    Ok(state.cloned().unwrap_or(ActivityState::Stopped))
+}
+
+async fn until_done(
+    events: &mut Receiver<Event>,
+    conversation: &ConversationId,
+    agent: &AgentId,
+) -> Result<()> {
+    let done = |state: &ActivityState| matches!(state, ActivityState::Done { .. });
+    until_state(events, conversation, agent, done).await?;
+    Ok(())
+}
+
+async fn until_stopped(
+    events: &mut Receiver<Event>,
+    conversation: &ConversationId,
+    agent: &AgentId,
+) -> Result<()> {
+    let stopped = |state: &ActivityState| *state == ActivityState::Stopped;
+    until_state(events, conversation, agent, stopped).await?;
+    Ok(())
+}
+
+async fn until_text(events: &mut Receiver<Event>, conversation: &ConversationId) -> Result<()> {
+    events_until(events, |event| {
+        matches!(event, Event::Text { conversation_id, .. } if conversation_id == conversation)
+    })
+    .await?;
+    Ok(())
+}
+
+/// Waits for an agent to begin an answer.
+async fn until_answering(events: &mut Receiver<Event>, agent: &AgentId) -> Result<()> {
+    events_until(events, |event| {
+        matches!(event, Event::Message { message, .. } if message.agent_id.as_ref() == Some(agent))
+    })
+    .await?;
+    Ok(())
+}
+
+/// Starts a conversation where the agent talks until stopped, and waits until it does.
+async fn busy(team: &Team, agent: &AgentId) -> Result<(Receiver<Event>, ConversationId)> {
+    let mut events = team.core.watch();
+    let id = team.converse(&[agent], "slow").await?;
+    until_text(&mut events, &id).await?;
+    Ok((events, id))
+}
+
+async fn stop(
+    team: &Team,
+    events: &mut Receiver<Event>,
+    id: &ConversationId,
+    agent: &AgentId,
+) -> Result<()> {
+    team.core.stop(id.clone(), agent.clone()).await?;
+    until_stopped(events, id, agent).await
+}
+
+/// The only agent that was answering was cut by the server going down.
+fn assert_cut(opened: &OpenConversation) {
+    let states: Vec<_> = opened.activities.iter().map(|one| &one.state).collect();
+    assert!(
+        matches!(&states[..], [ActivityState::Failed(failure)]
+            if failure.kind == FailureKind::ServerStopped),
+        "{states:?}"
+    );
+}
+
+/// What was written before an answer was cut short is kept, and closed.
+fn assert_kept(messages: &[Message]) {
+    let last = messages.last();
+    assert!(last.is_some_and(|message| message.text.starts_with('.') && !message.open));
+}
+
+/// Nina at work in a conversation, and Ivo called into it, so that he waits for her.
+async fn ivo_behind_nina() -> Result<(Team, AgentId, AgentId, Receiver<Event>, ConversationId)> {
+    let (team, nina, ivo) = team_of_two(4).await?;
+    let (events, id) = busy(&team, &nina).await?;
+    team.send(&id, "@Ivo veja").await?;
+    Ok((team, nina, ivo, events, id))
+}
+
+/// A team with room for one turn only: the second conversation waits for the first.
+struct OneAtATime {
+    team: Team,
+    nina: AgentId,
+    events: Receiver<Event>,
+    first: ConversationId,
+    second: ConversationId,
+}
+
+async fn one_at_a_time(second: &str) -> Result<OneAtATime> {
+    let (team, nina) = team_of_one(Engine::Claude, 1).await?;
+    let (events, first) = busy(&team, &nina).await?;
+    let second = team.converse(&[&nina], second).await?;
+    Ok(OneAtATime {
+        team,
+        nina,
+        events,
+        first,
+        second,
+    })
+}
+
+async fn ask(team: &Team, id: &ConversationId, agent: &AgentId, text: &str) -> Result<String> {
+    let mut events = team.core.watch();
+    team.send(id, text).await?;
+    until_done(&mut events, id, agent).await?;
+    last_text(team, id).await
+}
+
+async fn converse_and_wait(team: &Team, agent: &AgentId, text: &str) -> Result<ConversationId> {
+    let mut events = team.core.watch();
+    let id = team.converse(&[agent], text).await?;
+    until_done(&mut events, &id, agent).await?;
+    Ok(id)
+}
+
+#[tokio::test]
+async fn a_message_is_told_and_answered_piece_by_piece() -> Result<()> {
+    let (team, nina) = team_of_one(Engine::Claude, 4).await?;
+    let id = converse_and_wait(&team, &nina, "echo olá").await?;
+    let mut events = team.core.watch();
+
+    team.send(&id, "echo uma frase inteira").await?;
+
+    let mut told = events_until(&mut events, |event| matches!(event, Event::Closed { .. })).await?;
+    told.retain(|event| !matches!(event, Event::Workspace | Event::Activities { .. }));
+    let [
+        Event::Message { message: asked, .. },
+        Event::Message {
+            message: answer, ..
+        },
+        pieces @ ..,
+        Event::Closed { message_id, .. },
+    ] = &told[..]
+    else {
+        bail!("{told:?}");
+    };
+    assert_eq!(asked.agent_id, None);
+    assert_eq!(asked.text, "echo uma frase inteira");
+    assert_eq!(answer.agent_id.as_ref(), Some(&nina));
+    assert!(answer.open && answer.text.is_empty());
+    assert_eq!(*message_id, answer.id);
+    let mut text = String::new();
+    for piece in pieces {
+        let Event::Text {
+            message_id,
+            text: piece,
+            ..
+        } = piece
+        else {
+            bail!("{piece:?} in the middle of an answer");
+        };
+        assert_eq!(*message_id, answer.id);
+        text.push_str(piece);
+    }
+    assert_eq!(text, "uma frase inteira");
+    let kept = messages(&team, &id).await?.pop();
+    assert_eq!(
+        kept.map(|message| (message.text, message.open)),
+        Some((text, false))
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_mention_brings_another_agent_who_waits_in_line() -> Result<()> {
+    let (team, nina, ivo, mut events, id) = ivo_behind_nina().await?;
+
+    let joined = events_until(&mut events, |event| matches!(event, Event::Team { .. })).await?;
+    assert_eq!(
+        joined.last(),
+        Some(&Event::Team {
+            conversation_id: id.clone(),
+            agent_ids: vec![nina.clone(), ivo.clone()],
+        })
+    );
+    let waiting = until_state(&mut events, &id, &ivo, |_| true).await?;
+    assert_eq!(
+        waiting,
+        ActivityState::Queued {
+            position: 2,
+            after: Some(nina.clone())
+        }
+    );
+
+    team.core.stop(id.clone(), nina.clone()).await?;
+    until_done(&mut events, &id, &ivo).await?;
+    assert!(last_text(&team, &id).await?.contains("@Ivo veja"));
+
+    // Without a mention, the first agent answers, whoever spoke last.
+    let mut events = team.core.watch();
+    team.send(&id, "echo e agora").await?;
+    until_answering(&mut events, &nina).await?;
+    Ok(())
+}
+
+#[tokio::test]
+async fn conversations_answer_at_the_same_time() -> Result<()> {
+    let (team, nina) = team_of_one(Engine::Claude, 4).await?;
+    let (mut events, first) = busy(&team, &nina).await?;
+
+    let second = team.converse(&[&nina], "slow").await?;
+    until_text(&mut events, &second).await?;
+    until_text(&mut events, &first).await?;
+
+    for id in [first, second] {
+        stop(&team, &mut events, &id, &nina).await?;
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn the_limit_of_turns_makes_conversations_wait() -> Result<()> {
+    let OneAtATime {
+        team,
+        nina,
+        mut events,
+        first,
+        second,
+    } = one_at_a_time("echo depois").await?;
+    let waiting = open(&team, &second).await?;
+
+    assert_eq!(waiting.latest.messages.len(), 1);
+    let states: Vec<_> = waiting.activities.iter().map(|one| &one.state).collect();
+    assert_eq!(
+        states,
+        [&ActivityState::Queued {
+            position: 1,
+            after: None
+        }]
+    );
+    team.core.stop(first, nina.clone()).await?;
+    until_done(&mut events, &second, &nina).await?;
+    assert_eq!(last_text(&team, &second).await?, "depois");
+    Ok(())
+}
+
+#[tokio::test]
+async fn stopping_keeps_what_was_written_and_resuming_goes_on() -> Result<()> {
+    let (team, nina) = team_of_one(Engine::Claude, 4).await?;
+    let (mut events, id) = busy(&team, &nina).await?;
+
+    stop(&team, &mut events, &id, &nina).await?;
+
+    assert_kept(&messages(&team, &id).await?);
+
+    team.core.resume(id.clone(), nina.clone()).await?;
+    until_done(&mut events, &id, &nina).await?;
+    assert_eq!(last_text(&team, &id).await?, "ok");
+    Ok(())
+}
+
+#[tokio::test]
+async fn stopping_takes_an_agent_out_of_the_line() -> Result<()> {
+    let OneAtATime {
+        team,
+        nina,
+        mut events,
+        first,
+        second,
+    } = one_at_a_time("echo nunca").await?;
+
+    stop(&team, &mut events, &second, &nina).await?;
+    stop(&team, &mut events, &first, &nina).await?;
+
+    // The one stopped is older, so it would have run before this one.
+    converse_and_wait(&team, &nina, "echo depois").await?;
+    assert_eq!(messages(&team, &second).await?.len(), 1);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_stop_right_after_the_start_is_not_lost() -> Result<()> {
+    let (team, nina) = team_of_one(Engine::Claude, 4).await?;
+    // Stops that race the claim of the turn, and ones that race its registration.
+    for round in 0..20 {
+        let mut events = team.core.watch();
+        let id = team.converse(&[&nina], "slow").await?;
+        if round % 2 == 0 {
+            until_answering(&mut events, &nina).await?;
+        }
+
+        stop(&team, &mut events, &id, &nina).await?;
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn the_next_turns_continue_the_session() -> Result<()> {
+    for engine in ENGINES {
+        let (team, nina) = team_of_one(engine, 4).await?;
+        let id = converse_and_wait(&team, &nina, "session").await?;
+        let first = last_text(&team, &id).await?;
+
+        assert_eq!(ask(&team, &id, &nina, "session").await?, first);
+        let team = team.restart().await?;
+        let resumed = ask(&team, &id, &nina, "session").await?;
+
+        // Codex names the thread it continues; Claude Code is now told to resume it.
+        assert_eq!(
+            resumed,
+            first.replace("--session-id", "--resume"),
+            "{engine:?}"
+        );
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_lost_session_is_recovered_with_the_whole_story() -> Result<()> {
+    for engine in ENGINES {
+        let (team, nina) = team_of_one(engine, 4).await?;
+        let id = converse_and_wait(&team, &nina, "echo primeiro").await?;
+        // A process that stayed alive would still hold its session.
+        let team = team.restart().await?;
+        std::fs::write(team.folder().join(LOST_SESSIONS), "")?;
+
+        let answer = ask(&team, &id, &nina, "echo segundo").await?;
+
+        for told in ["echo primeiro", "from=\"Nina\">\nprimeiro", "echo segundo"] {
+            assert!(answer.contains(told), "{engine:?}: {answer}");
+        }
+        assert_eq!(messages(&team, &id).await?.len(), 4);
+    }
+    Ok(())
+}
+
+async fn failure_of(team: &Team, agent: &AgentId, text: &str) -> Result<(FailureKind, String)> {
+    let mut events = team.core.watch();
+    let id = team.converse(&[agent], text).await?;
+    let failed = |state: &ActivityState| matches!(state, ActivityState::Failed(_));
+    let ActivityState::Failed(failure) = until_state(&mut events, &id, agent, failed).await? else {
+        bail!("the turn did not fail");
+    };
+    assert_eq!(
+        messages(team, &id).await?.len(),
+        1,
+        "an empty answer stayed"
+    );
+    Ok((failure.kind, failure.message))
+}
+
+#[tokio::test]
+async fn a_failure_of_the_tool_is_told() -> Result<()> {
+    for engine in ENGINES {
+        let (team, nina) = team_of_one(engine, 4).await?;
+        let (kind, _) = failure_of(&team, &nina, "signed-out").await?;
+        assert_eq!(kind, FailureKind::SignedOut, "{engine:?}");
+
+        let team = Team::start(Path::new("/does/not/exist"), 4).await?;
+        let nina = team.agent("Nina", engine).await?;
+        let (kind, message) = failure_of(&team, &nina, "echo oi").await?;
+        assert_eq!(kind, FailureKind::Other, "{engine:?}");
+        assert!(message.contains("/does/not/exist"), "{message}");
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn an_answer_cut_by_a_shutdown_is_left_for_the_person_to_resume() -> Result<()> {
+    let (team, nina) = team_of_one(Engine::Claude, 4).await?;
+    let (_, id) = busy(&team, &nina).await?;
+
+    let team = team.restart().await?;
+
+    let opened = open(&team, &id).await?;
+    assert_cut(&opened);
+    assert_kept(&opened.latest.messages);
+    let mut events = team.core.watch();
+    team.core.resume(id.clone(), nina.clone()).await?;
+    until_done(&mut events, &id, &nina).await?;
+    Ok(())
+}
+
+/// Starts the team again and waits until the agent is at work.
+async fn restart_at_work(team: Team, id: &ConversationId, nina: &AgentId) -> Result<Team> {
+    let team = team.restart().await?;
+    let mut events = team.core.watch();
+    let is_working = |state: &ActivityState| matches!(state, ActivityState::Working { .. });
+    let opened = open(&team, id).await?;
+    if !opened.activities.iter().any(|one| is_working(&one.state)) {
+        until_state(&mut events, id, nina, is_working).await?;
+    }
+    Ok(team)
+}
+
+#[tokio::test]
+async fn a_turn_that_said_nothing_runs_again_but_not_forever() -> Result<()> {
+    let (team, nina) = team_of_one(Engine::Claude, 4).await?;
+    let mut events = team.core.watch();
+    let id = team.converse(&[&nina], "wait").await?;
+    until_answering(&mut events, &nina).await?;
+
+    let team = restart_at_work(team, &id, &nina).await?;
+    let team = team.restart().await?;
+
+    let opened = open(&team, &id).await?;
+    assert_eq!(opened.latest.messages.len(), 1);
+    assert_cut(&opened);
+    Ok(())
+}
+
+#[tokio::test]
+async fn what_arrives_twice_is_done_once() -> Result<()> {
+    let (team, nina) = team_of_one(Engine::Claude, 4).await?;
+    let mut events = team.core.watch();
+    let id = ConversationId::random();
+    let first = request("echo oi");
+    for _ in 0..2 {
+        let agents = vec![nina.clone()];
+        let project = team.project_id.clone();
+        team.core
+            .create_conversation(id.clone(), project, agents, first.clone())
+            .await?;
+    }
+    until_done(&mut events, &id, &nina).await?;
+    assert_eq!(messages(&team, &id).await?.len(), 2);
+
+    let second = request("echo tchau");
+    for _ in 0..2 {
+        team.core.send(id.clone(), second.clone()).await?;
+    }
+    until_done(&mut events, &id, &nina).await?;
+
+    let opened = open(&team, &id).await?;
+    assert_eq!(opened.latest.messages.len(), 4);
+    assert_eq!(opened.activities, []);
+    Ok(())
+}
+
+#[tokio::test]
+async fn removing_an_agent_stops_it_and_frees_the_line() -> Result<()> {
+    let (team, nina, ivo, mut events, id) = ivo_behind_nina().await?;
+
+    team.core.remove_agent(nina.clone()).await?;
+
+    until_done(&mut events, &id, &ivo).await?;
+    let opened = open(&team, &id).await?;
+    assert_eq!(opened.conversation.agent_ids, [ivo]);
+    assert_eq!(opened.latest.messages.len(), 4, "what it wrote stays");
+    let agents = team.core.agents().await?;
+    assert!(agents.iter().any(|agent| agent.id == nina && agent.removed));
+    Ok(())
+}
+
+#[tokio::test]
+async fn removing_an_agent_that_waits_tells_the_conversation() -> Result<()> {
+    let (team, nina, ivo) = team_of_two(1).await?;
+    let (mut events, _) = busy(&team, &nina).await?;
+    let second = team.converse(&[&ivo], "echo nunca").await?;
+
+    team.core.remove_agent(ivo).await?;
+
+    events_until(&mut events, |event| {
+        matches!(event, Event::Activities { conversation_id, activities }
+            if *conversation_id == second && activities.is_empty())
+    })
+    .await?;
+    Ok(())
+}
+
+#[tokio::test]
+async fn refuses_what_does_not_make_sense() -> Result<()> {
+    let (team, nina) = team_of_one(Engine::Claude, 4).await?;
+    let project = team.project_id.clone();
+    let invalid = |result: Result<(), CoreError>| matches!(result, Err(CoreError::Invalid(_)));
+    let converse = |agents: Vec<AgentId>, text: &str| {
+        let id = ConversationId::random();
+        let request = request(text);
+        team.core
+            .create_conversation(id, project.clone(), agents, request)
+    };
+
+    assert!(invalid(converse(vec![nina.clone()], "  \n").await));
+    assert!(invalid(converse(Vec::new(), "ninguém").await));
+    assert!(invalid(converse(vec![AgentId::random()], "ninguém").await));
+
+    for folder in ["relativa", "/does/not/exist"] {
+        let added = team.core.add_project(folder).await;
+        assert!(matches!(added, Err(CoreError::Invalid(_))), "{folder}");
+    }
+    let folder = team.folder().display().to_string();
+    let added = team.core.add_project(&folder).await;
+    assert!(matches!(added, Err(CoreError::Store(StoreError::Taken))));
+
+    let twin = team.agent("NINA", Engine::Codex).await;
+    assert!(twin.is_err_and(|error| matches!(
+        error.downcast_ref(),
+        Some(CoreError::Store(StoreError::Taken))
+    )));
+
+    let missing = team
+        .core
+        .send(ConversationId::random(), request("oi"))
+        .await;
+    assert!(matches!(
+        missing,
+        Err(CoreError::Store(StoreError::NotFound(_)))
+    ));
+    let unknown = team.core.open(ConversationId::random(), 15).await;
+    assert!(unknown.is_err());
+    let older = team
+        .core
+        .older(ConversationId::random(), MessageId::random(), 15)
+        .await?;
+    assert_eq!(older.messages, []);
+
+    team.core.remove_agent(nina.clone()).await?;
+    let again = team.core.remove_agent(nina).await;
+    assert!(matches!(
+        again,
+        Err(CoreError::Store(StoreError::NotFound(_)))
+    ));
+    Ok(())
+}

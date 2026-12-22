@@ -1,7 +1,8 @@
-//! Measures the latency of the engine.
+//! Measures the latency of the engine and of the core.
 //!
 //! ```text
 //! measure overhead [max p95 in microseconds]    what the engine itself adds, with the fake tool
+//! measure core [max p95 in microseconds]        what the core adds, with the fake tool
 //! measure claude <program> <model>              real turns: cold, live and prewarmed
 //! measure codex <program>                       real turns: first and following
 //! measure signed-out claude|codex <program>     checks the protocol of a real tool, signed out
@@ -12,13 +13,21 @@ use std::{
     time::{Duration, Instant},
 };
 
+use anarchy_core::{Core, Event, Programs, Settings};
 use anarchy_engine::{
     ClaudePool, Conversation, EngineEvent, FailureKind, Launch, TurnStatus,
     claude::ClaudeConversation,
     codex::{CodexConversation, CodexOptions, CodexServer},
 };
+use anarchy_store::{
+    Conversation as Stored, ConversationId, Engine, MessageId, NewMessage, Project, ProjectId,
+    Store,
+};
 use anyhow::{Context, Result, bail, ensure};
-use engine_lab::{FinishedTurn, percentile, plain_claude, run_turn, unix_nanos};
+use engine_lab::{
+    FinishedTurn, Team, events_until, percentile, plain_claude, run_turn, unix_nanos,
+};
+use tokio::sync::broadcast::Receiver;
 
 const PROMPT: &str = "Say hello.";
 
@@ -29,6 +38,8 @@ async fn main() -> Result<()> {
     match args[..] {
         ["overhead"] => overhead(None).await,
         ["overhead", limit] => overhead(Some(Duration::from_micros(limit.parse()?))).await,
+        ["core"] => core(None).await,
+        ["core", limit] => core(Some(Duration::from_micros(limit.parse()?))).await,
         ["claude", program, model] => claude(Path::new(program), model).await,
         ["codex", program] => codex(Path::new(program)).await,
         ["signed-out", "claude", program] => signed_out_claude(Path::new(program)).await,
@@ -76,21 +87,29 @@ async fn overhead(limit: Option<Duration>) -> Result<()> {
         ("codex", piece_delays(&mut codex, PIECES).await?),
     ] {
         ensure!(delays.len() == PIECES, "{name} lost pieces of the answer");
-        for percent in [50, 95, 99] {
-            let delay = percentile(&delays, percent).context("no samples")?;
-            report(&format!("{name}: added to each piece, p{percent}"), delay);
-            if percent == 95 {
-                slowest = slowest.max(delay);
-            }
-        }
+        let name = format!("{name}: added to each piece");
+        slowest = slowest.max(report_percentiles(&name, &delays, &[50, 95, 99])?);
     }
 
     let turn = run_turn(&mut claude, &format!("flood {FLOOD}")).await?;
     let per_second = f64::from(FLOOD) / turn.total.as_secs_f64();
     println!("claude: pieces per second, sent nonstop      {per_second:>10.0}");
 
+    within(slowest, limit)
+}
+
+/// Reports the sample at each of `percents` of a sorted list, and returns the 95th.
+fn report_percentiles(name: &str, sorted: &[Duration], percents: &[usize]) -> Result<Duration> {
+    for &percent in percents {
+        let sample = percentile(sorted, percent).context("no samples")?;
+        report(&format!("{name}, p{percent}"), sample);
+    }
+    percentile(sorted, 95).context("no samples")
+}
+
+fn within(p95: Duration, limit: Option<Duration>) -> Result<()> {
     if let Some(limit) = limit {
-        ensure!(slowest <= limit, "p95 of {slowest:?} is above {limit:?}");
+        ensure!(p95 <= limit, "p95 of {p95:?} is above {limit:?}");
     }
     Ok(())
 }
@@ -104,17 +123,133 @@ async fn piece_delays(
     let mut delays = Vec::with_capacity(pieces);
     loop {
         match conversation.next_event().await? {
-            EngineEvent::Text(sent) => {
-                let sent: u128 = sent.trim().parse()?;
-                let nanos = unix_nanos().saturating_sub(sent);
-                delays.push(Duration::from_nanos(u64::try_from(nanos)?));
-            }
+            EngineEvent::Text(sent) => delays.push(since(&sent)?),
             EngineEvent::Done(_) => break,
             _ => {}
         }
     }
     delays.sort_unstable();
     Ok(delays)
+}
+
+/// Time since the fake tool wrote this piece.
+fn since(piece: &str) -> Result<Duration> {
+    let sent: u128 = piece.trim().parse()?;
+    let nanos = unix_nanos().saturating_sub(sent);
+    Ok(Duration::from_nanos(u64::try_from(nanos)?))
+}
+
+async fn core(limit: Option<Duration>) -> Result<()> {
+    const PIECES: usize = 1000;
+    const REQUESTS: usize = 100;
+
+    let team = Team::start(&fake_cli()?, 4).await?;
+    let mut slowest = Duration::ZERO;
+    for (name, engine) in [("claude", Engine::Claude), ("codex", Engine::Codex)] {
+        let agent = team.agent(name, engine).await?;
+        let mut events = team.core.watch();
+        // The first turn pays for the start of the process.
+        let id = team.converse(&[&agent], "echo oi").await?;
+        closed(&mut events).await?;
+
+        team.send(&id, &format!("ticks {PIECES}")).await?;
+        let mut delays = Vec::with_capacity(PIECES);
+        let mut failure = None;
+        events_until(&mut events, |event| {
+            if let Event::Text { text, .. } = event {
+                match since(text) {
+                    Ok(delay) => delays.push(delay),
+                    Err(error) => failure = Some(error),
+                }
+            }
+            matches!(event, Event::Closed { .. })
+        })
+        .await?;
+        if let Some(error) = failure {
+            return Err(error);
+        }
+        ensure!(delays.len() == PIECES, "{name} lost pieces of the answer");
+        delays.sort_unstable();
+        let what = format!("core, {name}: added to each piece");
+        slowest = slowest.max(report_percentiles(&what, &delays, &[50, 95, 99])?);
+
+        let mut waits = Vec::with_capacity(REQUESTS);
+        for _ in 0..REQUESTS {
+            let started = Instant::now();
+            team.send(&id, "echo oi").await?;
+            events_until(&mut events, |event| matches!(event, Event::Text { .. })).await?;
+            waits.push(started.elapsed());
+            closed(&mut events).await?;
+        }
+        waits.sort_unstable();
+        let what = format!("core, {name}: from send to first text");
+        report_percentiles(&what, &waits, &[50, 95])?;
+    }
+    team.core.shutdown().await;
+    open_a_long_conversation().await?;
+    within(slowest, limit)
+}
+
+async fn closed(events: &mut Receiver<Event>) -> Result<()> {
+    events_until(events, |event| matches!(event, Event::Closed { .. })).await?;
+    Ok(())
+}
+
+async fn open_a_long_conversation() -> Result<()> {
+    const MESSAGES: u32 = 20_000;
+    const OPENS: usize = 200;
+
+    let folder = tempfile::tempdir()?;
+    let path = folder.path().join("long.db");
+    let store = Store::open(&path)?;
+    let project = Project {
+        id: ProjectId::random(),
+        name: "long".to_owned(),
+        path: "/long".to_owned(),
+    };
+    let id = ConversationId::random();
+    let conversation = Stored {
+        id: id.clone(),
+        project_id: project.id.clone(),
+        title: "long".to_owned(),
+        agent_ids: Vec::new(),
+    };
+    let message = |at| NewMessage {
+        id: MessageId::random(),
+        at,
+        text: "a line of an ordinary message ".repeat(8),
+    };
+    store.add_project(project, 0).await?;
+    store
+        .create_conversation(conversation, message(0), Vec::new())
+        .await?;
+    for at in 1..MESSAGES {
+        store
+            .send(id.clone(), message(i64::from(at)), Vec::new())
+            .await?;
+    }
+    store.close();
+
+    let program = fake_cli()?;
+    let settings = Settings {
+        programs: Programs {
+            claude: program.clone(),
+            codex: program,
+        },
+        turns_at_once: 1,
+    };
+    let core = Core::start(Store::open(&path)?, settings).await?;
+    let mut times = Vec::with_capacity(OPENS);
+    for _ in 0..OPENS {
+        let started = Instant::now();
+        let opened = core.open(id.clone(), 15).await?;
+        times.push(started.elapsed());
+        ensure!(opened.latest.messages.len() == 15 && opened.latest.has_older);
+    }
+    times.sort_unstable();
+    report_percentiles("core: open 15 of 20000 messages", &times, &[50, 95])?;
+    core.shutdown().await;
+    Ok(())
 }
 
 fn fake_cli() -> Result<PathBuf> {

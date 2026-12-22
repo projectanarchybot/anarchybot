@@ -194,8 +194,13 @@ impl Core {
     ///
     /// Fails when there is no such agent.
     pub async fn remove_agent(&self, id: AgentId) -> Result<(), CoreError> {
-        for turn in self.inner.store.remove_agent(id, now()).await? {
+        let removal = self.inner.store.remove_agent(id, now()).await?;
+        for turn in removal.running {
             self.inner.stop_signal(turn).await.cancel();
+        }
+        // The line moved where nothing was running for it to tell by itself.
+        for conversation_id in removal.left_line {
+            self.inner.tell_activities(&conversation_id, None).await;
         }
         self.inner.tell(Event::Workspace);
         Ok(())

@@ -56,7 +56,8 @@ struct Draft<'a> {
     inner: &'a Inner,
     turn: &'a StartedTurn,
     text: String,
-    saved: Instant,
+    /// Absent while nothing was saved.
+    saved: Option<Instant>,
 }
 
 impl Draft<'_> {
@@ -67,11 +68,12 @@ impl Draft<'_> {
             message_id: self.turn.answer.id.clone(),
             text,
         });
-        if self.saved.elapsed() >= SAVE_EVERY {
+        // The first piece at once: what has said something is never run again by itself.
+        if self.saved.is_none_or(|saved| saved.elapsed() >= SAVE_EVERY) {
             self.inner
                 .store
                 .save_draft(self.turn.answer.id.clone(), self.text.clone());
-            self.saved = Instant::now();
+            self.saved = Some(Instant::now());
         }
     }
 }
@@ -98,7 +100,7 @@ impl Inner {
             inner: self,
             turn: &turn,
             text: String::new(),
-            saved: Instant::now(),
+            saved: None,
         };
         let answer = self.answer(&turn, &stop, &mut draft).await;
         let text = draft.text;
@@ -112,6 +114,8 @@ impl Inner {
             },
         });
         let engine = turn.agent.profile.engine;
+        // So that the next answer of this conversation is never told before the end of this one.
+        let order = self.order.lock().await;
         if let Err(error) = self.store.finish_turn(turn.id, engine, end).await {
             log("could not save the end of a turn", &error);
         }
@@ -120,6 +124,7 @@ impl Inner {
             conversation_id: conversation_id.clone(),
             message_id: turn.answer.id.clone(),
         });
+        drop(order);
         self.tell_activities(conversation_id, done).await;
         self.tell(Event::Workspace);
     }
