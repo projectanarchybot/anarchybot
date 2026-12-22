@@ -152,6 +152,7 @@ const pt = {
   themes: { light: 'Claro', dark: 'Escuro', system: 'Sistema' },
   settingsPage: {
     groups: {
+      assistente: 'Seu assistente',
       modelos: 'Contas',
       servicos: 'Outros modelos',
       limite: 'Limite de todos',
@@ -168,7 +169,7 @@ const pt = {
     },
     keptHere: 'Tudo fica salvo no computador do anarchy',
     loading: 'Carregando',
-    atLimit: 'Ao chegar no limite, os agentes param e avisam você.',
+    atLimit: 'Ao chegar no limite, o trabalho para e chega um aviso.',
     changeLimit: 'Mudar limite',
     limitInDollars: 'Limite do mês, em US$',
     emptyIsNoLimit: 'Deixe vazio para não ter limite.',
@@ -707,6 +708,31 @@ const pt = {
     done: 'feito',
     failed: 'não deu certo',
     empty: 'Nada marcado para hoje. Peça um lembrete, ou conte o que precisa fazer.',
+  },
+  mode: {
+    title: 'Modo avançado',
+    help: 'Mostra o time inteiro, código, terminal e pastas de trabalho.',
+  },
+  /** The settings of the simple screens, and what they say in other words. */
+  plain: {
+    groups: {
+      assistente: 'Seu assistente',
+      avisos: 'Avisos',
+      modelos: 'Contas ligadas',
+      limite: 'Plano e gasto',
+      pessoas: 'Família',
+      acesso: 'Senha e segurança',
+    },
+    trust: 'Quem participa pede coisas que rodam neste computador. Convide só quem é de confiança.',
+    onlyHere: 'Este link só funciona neste computador.',
+    abilities: { talk: 'Falar com o assistente', agents: 'Mudar o assistente', accounts: 'Contas e gasto' },
+    saved: 'Salvo',
+    sample: 'Vai chover hoje?',
+    samples: {
+      direct: 'Vai, das 15:00 às 18:00. Leve o guarda-chuva.',
+      close: 'Vai, das 15:00 às 18:00. Leve o guarda-chuva para o dentista.',
+      formal: 'Sim, das 15:00 às 18:00. Recomendo levar o guarda-chuva.',
+    },
   },
   persona: {
     name: 'Nome do assistente',

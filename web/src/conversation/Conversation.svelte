@@ -2,10 +2,10 @@
   import { later } from '../lib/lazy'
 
   const attachmentsSheet = later(() => import('./AttachmentsSheet.svelte'))
-  const changesDrawer = later(() => import('./ChangesDrawer.svelte'))
+  const changesDrawer = later(() => import('./ChangesDrawer.svelte'), true)
   // Only where a flow runs.
-  const runCard = later(() => import('../flows/RunCard.svelte'))
-  const runSheet = later(() => import('../flows/RunSheet.svelte'))
+  const runCard = later(() => import('../flows/RunCard.svelte'), true)
+  const runSheet = later(() => import('../flows/RunSheet.svelte'), true)
   // Only while a file is being sent.
   const uploads = later(() => import('./Uploads.svelte'))
 </script>

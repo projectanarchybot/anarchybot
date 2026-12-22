@@ -8,9 +8,10 @@ export type CardName = SettingsGroup | 'tema' | 'idioma' | 'onde' | 'instalar'
 type Look = { icon: IconSource; tone: 'blue' | 'violet' | 'green' | 'orange' }
 
 /** The ones with something for who is not the owner. */
-export const SHARED_GROUPS: SettingsGroup[] = ['avisos', 'acesso']
+export const SHARED_GROUPS: SettingsGroup[] = ['assistente', 'avisos', 'acesso']
 
 export const groupLooks: Record<CardName, Look> = {
+  assistente: { icon: more.smile, tone: 'violet' },
   modelos: { icon: more.cpu, tone: 'blue' },
   servicos: { icon: more.server, tone: 'violet' },
   limite: { icon: more.wallet, tone: 'blue' },

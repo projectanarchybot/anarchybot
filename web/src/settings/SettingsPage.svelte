@@ -23,6 +23,7 @@
   import { groupLooks, SHARED_GROUPS } from './groups'
   import InstallCard from './InstallCard.svelte'
   import LanguageCard from './LanguageCard.svelte'
+  import ModeCard from './ModeCard.svelte'
   import AccountsCard from './AccountsCard.svelte'
   import NoticesCard from './NoticesCard.svelte'
   import PlacesCard from './PlacesCard.svelte'
@@ -55,7 +56,9 @@
 
 {#snippet card(name: SettingsGroup)}
   {#if settings && (app.owns || SHARED_GROUPS.includes(name))}
-    {#if name === 'modelos'}
+    {#if name === 'assistente'}
+      <ModeCard wanted={group === name} />
+    {:else if name === 'modelos'}
       <AccountsCard {settings} wanted={group === name} />
     {:else if name === 'servicos'}
       <ServicesCard providers={settings.providers} wanted={group === name} />
@@ -99,6 +102,7 @@
     {:else}
       <div class="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] items-start gap-3.5">
         <div class="flex flex-col gap-3.5">
+          {@render card('assistente')}
           {@render card('modelos')}
           {@render card('servicos')}
           {@render card('conectores')}

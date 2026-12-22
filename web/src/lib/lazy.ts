@@ -6,17 +6,20 @@ export function lazy<T>(load: () => Promise<T>): () => Promise<T> {
   return () => (loading ??= speakPages().then(load))
 }
 
-const rest: (() => Promise<unknown>)[] = []
+const rest: { part: () => Promise<unknown>; advanced: boolean }[] = []
 
-/** One that most people end up opening: it comes when the page has nothing else to do, or when wanted before that. */
-export function later<T>(load: () => Promise<T>): () => Promise<T> {
+/**
+ * One that most people end up opening: it comes when the page has nothing else to do, or when wanted before that.
+ * An `advanced` one is not brought to the simple screens, which do not offer it.
+ */
+export function later<T>(load: () => Promise<T>, advanced = false): () => Promise<T> {
   const part = lazy(load)
-  rest.push(part)
+  rest.push({ part, advanced })
   return part
 }
 
-export function fetchRest(): void {
-  const fetch = () => void Promise.all(rest.map((part) => part()))
+export function fetchRest(everything: boolean): void {
+  const fetch = () => void Promise.all(rest.filter((one) => everything || !one.advanced).map(({ part }) => part()))
   // Safari has no idle callback.
   if ('requestIdleCallback' in window) requestIdleCallback(fetch)
   else setTimeout(fetch, 1000)

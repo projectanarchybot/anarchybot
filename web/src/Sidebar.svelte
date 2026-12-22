@@ -2,7 +2,7 @@
   import { later } from './lib/lazy'
 
   // Only for who keeps folders.
-  const folderList = later(() => import('./folders/FolderList.svelte'))
+  const folderList = later(() => import('./folders/FolderList.svelte'), true)
 </script>
 
 <script lang="ts">

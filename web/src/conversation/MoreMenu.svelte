@@ -3,7 +3,7 @@
 
   const confirm = later(() => import('../ui/Confirm.svelte'))
   const renameDialog = later(() => import('./RenameDialog.svelte'))
-  const moveDialog = later(() => import('../folders/MoveDialog.svelte'))
+  const moveDialog = later(() => import('../folders/MoveDialog.svelte'), true)
 </script>
 
 <script lang="ts">

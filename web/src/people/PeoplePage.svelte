@@ -119,10 +119,10 @@
             {#if link}
               <Command command={link} label={t.people.copyLink} />
               <p class="text-13 text-muted">{t.people.send}</p>
-              {#if !report.public}<p class="text-13 text-orange-ink">{t.people.onlyHere}</p>{/if}
+              {#if !report.public}<p class="text-13 text-orange-ink">{app.simple ? t.plain.onlyHere : t.people.onlyHere}</p>{/if}
             {/if}
           </div>
-          <p class="text-13 text-muted">{t.people.trust}</p>
+          <p class="text-13 text-muted">{app.simple ? t.plain.trust : t.people.trust}</p>
         </section>
         <section class="card flex-none gap-3! rounded-3xl! p-5!">
           <header class="flex items-baseline gap-3">

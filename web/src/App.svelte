@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, untrack } from 'svelte'
+  import { untrack } from 'svelte'
   import ActivityPill from './conversation/ActivityPill.svelte'
   import Conversation from './conversation/Conversation.svelte'
   import EmptyProject from './EmptyProject.svelte'
@@ -31,33 +31,36 @@
   const firstSteps = lazy(() => import('./first/FirstSteps.svelte'))
 
   // Not needed to show the first screen.
-  const agentsPage = later(() => import('./agents/AgentsPage.svelte'))
-  const skillsPage = later(() => import('./skills/SkillsPage.svelte'))
-  const requestsPage = later(() => import('./requests/RequestsPage.svelte'))
+  const agentsPage = later(() => import('./agents/AgentsPage.svelte'), true)
+  const skillsPage = later(() => import('./skills/SkillsPage.svelte'), true)
+  const requestsPage = later(() => import('./requests/RequestsPage.svelte'), true)
   const routinesPage = later(() => import('./routines/RoutinesPage.svelte'))
-  const flowsPage = later(() => import('./flows/FlowsPage.svelte'))
+  const flowsPage = later(() => import('./flows/FlowsPage.svelte'), true)
   const memoryPage = later(() => import('./memory/MemoryPage.svelte'))
-  const settingsPage = later(() => import('./settings/SettingsPage.svelte'))
-  const usagePage = later(() => import('./usage/UsagePage.svelte'))
+  const settingsPage = later(() => import('./settings/SettingsPage.svelte'), true)
+  const usagePage = later(() => import('./usage/UsagePage.svelte'), true)
   const morePage = later(() => import('./MorePage.svelte'))
-  const browserPage = later(() => import('./browser/BrowserPage.svelte'))
+  const browserPage = later(() => import('./browser/BrowserPage.svelte'), true)
   const search = later(() => import('./search/Search.svelte'))
-  const openFolder = later(() => import('./folders/FolderPage.svelte'))
+  const openFolder = later(() => import('./folders/FolderPage.svelte'), true)
   // The screens for daily life, which who sees everything does not download.
+  const simpleSettings = lazy(() => import('./simple/settings/Settings.svelte'))
   const welcome = lazy(() => import('./simple/welcome/Welcome.svelte'))
   const today = lazy(() => import('./simple/Today.svelte'))
   const menu = lazy(() => import('./simple/Menu.svelte'))
 
   const newConversation = later(() => import('./NewConversation.svelte'))
-  const folderDialog = later(() => import('./projects/FolderDialog.svelte'))
-  const assembleDialog = later(() => import('./team/AssembleDialog.svelte'))
-
-  onMount(fetchRest)
+  const folderDialog = later(() => import('./projects/FolderDialog.svelte'), true)
+  const assembleDialog = later(() => import('./team/AssembleDialog.svelte'), true)
 
   // Which programs have an account is only told when asked.
   const arrived = $derived(app.workspace !== undefined)
   $effect(() => {
-    if (arrived) untrack(() => void app.change({ type: 'settings' }).catch(() => {}))
+    if (!arrived) return
+    untrack(() => {
+      fetchRest(!app.simple)
+      void app.change({ type: 'settings' }).catch(() => {})
+    })
   })
 
   /** Home is where the choices still to be made are asked for. The other pages stay reachable. */
@@ -135,7 +138,11 @@
 {/snippet}
 
 {#snippet settings(shown: NonNullable<typeof workspace>)}
-  {#await settingsPage() then { default: SettingsPage }}<SettingsPage workspace={shown} />{/await}
+  {#if app.simple}
+    {#await simpleSettings() then { default: Settings }}<Settings workspace={shown} />{/await}
+  {:else}
+    {#await settingsPage() then { default: SettingsPage }}<SettingsPage workspace={shown} />{/await}
+  {/if}
 {/snippet}
 
 {#snippet usage(shown: NonNullable<typeof workspace>)}

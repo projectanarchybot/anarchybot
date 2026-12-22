@@ -152,6 +152,7 @@ const en: PageWords = {
   themes: { light: 'Light', dark: 'Dark', system: 'System' },
   settingsPage: {
     groups: {
+      assistente: 'Your assistant',
       modelos: 'Accounts',
       servicos: 'Other models',
       limite: 'Limit of everyone',
@@ -168,7 +169,7 @@ const en: PageWords = {
     },
     keptHere: 'Everything is kept on the computer of anarchy',
     loading: 'Loading',
-    atLimit: 'On reaching the limit, the agents stop and tell you.',
+    atLimit: 'On reaching the limit, work stops and you are told.',
     changeLimit: 'Change the limit',
     limitInDollars: 'Monthly limit, in US$',
     emptyIsNoLimit: 'Leave empty for no limit.',
@@ -700,6 +701,30 @@ const en: PageWords = {
     done: 'done',
     failed: 'did not work',
     empty: 'Nothing planned for today. Ask for a reminder, or tell what you need to do.',
+  },
+  mode: {
+    title: 'Advanced mode',
+    help: 'Shows the whole team, code, terminal and working folders.',
+  },
+  plain: {
+    groups: {
+      assistente: 'Your assistant',
+      avisos: 'Notices',
+      modelos: 'Linked accounts',
+      limite: 'Plan and spending',
+      pessoas: 'Family',
+      acesso: 'Password and security',
+    },
+    trust: 'Who takes part asks for things that run on this computer. Invite only people you trust.',
+    onlyHere: 'This link only works on this computer.',
+    abilities: { talk: 'Talk to the assistant', agents: 'Change the assistant', accounts: 'Accounts and spending' },
+    saved: 'Saved',
+    sample: 'Will it rain today?',
+    samples: {
+      direct: 'Yes, from 15:00 to 18:00. Take an umbrella.',
+      close: 'Yes, from 15:00 to 18:00. Take an umbrella to the dentist.',
+      formal: 'Yes, from 15:00 to 18:00. I advise taking an umbrella.',
+    },
   },
   persona: {
     name: "Assistant's name",
