@@ -53,6 +53,7 @@ import {
   wholeFile,
   workspace,
 } from './data'
+import { dayConversations, dayHome, dayWorkspace } from './day'
 import { DemoBrowser } from './browser'
 import { DemoDesk } from './desk'
 import { DemoMemory } from './memory'
@@ -84,8 +85,8 @@ const READY_BOTS: ReadyBot[] = [
 
 type Started = Extract<Question, { type: 'startAssistant' }>
 
-/** `live` keeps going by itself. The others stand still, to be looked at and measured. `first` is before any choice, `keys` the same where only API keys are taken, and `viewer` is someone who only reads. */
-export type Scene = 'live' | 'still' | 'states' | 'limits' | 'offline' | 'hostile' | 'first' | 'keys' | 'team' | 'viewer'
+/** `live` keeps going by itself. The others stand still, to be looked at and measured. `first` is before any choice, `keys` the same where only API keys are taken, `viewer` is someone who only reads, and `day` a day of the simple screens. */
+export type Scene = 'live' | 'still' | 'states' | 'limits' | 'offline' | 'hostile' | 'first' | 'keys' | 'team' | 'viewer' | 'day'
 
 type Turn = { conversationId: string; agentId: string; text: string }
 
@@ -129,11 +130,19 @@ export class DemoServer implements Connection {
         ? [{ ...hostile, id: pix.id }]
         : scene === 'team'
           ? [teamwork]
-          : conversations
+          : scene === 'day'
+            ? dayConversations
+            : conversations
     this.#conversations = new Map(list.map((conversation) => [conversation.id, conversation]))
     const isNew = scene === 'first' || scene === 'keys'
     this.#memory = new DemoMemory(isNew)
     this.#skills = new DemoSkills(isNew)
+    if (scene === 'day') {
+      this.#workspace = dayWorkspace
+      this.#flows = []
+      this.#routines = []
+      return
+    }
     if (!isNew) {
       this.#workspace = { ...workspace, proposals: this.#memory.waiting, skillProposals: this.#skills.waiting, ...(scene === 'viewer' && asViewer) }
       return
@@ -238,7 +247,10 @@ export class DemoServer implements Connection {
       case 'answered':
         return this.#answered
       case 'home':
-        return { callsMe: this.#persona.callsMe, ready: readyAtHome, coming: comingAfter(this.#routines) }
+        return {
+          callsMe: this.#persona.callsMe,
+          ...(this.#scene === 'day' ? dayHome : { ready: readyAtHome, coming: comingAfter(this.#routines) }),
+        }
       case 'wholeFile':
         return wholeFile
       case 'terminals':
@@ -738,7 +750,7 @@ export class DemoServer implements Connection {
   }
 }
 
-const SCENES: readonly Scene[] = ['live', 'still', 'states', 'limits', 'offline', 'hostile', 'first', 'keys', 'team', 'viewer']
+const SCENES: readonly Scene[] = ['live', 'still', 'states', 'limits', 'offline', 'hostile', 'first', 'keys', 'team', 'viewer', 'day']
 
 export function readScene(wanted: string): Scene {
   return SCENES.find((scene) => scene === wanted) ?? 'live'

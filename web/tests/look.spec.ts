@@ -247,6 +247,15 @@ const browsing = (prefix: string, size?: Screen['size']): Screen[] =>
 const REFUSED_SESSION = /status of 401/
 
 const screens: Screen[] = [
+  // The day of the drawings, to be compared with them.
+  { name: 'dia-inicio', path: '/?scene=day' },
+  { name: 'celular-dia-inicio', path: '/?scene=day', size: phone },
+  { name: 'dia-conversa', path: '/?scene=day#/conversa/viagem' },
+  { name: 'celular-dia-conversa', path: '/?scene=day#/conversa/viagem', size: phone },
+  { name: 'dia-bot', path: '/?scene=day#/agentes/lia' },
+  { name: 'celular-dia-bot', path: '/?scene=day#/agentes/lia', size: phone },
+  { name: 'dia-apps', path: '/?scene=day#/apps' },
+  { name: 'celular-dia-apps', path: '/?scene=day#/apps', size: phone },
   { name: 'conversa', path: '/?scene=still#/conversas' },
   ...conversationMenu(''),
   ...conversationMenu('tablet-', tablet),
