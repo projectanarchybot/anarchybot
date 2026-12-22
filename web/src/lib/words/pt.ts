@@ -183,7 +183,7 @@ const pt = {
     },
     connect: 'Conectar',
     limitBackAt: (when: string) => `O limite volta ${when}`,
-    waitReset: 'Continuar quando voltar',
+    waitReset: 'Esperar',
     backAt: (when: string) => `Volta ${when}`,
     paused: (name: string) => `${name} espera o limite`,
     cancel: 'Cancelar',

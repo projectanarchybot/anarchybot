@@ -181,7 +181,7 @@ const en: Words = {
     },
     connect: 'Connect',
     limitBackAt: (when: string) => `The limit resets ${when}`,
-    waitReset: 'Continue when it resets',
+    waitReset: 'Wait',
     backAt: (when: string) => `Back ${when}`,
     paused: (name: string) => `${name} is waiting for the limit`,
     cancel: 'Cancel',
