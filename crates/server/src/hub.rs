@@ -667,7 +667,7 @@ mod tests {
     fn start(hub: &Hub, conversation_id: &ConversationId, message_id: &MessageId) {
         hub.apply(Event::Message {
             conversation_id: conversation_id.clone(),
-            message: message(message_id, "", true),
+            message: Box::new(message(message_id, "", true)),
         });
     }
 

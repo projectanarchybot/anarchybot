@@ -16,7 +16,8 @@ pub enum Event {
     Memory,
     Message {
         conversation_id: ConversationId,
-        message: Message,
+        /// Boxed: it is much larger than what any other event carries.
+        message: Box<Message>,
     },
     /// A piece of an open message.
     Text {

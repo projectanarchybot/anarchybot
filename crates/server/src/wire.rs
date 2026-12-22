@@ -1027,7 +1027,7 @@ impl Change {
                 conversation_id.clone(),
                 Self::Message {
                     conversation_id,
-                    message,
+                    message: *message,
                 },
             ),
             Event::Text {

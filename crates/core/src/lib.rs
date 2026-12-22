@@ -614,7 +614,7 @@ impl Inner {
     ) {
         self.tell(Event::Message {
             conversation_id: conversation_id.clone(),
-            message: anarchy_store::Message {
+            message: Box::new(anarchy_store::Message {
                 id: message.id,
                 agent_id: None,
                 routine,
@@ -627,7 +627,7 @@ impl Inner {
                 read_by: None,
                 switched: None,
                 asked: None,
-            },
+            }),
         });
         if let Some(agent_ids) = team {
             self.tell(Event::Team {

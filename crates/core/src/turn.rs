@@ -164,13 +164,13 @@ impl<'a> Draft<'a> {
         });
         inner.tell(Event::Message {
             conversation_id: self.turn.conversation_id.clone(),
-            message: Message {
+            message: Box::new(Message {
                 id: next,
                 at,
                 switched: None,
                 asked: None,
                 ..self.turn.answer.clone()
-            },
+            }),
         });
     }
 }
@@ -183,7 +183,7 @@ impl Inner {
                 Some(Next::Started(turn)) => {
                     self.tell(Event::Message {
                         conversation_id: turn.conversation_id.clone(),
-                        message: turn.answer.clone(),
+                        message: Box::new(turn.answer.clone()),
                     });
                     return Ok(Some(*turn));
                 }
