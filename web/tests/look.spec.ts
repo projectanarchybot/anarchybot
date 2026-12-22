@@ -29,8 +29,11 @@ const write = (text: string) => (page: Page) => page.getByRole('textbox', { name
 const goUp = async (page: Page) => {
   await page.locator('article').first().waitFor()
   await page.locator('[data-scroller]').hover({ position: { x: 100, y: 100 } })
-  await page.mouse.wheel(0, -500)
-  await expect(page.getByRole('button', { name: /Ir para o fim|espera você/ })).toBeVisible()
+  // What loads late takes the page back to the end, so one turn of the wheel may not be enough.
+  await expect(async () => {
+    await page.mouse.wheel(0, -500)
+    await expect(page.getByRole('button', { name: /Ir para o fim|espera você/ })).toBeVisible({ timeout: 500 })
+  }).toPass()
 }
 
 const appears = (role: 'dialog' | 'textbox' | 'heading', name: string) => (page: Page) => expect(page.getByRole(role, { name })).toBeVisible()
