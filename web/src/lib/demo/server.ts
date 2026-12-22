@@ -36,6 +36,7 @@ import {
   wholeFile,
   workspace,
 } from './data'
+import { changeRoutines, demoRoutines } from './routines'
 import { changeSettings, demoSettings, emptySettings } from './settings'
 
 /** `live` keeps going by itself. The others stand still, to be looked at and measured. `first` is before any choice. */
@@ -50,6 +51,7 @@ export class DemoServer implements Connection {
   #workspace: Workspace = workspace
   #settings: Settings = demoSettings
   #answered: AnsweredRequest[] = answeredBefore
+  #routines = demoRoutines
   #conversations: Map<string, Conversation>
   /** What each conversation still has to answer. The first turn is the one running. */
   #turns = new Map<string, Turn[]>()
@@ -67,6 +69,7 @@ export class DemoServer implements Connection {
     const { models } = workspace
     this.#workspace = { projects: [], models, agents: [], conversations: [], requests: [], live: [] }
     this.#settings = emptySettings
+    this.#routines = []
     this.#conversations.clear()
     this.#elsewhere.clear()
   }
@@ -116,6 +119,14 @@ export class DemoServer implements Connection {
         return wholeFile
       case 'newCode':
         return '482913'
+      case 'routines':
+      case 'putRoutine':
+      case 'removeRoutine':
+      case 'runRoutine':
+        this.#routines = changeRoutines(this.#routines, question)
+        return { list: this.#routines, public: false }
+      case 'newCallAddress':
+        return { url: `http://127.0.0.1:4173/call/${question.id}`, secret: 'demo-secret' }
       default:
         this.#settings = changeSettings(this.#settings, question)
         if (question.type === 'setLimit' && this.#workspace.spend) {

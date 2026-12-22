@@ -4,7 +4,9 @@
   import { timeOfDay } from '../lib/format'
   import { engineNames, t } from '../lib/texts'
   import AgentBadge from '../ui/AgentBadge.svelte'
+  import Icon from '../ui/Icon.svelte'
   import Markdown from '../ui/Markdown.svelte'
+  import Tag from '../ui/Tag.svelte'
   import ApprovalCard from './ApprovalCard.svelte'
   import Steps from './Steps.svelte'
 
@@ -44,8 +46,9 @@
     </div>
   </article>
 {:else}
-  <article class="flex justify-end" id="message-{message.id}">
+  <article class="flex flex-col items-end gap-1.5" id="message-{message.id}">
     <h2 class="sr-only">{t.you}, {at}</h2>
+    {#if message.routine !== undefined}<Tag><Icon name="calendarClock" size={14} />{t.routines.from(message.routine)}</Tag>{/if}
     <p
       class="max-w-[500px] rounded-[22px] rounded-br-lg bg-field px-4.5 py-[13px] text-15 [overflow-wrap:anywhere] whitespace-pre-wrap max-mid:max-w-[84%] max-mid:border max-mid:border-line max-mid:bg-panel max-mid:px-4 max-mid:py-3"
     >{message.plainText}</p>

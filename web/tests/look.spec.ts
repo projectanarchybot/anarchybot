@@ -76,6 +76,12 @@ const removing = async (page: Page) => {
   await expect(page.getByRole('dialog')).toBeVisible()
 }
 
+const newAddress = async (page: Page) => {
+  await opening('Criar novo endereço')(page)
+  await page.getByRole('dialog').getByRole('button', { name: 'Criar novo endereço' }).click()
+  await expect(page.getByText('demo-secret').first()).toBeVisible()
+}
+
 /** The browser logs the answer that asks for the code. */
 const REFUSED_SESSION = /status of 401/
 
@@ -115,6 +121,13 @@ const screens: Screen[] = [
   { name: 'celular-trocar', path: '/?scene=still', size: phone, prepare: projects },
   { name: 'celular-pasta', path: '/?scene=still', size: phone, prepare: folder },
   { name: 'celular-pedidos', path: '/?scene=still#/pedidos', size: phone },
+  { name: 'rotinas', path: '/?scene=still#/rotinas/testes', prepare: form },
+  { name: 'rotina-nova', path: '/?scene=still#/rotinas/nova', prepare: form },
+  { name: 'rotina-endereco', path: '/?scene=still#/rotinas/site', prepare: opening('Criar novo endereço') },
+  { name: 'rotina-segredo', path: '/?scene=still#/rotinas/site', prepare: newAddress },
+  { name: 'tablet-rotinas', path: '/?scene=still#/rotinas/testes', size: tablet, prepare: form },
+  { name: 'celular-rotinas', path: '/?scene=still#/rotinas', size: phone },
+  { name: 'celular-rotina', path: '/?scene=still#/rotinas/testes', size: phone, prepare: form },
   { name: 'config', path: '/?scene=still#/configuracoes', prepare: settingsLoaded },
   { name: 'tablet-config', path: '/?scene=still#/configuracoes', size: tablet, prepare: settingsLoaded },
   { name: 'celular-config', path: '/?scene=still#/configuracoes', size: phone, prepare: settingsLoaded },

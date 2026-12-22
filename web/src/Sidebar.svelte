@@ -2,7 +2,7 @@
   import { useApp } from './lib/app.svelte'
   import { parentFolder } from './lib/folders'
   import type { Workspace } from './lib/protocol'
-  import { AGENTS, conversationHref, REQUESTS, SETTINGS, type Route } from './lib/route'
+  import { AGENTS, conversationHref, REQUESTS, ROUTINES, SETTINGS, type Route } from './lib/route'
   import { t } from './lib/texts'
   import ProjectMenu from './projects/ProjectMenu.svelte'
   import Count from './ui/Count.svelte'
@@ -57,6 +57,7 @@
   <nav class="flex flex-none flex-col gap-0.5" aria-label={t.sections}>
     {@render section('inbox', t.requests, 'requests', REQUESTS, app.requestsWaiting)}
     {@render section('users', t.agents, 'agents', AGENTS)}
+    {@render section('calendarClock', t.routines.title, 'routines', ROUTINES)}
     {@render section('settings', t.settings, 'settings', SETTINGS)}
   </nav>
 

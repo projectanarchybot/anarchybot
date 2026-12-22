@@ -21,7 +21,7 @@ export function since(at: number, now: number): string {
 export const dayOf = (at: number, now: number): string => (daysBetween(at, now) === 0 ? t.today : since(at, now))
 
 export const startOfDay = (at: number): number => new Date(at).setHours(0, 0, 0, 0)
-const daysBetween = (at: number, now: number): number => Math.round((startOfDay(now) - startOfDay(at)) / 86_400_000)
+export const daysBetween = (at: number, now: number): number => Math.round((startOfDay(now) - startOfDay(at)) / 86_400_000)
 
 export const monthName = (at: number): string => month.format(at)
 export const list = (items: string[]): string => names.format(items)

@@ -75,6 +75,8 @@ export type Workspace = {
   spend?: Spend
   /** Every request waiting for the person, of all projects. */
   requests: Request[]
+  /** Another one means the routines are to be asked for again. */
+  routinesRev?: number
   /** Agents working right now, in any conversation. */
   live: { conversationId: string; activity: Activity }[]
 }
@@ -129,6 +131,8 @@ export type Message = {
   approval?: Approval
   /** Still being written. */
   open?: boolean
+  /** The name of the routine that wrote it in the place of the person. */
+  routine?: string
 }
 
 export type FailureKind = 'signedOut' | 'quotaExceeded' | 'overloaded' | 'contextFull' | 'serverStopped' | 'other'
@@ -192,11 +196,51 @@ export type Conversation = {
 /** The messages right before the ones the screen has. */
 export type Older = { messages: Message[]; hasOlder: boolean }
 
+/** `days`: 1 is Monday, 7 is Sunday. A `monthDay` past the end of a month is its last day. */
+export type When =
+  | { kind: 'clock'; days: number[]; at: string; monthDay?: number }
+  | { kind: 'every'; minutes: number }
+  | { kind: 'call' }
+
+/** What the person decides about a routine. */
+export type RoutinePlan = {
+  id: string
+  name: string
+  agentId: string
+  task: string
+  on: boolean
+  when: When
+  /** The time zone the times of the clock are in. */
+  zone: string
+  /** Always in one conversation, or a new one each time. */
+  where: 'same' | 'new'
+}
+
+export type RunStatus = 'queued' | 'running' | 'waiting' | 'done' | 'stopped' | 'failed' | 'limit'
+
+export type Run = { at: number; status: RunStatus; tookMs?: number; spentUsd?: number; conversationId: string; messageId: string }
+
+export type Routine = RoutinePlan & {
+  projectId: string
+  conversationId?: string
+  next?: number
+  /** Why it turned itself off. */
+  off?: 'agent' | 'folder'
+  /** The latest first. */
+  runs: Run[]
+}
+
+/** `public`: services outside the computer of the server can reach it. */
+export type Routines = { list: Routine[]; public: boolean }
+
+/** Told once. */
+export type CallAddress = { url: string; secret: string }
+
 /** `signedOut` asks for the code of the program. `expired` says this browser was in before. */
 export type Link = { state: 'online' } | { state: 'offline'; retryAt: number } | { state: 'signedOut'; expired: boolean }
 
 /** Why the server refused. The screen writes the words. */
-export type Reason = 'missing' | 'taken' | 'folder' | 'notInstalled' | 'notSignedIn' | 'offline' | 'invalid' | 'server' | 'tooBig' | 'full' | 'noSession' | 'noSpace'
+export type Reason = 'missing' | 'taken' | 'folder' | 'notInstalled' | 'notSignedIn' | 'offline' | 'invalid' | 'busy' | 'server' | 'tooBig' | 'full' | 'noSession' | 'noSpace'
 
 export class Refusal extends Error {
   readonly reason: Reason
@@ -301,8 +345,18 @@ export type Question =
   /** The latest requests already answered or expired, newest first. */
   | { type: 'answered' }
   | SettingsQuestion
+  | RoutineQuestion
+  /** Ends the secret the address had. */
+  | { type: 'newCallAddress'; id: string }
   /** A new code to enter with. */
   | { type: 'newCode' }
+
+/** Each of these is answered with the routines of the project as they stand after it. */
+export type RoutineQuestion =
+  | { type: 'routines' }
+  | { type: 'putRoutine'; routine: RoutinePlan }
+  | { type: 'removeRoutine'; id: string }
+  | { type: 'runRoutine'; id: string }
 
 /** Each of these is answered with how the settings stand after it. */
 export type SettingsQuestion =
@@ -338,6 +392,8 @@ type ReplyData = {
   answered: AnsweredRequest[]
   settings: Settings
   code: string
+  routines: Routines
+  callAddress: CallAddress
 }
 
 /** Where in its `reply` the answer to a question comes. The questions not listed here are only done or refused. */
@@ -359,6 +415,11 @@ export const ANSWERED_IN = {
   backUp: 'settings',
   endSession: 'settings',
   newCode: 'code',
+  routines: 'routines',
+  putRoutine: 'routines',
+  removeRoutine: 'routines',
+  runRoutine: 'routines',
+  newCallAddress: 'callAddress',
 } as const
 
 export type ReplyTo<T extends Question['type']> = T extends keyof typeof ANSWERED_IN ? ReplyData[(typeof ANSWERED_IN)[T]] : undefined

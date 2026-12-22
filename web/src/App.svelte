@@ -27,12 +27,13 @@
   // Not needed to show the first screen, so downloaded apart, once the page has nothing else to do.
   const agentsPage = lazy(() => import('./agents/AgentsPage.svelte'))
   const requestsPage = lazy(() => import('./requests/RequestsPage.svelte'))
+  const routinesPage = lazy(() => import('./routines/RoutinesPage.svelte'))
   const settingsPage = lazy(() => import('./settings/SettingsPage.svelte'))
   const newConversation = lazy(() => import('./NewConversation.svelte'))
   const folderDialog = lazy(() => import('./projects/FolderDialog.svelte'))
 
   onMount(() => {
-    const prefetch = () => void Promise.all([agentsPage(), requestsPage(), settingsPage(), newConversation(), folderDialog()])
+    const prefetch = () => void Promise.all([agentsPage(), requestsPage(), routinesPage(), settingsPage(), newConversation(), folderDialog()])
     // Safari has no idle callback.
     if ('requestIdleCallback' in window) requestIdleCallback(prefetch)
     else setTimeout(prefetch, 1000)
@@ -58,7 +59,7 @@
     if (id !== undefined) return untrack(() => app.open(id))
   })
 
-  const PAGE_NAMES = { agents: t.agents, requests: t.requests, settings: t.settings }
+  const PAGE_NAMES = { agents: t.agents, routines: t.routines.title, requests: t.requests, settings: t.settings }
   const title = $derived(app.route.page in PAGE_NAMES ? PAGE_NAMES[app.route.page as keyof typeof PAGE_NAMES] : app.current?.title)
 </script>
 
@@ -67,6 +68,10 @@
 
 {#snippet requests(shown: NonNullable<typeof workspace>)}
   {#await requestsPage() then { default: RequestsPage }}<RequestsPage workspace={shown} />{/await}
+{/snippet}
+
+{#snippet routines(shown: NonNullable<typeof workspace>)}
+  {#await routinesPage() then { default: RoutinesPage }}<RoutinesPage workspace={shown} />{/await}
 {/snippet}
 
 {#snippet settings(shown: NonNullable<typeof workspace>)}
@@ -90,6 +95,8 @@
       {#if !narrow.current}<Sidebar {workspace} />{/if}
       {#if app.route.page === 'agents'}
         {@render agents(workspace)}
+      {:else if app.route.page === 'routines'}
+        {@render routines(workspace)}
       {:else if app.route.page === 'requests'}
         {@render requests(workspace)}
       {:else if app.route.page === 'settings'}

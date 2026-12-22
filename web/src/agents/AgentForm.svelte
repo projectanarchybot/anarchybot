@@ -15,6 +15,7 @@
   import IconButton from '../ui/IconButton.svelte'
   import Segmented from '../ui/Segmented.svelte'
   import Select from '../ui/Select.svelte'
+  import Unsaved from '../ui/Unsaved.svelte'
   import LimitCard from './LimitCard.svelte'
   import LookPicker from './LookPicker.svelte'
   import ToolList from './ToolList.svelte'
@@ -34,8 +35,6 @@
   let busy = $state(false)
   let justSaved = $state(false)
   let removing = $state(false)
-  /** Goes where the person was heading, once they agree to lose what was not saved. */
-  let leave = $state.raw<() => void>()
 
   const isNew = $derived(agentId === NEW_AGENT_ID)
   const agent = $derived(app.agent(agentId))
@@ -59,10 +58,6 @@
   load()
   // The connectors to choose among. Without them the form still works.
   app.change({ type: 'settings' }).catch(() => {})
-
-  $effect(() => {
-    if (dirty) return app.holdLeaving((go) => (leave = go))
-  })
 
   async function save() {
     if (!draft || busy) return
@@ -96,8 +91,6 @@
     }
   }
 </script>
-
-<svelte:window onbeforeunload={(event) => dirty && event.preventDefault()} />
 
 {#snippet identity(profile: Profile, size: number)}
   <AgentBadge agent={profile} {size} />
@@ -229,14 +222,4 @@
     oncancel={() => (removing = false)}
   />
 {/if}
-{#if leave}
-  <Confirm
-    icon="trash"
-    title={t.form.discardTitle}
-    text={t.form.discardText}
-    confirmLabel={t.form.discard}
-    cancelLabel={t.form.keepEditing}
-    onconfirm={() => leave?.()}
-    oncancel={() => (leave = undefined)}
-  />
-{/if}
+<Unsaved {dirty} />

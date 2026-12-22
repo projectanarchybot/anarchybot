@@ -3,7 +3,7 @@
   import LinkPill from './conversation/LinkPill.svelte'
   import { useApp } from './lib/app.svelte'
   import type { Workspace } from './lib/protocol'
-  import { conversationHref } from './lib/route'
+  import { conversationHref, ROUTINES } from './lib/route'
   import { t } from './lib/texts'
   import ProjectMenu from './projects/ProjectMenu.svelte'
   import Tabs from './Tabs.svelte'
@@ -32,6 +32,7 @@
         </button>
       </h1>
       <ProjectMenu {workspace} id={PROJECTS} top={60} />
+      <IconButton icon="calendarClock" label={t.routines.title} size={44} href={ROUTINES} />
       <IconButton icon="squarePen" label={t.newConversation} look="strong" size={44} href="#/nova" />
     </header>
 

@@ -1,0 +1,187 @@
+<script lang="ts">
+  import { narrow, useApp } from '../lib/app.svelte'
+  import { choosable } from '../lib/agents'
+  import { Asking } from '../lib/asking.svelte'
+  import type { CallAddress, Routine, RoutinePlan, Routines, Workspace } from '../lib/protocol'
+  import { NEW_ROUTINE_ID, newId, routineHref, ROUTINES } from '../lib/route'
+  import { t } from '../lib/texts'
+  import AgentBadge from '../ui/AgentBadge.svelte'
+  import Alert from '../ui/Alert.svelte'
+  import Button from '../ui/Button.svelte'
+  import Confirm from '../ui/Confirm.svelte'
+  import IconButton from '../ui/IconButton.svelte'
+  import Select from '../ui/Select.svelte'
+  import Unsaved from '../ui/Unsaved.svelte'
+  import CallSecret from './CallSecret.svelte'
+  import { newPlan, planOf } from './plan'
+  import RunList from './RunList.svelte'
+  import WhenPicker from './WhenPicker.svelte'
+
+  type Props = {
+    workspace: Workspace
+    /** Absent for a new one. */
+    routine?: Routine
+    public: boolean
+    onchange: (routines: Routines) => void
+  }
+  let { workspace, routine, public: reachable, onchange }: Props = $props()
+
+  const app = useApp()
+  const saving = new Asking()
+
+  /** As the server has it, or as a new one starts. The page makes another form for another routine. */
+  // svelte-ignore state_referenced_locally
+  let saved = $state.raw<RoutinePlan>(routine ? planOf(routine) : newPlan(workspace, newId()))
+  // svelte-ignore state_referenced_locally
+  let draft = $state<RoutinePlan>(structuredClone(saved))
+  let address = $state.raw<CallAddress>()
+  let removing = $state(false)
+  let replacing = $state(false)
+
+  const agents = $derived(choosable(workspace.agents))
+  const agent = $derived(app.agent(draft.agentId))
+  const dirty = $derived(JSON.stringify(draft) !== JSON.stringify(saved))
+  const callable = $derived(routine !== undefined && saved.when.kind === 'call')
+
+  async function makeAddress() {
+    replacing = false
+    await saving.run(async () => (address = await app.ask({ type: 'newCallAddress', id: draft.id })))
+  }
+
+  async function save(): Promise<boolean> {
+    const plan = $state.snapshot(draft)
+    plan.name = plan.name.trim()
+    // The switch of the list may have changed it meanwhile.
+    plan.on = routine?.on ?? true
+    const needsAddress = plan.when.kind === 'call' && (routine === undefined || saved.when.kind !== 'call')
+    const done = await saving.run(async () => onchange(await app.ask({ type: 'putRoutine', routine: plan })))
+    if (!done) return false
+    saved = structuredClone(plan)
+    draft = plan
+    if (needsAddress) await makeAddress()
+    // Not while the secret is on screen, which a new form would lose.
+    if (routine === undefined && !address) location.replace(routineHref(plan.id))
+    return true
+  }
+
+  async function runNow() {
+    if (dirty && !(await save())) return
+    await saving.run(async () => onchange(await app.ask({ type: 'runRoutine', id: draft.id })))
+  }
+
+  async function remove() {
+    removing = false
+    const done = await saving.run(async () => onchange(await app.ask({ type: 'removeRoutine', id: draft.id })))
+    if (!done) return
+    // Nothing left to keep from being lost.
+    saved = $state.snapshot(draft)
+    location.replace(ROUTINES)
+  }
+</script>
+
+<main class="flex h-full min-w-0 flex-col max-mid:w-full mid:w-88 mid:flex-none mid:overflow-hidden mid:rounded-[24px] mid:surface wide:w-105">
+  <form
+    class="flex min-h-0 flex-1 flex-col"
+    onsubmit={(event) => {
+      event.preventDefault()
+      void save()
+    }}
+  >
+    <header class="flex flex-none items-center gap-2 px-5 pt-5 pb-3 max-mid:px-3 max-mid:pt-2">
+      {#if narrow.current}<IconButton icon="chevronLeft" label={t.back} size={44} iconSize={22} href={ROUTINES} />{/if}
+      <input
+        class="min-w-0 flex-1 rounded-xl bg-transparent px-1 text-18 font-semibold placeholder:text-muted"
+        aria-label={t.routines.name}
+        placeholder={t.routines.name}
+        autocomplete="off"
+        required
+        bind:value={draft.name}
+      />
+      {#if !narrow.current}<IconButton icon="x" label={t.close} href={ROUTINES} />{/if}
+    </header>
+
+    <div class="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-5 pt-1 pb-4 max-mid:px-4">
+      {#if saving.failure}<Alert>{saving.failure}</Alert>{/if}
+      <div class="flex flex-col gap-2">
+        <span class="font-medium" aria-hidden="true">{t.routines.who}</span>
+        <span class="relative">
+          <span class="pointer-events-none absolute top-2.5 left-3 z-10"><AgentBadge {agent} size={28} /></span>
+          <Select class="w-full [&_select]:pl-13!" aria-label={t.routines.who} value={draft.agentId} onchoose={(id) => (draft.agentId = id)}>
+            {#each agents as one (one.id)}
+              <option value={one.id}>{one.name}</option>
+            {/each}
+            {#if agent.removed}<option value={draft.agentId}>{agent.name}</option>{/if}
+          </Select>
+        </span>
+      </div>
+      <label class="flex flex-col gap-2 font-medium">
+        {t.routines.task}
+        <textarea
+          class="control min-h-24 resize-none py-3 font-normal max-mid:text-16"
+          placeholder={t.routines.taskPlaceholder}
+          required
+          bind:value={draft.task}
+        ></textarea>
+      </label>
+      <section class="flex flex-col gap-3">
+        <h3 class="font-medium">{t.routines.when}</h3>
+        <WhenPicker bind:when={draft.when} />
+        {#if draft.when.kind === 'call'}
+          {#if address}
+            <CallSecret {address} />
+          {:else if callable}
+            <Button class="h-10 self-start px-4.5" onclick={() => (replacing = true)}>{t.routines.newAddress}</Button>
+          {:else}
+            <p class="text-13 text-muted">{t.routines.saveFirst}</p>
+          {/if}
+          {#if !reachable}<p class="text-13 text-orange-ink">{t.routines.onlyHere}</p>{/if}
+        {/if}
+      </section>
+      <label class="flex flex-col gap-2 font-medium">
+        {t.routines.where}
+        <Select class="font-normal" value={draft.where} onchoose={(where) => (draft.where = where as RoutinePlan['where'])}>
+          {#each ['same', 'new'] as const as place (place)}
+            <option value={place}>{t.routines.places[place]}</option>
+          {/each}
+        </Select>
+      </label>
+      {#if routine && routine.runs.length > 0}
+        <section class="flex flex-col gap-1">
+          <h3 class="font-medium">{t.routines.latest}</h3>
+          <RunList runs={routine.runs} />
+        </section>
+      {/if}
+    </div>
+
+    <footer class="flex flex-none items-center gap-2 px-5 pt-2 pb-5 max-mid:px-4 max-mid:pb-3">
+      {#if routine}
+        <Button onclick={() => void runNow()}>{t.routines.runNow}</Button>
+        <Button look="quiet" onclick={() => (removing = true)}>{t.form.remove}</Button>
+      {/if}
+      <span class="flex-1"></span>
+      <Button look="strong" class="h-10 px-4.5 max-mid:h-11" type="submit" aria-busy={saving.busy}>{t.form.save}</Button>
+    </footer>
+  </form>
+</main>
+
+<Unsaved {dirty} />
+{#if removing}
+  <Confirm
+    icon="trash"
+    title={t.form.removeTitle(saved.name)}
+    text={t.routines.removeText}
+    confirmLabel={t.form.removeConfirm(saved.name)}
+    onconfirm={() => void remove()}
+    oncancel={() => (removing = false)}
+  />
+{/if}
+{#if replacing}
+  <Confirm
+    icon="retry"
+    title={t.routines.newAddressTitle}
+    text={t.routines.newAddressText}
+    confirmLabel={t.routines.newAddress}
+    onconfirm={() => void makeAddress()}
+    oncancel={() => (replacing = false)}
+  />
+{/if}
