@@ -8,6 +8,7 @@
   import IconButton from '../ui/IconButton.svelte'
   import FlowForm from './FlowForm.svelte'
   import FlowList from './FlowList.svelte'
+  import RunDialog from './RunDialog.svelte'
   import { newFlow } from './flow'
   import Views from './Views.svelte'
 
@@ -18,6 +19,8 @@
 
   let flows = $state.raw<Flow[]>()
   let routines = $state.raw<Routine[]>([])
+  /** The flow being asked what to run for. */
+  let starting = $state<string>()
 
   const id = $derived(app.route.page === 'flows' ? app.route.id : undefined)
   const selected = $derived(flows?.find((one) => one.id === id))
@@ -61,6 +64,9 @@
 {/if}
 {#if flows && open}
   {#key id}
-    <FlowForm {workspace} flow={selected} initial={selected ?? newFlow(workspace, newId())} onchange={(latest) => (flows = latest)} />
+    <FlowForm {workspace} flow={selected} initial={selected ?? newFlow(workspace, newId())} onchange={(latest) => (flows = latest)} onrun={(flowId) => (starting = flowId)} />
   {/key}
+{/if}
+{#if starting}
+  <RunDialog flowId={starting} onclose={() => (starting = undefined)} />
 {/if}

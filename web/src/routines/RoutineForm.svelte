@@ -129,18 +129,18 @@
       </Select>
     </label>
   {:else}
-  <div class="flex flex-col gap-2">
-    <span class="font-medium" aria-hidden="true">{t.routinesPage.who}</span>
-    <span class="relative">
-      <span class="pointer-events-none absolute top-2.5 left-3 z-10"><AgentBadge {agent} size={28} /></span>
-      <Select class="w-full [&_select]:pl-13!" aria-label={t.routinesPage.who} value={draft.agentId} onchoose={(id) => (draft.agentId = id)}>
-        {#each agents as one (one.id)}
-          <option value={one.id}>{one.name}</option>
-        {/each}
-        {#if agent.removed}<option value={draft.agentId}>{agent.name}</option>{/if}
-      </Select>
-    </span>
-  </div>
+    <div class="flex flex-col gap-2">
+      <span class="font-medium" aria-hidden="true">{t.routinesPage.who}</span>
+      <span class="relative">
+        <span class="pointer-events-none absolute top-2.5 left-3 z-10"><AgentBadge {agent} size={28} /></span>
+        <Select class="w-full [&_select]:pl-13!" aria-label={t.routinesPage.who} value={draft.agentId} onchoose={(id) => (draft.agentId = id)}>
+          {#each agents as one (one.id)}
+            <option value={one.id}>{one.name}</option>
+          {/each}
+          {#if agent.removed}<option value={draft.agentId}>{agent.name}</option>{/if}
+        </Select>
+      </span>
+    </div>
   {/if}
   <label class="flex flex-col gap-2 font-medium">
     {runsFlow ? t.routinesPage.request : t.routinesPage.task}

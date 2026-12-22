@@ -9,7 +9,6 @@
   import Icon from '../ui/Icon.svelte'
   import SideForm from '../ui/SideForm.svelte'
   import { MOST_STEPS, newStep } from './flow'
-  import RunDialog from './RunDialog.svelte'
   import StepCard from './StepCard.svelte'
 
   type Props = {
@@ -19,8 +18,10 @@
     /** As the form starts. */
     initial: Flow
     onchange: (flows: Flow[]) => void
+    /** Asks what to run it for. The page does, since saving a new one makes another form. */
+    onrun: (flowId: string) => void
   }
-  let { workspace, flow, initial, onchange }: Props = $props()
+  let { workspace, flow, initial, onchange, onrun }: Props = $props()
 
   const app = useApp()
   const saving = new Asking()
@@ -28,7 +29,6 @@
   // The page makes another form for another flow.
   let saved = $state.raw<Flow>(untrack(() => initial))
   let draft = $state<Flow>(untrack(() => structuredClone(initial)))
-  let running = $state(false)
 
   const dirty = $derived(JSON.stringify(draft) !== JSON.stringify(saved))
 
@@ -51,7 +51,7 @@
 
   async function runNow() {
     if (dirty && !(await save())) return
-    running = true
+    onrun(draft.id)
   }
 
   async function remove() {
@@ -97,7 +97,3 @@
     <p class="text-13 text-muted">{t.flows.explain}</p>
   {/snippet}
 </SideForm>
-
-{#if running}
-  <RunDialog flowId={draft.id} onclose={() => (running = false)} />
-{/if}
