@@ -127,7 +127,7 @@ impl Server {
         let access = Access::new(listener.local_addr()?.port(), address)?;
         // Absolute, because the tools run from other folders.
         let data = path::absolute(&config.data)?;
-        let mut settings = Settings::new(config.programs, data, TURNS_AT_ONCE);
+        let mut settings = Settings::new(config.programs, data.clone(), TURNS_AT_ONCE);
         if let Some(files) = config.files {
             settings.files = files;
         }
