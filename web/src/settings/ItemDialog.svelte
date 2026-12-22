@@ -6,7 +6,7 @@
   import { t } from '../lib/texts'
   import Alert from '../ui/Alert.svelte'
   import Dialog from '../ui/Dialog.svelte'
-  import Field from '../ui/Field.svelte'
+  import NameField from '../ui/NameField.svelte'
   import RemoveButton from '../ui/RemoveButton.svelte'
 
   type Props = {
@@ -39,11 +39,7 @@
 <Dialog {title} submitLabel={t.form.save} busy={asking.busy} {onclose} onsubmit={submit}>
   <div class="flex flex-col gap-4">
     {#if asking.failure}<Alert>{asking.failure}</Alert>{/if}
-    <Field label={t.form.name}>
-      {#snippet children(field)}
-        <input class="control h-12 max-mid:text-16" autocomplete="off" required data-autofocus {...field} bind:value={name} />
-      {/snippet}
-    </Field>
+    <NameField bind:value={name} />
     {@render children()}
     {#if removal}
       <RemoveButton

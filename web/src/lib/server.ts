@@ -120,6 +120,14 @@ export class LiveServer implements Connection {
     this.#command({ type: 'resume', conversationId, agentId })
   }
 
+  rename(conversationId: string, title: string): void {
+    this.#command({ type: 'renameConversation', conversationId, title })
+  }
+
+  remove(conversationId: string): void {
+    this.#command({ type: 'removeConversation', conversationId })
+  }
+
   reconnect(): void {
     this.#failures = 0
     this.#connect()
@@ -217,6 +225,7 @@ export class LiveServer implements Connection {
     } else {
       if (frame.type === 'conversation') this.#shown.set(frame.conversation.id, frame.seq)
       else if (frame.type === 'workspace') this.#projectId = frame.workspace.project?.id
+      else if (frame.type === 'removed') this.#shown.delete(frame.conversationId)
       else this.#shown.set(frame.conversationId, frame.seq)
       this.#emit(frame)
     }

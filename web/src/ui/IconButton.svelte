@@ -21,9 +21,11 @@
     href?: string
     type?: 'button' | 'submit'
     disabled?: boolean
+    /** The id of the popover it opens and closes. */
+    popovertarget?: string
     onclick?: () => void
   }
-  let { icon, label, look = 'bare', size = 40, iconSize = 18, href, type = 'button', disabled, onclick }: Props = $props()
+  let { icon, label, look = 'bare', size = 40, iconSize = 18, href, type = 'button', disabled, popovertarget, onclick }: Props = $props()
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions (it is always a real link or a real button) -->
@@ -37,6 +39,7 @@
   {href}
   type={href ? undefined : type}
   {disabled}
+  {popovertarget}
   {onclick}
 >
   <Icon name={icon} size={iconSize} />

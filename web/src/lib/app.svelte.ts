@@ -192,6 +192,15 @@ export class App {
     this.#connection.resume(conversationId, agentId)
   }
 
+  rename(conversation: ConversationView, title: string): void {
+    this.#connection.rename(conversation.id, title)
+  }
+
+  /** It leaves the screen when the server says it is gone, as it does in every other tab. */
+  remove(conversation: ConversationView): void {
+    this.#connection.remove(conversation.id)
+  }
+
   attach(conversation: ConversationView, files: File[]): void {
     this.#connection.attach?.(conversation.id, files)
   }
@@ -228,10 +237,18 @@ export class App {
       return
     }
 
+    if (event.type === 'removed') {
+      this.#leave(event.conversationId)
+      return
+    }
+
     // A conversation never opened here has nothing on screen to update.
     const conversation = this.#conversations.get(event.conversationId)
     if (!conversation) return
     switch (event.type) {
+      case 'title':
+        conversation.title = event.title
+        break
       case 'team':
         conversation.agentIds = event.agentIds
         break
@@ -263,6 +280,11 @@ export class App {
         conversation.putUpload(event.upload)
         break
     }
+  }
+
+  #leave(conversationId: string): void {
+    this.#conversations.delete(conversationId)
+    if (location.hash === conversationHref(conversationId)) location.replace('#/')
   }
 
   /** What was typed is never lost: it goes back to where it was typed. */

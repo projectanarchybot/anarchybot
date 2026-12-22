@@ -2,6 +2,8 @@
 
 #[path = "core/connectors.rs"]
 mod connectors;
+#[path = "core/conversations.rs"]
+mod conversations;
 #[path = "core/permissions.rs"]
 mod permissions;
 

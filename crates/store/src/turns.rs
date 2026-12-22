@@ -3,7 +3,10 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 use crate::{
     Agent, AgentId, AgentTurn, Asked, ConversationId, Engine, Failure, Line, Message, MessageId,
     ReadyToStart, StartedTurn, Store, StoreError, TurnEnd, TurnId, TurnResult, TurnState,
-    agents::agent, approvals, attachments, conversations::touch, spending,
+    agents::agent,
+    approvals, attachments,
+    conversations::{is_removed, touch},
+    spending,
 };
 
 /// Messages an agent receives at most when it has to catch up.
@@ -79,7 +82,10 @@ impl Store {
             let busy: bool = connection
                 .prepare_cached(sql)?
                 .query_row([&conversation_id], |row| row.get(0))?;
-            if busy || spending::over(connection, &agent_id, at)?.is_some() {
+            if busy
+                || is_removed(connection, &conversation_id)?
+                || spending::over(connection, &agent_id, at)?.is_some()
+            {
                 return Ok(None);
             }
             let agent = agent(connection, &agent_id)?;
@@ -114,6 +120,8 @@ impl Store {
 
     /// Ends a running turn. An answer without any text leaves no message behind.
     ///
+    /// Returns `true` when the conversation was deleted meanwhile: only what was spent is kept.
+    ///
     /// # Errors
     ///
     /// Fails when the turn is not running.
@@ -122,7 +130,7 @@ impl Store {
         turn: TurnId,
         engine: Engine,
         end: TurnEnd,
-    ) -> Result<(), StoreError> {
+    ) -> Result<bool, StoreError> {
         let change = move |connection: &Connection| finish(connection, turn, engine, &end);
         self.writer.write(change).await
     }
@@ -430,13 +438,27 @@ fn finish(
     turn: TurnId,
     engine: Engine,
     end: &TurnEnd,
-) -> Result<(), StoreError> {
-    let sql = "SELECT conversation_id, agent_id, answer, seen FROM turns
-        WHERE id = ?1 AND state = 'running'";
-    let (conversation_id, agent_id, answer, seen): (ConversationId, AgentId, i64, i64) = connection
+) -> Result<bool, StoreError> {
+    let sql = "SELECT t.conversation_id, t.agent_id, t.answer, t.seen, c.removed_at IS NOT NULL
+        FROM turns t JOIN conversations c ON c.id = t.conversation_id
+        WHERE t.id = ?1 AND (t.state = 'running' OR c.removed_at IS NOT NULL)";
+    // A deleted conversation no longer has the answer.
+    let (conversation_id, agent_id, answer, seen, removed): (
+        ConversationId,
+        AgentId,
+        Option<i64>,
+        i64,
+        bool,
+    ) = connection
         .prepare_cached(sql)?
         .query_row([turn.0], |row| {
-            Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
+            Ok((
+                row.get(0)?,
+                row.get(1)?,
+                row.get(2)?,
+                row.get(3)?,
+                row.get(4)?,
+            ))
         })
         .optional()?
         .ok_or(StoreError::NotFound("running turn"))?;
@@ -446,6 +468,7 @@ fn finish(
         .prepare_cached(sql)?
         .query_row([turn.0], |row| row.get(0))?;
     let (state, failure) = match &end.result {
+        _ if removed => (TurnState::Stopped, None),
         TurnResult::Done => (TurnState::Done, None),
         TurnResult::Stopped => (TurnState::Stopped, None),
         // Answered while the turn was ending.
@@ -469,6 +492,9 @@ fn finish(
         end.usage.cost_usd,
         end.usage.estimated,
     ])?;
+    if removed {
+        return Ok(true);
+    }
 
     let sql = "UPDATE steps SET status = 'failed' WHERE message = ?1 AND status = 'running'";
     connection.prepare_cached(sql)?.execute([answer])?;
@@ -498,7 +524,7 @@ fn finish(
         ])?;
     }
     touch(connection, &conversation_id, end.at)?;
-    Ok(())
+    Ok(false)
 }
 
 fn read_failure(row: &Row<'_>, first: usize) -> rusqlite::Result<Option<Failure>> {

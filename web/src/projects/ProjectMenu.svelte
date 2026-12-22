@@ -6,6 +6,7 @@
   import Icon from '../ui/Icon.svelte'
   import IconTile from '../ui/IconTile.svelte'
   import type { IconName } from '../ui/icons'
+  import Popover from '../ui/Popover.svelte'
 
   /** `top` is where the button that opens the menu ends. */
   type Props = { workspace: Workspace; id: string; top: number }
@@ -39,8 +40,7 @@
   </li>
 {/snippet}
 
-<!-- A popover of the browser: it closes with Escape or a press outside, and gives the focus back. -->
-<div {id} popover style:--top="{top}px" bind:this={menu}>
+<Popover {id} style="--top: {top}px; --left: 16px; --width: 340px" bind:element={menu}>
   <ul class="flex flex-col gap-1">
     {#each workspace.projects as project (project.id)}
       {@render line(
@@ -54,32 +54,4 @@
     <li class="border-t border-line" aria-hidden="true"></li>
     {@render line('folderPlus', t.projects.open, t.projects.fromComputer, false, () => (app.openingFolder = true))}
   </ul>
-</div>
-
-<style>
-  [popover] {
-    position: fixed;
-    inset: var(--top) auto auto 16px;
-    width: min(340px, calc(100% - 32px));
-    max-height: calc(100% - var(--top) - 16px);
-    margin: 0;
-    overflow-y: auto;
-    padding: 8px;
-    border: 1px solid var(--line);
-    border-radius: 26px;
-    background: var(--card);
-    color: var(--ink);
-    box-shadow: 0 18px 48px #00000033;
-  }
-
-  [popover]:popover-open {
-    animation: drop 120ms ease-out;
-  }
-
-  @keyframes drop {
-    from {
-      opacity: 0;
-      transform: translateY(-6px);
-    }
-  }
-</style>
+</Popover>

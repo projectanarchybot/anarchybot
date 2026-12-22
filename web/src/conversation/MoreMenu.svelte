@@ -1,0 +1,96 @@
+<script lang="ts">
+  import { narrow, useApp } from '../lib/app.svelte'
+  import type { ConversationView } from '../lib/conversation.svelte'
+  import { t } from '../lib/texts'
+  import Confirm from '../ui/Confirm.svelte'
+  import Icon from '../ui/Icon.svelte'
+  import IconButton from '../ui/IconButton.svelte'
+  import type { IconName } from '../ui/icons'
+  import Popover from '../ui/Popover.svelte'
+  import RenameDialog from './RenameDialog.svelte'
+
+  type Props = {
+    conversation: ConversationView
+    /** Absent where the attachments are already on screen. */
+    onattachments?: () => void
+  }
+  let { conversation, onattachments }: Props = $props()
+
+  const app = useApp()
+  const id = $props.id()
+
+  let menu = $state<HTMLElement>()
+  let opener = $state<HTMLElement>()
+  let open = $state(false)
+  let renaming = $state(false)
+  let removing = $state(false)
+
+  /** The menu goes first, so that the focus is back on its button before anything else opens. */
+  function choose(then: () => void) {
+    menu?.hidePopover()
+    then()
+  }
+
+  /** Under the button that opens it, lined up with its right side. */
+  function place(event: ToggleEvent) {
+    open = event.newState === 'open'
+    if (!open || !menu || !opener) return
+    const { bottom, right } = opener.getBoundingClientRect()
+    menu.style.setProperty('--top', `${bottom + 10}px`)
+    menu.style.setProperty('--right', `${document.documentElement.clientWidth - right}px`)
+  }
+</script>
+
+{#snippet line(icon: IconName, name: string, chosen: () => void, extra = '')}
+  <li>
+    <button
+      type="button"
+      class={[
+        'flex h-12 w-full items-center gap-3 rounded-2xl px-3.5 text-left font-medium hover:bg-field focus-visible:bg-field',
+        'max-mid:h-16 max-mid:gap-4 max-mid:text-16',
+        extra,
+      ]}
+      onclick={() => choose(chosen)}
+    >
+      <Icon name={icon} size={narrow.current ? 20 : 18} />
+      {name}
+    </button>
+  </li>
+{/snippet}
+
+<span class="flex flex-none" bind:this={opener}>
+  <IconButton
+    icon="ellipsis"
+    label={t.conversationMenu.more}
+    look={open ? 'field' : 'outline'}
+    size={narrow.current ? 44 : 40}
+    popovertarget={id}
+  />
+</span>
+
+<Popover {id} style="--width: 224px" sheet bind:element={menu} onbeforetoggle={place}>
+  <ul class="flex flex-col gap-1">
+    {#if onattachments}
+      {@render line('paperclip', t.conversationMenu.attachments(conversation.attachments.length), onattachments)}
+    {/if}
+    {@render line('pencil', t.conversationMenu.rename, () => (renaming = true))}
+    {@render line('trash', t.conversationMenu.remove, () => (removing = true), 'text-red-ink')}
+  </ul>
+</Popover>
+
+{#if renaming}
+  <RenameDialog {conversation} onclose={() => (renaming = false)} />
+{/if}
+{#if removing}
+  <Confirm
+    icon="trash"
+    title={t.conversationMenu.removeTitle(conversation.title)}
+    text={t.conversationMenu.removeText}
+    confirmLabel={t.form.remove}
+    onconfirm={() => {
+      removing = false
+      app.remove(conversation)
+    }}
+    oncancel={() => (removing = false)}
+  />
+{/if}

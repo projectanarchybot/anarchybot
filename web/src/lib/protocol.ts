@@ -257,6 +257,9 @@ export type Settings = {
 export type ConversationEvent =
   | { type: 'conversation'; conversation: Conversation }
   | { type: 'team'; conversationId: string; agentIds: string[] }
+  | { type: 'title'; conversationId: string; title: string }
+  /** Deleted, with everything in it. */
+  | { type: 'removed'; conversationId: string }
   | { type: 'message'; conversationId: string; message: Message }
   | { type: 'text'; conversationId: string; messageId: string; text: string }
   | { type: 'step'; conversationId: string; messageId: string; step: Step }
@@ -325,6 +328,8 @@ export type Order =
   | { type: 'create'; conversationId: string; agentIds: string[]; message: NewMessage }
   | { type: 'send'; conversationId: string; message: NewMessage }
   | { type: 'stop' | 'resume'; conversationId: string; agentId: string }
+  | { type: 'renameConversation'; conversationId: string; title: string }
+  | { type: 'removeConversation'; conversationId: string }
   | { type: 'removeAttachment'; conversationId: string; id: string }
 
 export type Command = Order | Question
@@ -380,6 +385,8 @@ export interface Connection {
   send(conversationId: string, message: Message): void
   stop(conversationId: string, agentId: string): void
   resume(conversationId: string, agentId: string): void
+  rename(conversationId: string, title: string): void
+  remove(conversationId: string): void
   /** Opens the way again, after the person entered. */
   reconnect?(): void
   // Absent while the server cannot do it: the screen then does not offer it.

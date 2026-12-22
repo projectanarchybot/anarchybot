@@ -5,6 +5,7 @@
   import LinkPill from './conversation/LinkPill.svelte'
   import { choosable } from './lib/agents'
   import { narrow, provideApp, type App } from './lib/app.svelte'
+  import { refuseStrayFiles } from './lib/files'
   import { lazy } from './lib/lazy'
   import { t } from './lib/texts'
   import MobileHome from './MobileHome.svelte'
@@ -62,7 +63,7 @@
   const title = $derived(app.route.page in PAGE_NAMES ? PAGE_NAMES[app.route.page as keyof typeof PAGE_NAMES] : app.current?.title)
 </script>
 
-<svelte:window onhashchange={() => app.followRoute()} />
+<svelte:window onhashchange={() => app.followRoute()} ondragover={refuseStrayFiles} ondrop={refuseStrayFiles} />
 <svelte:head><title>{title ? `${title} | anarchy` : 'anarchy'}</title></svelte:head>
 
 {#snippet requests(shown: NonNullable<typeof workspace>)}

@@ -10,6 +10,7 @@ import clock from 'lucide-static/icons/clock.svg?raw'
 import copy from 'lucide-static/icons/copy.svg?raw'
 import cornerDownLeft from 'lucide-static/icons/corner-down-left.svg?raw'
 import cpu from 'lucide-static/icons/cpu.svg?raw'
+import ellipsis from 'lucide-static/icons/ellipsis.svg?raw'
 import fileCode from 'lucide-static/icons/file-code.svg?raw'
 import filePen from 'lucide-static/icons/file-pen.svg?raw'
 import fileText from 'lucide-static/icons/file-text.svg?raw'
@@ -29,6 +30,7 @@ import logIn from 'lucide-static/icons/log-in.svg?raw'
 import messages from 'lucide-static/icons/messages-square.svg?raw'
 import minus from 'lucide-static/icons/minus.svg?raw'
 import paperclip from 'lucide-static/icons/paperclip.svg?raw'
+import pencil from 'lucide-static/icons/pencil.svg?raw'
 import play from 'lucide-static/icons/play.svg?raw'
 import plug from 'lucide-static/icons/plug.svg?raw'
 import plus from 'lucide-static/icons/plus.svg?raw'
@@ -61,6 +63,7 @@ export const icons = {
   copy,
   cornerDownLeft,
   cpu,
+  ellipsis,
   fileCode,
   filePen,
   fileText,
@@ -80,6 +83,7 @@ export const icons = {
   messages,
   minus,
   paperclip,
+  pencil,
   play,
   plug,
   plus,

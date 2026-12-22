@@ -64,6 +64,23 @@ test('two tabs show the same at the same time', async ({ page, context, server }
   await expect(page.locator('article').last()).toContainText('E de volta.')
 })
 
+test('a deleted conversation leaves every tab and stays gone', async ({ page, context, server }) => {
+  await page.goto(server.link)
+  await createAgent(page, 'Nina')
+  await begin(page, 'echo Apague-me.')
+  await expect(page.locator('article')).toHaveCount(2)
+  const other = await context.newPage()
+  await other.goto(page.url())
+  await expect(other.locator('article')).toHaveCount(2)
+
+  await page.getByRole('button', { name: 'Mais opções' }).click()
+  await page.getByRole('button', { name: 'Apagar conversa' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Apagar', exact: true }).click()
+  await expect(other.locator('article')).toHaveCount(0)
+  await page.reload()
+  await expect(page.getByRole('link', { name: /Apague-me/ })).toHaveCount(0)
+})
+
 test('the server crashes in the middle of an answer and what was saved is still there', async ({ page, server }) => {
   await slowly(page, server)
   const answer = page.locator('article').last()

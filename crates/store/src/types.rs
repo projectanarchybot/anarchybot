@@ -434,6 +434,14 @@ pub struct Attachment {
     pub extension: String,
 }
 
+impl Attachment {
+    /// What its bytes are called, in the folder of its conversation.
+    #[must_use]
+    pub fn file_name(&self) -> String {
+        format!("{}.{}", self.id, self.extension)
+    }
+}
+
 /// An attachment as the turn of one agent sees it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Attached {

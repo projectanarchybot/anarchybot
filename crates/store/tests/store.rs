@@ -1,10 +1,13 @@
 //! The rules of the queue and of what is kept, on a real database file.
 
+use std::os::unix::fs::MetadataExt;
+
 use anarchy_store::{
-    AgentId, AgentTurn, Answer, Approval, ApprovalId, Ask, Autonomy, Color, Conversation,
-    ConversationId, Engine, Exact, Failure, FailureKind, Line, MessageId, NewMessage, Next, Page,
-    Profile, Project, ProjectId, Sent, Shape, StartedTurn, Step, StepKind, StepStatus, Store,
-    StoreError, Tools, TurnEnd, TurnResult, TurnState, Usage,
+    AgentId, AgentTurn, Answer, Approval, ApprovalId, Ask, Attachment, AttachmentId,
+    AttachmentKind, Autonomy, Color, Conversation, ConversationId, Engine, Exact, Failure,
+    FailureKind, Line, MessageId, NewMessage, Next, Page, Profile, Project, ProjectId, Sent, Shape,
+    StartedTurn, Step, StepKind, StepStatus, Store, StoreError, Tools, TurnEnd, TurnResult,
+    TurnState, Usage, backups, restore,
 };
 use anyhow::{Context, Result, bail};
 use tempfile::TempDir;
@@ -129,7 +132,8 @@ impl Fixture {
     }
 
     async fn finish(&self, turn: &StartedTurn, end: TurnEnd) -> Result<()> {
-        Ok(self.store.finish_turn(turn.id, Engine::Claude, end).await?)
+        self.store.finish_turn(turn.id, Engine::Claude, end).await?;
+        Ok(())
     }
 
     async fn turns(&self) -> Result<Vec<AgentTurn>> {
@@ -702,5 +706,155 @@ async fn a_spent_limit_keeps_a_turn_from_starting_until_raised() -> Result<()> {
             .await?
     );
     assert_eq!(fixture.started().await?.agent.id, fixture.nina);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_deleted_conversation_takes_its_contents_and_leaves_what_was_spent() -> Result<()> {
+    let fixture = Fixture::new().await?;
+    let id = fixture.conversation.id.clone();
+    fixture
+        .finish(&fixture.started().await?, done("pronto"))
+        .await?;
+    fixture.send("mais", &fixture.nina).await?;
+    let turn = fixture.started().await?;
+    fixture.send("e você?", &fixture.ivo).await?;
+
+    let removed = fixture.store.remove_conversation(id.clone(), 30).await?;
+    let removed = removed.context("nothing removed")?;
+
+    assert_eq!(removed.running, [turn.id]);
+    assert_eq!(removed.sessions, ["session"]);
+    assert_eq!(fixture.next().await?, None);
+    assert!(fixture.texts().await?.is_empty());
+    let project = fixture.conversation.project_id.clone();
+    assert!(fixture.store.conversations(project).await?.is_empty());
+    assert_eq!(fixture.store.project_uses().await?[0].conversations, 0);
+    assert!(matches!(
+        fixture.store.conversation(id.clone()).await,
+        Err(StoreError::Removed)
+    ));
+    // What arrives late changes nothing, and nothing is brought back.
+    assert!(matches!(
+        fixture.send("tarde", &fixture.nina).await,
+        Err(error) if matches!(error.downcast_ref(), Some(StoreError::Removed))
+    ));
+    let again = fixture
+        .store
+        .create_conversation(
+            fixture.conversation.clone(),
+            message("de novo"),
+            vec![fixture.nina.clone()],
+        )
+        .await?;
+    assert!(!again);
+    assert_eq!(fixture.store.remove_conversation(id, 31).await?, None);
+
+    let spent = TurnEnd {
+        usage: Usage {
+            cost_usd: Some(0.5),
+            ..Usage::default()
+        },
+        ..done("tarde demais")
+    };
+    assert!(
+        fixture
+            .store
+            .finish_turn(turn.id, Engine::Claude, spent)
+            .await?
+    );
+    assert_eq!(fixture.store.spending(30).await?.used_usd, 0.5);
+    assert!(fixture.texts().await?.is_empty());
+    Ok(())
+}
+
+#[tokio::test]
+async fn renaming_keeps_the_place_in_the_list() -> Result<()> {
+    let fixture = Fixture::new().await?;
+    let id = fixture.conversation.id.clone();
+    let project = fixture.conversation.project_id.clone();
+    let used_at = fixture.store.conversations(project.clone()).await?[0].updated_at;
+
+    fixture
+        .store
+        .rename_conversation(id.clone(), "Cobrança".to_owned())
+        .await?;
+
+    let summary = fixture.store.conversations(project).await?.remove(0);
+    assert_eq!(summary.conversation.title, "Cobrança");
+    assert_eq!(summary.updated_at, used_at);
+    let unknown = ConversationId::random();
+    let missing = fixture
+        .store
+        .rename_conversation(unknown, "x".to_owned())
+        .await;
+    assert!(matches!(missing, Err(StoreError::NotFound(_))));
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_backup_shares_the_files_that_did_not_change() -> Result<()> {
+    let fixture = Fixture::new().await?;
+    let files = fixture.folder.path().join("files");
+    let kept = fixture.folder.path().join("backups");
+    let id = fixture.conversation.id.clone();
+    let attachment = Attachment {
+        id: AttachmentId::random(),
+        name: "nota.txt".to_owned(),
+        bytes: 4,
+        kind: AttachmentKind::Text,
+        extension: "txt".to_owned(),
+    };
+    let file = files.join(id.to_string()).join(attachment.file_name());
+    std::fs::create_dir_all(files.join(id.to_string()))?;
+    std::fs::write(&file, "nota")?;
+    fixture
+        .store
+        .add_attachment(id.clone(), attachment.clone(), 1)
+        .await?;
+
+    for at in [1000, 2000] {
+        fixture
+            .store
+            .back_up(kept.clone(), files.clone(), at)
+            .await?;
+    }
+
+    let copies = backups(&kept)?;
+    assert_eq!(copies.len(), 2);
+    let inside: Vec<_> = copies
+        .iter()
+        .map(|copy| {
+            copy.path
+                .with_extension("files")
+                .join(id.to_string())
+                .join(attachment.file_name())
+        })
+        .collect();
+    assert_eq!(
+        std::fs::metadata(&inside[0])?.ino(),
+        std::fs::metadata(&inside[1])?.ino()
+    );
+    // Its own copy, which nothing done to the file in use changes.
+    assert_ne!(
+        std::fs::metadata(&inside[0])?.ino(),
+        std::fs::metadata(&file)?.ino()
+    );
+    let database = std::fs::metadata(&copies[0].path)?.len();
+    assert_eq!(copies[0].bytes, database + 4);
+
+    std::fs::remove_dir_all(&files)?;
+    let Fixture { store, folder, .. } = fixture;
+    store.close();
+    let database = folder.path().join("test.db");
+    let aside = restore(&database, &files, &copies[1].path, 3)?.context("nothing aside")?;
+    assert_eq!(std::fs::read_to_string(&file)?, "nota");
+    assert!(aside.exists());
+    // What was there stays with its files, to be brought back the same way.
+    std::fs::write(&file, "nova")?;
+    restore(&database, &files, &copies[1].path, 4)?;
+    let kept = folder.path().join("test.db.before-restore-4.files");
+    let kept = kept.join(id.to_string()).join(attachment.file_name());
+    assert_eq!(std::fs::read_to_string(kept)?, "nova");
     Ok(())
 }

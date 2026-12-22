@@ -12,11 +12,13 @@
   import IconButton from '../ui/IconButton.svelte'
   import LineCount from '../ui/LineCount.svelte'
   import AttachmentsCard from './AttachmentsCard.svelte'
+  import AttachmentsSheet from './AttachmentsSheet.svelte'
   import ChangesCard from './ChangesCard.svelte'
   import ChangesDrawer from './ChangesDrawer.svelte'
   import Composer from './Composer.svelte'
   import { Follower, whenNear } from './follow.svelte'
   import MessageRow from './MessageRow.svelte'
+  import MoreMenu from './MoreMenu.svelte'
   import Pills from './Pills.svelte'
   import { requestCard } from './request'
   import ToEnd from './ToEnd.svelte'
@@ -39,12 +41,14 @@
   const follower = new Follower(() => untrack(() => conversation.messages[0]?.id))
 
   let reviewing = $state(false)
+  let listing = $state(false)
   /** The agent the person wants to ask for a change, once the drawer is out of the way. */
   let asking: string | undefined
   let field = $state<HTMLTextAreaElement>()
   let files = $state<HTMLInputElement>()
   const attach = app.canAttach ? () => files?.click() : undefined
   const add = app.canAttach ? (more: File[]) => app.attach(conversation, more) : undefined
+  const takeOut = (id: string) => app.removeAttachment(conversation, id)
 
   function send(text: string) {
     app.send(conversation, text)
@@ -104,6 +108,7 @@
     {#if !narrow.current}
       <IconButton icon="userPlus" label={t.callAgent} look="outline" onclick={callSomeone} />
     {/if}
+    <MoreMenu {conversation} onattachments={wide.current ? undefined : () => (listing = true)} />
   </header>
 
   <div class="relative flex min-h-0 flex-1 flex-col">
@@ -139,7 +144,7 @@
     {#if conversation.changes}
       <ChangesCard changes={conversation.changes} {...totals} onopen={() => (reviewing = true)} />
     {/if}
-    <AttachmentsCard attachments={conversation.attachments} onadd={attach} onremove={(id) => app.removeAttachment(conversation, id)} />
+    <AttachmentsCard attachments={conversation.attachments} onadd={attach} onremove={takeOut} />
   </aside>
 {/if}
 
@@ -153,6 +158,10 @@
     event.currentTarget.value = ''
   }}
 />
+
+{#if listing && !wide.current}
+  <AttachmentsSheet {conversation} onadd={attach} onremove={takeOut} onclose={() => (listing = false)} />
+{/if}
 
 {#if reviewing && conversation.changes}
   <ChangesDrawer
