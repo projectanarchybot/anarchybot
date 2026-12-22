@@ -1,0 +1,54 @@
+# anarchy-bot
+
+Um time de agentes de IA no navegador, usando o Claude Code e o Codex instalados no seu computador.
+
+*A team of AI agents in the browser, on top of the Claude Code and Codex you already have.*
+
+- Vários agentes na mesma conversa, chamados com `@`.
+- Você vê cada passo e autoriza o que não pode ser desfeito.
+- Um programa só, em Rust, com a interface dentro. Os dados ficam no seu computador.
+
+Em construção: ainda não há versão publicada.
+
+## Usar
+
+Precisa do [Claude Code](https://www.npmjs.com/package/@anthropic-ai/claude-code) ou do [Codex](https://www.npmjs.com/package/@openai/codex), com login feito ou uma chave de API.
+
+```sh
+anarchy-bot --project ~/projetos/minha-loja
+```
+
+Abra o link que ele mostra. Só este computador consegue acessar.
+
+| Opção | Para quê | Se não disser |
+|---|---|---|
+| `--port` | Porta | `4317` |
+| `--project` | Primeira pasta em que os agentes trabalham | a pasta atual |
+| `--data` | Onde ficam as conversas, os backups e a chave do cofre | `~/.local/share/anarchy-bot` |
+| `--address` | Endereço público, como `https://time.exemplo.com` | só este computador |
+| `--listen` | De onde aceita conexões | `127.0.0.1` |
+
+`anarchy-bot health` diz se o servidor está bem. `anarchy-bot restore <arquivo>` volta um backup, com o servidor parado. O arquivo `vault.key`, na pasta de dados, não entra nos backups: sem ele, as chaves guardadas no cofre não abrem.
+
+## Docker
+
+```sh
+docker build -t anarchy-bot .
+docker run -d --name time \
+  -p 127.0.0.1:4317:4317 \
+  -v time-dados:/data -v time-conta:/home/node -v ~/projetos:/projects \
+  anarchy-bot
+docker logs time   # o link para entrar
+docker exec -it time claude auth login   # ou use uma chave de API, em Configurações
+```
+
+Para usar de fora, ponha um proxy com HTTPS na frente e acrescente `--address https://time.exemplo.com` no fim do comando. Nunca abra a porta 4317 direto para a internet.
+
+## Construir
+
+```sh
+npm --prefix web ci && npm --prefix web run build
+ANARCHY_WEB="$PWD/web/dist" cargo build --release --bin anarchy-bot
+```
+
+Compilação, testes e medições de cada mudança rodam no GitHub Actions.

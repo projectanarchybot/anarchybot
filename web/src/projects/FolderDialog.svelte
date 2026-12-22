@@ -43,6 +43,8 @@
 
   function complete(folder: Folder) {
     path = `${folder.path}/`
+    // Until the folders inside it come, Enter opens it.
+    at = -1
     refused = undefined
     field?.focus()
   }
