@@ -72,6 +72,7 @@
     {"type": "moveConversation", "conversationId": "a", "folderId": "a"},
     {"type": "putFlow", "id": "a", "name": "n", "steps": [{"agentId": "a", "task": "t", "wait": false}]},
     {"type": "removeFlow", "id": "a"},
+    {"type": "acceptFlow", "id": "a"},
     {"type": "putAutomation", "automation": {"id": "a", "name": "n", "event": "call", "steps": [{"agentId": "a", "task": "t", "wait": false}], "ask": "outside", "on": true}},
     {"type": "setAutomation", "id": "a", "on": true},
     {"type": "removeAutomation", "id": "a"},

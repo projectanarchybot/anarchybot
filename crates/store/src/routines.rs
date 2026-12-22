@@ -207,7 +207,7 @@ impl Store {
             let mut plan = plan;
             if let Some(flow_id) = &plan.flow_id {
                 let sql = "SELECT s.agent_id FROM flow_steps s JOIN flows f ON f.id = s.flow_id
-                    WHERE f.id = ?1 AND f.project_id = ?2 AND s.position = 0";
+                    WHERE f.id = ?1 AND f.project_id = ?2 AND NOT f.proposed AND s.position = 0";
                 plan.agent_id = connection
                     .query_row(sql, params![flow_id, project_id], |row| row.get(0))
                     .optional()?

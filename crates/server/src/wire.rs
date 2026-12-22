@@ -8,12 +8,12 @@ use anarchy_store::{
     AccountId, Agent, AgentId, AgentSpending, Answer, Approval, ApprovalId, Asked, Attachment,
     AttachmentId, Automation, AutomationId, AutomationPlan, BrowserId, Chosen, Color,
     ConnectorError, ConnectorId, ConversationFolder, ConversationId, Engine, FailureKind, Flow,
-    FlowId, FlowRun, FlowRunId, FlowStep, FolderId, Found, Group, GroupId, Handoff, InvitationId,
-    Item, ItemChange, ItemId, Language, MemoryOverview, MemoryPage, Message, MessageId, Mode,
-    MonthUsage, Note, NoteId, NoticeKinds, NoticePreferences, NoticeWay, PageDraft, PageFound,
-    PageId, PageVersion, PersonId, PersonName, Persona, Profile, ProjectId, ProposalId, ProviderId,
-    Quiet, Role, Routine, RoutineId, RoutinePlan, SecretId, Shape, Skill, SkillDraft, SkillId,
-    SkillVersion, SkillsOverview, Stage, Step, StepKind, Teamwork,
+    FlowId, FlowRun, FlowRunId, FolderId, Found, Group, GroupId, Handoff, InvitationId, Item,
+    ItemChange, ItemId, Language, MemoryOverview, MemoryPage, Message, MessageId, Mode, MonthUsage,
+    Note, NoteId, NoticeKinds, NoticePreferences, NoticeWay, PageDraft, PageFound, PageId,
+    PageVersion, PathStep, PersonId, PersonName, Persona, Profile, ProjectId, ProposalId,
+    ProviderId, Quiet, Role, Routine, RoutineId, RoutinePlan, SecretId, Shape, Skill, SkillDraft,
+    SkillId, SkillVersion, SkillsOverview, Stage, Step, StepKind, Teamwork,
 };
 use axum::extract::ws::Utf8Bytes;
 use serde::{Deserialize, Serialize};
@@ -91,8 +91,10 @@ pub(crate) enum Command {
     Answer {
         approval_id: ApprovalId,
         answer: Answer,
-        /// What the person adds to the step of a flow they let go on.
+        /// What the person adds to the step of a flow they let go on, or have done.
         text: Option<String>,
+        /// The step of the flow they choose to go to, where there is more than one.
+        way: Option<u32>,
     },
     /// The requests already answered or expired.
     Answered,
@@ -388,7 +390,11 @@ pub(crate) enum Command {
     PutFlow {
         id: FlowId,
         name: String,
-        steps: Vec<FlowStep>,
+        steps: Vec<PathStep>,
+    },
+    /// Accepts a flow a bot proposed.
+    AcceptFlow {
+        id: FlowId,
     },
     RemoveFlow {
         id: FlowId,

@@ -18,6 +18,8 @@ mod items;
 mod memory;
 #[path = "core/oauth.rs"]
 mod oauth;
+#[path = "core/paths.rs"]
+mod paths;
 #[path = "core/permissions.rs"]
 mod permissions;
 #[path = "core/routines.rs"]

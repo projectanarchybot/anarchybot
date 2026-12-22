@@ -1,7 +1,7 @@
 <script lang="ts">
   import { useApp } from '../lib/app.svelte'
   import { choosable } from '../lib/agents'
-  import type { FlowStep, Workspace } from '../lib/protocol'
+  import type { PathStep, Workspace } from '../lib/protocol'
   import { t } from '../lib/page-texts'
   import AgentBadge from '../ui/AgentBadge.svelte'
   import Icon from '../ui/Icon.svelte'
@@ -11,7 +11,7 @@
 
   type Props = {
     workspace: Workspace
-    step: FlowStep
+    step: PathStep
     number: number
     /** Absent where there is nowhere to go, or nothing may be taken. */
     onup?: () => void
@@ -21,7 +21,7 @@
   let { workspace, step = $bindable(), number, onup, ondown, onremove }: Props = $props()
 
   const app = useApp()
-  const agent = $derived(app.agent(step.agentId))
+  const agent = $derived(app.agent(step.agentId ?? ''))
   const items = $derived([
     ...(onup ? [{ name: t.flows.up, chosen: onup }] : []),
     ...(ondown ? [{ name: t.flows.down, chosen: ondown }] : []),

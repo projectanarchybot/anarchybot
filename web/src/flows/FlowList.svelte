@@ -28,7 +28,7 @@
     {const run = $derived(workspace.runs?.find((one) => one.flowId === flow.id && one.state === 'running'))}
     <li class={['rounded-[20px] max-mid:surface', current ? 'bg-field' : 'mid:hover:bg-field/60']}>
       <a href={flowHref(flow.id)} class="flex min-h-19 items-center gap-3.5 rounded-[20px] px-3.5 py-3" aria-current={current ? 'page' : undefined}>
-        <BadgeStack agents={app.agentsOf([...new Set(flow.steps.map((step) => step.agentId))])} size={32} />
+        <BadgeStack agents={app.agentsOf([...new Set(flow.steps.flatMap((step) => step.agentId ?? []))])} size={32} />
         <span class="flex min-w-0 flex-1 flex-col">
           <span class="truncate text-15 font-semibold">{flow.name}</span>
           <span class="truncate text-13 text-muted">{about(flow, routine)}</span>

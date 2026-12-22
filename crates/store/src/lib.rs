@@ -69,7 +69,10 @@ pub use connectors::Connector;
 pub use conversations::{Removed, Sent};
 pub use error::StoreError;
 pub use files::{make_folder, open_to_agents};
-pub use flows::{Flow, FlowRun, FlowStep, NOT_SO, RunStep, Starting, StepBrief, is_not_so};
+pub use flows::{
+    Flow, FlowRun, FlowStep, NOT_SO, PathStep, RunStep, Starting, StepBrief, StepState, Way,
+    is_not_so, next_in_line,
+};
 pub use folders::ConversationFolder;
 pub use groups::Group;
 pub use items::{

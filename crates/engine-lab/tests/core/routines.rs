@@ -8,7 +8,7 @@ use super::*;
 
 const HOUR: i64 = 60 * 60 * 1000;
 
-fn plan(agent: &AgentId, task: &str, when: When) -> RoutinePlan {
+pub(super) fn plan(agent: &AgentId, task: &str, when: When) -> RoutinePlan {
     RoutinePlan {
         id: RoutineId::random(),
         name: "Avisos".to_owned(),
@@ -22,7 +22,7 @@ fn plan(agent: &AgentId, task: &str, when: When) -> RoutinePlan {
     }
 }
 
-async fn save(team: &Team, plan: &RoutinePlan) -> Result<()> {
+pub(super) async fn save(team: &Team, plan: &RoutinePlan) -> Result<()> {
     let project = team.project_id.clone();
     let core = &team.core;
     Ok(core

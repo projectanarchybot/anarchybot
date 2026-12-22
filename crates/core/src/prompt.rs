@@ -161,6 +161,7 @@ pub(crate) fn step(brief: &StepBrief) -> String {
         delivered,
         task,
         added,
+        ways,
         guard,
         condition,
         ..
@@ -172,6 +173,11 @@ pub(crate) fn step(brief: &StepBrief) -> String {
     };
     let mut told = format!("{opening}\n{request}\n");
     for (name, text) in delivered {
+        let Some(name) = name else {
+            // Writing to a string never fails.
+            let _ = write!(told, "\nThe person added, after an earlier step:\n{text}\n");
+            continue;
+        };
         let data = marked(text);
         // Writing to a string never fails.
         let _ = write!(
@@ -187,6 +193,19 @@ pub(crate) fn step(brief: &StepBrief) -> String {
     );
     if let Some(added) = added {
         let _ = write!(told, "\n\nThe person added:\n{added}");
+    }
+    if !ways.is_empty() {
+        let ifs: Vec<_> = ways
+            .iter()
+            .filter_map(|way| way.when.as_deref())
+            .map(|when| format!("\"{when}\""))
+            .collect();
+        let _ = write!(
+            told,
+            "\n\nAfter your part the flow goes one of these ways: {}. Before you end, call \
+             flow_choose with the one that fits what you found.",
+            ifs.join("; ")
+        );
     }
     if let Some(condition) = condition {
         let _ = write!(

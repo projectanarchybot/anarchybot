@@ -138,7 +138,35 @@ export type FlowStep = {
   wait: boolean
 }
 
-export type Flow = { id: string; projectId: string; name: string; steps: FlowStep[] }
+/** From a step of a flow to a later one, by its position from 0. `if` says when, where there is
+ * more than one. */
+export type Way = { to: number; if?: string }
+
+/** A step of a flow. */
+export type PathStep = Omit<FlowStep, 'agentId'> & {
+  /** Absent for a step of the person. */
+  agentId?: string
+  title?: string
+  /** Absent: on to the step after it, when there is one. Empty: the path ends here. */
+  ways?: Way[]
+}
+
+export type Flow = {
+  id: string
+  projectId: string
+  name: string
+  steps: PathStep[]
+  /** A bot proposed it: it does not run until the person accepts it. */
+  proposed?: true
+}
+
+export type RunStep = Omit<PathStep, 'ways'> & {
+  ways: Way[]
+  state: 'done' | 'doing' | 'waiting' | 'next' | 'notTaken'
+  /** The way the run left it by. */
+  taken?: number
+  tookMs?: number
+}
 
 /** A run of a flow as its conversation shows it. */
 export type FlowRun = {
@@ -151,7 +179,7 @@ export type FlowRun = {
   step: number
   /** Its step waits for the person. */
   waiting: boolean
-  steps: (FlowStep & { tookMs?: number })[]
+  steps: RunStep[]
 }
 
 export type Workspace = {
@@ -806,7 +834,8 @@ export type Question =
   | { type: 'updateAgent'; agentId: string; profile: Profile }
   | { type: 'removeAgent'; agentId: string }
   | { type: 'wholeFile'; conversationId: string; path: string }
-  | { type: 'answer'; approvalId: string; answer: Answer; text?: string }
+  /** `way` is the step of a flow to go to, where the person has to choose. */
+  | { type: 'answer'; approvalId: string; answer: Answer; text?: string; way?: number }
   /** The latest requests already answered or expired, newest first. */
   | { type: 'answered' }
   /** Tries a service of models without keeping anything. */
@@ -867,7 +896,8 @@ export type OrganizeQuestion =
 /** Each of these is answered with the flows of the project as they stand after it. */
 export type FlowQuestion =
   | { type: 'flows' }
-  | { type: 'putFlow'; id: string; name: string; steps: FlowStep[] }
+  | { type: 'putFlow'; id: string; name: string; steps: PathStep[] }
+  | { type: 'acceptFlow'; id: string }
   | { type: 'removeFlow'; id: string }
 
 /** About a run of a flow, which the workspace tells. */
@@ -1153,6 +1183,7 @@ export const ANSWERED_IN = {
   flows: 'flows',
   putFlow: 'flows',
   removeFlow: 'flows',
+  acceptFlow: 'flows',
   putRoutine: 'routines',
   removeRoutine: 'routines',
   runRoutine: 'routines',
