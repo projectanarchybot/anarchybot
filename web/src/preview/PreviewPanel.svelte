@@ -4,7 +4,7 @@
   import { Asking } from '../lib/asking.svelte'
   import { remembered } from '../lib/storage'
   import { t } from '../lib/page-texts'
-    import Alert from '../ui/Alert.svelte'
+  import Alert from '../ui/Alert.svelte'
   import Button from '../ui/Button.svelte'
   import IconButton from '../ui/IconButton.svelte'
   import { readAddress, writeAddress, type AppAddress } from './address'
