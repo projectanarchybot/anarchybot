@@ -5,6 +5,20 @@ export const engineNames: Record<Engine, string> = { claude: 'Claude', codex: 'C
 
 const pt = {
   language: 'pt-BR',
+  unreachable: 'Não consegui falar com o programa',
+  checkProgram: 'Confira se o anarchy está aberto no computador.',
+  enter: {
+    title: 'Entrar no anarchy',
+    ask: 'Digite o código que aparece na janela do programa.',
+    expired: 'Sua sessão venceu',
+    again: 'Entre de novo com o código da janela do programa. O que você escreveu está guardado.',
+    code: 'Código de 6 números',
+    button: 'Entrar',
+    wrong: 'Esse código não confere. Veja o código atual na janela do programa.',
+    tooMany: (seconds: number) => `Muitas tentativas. Espere ${seconds} s.`,
+    unreachable: 'Não consegui falar com o programa. Tente de novo.',
+    link: 'O link que o programa abre já entra sozinho, sem código.',
+  },
   requests: 'Pedidos',
   agents: 'Agentes',
   settings: 'Configurações',
@@ -206,6 +220,20 @@ const pt = {
 
 const en: typeof pt = {
   language: 'en-US',
+  unreachable: 'Could not reach the program',
+  checkProgram: 'Check that anarchy is running on the computer.',
+  enter: {
+    title: 'Enter anarchy',
+    ask: 'Type the code shown in the window of the program.',
+    expired: 'Your session expired',
+    again: 'Enter again with the code in the window of the program. What you typed is kept.',
+    code: '6-digit code',
+    button: 'Enter',
+    wrong: 'That code does not match. See the current one in the window of the program.',
+    tooMany: (seconds) => `Too many tries. Wait ${seconds} s.`,
+    unreachable: 'Could not reach the program. Try again.',
+    link: 'The link the program opens already gets in, with no code.',
+  },
   requests: 'Requests',
   agents: 'Agents',
   settings: 'Settings',

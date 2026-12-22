@@ -2,11 +2,13 @@
   import { onMount, untrack } from 'svelte'
   import Conversation from './conversation/Conversation.svelte'
   import EmptyProject from './EmptyProject.svelte'
+  import LinkPill from './conversation/LinkPill.svelte'
   import { narrow, provideApp, type App } from './lib/app.svelte'
   import { lazy } from './lib/lazy'
   import { t } from './lib/texts'
   import MobileHome from './MobileHome.svelte'
   import Sidebar from './Sidebar.svelte'
+  import Logo from './ui/Logo.svelte'
 
   type Props = { app: App }
   let { app }: Props = $props()
@@ -15,6 +17,9 @@
   provideApp(app)
 
   const workspace = $derived(app.workspace)
+
+  // Only for who is not in yet, so it weighs nothing on who is.
+  const entering = lazy(() => import('./entering/Entering.svelte'))
 
   // Not needed to show the first screen, so downloaded apart, once the page has nothing else to do.
   const agentsPage = lazy(() => import('./agents/AgentsPage.svelte'))
@@ -43,7 +48,10 @@
   {#await agentsPage() then { default: AgentsPage }}<AgentsPage workspace={shown} />{/await}
 {/snippet}
 
-{#if workspace}
+{#if app.link.state === 'signedOut'}
+  {@const { expired } = app.link}
+  {#await entering() then { default: Entering }}<Entering {expired} />{/await}
+{:else if workspace}
   {#if narrow.current && app.route.page === 'home'}
     <MobileHome {workspace} />
   {:else}
@@ -67,4 +75,12 @@
   {#if app.openingFolder}
     {#await folderDialog() then { default: FolderDialog }}<FolderDialog {workspace} />{/await}
   {/if}
+{:else if app.link.state === 'offline'}
+  <!-- Nothing to show yet, and the connection keeps being tried. -->
+  <main class="m-auto flex h-full w-full max-w-80 flex-col items-center justify-center gap-4 p-4 text-center">
+    <Logo />
+    <h1 class="text-18 font-semibold">{t.unreachable}</h1>
+    <p class="text-muted">{t.checkProgram}</p>
+    <div class="w-full text-left"><LinkPill /></div>
+  </main>
 {/if}

@@ -1,10 +1,18 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
+import { signedOut } from './signedOut'
 
 const phone = { width: 390, height: 844 }
 const tablet = { width: 1024, height: 768 }
 
-type Screen = { name: string; path: string; size?: { width: number; height: number }; prepare?: (page: Page) => Promise<void> }
+type Screen = {
+  name: string
+  path: string
+  size?: { width: number; height: number }
+  /** Before the page opens. */
+  setup?: (page: Page) => Promise<unknown>
+  prepare?: (page: Page) => Promise<void>
+}
 
 const openChanges = async (page: Page) => {
   await page.getByRole('button', { name: /Ver código|^Mudanças/ }).click()
@@ -25,6 +33,8 @@ const newConversation = appears('dialog', 'Nova conversa')
 const form = appears('textbox', 'Nome')
 
 const press = async (page: Page, name: string | RegExp) => page.getByRole('button', { name }).click()
+
+const typeCode = (page: Page) => page.getByRole('textbox', { name: 'Código de 6 números' }).fill('482')
 
 const callInDialog = async (page: Page) => {
   await page.getByRole('textbox', { name: 'O que você precisa' }).fill('Avisar o cliente um dia antes da consulta, @')
@@ -57,6 +67,8 @@ const removing = async (page: Page) => {
 
 const screens: Screen[] = [
   { name: 'conversa', path: '/?scene=still' },
+  { name: 'entrar', path: '/', setup: signedOut, prepare: typeCode },
+  { name: 'celular-entrar', path: '/', size: phone, setup: signedOut, prepare: typeCode },
   { name: 'estados', path: '/?scene=states' },
   { name: 'sem-conexao', path: '/?scene=offline' },
   { name: 'mudancas', path: '/?scene=still', prepare: openChanges },
@@ -95,6 +107,7 @@ for (const theme of ['light', 'dark'] as const) {
 
       await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
       if (screen.size) await page.setViewportSize(screen.size)
+      await screen.setup?.(page)
       await page.goto(screen.path)
       await expect(page.getByRole('main')).toBeVisible()
       await screen.prepare?.(page)
