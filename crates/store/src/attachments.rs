@@ -57,15 +57,8 @@ impl Store {
         &self,
         conversation_id: ConversationId,
     ) -> Result<Vec<Attachment>, StoreError> {
-        self.read(move |connection| {
-            let sql = format!(
-                "SELECT {COLUMNS} FROM attachments WHERE conversation_id = ?1 ORDER BY at, rowid"
-            );
-            let mut query = connection.prepare_cached(&sql)?;
-            let found = query.query_map([&conversation_id], read)?;
-            Ok(found.collect::<Result<_, _>>()?)
-        })
-        .await
+        self.read(move |connection| Ok(of(connection, &conversation_id)?))
+            .await
     }
 
     /// One attachment and the conversation it belongs to.
@@ -127,6 +120,18 @@ impl Store {
         };
         self.writer.write(change).await
     }
+}
+
+pub(crate) fn of(
+    connection: &Connection,
+    conversation_id: &ConversationId,
+) -> rusqlite::Result<Vec<Attachment>> {
+    let sql =
+        format!("SELECT {COLUMNS} FROM attachments WHERE conversation_id = ?1 ORDER BY at, rowid");
+    connection
+        .prepare_cached(&sql)?
+        .query_map([conversation_id], read)?
+        .collect()
 }
 
 /// The files of a conversation as a turn of an agent sees them. Without a session to continue,

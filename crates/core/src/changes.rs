@@ -152,6 +152,8 @@ impl Inner {
             let conversation_id = watch.conversation_id.clone();
             let queue = inner.changes.queue(&conversation_id);
             let _one_at_a_time = queue.lock().await;
+            // Told again even when the turn seems to have changed nothing: it may have undone
+            // what an earlier one did.
             if logged(inner.note_changes(watch).await) == Some(true) {
                 logged(inner.tell_changes(&conversation_id).await);
             }
@@ -171,7 +173,7 @@ impl Inner {
         });
     }
 
-    /// Returns whether the turn changed something.
+    /// Returns whether the folder of the turn is under Git.
     async fn note_changes(&self, watch: Watch) -> Result<bool, CoreError> {
         let Ok(Some(Some(before))) = watch.before.await else {
             return Ok(false);
@@ -190,7 +192,7 @@ impl Inner {
             }
         }
         if files.is_empty() {
-            return Ok(false);
+            return Ok(true);
         }
         let files: Vec<_> = files
             .into_iter()
@@ -250,9 +252,12 @@ impl Inner {
     }
 
     async fn tell_changes(&self, conversation_id: &ConversationId) -> Result<(), CoreError> {
-        let changes = self.read_changes(conversation_id, Context::Near).await?;
-        let changes = changes.filter(|changes| !changes.files.is_empty());
-        if changes.is_none() {
+        let mut changes = self.read_changes(conversation_id, Context::Near).await?;
+        if changes
+            .as_ref()
+            .is_some_and(|changes| changes.files.is_empty())
+        {
+            changes = None;
             // Nothing differs any more: nothing has to be remembered.
             self.store.forget_changes(conversation_id.clone()).await?;
             match tokio::fs::remove_dir_all(self.changes.kept(conversation_id)).await {

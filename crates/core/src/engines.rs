@@ -86,13 +86,13 @@ impl Engines {
             Engine::Claude => {
                 let known = session.and_then(|session| Uuid::parse_str(session).ok());
                 let session_id = known.unwrap_or_else(Uuid::new_v4);
-                // Given from the start, so that a first attachment restarts no process.
-                tokio::fs::create_dir_all(files)
-                    .await
-                    .map_err(|source| EngineError::Spawn {
-                        program: self.programs.claude.display().to_string(),
-                        source,
-                    })?;
+                // Given from the start, so that a first attachment restarts no process. Made
+                // right here: handing one system call to another thread costs more than it does,
+                // and the first word waits for it.
+                std::fs::create_dir_all(files).map_err(|source| EngineError::Spawn {
+                    program: self.programs.claude.display().to_string(),
+                    source,
+                })?;
                 let mut conversation = self.claude.checkout(ClaudeOptions {
                     launch: self.claude_launch(&turn.folder),
                     model: profile.model.clone(),

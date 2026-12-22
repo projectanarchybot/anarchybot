@@ -283,11 +283,10 @@ impl Core {
         messages: u32,
     ) -> Result<OpenConversation, CoreError> {
         let store = &self.inner.store;
-        let (conversation, latest, activities, attachments) = tokio::try_join!(
-            store.conversation(id.clone()),
+        let ((conversation, attachments), latest, activities) = tokio::try_join!(
+            store.conversation_with_files(id.clone()),
             store.messages(id.clone(), None, messages),
             self.inner.activities(&id),
-            store.attachments(id.clone()),
         )?;
         let changes = self.inner.changes.latest(&id);
         self.inner.refresh_changes(id);
