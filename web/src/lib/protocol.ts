@@ -109,6 +109,8 @@ export type Workspace = {
   routinesRev?: number
   /** Another one means the memory is to be asked for again. */
   memoryRev?: number
+  /** Another one means the settings are to be asked for again. */
+  connectorsRev?: number
   /** The same for the skills, and how many of their suggestions wait for the person. */
   skillsRev?: number
   skillProposals?: number
@@ -447,8 +449,14 @@ export type Connector = {
   address: string
   on: boolean
   tools?: number
-  error?: 'offline' | 'refused'
+  /** `signIn` and `signInAgain` wait for the person to sign in. */
+  error?: 'offline' | 'refused' | 'signIn' | 'signInAgain'
+  /** It signed in, and can leave. */
+  signedIn?: true
 }
+
+/** What the person does next to sign in to a connector: follows `path` to `host`, or types a client registered to come back to `redirect`. */
+export type SignInNext = { path: string; host: string } | { redirect: string }
 
 /** A key kept for the agents. Its value is never sent back. */
 export type Secret = { id: string; name: string; end: string; agentIds: string[] }
@@ -557,6 +565,8 @@ export type Question =
   /** `offset` is how far the clock here is ahead of UTC, in minutes. */
   | { type: 'usage'; month: string; offset: number }
   | { type: 'folders'; path: string }
+  /** `client` is typed when the server registers nobody by itself. */
+  | { type: 'signIn'; id: string; client?: { id: string; secret?: string } }
   | { type: 'addProject'; path: string }
   /** Changes the project of this tab. */
   | { type: 'project'; projectId: string }
@@ -636,6 +646,9 @@ export type SettingsQuestion =
   | { type: 'setLimit'; limitUsd?: number }
   | { type: 'putConnector'; id: string; name: string; address: string; key?: string; on: boolean }
   | { type: 'removeConnector'; id: string }
+  /** The address the browser stopped at, when it could not reach the server. */
+  | { type: 'finishSignIn'; address: string }
+  | { type: 'signOut'; id: string }
   | { type: 'putSecret'; id: string; name: string; value?: string; agentIds: string[] }
   | { type: 'removeSecret'; id: string }
   | { type: 'backUp' }
@@ -694,6 +707,7 @@ type ReplyData = {
   skillFolder: FoundSkill[]
   handoffs: Handoff[]
   proposals: Profile[]
+  signIn: SignInNext
 }
 
 /** Where in its `reply` the answer to a question comes. The questions not listed here are only done or refused. */
@@ -712,6 +726,9 @@ export const ANSWERED_IN = {
   setLimit: 'settings',
   putConnector: 'settings',
   removeConnector: 'settings',
+  signIn: 'signIn',
+  finishSignIn: 'settings',
+  signOut: 'settings',
   putSecret: 'settings',
   removeSecret: 'settings',
   backUp: 'settings',

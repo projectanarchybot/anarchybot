@@ -53,7 +53,7 @@ test('connectors are added, switched, told when wrong and removed', async ({ pag
   await openSettings(page)
   const connectors = card(page, 'Conectores')
   await expect(connectors).toContainText('14 ferramentas')
-  await expect(connectors).toContainText('Recusou o acesso')
+  await expect(connectors).toContainText('Entrar de novo')
   await connectors.getByRole('switch', { name: 'Ligar GitHub' }).uncheck()
   await expect(connectors.getByRole('switch', { name: 'Ligar GitHub' })).not.toBeChecked()
 
@@ -68,9 +68,56 @@ test('connectors are added, switched, told when wrong and removed', async ({ pag
   await expect(form).toHaveCount(0)
 
   await connectors.getByRole('button', { name: /^Docs/ }).click()
+  await dialog(page, 'Conector').getByRole('textbox', { name: 'Endereço' }).fill('https://mcp.example.com/refused')
+  await dialog(page, 'Conector').getByRole('button', { name: 'Salvar' }).click()
+  await expect(connectors).toContainText('Recusou o acesso')
+
+  await connectors.getByRole('button', { name: /^Docs/ }).click()
   await dialog(page, 'Conector').getByRole('button', { name: 'Remover conector' }).click()
   await dialog(page, 'Remover Docs?').getByRole('button', { name: 'Remover conector' }).click()
   await expect(connectors).not.toContainText('Docs')
+})
+
+test('a connector is signed in to in another tab, or with the address it stopped at, and left', async ({ page }) => {
+  await openSettings(page)
+  const connectors = card(page, 'Conectores')
+  await connectors.getByRole('button', { name: 'Entrar: Agenda' }).click()
+  const form = dialog(page, 'Entrar em Agenda')
+  await expect(form).toContainText('contas.example.com')
+  const opened = page.waitForEvent('popup')
+  await form.getByRole('button', { name: 'Abrir' }).click()
+  await (await opened).close()
+
+  const stopped = form.getByRole('textbox', { name: /Cole o endereço/ })
+  await stopped.fill('http://127.0.0.1:4317/elsewhere')
+  await form.getByRole('button', { name: 'Concluir' }).click()
+  await expect(form.getByRole('alert')).toBeVisible()
+  await stopped.fill('http://127.0.0.1:4317/oauth/return?code=1&state=2')
+  await form.getByRole('button', { name: 'Concluir' }).click()
+  await expect(form).toHaveCount(0)
+  await expect(connectors.getByRole('switch', { name: 'Ligar Agenda' })).toBeChecked()
+
+  await connectors.getByRole('button', { name: /^Agenda/ }).click()
+  await dialog(page, 'Conector').getByRole('button', { name: 'Sair da conta' }).click()
+  await dialog(page, 'Sair de Agenda?').getByRole('button', { name: 'Sair da conta' }).click()
+  await expect(connectors).toContainText('Precisa entrar')
+})
+
+test('a server that registers nobody asks for the id of an app', async ({ page }) => {
+  await openSettings(page)
+  const connectors = card(page, 'Conectores')
+  await connectors.getByRole('button', { name: 'Novo conector' }).click()
+  const added = dialog(page, 'Novo conector')
+  await added.getByRole('textbox', { name: 'Nome' }).fill('Docs')
+  await added.getByRole('textbox', { name: 'Endereço' }).fill('https://mcp.example.com/typed')
+  await added.getByRole('button', { name: 'Salvar' }).click()
+
+  await connectors.getByRole('button', { name: 'Entrar: Docs' }).click()
+  const form = dialog(page, 'Entrar em Docs')
+  await expect(form).toContainText('/oauth/return')
+  await form.getByRole('textbox', { name: 'Identificador do aplicativo' }).fill('meu-app')
+  await form.getByRole('button', { name: 'Salvar' }).click()
+  await expect(form).toContainText('contas.example.com')
 })
 
 test('a key in the vault is kept, given to agents and deleted, and never shown', async ({ page }) => {

@@ -21,6 +21,7 @@ import {
   type ReplyTo,
   type ServerEvent,
   type Settings,
+  type SignInNext,
   type TerminalEvents,
   type TerminalLine,
   type Workspace,
@@ -49,7 +50,7 @@ import { DemoMemory } from './memory'
 import { DemoSkills } from './skills'
 import { changeRoutines, demoRoutines } from './routines'
 import { searchIn } from './search'
-import { changeSettings, demoSettings, emptySettings } from './settings'
+import { changeSettings, demoSettings, emptySettings, signedTo, TYPED_CLIENT_ADDRESS } from './settings'
 import { usageOf } from './usage'
 
 /** `live` keeps going by itself. The others stand still, to be looked at and measured. `first` is before any choice. */
@@ -67,6 +68,7 @@ export class DemoServer implements Connection {
   #emit: (event: ServerEvent) => void = () => {}
   #workspace: Workspace = workspace
   #settings: Settings = demoSettings
+  #signingIn: string | undefined
   #answered: AnsweredRequest[] = answeredBefore
   #routines = demoRoutines
   #desk = new DemoDesk()
@@ -127,6 +129,12 @@ export class DemoServer implements Connection {
         return this.#search(question.text, question.projectId)
       case 'usage':
         return usageOf(question.month, new Date())
+      case 'signIn':
+        return this.#signIn(question.id, question.client !== undefined)
+      case 'finishSignIn':
+        if (!question.address.includes('code=')) throw new Refusal('invalid')
+        this.#settings = signedTo(this.#settings, this.#signingIn, true)
+        return this.#settings
       case 'folders':
         return { path: question.path, folders: this.#folders(question.path) }
       case 'addProject':
@@ -206,6 +214,13 @@ export class DemoServer implements Connection {
         }
         return this.#settings
     }
+  }
+
+  #signIn(id: string, typed: boolean): SignInNext {
+    this.#signingIn = id
+    const connector = this.#settings.connectors.find((one) => one.id === id)
+    if (!typed && connector?.address === TYPED_CLIENT_ADDRESS) return { redirect: 'http://127.0.0.1:4317/oauth/return' }
+    return { path: 'about:blank', host: 'contas.example.com' }
   }
 
   #answer(approvalId: string, answer: Answer): void {

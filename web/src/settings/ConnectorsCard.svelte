@@ -4,11 +4,13 @@
   import type { Connector } from '../lib/protocol'
   import { t } from '../lib/page-texts'
   import Alert from '../ui/Alert.svelte'
+  import Button from '../ui/Button.svelte'
   import IconButton from '../ui/IconButton.svelte'
   import Switch from '../ui/Switch.svelte'
   import ConnectorDialog from './ConnectorDialog.svelte'
   import ItemRow from './ItemRow.svelte'
   import SettingsCard from './SettingsCard.svelte'
+  import SignInDialog from './SignInDialog.svelte'
 
   type Props = { connectors: Connector[]; wanted: boolean }
   let { connectors, wanted }: Props = $props()
@@ -17,6 +19,11 @@
   const asking = new Asking()
   /** `new` adds one; a connector changes it. */
   let editing = $state.raw<Connector | 'new'>()
+  let signingIn = $state<string>()
+  // It goes away by itself once the connector no longer asks.
+  const signing = $derived(connectors.find((one) => one.id === signingIn && waits(one)))
+
+  const waits = ({ error }: Connector): boolean => error === 'signIn' || error === 'signInAgain'
 
   function detail({ error, tools }: Connector): string {
     if (error) return t.connectors.errors[error]
@@ -35,9 +42,13 @@
   {#if connectors.length === 0}<p class="text-13 text-muted">{t.connectors.none}</p>{/if}
   <ul class="flex flex-col gap-2">
     {#each connectors as connector (connector.id)}
-      <ItemRow title={connector.name} detail={detail(connector)} wrong={connector.error !== undefined} onopen={() => (editing = connector)}>
+      <ItemRow title={connector.name} detail={detail(connector)} wrong={connector.error !== undefined && !waits(connector)} onopen={() => (editing = connector)}>
         {#snippet end()}
-          <Switch aria-label={t.connectors.turn(connector.name)} bind:checked={() => connector.on, (on) => turn(connector, on)} />
+          {#if waits(connector)}
+            <Button class="h-9 px-3.5 max-mid:h-11" aria-label={`${t.connectors.signIn}: ${connector.name}`} onclick={() => (signingIn = connector.id)}>{t.connectors.signIn}</Button>
+          {:else}
+            <Switch aria-label={t.connectors.turn(connector.name)} bind:checked={() => connector.on, (on) => turn(connector, on)} />
+          {/if}
         {/snippet}
       </ItemRow>
     {/each}
@@ -46,4 +57,7 @@
 
 {#if editing}
   <ConnectorDialog connector={editing === 'new' ? undefined : editing} onclose={() => (editing = undefined)} />
+{/if}
+{#if signing}
+  <SignInDialog connector={signing} onclose={() => (signingIn = undefined)} />
 {/if}
