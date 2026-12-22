@@ -69,7 +69,7 @@ async fn the_tools_say_how_they_stand_and_sign_in() -> Result<()> {
     assert_eq!(settings["engines"][0]["account"], "login");
     assert!(!settings.to_string().contains("example.com"));
     let missing = json!({"type": "connect", "engine": "codex"});
-    assert!(tab.refused(missing).await?.contains("sign-in"));
+    assert!(tab.refused(missing).await?.contains("not installed"));
     running.server.shutdown().await;
     Ok(())
 }

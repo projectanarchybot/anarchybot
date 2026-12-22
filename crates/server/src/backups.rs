@@ -11,7 +11,11 @@ use anarchy_store::{Backup, StoreError, backups};
 use tokio::{sync::Mutex, time::sleep};
 use tokio_util::sync::CancellationToken;
 
-use crate::{App, wire::BackupReport};
+use crate::{
+    App,
+    home::Home,
+    wire::{BackupReport, Copy},
+};
 
 const DAY: u128 = 24 * 60 * 60 * 1000;
 /// How often it is looked whether a day went by: a machine that slept misses timers.
@@ -44,7 +48,8 @@ impl Backups {
         }
     }
 
-    pub(crate) async fn report(&self) -> Result<BackupReport, CoreError> {
+    /// The folder is shown with `~` for the home.
+    pub(crate) async fn report(&self, home: &Home) -> Result<BackupReport, CoreError> {
         let failed = *self.failed.lock().await;
         let kept = self.kept().await?;
         let latest = kept.last();
@@ -52,6 +57,8 @@ impl Backups {
             at: latest.map(|backup| backup.at),
             bytes: latest.map(|backup| backup.bytes),
             days: kept.iter().map(|backup| backup.at).collect(),
+            folder: home.shorten(&self.folder.to_string_lossy()),
+            copies: kept.iter().rev().map(copy).collect(),
             failed,
         })
     }
@@ -81,6 +88,15 @@ pub(crate) async fn daily(app: Arc<App>, stop: CancellationToken) {
             () = stop.cancelled() => break,
             () = sleep(LOOK_EVERY) => {}
         }
+    }
+}
+
+fn copy(backup: &Backup) -> Copy {
+    let name = backup.path.file_name().unwrap_or_default();
+    Copy {
+        name: name.to_string_lossy().into_owned(),
+        at: backup.at,
+        bytes: backup.bytes,
     }
 }
 

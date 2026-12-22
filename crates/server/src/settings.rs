@@ -29,7 +29,7 @@ pub(crate) async fn read(
         engines: engines.into_iter().map(engine).collect(),
         connectors: [],
         secrets: secrets.into_iter().map(secret).collect(),
-        backup: app.backups.report().await?,
+        backup: app.backups.report(&app.home).await?,
         sessions: sessions.collect(),
     })
 }

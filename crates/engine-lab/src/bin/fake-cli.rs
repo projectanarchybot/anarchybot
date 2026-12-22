@@ -37,6 +37,9 @@ fn main() -> io::Result<()> {
             while beside("hold").exists() {
                 thread::sleep(Duration::from_millis(5));
             }
+            if beside("refuse").exists() {
+                exit(1);
+            }
             fs::write(beside("signed-in"), "")?;
         }
         ["app-server", ..] => return codex(),
