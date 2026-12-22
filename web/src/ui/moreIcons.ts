@@ -13,9 +13,12 @@ import filePen from 'lucide-static/icons/file-pen.svg?raw'
 import fileText from 'lucide-static/icons/file-text.svg?raw'
 import folderOpen from 'lucide-static/icons/folder-open.svg?raw'
 import folderSearch from 'lucide-static/icons/folder-search.svg?raw'
+import gift from 'lucide-static/icons/gift.svg?raw'
 import history from 'lucide-static/icons/history.svg?raw'
 import languages from 'lucide-static/icons/languages.svg?raw'
+import mapPin from 'lucide-static/icons/map-pin.svg?raw'
 import lock from 'lucide-static/icons/lock-keyhole.svg?raw'
+import receipt from 'lucide-static/icons/receipt.svg?raw'
 import minus from 'lucide-static/icons/minus.svg?raw'
 import mousePointer from 'lucide-static/icons/mouse-pointer-2.svg?raw'
 import server from 'lucide-static/icons/server.svg?raw'
@@ -26,6 +29,9 @@ import wallet from 'lucide-static/icons/wallet.svg?raw'
 
 export const more = {
   archive: { svg: archive },
+  gift: { svg: gift },
+  mapPin: { svg: mapPin },
+  receipt: { svg: receipt },
   arrowLeft: { svg: arrowLeft },
   arrowRight: { svg: arrowRight },
   bell: { svg: bell },

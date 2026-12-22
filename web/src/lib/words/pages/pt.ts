@@ -512,6 +512,10 @@ const pt = {
     approves: 'Aprova',
     ready: 'Ficou pronto',
     coming: 'Próximas rotinas',
+    today: 'Hoje',
+    due: (title: string) => `${title} vence hoje`,
+    copyPix: 'Copiar Pix',
+    copyCode: 'Copiar código',
     canDo: 'Seus bots podem ajudar',
   },
   sideCards: {

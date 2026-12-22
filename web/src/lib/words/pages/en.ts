@@ -507,6 +507,10 @@ const en: PageWords = {
     approves: 'Approve',
     ready: 'Ready',
     coming: 'Next routines',
+    today: 'Today',
+    due: (title: string) => `${title} is due today`,
+    copyPix: 'Copy Pix',
+    copyCode: 'Copy code',
     canDo: 'Your bots can help',
   },
   sideCards: {

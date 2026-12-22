@@ -1,6 +1,7 @@
 /** Made-up project used while the server does not exist. Same content as the approved drawing. */
 import { ALONE } from '../agents'
 import { PAGE } from '../conversation.svelte'
+import { dateOf } from '../format'
 import type {
   Activity,
   Agent,
@@ -18,6 +19,7 @@ import type {
   Step,
   Workspace,
   Home,
+  Item,
 } from '../protocol'
 
 export const DAY = 86_400_000
@@ -111,6 +113,30 @@ const step = (id: string, kind: Step['kind'], target: string, more: Partial<Step
   status: 'done',
   ...more,
 })
+
+const thing = (id: string, kind: string, title: string, hour: number, more: Partial<Item> = {}): Item => ({
+  id,
+  kind,
+  title,
+  list: '',
+  text: '',
+  data: {},
+  day: dateOf(Date.now()),
+  dueAt: at(hour, 0),
+  zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+  insist: false,
+  version: 1,
+  madeBy: 'owner',
+  createdAt: at(8, 0),
+  changedAt: at(8, 0),
+  ...more,
+})
+
+export const dueToday: Item[] = [
+  thing('dentist', 'appointment', 'Dentista', 14, { data: { where: 'Rua das Flores, 120' } }),
+  thing('present', 'reminder', 'Buscar o presente', 18, { text: 'A loja fecha às 19:00' }),
+  thing('light', 'bill', 'Conta de luz', 20, { data: { amount: { cents: 21490, currency: 'BRL' }, pay_code: '00020126demo' } }),
+]
 
 export const readyAtHome: Home['ready'] = [
   { conversationId: 'agenda', title: 'Tela de agenda no celular', agentId: 'dora', at: yesterday(17) },

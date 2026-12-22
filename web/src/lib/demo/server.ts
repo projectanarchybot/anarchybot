@@ -33,6 +33,7 @@ import {
 } from '../protocol'
 import {
   answeredBefore,
+  dueToday,
   readyAtHome,
   conversations,
   elsewhere,
@@ -314,8 +315,9 @@ export class DemoServer implements Connection {
       case 'removePerson':
       case 'rename':
         return this.#people.answer(question)
-      // No screen of the things yet, so the demonstration keeps none.
       case 'items':
+        return dueToday
+      // No screen of the board yet, so the demonstration changes none.
       case 'saveItem':
       case 'moveItem':
       case 'startItem':

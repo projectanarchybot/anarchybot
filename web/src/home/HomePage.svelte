@@ -4,8 +4,8 @@
   import { narrow, useApp, wide } from '../lib/app.svelte'
   import { choosable } from '../lib/agents'
   import { roughNow } from '../lib/clock.svelte'
-  import { comingAt, since } from '../lib/format'
-  import type { Home, Workspace } from '../lib/protocol'
+  import { comingAt, dateOf, since } from '../lib/format'
+  import type { Home, Item, Workspace } from '../lib/protocol'
   import { conversationHref, newConversationHref, ROUTINES } from '../lib/route'
   import { remembered } from '../lib/storage'
   import { t } from '../lib/page-texts'
@@ -14,6 +14,7 @@
   import Bot from '../ui/Bot.svelte'
   import Strip from '../ui/Strip.svelte'
   import AskBox from './AskBox.svelte'
+  import Today from './Today.svelte'
   import WorkCard from './WorkCard.svelte'
 
   type Props = { workspace: Workspace }
@@ -23,29 +24,35 @@
   /** What was last seen here, shown at once while the server is asked. */
   const KEPT = 'anarchy.home'
 
-  let home = $state.raw<Home | undefined>(kept())
+  const today = $derived(dateOf(roughNow()))
+  const last = kept()
+  let home = $state.raw<Home | undefined>(last.home)
+  let due = $state.raw<Item[]>(last.due)
   let field = $state<HTMLTextAreaElement>()
   let heading = $state<HTMLElement>()
   let asking = $state<HTMLElement>()
 
-  // Anything that happens may have changed it.
+  // Anything that happens may have changed it, and so may midnight.
   $effect(() => {
     const project = workspace.project?.id
-    app.ask({ type: 'home' }).then(
-      (latest) => {
+    const day = today
+    Promise.all([app.ask({ type: 'home' }), app.ask({ type: 'items', from: day, to: day, done: false })]).then(
+      ([latest, things]) => {
         home = latest
-        remembered.write(KEPT, JSON.stringify([project, latest]))
+        due = things
+        remembered.write(KEPT, JSON.stringify([project, latest, day, things]))
       },
       () => {},
     )
   })
 
-  function kept(): Home | undefined {
+  function kept(): { home?: Home; due: Item[] } {
     try {
-      const [project, latest] = JSON.parse(remembered.read(KEPT) ?? '[]') as [string?, Home?]
-      return project === workspace.project?.id ? latest : undefined
+      const [project, latest, day, things] = JSON.parse(remembered.read(KEPT) ?? '[]') as [string?, Home?, string?, Item[]?]
+      if (project !== workspace.project?.id) return { due: [] }
+      return { home: latest, due: (day === dateOf(Date.now()) && things) || [] }
     } catch {
-      return undefined
+      return { due: [] }
     }
   }
 
@@ -168,6 +175,8 @@
           {/each}
         </ul>
       {/if}
+
+      {#if due.length > 0}<Today {due} />{/if}
 
       {#if quiet && bots.length > 0}
         <section class="flex flex-col gap-1" aria-labelledby="can">

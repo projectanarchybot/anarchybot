@@ -4,6 +4,8 @@ const day = new Intl.DateTimeFormat(t.language, { day: 'numeric', month: 'short'
 const clock = new Intl.DateTimeFormat(t.language, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
 const month = new Intl.DateTimeFormat(t.language, { month: 'long' })
 const monthAndYear = new Intl.DateTimeFormat(t.language, { month: 'long', year: 'numeric' })
+// Canada writes dates the way ISO does.
+const isoDay = new Intl.DateTimeFormat('en-CA')
 const money = new Intl.NumberFormat(t.language, { style: 'currency', currency: 'USD' })
 const roundMoney = new Intl.NumberFormat(t.language, { style: 'currency', currency: 'USD', maximumFractionDigits: 0 })
 const oneDecimal = new Intl.NumberFormat(t.language, { maximumFractionDigits: 1 })
@@ -27,8 +29,14 @@ export function comingAt(at: number, now: number): string {
 /** The day something happened: "today", "yesterday", or a date. */
 export const dayOf = (at: number, now: number): string => (daysBetween(at, now) === 0 ? t.today : since(at, now))
 
+/** `YYYY-MM-DD` here, as the dates of the things are written. */
+export const dateOf = (at: number): string => isoDay.format(at)
+
 export const startOfDay = (at: number): number => new Date(at).setHours(0, 0, 0, 0)
 export const daysBetween = (at: number, now: number): number => Math.round((startOfDay(now) - startOfDay(at)) / 86_400_000)
+
+export const amountIn = (cents: number, currency: string): string =>
+  new Intl.NumberFormat(t.language, { style: 'currency', currency }).format(cents / 100)
 
 export const monthName = (at: number): string => month.format(at)
 
