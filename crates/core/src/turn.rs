@@ -181,6 +181,13 @@ impl<'a> Draft<'a> {
 }
 
 impl Inner {
+    /// Turns that ended without running to their end: who waited for them looks again, and so
+    /// does the clock, which an answer that ends wakes by itself.
+    pub(crate) fn turns_ended(&self) {
+        self.ended.send_replace(());
+        self.rescheduled.notify_one();
+    }
+
     async fn next_turn(&self) -> Result<Option<StartedTurn>, StoreError> {
         loop {
             let order = self.order.lock().await;
@@ -194,7 +201,7 @@ impl Inner {
                 }
                 Some(Next::OverLimit(conversation_id)) => {
                     drop(order);
-                    self.ended.send_replace(());
+                    self.turns_ended();
                     self.tell_activities(&conversation_id, None).await;
                     self.tell(Event::Workspace);
                 }

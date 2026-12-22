@@ -148,7 +148,7 @@ impl Core {
     pub async fn stop_flow(&self, id: FlowRunId) -> Result<(), CoreError> {
         let inner = &self.inner;
         let (running, cancelled) = inner.store.stop_flow(id, now()).await?;
-        inner.ended.send_replace(());
+        inner.turns_ended();
         for asked in cancelled {
             inner.tell_approval(asked).await;
         }

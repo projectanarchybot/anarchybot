@@ -30,8 +30,6 @@ const MEDICINE: &str = "medicine";
 
 /// Never ends by itself.
 pub(crate) async fn keep_time(inner: Arc<Inner>) {
-    // A conversation that was working may be free for what was left for later.
-    let mut ended = inner.ended.subscribe();
     loop {
         let next = next_time(&inner).await.unwrap_or_else(|error| {
             log("could not read when the clock has something to do", &error);
@@ -52,7 +50,6 @@ pub(crate) async fn keep_time(inner: Arc<Inner>) {
         };
         tokio::select! {
             () = changed => continue,
-            _ = ended.changed() => continue,
             () = waiting => {}
         }
         let mut looks = JoinSet::new();

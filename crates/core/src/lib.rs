@@ -459,7 +459,7 @@ impl Core {
         for turn in removal.running {
             self.inner.signals(turn).await.stop.cancel();
         }
-        self.inner.ended.send_replace(());
+        self.inner.turns_ended();
         // What it was signed in to goes with it.
         if let Err(error) = self.inner.browsers.forget(&id.to_string()).await {
             log("could not erase the browser of an agent", &error);
@@ -595,7 +595,7 @@ impl Core {
             .store
             .stop(conversation_id.clone(), agent_id, now())
             .await?;
-        self.inner.ended.send_replace(());
+        self.inner.turns_ended();
         for asked in cancelled {
             self.inner.tell_approval(asked).await;
         }
