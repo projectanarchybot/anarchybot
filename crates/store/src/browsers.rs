@@ -2,13 +2,15 @@
 
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
-use crate::{BrowserId, Store, StoreError};
+use crate::{BrowserId, PersonId, Role, Store, StoreError};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Browser {
     pub id: BrowserId,
     pub name: String,
     pub seen_at: i64,
+    /// Whose it is.
+    pub person_id: PersonId,
 }
 
 impl Store {
@@ -60,18 +62,13 @@ impl Store {
         browser: Browser,
         expired: i64,
     ) -> Result<(), StoreError> {
-        let change = move |connection: &Connection| {
-            connection.execute("DELETE FROM browsers WHERE seen_at <= ?1", [expired])?;
-            let sql = "INSERT INTO browsers (id, token_hash, name, seen_at)
-                VALUES (?1, ?2, ?3, ?4)";
-            let Browser { id, name, seen_at } = browser;
-            connection.execute(sql, params![id, token_hash, name, seen_at])?;
-            Ok(())
-        };
+        let change =
+            move |connection: &Connection| Ok(add(connection, token_hash, &browser, expired)?);
         self.writer.write(change).await
     }
 
-    /// The browser with this token, when it was seen after `expired`.
+    /// The browser with this token and what its person may do, when it was seen after `expired`
+    /// and the person was not removed.
     ///
     /// # Errors
     ///
@@ -80,12 +77,15 @@ impl Store {
         &self,
         token_hash: [u8; 32],
         expired: i64,
-    ) -> Result<Option<Browser>, StoreError> {
+    ) -> Result<Option<(Browser, Role)>, StoreError> {
         self.read(move |connection| {
-            let sql = "SELECT id, name, seen_at FROM browsers
-                WHERE token_hash = ?1 AND seen_at > ?2";
+            let sql = "SELECT b.id, b.name, b.seen_at, b.person_id, p.role
+                FROM browsers b JOIN people p ON p.id = b.person_id
+                WHERE b.token_hash = ?1 AND b.seen_at > ?2 AND p.removed_at IS NULL";
             let mut query = connection.prepare_cached(sql)?;
-            let found = query.query_row(params![token_hash, expired], read_browser);
+            let found = query.query_row(params![token_hash, expired], |row| {
+                Ok((read_browser(row)?, row.get(4)?))
+            });
             Ok(found.optional()?)
         })
         .await
@@ -98,7 +98,7 @@ impl Store {
     /// Fails when the database cannot be read.
     pub async fn browsers(&self, expired: i64) -> Result<Vec<Browser>, StoreError> {
         self.read(move |connection| {
-            let sql = "SELECT id, name, seen_at FROM browsers
+            let sql = "SELECT id, name, seen_at, person_id FROM browsers
                 WHERE seen_at > ?1 ORDER BY seen_at DESC, id";
             let mut query = connection.prepare_cached(sql)?;
             let browsers = query.query_map([expired], read_browser)?;
@@ -107,7 +107,8 @@ impl Store {
         .await
     }
 
-    /// Notes that a browser is in use, when the last note is older than `stale`.
+    /// Notes that a browser is in use, and so its person, when the last note is older than
+    /// `stale`.
     ///
     /// # Errors
     ///
@@ -115,24 +116,63 @@ impl Store {
     pub async fn see_browser(&self, id: BrowserId, at: i64, stale: i64) -> Result<(), StoreError> {
         let change = move |connection: &Connection| {
             let sql = "UPDATE browsers SET seen_at = ?2 WHERE id = ?1 AND seen_at <= ?3";
-            connection
+            let noted = connection
                 .prepare_cached(sql)?
                 .execute(params![id, at, stale])?;
+            if noted > 0 {
+                let sql = "UPDATE people SET seen_at = ?2
+                    WHERE id = (SELECT person_id FROM browsers WHERE id = ?1)";
+                connection.prepare_cached(sql)?.execute(params![id, at])?;
+            }
             Ok(())
         };
         self.writer.write(change).await
     }
 
+    /// Ends a browser. With `of`, only one of that person: `false` when it is of another.
+    ///
     /// # Errors
     ///
     /// Fails when the database cannot be written.
-    pub async fn remove_browser(&self, id: BrowserId) -> Result<(), StoreError> {
+    pub async fn remove_browser(
+        &self,
+        id: BrowserId,
+        of: Option<PersonId>,
+    ) -> Result<bool, StoreError> {
         let change = move |connection: &Connection| {
-            connection.execute("DELETE FROM browsers WHERE id = ?1", [id])?;
-            Ok(())
+            let sql = "DELETE FROM browsers WHERE id = ?1 AND (?2 IS NULL OR person_id = ?2)";
+            Ok(connection.execute(sql, params![id, of])? > 0)
         };
         self.writer.write(change).await
     }
+}
+
+/// Adds a browser, and forgets the ones not seen since `expired`.
+pub(crate) fn add(
+    connection: &Connection,
+    token_hash: [u8; 32],
+    browser: &Browser,
+    expired: i64,
+) -> rusqlite::Result<()> {
+    connection.execute("DELETE FROM browsers WHERE seen_at <= ?1", [expired])?;
+    let sql = "INSERT INTO browsers (id, token_hash, name, seen_at, person_id)
+        VALUES (?1, ?2, ?3, ?4, ?5)";
+    let Browser {
+        id,
+        name,
+        seen_at,
+        person_id,
+    } = browser;
+    connection.execute(sql, params![id, token_hash, name, seen_at, person_id])?;
+    Ok(())
+}
+
+pub(crate) fn of(connection: &Connection, person: &PersonId) -> rusqlite::Result<Vec<BrowserId>> {
+    let sql = "SELECT id FROM browsers WHERE person_id = ?1";
+    connection
+        .prepare_cached(sql)?
+        .query_map([person], |row| row.get(0))?
+        .collect()
 }
 
 fn read_browser(row: &Row<'_>) -> rusqlite::Result<Browser> {
@@ -140,5 +180,6 @@ fn read_browser(row: &Row<'_>) -> rusqlite::Result<Browser> {
         id: row.get(0)?,
         name: row.get(1)?,
         seen_at: row.get(2)?,
+        person_id: row.get(3)?,
     })
 }

@@ -2,8 +2,8 @@
 
 use std::sync::Arc;
 
-use anarchy_core::{CLIENT_PATH, RETURN_PATH};
-use anarchy_store::BrowserId;
+use anarchy_core::{CLIENT_PATH, RETURN_PATH, Who};
+use anarchy_store::Role;
 use axum::{
     Extension, Router,
     extract::{DefaultBodyLimit, Path, Request, State, WebSocketUpgrade},
@@ -17,7 +17,7 @@ use crate::{
     App, access, attachments, calls, connection, entry, files, oauth,
     preview::Preview,
     terminal,
-    wire::{Notice, frame},
+    wire::{Me, Notice, frame},
 };
 
 /// The biggest frame a tab may send.
@@ -138,13 +138,16 @@ async fn admit(app: &App, request: &mut Request) -> Result<(), Response> {
         .get(header::ORIGIN)
         .is_some_and(|origin| origin == here);
     if private {
-        let browser = access::browser(&app.core, headers)
+        let who = access::browser(&app.core, headers)
             .await
             .map_err(|error| entry::failed(&error))?;
-        let Some(browser) = browser else {
+        let Some(who) = who else {
             return Err(entry::CLOSED.into_response());
         };
-        request.extensions_mut().insert(browser);
+        if who.role < least(path, uploading) {
+            return refuse(StatusCode::FORBIDDEN, "Your role does not reach this.");
+        }
+        request.extensions_mut().insert(who);
     }
     if from_page_only && !from_here {
         return refuse(StatusCode::FORBIDDEN, "Unknown origin.");
@@ -152,15 +155,30 @@ async fn admit(app: &App, request: &mut Request) -> Result<(), Response> {
     Ok(())
 }
 
+/// The least role each private route takes, as `roles` does for the commands.
+fn least(path: &str, uploading: bool) -> Role {
+    if path.starts_with(TERMINAL) || path == oauth::GO {
+        Role::Owner
+    } else if uploading {
+        Role::Member
+    } else {
+        Role::Viewer
+    }
+}
+
 async fn live(
     State(app): State<Arc<App>>,
-    Extension(browser): Extension<BrowserId>,
+    Extension(who): Extension<Who>,
     headers: HeaderMap,
     upgrade: WebSocketUpgrade,
 ) -> Response {
     let origin = app.access.origin(&headers).unwrap_or_default().to_owned();
-    let welcome = frame(&Notice::Welcome { run: &app.run });
-    let Some((tab, inbox)) = app.hub.join(welcome, browser.clone()) else {
+    let me = (!who.person.is_owner()).then_some(Me {
+        id: &who.person,
+        role: who.role,
+    });
+    let welcome = frame(&Notice::Welcome { run: &app.run, me });
+    let Some((tab, inbox)) = app.hub.join(welcome, who.clone()) else {
         return (StatusCode::SERVICE_UNAVAILABLE, "Too many tabs are open.").into_response();
     };
     let tracked = app.tasks.token();
@@ -168,18 +186,18 @@ async fn live(
         .max_message_size(LARGEST_FRAME)
         .max_frame_size(LARGEST_FRAME)
         .on_upgrade(move |socket| async move {
-            connection::serve(app, socket, tab, inbox, browser, origin).await;
+            connection::serve(app, socket, tab, inbox, who, origin).await;
             drop(tracked);
         })
 }
 
 async fn terminal(
     State(app): State<Arc<App>>,
-    Extension(browser): Extension<BrowserId>,
+    Extension(who): Extension<Who>,
     Path(id): Path<String>,
     upgrade: WebSocketUpgrade,
 ) -> Response {
-    let Some(terminal) = app.terminals.find(&browser, &id) else {
+    let Some(terminal) = app.terminals.find(&who.browser, &id) else {
         return StatusCode::NOT_FOUND.into_response();
     };
     let ping_every = app.ping_every;

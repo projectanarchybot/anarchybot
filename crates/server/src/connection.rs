@@ -9,7 +9,8 @@ use std::{
     time::Duration,
 };
 
-use anarchy_store::{BrowserId, ConversationId};
+use anarchy_core::Who;
+use anarchy_store::ConversationId;
 use axum::{
     body::Bytes,
     extract::ws::{CloseFrame, Message, Utf8Bytes, WebSocket, close_code},
@@ -43,7 +44,7 @@ pub(crate) async fn serve(
     socket: WebSocket,
     tab: Tab,
     inbox: Inbox,
-    browser: BrowserId,
+    who: Who,
     origin: String,
 ) {
     let (sink, stream) = socket.split();
@@ -61,7 +62,7 @@ pub(crate) async fn serve(
         stream,
         silence: tab_is_gone_after,
     };
-    let mut session = Session::new(app, tab, browser, origin);
+    let mut session = Session::new(app, tab, who, origin);
     let code = read(&mut session, stream, stale, &gone).await;
     session.close(code);
     drop(session);

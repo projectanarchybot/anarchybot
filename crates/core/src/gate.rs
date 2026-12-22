@@ -372,6 +372,7 @@ impl<'a> Draft<'a> {
             reason: call.reason.as_deref().map(cut),
             expires_at: at.saturating_add(lifetime),
             answer: None,
+            by: None,
         };
         let id = approval.id.clone();
         // Listening before it can be seen, so that no answer is lost.

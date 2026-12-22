@@ -6,7 +6,7 @@
 use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::{
-    AgentId, ConversationId, MessageId, NewMessage, Sent, Store, StoreError, TurnId,
+    AgentId, ConversationId, Line, MessageId, NewMessage, Sent, Store, StoreError, TurnId,
     conversations::receive,
     turns::{ATTEMPTS, close_answer, enqueue},
 };
@@ -55,13 +55,23 @@ impl Store {
     /// # Errors
     ///
     /// Fails when the database cannot be written.
-    pub async fn take_steers(&self, turn: TurnId) -> Result<Vec<(MessageId, String)>, StoreError> {
+    pub async fn take_steers(&self, turn: TurnId) -> Result<Vec<(MessageId, Line)>, StoreError> {
         let change = move |connection: &Connection| {
-            let sql = "SELECT m.id, m.text FROM steers s JOIN messages m ON m.seq = s.message
+            let sql = "SELECT m.id, nullif(p.name, ''), m.text
+                FROM steers s JOIN messages m ON m.seq = s.message
+                    LEFT JOIN people p ON p.id = ifnull(m.person_id, 'owner')
+                        AND EXISTS (SELECT 1 FROM people WHERE role <> 'owner')
                 WHERE s.turn = ?1 AND NOT s.handed ORDER BY s.message";
             let waiting = connection
                 .prepare_cached(sql)?
-                .query_map([turn.0], |row| Ok((row.get(0)?, row.get(1)?)))?
+                .query_map([turn.0], |row| {
+                    let line = Line {
+                        author: row.get(1)?,
+                        by_person: true,
+                        text: row.get(2)?,
+                    };
+                    Ok((row.get(0)?, line))
+                })?
                 .collect::<Result<Vec<_>, _>>()?;
             let sql = "UPDATE steers SET handed = 1 WHERE turn = ?1";
             connection.prepare_cached(sql)?.execute([turn.0])?;

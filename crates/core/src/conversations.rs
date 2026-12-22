@@ -2,11 +2,27 @@
 
 use std::{io, sync::Arc};
 
-use anarchy_store::ConversationId;
+use anarchy_store::{ConversationId, StoreError};
 
 use crate::{Core, CoreError, Event, log, now, title};
 
 impl Core {
+    /// What a conversation is called, when it is still there.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn conversation_title(
+        &self,
+        id: ConversationId,
+    ) -> Result<Option<String>, CoreError> {
+        match self.inner.store.conversation(id).await {
+            Ok(conversation) => Ok(Some(conversation.title)),
+            Err(StoreError::Removed | StoreError::NotFound(_)) => Ok(None),
+            Err(error) => Err(error.into()),
+        }
+    }
+
     /// # Errors
     ///
     /// Fails when the name is empty, or there is no such conversation.

@@ -9,8 +9,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use anarchy_core::{Core, CoreError};
-use anarchy_store::BrowserId;
+use anarchy_core::{Core, CoreError, Who};
 use anyhow::{Result, anyhow, ensure};
 use axum::http::{HeaderMap, header};
 use sha2::{Digest, Sha256};
@@ -147,15 +146,12 @@ impl Access {
     }
 }
 
-/// The browser asking, when it holds the token of one that may come in.
-pub(crate) async fn browser(
-    core: &Core,
-    headers: &HeaderMap,
-) -> Result<Option<BrowserId>, CoreError> {
+/// The browser asking and whose it is, when it holds the token of one that may come in.
+pub(crate) async fn browser(core: &Core, headers: &HeaderMap) -> Result<Option<Who>, CoreError> {
     let cookie = cookie_name(core);
     for token in cookies(headers, &cookie) {
-        if let Some(id) = core.browser(hash(token)).await? {
-            return Ok(Some(id));
+        if let Some(who) = core.browser(hash(token)).await? {
+            return Ok(Some(who));
         }
     }
     Ok(None)
@@ -189,14 +185,50 @@ pub(crate) fn host_of(origin: &str) -> Option<&str> {
     after("https://").or_else(|| after("http://"))
 }
 
-/// Gives a new token to the browser asking, and returns the cookie that carries it.
+/// Gives a new token to the browser asking, as one of the owner, and returns the cookie that
+/// carries it.
 pub(crate) async fn admit(app: &App, headers: &HeaderMap) -> Result<String> {
     let token = random_hex::<TOKEN_BYTES>()?;
+    app.core
+        .add_browser(hash(&token), described(headers))
+        .await?;
+    Ok(cookie(app, headers, &token))
+}
+
+/// What the token of an invitation brought in, as [`admit`] does with the code of the server.
+/// `None` when the invitation is not good.
+pub(crate) async fn join(
+    app: &App,
+    headers: &HeaderMap,
+    invite: &str,
+    person: &str,
+) -> Result<Option<String>, CoreError> {
+    let token = random_hex::<TOKEN_BYTES>().map_err(|_| CoreError::Crypto)?;
+    let accepted = app
+        .core
+        .accept_invitation(hash(invite), person, hash(&token), described(headers))
+        .await?;
+    Ok(accepted.then(|| cookie(app, headers, &token)))
+}
+
+/// The link that invites whoever opens it, and the hash kept of its token. The token goes in the
+/// fragment, which is never sent: programs that preview links, and logs, do not see it.
+pub(crate) fn invitation(app: &App) -> Result<(String, [u8; 32]), CoreError> {
+    let token = random_hex::<TOKEN_BYTES>().map_err(|_| CoreError::Crypto)?;
+    let link = format!("{}/#invite={token}", app.access.address());
+    Ok((link, hash(&token)))
+}
+
+/// The browser and system asking.
+fn described(headers: &HeaderMap) -> String {
     let agent = headers
         .get(header::USER_AGENT)
         .and_then(|value| value.to_str().ok())
         .unwrap_or_default();
-    app.core.add_browser(hash(&token), name(agent)).await?;
+    name(agent)
+}
+
+fn cookie(app: &App, headers: &HeaderMap, token: &str) -> String {
     let origin = app.access.origin(headers).unwrap_or_default();
     let secure = if origin.starts_with("https:") {
         "; Secure"
@@ -204,9 +236,7 @@ pub(crate) async fn admit(app: &App, headers: &HeaderMap) -> Result<String> {
         ""
     };
     let cookie = cookie_name(&app.core);
-    Ok(format!(
-        "{cookie}={token}; HttpOnly; SameSite=Strict; Path=/; Max-Age={COOKIE_SECONDS}{secure}"
-    ))
+    format!("{cookie}={token}; HttpOnly; SameSite=Strict; Path=/; Max-Age={COOKIE_SECONDS}{secure}")
 }
 
 /// Browsers do not keep cookies apart by port, so two servers of one computer need two names, or

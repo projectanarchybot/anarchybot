@@ -2,6 +2,7 @@
 
 use std::{sync::Arc, time::Instant};
 
+use anarchy_core::CoreError;
 use axum::{
     body::Bytes,
     extract::State,
@@ -21,8 +22,16 @@ pub(crate) const CLOSED: (StatusCode, &str) = (
 );
 
 #[derive(Deserialize)]
-struct Typed {
-    code: String,
+#[serde(untagged)]
+enum Typed {
+    Code {
+        code: String,
+    },
+    /// The link of an invitation, with the name of whoever opened it.
+    Invite {
+        invite: String,
+        name: String,
+    },
 }
 
 /// Follows the printed link.
@@ -50,7 +59,7 @@ pub(crate) async fn session(State(app): State<Arc<App>>, headers: HeaderMap) -> 
     }
 }
 
-/// Enters with the code of this run.
+/// Enters with the code of this run, or with an invitation.
 pub(crate) async fn sign_in(
     State(app): State<Arc<App>>,
     headers: HeaderMap,
@@ -64,8 +73,10 @@ pub(crate) async fn sign_in(
     if !is_json {
         return StatusCode::UNSUPPORTED_MEDIA_TYPE.into_response();
     }
-    let Ok(Typed { code }) = serde_json::from_slice(&body) else {
-        return StatusCode::BAD_REQUEST.into_response();
+    let code = match serde_json::from_slice(&body) {
+        Ok(Typed::Code { code }) => code,
+        Ok(Typed::Invite { invite, name }) => return accept(&app, &headers, &invite, &name).await,
+        Err(_) => return StatusCode::BAD_REQUEST.into_response(),
     };
     match app.access.try_code(&code, Instant::now()) {
         Attempt::Accepted => match access::admit(&app, &headers).await {
@@ -79,6 +90,24 @@ pub(crate) async fn sign_in(
             let headers = [(header::RETRY_AFTER, seconds.to_string())];
             (StatusCode::TOO_MANY_REQUESTS, headers).into_response()
         }
+    }
+}
+
+/// Spends an invitation. Whoever is already in stays who they are, and nothing is spent. One
+/// answer for a token that ended, was used or never was: 32 random bytes need no lockout.
+async fn accept(app: &App, headers: &HeaderMap, invite: &str, name: &str) -> Response {
+    match access::browser(&app.core, headers).await {
+        Ok(Some(_)) => return StatusCode::CONFLICT.into_response(),
+        Ok(None) => {}
+        Err(error) => return failed(&error),
+    }
+    match access::join(app, headers, invite, name).await {
+        Ok(Some(cookie)) => {
+            (StatusCode::NO_CONTENT, [(header::SET_COOKIE, cookie)]).into_response()
+        }
+        Ok(None) => StatusCode::UNAUTHORIZED.into_response(),
+        Err(CoreError::Invalid(_)) => StatusCode::UNPROCESSABLE_ENTITY.into_response(),
+        Err(error) => failed(&error),
     }
 }
 

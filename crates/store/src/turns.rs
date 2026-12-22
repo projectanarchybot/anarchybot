@@ -481,6 +481,7 @@ fn begin(
         files,
         news: news(connection, &conversation_id, &agent_id, seen, latest)?,
         answer: Message {
+            by: None,
             id: answer_id,
             agent_id: Some(agent_id.clone()),
             routine: None,
@@ -622,7 +623,11 @@ fn news(
     seen: Option<i64>,
     until: i64,
 ) -> rusqlite::Result<Vec<Line>> {
-    let sql = "SELECT a.name, m.text FROM messages m LEFT JOIN agents a ON a.id = m.agent_id
+    // A person is named only while more than one ever entered; NULL is the owner.
+    let sql = "SELECT ifnull(a.name, nullif(p.name, '')), a.id IS NULL, m.text
+        FROM messages m LEFT JOIN agents a ON a.id = m.agent_id
+            LEFT JOIN people p ON m.agent_id IS NULL AND p.id = ifnull(m.person_id, 'owner')
+                AND EXISTS (SELECT 1 FROM people WHERE role <> 'owner')
         WHERE m.conversation_id = ?1 AND m.seq > ifnull(?3, 0) AND m.seq <= ?4 AND m.text <> ''
             AND (?3 IS NULL OR m.agent_id IS NOT ?2 AND NOT (m.heard AND m.read_by IS ?2)
                 -- What it asked a teammate for, it was already given.
@@ -636,7 +641,8 @@ fn news(
             |row| {
                 Ok(Line {
                     author: row.get(0)?,
-                    text: row.get(1)?,
+                    by_person: row.get(1)?,
+                    text: row.get(2)?,
                 })
             },
         )?

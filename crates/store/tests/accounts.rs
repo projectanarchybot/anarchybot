@@ -1,6 +1,6 @@
 //! Browsers and the files a restore accepts.
 
-use anarchy_store::{Browser, BrowserId, Store, StoreError, backups, restore};
+use anarchy_store::{Browser, BrowserId, PersonId, Role, Store, StoreError, backups, restore};
 use anyhow::{Context, Result};
 use rusqlite::Connection;
 
@@ -12,11 +12,15 @@ async fn a_browser_not_seen_for_too_long_is_gone() -> Result<()> {
         id: BrowserId::random(),
         name: "Firefox".to_owned(),
         seen_at,
+        person_id: PersonId::owner(),
     };
     let old = browser(100);
     store.add_browser([1; 32], old.clone(), 0).await?;
 
-    assert_eq!(store.browser([1; 32], 99).await?, Some(old.clone()));
+    assert_eq!(
+        store.browser([1; 32], 99).await?,
+        Some((old.clone(), Role::Owner))
+    );
     assert_eq!(store.browser([1; 32], 100).await?, None);
     assert_eq!(store.browser([2; 32], 0).await?, None);
     // Noted only when the last note is old enough.

@@ -7,11 +7,11 @@ use anarchy_core::{
 use anarchy_store::{
     AccountId, Agent, AgentId, AgentSpending, Answer, Approval, ApprovalId, Asked, Attachment,
     AttachmentId, BrowserId, Chosen, Color, ConnectorError, ConnectorId, ConversationId, Engine,
-    FailureKind, Found, Handoff, Language, MemoryOverview, MemoryPage, Message, MessageId,
-    MonthUsage, Note, NoteId, NoticeKinds, NoticePreferences, NoticeWay, PageDraft, PageFound,
-    PageId, PageVersion, Profile, ProjectId, ProposalId, ProviderId, Routine, RoutineId,
-    RoutinePlan, SecretId, Shape, Skill, SkillDraft, SkillId, SkillVersion, SkillsOverview, Step,
-    StepKind, Teamwork,
+    FailureKind, Found, Handoff, InvitationId, Language, MemoryOverview, MemoryPage, Message,
+    MessageId, MonthUsage, Note, NoteId, NoticeKinds, NoticePreferences, NoticeWay, PageDraft,
+    PageFound, PageId, PageVersion, PersonId, PersonName, Profile, ProjectId, ProposalId,
+    ProviderId, Role, Routine, RoutineId, RoutinePlan, SecretId, Shape, Skill, SkillDraft, SkillId,
+    SkillVersion, SkillsOverview, Step, StepKind, Teamwork,
 };
 use axum::extract::ws::Utf8Bytes;
 use serde::{Deserialize, Serialize};
@@ -351,6 +351,30 @@ pub(crate) enum Command {
     SkillFolder {
         path: String,
     },
+    /// Who is in and who was invited. The other commands about them follow.
+    People,
+    Invite {
+        label: String,
+        role: Role,
+    },
+    /// Another link for an invitation that waits, which ends the older one.
+    InviteLink {
+        id: InvitationId,
+    },
+    RemoveInvite {
+        id: InvitationId,
+    },
+    SetRole {
+        id: PersonId,
+        role: Role,
+    },
+    RemovePerson {
+        id: PersonId,
+    },
+    /// What the person asking is called.
+    Rename {
+        name: String,
+    },
 }
 
 #[derive(Debug, Deserialize)]
@@ -402,6 +426,9 @@ pub(crate) struct Written {
 pub(crate) enum Notice<'a> {
     Welcome {
         run: &'a str,
+        /// Who the tab is, when it is not the owner.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        me: Option<Me<'a>>,
     },
     Reply {
         request: u64,
@@ -413,6 +440,12 @@ pub(crate) enum Notice<'a> {
     Workspace {
         workspace: Workspace<'a>,
     },
+}
+
+#[derive(Debug, Serialize)]
+pub(crate) struct Me<'a> {
+    pub(crate) id: &'a PersonId,
+    pub(crate) role: Role,
 }
 
 #[derive(Debug, Serialize)]
@@ -445,6 +478,8 @@ pub(crate) enum Reason {
     PreviewOff,
     NotListening,
     OwnPort,
+    /// What the person may do does not reach this.
+    Role,
 }
 
 /// What a reply carries besides being ok, under its own name.
@@ -479,6 +514,40 @@ pub(crate) enum Payload {
     PreviewUrl(String),
     SignIn(SignInNext),
     Service(ServiceReport),
+    People(PeopleReport),
+    Link(String),
+}
+
+#[derive(Debug, Serialize)]
+pub(crate) struct PeopleReport {
+    pub(crate) you: PersonId,
+    pub(crate) people: Vec<PersonInfo>,
+    pub(crate) invitations: Vec<InvitationInfo>,
+    /// The link of an invitation works from other computers.
+    pub(crate) public: bool,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct PersonInfo {
+    pub(crate) id: PersonId,
+    pub(crate) name: String,
+    pub(crate) role: Role,
+    /// Absent while some tab of theirs is open.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) seen_at: Option<i64>,
+    /// The title of the conversation they look at.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) at: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct InvitationInfo {
+    pub(crate) id: InvitationId,
+    pub(crate) label: String,
+    pub(crate) role: Role,
+    pub(crate) ends_at: i64,
 }
 
 /// What a service of models said when it was tried.
@@ -714,6 +783,9 @@ pub(crate) struct BrowserSession {
     pub(crate) at: i64,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub(crate) current: bool,
+    /// Whose it is, when not the owner's.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) by: Option<PersonId>,
 }
 
 #[derive(Debug, Serialize)]
@@ -734,6 +806,10 @@ pub(crate) struct Workspace<'a> {
     /// Waiting for the person, in all projects.
     pub(crate) requests: &'a [Asked],
     pub(crate) spend: Spend,
+    /// What to call whoever wrote a message or answered a request, gone or not. Nothing while
+    /// only the owner ever entered.
+    #[serde(skip_serializing_if = "<[_]>::is_empty")]
+    pub(crate) people: &'a [PersonName],
     /// Another one means the routines are to be asked for again.
     #[serde(rename = "routinesRev", skip_serializing_if = "is_zero")]
     pub(crate) routines_rev: u32,

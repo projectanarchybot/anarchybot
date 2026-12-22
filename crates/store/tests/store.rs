@@ -42,6 +42,7 @@ fn message(text: &str) -> NewMessage {
         at: 10,
         text: text.to_owned(),
         answered: None,
+        by: None,
     }
 }
 
@@ -65,6 +66,7 @@ fn done(text: &str) -> TurnEnd {
 fn line(author: Option<&str>, text: &str) -> Line {
     Line {
         author: author.map(str::to_owned),
+        by_person: author.is_none(),
         text: text.to_owned(),
     }
 }
@@ -602,11 +604,11 @@ async fn a_yes_after_a_restart_lets_only_that_pass_and_once() -> Result<()> {
 
     let settled = fixture
         .store
-        .answer(request.clone(), Answer::Once, false, 40)
+        .answer(request.clone(), Answer::Once, None, false, 40)
         .await?;
     let again = fixture
         .store
-        .answer(request, Answer::Refuse, false, 41)
+        .answer(request, Answer::Refuse, None, false, 41)
         .await?;
 
     assert!(settled.counted && !again.counted);
@@ -625,7 +627,10 @@ async fn always_is_remembered_and_an_unused_yes_is_not() -> Result<()> {
     for (answer, later) in [(Answer::Always, true), (Answer::Once, false)] {
         let fixture = Fixture::new().await?;
         let request = fixture.asked(1000).await?;
-        fixture.store.answer(request, answer, false, 17).await?;
+        fixture
+            .store
+            .answer(request, answer, None, false, 17)
+            .await?;
         let turn = fixture.started().await?;
         fixture.finish(&turn, done("pronto")).await?;
 
@@ -643,7 +648,7 @@ async fn a_request_nobody_answered_expires() -> Result<()> {
     let expired = fixture.store.expire(20).await?;
     let late = fixture
         .store
-        .answer(request, Answer::Once, false, 21)
+        .answer(request, Answer::Once, None, false, 21)
         .await?;
 
     assert_eq!(expired.len(), 1);

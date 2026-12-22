@@ -1,22 +1,22 @@
 //! What the settings screen shows.
 
-use anarchy_core::{AccountStatus, CoreError, NoticeStatus, now};
-use anarchy_store::{BrowserId, Connector, Provider, SecretSummary};
+use anarchy_core::{AccountStatus, CoreError, NoticeStatus, Who, now};
+use anarchy_store::{Browser, Connector, Provider, Role, SecretSummary};
 
 use crate::{
     App,
     wire::{
-        Account, AccountChoices, AccountInfo, BotInfo, BrowserSession, ConnectorInfo, EngineInfo,
-        NoticeInfo, ProviderInfo, SecretInfo, Settings, TerminalSwitch,
+        Account, AccountChoices, AccountInfo, BackupReport, BotInfo, BrowserSession, ConnectorInfo,
+        EngineInfo, NoticeInfo, ProviderInfo, SecretInfo, Settings, TerminalSwitch,
     },
 };
 
-/// The tools are asked again how they stand when `ask_again`.
-pub(crate) async fn read(
-    app: &App,
-    asking: &BrowserId,
-    ask_again: bool,
-) -> Result<Settings, CoreError> {
+/// What this person may see. The tools are asked again how they stand when `ask_again`.
+pub(crate) async fn read(app: &App, who: &Who, ask_again: bool) -> Result<Settings, CoreError> {
+    if who.role != Role::Owner {
+        return read_shared(app, who).await;
+    }
+    let asking = &who.browser;
     let (accounts, providers, choices, connectors, secrets, browsers, spending, notices) = tokio::try_join!(
         app.core.account_statuses(ask_again),
         app.core.providers(),
@@ -27,12 +27,7 @@ pub(crate) async fn read(
         app.core.spending(),
         app.core.notices(asking),
     )?;
-    let sessions = browsers.into_iter().map(|browser| BrowserSession {
-        current: browser.id == *asking,
-        id: browser.id,
-        name: browser.name,
-        at: browser.seen_at,
-    });
+    let sessions = browsers.into_iter().map(|browser| session(browser, who));
     let engines = accounts.iter().filter(|status| status.account.chosen);
     let at = now();
     Ok(Settings {
@@ -57,6 +52,72 @@ pub(crate) async fn read(
         },
         limit_usd: spending.limit_usd,
     })
+}
+
+/// Who is not the owner gets what the team is made of, by name, and what is theirs alone:
+/// their sessions and their own subscription to the notices.
+async fn read_shared(app: &App, who: &Who) -> Result<Settings, CoreError> {
+    let (accounts, connectors, browsers, notices) = tokio::try_join!(
+        app.core.account_statuses(false),
+        app.core.connectors(),
+        app.core.browsers(),
+        app.core.notices(&who.browser),
+    )?;
+    let engines = accounts.iter().filter(|status| status.account.chosen);
+    let mine = browsers
+        .into_iter()
+        .filter(|browser| browser.person_id == who.person);
+    let mut notices = notice_info(notices);
+    notices.bot = None;
+    Ok(Settings {
+        engines: engines
+            .map(|status| EngineInfo {
+                key_end: None,
+                ..engine(status)
+            })
+            .collect(),
+        accounts: Vec::new(),
+        providers: Vec::new(),
+        choices: AccountChoices {
+            auto_switch: false,
+            auto_wait: false,
+        },
+        connectors: connectors
+            .into_iter()
+            .map(|one| ConnectorInfo {
+                address: String::new(),
+                error: None,
+                signed_in: false,
+                ..connector(one)
+            })
+            .collect(),
+        secrets: Vec::new(),
+        backup: BackupReport {
+            at: None,
+            bytes: None,
+            days: Vec::new(),
+            folder: String::new(),
+            copies: Vec::new(),
+            failed: false,
+        },
+        sessions: mine.map(|browser| session(browser, who)).collect(),
+        notices,
+        terminal: TerminalSwitch {
+            on: false,
+            needs_code: false,
+        },
+        limit_usd: None,
+    })
+}
+
+fn session(browser: Browser, who: &Who) -> BrowserSession {
+    BrowserSession {
+        current: browser.id == who.browser,
+        id: browser.id,
+        name: browser.name,
+        at: browser.seen_at,
+        by: (!browser.person_id.is_owner()).then_some(browser.person_id),
+    }
 }
 
 fn notice_info(status: NoticeStatus) -> NoticeInfo {

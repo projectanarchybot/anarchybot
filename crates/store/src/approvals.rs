@@ -4,11 +4,12 @@ use rusqlite::{Connection, OptionalExtension, Params, Row, params};
 
 use crate::{
     AgentId, Answer, Answered, Approval, ApprovalId, Asked, ConversationId, Exact, MessageId,
-    Store, StoreError, TurnId, team,
+    PersonId, Store, StoreError, TurnId, team,
 };
 
 const SELECT_ASKED: &str = "SELECT c.project_id, c.title, a.conversation_id, m.id, a.agent_id,
-    a.asked_at, a.id, a.kind, a.target, a.command, a.reason, a.expires_at, a.answer, a.answered_at
+    a.asked_at, a.id, a.kind, a.target, a.command, a.reason, a.expires_at, a.answer, a.answered_at,
+    a.person_id
     FROM approvals a JOIN conversations c ON c.id = a.conversation_id
     JOIN messages m ON m.seq = a.message";
 
@@ -127,7 +128,8 @@ impl Store {
     /// Answers a request. One whose time has passed stands as expired.
     ///
     /// `live` says that the turn that asked is still there and will hear it. Otherwise the agent
-    /// goes back to the queue to be told.
+    /// goes back to the queue to be told. `by` is who of the people answered, the owner when
+    /// absent.
     ///
     /// # Errors
     ///
@@ -136,16 +138,19 @@ impl Store {
         &self,
         id: ApprovalId,
         answer: Answer,
+        by: Option<PersonId>,
         live: bool,
         at: i64,
     ) -> Result<Settled, StoreError> {
         let change = move |connection: &Connection| {
+            // One whose time had passed was answered by nobody.
             let sql = "UPDATE approvals SET answered_at = ?3,
-                    answer = CASE WHEN expires_at > ?3 THEN ?2 ELSE 'expired' END
+                    answer = CASE WHEN expires_at > ?3 THEN ?2 ELSE 'expired' END,
+                    person_id = CASE WHEN expires_at > ?3 THEN ?4 END
                 WHERE id = ?1 AND answer IS NULL";
             let counted = connection
                 .prepare_cached(sql)?
-                .execute(params![id, answer, at])?
+                .execute(params![id, answer, at, by])?
                 > 0;
             let asked = one(connection, &id)?;
             if counted {
@@ -375,6 +380,7 @@ fn read_asked(row: &Row<'_>) -> rusqlite::Result<Asked> {
             reason: row.get(10)?,
             expires_at: row.get(11)?,
             answer: row.get(12)?,
+            by: row.get(14)?,
         },
         answered_at: row.get(13)?,
     })

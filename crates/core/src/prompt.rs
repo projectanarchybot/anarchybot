@@ -94,11 +94,15 @@ pub(crate) fn fitting(lines: impl Iterator<Item = String>, room: &mut usize) -> 
 pub(crate) fn prompt(news: &[Line]) -> String {
     match news {
         // The most common case by far needs no ceremony.
-        [Line { author: None, text }] => text.clone(),
+        [
+            Line {
+                author: None, text, ..
+            },
+        ] => text.clone(),
         _ => {
             let mut told = several(news);
             // Nobody asked for anything new: the person only wants the rest.
-            if news.iter().all(|line| line.author.is_some()) {
+            if news.iter().all(|line| !line.by_person) {
                 told.push_str(CONTINUE);
             }
             told
@@ -169,14 +173,19 @@ fn several(news: &[Line]) -> String {
         kept.push_front(line);
     }
     let mut prompt = String::with_capacity(length);
-    for Line { author, text } in kept {
+    for Line { author, text, .. } in kept {
         let author = author.as_deref().unwrap_or("the person");
-        // So that nobody can speak in the name of someone else.
-        let text = text.replace("</message>", "</ message>");
         // Writing to a string never fails.
-        let _ = writeln!(prompt, "<message from=\"{author}\">\n{text}\n</message>");
+        let _ = writeln!(prompt, "{}", from(author, text));
     }
     prompt
+}
+
+/// A message with who wrote it, which only the server says.
+pub(crate) fn from(author: &str, text: &str) -> String {
+    // So that nobody can speak in the name of someone else.
+    let text = text.replace("</message>", "</ message>");
+    format!("<message from=\"{author}\">\n{text}\n</message>")
 }
 
 #[cfg(test)]
@@ -186,6 +195,7 @@ mod tests {
     fn line(author: Option<&str>, text: &str) -> Line {
         Line {
             author: author.map(str::to_owned),
+            by_person: author.is_none(),
             text: text.to_owned(),
         }
     }

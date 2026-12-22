@@ -145,6 +145,7 @@ pub fn request(text: &str) -> Request {
     Request {
         id: MessageId::random(),
         text: text.to_owned(),
+        by: None,
     }
 }
 

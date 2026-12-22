@@ -222,6 +222,7 @@ impl Inner {
             at: now(),
             text: task,
             answered: None,
+            by: None,
         };
         let order = self.order.lock().await;
         let fired = self

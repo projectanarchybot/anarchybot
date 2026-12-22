@@ -19,6 +19,7 @@ mod logins;
 mod memory;
 mod mention;
 mod notices;
+mod people;
 mod policy;
 mod prices;
 mod projects;
@@ -46,8 +47,8 @@ use std::{
 
 use anarchy_store::{
     Agent, AgentId, Answer, ApprovalId, Askers, Attachment, Chosen, Conversation, ConversationId,
-    ConversationSummary, DEEPEST, Engine, MessageId, NewMessage, Page, Profile, Project, ProjectId,
-    Sent, Store, StoreError, TurnId, model_of,
+    ConversationSummary, DEEPEST, Engine, MessageId, NewMessage, Page, PersonId, PersonName,
+    Profile, Project, ProjectId, Sent, Store, StoreError, TurnId, model_of,
 };
 use anarchy_tools::{Http, TELEGRAM_API, text::is_hidden};
 use tokio::{
@@ -62,6 +63,7 @@ use tokio_util::{
 pub use accounts::{AccountStatus, Models};
 pub use anarchy_tools::ServiceProblem;
 pub use attachments::{LARGEST_FILE, Upload};
+pub use browsers::Who;
 pub use changes::{Changes, DiffLine, FileChange, LineKind};
 pub use choose::choose;
 pub use engines::{AccountFolders, Programs};
@@ -78,6 +80,7 @@ pub use vault::{Secret, Vault};
 
 use accounts::Accounts;
 use attachments::Files;
+use browsers::IDLE_END;
 use changes::Tracking;
 use connectors::Connectors;
 use engines::Engines;
@@ -164,6 +167,8 @@ impl Settings {
 pub struct Request {
     pub id: MessageId,
     pub text: String,
+    /// Who of the people sends it, when it is not the owner.
+    pub by: Option<PersonId>,
 }
 
 /// What is needed to show a conversation.
@@ -196,6 +201,8 @@ pub struct Core {
 #[derive(Debug)]
 struct Inner {
     store: Store,
+    /// See [`Core::person_names`].
+    people: sync::RwLock<Arc<[PersonName]>>,
     engines: Engines,
     accounts: Accounts,
     connectors: Connectors,
@@ -255,6 +262,7 @@ impl Core {
     ) -> Result<(Self, broadcast::Receiver<Event>), CoreError> {
         store.recover(now()).await?;
         let server_id = store.server_id().await?;
+        let people = sync::RwLock::new(store.person_names().await?.into());
         let stop = CancellationToken::new();
         let http = Http::new().map_err(|_| CoreError::Crypto)?;
         let (notices, happened) =
@@ -263,6 +271,7 @@ impl Core {
             notices,
             server_id,
             store,
+            people,
             engines: Engines::new(
                 settings.programs,
                 settings.codex_home,
@@ -639,6 +648,7 @@ impl Inner {
                 read_by: None,
                 switched: None,
                 asked: None,
+                by: message.by,
             }),
         });
         if let Some(agent_ids) = team {
@@ -707,7 +717,7 @@ fn answering(
     }
 }
 
-fn accepted(Request { id, text }: Request) -> Result<NewMessage, CoreError> {
+fn accepted(Request { id, text, by }: Request) -> Result<NewMessage, CoreError> {
     if text.trim().is_empty() {
         return Err(CoreError::Invalid("the message is empty"));
     }
@@ -719,6 +729,7 @@ fn accepted(Request { id, text }: Request) -> Result<NewMessage, CoreError> {
         at: now(),
         text,
         answered: None,
+        by,
     })
 }
 
@@ -730,17 +741,27 @@ fn title(text: &str) -> String {
 
 /// A name the person gives to something, without what could not be seen in it.
 fn named(name: &str) -> Result<String, CoreError> {
+    trimmed(name, LONGEST_NAME)
+}
+
+/// [`named`] with a length of its own.
+fn trimmed(name: &str, longest: usize) -> Result<String, CoreError> {
     let name = name.trim();
-    if !(1..=LONGEST_NAME).contains(&name.chars().count()) || name.contains(is_hidden) {
+    if !(1..=longest).contains(&name.chars().count()) || name.contains(is_hidden) {
         return Err(CoreError::Invalid("this name cannot be used"));
     }
     Ok(name.to_owned())
 }
 
+/// What would let a name be taken for part of what an agent is told.
+fn forges(letter: char) -> bool {
+    matches!(letter, '@' | '<' | '>' | '"')
+}
+
 async fn checked(mut profile: Profile) -> Result<Profile, CoreError> {
     profile.name = profile.name.trim().to_owned();
     let is_name = (1..=LONGEST_NAME).contains(&profile.name.chars().count())
-        && !profile.name.contains(['@', '<', '>', '"'])
+        && !profile.name.contains(forges)
         && !profile.name.contains(char::is_control);
     if !is_name {
         return Err(CoreError::Invalid("this name cannot be used"));

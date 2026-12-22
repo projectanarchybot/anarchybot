@@ -72,7 +72,7 @@ pub(crate) struct Going {
 /// `Lax` is what lets it come back from another site.
 pub(crate) async fn go(
     State(app): State<Arc<App>>,
-    Extension(browser): Extension<BrowserId>,
+    Extension(Who { browser, .. }): Extension<Who>,
     headers: HeaderMap,
     Query(Going { state }): Query<Going>,
 ) -> Response {

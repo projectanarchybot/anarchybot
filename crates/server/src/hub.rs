@@ -9,8 +9,8 @@ use std::{
     },
 };
 
-use anarchy_core::Event;
-use anarchy_store::{BrowserId, ConversationId, Message, MessageId, ProjectId};
+use anarchy_core::{Event, Who};
+use anarchy_store::{BrowserId, ConversationId, Message, MessageId, PersonId, ProjectId, Role};
 use axum::extract::ws::{Utf8Bytes, close_code};
 use tokio::sync::{broadcast, mpsc, watch};
 use tokio_util::sync::CancellationToken;
@@ -95,6 +95,8 @@ struct State {
     workspaces: HashMap<ProjectId, Utf8Bytes>,
     /// Browsers that may not come back in.
     ended: HashSet<BrowserId>,
+    /// The roles given while running, so that a tab let in under an older one is not joined.
+    roles: HashMap<PersonId, Role>,
     closed: bool,
     /// Grows whenever a routine changes.
     routines_rev: u32,
@@ -115,7 +117,9 @@ struct Kept {
 
 #[derive(Debug)]
 struct Follower {
-    browser: BrowserId,
+    who: Who,
+    /// The conversation on screen, while the tab is visible.
+    watching: Option<ConversationId>,
     /// What the tab looks at, once it said.
     project: Option<ProjectId>,
     out: mpsc::UnboundedSender<Out>,
@@ -307,20 +311,25 @@ impl Hub {
     }
 
     /// Follows a new tab of a browser, which is greeted with `welcome`. `None` when there is no
-    /// room for it, or the browser may not come in.
-    pub(crate) fn join(
-        self: &Arc<Self>,
-        welcome: Utf8Bytes,
-        browser: BrowserId,
-    ) -> Option<(Tab, Inbox)> {
+    /// room for it, the browser may not come in, or its role is no longer this one.
+    pub(crate) fn join(self: &Arc<Self>, welcome: Utf8Bytes, who: Who) -> Option<(Tab, Inbox)> {
         let mut state = self.lock();
-        if state.closed || state.tabs.len() >= MOST_TABS || state.ended.contains(&browser) {
+        let stale = state
+            .roles
+            .get(&who.person)
+            .is_some_and(|role| *role != who.role);
+        if state.closed
+            || state.tabs.len() >= MOST_TABS
+            || state.ended.contains(&who.browser)
+            || stale
+        {
             return None;
         }
         let (out, out_receiver) = mpsc::unbounded_channel();
         let (stale, stale_receiver) = mpsc::unbounded_channel();
         let follower = Follower {
-            browser,
+            who,
+            watching: None,
             project: None,
             out,
             stale,
@@ -411,18 +420,50 @@ impl Hub {
     pub(crate) fn cut(&self, browser: &BrowserId, spare: &Tab) {
         let mut state = self.lock();
         state.ended.insert(browser.clone());
-        state.tabs.retain(|id, tab| {
-            let cut = tab.browser == *browser && *id != spare.id;
+        state.drop_tabs(|id, who| who.browser == *browser && id != spare.id);
+    }
+
+    /// Ends the tabs of a person whose role is now `role`: they come back with it.
+    pub(crate) fn change_role(&self, person: &PersonId, role: Role) {
+        let mut state = self.lock();
+        state.roles.insert(person.clone(), role);
+        state.drop_tabs(|_, who| who.person == *person);
+    }
+
+    /// Ends the tabs of browsers that are gone with their person, for good.
+    pub(crate) fn expel(&self, browsers: &[BrowserId]) {
+        let mut state = self.lock();
+        state.ended.extend(browsers.iter().cloned());
+        state.drop_tabs(|_, who| browsers.contains(&who.browser));
+    }
+
+    /// Who has a tab open, each with the conversation one of them looks at.
+    pub(crate) fn present(&self) -> HashMap<PersonId, Option<ConversationId>> {
+        let mut present = HashMap::new();
+        for tab in self.lock().tabs.values() {
+            let at: &mut Option<ConversationId> =
+                present.entry(tab.who.person.clone()).or_default();
+            if at.is_none() {
+                at.clone_from(&tab.watching);
+            }
+        }
+        present
+    }
+}
+
+impl State {
+    /// Cuts the tabs `gone` says.
+    fn drop_tabs(&mut self, gone: impl Fn(u64, &Who) -> bool) {
+        self.tabs.retain(|id, tab| {
+            let cut = gone(*id, &tab.who);
             if cut {
                 tab.gone.cancel();
             }
             !cut
         });
-        state.forget_unwatched();
+        self.forget_unwatched();
     }
-}
 
-impl State {
     /// A workspace no tab looks at would go stale unnoticed.
     fn forget_unwatched(&mut self) {
         let tabs = &self.tabs;
@@ -491,6 +532,13 @@ impl Tab {
         Sender {
             hub: Arc::clone(&self.hub),
             id: self.id,
+        }
+    }
+
+    /// Notes what the tab has on screen.
+    pub(crate) fn watching(&self, conversation_id: Option<ConversationId>) {
+        if let Some(tab) = self.hub.lock().tabs.get_mut(&self.id) {
+            tab.watching = conversation_id;
         }
     }
 
@@ -624,7 +672,12 @@ mod tests {
     use super::*;
 
     fn join(hub: &Arc<Hub>) -> Option<(Tab, Inbox)> {
-        hub.join("{}".into(), BrowserId::random())
+        let who = Who {
+            browser: BrowserId::random(),
+            person: PersonId::owner(),
+            role: Role::Owner,
+        };
+        hub.join("{}".into(), who)
     }
 
     struct Watcher {

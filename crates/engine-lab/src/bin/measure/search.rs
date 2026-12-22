@@ -176,6 +176,7 @@ async fn write(store: &Store, large: &Project, small: &Project) -> Result<()> {
         at: at as i64,
         text: dice.words(PER_MESSAGE),
         answered: None,
+        by: None,
     };
     let mut conversations = Vec::new();
     for number in 0..CONVERSATIONS {

@@ -2,9 +2,9 @@
 //! change it.
 
 use anarchy_engine::{Conversation, EngineError};
-use anarchy_store::{AgentId, ConversationId, MessageId, Sent};
+use anarchy_store::{AgentId, ConversationId, Line, MessageId, Sent};
 
-use crate::{Core, CoreError, Event, Request, accepted, log, mention, turn::Draft};
+use crate::{Core, CoreError, Event, Request, accepted, log, mention, prompt, turn::Draft};
 
 impl Core {
     /// Says something to an agent without stopping it. When it is not answering, or the text
@@ -92,8 +92,13 @@ impl Draft<'_> {
     ) -> Result<(), EngineError> {
         match self.inner.store.take_steers(self.turn.id).await {
             Ok(waiting) => {
-                for (id, text) in waiting {
-                    conversation.steer(&id.to_string(), &text).await?;
+                for (id, Line { author, text, .. }) in waiting {
+                    // Named only when there is more than one person to tell apart.
+                    let told = match author {
+                        Some(name) => prompt::from(&name, &text),
+                        None => text,
+                    };
+                    conversation.steer(&id.to_string(), &told).await?;
                 }
             }
             // It stays in the database, and waits its turn when this one ends.

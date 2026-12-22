@@ -241,7 +241,8 @@ impl Store {
     ) -> Result<Page, StoreError> {
         self.read(move |connection| {
             let sql = "SELECT m.id, m.agent_id, m.at, m.text, t.id IS NOT NULL, m.seq, m.routine,
-                    m.answered_by, m.answered_why, m.read_by, m.switched_to, m.switched_why
+                    m.answered_by, m.answered_why, m.read_by, m.switched_to, m.switched_why,
+                    m.person_id
                 FROM messages m LEFT JOIN turns t
                     ON t.conversation_id = m.conversation_id AND t.state = 'running'
                     AND t.answer = m.seq
@@ -277,6 +278,7 @@ impl Store {
                     read_by: row.get(9)?,
                     switched: switched(row.get(10)?, row.get(11)?),
                     asked: team::asked_by(connection, seq)?,
+                    by: row.get(12)?,
                 });
             }
             messages.reverse();
@@ -396,8 +398,9 @@ pub(crate) fn receive(
     if is_removed(connection, conversation_id)? {
         return Err(StoreError::Removed);
     }
-    let sql = "INSERT INTO messages (id, conversation_id, at, text, answered_by, answered_why)
-        VALUES (?1, ?2, ?3, ?4, ?5, ?6) ON CONFLICT (id) DO NOTHING";
+    let sql = "INSERT INTO messages
+            (id, conversation_id, at, text, answered_by, answered_why, person_id)
+        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7) ON CONFLICT (id) DO NOTHING";
     let answered = message.answered.as_ref();
     let added = connection.prepare_cached(sql)?.execute(params![
         message.id,
@@ -405,7 +408,8 @@ pub(crate) fn receive(
         message.at,
         message.text,
         answered.map(|chosen| &chosen.agent_id),
-        answered.map(|chosen| chosen.why)
+        answered.map(|chosen| chosen.why),
+        message.by
     ])?;
     if added == 0 {
         return Ok(Sent::Repeated);

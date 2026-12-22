@@ -199,8 +199,13 @@ impl Preview {
 
     /// A browser whose session ended sees nothing from now on.
     pub(crate) fn end_browser(&self, browser: &BrowserId) {
+        self.state().ended.insert(browser.clone());
+        self.revoke(browser);
+    }
+
+    /// Takes away what a browser was given, which it may ask for again.
+    pub(crate) fn revoke(&self, browser: &BrowserId) {
         let mut state = self.state();
-        state.ended.insert(browser.clone());
         state.tickets.retain(|one| one.browser != *browser);
         if let Some(grant) = state.grants.remove(browser) {
             grant.stop.cancel();

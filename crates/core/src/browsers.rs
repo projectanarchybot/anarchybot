@@ -1,6 +1,6 @@
 //! Which browsers may talk to the server, known by the hash of the token each one holds.
 
-use anarchy_store::{Browser, BrowserId};
+use anarchy_store::{Browser, BrowserId, PersonId, Role};
 
 use crate::{Core, CoreError, now};
 
@@ -8,6 +8,22 @@ use crate::{Core, CoreError, now};
 pub(crate) const IDLE_END: i64 = 60 * 24 * 60 * 60 * 1000;
 /// How often it is noted that a browser is in use.
 const SEEN_EVERY: i64 = 60 * 60 * 1000;
+
+/// The browser asking, whose it is and what they may do.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Who {
+    pub browser: BrowserId,
+    pub person: PersonId,
+    pub role: Role,
+}
+
+impl Who {
+    /// The person, when it is not the owner, who is not written anywhere.
+    #[must_use]
+    pub fn other_than_owner(&self) -> Option<PersonId> {
+        (!self.person.is_owner()).then(|| self.person.clone())
+    }
+}
 
 impl Core {
     /// What tells this server from any other, the same every time it starts over the same data.
@@ -32,6 +48,8 @@ impl Core {
         Ok(self.inner.store.set_terminal_choice(on).await?)
     }
 
+    /// A browser of the owner.
+    ///
     /// # Errors
     ///
     /// Fails when the database cannot be written.
@@ -45,6 +63,7 @@ impl Core {
             id: id.clone(),
             name,
             seen_at: now(),
+            person_id: PersonId::owner(),
         };
         self.inner
             .store
@@ -53,25 +72,29 @@ impl Core {
         Ok(id)
     }
 
-    /// The browser that holds the token with this hash, if it may still come in.
+    /// Who holds the token with this hash, if they may still come in.
     ///
     /// # Errors
     ///
     /// Fails when the database cannot be used.
-    pub async fn browser(&self, token_hash: [u8; 32]) -> Result<Option<BrowserId>, CoreError> {
+    pub async fn browser(&self, token_hash: [u8; 32]) -> Result<Option<Who>, CoreError> {
         let found = self
             .inner
             .store
             .browser(token_hash, now() - IDLE_END)
             .await?;
-        let Some(browser) = found else {
+        let Some((browser, role)) = found else {
             return Ok(None);
         };
         // Looked at first, so that most requests write nothing.
         if browser.seen_at <= now() - SEEN_EVERY {
             self.see_browser(browser.id.clone()).await?;
         }
-        Ok(Some(browser.id))
+        Ok(Some(Who {
+            browser: browser.id,
+            person: browser.person_id,
+            role,
+        }))
     }
 
     /// Notes that a browser is still in use.
@@ -97,10 +120,16 @@ impl Core {
         Ok(self.inner.store.browsers(now() - IDLE_END).await?)
     }
 
+    /// Ends a browser. With `of`, only one of that person: `false` when it is of another.
+    ///
     /// # Errors
     ///
     /// Fails when the database cannot be written.
-    pub async fn remove_browser(&self, id: BrowserId) -> Result<(), CoreError> {
-        Ok(self.inner.store.remove_browser(id).await?)
+    pub async fn remove_browser(
+        &self,
+        id: BrowserId,
+        of: Option<PersonId>,
+    ) -> Result<bool, CoreError> {
+        Ok(self.inner.store.remove_browser(id, of).await?)
     }
 }

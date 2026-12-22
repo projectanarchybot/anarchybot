@@ -7,17 +7,17 @@ use std::{
     time::{Duration, Instant},
 };
 
-use anarchy_core::{CoreError, OpenConversation, Request, Secret};
+use anarchy_core::{CoreError, OpenConversation, Request, Secret, Who};
 use anarchy_store::{
     AgentId, BrowserId, Choices, ConnectorId, ConversationId, Engine, MessageId, Month, Profile,
-    ProjectId, ProviderId, PushSubscription, RoutineId, StoreError,
+    ProjectId, ProviderId, PushSubscription, Role, RoutineId, StoreError,
 };
 use axum::extract::ws::{Utf8Bytes, close_code};
 
 use crate::{
     App, folders, http,
     hub::{Moment, Tab},
-    oauth, settings,
+    oauth, roles, settings,
     wire::{
         CallAddress, Change, ClientTyped, Command, Conversation, Doing, Notice, Older, Payload,
         Reason, Refusal, Routines, Shown, Stamped, Written, frame,
@@ -28,13 +28,15 @@ use crate::{
 /// Messages sent at once when a conversation is opened, and in each older page. The same as `PAGE`
 /// in the screen: enough to fill a tall window, few enough to open at once.
 const PAGE: u32 = 15;
+const NOT_YOURS: &str = "your role does not reach this";
 /// How often an open tab notes that its browser is in use.
 const SEEN_EVERY: Duration = Duration::from_secs(60 * 60);
 
 pub(crate) struct Session {
     pub(crate) app: Arc<App>,
     pub(crate) tab: Tab,
-    pub(crate) browser: BrowserId,
+    /// Read when the tab connected: a change of role ends the tab.
+    pub(crate) who: Who,
     /// The address of the server the tab is at.
     pub(crate) origin: String,
     /// Where its new conversations go.
@@ -50,11 +52,11 @@ impl Drop for Session {
 }
 
 impl Session {
-    pub(crate) fn new(app: Arc<App>, tab: Tab, browser: BrowserId, origin: String) -> Self {
+    pub(crate) fn new(app: Arc<App>, tab: Tab, who: Who, origin: String) -> Self {
         Self {
             app,
             tab,
-            browser,
+            who,
             origin,
             project: None,
             seen: Instant::now(),
@@ -113,6 +115,15 @@ impl Session {
 
     pub(crate) async fn handle(&mut self, request: u64, command: Command) {
         self.note_use().await;
+        // The one place where a role is held to what it may ask.
+        if self.who.role < roles::least(&command) {
+            return self.tab.send(refused(request, Reason::Role, NOT_YOURS));
+        }
+        match self.beyond_member(&command).await {
+            Ok(false) => {}
+            Ok(true) => return self.tab.send(refused(request, Reason::Role, NOT_YOURS)),
+            Err(error) => return self.tab.send(reply(request, Err(error))),
+        }
         let app = Arc::clone(&self.app);
         let core = &app.core;
         let done = match command {
@@ -152,7 +163,7 @@ impl Session {
             }
             Command::FinishSignIn { address } => {
                 let app = Arc::clone(&self.app);
-                let browser = self.browser.clone();
+                let browser = self.who.browser.clone();
                 let finished = async move { oauth::paste(&app, &browser, &address).await };
                 return self.settings_later(request, false, finished);
             }
@@ -241,7 +252,7 @@ impl Session {
                 language,
             } => {
                 let subscription = PushSubscription {
-                    browser_id: self.browser.clone(),
+                    browser_id: self.who.browser.clone(),
                     endpoint,
                     p256dh,
                     auth,
@@ -251,7 +262,7 @@ impl Session {
                 return self.settings_later(request, false, ready(done));
             }
             Command::Unsubscribe => {
-                let done = core.unsubscribe(self.browser.clone()).await;
+                let done = core.unsubscribe(self.who.browser.clone()).await;
                 return self.settings_later(request, false, ready(done));
             }
             Command::SetNotices { way, kinds } => {
@@ -317,7 +328,7 @@ impl Session {
                     conversation_id.clone(),
                     self.project()?,
                     agent_ids,
-                    message.into(),
+                    self.said(message),
                 )
                 .await?;
                 // A message that had already arrived makes no conversation to show.
@@ -329,13 +340,13 @@ impl Session {
             Command::Send {
                 conversation_id,
                 message,
-            } => core.send(conversation_id, message.into()).await?,
+            } => core.send(conversation_id, self.said(message)).await?,
             Command::Steer {
                 conversation_id,
                 agent_id,
                 message,
             } => {
-                core.steer(conversation_id, message.into(), agent_id)
+                core.steer(conversation_id, self.said(message), agent_id)
                     .await?;
             }
             Command::Reassign {
@@ -371,9 +382,16 @@ impl Session {
             Command::Answer {
                 approval_id,
                 answer,
-            } => core.answer(approval_id, answer).await?,
+            } => {
+                let by = self.who.other_than_owner();
+                core.answer_by(approval_id, answer, by).await?;
+            }
             Command::Watching { conversation_id } => {
-                core.watching(self.tab.id(), conversation_id);
+                self.tab.watching(conversation_id.clone());
+                // Notices go to the owner, and only what the owner has on screen holds them.
+                if self.who.role == Role::Owner {
+                    core.watching(self.tab.id(), conversation_id);
+                }
             }
             Command::Answered => {
                 return Ok(Some(Payload::Answered(core.answered().await?)));
@@ -416,7 +434,10 @@ impl Session {
             }
             Command::Project { project_id } => {
                 let chosen = self.switch(Some(&project_id)).await?;
-                core.use_project(chosen).await?;
+                // Which one opens next is not for whoever only reads to decide.
+                if self.who.role >= Role::Member {
+                    core.use_project(chosen).await?;
+                }
             }
             Command::Folders { path } => return self.folders(path).await,
             Command::AddProject { path } => {
@@ -496,6 +517,13 @@ impl Session {
                 return Ok(Some(Payload::Skill(skill)));
             }
             Command::RefuseSkillProposal { id } => core.refuse_skill_proposal(id).await?,
+            command @ (Command::People
+            | Command::Invite { .. }
+            | Command::InviteLink { .. }
+            | Command::RemoveInvite { .. }
+            | Command::SetRole { .. }
+            | Command::RemovePerson { .. }
+            | Command::Rename { .. }) => return self.people(command).await,
             Command::SkillFolder { path } => {
                 let found = core.read_skill_folder(&app.home.expand(&path)).await?;
                 return Ok(Some(Payload::SkillFolder(found)));
@@ -541,6 +569,45 @@ impl Session {
             | Command::OpenPreview { .. } => {}
         }
         Ok(None)
+    }
+
+    /// What the tab wrote, from whoever it is.
+    fn said(&self, Written { id, text }: Written) -> Request {
+        Request {
+            id,
+            text,
+            by: self.who.other_than_owner(),
+        }
+    }
+
+    /// Whether this changes of an agent what only the owner decides: what it may spend, and which
+    /// folders of the machine are worked in.
+    async fn beyond_member(&self, command: &Command) -> Result<bool, CoreError> {
+        let (agent_id, profile) = match command {
+            Command::CreateAgent { profile, .. } => (None, profile),
+            Command::UpdateAgent { agent_id, profile } => (Some(agent_id), profile),
+            _ => return Ok(false),
+        };
+        if self.who.role == Role::Owner {
+            return Ok(false);
+        }
+        let saved = match agent_id {
+            Some(agent_id) => Some(self.profile(agent_id).await?),
+            None => None,
+        };
+        if profile.limit_usd != saved.as_ref().and_then(|saved| saved.limit_usd) {
+            return Ok(true);
+        }
+        let unchanged = saved
+            .as_ref()
+            .is_some_and(|saved| saved.folder == profile.folder);
+        let Some(folder) = profile.folder.as_ref().filter(|_| !unchanged) else {
+            return Ok(false);
+        };
+        let projects = self.app.core.projects().await?;
+        Ok(!projects
+            .iter()
+            .any(|one| self.app.home.shorten(&one.path) == *folder))
     }
 
     pub(crate) fn project(&self) -> Result<ProjectId, CoreError> {
@@ -606,10 +673,10 @@ impl Session {
     ) {
         let app = Arc::clone(&self.app);
         let sender = self.tab.sender();
-        let browser = self.browser.clone();
+        let who = self.who.clone();
         self.app.spawn(async move {
             let settings = match change.await {
-                Ok(()) => settings::read(&app, &browser, ask_again).await,
+                Ok(()) => settings::read(&app, &who, ask_again).await,
                 Err(error) => Err(error),
             };
             sender.send(reply(
@@ -666,23 +733,30 @@ impl Session {
     /// Asks servers far away, so the tab goes on meanwhile.
     fn sign_in(&self, request: u64, id: ConnectorId, client: Option<ClientTyped>) {
         let (app, sender) = (Arc::clone(&self.app), self.tab.sender());
-        let (browser, origin) = (self.browser.clone(), self.origin.clone());
+        let (browser, origin) = (self.who.browser.clone(), self.origin.clone());
         self.app.spawn(async move {
             let next = oauth::begin(&app, id, browser, &origin, client).await;
             sender.send(reply(request, next.map(|next| Some(Payload::SignIn(next)))));
         });
     }
 
+    /// Each ends their own sessions, and the owner anyone's.
     async fn end_session(&self, request: u64, id: BrowserId) {
-        let settings = async {
-            self.app.core.remove_browser(id.clone()).await?;
-            self.app.hub.cut(&id, &self.tab);
-            self.app.terminals.end_browser(&id);
-            self.app.preview.end_browser(&id);
-            settings::read(&self.app, &self.browser, false).await
-        };
-        let done = settings.await.map(|it| Some(Payload::Settings(it)));
-        let ended_itself = done.is_ok() && id == self.browser;
+        let of = (self.who.role != Role::Owner).then(|| self.who.person.clone());
+        let theirs = of.is_some();
+        match self.app.core.remove_browser(id.clone(), of).await {
+            Ok(false) if theirs => {
+                return self.tab.send(refused(request, Reason::Role, NOT_YOURS));
+            }
+            Ok(_) => {}
+            Err(error) => return self.tab.send(reply(request, Err(error))),
+        }
+        self.app.hub.cut(&id, &self.tab);
+        self.app.terminals.end_browser(&id);
+        self.app.preview.end_browser(&id);
+        let settings = settings::read(&self.app, &self.who, false).await;
+        let done = settings.map(|it| Some(Payload::Settings(it)));
+        let ended_itself = done.is_ok() && id == self.who.browser;
         self.tab.send(reply(request, done));
         // Its own tab goes only after it has the answer.
         if ended_itself {
@@ -696,7 +770,7 @@ impl Session {
             return;
         }
         self.seen = Instant::now();
-        if let Err(error) = self.app.core.see_browser(self.browser.clone()).await {
+        if let Err(error) = self.app.core.see_browser(self.who.browser.clone()).await {
             explain(&error);
         }
     }
@@ -770,12 +844,6 @@ impl Session {
     }
 }
 
-impl From<Written> for Request {
-    fn from(Written { id, text }: Written) -> Self {
-        Self { id, text }
-    }
-}
-
 fn snapshot(moment: &Moment, open: OpenConversation) -> Utf8Bytes {
     let OpenConversation {
         conversation,
@@ -812,6 +880,18 @@ pub(crate) fn reply(request: u64, done: Result<Option<Payload>, CoreError>) -> U
         request,
         refusal,
         payload,
+    })
+}
+
+/// A refusal the server decided on its own, with words for the log.
+pub(crate) fn refused(request: u64, reason: Reason, why: &str) -> Utf8Bytes {
+    frame(&Notice::Reply {
+        request,
+        refusal: Some(Refusal {
+            error: why.to_owned(),
+            reason,
+        }),
+        payload: None,
     })
 }
 

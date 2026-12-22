@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use anarchy_store::{Answer, ApprovalId, Asked, Spending};
+use anarchy_store::{Answer, ApprovalId, Asked, PersonId, Spending};
 
 use crate::{Core, CoreError, Event, Inner, amount, log, notices::Happened, now};
 
@@ -17,7 +17,21 @@ impl Core {
     ///
     /// Fails when there is no such request.
     pub async fn answer(&self, id: ApprovalId, answer: Answer) -> Result<(), CoreError> {
-        self.inner.answer_request(id, answer).await
+        self.inner.answer_request(id, answer, None).await
+    }
+
+    /// [`Core::answer`] given by one of the people, when it is not the owner.
+    ///
+    /// # Errors
+    ///
+    /// Fails when there is no such request.
+    pub async fn answer_by(
+        &self,
+        id: ApprovalId,
+        answer: Answer,
+        by: Option<PersonId>,
+    ) -> Result<(), CoreError> {
+        self.inner.answer_request(id, answer, by).await
     }
 
     /// Every request waiting for the person, in all projects, the oldest first.
@@ -65,6 +79,7 @@ impl Inner {
         &self,
         id: ApprovalId,
         answer: Answer,
+        by: Option<PersonId>,
     ) -> Result<(), CoreError> {
         if answer == Answer::Expired {
             return Err(CoreError::Invalid("this is not an answer"));
@@ -73,7 +88,7 @@ impl Inner {
         let listener = self.listeners().remove(&id);
         let settled = self
             .store
-            .answer(id, answer, listener.is_some(), now())
+            .answer(id, answer, by, listener.is_some(), now())
             .await?;
         let stands = settled.asked.approval.answer;
         self.tell_approval(settled.asked.clone()).await;

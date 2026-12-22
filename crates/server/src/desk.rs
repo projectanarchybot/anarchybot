@@ -8,9 +8,9 @@ use anarchy_store::StoreError;
 use crate::{
     access::Attempt,
     preview::{self, Unshown},
-    session::{Session, reply},
+    session::{Session, refused, reply},
     terminal::Unopened,
-    wire::{Command, Notice, Payload, PreviewPorts, Reason, Refusal, TerminalList, frame},
+    wire::{Command, Payload, PreviewPorts, Reason, TerminalList},
 };
 
 /// What did not go through: a refusal the screen has words for, or a failure.
@@ -44,14 +44,7 @@ impl Session {
         self.tab.send(match done {
             Ok(payload) => reply(request, Ok(payload)),
             Err(Refused::Failed(error)) => reply(request, Err(error)),
-            Err(Refused::As(reason, error)) => frame(&Notice::Reply {
-                request,
-                refusal: Some(Refusal {
-                    error: error.to_owned(),
-                    reason,
-                }),
-                payload: None,
-            }),
+            Err(Refused::As(reason, error)) => refused(request, reason, error),
         });
     }
 
@@ -84,8 +77,12 @@ impl Session {
             Command::OpenTerminal { cols, rows } => {
                 let project = self.project()?;
                 let folder = self.project_folder().await?;
-                let opened =
-                    terminals.open(&self.browser, &project, Path::new(&folder), (cols, rows));
+                let opened = terminals.open(
+                    &self.who.browser,
+                    &project,
+                    Path::new(&folder),
+                    (cols, rows),
+                );
                 let opened = opened.map_err(|unopened| match unopened {
                     Unopened::Off => Refused::As(Reason::TerminalOff, "the terminal is off"),
                     Unopened::Full => {
@@ -103,13 +100,13 @@ impl Session {
             }
             Command::ResizeTerminal { id, cols, rows } => {
                 let terminal = terminals
-                    .find(&self.browser, &id)
+                    .find(&self.who.browser, &id)
                     .ok_or(CoreError::Store(StoreError::NotFound("terminal")))?;
                 terminal.resize(cols, rows);
                 Ok(None)
             }
             Command::CloseTerminal { id } => {
-                terminals.close(&self.browser, &id);
+                terminals.close(&self.who.browser, &id);
                 Ok(Some(self.terminal_list(None)?))
             }
             Command::PreviewPorts => {
@@ -129,7 +126,7 @@ impl Session {
                 let opened = self
                     .app
                     .preview
-                    .open(&self.browser, &self.origin, port, &path)
+                    .open(&self.who.browser, &self.origin, port, &path)
                     .await
                     .map_err(|error| {
                         tracing::error!(%error, "could not open the preview");
@@ -153,7 +150,7 @@ impl Session {
     fn terminal_list(&self, opened: Option<String>) -> Result<Payload, CoreError> {
         Ok(Payload::Terminals(TerminalList {
             on: self.app.terminals.is_on(),
-            list: self.app.terminals.list(&self.browser, &self.project()?),
+            list: self.app.terminals.list(&self.who.browser, &self.project()?),
             opened,
         }))
     }

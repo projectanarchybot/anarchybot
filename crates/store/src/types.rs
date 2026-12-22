@@ -91,8 +91,23 @@ text_ids!(
     ProposalId,
     AccountId,
     ProviderId,
-    SkillId
+    SkillId,
+    PersonId,
+    InvitationId
 );
+
+impl PersonId {
+    /// Whoever holds the code of the server, there from the start.
+    #[must_use]
+    pub fn owner() -> Self {
+        Self("owner".into())
+    }
+
+    #[must_use]
+    pub fn is_owner(&self) -> bool {
+        &*self.0 == "owner"
+    }
+}
 
 impl AccountId {
     /// The account every tool had before there could be several.
@@ -143,6 +158,15 @@ impl Engine {
 
 text_enums! {
     Engine { Claude = "claude", Codex = "codex" }
+    /// From the one that may do least to the one that may do most.
+    Role {
+        /// Reads, and orders nothing.
+        Viewer = "viewer",
+        /// Gives orders to the agents.
+        Member = "member",
+        /// Also holds the accounts, the keys and the computer.
+        Owner = "owner",
+    }
     Shape { Domes = "domes", Pinwheel = "pinwheel", Leaf = "leaf", Ring = "ring" }
     Color { Orange = "orange", Blue = "blue", Green = "green", Violet = "violet" }
     /// The drawing of a skill.
@@ -456,6 +480,9 @@ pub struct Message {
     /// The session of this answer is new, because the account is.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub switched: Option<Switched>,
+    /// Who of the people wrote it. Absent for the owner, and for what nobody of them wrote.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub by: Option<PersonId>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -504,6 +531,9 @@ pub struct Approval {
     pub expires_at: i64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub answer: Option<Answer>,
+    /// Who of the people answered it, when it was not the owner.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub by: Option<PersonId>,
 }
 
 /// A request and where it was made, for the lists of all projects.
@@ -539,6 +569,8 @@ pub struct NewMessage {
     pub text: String,
     /// Who the server chose to answer it, when it named nobody.
     pub answered: Option<Chosen>,
+    /// Who of the people wrote it, when it was not the owner.
+    pub by: Option<PersonId>,
 }
 
 /// Messages in order, the latest last.
@@ -669,6 +701,8 @@ pub struct Changed {
 pub struct Line {
     /// The name of the agent that wrote it. Absent when it was the person.
     pub author: Option<String>,
+    /// A person wrote it, whether or not the agent is told their name.
+    pub by_person: bool,
     pub text: String,
 }
 
