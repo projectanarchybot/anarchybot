@@ -60,17 +60,20 @@ test('a pushed message becomes a notice, and clicking it opens its conversation'
   await controlled(page)
   await expect.poll(() => registrationId).not.toBe('')
 
-  await session.send('ServiceWorker.deliverPushMessage', {
-    origin: new URL(page.url()).origin,
-    registrationId,
-    data: JSON.stringify({ title: 'Nina', body: 'Respondeu', tag: 'one', url: hash }),
-  })
+  const origin = new URL(page.url()).origin
+  const data = JSON.stringify({ title: 'Nina', body: 'Respondeu', tag: 'one', url: hash })
+  // The browser may drop a message that comes while it is still starting the worker, and says nothing of it.
+  await expect(async () => {
+    await session.send('ServiceWorker.deliverPushMessage', { origin, registrationId, data })
+    const [worker] = context.serviceWorkers()
+    const shown = await worker?.evaluate(async () =>
+      (await (self as unknown as Scope).registration.getNotifications()).map((one) => one.title),
+    )
+    expect(shown).toEqual(['Nina'])
+  }).toPass({ intervals: [500] })
+
   const [worker] = context.serviceWorkers()
   if (!worker) throw new Error('no service worker')
-  const shown = () =>
-    worker.evaluate(async () => (await (self as unknown as Scope).registration.getNotifications()).map((one) => one.title))
-  await expect.poll(shown).toEqual(['Nina'])
-
   await worker.evaluate(async () => {
     const scope = self as unknown as Scope
     const [notification] = await scope.registration.getNotifications()
