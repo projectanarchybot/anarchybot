@@ -167,7 +167,7 @@ fn parse(content: &str) -> Parsed<'_> {
         return none;
     };
     let mut read = first.len();
-    let mut header = Vec::new();
+    let mut header: Vec<&str> = Vec::new();
     for line in lines {
         read += line.len();
         if line.trim_end() == "---" {

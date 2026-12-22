@@ -100,8 +100,7 @@ pub struct SkillsOverview {
 #[derive(Debug, Clone)]
 pub struct ProposedSkill {
     pub name: String,
-    /// Kept as it is when absent, in a change.
-    pub about: Option<String>,
+    pub about: String,
     pub text: String,
     pub reason: String,
 }
@@ -383,7 +382,7 @@ impl Store {
     ) -> Result<(), StoreError> {
         let change = move |connection: &Connection| {
             let key = title_key(&skill.name);
-            let sql = "SELECT s.id, s.version, s.name, s.about, EXISTS
+            let sql = "SELECT s.id, s.version, s.name, EXISTS
                     (SELECT 1 FROM skill_agents WHERE skill_id = s.id AND agent_id = ?2)
                 FROM skills s WHERE s.name_key = ?1";
             let current = connection
@@ -391,16 +390,13 @@ impl Store {
                     let id: SkillId = row.get(0)?;
                     let version: u32 = row.get(1)?;
                     let name: String = row.get(2)?;
-                    let about: String = row.get(3)?;
-                    Ok((id, version, name, about, row.get::<_, bool>(4)?))
+                    Ok((id, version, name, row.get::<_, bool>(3)?))
                 })
                 .optional()?;
-            let (skill_id, base, name, about) = match current {
+            let (skill_id, base, name) = match current {
                 Some((.., false)) => return Err(StoreError::Taken),
-                Some((id, version, name, about, true)) => {
-                    (Some(id), version, name, skill.about.unwrap_or(about))
-                }
-                None => (None, 0, skill.name, skill.about.unwrap_or_default()),
+                Some((id, version, name, true)) => (Some(id), version, name),
+                None => (None, 0, skill.name),
             };
             let sql = "DELETE FROM skill_proposals WHERE agent_id = ?1 AND name_key = ?2";
             connection.execute(sql, params![agent_id, key])?;
@@ -417,7 +413,7 @@ impl Store {
                     base,
                     name,
                     key,
-                    about,
+                    skill.about,
                     skill.text,
                     skill.reason
                 ],
