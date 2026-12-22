@@ -2,6 +2,7 @@
   import { narrow } from '../lib/app.svelte'
   import type { ConversationView } from '../lib/conversation.svelte'
   import { t } from '../lib/texts'
+  import Alert from '../ui/Alert.svelte'
   import IconButton from '../ui/IconButton.svelte'
   import MentionField from './MentionField.svelte'
 
@@ -26,6 +27,7 @@
   }
 </script>
 
+{#if conversation.refused}<Alert>{t.notDelivered(t.refusal[conversation.refused])}</Alert>{/if}
 <form
   class="relative flex min-h-15 items-end gap-2.5 rounded-[30px] bg-card p-2.5 shadow-[0_6px_20px_#0000000f] outline-1 -outline-offset-1 outline-outline focus-within:outline-2 focus-within:-outline-offset-2 focus-within:outline-blue max-mid:gap-1.5 max-mid:bg-panel max-mid:p-2"
   onsubmit={(event) => {

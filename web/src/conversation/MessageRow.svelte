@@ -2,15 +2,14 @@
   import { narrow, useApp } from '../lib/app.svelte'
   import type { MessageView } from '../lib/conversation.svelte'
   import { timeOfDay } from '../lib/format'
-  import type { Answer } from '../lib/protocol'
   import { engineNames, t } from '../lib/texts'
   import AgentBadge from '../ui/AgentBadge.svelte'
   import Markdown from '../ui/Markdown.svelte'
   import ApprovalCard from './ApprovalCard.svelte'
   import Steps from './Steps.svelte'
 
-  type Props = { message: MessageView; onanswer: (answer: Answer) => void }
-  let { message, onanswer }: Props = $props()
+  type Props = { message: MessageView }
+  let { message }: Props = $props()
 
   const app = useApp()
   const agent = $derived(message.agentId === undefined ? undefined : app.agent(message.agentId))
@@ -22,7 +21,6 @@
     // The button that had the focus is going away with the card.
     const hadFocus = row?.contains(document.activeElement)
     message.approval = undefined
-    message.answer = undefined
     if (hadFocus) row?.focus({ preventScroll: true })
   }
 </script>
@@ -39,7 +37,9 @@
       {#if message.blocks.length > 0 || message.open}<Markdown blocks={message.blocks} caret={message.open} />{/if}
       {#if message.steps.length > 0}<Steps steps={message.steps} />{/if}
       {#if message.approval}
-        <ApprovalCard approval={message.approval} answered={message.answer} {onanswer} onleave={forgetApproval} />
+        {#key message.approval.id}
+          <ApprovalCard approval={message.approval} agentName={agent.name} onleave={forgetApproval} />
+        {/key}
       {/if}
     </div>
   </article>

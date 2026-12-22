@@ -3,6 +3,7 @@
   import { useApp } from '../lib/app.svelte'
   import { parentFolder, wholeFolder } from '../lib/folders'
   import type { Folder, Workspace } from '../lib/protocol'
+  import { why } from '../lib/refusal'
   import { t } from '../lib/texts'
   import Dialog from '../ui/Dialog.svelte'
   import Icon from '../ui/Icon.svelte'
@@ -65,7 +66,7 @@
       await app.changeProject(await app.ask({ type: 'addProject', path: wholeFolder(path) }))
       app.openingFolder = false
     } catch (error) {
-      refused = error instanceof Error ? error.message : String(error)
+      refused = why(error)
       field?.focus()
     }
     busy = false
@@ -126,11 +127,7 @@
     </div>
 
     <p class={['text-13', refused === undefined ? 'text-muted' : 'text-red-ink']} id={`${id}-note`} role="status">
-      {#if refused === undefined}
-        {t.projects.agentsStayInside}
-      {:else}
-        {t.projects.refused} <span class="break-all">({refused})</span>
-      {/if}
+      {refused === undefined ? t.projects.agentsStayInside : refused}
     </p>
   </div>
 </Dialog>

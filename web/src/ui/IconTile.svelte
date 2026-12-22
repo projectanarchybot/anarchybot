@@ -8,6 +8,7 @@
     orange: 'bg-orange-soft text-orange-ink',
     violet: 'bg-violet-soft text-violet-ink',
     red: 'bg-red-soft text-red-ink',
+    green: 'bg-green-soft text-green-ink',
     pillGreen: 'bg-pill-green-soft text-pill-green',
     pillOrange: 'bg-pill-orange-soft text-pill-orange',
   }
