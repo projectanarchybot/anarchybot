@@ -36,7 +36,7 @@ Abra o link que ele mostra. Só este computador consegue acessar.
 | `--browser` | Chrome, Chromium ou Edge que os agentes usam | o primeiro que achar |
 | `--browser-data` | Onde ficam os perfis do navegador dos agentes | `browser`, dentro de `--data` |
 
-`anarchy-bot health` diz se o servidor está bem. `anarchy-bot restore <arquivo>` volta um backup, com o servidor parado. Os anexos de cada cópia ficam na pasta `.files` ao lado dela e voltam junto; guarde as duas. O arquivo `vault.key`, na pasta de dados, não entra nos backups: sem ele, as chaves guardadas no cofre não abrem.
+`anarchy-bot health` diz se o servidor está bem. `anarchy-bot backup` faz um backup na hora, com o servidor ligado, na pasta dos backups diários. `anarchy-bot restore <arquivo>` volta um backup, com o servidor parado. Os anexos de cada cópia ficam na pasta `.files` ao lado dela e voltam junto; guarde as duas. O arquivo `vault.key`, na pasta de dados, não entra nos backups: sem ele, as chaves guardadas no cofre não abrem.
 
 ## Avisos e aplicativo
 

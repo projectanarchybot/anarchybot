@@ -33,10 +33,10 @@ use std::{
     os::unix::fs::DirBuilderExt,
     path::{self, Path, PathBuf},
     sync::Arc,
-    time::{Duration, SystemTime, UNIX_EPOCH},
+    time::Duration,
 };
 
-use anarchy_core::{AccountFolders, Core, Settings, Vault, files_in};
+use anarchy_core::{AccountFolders, Core, Settings, Vault, files_in, now};
 use anarchy_store::Store;
 use anyhow::{Context, Result, ensure};
 use axum::{
@@ -421,11 +421,26 @@ fn preview_pairs(origins: &[String], address: Option<String>, port: u16) -> Vec<
 /// Fails, changing nothing, when a server is running or the file cannot be restored.
 pub fn restore(data: &Path, files: Option<&Path>, file: &Path) -> Result<Option<PathBuf>> {
     private_folder(data)?;
-    let now = SystemTime::now().duration_since(UNIX_EPOCH)?;
-    let at = i64::try_from(now.as_millis())?;
-    let files = files.map_or_else(|| files_in(data), Path::to_owned);
-    anarchy_store::restore(&data.join(DATABASE), &files, file, at)
+    anarchy_store::restore(&data.join(DATABASE), &kept_in(data, files), file, now())
         .with_context(|| format!("could not restore {}", file.display()))
+}
+
+/// Makes a backup of the database of `data` at once, with a server running or not, where the
+/// daily ones are.
+///
+/// # Errors
+///
+/// Fails when there is no database at `data`, or the backup cannot be written.
+pub fn back_up(data: &Path, files: Option<&Path>) -> Result<()> {
+    let database = data.join(DATABASE);
+    ensure!(database.is_file(), "there is no data at {}", data.display());
+    anarchy_store::back_up(&database, &kept_in(data, files), &data.join(BACKUPS), now())
+        .context("could not back up")
+}
+
+/// Where the attached files are.
+fn kept_in(data: &Path, files: Option<&Path>) -> PathBuf {
+    files.map_or_else(|| files_in(data), Path::to_owned)
 }
 
 fn private_folder(folder: &Path) -> Result<()> {

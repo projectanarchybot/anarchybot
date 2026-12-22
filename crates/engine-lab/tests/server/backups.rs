@@ -2,7 +2,7 @@
 
 use std::{fs, os::unix::fs::PermissionsExt, path::PathBuf};
 
-use anarchy_server::restore;
+use anarchy_server::{back_up, restore};
 
 use super::*;
 
@@ -48,12 +48,13 @@ async fn a_backup_is_private_and_only_the_last_ones_are_kept() -> Result<()> {
 #[tokio::test]
 async fn restoring_brings_back_what_there_was() -> Result<()> {
     let mut team = Team::start().await?;
+    let data = team.running.folders.root.path().join("data");
     let (kept, _) = team.answered("echo um").await?;
-    team.tab.settings(json!({"type": "backUp"})).await?;
+    // Beside the running server, as whoever keeps it does.
+    back_up(&data, None)?;
     let (lost, _) = team.answered("echo dois").await?;
     let Team { running, tab, .. } = team;
     drop(tab);
-    let data = running.folders.root.path().join("data");
     let backup = backups(&data)?.pop().context("no backup")?;
 
     let refused = restore(&data, None, &backup);
