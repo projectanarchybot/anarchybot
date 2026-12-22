@@ -12,6 +12,7 @@ const workspace: Workspace = {
     { id: 'tobias', name: 'Tobias', role: 'Integra', engine: 'codex', model: 'gpt', shape: 'pinwheel', color: 'blue', removed: true },
   ],
   conversations: [{ id: 'c1', title: 'Carrinho vazio', agentIds: ['nina', 'tobias'], latest: 'Ontem' }],
+  requests: [],
   live: [],
 }
 
@@ -177,13 +178,13 @@ test('a removed agent cannot be chosen nor called', async ({ page }) => {
   await expect(others).toHaveText(['Ivo', 'Criar agente…'])
 })
 
-test('a project with no agents and no conversations does not break the page', async ({ page }) => {
+test('a project with no agents shows the first steps, and the dialog can still make one', async ({ page }) => {
   const problems = problemsOf(page)
   const server = await Server.on(page)
   await page.goto('/')
   await server.welcome({ ...workspace, agents: [], conversations: [] })
-  await expect(page.getByRole('heading', { level: 1, name: 'O que vamos fazer em loja?' })).toBeVisible()
-  await page.getByRole('link', { name: 'Nova conversa' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Três escolhas e você já conversa' })).toBeVisible()
+  await page.evaluate(() => (location.hash = '#/nova'))
   const dialog = page.getByRole('dialog', { name: 'Nova conversa' })
   await dialog.getByRole('textbox', { name: 'O que você precisa' }).fill('@')
   await page.keyboard.press('Enter')
@@ -208,15 +209,79 @@ test('an agent is loaded from the server, saved, and a refusal is shown', async 
     tools: { files: true, commands: false, web: false, connectors: ['github'] },
   }
   expect(await server.reply('profile', { profile })).toMatchObject({ agentId: 'nina' })
+  const connectors = [{ id: 'github', name: 'GitHub', address: 'https://x', on: true }]
+  const backup = { days: [], folder: '~', copies: [] }
+  await server.reply('settings', { settings: { engines: [], connectors, secrets: [], backup, sessions: [] } })
+  await expect(page.getByRole('switch', { name: /GitHub/ })).toBeChecked()
   await expect(page.getByRole('textbox', { name: 'Instruções' })).toHaveValue('Leia antes.')
   await page.getByRole('switch', { name: /Rodar comandos/ }).check()
   await page.getByRole('button', { name: 'Salvar' }).click()
-  const sent = await server.reply('updateAgent', { error: 'the server could not do this' })
+  const sent = await server.reply('updateAgent', { error: 'the name is in use', reason: 'taken' })
   // What the screen does not show goes back untouched.
   expect(sent).toMatchObject({ agentId: 'nina', profile: { ...profile, tools: { ...profile.tools, commands: true } } })
-  await expect(page.getByRole('alert')).toHaveText('Não deu para salvar. (the server could not do this)')
+  await expect(page.getByRole('alert')).toHaveText('Não deu para salvar. Este nome já está em uso.')
   await page.getByRole('button', { name: 'Salvar' }).click()
   await server.reply('updateAgent')
   await expect(page.getByText('Salvo', { exact: true })).toBeVisible()
   await expect(page.getByRole('alert')).toHaveCount(0)
+})
+
+test('a request for permission and its step are written by the screen, and the answer goes by its id', async ({ page }) => {
+  const server = await openConversation(page)
+  server.tell({ type: 'message', conversationId: 'c1', message: { id: 'r1', agentId: 'nina', at: Date.now(), text: 'Vou enviar.' } })
+  server.tell({ type: 'step', conversationId: 'c1', messageId: 'r1', step: { id: 's1', kind: 'edit', target: 'a.rs', status: 'running' } })
+  await expect(page.getByRole('listitem').filter({ hasText: 'Mudando a.rs' })).toBeVisible()
+  server.tell({ type: 'step', conversationId: 'c1', messageId: 'r1', step: { id: 's1', kind: 'edit', target: 'a.rs', status: 'done' } })
+  await expect(page.getByRole('listitem').filter({ hasText: 'Mudou a.rs' })).toBeVisible()
+
+  const approval = { id: 'a1', kind: 'command' as const, target: 'git push', command: 'git push origin main', expiresAt: Date.now() + 60_000 }
+  server.tell({ type: 'approval', conversationId: 'c1', messageId: 'r1', approval })
+  const card = page.getByRole('region', { name: 'Nina quer rodar um comando' })
+  await expect(card).toContainText('git push origin main')
+  await card.getByRole('button', { name: 'Recusar' }).click()
+  expect(await server.reply('answer', { error: 'broken', reason: 'server' })).toMatchObject({ approvalId: 'a1', answer: 'refuse' })
+  await expect(card.getByRole('alert')).toHaveText('O servidor não conseguiu fazer isso.')
+  await card.getByRole('button', { name: 'Autorizar' }).click()
+  await server.reply('answer')
+  server.tell({ type: 'approval', conversationId: 'c1', messageId: 'r1', approval: { ...approval, answer: 'once' } })
+  await expect(card.getByRole('button', { name: 'Autorizado' })).toBeVisible()
+  await expect(card).toHaveCount(0)
+})
+
+test('a message the server refuses comes back to the field with the reason', async ({ page }) => {
+  const server = await openConversation(page)
+  await composer(page).fill('Veja o carrinho')
+  await composer(page).press('Enter')
+  await server.reply('send', { error: 'gone', reason: 'missing' })
+  await expect(page.getByRole('alert')).toHaveText('Não foi enviado. Isso não existe mais.')
+  await expect(composer(page)).toHaveValue('Veja o carrinho')
+  await expect(page.locator('article')).toHaveCount(1)
+})
+
+test('a conversation the server refuses to start reopens what was typed', async ({ page }) => {
+  const server = await openConversation(page)
+  await page.getByRole('link', { name: 'Nova conversa' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Nova conversa' })
+  await dialog.getByRole('textbox', { name: 'O que você precisa' }).fill('Desenha o login')
+  await page.keyboard.press('Enter')
+  await server.reply('create', { error: 'no', reason: 'server' })
+  await expect(dialog.getByRole('alert')).toContainText('A conversa não começou.')
+  await expect(dialog.getByRole('textbox', { name: 'O que você precisa' })).toHaveValue('Desenha o login')
+})
+
+test('a request answered in another tab leaves the list, without taking the focus away', async ({ page }) => {
+  const approval = { id: 'a1', kind: 'edit' as const, target: 'a.rs', expiresAt: Date.now() + 600_000 }
+  const at = { conversationId: 'c1', projectId: 'loja', title: 'Carrinho vazio', messageId: 'r1', agentId: 'nina', at: Date.now() }
+  const server = await Server.on(page)
+  await page.goto('/#/pedidos')
+  await server.welcome({ ...workspace, requests: [{ ...at, approval }, { ...at, approval: { ...approval, id: 'a2', target: 'b.rs' } }] })
+  await server.reply('answered', { answered: [] })
+  const cards = page.getByRole('article', { name: 'Mudar um arquivo' })
+  await expect(cards).toHaveCount(2)
+  await cards.first().getByRole('button', { name: 'Autorizar' }).focus()
+  server.send({ type: 'workspace', workspace: { ...workspace, requests: [{ ...at, approval: { ...approval, id: 'a2', target: 'b.rs' } }] } })
+  await server.reply('answered', { answered: [{ ...at, approval: { ...approval, answer: 'once' }, answeredAt: Date.now() }] })
+  await expect(cards).toHaveCount(1)
+  await expect(cards.getByRole('button', { name: 'Autorizar' })).toBeFocused()
+  await expect(page.getByRole('heading', { level: 1, name: 'Um pedido espera você' })).toBeVisible()
 })

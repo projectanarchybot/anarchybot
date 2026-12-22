@@ -47,7 +47,7 @@ test('says when a folder cannot be opened, and stays', async ({ page }) => {
   await openFolderDialog(page)
   await path(page).fill('~/loja-antiga')
   await page.getByRole('button', { name: 'Abrir pasta' }).click()
-  await expect(page.getByRole('dialog').getByRole('status')).toContainText('Não deu para abrir esta pasta')
+  await expect(page.getByRole('dialog').getByRole('status')).toContainText('o programa não pode abri-la')
   await expect(path(page)).toHaveAttribute('aria-invalid', 'true')
   await expect(path(page)).toBeFocused()
   await path(page).press('End')

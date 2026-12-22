@@ -14,6 +14,8 @@ export class RealServer {
   readonly home: string
   /** What to open in the browser. */
   link = ''
+  /** What can be typed instead. */
+  code = ''
   #process: ChildProcess | undefined
   #port = '0'
 
@@ -45,10 +47,10 @@ export class RealServer {
     )
     this.#process = program
     for await (const line of createInterface({ input: program.stdout })) {
-      const link = /^Open (http:\S+)$/.exec(line)?.[1]
-      if (!link) continue
-      this.link = link
-      this.#port = new URL(link).port
+      this.link = /^Open (http:\S+)$/.exec(line)?.[1] ?? this.link
+      this.code = /^or enter the code (\d{6})$/.exec(line)?.[1] ?? ''
+      if (this.code === '') continue
+      this.#port = new URL(this.link).port
       return
     }
     throw new Error('the server ended before saying where it is')

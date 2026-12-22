@@ -115,6 +115,26 @@ jobs:
           [ "$(grep --count '0000000000000000' powers)" = 3 ] && grep --quiet 'NoNewPrivs:.*1' powers
           docker stop team
           [ "$(docker inspect --format '{{.State.ExitCode}}' team)" = 0 ]
+      - name: On a server of one's own, closed to what is near
+        run: |
+          export ADDRESS=localhost
+          # Something of the machine, that the agents must not reach.
+          python3 -m http.server 8099 --bind 0.0.0.0 > /dev/null 2>&1 &
+          compose() { docker compose --file docker/compose.yaml "$@"; }
+          compose up --detach --wait --no-build
+          here=$(docker network inspect anarchy_team --format '{{(index .IPAM.Config 0).Gateway}}')
+          far=$(ip -4 route get 1.1.1.1 | awk '{ for (i = 1; i < NF; i++) if ($i == "src") print $(i + 1) }')
+          reach() { compose exec --user node team node -e 'fetch(process.argv[1], { signal: AbortSignal.timeout(5000) }).then(() => {}, () => process.exit(1))' "$1"; }
+          reach "http://$here:8099"
+          sudo docker/guard-network && sudo docker/guard-network
+          for near in "$here" "$far" 169.254.169.254; do
+            if reach "http://$near:8099" || reach "http://$near"; then echo "reached $near" && exit 1; fi
+          done
+          reach https://example.com
+          curl --fail --silent --insecure --retry 10 --retry-all-errors --retry-delay 1 https://localhost/ | grep --quiet '<title>'
+          compose exec --user node team sh -c '! touch /usr/local/x'
+          compose logs team | grep --quiet 'Open https://localhost/enter'
+          compose down --volumes
       - run: docker image ls anarchy-bot
 
   publish:

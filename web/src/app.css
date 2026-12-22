@@ -172,6 +172,19 @@
   background-color: var(--card);
 }
 
+/* A command or a path, to be read exactly as it is. */
+@utility command {
+  overflow: auto;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background-color: var(--field);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 20px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 /* Where something is typed or chosen: blue while in use, red when it was refused. */
 @utility control {
   width: 100%;

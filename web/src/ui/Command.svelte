@@ -1,0 +1,22 @@
+<script lang="ts">
+  import { t } from '../lib/texts'
+  import IconButton from './IconButton.svelte'
+
+  type Props = { command: string }
+  let { command }: Props = $props()
+
+  let copied = $state(false)
+  // Only secure pages may write to the clipboard.
+  const canCopy = 'clipboard' in navigator
+
+  async function copy() {
+    await navigator.clipboard.writeText(command)
+    copied = true
+  }
+</script>
+
+<div class="flex items-center gap-1 rounded-xl bg-field pr-1">
+  <code class="command min-w-0 flex-1">{command}</code>
+  {#if canCopy}<IconButton icon={copied ? 'check' : 'copy'} label={t.copy} onclick={() => void copy()} />{/if}
+  <span class="sr-only" role="status">{copied ? t.copied : ''}</span>
+</div>

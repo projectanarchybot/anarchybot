@@ -7,8 +7,10 @@ test('from the link to a conversation that is still there after a reload', async
 
   await page.goto(server.link)
   await expect(page).toHaveURL(/^http:\/\/127\.0\.0\.1:\d+\/$/)
+  await expect(page.getByRole('heading', { level: 1, name: 'Três escolhas e você já conversa' })).toBeVisible()
+  await page.getByRole('textbox', { name: 'Nome' }).fill('Nina')
+  await page.getByRole('button', { name: 'Criar e conversar' }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'O que vamos fazer em loja?' })).toBeVisible()
-  await createAgent(page, 'Nina')
   await begin(page, 'echo **Tudo** certo por aqui.')
   const answer = page.locator('article').last()
   await expect(answer).toContainText('Tudo certo por aqui.')
@@ -92,6 +94,8 @@ test('ends in order when asked to', async ({ page, server }) => {
 
 test('opens another folder of the computer and changes project', async ({ page, server }) => {
   await page.goto(server.link)
+  await createAgent(page, 'Nina')
+  await page.goto(`${new URL(server.link).origin}/#/`)
   await page.getByRole('button', { name: /^Projeto/ }).click()
   await page.getByRole('button', { name: /Abrir outra pasta/ }).click()
   const path = page.getByRole('combobox', { name: 'Caminho da pasta' })
@@ -106,10 +110,16 @@ test('opens another folder of the computer and changes project', async ({ page, 
   await expect(page.getByRole('heading', { level: 1, name: 'O que vamos fazer em site?' })).toBeVisible()
 })
 
-test('who does not have the link does not get in', async ({ page, server }) => {
+test('only who has the link or the code gets in', async ({ page, server }) => {
   const { origin } = new URL(server.link)
   const answer = await page.request.get(`${origin}/session`)
   expect(answer.status()).toBe(401)
   const wrong = await page.request.get(`${origin}/enter?code=wrong`)
   expect(wrong.status()).toBe(401)
+
+  await page.goto(origin)
+  await expect(page.getByRole('heading', { name: 'Entrar no anarchy' })).toBeVisible()
+  await page.keyboard.type(server.code)
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('heading', { level: 1, name: 'Três escolhas e você já conversa' })).toBeVisible()
 })

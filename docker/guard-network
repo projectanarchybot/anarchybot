@@ -1,0 +1,24 @@
+#!/bin/sh
+# Lets the agents reach the internet and nothing near: neither this machine, nor the networks it is
+# in, nor the address where hosting companies answer about it. Run as root, again after a restart of
+# the machine; running it twice changes nothing.
+set -eu
+
+bridge=${1:-anarchy0}
+near="0.0.0.0/8 10.0.0.0/8 100.64.0.0/10 127.0.0.0/8 169.254.0.0/16 172.16.0.0/12 192.168.0.0/16 198.18.0.0/15 224.0.0.0/3"
+
+# Puts a rule at the top of a chain, once.
+first() {
+    chain=$1
+    shift
+    iptables --check "$chain" "$@" 2>/dev/null || iptables --insert "$chain" "$@"
+}
+
+for network in $near; do
+    first DOCKER-USER --in-interface "$bridge" ! --out-interface "$bridge" --destination "$network" --jump REJECT
+done
+first INPUT --in-interface "$bridge" --jump REJECT
+# Above the rest: answers to who came in from outside.
+for chain in DOCKER-USER INPUT; do
+    first "$chain" --in-interface "$bridge" --match conntrack --ctstate ESTABLISHED,RELATED --jump ACCEPT
+done

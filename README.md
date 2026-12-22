@@ -44,7 +44,15 @@ docker exec -it -u node time claude auth login   # ou use uma chave de API, em C
 
 O servidor e os agentes usam usuários diferentes dentro do contêiner: um agente não consegue ler as conversas, os backups nem o cofre.
 
-Para usar de fora, ponha um proxy com HTTPS na frente e acrescente `--address https://time.exemplo.com` no fim do comando. Nunca abra a porta 4317 direto para a internet.
+### Num servidor seu, com HTTPS
+
+```sh
+ADDRESS=time.exemplo.com docker compose -f docker/compose.yaml up -d
+sudo docker/guard-network
+docker compose -f docker/compose.yaml logs team   # o link para entrar
+```
+
+O primeiro comando traz o certificado e os limites de processador, memória e processos (`CPUS`, `MEMORY`). O segundo deixa os agentes alcançarem a internet, mas não o próprio servidor nem a rede em que ele está; repita depois de reiniciar a máquina. Nunca abra a porta 4317 direto para a internet.
 
 ## Construir
 

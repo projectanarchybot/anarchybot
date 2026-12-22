@@ -1,12 +1,24 @@
 /** The addresses of the app, which live after the `#`. */
 
 /** `id` is absent on the list of agents and `NEW_AGENT_ID` on the form of a new one. */
-export type Route = { page: 'home' } | { page: 'conversation'; id: string } | { page: 'agents'; id?: string; suggestedName?: string }
+export type Route =
+  | { page: 'home' }
+  | { page: 'conversation'; id: string }
+  | { page: 'agents'; id?: string; suggestedName?: string }
+  | { page: 'requests' }
+  /** `group` is one screen on the phone, and the card to show on a wide one. */
+  | { page: 'settings'; group?: SettingsGroup }
+
+export const SETTINGS_GROUPS = ['modelos', 'limite', 'conectores', 'cofre', 'backup', 'acesso'] as const
+export type SettingsGroup = (typeof SETTINGS_GROUPS)[number]
 
 export const NEW_CONVERSATION = '#/nova'
 export const AGENTS = '#/agentes'
 export const NEW_AGENT_ID = 'novo'
+export const REQUESTS = '#/pedidos'
+export const SETTINGS = '#/configuracoes'
 
+export const settingsHref = (group: SettingsGroup): string => `${SETTINGS}/${group}`
 export const conversationHref = (id: string): string => `#/conversa/${encodeURIComponent(id)}`
 export const agentHref = (id: string): string => `${AGENTS}/${encodeURIComponent(id)}`
 /** The form of a new agent, with the name the person was looking for. */
@@ -15,6 +27,9 @@ export const newAgentHref = (name = ''): string => agentHref(NEW_AGENT_ID) + (na
 export function readRoute(hash: string): Route {
   const conversation = /^#\/conversa\/(.+)$/.exec(hash)?.[1]
   if (conversation) return { page: 'conversation', id: decodeURIComponent(conversation) }
+  if (hash === REQUESTS) return { page: 'requests' }
+  const settings = /^#\/configuracoes(?:\/(.+))?$/.exec(hash)
+  if (settings) return { page: 'settings', group: SETTINGS_GROUPS.find((group) => group === settings[1]) }
   const agents = /^#\/agentes(?:\/([^?]+))?(?:\?nome=(.*))?$/.exec(hash)
   if (!agents) return { page: 'home' }
   const [, id, name] = agents
