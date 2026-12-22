@@ -34,8 +34,8 @@ pub(crate) fn automation_tool() -> OfferedTool {
             (
                 "with",
                 json!({"type": "object", "description":
-                "Only these: kind, list, type (image, text, other), bot (name), after (hours; \
-                 minutes for bot_waits)"}),
+                "Only these: kind, list, type (image, text, other), bot or calendar (name), \
+                 after (hours; minutes for bot_waits), before (minutes)"}),
             ),
             ("if", text_property("Condition, when there is one")),
             ("then", json!({"type": "array", "items": step})),

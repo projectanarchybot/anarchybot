@@ -108,6 +108,34 @@ impl Address {
         Uri::from_str(&format!("{base}/{part}")).ok()
     }
 
+    /// What an address found in an answer of this one stands for: whole, from the root or beside
+    /// it.
+    #[must_use]
+    pub fn resolve(&self, found: &str) -> Option<Self> {
+        if found.contains("://") {
+            return Self::parse(found).ok();
+        }
+        let resolved = if found.starts_with('/') {
+            let authority = self.0.authority()?;
+            format!("{}://{authority}{found}", self.0.scheme_str()?)
+        } else {
+            self.join(found)?.to_string()
+        };
+        Self::parse(&resolved).ok()
+    }
+
+    /// The whole of it, which may carry a secret.
+    #[must_use]
+    pub fn text(&self) -> String {
+        self.0.to_string()
+    }
+
+    /// The path and query, which is how a server names what it keeps.
+    #[must_use]
+    pub fn path(&self) -> &str {
+        self.0.path_and_query().map_or("/", |path| path.as_str())
+    }
+
     pub(crate) fn uri(&self) -> Uri {
         self.0.clone()
     }
@@ -142,6 +170,11 @@ impl Http {
     /// Fails when the system has no way to encrypt.
     pub fn guarded() -> Result<Self, rustls::Error> {
         Self::resolving(Resolver::Guarded)
+    }
+
+    /// For addresses a person typed on a server reached from the web: names only lead to the web.
+    pub(crate) fn public() -> Result<Self, rustls::Error> {
+        Self::resolving(Resolver::Public)
     }
 
     fn resolving(resolver: Resolver) -> Result<Self, rustls::Error> {

@@ -74,6 +74,25 @@ const en: PageWords = {
     later: 'Later',
     missing: 'This flow is gone.',
   },
+  /** Routines offered ready, for the person to switch on. */
+  readyRoutines: {
+    morning: {
+      name: 'Morning summary',
+      task: 'Tell me what I have today: the events of the calendar, what is due and what is late. Begin with what has an hour and be brief.',
+    },
+    evening: {
+      name: 'Evening summary',
+      task: 'Tell me what was done today, what was left behind and what I have tomorrow. Be brief.',
+    },
+    week: {
+      name: 'Plan the week',
+      task: 'Look at the calendar and at what is due in the next seven days. Point out the full days, the clashes and the free time, and suggest when to do what is pending.',
+    },
+    meetings: {
+      name: 'Prepare for meetings',
+      task: 'Look at the meetings of today. For each one, say the time, the place and what to prepare, with what you already know about the matter. If there is none, say only that.',
+    },
+  },
   routinesPage: {
     add: 'New routine',
     none: 'No routines yet.',

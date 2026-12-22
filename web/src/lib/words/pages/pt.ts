@@ -74,6 +74,25 @@ const pt = {
     later: 'Depois',
     missing: 'Este fluxo não existe mais.',
   },
+  /** Routines offered ready, for the person to switch on. */
+  readyRoutines: {
+    morning: {
+      name: 'Resumo da manhã',
+      task: 'Diga o que tenho hoje: os eventos da agenda, o que vence e o que ficou atrasado. Comece pelo que tem hora marcada e seja breve.',
+    },
+    evening: {
+      name: 'Resumo da noite',
+      task: 'Diga o que foi feito hoje, o que ficou para trás e o que tenho amanhã. Seja breve.',
+    },
+    week: {
+      name: 'Planejar a semana',
+      task: 'Olhe a agenda e o que vence nos próximos sete dias. Aponte os dias cheios, os conflitos e o tempo livre, e sugira quando fazer o que está pendente.',
+    },
+    meetings: {
+      name: 'Preparar reuniões',
+      task: 'Veja as reuniões de hoje. Para cada uma, diga a hora, o lugar e o que preparar, com o que você já sabe do assunto. Se não houver nenhuma, diga só isso.',
+    },
+  },
   routinesPage: {
     add: 'Nova rotina',
     none: 'Nenhuma rotina ainda.',

@@ -319,29 +319,20 @@ async fn what_is_not_so_troubles_nobody() -> Result<()> {
 #[tokio::test]
 async fn a_thing_of_another_person_never_sets_it_off() -> Result<()> {
     let (team, nina) = team_of_one(Engine::Claude, 4).await?;
-    let (invited, browser) = ([1; 32], [2; 32]);
-    team.core.invite("Bia", Role::Member, invited).await?;
-    team.core
-        .accept_invitation(invited, "Bia", browser, "browser".to_owned())
-        .await?;
-    let names = team.core.person_names();
-    let bia = names
-        .iter()
-        .find(|one| one.name == "Bia")
-        .context("no Bia")?;
+    let bia = joined(&team, "Bia").await?;
     let plan = plan("item_made", vec![step(&nina, "echo ok")]);
     save(&team, &plan).await?;
 
     let input = serde_json::from_value(task("da Bia"))?;
-    team.core.save_item(bia.id.clone(), input).await?;
+    team.core.save_item(bia.clone(), input).await?;
     team.core.run_automations(FAR).await?;
 
     assert_eq!(kept(&team, &plan.id).await?.times, 0);
-    let of_bia = team.core.automations(Some(bia.id.clone())).await?;
+    let of_bia = team.core.automations(Some(bia.clone())).await?;
     assert_eq!(of_bia, []);
     let removing = team
         .core
-        .set_automation(bia.id.clone(), plan.id.clone(), false)
+        .set_automation(bia.clone(), plan.id.clone(), false)
         .await;
     assert!(removing.is_err(), "{removing:?}");
 
@@ -352,10 +343,10 @@ async fn a_thing_of_another_person_never_sets_it_off() -> Result<()> {
     };
     let project = team.project_id.clone();
     team.core
-        .save_automation(project, theirs, bia.id.clone())
+        .save_automation(project, theirs, bia.clone())
         .await?;
-    team.core.set_role(bia.id.clone(), Role::Viewer).await?;
-    let of_bia = team.core.automations(Some(bia.id.clone())).await?;
+    team.core.set_role(bia.clone(), Role::Viewer).await?;
+    let of_bia = team.core.automations(Some(bia.clone())).await?;
     assert_eq!((of_bia.len(), of_bia[0].plan.on), (1, false));
     Ok(())
 }

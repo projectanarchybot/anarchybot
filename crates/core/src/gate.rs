@@ -353,6 +353,7 @@ impl<'a> Draft<'a> {
                     self.turn.conversation_id.clone(),
                     self.turn.agent.id.clone(),
                     exact.clone(),
+                    matches!(call.action, Action::Outside { .. }),
                 );
                 match allowed.await {
                     Ok(true) => return Decided::Now(wanted, Decision::Allow),

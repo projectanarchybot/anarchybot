@@ -163,6 +163,7 @@ async fn a_tool_that_is_off_is_refused_without_asking() -> Result<()> {
                 commands: false,
                 web: false,
                 browser: false,
+                calendar: false,
                 connectors: Vec::new(),
                 skills: Vec::new(),
             };

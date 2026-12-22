@@ -595,7 +595,7 @@ impl Fixture {
         let id = self.conversation.id.clone();
         Ok(self
             .store
-            .allowed(id, self.nina.clone(), exact(input))
+            .allowed(id, self.nina.clone(), exact(input), false)
             .await?)
     }
 }

@@ -89,7 +89,8 @@ impl Store {
         self.writer.write(change).await
     }
 
-    /// Whether the person already allowed exactly this. A "yes, once" is spent by asking.
+    /// Whether the person already allowed exactly this. A "yes, once" is spent by asking, and with
+    /// `once` an "always" is no more than that: what leaves is asked each time.
     ///
     /// # Errors
     ///
@@ -99,11 +100,13 @@ impl Store {
         conversation_id: ConversationId,
         agent_id: AgentId,
         exact: Exact,
+        once: bool,
     ) -> Result<bool, StoreError> {
         let change = move |connection: &Connection| {
             let sql = "SELECT id, answer FROM approvals
                 WHERE conversation_id = ?1 AND agent_id = ?2 AND tool = ?4 AND folder = ?3
-                    AND input = ?5 AND (answer = 'always' OR (answer = 'once' AND used = 0))
+                    AND input = ?5 AND (answer = 'always' AND NOT ?6
+                        OR answer IN ('once', 'always') AND used = 0)
                 ORDER BY answer LIMIT 1";
             let grant: Option<(ApprovalId, Answer)> = connection
                 .prepare_cached(sql)?
@@ -113,12 +116,15 @@ impl Store {
                         agent_id,
                         exact.folder,
                         exact.tool,
-                        exact.input
+                        exact.input,
+                        once
                     ],
                     |row| Ok((row.get(0)?, row.get(1)?)),
                 )
                 .optional()?;
-            if let Some((id, Answer::Once)) = &grant {
+            if let Some((id, answer)) = &grant
+                && (once || *answer == Answer::Once)
+            {
                 spend(connection, id)?;
             }
             Ok(grant.is_some())

@@ -69,7 +69,7 @@ export type Profile = {
   shape: AgentShape
   color: AgentColor
   autonomy: Autonomy
-  tools: { files: boolean; commands: boolean; web: boolean; browser: boolean; connectors: string[]; skills: string[] }
+  tools: { files: boolean; commands: boolean; web: boolean; browser: boolean; connectors: string[]; skills: string[]; calendar?: boolean }
   limitUsd?: number
   team: Teamwork
 }
@@ -178,6 +178,8 @@ export type Workspace = {
   requests: Request[]
   /** Another one means the things are to be asked for again. */
   itemsRev?: number
+  /** Another one means the events are to be asked for again. */
+  calendarRev?: number
   /** Another one means the routines are to be asked for again. */
   routinesRev?: number
   /** The same for the automations. */
@@ -426,6 +428,8 @@ export type AutomationEvent =
   | 'bot_done'
   | 'bot_failed'
   | 'bot_waits'
+  | 'event_soon'
+  | 'event_changed'
   | 'call'
   | 'telegram'
 
@@ -435,10 +439,11 @@ export type AutomationPlan = {
   name: string
   event: AutomationEvent
   /**
-   * What the event must carry: `kind` and `list` of a thing, `type` of a file, `bot` by id, and
-   * `after`, in hours for a late thing and in minutes for a bot that waits.
+   * What the event must carry: `kind` and `list` of a thing, `type` of a file, `bot` by id,
+   * `calendar` by name, `after`, in hours for a late thing and in minutes for a bot that waits,
+   * and `before`, in minutes for an event about to start.
    */
-  with?: Partial<Record<'kind' | 'list' | 'type' | 'bot' | 'after', string>>
+  with?: Partial<Record<'kind' | 'list' | 'type' | 'bot' | 'calendar' | 'after' | 'before', string>>
   onlyIf?: Condition
   steps: FlowStep[]
   /** `always` asks before any change, `outside` only before what leaves. */
@@ -565,6 +570,45 @@ export type PageFound = { id: string; title: string; before: string; match: stri
 /** `public`: services outside the computer of the server can reach it. */
 export type Routines = { list: Routine[]; public: boolean }
 export type Automations = { list: Automation[]; public: boolean }
+
+export type CalendarKind = 'ics' | 'caldav'
+
+/** A calendar a person linked. Only the host of its address is told. */
+export type Calendar = { id: string; kind: CalendarKind; name: string; host: string; error?: 'offline' | 'refused' | 'unreadable' }
+
+/** An account of a calendar server takes a user and a password of its own. */
+export type NewCalendar = { kind: CalendarKind; address: string; name?: string; user?: string; password?: string }
+
+/** One time of an event of a calendar. One of whole days has `day` and `until`. */
+export type CalendarEvent = {
+  id: string
+  calendarId: string
+  calendar: string
+  title: string
+  place?: string
+  notes?: string
+  startAt: number
+  endAt: number
+  day?: string
+  until?: string
+  repeats: boolean
+  editable: boolean
+}
+
+/** What a page of a day, a week or a month shows. */
+export type Agenda = { items: Item[]; events: CalendarEvent[] }
+
+/** Each of these that changes the calendars is answered with them as they stand after it. */
+export type CalendarQuestion =
+  | { type: 'calendars' }
+  | { type: 'addCalendar'; calendar: NewCalendar }
+  | { type: 'removeCalendar'; id: string }
+  | { type: 'refreshCalendars' }
+  /** The days from `from` to `to`, both included, as `YYYY-MM-DD`. */
+  | { type: 'agenda'; from: string; to: string }
+  /** Another address for a phone to subscribe to the things with a date. Told once. */
+  | { type: 'newCalendarFeed' }
+  | { type: 'endCalendarFeed' }
 
 /** Told once. */
 export type CallAddress = { url: string; secret: string }
@@ -748,7 +792,7 @@ export type MovePlan = {
   links: number
   unreadable: number
   /** The names of what was sealed with the key that stays. */
-  typedAgain: { secrets: string[]; services: string[]; connectors: string[]; routines: string[]; bot?: string | null; items: string[] }
+  typedAgain: { secrets: string[]; services: string[]; connectors: string[]; routines: string[]; bot?: string | null; items: string[]; calendars: string[] }
   needsCode: boolean
 }
 
@@ -836,6 +880,7 @@ export type Question =
   | RoutineQuestion
   | AutomationQuestion
   | ItemQuestion
+  | CalendarQuestion
   | OrganizeQuestion
   | FlowQuestion
   | RunQuestion
@@ -1105,6 +1150,9 @@ type ReplyData = {
   flows: Flow[]
   routines: Routines
   automations: Automations
+  calendars: Calendar[]
+  agenda: Agenda
+  calendarAddress: string
   items: Item[]
   item: Item
   itemHistory: ItemChange[]
@@ -1179,6 +1227,12 @@ export const ANSWERED_IN = {
   putRoutine: 'routines',
   removeRoutine: 'routines',
   runRoutine: 'routines',
+  calendars: 'calendars',
+  addCalendar: 'calendars',
+  removeCalendar: 'calendars',
+  refreshCalendars: 'calendars',
+  agenda: 'agenda',
+  newCalendarFeed: 'calendarAddress',
   automations: 'automations',
   putAutomation: 'automations',
   setAutomation: 'automations',

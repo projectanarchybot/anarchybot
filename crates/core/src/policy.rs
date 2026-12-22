@@ -87,6 +87,7 @@ pub(crate) fn judge(
         Action::Connector { .. }
         | Action::SecretRequest { .. }
         | Action::Own { .. }
+        | Action::Outside { .. }
         | Action::Ask { .. }
         | Action::Other => true,
     };
@@ -104,6 +105,8 @@ pub(crate) fn judge(
         }
         Action::Browser { deed, needs, .. } => browsing(autonomy, *deed, *needs),
         _ if autonomy == Autonomy::Read => Verdict::Refuse(READS_ONLY),
+        // Nothing leaves without a yes, at any level.
+        Action::Outside { .. } => Verdict::Ask,
         Action::Write { paths } => {
             let open = !paths.is_empty()
                 && paths
@@ -384,6 +387,7 @@ mod tests {
         commands: true,
         web: true,
         browser: true,
+        calendar: false,
         connectors: Vec::new(),
         skills: Vec::new(),
     };
@@ -742,6 +746,7 @@ mod tests {
             commands: false,
             web: false,
             browser: false,
+            calendar: false,
             connectors: Vec::new(),
             skills: Vec::new(),
         };

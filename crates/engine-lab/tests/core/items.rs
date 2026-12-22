@@ -4,8 +4,7 @@
 use std::time::Duration;
 
 use anarchy_store::{
-    Answer, Item, ItemFilter, ItemId, PersonId, Place, Role, RoutineId, RoutinePlan, Sight, Stage,
-    When,
+    Answer, Item, ItemFilter, ItemId, PersonId, Place, RoutineId, RoutinePlan, Sight, Stage, When,
 };
 use anyhow::Context;
 use serde_json::{Value, json};
@@ -56,16 +55,7 @@ async fn what_an_agent_notes_belongs_to_who_asked_and_is_undone_at_once() -> Res
 async fn a_routine_of_another_person_reaches_their_things_and_not_the_owners() -> Result<()> {
     let (team, nina) = team_of_one(Engine::Claude, 4).await?;
     converse_and_wait(&team, &nina, &put("segredo do dono")).await?;
-    let (invited, browser) = ([1; 32], [2; 32]);
-    team.core.invite("Bia", Role::Member, invited).await?;
-    let entered = team
-        .core
-        .accept_invitation(invited, "Bia", browser, "browser".to_owned())
-        .await?;
-    assert!(entered);
-    let bia = team.core.person_names();
-    let bia = bia.iter().find(|one| one.name == "Bia").context("no Bia")?;
-    let bia = bia.id.clone();
+    let bia = joined(&team, "Bia").await?;
 
     for task in [put("da Bia"), tool("things_find", &json!({}))] {
         let plan = RoutinePlan {

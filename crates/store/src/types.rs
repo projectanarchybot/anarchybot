@@ -99,7 +99,8 @@ text_ids!(
     FolderId,
     FlowId,
     FlowRunId,
-    ItemId
+    ItemId,
+    CalendarId
 );
 
 impl PersonId {
@@ -173,6 +174,19 @@ text_enums! {
     Stage { Todo = "todo", Doing = "doing", Waiting = "waiting", Done = "done" }
 
     Engine { Claude = "claude", Codex = "codex" }
+    /// Where a calendar comes from.
+    CalendarKind {
+        /// An address that serves a calendar file, only read.
+        Ics = "ics",
+        /// An account of a calendar server, read and written.
+        Caldav = "caldav",
+    }
+    /// Why the last look at a calendar failed.
+    CalendarError {
+        Offline = "offline",
+        Refused = "refused",
+        Unreadable = "unreadable",
+    }
     /// From the one that may do least to the one that may do most.
     Role {
         /// Reads, and orders nothing.
@@ -474,6 +488,9 @@ pub struct Tools {
     /// A browser of its own, when the machine has one.
     #[serde(default)]
     pub browser: bool,
+    /// The calendar of whoever asks. The main assistant has it without this.
+    #[serde(default)]
+    pub calendar: bool,
     /// The connectors it may use.
     #[serde(default)]
     pub connectors: Vec<ConnectorId>,
@@ -489,6 +506,7 @@ impl Default for Tools {
             commands: true,
             web: false,
             browser: false,
+            calendar: false,
             connectors: Vec::new(),
             skills: Vec::new(),
         }

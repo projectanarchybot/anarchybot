@@ -8,6 +8,7 @@ mod assistant;
 mod attachments;
 mod automations;
 mod browsers;
+mod calendar;
 mod changes;
 mod choose;
 mod connectors;
@@ -61,7 +62,7 @@ use anarchy_store::{
     ConversationSummary, DEEPEST, Engine, MessageId, NewMessage, Page, PersonId, PersonName,
     Profile, Project, ProjectId, Sent, Store, StoreError, TurnId, model_of,
 };
-use anarchy_tools::{Http, TELEGRAM_API, text::is_hidden};
+use anarchy_tools::{Fetcher, Http, TELEGRAM_API, text::is_hidden};
 use tokio::{
     sync::{Mutex, Notify, broadcast, oneshot, watch},
     task::JoinHandle,
@@ -77,6 +78,7 @@ pub use anarchy_tools::ServiceProblem;
 pub use assistant::NewAssistant;
 pub use attachments::{LARGEST_FILE, Upload};
 pub use browsers::Who;
+pub use calendar::{Agenda, CalendarEvent, CalendarSummary, NewCalendar};
 pub use changes::{Changes, DiffLine, FileChange, LineKind};
 pub use choose::choose;
 pub use engines::{AccountFolders, Programs};
@@ -148,6 +150,8 @@ pub struct Settings {
     /// An origin taken for a push service besides those of the browsers, to test with.
     pub push_service: Option<String>,
     pub browsing: Browsing,
+    /// The server is reached from the web, so the addresses people type may only be of the web.
+    pub public_only: bool,
 }
 
 /// Where the attached files are kept when no other folder is given, inside the data folder.
@@ -181,6 +185,7 @@ impl Settings {
             connector_kept_for: Duration::from_secs(10 * 60),
             telegram_api: TELEGRAM_API.to_owned(),
             push_service: None,
+            public_only: false,
         }
     }
 }
@@ -232,6 +237,7 @@ struct Inner {
     connectors: Connectors,
     browsers: Arc<anarchy_browser::Browsers>,
     notices: Notices,
+    calendars: calendar::Calendars,
     server_id: String,
     events: broadcast::Sender<Event>,
     /// Held from a change until it is told, so that events come in the order things happened.
@@ -295,8 +301,10 @@ impl Core {
         let http = Http::new().map_err(|_| CoreError::Crypto)?;
         let (notices, happened) =
             Notices::new(http.clone(), settings.telegram_api, settings.push_service);
+        let fetcher = Fetcher::new(settings.public_only).map_err(|_| CoreError::Crypto)?;
         let inner = Arc::new(Inner {
             notices,
+            calendars: calendar::Calendars::new(fetcher),
             server_id,
             store,
             people,

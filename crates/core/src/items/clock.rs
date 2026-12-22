@@ -1,5 +1,5 @@
-//! The one clock of the server: it sleeps until the nearest time a routine runs, a thing is told
-//! or an automation has something to do, and does what is due.
+//! The one clock of the server: it sleeps until the nearest time a routine runs, a thing is told,
+//! an automation has something to do or a calendar is to be looked at, and does what is due.
 
 use std::{sync::Arc, time::Duration};
 
@@ -58,6 +58,9 @@ pub(crate) async fn keep_time(inner: Arc<Inner>) {
         if let Err(error) = inner.run_automations(now()).await {
             log("could not run the automations", &error);
         }
+        if let Err(error) = inner.sync_due_calendars(now()).await {
+            log("could not keep the calendars", &error);
+        }
         sleep(SHORTEST_NAP).await;
     }
 }
@@ -66,7 +69,9 @@ async fn next_time(inner: &Inner) -> Result<Option<i64>, CoreError> {
     let (routine, item) =
         tokio::try_join!(inner.store.next_routine_at(), inner.store.next_item_at())?;
     let automation = inner.next_automation_at().await?;
-    Ok(routine.into_iter().chain(item).chain(automation).min())
+    let calendar = inner.next_calendar_at().await?;
+    let times = routine.into_iter().chain(item).chain(automation);
+    Ok(times.chain(calendar).min())
 }
 
 impl Core {

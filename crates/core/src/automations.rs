@@ -7,7 +7,7 @@ pub(crate) mod tools;
 use std::sync::{Arc, atomic::Ordering};
 
 use anarchy_store::{
-    AFTER, Attachment, AttachmentId, Automation, AutomationId, AutomationPlan, Condition,
+    AFTER, Attachment, AttachmentId, Automation, AutomationId, AutomationPlan, BEFORE, Condition,
     ConversationId, ITEM_DUE, ITEM_LATE, ITEM_MADE, ItemFilter, MessageId, NewMessage, Opened,
     Pending, PersonId, ProjectId, Sight, StoreError, Taken, Timed, item_data,
 };
@@ -150,7 +150,8 @@ impl Inner {
         let request = self.store.next_wait(through).await?;
         let items = self.store.timed_items().await?;
         let item = items.iter().filter_map(time_of).filter(|at| *at > through);
-        Ok(request.into_iter().chain(item).min())
+        let event = self.next_event_soon(through).await?;
+        Ok(request.into_iter().chain(item).chain(event).min())
     }
 
     pub(crate) async fn run_automations(self: &Arc<Self>, at: i64) -> Result<(), CoreError> {
@@ -173,7 +174,8 @@ impl Inner {
         Ok(())
     }
 
-    /// Notes what only time brings: a thing that is due or late, and a request that waits.
+    /// Notes what only time brings: a thing that is due or late, a request that waits and an
+    /// event about to start.
     async fn note_times(&self, at: i64) -> Result<(), CoreError> {
         self.store.note_waits(at).await?;
         for timed in self.store.timed_items().await? {
@@ -198,6 +200,7 @@ impl Inner {
                 )
                 .await?;
         }
+        self.note_events_soon(at).await?;
         self.noted_through.fetch_max(at, Ordering::Relaxed);
         Ok(())
     }
@@ -346,8 +349,8 @@ impl Inner {
             if !trigger.fields.contains(&name.as_str()) || value.len() > LONGEST_FIELD {
                 return Err(CoreError::Invalid("this event does not carry that"));
             }
-            if name == AFTER && value.parse::<u32>().is_err() {
-                return Err(CoreError::Invalid("say after how long with a number"));
+            if [AFTER, BEFORE].contains(&name.as_str()) && value.parse::<u32>().is_err() {
+                return Err(CoreError::Invalid("say how long with a number"));
             }
         }
         match &mut plan.only_if {

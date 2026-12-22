@@ -13,6 +13,7 @@ http-body-util.workspace = true
 hyper.workspace = true
 hyper-rustls.workspace = true
 hyper-util.workspace = true
+quick-xml.workspace = true
 ring.workspace = true
 rustls.workspace = true
 serde.workspace = true

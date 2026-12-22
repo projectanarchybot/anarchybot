@@ -1,5 +1,5 @@
 //! The tools of our own that one turn offers its engine: those of the memory of the team, of the
-//! skills and of the things, those of the connectors of the agent, and the web request with its secrets. Their use
+//! skills, of the things and of the calendar, those of the connectors of the agent, and the web request with its secrets. Their use
 //! is judged like any other, and done here.
 
 use std::{
@@ -20,6 +20,7 @@ use crate::{
     CoreError, Inner,
     agent_browser::{self, Browse},
     automations::tools::{AutomationRequest, Proposer, automation_tool},
+    calendar::tools::{CalendarRequest, Diary, calendar_tools},
     connectors::Link,
     items::tools::{Counter, ThingsRequest, thing_tools},
     log,
@@ -34,7 +35,14 @@ const LONGEST_NAME: usize = 48;
 const MOST_TOOLS: usize = 128;
 
 /// Our tools that change nothing of what the team keeps.
-const ONLY_READ: [&str; 4] = ["search_memory", "read_memory", "read_skill", "things_find"];
+const ONLY_READ: [&str; 6] = [
+    "search_memory",
+    "read_memory",
+    "read_skill",
+    "things_find",
+    "calendar_find",
+    "calendar_free",
+];
 
 pub(crate) fn only_reads(tool: &str) -> bool {
     ONLY_READ.contains(&tool)
@@ -77,6 +85,8 @@ pub(crate) struct Toolbox {
     desk: Arc<Desk>,
     skills: Arc<SkillDesk>,
     things: Arc<Counter>,
+    /// Of the main assistant and of whoever the person allowed.
+    diary: Option<Arc<Diary>>,
     /// Only the main assistant proposes automations.
     proposer: Option<Arc<Proposer>>,
     /// What the agent is told is kept in memory, and the skills it has. Empty when there is none.
@@ -117,6 +127,12 @@ pub(crate) enum Use {
         request: ThingsRequest,
         counter: Arc<Counter>,
     },
+    Calendar {
+        request: CalendarRequest,
+        diary: Arc<Diary>,
+        /// The person was put the question of this very write.
+        asked: bool,
+    },
     Automation {
         request: AutomationRequest,
         proposer: Arc<Proposer>,
@@ -141,6 +157,11 @@ impl Use {
             Self::Memory { request, desk } => desk.run(request).await,
             Self::Skill { request, desk } => desk.run(request).await,
             Self::Things { request, counter } => counter.run(request).await,
+            Self::Calendar {
+                request,
+                diary,
+                asked,
+            } => diary.run(request, asked).await,
             Self::Automation { request, proposer } => proposer.run(request).await,
             Self::Connector {
                 inner,
@@ -215,6 +236,21 @@ impl Toolbox {
             let known = self.envoy.as_ref().and_then(|envoy| envoy.name_of(&name));
             call.action = Action::Ask {
                 name: known.unwrap_or(name),
+            };
+        } else if let Some(diary) = &self.diary
+            && let Some(request) = CalendarRequest::parse(&call.tool, &call.input)
+        {
+            // What cannot be done at all asks nothing, and says why when it is run.
+            call.action = match request {
+                Ok(request) => match diary.would_write(&request).await {
+                    Some(shown) => Action::Outside { shown },
+                    None => Action::Own {
+                        about: request.about(),
+                    },
+                },
+                Err(_) => Action::Own {
+                    about: String::new(),
+                },
             };
         } else if let Some(about) = MemoryRequest::parse(&call.tool, &call.input)
             .map(|request| request.map(|request| request.about()))
@@ -310,6 +346,15 @@ impl Toolbox {
                 counter: Arc::clone(&self.things),
             });
         }
+        if let Some(diary) = &self.diary
+            && let Some(request) = CalendarRequest::parse(&call.tool, &call.input)
+        {
+            return Ok(Use::Calendar {
+                request: request.map_err(ToolReply::failed)?,
+                diary: Arc::clone(diary),
+                asked: matches!(call.action, Action::Outside { .. }),
+            });
+        }
         if let Some(proposer) = &self.proposer
             && let Some(request) = AutomationRequest::parse(&call.tool, &call.input)
         {
@@ -399,6 +444,12 @@ impl Inner {
             conversation_id.clone(),
             agent.profile.name.clone(),
         );
+        let allowed = agent.persona.is_some() || agent.profile.tools.calendar;
+        let diary = allowed.then(|| {
+            offered.extend(calendar_tools());
+            let turn = turn.map(|turn| turn.id);
+            Arc::new(Diary::new(Arc::clone(self), turn, conversation_id.clone()))
+        });
         let proposer = agent.persona.is_some().then(|| {
             offered.push(automation_tool());
             let turn = turn.map(|turn| turn.id);
@@ -467,6 +518,7 @@ impl Inner {
             desk: Arc::new(desk),
             skills: Arc::new(skills),
             things: Arc::new(things),
+            diary,
             proposer,
             brief,
             connected,
