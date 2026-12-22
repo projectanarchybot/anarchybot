@@ -1,6 +1,6 @@
 <script lang="ts">
   import { newPageHref, pageHref } from '../lib/route'
-  import { t } from '../lib/texts'
+  import { t } from '../lib/page-texts'
   import { titleKey } from './titles'
 
   type Props = { title: string; titles: Map<string, string> }
@@ -13,7 +13,7 @@
 {#if id}
   <a class="text-blue-ink underline underline-offset-3" href={pageHref(id)}>{title}</a>
 {:else}
-  <a class="text-muted underline decoration-dashed underline-offset-3" href={newPageHref(title)} title={t.memory.missingPage(title)}>
-    {title}<span class="sr-only">: {t.memory.missingPage(title)}</span>
+  <a class="text-muted underline decoration-dashed underline-offset-3" href={newPageHref(title)} title={t.memoryPage.missingPage(title)}>
+    {title}<span class="sr-only">: {t.memoryPage.missingPage(title)}</span>
   </a>
 {/if}

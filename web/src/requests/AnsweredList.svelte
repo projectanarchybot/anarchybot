@@ -3,7 +3,7 @@
   import { now } from '../lib/clock.svelte'
   import { since } from '../lib/format'
   import type { AnsweredRequest, Approval } from '../lib/protocol'
-  import { t } from '../lib/texts'
+  import { t } from '../lib/page-texts'
   import AgentBadge from '../ui/AgentBadge.svelte'
   import Tag from '../ui/Tag.svelte'
 

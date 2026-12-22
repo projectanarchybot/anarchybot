@@ -57,7 +57,7 @@
 {:else}
   <article class="flex flex-col items-end gap-1.5" id="message-{message.id}" data-found={found} tabindex="-1">
     <h2 class="sr-only">{t.you}, {at}</h2>
-    {#if message.routine !== undefined}<Tag><Icon name="calendarClock" size={14} />{t.routines.from(message.routine)}</Tag>{/if}
+    {#if message.routine !== undefined}<Tag><Icon name="calendarClock" size={14} />{t.fromRoutine(message.routine)}</Tag>{/if}
     <div class="flex items-center justify-end gap-2.5 self-stretch">
       <!-- There from the start, so that screen readers hear the change. -->
       <span class="flex-none text-13 text-muted empty:hidden" role="status">{message.readBy ? t.readBy(app.agent(message.readBy).name) : ''}</span>

@@ -6,7 +6,7 @@
   import { latest } from '../lib/latest.svelte'
   import type { Note } from '../lib/protocol'
   import { MEMORY } from '../lib/route'
-  import { t } from '../lib/texts'
+  import { t } from '../lib/page-texts'
   import AgentBadge from '../ui/AgentBadge.svelte'
   import Alert from '../ui/Alert.svelte'
   import Confirm from '../ui/Confirm.svelte'
@@ -39,11 +39,11 @@
   <header class="flex flex-none items-center gap-3">
     {#if narrow.current}<IconButton icon="chevronLeft" label={t.back} size={44} iconSize={22} href={MEMORY} />{/if}
     <AgentBadge {agent} />
-    <h1 class="text-22 font-semibold">{t.memory.notesFrom(agent.name)}</h1>
+    <h1 class="text-22 font-semibold">{t.memoryPage.notesFrom(agent.name)}</h1>
   </header>
   {#if notes.failure}<Alert>{notes.failure}</Alert>{/if}
   {#if removing.failure}<Alert>{removing.failure}</Alert>{/if}
-  {#if notes.value?.length === 0}<p class="text-muted">{t.memory.noNotes}</p>{/if}
+  {#if notes.value?.length === 0}<p class="text-muted">{t.memoryPage.noNotes}</p>{/if}
   <ul class="flex flex-col gap-2">
     {#each notes.value ?? [] as note (note.id)}
       <li class="flex flex-none items-start gap-3 rounded-2xl bg-field py-3 pr-2 pl-4">
@@ -51,7 +51,7 @@
           <span class="whitespace-pre-wrap [overflow-wrap:anywhere]">{note.text}</span>
           <span class="text-13 text-muted">{writtenAt(note.at, now(), false)}</span>
         </span>
-        <IconButton icon="trash" label={t.memory.removeNote} onclick={() => (doomed = note)} />
+        <IconButton icon="trash" label={t.memoryPage.removeNote} onclick={() => (doomed = note)} />
       </li>
     {/each}
   </ul>
@@ -61,9 +61,9 @@
   {const note = $derived(doomed)}
   <Confirm
     icon="trash"
-    title={t.memory.removeNoteTitle}
+    title={t.memoryPage.removeNoteTitle}
     text={excerpt(note.text)}
-    confirmLabel={t.form.remove}
+    confirmLabel={t.remove}
     onconfirm={() => remove(note)}
     oncancel={() => (doomed = undefined)}
   />

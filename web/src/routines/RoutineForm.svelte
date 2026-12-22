@@ -4,7 +4,7 @@
   import { Asking } from '../lib/asking.svelte'
   import type { CallAddress, Routine, RoutinePlan, Routines, Workspace } from '../lib/protocol'
   import { newId, routineHref, ROUTINES } from '../lib/route'
-  import { t } from '../lib/texts'
+  import { t } from '../lib/page-texts'
   import AgentBadge from '../ui/AgentBadge.svelte'
   import Alert from '../ui/Alert.svelte'
   import Button from '../ui/Button.svelte'
@@ -84,7 +84,7 @@
 <!-- Beside the list it completes it; on a phone it is the whole screen. -->
 <svelte:element
   this={narrow.current ? 'main' : 'aside'}
-  aria-label={saved.name || t.routines.add}
+  aria-label={saved.name || t.routinesPage.add}
   class="flex h-full min-w-0 flex-col max-mid:w-full mid:w-88 mid:flex-none mid:overflow-hidden mid:rounded-[24px] mid:surface wide:w-105">
   <form
     class="flex min-h-0 flex-1 flex-col"
@@ -97,8 +97,8 @@
       {#if narrow.current}<IconButton icon="chevronLeft" label={t.back} size={44} iconSize={22} href={ROUTINES} />{/if}
       <input
         class="min-w-0 flex-1 rounded-xl bg-transparent px-1 text-18 font-semibold placeholder:text-muted"
-        aria-label={t.routines.name}
-        placeholder={t.routines.name}
+        aria-label={t.routinesPage.name}
+        placeholder={t.routinesPage.name}
         autocomplete="off"
         required
         bind:value={draft.name}
@@ -109,10 +109,10 @@
     <div class="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-5 pt-1 pb-4 max-mid:px-4">
       {#if saving.failure}<Alert>{saving.failure}</Alert>{/if}
       <div class="flex flex-col gap-2">
-        <span class="font-medium" aria-hidden="true">{t.routines.who}</span>
+        <span class="font-medium" aria-hidden="true">{t.routinesPage.who}</span>
         <span class="relative">
           <span class="pointer-events-none absolute top-2.5 left-3 z-10"><AgentBadge {agent} size={28} /></span>
-          <Select class="w-full [&_select]:pl-13!" aria-label={t.routines.who} value={draft.agentId} onchoose={(id) => (draft.agentId = id)}>
+          <Select class="w-full [&_select]:pl-13!" aria-label={t.routinesPage.who} value={draft.agentId} onchoose={(id) => (draft.agentId = id)}>
             {#each agents as one (one.id)}
               <option value={one.id}>{one.name}</option>
             {/each}
@@ -121,39 +121,39 @@
         </span>
       </div>
       <label class="flex flex-col gap-2 font-medium">
-        {t.routines.task}
+        {t.routinesPage.task}
         <textarea
           class="control min-h-24 resize-none py-3 font-normal max-mid:text-16"
-          placeholder={t.routines.taskPlaceholder}
+          placeholder={t.routinesPage.taskPlaceholder}
           required
           bind:value={draft.task}
         ></textarea>
       </label>
       <section class="flex flex-col gap-3">
-        <h2 class="font-medium">{t.routines.when}</h2>
+        <h2 class="font-medium">{t.routinesPage.when}</h2>
         <WhenPicker bind:when={draft.when} />
         {#if draft.when.kind === 'call'}
           {#if address}
             <CallSecret {address} />
           {:else if callable}
-            <Button class="h-10 self-start px-4.5" onclick={() => (replacing = true)}>{t.routines.newAddress}</Button>
+            <Button class="h-10 self-start px-4.5" onclick={() => (replacing = true)}>{t.routinesPage.newAddress}</Button>
           {:else}
-            <p class="text-13 text-muted">{t.routines.saveFirst}</p>
+            <p class="text-13 text-muted">{t.routinesPage.saveFirst}</p>
           {/if}
-          {#if !reachable}<p class="text-13 text-orange-ink">{t.routines.onlyHere}</p>{/if}
+          {#if !reachable}<p class="text-13 text-orange-ink">{t.routinesPage.onlyHere}</p>{/if}
         {/if}
       </section>
       <label class="flex flex-col gap-2 font-medium">
-        {t.routines.where}
+        {t.routinesPage.where}
         <Select class="font-normal" value={draft.where} onchoose={(where) => (draft.where = where as RoutinePlan['where'])}>
           {#each ['same', 'new'] as const as place (place)}
-            <option value={place}>{t.routines.places[place]}</option>
+            <option value={place}>{t.routinesPage.places[place]}</option>
           {/each}
         </Select>
       </label>
       {#if routine && routine.runs.length > 0}
         <section class="flex flex-col gap-1">
-          <h2 class="font-medium">{t.routines.latest}</h2>
+          <h2 class="font-medium">{t.routinesPage.latest}</h2>
           <RunList runs={routine.runs} />
         </section>
       {/if}
@@ -161,8 +161,8 @@
 
     <footer class="flex flex-none items-center gap-2 px-5 pt-2 pb-5 max-mid:px-4 max-mid:pb-3">
       {#if routine}
-        <Button onclick={() => void runNow()}>{t.routines.runNow}</Button>
-        <Button look="quiet" onclick={() => (removing = true)}>{t.form.remove}</Button>
+        <Button onclick={() => void runNow()}>{t.routinesPage.runNow}</Button>
+        <Button look="quiet" onclick={() => (removing = true)}>{t.remove}</Button>
       {/if}
       <span class="flex-1"></span>
       <Button look="strong" class="h-10 px-4.5 max-mid:h-11" type="submit" aria-busy={saving.busy}>{t.form.save}</Button>
@@ -175,7 +175,7 @@
   <Confirm
     icon="trash"
     title={t.form.removeTitle(saved.name)}
-    text={t.routines.removeText}
+    text={t.routinesPage.removeText}
     confirmLabel={t.form.removeConfirm(saved.name)}
     onconfirm={() => void remove()}
     oncancel={() => (removing = false)}
@@ -184,9 +184,9 @@
 {#if replacing}
   <Confirm
     icon="retry"
-    title={t.routines.newAddressTitle}
-    text={t.routines.newAddressText}
-    confirmLabel={t.routines.newAddress}
+    title={t.routinesPage.newAddressTitle}
+    text={t.routinesPage.newAddressText}
+    confirmLabel={t.routinesPage.newAddress}
     onconfirm={() => void makeAddress()}
     oncancel={() => (replacing = false)}
   />

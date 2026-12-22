@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Agent } from '../lib/protocol'
-  import { t } from '../lib/texts'
+  import { t } from '../lib/page-texts'
   import AgentBadge from '../ui/AgentBadge.svelte'
   import IconTile from '../ui/IconTile.svelte'
 

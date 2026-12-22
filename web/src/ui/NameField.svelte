@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { t } from '../lib/texts'
+  import { t } from '../lib/page-texts'
   import Field from './Field.svelte'
 
   type Props = { value: string; maxlength?: number }

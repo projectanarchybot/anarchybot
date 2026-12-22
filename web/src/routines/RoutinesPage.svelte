@@ -4,7 +4,7 @@
   import { Asking } from '../lib/asking.svelte'
   import type { CallAddress, Routine, Routines, Workspace } from '../lib/protocol'
   import { MORE, NEW_ROUTINE_ID, routineHref } from '../lib/route'
-  import { t } from '../lib/texts'
+  import { t } from '../lib/page-texts'
   import SectionPage from '../SectionPage.svelte'
   import Alert from '../ui/Alert.svelte'
   import IconButton from '../ui/IconButton.svelte'
@@ -51,19 +51,19 @@
 
 {#snippet add()}
   {#if narrow.current}
-    <IconButton icon="plus" label={t.routines.add} look="strong" size={44} href={routineHref(NEW_ROUTINE_ID)} />
+    <IconButton icon="plus" label={t.routinesPage.add} look="strong" size={44} href={routineHref(NEW_ROUTINE_ID)} />
   {:else}
     <a
       class="flex h-10 flex-none items-center gap-2 rounded-full bg-strong px-4.5 font-medium text-on-strong"
       href={routineHref(NEW_ROUTINE_ID)}
     >
-      <Icon name="plus" size={16} />{t.routines.add}
+      <Icon name="plus" size={16} />{t.routinesPage.add}
     </a>
   {/if}
 {/snippet}
 
 {#if !narrow.current || !open}
-  <SectionPage title={t.routines.title} note={t.routines.subtitle} back={narrow.current ? MORE : undefined} aside={add}>
+  <SectionPage title={t.routines} note={t.routinesNote} back={narrow.current ? MORE : undefined} aside={add}>
     <!-- The rows have room of their own around them. -->
     <div class="mid:-mx-3">
       {#if changing.failure}<Alert>{changing.failure}</Alert>{/if}

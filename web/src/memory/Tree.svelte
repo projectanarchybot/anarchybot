@@ -4,7 +4,7 @@
   import { latest } from '../lib/latest.svelte'
   import type { Memory } from '../lib/protocol'
   import { notesHref, pageHref } from '../lib/route'
-  import { t } from '../lib/texts'
+  import { t } from '../lib/page-texts'
   import AgentBadge from '../ui/AgentBadge.svelte'
   import Alert from '../ui/Alert.svelte'
   import Icon from '../ui/Icon.svelte'
@@ -51,8 +51,8 @@
   <input
     type="search"
     class="control h-11 rounded-2xl! pl-11 max-mid:h-12 max-mid:text-16"
-    aria-label={t.memory.search}
-    placeholder={t.memory.search}
+    aria-label={t.memoryPage.search}
+    placeholder={t.memoryPage.search}
     autocomplete="off"
     bind:value={text}
   />
@@ -75,15 +75,15 @@
       </li>
     {/each}
   </ul>
-  {#if search.value?.length === 0}<p class="px-3 text-muted">{t.memory.nothingFound}</p>{/if}
+  {#if search.value?.length === 0}<p class="px-3 text-muted">{t.memoryPage.nothingFound}</p>{/if}
 {:else if memory.pages.length === 0}
-  <p class="px-3 text-muted">{t.memory.empty}</p>
+  <p class="px-3 text-muted">{t.memoryPage.empty}</p>
 {:else}
-  <nav class="flex flex-col gap-1 max-mid:rounded-3xl max-mid:surface max-mid:py-2" aria-label={t.memory.pages}>
+  <nav class="flex flex-col gap-1 max-mid:rounded-3xl max-mid:surface max-mid:py-2" aria-label={t.memoryPage.pages}>
     {#each folders as [folder, pages] (folder)}
       {#if !narrow.current}
         <h2 class="flex h-10 items-center gap-2.5 px-3 font-medium">
-          <Icon name="folder" size={16} class="text-muted" />{folder || t.memory.rootFolder}
+          <Icon name="folder" size={16} class="text-muted" />{folder || t.memoryPage.rootFolder}
         </h2>
       {/if}
       <ul class="flex flex-col gap-0.5">
@@ -100,7 +100,7 @@
               <Icon name="fileText" size={16} class="text-muted" />
               <span class="min-w-0 flex-1 truncate">{page.title}</span>
               {#if proposed.has(page.id)}
-                <span class="size-2 flex-none rounded-full bg-blue"><span class="sr-only">{t.memory.proposed}</span></span>
+                <span class="size-2 flex-none rounded-full bg-blue"><span class="sr-only">{t.memoryPage.proposed}</span></span>
               {/if}
               {#if narrow.current}<Icon name="chevronRight" size={16} class="text-muted" />{/if}
             </a>
@@ -113,7 +113,7 @@
 
 {#if text.trim() === '' && memory.notes.length > 0}
   <section class="flex flex-col gap-1">
-    <h2 class="px-3 pt-2 text-13 text-muted">{t.memory.notesOf}</h2>
+    <h2 class="px-3 pt-2 text-13 text-muted">{t.memoryPage.notesOf}</h2>
     <ul class="flex flex-col gap-0.5">
       {#each memory.notes as { agentId, count } (agentId)}
         {const agent = $derived(app.agent(agentId))}
@@ -125,7 +125,7 @@
           >
             <AgentBadge {agent} size={28} />
             <span class="min-w-0 flex-1 truncate font-medium">{agent.name}</span>
-            <span class="text-13 text-muted">{t.memory.notes(count)}</span>
+            <span class="text-13 text-muted">{t.memoryPage.notes(count)}</span>
           </a>
         </li>
       {/each}

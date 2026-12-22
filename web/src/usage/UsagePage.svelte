@@ -5,7 +5,7 @@
   import { latest } from '../lib/latest.svelte'
   import type { Workspace } from '../lib/protocol'
   import { MORE } from '../lib/route'
-  import { t } from '../lib/texts'
+  import { t } from '../lib/page-texts'
   import SectionPage from '../SectionPage.svelte'
   import Alert from '../ui/Alert.svelte'
   import IconButton from '../ui/IconButton.svelte'

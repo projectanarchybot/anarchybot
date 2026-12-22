@@ -5,7 +5,7 @@
   import { now } from '../lib/clock.svelte'
   import { dayOf, fileSize, timeOfDay } from '../lib/format'
   import type { Backup } from '../lib/protocol'
-  import { t } from '../lib/texts'
+  import { t } from '../lib/page-texts'
   import Alert from '../ui/Alert.svelte'
   import Button from '../ui/Button.svelte'
   import Command from '../ui/Command.svelte'

@@ -3,7 +3,7 @@
   import { choosable } from '../lib/agents'
   import type { Agent, Secret, SettingsQuestion } from '../lib/protocol'
   import { newId } from '../lib/route'
-  import { t } from '../lib/texts'
+  import { t } from '../lib/page-texts'
   import AgentBadge from '../ui/AgentBadge.svelte'
   import Field from '../ui/Field.svelte'
   import SecretInput from '../ui/SecretInput.svelte'

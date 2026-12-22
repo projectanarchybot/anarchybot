@@ -6,7 +6,7 @@
   import { takesFiles } from './lib/files'
   import type { Workspace } from './lib/protocol'
   import { NEW_AGENT_ID, newAgentHref } from './lib/route'
-  import { t } from './lib/texts'
+  import { t } from './lib/page-texts'
   import ProjectSelect from './projects/ProjectSelect.svelte'
   import AgentBadge from './ui/AgentBadge.svelte'
   import Alert from './ui/Alert.svelte'

@@ -2,7 +2,7 @@
   import { narrow, useApp } from '../lib/app.svelte'
   import { now } from '../lib/clock.svelte'
   import { CODE_DIGITS, codeDigits, enter, type Entry } from '../lib/session'
-  import { t } from '../lib/texts'
+  import { t } from '../lib/page-texts'
   import Button from '../ui/Button.svelte'
   import Logo from '../ui/Logo.svelte'
 

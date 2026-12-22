@@ -6,7 +6,7 @@
   import { parsePage } from '../lib/markdown'
   import type { PageListing } from '../lib/protocol'
   import { conversationHref, MEMORY, NEW_PAGE_ID, pageHref } from '../lib/route'
-  import { t } from '../lib/texts'
+  import { t } from '../lib/page-texts'
   import Alert from '../ui/Alert.svelte'
   import Button from '../ui/Button.svelte'
   import Icon from '../ui/Icon.svelte'
@@ -68,14 +68,14 @@
         {#if narrow.current}<IconButton icon="chevronLeft" label={t.back} size={44} iconSize={22} href={MEMORY} />{/if}
         <div class="min-w-0 flex-1">
           <h1 class="text-22 font-semibold [overflow-wrap:anywhere] max-mid:text-18">{page.title}</h1>
-          <p class="text-13 text-muted">{t.memory.changedBy(...changedBy(app, page.agentId, page.at, now()))}</p>
+          <p class="text-13 text-muted">{t.memoryPage.changedBy(...changedBy(app, page.agentId, page.at, now()))}</p>
         </div>
-        <IconButton icon="history" label={t.memory.history} look="outline" onclick={() => (listing = true)} />
+        <IconButton icon="history" label={t.memoryPage.history} look="outline" onclick={() => (listing = true)} />
         <!-- A phone has no room for the word beside the title. -->
         {#if narrow.current}
-          <IconButton icon="squarePen" label={t.memory.edit} look="outline" onclick={() => (editing = true)} />
+          <IconButton icon="squarePen" label={t.memoryPage.edit} look="outline" onclick={() => (editing = true)} />
         {:else}
-          <Button onclick={() => (editing = true)}>{t.memory.edit}</Button>
+          <Button onclick={() => (editing = true)}>{t.memoryPage.edit}</Button>
         {/if}
       </header>
     {/if}
@@ -90,8 +90,8 @@
         {#if page.conversation}
           <p class="mt-auto flex flex-none items-center gap-3 rounded-2xl bg-field px-4 py-3">
             <Icon name="messages" size={18} class="text-muted" />
-            <span class="min-w-0 flex-1">{t.memory.cameFrom(page.conversation.title)}</span>
-            <a class="flex-none px-2 font-medium" href={conversationHref(page.conversation.id)}>{t.memory.openIt}</a>
+            <span class="min-w-0 flex-1">{t.memoryPage.cameFrom(page.conversation.title)}</span>
+            <a class="flex-none px-2 font-medium" href={conversationHref(page.conversation.id)}>{t.memoryPage.openIt}</a>
           </p>
         {/if}
       {/if}
@@ -101,7 +101,7 @@
     {@render proposals()}
     {#if page && !isNew && page.mentions.length > 0}
       <section class="card flex-none gap-2! p-4!">
-        <h2 class="font-semibold">{t.memory.mentionedIn}</h2>
+        <h2 class="font-semibold">{t.memoryPage.mentionedIn}</h2>
         <ul class="flex flex-col">
           {#each page.mentions as mention (mention.id)}
             <li>

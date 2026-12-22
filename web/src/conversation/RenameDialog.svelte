@@ -2,7 +2,7 @@
   import { untrack } from 'svelte'
   import { useApp } from '../lib/app.svelte'
   import type { ConversationView } from '../lib/conversation.svelte'
-  import { t } from '../lib/texts'
+  import { t } from '../lib/page-texts'
   import Dialog from '../ui/Dialog.svelte'
   import NameField from '../ui/NameField.svelte'
 

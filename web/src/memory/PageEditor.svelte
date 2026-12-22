@@ -4,7 +4,7 @@
   import { parsePage } from '../lib/markdown'
   import { Refusal, type MemoryPage } from '../lib/protocol'
   import { MEMORY, newId } from '../lib/route'
-  import { t } from '../lib/texts'
+  import { t } from '../lib/page-texts'
   import Alert from '../ui/Alert.svelte'
   import Button from '../ui/Button.svelte'
   import Confirm from '../ui/Confirm.svelte'
@@ -98,26 +98,26 @@
   {#if saving.failure}<Alert>{saving.failure}</Alert>{/if}
   {#if theirs}
     <div class="flex flex-col gap-3" role="alert">
-      <p class="rounded-[14px] bg-orange-soft px-4 py-3 text-orange-ink">{t.memory.meanwhile}</p>
-      <Difference before={theirs.text} after={draft.text} label={t.memory.difference} />
+      <p class="rounded-[14px] bg-orange-soft px-4 py-3 text-orange-ink">{t.memoryPage.meanwhile}</p>
+      <Difference before={theirs.text} after={draft.text} label={t.memoryPage.difference} />
       <div class="flex flex-wrap gap-2">
-        <Button look="strong" onclick={keepMine}>{t.memory.keepMine}</Button>
-        <Button onclick={takeTheirs}>{t.memory.takeTheirs}</Button>
+        <Button look="strong" onclick={keepMine}>{t.memoryPage.keepMine}</Button>
+        <Button onclick={takeTheirs}>{t.memoryPage.takeTheirs}</Button>
       </div>
     </div>
   {/if}
   <div class="flex flex-wrap gap-3">
     <label class="flex min-w-52 flex-[2] flex-col gap-2 font-medium">
-      {t.memory.name}
+      {t.memoryPage.name}
       <input class="control h-12 font-normal max-mid:text-16" autocomplete="off" required bind:value={draft.title} />
     </label>
     <label class="flex min-w-40 flex-1 flex-col gap-2 font-medium">
-      {t.memory.folder}
+      {t.memoryPage.folder}
       <input
         class="control h-12 font-normal max-mid:text-16"
         autocomplete="off"
         list={foldersId}
-        placeholder={t.memory.folderHint}
+        placeholder={t.memoryPage.folderHint}
         bind:value={draft.folder}
       />
       <datalist id={foldersId}>
@@ -126,25 +126,25 @@
     </label>
   </div>
   <Segmented
-    label={t.memory.mode}
+    label={t.memoryPage.mode}
     options={[
-      { value: 'write', label: t.memory.write },
-      { value: 'preview', label: t.memory.preview },
+      { value: 'write', label: t.memoryPage.write },
+      { value: 'preview', label: t.memoryPage.preview },
     ]}
     bind:value={mode}
   />
   {#if mode === 'write'}
     <textarea
       class="control min-h-72 flex-1 resize-none py-3 max-mid:text-16"
-      aria-label={t.memory.text}
-      placeholder={t.memory.textHint}
+      aria-label={t.memoryPage.text}
+      placeholder={t.memoryPage.textHint}
       bind:value={draft.text}
     ></textarea>
   {:else}
     <div class="min-h-72 flex-1"><Markdown blocks={parsePage(draft.text)} {wiki} /></div>
   {/if}
   <div class="flex flex-none items-center gap-2">
-    {#if saved.version > 0}<Button look="quiet" onclick={() => (removing = true)}>{t.form.remove}</Button>{/if}
+    {#if saved.version > 0}<Button look="quiet" onclick={() => (removing = true)}>{t.remove}</Button>{/if}
     <span class="flex-1"></span>
     <Button onclick={oncancel}>{t.cancel}</Button>
     <Button look="strong" type="submit" aria-busy={saving.busy}>{t.form.save}</Button>
@@ -155,8 +155,8 @@
 {#if removing}
   <Confirm
     icon="trash"
-    title={t.memory.removeTitle(saved.title)}
-    text={t.memory.removeText}
+    title={t.memoryPage.removeTitle(saved.title)}
+    text={t.memoryPage.removeText}
     confirmLabel={t.form.removeConfirm(saved.title)}
     onconfirm={() => void remove()}
     oncancel={() => (removing = false)}

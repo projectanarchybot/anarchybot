@@ -3,7 +3,7 @@
   import { now } from '../lib/clock.svelte'
   import type { Routine } from '../lib/protocol'
   import { NEW_ROUTINE_ID, routineHref } from '../lib/route'
-  import { t } from '../lib/texts'
+  import { t } from '../lib/page-texts'
   import AgentBadge from '../ui/AgentBadge.svelte'
   import Switch from '../ui/Switch.svelte'
   import { describeWhen, standing } from './words'
@@ -39,15 +39,15 @@
         </span>
       </a>
       <Switch
-        aria-label={t.routines.turn(routine.name)}
+        aria-label={t.routinesPage.turn(routine.name)}
         checked={routine.on}
         onchange={(event) => onturn(routine, event.currentTarget.checked)}
       />
     </li>
   {:else}
     <li class="flex flex-col items-start gap-3 rounded-[26px] border border-line bg-card p-6">
-      <p class="text-muted">{t.routines.none}</p>
-      {#if !narrow.current}<a class="font-medium text-blue-ink underline" href={routineHref(NEW_ROUTINE_ID)}>{t.routines.add}</a>{/if}
+      <p class="text-muted">{t.routinesPage.none}</p>
+      {#if !narrow.current}<a class="font-medium text-blue-ink underline" href={routineHref(NEW_ROUTINE_ID)}>{t.routinesPage.add}</a>{/if}
     </li>
   {/each}
 </ul>

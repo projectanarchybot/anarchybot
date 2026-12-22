@@ -32,7 +32,7 @@
         </button>
       </h1>
       <ProjectMenu {workspace} id={PROJECTS} top={60} />
-      <IconButton icon="search" label={t.search.open} size={44} onclick={() => (app.searching = true)} />
+      <IconButton icon="search" label={t.openSearch} size={44} onclick={() => (app.searching = true)} />
       <IconButton icon="squarePen" label={t.newConversation} look="strong" size={44} href="#/nova" />
     </header>
 

@@ -3,7 +3,7 @@
   import { latest } from '../lib/latest.svelte'
   import type { Workspace } from '../lib/protocol'
   import { MORE, newPageHref } from '../lib/route'
-  import { t } from '../lib/texts'
+  import { t } from '../lib/page-texts'
   import SectionPage from '../SectionPage.svelte'
   import Alert from '../ui/Alert.svelte'
   import IconButton from '../ui/IconButton.svelte'
@@ -33,7 +33,7 @@
 </script>
 
 {#snippet add()}
-  <IconButton icon="plus" label={t.memory.add} look={narrow.current ? 'outline' : 'field'} size={narrow.current ? 44 : 36} href={newPageHref()} />
+  <IconButton icon="plus" label={t.memoryPage.add} look={narrow.current ? 'outline' : 'field'} size={narrow.current ? 44 : 36} href={newPageHref()} />
 {/snippet}
 
 <!-- On a phone, the list shows every proposal and a page only its own. -->
@@ -72,14 +72,14 @@
   {#if open}
     <div class="flex h-full w-full flex-col">{@render shown()}</div>
   {:else}
-    <SectionPage title={t.memory.title} back={MORE} aside={add}>
+    <SectionPage title={t.memory} back={MORE} aside={add}>
       <div class="flex flex-col gap-3">{@render tree()}</div>
     </SectionPage>
   {/if}
 {:else}
-  <aside class="flex w-75 flex-none flex-col overflow-hidden rounded-[24px] surface" aria-label={t.memory.title}>
+  <aside class="flex w-75 flex-none flex-col overflow-hidden rounded-[24px] surface" aria-label={t.memory}>
     <header class="flex flex-none items-center gap-2 px-5 pt-5 pb-3">
-      <h2 class="min-w-0 flex-1 text-22 font-semibold">{t.memory.title}</h2>
+      <h2 class="min-w-0 flex-1 text-22 font-semibold">{t.memory}</h2>
       {@render add()}
     </header>
     <div class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3.5 pb-4">{@render tree()}</div>

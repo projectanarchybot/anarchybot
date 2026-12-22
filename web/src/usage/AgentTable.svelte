@@ -1,6 +1,7 @@
 <script lang="ts">
   import { usd, workTime } from '../lib/format'
-  import { engineNames, t } from '../lib/texts'
+  import { t } from '../lib/page-texts'
+  import { engineNames } from '../lib/texts'
   import Meter from '../ui/Meter.svelte'
   import AgentName from './AgentName.svelte'
   import { share, type Row } from './rows'
