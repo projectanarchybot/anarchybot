@@ -308,6 +308,15 @@ fn claude() -> io::Result<()> {
     Ok(())
 }
 
+/// Tells of the use of a tool, and returns the id it got.
+fn claude_tells(tool: &str, input: &Value) -> String {
+    let id = format!("toolu_{}", next_use());
+    let used = json!({"type": "tool_use", "id": id, "name": tool, "input": input});
+    let told = json!({"role": "assistant", "content": [used]});
+    emit(&json!({"type": "assistant", "message": told, "parent_tool_use_id": null}).to_string());
+    id
+}
+
 /// Tells of the use, asks for it and tells how it went, as Claude Code does.
 fn claude_use(answers: &Answers, kind: &str, target: &str) -> bool {
     let (tool, input) = match kind {
@@ -317,10 +326,7 @@ fn claude_use(answers: &Answers, kind: &str, target: &str) -> bool {
         "fetch" => ("WebFetch", json!({"url": target, "prompt": "read"})),
         _ => ("Mystery", json!({"target": target})),
     };
-    let id = format!("toolu_{}", next_use());
-    let used = json!({"type": "tool_use", "id": id, "name": tool, "input": input});
-    let told = json!({"role": "assistant", "content": [used]});
-    emit(&json!({"type": "assistant", "message": told, "parent_tool_use_id": null}).to_string());
+    let id = claude_tells(tool, &input);
     let request = json!({
         "subtype": "can_use_tool", "tool_name": tool, "input": input, "tool_use_id": id,
     });
@@ -370,11 +376,7 @@ fn claude_offered(answers: &Answers) -> Vec<String> {
 }
 
 fn claude_call(answers: &Answers, name: &str, input: &Value) -> (String, bool) {
-    let id = format!("toolu_{}", next_use());
-    let tool = format!("mcp__{SERVER}__{name}");
-    let used = json!({"type": "tool_use", "id": id, "name": tool, "input": input});
-    let told = json!({"role": "assistant", "content": [used]});
-    emit(&json!({"type": "assistant", "message": told, "parent_tool_use_id": null}).to_string());
+    let id = claude_tells(&format!("mcp__{SERVER}__{name}"), input);
     let params = json!({
         "name": name, "arguments": input, "_meta": {"claudecode/toolUseId": id},
     });
@@ -554,6 +556,14 @@ fn codex() -> io::Result<()> {
     Ok(())
 }
 
+/// Tells how an item of a turn stands.
+fn codex_tells((thread, turn): (&Value, &str), item: &Value, method: &str, status: &str) {
+    let mut item = item.clone();
+    item["status"] = status.into();
+    let params = json!({"threadId": thread, "turnId": turn, "item": item});
+    emit(&json!({"method": method, "params": params}).to_string());
+}
+
 /// Tells of the use, asks for it and tells how it went, as Codex does. It reads with commands.
 fn codex_use(
     answers: &Answers,
@@ -584,12 +594,7 @@ fn codex_use(
             json!({"command": command, "cwd": folder}),
         )
     };
-    let tell = |method: &str, status: &str| {
-        let mut item = item.clone();
-        item["status"] = status.into();
-        let params = json!({"threadId": thread, "turnId": turn, "item": item});
-        emit(&json!({"method": method, "params": params}).to_string());
-    };
+    let tell = |method: &str, status: &str| codex_tells(ids, &item, method, status);
     tell("item/started", "inProgress");
     request["threadId"] = thread.clone();
     request["turnId"] = turn.into();
@@ -607,14 +612,8 @@ fn codex_call(answers: &Answers, ids: (&Value, &str), name: &str, input: &Value)
     let (thread, turn) = ids;
     let number = next_use();
     let id = format!("call-{number}");
-    let tell = |method: &str, status: &str| {
-        let item = json!({
-            "type": "dynamicToolCall", "id": id, "tool": name, "arguments": input,
-            "status": status,
-        });
-        let params = json!({"threadId": thread, "turnId": turn, "item": item});
-        emit(&json!({"method": method, "params": params}).to_string());
-    };
+    let item = json!({"type": "dynamicToolCall", "id": id, "tool": name, "arguments": input});
+    let tell = |method: &str, status: &str| codex_tells(ids, &item, method, status);
     tell("item/started", "inProgress");
     let params = json!({
         "threadId": thread, "turnId": turn, "callId": id, "namespace": null,

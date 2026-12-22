@@ -80,8 +80,12 @@ impl Http {
         plain.set_connect_timeout(Some(CONNECT));
         plain.set_nodelay(true);
         plain.enforce_http(false);
+        // Deprecated for lacking post-quantum key exchange; the one that has it builds a whole C
+        // library, too much for what connectors need today.
+        #[expect(deprecated)]
+        let provider = rustls::crypto::ring::default_provider();
         let encrypted = HttpsConnectorBuilder::new()
-            .with_provider_and_webpki_roots(rustls::crypto::ring::default_provider())?
+            .with_provider_and_webpki_roots(provider)?
             .https_or_http()
             .enable_http1()
             .wrap_connector(plain);

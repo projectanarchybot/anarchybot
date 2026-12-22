@@ -100,7 +100,7 @@ impl SecretRequest {
             url,
             headers,
             body,
-        } = serde::Deserialize::deserialize(arguments)
+        } = Deserialize::deserialize(arguments)
             .map_err(|_| "this takes method, url, headers (an object of texts) and body")?;
         let method = METHODS
             .into_iter()

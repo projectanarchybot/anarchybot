@@ -42,7 +42,7 @@ async fn an_unknown_command_is_refused_and_the_tab_goes_on() -> Result<()> {
     let mut tab = running.tab().await?;
 
     for command in [
-        json!({"type": "removeConnector", "id": "x"}),
+        json!({"type": "removeEverything"}),
         json!({"type": "stop", "conversationId": 7}),
         json!({"nothing": true}),
     ] {

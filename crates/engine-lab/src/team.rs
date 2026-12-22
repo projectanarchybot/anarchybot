@@ -5,7 +5,7 @@ use std::{
     time::Duration,
 };
 
-use anarchy_core::{Core, Event, Programs, Request, Settings};
+use anarchy_core::{Core, Event, Programs, Request, Settings, Vault};
 use anarchy_store::{
     AgentId, Autonomy, Color, ConversationId, Engine, MessageId, Profile, ProjectId, Shape, Store,
     Tools,
@@ -184,5 +184,7 @@ fn project_folder(folder: &TempDir) -> PathBuf {
 
 async fn core(folder: &TempDir, settings: Settings) -> Result<Core> {
     let store = Store::open(&folder.path().join("team.db"))?;
-    Ok(Core::start(store, settings).await?)
+    let vault = Vault::open(&folder.path().join("vault.key"))?;
+    let (core, _) = Core::start_watched(store, settings, Some(vault)).await?;
+    Ok(core)
 }

@@ -1,15 +1,15 @@
 //! The tools of connectors and the web request with secrets, from end to end.
 
-use anarchy_core::{CoreError, Event, Secret};
+use anarchy_core::{CoreError, Secret};
 use anarchy_store::{
     AgentId, Answer, Approval, Autonomy, ConnectorError, ConnectorId, ConversationId, Engine,
     SecretId, StepKind, StoreError,
 };
 use anyhow::{Context, Result, bail};
-use engine_lab::{FakeMcp, Team, events_until};
+use engine_lab::{FakeMcp, Team};
 use serde_json::json;
 
-use super::{ENGINES, converse_and_wait, fake, last_text, messages, until_done};
+use super::{ENGINES, converse_and_wait, fake, last_text, messages, next_request, until_done};
 
 const KEY: &str = "chave-do-conector";
 const VALUE: &str = "v4lue-muito-secreto";
@@ -46,19 +46,9 @@ async fn allowing_all(
     let mut events = team.core.watch();
     let id = team.converse(&[agent], text).await?;
     let mut asked = Vec::new();
-    loop {
-        let told = events_until(&mut events, |event| {
-            matches!(event, Event::Closed { .. })
-                || matches!(event, Event::Approval { approval, .. } if approval.answer.is_none())
-        })
-        .await?;
-        match told.last() {
-            Some(Event::Approval { approval, .. }) => {
-                asked.push(approval.clone());
-                team.core.answer(approval.id.clone(), Answer::Once).await?;
-            }
-            _ => break,
-        }
+    while let Some(request) = next_request(&mut events).await? {
+        team.core.answer(request.id.clone(), Answer::Once).await?;
+        asked.push(request);
     }
     let said = last_text(team, &id).await?;
     Ok((asked, said, id))
