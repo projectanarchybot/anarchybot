@@ -111,6 +111,7 @@ struct Inner {
     store: Store,
     engines: Engines,
     accounts: Accounts,
+    server_id: String,
     events: broadcast::Sender<Event>,
     /// Held from a change until it is told, so that events come in the order things happened.
     order: Mutex<()>,
@@ -151,7 +152,9 @@ impl Core {
         vault: Option<Vault>,
     ) -> Result<(Self, broadcast::Receiver<Event>), CoreError> {
         store.recover(now()).await?;
+        let server_id = store.server_id().await?;
         let inner = Arc::new(Inner {
+            server_id,
             store,
             engines: Engines::new(settings.programs, settings.codex_home),
             accounts: Accounts::new(vault),

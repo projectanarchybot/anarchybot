@@ -173,10 +173,9 @@ async fn two_servers_of_one_computer_keep_their_own_sessions() -> Result<()> {
     // What a browser sends to each: cookies are not kept apart by port.
     let both = format!("{}; {}", first.cookie, second.cookie);
 
+    let name = |cookie: &str| cookie.split('=').next().map(str::to_owned);
+    assert_ne!(name(&first.cookie), name(&second.cookie));
     for running in [first, second] {
-        let (_, port) = running.host.rsplit_once(':').context("no port")?;
-        let name = format!("anarchy-{port}=");
-        assert!(running.cookie.starts_with(&name), "{}", running.cookie);
         assert_eq!(running.status(&both).await?, 204);
         running.server.shutdown().await;
     }
