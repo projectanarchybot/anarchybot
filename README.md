@@ -40,6 +40,7 @@ docker run -d --name time \
   anarchy-bot
 docker logs time   # o link para entrar
 docker exec -it -u node time claude auth login   # ou use uma chave de API, em Configurações
+docker exec -it -u node time codex login --device-auth
 ```
 
 O servidor e os agentes usam usuários diferentes dentro do contêiner: um agente não consegue ler as conversas, os backups nem o cofre.
