@@ -71,7 +71,7 @@ test('on a phone a routine opens on a screen of its own', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/?scene=still#/conversas')
   await page.getByRole('link', { name: 'Apps' }).click()
-  await page.getByRole('link', { name: 'Rotinas' }).click()
+  await page.getByRole('navigation', { name: 'Seções' }).getByRole('link', { name: 'Rotinas' }).click()
   await inList(page, 'Conferir os testes da noite').click()
   await expect(name(page)).toHaveValue('Conferir os testes da noite')
   await expect(page.getByRole('heading', { level: 1, name: 'Rotinas' })).toHaveCount(0)

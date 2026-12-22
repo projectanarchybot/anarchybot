@@ -72,5 +72,5 @@ test('on the phone, changes project from the name on top', async ({ page }) => {
   await page.goto('/?scene=still#/conversas')
   await page.getByRole('button', { name: 'agenda-facil' }).click()
   await page.getByRole('button', { name: /loja-da-ana/ }).click()
-  await expect(page.getByRole('link', { name: /Vitrine nova/ })).toBeVisible()
+  await expect(page.getByRole('link', { name: /^Dora/ })).toContainText('Dora terminou ontem')
 })

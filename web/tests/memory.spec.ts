@@ -9,6 +9,7 @@ const heading = (page: Page, name: string) => page.getByRole('heading', { level:
 
 async function open(page: Page) {
   await page.goto('/?scene=still#/conversas')
+  await page.getByRole('link', { name: 'Apps' }).click()
   await page.getByRole('link', { name: 'Sobre você' }).click()
   await expect(heading(page, 'Como o pagamento funciona')).toBeVisible()
 }

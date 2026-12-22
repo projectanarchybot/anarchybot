@@ -96,7 +96,7 @@
       </ul>
 
       <div class="flex h-9 flex-none items-center px-2.5">
-        {@render heading(t.groups, 'groups')}
+        {@render heading(t.groupsTitle, 'groups')}
         {#if app.participates && workspace.project}<NewFolderButton projectId={workspace.project.id} size={32} iconSize={16} />{/if}
         {#if app.participates}<IconButton icon="plus" label={t.newConversation} size={32} iconSize={17} href={NEW_CONVERSATION} />{/if}
       </div>

@@ -18,7 +18,6 @@ import languages from 'lucide-static/icons/languages.svg?raw'
 import lock from 'lucide-static/icons/lock-keyhole.svg?raw'
 import minus from 'lucide-static/icons/minus.svg?raw'
 import mousePointer from 'lucide-static/icons/mouse-pointer-2.svg?raw'
-import plug from 'lucide-static/icons/plug.svg?raw'
 import server from 'lucide-static/icons/server.svg?raw'
 import smartphone from 'lucide-static/icons/smartphone.svg?raw'
 import sunMoon from 'lucide-static/icons/sun-moon.svg?raw'
@@ -45,7 +44,6 @@ export const more = {
   lock: { svg: lock },
   minus: { svg: minus },
   mousePointer: { svg: mousePointer },
-  plug: { svg: plug },
   server: { svg: server },
   smartphone: { svg: smartphone },
   sunMoon: { svg: sunMoon },

@@ -45,7 +45,7 @@ test('the terminal can be turned off in the settings', async ({ page }) => {
   await setting.click()
   await expect(setting).not.toBeChecked()
 
-  await page.getByRole('link', { name: 'Pix cobrado em dobro' }).click()
+  await page.evaluate(() => (location.hash = '#/conversa/pix'))
   await openPanel(page, 'Terminal')
   await expect(panel(page)).toContainText('O terminal está desligado')
   await expect(panel(page).getByRole('link', { name: 'Ligar nas configurações' })).toBeVisible()

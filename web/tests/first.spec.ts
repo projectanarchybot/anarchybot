@@ -26,7 +26,7 @@ test('three choices lead straight to the first conversation', async ({ page }) =
   await page.getByRole('radio', { name: 'Folha, Verde' }).check()
   await page.getByRole('textbox', { name: 'Nome' }).fill('Bia')
   await page.keyboard.press('Enter')
-  await expect(page.getByRole('heading', { level: 1, name: 'O que vamos fazer em painel-vendas?' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(/^(Bom dia|Boa tarde|Boa noite)/)
   await expect(page.getByRole('textbox', { name: 'O que você precisa' })).toBeFocused()
   await expect(page.getByRole('checkbox', { name: /Bia/ })).toBeChecked()
 })

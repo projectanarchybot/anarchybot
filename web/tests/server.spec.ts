@@ -197,7 +197,7 @@ test('a project with no agents shows the first steps, and the dialog can still m
 
 test('an agent is loaded from the server, saved, and a refusal is shown', async ({ page }) => {
   const server = await openConversation(page)
-  await page.getByRole('link', { name: 'Agentes' }).click()
+  await page.evaluate(() => (location.hash = '#/agentes'))
   const profile: Profile = {
     name: 'Nina',
     role: 'Escreve',

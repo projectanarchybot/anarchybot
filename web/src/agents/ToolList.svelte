@@ -50,7 +50,7 @@
     {/each}
     {#each connectors as { id, name, on } (id)}
       {@render line(
-        more.plug,
+        'plug',
         name,
         on ? t.connectors.one : t.connectors.off,
         () => tools.connectors.includes(id),

@@ -31,7 +31,7 @@ const pt = {
   botState: { resting: 'Descansando', listening: 'Ouvindo você', thinking: 'Pensando', working: 'Trabalhando', waiting: 'Espera você', done: 'Terminou' },
   yourBots: 'Seus bots',
   createBot: 'Criar bot',
-  groups: 'Grupos',
+  groupsTitle: 'Grupos',
   olderSubjects: 'Outros assuntos',
   now: 'Agora',
   conversations: 'Conversas',

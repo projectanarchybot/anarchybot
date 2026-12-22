@@ -22,7 +22,7 @@ test('an agent is changed and saved', async ({ page }) => {
   await name(page).fill('Bia')
   await page.getByRole('radio', { name: 'Codex' }).check()
   await expect(page.getByRole('combobox', { name: 'Modelo' })).toHaveValue('GPT-5.6')
-  await page.getByRole('radio', { name: 'Anel' }).check()
+  await page.getByRole('radio', { name: 'Escudo' }).check()
   await page.getByRole('radio', { name: 'Azul' }).check()
   await page.getByRole('radio', { name: 'Só lê' }).check()
   await page.getByRole('button', { name: 'Aumentar' }).click()
@@ -83,6 +83,7 @@ test('a name nobody has leads to a new agent with it', async ({ page }) => {
 test('on the phone, the list and the form are one screen each', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/?scene=still#/conversas')
+  await page.getByRole('link', { name: 'Apps' }).click()
   await page.getByRole('link', { name: 'Agentes' }).click()
   await expect(name(page)).toHaveCount(0)
   await inList(page, 'Nina').click()

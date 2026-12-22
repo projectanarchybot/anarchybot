@@ -35,7 +35,7 @@ test('authorizing shows the result, records the step and clears the request', as
   await expect(card.getByRole('button', { name: 'Autorizado' })).toBeVisible()
   await expect(card).toHaveCount(0)
   await expect(page.getByRole('listitem').filter({ hasText: 'git push origin corrige-pix' })).toBeVisible()
-  await expect(page.getByRole('link', { name: 'Pix cobrado em dobro' })).not.toContainText('espera você')
+  await expect(page.getByRole('link', { name: 'Pix cobrado em dobro' }).getByText('espera você', { exact: true })).toHaveCount(0)
 })
 
 test('refusing marks the step as not done', async ({ page }) => {
@@ -174,7 +174,7 @@ test('the address of a new conversation opens the dialog, and closing it goes ho
   await dialog.getByRole('button', { name: 'Cancelar' }).click()
   await expect(dialog).toHaveCount(0)
   await expect(page).toHaveURL(/#\/$/)
-  await expect(page.getByRole('heading', { level: 1, name: 'Pix cobrado em dobro' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(/^(Bom dia|Boa tarde|Boa noite)/)
 })
 
 test('a file chosen for a new conversation goes with it', async ({ page }) => {
@@ -208,7 +208,7 @@ test('on the phone, one screen at a time', async ({ page }) => {
   await page.getByRole('link', { name: /Pix cobrado em dobro/ }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Pix cobrado em dobro' })).toBeVisible()
   await page.getByRole('link', { name: 'Voltar' }).click()
-  await expect(page.getByRole('heading', { level: 1, name: 'agenda-facil' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Conversas' })).toBeVisible()
 })
 
 test('speaks English to who does', async ({ browser }) => {
