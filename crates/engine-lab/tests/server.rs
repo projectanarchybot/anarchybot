@@ -561,11 +561,7 @@ async fn what_the_person_can_correct_is_told() -> Result<()> {
 /// What the screen relies on when the connection fell before a conversation was created.
 #[tokio::test]
 async fn a_conversation_not_created_yet_is_ignored_at_the_start() -> Result<()> {
-    let Team {
-        running,
-        mut tab,
-        nina,
-    } = Team::start().await?;
+    let Team { running, nina, .. } = Team::start().await?;
     let id = new_id();
 
     let mut back = running
