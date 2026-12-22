@@ -238,6 +238,27 @@ pub struct Profile {
     pub team: Teamwork,
 }
 
+impl Profile {
+    /// One with nothing chosen yet but its name and what it runs on.
+    #[must_use]
+    pub fn new(name: &str, engine: Engine, model: &str) -> Self {
+        Self {
+            name: name.to_owned(),
+            role: String::new(),
+            instructions: String::new(),
+            engine,
+            model: model.to_owned(),
+            folder: None,
+            shape: Shape::Domes,
+            color: Color::Orange,
+            autonomy: Autonomy::Ask,
+            tools: Tools::default(),
+            limit_usd: None,
+            team: Teamwork::default(),
+        }
+    }
+}
+
 /// The longest chain of requests from one agent to another.
 pub const DEEPEST: u8 = 3;
 

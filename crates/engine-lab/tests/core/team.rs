@@ -10,6 +10,7 @@ use anarchy_store::{
 use anyhow::{Context, Result};
 use engine_lab::{TRIES_MORE, Team, events_until};
 use serde_json::{Value, json};
+use tokio::sync::broadcast::Receiver;
 
 use super::{
     ENGINES, converse_and_wait, fake, messages, next_request, open, until_answering, until_done,
@@ -363,12 +364,24 @@ async fn a_slow_teammate_is_waited_for() -> Result<()> {
     Ok(())
 }
 
-#[tokio::test]
-async fn stopping_who_asked_stops_everything_asked_for() -> Result<()> {
+/// Nina waits for Ivo, who is in the middle of a slow answer.
+async fn busy_teammate() -> Result<(
+    Team,
+    AgentId,
+    AgentId,
+    broadcast::Receiver<Event>,
+    ConversationId,
+)> {
     let (team, nina, ivo) = pair(Engine::Claude, 4).await?;
     let mut events = team.core.watch();
     let id = team.converse(&[&nina], &asking("Ivo", "slow")).await?;
     until_text(&mut events, &id).await?;
+    Ok((team, nina, ivo, events, id))
+}
+
+#[tokio::test]
+async fn stopping_who_asked_stops_everything_asked_for() -> Result<()> {
+    let (team, nina, ivo, mut events, id) = busy_teammate().await?;
 
     team.core.stop(id.clone(), nina.clone()).await?;
 
@@ -390,10 +403,7 @@ async fn stopping_who_asked_stops_everything_asked_for() -> Result<()> {
 
 #[tokio::test]
 async fn stopping_only_the_one_asked_lets_the_first_go_on() -> Result<()> {
-    let (team, nina, ivo) = pair(Engine::Claude, 4).await?;
-    let mut events = team.core.watch();
-    let id = team.converse(&[&nina], &asking("Ivo", "slow")).await?;
-    until_text(&mut events, &id).await?;
+    let (team, nina, ivo, mut events, id) = busy_teammate().await?;
 
     team.core.stop(id.clone(), ivo.clone()).await?;
 
@@ -408,10 +418,7 @@ async fn stopping_only_the_one_asked_lets_the_first_go_on() -> Result<()> {
 
 #[tokio::test]
 async fn a_chain_cut_by_the_server_is_told_and_left() -> Result<()> {
-    let (team, nina, ivo) = pair(Engine::Claude, 4).await?;
-    let mut events = team.core.watch();
-    let id = team.converse(&[&nina], &asking("Ivo", "slow")).await?;
-    until_text(&mut events, &id).await?;
+    let (team, nina, ivo, mut events, id) = busy_teammate().await?;
 
     let team = team.restart().await?;
 

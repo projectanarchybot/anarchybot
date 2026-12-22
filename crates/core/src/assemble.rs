@@ -50,7 +50,7 @@ impl Core {
         }
         let inner = &self.inner;
         // Refuses the model before anything is started with it.
-        checked(blank(engine, model)).await?;
+        checked(Profile::new("Team", engine, model)).await?;
         if inner.store.is_spent(now()).await? {
             return Err(CoreError::OverLimit);
         }
@@ -284,7 +284,7 @@ impl Proposal {
                 },
                 shape: SHAPES[number % SHAPES.len()],
                 color: COLORS[number % COLORS.len()],
-                ..blank(self.engine, &self.model)
+                ..Profile::new("Team", self.engine, &self.model)
             };
             let name = profile.name.clone();
             match checked(profile).await {
@@ -313,21 +313,3 @@ impl Proposal {
 
 const SHAPES: [Shape; 4] = [Shape::Domes, Shape::Leaf, Shape::Ring, Shape::Pinwheel];
 const COLORS: [Color; 4] = [Color::Orange, Color::Green, Color::Violet, Color::Blue];
-
-/// An agent with nothing decided but what runs it.
-fn blank(engine: Engine, model: &str) -> Profile {
-    Profile {
-        name: "Team".to_owned(),
-        role: String::new(),
-        instructions: String::new(),
-        engine,
-        model: model.to_owned(),
-        folder: None,
-        shape: Shape::Domes,
-        color: Color::Orange,
-        autonomy: Autonomy::Ask,
-        tools: Tools::default(),
-        limit_usd: None,
-        team: Teamwork::default(),
-    }
-}

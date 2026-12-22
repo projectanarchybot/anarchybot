@@ -7,8 +7,7 @@ use std::{
 
 use anarchy_core::{Core, Event, Programs, Request, Settings, Vault};
 use anarchy_store::{
-    AgentId, Autonomy, Color, ConversationId, Engine, MessageId, Profile, ProjectId, Shape, Store,
-    Teamwork, Tools,
+    AgentId, Color, ConversationId, Engine, MessageId, Profile, ProjectId, Shape, Store,
 };
 use anyhow::{Context, Result};
 use tempfile::TempDir;
@@ -102,18 +101,10 @@ impl Team {
         adjust: impl FnOnce(&mut Profile),
     ) -> Result<AgentId> {
         let mut profile = Profile {
-            name: name.to_owned(),
             role: "Revisa".to_owned(),
-            instructions: String::new(),
-            engine,
-            model: "fake".to_owned(),
-            folder: None,
             shape: Shape::Leaf,
             color: Color::Green,
-            autonomy: Autonomy::Ask,
-            tools: Tools::default(),
-            limit_usd: None,
-            team: Teamwork::default(),
+            ..Profile::new(name, engine, "fake")
         };
         adjust(&mut profile);
         let id = AgentId::random();

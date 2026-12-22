@@ -9,10 +9,10 @@ use std::os::unix::fs::MetadataExt;
 
 use anarchy_store::{
     AgentId, AgentTurn, Answer, Approval, ApprovalId, Ask, Attachment, AttachmentId,
-    AttachmentKind, Autonomy, Color, Conversation, ConversationId, Engine, Exact, Failure,
-    FailureKind, Line, MessageId, NewMessage, Next, Page, Profile, Project, ProjectId, Sent, Shape,
-    StartedTurn, Step, StepKind, StepStatus, Store, StoreError, Teamwork, Tools, TurnEnd,
-    TurnResult, TurnState, Usage, backups, restore,
+    AttachmentKind, Color, Conversation, ConversationId, Engine, Exact, Failure, FailureKind, Line,
+    MessageId, NewMessage, Next, Page, Profile, Project, ProjectId, Sent, Shape, StartedTurn, Step,
+    StepKind, StepStatus, Store, StoreError, TurnEnd, TurnResult, TurnState, Usage, backups,
+    restore,
 };
 use anyhow::{Context, Result, bail};
 use tempfile::TempDir;
@@ -27,18 +27,10 @@ struct Fixture {
 
 fn profile(name: &str) -> Profile {
     Profile {
-        name: name.to_owned(),
         role: "Revisa".to_owned(),
-        instructions: String::new(),
-        engine: Engine::Claude,
-        model: "haiku".to_owned(),
-        folder: None,
         shape: Shape::Leaf,
         color: Color::Green,
-        autonomy: Autonomy::Ask,
-        tools: Tools::default(),
-        limit_usd: None,
-        team: Teamwork::default(),
+        ..Profile::new(name, Engine::Claude, "haiku")
     }
 }
 
