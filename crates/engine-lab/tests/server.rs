@@ -69,11 +69,11 @@ impl Folders {
     fn new() -> Result<Self> {
         let root = tempfile::tempdir()?;
         for folder in ["project", "web/assets"] {
-            std::fs::create_dir_all(root.path().join(folder))?;
+            fs::create_dir_all(root.path().join(folder))?;
         }
-        std::fs::write(root.path().join("web/index.html"), PAGE)?;
-        std::fs::write(root.path().join("web/assets/app-1a2b.js"), "let a")?;
-        std::fs::write(root.path().join("secret.txt"), "not for the browser")?;
+        fs::write(root.path().join("web/index.html"), PAGE)?;
+        fs::write(root.path().join("web/assets/app-1a2b.js"), "let a")?;
+        fs::write(root.path().join("secret.txt"), "not for the browser")?;
         std::os::unix::fs::symlink(
             root.path().join("secret.txt"),
             root.path().join("web/leak.txt"),
