@@ -1,6 +1,9 @@
 //! Flows that are paths: ways to choose from, which meet again, and steps of the person.
 
-use anarchy_store::{FlowId, FlowStep, PathStep, PersonId, Place, RunState, StepState, Way, When};
+use anarchy_store::{
+    Answer, FlowId, FlowStep, PathStep, PersonId, Place, RunState, StepState, Way, When,
+};
+use anyhow::Context;
 use serde_json::json;
 
 use super::{
@@ -252,9 +255,7 @@ async fn a_routine_runs_a_path() -> Result<()> {
 
     let routines = team.core.routines(team.project_id.clone()).await?;
     let run = routines.first().and_then(|routine| routine.runs.first());
-    let id = run
-        .and_then(|run| run.conversation_id.clone())
-        .context("no run")?;
+    let id = run.context("no run")?.conversation_id.clone();
     assert_told(&team, &id, "caber", "passar").await
 }
 
