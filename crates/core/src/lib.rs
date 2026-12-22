@@ -382,6 +382,8 @@ impl Core {
                 at: message.at,
                 text: message.text,
                 open: false,
+                steps: Vec::new(),
+                approval: None,
             },
         });
         if !joined.is_empty() {
