@@ -212,7 +212,8 @@ impl Inner {
             ..
         } = automation;
         let (id, name) = (plan.id.clone(), plan.name.clone());
-        let agents = plan.steps.iter().map(|step| &step.agent_id);
+        // Collected first: a mapping held over the wait is one the compiler cannot prove sendable.
+        let agents: Vec<_> = plan.steps.iter().map(|step| &step.agent_id).collect();
         if let Some(reason) = self.gone(agents, &project_id).await? {
             self.store.turn_off_automation(id, reason).await?;
             self.automation_off(name, false);
