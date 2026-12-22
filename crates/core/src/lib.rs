@@ -14,6 +14,7 @@ mod error;
 mod event;
 mod gate;
 mod history;
+mod logins;
 mod memory;
 mod mention;
 mod notices;
@@ -23,6 +24,7 @@ mod projects;
 mod prompt;
 mod routines;
 mod secrets;
+mod signin;
 mod skills;
 mod steering;
 mod steps;
@@ -64,6 +66,9 @@ pub use error::CoreError;
 pub use event::{Activity, ActivityState, Event};
 pub use notices::{NoticeStatus, TelegramStatus};
 pub use routines::Proof;
+pub use signin::{
+    CLIENT_PATH, Holder, RETURN_PATH, Returned, SignInStep, TypedClient, client_document,
+};
 pub use skills::import::{FoundSkill, ImportProblem};
 pub use vault::{Secret, Vault};
 
@@ -245,6 +250,7 @@ impl Core {
             accounts: Accounts::new(vault),
             connectors: Connectors::new(
                 http,
+                Http::guarded().map_err(|_| CoreError::Crypto)?,
                 settings.connector_stale_after,
                 settings.connector_kept_for,
             ),

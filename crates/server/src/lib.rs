@@ -14,6 +14,7 @@ mod home;
 mod http;
 mod hub;
 mod lockout;
+mod oauth;
 mod preview;
 mod session;
 mod settings;

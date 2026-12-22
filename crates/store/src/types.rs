@@ -150,6 +150,10 @@ text_enums! {
         Offline = "offline",
         /// It refused the key.
         Refused = "refused",
+        /// It asks the person to sign in.
+        SignIn = "signIn",
+        /// The person did, and it no longer takes what they got.
+        SignInAgain = "signInAgain",
     }
     /// From the one that may do least to the one that may do most.
     Autonomy {

@@ -14,6 +14,8 @@ pub struct Connector {
     /// How many tools it had the last time it answered.
     pub tools: Option<u32>,
     pub error: Option<ConnectorError>,
+    /// Holds the tokens of a sign-in. Never written with the rest.
+    pub signed_in: bool,
 }
 
 impl Store {
@@ -24,8 +26,10 @@ impl Store {
     /// Fails when the database cannot be read.
     pub async fn connectors(&self) -> Result<Vec<Connector>, StoreError> {
         self.read(|connection| {
-            let sql = "SELECT id, name, address, nonce, value, enabled, tools, error
-                FROM connectors ORDER BY name, id";
+            let sql = "SELECT c.id, c.name, c.address, c.nonce, c.value, c.enabled, c.tools,
+                    c.error, COALESCE(l.signed_in, 0)
+                FROM connectors c LEFT JOIN connector_logins l ON l.connector_id = c.id
+                ORDER BY c.name, c.id";
             let mut query = connection.prepare_cached(sql)?;
             let connectors = query.query_map([], |row| {
                 let nonce: Option<Vec<u8>> = row.get(3)?;
@@ -42,6 +46,7 @@ impl Store {
                     on: row.get(5)?,
                     tools: row.get(6)?,
                     error: row.get(7)?,
+                    signed_in: row.get(8)?,
                 })
             })?;
             Ok(connectors.collect::<Result<_, _>>()?)
@@ -64,6 +69,7 @@ impl Store {
                 on,
                 tools,
                 error,
+                signed_in: _,
             } = connector;
             let (nonce, value) = key.map(|key| (key.nonce, key.value)).unzip();
             let sql = "INSERT INTO connectors

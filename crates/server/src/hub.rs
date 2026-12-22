@@ -102,6 +102,8 @@ struct State {
     memory_rev: u32,
     /// Grows whenever the skills change.
     skills_rev: u32,
+    /// Grows whenever what a connector says of itself changes.
+    connectors_rev: u32,
 }
 
 #[derive(Debug)]
@@ -204,6 +206,10 @@ impl Hub {
             }
             Event::Skills => {
                 state.skills_rev += 1;
+                workspace_changed = true;
+            }
+            Event::Connectors => {
+                state.connectors_rev += 1;
                 workspace_changed = true;
             }
             Event::Message {
@@ -364,6 +370,10 @@ impl Hub {
 
     pub(crate) fn skills_rev(&self) -> u32 {
         self.lock().skills_rev
+    }
+
+    pub(crate) fn connectors_rev(&self) -> u32 {
+        self.lock().connectors_rev
     }
 
     /// Who is working, in which conversation.

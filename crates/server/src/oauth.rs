@@ -1,0 +1,168 @@
+//! The browser side of signing in to a connector: the way out, the way back, and the document
+//! about this program that some servers read.
+
+use std::sync::Arc;
+
+use anarchy_core::{CoreError, Holder, Returned, SignInStep, TypedClient, client_document};
+use anarchy_store::{BrowserId, ConnectorId};
+use axum::{
+    Extension,
+    extract::{Query, State},
+    http::{HeaderMap, StatusCode, Uri, header},
+    response::{IntoResponse, Redirect, Response},
+};
+use serde::Deserialize;
+
+use crate::{
+    App, access,
+    wire::{ClientTyped, SignInNext},
+};
+
+pub(crate) const GO: &str = "/oauth/go";
+/// How much of a state names its cookie, so that two sign-ins do not take the place of each other.
+const NAMED_BY: usize = 16;
+/// As long as a sign-in is waited for.
+const COOKIE_SECONDS: u32 = 600;
+/// A page of its own words, with nothing from anywhere else.
+const PAGE_POLICY: &str = "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; \
+                           form-action 'none'; frame-ancestors 'none'";
+
+pub(crate) async fn begin(
+    app: &App,
+    id: ConnectorId,
+    browser: BrowserId,
+    origin: &str,
+    client: Option<ClientTyped>,
+) -> Result<SignInNext, CoreError> {
+    let client = client.map(|client| TypedClient {
+        id: client.id,
+        secret: client.secret,
+    });
+    let step = app.core.begin_sign_in(id, browser, origin, client).await?;
+    Ok(match step {
+        SignInStep::Visit { state, host } => SignInNext::Visit {
+            path: format!("{GO}?state={state}"),
+            host,
+        },
+        SignInStep::NeedsClient { redirect } => SignInNext::Client { redirect },
+    })
+}
+
+/// Finishes with the address the person copied from a browser that could not reach the server.
+pub(crate) async fn paste(app: &App, browser: &BrowserId, address: &str) -> Result<(), CoreError> {
+    let returned = Returned::read(address.trim()).ok_or(CoreError::Invalid(
+        "this is not the address a sign-in stops at",
+    ))?;
+    app.core
+        .finish_sign_in(returned, Holder::Browser(browser))
+        .await
+}
+
+fn cookie_name(state: &str) -> String {
+    let named: String = state.chars().take(NAMED_BY).collect();
+    format!("anarchy-oauth-{named}")
+}
+
+#[derive(Deserialize)]
+pub(crate) struct Going {
+    state: String,
+}
+
+/// Sends the browser that began a sign-in to the authorization server, with a value to bring back.
+/// `Lax` is what lets it come back from another site.
+pub(crate) async fn go(
+    State(app): State<Arc<App>>,
+    Extension(browser): Extension<BrowserId>,
+    headers: HeaderMap,
+    Query(Going { state }): Query<Going>,
+) -> Response {
+    let Some((url, nonce)) = app.core.sign_in_page(&state, &browser) else {
+        return page(&headers, false);
+    };
+    let secure = app
+        .access
+        .origin(&headers)
+        .is_some_and(|origin| origin.starts_with("https:"));
+    let secure = if secure { "; Secure" } else { "" };
+    let name = cookie_name(&state);
+    let cookie = format!(
+        "{name}={nonce}; HttpOnly; SameSite=Lax; Path=/oauth; Max-Age={COOKIE_SECONDS}{secure}"
+    );
+    ([(header::SET_COOKIE, cookie)], Redirect::to(&url)).into_response()
+}
+
+/// Where the authorization server sends the browser back. Nothing of the address is logged.
+pub(crate) async fn returned(
+    State(app): State<Arc<App>>,
+    headers: HeaderMap,
+    uri: Uri,
+) -> Response {
+    let Some(returned) = uri.query().and_then(Returned::read) else {
+        return page(&headers, false);
+    };
+    let name = cookie_name(returned.state());
+    let nonce = access::cookies(&headers, &name).next();
+    let Some(nonce) = nonce else {
+        return page(&headers, false);
+    };
+    let finished = app
+        .core
+        .finish_sign_in(returned, Holder::Nonce(nonce))
+        .await;
+    if let Err(error) = &finished {
+        tracing::warn!(
+            error = error as &dyn std::error::Error,
+            "a sign-in did not finish"
+        );
+    }
+    page(&headers, finished.is_ok())
+}
+
+/// The metadata of this program as a client, where a server that takes one can read it.
+pub(crate) async fn client(State(app): State<Arc<App>>) -> Response {
+    let address = app.access.address();
+    if !(app.access.is_public() && address.starts_with("https:")) {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    let kind = [(header::CONTENT_TYPE, "application/json")];
+    (kind, client_document(address).to_string()).into_response()
+}
+
+/// What the tab of the sign-in ends on.
+fn page(headers: &HeaderMap, done: bool) -> Response {
+    let portuguese = headers
+        .get(header::ACCEPT_LANGUAGE)
+        .and_then(|value| value.to_str().ok())
+        .is_some_and(|value| value.starts_with("pt"));
+    let (title, text) = match (portuguese, done) {
+        (true, true) => ("Conectado", "Pode fechar esta aba."),
+        (true, false) => (
+            "A entrada não terminou",
+            "Feche esta aba e tente de novo nas configurações.",
+        ),
+        (false, true) => ("Signed in", "You may close this tab."),
+        (false, false) => (
+            "The sign-in did not finish",
+            "Close this tab and try again in the settings.",
+        ),
+    };
+    let language = if portuguese { "pt-BR" } else { "en" };
+    let body = format!(
+        "<!doctype html><html lang=\"{language}\"><meta charset=\"utf-8\">\
+         <meta name=\"viewport\" content=\"width=device-width\"><title>{title}</title>\
+         <style>:root{{color-scheme:light dark}}body{{font:16px system-ui;display:grid;\
+         place-content:center;min-height:100vh;margin:0;padding:24px;text-align:center}}</style>\
+         <main><h1>{title}</h1><p>{text}</p></main></html>"
+    );
+    let status = if done {
+        StatusCode::OK
+    } else {
+        StatusCode::BAD_REQUEST
+    };
+    let headers = [
+        (header::CONTENT_TYPE, "text/html; charset=utf-8"),
+        (header::CONTENT_SECURITY_POLICY, PAGE_POLICY),
+        (header::CACHE_CONTROL, "no-store"),
+    ];
+    (status, headers, body).into_response()
+}

@@ -13,6 +13,7 @@ mod connectors;
 mod conversations;
 mod error;
 mod files;
+mod logins;
 mod memory;
 mod notices;
 mod overview;

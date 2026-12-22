@@ -2,7 +2,7 @@
 //! connections kept and reused, and nothing followed by itself, so that a key only ever goes to
 //! the address it was given for.
 
-use std::{net::IpAddr, str::FromStr, time::Duration};
+use std::{str::FromStr, time::Duration};
 
 use http_body_util::{BodyExt, Full};
 use hyper::{Request, Response, Uri, body::Bytes, body::Incoming};
@@ -11,6 +11,8 @@ use hyper_util::{
     client::legacy::{Client, connect::HttpConnector},
     rt::TokioExecutor,
 };
+
+use crate::wall::{Reach, Resolver, reach};
 
 const CONNECT: Duration = Duration::from_secs(5);
 /// Connections not used for this long are closed.
@@ -57,21 +59,19 @@ impl Address {
     /// private network. A name is judged by what is written, without asking what it stands for.
     #[must_use]
     pub fn may_carry_a_key(&self) -> bool {
-        if self.0.scheme_str() == Some("https") {
-            return true;
-        }
-        let host = self.0.host().unwrap_or_default();
-        let bare = host.trim_start_matches('[').trim_end_matches(']');
-        if let Ok(ip) = bare.parse::<IpAddr>() {
-            return match ip.to_canonical() {
-                IpAddr::V4(ip) => ip.is_loopback() || ip.is_private(),
-                IpAddr::V6(ip) => {
-                    ip.is_loopback() || ip.is_unique_local() || ip.is_unicast_link_local()
-                }
-            };
-        }
-        let name = host.to_ascii_lowercase();
-        name.ends_with(".local") || (!name.contains('.') && !is_number(&name))
+        self.0.scheme_str() == Some("https") || self.reach() != Reach::World
+    }
+
+    /// How far from this machine it is, by what is written.
+    #[must_use]
+    pub fn reach(&self) -> Reach {
+        reach(self.0.host().unwrap_or_default())
+    }
+
+    /// The host as written, with its brackets when it is an IPv6 address.
+    #[must_use]
+    pub fn host(&self) -> &str {
+        self.0.host().unwrap_or_default()
     }
 
     pub(crate) fn uri(&self) -> Uri {
@@ -79,19 +79,9 @@ impl Address {
     }
 }
 
-/// Whether the system would read the name as an IPv4 address written as one number, which may be
-/// anywhere.
-fn is_number(name: &str) -> bool {
-    let (digits, radix) = match name.strip_prefix("0x") {
-        Some(digits) => (digits, 16),
-        None => (name, 10),
-    };
-    digits.chars().all(|digit| digit.is_digit(radix))
-}
-
 /// Cheap to clone: the clones share the connections.
 #[derive(Debug, Clone)]
-pub struct Http(Client<HttpsConnector<HttpConnector>, Full<Bytes>>);
+pub struct Http(Client<HttpsConnector<HttpConnector<Resolver>>, Full<Bytes>>);
 
 /// Why nothing came back. No part of what was sent is in it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
@@ -107,7 +97,21 @@ impl Http {
     ///
     /// Fails when the system has no way to encrypt.
     pub fn new() -> Result<Self, rustls::Error> {
-        let mut plain = HttpConnector::new();
+        Self::resolving(Resolver::Any)
+    }
+
+    /// For addresses that came from a document of somebody else: a name that looks like one of the
+    /// web never leads into a private network, and no name leads to where the cloud keeps keys.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the system has no way to encrypt.
+    pub fn guarded() -> Result<Self, rustls::Error> {
+        Self::resolving(Resolver::Guarded)
+    }
+
+    fn resolving(resolver: Resolver) -> Result<Self, rustls::Error> {
+        let mut plain = HttpConnector::new_with_resolver(resolver);
         plain.set_connect_timeout(Some(CONNECT));
         plain.set_nodelay(true);
         plain.enforce_http(false);

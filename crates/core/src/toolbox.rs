@@ -91,6 +91,7 @@ pub(crate) struct Toolbox {
     brief: String,
     connected: HashMap<String, (Arc<Link>, String)>,
     secrets: Vec<(String, Secret)>,
+    inner: Arc<Inner>,
     http: Http,
     /// Absent when the agent asks nobody, and in a process started ahead.
     envoy: Option<Arc<Envoy>>,
@@ -111,6 +112,7 @@ pub(crate) enum Use {
         desk: Arc<SkillDesk>,
     },
     Connector {
+        inner: Arc<Inner>,
         link: Arc<Link>,
         tool: String,
         arguments: Value,
@@ -128,13 +130,11 @@ impl Use {
             Self::Memory { request, desk } => desk.run(request).await,
             Self::Skill { request, desk } => desk.run(request).await,
             Self::Connector {
+                inner,
                 link,
                 tool,
                 arguments,
-            } => match link.server.call(&tool, &arguments).await {
-                Ok(reply) => reply,
-                Err(error) => ToolReply::failed(format!("{}: {error}.", link.name)),
-            },
+            } => inner.use_tool(&link, &tool, &arguments).await,
             Self::Request { request, toolbox } => {
                 let secrets: Vec<_> = toolbox
                     .secrets
@@ -240,6 +240,7 @@ impl Toolbox {
         }
         if let Some((link, tool)) = self.connected.get(&call.tool) {
             return Ok(Use::Connector {
+                inner: Arc::clone(&self.inner),
                 link: Arc::clone(link),
                 tool: tool.clone(),
                 arguments: call.input.clone(),
@@ -308,7 +309,7 @@ impl Inner {
         }
         let desk = Desk::new(Arc::clone(self), agent, conversation_id.clone());
         let skills = SkillDesk::new(Arc::clone(self), agent.id.clone());
-        let brief = desk.brief().await + &skills.brief().await;
+        let mut brief = desk.brief().await + &skills.brief().await;
         let mut offered = memory_tools();
         offered.extend(skill_tools());
         // Nothing is read for an agent that asks nobody.
@@ -338,6 +339,7 @@ impl Inner {
         let mut connected = HashMap::new();
         for id in &agent.profile.tools.connectors {
             let Some((link, tools)) = self.tools_of(id, wait).await else {
+                brief.extend(self.signed_out_brief(id));
                 continue;
             };
             let room = MOST_TOOLS.saturating_sub(offered.len());
@@ -358,6 +360,7 @@ impl Inner {
             brief,
             connected,
             secrets,
+            inner: Arc::clone(self),
             http: self.connectors.http.clone(),
             envoy,
         })
