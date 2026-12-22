@@ -135,7 +135,7 @@ mod tests {
     use rusqlite::Connection;
 
     use super::*;
-    use crate::schema::{migrate, migrate_to};
+    use crate::schema::{migrate, upgraded};
 
     /// The migrations before this one.
     const BEFORE: usize = 20;
@@ -147,14 +147,12 @@ mod tests {
 
     #[test]
     fn a_database_already_used_keeps_the_advanced_mode() -> Result<()> {
-        let mut connection = Connection::open_in_memory()?;
-        migrate_to(&mut connection, BEFORE)?;
-        connection.execute_batch(
+        let connection = upgraded(
+            BEFORE,
             "INSERT INTO projects (id, name, path, created_at) VALUES ('p', 'p', '/p', 1);
              INSERT INTO conversations (id, project_id, title, updated_at)
                  VALUES ('c', 'p', 'Oi', 1);",
         )?;
-        migrate(&mut connection)?;
         assert_eq!(advanced(&connection)?, Some(true));
         Ok(())
     }

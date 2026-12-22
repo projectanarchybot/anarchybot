@@ -1,7 +1,7 @@
 //! What is asked of the Telegram bot API. The token is part of every address it is asked at, so
 //! no error carries an address, nor anything the other side said.
 
-use std::{fmt, time::Duration};
+use std::{borrow::Cow, fmt, time::Duration};
 
 use http_body_util::Full;
 use hyper::{Method, Request, StatusCode, body::Bytes, header};
@@ -16,6 +16,8 @@ pub const TELEGRAM_API: &str = "https://api.telegram.org";
 /// What one message may have, counted as Telegram counts: in UTF-16 units.
 pub const MESSAGE_LIMIT: usize = 4096;
 
+/// The longest label, in bytes, that sits beside others.
+const ROOM_IN_ROW: usize = 12;
 const ASK: Duration = Duration::from_secs(10);
 /// How long Telegram holds a request for updates open when there is none.
 const HOLD_SECONDS: u64 = 30;
@@ -117,7 +119,7 @@ impl Press {
 /// A button under a message: what it says, and what comes back when pressed, up to 64 bytes.
 #[derive(Debug)]
 pub struct Button {
-    pub label: &'static str,
+    pub label: Cow<'static, str>,
     pub data: String,
 }
 
@@ -276,11 +278,18 @@ impl Bot {
         }
         let mut body = plain(chat, text);
         if !buttons.is_empty() {
-            let row: Vec<_> = buttons
+            let written =
+                |button: &Button| json!({"text": button.label, "callback_data": button.data});
+            let row: Vec<_> = buttons.iter().map(written).collect();
+            // Three or more, when long, would be cut side by side: each gets a row of its own.
+            let long = buttons
                 .iter()
-                .map(|button| json!({"text": button.label, "callback_data": button.data}))
-                .collect();
-            body["reply_markup"] = json!({"inline_keyboard": [row]});
+                .any(|button| button.label.len() > ROOM_IN_ROW);
+            let rows: Vec<_> = match buttons.len() > 2 && long {
+                true => row.into_iter().map(|button| vec![button]).collect(),
+                false => vec![row],
+            };
+            body["reply_markup"] = json!({"inline_keyboard": rows});
         }
         let sent: Sent = self.ask("sendMessage", body, ASK).await?;
         Ok(sent.message_id)

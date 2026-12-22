@@ -16,8 +16,10 @@ export const sends = ({ kind }: Doing): boolean => kind === 'press'
 export const asking = (approval: Doing): string => (sends(approval) ? t.mayISend : t.requestNames[approval.kind])
 
 /** The part of a running flow a bot is doing now. */
-const partOf = (workspace: Workspace | undefined, agentId: string): string | undefined =>
-  workspace?.runs?.map((run) => (run.state === 'running' ? run.steps[run.step] : undefined)).find((step) => step?.agentId === agentId)?.task
+function partOf(workspace: Workspace | undefined, agentId: string): string | undefined {
+  const step = workspace?.runs?.map((run) => (run.state === 'running' ? run.steps[run.step] : undefined)).find((one) => one?.agentId === agentId)
+  return step && (step.title ?? step.task)
+}
 
 /** What a bot at work is at: its step, or else its part of a flow, or else the subject. */
 export function atIt(workspace: Workspace, agentId: string): string | undefined {

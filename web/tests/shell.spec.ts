@@ -28,7 +28,7 @@ test('the advanced mode only brings more apps, and takes them back', async ({ pa
 test('a flow going on is shown step by step, on the first screen and in its conversation', async ({ page }) => {
   await page.goto('/?scene=day')
   const flow = page.getByRole('region', { name: 'Viagem para Recife' })
-  await expect(flow.getByRole('listitem')).toContainText(['Pesquisar', 'Conferir preço', 'Aprovar', 'Pôr na agenda'])
+  await expect(flow.getByRole('listitem')).toContainText(['Pesquisar', 'Conferir preço', 'Escolher', 'Pôr na agenda'])
   await flow.getByRole('link', { name: 'Abrir' }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Viagem para Recife' })).toBeVisible()
   await expect(page.getByRole('main').getByRole('listitem').filter({ hasText: 'Conferir preço' })).toBeVisible()

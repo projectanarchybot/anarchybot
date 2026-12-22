@@ -273,6 +273,7 @@ export class DemoServer implements Connection {
       case 'flows':
         return this.#flows
       case 'putFlow':
+      case 'acceptFlow':
       case 'removeFlow':
         this.#flows = changeFlows(this.#flows, question)
         this.#setWorkspace({ flowsRev: (this.#workspace.flowsRev ?? 0) + 1 })
@@ -369,7 +370,7 @@ export class DemoServer implements Connection {
   #runFlow(flowId: string, conversationId: string, message: NewMessage): void {
     const flow = this.#flows.find((one) => one.id === flowId)
     if (!flow) throw new Refusal('invalid')
-    this.create(conversationId, [...new Set(flow.steps.map((step) => step.agentId))], { ...message, at: Date.now() })
+    this.create(conversationId, [...new Set(flow.steps.flatMap((step) => step.agentId ?? []))], { ...message, at: Date.now() })
     this.#setWorkspace({ runs: [...(this.#workspace.runs ?? []), startedRun(flow, conversationId)] })
   }
 

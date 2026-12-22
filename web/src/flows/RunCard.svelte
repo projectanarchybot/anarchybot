@@ -37,7 +37,7 @@
   <RunProgress {run} />
   <ol class="flex flex-col gap-2.5">
     {#each run.steps as step, index (index)}
-      {const agent = $derived(app.agent(step.agentId))}
+      {const agent = $derived(app.agent(step.agentId ?? ''))}
       {const said = $derived(about(step, index))}
       {const mark = $derived(markOf(run, index))}
       <li class="flex items-center gap-2.5">

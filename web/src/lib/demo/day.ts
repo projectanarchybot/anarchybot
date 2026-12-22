@@ -80,9 +80,10 @@ const run: FlowRun = {
   step: 1,
   waiting: false,
   steps: [
-    { agentId: 'rui', task: 'Pesquisar', wait: false, tookMs: 120_000 },
-    { agentId: 'tobias', task: 'Conferir preço', wait: false },
-    { agentId: 'nina', task: 'Pôr na agenda', wait: true },
+    { agentId: 'rui', task: 'Pesquisar', wait: false, ways: [{ to: 1 }], state: 'done', taken: 1, tookMs: 120_000 },
+    { agentId: 'tobias', task: 'Conferir preço', wait: false, ways: [{ to: 2 }], state: 'doing' },
+    { task: 'Escolher', wait: false, ways: [{ to: 3 }], state: 'next' },
+    { agentId: 'nina', task: 'Pôr na agenda', wait: false, ways: [], state: 'next' },
   ],
 }
 

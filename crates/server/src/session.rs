@@ -399,7 +399,11 @@ impl Session {
                 approval_id,
                 answer,
                 text,
+                way,
             } => {
+                if let Some(to) = way {
+                    core.choose_way(approval_id.clone(), to).await?;
+                }
                 if let Some(text) = text {
                     core.add_to_step(approval_id.clone(), &text).await?;
                 }
@@ -552,6 +556,10 @@ impl Session {
             Command::Flows => return self.flows().await,
             Command::PutFlow { id, name, steps } => {
                 core.save_flow(self.project()?, id, &name, steps).await?;
+                return self.flows().await;
+            }
+            Command::AcceptFlow { id } => {
+                core.accept_flow(id).await?;
                 return self.flows().await;
             }
             Command::RemoveFlow { id } => {
@@ -1137,7 +1145,7 @@ fn refusal(error: &CoreError) -> Refusal {
         CoreError::NotSignedIn => Reason::NotSignedIn,
         CoreError::OverLimit => Reason::Limit,
         CoreError::Offline => Reason::Offline,
-        CoreError::Invalid(_) => Reason::Invalid,
+        CoreError::Invalid(_) | CoreError::Store(StoreError::Refused(_)) => Reason::Invalid,
         CoreError::Busy => Reason::Busy,
         CoreError::Store(StoreError::Changed) => Reason::Changed,
         CoreError::Store(StoreError::NoRoom(_)) => Reason::NoRoom,
@@ -1164,7 +1172,8 @@ fn explain(error: &CoreError) -> String {
             | StoreError::Removed
             | StoreError::Taken
             | StoreError::Changed
-            | StoreError::NoRoom(_),
+            | StoreError::NoRoom(_)
+            | StoreError::Refused(_),
         ) => error.to_string(),
         _ => {
             tracing::error!(error = error as &dyn std::error::Error, "a request failed");
