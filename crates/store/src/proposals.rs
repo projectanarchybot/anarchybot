@@ -13,7 +13,7 @@ use crate::{
 /// Notes an agent may keep.
 const MOST_NOTES: u32 = 500;
 /// Proposals of one agent that may wait for the person.
-const MOST_WAITING: u32 = 20;
+pub(crate) const MOST_WAITING: u32 = 20;
 /// Titles and notes read to tell an agent what is kept. More than fit in what it is told.
 const BRIEF_PAGES: u32 = 100;
 const BRIEF_NOTES: u32 = 40;

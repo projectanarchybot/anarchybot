@@ -6,7 +6,7 @@ use crate::{
     TurnEnd, TurnId, TurnResult, TurnState, Via,
     accounts::{self, model_of},
     agents::agent,
-    approvals, asker, attachments, board,
+    approvals, asker, attachments, automations, board,
     conversations::{is_removed, touch},
     flows, spending, steering, team,
 };
@@ -498,6 +498,7 @@ fn begin(
             id: answer_id,
             agent_id: Some(agent_id.clone()),
             routine: None,
+            automation: None,
             at,
             text: String::new(),
             open: true,
@@ -773,6 +774,7 @@ fn finish(
     touch(connection, &conversation_id, end.at)?;
     if !end.retried {
         board::settle(connection, end.at)?;
+        automations::note_end(connection, turn, state, &asker, &end.text, end.at)?;
     }
     Ok(false)
 }

@@ -103,6 +103,8 @@ impl Inner {
 
     /// Tells how a request stands, and what that changes.
     pub(crate) async fn tell_approval(&self, asked: Asked) {
+        // One that waits may set an automation off, once it waited long enough.
+        self.rescheduled.notify_one();
         self.notices
             .happened(Happened::Asked(Box::new(asked.clone())));
         self.tell(Event::Approval {

@@ -14,6 +14,8 @@ pub enum Event {
     Routines,
     /// A flow was made, changed or removed.
     Flows,
+    /// An automation was made, changed, removed, run or tested.
+    Automations,
     /// A page, a note or a proposal was made, changed or removed.
     Memory,
     /// A thing of the assistant was made, changed or removed.

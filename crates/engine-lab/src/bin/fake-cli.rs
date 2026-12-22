@@ -208,6 +208,11 @@ impl Turn<'_> {
         }
         // The step of a flow does its own task. `recite` repeats all the step was told.
         if let Some(task) = step_task(self.prompt) {
+            // What an automation asked to be so: in a test of one, "never" never is.
+            if self.prompt.contains("Only if this is so: never\n") {
+                (self.say)("SKIP");
+                return End::Completed;
+            }
             if task == "recite" {
                 (self.say)(self.prompt);
                 return End::Completed;

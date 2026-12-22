@@ -45,7 +45,7 @@ fn first_use(team: &Team) -> NewAssistant {
 }
 
 /// A team whose owner went through the first use.
-async fn started() -> Result<(Team, NewAssistant)> {
+pub(super) async fn started() -> Result<(Team, NewAssistant)> {
     let team = connected().await?;
     let new = first_use(&team);
     team.core

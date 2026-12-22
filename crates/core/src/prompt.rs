@@ -1,8 +1,8 @@
 use std::{collections::VecDeque, fmt::Write};
 
 use anarchy_store::{
-    Agent, AnswerLength, Answered, Autonomy, Line, Manner, MessageId, Persona, Profile, StepBrief,
-    StepKind, Subject,
+    Agent, AnswerLength, Answered, Autonomy, Guard, Line, Manner, MessageId, NOT_SO, Persona,
+    Profile, StepBrief, StepKind, Subject,
 };
 
 /// What an agent receives at most when it has to catch up with a conversation.
@@ -161,9 +161,16 @@ pub(crate) fn step(brief: &StepBrief) -> String {
         delivered,
         task,
         added,
+        guard,
+        condition,
         ..
     } = brief;
-    let mut told = format!("The person asked:\n{request}\n");
+    // A run of an automation was asked by nobody: something happened.
+    let opening = match guard {
+        Some(_) => "This happened:",
+        None => "The person asked:",
+    };
+    let mut told = format!("{opening}\n{request}\n");
     for (name, text) in delivered {
         let data = marked(text);
         // Writing to a string never fails.
@@ -180,6 +187,18 @@ pub(crate) fn step(brief: &StepBrief) -> String {
     );
     if let Some(added) = added {
         let _ = write!(told, "\n\nThe person added:\n{added}");
+    }
+    if let Some(condition) = condition {
+        let _ = write!(
+            told,
+            "\n\nOnly if this is so: {condition}\nIf it is not, do nothing and answer with one \
+             word: {NOT_SO}"
+        );
+    }
+    if *guard == Some(Guard::Test) {
+        told.push_str(
+            "\n\nThis is a test: you can only read. Do not do it; say what you would do.",
+        );
     }
     told
 }

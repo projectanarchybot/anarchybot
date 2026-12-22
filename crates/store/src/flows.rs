@@ -6,9 +6,9 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    AgentId, ApprovalId, Asked, ConversationId, FlowId, FlowRunId, MessageId, NewMessage,
-    ProjectId, RoutineId, RunState, Sent, StepKind, Store, StoreError, TurnId, TurnState,
-    approvals,
+    AgentId, ApprovalId, Asked, AutomationState, ConversationId, FlowId, FlowRunId, Guard,
+    MessageId, NewMessage, ProjectId, RoutineId, RunState, Sent, StepKind, Store, StoreError,
+    TurnId, TurnState, approvals,
     conversations::{author, insert, join, receive},
 };
 
@@ -87,6 +87,10 @@ pub struct StepBrief {
     pub added: Option<String>,
     /// Nothing comes after it.
     pub last: bool,
+    /// Set for the run of an automation.
+    pub guard: Option<Guard>,
+    /// What has to be so for anything to be done, told to the first step.
+    pub condition: Option<String>,
 }
 
 impl Store {
@@ -288,42 +292,105 @@ pub(crate) fn begin_run(
     request: &NewMessage,
     routine_id: Option<&RoutineId>,
 ) -> Result<(), StoreError> {
-    let sql = "SELECT EXISTS (SELECT 1 FROM flow_steps s JOIN agents a ON a.id = s.agent_id
-        WHERE s.flow_id = ?1 AND a.removed_at IS NOT NULL)";
-    if connection.query_row(sql, [flow_id], |row| row.get(0))? {
-        return Err(StoreError::NotFound("agent"));
-    }
-    let sql = "INSERT INTO flow_runs
-            (id, flow_id, conversation_id, name, request, routine_id, state, step, started_at)
-        SELECT ?1, f.id, ?3, f.name, m.seq, ?5, ?6, 0, ?7
-        FROM flows f, messages m WHERE f.id = ?2 AND m.id = ?4";
-    let added = connection.execute(
-        sql,
-        params![
+    let sql = "SELECT name FROM flows WHERE id = ?1";
+    let name: String = connection
+        .query_row(sql, [flow_id], |row| row.get(0))
+        .optional()?
+        .ok_or(StoreError::NotFound("flow"))?;
+    let steps = steps(connection, flow_id)?;
+    open_run(
+        connection,
+        &Opening {
             run_id,
             flow_id,
+            name: &name,
             conversation_id,
-            request.id,
+            request,
             routine_id,
+            steps: &steps,
+            guard: None,
+            condition: None,
+        },
+    )
+}
+
+/// A run about to be kept: of a flow, or of an automation, which keeps its steps with itself.
+pub(crate) struct Opening<'a> {
+    pub(crate) run_id: &'a FlowRunId,
+    pub(crate) flow_id: &'a FlowId,
+    pub(crate) name: &'a str,
+    pub(crate) conversation_id: &'a ConversationId,
+    /// The message that asked for it, already kept.
+    pub(crate) request: &'a NewMessage,
+    pub(crate) routine_id: Option<&'a RoutineId>,
+    pub(crate) steps: &'a [FlowStep],
+    pub(crate) guard: Option<Guard>,
+    pub(crate) condition: Option<&'a str>,
+}
+
+/// Keeps a run with its steps, and puts the first one in line.
+pub(crate) fn open_run(connection: &Connection, run: &Opening<'_>) -> Result<(), StoreError> {
+    let sql = "SELECT EXISTS (SELECT 1 FROM agents WHERE id = ?1 AND removed_at IS NULL)";
+    for step in run.steps {
+        if !connection.query_row(sql, [&step.agent_id], |row| row.get::<_, bool>(0))? {
+            return Err(StoreError::NotFound("agent"));
+        }
+    }
+    let sql = "INSERT INTO flow_runs (id, flow_id, conversation_id, name, request, routine_id,
+            state, step, started_at, guard, condition)
+        SELECT ?1, ?2, ?3, ?4, seq, ?6, ?7, 0, ?8, ?9, ?10 FROM messages WHERE id = ?5";
+    connection.execute(
+        sql,
+        params![
+            run.run_id,
+            run.flow_id,
+            run.conversation_id,
+            run.name,
+            run.request.id,
+            run.routine_id,
             RunState::Running,
-            request.at
+            run.request.at,
+            run.guard,
+            run.condition
         ],
     )?;
-    if added == 0 {
-        return Err(StoreError::NotFound("flow"));
-    }
     let sql = "INSERT INTO flow_run_steps (run_id, position, agent_id, task, wait)
-        SELECT ?1, position, agent_id, task, wait FROM flow_steps WHERE flow_id = ?2";
-    connection.execute(sql, params![run_id, flow_id])?;
-    enter(connection, run_id, 0, request.at)
+        VALUES (?1, ?2, ?3, ?4, ?5)";
+    let mut insert = connection.prepare_cached(sql)?;
+    for (position, step) in (0_u32..).zip(run.steps) {
+        insert.execute(params![
+            run.run_id,
+            position,
+            step.agent_id,
+            step.task,
+            step.wait
+        ])?;
+    }
+    enter(connection, run.run_id, 0, run.request.at)
 }
+
+/// The one word a bot answers with when what an automation asks to be so is not.
+pub const NOT_SO: &str = "SKIP";
+
+/// Whether an answer says just that, however it dresses the word.
+#[must_use]
+pub fn is_not_so(answer: &str) -> bool {
+    let word = answer.trim_matches(|one: char| !one.is_alphanumeric());
+    word.eq_ignore_ascii_case(NOT_SO)
+}
+
+/// A run that goes on: its step, whether its agent is gone, its turn and what it judged.
+type Going = (FlowRunId, u32, bool, Option<TurnState>, Option<String>);
 
 /// Looks at every run that goes on, and takes the next step of the ones whose turn ended. Called
 /// in the same transaction as whatever ended it, and harmless to call again.
 pub(crate) fn settle(connection: &Connection, at: i64) -> Result<(), StoreError> {
     let sql = "SELECT r.id, r.step, a.removed_at IS NOT NULL,
             (SELECT state FROM turns WHERE run = r.id AND run_step = r.step
-                ORDER BY id DESC LIMIT 1)
+                ORDER BY id DESC LIMIT 1),
+            CASE WHEN r.step = 0 AND r.condition IS NOT NULL AND r.guard <> 'test' THEN
+                (SELECT m.text FROM turns t JOIN messages m ON m.seq = t.answer
+                    WHERE t.run = r.id AND t.run_step = 0 ORDER BY t.id DESC LIMIT 1) END
         FROM flow_runs r
         JOIN flow_run_steps s ON s.run_id = r.id AND s.position = r.step
         JOIN agents a ON a.id = s.agent_id
@@ -331,15 +398,29 @@ pub(crate) fn settle(connection: &Connection, at: i64) -> Result<(), StoreError>
     let going = connection
         .prepare_cached(sql)?
         .query_map([], |row| {
-            Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
+            Ok((
+                row.get(0)?,
+                row.get(1)?,
+                row.get(2)?,
+                row.get(3)?,
+                row.get(4)?,
+            ))
         })?
-        .collect::<rusqlite::Result<Vec<(FlowRunId, u32, bool, Option<TurnState>)>>>()?;
-    for (id, step, removed, turn) in going {
+        .collect::<rusqlite::Result<Vec<Going>>>()?;
+    for (id, step, removed, turn, judged) in going {
         match turn {
             // A turn taken out of the line is one that will not run.
             _ if removed => end(connection, &id, RunState::Failed, at)?,
             None | Some(TurnState::Stopped) => end(connection, &id, RunState::Stopped, at)?,
             Some(TurnState::Failed) => end(connection, &id, RunState::Failed, at)?,
+            // What it asked to be so was not: nothing comes after.
+            Some(TurnState::Done) if judged.as_deref().is_some_and(is_not_so) => {
+                let sql = "UPDATE automation_runs SET state = ?2 WHERE run = ?1";
+                connection
+                    .prepare_cached(sql)?
+                    .execute(params![id, AutomationState::Skipped])?;
+                end(connection, &id, RunState::Done, at)?;
+            }
             Some(TurnState::Done) => enter(connection, &id, step + 1, at)?,
             // It goes on, or waits: for the person, or for a limit, as any turn does.
             Some(
@@ -448,7 +529,8 @@ fn end(connection: &Connection, id: &FlowRunId, state: RunState, at: i64) -> rus
 pub(crate) fn brief(connection: &Connection, turn: TurnId) -> rusqlite::Result<Option<StepBrief>> {
     let sql = "SELECT r.id, r.name, m.text, s.task, s.added, t.run_step,
             NOT EXISTS (SELECT 1 FROM flow_run_steps
-                WHERE run_id = r.id AND position > t.run_step)
+                WHERE run_id = r.id AND position > t.run_step),
+            r.guard, iif(t.run_step = 0, r.condition, NULL)
         FROM turns t JOIN flow_runs r ON r.id = t.run
         JOIN flow_run_steps s ON s.run_id = r.id AND s.position = t.run_step
         JOIN messages m ON m.seq = r.request WHERE t.id = ?1";
@@ -463,6 +545,8 @@ pub(crate) fn brief(connection: &Connection, turn: TurnId) -> rusqlite::Result<O
                 added: row.get(4)?,
                 delivered: delivered(connection, &run_id, row.get(5)?)?,
                 last: row.get(6)?,
+                guard: row.get(7)?,
+                condition: row.get(8)?,
             })
         })
         .optional()

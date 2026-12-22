@@ -9,11 +9,12 @@ use std::{
 
 use anarchy_store::{
     Answer, ApprovalId, Asked, ConnectorError, ConversationId, ItemId, Language, MessageId,
-    PersonId, StoreError, TelegramLink, TelegramMessage,
+    PersonId, StoreError, TELEGRAM, TelegramLink, TelegramMessage,
 };
 use anarchy_tools::{
     Bot, Button, Incoming, Press, TelegramError, Update, fits, text::is_hidden, within_limit,
 };
+use serde_json::Map;
 use tokio::time::sleep;
 
 use super::{Kind, Notice, TelegramStatus, body, open_requests, words};
@@ -362,6 +363,12 @@ impl Inner {
         if tied != from || text.starts_with('/') {
             return Ok(());
         }
+        let data = Map::from_iter([("text".to_owned(), text.into())]);
+        let key = update_id.to_string();
+        self.store
+            .note_event(TELEGRAM, PersonId::owner(), key, data, now())
+            .await?;
+        self.rescheduled.notify_one();
         let replied = match message.replied() {
             Some(message_id) => self.store.telegram_conversation(Some(message_id)).await?,
             None => None,
