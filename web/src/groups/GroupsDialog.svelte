@@ -57,8 +57,9 @@
     text={t.groups.removeText}
     confirmLabel={t.groups.removeConfirm}
     onconfirm={() => {
-      removing = undefined
+      // Before letting it go: `group` follows `removing`.
       onremove(group.id)
+      removing = undefined
     }}
     oncancel={() => (removing = undefined)}
   />
