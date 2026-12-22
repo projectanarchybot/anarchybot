@@ -49,7 +49,7 @@
 {/snippet}
 
 {#if app.link.state === 'signedOut'}
-  {@const { expired } = app.link}
+  {const expired = $derived(app.link.expired)}
   {#await entering() then { default: Entering }}<Entering {expired} />{/await}
 {:else if workspace}
   {#if narrow.current && app.route.page === 'home'}

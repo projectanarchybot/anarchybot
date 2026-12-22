@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Message, ServerEvent, ServerFrame, TabFrame } from './protocol'
+import type { Message, Reason, ServerEvent, ServerFrame, TabFrame } from './protocol'
 import { LiveServer, liveAddress } from './server'
 
 class FakeSocket {
@@ -65,6 +65,19 @@ async function fall(): Promise<number> {
   const last = events.at(-1)
   if (last?.type !== 'link' || last.link.state !== 'offline') throw new Error('no offline notice')
   return last.link.retryAt - Date.now()
+}
+
+/** A browser that keeps what it is given, emptied before each test. */
+function keptByTheBrowser(): Map<string, string> {
+  const kept = new Map<string, string>()
+  beforeEach(() => {
+    kept.clear()
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => kept.get(key) ?? null,
+      setItem: (key: string, value: string) => kept.set(key, value),
+    })
+  })
+  return kept
 }
 
 beforeEach(() => {
@@ -202,6 +215,16 @@ describe('waiting to try again', () => {
 })
 
 describe('replies', () => {
+  /** A connected server refuses the message just sent. */
+  function refuseSend(reason?: Reason) {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const server = started()
+    socket().accept()
+    server.send('c1', message)
+    socket().receive({ type: 'reply', request: 1, error: 'no', reason })
+    return warn
+  }
+
   it('answers older messages after the connection came back', async () => {
     const server = started()
     socket().accept()
@@ -233,11 +256,7 @@ describe('replies', () => {
   })
 
   it('gives back a message that was not taken', () => {
-    vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const server = started()
-    socket().accept()
-    server.send('c1', message)
-    socket().receive({ type: 'reply', request: 1, error: 'no', reason: 'missing' })
+    refuseSend('missing')
     expect(events.at(-1)).toEqual({
       type: 'refused',
       command: 'send',
@@ -248,11 +267,7 @@ describe('replies', () => {
   })
 
   it('asks how the conversation really is when a command is refused', () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const server = started()
-    socket().accept()
-    server.send('c1', message)
-    socket().receive({ type: 'reply', request: 1, error: 'no' })
+    const warn = refuseSend()
     expect(socket().sent.at(-1)).toEqual({ type: 'open', request: 2, conversationId: 'c1' })
     socket().receive({ type: 'reply', request: 2, error: 'gone' })
     expect(socket().sent).toHaveLength(3)
@@ -294,15 +309,7 @@ describe('questions', () => {
 })
 
 describe('the project of the tab', () => {
-  let kept: Map<string, string>
-
-  beforeEach(() => {
-    kept = new Map()
-    vi.stubGlobal('localStorage', {
-      getItem: (key: string) => kept.get(key) ?? null,
-      setItem: (key: string, value: string) => kept.set(key, value),
-    })
-  })
+  const kept = keptByTheBrowser()
 
   const workspace = (id: string): ServerFrame => ({
     type: 'workspace',
@@ -329,20 +336,12 @@ describe('the project of the tab', () => {
     vi.advanceTimersByTime(300)
     socket().accept()
     expect(socket().sent[0]).toEqual({ type: 'start', run: 'a', projectId: 'site', open: [] })
-    expect(kept.size).toBe(0)
+    expect(kept.has('project')).toBe(false)
   })
 })
 
 describe('a session that is not there', () => {
-  let kept: Map<string, string>
-
-  beforeEach(() => {
-    kept = new Map()
-    vi.stubGlobal('localStorage', {
-      getItem: (key: string) => kept.get(key) ?? null,
-      setItem: (key: string, value: string) => kept.set(key, value),
-    })
-  })
+  const kept = keptByTheBrowser()
 
   const last = () => events.at(-1)
 

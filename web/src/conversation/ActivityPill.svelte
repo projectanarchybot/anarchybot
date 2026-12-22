@@ -71,7 +71,7 @@
     {:else if activity.state === 'failed'}
       {@render action(t.pill.retry, 'retry', onresume)}
     {:else}
-      {@const raise = activity.of === 'all' ? settingsHref('limite') : agentHref(activity.agentId)}
+      {const raise = $derived(activity.of === 'all' ? settingsHref('limite') : agentHref(activity.agentId))}
       {@render action(t.pill.raise, 'trendingUp', () => (location.hash = raise))}
     {/if}
   {/snippet}

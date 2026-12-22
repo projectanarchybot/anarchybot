@@ -12,6 +12,8 @@ type Screen = {
   /** Before the page opens. */
   setup?: (page: Page) => Promise<unknown>
   prepare?: (page: Page) => Promise<void>
+  /** A console error that is part of the screen. */
+  expected?: RegExp
 }
 
 const openChanges = async (page: Page) => {
@@ -65,10 +67,13 @@ const removing = async (page: Page) => {
   await expect(page.getByRole('dialog')).toBeVisible()
 }
 
+/** The browser logs the answer that asks for the code. */
+const REFUSED_SESSION = /status of 401/
+
 const screens: Screen[] = [
   { name: 'conversa', path: '/?scene=still' },
-  { name: 'entrar', path: '/', setup: signedOut, prepare: typeCode },
-  { name: 'celular-entrar', path: '/', size: phone, setup: signedOut, prepare: typeCode },
+  { name: 'entrar', path: '/', setup: signedOut, prepare: typeCode, expected: REFUSED_SESSION },
+  { name: 'celular-entrar', path: '/', size: phone, setup: signedOut, prepare: typeCode, expected: REFUSED_SESSION },
   { name: 'estados', path: '/?scene=states' },
   { name: 'sem-conexao', path: '/?scene=offline' },
   { name: 'mudancas', path: '/?scene=still', prepare: openChanges },
@@ -117,7 +122,7 @@ for (const theme of ['light', 'dark'] as const) {
       const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze()
       expect(violations.map((one) => `${one.id}: ${one.nodes.map((node) => `${node.html} ${node.failureSummary}`).join('\n')}`)).toEqual([])
       expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 'nothing overflows sideways').toBeLessThanOrEqual(0)
-      expect(problems).toEqual([])
+      expect(problems.filter((problem) => !screen.expected?.test(problem))).toEqual([])
     })
   }
 }
