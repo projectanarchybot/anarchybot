@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { BrowserInput, BrowserState } from '../lib/protocol'
   import { t } from '../lib/page-texts'
+  import Icon from '../ui/Icon.svelte'
   import { isPassedAsKey, keyInput, mouseInput } from './input'
 
   type Props = {
@@ -107,8 +108,9 @@
       style:height="{page.mark.height * scale + 8}px"
       aria-hidden="true"
     >
-      <span class="absolute top-full right-0 mt-1 rounded-full bg-orange-ink px-2.5 py-0.5 text-12 font-semibold whitespace-nowrap text-panel">
-        {agentName}
+      <span class="absolute top-full right-0 mt-1 flex items-start gap-1.5 text-orange">
+        <Icon name="mousePointer" size={18} />
+        <span class="mt-2 rounded-full bg-orange-ink px-2.5 py-0.5 text-12 font-semibold whitespace-nowrap text-panel">{agentName}</span>
       </span>
     </div>
   {/if}

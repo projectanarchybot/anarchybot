@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte'
+  import ActivityPill from './conversation/ActivityPill.svelte'
   import Conversation from './conversation/Conversation.svelte'
   import EmptyProject from './EmptyProject.svelte'
   import LinkPill from './conversation/LinkPill.svelte'
@@ -153,7 +154,7 @@
       {:else if app.route.page === 'browser'}
         {#if app.current}
           {#await browserPage() then { default: BrowserPage }}
-            {#key app.current}<BrowserPage conversation={app.current} />{/key}
+            {#key app.current}<BrowserPage conversation={app.current} Pill={ActivityPill} />{/key}
           {/await}
         {/if}
       {:else if app.current}

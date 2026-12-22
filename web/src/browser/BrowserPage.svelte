@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { untrack } from 'svelte'
-  import ActivityPill from '../conversation/ActivityPill.svelte'
+  import { untrack, type Component, type ComponentProps } from 'svelte'
+  import type ActivityPill from '../conversation/ActivityPill.svelte'
   import { narrow, useApp } from '../lib/app.svelte'
   import type { ConversationView } from '../lib/conversation.svelte'
   import { stopwatch } from '../lib/format'
@@ -12,13 +12,17 @@
   import Button from '../ui/Button.svelte'
   import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
-  import IconTile from '../ui/IconTile.svelte'
   import Screen from './Screen.svelte'
 
   /** How long the room has to stay still before the page is laid out in it again. */
   const SETTLED_MS = 200
 
-  let { conversation }: { conversation: ConversationView } = $props()
+  type Props = {
+    conversation: ConversationView
+    /** Given by who holds the first screen: imported here, it would be split out of it, and weigh more. */
+    Pill: Component<ComponentProps<typeof ActivityPill>>
+  }
+  let { conversation, Pill }: Props = $props()
 
   const app = useApp()
 
@@ -102,8 +106,8 @@
   <main class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden max-wide:min-h-[70%] max-wide:flex-none mid:rounded-[24px] mid:surface">
     <header class="flex flex-none items-center gap-1.5 border-b border-line px-3 py-3 max-mid:flex-wrap">
       <h1 class="sr-only">{t.browser.title}</h1>
-      <IconButton icon="chevronLeft" label={t.browser.back} size={narrow.current ? 44 : 36} disabled={!page.canBack} onclick={() => send({ type: 'back' })} />
-      <IconButton icon="chevronRight" label={t.browser.forward} size={narrow.current ? 44 : 36} disabled={!page.canForward} onclick={() => send({ type: 'forward' })} />
+      <IconButton icon="arrowLeft" label={t.browser.back} size={narrow.current ? 44 : 36} disabled={!page.canBack} onclick={() => send({ type: 'back' })} />
+      <IconButton icon="arrowRight" label={t.browser.forward} size={narrow.current ? 44 : 36} disabled={!page.canForward} onclick={() => send({ type: 'forward' })} />
       <IconButton icon="retry" label={t.browser.reload} size={narrow.current ? 44 : 36} disabled={!page.open} onclick={() => send({ type: 'reload' })} />
       <form class="flex h-11 min-w-0 flex-1 items-center gap-2 rounded-full bg-field px-4 max-mid:order-last max-mid:basis-full" onsubmit={go}>
         {#if page.url.startsWith('https:')}<span class="flex text-muted"><Icon name="lock" size={14} /></span>{/if}
@@ -125,7 +129,7 @@
         disabled={!page.open}
         onclick={() => send({ type: page.held ? 'give' : 'take' })}
       >
-        {#if !page.held}<Icon name="hand" size={16} />{/if}
+        {#if !page.held}<Icon name="mousePointer" size={16} />{/if}
         {page.held ? t.browser.give : t.browser.take}
       </Button>
     </header>
@@ -144,7 +148,7 @@
   </main>
 
   <aside class="flex w-[320px] flex-none flex-col gap-3 overflow-y-auto max-wide:w-full max-wide:overflow-visible max-mid:px-3 max-mid:pb-3">
-    {#if activity}<ActivityPill {activity} onstop={() => app.stop(conversation.id, activity.agentId)} />{/if}
+    {#if activity}<Pill {activity} onstop={() => app.stop(conversation.id, activity.agentId)} />{/if}
 
     <section class="card flex-none" aria-labelledby="did">
       <h2 id="did" class="text-15 font-semibold">{t.browser.did(name)}</h2>
@@ -154,11 +158,13 @@
         <ol class="flex flex-col gap-2.5">
           {#each page.log as { deed, on, ok, afterMs }, index (index)}
             <li class="flex items-center gap-2.5 text-14">
-              <span class={['flex w-4 flex-none justify-center', ok === false ? 'text-red-ink' : 'text-green-ink']}>
+              <span class="flex w-5 flex-none justify-center">
                 {#if ok === null}
                   <span class="size-2.5 rounded-full bg-orange"></span>
                 {:else}
-                  <Icon name={ok ? 'check' : 'x'} size={14} />
+                  <span class={['flex size-5 flex-none items-center justify-center rounded-full text-white', ok ? 'bg-green' : 'bg-red']}>
+                    <Icon name={ok ? 'check' : 'x'} size={12} />
+                  </span>
                 {/if}
               </span>
               <span class={['min-w-0 flex-1 truncate', ok === null && 'font-semibold']}>
@@ -172,12 +178,11 @@
       {/if}
     </section>
 
-    <section class="card flex-none flex-row! items-start" aria-labelledby="stops">
-      <IconTile icon="hand" tone="orange" round />
-      <div class="min-w-0">
-        <h2 id="stops" class="text-15 font-semibold">{t.browser.stops(name)}</h2>
-        <p class="text-13 text-muted">{t.browser.stopsText}</p>
-      </div>
+    <section class="card flex-none" aria-labelledby="stops">
+      <h2 id="stops" class="flex items-center gap-2 text-15 font-semibold">
+        <span class="flex text-orange-ink"><Icon name="hand" size={18} /></span>{t.browser.stops(name)}
+      </h2>
+      <p class="text-13 text-muted">{t.browser.stopsText}</p>
     </section>
 
     <!-- What a picture cannot give to who does not see it. -->

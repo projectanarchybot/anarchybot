@@ -39,9 +39,12 @@ export class DemoBrowser {
 
   line(events: BrowserEvents): BrowserLine {
     let size = { width: 880, height: 640 }
+    let latest = 0
     const show = () => {
       events.told(this.#state(size))
-      shop(size.width, size.height).toBlob((jpeg) => jpeg && events.picture(jpeg, () => {}), 'image/jpeg')
+      const made = ++latest
+      // Encoding may end out of order, and an older picture must not cover a newer one.
+      shop(size.width, size.height).toBlob((jpeg) => jpeg && made === latest && events.picture(jpeg, () => {}), 'image/jpeg')
     }
     // After the screen is ready to take it, as a socket would be.
     const timer = setTimeout(() => {
