@@ -18,7 +18,8 @@ mod tool_call;
 pub use conversation::{Conversation, InterruptHandle};
 pub use error::{EngineError, ExitInfo};
 pub use event::{
-    EngineEvent, FailureKind, QuotaWindow, TokenUsage, TurnFailure, TurnOutcome, TurnStatus,
+    AccountLimits, EngineEvent, FailureKind, QuotaWindow, TokenUsage, TurnFailure, TurnOutcome,
+    TurnStatus,
 };
 pub use offered::{OfferedTool, ToolReply, text_property, tool_use};
 pub use pool::{ClaudePool, PoolLimits};

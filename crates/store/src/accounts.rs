@@ -3,7 +3,7 @@
 
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
-use crate::{AccountId, Engine, ProviderId, Sealed, Store, StoreError};
+use crate::{AccountId, Engine, ProviderId, Sealed, Store, StoreError, limits};
 
 const SELECT_ACCOUNTS: &str = "SELECT id, engine, name, nonce, value, tail, chosen, limited_at,
     resets_at FROM accounts";
@@ -158,7 +158,11 @@ impl Store {
     ///
     /// Fails when there is no such account.
     pub async fn choose_account(&self, id: AccountId) -> Result<(), StoreError> {
-        let change = move |connection: &Connection| choose(connection, &id);
+        let change = move |connection: &Connection| {
+            choose(connection, &id)?;
+            // Another account may have room for what the part kept for the person held.
+            Ok(limits::release(connection)?)
+        };
         self.writer.write(change).await
     }
 

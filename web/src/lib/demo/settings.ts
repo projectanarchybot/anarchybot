@@ -179,6 +179,12 @@ export function changeSettings(settings: Settings, question: SettingsQuestion): 
       return { ...settings, providers: without(settings.providers, question.id) }
     case 'setLimit':
       return { ...settings, limitUsd: question.limitUsd }
+    case 'setDayLimit':
+      return { ...settings, dayLimitUsd: question.limitUsd }
+    case 'setKeptPercent':
+      return { ...settings, keptPercent: question.percent || undefined }
+    case 'setSpare':
+      return { ...settings, spare: question.spare }
     case 'putConnector': {
       const { id, name, address, on } = question
       if (address === SILENT_ADDRESS) throw new Refusal('offline')

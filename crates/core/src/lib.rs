@@ -34,6 +34,7 @@ mod projects;
 mod prompt;
 mod proposing;
 mod providers;
+mod quotas;
 mod routines;
 mod secrets;
 mod signin;
@@ -88,6 +89,7 @@ pub use event::{Activity, ActivityState, Event};
 pub use items::{ItemInput, forget_sealed};
 pub use notices::{NoticeStatus, TelegramStatus};
 pub use providers::ProviderProblem;
+pub use quotas::{AccountLimit, LimitState, WindowLimit};
 pub use routines::Proof;
 pub use signin::{
     CLIENT_PATH, Holder, RETURN_PATH, Returned, SignInStep, TypedClient, client_document,
@@ -146,6 +148,10 @@ pub struct Settings {
     pub connector_stale_after: Duration,
     /// How long the last list of a connector that stopped answering goes on being offered.
     pub connector_kept_for: Duration,
+    /// How long a tool has to say what its account may still use.
+    pub limits_answer_within: Duration,
+    /// An account is not asked for its limits again before this.
+    pub limits_asked_every: Duration,
     /// Where the Telegram bot API is asked. Another only to test with.
     pub telegram_api: String,
     /// An origin taken for a push service besides those of the browsers, to test with.
@@ -182,6 +188,8 @@ impl Settings {
             approval_wait: Duration::from_secs(10 * 60),
             approval_lifetime: Duration::from_secs(60 * 60),
             sign_in_lasts: Duration::from_secs(10 * 60),
+            limits_answer_within: Duration::from_secs(15),
+            limits_asked_every: Duration::from_secs(60),
             connector_stale_after: Duration::from_secs(5 * 60),
             connector_kept_for: Duration::from_secs(10 * 60),
             telegram_api: TELEGRAM_API.to_owned(),
@@ -267,6 +275,8 @@ struct Inner {
     stop: CancellationToken,
     /// Who listens for each request still open in a running turn.
     listeners: sync::Mutex<HashMap<ApprovalId, oneshot::Sender<Answer>>>,
+    /// What was last seen of the usage limits of each account.
+    quotas: quotas::Quotas,
     /// Running turns that wait for the person.
     waiting: AtomicUsize,
     approval_wait: Duration,
@@ -342,6 +352,7 @@ impl Core {
             tasks: TaskTracker::new(),
             stop: stop.clone(),
             listeners: sync::Mutex::default(),
+            quotas: quotas::Quotas::new(settings.limits_answer_within, settings.limits_asked_every),
             waiting: AtomicUsize::new(0),
             approval_wait: settings.approval_wait,
             approval_lifetime: settings.approval_lifetime,

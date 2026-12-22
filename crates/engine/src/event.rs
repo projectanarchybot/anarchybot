@@ -89,9 +89,28 @@ pub struct TokenUsage {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct QuotaWindow {
+    /// What it limits, when it is not all of the account: a model, or a bucket of its own.
+    pub name: Option<String>,
     /// Length of the window, when known.
     pub minutes: Option<u64>,
-    pub used_percent: f64,
+    /// How much of it was used, from 0 to 100, when told.
+    pub used_percent: Option<f64>,
     /// Unix time, in seconds, when the window resets.
     pub resets_at: Option<u64>,
+}
+
+impl QuotaWindow {
+    /// Whether two tellings are of the same window.
+    #[must_use]
+    pub fn is_same(&self, other: &Self) -> bool {
+        self.minutes == other.minutes && self.name == other.name
+    }
+}
+
+/// What a tool says of the usage limits of the account it is signed in with.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct AccountLimits {
+    /// The name the provider gives to what the person pays for.
+    pub plan: Option<String>,
+    pub windows: Vec<QuotaWindow>,
 }

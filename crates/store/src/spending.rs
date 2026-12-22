@@ -6,6 +6,8 @@ use crate::{AgentId, Store, StoreError};
 
 /// The turns that ended in the month of a time.
 const THIS_MONTH: &str = "ended_at >= unixepoch(?1 / 1000, 'unixepoch', 'start of month') * 1000";
+/// The turns that ended in the day of a time, which is the day in UTC, as the month is.
+const TODAY: &str = "ended_at >= unixepoch(?1 / 1000, 'unixepoch', 'start of day') * 1000";
 
 /// A limit that was reached.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -16,6 +18,8 @@ pub struct Over {
     pub of_all: bool,
     /// Part of what was used is an estimate.
     pub estimated: bool,
+    /// The limit of a day, not of the month.
+    pub of_day: bool,
 }
 
 /// The month so far.
@@ -90,18 +94,14 @@ impl Store {
         self.writer.write(change).await
     }
 
-    /// Whether the workspace spent all it may this month.
+    /// Whether the workspace spent all it may this month or today.
     ///
     /// # Errors
     ///
     /// Fails when the database cannot be read.
     pub async fn is_spent(&self, at: i64) -> Result<bool, StoreError> {
-        let Spending {
-            used_usd,
-            limit_usd,
-            ..
-        } = self.spending(at).await?;
-        Ok(limit_usd.is_some_and(|limit_usd| used_usd >= limit_usd))
+        self.read(move |connection| Ok(over(connection, None, at)?.is_some()))
+            .await
     }
 
     /// The limit of the whole workspace for a month, or none.
@@ -117,6 +117,20 @@ impl Store {
         };
         self.writer.write(change).await
     }
+
+    /// The limit of the whole workspace for a day, or none.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn set_day_limit(&self, limit_usd: Option<f64>) -> Result<(), StoreError> {
+        let change = move |connection: &Connection| {
+            let sql = "UPDATE settings SET limit_day_usd = ?1";
+            connection.execute(sql, [limit_usd])?;
+            Ok(())
+        };
+        self.writer.write(change).await
+    }
 }
 
 pub(crate) fn limit(connection: &Connection) -> rusqlite::Result<Option<f64>> {
@@ -126,39 +140,53 @@ pub(crate) fn limit(connection: &Connection) -> rusqlite::Result<Option<f64>> {
         .query_row([], |row| row.get(0))
 }
 
-/// The limit that keeps an agent from starting a turn, its own first.
+/// The limit that keeps an agent from starting a turn, its own first. Without an agent, only
+/// those of the whole workspace.
 pub(crate) fn over(
     connection: &Connection,
-    agent_id: &AgentId,
+    agent_id: Option<&AgentId>,
     at: i64,
 ) -> rusqlite::Result<Option<Over>> {
-    let sql = format!(
-        "SELECT ifnull(sum(cost_usd), 0.0), ifnull(max(cost_estimated AND cost_usd > 0), 0)
-            FROM spent WHERE {THIS_MONTH} AND (?2 IS NULL OR agent_id IS ?2)"
-    );
-    let used = |agent_id: Option<&AgentId>| {
+    let used = |period: &str, agent_id: Option<&AgentId>| {
+        let sql = format!(
+            "SELECT ifnull(sum(cost_usd), 0.0), ifnull(max(cost_estimated AND cost_usd > 0), 0)
+                FROM spent WHERE {period} AND (?2 IS NULL OR agent_id IS ?2)"
+        );
         connection
             .prepare_cached(&sql)?
             .query_row(params![at, agent_id], |row| {
                 Ok((row.get::<_, f64>(0)?, row.get(1)?))
             })
     };
-    let own = connection
-        .prepare_cached("SELECT limit_usd FROM agents WHERE id = ?1")?
-        .query_row([agent_id], |row| row.get::<_, Option<f64>>(0))
-        .optional()?
-        .flatten();
-    for (limit_usd, of_all) in [(own, false), (limit(connection)?, true)] {
+    let own = match agent_id {
+        Some(agent_id) => connection
+            .prepare_cached("SELECT limit_usd FROM agents WHERE id = ?1")?
+            .query_row([agent_id], |row| row.get::<_, Option<f64>>(0))
+            .optional()?
+            .flatten(),
+        None => None,
+    };
+    let day = connection
+        .prepare_cached("SELECT limit_day_usd FROM settings")?
+        .query_row([], |row| row.get(0))?;
+    let limits = [
+        (own, false, false),
+        (limit(connection)?, true, false),
+        (day, true, true),
+    ];
+    for (limit_usd, of_all, of_day) in limits {
         let Some(limit_usd) = limit_usd else {
             continue;
         };
-        let (used_usd, estimated) = used((!of_all).then_some(agent_id))?;
+        let period = if of_day { TODAY } else { THIS_MONTH };
+        let (used_usd, estimated) = used(period, agent_id.filter(|_| !of_all))?;
         if used_usd >= limit_usd {
             return Ok(Some(Over {
                 used_usd,
                 limit_usd,
                 of_all,
                 estimated,
+                of_day,
             }));
         }
     }

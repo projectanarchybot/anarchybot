@@ -1,8 +1,8 @@
 //! What goes through the socket. The other side of it is `web/src/lib/protocol.ts`.
 
 use anarchy_core::{
-    Activity, ActivityState, Agenda, CalendarSummary, Changes, DiffLine, Event, FoundSkill,
-    ItemInput, NewCalendar, ProviderProblem, Secret, ServiceProblem,
+    AccountLimit, Activity, ActivityState, Agenda, CalendarSummary, Changes, DiffLine, Event,
+    FoundSkill, ItemInput, NewCalendar, ProviderProblem, Secret, ServiceProblem,
 };
 use anarchy_store::{
     AccountId, Agent, AgentId, AgentSpending, Answer, Approval, ApprovalId, Asked, Attachment,
@@ -13,7 +13,7 @@ use anarchy_store::{
     Note, NoteId, NoticeKinds, NoticePreferences, NoticeWay, PageDraft, PageFound, PageId,
     PageVersion, PathStep, PersonId, PersonName, Persona, Profile, ProjectId, ProposalId,
     ProviderId, Quiet, Role, Routine, RoutineId, RoutinePlan, SecretId, Shape, Skill, SkillDraft,
-    SkillId, SkillVersion, SkillsOverview, Stage, Step, StepKind, Teamwork,
+    SkillId, SkillVersion, SkillsOverview, Spare, Stage, Step, StepKind, Teamwork,
 };
 use axum::extract::ws::Utf8Bytes;
 use serde::{Deserialize, Serialize};
@@ -109,6 +109,20 @@ pub(crate) enum Command {
     SetLimit {
         limit_usd: Option<f64>,
     },
+    /// What may be spent in a day, beside the month.
+    SetDayLimit {
+        limit_usd: Option<f64>,
+    },
+    /// The part of every usage limit kept for the conversations of the person.
+    SetKeptPercent {
+        percent: u8,
+    },
+    /// What answers when the provider of the first one fails.
+    SetSpare {
+        spare: Option<Spare>,
+    },
+    /// How every account stands with its usage limits.
+    AccountLimits,
     CreateAgent {
         agent_id: AgentId,
         profile: Profile,
@@ -667,6 +681,7 @@ pub(crate) enum Payload {
     Handoffs(Vec<Handoff>),
     Proposals(Vec<Profile>),
     Settings(Settings),
+    AccountLimits(Vec<AccountLimit>),
     Code(String),
     Lines(Vec<DiffLine>),
     Answered(Vec<Asked>),
@@ -825,6 +840,17 @@ pub(crate) struct Settings {
     /// What the whole workspace may spend in a month.
     #[serde(rename = "limitUsd", skip_serializing_if = "Option::is_none")]
     pub(crate) limit_usd: Option<f64>,
+    /// And in a day.
+    #[serde(rename = "dayLimitUsd", skip_serializing_if = "Option::is_none")]
+    pub(crate) day_limit_usd: Option<f64>,
+    #[serde(rename = "keptPercent", skip_serializing_if = "is_no_part")]
+    pub(crate) kept_percent: u8,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) spare: Option<Spare>,
+}
+
+fn is_no_part(percent: &u8) -> bool {
+    *percent == 0
 }
 
 /// How the notices stand, for the browser asking.
@@ -1219,6 +1245,9 @@ enum State {
         of: &'static str,
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         estimated: bool,
+        /// The limit of a day, not of the month.
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        day: bool,
     },
     Queued {
         position: usize,
@@ -1231,6 +1260,9 @@ enum State {
     Stopped,
     Paused {
         until: i64,
+        /// It waits because the rest of the limit is kept for the person.
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        kept: bool,
     },
     Failed {
         kind: &'static str,
@@ -1275,10 +1307,12 @@ impl From<Activity> for Doing {
                 limit_usd,
                 of_all,
                 estimated,
+                of_day,
             } => State::Limit {
                 used_usd,
                 limit_usd,
                 estimated,
+                day: of_day,
                 of: if of_all { "all" } else { "agent" },
             },
             ActivityState::Queued { position, after } => State::Queued {
@@ -1287,7 +1321,7 @@ impl From<Activity> for Doing {
             },
             ActivityState::Done { took_ms } => State::Done { took_ms },
             ActivityState::Stopped => State::Stopped,
-            ActivityState::Paused { until } => State::Paused { until },
+            ActivityState::Paused { until, kept } => State::Paused { until, kept },
             ActivityState::Failed(failure) => State::Failed {
                 kind: match failure.kind {
                     FailureKind::SignedOut => "signedOut",
@@ -1295,6 +1329,7 @@ impl From<Activity> for Doing {
                     FailureKind::Overloaded => "overloaded",
                     FailureKind::ContextFull => "contextFull",
                     FailureKind::ServerStopped => "serverStopped",
+                    FailureKind::Kept => "kept",
                     FailureKind::Other => "other",
                 },
                 message: failure.message,

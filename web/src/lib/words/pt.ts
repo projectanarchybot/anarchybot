@@ -178,6 +178,8 @@ const pt = {
   switched: {
     limit: (account: string) => `Continuou em ${account}: a conta anterior chegou no limite`,
     changed: (account: string) => `Conta trocada: sessão nova em ${account}, com o histórico daqui`,
+    spare: (account: string) => `Continuou em ${account}, a reserva: o primeiro não conseguiu responder`,
+    back: (account: string) => `Voltou para ${account}`,
   },
   pill: {
     working: (name: string) => `${name} trabalhando`,

@@ -28,6 +28,9 @@ use crate::{
 
 /// The name our server of tools goes by.
 const SERVER: &str = "team";
+/// The lengths of the windows of a subscription, in minutes.
+const FIVE_HOURS: u64 = 5 * 60;
+const SEVEN_DAYS: u64 = 7 * 24 * 60;
 
 #[derive(Debug, Clone)]
 pub struct ClaudeOptions {
@@ -63,6 +66,10 @@ impl ClaudeOptions {
             && self.read_also == other.read_also
     }
 }
+
+mod limits;
+
+pub use limits::account_limits;
 
 /// A conversation held by a live Claude Code process.
 #[derive(Debug)]
@@ -895,9 +902,6 @@ struct Window {
 
 impl QuotaLine {
     fn into_event(self) -> Option<EngineEvent> {
-        const FIVE_HOURS: u64 = 5 * 60;
-        const SEVEN_DAYS: u64 = 7 * 24 * 60;
-
         let info = self.rate_limit_info;
         let windows = info.windows;
         let mut windows: Vec<_> = [
@@ -908,18 +912,22 @@ impl QuotaLine {
         .filter_map(|(minutes, window)| {
             let window = window?;
             Some(QuotaWindow {
+                name: None,
                 minutes: Some(minutes),
-                used_percent: window.utilization * 100.0,
+                used_percent: Some(window.utilization * 100.0),
                 resets_at: window.resets_at,
             })
         })
         .collect();
         // Some limits have no window of their own here: the one that rejected is told apart.
-        let exhausted = windows.iter().any(|window| window.used_percent >= 100.0);
+        let exhausted = windows
+            .iter()
+            .any(|window| window.used_percent >= Some(100.0));
         if info.status.as_deref() == Some("rejected") && !exhausted {
             windows.push(QuotaWindow {
+                name: None,
                 minutes: None,
-                used_percent: 100.0,
+                used_percent: Some(100.0),
                 resets_at: info.resets_at,
             });
         }
@@ -1021,8 +1029,9 @@ mod tests {
         assert_eq!(
             event(&mut Parser::default(), line, false),
             Some(EngineEvent::Quota(vec![QuotaWindow {
+                name: None,
                 minutes: None,
-                used_percent: 100.0,
+                used_percent: Some(100.0),
                 resets_at: Some(1_700_000_000),
             }]))
         );
@@ -1035,8 +1044,9 @@ mod tests {
         assert_eq!(
             event(&mut Parser::default(), line, false),
             Some(EngineEvent::Quota(vec![QuotaWindow {
+                name: None,
                 minutes: Some(300),
-                used_percent: 25.0,
+                used_percent: Some(25.0),
                 resets_at: Some(1_700_000_000),
             }]))
         );

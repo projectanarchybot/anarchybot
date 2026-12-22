@@ -310,10 +310,19 @@ text_enums! {
         ContextFull = "context_full",
         /// The server went down in the middle of the answer.
         ServerStopped = "server_stopped",
+        /// It did not start: what is left of the limit is kept for the person.
+        Kept = "kept",
         Other = "other",
     }
     /// Why the session an answer works in is not the one of the answer before it.
-    SwitchWhy { Limit = "limit", Changed = "changed" }
+    SwitchWhy {
+        Limit = "limit",
+        Changed = "changed",
+        /// The provider of the first one failed, and the spare one answers.
+        Spare = "spare",
+        /// The first one answers again, after the spare one.
+        Back = "back",
+    }
     /// Where a routine writes: always in one conversation, or in a new one each time.
     Place { Same = "same", New = "new" }
     /// Why a routine turned itself off.

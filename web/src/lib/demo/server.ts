@@ -70,6 +70,7 @@ import {
   without,
 } from './settings'
 import { changeFlows, demoFlows, startedRun } from './flows'
+import { limitsOf } from './limits'
 import { usageOf } from './usage'
 
 /** `live` keeps going by itself. The others stand still, to be looked at and measured. `first` is before any choice, `keys` the same where only API keys are taken, and `viewer` is someone who only reads. */
@@ -161,6 +162,8 @@ export class DemoServer implements Connection {
         return this.#search(question.text, question.projectId)
       case 'usage':
         return usageOf(question.month, new Date())
+      case 'accountLimits':
+        return limitsOf(this.#settings, Date.now())
       case 'signIn':
         return this.#signIn(question.id, question.client !== undefined)
       case 'finishSignIn':

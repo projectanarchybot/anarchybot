@@ -31,6 +31,21 @@ pub struct MonthUsage {
     pub cached_share: Option<f64>,
     /// Who answered in the month, the one that spent most first.
     pub agents: Vec<AgentUsage>,
+    /// Where the use went, the one that spent most first.
+    pub sources: Vec<SourceUsage>,
+}
+
+/// What one kind of asking took.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SourceUsage {
+    /// `conversation` of the person, `unattended` for routines and automations, or `team` for
+    /// bots that asked each other.
+    pub source: String,
+    pub turns: u32,
+    pub spent_usd: f64,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub estimated: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -93,10 +108,43 @@ impl Store {
                 days,
                 cached_share,
                 agents,
+                sources: sources(connection, &first, offset)?,
             })
         })
         .await
     }
+}
+
+/// Assembling a team is something the person asked for, and no turn.
+fn sources(
+    connection: &Connection,
+    first: &str,
+    offset: i32,
+) -> rusqlite::Result<Vec<SourceUsage>> {
+    let sql = format!(
+        "SELECT source, sum(turn), total(cost_usd), ifnull(max(cost_estimated AND cost_usd > 0), 0)
+            FROM (
+                SELECT started_at, ended_at, cost_usd, cost_estimated, 1 AS turn,
+                    CASE WHEN asked THEN 'team' WHEN unattended THEN 'unattended'
+                        ELSE 'conversation' END AS source
+                    FROM turns
+                UNION ALL
+                SELECT ended_at, ended_at, cost_usd, cost_estimated, 0, 'conversation'
+                    FROM assemblies
+            )
+            WHERE {IN_MONTH} GROUP BY source ORDER BY 3 DESC, 2 DESC, source"
+    );
+    connection
+        .prepare_cached(&sql)?
+        .query_map(params![first, offset], |row| {
+            Ok(SourceUsage {
+                source: row.get(0)?,
+                turns: row.get(1)?,
+                spent_usd: row.get(2)?,
+                estimated: row.get(3)?,
+            })
+        })?
+        .collect()
 }
 
 fn agents(connection: &Connection, first: &str, offset: i32) -> rusqlite::Result<Vec<AgentUsage>> {

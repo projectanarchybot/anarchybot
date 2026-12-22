@@ -1,15 +1,17 @@
 //! What happens when a usage limit is reached: nothing by itself, unless the person chose to
 //! wait for it to come back, or to go to another of their accounts.
 
-use anarchy_engine::QuotaWindow;
-use anarchy_store::{Account, AccountId, AgentId, Choices, ConversationId, Via};
+use anarchy_engine::{FailureKind as EngineFailure, QuotaWindow};
+use anarchy_store::{
+    Account, AccountId, AgentId, Choices, ConversationId, Profile, Spare, StartedTurn, Via,
+};
 
-use crate::{Core, CoreError, Inner, log, now};
+use crate::{Core, CoreError, Event, Inner, checked, log, now};
 
 /// A window this full is the one that stopped the turn.
-const FULL: f64 = 99.5;
+pub(crate) const FULL: f64 = 99.5;
 /// How long an account is taken to have no room when its tool did not say when the limit ends.
-const UNTOLD_LIMIT: i64 = 60 * 60 * 1000;
+pub(crate) const UNTOLD_LIMIT: i64 = 60 * 60 * 1000;
 
 /// What becomes of a turn that reached a limit.
 pub(crate) enum AtLimit {
@@ -25,14 +27,14 @@ pub(crate) enum AtLimit {
 pub(crate) fn reset_of(windows: &[QuotaWindow], now: i64) -> Option<i64> {
     let seconds = windows
         .iter()
-        .filter(|window| window.used_percent >= FULL)
+        .filter(|window| window.used_percent >= Some(FULL))
         .filter_map(|window| window.resets_at)
         .max()?;
     let at = i64::try_from(seconds).ok()?.checked_mul(1000)?;
     (at > now).then_some(at)
 }
 
-fn has_room(account: &Account, now: i64) -> bool {
+pub(crate) fn has_room(account: &Account, now: i64) -> bool {
     account.limited_at.is_none_or(|limited_at| {
         let until = account
             .resets_at
@@ -86,6 +88,67 @@ impl Inner {
             }
         }
         None
+    }
+
+    /// The same turn for the spare engine, when the provider of the first one failed before the
+    /// bot did anything. Never for a limit another account of the person takes over.
+    pub(crate) async fn spare_for(
+        &self,
+        turn: &StartedTurn,
+        failure: EngineFailure,
+    ) -> Option<StartedTurn> {
+        match self.try_spare(turn, failure).await {
+            Ok(next) => next,
+            Err(error) => {
+                log("could not go to the spare engine", &error);
+                None
+            }
+        }
+    }
+
+    async fn try_spare(
+        &self,
+        turn: &StartedTurn,
+        failure: EngineFailure,
+    ) -> Result<Option<StartedTurn>, CoreError> {
+        let at_limit = match failure {
+            EngineFailure::QuotaExceeded => true,
+            EngineFailure::Overloaded => false,
+            _ => return Ok(None),
+        };
+        let Some(spare) = self.store.limit_choices().await?.spare else {
+            return Ok(None);
+        };
+        if at_limit
+            && self.store.choices().await?.auto_switch
+            && let Via::Account(account) = &turn.via
+            && self.account_with_room(account).await.is_some()
+        {
+            return Ok(None);
+        }
+        let via = self.store.via_of(spare.engine, spare.model.clone()).await?;
+        // Another model of the same account helps an overload, and never a limit.
+        if via.id() == turn.via.id() && (at_limit || spare.model == turn.agent.profile.model) {
+            return Ok(None);
+        }
+        let ready = match &via {
+            Via::Account(account) => {
+                has_room(account, now())
+                    && (account.key.is_some() || self.probe_account(account).await.signed_in)
+            }
+            Via::Provider(_) => true,
+            Via::Gone => false,
+        };
+        if !ready {
+            return Ok(None);
+        }
+        let mut next = turn.clone();
+        next.agent.profile.engine = spare.engine;
+        next.agent.profile.model = spare.model;
+        next.via = via;
+        next.session = None;
+        next.news = self.store.whole_story(turn.id).await?;
+        Ok(Some(next))
     }
 
     /// Puts an account in use and takes up again what the limit stopped.
@@ -148,6 +211,20 @@ impl Core {
     pub async fn set_choices(&self, choices: Choices) -> Result<(), CoreError> {
         Ok(self.inner.store.set_choices(choices).await?)
     }
+
+    /// Sets what answers when the provider of the first one fails, or nothing.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the model cannot be used, or it cannot be saved.
+    pub async fn set_spare(&self, spare: Option<Spare>) -> Result<(), CoreError> {
+        if let Some(spare) = &spare {
+            checked(Profile::new("Spare", spare.engine, &spare.model)).await?;
+        }
+        self.inner.store.set_spare(spare).await?;
+        self.inner.tell(Event::Workspace);
+        Ok(())
+    }
 }
 
 #[cfg(test)]
@@ -156,8 +233,9 @@ mod tests {
 
     fn window(used_percent: f64, resets_at: u64) -> QuotaWindow {
         QuotaWindow {
+            name: None,
             minutes: None,
-            used_percent,
+            used_percent: Some(used_percent),
             resets_at: Some(resets_at),
         }
     }

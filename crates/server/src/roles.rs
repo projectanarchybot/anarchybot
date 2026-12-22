@@ -102,7 +102,8 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::UpdateAgent { .. }
         | Command::WaitReset { .. } => Role::Member,
         // The accounts, the keys, the money, the computer and the people.
-        Command::AddProject { .. }
+        Command::AccountLimits
+        | Command::AddProject { .. }
         | Command::BackUp
         | Command::ExportPlan
         | Command::Export { .. }
@@ -133,11 +134,14 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::Rename { .. }
         | Command::ResizeTerminal { .. }
         | Command::SetAccountChoices { .. }
+        | Command::SetDayLimit { .. }
+        | Command::SetKeptPercent { .. }
         | Command::SetKey { .. }
         | Command::SetLimit { .. }
         | Command::SetNoticeText { .. }
         | Command::SetNotices { .. }
         | Command::SetRole { .. }
+        | Command::SetSpare { .. }
         | Command::SetTerminal { .. }
         | Command::SignIn { .. }
         | Command::SignOut { .. }
@@ -190,7 +194,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 134);
+        assert_eq!(kinds.len(), 138);
         Ok(())
     }
 }

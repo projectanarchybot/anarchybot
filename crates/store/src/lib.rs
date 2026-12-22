@@ -22,6 +22,7 @@ mod flows;
 mod folders;
 mod groups;
 mod items;
+mod limits;
 mod logins;
 mod memory;
 mod moving;
@@ -83,6 +84,7 @@ pub use items::{
     Advance, Author, DueItem, Item, ItemChange, ItemFilter, Period, Progress, Repeat, Sight, Undo,
     Undone,
 };
+pub use limits::{LimitChoices, Spare, Spent};
 pub use memory::{MemoryPage, Origin, PageDraft, PageFound, PageName, PageVersion, Source};
 pub use moving::{Forget, ToMove, TypedAgain, copy_to_move, to_move};
 pub use notices::{
@@ -116,7 +118,7 @@ pub use types::{
     Subject, SwitchWhy, Switched, Teamwork, Tools, TurnEnd, TurnId, TurnResult, TurnState, Usage,
     Why,
 };
-pub use usage::{AgentUsage, Month, MonthUsage};
+pub use usage::{AgentUsage, Month, MonthUsage, SourceUsage};
 
 use readers::Readers;
 use writer::Writer;

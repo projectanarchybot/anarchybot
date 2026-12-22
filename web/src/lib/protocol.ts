@@ -283,7 +283,50 @@ export type MonthUsage = {
   /** The part of all input that had been sent before. Absent when no engine told it. */
   cachedShare?: number
   agents: AgentUsage[]
+  /** Where the use went, the one that spent most first. */
+  sources: SourceUsage[]
 }
+
+/** What one kind of asking took: `unattended` is routines and automations, `team` is bots that asked each other. */
+export type SourceUsage = {
+  source: 'conversation' | 'unattended' | 'team'
+  turns: number
+  spentUsd: number
+  estimated?: true
+}
+
+/** A usage window of an account. What is absent is unknown. */
+export type LimitWindow = {
+  /** What it limits, when it is not all of the account. */
+  name?: string
+  minutes?: number
+  usedPercent?: number
+  resetsAt?: number
+  seenAt: number
+  /** An estimate of when it would be all used, told only when that is before it renews. */
+  runsOutAt?: number
+}
+
+/** How one account, or one service of models, stands with its usage limits. */
+export type AccountLimit = {
+  id: string
+  /** Absent for a service of models. */
+  engine?: Engine
+  /** Empty while the person has given it none. */
+  name: string
+  plan?: string
+  inUse: boolean
+  windows: LimitWindow[]
+  /** The last question was not answered: what is shown was seen before it. */
+  stale?: true
+  keyEnd?: string
+  /** This month, for one that works with a key and whose cost is known. */
+  spentUsd?: number
+  estimated?: true
+} & ({ state: 'fine' | 'signedOut' | 'unknown' } | { state: 'limited'; until?: number })
+
+/** What answers when the provider of the first one fails. */
+export type Spare = { engine: Engine; model: string }
 
 /** A request for permission. */
 export type Approval = Doing & {
@@ -339,7 +382,7 @@ export type Message = {
 
 /** `last` was asked last, `role` is who the words call for, `only` is alone in the conversation. */
 /** The answer is the first of another account than the one before, whose session does not go along. */
-export type Switched = { account: string; why: 'limit' | 'changed' }
+export type Switched = { account: string; why: 'limit' | 'changed' | 'spare' | 'back' }
 
 export type Chosen = { agentId: string; why: 'last' | 'role' | 'only' }
 
@@ -353,10 +396,10 @@ export type Activity = { agentId: string } & (
   | { state: 'done'; tookMs: number }
   | { state: 'stopped' }
   /** A usage limit was reached, and it goes on by itself at `until`. */
-  | { state: 'paused'; until: number }
+  | { state: 'paused'; until: number; kept?: true }
   /** `message` is technical, shown only when the kind says nothing. */
   | { state: 'failed'; kind: FailureKind; message: string; resetsAt?: number }
-  | { state: 'limit'; usedUsd: number; limitUsd: number; of: 'agent' | 'all'; estimated?: true }
+  | { state: 'limit'; usedUsd: number; limitUsd: number; of: 'agent' | 'all'; estimated?: true; day?: true }
 )
 
 export type DiffLine = { number: number; kind: 'same' | 'added' | 'removed'; text: string }
@@ -830,6 +873,10 @@ export type Settings = {
   providers: ProviderInfo[]
   choices: { autoSwitch: boolean; autoWait: boolean }
   limitUsd?: number
+  dayLimitUsd?: number
+  /** The part of every usage limit kept for the conversations of the person. */
+  keptPercent?: number
+  spare?: Spare
   connectors: Connector[]
   secrets: Secret[]
   backup: Backup
@@ -883,6 +930,8 @@ export type Question =
   | { type: 'search'; text: string; projectId?: string }
   /** `offset` is how far the clock here is ahead of UTC, in minutes. */
   | { type: 'usage'; month: string; offset: number }
+  /** Asks the tools what they have not been asked lately, which spends nothing. */
+  | { type: 'accountLimits' }
   | { type: 'folders'; path: string }
   /** `client` is typed when the server registers nobody by itself. */
   | { type: 'signIn'; id: string; client?: { id: string; secret?: string } }
@@ -1129,6 +1178,9 @@ export type SettingsQuestion =
   | { type: 'putProvider'; id: string; name: string; address: string; key?: string; models: string[] }
   | { type: 'removeProvider'; id: string }
   | { type: 'setLimit'; limitUsd?: number }
+  | { type: 'setDayLimit'; limitUsd?: number }
+  | { type: 'setKeptPercent'; percent: number }
+  | { type: 'setSpare'; spare?: Spare }
   | { type: 'putConnector'; id: string; name: string; address: string; key?: string; on: boolean }
   | { type: 'removeConnector'; id: string }
   /** The address the browser stopped at, when it could not reach the server. */
@@ -1177,6 +1229,7 @@ type ReplyData = {
   code: string
   found: Found[]
   usage: MonthUsage
+  accountLimits: AccountLimit[]
   flows: Flow[]
   routines: Routines
   automations: Automations
@@ -1231,6 +1284,10 @@ export const ANSWERED_IN = {
   removeProvider: 'settings',
   testProvider: 'service',
   setLimit: 'settings',
+  setDayLimit: 'settings',
+  setKeptPercent: 'settings',
+  setSpare: 'settings',
+  accountLimits: 'accountLimits',
   putConnector: 'settings',
   removeConnector: 'settings',
   signIn: 'signIn',

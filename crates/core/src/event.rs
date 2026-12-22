@@ -1,6 +1,6 @@
 use anarchy_store::{
-    AgentId, AgentTurn, Approval, Attachment, Chosen, ConversationId, Failure, Message, MessageId,
-    Step, StepKind, TurnState,
+    AgentId, AgentTurn, Approval, Attachment, Chosen, ConversationId, Failure, FailureKind,
+    Message, MessageId, Step, StepKind, TurnState,
 };
 
 use crate::Changes;
@@ -117,6 +117,8 @@ pub enum ActivityState {
         of_all: bool,
         /// Part of what was used is an estimate.
         estimated: bool,
+        /// The limit of a day, not of the month.
+        of_day: bool,
     },
     Queued {
         /// 1 is whoever works now, or the next one when nobody does.
@@ -131,6 +133,8 @@ pub enum ActivityState {
     /// Waiting for a usage limit to come back, to go on by itself.
     Paused {
         until: i64,
+        /// It did not start: what is left of the limit is kept for the person.
+        kept: bool,
     },
     Failed(Failure),
 }
@@ -163,6 +167,7 @@ pub(crate) fn activities(turns: Vec<AgentTurn>) -> Vec<Activity> {
                     limit_usd: over.limit_usd,
                     of_all: over.of_all,
                     estimated: over.estimated,
+                    of_day: over.of_day,
                 },
                 // Raised meanwhile: it may be taken up again.
                 None => ActivityState::Stopped,
@@ -172,9 +177,16 @@ pub(crate) fn activities(turns: Vec<AgentTurn>) -> Vec<Activity> {
                 after: before,
             },
             TurnState::Stopped => ActivityState::Stopped,
-            TurnState::Paused => match turn.failure.and_then(|failure| failure.resets_at) {
-                Some(until) => ActivityState::Paused { until },
-                None => continue,
+            TurnState::Paused => match turn.failure {
+                Some(Failure {
+                    resets_at: Some(until),
+                    kind,
+                    ..
+                }) => ActivityState::Paused {
+                    until,
+                    kept: kind == FailureKind::Kept,
+                },
+                _ => continue,
             },
             TurnState::Failed => match turn.failure {
                 Some(failure) => ActivityState::Failed(failure),
@@ -193,8 +205,6 @@ pub(crate) fn activities(turns: Vec<AgentTurn>) -> Vec<Activity> {
 
 #[cfg(test)]
 mod tests {
-    use anarchy_store::FailureKind;
-
     use super::*;
 
     #[test]
