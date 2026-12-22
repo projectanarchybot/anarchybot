@@ -2,11 +2,11 @@
 
 use serde::Serialize;
 
-/// Lines shown of one file, and of all of them together.
+/// Lines of one file, and of all of them together, told to every tab with the changes.
 const MOST_LINES_OF_FILE: usize = 2000;
-const MOST_LINES: usize = 8000;
+const MOST_LINES: usize = 3000;
 /// Characters shown of one line.
-const LONGEST_LINE: usize = 2000;
+const LONGEST_LINE: usize = 1000;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct FileChange {
@@ -40,8 +40,8 @@ pub enum LineKind {
     Removed,
 }
 
-/// The files of a patch. When `whole` files are wanted, the lines of all of them are not limited
-/// together: one of them is picked afterwards.
+/// The files of a patch. Every line of a `whole` file is kept: the size of a file that is opened
+/// is already limited.
 pub(super) fn files(output: &[u8], whole: bool) -> Vec<FileChange> {
     let mut rest = output;
     let mut files = Vec::new();
@@ -78,7 +78,11 @@ pub(super) fn files(output: &[u8], whole: bool) -> Vec<FileChange> {
     }
     let text = String::from_utf8_lossy(rest.strip_prefix(&[0]).unwrap_or(rest));
     let mut lines = text.split('\n').peekable();
-    let mut left = if whole { usize::MAX } else { MOST_LINES };
+    let (mut left, of_file) = if whole {
+        (usize::MAX, usize::MAX)
+    } else {
+        (MOST_LINES, MOST_LINES_OF_FILE)
+    };
     for (file, patches) in files.iter_mut().zip(patches) {
         for _ in 0..patches {
             // The line that opens this patch.
@@ -109,7 +113,7 @@ pub(super) fn files(output: &[u8], whole: bool) -> Vec<FileChange> {
                         }
                         _ => continue,
                     };
-                    if left > 0 && file.lines.len() < MOST_LINES_OF_FILE {
+                    if left > 0 && file.lines.len() < of_file {
                         left -= 1;
                         file.lines.push(DiffLine {
                             number,

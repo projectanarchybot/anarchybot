@@ -40,7 +40,8 @@ impl Store {
         .await
     }
 
-    /// Notes that an agent changed files. A file already known keeps how it was first.
+    /// Notes that an agent changed files. A file already known keeps how it was first. Only one
+    /// repository is followed in a conversation: the first one something changed in.
     ///
     /// # Errors
     ///
@@ -54,8 +55,10 @@ impl Store {
     ) -> Result<(), StoreError> {
         let change = move |connection: &Connection| {
             let sql = "INSERT INTO changes (conversation_id, root, agent_id) VALUES (?1, ?2, ?3)
-                ON CONFLICT DO UPDATE SET agent_id = excluded.agent_id";
-            connection.execute(sql, params![conversation_id, root, agent_id])?;
+                ON CONFLICT DO UPDATE SET agent_id = excluded.agent_id WHERE root = excluded.root";
+            if connection.execute(sql, params![conversation_id, root, agent_id])? == 0 {
+                return Ok(());
+            }
             let sql = "INSERT INTO changed_files (conversation_id, path, mode, blob)
                 VALUES (?1, ?2, ?3, ?4) ON CONFLICT DO NOTHING";
             let mut insert = connection.prepare_cached(sql)?;

@@ -260,11 +260,11 @@ impl Git {
         &self,
         from: &str,
         to: &str,
-        context: Context,
+        context: Context<'_>,
     ) -> Result<Vec<u8>, CoreError> {
         let lines = match context {
             Context::Near => "--unified=3",
-            Context::Whole => "--unified=1000000",
+            Context::Whole(_) => "--unified=1000000",
         };
         let args = [
             "diff-tree",

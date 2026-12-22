@@ -46,11 +46,11 @@ pub struct Changes {
     pub files: Vec<FileChange>,
 }
 
-/// How much around each changed line is shown.
+/// What is read: every file with the lines near each change, or one file whole.
 #[derive(Debug, Clone, Copy)]
-enum Context {
+enum Context<'a> {
     Near,
-    Whole,
+    Whole(&'a str),
 }
 
 #[derive(Debug)]
@@ -214,16 +214,25 @@ impl Inner {
     async fn read_changes(
         &self,
         conversation_id: &ConversationId,
-        context: Context,
+        context: Context<'_>,
     ) -> Result<Option<Changes>, CoreError> {
         let Some(Changed {
             root,
             agent_id,
-            files,
+            mut files,
         }) = self.store.changed(conversation_id.clone()).await?
         else {
             return Ok(None);
         };
+        if let Context::Whole(path) = context {
+            // With what it was called before, or a rename would look like a new file.
+            let latest = self.changes.latest(conversation_id);
+            let from = latest
+                .into_iter()
+                .flat_map(|changes| changes.files)
+                .find_map(|file| file.from.filter(|_| file.path == path));
+            files.retain(|file| file.path == path || Some(&file.path) == from.as_ref());
+        }
         // The folder may be gone, or no longer under Git.
         let Some(repository) = Repository::find(Path::new(&root)) else {
             return Ok(None);
@@ -236,7 +245,7 @@ impl Inner {
         Ok(Some(Changes {
             agent_id,
             branch: git.branch(),
-            files: patch::files(&patch, matches!(context, Context::Whole)),
+            files: patch::files(&patch, matches!(context, Context::Whole(_))),
         }))
     }
 
@@ -278,7 +287,7 @@ impl Core {
     ) -> Result<Vec<DiffLine>, CoreError> {
         let changes = self
             .inner
-            .read_changes(&conversation_id, Context::Whole)
+            .read_changes(&conversation_id, Context::Whole(path))
             .await?;
         let file = changes
             .into_iter()
