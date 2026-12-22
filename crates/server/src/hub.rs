@@ -230,6 +230,8 @@ impl Hub {
             }
             Event::Message { .. }
             | Event::Team { .. }
+            | Event::Attachments { .. }
+            | Event::Changes { .. }
             | Event::Step { .. }
             | Event::Approval { .. } => {}
         }

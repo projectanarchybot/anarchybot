@@ -28,7 +28,7 @@ export function describe(activity: Activity, agentOf: (agentId: string) => Agent
       return { top: t.pill.failure[activity.kind](engineNames[engine], activity.message), bottom: t.pill.failed(name) }
     case 'limit': {
       const limit = activity.of === 'all' ? t.pill.limitOfAll : t.pill.limit
-      return { top: t.pill.limitValue(usd(activity.usedUsd), usd(activity.limitUsd)), bottom: limit(name) }
+      return { top: t.pill.limitValue(usd(activity.usedUsd, activity.estimated), usd(activity.limitUsd)), bottom: limit(name) }
     }
   }
 }

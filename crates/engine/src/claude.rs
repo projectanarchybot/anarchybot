@@ -6,6 +6,7 @@
 use std::{
     borrow::Cow,
     collections::{HashMap, VecDeque},
+    path::PathBuf,
     sync::{
         Arc,
         atomic::{AtomicBool, AtomicU64, Ordering},
@@ -37,6 +38,8 @@ pub struct ClaudeOptions {
     pub tools: Vec<String>,
     /// Tools of our own, which the process asks us to use. They cost nothing when there are none.
     pub offered: Arc<[OfferedTool]>,
+    /// Folders besides the working one whose files may be read.
+    pub read_also: Vec<PathBuf>,
     pub session_id: Uuid,
     /// Whether `session_id` already exists on disk and must be continued.
     pub resume: bool,
@@ -53,6 +56,7 @@ impl ClaudeOptions {
             && self.system_prompt == other.system_prompt
             && self.tools == other.tools
             && self.offered == other.offered
+            && self.read_also == other.read_also
     }
 }
 
@@ -131,6 +135,15 @@ impl ClaudeConversation {
             session_flag,
             &session_id,
         ];
+        let read_also: Vec<_> = options
+            .read_also
+            .iter()
+            .map(|folder| folder.to_string_lossy())
+            .collect();
+        let mut args = args.to_vec();
+        for folder in &read_also {
+            args.extend(["--add-dir", folder]);
+        }
         let process = CliProcess::spawn(&launch, &args)?;
         if !options.offered.is_empty() {
             let request = ControlRequest {

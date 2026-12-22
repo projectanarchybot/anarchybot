@@ -47,9 +47,10 @@ impl Core {
             return Ok(());
         };
         let toolbox = inner.toolbox(&ready.agent, false).await;
+        let files = inner.files.of(&conversation_id);
         inner
             .engines
-            .warm(conversation_id, ready, toolbox.offered())
+            .warm(conversation_id, ready, &files, toolbox.offered())
             .await
             .map_err(|error| {
                 tracing::warn!(

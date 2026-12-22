@@ -1,6 +1,7 @@
 //! Puts the team behind HTTP and a WebSocket.
 
 mod access;
+mod attachments;
 mod backups;
 mod connection;
 mod entry;
@@ -46,7 +47,6 @@ pub const PING_EVERY: Duration = Duration::from_secs(20);
 const DATABASE: &str = "anarchy.db";
 const VAULT_KEY: &str = "vault.key";
 /// Where Codex keeps its own things, apart from the person's.
-const CODEX_HOME: &str = "codex";
 const BACKUPS: &str = "backups";
 /// Turns running together. Each one may hold a process of its own.
 const TURNS_AT_ONCE: usize = 4;
@@ -63,6 +63,9 @@ pub struct Config {
     pub address: Option<String>,
     /// Where the database, the vault key and the backups are kept.
     pub data: PathBuf,
+    /// Where the attached files are kept, when not inside `data`. Whoever may read its parent
+    /// may read them.
+    pub files: Option<PathBuf>,
     /// The folder the agents work in, the first one shown.
     pub project: PathBuf,
     /// Shown and typed as `~`.
@@ -124,7 +127,10 @@ impl Server {
         let access = Access::new(listener.local_addr()?.port(), address)?;
         // Absolute, because the tools run from other folders.
         let data = path::absolute(&config.data)?;
-        let settings = Settings::new(config.programs, data.join(CODEX_HOME), TURNS_AT_ONCE);
+        let mut settings = Settings::new(config.programs, data.clone(), TURNS_AT_ONCE);
+        if let Some(files) = config.files {
+            settings.files = files;
+        }
         let vault = Vault::open(&config.data.join(VAULT_KEY))
             .context("could not open the key of the vault")?;
         let (core, events) = Core::start_watched(store, settings, Some(vault)).await?;

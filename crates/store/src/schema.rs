@@ -7,7 +7,9 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/001_start.sql"),
     include_str!("../migrations/002_permissions.sql"),
     include_str!("../migrations/003_accounts.sql"),
+    include_str!("../migrations/004_files.sql"),
     include_str!("../migrations/005_connectors.sql"),
+    include_str!("../migrations/006_loose_ends.sql"),
 ];
 
 /// Brings the database to the current version, one whole step at a time.

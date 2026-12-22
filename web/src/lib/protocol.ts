@@ -14,6 +14,8 @@ export type Agent = {
   color: AgentColor
   /** This month. */
   spentUsd?: number
+  /** Part of `spentUsd` was worked out from tokens. */
+  spentEstimated?: true
   limitUsd?: number
   /** When its last turn ended. */
   freeSince?: number
@@ -59,7 +61,8 @@ export type ConversationSummary = {
 }
 
 /** This month, of everyone. */
-export type Spend = { usedUsd: number; limitUsd?: number }
+/** `estimated`: part of what was used was worked out from tokens. */
+export type Spend = { usedUsd: number; limitUsd?: number; estimated?: true }
 
 export type Workspace = {
   /** Absent while there is none. */
@@ -139,24 +142,40 @@ export type Activity = { agentId: string } & (
   | { state: 'stopped' }
   /** `message` is technical, shown only when the kind says nothing. */
   | { state: 'failed'; kind: FailureKind; message: string }
-  | { state: 'limit'; usedUsd: number; limitUsd: number; of: 'agent' | 'all' }
+  | { state: 'limit'; usedUsd: number; limitUsd: number; of: 'agent' | 'all'; estimated?: true }
 )
 
 export type DiffLine = { number: number; kind: 'same' | 'added' | 'removed'; text: string }
 
-export type FileChange = { path: string; added: number; removed: number; lines: DiffLine[] }
+export type FileChange = {
+  path: string
+  /** What it was called before, when it was renamed. */
+  from?: string
+  added: number
+  removed: number
+  deleted?: true
+  /** Binary or too big: named, and not opened. */
+  opaque?: true
+  lines: DiffLine[]
+}
 
 export type Changes = {
   agentId: string
   branch: string
   files: FileChange[]
   testsPassed?: number
-  reviews: { agentId: string; text: string }[]
+  reviews?: { agentId: string; text: string }[]
   /** The message holding the request to send these changes, while it waits. */
   approvalMessageId?: string
 }
 
-export type Attachment = { id: string; name: string; bytes: number; kind: 'image' | 'text' }
+export type Attachment = { id: string; name: string; bytes: number; kind: 'image' | 'text' | 'other' }
+
+/** What one file may weigh. The server holds to the same. */
+export const LARGEST_FILE = 25 * 1024 * 1024
+
+/** A file on its way to the server, as this tab sees it. */
+export type Upload = { id: number; name: string; bytes: number; sent: number; refusal?: Reason; done?: true }
 
 export type Conversation = {
   id: string
@@ -177,7 +196,7 @@ export type Older = { messages: Message[]; hasOlder: boolean }
 export type Link = { state: 'online' } | { state: 'offline'; retryAt: number } | { state: 'signedOut'; expired: boolean }
 
 /** Why the server refused. The screen writes the words. */
-export type Reason = 'missing' | 'taken' | 'folder' | 'notInstalled' | 'notSignedIn' | 'offline' | 'invalid' | 'server'
+export type Reason = 'missing' | 'taken' | 'folder' | 'notInstalled' | 'notSignedIn' | 'offline' | 'invalid' | 'server' | 'tooBig' | 'full' | 'noSession' | 'noSpace'
 
 export class Refusal extends Error {
   readonly reason: Reason
@@ -250,7 +269,12 @@ export type ConversationEvent =
 
 type WorkspaceEvent = { type: 'workspace'; workspace: Workspace }
 
-export type ServerEvent = { type: 'link'; link: Link } | Refused | WorkspaceEvent | ConversationEvent
+export type ServerEvent =
+  | { type: 'link'; link: Link }
+  | { type: 'upload'; conversationId: string; upload: Upload }
+  | Refused
+  | WorkspaceEvent
+  | ConversationEvent
 
 /** A frame from the server. `seq` grows by one numbering for the whole run of the server. */
 export type ServerFrame =
@@ -272,6 +296,7 @@ export type Question =
   | { type: 'createAgent'; agentId: string; profile: Profile }
   | { type: 'updateAgent'; agentId: string; profile: Profile }
   | { type: 'removeAgent'; agentId: string }
+  | { type: 'wholeFile'; conversationId: string; path: string }
   | { type: 'answer'; approvalId: string; answer: Answer }
   /** The latest requests already answered or expired, newest first. */
   | { type: 'answered' }
@@ -300,6 +325,7 @@ export type Order =
   | { type: 'create'; conversationId: string; agentIds: string[]; message: NewMessage }
   | { type: 'send'; conversationId: string; message: NewMessage }
   | { type: 'stop' | 'resume'; conversationId: string; agentId: string }
+  | { type: 'removeAttachment'; conversationId: string; id: string }
 
 export type Command = Order | Question
 
@@ -308,6 +334,7 @@ type ReplyData = {
   folders: Folders
   projectId: string
   profile: Profile
+  lines: DiffLine[]
   answered: AnsweredRequest[]
   settings: Settings
   code: string
@@ -319,6 +346,7 @@ export const ANSWERED_IN = {
   folders: 'folders',
   addProject: 'projectId',
   profile: 'profile',
+  wholeFile: 'lines',
   answered: 'answered',
   settings: 'settings',
   setKey: 'settings',
@@ -347,7 +375,8 @@ export interface Connection {
   /** Rejects with the reason the server gave. */
   ask<Q extends Question>(question: Q): Promise<ReplyTo<Q['type']>>
   open(conversationId: string): void
-  create(conversationId: string, agentIds: string[], message: Message): void
+  /** The files go along: the agents find them when they answer. */
+  create(conversationId: string, agentIds: string[], message: Message, files?: File[]): void
   send(conversationId: string, message: Message): void
   stop(conversationId: string, agentId: string): void
   resume(conversationId: string, agentId: string): void
@@ -355,5 +384,6 @@ export interface Connection {
   reconnect?(): void
   // Absent while the server cannot do it: the screen then does not offer it.
   attach?(conversationId: string, files: File[]): void
+  removeAttachment?(conversationId: string, id: string): void
   wholeFile?(conversationId: string, path: string): Promise<DiffLine[]>
 }

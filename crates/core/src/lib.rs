@@ -2,7 +2,9 @@
 
 mod accounts;
 mod approvals;
+mod attachments;
 mod browsers;
+mod changes;
 mod connectors;
 mod engines;
 mod error;
@@ -10,6 +12,7 @@ mod event;
 mod gate;
 mod mention;
 mod policy;
+mod prices;
 mod projects;
 mod prompt;
 mod secrets;
@@ -21,29 +24,38 @@ mod warm;
 
 use std::{
     collections::HashMap,
+    future::Future,
     path::{Path, PathBuf},
     sync::{self, Arc, atomic::AtomicUsize},
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
 use anarchy_store::{
-    Agent, AgentId, Answer, ApprovalId, Conversation, ConversationId, ConversationSummary,
-    MessageId, NewMessage, Page, Profile, Project, ProjectId, Sent, Store, StoreError, TurnId,
+    Agent, AgentId, Answer, ApprovalId, Attachment, Conversation, ConversationId,
+    ConversationSummary, MessageId, NewMessage, Page, Profile, Project, ProjectId, Sent, Store,
+    StoreError, TurnId,
 };
 use anarchy_tools::Http;
 use tokio::{
     sync::{Mutex, Notify, broadcast, oneshot},
     task::JoinHandle,
 };
-use tokio_util::sync::{CancellationToken, DropGuard};
+use tokio_util::{
+    sync::{CancellationToken, DropGuard},
+    task::TaskTracker,
+};
 
 pub use accounts::{EngineStatus, Models};
+pub use attachments::{LARGEST_FILE, Upload};
+pub use changes::{Changes, DiffLine, FileChange, LineKind};
 pub use engines::Programs;
 pub use error::CoreError;
 pub use event::{Activity, ActivityState, Event};
 pub use vault::{Secret, Vault};
 
 use accounts::Accounts;
+use attachments::Files;
+use changes::Tracking;
 use connectors::Connectors;
 use engines::Engines;
 
@@ -61,6 +73,10 @@ const MOST_USD: f64 = 1e9;
 #[derive(Debug, Clone)]
 pub struct Settings {
     pub programs: Programs,
+    /// Where what is known of the changes is kept. It must exist.
+    pub data: PathBuf,
+    /// Where the attached files are kept.
+    pub files: PathBuf,
     /// Turns running together, in all conversations. Each one may hold a process of its own.
     pub turns_at_once: usize,
     /// A folder of its own for Codex, so that the settings of the person do not apply.
@@ -74,11 +90,13 @@ pub struct Settings {
 impl Settings {
     /// With the times the product works with.
     #[must_use]
-    pub fn new(programs: Programs, codex_home: PathBuf, turns_at_once: usize) -> Self {
+    pub fn new(programs: Programs, data: PathBuf, turns_at_once: usize) -> Self {
         Self {
             programs,
             turns_at_once,
-            codex_home,
+            codex_home: data.join("codex"),
+            files: data.join("files"),
+            data,
             approval_wait: Duration::from_secs(10 * 60),
             approval_lifetime: Duration::from_secs(60 * 60),
         }
@@ -99,6 +117,9 @@ pub struct OpenConversation {
     pub conversation: Conversation,
     pub latest: Page,
     pub activities: Vec<Activity>,
+    pub attachments: Vec<Attachment>,
+    /// As last read. Read again after this, and told when it differs.
+    pub changes: Option<Changes>,
 }
 
 /// The team at work. Dropping it cuts whatever is running; [`Core::shutdown`] also waits.
@@ -115,6 +136,7 @@ struct Inner {
     engines: Engines,
     accounts: Accounts,
     connectors: Connectors,
+    server_id: String,
     events: broadcast::Sender<Event>,
     /// Held from a change until it is told, so that events come in the order things happened.
     order: Mutex<()>,
@@ -124,6 +146,11 @@ struct Inner {
     /// it, creates the entry.
     stops: Mutex<HashMap<TurnId, CancellationToken>>,
     turns_at_once: usize,
+    files: Files,
+    changes: Tracking,
+    /// What goes on by itself, and what ends it.
+    tasks: TaskTracker,
+    stop: CancellationToken,
     /// Who listens for each request still open in a running turn.
     listeners: sync::Mutex<HashMap<ApprovalId, oneshot::Sender<Answer>>>,
     /// Running turns that wait for the person.
@@ -148,15 +175,18 @@ impl Core {
     ///
     /// # Errors
     ///
-    /// Fails when the database cannot be written.
+    /// Fails when the database or the data folder cannot be written.
     pub async fn start_watched(
         store: Store,
         settings: Settings,
         vault: Option<Vault>,
     ) -> Result<(Self, broadcast::Receiver<Event>), CoreError> {
         store.recover(now()).await?;
+        let server_id = store.server_id().await?;
+        let stop = CancellationToken::new();
         let http = Http::new().map_err(|_| CoreError::Crypto)?;
         let inner = Arc::new(Inner {
+            server_id,
             store,
             engines: Engines::new(settings.programs, settings.codex_home),
             accounts: Accounts::new(vault),
@@ -166,16 +196,20 @@ impl Core {
             wake: Notify::new(),
             stops: Mutex::default(),
             turns_at_once: settings.turns_at_once.max(1),
+            files: Files::new(std::path::absolute(&settings.files)?),
+            changes: Tracking::new(&settings.data)?,
+            tasks: TaskTracker::new(),
+            stop: stop.clone(),
             listeners: sync::Mutex::default(),
             waiting: AtomicUsize::new(0),
             approval_wait: settings.approval_wait,
             approval_lifetime: settings.approval_lifetime,
         });
+        inner.sweep_files().await?;
         // Before the first turn, which may need them.
         inner.load_keys().await?;
         inner.load_connectors().await?;
         let watched = inner.events.subscribe();
-        let stop = CancellationToken::new();
         let scheduler = tokio::spawn(turn::schedule(Arc::clone(&inner), stop.clone()));
         let core = Self {
             inner,
@@ -191,6 +225,8 @@ impl Core {
         // Failing means it panicked, and then it holds nothing anymore.
         let _ = self.scheduler.await;
         self.inner.connectors.stop().await;
+        self.inner.tasks.close();
+        self.inner.tasks.wait().await;
         if let Some(inner) = Arc::into_inner(self.inner) {
             let _ = tokio::task::spawn_blocking(move || inner.store.close()).await;
         }
@@ -301,15 +337,19 @@ impl Core {
         messages: u32,
     ) -> Result<OpenConversation, CoreError> {
         let store = &self.inner.store;
-        let (conversation, latest, activities) = tokio::try_join!(
-            store.conversation(id.clone()),
+        let ((conversation, attachments), latest, activities) = tokio::try_join!(
+            store.conversation_with_files(id.clone()),
             store.messages(id.clone(), None, messages),
             self.inner.activities(&id),
         )?;
+        let changes = self.inner.changes.latest(&id);
+        self.inner.refresh_changes(id);
         Ok(OpenConversation {
             conversation,
             latest,
             activities,
+            attachments,
+            changes,
         })
     }
 
@@ -457,6 +497,12 @@ impl Core {
 }
 
 impl Inner {
+    /// Does something in the background, given up when the team stops.
+    fn spawn(&self, work: impl Future<Output = ()> + Send + 'static) {
+        self.tasks
+            .spawn(self.stop.clone().run_until_cancelled_owned(work));
+    }
+
     fn tell(&self, event: Event) {
         // Failing only means that nobody is watching.
         let _ = self.events.send(event);

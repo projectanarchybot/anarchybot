@@ -5,8 +5,9 @@ import {
   Refusal,
   type Activity,
   type Agent,
-  type AnsweredRequest,
   type Answer,
+  type AnsweredRequest,
+  type Attachment,
   type Connection,
   type Conversation,
   type ConversationSummary,
@@ -111,6 +112,8 @@ export class DemoServer implements Connection {
         return this.#answer(question.approvalId, question.answer)
       case 'answered':
         return this.#answered
+      case 'wholeFile':
+        return wholeFile
       case 'newCode':
         return '482913'
       default:
@@ -205,9 +208,10 @@ export class DemoServer implements Connection {
     this.#setWorkspace({ agents: known ? agents.map((agent) => (agent.id === id ? next : agent)) : [...agents, next] })
   }
 
-  create(id: string, agentIds: string[], message: Message): void {
+  create(id: string, agentIds: string[], message: Message, files: File[] = []): void {
     const conversation = begin(id, agentIds, message)
     this.#conversations.set(id, conversation)
+    if (files.length > 0) this.attach(id, files)
     this.#setWorkspace({
       conversations: [{ id, title: conversation.title, agentIds, latest: message.text, waiting: 0 }, ...this.#workspace.conversations],
       projects: this.#workspace.projects.map((one) =>
@@ -232,16 +236,24 @@ export class DemoServer implements Connection {
     this.#queue({ conversationId, agentId, text: 'Continuando de onde parei. Falta só rodar os testes de novo.' })
   }
 
+  removeAttachment(conversationId: string, id: string): void {
+    this.#setAttachments(conversationId, (attachments) => attachments.filter((one) => one.id !== id))
+  }
+
   attach(conversationId: string, files: File[]): void {
-    const conversation = this.#conversations.get(conversationId)
-    if (!conversation) return
     const added = files.map((file) => ({
       id: this.#newId(),
       name: file.name,
       bytes: file.size,
       kind: file.type.startsWith('image/') ? ('image' as const) : ('text' as const),
     }))
-    const attachments = [...(conversation.attachments ?? []), ...added]
+    this.#setAttachments(conversationId, (attachments) => [...attachments, ...added])
+  }
+
+  #setAttachments(conversationId: string, change: (attachments: Attachment[]) => Attachment[]): void {
+    const conversation = this.#conversations.get(conversationId)
+    if (!conversation) return
+    const attachments = change(conversation.attachments ?? [])
     this.#conversations.set(conversationId, { ...conversation, attachments })
     this.#emit({ type: 'attachments', conversationId, attachments })
   }

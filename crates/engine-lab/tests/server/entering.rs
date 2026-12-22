@@ -168,6 +168,21 @@ async fn a_session_is_listed_and_ended_with_its_tabs() -> Result<()> {
 }
 
 #[tokio::test]
+async fn two_servers_of_one_computer_keep_their_own_sessions() -> Result<()> {
+    let (first, second) = (Running::start().await?, Running::start().await?);
+    // What a browser sends to each: cookies are not kept apart by port.
+    let both = format!("{}; {}", first.cookie, second.cookie);
+
+    let name = |cookie: &str| cookie.split('=').next().map(str::to_owned);
+    assert_ne!(name(&first.cookie), name(&second.cookie));
+    for running in [first, second] {
+        assert_eq!(running.status(&both).await?, 204);
+        running.server.shutdown().await;
+    }
+    Ok(())
+}
+
+#[tokio::test]
 async fn whoever_watches_over_it_knows_it_is_well() -> Result<()> {
     let running = Running::start().await?;
     let port = running

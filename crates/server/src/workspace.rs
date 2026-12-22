@@ -107,8 +107,7 @@ async fn read(app: &App, common: &Common, shown: &ProjectUse) -> Result<Utf8Byte
                     .spending
                     .agents
                     .iter()
-                    .find(|(id, _)| *id == agent.id)
-                    .map(|(_, spent)| *spent);
+                    .find(|spent| spent.agent_id == agent.id);
                 Member::new(agent, common.free_since.get(&agent.id).copied(), spent)
             })
             .collect(),
@@ -121,6 +120,7 @@ async fn read(app: &App, common: &Common, shown: &ProjectUse) -> Result<Utf8Byte
         requests: &common.requests,
         spend: Spend {
             used_usd: common.spending.used_usd,
+            estimated: common.spending.agents.iter().any(|one| one.estimated),
             limit_usd: common.spending.limit_usd,
         },
     };

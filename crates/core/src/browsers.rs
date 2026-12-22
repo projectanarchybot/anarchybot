@@ -10,6 +10,12 @@ const IDLE_END: i64 = 60 * 24 * 60 * 60 * 1000;
 const SEEN_EVERY: i64 = 60 * 60 * 1000;
 
 impl Core {
+    /// What tells this server from any other, the same every time it starts over the same data.
+    #[must_use]
+    pub fn server_id(&self) -> &str {
+        &self.inner.server_id
+    }
+
     /// # Errors
     ///
     /// Fails when the database cannot be written.

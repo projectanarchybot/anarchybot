@@ -78,6 +78,7 @@ text_ids!(
     BrowserId,
     SecretId,
     ConnectorId,
+    AttachmentId,
     ApprovalId
 );
 
@@ -176,6 +177,8 @@ text_enums! {
         ServerStopped = "server_stopped",
         Other = "other",
     }
+    /// Told from the content of a file, never from its name.
+    AttachmentKind { Image = "image", Text = "text", Other = "other" }
 }
 
 /// Orders the turns, and never repeats.
@@ -396,6 +399,8 @@ pub struct StartedTurn {
     pub session: Option<String>,
     /// What the session does not know yet, oldest first.
     pub news: Vec<Line>,
+    /// Every file attached to the conversation, oldest first.
+    pub files: Vec<Attached>,
     /// What the person answered since the agent last worked.
     pub answered: Vec<Answered>,
 }
@@ -414,6 +419,46 @@ pub struct Answered {
     pub tool: String,
     pub target: String,
     pub allowed: bool,
+}
+
+/// A file the person gave to a conversation.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Attachment {
+    pub id: AttachmentId,
+    /// As the person typed it. It is shown, and never used as a path.
+    pub name: String,
+    pub bytes: i64,
+    pub kind: AttachmentKind,
+    /// The extension of the copy kept, chosen from the content.
+    #[serde(skip)]
+    pub extension: String,
+}
+
+/// An attachment as the turn of one agent sees it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Attached {
+    pub attachment: Attachment,
+    /// Arrived after the agent last answered.
+    pub is_new: bool,
+}
+
+/// How a file was before a conversation first changed it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Before {
+    /// Relative to the root of the repository.
+    pub path: String,
+    /// The mode and id of its blob. Absent when the file did not exist.
+    pub blob: Option<(u32, String)>,
+}
+
+/// What a conversation changed in a repository.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Changed {
+    pub root: String,
+    /// The last agent that changed something.
+    pub agent_id: AgentId,
+    /// In the order of their paths.
+    pub files: Vec<Before>,
 }
 
 /// A message as another agent reads it.
@@ -451,4 +496,6 @@ pub struct Usage {
     pub cached_input: i64,
     pub output: i64,
     pub cost_usd: Option<f64>,
+    /// The cost was worked out from the tokens, not reported by the engine.
+    pub estimated: bool,
 }

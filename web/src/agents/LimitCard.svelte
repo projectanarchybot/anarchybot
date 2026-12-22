@@ -4,8 +4,8 @@
   import IconButton from '../ui/IconButton.svelte'
   import Meter from '../ui/Meter.svelte'
 
-  type Props = { limit: number | undefined; spent: number }
-  let { limit = $bindable(), spent }: Props = $props()
+  type Props = { limit: number | undefined; spent: number; estimated: boolean | undefined }
+  let { limit = $bindable(), spent, estimated }: Props = $props()
 
   const STEP_USD = 5
 
@@ -24,7 +24,7 @@
 <section class="card">
   <div class="flex items-center justify-between">
     <h3 class="text-15 font-semibold" id="month-limit">{t.form.limit}</h3>
-    <span class="text-13 text-muted tabular-nums">{t.form.used(usd(spent))}</span>
+    <span class="text-13 text-muted tabular-nums">{t.form.used(usd(spent, estimated))}</span>
   </div>
   <div class="flex items-center gap-2">
     <span class="text-28 font-semibold" aria-hidden="true">{limit === undefined ? '' : 'US$'}</span>

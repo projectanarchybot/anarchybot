@@ -40,13 +40,14 @@ impl CodexAccess {
 }
 
 /// The settings of one thread. `package` is where Codex itself is installed, which its sandbox has
-/// to read to run anything.
+/// to read to run anything, and `read_also` what else it may read.
 pub(super) fn thread_config(
     cwd: &Path,
     access: CodexAccess,
     shell: bool,
     web: bool,
     package: Option<&Path>,
+    read_also: &[PathBuf],
 ) -> Value {
     // A trusted folder may bring rules that run commands without asking, and Codex trusts by
     // itself the folder it may write in. So the folder and all above it are said not to be.
@@ -71,8 +72,11 @@ pub(super) fn thread_config(
     });
     if access != CodexAccess::AskEverything {
         let mut filesystem = json!({":minimal": "read", ":workspace_roots": {".": "read"}});
-        if let Some(package) = package {
-            filesystem[package.to_string_lossy().as_ref()] = "read".into();
+        for folder in package
+            .into_iter()
+            .chain(read_also.iter().map(PathBuf::as_path))
+        {
+            filesystem[folder.to_string_lossy().as_ref()] = "read".into();
         }
         config["default_permissions"] = PROFILE.into();
         config["permissions"] = json!({PROFILE: {"filesystem": filesystem}});
@@ -154,6 +158,7 @@ mod tests {
             true,
             false,
             Some(Path::new("/opt/codex")),
+            &[PathBuf::from("/data/files/c1")],
         )
     }
 
@@ -175,7 +180,8 @@ mod tests {
 
             assert_eq!(filesystem[":workspace_roots"]["."], "read", "{access:?}");
             assert_eq!(filesystem["/opt/codex"], "read");
-            assert_eq!(filesystem.as_object().map(Map::len), Some(3));
+            assert_eq!(filesystem["/data/files/c1"], "read");
+            assert_eq!(filesystem.as_object().map(Map::len), Some(4));
         }
     }
 }

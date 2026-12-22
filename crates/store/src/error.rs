@@ -22,6 +22,8 @@ pub enum StoreError {
     NotFound(&'static str),
     #[error("this name or folder is already taken")]
     Taken,
+    #[error("the conversation cannot hold more files")]
+    Full,
     #[error("the file is damaged, or is not a database of this program")]
     Damaged,
 }

@@ -3,7 +3,7 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 use crate::{
     Agent, AgentId, AgentTurn, Asked, ConversationId, Engine, Failure, Line, Message, MessageId,
     ReadyToStart, StartedTurn, Store, StoreError, TurnEnd, TurnId, TurnResult, TurnState,
-    agents::agent, approvals, conversations::touch, spending,
+    agents::agent, approvals, attachments, conversations::touch, spending,
 };
 
 /// Messages an agent receives at most when it has to catch up.
@@ -335,8 +335,16 @@ fn begin(
 
     let (session, seen) = session(connection, &conversation_id, &agent)?.unzip();
     let folder = folder(connection, &conversation_id, &agent)?;
+    let files = attachments::for_turn(
+        connection,
+        &conversation_id,
+        &agent_id,
+        id,
+        session.is_some(),
+    )?;
     Ok(StartedTurn {
         id,
+        files,
         news: news(connection, &conversation_id, &agent_id, seen, latest)?,
         answer: Message {
             id: answer_id,
@@ -446,7 +454,8 @@ fn finish(
         TurnResult::Failed(failure) => (TurnState::Failed, Some(failure)),
     };
     let sql = "UPDATE turns SET state = ?2, ended_at = ?3, failure = ?4, failure_message = ?5,
-        input_tokens = ?6, cached_input_tokens = ?7, output_tokens = ?8, cost_usd = ?9
+        input_tokens = ?6, cached_input_tokens = ?7, output_tokens = ?8, cost_usd = ?9,
+        cost_estimated = ?10
         WHERE id = ?1";
     connection.prepare_cached(sql)?.execute(params![
         turn.0,
@@ -458,6 +467,7 @@ fn finish(
         end.usage.cached_input,
         end.usage.output,
         end.usage.cost_usd,
+        end.usage.estimated,
     ])?;
 
     let sql = "UPDATE steps SET status = 'failed' WHERE message = ?1 AND status = 'running'";

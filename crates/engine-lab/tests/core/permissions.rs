@@ -353,6 +353,43 @@ async fn a_spent_limit_holds_the_next_turn_until_it_is_raised() -> Result<()> {
 }
 
 #[tokio::test]
+async fn a_limit_reached_holds_the_queued_turns_of_both_engines() -> Result<()> {
+    let team = Team::start(fake(), 4).await?;
+    let ivo = team.agent("Ivo", Engine::Codex).await?;
+    let nina = team.agent("Nina", Engine::Claude).await?;
+    let bia = team.agent("Bia", Engine::Codex).await?;
+    // Less than what one turn of the fake Codex is worth, which it does not say.
+    team.core.set_limit(Some(0.000_1)).await?;
+    let mut events = team.core.watch();
+
+    let id = team
+        .converse(&[&ivo, &nina, &bia], "@Ivo @Nina @Bia echo oi")
+        .await?;
+
+    let is_over = |state: &ActivityState| matches!(state, ActivityState::Limit { .. });
+    let over = until_state(&mut events, &id, &bia, is_over).await?;
+    assert!(matches!(
+        over,
+        ActivityState::Limit {
+            of_all: true,
+            estimated: true,
+            ..
+        }
+    ));
+    let opened = open(&team, &id).await?;
+    let held = opened.activities.iter().filter(|one| is_over(&one.state));
+    let held: Vec<_> = held.map(|one| &one.agent_id).collect();
+    assert!(
+        held.len() == 2 && held.contains(&&nina) && held.contains(&&bia),
+        "{held:?}"
+    );
+    assert_eq!(opened.latest.messages.len(), 2);
+    let spent = team.core.spending().await?;
+    assert!(spent.agents.iter().all(|one| one.estimated) && spent.used_usd > 0.0);
+    Ok(())
+}
+
+#[tokio::test]
 async fn the_next_turn_uses_the_process_started_while_the_person_wrote() -> Result<()> {
     let team = Team::start(fake(), 4).await?;
     let record = team.folder().join(RECORD_STARTS);

@@ -159,6 +159,10 @@ impl Session {
                 return self.settings_later(request, false, made);
             }
             Command::EndSession { id } => return self.end_session(request, id).await,
+            Command::WholeFile {
+                conversation_id,
+                path,
+            } => return self.whole_file(request, conversation_id, path),
             Command::SetLimit { limit_usd } => {
                 let done = core.set_limit(limit_usd).await;
                 return self.settings_later(request, false, ready(done));
@@ -188,7 +192,11 @@ impl Session {
                     message.into(),
                 )
                 .await?;
-                self.show(&[conversation_id]).await?;
+                // A message that had already arrived makes no conversation to show.
+                match self.show(&[conversation_id]).await {
+                    Err(error) if is_missing(&error) => {}
+                    shown => shown?,
+                }
             }
             Command::Send {
                 conversation_id,
@@ -228,6 +236,10 @@ impl Session {
                 core.update_agent(agent_id, self.typed(profile)).await?;
             }
             Command::RemoveAgent { agent_id } => core.remove_agent(agent_id).await?,
+            Command::RemoveAttachment {
+                conversation_id,
+                id,
+            } => core.remove_attachment(conversation_id, id).await?,
             Command::Profile { agent_id } => {
                 return Ok(Some(Payload::Profile(self.profile(&agent_id).await?)));
             }
@@ -259,6 +271,7 @@ impl Session {
             | Command::RemoveConnector { .. }
             | Command::BackUp
             | Command::EndSession { .. }
+            | Command::WholeFile { .. }
             | Command::SetLimit { .. } => {}
         }
         Ok(None)
@@ -315,6 +328,19 @@ impl Session {
             sender.send(reply(
                 request,
                 settings.map(|it| Some(Payload::Settings(it))),
+            ));
+        });
+    }
+
+    /// Reading it may take a while, and the tab goes on meanwhile.
+    fn whole_file(&self, request: u64, conversation_id: ConversationId, path: String) {
+        let app = Arc::clone(&self.app);
+        let sender = self.tab.sender();
+        self.app.spawn(async move {
+            let lines = app.core.whole_file(conversation_id, &path).await;
+            sender.send(reply(
+                request,
+                lines.map(|lines| Some(Payload::Lines(lines))),
             ));
         });
     }
@@ -409,6 +435,8 @@ fn snapshot(moment: &Moment, open: OpenConversation) -> Utf8Bytes {
         conversation,
         mut latest,
         activities,
+        attachments,
+        changes,
     } = open;
     moment.settle(&mut latest.messages);
     let change = Change::Conversation {
@@ -419,6 +447,8 @@ fn snapshot(moment: &Moment, open: OpenConversation) -> Utf8Bytes {
             messages: latest.messages,
             has_older: latest.has_older,
             activities: activities.into_iter().map(Doing::from).collect(),
+            attachments,
+            changes,
         },
     };
     frame(&Stamped {

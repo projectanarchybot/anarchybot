@@ -17,7 +17,7 @@
     <h2 class="text-muted">{t.spendOf(monthName(now()))}</h2>
     <span class="font-medium tabular-nums">
       {#if brief}
-        {usd(spend.usedUsd)} {limit === undefined ? '' : t.outOf(plain(limit))}
+        {usd(spend.usedUsd, spend.estimated)} {limit === undefined ? '' : t.outOf(plain(limit))}
       {:else if limit !== undefined}
         {Math.round(share * 100)}%
       {/if}
@@ -25,7 +25,7 @@
   </div>
   {#if !brief}
     <p class="flex items-baseline gap-2 text-22 font-semibold tabular-nums">
-      {usd(spend.usedUsd)}
+      {usd(spend.usedUsd, spend.estimated)}
       {#if limit !== undefined}<span class="text-13 font-normal tracking-normal text-muted">{t.outOf(plain(limit))}</span>{/if}
     </p>
   {/if}

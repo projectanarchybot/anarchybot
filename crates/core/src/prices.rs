@@ -1,0 +1,75 @@
+//! What the turns of an engine that reports no cost are worth, from their tokens.
+//!
+//! Standard tier, short context, in US$ per million tokens, as read on 2026-12-22 from
+//! <https://developers.openai.com/api/docs/pricing>. Codex does not say how long each request was
+//! nor what it wrote to the cache, so neither the long context price nor the cache writes count.
+
+use anarchy_engine::TokenUsage;
+
+struct Price {
+    model: &'static str,
+    input: f64,
+    cached_input: f64,
+    output: f64,
+}
+
+const fn price(model: &'static str, input: f64, cached_input: f64, output: f64) -> Price {
+    Price {
+        model,
+        input,
+        cached_input,
+        output,
+    }
+}
+
+/// The dearest one, which also prices a model that is not here: a limit must never fail open.
+const DEAREST: Price = price("gpt-6-astra", 10.0, 1.0, 50.0);
+
+/// The models Codex offers, and the ones it has just stopped offering.
+const PRICES: [Price; 10] = [
+    price("gpt-6.3-astra", 8.0, 0.4, 40.0),
+    price("gpt-6.2-astra", 8.0, 0.4, 40.0),
+    price("gpt-6.2-sol", 2.0, 0.1, 10.0),
+    price("gpt-6.1-sol", 2.0, 0.1, 10.0),
+    price("gpt-6.1-terra", 1.0, 0.05, 5.0),
+    price("gpt-6-sol", 2.0, 0.2, 10.0),
+    price("gpt-6-luna", 0.1, 0.01, 0.5),
+    price("gpt-5.6-sol", 5.0, 0.5, 30.0),
+    price("gpt-5.6-terra", 2.0, 0.2, 12.0),
+    price("gpt-5.6-luna", 0.2, 0.02, 1.2),
+];
+
+pub(crate) fn estimate(model: &str, usage: TokenUsage) -> f64 {
+    let price = PRICES
+        .iter()
+        .find(|price| price.model == model)
+        .unwrap_or(&DEAREST);
+    // Far below the numbers an f64 cannot hold exactly.
+    let dollars = |tokens: u64, per_million: f64| tokens as f64 * per_million / 1e6;
+    dollars(usage.input, price.input)
+        + dollars(usage.cached_input, price.cached_input)
+        + dollars(usage.output, price.output)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn each_kind_of_token_has_its_price_and_an_unknown_model_the_dearest() {
+        let million = TokenUsage {
+            input: 1_000_000,
+            cached_input: 1_000_000,
+            output: 1_000_000,
+        };
+
+        assert!((estimate("gpt-6.1-terra", million) - 6.05).abs() < 1e-9);
+        assert!((estimate("something-new", million) - 61.0).abs() < 1e-9);
+        let dearest = PRICES.iter().all(|price| {
+            price.input <= DEAREST.input
+                && price.cached_input <= DEAREST.cached_input
+                && price.output <= DEAREST.output
+        });
+        assert!(dearest);
+    }
+}

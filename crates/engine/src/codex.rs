@@ -64,6 +64,8 @@ pub struct CodexOptions {
     /// A thread to continue, instead of starting a new one.
     pub resume: Option<String>,
     pub access: CodexAccess,
+    /// Folders besides the working one whose files its sandbox may read.
+    pub read_also: Vec<PathBuf>,
     /// Whether it may run commands, which is also how it reads files.
     pub shell: bool,
     pub web: bool,
@@ -233,6 +235,7 @@ impl CodexServer {
                 options.shell,
                 options.web,
                 self.package.as_deref(),
+                &options.read_also,
             ),
         };
         let opened: ThreadOpened = self.shared.call(method, &params).await?;

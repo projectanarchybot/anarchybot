@@ -1,8 +1,8 @@
 use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::{
-    AgentId, Conversation, ConversationId, ConversationSummary, Message, MessageId, NewMessage,
-    Page, ProjectId, Store, StoreError, approvals, steps, turns::enqueue,
+    AgentId, Attachment, Conversation, ConversationId, ConversationSummary, Message, MessageId,
+    NewMessage, Page, ProjectId, Store, StoreError, approvals, attachments, steps, turns::enqueue,
 };
 
 /// How much of the last message a summary carries.
@@ -21,7 +21,8 @@ pub enum Sent {
 impl Store {
     /// Creates a conversation with its first message, and puts who answers in the queue.
     ///
-    /// Returns `false` when the conversation already existed, and then changes nothing.
+    /// Returns `false` when the conversation or the message already existed, and then changes
+    /// nothing.
     ///
     /// # Errors
     ///
@@ -39,6 +40,11 @@ impl Store {
                 title,
                 agent_ids,
             } = conversation;
+            // The message may have arrived in another one, which would leave this one empty.
+            let sql = "SELECT EXISTS (SELECT 1 FROM messages WHERE id = ?1)";
+            if connection.query_row(sql, [&message.id], |row| row.get(0))? {
+                return Ok(false);
+            }
             let sql = "INSERT INTO conversations (id, project_id, title, updated_at)
                 VALUES (?1, ?2, ?3, ?4) ON CONFLICT (id) DO NOTHING";
             if connection.execute(sql, params![id, project_id, title, message.at])? == 0 {
@@ -114,24 +120,28 @@ impl Store {
     ///
     /// Fails when there is no such conversation.
     pub async fn conversation(&self, id: ConversationId) -> Result<Conversation, StoreError> {
+        self.read(move |connection| conversation(connection, id))
+            .await
+    }
+
+    /// A conversation and its attachments, read together: opening one waits for both.
+    ///
+    /// # Errors
+    ///
+    /// Fails when there is no such conversation.
+    pub async fn conversation_with_files(
+        &self,
+        id: ConversationId,
+    ) -> Result<(Conversation, Vec<Attachment>), StoreError> {
         self.read(move |connection| {
-            let sql = "SELECT project_id, title FROM conversations WHERE id = ?1";
-            let (project_id, title) = connection
-                .prepare_cached(sql)?
-                .query_row([&id], |row| Ok((row.get(0)?, row.get(1)?)))
-                .optional()?
-                .ok_or(StoreError::NotFound("conversation"))?;
-            Ok(Conversation {
-                agent_ids: participants(connection, &id)?,
-                id,
-                project_id,
-                title,
-            })
+            let files = attachments::of(connection, &id)?;
+            Ok((conversation(connection, id)?, files))
         })
         .await
     }
 
-    /// The latest messages, or the ones right before `before`.
+    /// The latest messages, or the ones right before `before`. The latest ones reach back to the
+    /// answer still being written, however many came after it, with no gap to load twice.
     ///
     /// # Errors
     ///
@@ -149,12 +159,22 @@ impl Store {
                     AND t.answer = m.seq
                 WHERE m.conversation_id = ?1
                     AND m.seq < ifnull((SELECT seq FROM messages WHERE id = ?2), 9223372036854775807)
-                ORDER BY m.seq DESC LIMIT ?3";
+                ORDER BY m.seq DESC";
+            let running = match before {
+                Some(_) => None,
+                None => running_answer(connection, &conversation_id)?,
+            };
             let mut query = connection.prepare_cached(sql)?;
-            // One more than asked for, only to know whether there are others.
-            let found = query.query_map(params![conversation_id, before, limit + 1], |row| {
+            let mut rows = query.query(params![conversation_id, before])?;
+            let mut messages = Vec::new();
+            let mut has_older = false;
+            while let Some(row) = rows.next()? {
                 let seq: i64 = row.get(5)?;
-                Ok(Message {
+                if messages.len() >= limit as usize && running.is_none_or(|running| seq < running) {
+                    has_older = true;
+                    break;
+                }
+                messages.push(Message {
                     id: row.get(0)?,
                     agent_id: row.get(1)?,
                     at: row.get(2)?,
@@ -162,11 +182,8 @@ impl Store {
                     open: row.get(4)?,
                     steps: steps::steps(connection, seq)?,
                     approval: approvals::latest_of(connection, seq)?,
-                })
-            })?;
-            let mut messages = found.collect::<Result<Vec<_>, _>>()?;
-            let has_older = messages.len() > limit as usize;
-            messages.truncate(limit as usize);
+                });
+            }
             messages.reverse();
             Ok(Page {
                 messages,
@@ -186,6 +203,35 @@ impl Store {
             Ok(())
         });
     }
+}
+
+/// Where the answer being written in a conversation is, when there is one.
+fn running_answer(
+    connection: &Connection,
+    conversation_id: &ConversationId,
+) -> rusqlite::Result<Option<i64>> {
+    let sql = "SELECT answer FROM turns INDEXED BY turns_running
+        WHERE conversation_id = ?1 AND state = 'running'";
+    connection
+        .prepare_cached(sql)?
+        .query_row([conversation_id], |row| row.get(0))
+        .optional()
+        .map(Option::flatten)
+}
+
+fn conversation(connection: &Connection, id: ConversationId) -> Result<Conversation, StoreError> {
+    let sql = "SELECT project_id, title FROM conversations WHERE id = ?1";
+    let (project_id, title) = connection
+        .prepare_cached(sql)?
+        .query_row([&id], |row| Ok((row.get(0)?, row.get(1)?)))
+        .optional()?
+        .ok_or(StoreError::NotFound("conversation"))?;
+    Ok(Conversation {
+        agent_ids: participants(connection, &id)?,
+        id,
+        project_id,
+        title,
+    })
 }
 
 fn receive(

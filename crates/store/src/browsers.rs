@@ -12,6 +12,19 @@ pub struct Browser {
 }
 
 impl Store {
+    /// What tells the data of this server from that of any other.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn server_id(&self) -> Result<String, StoreError> {
+        self.read(|connection| {
+            let sql = "SELECT server_id FROM settings";
+            Ok(connection.query_row(sql, [], |row| row.get(0))?)
+        })
+        .await
+    }
+
     /// Adds a browser, and forgets the ones not seen since `expired`.
     ///
     /// # Errors

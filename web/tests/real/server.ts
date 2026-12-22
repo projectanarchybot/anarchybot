@@ -65,6 +65,17 @@ export class RealServer {
     return (await ended)[0]
   }
 
+  /** `anarchy-bot restore`, as a person types it, with everything it says. */
+  async restore(file: string): Promise<{ code: number | null; said: string }> {
+    const program = spawn(join(PROGRAMS, 'anarchy-bot'), ['restore', file, '--data', join(this.home, 'data')], {
+      stdio: ['ignore', 'pipe', 'pipe'],
+    })
+    let said = ''
+    for (const stream of [program.stdout, program.stderr]) stream.on('data', (piece) => (said += String(piece)))
+    const [code] = (await once(program, 'close')) as [number | null]
+    return { code, said }
+  }
+
   async remove(): Promise<void> {
     await this.stop('SIGKILL')
     await rm(this.home, { recursive: true, force: true })

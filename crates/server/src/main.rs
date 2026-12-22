@@ -5,6 +5,7 @@ use std::{
     ffi::{OsStr, OsString},
     net::{IpAddr, Ipv4Addr},
     path::{self, PathBuf},
+    process::ExitCode,
 };
 
 use anarchy_server::{Config, PING_EVERY, Programs, Server, check, restore};
@@ -13,16 +14,27 @@ use tokio::signal::unix::{SignalKind, signal};
 
 const USAGE: &str = "usage: anarchy-bot [--port 4317] [--data <folder>] [--project <folder>] \
     [--claude <program>] [--codex <program>]
-                   [--listen 127.0.0.1] [--address https://team.example.com] [--web <folder>]
+                   [--files <folder>] [--listen 127.0.0.1] [--address https://team.example.com] [--web <folder>]
        anarchy-bot health [--port 4317]
        anarchy-bot restore <backup> [--data <folder>]";
 const PORT: u16 = 4317;
 
 #[tokio::main]
-async fn main() -> Result<()> {
+async fn main() -> ExitCode {
     tracing_subscriber::fmt()
         .with_writer(std::io::stderr)
         .init();
+    match run().await {
+        Ok(()) => ExitCode::SUCCESS,
+        // The whole chain of causes, in the one line a person reads.
+        Err(error) => {
+            eprintln!("anarchy-bot: {error:#}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+async fn run() -> Result<()> {
     let mut args = env::args_os().skip(1).peekable();
     if args.next_if(|first| first == "restore").is_some() {
         return put_back(args);
@@ -66,6 +78,7 @@ fn config(mut args: impl Iterator<Item = OsString>) -> Result<Config> {
     let mut listen = IpAddr::V4(Ipv4Addr::LOCALHOST);
     let mut address = None;
     let mut data = None;
+    let mut files = None;
     let mut project = PathBuf::from(".");
     let mut web = None;
     let mut claude = PathBuf::from("claude");
@@ -85,6 +98,7 @@ fn config(mut args: impl Iterator<Item = OsString>) -> Result<Config> {
                 address = Some(given.context("--address takes an address of the web")?);
             }
             Some("--data") => data = Some(value.into()),
+            Some("--files") => files = Some(value.into()),
             Some("--project") => project = value.into(),
             Some("--web") => web = Some(value.into()),
             Some("--claude") => claude = program(value)?,
@@ -100,6 +114,7 @@ fn config(mut args: impl Iterator<Item = OsString>) -> Result<Config> {
             Some(data) => data,
             None => default_data()?,
         },
+        files,
         project,
         home: env::var_os("HOME").map(PathBuf::from),
         web,

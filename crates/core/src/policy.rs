@@ -69,7 +69,15 @@ const PROTECTED: &[&str] = &[
     ".idea",
 ];
 
-pub(crate) fn judge(autonomy: Autonomy, tools: &Tools, folder: &Path, action: &Action) -> Verdict {
+/// `attached` is where the files the person attached to this conversation are: reading there is
+/// what they asked for, at every level.
+pub(crate) fn judge(
+    autonomy: Autonomy,
+    tools: &Tools,
+    folder: &Path,
+    attached: &Path,
+    action: &Action,
+) -> Verdict {
     let has_tool = match action {
         Action::Read { .. } | Action::Search { .. } | Action::Write { .. } => tools.files,
         Action::Command { .. } => tools.commands,
@@ -81,9 +89,9 @@ pub(crate) fn judge(autonomy: Autonomy, tools: &Tools, folder: &Path, action: &A
         return Verdict::Refuse(TOOL_OFF);
     }
     match action {
-        Action::Read { path } => reading(autonomy, folder, [path.as_str()], None),
+        Action::Read { path } => reading(autonomy, folder, attached, path, None),
         Action::Search { path, pattern } => {
-            reading(autonomy, folder, [path.as_str()], pattern.as_deref())
+            reading(autonomy, folder, attached, path, pattern.as_deref())
         }
         _ if autonomy == Autonomy::Read => Verdict::Refuse(READS_ONLY),
         Action::Write { paths } => {
@@ -103,7 +111,11 @@ pub(crate) fn judge(autonomy: Autonomy, tools: &Tools, folder: &Path, action: &A
                 !escalated
                     && match autonomy {
                         Autonomy::Act => place(folder, cwd) != Place::Outside,
-                        _ => is_harmless(folder, cwd, command),
+                        // Codex has no tool to read files: it reads them with commands.
+                        _ => {
+                            is_harmless(folder, cwd, command)
+                                || (tools.files && shows_attached(attached, command))
+                        }
                     },
             )
         }
@@ -123,23 +135,48 @@ fn allow_if(is_open: bool) -> Verdict {
     }
 }
 
-fn reading<'a>(
+fn reading(
     autonomy: Autonomy,
     folder: &Path,
-    paths: impl IntoIterator<Item = &'a str>,
+    attached: &Path,
+    path: &str,
     pattern: Option<&str>,
 ) -> Verdict {
-    let mut verdict = Verdict::Allow;
     let leaves = pattern.is_some_and(|pattern| !stays_below(pattern));
-    for path in paths {
-        match place(folder, path) {
-            Place::Inside if !leaves => {}
-            Place::Protected if !leaves => verdict = Verdict::Ask,
-            _ if autonomy == Autonomy::Read => return Verdict::Refuse(OUTSIDE),
-            _ => verdict = Verdict::Ask,
-        }
+    if !leaves && is_attached(attached, folder, path) {
+        return Verdict::Allow;
     }
-    verdict
+    match place(folder, path) {
+        Place::Inside if !leaves => Verdict::Allow,
+        Place::Protected if !leaves => Verdict::Ask,
+        _ if autonomy == Autonomy::Read => Verdict::Refuse(OUTSIDE),
+        _ => Verdict::Ask,
+    }
+}
+
+/// Whether `path`, from `folder`, really leads into the folder of the attached files.
+fn is_attached(attached: &Path, folder: &Path, path: &str) -> bool {
+    let (Some(attached), Some(real)) = (resolve(attached, ""), resolve(folder, path)) else {
+        return false;
+    };
+    real.starts_with(attached)
+}
+
+/// `cat` of attached files, named in full, and nothing else.
+fn shows_attached(attached: &Path, command: &str) -> bool {
+    let mut words = command.split(' ').filter(|word| !word.is_empty());
+    is_plain(command)
+        && words.next() == Some("cat")
+        && words.clone().next().is_some()
+        && words.all(|word| word.starts_with('/') && is_attached(attached, attached, word))
+}
+
+/// Whether there is nothing in a command that a shell would act on.
+fn is_plain(command: &str) -> bool {
+    command.chars().all(|c| {
+        c.is_ascii_alphanumeric()
+            || matches!(c, ' ' | '.' | '_' | '/' | '@' | ':' | '=' | ',' | '+' | '-')
+    })
 }
 
 /// Whether a pattern of files can only pick what is below where it starts.
@@ -247,11 +284,7 @@ fn follow(real: &mut PathBuf, path: &Path, links: &mut u32) -> Option<()> {
 /// the folder. Many options of these programs write files or start other programs, so only the
 /// ones listed here pass.
 fn is_harmless(folder: &Path, cwd: &str, command: &str) -> bool {
-    let is_plain = command.chars().all(|c| {
-        c.is_ascii_alphanumeric()
-            || matches!(c, ' ' | '.' | '_' | '/' | '@' | ':' | '=' | ',' | '+' | '-')
-    });
-    if !is_plain || place(folder, cwd) != Place::Inside {
+    if !is_plain(command) || place(folder, cwd) != Place::Inside {
         return false;
     }
     let mut words = command.split(' ').filter(|word| !word.is_empty());
@@ -351,10 +384,21 @@ mod tests {
 
     /// Refusals are compared without their text.
     fn verdicts(folder: &Path, tools: &Tools, action: &Action) -> [Verdict; 3] {
-        LEVELS.map(|level| match judge(level, tools, folder, action) {
-            Verdict::Refuse(_) => NO,
-            other => other,
-        })
+        verdicts_with(folder, Path::new("/nothing/attached"), tools, action)
+    }
+
+    fn verdicts_with(
+        folder: &Path,
+        attached: &Path,
+        tools: &Tools,
+        action: &Action,
+    ) -> [Verdict; 3] {
+        LEVELS.map(
+            |level| match judge(level, tools, folder, attached, action) {
+                Verdict::Refuse(_) => NO,
+                other => other,
+            },
+        )
     }
 
     fn read(path: &str) -> Action {
@@ -442,6 +486,52 @@ mod tests {
             paths: vec!["src/a.rs".to_owned(), "/etc/hosts".to_owned()],
         };
         assert_eq!(verdicts(&folder, &ALL, &mixed), closed_write);
+        Ok(())
+    }
+
+    #[test]
+    fn what_was_attached_to_this_conversation_is_read_without_asking() -> Result<()> {
+        let (root, folder) = project()?;
+        let files = root.path().join("files");
+        let attached = files.join("c1");
+        fs::create_dir_all(&attached)?;
+        fs::create_dir(files.join("c2"))?;
+        symlink(root.path().join("other"), attached.join("out"))?;
+        let at = |name: &str| files.join(name).display().to_string();
+        let judged = |action: &Action| verdicts_with(&folder, &attached, &ALL, action);
+        let cat = |line: String| command(&format!("cat {line}"));
+        let closed = [NO, Verdict::Ask, Verdict::Ask];
+
+        let own = at("c1/a.txt");
+        assert_eq!(judged(&read(&own)), [Verdict::Allow; 3]);
+        let listing = Action::Search {
+            path: at("c1"),
+            pattern: Some("*".to_owned()),
+        };
+        assert_eq!(judged(&listing), [Verdict::Allow; 3]);
+        assert_eq!(
+            judged(&cat(own.clone())),
+            [NO, Verdict::Allow, Verdict::Allow]
+        );
+        for path in [at("c2/b.txt"), at("c1/../c2/b.txt"), at("c1/out/x"), at("")] {
+            assert_eq!(judged(&read(&path)), closed, "{path}");
+            let found = judged(&cat(format!("{own} {path}")));
+            assert_eq!(found, [NO, Verdict::Ask, Verdict::Allow], "{path}");
+        }
+        // Only reading is open.
+        assert_eq!(judged(&write(&own)), closed);
+        for line in [format!("-v {own}"), format!("{own} > x"), String::new()] {
+            let found = judged(&cat(line));
+            assert_eq!(found, [NO, Verdict::Ask, Verdict::Allow]);
+        }
+        let no_files = Tools {
+            files: false,
+            ..ALL
+        };
+        let found = verdicts_with(&folder, &attached, &no_files, &read(&own));
+        assert_eq!(found, [NO; 3]);
+        let found = verdicts_with(&folder, &attached, &no_files, &cat(own));
+        assert_eq!(found, [NO, Verdict::Ask, Verdict::Allow]);
         Ok(())
     }
 

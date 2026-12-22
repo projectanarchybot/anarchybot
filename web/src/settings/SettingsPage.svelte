@@ -29,6 +29,7 @@
   const settings = $derived(app.settings)
   const group = $derived(app.route.page === 'settings' ? app.route.group : undefined)
   const used = $derived(workspace.spend?.usedUsd ?? 0)
+  const estimated = $derived(workspace.spend?.estimated)
   const alone = $derived(narrow.current ? group : undefined)
 </script>
 
@@ -37,7 +38,7 @@
     {#if name === 'modelos'}
       <ModelsCard engines={settings.engines} wanted={group === name} />
     {:else if name === 'limite'}
-      <SpendLimitCard limit={settings.limitUsd} {used} wanted={group === name} />
+      <SpendLimitCard limit={settings.limitUsd} {used} {estimated} wanted={group === name} />
     {:else if name === 'conectores'}
       <ConnectorsCard connectors={settings.connectors} wanted={group === name} />
     {:else if name === 'cofre'}
@@ -65,7 +66,7 @@
       {:else if alone}
         {@render card(alone)}
       {:else if narrow.current}
-        <div class="flex flex-col gap-3"><GroupList {settings} {used} /></div>
+        <div class="flex flex-col gap-3"><GroupList {settings} {used} {estimated} /></div>
       {:else}
         <div class="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] items-start gap-3.5">
           <div class="flex flex-col gap-3.5">

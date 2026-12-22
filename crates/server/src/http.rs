@@ -13,13 +13,13 @@ use axum::{
 };
 
 use crate::{
-    App, access, connection, entry, files,
+    App, access, attachments, connection, entry, files,
     wire::{Notice, frame},
 };
 
 /// The biggest frame a tab may send.
 const LARGEST_FRAME: usize = 1024 * 1024;
-/// The biggest body of a request: only a code is ever sent.
+/// The biggest body of a request besides a file: only a code is ever sent.
 const LARGEST_BODY: usize = 1024;
 
 /// The same file the screen is tested with.
@@ -29,6 +29,7 @@ const CONTENT_SECURITY_POLICY: &str =
 const ENTER: &str = "/enter";
 const LIVE: &str = "/live";
 const SESSION: &str = "/session";
+const FILES: &str = "/files";
 pub(crate) const HEALTH: &str = "/health";
 
 pub(crate) fn router(app: Arc<App>) -> Router {
@@ -38,6 +39,9 @@ pub(crate) fn router(app: Arc<App>) -> Router {
         .route(LIVE, get(live))
         .route(HEALTH, get(entry::health))
         .route(SESSION, sign_in.get(entry::session))
+        // Read as it arrives and held to its own limit.
+        .route(FILES, post(attachments::upload))
+        .route("/files/{id}", get(attachments::download))
         .fallback(files::file)
         .layer(middleware::from_fn_with_state(Arc::clone(&app), guard))
         .with_state(app)
@@ -49,10 +53,10 @@ async fn guard(State(app): State<Arc<App>>, mut request: Request, next: Next) ->
         Err(refusal) => refusal,
     };
     let headers = response.headers_mut();
-    headers.insert(
-        header::CONTENT_SECURITY_POLICY,
-        HeaderValue::from_static(CONTENT_SECURITY_POLICY),
-    );
+    // A file of the person has a stricter one of its own.
+    headers
+        .entry(header::CONTENT_SECURITY_POLICY)
+        .or_insert(HeaderValue::from_static(CONTENT_SECURITY_POLICY));
     headers.insert(
         header::X_CONTENT_TYPE_OPTIONS,
         HeaderValue::from_static("nosniff"),
@@ -67,15 +71,20 @@ async fn guard(State(app): State<Arc<App>>, mut request: Request, next: Next) ->
     response
 }
 
-/// The page and its files are for anyone on this machine; the socket is only for who entered.
+/// The page and its files are for anyone on this machine; the socket and the files of the person
+/// are only for who entered.
 async fn admit(app: &App, request: &mut Request) -> Result<(), Response> {
     let refuse = |status: StatusCode, why: &'static str| Err((status, why).into_response());
     let path = request.uri().path();
-    let entering = path == SESSION && *request.method() == Method::POST;
-    if !(entering || matches!(*request.method(), Method::GET | Method::HEAD)) {
+    let posting = *request.method() == Method::POST;
+    let entering = path == SESSION && posting;
+    let uploading = path == FILES && posting;
+    if !(entering || uploading || matches!(*request.method(), Method::GET | Method::HEAD)) {
         return refuse(StatusCode::METHOD_NOT_ALLOWED, "Only reading is allowed.");
     }
-    let live = path == LIVE;
+    // What changes or follows something must come from the page of the server.
+    let from_page_only = path == LIVE || entering || uploading;
+    let private = path == LIVE || path.starts_with(FILES);
     let headers = request.headers();
     let Some(here) = app.access.origin(headers) else {
         return refuse(StatusCode::FORBIDDEN, "Unknown host.");
@@ -84,7 +93,7 @@ async fn admit(app: &App, request: &mut Request) -> Result<(), Response> {
     let from_here = headers
         .get(header::ORIGIN)
         .is_some_and(|origin| origin == here);
-    if live {
+    if private {
         let browser = access::browser(&app.core, headers)
             .await
             .map_err(|error| entry::failed(&error))?;
@@ -93,7 +102,7 @@ async fn admit(app: &App, request: &mut Request) -> Result<(), Response> {
         };
         request.extensions_mut().insert(browser);
     }
-    if (live || entering) && !from_here {
+    if from_page_only && !from_here {
         return refuse(StatusCode::FORBIDDEN, "Unknown origin.");
     }
     Ok(())

@@ -162,7 +162,7 @@
                 bind:value={draft.instructions}
               ></textarea>
             </section>
-            <LimitCard bind:limit={draft.limitUsd} spent={isNew ? 0 : (agent.spentUsd ?? 0)} />
+            <LimitCard bind:limit={draft.limitUsd} spent={isNew ? 0 : (agent.spentUsd ?? 0)} estimated={!isNew && agent.spentEstimated} />
           </div>
 
           <div class="flex min-w-0 flex-1 flex-col gap-3.5">

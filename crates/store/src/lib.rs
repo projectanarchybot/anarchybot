@@ -5,8 +5,10 @@
 
 mod agents;
 mod approvals;
+mod attachments;
 mod backup;
 mod browsers;
+mod changes;
 mod connectors;
 mod conversations;
 mod error;
@@ -40,14 +42,15 @@ pub use conversations::Sent;
 pub use error::StoreError;
 pub use overview::ProjectUse;
 pub use secrets::{Sealed, SecretSummary};
-pub use spending::{Over, Spending};
+pub use spending::{AgentSpending, Over, Spending};
 pub use turns::Next;
 pub use types::{
-    Agent, AgentId, AgentTurn, Answer, Answered, Approval, ApprovalId, Asked, Autonomy, BrowserId,
-    Color, ConnectorError, ConnectorId, Conversation, ConversationId, ConversationSummary, Engine,
-    Exact, Failure, FailureKind, InvalidId, Line, Message, MessageId, NewMessage, Page, Profile,
-    Project, ProjectId, ReadyToStart, Removal, SecretId, Shape, StartedTurn, Step, StepKind,
-    StepStatus, Tools, TurnEnd, TurnId, TurnResult, TurnState, Usage,
+    Agent, AgentId, AgentTurn, Answer, Answered, Approval, ApprovalId, Asked, Attached, Attachment,
+    AttachmentId, AttachmentKind, Autonomy, Before, BrowserId, Changed, Color, ConnectorError,
+    ConnectorId, Conversation, ConversationId, ConversationSummary, Engine, Exact, Failure,
+    FailureKind, InvalidId, Line, Message, MessageId, NewMessage, Page, Profile, Project,
+    ProjectId, ReadyToStart, Removal, SecretId, Shape, StartedTurn, Step, StepKind, StepStatus,
+    Tools, TurnEnd, TurnId, TurnResult, TurnState, Usage,
 };
 
 use readers::Readers;

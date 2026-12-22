@@ -1,7 +1,9 @@
 use anarchy_store::{
-    AgentId, AgentTurn, Approval, ConversationId, Failure, Message, MessageId, Step, StepKind,
-    TurnState,
+    AgentId, AgentTurn, Approval, Attachment, ConversationId, Failure, Message, MessageId, Step,
+    StepKind, TurnState,
 };
+
+use crate::Changes;
 
 /// Something that happened, for whoever is watching.
 #[derive(Debug, Clone, PartialEq)]
@@ -45,6 +47,16 @@ pub enum Event {
         conversation_id: ConversationId,
         activities: Vec<Activity>,
     },
+    /// Every file attached to the conversation.
+    Attachments {
+        conversation_id: ConversationId,
+        attachments: Vec<Attachment>,
+    },
+    /// What the conversation changed in the files. Absent when nothing differs.
+    Changes {
+        conversation_id: ConversationId,
+        changes: Option<Changes>,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -72,6 +84,8 @@ pub enum ActivityState {
         limit_usd: f64,
         /// The limit of the whole workspace, not of the agent.
         of_all: bool,
+        /// Part of what was used is an estimate.
+        estimated: bool,
     },
     Queued {
         /// 1 is whoever works now, or the next one when nobody does.
@@ -113,6 +127,7 @@ pub(crate) fn activities(turns: Vec<AgentTurn>) -> Vec<Activity> {
                     used_usd: over.used_usd,
                     limit_usd: over.limit_usd,
                     of_all: over.of_all,
+                    estimated: over.estimated,
                 },
                 // Raised meanwhile: it may be taken up again.
                 None => ActivityState::Stopped,

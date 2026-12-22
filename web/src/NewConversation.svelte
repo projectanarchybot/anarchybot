@@ -3,6 +3,7 @@
   import MentionField from './conversation/MentionField.svelte'
   import { narrow, useApp } from './lib/app.svelte'
   import { choosable, latestTeam } from './lib/agents'
+  import { takesFiles } from './lib/files'
   import type { Workspace } from './lib/protocol'
   import { NEW_AGENT_ID, newAgentHref } from './lib/route'
   import { t } from './lib/texts'
@@ -37,8 +38,8 @@
     chosen = chosen.filter((other) => other !== id)
   }
 
-  function add(more: FileList | null | undefined) {
-    files = [...files, ...(more ?? [])]
+  function add(more: Iterable<File>) {
+    files = [...files, ...more]
   }
 
   function start() {
@@ -54,7 +55,7 @@
 {/snippet}
 
 <Dialog title={t.newConversation} submitLabel={t.start} onclose={() => app.closeComposer()} onsubmit={start}>
-  <div class="flex flex-col gap-4">
+  <div class="flex flex-col gap-4" {@attach takesFiles(app.canAttach ? add : undefined)}>
     {#if app.createRefused}<Alert>{t.notStarted(t.refusal[app.createRefused])}</Alert>{/if}
     <MentionField
       class="control h-29 flex-none py-3.5 text-15 max-mid:h-30 max-mid:text-16"
@@ -140,11 +141,6 @@
               type="button"
               class="h-9 rounded-full border border-dashed border-outline px-3.5 text-muted max-mid:h-11 max-mid:border-solid max-mid:border-line max-mid:text-ink"
               onclick={() => picker?.click()}
-              ondragover={(event) => event.preventDefault()}
-              ondrop={(event) => {
-                event.preventDefault()
-                add(event.dataTransfer?.files)
-              }}
             >
               {narrow.current ? t.choose : t.chooseFiles}
             </button>
@@ -156,7 +152,7 @@
           hidden
           bind:this={picker}
           onchange={(event) => {
-            add(event.currentTarget.files)
+            add(event.currentTarget.files ?? [])
             event.currentTarget.value = ''
           }}
         />

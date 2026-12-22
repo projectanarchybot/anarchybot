@@ -15,6 +15,12 @@ pub enum CoreError {
     NotSignedIn,
     #[error("the address of the connector did not answer")]
     Offline,
+    #[error("the file is too big")]
+    TooBig,
+    #[error("could not use the files of the server")]
+    Files(#[from] std::io::Error),
+    #[error("git did not do it: {0}")]
+    Git(&'static str),
     /// Something the person can correct.
     #[error("{0}")]
     Invalid(&'static str),

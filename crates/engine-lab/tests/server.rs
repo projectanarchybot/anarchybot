@@ -4,6 +4,8 @@
 mod backups;
 #[path = "server/entering.rs"]
 mod entering;
+#[path = "server/files.rs"]
+mod files;
 #[path = "server/permissions.rs"]
 mod permissions;
 #[path = "server/projects.rs"]
@@ -69,6 +71,7 @@ impl Folders {
             listen: Ipv4Addr::LOCALHOST.into(),
             address: None,
             data: path("data"),
+            files: None,
             project: path("project"),
             home: Some(self.root.path().to_owned()),
             web: Some(path("web")),
@@ -144,8 +147,9 @@ impl Running {
         method: &str,
         path: &str,
         headers: &[(&str, &str)],
-        body: &str,
+        body: impl AsRef<[u8]>,
     ) -> Result<Answer> {
+        let body = body.as_ref();
         let mut request = format!("{method} {path} HTTP/1.1\r\nConnection: close\r\n");
         if !headers.iter().any(|(name, _)| *name == "Host") {
             request.push_str(&format!("Host: {}\r\n", self.host));
@@ -157,11 +161,12 @@ impl Running {
             request.push_str(&format!("Content-Length: {}\r\n", body.len()));
         }
         request.push_str("\r\n");
-        request.push_str(body);
         let mut socket = TcpStream::connect(&self.host).await?;
         socket.write_all(request.as_bytes()).await?;
-        let mut answer = String::new();
-        timeout(PATIENCE, socket.read_to_string(&mut answer)).await??;
+        socket.write_all(body).await?;
+        let mut answer = Vec::new();
+        timeout(PATIENCE, socket.read_to_end(&mut answer)).await??;
+        let answer = String::from_utf8_lossy(&answer);
         let (head, body) = answer.split_once("\r\n\r\n").context("not an answer")?;
         let status = head.split(' ').nth(1).context("no status")?.parse()?;
         Ok(Answer {
@@ -559,8 +564,14 @@ async fn a_repeated_command_changes_nothing() -> Result<()> {
     let second = send(&id, "echo dois");
     tab.converse(&id, &mut view, second.clone(), 4).await?;
 
-    tab.done(first).await?;
+    tab.done(first.clone()).await?;
     tab.done(second).await?;
+    // The same message under another conversation creates nothing.
+    let mut elsewhere = first;
+    elsewhere["conversationId"] = new_id().into();
+    tab.done(elsewhere).await?;
+    let listed = &running.tab().await?.workspace["conversations"];
+    assert_eq!(listed.as_array().map(Vec::len), Some(1));
     let frames = tab
         .done(json!({"type": "open", "conversationId": id}))
         .await?;
@@ -878,7 +889,8 @@ async fn shutting_down_tells_the_tabs() -> Result<()> {
 async fn only_who_entered_reaches_the_server() -> Result<()> {
     let running = Running::start().await?;
     let cookie = ("Cookie", running.cookie.as_str());
-    let wrong = format!("anarchy={}", "0".repeat(64));
+    let (name, _) = running.cookie.split_once('=').context("no name")?;
+    let wrong = format!("{name}={}", "0".repeat(64));
 
     for (path, headers) in [
         ("/live", vec![]),

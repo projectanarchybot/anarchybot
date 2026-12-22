@@ -286,10 +286,12 @@ impl Wanted {
 impl<'a> Draft<'a> {
     async fn decide(&mut self, wanted: Wanted, call: ToolCall) -> Decided<'a> {
         let profile = &self.turn.agent.profile;
+        let attached = self.inner.files.of(&self.turn.conversation_id);
         let verdict = judge(
             profile.autonomy,
             &profile.tools,
             self.folder(),
+            &attached,
             &call.action,
         );
         let refusal = match verdict {
