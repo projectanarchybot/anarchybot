@@ -257,7 +257,7 @@ const en: Words = {
   sayNow: 'Say it now',
   sayAfter: 'After the answer',
   readBy: (name) => `${name} read it`,
-  answeredRole: (name, role) => `${name} answered as the one who ${role}`,
+  answeredRole: (name, role) => `${name} answered because the request fits “${role}”`,
   answeredLast: (name) => `${name} answered, having spoken last`,
   answeredMatch: (name) => `${name} answered because the request fits what they do`,
   change: 'Change',

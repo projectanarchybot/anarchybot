@@ -64,7 +64,7 @@ const callInDialog = async (page: Page) => {
 /** Why one agent answered, something another read in the middle of its answer, and the choice. */
 const steering = async (page: Page) => {
   await say(page, 'pode revisar isso?')
-  await expect(page.getByText('Ivo respondeu porque revisa e testa')).toBeVisible()
+  await expect(page.getByText('Ivo respondeu porque o pedido combina com “Revisa e testa”')).toBeVisible()
   await say(page, '@Nina, explica')
   await expect(page.getByRole('heading', { name: 'Nina' })).toBeVisible()
   await say(page, 'olha também o reembolso')

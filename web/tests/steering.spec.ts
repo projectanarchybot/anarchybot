@@ -35,7 +35,7 @@ test('the screen says why an agent answered, and another can be asked instead', 
   await page.goto(QUIET)
   await say(page, 'pode revisar isso?')
 
-  await expect(page.getByText('Ivo respondeu porque revisa e testa')).toBeVisible()
+  await expect(page.getByText('Ivo respondeu porque o pedido combina com “Revisa e testa”')).toBeVisible()
   await page.getByRole('combobox', { name: 'Trocar quem responde' }).selectOption({ label: 'Dora' })
-  await expect(page.getByText('Ivo respondeu porque revisa e testa')).toBeHidden()
+  await expect(page.getByText('Ivo respondeu porque o pedido combina com “Revisa e testa”')).toBeHidden()
 })

@@ -258,7 +258,7 @@ const pt = {
   sayNow: 'Dizer agora',
   sayAfter: 'Depois da resposta',
   readBy: (name: string) => `${name} leu`,
-  answeredRole: (name: string, role: string) => `${name} respondeu porque ${role}`,
+  answeredRole: (name: string, role: string) => `${name} respondeu porque o pedido combina com “${role}”`,
   answeredLast: (name: string) => `${name} respondeu porque falou por último`,
   answeredMatch: (name: string) => `${name} respondeu porque o pedido combina com o que faz`,
   change: 'Trocar',

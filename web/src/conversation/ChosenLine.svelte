@@ -20,7 +20,7 @@
     if (!chosen) return ''
     const { name, role } = app.agent(chosen.agentId)
     if (chosen.why === 'last') return t.answeredLast(name)
-    return role === '' ? t.answeredMatch(name) : t.answeredRole(name, role.charAt(0).toLocaleLowerCase() + role.slice(1))
+    return role === '' ? t.answeredMatch(name) : t.answeredRole(name, role)
   })
 </script>
 
