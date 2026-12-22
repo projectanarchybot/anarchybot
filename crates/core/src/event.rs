@@ -20,6 +20,8 @@ pub enum Event {
     Memory,
     /// A thing of the assistant was made, changed or removed.
     Items,
+    /// A calendar was linked or removed, or what it holds changed.
+    Calendar,
     /// A skill, its users or a suggestion was made, changed, read or removed.
     Skills,
     /// What a connector says of itself changed.

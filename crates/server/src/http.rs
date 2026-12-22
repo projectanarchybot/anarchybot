@@ -42,6 +42,8 @@ const BROWSER: &str = "/browser/";
 pub(crate) const HEALTH: &str = "/health";
 /// Where outside services call the routines.
 pub(crate) const CALL: &str = "/call";
+/// Where a phone subscribes to the things with a date of one person.
+pub(crate) const FEED: &str = "/feed";
 
 /// What the page of the server may do, for someone at each of its addresses: the preview they
 /// see is the only other origin it may show.
@@ -67,6 +69,7 @@ pub(crate) fn router(app: Arc<App>) -> Router {
         .route(FILES, post(attachments::upload))
         .route("/files/{id}", get(attachments::download))
         .route("/call/{id}", post(calls::call))
+        .route("/feed/{file}", get(calls::feed))
         .route(&format!("{EXPORT}/{{secret}}"), get(moving::download))
         .route(oauth::GO, get(oauth::go))
         .route(RETURN_PATH, get(oauth::returned))
@@ -109,23 +112,24 @@ async fn guard(State(app): State<Arc<App>>, mut request: Request, next: Next) ->
 }
 
 /// The page and its files are for anyone on this machine; the socket and the files of the person
-/// are only for who entered; a routine is called with its own secret.
+/// are only for who entered; a routine is called, and a calendar subscribed to, with its own secret.
 async fn admit(app: &App, request: &mut Request) -> Result<(), Response> {
     let refuse = |status: StatusCode, why: &'static str| Err((status, why).into_response());
     let path = request.uri().path();
     let posting = *request.method() == Method::POST;
     let entering = path == SESSION && posting;
     let uploading = path == FILES && posting;
-    // A call comes from an outside service, with no cookie and by whatever name it knows the server.
-    // It proves itself with the secret of its address.
-    if posting
-        && path
-            .strip_prefix(CALL)
-            .is_some_and(|id| id.starts_with('/'))
-    {
+    let reading = matches!(*request.method(), Method::GET | Method::HEAD);
+    // A call comes from an outside service, and a subscription from a calendar of a phone, with no
+    // cookie and by whatever name they know the server. Each proves itself with a secret.
+    let under = |route: &str| {
+        path.strip_prefix(route)
+            .is_some_and(|rest| rest.starts_with('/'))
+    };
+    if (posting && under(CALL)) || (reading && under(FEED)) {
         return Ok(());
     }
-    if !(entering || uploading || matches!(*request.method(), Method::GET | Method::HEAD)) {
+    if !(entering || uploading || reading) {
         return refuse(StatusCode::METHOD_NOT_ALLOWED, "Only reading is allowed.");
     }
     // What changes or follows something must come from the page of the server.

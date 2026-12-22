@@ -218,6 +218,7 @@ impl Server {
         }
         settings.sign_in_with = config.sign_in_with;
         settings.keys_only = config.keys_only;
+        settings.public_only = access.is_public();
         if let Some(profiles) = config.browser_data {
             settings.browsing.profiles = profiles;
         }

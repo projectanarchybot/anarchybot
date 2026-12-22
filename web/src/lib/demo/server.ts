@@ -299,7 +299,14 @@ export class DemoServer implements Connection {
       case 'removePerson':
       case 'rename':
         return this.#people.answer(question)
-      // No screen of the things yet, so the demonstration keeps none.
+      // No screen of the things or of the calendar yet, so the demonstration keeps none.
+      case 'calendars':
+      case 'addCalendar':
+      case 'removeCalendar':
+      case 'refreshCalendars':
+      case 'agenda':
+      case 'newCalendarFeed':
+      case 'endCalendarFeed':
       case 'items':
       case 'saveItem':
       case 'moveItem':

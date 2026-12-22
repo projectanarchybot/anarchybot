@@ -32,9 +32,13 @@ pub const BOT_FAILED: &str = "bot_failed";
 pub const BOT_WAITS: &str = "bot_waits";
 pub const CALLED: &str = "call";
 pub const TELEGRAM: &str = "telegram";
+pub const EVENT_SOON: &str = "event_soon";
+pub const EVENT_CHANGED: &str = "event_changed";
 
 /// The field that says how long after, which no event carries.
 pub const AFTER: &str = "after";
+/// The field that says how long before, which no event carries.
+pub const BEFORE: &str = "before";
 /// Runs of one automation in an hour, after which it turns itself off.
 pub const HOURLY: u32 = 20;
 const HOUR: i64 = 60 * 60 * 1000;
@@ -159,6 +163,15 @@ pub enum Taken {
     Gone,
     /// It ran too many times in an hour, and is now off.
     TooOften,
+}
+
+/// An automation that listens for the events of a calendar that are about to start.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Listening {
+    pub id: AutomationId,
+    pub person_id: PersonId,
+    pub with: BTreeMap<String, String>,
+    pub since: i64,
 }
 
 /// A thing that has a time, and an automation that listens for it.
@@ -532,6 +545,30 @@ impl Store {
         .await
     }
 
+    /// The automations that are on and wait for an event to be about to start.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn awaiting_events(&self) -> Result<Vec<Listening>, StoreError> {
+        self.read(|connection| {
+            let sql = "SELECT id, person_id, fields, since FROM automations
+                WHERE enabled AND event = 'event_soon'";
+            Ok(connection
+                .prepare_cached(sql)?
+                .query_map([], |row| {
+                    Ok(Listening {
+                        id: row.get(0)?,
+                        person_id: row.get(1)?,
+                        with: json(row, 2)?.unwrap_or_default(),
+                        since: row.get(3)?,
+                    })
+                })?
+                .collect::<Result<_, _>>()?)
+        })
+        .await
+    }
+
     /// Whether anything noted waits to be dealt with, and whether some automation is set off by
     /// time. In one look, which is all the clock pays when there is no automation.
     ///
@@ -544,7 +581,8 @@ impl Store {
                     OR EXISTS (SELECT 1 FROM automation_runs
                         WHERE state = 'skipped' AND conversation_id IS NOT NULL),
                 EXISTS (SELECT 1 FROM automations
-                    WHERE enabled AND event IN ('item_due', 'item_late', 'bot_waits'))";
+                    WHERE enabled
+                        AND event IN ('item_due', 'item_late', 'bot_waits', 'event_soon'))";
             Ok(connection
                 .prepare_cached(sql)?
                 .query_row([], |row| Ok((row.get(0)?, row.get(1)?)))?)
@@ -860,7 +898,7 @@ fn chain_of(
 /// Whether the event has each field asked for, without regard to case.
 fn carries(data: &Map<String, Value>, with: &BTreeMap<String, String>) -> bool {
     with.iter()
-        .filter(|(name, _)| *name != AFTER)
+        .filter(|(name, _)| *name != AFTER && *name != BEFORE)
         .all(|(name, wanted)| compare(data, name, Compared::Is, wanted))
 }
 

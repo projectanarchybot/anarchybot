@@ -114,3 +114,33 @@ async fn an_address_called_too_often_is_told_to_wait() -> Result<()> {
     running.server.shutdown().await;
     Ok(())
 }
+
+#[tokio::test]
+async fn a_phone_subscribes_with_the_secret_of_its_address_alone() -> Result<()> {
+    let Team {
+        running, mut tab, ..
+    } = Team::start().await?;
+    let thing = json!({"kind": "task", "title": "Pagar a luz", "date": "2099-01-05"});
+    tab.done(json!({"type": "saveItem", "item": thing})).await?;
+    let frames = tab.done(json!({"type": "newCalendarFeed"})).await?;
+    let url = frames.last().context("no reply")?["calendarAddress"]
+        .as_str()
+        .context("no address")?
+        .to_owned();
+    let path = &url[url.find("/feed/").context("another address")?..];
+
+    let served = running.request("GET", path, &[], "").await?;
+    assert_eq!(served.status, 200);
+    assert!(served.head.contains("text/calendar"), "{}", served.head);
+    let unknown = running.request("GET", "/feed/guess.ics", &[], "").await?;
+    assert_eq!(unknown.status, 404);
+    tab.done(json!({"type": "endCalendarFeed"})).await?;
+    assert_eq!(running.request("GET", path, &[], "").await?.status, 404);
+    for _ in 0..30 {
+        running.request("GET", "/feed/again.ics", &[], "").await?;
+    }
+    let often = running.request("GET", "/feed/again.ics", &[], "").await?;
+    assert_eq!(often.status, 429);
+    running.server.shutdown().await;
+    Ok(())
+}

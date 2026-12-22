@@ -6,6 +6,8 @@ mod accounts;
 mod assistant;
 #[path = "core/automations.rs"]
 mod automations;
+#[path = "core/calendar.rs"]
+mod calendar;
 #[path = "core/connectors.rs"]
 mod connectors;
 #[path = "core/conversations.rs"]
@@ -38,10 +40,10 @@ use std::{
 
 use anarchy_core::{ActivityState, CoreError, Event, OpenConversation};
 use anarchy_store::{
-    AgentId, Approval, Autonomy, ConversationId, Engine, FailureKind, Message, MessageId,
-    StoreError,
+    AgentId, Approval, Autonomy, ConversationId, Engine, FailureKind, Message, MessageId, PersonId,
+    Role, StoreError,
 };
-use anyhow::{Result, bail};
+use anyhow::{Context, Result, bail};
 use engine_lab::{LOST_SESSIONS, RECORD_STARTS, Team, events_until, request};
 use tokio::sync::broadcast::Receiver;
 
@@ -92,6 +94,20 @@ fn state_in<'a>(
             .map(|one| &one.state),
         _ => None,
     }
+}
+
+/// Another person of the server, a member.
+async fn joined(team: &Team, name: &str) -> Result<PersonId> {
+    let (invited, browser) = ([1; 32], [2; 32]);
+    team.core.invite(name, Role::Member, invited).await?;
+    let entered = team
+        .core
+        .accept_invitation(invited, name, browser, "browser".to_owned())
+        .await?;
+    assert!(entered);
+    let names = team.core.person_names();
+    let person = names.iter().find(|one| one.name == name);
+    Ok(person.context("nobody joined")?.id.clone())
 }
 
 /// Waits until the agent is told to be in a state, and returns it.

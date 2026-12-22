@@ -1,12 +1,12 @@
 //! What goes through the socket. The other side of it is `web/src/lib/protocol.ts`.
 
 use anarchy_core::{
-    Activity, ActivityState, Changes, DiffLine, Event, FoundSkill, ItemInput, ProviderProblem,
-    Secret, ServiceProblem,
+    Activity, ActivityState, Agenda, CalendarSummary, Changes, DiffLine, Event, FoundSkill,
+    ItemInput, NewCalendar, ProviderProblem, Secret, ServiceProblem,
 };
 use anarchy_store::{
     AccountId, Agent, AgentId, AgentSpending, Answer, Approval, ApprovalId, Asked, Attachment,
-    AttachmentId, Automation, AutomationId, AutomationPlan, BrowserId, Chosen, Color,
+    AttachmentId, Automation, AutomationId, AutomationPlan, BrowserId, CalendarId, Chosen, Color,
     ConnectorError, ConnectorId, ConversationFolder, ConversationId, Engine, FailureKind, Flow,
     FlowId, FlowRun, FlowRunId, FolderId, Found, Group, GroupId, Handoff, InvitationId, Item,
     ItemChange, ItemId, Language, MemoryOverview, MemoryPage, Message, MessageId, Mode, MonthUsage,
@@ -429,6 +429,23 @@ pub(crate) enum Command {
     NewCallAddress {
         id: RoutineId,
     },
+    /// The calendars of the person. Each command that changes them answers with the list.
+    Calendars,
+    AddCalendar {
+        calendar: NewCalendar,
+    },
+    RemoveCalendar {
+        id: CalendarId,
+    },
+    RefreshCalendars,
+    /// The things with a date and the events of the days from `from` to `to`, `YYYY-MM-DD`.
+    Agenda {
+        from: String,
+        to: String,
+    },
+    /// Another address for a phone to subscribe to the things with a date, ending the one before.
+    NewCalendarFeed,
+    EndCalendarFeed,
     /// The automations of the person. Each command that changes them answers with the list.
     Automations,
     PutAutomation {
@@ -657,6 +674,10 @@ pub(crate) enum Payload {
     Usage(MonthUsage),
     Routines(Listed<Routine>),
     Automations(Listed<Automation>),
+    Calendars(Vec<CalendarSummary>),
+    Agenda(Box<Agenda>),
+    /// Told once: only what proves it is kept.
+    CalendarAddress(String),
     Items(Vec<Item>),
     Item(Box<Item>),
     ItemHistory(Vec<ItemChange>),
@@ -994,6 +1015,9 @@ pub(crate) struct Workspace<'a> {
     /// Another one means the things are to be asked for again.
     #[serde(rename = "itemsRev", skip_serializing_if = "is_zero")]
     pub(crate) items_rev: u32,
+    /// Another one means the events are to be asked for again.
+    #[serde(rename = "calendarRev", skip_serializing_if = "is_zero")]
+    pub(crate) calendar_rev: u32,
     /// Another one means the routines are to be asked for again.
     #[serde(rename = "routinesRev", skip_serializing_if = "is_zero")]
     pub(crate) routines_rev: u32,
@@ -1358,6 +1382,7 @@ impl Change {
             Event::Workspace
             | Event::Routines
             | Event::Items
+            | Event::Calendar
             | Event::Flows
             | Event::Automations
             | Event::Memory

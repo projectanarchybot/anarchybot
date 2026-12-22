@@ -106,11 +106,25 @@ pub(crate) fn may_resolve_to(name: &str, ip: IpAddr) -> bool {
     }
 }
 
+/// Whether an address a person typed may be fetched. A server reached from the web goes to the
+/// web alone; one at home also reaches what is beside it. Neither goes where a cloud keeps keys.
+/// A name is judged by what is written, and again by what it stands for when it is connected to.
+pub(crate) fn may_fetch(host: &str, public_only: bool) -> bool {
+    let bare = host.trim_start_matches('[').trim_end_matches(']');
+    match bare.parse::<IpAddr>() {
+        Ok(ip) if public_only => is_public(ip),
+        Ok(ip) => !is_never(ip),
+        Err(_) => !public_only || reach(host) == Reach::World,
+    }
+}
+
 /// Finds the addresses of a name, and refuses them when guarding and one of them may not be it.
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum Resolver {
     Any,
     Guarded,
+    /// Nothing but the web, whatever the name says.
+    Public,
 }
 
 type Found = Pin<Box<dyn Future<Output = io::Result<std::vec::IntoIter<SocketAddr>>> + Send>>;
@@ -125,15 +139,16 @@ impl Service<Name> for Resolver {
     }
 
     fn call(&mut self, name: Name) -> Found {
-        let guarded = matches!(self, Self::Guarded);
+        let resolver = *self;
         Box::pin(async move {
             let found: Vec<_> = tokio::net::lookup_host((name.as_str(), 0)).await?.collect();
+            let may = |ip| match resolver {
+                Self::Any => true,
+                Self::Guarded => may_resolve_to(name.as_str(), ip),
+                Self::Public => is_public(ip),
+            };
             // One that may not is enough: which of them is used is not ours to choose.
-            if guarded
-                && !found
-                    .iter()
-                    .all(|one| may_resolve_to(name.as_str(), one.ip()))
-            {
+            if !found.iter().all(|one| may(one.ip())) {
                 return Err(io::ErrorKind::PermissionDenied.into());
             }
             Ok(found.into_iter())
