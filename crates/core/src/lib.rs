@@ -83,7 +83,7 @@ pub use choose::choose;
 pub use engines::{AccountFolders, Programs};
 pub use error::CoreError;
 pub use event::{Activity, ActivityState, Event};
-pub use items::ItemInput;
+pub use items::{ItemInput, forget_sealed};
 pub use notices::{NoticeStatus, TelegramStatus};
 pub use providers::ProviderProblem;
 pub use ready_bots::{READY_BOTS, ReadyBot};

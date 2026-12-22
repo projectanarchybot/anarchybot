@@ -14,7 +14,9 @@ use axum::{
 };
 
 use crate::{
-    App, access, attachments, browsing, calls, connection, entry, files, oauth,
+    App, access, attachments, browsing, calls, connection, entry, files,
+    moving::{self, EXPORT},
+    oauth,
     preview::Preview,
     roles, terminal,
     wire::{Me, Notice, frame},
@@ -65,6 +67,7 @@ pub(crate) fn router(app: Arc<App>) -> Router {
         .route(FILES, post(attachments::upload))
         .route("/files/{id}", get(attachments::download))
         .route("/call/{id}", post(calls::call))
+        .route(&format!("{EXPORT}/{{secret}}"), get(moving::download))
         .route(oauth::GO, get(oauth::go))
         .route(RETURN_PATH, get(oauth::returned))
         .route(CLIENT_PATH, get(oauth::client))
@@ -130,7 +133,8 @@ async fn admit(app: &App, request: &mut Request) -> Result<(), Response> {
     let from_page_only = socket || entering || uploading;
     // Leaving for the sign-in of a connector is only for who entered. Coming back shows what only
     // that browser has, which is judged where it is read: the session is not sent from another site.
-    let private = socket || path.starts_with(FILES) || path == oauth::GO;
+    let private =
+        socket || path.starts_with(FILES) || path.starts_with(EXPORT) || path == oauth::GO;
     let headers = request.headers();
     let Some(here) = app.access.origin(headers) else {
         return refuse(StatusCode::FORBIDDEN, "Unknown host.");
@@ -159,7 +163,7 @@ async fn admit(app: &App, request: &mut Request) -> Result<(), Response> {
 
 /// The least role each private route takes, as `roles` does for the commands.
 fn least(path: &str, uploading: bool) -> Role {
-    if path.starts_with(TERMINAL) || path == oauth::GO {
+    if path.starts_with(TERMINAL) || path.starts_with(EXPORT) || path == oauth::GO {
         Role::Owner
     } else if uploading {
         Role::Member

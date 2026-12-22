@@ -526,6 +526,14 @@ fn sealed(value: &Value) -> Option<Sealed> {
     })
 }
 
+/// Takes the sealed fields away, for a copy that goes where the key of the vault does not. Says
+/// whether there were any.
+pub fn forget_sealed(data: &mut Map<String, Value>) -> bool {
+    let before = data.len();
+    data.retain(|_, value| sealed(value).is_none());
+    data.len() < before
+}
+
 /// A thing as it is shown: of a sealed field only its end.
 fn masked(mut item: Item) -> Item {
     mask(&mut item.data);

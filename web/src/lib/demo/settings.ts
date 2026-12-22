@@ -1,5 +1,5 @@
 /** The settings of the made-up computer, changed as the server would change them. */
-import { Refusal, type AccountInfo, type Engine, type Notices, type ServiceReport, type Settings, type SettingsQuestion } from '../protocol'
+import { Refusal, type AccountInfo, type Engine, type MovePlan, type Notices, type ServiceReport, type Settings, type SettingsQuestion } from '../protocol'
 import { offersSignIn } from '../../engines/signIn'
 
 const DAY = 86_400_000
@@ -228,4 +228,18 @@ export function changeSettings(settings: Settings, question: SettingsQuestion): 
     case 'disconnectTelegram':
       return withNotices(settings, { bot: undefined })
   }
+}
+
+export const movePlan: MovePlan = {
+  bytes: 86_400_000,
+  files: 1240,
+  folders: [
+    { from: '~/Documentos/loja', to: 'loja', carried: 'whole' },
+    { from: '~', to: 'ana', carried: 'tooBroad' },
+  ],
+  rebuilt: 2,
+  links: 0,
+  unreadable: 0,
+  typedAgain: { secrets: ['GITHUB_TOKEN'], services: [], connectors: [], routines: [], items: ['Passaporte'] },
+  needsCode: false,
 }

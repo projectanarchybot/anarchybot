@@ -8,7 +8,11 @@ use std::{
     process::ExitCode,
 };
 
-use anarchy_server::{Config, PING_EVERY, Programs, Server, back_up, check, link, restore};
+use anarchy_server::{
+    Config, PING_EVERY, Plan, Programs, SCHEMA_VERSION, Server, back_up, check, export, link,
+    restore,
+};
+use anarchy_store::StoreError;
 use anyhow::{Context, Result, bail};
 use tokio::signal::unix::{SignalKind, signal};
 
@@ -23,7 +27,11 @@ const USAGE: &str = "usage: anarchy-bot [--port 4317] [--data <folder>] [--proje
        anarchy-bot health [--port 4317]
        anarchy-bot link [--data <folder>] [--address http://127.0.0.1:4317]
        anarchy-bot backup [--data <folder>] [--files <folder>]
-       anarchy-bot restore <backup> [--data <folder>] [--files <folder>]";
+       anarchy-bot restore <backup> [--data <folder>] [--files <folder>]
+       anarchy-bot export <file> [--data <folder>] [--files <folder>] [--project <folder>]
+       anarchy-bot schema";
+/// What the program ends with when a backup was written by a newer version of it.
+const NEWER: u8 = 3;
 const PORT: u16 = 4317;
 
 #[tokio::main]
@@ -36,7 +44,12 @@ async fn main() -> ExitCode {
         // The whole chain of causes, in the one line a person reads.
         Err(error) => {
             eprintln!("anarchy-bot: {error:#}");
-            ExitCode::FAILURE
+            let newer = matches!(error.downcast_ref(), Some(StoreError::Newer { .. }));
+            if newer {
+                ExitCode::from(NEWER)
+            } else {
+                ExitCode::FAILURE
+            }
         }
     }
 }
@@ -49,6 +62,13 @@ async fn run() -> Result<()> {
     }
     if args.next_if(|first| first == "restore").is_some() {
         return put_back(args);
+    }
+    if args.next_if(|first| first == "export").is_some() {
+        return write_export(args);
+    }
+    if args.next_if(|first| first == "schema").is_some() {
+        println!("{SCHEMA_VERSION}");
+        return Ok(());
     }
     if args.next_if(|first| first == "link").is_some() {
         return make_link(args);
@@ -95,22 +115,78 @@ fn put_back(mut args: impl Iterator<Item = OsString>) -> Result<()> {
     Ok(())
 }
 
+/// `export <file> [--data <folder>] [--files <folder>] [--project <folder>]`, beside the running
+/// server or not.
+fn write_export(mut args: impl Iterator<Item = OsString>) -> Result<()> {
+    let into = PathBuf::from(args.next().context(USAGE)?);
+    let [data, files, project] = options(["--data", "--files", "--project"], args)?;
+    let data = or_default(data.map(PathBuf::from))?;
+    let files = files.as_deref().map(Path::new);
+    export(&data, files, project.as_deref().map(Path::new), &into, say)?;
+    println!("Written to {}", into.display());
+    Ok(())
+}
+
+/// What goes, and what has to be done again in the new place.
+fn say(plan: &Plan) {
+    let megabytes = plan.bytes.div_ceil(1_000_000);
+    println!(
+        "{} files, up to {megabytes} MB before compressing.",
+        plan.files
+    );
+    for folder in &plan.folders {
+        println!(
+            "  {} -> /projects/{} ({:?})",
+            folder.from, folder.to, folder.carried
+        );
+    }
+    println!(
+        "Left out: {} folders made again from the rest (node_modules, target), {} links that \
+         lead out, {} unreadable.",
+        plan.rebuilt, plan.links, plan.unreadable
+    );
+    println!("Accounts of Claude and Codex do not go: sign in or type their keys again.");
+    let typed = &plan.typed_again;
+    for (what, names) in [
+        ("Secrets", &typed.secrets),
+        ("Keys of services", &typed.services),
+        ("Connectors", &typed.connectors),
+        (
+            "Call addresses of routines and automations",
+            &typed.routines,
+        ),
+        ("Sealed fields of", &typed.items),
+    ] {
+        if !names.is_empty() {
+            println!("To type again. {what}: {}", names.join(", "));
+        }
+    }
+    if let Some(bot) = &typed.bot {
+        println!("To connect again. Telegram: {bot}");
+    }
+}
+
 /// `[--data <folder>]` and the one other option a command takes.
 fn data_and(
     other: &str,
-    mut args: impl Iterator<Item = OsString>,
+    args: impl Iterator<Item = OsString>,
 ) -> Result<(PathBuf, Option<OsString>)> {
-    let mut data = None;
-    let mut given = None;
+    let [data, given] = options(["--data", other], args)?;
+    Ok((or_default(data.map(PathBuf::from))?, given))
+}
+
+/// The values given to these options, the only ones there may be.
+fn options<const N: usize>(
+    names: [&str; N],
+    mut args: impl Iterator<Item = OsString>,
+) -> Result<[Option<OsString>; N]> {
+    let mut values = [const { None }; N];
     while let Some(option) = args.next() {
         let value = args.next().context(USAGE)?;
-        match option.to_str() {
-            Some("--data") => data = Some(value.into()),
-            Some(option) if option == other => given = Some(value),
-            _ => bail!("{USAGE}"),
-        }
+        let at = names.iter().position(|name| option == *name);
+        values[at.context(USAGE)?] = Some(value);
     }
-    Ok((or_default(data)?, given))
+    Ok(values)
 }
 
 fn config(mut args: impl Iterator<Item = OsString>) -> Result<Config> {

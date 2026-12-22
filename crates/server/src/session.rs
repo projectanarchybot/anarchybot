@@ -315,7 +315,9 @@ impl Session {
             | Command::ResizeTerminal { .. }
             | Command::CloseTerminal { .. }
             | Command::PreviewPorts
-            | Command::OpenPreview { .. }) => return self.desk(request, command).await,
+            | Command::OpenPreview { .. }
+            | Command::ExportPlan
+            | Command::Export { .. }) => return self.desk(request, command).await,
             Command::SetTerminal { on, code } => return self.set_terminal(request, on, code).await,
             command => self.act(command).await,
         };
@@ -764,7 +766,9 @@ impl Session {
             | Command::CloseTerminal { .. }
             | Command::SetTerminal { .. }
             | Command::PreviewPorts
-            | Command::OpenPreview { .. } => {}
+            | Command::OpenPreview { .. }
+            | Command::ExportPlan
+            | Command::Export { .. } => {}
         }
         Ok(None)
     }

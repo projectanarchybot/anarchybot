@@ -229,11 +229,7 @@ fn keep_attachments(
     previous: Option<&Path>,
 ) -> Result<(), StoreError> {
     let connection = Connection::open_with_flags(copy, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
-    let sql = "SELECT conversation_id, id || '.' || extension FROM attachments";
-    let mut query = connection.prepare(sql)?;
-    let mut rows = query.query([])?;
-    while let Some(row) = rows.next()? {
-        let file = Path::new(&row.get::<_, String>(0)?).join(row.get::<_, String>(1)?);
+    for file in attached_files(&connection)? {
         let target = into.join(&file);
         let shared = previous.map(|previous| link_or_copy(&previous.join(&file), &target));
         if matches!(shared, Some(Ok(()))) {
@@ -245,6 +241,16 @@ fn keep_attachments(
         }
     }
     Ok(())
+}
+
+/// The attachments a database knows of, as `conversation/file`.
+pub(crate) fn attached_files(connection: &Connection) -> rusqlite::Result<Vec<PathBuf>> {
+    let sql = "SELECT conversation_id, id || '.' || extension FROM attachments";
+    let mut query = connection.prepare(sql)?;
+    let files = query.query_map([], |row| {
+        Ok(Path::new(&row.get::<_, String>(0)?).join(row.get::<_, String>(1)?))
+    })?;
+    files.collect()
 }
 
 /// A copy of its own of a file the server still uses, which nothing done to that one changes.
@@ -282,7 +288,7 @@ fn remove_folder(folder: &Path) -> io::Result<()> {
 }
 
 /// Writes the copy and returns the time to name it with, in UTC.
-fn vacuum(database: &Path, target: &Path, at: i64) -> Result<String, StoreError> {
+pub(crate) fn vacuum(database: &Path, target: &Path, at: i64) -> Result<String, StoreError> {
     let target = target
         .to_str()
         .ok_or_else(|| io::Error::other("the folder has no name in UTF-8"))?;
@@ -293,7 +299,7 @@ fn vacuum(database: &Path, target: &Path, at: i64) -> Result<String, StoreError>
 }
 
 /// Whether a file is a whole database of this program that this version can read.
-fn check(path: &Path) -> Result<(), StoreError> {
+pub(crate) fn check(path: &Path) -> Result<(), StoreError> {
     let inspect = || -> rusqlite::Result<(String, usize, bool)> {
         let connection = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_WRITE)?;
         let health = connection.query_row("PRAGMA quick_check", [], |row| row.get(0))?;
@@ -308,13 +314,13 @@ fn check(path: &Path) -> Result<(), StoreError> {
     }
 }
 
-fn with_suffix(path: &Path, suffix: &str) -> PathBuf {
+pub(crate) fn with_suffix(path: &Path, suffix: &str) -> PathBuf {
     let mut name = OsString::from(path);
     name.push(suffix);
     name.into()
 }
 
-fn remove(path: &Path) -> io::Result<()> {
+pub(crate) fn remove(path: &Path) -> io::Result<()> {
     match fs::remove_file(path) {
         Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
         _ => Ok(()),

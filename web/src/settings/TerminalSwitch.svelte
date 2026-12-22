@@ -3,10 +3,10 @@
   import { Asking } from '../lib/asking.svelte'
   import { t } from '../lib/page-texts'
   import type { Settings } from '../lib/protocol'
-  import { CODE_DIGITS, codeDigits } from '../lib/session'
+  import { CODE_DIGITS } from '../lib/session'
   import Alert from '../ui/Alert.svelte'
+  import CodeField from '../ui/CodeField.svelte'
   import Dialog from '../ui/Dialog.svelte'
-  import Field from '../ui/Field.svelte'
   import Switch from '../ui/Switch.svelte'
 
   type Props = { terminal: Settings['terminal'] }
@@ -57,18 +57,7 @@
   >
     <div class="flex flex-col gap-3">
       <p class="text-muted">{t.terminal.askCode}</p>
-      <Field label={t.terminal.code}>
-        {#snippet children(field)}
-          <input
-            class="control h-12 max-mid:text-16"
-            inputmode="numeric"
-            autocomplete="one-time-code"
-            required
-            {...field}
-            bind:value={() => code, (typed) => (code = codeDigits(typed))}
-          />
-        {/snippet}
-      </Field>
+      <CodeField bind:code />
       {#if asking.failure}<Alert>{asking.failure}</Alert>{/if}
     </div>
   </Dialog>

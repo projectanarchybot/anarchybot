@@ -98,6 +98,8 @@ pub(crate) fn least(command: &Command) -> Role {
         // The accounts, the keys, the money, the computer and the people.
         Command::AddProject { .. }
         | Command::BackUp
+        | Command::ExportPlan
+        | Command::Export { .. }
         | Command::SetPersona { .. }
         | Command::AddBot { .. }
         | Command::StartAssistant { .. }
@@ -183,7 +185,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 127);
+        assert_eq!(kinds.len(), 129);
         Ok(())
     }
 }
