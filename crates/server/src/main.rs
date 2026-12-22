@@ -43,8 +43,8 @@ async fn main() -> ExitCode {
 async fn run() -> Result<()> {
     let mut args = env::args_os().skip(1).peekable();
     if args.next_if(|first| first == "backup").is_some() {
-        let (data, files) = folders(args)?;
-        return back_up(&data, files.as_deref());
+        let (data, files) = data_and("--files", args)?;
+        return back_up(&data, files.as_deref().map(Path::new));
     }
     if args.next_if(|first| first == "restore").is_some() {
         return put_back(args);
@@ -73,45 +73,43 @@ async fn run() -> Result<()> {
 
 /// `link [--data <folder>] [--address <address>]`, beside the running server: a link that enters it
 /// once, as its owner, within two minutes.
-fn make_link(mut args: impl Iterator<Item = OsString>) -> Result<()> {
-    let mut data = None;
-    let mut address = format!("http://127.0.0.1:{PORT}");
-    while let Some(option) = args.next() {
-        let value = args.next().context(USAGE)?;
-        match option.to_str() {
-            Some("--data") => data = Some(value.into()),
-            Some("--address") => address = text("--address", value)?,
-            _ => bail!("{USAGE}"),
-        }
-    }
-    println!("{}", link(&or_default(data)?, &address)?);
+fn make_link(args: impl Iterator<Item = OsString>) -> Result<()> {
+    let (data, address) = data_and("--address", args)?;
+    let address = match address {
+        Some(address) => text("--address", address)?,
+        None => format!("http://127.0.0.1:{PORT}"),
+    };
+    println!("{}", link(&data, &address)?);
     Ok(())
 }
 
 /// `restore <backup> [--data <folder>] [--files <folder>]`, with the server stopped.
 fn put_back(mut args: impl Iterator<Item = OsString>) -> Result<()> {
     let file = PathBuf::from(args.next().context(USAGE)?);
-    let (data, files) = folders(args)?;
-    match restore(&data, files.as_deref(), &file)? {
+    let (data, files) = data_and("--files", args)?;
+    match restore(&data, files.as_deref().map(Path::new), &file)? {
         Some(aside) => println!("Restored. What was there is at {}", aside.display()),
         None => println!("Restored."),
     }
     Ok(())
 }
 
-/// `[--data <folder>] [--files <folder>]`
-fn folders(mut args: impl Iterator<Item = OsString>) -> Result<(PathBuf, Option<PathBuf>)> {
+/// `[--data <folder>]` and the one other option a command takes.
+fn data_and(
+    other: &str,
+    mut args: impl Iterator<Item = OsString>,
+) -> Result<(PathBuf, Option<OsString>)> {
     let mut data = None;
-    let mut files = None;
+    let mut given = None;
     while let Some(option) = args.next() {
         let value = args.next().context(USAGE)?;
         match option.to_str() {
             Some("--data") => data = Some(value.into()),
-            Some("--files") => files = Some(value.into()),
+            Some(option) if option == other => given = Some(value),
             _ => bail!("{USAGE}"),
         }
     }
-    Ok((or_default(data)?, files))
+    Ok((or_default(data)?, given))
 }
 
 fn config(mut args: impl Iterator<Item = OsString>) -> Result<Config> {
