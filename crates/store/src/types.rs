@@ -79,7 +79,8 @@ text_ids!(
     SecretId,
     ConnectorId,
     AttachmentId,
-    ApprovalId
+    ApprovalId,
+    RoutineId
 );
 
 /// Enums kept as readable text.
@@ -179,6 +180,10 @@ text_enums! {
         ServerStopped = "server_stopped",
         Other = "other",
     }
+    /// Where a routine writes: always in one conversation, or in a new one each time.
+    Place { Same = "same", New = "new" }
+    /// Why a routine turned itself off.
+    OffReason { Agent = "agent", Folder = "folder" }
     /// Told from the content of a file, never from its name.
     AttachmentKind { Image = "image", Text = "text", Other = "other" }
 }
@@ -280,6 +285,9 @@ pub struct Message {
     /// Absent when the person wrote it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub agent_id: Option<AgentId>,
+    /// The name of the routine that wrote it in the place of the person.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub routine: Option<String>,
     pub at: i64,
     pub text: String,
     /// Still being written.
@@ -449,6 +457,14 @@ pub struct Attachment {
     /// The extension of the copy kept, chosen from the content.
     #[serde(skip)]
     pub extension: String,
+}
+
+impl Attachment {
+    /// What its bytes are called, in the folder of its conversation.
+    #[must_use]
+    pub fn file_name(&self) -> String {
+        format!("{}.{}", self.id, self.extension)
+    }
 }
 
 /// An attachment as the turn of one agent sees it.

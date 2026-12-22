@@ -5,7 +5,7 @@
 import type { IconName } from '../ui/icons'
 import { monthName, usd } from './format'
 import type { Workspace } from './protocol'
-import { SETTINGS, USAGE, type Route } from './route'
+import { ROUTINES, SETTINGS, USAGE, type Route } from './route'
 import { t } from './texts'
 
 export type Section = {
@@ -19,6 +19,7 @@ export type Section = {
 }
 
 export const sections: readonly Section[] = [
+  { page: 'routines', href: ROUTINES, icon: 'calendarClock', tone: 'orange', label: t.routines.title, note: () => t.routines.subtitle },
   {
     page: 'usage',
     href: USAGE,

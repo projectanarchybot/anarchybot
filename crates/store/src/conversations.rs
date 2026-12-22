@@ -1,13 +1,22 @@
 use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::{
-    AgentId, Attachment, Chosen, Conversation, ConversationId, ConversationSummary, Message,
-    MessageId, NewMessage, Page, ProjectId, Store, StoreError, Why, approvals, attachments, steps,
-    turns::enqueue,
+    AgentId, Attachment, Chosen, Conversation, ConversationId, ConversationSummary, Engine,
+    Message, MessageId, NewMessage, Page, ProjectId, Store, StoreError, TurnId, Why, approvals,
+    attachments, steps, turns::enqueue,
 };
 
 /// How much of the last message a summary carries.
 const PREVIEW_CHARS: u32 = 160;
+
+/// What has to be ended outside the database when a conversation goes.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Removed {
+    /// The turns that were running, which only the engine can stop.
+    pub running: Vec<TurnId>,
+    /// The sessions of Claude Code, each of which may have a process waiting.
+    pub sessions: Vec<String>,
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Sent {
@@ -46,9 +55,7 @@ impl Store {
             if connection.query_row(sql, [&message.id], |row| row.get(0))? {
                 return Ok(false);
             }
-            let sql = "INSERT INTO conversations (id, project_id, title, updated_at)
-                VALUES (?1, ?2, ?3, ?4) ON CONFLICT (id) DO NOTHING";
-            if connection.execute(sql, params![id, project_id, title, message.at])? == 0 {
+            if !insert(connection, &id, &project_id, &title, message.at)? {
                 return Ok(false);
             }
             for agent_id in &agent_ids {
@@ -77,6 +84,76 @@ impl Store {
         self.writer.write(change).await
     }
 
+    /// Returns whether there was a conversation to rename.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn rename_conversation(
+        &self,
+        id: ConversationId,
+        title: String,
+    ) -> Result<(), StoreError> {
+        let change = move |connection: &Connection| {
+            let sql = "UPDATE conversations SET title = ?2 WHERE id = ?1 AND removed_at IS NULL";
+            match connection.execute(sql, params![id, title])? {
+                0 => Err(missing(connection, &id)?),
+                _ => Ok(()),
+            }
+        };
+        self.writer.write(change).await
+    }
+
+    /// Takes away everything a conversation holds, but not what its turns spent. Unfinished turns
+    /// are stopped. `None` when there was nothing left to remove.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn remove_conversation(
+        &self,
+        id: ConversationId,
+        at: i64,
+    ) -> Result<Option<Removed>, StoreError> {
+        let change = move |connection: &Connection| {
+            let sql = "UPDATE conversations SET removed_at = ?2, title = ''
+                WHERE id = ?1 AND removed_at IS NULL";
+            if connection.execute(sql, params![id, at])? == 0 {
+                return Ok(None);
+            }
+            let sql = "SELECT id FROM turns WHERE conversation_id = ?1 AND state = 'running'";
+            let running = connection
+                .prepare_cached(sql)?
+                .query_map([&id], |row| row.get(0).map(TurnId))?
+                .collect::<rusqlite::Result<_>>()?;
+            let sql = "SELECT session FROM sessions WHERE conversation_id = ?1 AND engine = ?2";
+            let sessions = connection
+                .prepare_cached(sql)?
+                .query_map(params![id, Engine::Claude], |row| row.get(0))?
+                .collect::<rusqlite::Result<_>>()?;
+            // Messages take their steps and requests with them.
+            for sql in [
+                "DELETE FROM turns WHERE conversation_id = ?1 AND state IN ('queued', 'limit')",
+                "UPDATE turns SET failure = NULL, failure_message = NULL
+                    WHERE conversation_id = ?1",
+                "DELETE FROM messages WHERE conversation_id = ?1",
+                "DELETE FROM participants WHERE conversation_id = ?1",
+                "DELETE FROM sessions WHERE conversation_id = ?1",
+                "DELETE FROM attachments WHERE conversation_id = ?1",
+                "DELETE FROM changes WHERE conversation_id = ?1",
+                // The next run starts another.
+                "UPDATE routines SET conversation_id = NULL WHERE conversation_id = ?1",
+            ] {
+                connection.execute(sql, [&id])?;
+            }
+            let sql = "UPDATE turns SET state = 'stopped', ended_at = ifnull(ended_at, ?2)
+                WHERE conversation_id = ?1 AND state IN ('running', 'waiting')";
+            connection.execute(sql, params![id, at])?;
+            Ok(Some(Removed { running, sessions }))
+        };
+        self.writer.write(change).await
+    }
+
     /// The conversations of a project, the most recently used first.
     ///
     /// # Errors
@@ -93,7 +170,8 @@ impl Store {
                 FROM conversations c LEFT JOIN messages m
                     ON m.seq = (SELECT seq FROM messages WHERE conversation_id = c.id
                         AND text <> '' ORDER BY seq DESC LIMIT 1)
-                WHERE c.project_id = ?1 ORDER BY c.updated_at DESC, c.rowid DESC";
+                WHERE c.project_id = ?1 AND c.removed_at IS NULL
+                ORDER BY c.updated_at DESC, c.rowid DESC";
             let mut query = connection.prepare_cached(sql)?;
             let mut rows = query.query(params![project_id, PREVIEW_CHARS])?;
             let mut summaries = Vec::new();
@@ -156,7 +234,7 @@ impl Store {
         limit: u32,
     ) -> Result<Page, StoreError> {
         self.read(move |connection| {
-            let sql = "SELECT m.id, m.agent_id, m.at, m.text, t.id IS NOT NULL, m.seq,
+            let sql = "SELECT m.id, m.agent_id, m.at, m.text, t.id IS NOT NULL, m.seq, m.routine,
                     m.answered_by, m.answered_why, m.read_by
                 FROM messages m LEFT JOIN turns t
                     ON t.conversation_id = m.conversation_id AND t.state = 'running'
@@ -183,13 +261,14 @@ impl Store {
                 messages.push(Message {
                     id: row.get(0)?,
                     agent_id: row.get(1)?,
+                    routine: row.get(6)?,
                     at: row.get(2)?,
                     text: row.get(3)?,
                     open: row.get(4)?,
                     steps: steps::steps(connection, seq)?,
                     approval: approvals::latest_of(connection, seq)?,
-                    answered: chosen(row.get(6)?, row.get(7)?),
-                    read_by: row.get(8)?,
+                    answered: chosen(row.get(7)?, row.get(8)?),
+                    read_by: row.get(9)?,
                 });
             }
             messages.reverse();
@@ -232,6 +311,19 @@ fn chosen(agent_id: Option<AgentId>, why: Option<Why>) -> Option<Chosen> {
         .map(|(agent_id, why)| Chosen { agent_id, why })
 }
 
+/// Returns `false` when there already was one with this id.
+pub(crate) fn insert(
+    connection: &Connection,
+    id: &ConversationId,
+    project_id: &ProjectId,
+    title: &str,
+    at: i64,
+) -> rusqlite::Result<bool> {
+    let sql = "INSERT INTO conversations (id, project_id, title, updated_at)
+        VALUES (?1, ?2, ?3, ?4) ON CONFLICT (id) DO NOTHING";
+    Ok(connection.execute(sql, params![id, project_id, title, at])? > 0)
+}
+
 /// Where the answer being written in a conversation is, when there is one.
 fn running_answer(
     connection: &Connection,
@@ -247,17 +339,38 @@ fn running_answer(
 }
 
 fn conversation(connection: &Connection, id: ConversationId) -> Result<Conversation, StoreError> {
-    let sql = "SELECT project_id, title FROM conversations WHERE id = ?1";
-    let (project_id, title) = connection
+    let sql = "SELECT project_id, title FROM conversations
+        WHERE id = ?1 AND removed_at IS NULL";
+    let found = connection
         .prepare_cached(sql)?
         .query_row([&id], |row| Ok((row.get(0)?, row.get(1)?)))
-        .optional()?
-        .ok_or(StoreError::NotFound("conversation"))?;
+        .optional()?;
+    let Some((project_id, title)) = found else {
+        return Err(missing(connection, &id)?);
+    };
     Ok(Conversation {
         agent_ids: participants(connection, &id)?,
         id,
         project_id,
         title,
+    })
+}
+
+/// Whether a conversation was deleted.
+pub(crate) fn is_removed(connection: &Connection, id: &ConversationId) -> rusqlite::Result<bool> {
+    let sql = "SELECT EXISTS (SELECT 1 FROM conversations
+        WHERE id = ?1 AND removed_at IS NOT NULL)";
+    connection
+        .prepare_cached(sql)?
+        .query_row([id], |row| row.get(0))
+}
+
+/// Why a conversation is not there.
+fn missing(connection: &Connection, id: &ConversationId) -> rusqlite::Result<StoreError> {
+    Ok(if is_removed(connection, id)? {
+        StoreError::Removed
+    } else {
+        StoreError::NotFound("conversation")
     })
 }
 
@@ -267,6 +380,9 @@ pub(crate) fn receive(
     message: &NewMessage,
     answering: &[AgentId],
 ) -> Result<Sent, StoreError> {
+    if is_removed(connection, conversation_id)? {
+        return Err(StoreError::Removed);
+    }
     let sql = "INSERT INTO messages (id, conversation_id, at, text, answered_by, answered_why)
         VALUES (?1, ?2, ?3, ?4, ?5, ?6) ON CONFLICT (id) DO NOTHING";
     let answered = message.answered.as_ref();

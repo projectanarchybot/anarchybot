@@ -4,7 +4,9 @@
   import { timeOfDay } from '../lib/format'
   import { engineNames, t } from '../lib/texts'
   import AgentBadge from '../ui/AgentBadge.svelte'
+  import Icon from '../ui/Icon.svelte'
   import Markdown from '../ui/Markdown.svelte'
+  import Tag from '../ui/Tag.svelte'
   import ApprovalCard from './ApprovalCard.svelte'
   import ChosenLine from './ChosenLine.svelte'
   import Steps from './Steps.svelte'
@@ -53,9 +55,10 @@
     </div>
   </article>
 {:else}
-  <article class="flex flex-col gap-2.5" id="message-{message.id}" data-found={found} tabindex="-1">
+  <article class="flex flex-col items-end gap-1.5" id="message-{message.id}" data-found={found} tabindex="-1">
     <h2 class="sr-only">{t.you}, {at}</h2>
-    <div class="flex items-center justify-end gap-2.5">
+    {#if message.routine !== undefined}<Tag><Icon name="calendarClock" size={14} />{t.routines.from(message.routine)}</Tag>{/if}
+    <div class="flex items-center justify-end gap-2.5 self-stretch">
       <!-- There from the start, so that screen readers hear the change. -->
       <span class="flex-none text-13 text-muted empty:hidden" role="status">{message.readBy ? t.readBy(app.agent(message.readBy).name) : ''}</span>
       <p

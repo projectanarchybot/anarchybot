@@ -29,6 +29,8 @@ pub(crate) struct Access {
     /// The only addresses the server answers to, which stops pages that rebind a name to it. The
     /// first is the one of the link.
     origins: Vec<String>,
+    /// The first of them is reached from other machines.
+    public: bool,
 }
 
 struct Codes {
@@ -57,12 +59,22 @@ impl Access {
                 typed: random_code()?,
                 lockout: Lockout::default(),
             }),
+            public: address.is_some(),
             origins: address.into_iter().chain(here).collect(),
         })
     }
 
+    /// Where people reach the server.
+    pub(crate) fn address(&self) -> &str {
+        &self.origins[0]
+    }
+
+    pub(crate) fn is_public(&self) -> bool {
+        self.public
+    }
+
     pub(crate) fn link(&self) -> String {
-        format!("{}/enter?code={}", self.origins[0], self.codes().link)
+        format!("{}/enter?code={}", self.address(), self.codes().link)
     }
 
     pub(crate) fn code(&self) -> String {

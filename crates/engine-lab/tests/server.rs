@@ -2,6 +2,8 @@
 
 #[path = "server/backups.rs"]
 mod backups;
+#[path = "server/conversations.rs"]
+mod conversations;
 #[path = "server/entering.rs"]
 mod entering;
 #[path = "server/files.rs"]
@@ -14,6 +16,8 @@ mod permissions;
 mod projects;
 #[path = "server/refusals.rs"]
 mod refusals;
+#[path = "server/routines.rs"]
+mod routines;
 #[path = "server/settings.rs"]
 mod settings;
 

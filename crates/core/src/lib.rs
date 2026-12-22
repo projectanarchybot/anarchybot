@@ -7,6 +7,7 @@ mod browsers;
 mod changes;
 mod choose;
 mod connectors;
+mod conversations;
 mod engines;
 mod error;
 mod event;
@@ -17,6 +18,7 @@ mod policy;
 mod prices;
 mod projects;
 mod prompt;
+mod routines;
 mod secrets;
 mod steering;
 mod steps;
@@ -55,6 +57,7 @@ pub use choose::choose;
 pub use engines::Programs;
 pub use error::CoreError;
 pub use event::{Activity, ActivityState, Event};
+pub use routines::Proof;
 pub use vault::{Secret, Vault};
 
 use accounts::Accounts;
@@ -95,6 +98,12 @@ pub struct Settings {
     pub connector_kept_for: Duration,
 }
 
+/// Where the attached files are kept when no other folder is given, inside the data folder.
+#[must_use]
+pub fn files_in(data: &Path) -> PathBuf {
+    data.join("files")
+}
+
 impl Settings {
     /// With the times the product works with.
     #[must_use]
@@ -103,7 +112,7 @@ impl Settings {
             programs,
             turns_at_once,
             codex_home: data.join("codex"),
-            files: data.join("files"),
+            files: files_in(&data),
             data,
             approval_wait: Duration::from_secs(10 * 60),
             approval_lifetime: Duration::from_secs(60 * 60),
@@ -160,6 +169,8 @@ struct Inner {
     order: Mutex<()>,
     /// Something new may be waiting in the queue.
     wake: Notify,
+    /// The next time a routine runs by the clock may be another.
+    rescheduled: Notify,
     /// How to reach each running turn. Whoever comes first, the turn or the one who wants it,
     /// creates the entry.
     signals: Mutex<HashMap<TurnId, Signals>>,
@@ -216,6 +227,7 @@ impl Core {
             events: broadcast::Sender::new(EVENT_QUEUE),
             order: Mutex::default(),
             wake: Notify::new(),
+            rescheduled: Notify::new(),
             signals: Mutex::default(),
             turns_at_once: settings.turns_at_once.max(1),
             files: Files::new(std::path::absolute(&settings.files)?),
@@ -233,10 +245,8 @@ impl Core {
         inner.load_connectors().await?;
         let watched = inner.events.subscribe();
         let scheduler = tokio::spawn(turn::schedule(Arc::clone(&inner), stop.clone()));
-        let indexing = history::index_older(Arc::clone(&inner));
-        inner
-            .tasks
-            .spawn(stop.clone().run_until_cancelled_owned(indexing));
+        inner.spawn(history::index_older(Arc::clone(&inner)));
+        inner.spawn(routines::keep_time(Arc::clone(&inner)));
         let core = Self {
             inner,
             stop: stop.drop_guard(),
@@ -329,6 +339,8 @@ impl Core {
     /// Fails when there is no such agent.
     pub async fn remove_agent(&self, id: AgentId) -> Result<(), CoreError> {
         let removal = self.inner.store.remove_agent(id, now()).await?;
+        // Its routines turned themselves off.
+        self.inner.tell(Event::Routines);
         for turn in removal.running {
             self.inner.signals(turn).await.stop.cancel();
         }
@@ -527,17 +539,32 @@ impl Inner {
         };
         self.tell_sent(&conversation, message, joined);
         drop(order);
-        self.queue_moved(&id).await;
+        self.follow_up(&id).await;
         Ok(())
     }
 
-    /// Tells of a message of the person that was just kept, and of whom it brought.
+    /// Tells of a message of the person that was just kept, and of whom it brought. The caller
+    /// holds the order, and then calls [`Inner::follow_up`].
     fn tell_sent(&self, conversation: &Conversation, message: NewMessage, joined: Vec<AgentId>) {
+        let team = (!joined.is_empty()).then(|| [&conversation.agent_ids[..], &joined].concat());
+        self.tell_message(&conversation.id, message, None, team);
+    }
+
+    /// Tells of a message that was just saved, from the person or in their place. The caller
+    /// holds the order, and then calls [`Inner::follow_up`].
+    fn tell_message(
+        &self,
+        conversation_id: &ConversationId,
+        message: NewMessage,
+        routine: Option<String>,
+        team: Option<Vec<AgentId>>,
+    ) {
         self.tell(Event::Message {
-            conversation_id: conversation.id.clone(),
+            conversation_id: conversation_id.clone(),
             message: anarchy_store::Message {
                 id: message.id,
                 agent_id: None,
+                routine,
                 at: message.at,
                 text: message.text,
                 open: false,
@@ -547,18 +574,18 @@ impl Inner {
                 read_by: None,
             },
         });
-        if !joined.is_empty() {
+        if let Some(agent_ids) = team {
             self.tell(Event::Team {
-                conversation_id: conversation.id.clone(),
-                agent_ids: [&conversation.agent_ids[..], &joined].concat(),
+                conversation_id: conversation_id.clone(),
+                agent_ids,
             });
         }
     }
 
-    /// Something may be waiting for its turn in a conversation.
-    async fn queue_moved(&self, id: &ConversationId) {
+    /// Puts who is in line to work after a new message.
+    async fn follow_up(&self, conversation_id: &ConversationId) {
         self.wake.notify_one();
-        self.tell_activities(id, None).await;
+        self.tell_activities(conversation_id, None).await;
         self.tell(Event::Workspace);
     }
 

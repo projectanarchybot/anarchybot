@@ -96,6 +96,8 @@ struct State {
     /// Browsers that may not come back in.
     ended: HashSet<BrowserId>,
     closed: bool,
+    /// Grows whenever a routine changes.
+    routines_rev: u32,
 }
 
 #[derive(Debug)]
@@ -188,6 +190,10 @@ impl Hub {
         let mut workspace_changed = false;
         match &event {
             Event::Workspace => workspace_changed = true,
+            Event::Routines => {
+                state.routines_rev += 1;
+                workspace_changed = true;
+            }
             Event::Message {
                 conversation_id,
                 message,
@@ -228,7 +234,13 @@ impl Hub {
                 };
                 workspace_changed = before != working;
             }
+            // Whatever a turn that is being stopped still says reaches nobody: see below.
+            Event::Removed { conversation_id } => {
+                state.working.remove(conversation_id);
+                state.open.retain(|_, (of, _)| of != conversation_id);
+            }
             Event::Message { .. }
+            | Event::Title { .. }
             | Event::Team { .. }
             | Event::Attachments { .. }
             | Event::Changes { .. }
@@ -237,7 +249,12 @@ impl Hub {
             | Event::Approval { .. } => {}
         }
         if let Some((conversation_id, change)) = Change::of(event) {
-            state.publish(conversation_id, &change);
+            state.publish(conversation_id.clone(), &change);
+            if let Change::Removed { .. } = change {
+                for tab in state.tabs.values_mut() {
+                    tab.following.remove(&conversation_id);
+                }
+            }
         }
         if let Some(conversation_id) = outdated {
             for tab in state.tabs.values() {
@@ -323,6 +340,10 @@ impl Hub {
     /// Marked whenever the workspace may have changed.
     pub(crate) fn changes(&self) -> watch::Receiver<()> {
         self.changed.subscribe()
+    }
+
+    pub(crate) fn routines_rev(&self) -> u32 {
+        self.lock().routines_rev
     }
 
     /// Who is working, in which conversation.
@@ -615,6 +636,7 @@ mod tests {
         Message {
             id: id.clone(),
             agent_id: Some(AgentId::random()),
+            routine: None,
             at: 1,
             text: text.to_owned(),
             open,

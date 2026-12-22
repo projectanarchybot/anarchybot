@@ -5,7 +5,8 @@
   import LinkPill from './conversation/LinkPill.svelte'
   import { choosable } from './lib/agents'
   import { narrow, provideApp, type App } from './lib/app.svelte'
-  import { lazy } from './lib/lazy'
+  import { refuseStrayFiles } from './lib/files'
+  import { fetchRest, later, lazy } from './lib/lazy'
   import type { Route } from './lib/route'
   import { t } from './lib/texts'
   import MobileHome from './MobileHome.svelte'
@@ -26,23 +27,18 @@
   // Only until the three choices are made.
   const firstSteps = lazy(() => import('./first/FirstSteps.svelte'))
 
-  // Not needed to show the first screen, so downloaded apart, once the page has nothing else to do.
-  const agentsPage = lazy(() => import('./agents/AgentsPage.svelte'))
-  const requestsPage = lazy(() => import('./requests/RequestsPage.svelte'))
-  const settingsPage = lazy(() => import('./settings/SettingsPage.svelte'))
-  const usagePage = lazy(() => import('./usage/UsagePage.svelte'))
-  const morePage = lazy(() => import('./MorePage.svelte'))
-  const search = lazy(() => import('./search/Search.svelte'))
-  const newConversation = lazy(() => import('./NewConversation.svelte'))
-  const folderDialog = lazy(() => import('./projects/FolderDialog.svelte'))
+  // Not needed to show the first screen.
+  const agentsPage = later(() => import('./agents/AgentsPage.svelte'))
+  const requestsPage = later(() => import('./requests/RequestsPage.svelte'))
+  const routinesPage = later(() => import('./routines/RoutinesPage.svelte'))
+  const settingsPage = later(() => import('./settings/SettingsPage.svelte'))
+  const usagePage = later(() => import('./usage/UsagePage.svelte'))
+  const morePage = later(() => import('./MorePage.svelte'))
+  const search = later(() => import('./search/Search.svelte'))
+  const newConversation = later(() => import('./NewConversation.svelte'))
+  const folderDialog = later(() => import('./projects/FolderDialog.svelte'))
 
-  onMount(() => {
-    const prefetch = () =>
-      void Promise.all([agentsPage(), requestsPage(), settingsPage(), usagePage(), morePage(), search(), newConversation(), folderDialog()])
-    // Safari has no idle callback.
-    if ('requestIdleCallback' in window) requestIdleCallback(prefetch)
-    else setTimeout(prefetch, 1000)
-  })
+  onMount(fetchRest)
 
   // Which programs have an account is only told when asked.
   const arrived = $derived(app.workspace !== undefined)
@@ -81,11 +77,20 @@
   }
 </script>
 
-<svelte:window onhashchange={() => app.followRoute()} onkeydown={shortcut} />
+<svelte:window
+  onhashchange={() => app.followRoute()}
+  onkeydown={shortcut}
+  ondragover={refuseStrayFiles}
+  ondrop={refuseStrayFiles}
+/>
 <svelte:head><title>{title ? `${title} | anarchy` : 'anarchy'}</title></svelte:head>
 
 {#snippet requests(shown: NonNullable<typeof workspace>)}
   {#await requestsPage() then { default: RequestsPage }}<RequestsPage workspace={shown} />{/await}
+{/snippet}
+
+{#snippet routines(shown: NonNullable<typeof workspace>)}
+  {#await routinesPage() then { default: RoutinesPage }}<RoutinesPage workspace={shown} />{/await}
 {/snippet}
 
 {#snippet settings(shown: NonNullable<typeof workspace>)}
@@ -117,6 +122,8 @@
       {#if !narrow.current}<Sidebar {workspace} />{/if}
       {#if app.route.page === 'agents'}
         {@render agents(workspace)}
+      {:else if app.route.page === 'routines'}
+        {@render routines(workspace)}
       {:else if app.route.page === 'requests'}
         {@render requests(workspace)}
       {:else if app.route.page === 'settings'}

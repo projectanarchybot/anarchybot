@@ -128,7 +128,7 @@ fn refuse(error: &CoreError) -> Response {
     let status = match error {
         CoreError::TooBig => StatusCode::PAYLOAD_TOO_LARGE,
         CoreError::Store(StoreError::Full) => StatusCode::CONFLICT,
-        CoreError::Store(StoreError::NotFound(_)) => StatusCode::NOT_FOUND,
+        CoreError::Store(StoreError::NotFound(_) | StoreError::Removed) => StatusCode::NOT_FOUND,
         CoreError::Files(files) if files.kind() == io::ErrorKind::StorageFull => {
             StatusCode::INSUFFICIENT_STORAGE
         }

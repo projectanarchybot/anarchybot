@@ -1,0 +1,24 @@
+import { choosable } from '../lib/agents'
+import type { Routine, RoutinePlan, When, Workspace } from '../lib/protocol'
+
+/** What of a routine the person decides, as it is sent back. */
+export function planOf({ id, name, agentId, task, on, when, zone, where }: Routine): RoutinePlan {
+  return { id, name, agentId, task, on, when, zone, where }
+}
+
+const WEEKDAYS = [1, 2, 3, 4, 5]
+
+export const clockWhen = (): Extract<When, { kind: 'clock' }> => ({ kind: 'clock', days: WEEKDAYS, at: '09:00' })
+
+export function newPlan({ agents }: Workspace, id: string): RoutinePlan {
+  return {
+    id,
+    name: '',
+    agentId: choosable(agents)[0]?.id ?? '',
+    task: '',
+    on: true,
+    when: clockWhen(),
+    zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    where: 'same',
+  }
+}

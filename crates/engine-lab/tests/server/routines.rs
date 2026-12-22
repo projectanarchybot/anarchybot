@@ -1,0 +1,116 @@
+//! Routines over the socket, and the calls that outside services make to their addresses.
+
+use hmac::{Hmac, KeyInit, Mac};
+use sha2::Sha256;
+
+use super::*;
+
+const NOBODY: &str = "00000000-0000-4000-8000-000000000000";
+
+fn put(id: &str, agent: &str, on: bool) -> Value {
+    json!({"type": "putRoutine", "routine": {
+        "id": id, "name": "Avisos", "agentId": agent, "task": "echo Chegou.", "on": on,
+        "when": {"kind": "call"}, "zone": "America/Sao_Paulo", "where": "same",
+    }})
+}
+
+impl Tab {
+    async fn routines(&mut self) -> Result<Value> {
+        let frames = self.done(json!({"type": "routines"})).await?;
+        Ok(frames.last().context("no reply")?["routines"]["list"].clone())
+    }
+
+    /// Waits for the only routine to have run so many times, the last one to the end.
+    async fn ran(&mut self, times: usize) -> Result<()> {
+        timeout(PATIENCE, async {
+            loop {
+                let list = self.routines().await?;
+                let runs = list[0]["runs"].as_array().context("no runs")?;
+                ensure!(runs.len() <= times, "ran too often: {list}");
+                if runs.len() == times && runs[0]["status"] == "done" {
+                    return Ok(());
+                }
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        })
+        .await?
+    }
+}
+
+fn signature(secret: &str, body: &str) -> Result<String> {
+    let mac = Hmac::<Sha256>::new_from_slice(secret.as_bytes())?;
+    let bytes = mac.chain_update(body).finalize().into_bytes();
+    Ok(bytes.iter().fold("sha256=".to_owned(), |text, byte| {
+        format!("{text}{byte:02x}")
+    }))
+}
+
+#[tokio::test]
+async fn an_outside_service_runs_a_routine_by_its_address() -> Result<()> {
+    let Team {
+        running,
+        mut tab,
+        nina,
+    } = Team::start().await?;
+    let id = new_id();
+    tab.done(put(&id, &nina, true)).await?;
+    let frames = tab
+        .done(json!({"type": "newCallAddress", "id": id}))
+        .await?;
+    let address = &frames.last().context("no reply")?["callAddress"];
+    let url = address["url"].as_str().context("no address")?;
+    let secret = address["secret"].as_str().context("no secret")?;
+    let path = format!("/call/{id}");
+    ensure!(url.ends_with(&path), "another address: {url}");
+    let bearer = format!("Bearer {secret}");
+    let known = ("Authorization", bearer.as_str());
+    let call = async |path: &str, headers: &[(&str, &str)], body: &str| {
+        running.request("POST", path, headers, body).await
+    };
+
+    // A wrong secret and an address that does not exist are not told apart.
+    let guess = ("Authorization", "Bearer guess");
+    let wrong = call(&path, &[guess], "oi").await?;
+    let unknown = call(&format!("/call/{NOBODY}"), &[known], "oi").await?;
+    assert_eq!((wrong.status, &wrong.body), (401, &unknown.body));
+    assert_eq!(unknown.status, 401);
+    assert_eq!(call(&path, &[], "oi").await?.status, 401);
+    let large = call(&path, &[known, ("Content-Length", "70000")], "").await?;
+    assert_eq!(large.status, 413);
+
+    let once = [known, ("Idempotency-Key", "entrega-1")];
+    assert_eq!(call(&path, &once, "oi").await?.status, 202);
+    tab.ran(1).await?;
+    assert_eq!(call(&path, &once, "oi").await?.status, 202);
+    tab.ran(1).await?;
+    let signed = signature(secret, "assinado")?;
+    let headers = [("X-Hub-Signature-256", signed.as_str())];
+    assert_eq!(call(&path, &headers, "assinado").await?.status, 202);
+    tab.ran(2).await?;
+    assert_eq!(call(&path, &headers, "trocado").await?.status, 401);
+
+    tab.done(put(&id, &nina, false)).await?;
+    assert_eq!(call(&path, &[known], "oi").await?.status, 409);
+    tab.done(json!({"type": "removeRoutine", "id": id})).await?;
+    assert_eq!(tab.routines().await?, json!([]));
+    assert_eq!(call(&path, &[known], "oi").await?.status, 401);
+    running.server.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn an_address_called_too_often_is_told_to_wait() -> Result<()> {
+    let running = Running::start().await?;
+    let path = format!("/call/{NOBODY}");
+
+    for _ in 0..30 {
+        let answer = running.request("POST", &path, &[], "").await?;
+        assert_eq!(answer.status, 401);
+    }
+    let answer = running.request("POST", &path, &[], "").await?;
+
+    assert_eq!(answer.status, 429);
+    assert!(answer.head.contains("retry-after: "), "{}", answer.head);
+    running.server.shutdown().await;
+    Ok(())
+}

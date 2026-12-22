@@ -11,6 +11,7 @@ const DONE_STAYS_MS = 4000
 export class MessageView {
   readonly id: string
   readonly agentId: string | undefined
+  readonly routine: string | undefined
   readonly at: number
   /** What the person wrote, shown as it is. Agents write markdown, shown through `blocks`. */
   readonly plainText: string
@@ -29,6 +30,7 @@ export class MessageView {
   constructor(message: Message) {
     this.id = message.id
     this.agentId = message.agentId
+    this.routine = message.routine
     this.at = message.at
     this.plainText = message.text
     this.steps = message.steps ?? []

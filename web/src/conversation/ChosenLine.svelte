@@ -25,7 +25,7 @@
 </script>
 
 {#if shown}
-  <p class="flex flex-wrap items-center gap-x-2 text-13 text-muted">
+  <p class="flex flex-wrap items-center gap-x-2 self-start text-13 text-muted">
     <Icon name="sparkle" size={16} />
     <span>{words}</span>
     {#if newest && others.length > 0}

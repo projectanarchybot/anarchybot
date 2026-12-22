@@ -146,17 +146,19 @@ describe('every connection', () => {
 
   it('sends again, in order, only what had no reply', async () => {
     const server = started()
+    server.typing('c1', 'o')
     socket().accept()
+    server.typing('c1', 'oi')
     server.send('c1', message)
     server.stop('c1', 'nina')
     server.resume('c1', 'nina')
-    socket().receive({ type: 'reply', request: 2 })
+    socket().receive({ type: 'reply', request: 4 })
     await fall()
     vi.advanceTimersByTime(300)
     socket().accept()
     expect(socket().sent.slice(1)).toEqual([
-      { type: 'send', request: 1, conversationId: 'c1', message: { id: 'm1', text: 'oi' } },
-      { type: 'resume', request: 3, conversationId: 'c1', agentId: 'nina' },
+      { type: 'send', request: 3, conversationId: 'c1', message: { id: 'm1', text: 'oi' } },
+      { type: 'resume', request: 5, conversationId: 'c1', agentId: 'nina' },
     ])
   })
 })

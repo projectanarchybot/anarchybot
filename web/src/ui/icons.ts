@@ -1,6 +1,7 @@
 import archive from 'lucide-static/icons/archive.svg?raw'
 import arrowDown from 'lucide-static/icons/arrow-down.svg?raw'
 import arrowUp from 'lucide-static/icons/arrow-up.svg?raw'
+import calendarClock from 'lucide-static/icons/calendar-clock.svg?raw'
 import chartColumn from 'lucide-static/icons/chart-column.svg?raw'
 import check from 'lucide-static/icons/check.svg?raw'
 import chevronDown from 'lucide-static/icons/chevron-down.svg?raw'
@@ -11,6 +12,7 @@ import clock from 'lucide-static/icons/clock.svg?raw'
 import copy from 'lucide-static/icons/copy.svg?raw'
 import cornerDownLeft from 'lucide-static/icons/corner-down-left.svg?raw'
 import cpu from 'lucide-static/icons/cpu.svg?raw'
+import ellipsis from 'lucide-static/icons/ellipsis.svg?raw'
 import fileCode from 'lucide-static/icons/file-code.svg?raw'
 import filePen from 'lucide-static/icons/file-pen.svg?raw'
 import fileText from 'lucide-static/icons/file-text.svg?raw'
@@ -31,6 +33,7 @@ import menu from 'lucide-static/icons/menu.svg?raw'
 import messages from 'lucide-static/icons/messages-square.svg?raw'
 import minus from 'lucide-static/icons/minus.svg?raw'
 import paperclip from 'lucide-static/icons/paperclip.svg?raw'
+import pencil from 'lucide-static/icons/pencil.svg?raw'
 import play from 'lucide-static/icons/play.svg?raw'
 import plug from 'lucide-static/icons/plug.svg?raw'
 import plus from 'lucide-static/icons/plus.svg?raw'
@@ -57,6 +60,7 @@ export const icons = {
   archive,
   arrowDown,
   arrowUp,
+  calendarClock,
   chartColumn,
   check,
   chevronDown,
@@ -67,6 +71,7 @@ export const icons = {
   copy,
   cornerDownLeft,
   cpu,
+  ellipsis,
   fileCode,
   filePen,
   fileText,
@@ -87,6 +92,7 @@ export const icons = {
   messages,
   minus,
   paperclip,
+  pencil,
   play,
   plug,
   plus,

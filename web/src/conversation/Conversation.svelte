@@ -1,3 +1,10 @@
+<script module lang="ts">
+  import { later } from '../lib/lazy'
+
+  const attachmentsSheet = later(() => import('./AttachmentsSheet.svelte'))
+  const changesDrawer = later(() => import('./ChangesDrawer.svelte'))
+</script>
+
 <script lang="ts">
   import { tick, untrack } from 'svelte'
   import { narrow, touch, useApp, wide } from '../lib/app.svelte'
@@ -14,10 +21,10 @@
   import LineCount from '../ui/LineCount.svelte'
   import AttachmentsCard from './AttachmentsCard.svelte'
   import ChangesCard from './ChangesCard.svelte'
-  import ChangesDrawer from './ChangesDrawer.svelte'
   import Composer from './Composer.svelte'
   import { Follower, whenNear } from './follow.svelte'
   import MessageRow from './MessageRow.svelte'
+  import MoreMenu from './MoreMenu.svelte'
   import Pills from './Pills.svelte'
   import { requestCard } from './request'
   import ToEnd from './ToEnd.svelte'
@@ -47,12 +54,14 @@
   const follower = new Follower(() => untrack(() => conversation.messages[0]?.id))
 
   let reviewing = $state(false)
+  let listing = $state(false)
   /** The agent the person wants to ask for a change, once the drawer is out of the way. */
   let asking: string | undefined
   let field = $state<HTMLTextAreaElement>()
   let files = $state<HTMLInputElement>()
   const attach = app.canAttach ? () => files?.click() : undefined
   const add = app.canAttach ? (more: File[]) => app.attach(conversation, more) : undefined
+  const takeOut = (id: string) => app.removeAttachment(conversation, id)
 
   // A message found by a search may be older than what was loaded: it is asked for first.
   $effect(() => {
@@ -133,6 +142,7 @@
     {#if !narrow.current}
       <IconButton icon="userPlus" label={t.callAgent} look="outline" onclick={callSomeone} />
     {/if}
+    <MoreMenu {conversation} onattachments={wide.current ? undefined : () => (listing = true)} />
   </header>
 
   <div class="relative flex min-h-0 flex-1 flex-col">
@@ -180,7 +190,7 @@
     {#if conversation.changes}
       <ChangesCard changes={conversation.changes} {...totals} onopen={() => (reviewing = true)} />
     {/if}
-    <AttachmentsCard attachments={conversation.attachments} onadd={attach} onremove={(id) => app.removeAttachment(conversation, id)} />
+    <AttachmentsCard attachments={conversation.attachments} onadd={attach} onremove={takeOut} />
   </aside>
 {/if}
 
@@ -195,21 +205,29 @@
   }}
 />
 
+{#if listing && !wide.current}
+  {#await attachmentsSheet() then { default: AttachmentsSheet }}
+    <AttachmentsSheet {conversation} onadd={attach} onremove={takeOut} onclose={() => (listing = false)} />
+  {/await}
+{/if}
+
 {#if reviewing && conversation.changes}
-  <ChangesDrawer
-    {conversation}
-    changes={conversation.changes}
-    {...totals}
-    onclose={() => (reviewing = false)}
-    onaskchange={(name) => {
-      asking = name
-      reviewing = false
-    }}
-    onclosed={() => {
-      if (asking) startWith(`@${asking} `)
-      asking = undefined
-    }}
-  />
+  {#await changesDrawer() then { default: ChangesDrawer }}
+    <ChangesDrawer
+      {conversation}
+      changes={conversation.changes}
+      {...totals}
+      onclose={() => (reviewing = false)}
+      onaskchange={(name) => {
+        asking = name
+        reviewing = false
+      }}
+      onclosed={() => {
+        if (asking) startWith(`@${asking} `)
+        asking = undefined
+      }}
+    />
+  {/await}
 {/if}
 
 <style>

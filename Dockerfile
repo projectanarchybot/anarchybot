@@ -20,7 +20,7 @@ FROM node:24-bookworm-slim
 # The server is `anarchy`. The agents are `node`, who has the number most people have on their
 # own machine, so that what they write in the projects belongs to that person.
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates git ripgrep tini \
+    && apt-get install -y --no-install-recommends ca-certificates git ripgrep tini tzdata \
     && rm -rf /var/lib/apt/lists/* \
     && npm install --global --no-audit --no-fund @anthropic-ai/claude-code@2.1.354 @openai/codex@0.179.0 \
     && npm cache clean --force \

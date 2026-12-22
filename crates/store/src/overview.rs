@@ -24,7 +24,8 @@ impl Store {
         self.read(|connection| {
             let sql = "SELECT p.id, p.name, p.path, count(c.id),
                     max(p.used_at, ifnull(max(c.updated_at), 0))
-                FROM projects p LEFT JOIN conversations c ON c.project_id = p.id
+                FROM projects p LEFT JOIN conversations c
+                    ON c.project_id = p.id AND c.removed_at IS NULL
                 GROUP BY p.id ORDER BY p.name COLLATE NOCASE, p.path";
             let mut query = connection.prepare_cached(sql)?;
             let uses = query.query_map([], |row| {

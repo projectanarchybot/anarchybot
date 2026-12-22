@@ -108,6 +108,11 @@ export class LiveServer implements Connection {
     return this.ask({ type: 'wholeFile', conversationId, path })
   }
 
+  /** Only worth something now: it is not kept for when the connection comes back. */
+  typing(conversationId: string, text: string): void {
+    this.#write({ type: 'typing', conversationId, text, request: ++this.#requests })
+  }
+
   send(conversationId: string, { id, text }: Message): void {
     this.#command({ type: 'send', conversationId, message: { id, text } })
   }
@@ -126,6 +131,14 @@ export class LiveServer implements Connection {
 
   resume(conversationId: string, agentId: string): void {
     this.#command({ type: 'resume', conversationId, agentId })
+  }
+
+  rename(conversationId: string, title: string): void {
+    this.#command({ type: 'renameConversation', conversationId, title })
+  }
+
+  remove(conversationId: string): void {
+    this.#command({ type: 'removeConversation', conversationId })
   }
 
   reconnect(): void {
@@ -225,6 +238,7 @@ export class LiveServer implements Connection {
     } else {
       if (frame.type === 'conversation') this.#shown.set(frame.conversation.id, frame.seq)
       else if (frame.type === 'workspace') this.#projectId = frame.workspace.project?.id
+      else if (frame.type === 'removed') this.#shown.delete(frame.conversationId)
       else this.#shown.set(frame.conversationId, frame.seq)
       this.#emit(frame)
     }

@@ -1,0 +1,53 @@
+<script lang="ts">
+  import { narrow, useApp } from '../lib/app.svelte'
+  import { now } from '../lib/clock.svelte'
+  import type { Routine } from '../lib/protocol'
+  import { NEW_ROUTINE_ID, routineHref } from '../lib/route'
+  import { t } from '../lib/texts'
+  import AgentBadge from '../ui/AgentBadge.svelte'
+  import Switch from '../ui/Switch.svelte'
+  import { describeWhen, standing } from './words'
+
+  type Props = { routines: Routine[]; selected?: string; onturn: (routine: Routine, on: boolean) => void }
+  let { routines, selected, onturn }: Props = $props()
+
+  const app = useApp()
+</script>
+
+<ul class="@container flex flex-col gap-2 max-mid:gap-2.5">
+  {#each routines as routine (routine.id)}
+    {const current = $derived(routine.id === selected)}
+    <li
+      class={[
+        'flex min-h-18 items-center gap-3 rounded-[20px] pr-3.5 max-mid:surface',
+        current ? 'bg-field' : 'mid:hover:bg-field/60',
+      ]}
+    >
+      <a
+        href={routineHref(routine.id)}
+        class="flex min-w-0 flex-1 items-center gap-3.5 self-stretch rounded-[20px] py-3 pl-3.5"
+        aria-current={current ? 'page' : undefined}
+      >
+        <AgentBadge agent={app.agent(routine.agentId)} size={40} />
+        <span class="flex min-w-0 flex-1 flex-col">
+          <span class="truncate text-15 font-semibold">{routine.name}</span>
+          <span class="truncate text-13 text-muted">{describeWhen(routine.when)}</span>
+        </span>
+        <!-- Where there is little room only what went wrong is said beside the name. -->
+        <span class={['flex-none text-13 text-muted', !routine.off && '@max-[479px]:sr-only', routine.off && 'max-w-40 text-right']}>
+          {standing(routine, now())}
+        </span>
+      </a>
+      <Switch
+        aria-label={t.routines.turn(routine.name)}
+        checked={routine.on}
+        onchange={(event) => onturn(routine, event.currentTarget.checked)}
+      />
+    </li>
+  {:else}
+    <li class="flex flex-col items-start gap-3 rounded-[26px] border border-line bg-card p-6">
+      <p class="text-muted">{t.routines.none}</p>
+      {#if !narrow.current}<a class="font-medium text-blue-ink underline" href={routineHref(NEW_ROUTINE_ID)}>{t.routines.add}</a>{/if}
+    </li>
+  {/each}
+</ul>

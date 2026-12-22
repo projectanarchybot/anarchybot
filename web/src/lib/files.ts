@@ -1,7 +1,15 @@
+const carriesFiles = (data: DataTransfer | null) => data?.types.includes('Files') ?? false
+
+/** A file let go where nothing takes it would be opened by the browser, which leaves the app. */
+export function refuseStrayFiles(event: DragEvent): void {
+  if (event.defaultPrevented || !carriesFiles(event.dataTransfer)) return
+  event.preventDefault()
+  if (event.type === 'dragover' && event.dataTransfer) event.dataTransfer.dropEffect = 'none'
+}
+
 /** Takes the files dropped on an element, or pasted anywhere inside it. */
 export const takesFiles = (add: ((files: File[]) => void) | undefined) => (element: HTMLElement) => {
   if (!add) return
-  const dragged = (data: DataTransfer | null) => data?.types.includes('Files') ?? false
   const leave = () => delete element.dataset.dropping
   const events = new AbortController()
   const { signal } = events
@@ -9,7 +17,7 @@ export const takesFiles = (add: ((files: File[]) => void) | undefined) => (eleme
   element.addEventListener(
     'dragover',
     (event) => {
-      if (!dragged(event.dataTransfer)) return
+      if (!carriesFiles(event.dataTransfer)) return
       event.preventDefault()
       element.dataset.dropping = ''
     },
@@ -26,7 +34,7 @@ export const takesFiles = (add: ((files: File[]) => void) | undefined) => (eleme
   element.addEventListener(
     'drop',
     (event) => {
-      if (!dragged(event.dataTransfer)) return
+      if (!carriesFiles(event.dataTransfer)) return
       event.preventDefault()
       leave()
       add([...(event.dataTransfer?.files ?? [])])

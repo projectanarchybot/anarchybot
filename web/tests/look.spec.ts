@@ -97,11 +97,41 @@ const removing = async (page: Page) => {
   await expect(page.getByRole('dialog')).toBeVisible()
 }
 
+const newAddress = async (page: Page) => {
+  await opening('Criar novo endereço')(page)
+  await page.getByRole('dialog').getByRole('button', { name: 'Criar novo endereço' }).click()
+  await expect(page.getByText('demo-secret').first()).toBeVisible()
+}
+
+const moreMenu = async (page: Page) => {
+  await press(page, 'Mais opções')
+  await expect(page.getByRole('button', { name: 'Apagar conversa' })).toBeVisible()
+}
+
+const fromMore = (item: string | RegExp) => async (page: Page) => {
+  await moreMenu(page)
+  await press(page, item)
+  await expect(page.getByRole('dialog')).toBeVisible()
+}
+
+/** What the menu of a conversation leads to. */
+const conversationMenu = (prefix: string, size?: Screen['size']): Screen[] =>
+  [
+    { name: 'mais', prepare: moreMenu },
+    { name: 'mais-nome', prepare: fromMore('Mudar o nome') },
+    { name: 'mais-apagar', prepare: fromMore('Apagar conversa') },
+    // With room to spare, the attachments are beside the conversation.
+    ...(size ? [{ name: 'mais-anexos', prepare: fromMore(/^Anexos/) }] : []),
+  ].map((screen) => ({ ...screen, name: `${prefix}${screen.name}`, path: '/?scene=still#/conversa/pix', size }))
+
 /** The browser logs the answer that asks for the code. */
 const REFUSED_SESSION = /status of 401/
 
 const screens: Screen[] = [
   { name: 'conversa', path: '/?scene=still' },
+  ...conversationMenu(''),
+  ...conversationMenu('tablet-', tablet),
+  ...conversationMenu('celular-', phone),
   { name: 'passos', path: '/?scene=first', prepare: stepsLoaded },
   { name: 'celular-passos', path: '/?scene=first', size: phone, prepare: stepsLoaded },
   { name: 'entrar', path: '/', setup: signedOut, prepare: typeCode, expected: REFUSED_SESSION },
@@ -139,6 +169,13 @@ const screens: Screen[] = [
   { name: 'celular-trocar', path: '/?scene=still', size: phone, prepare: projects },
   { name: 'celular-pasta', path: '/?scene=still', size: phone, prepare: folder },
   { name: 'celular-pedidos', path: '/?scene=still#/pedidos', size: phone },
+  { name: 'rotinas', path: '/?scene=still#/rotinas/testes', prepare: form },
+  { name: 'rotina-nova', path: '/?scene=still#/rotinas/nova', prepare: form },
+  { name: 'rotina-endereco', path: '/?scene=still#/rotinas/site', prepare: opening('Criar novo endereço') },
+  { name: 'rotina-segredo', path: '/?scene=still#/rotinas/site', prepare: newAddress },
+  { name: 'tablet-rotinas', path: '/?scene=still#/rotinas/testes', size: tablet, prepare: form },
+  { name: 'celular-rotinas', path: '/?scene=still#/rotinas', size: phone },
+  { name: 'celular-rotina', path: '/?scene=still#/rotinas/testes', size: phone, prepare: form },
   { name: 'config', path: '/?scene=still#/configuracoes', prepare: settingsLoaded },
   { name: 'tablet-config', path: '/?scene=still#/configuracoes', size: tablet, prepare: settingsLoaded },
   { name: 'celular-config', path: '/?scene=still#/configuracoes', size: phone, prepare: settingsLoaded },
@@ -151,7 +188,7 @@ const screens: Screen[] = [
   { name: 'uso', path: '/?scene=still#/uso', prepare: usageLoaded },
   { name: 'tablet-uso', path: '/?scene=still#/uso', size: tablet, prepare: usageLoaded },
   { name: 'celular-uso', path: '/?scene=still#/uso', size: phone, prepare: usageListed },
-  { name: 'celular-mais', path: '/?scene=still#/mais', size: phone },
+  { name: 'celular-secoes', path: '/?scene=still#/mais', size: phone },
   { name: 'config-chave', path: '/?scene=still#/configuracoes', prepare: opening('Adicionar conta') },
   { name: 'config-conector', path: '/?scene=still#/configuracoes', prepare: opening('Novo conector') },
   { name: 'config-segredo', path: '/?scene=still#/configuracoes', prepare: opening('Guardar chave') },

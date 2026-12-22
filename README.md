@@ -29,7 +29,7 @@ Abra o link que ele mostra. Só este computador consegue acessar.
 | `--address` | Endereço público, como `https://time.exemplo.com` | só este computador |
 | `--listen` | De onde aceita conexões | `127.0.0.1` |
 
-`anarchy-bot health` diz se o servidor está bem. `anarchy-bot restore <arquivo>` volta um backup, com o servidor parado. O arquivo `vault.key`, na pasta de dados, não entra nos backups: sem ele, as chaves guardadas no cofre não abrem.
+`anarchy-bot health` diz se o servidor está bem. `anarchy-bot restore <arquivo>` volta um backup, com o servidor parado. Os anexos de cada cópia ficam na pasta `.files` ao lado dela e voltam junto; guarde as duas. O arquivo `vault.key`, na pasta de dados, não entra nos backups: sem ele, as chaves guardadas no cofre não abrem.
 
 ## Docker
 
@@ -45,6 +45,14 @@ docker exec -it -u node time codex login --device-auth
 ```
 
 O servidor e os agentes usam usuários diferentes dentro do contêiner: um agente não consegue ler as conversas, os backups nem o cofre, só os anexos.
+
+Para voltar um backup, pare o contêiner e rode o mesmo comando sobre os mesmos volumes:
+
+```sh
+docker stop time
+docker run --rm -v time-dados:/data anarchy-bot restore /data/private/backups/<arquivo>
+docker start time
+```
 
 ### Num servidor seu, com HTTPS
 

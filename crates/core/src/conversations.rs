@@ -1,0 +1,71 @@
+//! Changing a conversation as a whole: its name, or all of it.
+
+use std::{io, sync::Arc};
+
+use anarchy_store::ConversationId;
+
+use crate::{Core, CoreError, Event, log, now, title};
+
+impl Core {
+    /// # Errors
+    ///
+    /// Fails when the name is empty, or there is no such conversation.
+    pub async fn rename_conversation(
+        &self,
+        id: ConversationId,
+        name: &str,
+    ) -> Result<(), CoreError> {
+        let name = title(name);
+        if name.is_empty() {
+            return Err(CoreError::Invalid("the name is empty"));
+        }
+        let inner = &self.inner;
+        let order = inner.order.lock().await;
+        inner
+            .store
+            .rename_conversation(id.clone(), name.clone())
+            .await?;
+        inner.tell(Event::Title {
+            conversation_id: id,
+            title: name,
+        });
+        drop(order);
+        inner.tell(Event::Workspace);
+        Ok(())
+    }
+
+    /// Deletes a conversation with its messages, requests and files, and stops whoever was
+    /// working on it. What was spent keeps counting, and what was changed in the project stays.
+    /// Deleting one that is already gone is harmless.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn remove_conversation(&self, id: ConversationId) -> Result<(), CoreError> {
+        let inner = &self.inner;
+        // So that no turn begins, ends or starts ahead while the conversation goes.
+        let order = inner.order.lock().await;
+        let Some(removed) = inner.store.remove_conversation(id.clone(), now()).await? else {
+            return Ok(());
+        };
+        for turn in removed.running {
+            inner.signals(turn).await.stop.cancel();
+        }
+        inner.engines.forget(&id, &removed.sessions);
+        inner.tell(Event::Removed {
+            conversation_id: id.clone(),
+        });
+        drop(order);
+        inner.tell(Event::Workspace);
+        // What a failure leaves behind goes at the next start.
+        match tokio::fs::remove_dir_all(inner.files.of(&id)).await {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => {
+                log("could not delete the files of a conversation", &error);
+            }
+            _ => {}
+        }
+        let after = Arc::clone(inner);
+        inner.spawn(async move { after.changes.forget(&id).await });
+        Ok(())
+    }
+}

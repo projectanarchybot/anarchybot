@@ -48,7 +48,7 @@ impl Core {
             inner.signals(turn).await.said.notify_one();
         }
         drop(order);
-        inner.queue_moved(&id).await;
+        inner.follow_up(&id).await;
         Ok(())
     }
 
@@ -79,7 +79,7 @@ impl Core {
             read_by: None,
         });
         self.stop(conversation_id.clone(), chosen).await?;
-        inner.queue_moved(&conversation_id).await;
+        inner.follow_up(&conversation_id).await;
         Ok(())
     }
 }

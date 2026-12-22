@@ -7,6 +7,12 @@ pub enum CoreError {
     Store(#[from] StoreError),
     #[error("could not encrypt or decrypt a secret")]
     Crypto,
+    /// The routine has not finished its last run, or is off.
+    #[error("the routine cannot run now")]
+    Busy,
+    /// A call without the secret of the address it came to.
+    #[error("the call was not accepted")]
+    Denied,
     #[error("this folder cannot be used")]
     Folder,
     #[error("the tool of this engine is not installed")]

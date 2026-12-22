@@ -107,12 +107,14 @@ impl Store {
     ) -> Result<(), StoreError> {
         let change = move |connection: &Connection| {
             let sql = "SELECT answer FROM turns WHERE id = ?1 AND state = 'running'";
-            let answer: i64 = connection
+            let answer = connection
                 .prepare_cached(sql)?
-                .query_row([turn.0], |row| row.get(0))
+                .query_row([turn.0], |row| row.get::<_, Option<i64>>(0))
                 .optional()?
+                // Deleted with its conversation while it was being written.
+                .flatten()
                 .ok_or(StoreError::NotFound("running turn"))?;
-            close_answer(connection, answer, &text)?;
+            close_answer(connection, Some(answer), &text)?;
             let sql = "INSERT INTO messages (id, conversation_id, agent_id, at, text)
                 SELECT ?2, conversation_id, agent_id, ?3, '' FROM turns WHERE id = ?1";
             connection

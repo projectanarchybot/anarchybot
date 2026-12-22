@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { choices, mentionAt } from './mention'
+import { callsIn, choices, mentionAt } from './mention'
 import type { Agent } from './protocol'
 
 const agent = (name: string): Agent => ({ id: name, name, role: '', engine: 'claude', model: '', shape: 'leaf', color: 'green' })
@@ -20,6 +20,20 @@ describe('mentionAt', () => {
 
   it.each(['', 'sem nada', 'ana@exemplo', '@Nina ', '@Nina, veja'])('finds none in "%s"', (text) => {
     expect(mentionAt(text, text.length)).toBeUndefined()
+  })
+})
+
+describe('callsIn', () => {
+  it.each([
+    ['', undefined],
+    [' @Ni', undefined],
+    ['v', ''],
+    ['veja, @Ni', ''],
+    ['@Nina ', '@Nina'],
+    ['@Nina e @Ivo, vejam', '@Nina @Ivo'],
+    ['ana@exemplo.com', ''],
+  ])('knows who "%s" calls', (text, expected) => {
+    expect(callsIn(text)).toBe(expected)
   })
 })
 

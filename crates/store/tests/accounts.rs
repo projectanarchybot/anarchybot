@@ -36,7 +36,8 @@ async fn only_a_database_this_program_can_read_is_restored() -> Result<()> {
     let database = folder.path().join("team.db");
     let kept = folder.path().join("backups");
     let store = Store::open(&database)?;
-    store.back_up(kept.clone(), 0).await?;
+    let files = folder.path().join("files");
+    store.back_up(kept.clone(), files.clone(), 0).await?;
     store.close();
     let backup = backups(&kept)?.pop().context("no backup")?.path;
     assert!(backup.ends_with("anarchy-19700101T000000.000Z.db"));
@@ -45,13 +46,13 @@ async fn only_a_database_this_program_can_read_is_restored() -> Result<()> {
         let file = folder.path().join("changed.db");
         std::fs::copy(&backup, &file)?;
         Connection::open(&file)?.execute_batch(change)?;
-        Ok(restore(&database, &file, 1))
+        Ok(restore(&database, &files, &file, 1))
     };
     let newer = changed("PRAGMA user_version = 999")?;
     assert!(matches!(newer, Err(StoreError::Newer { found: 999, .. })));
     let foreign = changed("PRAGMA user_version = 0")?;
     assert!(matches!(foreign, Err(StoreError::Damaged)));
-    assert!(restore(&database, &backup, 1)?.is_some());
+    assert!(restore(&database, &files, &backup, 1)?.is_some());
     Store::open(&database)?;
     Ok(())
 }
