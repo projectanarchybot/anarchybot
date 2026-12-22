@@ -207,7 +207,12 @@ fn stays(to: &str, port: u16) -> Option<String> {
     let local = ["localhost", "127.0.0.1", "[::1]"]
         .iter()
         .find_map(|name| to.strip_prefix(&format!("http://{name}:{port}")));
-    let path = local.unwrap_or(to);
+    // What follows the port has to be of the path: `:51730` and `:5173@host` are other addresses.
+    let path = match local {
+        Some(rest) if rest.is_empty() || rest.starts_with(['/', '?', '#']) => rest,
+        Some(_) => return None,
+        None => to,
+    };
     if path.is_empty() {
         return Some("/".to_owned());
     }

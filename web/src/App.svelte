@@ -37,6 +37,9 @@
   const search = lazy(() => import('./search/Search.svelte'))
   const newConversation = lazy(() => import('./NewConversation.svelte'))
   const folderDialog = lazy(() => import('./projects/FolderDialog.svelte'))
+  // Only when opened: neither is fetched beforehand.
+  const terminalPanel = lazy(() => import('./terminal/TerminalPanel.svelte'))
+  const previewPanel = lazy(() => import('./preview/PreviewPanel.svelte'))
 
   onMount(() => {
     const prefetch = () =>
@@ -70,6 +73,8 @@
     agents: t.agents,
     requests: t.requests,
     more: t.more,
+    terminal: t.terminal.title,
+    preview: t.preview.title,
     ...Object.fromEntries(sections.map((section) => [section.page, section.label])),
   }
   const title = $derived(PAGE_NAMES[app.route.page] ?? app.current?.title)
@@ -138,6 +143,14 @@
         {@render usage(workspace)}
       {:else if app.route.page === 'more'}
         {@render more(workspace)}
+      {:else if app.route.page === 'terminal' || app.route.page === 'preview'}
+        <main class="flex min-h-0 min-w-0 flex-1 flex-col">
+          {#if app.route.page === 'terminal'}
+            {#await terminalPanel() then { default: TerminalPanel }}<TerminalPanel />{/await}
+          {:else}
+            {#await previewPanel() then { default: PreviewPanel }}<PreviewPanel />{/await}
+          {/if}
+        </main>
       {:else if app.current}
         <Conversation conversation={app.current} />
       {:else if workspace.project && workspace.conversations.length === 0}

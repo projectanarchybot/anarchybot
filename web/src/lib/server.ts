@@ -13,9 +13,12 @@ import {
   type ServerEvent,
   type ServerFrame,
   type TabFrame,
+  type TerminalEvents,
+  type TerminalLine,
   type Upload,
 } from './protocol'
 import { remembered } from './storage'
+import { connectTerminal } from './terminalLine'
 
 const FIRST_WAIT_MS = 300
 const LONGEST_WAIT_MS = 10_000
@@ -131,6 +134,11 @@ export class LiveServer implements Connection {
 
   remove(conversationId: string): void {
     this.#command({ type: 'removeConversation', conversationId })
+  }
+
+  terminal(id: string, events: TerminalEvents): TerminalLine {
+    const address = this.#address.replace(/live$/, `terminal/${encodeURIComponent(id)}`)
+    return connectTerminal(address, events, async () => (await this.ask({ type: 'terminals' })).list.includes(id))
   }
 
   reconnect(): void {

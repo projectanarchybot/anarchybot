@@ -19,6 +19,8 @@ import {
   type ReplyTo,
   type ServerEvent,
   type Settings,
+  type TerminalEvents,
+  type TerminalLine,
   type Workspace,
 } from '../protocol'
 import {
@@ -37,6 +39,7 @@ import {
   wholeFile,
   workspace,
 } from './data'
+import { DemoDesk } from './desk'
 import { changeRoutines, demoRoutines } from './routines'
 import { searchIn } from './search'
 import { changeSettings, demoSettings, emptySettings } from './settings'
@@ -55,6 +58,7 @@ export class DemoServer implements Connection {
   #settings: Settings = demoSettings
   #answered: AnsweredRequest[] = answeredBefore
   #routines = demoRoutines
+  #desk = new DemoDesk()
   #conversations: Map<string, Conversation>
   /** What each conversation still has to answer. The first turn is the one running. */
   #turns = new Map<string, Turn[]>()
@@ -124,6 +128,13 @@ export class DemoServer implements Connection {
         return this.#answered
       case 'wholeFile':
         return wholeFile
+      case 'terminals':
+      case 'openTerminal':
+      case 'resizeTerminal':
+      case 'closeTerminal':
+      case 'previewPorts':
+      case 'openPreview':
+        return this.#desk.respond(question, this.#settings.terminal.on)
       case 'newCode':
         return '482913'
       case 'routines':
@@ -254,6 +265,10 @@ export class DemoServer implements Connection {
   send(id: string, message: Message): void {
     this.#emit({ type: 'message', conversationId: id, message })
     this.#reply(id, message)
+  }
+
+  terminal(_: string, events: TerminalEvents): TerminalLine {
+    return this.#desk.terminal(events)
   }
 
   stop(conversationId: string, agentId: string): void {

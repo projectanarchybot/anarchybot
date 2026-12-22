@@ -277,7 +277,7 @@ export type CallAddress = { url: string; secret: string }
 export type Link = { state: 'online' } | { state: 'offline'; retryAt: number } | { state: 'signedOut'; expired: boolean }
 
 /** Why the server refused. The screen writes the words. */
-export type Reason = 'missing' | 'taken' | 'folder' | 'notInstalled' | 'notSignedIn' | 'offline' | 'invalid' | 'busy' | 'server' | 'tooBig' | 'full' | 'noSession' | 'noSpace'
+export type Reason = 'missing' | 'taken' | 'folder' | 'notInstalled' | 'notSignedIn' | 'offline' | 'invalid' | 'busy' | 'server' | 'tooBig' | 'full' | 'noSession' | 'noSpace' | 'wrongCode' | 'tooManyTries' | 'codeShown' | 'terminalOff' | 'manyTerminals' | 'previewOff' | 'notListening' | 'ownPort'
 
 export class Refusal extends Error {
   readonly reason: Reason
@@ -325,6 +325,22 @@ export type Backup = {
 
 export type Session = { id: string; name: string; at: number; current?: true }
 
+/** The terminals this browser has in the project of the tab, the oldest first. */
+export type Terminals = { on: boolean; list: string[]; opened?: string }
+
+/** `ports`: what the apps running in the folder of the project listen on. */
+export type PreviewPorts = { on: boolean; ports: number[] }
+
+/** What a terminal says. `replay` is what was shown before this connection, which comes first. */
+export type TerminalEvents = {
+  output(bytes: Uint8Array, replay: boolean, shown: () => void): void
+  /** It is gone for good. */
+  ended(): void
+}
+
+/** The way to one terminal, apart from the conversations so that neither delays the other. */
+export type TerminalLine = { type(bytes: Uint8Array): void; close(): void }
+
 export type Settings = {
   engines: EngineInfo[]
   limitUsd?: number
@@ -332,6 +348,8 @@ export type Settings = {
   secrets: Secret[]
   backup: Backup
   sessions: Session[]
+  /** `needsCode`: turning it on takes the code of the program. */
+  terminal: { on: boolean; needsCode: boolean }
 }
 
 /** What changes inside one conversation. */
@@ -394,6 +412,17 @@ export type Question =
   | { type: 'newCallAddress'; id: string }
   /** A new code to enter with. */
   | { type: 'newCode' }
+  | DeskQuestion
+
+/** About the terminals and the preview of the project of the tab. */
+export type DeskQuestion =
+  | { type: 'terminals' }
+  | { type: 'openTerminal'; cols: number; rows: number }
+  | { type: 'resizeTerminal'; id: string; cols: number; rows: number }
+  | { type: 'closeTerminal'; id: string }
+  | { type: 'previewPorts' }
+  /** Answered with an address that shows that path of the app, good once. */
+  | { type: 'openPreview'; port: number; path: string }
 
 /** Each of these is answered with the routines of the project as they stand after it. */
 export type RoutineQuestion =
@@ -416,6 +445,7 @@ export type SettingsQuestion =
   | { type: 'removeSecret'; id: string }
   | { type: 'backUp' }
   | { type: 'endSession'; id: string }
+  | { type: 'setTerminal'; on: boolean; code?: string }
 
 /** A command the screen does not wait for: what happened comes back as events. */
 export type Order =
@@ -444,6 +474,9 @@ type ReplyData = {
   usage: MonthUsage
   routines: Routines
   callAddress: CallAddress
+  terminals: Terminals
+  preview: PreviewPorts
+  previewUrl: string
 }
 
 /** Where in its `reply` the answer to a question comes. The questions not listed here are only done or refused. */
@@ -472,6 +505,12 @@ export const ANSWERED_IN = {
   removeRoutine: 'routines',
   runRoutine: 'routines',
   newCallAddress: 'callAddress',
+  setTerminal: 'settings',
+  terminals: 'terminals',
+  openTerminal: 'terminals',
+  closeTerminal: 'terminals',
+  previewPorts: 'preview',
+  openPreview: 'previewUrl',
 } as const
 
 export type ReplyTo<T extends Question['type']> = T extends keyof typeof ANSWERED_IN ? ReplyData[(typeof ANSWERED_IN)[T]] : undefined
@@ -495,6 +534,7 @@ export interface Connection {
   resume(conversationId: string, agentId: string): void
   rename(conversationId: string, title: string): void
   remove(conversationId: string): void
+  terminal(id: string, events: TerminalEvents): TerminalLine
   /** Opens the way again, after the person entered. */
   reconnect?(): void
   // Absent while the server cannot do it: the screen then does not offer it.

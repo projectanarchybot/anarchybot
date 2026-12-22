@@ -1,3 +1,4 @@
+import appWindow from 'lucide-static/icons/app-window.svg?raw'
 import archive from 'lucide-static/icons/archive.svg?raw'
 import arrowDown from 'lucide-static/icons/arrow-down.svg?raw'
 import arrowUp from 'lucide-static/icons/arrow-up.svg?raw'
@@ -13,6 +14,7 @@ import copy from 'lucide-static/icons/copy.svg?raw'
 import cornerDownLeft from 'lucide-static/icons/corner-down-left.svg?raw'
 import cpu from 'lucide-static/icons/cpu.svg?raw'
 import ellipsis from 'lucide-static/icons/ellipsis.svg?raw'
+import externalLink from 'lucide-static/icons/external-link.svg?raw'
 import fileCode from 'lucide-static/icons/file-code.svg?raw'
 import filePen from 'lucide-static/icons/file-pen.svg?raw'
 import fileText from 'lucide-static/icons/file-text.svg?raw'
@@ -38,9 +40,11 @@ import play from 'lucide-static/icons/play.svg?raw'
 import plug from 'lucide-static/icons/plug.svg?raw'
 import plus from 'lucide-static/icons/plus.svg?raw'
 import retry from 'lucide-static/icons/rotate-ccw.svg?raw'
+import rotateCw from 'lucide-static/icons/rotate-cw.svg?raw'
 import search from 'lucide-static/icons/search.svg?raw'
 import settings from 'lucide-static/icons/settings-2.svg?raw'
 import shield from 'lucide-static/icons/shield-check.svg?raw'
+import smartphone from 'lucide-static/icons/smartphone.svg?raw'
 import squarePen from 'lucide-static/icons/square-pen.svg?raw'
 import squareTerminal from 'lucide-static/icons/square-terminal.svg?raw'
 import sunMoon from 'lucide-static/icons/sun-moon.svg?raw'
@@ -56,6 +60,7 @@ import x from 'lucide-static/icons/x.svg?raw'
 
 /** Drawn at build time: an icon on screen is one ready piece of SVG, not a component per line. */
 export const icons = {
+  appWindow,
   archive,
   arrowDown,
   arrowUp,
@@ -71,6 +76,7 @@ export const icons = {
   cornerDownLeft,
   cpu,
   ellipsis,
+  externalLink,
   fileCode,
   filePen,
   fileText,
@@ -96,9 +102,11 @@ export const icons = {
   plug,
   plus,
   retry,
+  rotateCw,
   search,
   settings,
   shield,
+  smartphone,
   squarePen,
   squareTerminal,
   sunMoon,

@@ -45,7 +45,7 @@
     {:else if name === 'backup'}
       <BackupCard backup={settings.backup} wanted={group === name} />
     {:else}
-      <AccessCard sessions={settings.sessions} wanted={group === name} />
+      <AccessCard sessions={settings.sessions} terminal={settings.terminal} wanted={group === name} />
     {/if}
   {/if}
 {/snippet}

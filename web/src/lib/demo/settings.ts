@@ -28,6 +28,7 @@ export const demoSettings: Settings = {
     { id: 'this', name: 'Chrome no Linux', at: Date.now(), current: true },
     { id: 'phone', name: 'Celular', at: at(1, 21, 14) },
   ],
+  terminal: { on: true, needsCode: false },
 }
 
 /** A computer where nothing was set up yet. */
@@ -40,6 +41,7 @@ export const emptySettings: Settings = {
   secrets: [],
   backup: { days: [], folder: demoSettings.backup.folder, copies: [] },
   sessions: demoSettings.sessions.slice(0, 1),
+  terminal: demoSettings.terminal,
 }
 
 /** The address of a connector that never answers, to see how that is told. */
@@ -95,6 +97,8 @@ export function changeSettings(settings: Settings, question: SettingsQuestion): 
         backup: { ...backup, at: made.at, bytes: made.bytes, days: [made.at, ...backup.days], copies: [made, ...backup.copies] },
       }
     }
+    case 'setTerminal':
+      return { ...settings, terminal: { ...settings.terminal, on: question.on } }
     case 'endSession':
       return { ...settings, sessions: without(settings.sessions, question.id) }
   }
