@@ -2,7 +2,6 @@
 
 use std::{fs, net::TcpListener, path::Path};
 
-use anarchy_platform::files::canonicalize;
 use engine_lab::until_stopped;
 use tokio::time::sleep;
 

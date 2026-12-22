@@ -100,6 +100,7 @@ jobs:
           path: target/release/measure
           retention-days: 7
       - name: Install the real tools
+        shell: bash
         run: npm install --global "$CLAUDE_CODE" "$CODEX"
       # No account and no key here: this checks the start, the handshake and the refusal.
       - name: Claude Code, signed out

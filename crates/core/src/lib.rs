@@ -853,7 +853,9 @@ mod tests {
 
     #[tokio::test]
     async fn accepts_a_good_profile_and_cleans_the_name() {
-        let result = checked(profile(" Nina ", "haiku", Some("/"))).await;
+        let folder = std::env::temp_dir().display().to_string();
+
+        let result = checked(profile(" Nina ", "haiku", Some(&folder))).await;
 
         assert_eq!(result.ok().map(|profile| profile.name), Some("Nina".into()));
     }

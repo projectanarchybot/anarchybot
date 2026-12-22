@@ -42,7 +42,10 @@ use std::{
     time::Duration,
 };
 
-use anarchy_platform::{files::symlink, program};
+use anarchy_platform::{
+    files::{canonicalize, symlink},
+    program,
+};
 use anarchy_server::{Config, PING_EVERY, Programs, Server};
 use anyhow::{Context, Result, bail, ensure};
 use engine_lab::{install_fake, wire_profile as profile};
@@ -101,8 +104,17 @@ impl Folders {
         Ok(Self { root, away: None })
     }
 
+    /// Takes away one of the tools.
+    fn uninstall(&self, tool: &str) -> std::io::Result<()> {
+        let program = self.root.path().join(tool);
+        std::fs::remove_file(program.with_extension(std::env::consts::EXE_EXTENSION))
+    }
+
     fn config(&self, ping_every: Duration) -> Config {
-        let path = |name: &str| self.root.path().join(name);
+        // A Windows runner names its temporary folder by the short name, and the server shows
+        // paths under the home folder by the long one.
+        let root = canonicalize(self.root.path()).unwrap_or_else(|_| self.root.path().to_owned());
+        let path = |name: &str| root.join(name);
         Config {
             port: 0,
             listen: Ipv4Addr::LOCALHOST.into(),
@@ -114,7 +126,7 @@ impl Folders {
             data: path("data"),
             files: None,
             project: path("project"),
-            home: Some(self.root.path().to_owned()),
+            home: Some(root.clone()),
             web: Some(path("web")),
             programs: Programs {
                 claude: path("claude"),

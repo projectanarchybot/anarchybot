@@ -88,7 +88,13 @@ export class RealServer {
   async remove(): Promise<void> {
     await this.stop('SIGKILL')
     // Windows holds a folder for a moment after the processes in it were killed.
-    await rm(this.home, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
+    try {
+      await rm(this.home, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 })
+    } catch (error) {
+      const { execFileSync } = await import('node:child_process')
+      const list = `Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*anarchy-*' -or $_.ExecutablePath -like '*anarchy-*' } | Format-List ProcessId,ParentProcessId,CommandLine`
+      console.log(String(error), execFileSync('powershell', ['-NoProfile', '-Command', list]).toString())
+    }
   }
 }
 
