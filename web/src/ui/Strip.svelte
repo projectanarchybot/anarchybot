@@ -13,7 +13,7 @@
 <ol class="flex items-start gap-1 overflow-x-auto py-0.5 [scrollbar-width:thin]" aria-label={label} tabindex="0">
   {#each items as item, index (index)}
     {#if index > 0}
-      <li class={['mt-5 flex-none', items[index - 1].state === 'done' ? 'text-green-ink' : 'text-muted']} aria-hidden="true">
+      <li class={['mt-5 flex-none', items[index - 1]?.state === 'done' ? 'text-green-ink' : 'text-muted']} aria-hidden="true">
         <Icon name={more.arrowRight} size={16} />
       </li>
     {/if}

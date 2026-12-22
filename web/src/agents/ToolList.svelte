@@ -11,6 +11,12 @@
   let { tools = $bindable(), connectors }: Props = $props()
 
   const app = useApp()
+  const own: { key: 'files' | 'commands' | 'web' | 'browser'; icon: IconSource }[] = [
+    { key: 'files', icon: more.filePen },
+    { key: 'commands', icon: 'squareTerminal' },
+    { key: 'web', icon: 'globe' },
+    { key: 'browser', icon: 'appWindow' },
+  ]
   /** Files and commands are of who works with code, and only asked about with everything shown. */
   const shown = $derived(app.advanced ? own : own.filter(({ key }) => key === 'web' || key === 'browser'))
   /** Without one on the machine of the server, the line says what to install. */
@@ -19,13 +25,6 @@
   function use(id: string, on: boolean) {
     tools.connectors = on ? [...tools.connectors, id] : tools.connectors.filter((other) => other !== id)
   }
-
-  const own: { key: 'files' | 'commands' | 'web' | 'browser'; icon: IconSource }[] = [
-    { key: 'files', icon: more.filePen },
-    { key: 'commands', icon: 'squareTerminal' },
-    { key: 'web', icon: 'globe' },
-    { key: 'browser', icon: 'appWindow' },
-  ]
 </script>
 
 {#snippet line(icon: IconSource, name: string, help: string, get: () => boolean, set: (on: boolean) => void, disabled = false)}

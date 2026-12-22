@@ -161,7 +161,7 @@
       {#if !narrow.current && app.participates}
         <IconButton icon="userPlus" label={t.callAgent} look="outline" onclick={callSomeone} />
       {/if}
-      {#if app.participates && agents.length === 1}
+      {#if app.participates && agents.length === 1 && agents[0]}
         <IconButton icon="squarePen" label={t.newSubject} look="outline" href={newConversationHref(agents[0].id)} />
       {/if}
       <MoreMenu {conversation} onattachments={beside ? undefined : () => (listing = true)} />

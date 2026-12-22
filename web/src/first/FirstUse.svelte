@@ -3,7 +3,7 @@
   import { useApp, wide } from '../lib/app.svelte'
   import { COLORS, nameProblem, SHAPES, type NameProblem } from '../lib/agents'
   import { Asking } from '../lib/asking.svelte'
-  import type { AgentColor, AgentShape, ReadyBot, Workspace } from '../lib/protocol'
+  import type { AgentColor, AgentShape, ReadyBot } from '../lib/protocol'
   import { newId } from '../lib/route'
   import { t } from '../lib/page-texts'
   import EngineList from '../engines/EngineList.svelte'
@@ -15,9 +15,6 @@
   import HelpersStep from './HelpersStep.svelte'
   import MainStep from './MainStep.svelte'
   import type { Helpers, Main } from './choices'
-
-  type Props = { workspace: Workspace }
-  let { workspace }: Props = $props()
 
   const app = useApp()
   const loading = new Asking()

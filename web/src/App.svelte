@@ -9,7 +9,6 @@
   import { refuseStrayFiles } from './lib/files'
   import { fetchRest, later, lazy } from './lib/lazy'
   import { panelPart } from './panels/load'
-  import type { Route } from './lib/route'
   import { t } from './lib/texts'
   import { appOfPage } from './lib/apps'
   import AppBar from './shell/AppBar.svelte'
@@ -139,7 +138,7 @@
   {/if}
 {:else if workspace}
   {#if starting}
-    {#await firstUse() then { default: FirstUse }}<FirstUse {workspace} />{/await}
+    {#await firstUse() then { default: FirstUse }}<FirstUse />{/await}
   {:else if listing}
     <Contacts {workspace} />
   {:else}
