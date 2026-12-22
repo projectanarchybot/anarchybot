@@ -6,7 +6,7 @@
   import type { Workspace } from '../lib/protocol'
   import { MORE } from '../lib/route'
   import { t } from '../lib/texts'
-  import Tabs from '../Tabs.svelte'
+  import SectionPage from '../SectionPage.svelte'
   import Alert from '../ui/Alert.svelte'
   import IconButton from '../ui/IconButton.svelte'
   import Meter from '../ui/Meter.svelte'
@@ -57,75 +57,70 @@
   </p>
 {/snippet}
 
-<div class="flex min-h-0 min-w-0 flex-1 flex-col max-mid:h-full">
-  <main class="flex min-h-0 flex-1 flex-col mid:overflow-hidden mid:rounded-[24px] mid:surface">
-    <header class="flex flex-none items-center gap-2 px-7 py-6 max-mid:px-4 max-mid:py-3">
-      {#if narrow.current}<IconButton icon="chevronLeft" label={t.back} size={44} iconSize={22} href={MORE} />{/if}
-      <h1 class="min-w-0 flex-1 text-28 font-semibold max-mid:text-22">{t.usage}</h1>
-      {#if narrow.current}
-        <Select look="chip" aria-label={t.usagePage.month} value={String(back)} onchoose={(chosen) => (back = Number(chosen))}>
-          {#each months as month (month.back)}<option value={String(month.back)}>{month.title}</option>{/each}
-        </Select>
-      {:else}
-        <IconButton icon="chevronLeft" label={t.usagePage.previous} look="outline" onclick={() => back++} />
-        <p class="min-w-28 text-center text-16 font-semibold" role="status">{monthTitle(first, now())}</p>
-        <IconButton icon="chevronRight" label={t.usagePage.next} look="outline" disabled={back === 0} onclick={() => back--} />
-      {/if}
-    </header>
+{#snippet chooser()}
+  {#if narrow.current}
+    <Select look="chip" aria-label={t.usagePage.month} value={String(back)} onchoose={(chosen) => (back = Number(chosen))}>
+      {#each months as month (month.back)}<option value={String(month.back)}>{month.title}</option>{/each}
+    </Select>
+  {:else}
+    <IconButton icon="chevronLeft" label={t.usagePage.previous} look="outline" onclick={() => back++} />
+    <p class="min-w-28 text-center text-16 font-semibold" role="status">{monthTitle(first, now())}</p>
+    <IconButton icon="chevronRight" label={t.usagePage.next} look="outline" disabled={back === 0} onclick={() => back--} />
+  {/if}
+{/snippet}
 
-    <div class="flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto px-7 pb-7 max-mid:gap-3 max-mid:px-4 max-mid:pb-2">
-      {#if asked.failure}<Alert>{asked.failure}</Alert>{/if}
-      {#if !usage}
-        {#if !asked.failure}<Spinner label={t.usagePage.loading} />{/if}
-      {:else if narrow.current}
-        <section class="card flex-none rounded-3xl!">
+<SectionPage title={t.usage} back={narrow.current ? MORE : undefined} aside={chooser}>
+  <div class="flex flex-col gap-3.5 max-mid:gap-3">
+    {#if asked.failure}<Alert>{asked.failure}</Alert>{/if}
+    {#if !usage}
+      {#if !asked.failure}<Spinner label={t.usagePage.loading} />{/if}
+    {:else if narrow.current}
+      <section class="card flex-none rounded-3xl!">
+        <h2 class="text-13 text-muted">{t.usagePage.spent}</h2>
+        {@render amount(usage.spentUsd, usage.estimated, limit)}
+        <DayChart
+          days={usage.days}
+          first={usage.month}
+          today={shownToday}
+          estimated={usage.estimated}
+          note={ahead === undefined ? '' : t.usagePage.pace(usd(ahead, usage.estimated))}
+        />
+      </section>
+      <section class="card flex-none rounded-3xl!">
+        {#if lines.length > 0}<AgentList rows={lines} />{:else}<p class="text-muted">{t.usagePage.nothing}</p>{/if}
+      </section>
+    {:else}
+      <div class="grid flex-none grid-cols-[repeat(auto-fit,minmax(220px,1fr))] gap-3.5">
+        <section class="card">
           <h2 class="text-13 text-muted">{t.usagePage.spent}</h2>
           {@render amount(usage.spentUsd, usage.estimated, limit)}
-          <DayChart
-            days={usage.days}
-            first={usage.month}
-            today={shownToday}
-            estimated={usage.estimated}
-            note={ahead === undefined ? '' : t.usagePage.pace(usd(ahead, usage.estimated))}
-          />
+          {#if limit !== undefined}<Meter value={limit ? usage.spentUsd / limit : 1} bars={27} />{/if}
         </section>
-        <section class="card flex-none rounded-3xl!">
-          {#if lines.length > 0}<AgentList rows={lines} />{:else}<p class="text-muted">{t.usagePage.nothing}</p>{/if}
-        </section>
-      {:else}
-        <div class="grid flex-none grid-cols-[repeat(auto-fit,minmax(220px,1fr))] gap-3.5">
+        {#if ahead !== undefined}
           <section class="card">
-            <h2 class="text-13 text-muted">{t.usagePage.spent}</h2>
-            {@render amount(usage.spentUsd, usage.estimated, limit)}
-            {#if limit !== undefined}<Meter value={limit ? usage.spentUsd / limit : 1} bars={27} />{/if}
+            <h2 class="text-13 text-muted">{t.usagePage.forecast}</h2>
+            {@render amount(ahead, usage.estimated, undefined)}
+            {#if limit !== undefined}
+              <p class={['text-13', ahead <= limit ? 'text-green-ink' : 'text-red-ink']}>
+                {ahead <= limit ? t.usagePage.within : t.usagePage.beyond}
+              </p>
+            {/if}
           </section>
-          {#if ahead !== undefined}
-            <section class="card">
-              <h2 class="text-13 text-muted">{t.usagePage.forecast}</h2>
-              {@render amount(ahead, usage.estimated, undefined)}
-              {#if limit !== undefined}
-                <p class={['text-13', ahead <= limit ? 'text-green-ink' : 'text-red-ink']}>
-                  {ahead <= limit ? t.usagePage.within : t.usagePage.beyond}
-                </p>
-              {/if}
-            </section>
-          {/if}
-          {#if usage.cachedShare !== undefined}
-            <section class="card">
-              <h2 class="text-13 text-muted">{t.usagePage.reused}</h2>
-              <p class="text-34 font-semibold tabular-nums">{Math.round(usage.cachedShare * 100)}%</p>
-              <p class="text-13 text-muted">{t.usagePage.reusedNote}</p>
-            </section>
-          {/if}
-        </div>
-        <section class="card flex-none">
-          <DayChart days={usage.days} first={usage.month} today={shownToday} estimated={usage.estimated} />
-        </section>
-        <section class="card flex-none overflow-x-auto">
-          {#if lines.length > 0}<AgentTable rows={lines} />{:else}<p class="text-muted">{t.usagePage.nothing}</p>{/if}
-        </section>
-      {/if}
-    </div>
-  </main>
-  {#if narrow.current}<Tabs />{/if}
-</div>
+        {/if}
+        {#if usage.cachedShare !== undefined}
+          <section class="card">
+            <h2 class="text-13 text-muted">{t.usagePage.reused}</h2>
+            <p class="text-34 font-semibold tabular-nums">{Math.round(usage.cachedShare * 100)}%</p>
+            <p class="text-13 text-muted">{t.usagePage.reusedNote}</p>
+          </section>
+        {/if}
+      </div>
+      <section class="card flex-none">
+        <DayChart days={usage.days} first={usage.month} today={shownToday} estimated={usage.estimated} />
+      </section>
+      <section class="card flex-none overflow-x-auto">
+        {#if lines.length > 0}<AgentTable rows={lines} />{:else}<p class="text-muted">{t.usagePage.nothing}</p>{/if}
+      </section>
+    {/if}
+  </div>
+</SectionPage>

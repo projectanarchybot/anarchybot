@@ -126,6 +126,14 @@ impl Fixture {
         Ok(self.store.messages(id, before, through, limit).await?)
     }
 
+    /// The first turn, with what it has written so far saved.
+    async fn writing(&self, draft: &str) -> Result<StartedTurn> {
+        let turn = self.started().await?;
+        self.store
+            .save_draft(turn.answer.id.clone(), draft.to_owned());
+        Ok(turn)
+    }
+
     async fn next(&self) -> Result<Option<StartedTurn>> {
         match self.store.next_turn(MessageId::random(), 15).await? {
             Some(Next::Started(turn)) => Ok(Some(*turn)),
@@ -362,10 +370,7 @@ async fn a_restart_repeats_a_turn_that_had_said_nothing_but_only_once() -> Resul
 #[tokio::test]
 async fn a_restart_keeps_what_was_written_and_asks_the_person() -> Result<()> {
     let fixture = Fixture::new().await?;
-    let turn = fixture.started().await?;
-    fixture
-        .store
-        .save_draft(turn.answer.id.clone(), "pela metade".to_owned());
+    fixture.writing("pela metade").await?;
 
     let fixture = fixture.restart().await?;
 

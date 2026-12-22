@@ -83,10 +83,7 @@ async fn a_search_can_stay_in_one_project_and_the_newest_come_first() -> Result<
 #[tokio::test]
 async fn an_answer_is_found_as_it_is_written_and_as_it_ends() -> Result<()> {
     let fixture = Fixture::new().await?;
-    let turn = fixture.started().await?;
-    fixture
-        .store
-        .save_draft(turn.answer.id.clone(), "rascunho".to_owned());
+    let turn = fixture.writing("rascunho").await?;
     fixture.finish(&turn, done("resposta pronta")).await?;
 
     assert!(fixture.store.search("rascunho", None).await?.is_empty());
