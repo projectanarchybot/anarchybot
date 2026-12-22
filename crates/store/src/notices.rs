@@ -121,16 +121,24 @@ impl Store {
         self.read(push_key).await
     }
 
-    /// Keeps the key, unless there is one already. Returns the one that stands.
+    /// Keeps the key in the place of `unreadable`, unless another did it first. Returns the one that
+    /// stands. The subscriptions made with one that is gone would never be reached again.
     ///
     /// # Errors
     ///
     /// Fails when the database cannot be written.
-    pub async fn keep_push_key(&self, key: Sealed) -> Result<Sealed, StoreError> {
+    pub async fn keep_push_key(
+        &self,
+        key: Sealed,
+        unreadable: Option<Sealed>,
+    ) -> Result<Sealed, StoreError> {
         let change = move |connection: &Connection| {
             let sql = "UPDATE settings SET vapid_nonce = ?1, vapid_key = ?2
-                WHERE vapid_key IS NULL";
-            connection.execute(sql, params![key.nonce, key.value])?;
+                WHERE vapid_key IS ?3";
+            let old = unreadable.map(|old| old.value);
+            if connection.execute(sql, params![key.nonce, key.value, old])? > 0 {
+                connection.execute("DELETE FROM push_subscriptions", [])?;
+            }
             push_key(connection)?.ok_or(StoreError::NotFound("push key"))
         };
         self.writer.write(change).await

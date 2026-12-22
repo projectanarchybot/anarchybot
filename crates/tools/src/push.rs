@@ -40,8 +40,8 @@ const ENDINGS: [&str; 3] = [
 const SEND: Duration = Duration::from_secs(10);
 /// How long a proof of the sender holds. The services take up to a day.
 const PROOF_SECONDS: u64 = 12 * 60 * 60;
-/// Who the service may write to about the sender. It has to be there, and says nothing of anyone.
-const CONTACT: &str = "mailto:notices@example.com";
+/// Where the service may read about the sender. It has to be there, and says nothing of anyone.
+const CONTACT: &str = "https://github.com/projectanarchybot/anarchybot";
 const POINT: usize = 65;
 const AUTH: usize = 16;
 const SALT: usize = 16;

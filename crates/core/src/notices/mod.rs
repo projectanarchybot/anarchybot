@@ -15,7 +15,7 @@ use std::{
 
 use anarchy_store::{
     AgentId, ApprovalId, Asked, BrowserId, ConnectorError, ConversationId, Language, NoticeKinds,
-    NoticePreferences, NoticeWay, PushSubscription,
+    NoticePreferences, NoticeWay, PushSubscription, Sealed,
 };
 use anarchy_tools::{Delivery, Http, PushMessage, Subscription, VapidKey, text::clean};
 use sha2::{Digest, Sha256};
@@ -302,19 +302,21 @@ impl Inner {
         }
     }
 
-    /// The key of this server, made at its first use.
+    /// The key of this server, made at its first use, and again when the vault that sealed it is
+    /// gone.
     async fn push_identity(&self) -> Result<VapidKey, CoreError> {
         let vault = self.accounts.vault()?;
-        let sealed = match self.store.push_key().await? {
-            Some(sealed) => sealed,
-            None => {
-                let made = VapidKey::generate().map_err(|_| CoreError::Crypto)?;
-                let made = vault.seal(PUSH_KEY_ID, &Secret::new(made.to_string()))?;
-                self.store.keep_push_key(made).await?
-            }
+        let read = |sealed: &Sealed| {
+            let kept = vault.unseal(PUSH_KEY_ID, sealed)?;
+            VapidKey::read(kept.expose()).map_err(|_| CoreError::Crypto)
         };
-        let kept = vault.unseal(PUSH_KEY_ID, &sealed)?;
-        VapidKey::read(kept.expose()).map_err(|_| CoreError::Crypto)
+        let kept = self.store.push_key().await?;
+        if let Some(key) = kept.as_ref().and_then(|sealed| read(sealed).ok()) {
+            return Ok(key);
+        }
+        let made = VapidKey::generate().map_err(|_| CoreError::Crypto)?;
+        let made = vault.seal(PUSH_KEY_ID, &Secret::new(made.to_string()))?;
+        read(&self.store.keep_push_key(made, kept).await?)
     }
 }
 

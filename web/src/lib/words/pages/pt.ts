@@ -134,7 +134,7 @@ const pt = {
     routinesNote: 'Na hora em que acontece',
     withText: 'Mostrar o começo',
     withTextNote: 'Sem isso, o texto não vai no aviso',
-    way: 'Avisos de onde',
+    way: 'Por onde avisar',
     browser: 'Este navegador',
     notConnected: 'Não conectado',
     waitingCode: 'Falta mandar o código',

@@ -70,6 +70,17 @@ async fn away_and_tied() -> Result<(FakeAway, Team)> {
     Ok((fake, team))
 }
 
+/// Waits for the settings to show the notices that way.
+async fn until(tab: &mut Tab, seen: impl Fn(&Value) -> bool) -> Result<()> {
+    timeout(PATIENCE, async {
+        while !seen(&tab.settings(json!({"type": "settings"})).await?["notices"]) {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        Ok(())
+    })
+    .await?
+}
+
 async fn tied(tab: &mut Tab) -> Result<bool> {
     let settings = tab.settings(json!({"type": "settings"})).await?;
     Ok(settings["notices"]["bot"]["tied"] == true)
@@ -235,14 +246,7 @@ async fn a_browser_is_told_through_its_push_service() -> Result<()> {
     team.tab.settings(subscribe(&fake.endpoint("gone"))).await?;
     team.answered("echo sumiu").await?;
     fake.first_push("gone").await?;
-    timeout(PATIENCE, async {
-        while team.tab.settings(json!({"type": "settings"})).await?["notices"]["subscribed"] == true
-        {
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
-        anyhow::Ok(())
-    })
-    .await??;
+    until(&mut team.tab, |notices| notices["subscribed"] == false).await?;
     assert!(fake.pushed("trap").is_empty());
     team.running.server.shutdown().await;
     Ok(())
@@ -267,6 +271,41 @@ async fn a_subscription_ends_with_its_session() -> Result<()> {
 
     fake.first_push("ok").await?;
     assert!(fake.pushed("theirs").is_empty());
+    team.running.server.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_lost_vault_key_leaves_the_settings_and_the_notices_working() -> Result<()> {
+    let (fake, mut team) = away_and_tied().await?;
+    let settings = team.tab.settings(subscribe(&fake.endpoint("ok"))).await?;
+    let before = settings["notices"]["pushKey"].clone();
+    let Team { running, tab, nina } = team;
+    drop(tab);
+    let Running {
+        server, folders, ..
+    } = running;
+    server.shutdown().await;
+    std::fs::remove_file(folders.root.path().join("data/vault.key"))?;
+
+    let running = Running::over(folders, PING_EVERY).await?;
+    let tab = running.tab().await?;
+    let mut team = Team { running, tab, nina };
+    let settings = team.tab.settings(json!({"type": "settings"})).await?;
+
+    assert!(settings["notices"]["pushKey"].is_string());
+    assert_ne!(settings["notices"]["pushKey"], before);
+    // The token cannot be read either, and the screen says that it has to be typed again.
+    until(&mut team.tab, |notices| {
+        notices["bot"]["error"] == "refused"
+    })
+    .await?;
+    team.tab
+        .settings(subscribe(&fake.endpoint("again")))
+        .await?;
+    team.answered("echo voltei").await?;
+    fake.first_push("again").await?;
+    assert!(fake.pushed("ok").is_empty());
     team.running.server.shutdown().await;
     Ok(())
 }

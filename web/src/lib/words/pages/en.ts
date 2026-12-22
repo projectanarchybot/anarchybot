@@ -134,7 +134,7 @@ const en: PageWords = {
     routinesNote: 'As soon as it happens',
     withText: 'Show the beginning',
     withTextNote: 'Without it, no text is sent',
-    way: 'Notices of where',
+    way: 'Where the notices go',
     browser: 'This browser',
     notConnected: 'Not connected',
     waitingCode: 'The code is still to be sent',
