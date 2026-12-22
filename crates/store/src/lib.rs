@@ -14,6 +14,7 @@ mod connectors;
 mod conversations;
 mod error;
 mod files;
+mod groups;
 mod logins;
 mod memory;
 mod notices;
@@ -55,6 +56,7 @@ pub use connectors::Connector;
 pub use conversations::{Removed, Sent};
 pub use error::StoreError;
 pub use files::{make_folder, open_to_agents};
+pub use groups::Group;
 pub use memory::{MemoryPage, Origin, PageDraft, PageFound, PageName, PageVersion, Source};
 pub use notices::{
     NoticeKinds, NoticePreferences, PushSubscription, TelegramLink, TelegramMessage,
@@ -76,7 +78,7 @@ pub use types::{
     AccountId, Agent, AgentId, AgentTurn, Answer, Answered, Approval, ApprovalId, Asked, AskedBy,
     Attached, Attachment, AttachmentId, AttachmentKind, Autonomy, Before, BrowserId, Ceiling,
     Changed, Chosen, Color, ConnectorError, ConnectorId, Conversation, ConversationId,
-    ConversationSummary, DEEPEST, Engine, Errand, Exact, Failure, FailureKind, InvalidId,
+    ConversationSummary, DEEPEST, Engine, Errand, Exact, Failure, FailureKind, GroupId, InvalidId,
     InvitationId, Language, Line, Message, MessageId, NewMessage, NoteId, NoticeWay, OffReason,
     Page, PageId, PersonId, Place, Profile, Project, ProjectId, ProposalId, ProviderId,
     ReadyToStart, Removal, Role, RoutineId, SecretId, Shape, SkillIcon, SkillId, StartedTurn, Step,

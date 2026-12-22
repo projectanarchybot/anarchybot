@@ -51,6 +51,8 @@
     {"type": "stopAssembly"},
     {"type": "previewPorts"},
     {"type": "openPreview", "port": 1, "path": "/"},
+    {"type": "putGroup", "projectId": "a", "id": "a", "name": "n", "agentIds": ["a"]},
+    {"type": "removeGroup", "id": "a"},
     {"type": "removeRoutine", "id": "a"},
     {"type": "runRoutine", "id": "a"},
     {"type": "newCallAddress", "id": "a"},

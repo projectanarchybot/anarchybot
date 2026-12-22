@@ -14,6 +14,18 @@ const pt = {
     link: 'O link que o programa abre já entra sozinho, sem código.',
   },
   tomorrow: 'amanhã',
+  groups: {
+    title: 'Grupos',
+    manage: 'Ver e mudar grupos',
+    save: 'Salvar como grupo',
+    name: 'Nome do grupo',
+    agents: 'Agentes do grupo',
+    change: (name: string) => `Mudar ${name}`,
+    remove: (name: string) => `Apagar ${name}`,
+    removeConfirm: 'Apagar grupo',
+    removeText: 'As conversas começadas com ele continuam como estão.',
+    none: 'Nenhum grupo neste projeto.',
+  },
   routinesPage: {
     add: 'Nova rotina',
     none: 'Nenhuma rotina ainda.',

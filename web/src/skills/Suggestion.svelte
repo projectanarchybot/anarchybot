@@ -9,7 +9,7 @@
   import Button from '../ui/Button.svelte'
   import Difference from '../ui/Difference.svelte'
   import { draftOf } from './drafts'
-  import UsedBy from './UsedBy.svelte'
+  import AgentToggles from '../ui/AgentToggles.svelte'
 
   /** `skill` is the one it changes, absent for a new one. */
   type Props = { proposal: SkillProposal; skill?: Skill }
@@ -46,7 +46,7 @@
   <div class="max-h-80 overflow-y-auto">
     <Difference before={skill ? whole(skill.about, skill.text) : ''} after={whole(proposal.about, proposal.text)} label={t.skills.difference} />
   </div>
-  {#if !skill}<UsedBy bind:agentIds={chosen} />{/if}
+  {#if !skill}<AgentToggles label={t.skills.usedBy} bind:agentIds={chosen} />{/if}
   {#if answering.failure}<Alert>{answering.failure}</Alert>{/if}
   {#if app.participates}
     <div class="flex items-center gap-2">

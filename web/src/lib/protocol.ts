@@ -123,6 +123,9 @@ export type People = {
   public: boolean
 }
 
+/** Saved agents to start a conversation with. Changing it changes no conversation. */
+export type Group = { id: string; projectId: string; name: string; agentIds: string[] }
+
 export type Workspace = {
   /** Who is at this tab. Absent for the owner. */
   me?: Me
@@ -138,6 +141,8 @@ export type Workspace = {
   browser?: true
   agents: Agent[]
   conversations: ConversationSummary[]
+  /** Of every project. Absent while there is none. */
+  groups?: Group[]
   spend?: Spend
   /** Every request waiting for the person, of all projects. */
   requests: Request[]
@@ -749,6 +754,9 @@ export type DeskQuestion =
 /** Each of these is answered with the routines of the project as they stand after it. */
 export type RoutineQuestion =
   | { type: 'routines' }
+  /** Creates or changes a saved group of a project. */
+  | ({ type: 'putGroup' } & Group)
+  | { type: 'removeGroup'; id: string }
   | { type: 'putRoutine'; routine: RoutinePlan }
   | { type: 'removeRoutine'; id: string }
   | { type: 'runRoutine'; id: string }

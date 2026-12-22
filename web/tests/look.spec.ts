@@ -68,6 +68,13 @@ const importing = async (page: Page) => {
   await expect(page.getByRole('checkbox', { name: /Revisar mudança/ })).toBeChecked()
 }
 
+const savingGroup = async (page: Page) => {
+  await press(page, 'Salvar como grupo')
+  await page.getByRole('dialog', { name: 'Salvar como grupo' }).getByRole('textbox', { name: 'Nome' }).fill('Time do site')
+  await page.getByRole('dialog', { name: 'Salvar como grupo' }).getByRole('button', { name: 'Salvar' }).click()
+  await expect(page.getByRole('button', { name: 'Time do site' })).toBeVisible()
+}
+
 const searching = async (page: Page) => {
   await press(page, 'Buscar')
   await page.getByRole('combobox', { name: 'Buscar nas conversas' }).fill('cobranca')
@@ -245,6 +252,8 @@ const screens: Screen[] = [
   { name: 'fim', path: '/?scene=still#/conversa/agenda', prepare: goUp },
   { name: 'fim-pedido', path: '/?scene=still', size: { width: 1440, height: 560 }, prepare: goUp },
   { name: 'nova', path: '/?scene=still#/nova', prepare: newConversation },
+  { name: 'nova-grupos', path: '/?scene=still#/nova', prepare: savingGroup },
+  { name: 'celular-nova-grupos', path: '/?scene=still#/nova', size: phone, prepare: savingGroup },
   { name: 'nova-chamar', path: '/?scene=still#/nova', prepare: callInDialog },
   { name: 'agente', path: '/?scene=still#/agentes/nina', prepare: form },
   { name: 'agente-novo', path: '/?scene=still#/agentes/novo', prepare: form },

@@ -10,7 +10,7 @@
   import MarkdownField from '../ui/MarkdownField.svelte'
   import { fieldsOf, LONGEST_ABOUT, LONGEST_NAME, LONGEST_TEXT, tooLong } from './drafts'
   import IconPicker from './IconPicker.svelte'
-  import UsedBy from './UsedBy.svelte'
+  import AgentToggles from '../ui/AgentToggles.svelte'
 
   type Props = {
     first: { saved: SkillDraft; draft?: SkillDraft }
@@ -68,7 +68,7 @@
       <IconPicker bind:icon={editing.draft.icon} bind:color={editing.draft.color} />
       <MarkdownField label={t.skills.text} placeholder={t.skills.textHint} preview={open} bind:value={editing.draft.text} />
       {#if long}<Alert>{t.skills.tooLong(LONGEST_TEXT / 1000)}</Alert>{/if}
-      <UsedBy bind:agentIds={editing.draft.agentIds} />
+      <AgentToggles label={t.skills.usedBy} bind:agentIds={editing.draft.agentIds} />
     </EditorForm>
   </div>
 </main>

@@ -14,9 +14,11 @@
     busy?: boolean
     onclose: () => void
     onsubmit: () => void
+    /** Something else that can be done with what was filled in, away from the two ways out. */
+    aside?: Snippet
     children: Snippet
   }
-  let { title, submitLabel, busy = false, onclose, onsubmit, children }: Props = $props()
+  let { title, submitLabel, busy = false, onclose, onsubmit, aside, children }: Props = $props()
 
   const titleId = $props.id()
 </script>
@@ -37,6 +39,7 @@
     </header>
     <div class="min-h-0 overflow-y-auto px-6 pb-4.5 max-mid:px-5">{@render children()}</div>
     <footer class="flex flex-none items-center justify-end gap-2 px-6 py-4.5 max-mid:px-5 max-mid:pt-0 max-mid:pb-5 mid:border-t mid:border-line">
+      {#if aside}<div class="mr-auto">{@render aside()}</div>{/if}
       {#if !narrow.current}<Button look="quiet" onclick={onclose}>{t.cancel}</Button>{/if}
       <Button look="strong" class="h-10 px-4.5 max-mid:h-13 max-mid:flex-1 max-mid:text-16" type="submit" aria-busy={busy}>
         {submitLabel}

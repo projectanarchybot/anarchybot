@@ -9,8 +9,8 @@ use std::{
 
 use anarchy_core::{CoreError, OpenConversation, Request, Secret, Who};
 use anarchy_store::{
-    AgentId, BrowserId, Choices, ConnectorId, ConversationId, Engine, MessageId, Month, Profile,
-    ProjectId, ProviderId, PushSubscription, Role, RoutineId, StoreError,
+    AgentId, BrowserId, Choices, ConnectorId, ConversationId, Engine, GroupId, MessageId, Month,
+    Profile, ProjectId, ProviderId, PushSubscription, Role, RoutineId, StoreError,
 };
 use axum::extract::ws::{Utf8Bytes, close_code};
 
@@ -451,6 +451,15 @@ impl Session {
                 })?;
                 return Ok(Some(Payload::Code(code)));
             }
+            Command::PutGroup {
+                project_id,
+                id,
+                name,
+                agent_ids,
+            } => {
+                core.save_group(project_id, id, &name, agent_ids).await?;
+            }
+            Command::RemoveGroup { id } => core.remove_group(id).await?,
             Command::Routines => return self.routines().await,
             Command::PutRoutine { routine } => {
                 core.save_routine(self.project()?, routine).await?;

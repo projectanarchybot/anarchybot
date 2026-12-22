@@ -5,7 +5,7 @@ use std::{collections::HashMap, sync::Arc, time::Duration};
 
 use anarchy_core::{CoreError, Models};
 use anarchy_store::{
-    Agent, AgentId, Asked, ConversationSummary, ProjectId, ProjectUse, Spending, StoreError,
+    Agent, AgentId, Asked, ConversationSummary, Group, ProjectId, ProjectUse, Spending, StoreError,
 };
 use axum::extract::ws::Utf8Bytes;
 use tokio::{sync::watch, time::sleep};
@@ -31,12 +31,13 @@ struct Common {
     models: Models,
     providers: Vec<ProviderModels>,
     requests: Vec<Asked>,
+    groups: Vec<Group>,
     spending: Spending,
     skill_proposals: u32,
 }
 
 async fn common(app: &App) -> Result<Common, CoreError> {
-    let (projects, agents, free_since, requests, spending, providers, skill_proposals) = tokio::try_join!(
+    let (projects, agents, free_since, requests, spending, providers, skill_proposals, groups) = tokio::try_join!(
         app.core.project_uses(),
         app.core.agents(),
         app.core.last_turn_ends(),
@@ -44,6 +45,7 @@ async fn common(app: &App) -> Result<Common, CoreError> {
         app.core.spending(),
         app.core.providers(),
         app.core.skill_proposals_waiting(),
+        app.core.groups(),
     )?;
     Ok(Common {
         projects,
@@ -59,6 +61,7 @@ async fn common(app: &App) -> Result<Common, CoreError> {
             })
             .collect(),
         requests,
+        groups,
         spending,
         skill_proposals,
     })
@@ -139,6 +142,7 @@ async fn read(app: &App, common: &Common, shown: &ProjectUse) -> Result<Utf8Byte
             providers: &common.providers,
         },
         conversations,
+        groups: &common.groups,
         live,
         requests: &common.requests,
         routines_rev: app.hub.routines_rev(),

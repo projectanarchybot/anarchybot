@@ -1,7 +1,7 @@
 <script module lang="ts">
   import { later } from '../lib/lazy'
 
-  const dialog = later(() => import('./NameDialog.svelte'))
+  const dialog = later(() => import('../ui/NameDialog.svelte'))
 </script>
 
 <script lang="ts">
@@ -148,6 +148,7 @@
 {#if renaming && you}
   {#await dialog() then { default: NameDialog }}
     <NameDialog
+      title={t.people.rename}
       name={you.name}
       onclose={() => (renaming = false)}
       onsave={(name) => {

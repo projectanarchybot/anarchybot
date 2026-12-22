@@ -14,6 +14,7 @@ mod engines;
 mod error;
 mod event;
 mod gate;
+mod groups;
 mod history;
 mod limits;
 mod logins;

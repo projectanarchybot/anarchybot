@@ -93,7 +93,8 @@ text_ids!(
     ProviderId,
     SkillId,
     PersonId,
-    InvitationId
+    InvitationId,
+    GroupId
 );
 
 impl PersonId {

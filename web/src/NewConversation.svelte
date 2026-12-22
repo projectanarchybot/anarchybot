@@ -1,11 +1,14 @@
 <script lang="ts">
   import { untrack } from 'svelte'
   import MentionField from './conversation/MentionField.svelte'
+  import GroupChips from './groups/GroupChips.svelte'
+  import GroupsDialog from './groups/GroupsDialog.svelte'
   import { narrow, useApp } from './lib/app.svelte'
+  import { Asking } from './lib/asking.svelte'
   import { choosable, latestTeam } from './lib/agents'
   import { takesFiles } from './lib/files'
-  import type { Workspace } from './lib/protocol'
-  import { NEW_AGENT_ID, newAgentHref } from './lib/route'
+  import type { Group, Question, Workspace } from './lib/protocol'
+  import { NEW_AGENT_ID, newAgentHref, newId } from './lib/route'
   import { t } from './lib/page-texts'
   import ProjectSelect from './projects/ProjectSelect.svelte'
   import AgentBadge from './ui/AgentBadge.svelte'
@@ -13,7 +16,10 @@
   import Button from './ui/Button.svelte'
   import Dialog from './ui/Dialog.svelte'
   import Icon from './ui/Icon.svelte'
+  import IconButton from './ui/IconButton.svelte'
   import type { IconName } from './ui/icons'
+  import { more } from './ui/moreIcons'
+  import NameDialog from './ui/NameDialog.svelte'
 
   type Props = { workspace: Workspace }
   let { workspace }: Props = $props()
@@ -29,6 +35,22 @@
   const others = $derived(agents.filter((agent) => !chosen.includes(agent.id)))
   /** Follows the project of the tab, until another one is chosen here for this conversation. */
   let projectId = $derived(workspace.project?.id ?? '')
+
+  const groups = $derived((workspace.groups ?? []).filter((group) => group.projectId === projectId))
+  const asking = new Asking()
+  let managing = $state(false)
+  let naming = $state(false)
+
+  const change = (question: Question) => void asking.run(() => app.ask(question))
+
+  function keep({ id, projectId, name, agentIds }: Group) {
+    change({ type: 'putGroup', id, projectId, name, agentIds })
+  }
+
+  function saveAsGroup(name: string) {
+    naming = false
+    keep({ id: newId(), projectId, name, agentIds: team.map((agent) => agent.id) })
+  }
 
   function bring(id: string) {
     if (!chosen.includes(id)) chosen = [...chosen, id]
@@ -54,7 +76,23 @@
   </span>
 {/snippet}
 
-<Dialog title={t.newConversation} submitLabel={t.start} onclose={() => app.closeComposer()} onsubmit={start}>
+{#snippet saveGroup()}
+  {#if narrow.current}
+    <IconButton icon={more.bookmark} label={t.groups.save} look="outline" size={52} onclick={() => (naming = true)} />
+  {:else}
+    <Button look="quiet" class="flex h-10 items-center gap-2 px-2" onclick={() => (naming = true)}>
+      <Icon name={more.bookmark} />{t.groups.save}
+    </Button>
+  {/if}
+{/snippet}
+
+<Dialog
+  title={t.newConversation}
+  submitLabel={t.start}
+  aside={team.length > 0 ? saveGroup : undefined}
+  onclose={() => app.closeComposer()}
+  onsubmit={start}
+>
   <div class="flex flex-col gap-4" {@attach takesFiles(app.canAttach ? add : undefined)}>
     {#if app.createRefused}<Alert>{t.notStarted(t.refusal[app.createRefused])}</Alert>{/if}
     <MentionField
@@ -69,6 +107,11 @@
       bind:element={field}
       onsend={start}
     />
+
+    {#if asking.failure}<Alert>{asking.failure}</Alert>{/if}
+    {#if groups.length > 0}
+      <GroupChips {groups} {chosen} onchoose={(group) => (chosen = group.agentIds)} onmanage={() => (managing = true)} />
+    {/if}
 
     <div class="flex flex-col gap-1 max-mid:gap-0">
       <div class="flex min-h-11 items-center max-mid:min-h-13 max-mid:gap-2">
@@ -160,3 +203,11 @@
     </div>
   </div>
 </Dialog>
+
+<!-- After the form, not inside it: each of these has a form of its own. -->
+{#if managing}
+  <GroupsDialog {groups} onchange={keep} onremove={(id) => change({ type: 'removeGroup', id })} onclose={() => (managing = false)} />
+{/if}
+{#if naming}
+  <NameDialog title={t.groups.save} onclose={() => (naming = false)} onsave={saveAsGroup} />
+{/if}

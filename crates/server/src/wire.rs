@@ -7,11 +7,11 @@ use anarchy_core::{
 use anarchy_store::{
     AccountId, Agent, AgentId, AgentSpending, Answer, Approval, ApprovalId, Asked, Attachment,
     AttachmentId, BrowserId, Chosen, Color, ConnectorError, ConnectorId, ConversationId, Engine,
-    FailureKind, Found, Handoff, InvitationId, Language, MemoryOverview, MemoryPage, Message,
-    MessageId, MonthUsage, Note, NoteId, NoticeKinds, NoticePreferences, NoticeWay, PageDraft,
-    PageFound, PageId, PageVersion, PersonId, PersonName, Profile, ProjectId, ProposalId,
-    ProviderId, Role, Routine, RoutineId, RoutinePlan, SecretId, Shape, Skill, SkillDraft, SkillId,
-    SkillVersion, SkillsOverview, Step, StepKind, Teamwork,
+    FailureKind, Found, Group, GroupId, Handoff, InvitationId, Language, MemoryOverview,
+    MemoryPage, Message, MessageId, MonthUsage, Note, NoteId, NoticeKinds, NoticePreferences,
+    NoticeWay, PageDraft, PageFound, PageId, PageVersion, PersonId, PersonName, Profile, ProjectId,
+    ProposalId, ProviderId, Role, Routine, RoutineId, RoutinePlan, SecretId, Shape, Skill,
+    SkillDraft, SkillId, SkillVersion, SkillsOverview, Step, StepKind, Teamwork,
 };
 use axum::extract::ws::Utf8Bytes;
 use serde::{Deserialize, Serialize};
@@ -278,6 +278,16 @@ pub(crate) enum Command {
     OpenPreview {
         port: u16,
         path: String,
+    },
+    /// Creates or changes a saved group of a project.
+    PutGroup {
+        project_id: ProjectId,
+        id: GroupId,
+        name: String,
+        agent_ids: Vec<AgentId>,
+    },
+    RemoveGroup {
+        id: GroupId,
     },
     PutRoutine {
         routine: RoutinePlan,
@@ -805,6 +815,9 @@ pub(crate) struct Workspace<'a> {
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub(crate) browser: bool,
     pub(crate) conversations: Vec<Summary>,
+    /// The saved groups of every project: a new conversation may be in another one.
+    #[serde(skip_serializing_if = "<[_]>::is_empty")]
+    pub(crate) groups: &'a [Group],
     pub(crate) live: Vec<Live>,
     /// Waiting for the person, in all projects.
     pub(crate) requests: &'a [Asked],

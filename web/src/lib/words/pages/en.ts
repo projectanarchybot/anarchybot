@@ -14,6 +14,18 @@ const en: PageWords = {
     link: 'The link the program opens already gets in, with no code.',
   },
   tomorrow: 'tomorrow',
+  groups: {
+    title: 'Groups',
+    manage: 'See and change groups',
+    save: 'Save as group',
+    name: 'Group name',
+    agents: 'Agents of the group',
+    change: (name: string) => `Change ${name}`,
+    remove: (name: string) => `Remove ${name}`,
+    removeConfirm: 'Remove group',
+    removeText: 'The conversations started with it stay as they are.',
+    none: 'No group in this project.',
+  },
   routinesPage: {
     add: 'New routine',
     none: 'No routines yet.',

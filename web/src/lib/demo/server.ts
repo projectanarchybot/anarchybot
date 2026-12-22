@@ -55,14 +55,7 @@ import { asViewer, DemoPeople } from './people'
 import { DemoSkills } from './skills'
 import { changeRoutines, demoRoutines } from './routines'
 import { searchIn } from './search'
-import {
-  changeSettings,
-  demoSettings,
-  emptySettings,
-  signedTo,
-  triedService,
-  TYPED_CLIENT_ADDRESS,
-} from './settings'
+import { changeSettings, demoSettings, emptySettings, signedTo, triedService, TYPED_CLIENT_ADDRESS, replaced, without } from './settings'
 import { usageOf } from './usage'
 
 /** `live` keeps going by itself. The others stand still, to be looked at and measured. `first` is before any choice and `viewer` is someone who only reads. */
@@ -170,7 +163,16 @@ export class DemoServer implements Connection {
       case 'removeAgent':
         return this.#setWorkspace({
           agents: this.#workspace.agents.map((agent) => (agent.id === question.agentId ? { ...agent, removed: true } : agent)),
+          groups: (this.#workspace.groups ?? [])
+            .map((group) => ({ ...group, agentIds: group.agentIds.filter((id) => id !== question.agentId) }))
+            .filter((group) => group.agentIds.length > 0),
         })
+      case 'putGroup': {
+        const { id, projectId, name, agentIds } = question
+        return this.#setWorkspace({ groups: replaced(this.#workspace.groups ?? [], { id, projectId, name, agentIds }) })
+      }
+      case 'removeGroup':
+        return this.#setWorkspace({ groups: without(this.#workspace.groups ?? [], question.id) })
       case 'answer':
         return this.#answer(question.approvalId, question.answer)
       case 'answered':

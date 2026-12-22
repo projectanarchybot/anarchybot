@@ -3,6 +3,7 @@ import archive from 'lucide-static/icons/archive.svg?raw'
 import arrowLeft from 'lucide-static/icons/arrow-left.svg?raw'
 import arrowRight from 'lucide-static/icons/arrow-right.svg?raw'
 import bell from 'lucide-static/icons/bell.svg?raw'
+import bookmark from 'lucide-static/icons/bookmark.svg?raw'
 import chevronRight from 'lucide-static/icons/chevron-right.svg?raw'
 import copy from 'lucide-static/icons/copy.svg?raw'
 import cpu from 'lucide-static/icons/cpu.svg?raw'
@@ -29,6 +30,7 @@ export const more = {
   arrowLeft: { svg: arrowLeft },
   arrowRight: { svg: arrowRight },
   bell: { svg: bell },
+  bookmark: { svg: bookmark },
   chevronRight: { svg: chevronRight },
   copy: { svg: copy },
   link: { svg: link },
