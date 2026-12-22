@@ -21,7 +21,7 @@ use super::{LONGEST_NOTE, LONGEST_PAGE, fits, foldered, named};
 use crate::{
     CoreError, Event, Inner, log, now,
     prompt::{fitting, one_line, outside_data},
-    toolbox::{FULL, WAITS, own_tool, own_use, text_property},
+    toolbox::{WAITS, own_reply, own_tool, own_use, text_property},
 };
 
 const SEARCH: &str = "search_memory";
@@ -171,14 +171,8 @@ impl Desk {
             } => self.propose(title, folder, text, version).await,
         };
         match done {
-            Ok(text) => ToolReply { text, ok: true },
             Err(CoreError::Store(StoreError::Changed)) => ToolReply::failed(CHANGED),
-            Err(CoreError::Store(StoreError::NoRoom(_))) => ToolReply::failed(FULL),
-            Err(CoreError::Invalid(why)) => ToolReply::failed(format!("Nothing was kept: {why}.")),
-            Err(error) => {
-                log("an agent could not use the memory", &error);
-                ToolReply::failed(FAILED)
-            }
+            done => own_reply(done, "an agent could not use the memory", FAILED),
         }
     }
 

@@ -1,6 +1,6 @@
-//! The tools of our own that one turn offers its engine: those of the memory of the team, those of
-//! the connectors of the agent, and the web request with its secrets. Their use is judged like any
-//! other, and done here.
+//! The tools of our own that one turn offers its engine: those of the memory of the team and of
+//! the skills, those of the connectors of the agent, and the web request with its secrets. Their use
+//! is judged like any other, and done here.
 
 use std::{
     collections::{HashMap, HashSet},
@@ -9,13 +9,13 @@ use std::{
 };
 
 use anarchy_engine::{Action, OfferedTool, ToolCall, ToolReply};
-use anarchy_store::{Agent, ConversationId};
+use anarchy_store::{Agent, ConversationId, StoreError};
 use anarchy_tools::{Http, REQUEST_TOOL, SecretRequest, request_tool, text::slug};
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
 use crate::{
-    Inner,
+    CoreError, Inner,
     connectors::Link,
     log,
     memory::tools::{Desk, MemoryRequest, memory_tools},
@@ -29,8 +29,7 @@ const MOST_TOOLS: usize = 128;
 
 /// What our tools answer when something is left for the person to say.
 pub(crate) const WAITS: &str = "It waits for the person to accept it. Do not propose it again.";
-pub(crate) const FULL: &str =
-    "Nothing was kept: there is no room. The person has to answer or delete some.";
+const FULL: &str = "Nothing was kept: there is no room. The person has to answer or delete some.";
 
 /// One of our own tools, whose input is an object.
 pub(crate) fn own_tool(
@@ -47,6 +46,19 @@ pub(crate) fn own_tool(
         name: name.to_owned(),
         description: description.to_owned(),
         input_schema: json!({"type": "object", "properties": properties, "required": required}),
+    }
+}
+
+/// What one of these tools answers, however it went. `what` is for the log.
+pub(crate) fn own_reply(done: Result<String, CoreError>, what: &str, failed: &str) -> ToolReply {
+    match done {
+        Ok(text) => ToolReply { text, ok: true },
+        Err(CoreError::Store(StoreError::NoRoom(_))) => ToolReply::failed(FULL),
+        Err(CoreError::Invalid(why)) => ToolReply::failed(format!("Nothing was kept: {why}.")),
+        Err(error) => {
+            log(what, &error);
+            ToolReply::failed(failed)
+        }
     }
 }
 
@@ -153,13 +165,15 @@ impl Toolbox {
         if call.action != Action::Other {
             return;
         }
-        if let Some(request) = MemoryRequest::parse(&call.tool, &call.input) {
+        let own = MemoryRequest::parse(&call.tool, &call.input)
+            .map(|request| request.map(|request| request.about()))
+            .or_else(|| {
+                SkillRequest::parse(&call.tool, &call.input)
+                    .map(|request| request.map(|request| request.about()))
+            });
+        if let Some(about) = own {
             call.action = Action::Own {
-                about: request.map_or_else(|_| String::new(), |request| request.about()),
-            };
-        } else if let Some(request) = SkillRequest::parse(&call.tool, &call.input) {
-            call.action = Action::Own {
-                about: request.map_or_else(|_| String::new(), |request| request.about()),
+                about: about.unwrap_or_default(),
             };
         } else if let Some((link, tool)) = self.connected.get(&call.tool) {
             call.action = Action::Connector {

@@ -19,7 +19,7 @@ use super::{LONGEST_ABOUT, LONGEST_SKILL_NAME, line, text_of};
 use crate::{
     CoreError, Event, Inner, log, now,
     prompt::{fitting, one_line},
-    toolbox::{FULL, WAITS, own_tool, own_use, text_property},
+    toolbox::{WAITS, own_reply, own_tool, own_use, text_property},
 };
 
 const READ: &str = "read_skill";
@@ -129,14 +129,8 @@ impl SkillDesk {
             } => self.propose(&name, &about, text, &reason).await,
         };
         match done {
-            Ok(text) => ToolReply { text, ok: true },
             Err(CoreError::Store(StoreError::Taken)) => ToolReply::failed(NOT_YOURS),
-            Err(CoreError::Store(StoreError::NoRoom(_))) => ToolReply::failed(FULL),
-            Err(CoreError::Invalid(why)) => ToolReply::failed(format!("Nothing was kept: {why}.")),
-            Err(error) => {
-                log("an agent could not use the skills", &error);
-                ToolReply::failed(FAILED)
-            }
+            done => own_reply(done, "an agent could not use the skills", FAILED),
         }
     }
 
