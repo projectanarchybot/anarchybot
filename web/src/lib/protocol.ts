@@ -92,6 +92,8 @@ export type ConversationSummary = {
   waiting?: number
   /** Absent for a loose one. */
   folderId?: string
+  /** When something last happened in it. */
+  updatedAt?: number
 }
 
 /** This month, of everyone. */
@@ -160,6 +162,9 @@ export type Mode = {
   advanced: boolean
   /** The one of the team that is their assistant. */
   assistantId?: string
+  /** What the screens call them, and what they suggest asking. */
+  callsMe?: string
+  subjects?: Subject[]
 }
 
 export type Manner = 'direct' | 'close' | 'formal'

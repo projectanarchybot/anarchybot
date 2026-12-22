@@ -12,7 +12,7 @@
   import type { Route } from './lib/route'
   import { t } from './lib/texts'
   import MobileHome from './MobileHome.svelte'
-  import { sections } from './lib/sections'
+  import { sectionsFor } from './lib/sections'
   import Sidebar from './Sidebar.svelte'
   import Logo from './ui/Logo.svelte'
 
@@ -43,6 +43,11 @@
   const browserPage = later(() => import('./browser/BrowserPage.svelte'))
   const search = later(() => import('./search/Search.svelte'))
   const openFolder = later(() => import('./folders/FolderPage.svelte'))
+  // The screens for daily life, which who sees everything does not download.
+  const welcome = lazy(() => import('./simple/welcome/Welcome.svelte'))
+  const today = lazy(() => import('./simple/Today.svelte'))
+  const menu = lazy(() => import('./simple/Menu.svelte'))
+
   const newConversation = later(() => import('./NewConversation.svelte'))
   const folderDialog = later(() => import('./projects/FolderDialog.svelte'))
   const assembleDialog = later(() => import('./team/AssembleDialog.svelte'))
@@ -57,13 +62,17 @@
 
   /** Home is where the choices still to be made are asked for. The other pages stay reachable. */
   const starting = $derived(
-    app.route.page === 'home' &&
+    !app.simple &&
+      app.route.page === 'home' &&
       workspace !== undefined &&
       app.owns &&
       (!workspace.project ||
         choosable(workspace.agents).length === 0 ||
         app.settings?.engines.every((engine) => !engine.account) === true),
   )
+
+  /** The first use of the simple screens goes on until there is an assistant. */
+  const welcoming = $derived(app.route.page === 'home' && app.simple && app.owns && !app.assistant)
 
   $effect(() => {
     const id = app.currentId
@@ -79,14 +88,18 @@
     skills: 'Skills',
     requests: t.requests,
     more: t.more,
-    ...Object.fromEntries(sections.map((section) => [section.page, section.label])),
+    conversations: t.conversations,
   }
-  const title = $derived(PAGE_NAMES[app.route.page] ?? app.current?.title)
+  const title = $derived(
+    sectionsFor(app.simple).find((section) => section.page === app.route.page)?.label ??
+      PAGE_NAMES[app.route.page] ??
+      app.current?.title,
+  )
 
   function shortcut(event: KeyboardEvent) {
     if (event.key.toLowerCase() !== 'k' || !(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return
     // Where there is nothing to search yet, the browser keeps the keys.
-    if (!workspace || starting || app.link.state === 'signedOut') return
+    if (!workspace || starting || welcoming || app.link.state === 'signedOut') return
     event.preventDefault()
     app.searching = !app.searching
   }
@@ -100,6 +113,10 @@
 />
 <svelte:document onvisibilitychange={() => (visible = document.visibilityState === 'visible')} />
 <svelte:head><title>{title ? `${title} | anarchy` : 'anarchy'}</title></svelte:head>
+
+{#snippet home(shown: NonNullable<typeof workspace>)}
+  {#await today() then { default: Today }}<Today workspace={shown} />{/await}
+{/snippet}
 
 {#snippet requests(shown: NonNullable<typeof workspace>)}
   {#await requestsPage() then { default: RequestsPage }}<RequestsPage workspace={shown} />{/await}
@@ -148,14 +165,24 @@
     {#await entering() then { default: Entering }}<Entering {expired} />{/await}
   {/if}
 {:else if workspace}
-  {#if starting}
+  {#if welcoming}
+    {#await welcome() then { default: Welcome }}<Welcome />{/await}
+  {:else if starting}
     {#await firstSteps() then { default: FirstSteps }}<FirstSteps {workspace} />{/await}
-  {:else if narrow.current && app.route.page === 'home'}
+  {:else if narrow.current && app.route.page === (app.simple ? 'conversations' : 'home')}
     <MobileHome {workspace} />
   {:else}
     <div class="flex h-full gap-3 mid:p-3">
-      {#if !narrow.current}<Sidebar {workspace} />{/if}
-      {#if app.route.page === 'agents'}
+      {#if !narrow.current}
+        {#if app.simple}
+          {#await menu() then { default: Menu }}<Menu {workspace} />{/await}
+        {:else}
+          <Sidebar {workspace} />
+        {/if}
+      {/if}
+      {#if app.simple && app.route.page === 'home'}
+        {@render home(workspace)}
+      {:else if app.route.page === 'agents'}
         {@render agents(workspace)}
       {:else if app.route.page === 'skills'}
         {@render skills(workspace)}

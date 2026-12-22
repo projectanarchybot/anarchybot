@@ -22,11 +22,13 @@ import inbox from 'lucide-static/icons/inbox.svg?raw'
 import key from 'lucide-static/icons/key-round.svg?raw'
 import logIn from 'lucide-static/icons/log-in.svg?raw'
 import menu from 'lucide-static/icons/menu.svg?raw'
+import messageCircle from 'lucide-static/icons/message-circle.svg?raw'
 import messages from 'lucide-static/icons/messages-square.svg?raw'
 import paperclip from 'lucide-static/icons/paperclip.svg?raw'
 import pencil from 'lucide-static/icons/pencil.svg?raw'
 import play from 'lucide-static/icons/play.svg?raw'
 import plus from 'lucide-static/icons/plus.svg?raw'
+import repeat from 'lucide-static/icons/repeat.svg?raw'
 import retry from 'lucide-static/icons/rotate-ccw.svg?raw'
 import search from 'lucide-static/icons/search.svg?raw'
 import send from 'lucide-static/icons/send.svg?raw'
@@ -35,9 +37,11 @@ import shield from 'lucide-static/icons/shield-check.svg?raw'
 import sparkle from 'lucide-static/icons/sparkle.svg?raw'
 import squarePen from 'lucide-static/icons/square-pen.svg?raw'
 import squareTerminal from 'lucide-static/icons/square-terminal.svg?raw'
+import sun from 'lucide-static/icons/sun.svg?raw'
 import trash from 'lucide-static/icons/trash-2.svg?raw'
 import trendingUp from 'lucide-static/icons/trending-up.svg?raw'
 import userPlus from 'lucide-static/icons/user-plus.svg?raw'
+import userRound from 'lucide-static/icons/user-round.svg?raw'
 import users from 'lucide-static/icons/users-round.svg?raw'
 import wifiOff from 'lucide-static/icons/wifi-off.svg?raw'
 import wifi from 'lucide-static/icons/wifi.svg?raw'
@@ -69,11 +73,13 @@ export const icons = {
   key,
   logIn,
   menu,
+  messageCircle,
   messages,
   paperclip,
   pencil,
   play,
   plus,
+  repeat,
   retry,
   search,
   send,
@@ -82,9 +88,11 @@ export const icons = {
   sparkle,
   squarePen,
   squareTerminal,
+  sun,
   trash,
   trendingUp,
   userPlus,
+  userRound,
   users,
   wifi,
   wifiOff,

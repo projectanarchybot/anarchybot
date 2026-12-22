@@ -28,6 +28,8 @@ import {
   type TerminalLine,
   type Workspace,
   type NewMessage,
+  type NewAssistant,
+  type Persona,
 } from '../protocol'
 import {
   answeredBefore,
@@ -55,6 +57,7 @@ import { DemoMemory } from './memory'
 import { asViewer, DemoPeople } from './people'
 import { DemoSkills } from './skills'
 import { changeRoutines, demoRoutines } from './routines'
+import { dailyConversations, dailyRoutines, dailyWorkspace, modeOf, persona, started } from './daily'
 import { searchIn } from './search'
 import {
   changeSettings,
@@ -70,8 +73,8 @@ import {
 import { changeFlows, demoFlows, startedRun } from './flows'
 import { usageOf } from './usage'
 
-/** `live` keeps going by itself. The others stand still, to be looked at and measured. `first` is before any choice, `keys` the same where only API keys are taken, and `viewer` is someone who only reads. */
-export type Scene = 'live' | 'still' | 'states' | 'limits' | 'offline' | 'hostile' | 'first' | 'keys' | 'team' | 'viewer'
+/** `live` keeps going by itself. The others stand still, to be looked at and measured. `first` is before any choice, `keys` the same where only API keys are taken, `viewer` is someone who only reads, `day` the simple screens and `welcome` their first use. */
+export type Scene = 'live' | 'still' | 'states' | 'limits' | 'offline' | 'hostile' | 'first' | 'keys' | 'team' | 'viewer' | 'day' | 'welcome'
 
 type Turn = { conversationId: string; agentId: string; text: string }
 
@@ -90,6 +93,7 @@ export class DemoServer implements Connection {
   #answered: AnsweredRequest[] = answeredBefore
   #people = new DemoPeople()
   #routines = demoRoutines
+  #persona = persona
   #desk = new DemoDesk()
   #browser = new DemoBrowser()
   #memory: DemoMemory
@@ -116,11 +120,19 @@ export class DemoServer implements Connection {
           ? [teamwork]
           : conversations
     this.#conversations = new Map(list.map((conversation) => [conversation.id, conversation]))
-    const isNew = scene === 'first' || scene === 'keys'
+    const isNew = scene === 'first' || scene === 'keys' || scene === 'welcome'
     this.#memory = new DemoMemory(isNew)
     this.#skills = new DemoSkills(isNew)
+    if (scene === 'day') {
+      this.#workspace = dailyWorkspace(workspace.models)
+      this.#conversations = new Map(dailyConversations.map((conversation) => [conversation.id, conversation]))
+      this.#routines = dailyRoutines
+      return
+    }
     if (!isNew) {
       this.#workspace = { ...workspace, proposals: this.#memory.waiting, skillProposals: this.#skills.waiting, ...(scene === 'viewer' && asViewer) }
+      // Everything on screen, as whoever already used the program has it.
+      this.#workspace.modes = [{ personId: this.#workspace.me?.id ?? 'owner', advanced: true }]
       return
     }
     const { models } = workspace
@@ -171,6 +183,14 @@ export class DemoServer implements Connection {
         return this.#showProject(question.projectId)
       case 'profile':
         return this.#profile(question.agentId)
+      case 'setMode':
+        return this.#setMode(question.advanced)
+      case 'persona':
+        return this.#persona
+      case 'setPersona':
+        return this.#keepPersona(question.persona)
+      case 'startAssistant':
+        return this.#start(question)
       case 'createAgent':
       case 'updateAgent':
         return this.#keepAgent(question.agentId, question.profile)
@@ -397,6 +417,32 @@ export class DemoServer implements Connection {
     if (!agent) throw new Refusal('missing')
     const profile = this.#profiles.get(agentId) ?? profileOf(agent)
     return { ...profile, tools: { ...profile.tools, skills: this.#skills.of(agentId) } }
+  }
+
+  #setMode(advanced: boolean): void {
+    const [mode] = this.#workspace.modes ?? []
+    this.#setWorkspace({ modes: [{ personId: this.#workspace.me?.id ?? 'owner', ...mode, advanced }] })
+  }
+
+  #keepPersona(next: Persona): void {
+    this.#persona = next
+    const assistantId = this.#workspace.modes?.[0]?.assistantId
+    if (assistantId !== undefined) this.#setWorkspace({ modes: modeOf(assistantId, next) })
+  }
+
+  #start(first: NewAssistant): void {
+    const { assistant, conversation } = started(first)
+    this.#persona = first.persona
+    this.#conversations.set(conversation.id, conversation)
+    this.#setWorkspace({
+      project: this.#workspace.project ?? dailyWorkspace(this.#workspace.models).project,
+      agents: [assistant],
+      modes: modeOf(assistant.id, first.persona),
+      conversations: [
+        { id: conversation.id, title: conversation.title, agentIds: [assistant.id], latest: first.greeting, waiting: 0, updatedAt: Date.now() },
+      ],
+    })
+    this.#emit({ type: 'conversation', conversation })
   }
 
   #skillsChanged(): void {
@@ -669,7 +715,7 @@ export class DemoServer implements Connection {
   }
 }
 
-const SCENES: readonly Scene[] = ['live', 'still', 'states', 'limits', 'offline', 'hostile', 'first', 'keys', 'team', 'viewer']
+const SCENES: readonly Scene[] = ['live', 'still', 'states', 'limits', 'offline', 'hostile', 'first', 'keys', 'team', 'viewer', 'day', 'welcome']
 
 export function readScene(wanted: string): Scene {
   return SCENES.find((scene) => scene === wanted) ?? 'live'

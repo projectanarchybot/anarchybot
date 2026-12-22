@@ -1,6 +1,6 @@
 <script lang="ts">
   import { useApp } from './lib/app.svelte'
-  import { AGENTS, MORE, REQUESTS, sectionOf, type Route } from './lib/route'
+  import { AGENTS, CONVERSATIONS, MORE, REQUESTS, sectionOf, type Route } from './lib/route'
   import { underMore } from './lib/sections'
   import { t } from './lib/texts'
   import Count from './ui/Count.svelte'
@@ -9,12 +9,21 @@
 
   const app = useApp()
 
-  const tabs: { page: Route['page']; href: string; icon: IconName; label: string }[] = [
+  type Tab = { page: Route['page']; href: string; icon: IconName; label: string }
+
+  const more: Tab = { page: 'more', href: MORE, icon: 'menu', label: t.more }
+  const everything: Tab[] = [
     { page: 'home', href: '#/', icon: 'messages', label: t.conversations },
     { page: 'requests', href: REQUESTS, icon: 'inbox', label: t.requests },
     { page: 'agents', href: AGENTS, icon: 'users', label: t.agents },
-    { page: 'more', href: MORE, icon: 'menu', label: t.more },
+    more,
   ]
+  const simple: Tab[] = [
+    { page: 'home', href: '#/', icon: 'sun', label: t.homeName },
+    { page: 'conversations', href: CONVERSATIONS, icon: 'messageCircle', label: t.conversations },
+    more,
+  ]
+  const tabs = $derived(app.simple ? simple : everything)
 </script>
 
 <!-- The sections of the app on a phone, where the column beside does not fit. -->

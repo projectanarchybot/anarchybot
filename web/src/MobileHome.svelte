@@ -26,21 +26,26 @@
 
   const app = useApp()
   const PROJECTS = 'projects'
-  const folders = $derived(foldersOf(workspace))
+  /** Folders are of projects, which the simple screens do not show. */
+  const folders = $derived(app.simple ? [] : foldersOf(workspace))
 </script>
 
 <div class="flex h-full w-full flex-col">
   <main class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 pt-2 pb-2">
     <header class="flex h-13 flex-none items-center gap-2.5">
       <Logo />
-      <h1 class="flex min-w-0 flex-1">
-        <button type="button" class="flex h-11 min-w-0 items-center gap-2.5 text-20 font-semibold" popovertarget={PROJECTS}>
-          <span class="truncate">{workspace.project?.name ?? t.projects.open}</span>
-          <Icon name="chevronDown" class="text-muted" />
-        </button>
-      </h1>
-      <ProjectMenu {workspace} id={PROJECTS} top={60} />
-      {#if app.participates && workspace.project}<NewFolderButton projectId={workspace.project.id} size={44} />{/if}
+      {#if app.simple}
+        <h1 class="min-w-0 flex-1 truncate text-20 font-semibold">{t.conversations}</h1>
+      {:else}
+        <h1 class="flex min-w-0 flex-1">
+          <button type="button" class="flex h-11 min-w-0 items-center gap-2.5 text-20 font-semibold" popovertarget={PROJECTS}>
+            <span class="truncate">{workspace.project?.name ?? t.projects.open}</span>
+            <Icon name="chevronDown" class="text-muted" />
+          </button>
+        </h1>
+        <ProjectMenu {workspace} id={PROJECTS} top={60} />
+        {#if app.participates && workspace.project}<NewFolderButton projectId={workspace.project.id} size={44} />{/if}
+      {/if}
       <IconButton icon="search" label={t.openSearch} size={44} onclick={() => (app.searching = true)} />
       {#if app.participates}<IconButton icon="squarePen" label={t.newConversation} look="strong" size={44} href="#/nova" />{/if}
     </header>
@@ -59,7 +64,7 @@
       {/each}
     </ul>
 
-    {#if workspace.spend}<SpendCard spend={workspace.spend} brief />{/if}
+    {#if workspace.spend && !app.simple}<SpendCard spend={workspace.spend} brief />{/if}
   </main>
 
   <Tabs />

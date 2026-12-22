@@ -17,7 +17,7 @@
   import { choosable } from '../lib/agents'
   import { list } from '../lib/format'
   import { takesFiles } from '../lib/files'
-  import { newAgentHref } from '../lib/route'
+  import { CONVERSATIONS, newAgentHref } from '../lib/route'
   import { t } from '../lib/texts'
   import { panelPart } from '../panels/load'
   import BadgeStack from '../ui/BadgeStack.svelte'
@@ -61,7 +61,9 @@
 
   const follower = new Follower(() => untrack(() => conversation.messages[0]?.id))
 
-  const run = $derived(app.workspace?.runs?.find((one) => one.conversationId === conversation.id))
+  // Flows and changes to files are not named on the simple screens.
+  const run = $derived(app.simple ? undefined : app.workspace?.runs?.find((one) => one.conversationId === conversation.id))
+  const changes = $derived(app.simple ? undefined : conversation.changes)
   let following = $state(false)
   let reviewing = $state(false)
   let listing = $state(false)
@@ -136,13 +138,15 @@
   >
     <header class="flex h-[72px] flex-none items-center gap-3.5 px-6 max-mid:h-15 max-mid:gap-2.5 max-mid:px-3 mid:border-b mid:border-line">
       {#if narrow.current}
-        <IconButton icon="chevronLeft" label={t.back} size={44} iconSize={22} href="#/" />
+        <IconButton icon="chevronLeft" label={t.back} size={44} iconSize={22} href={app.simple ? CONVERSATIONS : '#/'} />
       {/if}
       <div class="min-w-0 flex-1">
         <h1 class="truncate text-18 font-semibold max-mid:text-16">{conversation.title}</h1>
-        <p class="truncate text-13 text-muted">
-          {narrow.current ? names : t.teamIn(names, app.workspace?.project?.name ?? '')}
-        </p>
+        {#if !app.simple}
+          <p class="truncate text-13 text-muted">
+            {narrow.current ? names : t.teamIn(names, app.workspace?.project?.name ?? '')}
+          </p>
+        {/if}
       </div>
       {#if !narrow.current}<BadgeStack {agents} />{/if}
       {#if !beside && run}
@@ -151,13 +155,13 @@
           {run.step + 1}/{run.steps.length}
         </Button>
       {/if}
-      {#if !beside && conversation.changes}
+      {#if !beside && changes}
         <Button class="h-11 px-3.5" onclick={() => (reviewing = true)}>
           <span class="sr-only">{t.changes}:</span>
           <LineCount {...totals} class="gap-1.5 font-semibold" />
         </Button>
       {/if}
-      {#if !narrow.current && app.participates}
+      {#if !narrow.current && app.participates && !app.simple}
         <IconButton icon="userPlus" label={t.callAgent} look="outline" onclick={callSomeone} />
       {/if}
       <MoreMenu {conversation} onattachments={beside ? undefined : () => (listing = true)} />
@@ -222,8 +226,8 @@
     {#if run}
       {#await runCard() then { default: RunCard }}<RunCard {run} />{/await}
     {/if}
-    {#if conversation.changes}
-      <ChangesCard changes={conversation.changes} {...totals} onopen={() => (reviewing = true)} />
+    {#if changes}
+      <ChangesCard {changes} {...totals} onopen={() => (reviewing = true)} />
     {/if}
     <AttachmentsCard attachments={conversation.attachments} onadd={attach} onremove={takeOut} />
   </aside>
@@ -250,11 +254,11 @@
   {#await runSheet() then { default: RunSheet }}<RunSheet {run} onclose={() => (following = false)} />{/await}
 {/if}
 
-{#if reviewing && conversation.changes}
+{#if reviewing && changes}
   {#await changesDrawer() then { default: ChangesDrawer }}
     <ChangesDrawer
       {conversation}
-      changes={conversation.changes}
+      {changes}
       {...totals}
       onclose={() => (reviewing = false)}
       onaskchange={(name) => {

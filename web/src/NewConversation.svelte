@@ -31,7 +31,10 @@
   let field = $state<HTMLTextAreaElement>()
   let picker = $state<HTMLInputElement>()
   let files = $state.raw<File[]>([])
-  let chosen = $state.raw<string[]>(untrack(() => latestTeam(workspace)))
+  // On the simple screens it is with the assistant, without choosing; `@` still calls others.
+  let chosen = $state.raw<string[]>(
+    untrack(() => (app.simple && app.assistant ? [app.assistant.id] : latestTeam(workspace))),
+  )
   const agents = $derived(choosable(workspace.agents))
   const team = $derived(app.agentsOf(chosen).filter((agent) => !agent.removed))
   const others = $derived(agents.filter((agent) => !chosen.includes(agent.id)))
@@ -96,9 +99,9 @@
 {/snippet}
 
 <Dialog
-  title={t.newConversation}
+  title={app.simple && app.assistant ? t.talkTo(app.assistant.name) : t.newConversation}
   submitLabel={t.start}
-  aside={team.length > 0 ? saveGroup : undefined}
+  aside={!app.simple && team.length > 0 ? saveGroup : undefined}
   onclose={() => app.closeComposer()}
   onsubmit={start}
 >
@@ -107,7 +110,7 @@
     <MentionField
       class="control h-29 flex-none py-3.5 text-15 max-mid:h-30 max-mid:text-16"
       aria-label={t.request}
-      placeholder={t.emptyPlaceholder}
+      placeholder={app.simple ? t.askAnything : t.emptyPlaceholder}
       data-autofocus
       inline
       presentIds={chosen}
@@ -118,66 +121,68 @@
     />
 
     {#if asking.failure}<Alert>{asking.failure}</Alert>{/if}
-    {#if groups.length > 0}
+    {#if groups.length > 0 && !app.simple}
       <GroupChips {groups} {chosen} onchoose={(group) => (chosen = group.agentIds)} onmanage={() => (managing = true)} />
     {/if}
 
     <div class="flex flex-col gap-1 max-mid:gap-0">
-      <div class="flex min-h-11 items-center max-mid:min-h-13 max-mid:gap-2">
-        {@render row('users', t.agents)}
-        <div class="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 max-mid:gap-2">
-          <ul class="contents" aria-label={t.whoJoins}>
-            {#each team as agent (agent.id)}
-              <li>
-                <!-- On a phone there is room for the badge only, and a tap takes the agent out. -->
-                {#if narrow.current}
-                  <button type="button" class="finger flex rounded-xl" aria-label={t.takeOut(agent.name)} onclick={() => takeOut(agent.id)}>
-                    <AgentBadge {agent} />
-                  </button>
-                {:else}
-                  <span class="flex h-9 items-center gap-2 rounded-full bg-field pr-1.5 pl-1.5 font-medium">
-                    <AgentBadge {agent} size={24} />{agent.name}
-                    <button type="button" class="flex size-6 items-center justify-center rounded-full text-muted" aria-label={t.takeOut(agent.name)} onclick={() => takeOut(agent.id)}>
-                      <Icon name="x" size={14} />
+      {#if !app.simple}
+        <div class="flex min-h-11 items-center max-mid:min-h-13 max-mid:gap-2">
+          {@render row('users', t.agents)}
+          <div class="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 max-mid:gap-2">
+            <ul class="contents" aria-label={t.whoJoins}>
+              {#each team as agent (agent.id)}
+                <li>
+                  <!-- On a phone there is room for the badge only, and a tap takes the agent out. -->
+                  {#if narrow.current}
+                    <button type="button" class="finger flex rounded-xl" aria-label={t.takeOut(agent.name)} onclick={() => takeOut(agent.id)}>
+                      <AgentBadge {agent} />
                     </button>
-                  </span>
-                {/if}
-              </li>
-            {/each}
-          </ul>
-          {#if agents.length === 0}
-            <Button class="h-9 px-3.5" onclick={() => (location.hash = newAgentHref())}>{t.createAgent}</Button>
-          {:else}
-            <span class="relative flex size-9 items-center justify-center rounded-full border border-line max-mid:size-11">
-              <Icon name="plus" size={16} />
-              <!-- The system's own list, unseen over the round button. -->
-              <select
-                class="absolute inset-0 cursor-pointer appearance-none rounded-full opacity-0"
-                aria-label={t.addAgent}
-                onchange={(event) => {
-                  const id = event.currentTarget.value
-                  event.currentTarget.value = ''
-                  if (id === NEW_AGENT_ID) location.hash = newAgentHref()
-                  else bring(id)
-                }}
-              >
-                <option value="" disabled hidden></option>
-                {#each others as agent (agent.id)}
-                  <option value={agent.id}>{agent.name}</option>
-                {/each}
-                <option value={NEW_AGENT_ID}>{t.createAgent}…</option>
-              </select>
-            </span>
-          {/if}
+                  {:else}
+                    <span class="flex h-9 items-center gap-2 rounded-full bg-field pr-1.5 pl-1.5 font-medium">
+                      <AgentBadge {agent} size={24} />{agent.name}
+                      <button type="button" class="flex size-6 items-center justify-center rounded-full text-muted" aria-label={t.takeOut(agent.name)} onclick={() => takeOut(agent.id)}>
+                        <Icon name="x" size={14} />
+                      </button>
+                    </span>
+                  {/if}
+                </li>
+              {/each}
+            </ul>
+            {#if agents.length === 0}
+              <Button class="h-9 px-3.5" onclick={() => (location.hash = newAgentHref())}>{t.createAgent}</Button>
+            {:else}
+              <span class="relative flex size-9 items-center justify-center rounded-full border border-line max-mid:size-11">
+                <Icon name="plus" size={16} />
+                <!-- The system's own list, unseen over the round button. -->
+                <select
+                  class="absolute inset-0 cursor-pointer appearance-none rounded-full opacity-0"
+                  aria-label={t.addAgent}
+                  onchange={(event) => {
+                    const id = event.currentTarget.value
+                    event.currentTarget.value = ''
+                    if (id === NEW_AGENT_ID) location.hash = newAgentHref()
+                    else bring(id)
+                  }}
+                >
+                  <option value="" disabled hidden></option>
+                  {#each others as agent (agent.id)}
+                    <option value={agent.id}>{agent.name}</option>
+                  {/each}
+                  <option value={NEW_AGENT_ID}>{t.createAgent}…</option>
+                </select>
+              </span>
+            {/if}
+          </div>
         </div>
-      </div>
 
-      <div class="flex min-h-11 items-center max-mid:min-h-13 max-mid:gap-2">
-        {@render row('folder', t.folder)}
-        <ProjectSelect {workspace} bind:value={projectId} />
-      </div>
+        <div class="flex min-h-11 items-center max-mid:min-h-13 max-mid:gap-2">
+          {@render row('folder', t.folder)}
+          <ProjectSelect {workspace} bind:value={projectId} />
+        </div>
+      {/if}
 
-      {#if folders.length > 0}
+      {#if folders.length > 0 && !app.simple}
         <div class="flex min-h-11 items-center max-mid:min-h-13 max-mid:gap-2">
           {@render row('folderPlus', t.folders.keepIn)}
           <Select look="chip" aria-label={t.folders.keepIn} value={folderId} onchoose={(chosen) => (folderId = chosen)}>

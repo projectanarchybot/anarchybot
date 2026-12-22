@@ -18,8 +18,11 @@ export type Section = {
   note: (workspace: Workspace) => string
 }
 
+const routines: Section = { page: 'routines', href: ROUTINES, icon: 'calendarClock', tone: 'orange', label: t.routines, note: () => t.routinesNote }
+const settings: Section = { page: 'settings', href: SETTINGS, icon: 'settings', tone: 'green', label: t.settings, note: () => t.settingsNote }
+
 export const sections: readonly Section[] = [
-  { page: 'routines', href: ROUTINES, icon: 'calendarClock', tone: 'orange', label: t.routines, note: () => t.routinesNote },
+  routines,
   {
     page: 'memory',
     href: MEMORY,
@@ -36,8 +39,25 @@ export const sections: readonly Section[] = [
     label: t.usage,
     note: ({ spend }) => (spend ? t.spentIn(usd(spend.usedUsd, spend.estimated), monthName(Date.now())) : ''),
   },
-  { page: 'settings', href: SETTINGS, icon: 'settings', tone: 'green', label: t.settings, note: () => t.settingsNote },
+  settings,
 ]
+
+/** Those of the screens for daily life, where the memory is what is known of the person. */
+export const simpleSections: readonly Section[] = [
+  { ...routines, icon: 'repeat' },
+  {
+    page: 'memory',
+    href: MEMORY,
+    icon: 'userRound',
+    tone: 'violet',
+    label: t.aboutYou,
+    note: ({ proposals }) => (proposals ? t.proposalsWaiting(proposals) : t.aboutYouNote),
+  },
+  settings,
+]
+
+/** What the person is shown, by the mode they chose. */
+export const sectionsFor = (simple: boolean): readonly Section[] => (simple ? simpleSections : sections)
 
 /** Whether a page is one of those behind "More". */
 export const underMore = (page: Route['page']): boolean =>

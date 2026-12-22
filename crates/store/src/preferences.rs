@@ -2,7 +2,7 @@
 
 use rusqlite::{Connection, OptionalExtension, Row, params, types::Type};
 
-use crate::{AgentId, PersonId, Persona, Store, StoreError};
+use crate::{AgentId, PersonId, Persona, Store, StoreError, Subject};
 
 /// How one person has the program.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
@@ -12,6 +12,11 @@ pub struct Mode {
     pub advanced: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub assistant_id: Option<AgentId>,
+    /// What the screens call the person, and what they suggest asking.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub calls_me: String,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub subjects: Vec<Subject>,
 }
 
 impl Store {
@@ -22,14 +27,18 @@ impl Store {
     /// Fails when the database cannot be read.
     pub async fn modes(&self) -> Result<Vec<Mode>, StoreError> {
         self.read(|connection| {
-            let sql = "SELECT person_id, advanced, assistant_id FROM preferences
-                ORDER BY person_id";
+            let sql = "SELECT person_id, advanced, assistant_id,
+                    calls_me, manner, length, remember, subjects
+                FROM preferences ORDER BY person_id";
             let mut query = connection.prepare_cached(sql)?;
             let modes = query.query_map([], |row| {
+                let persona = read_persona(row, 3)?;
                 Ok(Mode {
                     person_id: row.get(0)?,
                     advanced: row.get(1)?,
                     assistant_id: row.get(2)?,
+                    calls_me: persona.calls_me,
+                    subjects: persona.subjects,
                 })
             })?;
             Ok(modes.collect::<Result<_, _>>()?)

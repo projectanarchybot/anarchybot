@@ -26,5 +26,7 @@
   <span class="min-w-0 flex-1 truncate">{conversation.title}</span>
   {#if conversation.waiting}
     <span class="size-2 flex-none rounded-full bg-orange"><span class="sr-only">{t.waitingForYou}</span></span>
+  {:else if app.simple && app.working(conversation.id)}
+    <span class="size-2 flex-none rounded-full bg-green"><span class="sr-only">{t.atWork}</span></span>
   {/if}
 </a>
