@@ -56,7 +56,7 @@ async fn restoring_brings_back_what_there_was() -> Result<()> {
     let data = running.folders.root.path().join("data");
     let backup = backups(&data)?.pop().context("no backup")?;
 
-    let refused = restore(&data, &backup);
+    let refused = restore(&data, None, &backup);
     assert!(refused.is_err(), "restored under a running server");
     let Running {
         server, folders, ..
@@ -71,10 +71,10 @@ async fn restoring_brings_back_what_there_was() -> Result<()> {
     fs::write(&nonsense, "not a database at all")?;
     let before = fs::read(data.join("anarchy.db"))?;
     for file in [&damaged, &nonsense] {
-        assert!(restore(&data, file).is_err(), "{}", file.display());
+        assert!(restore(&data, None, file).is_err(), "{}", file.display());
     }
     assert_eq!(fs::read(data.join("anarchy.db"))?, before);
-    let aside = restore(&data, &backup)?.context("nothing was kept aside")?;
+    let aside = restore(&data, None, &backup)?.context("nothing was kept aside")?;
 
     assert!(aside.exists());
     let running = Running::over(folders, PING_EVERY).await?;

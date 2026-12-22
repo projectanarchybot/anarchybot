@@ -74,6 +74,19 @@ async fn a_run_is_a_message_of_a_conversation() -> Result<()> {
 }
 
 #[tokio::test]
+async fn a_deleted_conversation_gives_way_to_another() -> Result<()> {
+    let (team, _, plan) = with_routine("echo Nada de novo.", When::Call).await?;
+    let first = run_and_wait(&team, &plan).await?;
+
+    team.core.remove_conversation(first.clone()).await?;
+
+    let routine = kept(&team).await?;
+    assert_eq!((routine.conversation_id, routine.runs.len()), (None, 0));
+    assert_ne!(run_and_wait(&team, &plan).await?, first);
+    Ok(())
+}
+
+#[tokio::test]
 async fn never_two_of_the_same_at_once() -> Result<()> {
     let (team, _, plan) = with_routine("slow", When::Call).await?;
     team.core.run_routine(plan.id.clone()).await?;
@@ -141,7 +154,7 @@ async fn the_clock_runs_what_is_due_and_lets_go_of_what_is_old() -> Result<()> {
 async fn a_routine_whose_agent_or_folder_is_gone_turns_itself_off() -> Result<()> {
     let team = Team::start(fake(), 4).await?;
     let own = team.folder().join("own");
-    std::fs::create_dir(&own)?;
+    fs::create_dir(&own)?;
     let folder = own.to_str().context("a folder without a name")?.to_owned();
     let nina = team
         .agent_with("Nina", Engine::Claude, |profile| {
@@ -151,7 +164,7 @@ async fn a_routine_whose_agent_or_folder_is_gone_turns_itself_off() -> Result<()
     let plan = plan(&nina, "echo oi", When::Every { minutes: 60 });
     save(&team, &plan).await?;
 
-    std::fs::remove_dir(&own)?;
+    fs::remove_dir(&own)?;
     let run = team.core.run_routine(plan.id.clone()).await;
 
     assert!(matches!(run, Err(CoreError::Folder)), "{run:?}");

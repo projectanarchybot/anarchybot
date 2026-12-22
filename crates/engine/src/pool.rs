@@ -114,6 +114,12 @@ impl ClaudePool {
         retire(removed);
     }
 
+    /// Ends the waiting process of a session, when there is one.
+    pub fn end(&self, session_id: Uuid) {
+        let waiting = lock(&self.idle).remove(&session_id);
+        retire(waiting.into_iter().collect());
+    }
+
     /// Ends every waiting process, for example when what they were started with changed.
     pub fn clear(&self) {
         let waiting = lock(&self.idle).drain().map(|(_, entry)| entry).collect();

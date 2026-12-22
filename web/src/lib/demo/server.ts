@@ -287,6 +287,27 @@ export class DemoServer implements Connection {
     this.#queue({ conversationId, agentId, text: 'Continuando de onde parei. Falta só rodar os testes de novo.' })
   }
 
+  rename(conversationId: string, title: string): void {
+    const conversation = this.#conversations.get(conversationId)
+    if (!conversation) return
+    this.#conversations.set(conversationId, { ...conversation, title })
+    this.#emit({ type: 'title', conversationId, title })
+    this.#setSummary(conversationId, { title })
+  }
+
+  remove(conversationId: string): void {
+    this.#turns.delete(conversationId)
+    this.#running.get(conversationId)?.end()
+    this.#conversations.delete(conversationId)
+    this.#emit({ type: 'removed', conversationId })
+    const { conversations, projects, project, requests } = this.#workspace
+    this.#setWorkspace({
+      conversations: conversations.filter((one) => one.id !== conversationId),
+      requests: requests.filter((one) => one.conversationId !== conversationId),
+      projects: projects.map((one) => (one.id === project?.id ? { ...one, conversations: one.conversations - 1 } : one)),
+    })
+  }
+
   removeAttachment(conversationId: string, id: string): void {
     this.#setAttachments(conversationId, (attachments) => attachments.filter((one) => one.id !== id))
   }

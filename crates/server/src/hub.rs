@@ -240,7 +240,13 @@ impl Hub {
                 };
                 workspace_changed = before != working;
             }
+            // Whatever a turn that is being stopped still says reaches nobody: see below.
+            Event::Removed { conversation_id } => {
+                state.working.remove(conversation_id);
+                state.open.retain(|_, (of, _)| of != conversation_id);
+            }
             Event::Message { .. }
+            | Event::Title { .. }
             | Event::Team { .. }
             | Event::Attachments { .. }
             | Event::Changes { .. }
@@ -248,7 +254,12 @@ impl Hub {
             | Event::Approval { .. } => {}
         }
         if let Some((conversation_id, change)) = Change::of(event) {
-            state.publish(conversation_id, &change);
+            state.publish(conversation_id.clone(), &change);
+            if let Change::Removed { .. } = change {
+                for tab in state.tabs.values_mut() {
+                    tab.following.remove(&conversation_id);
+                }
+            }
         }
         if let Some(conversation_id) = outdated {
             for tab in state.tabs.values() {

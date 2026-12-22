@@ -16,7 +16,7 @@ Time de agentes de IA que usa Claude Code e Codex, acessado pelo navegador.
 1. **Procurar antes de criar.** Antes de escrever função, componente, tipo, cor ou texto, buscar no projeto se já existe algo que sirva.
 2. **Se existe e dá para aproveitar, aproveitar.** Se falta pouco, ampliar o que existe em vez de fazer outro parecido.
 3. **Duplicar só com necessidade real**, quando juntar deixaria o código mais lento ou mais difícil de entender. O motivo fica num comentário no local.
-4. **Uma fonte para cada coisa:** cores e medidas em `web/src/app.css`, textos em `web/src/lib/texts.ts`, peças de interface em `web/src/ui/`, contrato com o servidor em `web/src/lib/protocol.ts`.
+4. **Uma fonte para cada coisa:** cores e medidas em `web/src/app.css`, textos em `web/src/lib/words/` (um arquivo por idioma), peças de interface em `web/src/ui/`, contrato com o servidor em `web/src/lib/protocol.ts`.
 5. **Nada sem uso:** apagar código morto, comentado ou feito "para o futuro".
 6. **Nomes que explicam** e arquivos com um assunto só. Comentário diz o porquê, não o quê.
 7. O GitHub Actions reprova trecho copiado (`jscpd`, limite zero).

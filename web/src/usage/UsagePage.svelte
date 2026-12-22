@@ -90,7 +90,8 @@
         {#if lines.length > 0}<AgentList rows={lines} />{:else}<p class="text-muted">{t.usagePage.nothing}</p>{/if}
       </section>
     {:else}
-      <div class="grid flex-none grid-cols-[repeat(auto-fit,minmax(220px,1fr))] gap-3.5">
+      <!-- One that is left alone on a line takes all of it. -->
+      <div class="flex flex-none flex-wrap gap-3.5 *:flex-1 *:basis-55">
         <section class="card">
           <h2 class="text-13 text-muted">{t.usagePage.spent}</h2>
           {@render amount(usage.spentUsd, usage.estimated, limit)}

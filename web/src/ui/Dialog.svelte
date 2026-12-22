@@ -3,6 +3,7 @@
   import { narrow } from '../lib/app.svelte'
   import { t } from '../lib/texts'
   import Button from './Button.svelte'
+  import GrabHandle from './GrabHandle.svelte'
   import IconButton from './IconButton.svelte'
   import Modal from './Modal.svelte'
 
@@ -29,7 +30,7 @@
       if (!busy) onsubmit()
     }}
   >
-    {#if narrow.current}<span class="mx-auto mt-3 h-[5px] w-10 flex-none rounded-full bg-outline" aria-hidden="true"></span>{/if}
+    {#if narrow.current}<GrabHandle />{/if}
     <header class="flex flex-none items-center gap-3 px-6 pt-5.5 pb-4 max-mid:px-5 max-mid:pt-3.5 max-mid:pb-3.5">
       <h2 class="min-w-0 flex-1 text-20 font-semibold max-mid:text-22" id={titleId}>{title}</h2>
       <IconButton icon="x" label={t.close} look="outline" size={narrow.current ? 44 : 40} onclick={onclose} />

@@ -175,12 +175,21 @@ impl Inner {
             },
         });
         let engine = turn.agent.profile.engine;
+        let session = end.session.clone();
         // So that the next answer of this conversation is never told before the end of this one.
         let order = self.order.lock().await;
-        if let Err(error) = self.store.finish_turn(turn.id, engine, end).await {
+        let finished = self.store.finish_turn(turn.id, engine, end).await;
+        self.stops.lock().await.remove(&turn.id);
+        if let Ok(true) = finished {
+            // Deleted while it ran: the process given back for the next turn has none to wait for.
+            drop(order);
+            self.engines.forget(conversation_id, session.as_slice());
+            self.end_watch(watch);
+            return;
+        }
+        if let Err(error) = finished {
             log("could not save the end of a turn", &error);
         }
-        self.stops.lock().await.remove(&turn.id);
         self.tell(Event::Closed {
             conversation_id: conversation_id.clone(),
             message_id: turn.answer.id.clone(),

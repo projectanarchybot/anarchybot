@@ -6,6 +6,7 @@ mod attachments;
 mod browsers;
 mod changes;
 mod connectors;
+mod conversations;
 mod engines;
 mod error;
 mod event;
@@ -95,6 +96,12 @@ pub struct Settings {
     pub connector_kept_for: Duration,
 }
 
+/// Where the attached files are kept when no other folder is given, inside the data folder.
+#[must_use]
+pub fn files_in(data: &Path) -> PathBuf {
+    data.join("files")
+}
+
 impl Settings {
     /// With the times the product works with.
     #[must_use]
@@ -103,7 +110,7 @@ impl Settings {
             programs,
             turns_at_once,
             codex_home: data.join("codex"),
-            files: data.join("files"),
+            files: files_in(&data),
             data,
             approval_wait: Duration::from_secs(10 * 60),
             approval_lifetime: Duration::from_secs(60 * 60),

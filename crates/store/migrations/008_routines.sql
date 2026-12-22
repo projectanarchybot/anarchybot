@@ -18,7 +18,7 @@ CREATE TABLE routines (
     zone TEXT NOT NULL,
     place TEXT NOT NULL,
     -- Where it writes, once it wrote, when always in the same one.
-    conversation_id TEXT REFERENCES conversations (id) ON DELETE SET NULL,
+    conversation_id TEXT REFERENCES conversations (id),
     next_at INTEGER,
     -- The secret of the address that calls it, encrypted with the key of the vault: it is needed
     -- whole to check a signature.

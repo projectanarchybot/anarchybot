@@ -16,7 +16,7 @@ const USAGE: &str = "usage: anarchy-bot [--port 4317] [--data <folder>] [--proje
     [--claude <program>] [--codex <program>]
                    [--files <folder>] [--listen 127.0.0.1] [--address https://team.example.com] [--web <folder>]
        anarchy-bot health [--port 4317]
-       anarchy-bot restore <backup> [--data <folder>]";
+       anarchy-bot restore <backup> [--data <folder>] [--files <folder>]";
 const PORT: u16 = 4317;
 
 #[tokio::main]
@@ -58,15 +58,24 @@ async fn run() -> Result<()> {
     Ok(())
 }
 
-/// `restore <backup> [--data <folder>]`, with the server stopped.
+/// `restore <backup> [--data <folder>] [--files <folder>]`, with the server stopped.
 fn put_back(mut args: impl Iterator<Item = OsString>) -> Result<()> {
     let file = PathBuf::from(args.next().context(USAGE)?);
-    let data = match (args.next(), args.next(), args.next()) {
-        (None, ..) => default_data()?,
-        (Some(option), Some(value), None) if option == "--data" => value.into(),
-        _ => bail!("{USAGE}"),
+    let mut data = None;
+    let mut files: Option<PathBuf> = None;
+    while let Some(option) = args.next() {
+        let value = args.next().context(USAGE)?;
+        match option.to_str() {
+            Some("--data") => data = Some(PathBuf::from(value)),
+            Some("--files") => files = Some(value.into()),
+            _ => bail!("{USAGE}"),
+        }
+    }
+    let data = match data {
+        Some(data) => data,
+        None => default_data()?,
     };
-    match restore(&data, &file)? {
+    match restore(&data, files.as_deref(), &file)? {
         Some(aside) => println!("Restored. What was there is at {}", aside.display()),
         None => println!("Restored."),
     }

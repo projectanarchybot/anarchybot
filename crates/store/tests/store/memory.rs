@@ -247,3 +247,21 @@ async fn notes_are_kept_searched_and_counted_for_their_agent() -> Result<()> {
     assert!(matches!(full, Err(StoreError::NoRoom(_))), "{full:?}");
     Ok(())
 }
+
+#[tokio::test]
+async fn a_deleted_conversation_leaves_what_was_kept_from_it() -> Result<()> {
+    let fixture = Fixture::new().await?;
+    fixture
+        .propose(wanted("Pix", "Cobra uma vez.", 0), true)
+        .await?;
+    let id = fixture.store.memory(fixture.project()).await?.pages[0]
+        .id
+        .clone();
+    assert!(fixture.page(&id).await?.conversation.is_some());
+
+    let conversation = fixture.conversation.id.clone();
+    fixture.store.remove_conversation(conversation, 40).await?;
+
+    assert!(fixture.page(&id).await?.conversation.is_none());
+    Ok(())
+}

@@ -4,6 +4,7 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 
 use crate::{
     AgentId, Attached, Attachment, AttachmentId, ConversationId, Store, StoreError, TurnId,
+    conversations::is_removed,
 };
 
 const COLUMNS: &str = "id, name, bytes, kind, extension";
@@ -23,6 +24,10 @@ impl Store {
         at: i64,
     ) -> Result<(), StoreError> {
         let change = move |connection: &Connection| {
+            // One still to be created may receive files ahead of its first message.
+            if is_removed(connection, &conversation_id)? {
+                return Err(StoreError::Removed);
+            }
             let sql = "SELECT count(*), ifnull(sum(bytes), 0) FROM attachments
                 WHERE conversation_id = ?1";
             let (files, bytes): (u32, i64) = connection

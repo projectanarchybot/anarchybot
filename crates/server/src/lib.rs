@@ -28,7 +28,7 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
-use anarchy_core::{Core, Settings, Vault};
+use anarchy_core::{Core, Settings, Vault, files_in};
 use anarchy_store::Store;
 use anyhow::{Context, Result};
 use axum::serve::ListenerExt;
@@ -223,16 +223,18 @@ impl Server {
 }
 
 /// Puts a backup in the place of the database of `data`, keeping the current one aside, and
-/// returns where. The server has to be stopped.
+/// returns where. Its attachments go back to `files`, the folder inside `data` when not given.
+/// The server has to be stopped.
 ///
 /// # Errors
 ///
 /// Fails, changing nothing, when a server is running or the file cannot be restored.
-pub fn restore(data: &Path, file: &Path) -> Result<Option<PathBuf>> {
+pub fn restore(data: &Path, files: Option<&Path>, file: &Path) -> Result<Option<PathBuf>> {
     private_folder(data)?;
     let now = SystemTime::now().duration_since(UNIX_EPOCH)?;
     let at = i64::try_from(now.as_millis())?;
-    anarchy_store::restore(&data.join(DATABASE), file, at)
+    let files = files.map_or_else(|| files_in(data), Path::to_owned);
+    anarchy_store::restore(&data.join(DATABASE), &files, file, at)
         .with_context(|| format!("could not restore {}", file.display()))
 }
 

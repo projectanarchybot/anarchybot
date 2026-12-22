@@ -12,14 +12,13 @@ use anarchy_engine::{
     codex::{CodexAccess, CodexOptions, CodexServer},
 };
 use anarchy_store::{
-    AgentId, Autonomy, ConversationId, Engine, Profile, ReadyToStart, StartedTurn,
+    AgentId, Autonomy, ConversationId, Engine, Profile, ReadyToStart, StartedTurn, make_folder,
 };
 use tokio::sync::Mutex;
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 use crate::{
-    attachments::make_folder,
     gate::{converse, stopped},
     prompt,
     toolbox::Toolbox,
@@ -67,6 +66,19 @@ impl Engines {
     /// Ends the processes nobody has used for a while.
     pub(crate) fn tidy(&self) {
         self.claude.evict_idle();
+    }
+
+    /// Ends the processes waiting for a conversation that is gone. Codex has one for all.
+    pub(crate) fn forget(&self, conversation_id: &ConversationId, sessions: &[String]) {
+        let ahead: Vec<_> = self
+            .warmed()
+            .extract_if(.., |warm| warm.conversation_id == *conversation_id)
+            .filter_map(|warm| warm.session)
+            .collect();
+        let known = sessions.iter().filter_map(|id| Uuid::parse_str(id).ok());
+        for session_id in ahead.into_iter().chain(known) {
+            self.claude.end(session_id);
+        }
     }
 
     /// Runs one turn, giving what happens in it to `draft`.

@@ -20,6 +20,9 @@ pub enum StoreError {
     Stopped,
     #[error("there is no such {0}")]
     NotFound(&'static str),
+    /// Apart from [`StoreError::NotFound`], because whoever still shows it has to be told.
+    #[error("the conversation was deleted")]
+    Removed,
     #[error("this name or folder is already taken")]
     Taken,
     #[error("the conversation cannot hold more files")]

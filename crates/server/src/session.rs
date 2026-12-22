@@ -201,6 +201,13 @@ impl Session {
                 conversation_id,
                 message,
             } => core.send(conversation_id, message.into()).await?,
+            Command::RenameConversation {
+                conversation_id,
+                title,
+            } => core.rename_conversation(conversation_id, &title).await?,
+            Command::RemoveConversation { conversation_id } => {
+                core.remove_conversation(conversation_id).await?;
+            }
             Command::Stop {
                 conversation_id,
                 agent_id,
@@ -465,6 +472,16 @@ impl Session {
                     }
                     // Anything else matters more than a conversation that is not there.
                     Err(error) => {
+                        // Deleted while the tab was away: it may still be showing it.
+                        if matches!(error, CoreError::Store(StoreError::Removed)) {
+                            let change = Change::Removed {
+                                conversation_id: id.clone(),
+                            };
+                            frames.push(frame(&Stamped {
+                                seq: moment.seq,
+                                change: &change,
+                            }));
+                        }
                         if failed.is_ok() || !is_missing(&error) {
                             failed = Err(error);
                         }
@@ -556,13 +573,16 @@ fn reply(request: u64, done: Result<Option<Payload>, CoreError>) -> Utf8Bytes {
 }
 
 fn is_missing(error: &CoreError) -> bool {
-    matches!(error, CoreError::Store(StoreError::NotFound(_)))
+    matches!(
+        error,
+        CoreError::Store(StoreError::NotFound(_) | StoreError::Removed)
+    )
 }
 
 /// Why a command was refused: a kind the screen has words for, and a text for the log.
 fn refusal(error: &CoreError) -> Refusal {
     let reason = match error {
-        CoreError::Store(StoreError::NotFound(_)) => Reason::Missing,
+        CoreError::Store(StoreError::NotFound(_) | StoreError::Removed) => Reason::Missing,
         CoreError::Store(StoreError::Taken) => Reason::Taken,
         CoreError::Folder => Reason::Folder,
         CoreError::NotInstalled => Reason::NotInstalled,
@@ -591,6 +611,7 @@ fn explain(error: &CoreError) -> String {
         | CoreError::Busy
         | CoreError::Store(
             StoreError::NotFound(_)
+            | StoreError::Removed
             | StoreError::Taken
             | StoreError::Changed
             | StoreError::NoRoom(_),

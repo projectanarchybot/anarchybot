@@ -1,21 +1,8 @@
-import { mount } from 'svelte'
 import './app.css'
-import App from './App.svelte'
-import { App as State } from './lib/app.svelte'
-import type { Connection } from './lib/protocol'
-import { LiveServer, liveAddress } from './lib/server'
-import { t } from './lib/texts'
+import { speak } from './lib/texts'
 
-const target = document.getElementById('app')
-if (!target) throw new Error('the page has no #app')
-
-/** The made-up project is only downloaded when the address asks for one of its scenes. */
-async function connect(): Promise<Connection> {
-  const scene = new URLSearchParams(location.search).get('scene')
-  if (scene === null) return new LiveServer(liveAddress(location))
-  const { DemoServer, readScene } = await import('./lib/demo/server')
-  return new DemoServer(readScene(scene))
-}
-
-document.documentElement.lang = t.language
-mount(App, { target, props: { app: new State(await connect()) } })
+// One after the other, but already on their way: `public/theme.js` and the build ask for both at once.
+const words = window.language === 'pt' ? import('./lib/words/pt') : import('./lib/words/en')
+speak((await words).default)
+const { start } = await import('./start')
+await start()

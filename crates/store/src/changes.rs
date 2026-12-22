@@ -2,7 +2,9 @@
 
 use rusqlite::{Connection, OptionalExtension, params};
 
-use crate::{AgentId, Before, Changed, ConversationId, Store, StoreError};
+use crate::{
+    AgentId, Before, Changed, ConversationId, Store, StoreError, conversations::is_removed,
+};
 
 impl Store {
     /// # Errors
@@ -43,6 +45,8 @@ impl Store {
     /// Notes that an agent changed files. A file already known keeps how it was first. Only one
     /// repository is followed in a conversation: the first one something changed in.
     ///
+    /// Returns `false`, keeping nothing, when the conversation was deleted.
+    ///
     /// # Errors
     ///
     /// Fails when the database cannot be written.
@@ -52,12 +56,15 @@ impl Store {
         root: String,
         agent_id: AgentId,
         files: Vec<Before>,
-    ) -> Result<(), StoreError> {
+    ) -> Result<bool, StoreError> {
         let change = move |connection: &Connection| {
+            if is_removed(connection, &conversation_id)? {
+                return Ok(false);
+            }
             let sql = "INSERT INTO changes (conversation_id, root, agent_id) VALUES (?1, ?2, ?3)
                 ON CONFLICT DO UPDATE SET agent_id = excluded.agent_id WHERE root = excluded.root";
             if connection.execute(sql, params![conversation_id, root, agent_id])? == 0 {
-                return Ok(());
+                return Ok(true);
             }
             let sql = "INSERT INTO changed_files (conversation_id, path, mode, blob)
                 VALUES (?1, ?2, ?3, ?4) ON CONFLICT DO NOTHING";
@@ -66,9 +73,23 @@ impl Store {
                 let (mode, blob) = blob.clone().unzip();
                 insert.execute(params![conversation_id, path, mode, blob])?;
             }
-            Ok(())
+            Ok(true)
         };
         self.writer.write(change).await
+    }
+
+    /// The conversations something is remembered of.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn changed_conversations(&self) -> Result<Vec<ConversationId>, StoreError> {
+        self.read(|connection| {
+            let mut query = connection.prepare("SELECT conversation_id FROM changes")?;
+            let found = query.query_map([], |row| row.get(0))?;
+            Ok(found.collect::<Result<_, _>>()?)
+        })
+        .await
     }
 
     /// # Errors
