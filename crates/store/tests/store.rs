@@ -107,6 +107,14 @@ impl Fixture {
         Ok(self.store.send(id, message(text), answering).await?)
     }
 
+    /// Messages "2" to "5", after the first one.
+    async fn send_up_to_five(&self) -> Result<()> {
+        for number in 2..=5 {
+            self.send(&number.to_string(), &self.nina).await?;
+        }
+        Ok(())
+    }
+
     async fn next(&self) -> Result<Option<StartedTurn>> {
         match self.store.next_turn(MessageId::random(), 15).await? {
             Some(Next::Started(turn)) => Ok(Some(*turn)),
@@ -363,9 +371,7 @@ async fn a_restart_keeps_what_was_written_and_asks_the_person() -> Result<()> {
 #[tokio::test]
 async fn pages_go_back_in_order() -> Result<()> {
     let fixture = Fixture::new().await?;
-    for number in 2..=5 {
-        fixture.send(&number.to_string(), &fixture.nina).await?;
-    }
+    fixture.send_up_to_five().await?;
     let id = fixture.conversation.id.clone();
 
     let latest = fixture.store.messages(id.clone(), None, 2).await?;
@@ -386,9 +392,7 @@ async fn pages_go_back_in_order() -> Result<()> {
 async fn the_answer_being_written_stays_in_the_latest_page() -> Result<()> {
     let fixture = Fixture::new().await?;
     let turn = fixture.started().await?;
-    for number in 2..=5 {
-        fixture.send(&number.to_string(), &fixture.nina).await?;
-    }
+    fixture.send_up_to_five().await?;
     let id = fixture.conversation.id.clone();
 
     let latest = fixture.store.messages(id.clone(), None, 2).await?;
