@@ -101,6 +101,33 @@ impl Store {
         .await
     }
 
+    /// The secrets one agent may use, by name, each with its value as sealed.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn granted(
+        &self,
+        agent_id: AgentId,
+    ) -> Result<Vec<(SecretId, String, Sealed)>, StoreError> {
+        self.read(move |connection| {
+            let sql = "SELECT s.id, s.name, s.nonce, s.value, s.tail FROM secret_agents a
+                JOIN secrets s ON s.id = a.secret_id
+                WHERE a.agent_id = ?1 ORDER BY s.name COLLATE NOCASE, s.id";
+            let mut query = connection.prepare_cached(sql)?;
+            let granted = query.query_map([&agent_id], |row| {
+                let sealed = Sealed {
+                    nonce: row.get(2)?,
+                    value: row.get(3)?,
+                    tail: row.get(4)?,
+                };
+                Ok((row.get(0)?, row.get(1)?, sealed))
+            })?;
+            Ok(granted.collect::<Result<_, _>>()?)
+        })
+        .await
+    }
+
     /// Creates or changes a secret. Without a value, keeps the one it has.
     ///
     /// # Errors

@@ -3,6 +3,7 @@
 mod accounts;
 mod approvals;
 mod browsers;
+mod connectors;
 mod engines;
 mod error;
 mod event;
@@ -13,6 +14,7 @@ mod projects;
 mod prompt;
 mod secrets;
 mod steps;
+mod toolbox;
 mod turn;
 mod vault;
 mod warm;
@@ -28,6 +30,7 @@ use anarchy_store::{
     Agent, AgentId, Answer, ApprovalId, Conversation, ConversationId, ConversationSummary,
     MessageId, NewMessage, Page, Profile, Project, ProjectId, Sent, Store, StoreError, TurnId,
 };
+use anarchy_tools::Http;
 use tokio::{
     sync::{Mutex, Notify, broadcast, oneshot},
     task::JoinHandle,
@@ -41,6 +44,7 @@ pub use event::{Activity, ActivityState, Event};
 pub use vault::{Secret, Vault};
 
 use accounts::Accounts;
+use connectors::Connectors;
 use engines::Engines;
 
 /// Events a watcher may leave unread before it loses the oldest and has to read everything again.
@@ -110,6 +114,7 @@ struct Inner {
     store: Store,
     engines: Engines,
     accounts: Accounts,
+    connectors: Connectors,
     events: broadcast::Sender<Event>,
     /// Held from a change until it is told, so that events come in the order things happened.
     order: Mutex<()>,
@@ -150,10 +155,12 @@ impl Core {
         vault: Option<Vault>,
     ) -> Result<(Self, broadcast::Receiver<Event>), CoreError> {
         store.recover(now()).await?;
+        let http = Http::new().map_err(|_| CoreError::Crypto)?;
         let inner = Arc::new(Inner {
             store,
             engines: Engines::new(settings.programs, settings.codex_home),
             accounts: Accounts::new(vault),
+            connectors: Connectors::new(http),
             events: broadcast::Sender::new(EVENT_QUEUE),
             order: Mutex::default(),
             wake: Notify::new(),
@@ -166,6 +173,7 @@ impl Core {
         });
         // Before the first turn, which may need them.
         inner.load_keys().await?;
+        inner.load_connectors().await?;
         let watched = inner.events.subscribe();
         let stop = CancellationToken::new();
         let scheduler = tokio::spawn(turn::schedule(Arc::clone(&inner), stop.clone()));
@@ -182,6 +190,7 @@ impl Core {
         drop(self.stop);
         // Failing means it panicked, and then it holds nothing anymore.
         let _ = self.scheduler.await;
+        self.inner.connectors.stop().await;
         if let Some(inner) = Arc::into_inner(self.inner) {
             let _ = tokio::task::spawn_blocking(move || inner.store.close()).await;
         }
@@ -525,6 +534,9 @@ async fn checked(mut profile: Profile) -> Result<Profile, CoreError> {
     {
         return Err(CoreError::Invalid("the description is too long"));
     }
+    // As they are read back, so that saving the same ones changes nothing.
+    profile.tools.connectors.sort_by_key(ToString::to_string);
+    profile.tools.connectors.dedup();
     amount(profile.limit_usd)?;
     if let Some(folder) = &profile.folder {
         profile.folder = Some(existing_folder(folder).await?);

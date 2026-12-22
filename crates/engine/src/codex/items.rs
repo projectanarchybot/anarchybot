@@ -48,6 +48,8 @@ pub(super) enum Item {
         id: String,
         tool: String,
         status: String,
+        #[serde(default)]
+        arguments: Value,
     },
     #[serde(other)]
     Other,
@@ -84,9 +86,15 @@ impl Item {
                 },
                 reason: None,
             }),
-            Self::McpToolCall { id, tool, .. } | Self::DynamicToolCall { id, tool, .. } => {
+            Self::McpToolCall { id, tool, .. } => {
                 Some(other_call(id.clone(), tool, Value::Null, None))
             }
+            Self::DynamicToolCall {
+                id,
+                tool,
+                arguments,
+                ..
+            } => Some(other_call(id.clone(), tool, arguments.clone(), None)),
             Self::Other => None,
         }
     }
@@ -148,6 +156,22 @@ impl CommandAsk {
                 other_call(self.item_id, "stdin", input, self.reason)
             }
         }
+    }
+}
+
+/// A use of one of our tools.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct CallAsk {
+    call_id: String,
+    tool: String,
+    #[serde(default)]
+    arguments: Value,
+}
+
+impl CallAsk {
+    pub(super) fn call(self) -> ToolCall {
+        other_call(self.call_id, &self.tool, self.arguments, None)
     }
 }
 

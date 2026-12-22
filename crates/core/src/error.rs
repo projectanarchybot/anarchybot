@@ -13,6 +13,8 @@ pub enum CoreError {
     NotInstalled,
     #[error("the sign-in did not finish")]
     NotSignedIn,
+    #[error("the address of the connector did not answer")]
+    Offline,
     /// Something the person can correct.
     #[error("{0}")]
     Invalid(&'static str),

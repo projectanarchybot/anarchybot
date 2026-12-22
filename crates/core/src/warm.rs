@@ -46,9 +46,10 @@ impl Core {
         let Some(ready) = ready else {
             return Ok(());
         };
+        let toolbox = inner.toolbox(&ready.agent, false).await;
         inner
             .engines
-            .warm(conversation_id, ready)
+            .warm(conversation_id, ready, toolbox.offered())
             .await
             .map_err(|error| {
                 tracing::warn!(

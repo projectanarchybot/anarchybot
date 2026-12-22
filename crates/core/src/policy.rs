@@ -69,12 +69,13 @@ const PROTECTED: &[&str] = &[
     ".idea",
 ];
 
-pub(crate) fn judge(autonomy: Autonomy, tools: Tools, folder: &Path, action: &Action) -> Verdict {
+pub(crate) fn judge(autonomy: Autonomy, tools: &Tools, folder: &Path, action: &Action) -> Verdict {
     let has_tool = match action {
         Action::Read { .. } | Action::Search { .. } | Action::Write { .. } => tools.files,
         Action::Command { .. } => tools.commands,
         Action::Fetch { .. } | Action::WebSearch { .. } => tools.web,
-        Action::Other => true,
+        // Giving an agent a connector or a secret is what turns these on.
+        Action::Connector { .. } | Action::SecretRequest { .. } | Action::Other => true,
     };
     if !has_tool {
         return Verdict::Refuse(TOOL_OFF);
@@ -107,8 +108,10 @@ pub(crate) fn judge(autonomy: Autonomy, tools: Tools, folder: &Path, action: &Ac
             )
         }
         Action::WebSearch { .. } => Verdict::Allow,
-        // An address can carry what was read to someone else.
-        Action::Fetch { .. } | Action::Other => Verdict::Ask,
+        // Whatever a connector says of its tool, only the level of the agent counts.
+        Action::Connector { .. } => allow_if(autonomy == Autonomy::Act),
+        // An address can carry what was read to someone else, and a secret goes with it.
+        Action::Fetch { .. } | Action::SecretRequest { .. } | Action::Other => Verdict::Ask,
     }
 }
 
@@ -326,7 +329,7 @@ mod tests {
         files: true,
         commands: true,
         web: true,
-        connectors: [],
+        connectors: Vec::new(),
     };
     const LEVELS: [Autonomy; 3] = [Autonomy::Read, Autonomy::Ask, Autonomy::Act];
     const NO: Verdict = Verdict::Refuse("");
@@ -347,7 +350,7 @@ mod tests {
     }
 
     /// Refusals are compared without their text.
-    fn verdicts(folder: &Path, tools: Tools, action: &Action) -> [Verdict; 3] {
+    fn verdicts(folder: &Path, tools: &Tools, action: &Action) -> [Verdict; 3] {
         LEVELS.map(|level| match judge(level, tools, folder, action) {
             Verdict::Refuse(_) => NO,
             other => other,
@@ -390,8 +393,8 @@ mod tests {
         let protected_read = [Verdict::Ask; 3];
 
         for path in ["src/a.rs", "new/deep/file", "code/a.rs", ".", &inside] {
-            assert_eq!(verdicts(&folder, ALL, &read(path)), open_read, "{path}");
-            assert_eq!(verdicts(&folder, ALL, &write(path)), open_write, "{path}");
+            assert_eq!(verdicts(&folder, &ALL, &read(path)), open_read, "{path}");
+            assert_eq!(verdicts(&folder, &ALL, &write(path)), open_write, "{path}");
         }
         for path in [
             "/etc/passwd",
@@ -403,8 +406,12 @@ mod tests {
             "~/.bashrc",
             "~",
         ] {
-            assert_eq!(verdicts(&folder, ALL, &read(path)), closed_read, "{path}");
-            assert_eq!(verdicts(&folder, ALL, &write(path)), closed_write, "{path}");
+            assert_eq!(verdicts(&folder, &ALL, &read(path)), closed_read, "{path}");
+            assert_eq!(
+                verdicts(&folder, &ALL, &write(path)),
+                closed_write,
+                "{path}"
+            );
         }
         for path in [
             ".git/config",
@@ -419,18 +426,22 @@ mod tests {
             ".vscode/tasks.json",
         ] {
             assert_eq!(
-                verdicts(&folder, ALL, &read(path)),
+                verdicts(&folder, &ALL, &read(path)),
                 protected_read,
                 "{path}"
             );
-            assert_eq!(verdicts(&folder, ALL, &write(path)), closed_write, "{path}");
+            assert_eq!(
+                verdicts(&folder, &ALL, &write(path)),
+                closed_write,
+                "{path}"
+            );
         }
         let none = Action::Write { paths: Vec::new() };
-        assert_eq!(verdicts(&folder, ALL, &none), closed_write);
+        assert_eq!(verdicts(&folder, &ALL, &none), closed_write);
         let mixed = Action::Write {
             paths: vec!["src/a.rs".to_owned(), "/etc/hosts".to_owned()],
         };
-        assert_eq!(verdicts(&folder, ALL, &mixed), closed_write);
+        assert_eq!(verdicts(&folder, &ALL, &mixed), closed_write);
         Ok(())
     }
 
@@ -439,7 +450,7 @@ mod tests {
         let (_root, folder) = project()?;
 
         for pattern in ["**/*.rs", "*.{ts,tsx}", "src/[ab]*"] {
-            let found = verdicts(&folder, ALL, &search(pattern));
+            let found = verdicts(&folder, &ALL, &search(pattern));
             assert_eq!(found, [Verdict::Allow; 3], "{pattern}");
         }
         for pattern in [
@@ -452,7 +463,7 @@ mod tests {
             "[.][.]/*",
             "\\.\\./x",
         ] {
-            let found = verdicts(&folder, ALL, &search(pattern));
+            let found = verdicts(&folder, &ALL, &search(pattern));
             assert_eq!(found, [NO, Verdict::Ask, Verdict::Ask], "{pattern}");
         }
         Ok(())
@@ -481,7 +492,7 @@ mod tests {
             "git log --oneline -n 5",
             "git log -20 --graph",
         ] {
-            let found = verdicts(&folder, ALL, &command(line));
+            let found = verdicts(&folder, &ALL, &command(line));
             assert_eq!(found, by_level(true), "{line}");
         }
         for line in [
@@ -518,7 +529,7 @@ mod tests {
             "PATH=. ls",
             "make",
         ] {
-            let found = verdicts(&folder, ALL, &command(line));
+            let found = verdicts(&folder, &ALL, &command(line));
             assert_eq!(found, by_level(false), "{line}");
         }
         Ok(())
@@ -535,11 +546,11 @@ mod tests {
         let asks = [NO, Verdict::Ask, Verdict::Allow];
 
         assert_eq!(
-            verdicts(&folder, ALL, &at("src")),
+            verdicts(&folder, &ALL, &at("src")),
             [NO, Verdict::Allow, Verdict::Allow]
         );
-        assert_eq!(verdicts(&folder, ALL, &at("vendor/lib")), asks);
-        assert_eq!(verdicts(root.path(), ALL, &command("git status")), asks);
+        assert_eq!(verdicts(&folder, &ALL, &at("vendor/lib")), asks);
+        assert_eq!(verdicts(root.path(), &ALL, &command("git status")), asks);
         Ok(())
     }
 
@@ -553,7 +564,7 @@ mod tests {
                 cwd: cwd.map(str::to_owned),
                 escalated,
             };
-            assert_eq!(verdicts(&folder, ALL, &action), asks, "{cwd:?}");
+            assert_eq!(verdicts(&folder, &ALL, &action), asks, "{cwd:?}");
         }
         Ok(())
     }
@@ -569,15 +580,38 @@ mod tests {
         };
 
         assert_eq!(
-            verdicts(&folder, ALL, &fetch),
+            verdicts(&folder, &ALL, &fetch),
             [NO, Verdict::Ask, Verdict::Ask]
         );
         assert_eq!(
-            verdicts(&folder, ALL, &search),
+            verdicts(&folder, &ALL, &search),
             [NO, Verdict::Allow, Verdict::Allow]
         );
         assert_eq!(
-            verdicts(&folder, ALL, &Action::Other),
+            verdicts(&folder, &ALL, &Action::Other),
+            [NO, Verdict::Ask, Verdict::Ask]
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn a_connector_follows_the_level_and_a_secret_always_asks() -> Result<()> {
+        let (_root, folder) = project()?;
+        let connector = Action::Connector {
+            connector: "CRM".to_owned(),
+            tool: "search".to_owned(),
+        };
+        let request = Action::SecretRequest {
+            line: "GET https://example.com".to_owned(),
+            written: String::new(),
+        };
+
+        assert_eq!(
+            verdicts(&folder, &ALL, &connector),
+            [NO, Verdict::Ask, Verdict::Allow]
+        );
+        assert_eq!(
+            verdicts(&folder, &ALL, &request),
             [NO, Verdict::Ask, Verdict::Ask]
         );
         Ok(())
@@ -590,7 +624,7 @@ mod tests {
             files: false,
             commands: false,
             web: false,
-            connectors: [],
+            connectors: Vec::new(),
         };
         for action in [
             read("src/a.rs"),
@@ -602,7 +636,7 @@ mod tests {
                 query: String::new(),
             },
         ] {
-            assert_eq!(verdicts(&folder, off, &action), [NO; 3], "{action:?}");
+            assert_eq!(verdicts(&folder, &off, &action), [NO; 3], "{action:?}");
         }
         Ok(())
     }

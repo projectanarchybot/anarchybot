@@ -2,8 +2,9 @@
 
 use anarchy_core::{Activity, ActivityState, Event, Secret};
 use anarchy_store::{
-    Agent, AgentId, Answer, Approval, ApprovalId, Asked, BrowserId, Color, ConversationId, Engine,
-    FailureKind, Message, MessageId, Profile, ProjectId, SecretId, Shape, Step, StepKind,
+    Agent, AgentId, Answer, Approval, ApprovalId, Asked, BrowserId, Color, ConnectorError,
+    ConnectorId, ConversationId, Engine, FailureKind, Message, MessageId, Profile, ProjectId,
+    SecretId, Shape, Step, StepKind,
 };
 use axum::extract::ws::Utf8Bytes;
 use serde::{Deserialize, Serialize};
@@ -103,6 +104,16 @@ pub(crate) enum Command {
     RemoveSecret {
         id: SecretId,
     },
+    PutConnector {
+        id: ConnectorId,
+        name: String,
+        address: String,
+        key: Option<Secret>,
+        on: bool,
+    },
+    RemoveConnector {
+        id: ConnectorId,
+    },
     BackUp,
     EndSession {
         id: BrowserId,
@@ -171,6 +182,7 @@ pub(crate) enum Reason {
     Folder,
     NotInstalled,
     NotSignedIn,
+    Offline,
     Invalid,
     Server,
 }
@@ -208,8 +220,7 @@ pub(crate) struct Folder {
 #[derive(Debug, Serialize)]
 pub(crate) struct Settings {
     pub(crate) engines: Vec<EngineInfo>,
-    /// None can be added yet.
-    pub(crate) connectors: [(); 0],
+    pub(crate) connectors: Vec<ConnectorInfo>,
     pub(crate) secrets: Vec<SecretInfo>,
     pub(crate) backup: BackupReport,
     pub(crate) sessions: Vec<BrowserSession>,
@@ -245,6 +256,18 @@ pub(crate) struct SecretInfo {
     pub(crate) name: String,
     pub(crate) end: String,
     pub(crate) agent_ids: Vec<AgentId>,
+}
+
+#[derive(Debug, Serialize)]
+pub(crate) struct ConnectorInfo {
+    pub(crate) id: ConnectorId,
+    pub(crate) name: String,
+    pub(crate) address: String,
+    pub(crate) on: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) tools: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) error: Option<ConnectorError>,
 }
 
 #[derive(Debug, Serialize)]

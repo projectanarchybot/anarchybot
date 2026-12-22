@@ -1,6 +1,8 @@
 use std::future::Future;
 
-use crate::{Decision, EngineError, EngineEvent, claude::ClaudeInterrupt, codex::CodexInterrupt};
+use crate::{
+    Decision, EngineError, EngineEvent, ToolReply, claude::ClaudeInterrupt, codex::CodexInterrupt,
+};
 
 /// One conversation with an engine, kept open across turns.
 ///
@@ -19,6 +21,13 @@ pub trait Conversation: Send {
         &mut self,
         request: &str,
         decision: Decision,
+    ) -> impl Future<Output = Result<(), EngineError>> + Send;
+
+    /// Answers a [`EngineEvent::ToolRequest`]. A request that no longer waits is ignored.
+    fn reply(
+        &mut self,
+        request: &str,
+        reply: ToolReply,
     ) -> impl Future<Output = Result<(), EngineError>> + Send;
 
     /// A handle that can stop the running turn while another task reads its events.

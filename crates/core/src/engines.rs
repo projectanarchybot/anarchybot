@@ -7,7 +7,8 @@ use std::{
 };
 
 use anarchy_engine::{
-    ClaudePool, EngineError, TurnOutcome, TurnStatus,
+    ClaudePool, EngineError, FailureKind, OfferedTool, TokenUsage, TurnFailure, TurnOutcome,
+    TurnStatus,
     claude::ClaudeOptions,
     codex::{CodexAccess, CodexOptions, CodexServer},
 };
@@ -88,8 +89,10 @@ impl Engines {
                 let warmed = self.take_warm(&turn.conversation_id, &turn.agent.id);
                 let known = session.and_then(|session| Uuid::parse_str(session).ok());
                 let session_id = known.or(warmed).unwrap_or_else(Uuid::new_v4);
-                let options =
-                    self.claude_options(profile, &turn.folder, session_id, known.is_some());
+                let options = ClaudeOptions {
+                    offered: draft.toolbox.offered(),
+                    ..self.claude_options(profile, &turn.folder, session_id, known.is_some())
+                };
                 let mut conversation = self.claude.checkout(options)?;
                 let outcome = converse(&mut conversation, prompt, stop, draft).await?;
                 // After a failure the next turn may not continue this session.
@@ -103,13 +106,31 @@ impl Engines {
             }
             Engine::Codex => {
                 self.take_warm(&turn.conversation_id, &turn.agent.id);
-                let options = codex_options(profile, session);
+                // A thread keeps the tools it began with: with others, it starts anew.
+                let tools = draft.toolbox.fingerprint();
+                let kept = session.map(|session| {
+                    let (thread, began_with) = session.split_once('#').unwrap_or((session, ""));
+                    (thread, began_with == tools)
+                });
+                if let Some((_, false)) = kept {
+                    return Ok(forgotten());
+                }
+                let options = CodexOptions {
+                    offered: draft.toolbox.offered(),
+                    ..codex_options(profile, kept.map(|(thread, _)| thread))
+                };
                 let server = self.codex().await?;
                 let mut conversation = server.open(turn.folder.as_ref(), &options).await?;
                 let outcome = converse(&mut conversation, prompt, stop, draft).await?;
+                let thread = conversation.thread_id();
+                let session = if tools.is_empty() {
+                    thread.to_owned()
+                } else {
+                    format!("{thread}#{tools}")
+                };
                 Ok(Answer {
                     outcome,
-                    session: Some(conversation.thread_id().to_owned()),
+                    session: Some(session),
                 })
             }
         }
@@ -120,6 +141,7 @@ impl Engines {
         &self,
         conversation_id: ConversationId,
         ready: ReadyToStart,
+        offered: Arc<[OfferedTool]>,
     ) -> Result<(), EngineError> {
         let ReadyToStart {
             agent,
@@ -133,8 +155,10 @@ impl Engines {
         let reserved = match agent.profile.engine {
             Engine::Claude => {
                 let session_id = session.unwrap_or_else(Uuid::new_v4);
-                let options =
-                    self.claude_options(&agent.profile, &folder, session_id, session.is_some());
+                let options = ClaudeOptions {
+                    offered,
+                    ..self.claude_options(&agent.profile, &folder, session_id, session.is_some())
+                };
                 self.claude.prewarm(options)?;
                 session.is_none().then_some(session_id)
             }
@@ -179,6 +203,7 @@ impl Engines {
             model: profile.model.clone(),
             system_prompt: prompt::instructions(profile),
             tools: claude_tools(profile),
+            offered: Arc::default(),
             session_id,
             resume,
         }
@@ -201,7 +226,7 @@ impl Engines {
 
 /// The built-in tools an agent is offered.
 fn claude_tools(profile: &Profile) -> Vec<String> {
-    let tools = profile.tools;
+    let tools = &profile.tools;
     let changes = profile.autonomy != Autonomy::Read;
     let groups: [(bool, &[&str]); 4] = [
         (tools.files, &["Read", "Glob", "Grep"]),
@@ -218,7 +243,7 @@ fn claude_tools(profile: &Profile) -> Vec<String> {
 
 /// Codex reads files with commands, so reading needs its shell too.
 fn codex_options(profile: &Profile, session: Option<&str>) -> CodexOptions {
-    let tools = profile.tools;
+    let tools = &profile.tools;
     let changes = profile.autonomy != Autonomy::Read;
     let access = if !changes {
         CodexAccess::ReadFolder
@@ -234,5 +259,21 @@ fn codex_options(profile: &Profile, session: Option<&str>) -> CodexOptions {
         access,
         shell: tools.files || (tools.commands && changes),
         web: tools.web && changes,
+        offered: Arc::default(),
+    }
+}
+
+/// The answer of a thread that cannot go on, which the turn takes to a new one.
+fn forgotten() -> Answer {
+    Answer {
+        outcome: TurnOutcome {
+            status: TurnStatus::Failed(TurnFailure {
+                kind: FailureKind::SessionLost,
+                message: "the tools of the agent changed".to_owned(),
+            }),
+            usage: TokenUsage::default(),
+            cost_usd: None,
+        },
+        session: None,
     }
 }

@@ -1,12 +1,15 @@
-use rusqlite::{Connection, OptionalExtension, Row, Statement, params};
+use rusqlite::{Connection, OptionalExtension, Row, Statement, params, types::Type};
 
 use crate::{
-    Agent, AgentId, Profile, Project, Removal, Store, StoreError, Tools, TurnId, approvals,
+    Agent, AgentId, ConnectorId, Profile, Project, Removal, Store, StoreError, Tools, TurnId,
+    approvals,
 };
 
 /// Every agent, or only one.
 const SELECT_AGENTS: &str = "SELECT id, name, role, instructions, engine, model, folder, shape,
-    color, autonomy, tool_files, tool_commands, tool_web, limit_usd, removed_at IS NOT NULL
+    color, autonomy, tool_files, tool_commands, tool_web, limit_usd, removed_at IS NOT NULL,
+    (SELECT group_concat(connector_id ORDER BY connector_id) FROM agent_connectors
+        WHERE agent_id = agents.id)
     FROM agents WHERE ?1 IS NULL OR id = ?1 ORDER BY created_at, id";
 
 impl Store {
@@ -62,7 +65,9 @@ impl Store {
             bind_profile(&mut insert, &profile)?;
             insert.raw_bind_parameter(14, &id)?;
             insert.raw_bind_parameter(15, at)?;
-            insert.raw_execute()?;
+            if insert.raw_execute()? > 0 {
+                connect(connection, &id, &profile.tools.connectors)?;
+            }
             Ok(())
         };
         self.writer.write(change).await
@@ -79,8 +84,8 @@ impl Store {
             let before = agent(connection, &id).optional()?;
             let changed = before.is_some_and(|before| {
                 let before = before.profile;
-                (before.autonomy, before.tools, before.folder)
-                    != (profile.autonomy, profile.tools, profile.folder.clone())
+                (before.autonomy, &before.tools, &before.folder)
+                    != (profile.autonomy, &profile.tools, &profile.folder)
             });
             if changed {
                 let sql = "DELETE FROM sessions WHERE agent_id = ?1 AND engine = 'codex'";
@@ -95,7 +100,7 @@ impl Store {
             update.raw_bind_parameter(14, &id)?;
             match update.raw_execute()? {
                 0 => Err(StoreError::NotFound("agent")),
-                _ => Ok(()),
+                _ => Ok(connect(connection, &id, &profile.tools.connectors)?),
             }
         };
         self.writer.write(change).await
@@ -150,6 +155,22 @@ impl Store {
     }
 }
 
+/// Sets which connectors an agent uses. One that does not exist is refused.
+fn connect(
+    connection: &Connection,
+    agent_id: &AgentId,
+    connectors: &[ConnectorId],
+) -> rusqlite::Result<()> {
+    let sql = "DELETE FROM agent_connectors WHERE agent_id = ?1";
+    connection.execute(sql, [agent_id])?;
+    let sql = "INSERT OR IGNORE INTO agent_connectors (agent_id, connector_id) VALUES (?1, ?2)";
+    let mut insert = connection.prepare_cached(sql)?;
+    for connector_id in connectors {
+        insert.execute(params![agent_id, connector_id])?;
+    }
+    Ok(())
+}
+
 /// Fills the first thirteen values of a statement, in the order of the fields.
 fn bind_profile(statement: &mut Statement<'_>, profile: &Profile) -> rusqlite::Result<()> {
     let values = params![
@@ -178,6 +199,21 @@ pub(crate) fn agent(connection: &Connection, id: &AgentId) -> rusqlite::Result<A
         .query_row([Some(id)], read_agent)
 }
 
+/// The ids as `group_concat` joins them.
+fn connector_ids(joined: Option<String>) -> rusqlite::Result<Vec<ConnectorId>> {
+    let Some(joined) = joined else {
+        return Ok(Vec::new());
+    };
+    joined
+        .split(',')
+        .map(|id| {
+            id.parse().map_err(|error| {
+                rusqlite::Error::FromSqlConversionFailure(15, Type::Text, Box::new(error))
+            })
+        })
+        .collect()
+}
+
 fn read_agent(row: &Row<'_>) -> rusqlite::Result<Agent> {
     Ok(Agent {
         id: row.get(0)?,
@@ -195,7 +231,7 @@ fn read_agent(row: &Row<'_>) -> rusqlite::Result<Agent> {
                 files: row.get(10)?,
                 commands: row.get(11)?,
                 web: row.get(12)?,
-                connectors: [],
+                connectors: connector_ids(row.get(15)?)?,
             },
             limit_usd: row.get(13)?,
         },

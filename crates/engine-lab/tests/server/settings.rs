@@ -2,6 +2,8 @@
 
 use std::fs;
 
+use engine_lab::FakeMcp;
+
 use super::*;
 
 const KEY: &str = "sk-test-0123456789abcdef";
@@ -194,6 +196,42 @@ async fn secrets_are_kept_hidden() -> Result<()> {
         settings["secrets"],
         json!([{"id": "one", "name": "Forge", "end": "9876", "agentIds": []}])
     );
+    running.server.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn connectors_are_checked_listed_and_removed() -> Result<()> {
+    let mcp = FakeMcp::start().await?;
+    let running = Running::start().await?;
+    let mut tab = running.tab().await?;
+    let key = "chave-do-conector-9876";
+    let put = |name: &str, address: &str, key: Option<&str>| {
+        json!({
+            "type": "putConnector", "id": "crm", "name": name, "address": address,
+            "key": key, "on": true,
+        })
+    };
+
+    let (_, reason) = tab.refusal(put("Crm", &mcp.address("moved"), None)).await?;
+    assert_eq!(reason, "offline");
+    let settings = tab
+        .settings(put("Crm", &mcp.address("json"), Some(key)))
+        .await?;
+
+    let shown = json!({
+        "id": "crm", "name": "Crm", "address": mcp.address("json"), "on": true, "tools": 2,
+    });
+    assert_eq!(settings["connectors"], json!([shown]));
+    assert!(!kept_in_clear(&running, key)?);
+    let locked = tab
+        .settings(put("Crm", &mcp.address("locked"), None))
+        .await?;
+    assert_eq!(locked["connectors"][0]["error"], "refused");
+    let settings = tab
+        .settings(json!({"type": "removeConnector", "id": "crm"}))
+        .await?;
+    assert_eq!(settings["connectors"], json!([]));
     running.server.shutdown().await;
     Ok(())
 }

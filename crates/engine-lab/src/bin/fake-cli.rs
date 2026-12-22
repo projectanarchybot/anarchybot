@@ -107,6 +107,10 @@ struct Turn<'a> {
     say: &'a dyn Fn(&str),
     /// Uses a tool on something, asking first. Returns whether it was allowed.
     act: &'a dyn Fn(&str, &str) -> bool,
+    /// The names of the tools of the server.
+    offered: &'a dyn Fn() -> Vec<String>,
+    /// Uses one of them. Returns what it said and whether it went well.
+    call: &'a dyn Fn(&str, &Value) -> (String, bool),
 }
 
 impl Turn<'_> {
@@ -169,6 +173,15 @@ impl Turn<'_> {
                         return End::Interrupted;
                     }
                 }
+            }
+            // The tools of the server it was offered.
+            "tools" => (self.say)(&format!("tools: {}", (self.offered)().join(" "))),
+            // Uses one of them: `tool name {"an":"input"}`.
+            "tool" => {
+                let (name, input) = argument.split_once(' ').unwrap_or((argument, "{}"));
+                let input = serde_json::from_str(input).unwrap_or_default();
+                let (text, ok) = (self.call)(name, &input);
+                (self.say)(&format!("{} {text}", if ok { "ok:" } else { "error:" }));
             }
             // Works until it is interrupted, talking all along or without a word.
             "slow" | "wait" => {
@@ -245,11 +258,16 @@ fn claude() -> io::Result<()> {
     let stop = Arc::new(AtomicBool::new(false));
     let answers = Answers::default();
     let mut turns = 0_u32;
+    let mut has_tools = false;
     let mut running: Option<thread::JoinHandle<()>> = None;
     for line in io::stdin().lock().lines() {
         let message: Value = serde_json::from_str(&line?)?;
         if message["type"] == "control_request" {
-            stop.store(true, Ordering::Release);
+            if message["request"]["subtype"] == "initialize" {
+                has_tools = message["request"]["sdkMcpServers"][0] == SERVER;
+            } else {
+                stop.store(true, Ordering::Release);
+            }
             let response = json!({"subtype": "success", "request_id": message["request_id"]});
             emit(&json!({"type": "control_response", "response": response}).to_string());
             continue;
@@ -284,7 +302,7 @@ fn claude() -> io::Result<()> {
             let prompt = message["message"]["content"][0]["text"]
                 .as_str()
                 .unwrap_or_default();
-            claude_turn(prompt, &session, turns, &stop, &answers);
+            claude_turn(prompt, &session, turns, has_tools, &stop, &answers);
         }));
     }
     Ok(())
@@ -322,7 +340,67 @@ fn claude_use(answers: &Answers, kind: &str, target: &str) -> bool {
     allowed
 }
 
-fn claude_turn(prompt: &str, session: &str, number: u32, stop: &AtomicBool, answers: &Answers) {
+/// The name the engine gives the server of its tools.
+const SERVER: &str = "team";
+
+/// One message of the protocol of tools, over the control protocol.
+fn mcp(answers: &Answers, method: &str, id: Option<u64>, params: &Value) -> Value {
+    let request_id = format!("mcp-{}", next_use());
+    let mut message = json!({"jsonrpc": "2.0", "method": method, "params": params});
+    if let Some(id) = id {
+        message["id"] = id.into();
+    }
+    let request = json!({"subtype": "mcp_message", "server_name": SERVER, "message": message});
+    let asked = json!({"type": "control_request", "request_id": request_id, "request": request});
+    let mut answer = answers.ask(&request_id, &asked);
+    answer["mcp_response"]["result"].take()
+}
+
+/// Meets the server and lists its tools, as Claude Code does when it starts.
+fn claude_offered(answers: &Answers) -> Vec<String> {
+    let hello = json!({"protocolVersion": "2025-11-25", "capabilities": {}});
+    mcp(answers, "initialize", Some(0), &hello);
+    mcp(answers, "notifications/initialized", None, &json!({}));
+    let listed = mcp(answers, "tools/list", Some(1), &json!({}));
+    let tools = listed["tools"].as_array().cloned().unwrap_or_default();
+    tools
+        .iter()
+        .filter_map(|tool| tool["name"].as_str().map(str::to_owned))
+        .collect()
+}
+
+fn claude_call(answers: &Answers, name: &str, input: &Value) -> (String, bool) {
+    let id = format!("toolu_{}", next_use());
+    let tool = format!("mcp__{SERVER}__{name}");
+    let used = json!({"type": "tool_use", "id": id, "name": tool, "input": input});
+    let told = json!({"role": "assistant", "content": [used]});
+    emit(&json!({"type": "assistant", "message": told, "parent_tool_use_id": null}).to_string());
+    let params = json!({
+        "name": name, "arguments": input, "_meta": {"claudecode/toolUseId": id},
+    });
+    let result = mcp(answers, "tools/call", Some(next_use()), &params);
+    let ok = result["isError"] == false;
+    let done = json!({"type": "tool_result", "tool_use_id": id, "is_error": !ok});
+    emit(
+        &json!({
+            "type": "user",
+            "message": {"role": "user", "content": [done]},
+            "parent_tool_use_id": null,
+        })
+        .to_string(),
+    );
+    let text = result["content"][0]["text"].as_str().unwrap_or_default();
+    (text.to_owned(), ok)
+}
+
+fn claude_turn(
+    prompt: &str,
+    session: &str,
+    number: u32,
+    has_tools: bool,
+    stop: &AtomicBool,
+    answers: &Answers,
+) {
     emit(&json!({"type": "system", "subtype": "init", "session_id": "fake"}).to_string());
     let say = |text: &str| {
         let delta = json!({"type": "text_delta", "text": text});
@@ -341,6 +419,14 @@ fn claude_turn(prompt: &str, session: &str, number: u32, stop: &AtomicBool, answ
         key: key.as_deref(),
         say: &say,
         act: &|kind, target| claude_use(answers, kind, target),
+        offered: &|| {
+            if has_tools {
+                claude_offered(answers)
+            } else {
+                Vec::new()
+            }
+        },
+        call: &|name, input| claude_call(answers, name, input),
     }
     .run();
     let (subtype, is_error, text) = match end {
@@ -376,6 +462,8 @@ fn codex() -> io::Result<()> {
     let mut key = None;
     let answers = Answers::default();
     let mut folders = HashMap::new();
+    // The tools a thread began with, which resuming it does not change.
+    let mut offered: HashMap<String, Vec<String>> = HashMap::new();
     for line in io::stdin().lock().lines() {
         let message: Value = serde_json::from_str(&line?)?;
         let params = &message["params"];
@@ -393,6 +481,13 @@ fn codex() -> io::Result<()> {
                 threads += 1;
                 let thread = format!("thread-{threads}");
                 folders.insert(thread.clone(), params["cwd"].clone());
+                let tools = params["dynamicTools"].as_array().cloned();
+                let names = tools
+                    .unwrap_or_default()
+                    .iter()
+                    .filter_map(|tool| tool["name"].as_str().map(str::to_owned))
+                    .collect();
+                offered.insert(thread.clone(), names);
                 json!({"thread": {"id": thread}})
             }
             Some("thread/resume")
@@ -433,9 +528,15 @@ fn codex() -> io::Result<()> {
                 let thread = params["threadId"].as_str().unwrap_or_default();
                 let folder = folders.get(thread).and_then(Value::as_str);
                 let folder = folder.unwrap_or_default().to_owned();
+                let offered = offered.get(thread).cloned().unwrap_or_default();
                 thread::spawn(move || {
                     let params = &message["params"];
-                    codex_turn(params, &turn, &folder, key.as_deref(), &stop, &answers);
+                    let given = Given {
+                        folder: &folder,
+                        key: key.as_deref(),
+                        offered: &offered,
+                    };
+                    codex_turn(params, &turn, &given, &stop, &answers);
                 });
                 continue;
             }
@@ -502,14 +603,41 @@ fn codex_use(
     allowed
 }
 
-fn codex_turn(
-    params: &Value,
-    turn: &str,
-    folder: &str,
-    key: Option<&str>,
-    stop: &AtomicBool,
-    answers: &Answers,
-) {
+fn codex_call(answers: &Answers, ids: (&Value, &str), name: &str, input: &Value) -> (String, bool) {
+    let (thread, turn) = ids;
+    let number = next_use();
+    let id = format!("call-{number}");
+    let tell = |method: &str, status: &str| {
+        let item = json!({
+            "type": "dynamicToolCall", "id": id, "tool": name, "arguments": input,
+            "status": status,
+        });
+        let params = json!({"threadId": thread, "turnId": turn, "item": item});
+        emit(&json!({"method": method, "params": params}).to_string());
+    };
+    tell("item/started", "inProgress");
+    let params = json!({
+        "threadId": thread, "turnId": turn, "callId": id, "namespace": null,
+        "tool": name, "arguments": input,
+    });
+    let asked = json!({"id": number, "method": "item/tool/call", "params": params});
+    let answer = answers.ask(&number.to_string(), &asked);
+    let ok = answer["success"] == true;
+    tell("item/completed", if ok { "completed" } else { "failed" });
+    let text = answer["contentItems"][0]["text"]
+        .as_str()
+        .unwrap_or_default();
+    (text.to_owned(), ok)
+}
+
+/// What a turn of a thread has at hand.
+struct Given<'a> {
+    folder: &'a str,
+    key: Option<&'a str>,
+    offered: &'a [String],
+}
+
+fn codex_turn(params: &Value, turn: &str, given: &Given, stop: &AtomicBool, answers: &Answers) {
     let thread = &params["threadId"];
     let notify = |method: &str, params: Value| {
         emit(&json!({"method": method, "params": params}).to_string());
@@ -519,15 +647,17 @@ fn codex_turn(
         prompt,
         session: thread.as_str().unwrap_or_default(),
         stop,
-        folder: Path::new(folder),
-        key,
+        folder: Path::new(given.folder),
+        key: given.key,
         say: &|text| {
             notify(
                 "item/agentMessage/delta",
                 json!({"threadId": thread, "turnId": turn, "itemId": "item", "delta": text}),
             );
         },
-        act: &|kind, target| codex_use(answers, (thread, turn), folder, kind, target),
+        act: &|kind, target| codex_use(answers, (thread, turn), given.folder, kind, target),
+        offered: &|| given.offered.to_vec(),
+        call: &|name, input| codex_call(answers, (thread, turn), name, input),
     }
     .run();
     let status = match end {

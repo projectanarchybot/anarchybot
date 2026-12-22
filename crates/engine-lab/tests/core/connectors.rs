@@ -1,0 +1,259 @@
+//! The tools of connectors and the web request with secrets, from end to end.
+
+use anarchy_core::{CoreError, Event, Secret};
+use anarchy_store::{
+    AgentId, Answer, Approval, Autonomy, ConnectorError, ConnectorId, ConversationId, Engine,
+    SecretId, StepKind, StoreError,
+};
+use anyhow::{Context, Result, bail};
+use engine_lab::{FakeMcp, Team, events_until};
+use serde_json::json;
+
+use super::{ENGINES, converse_and_wait, fake, last_text, messages, until_done};
+
+const KEY: &str = "chave-do-conector";
+const VALUE: &str = "v4lue-muito-secreto";
+
+async fn connect(team: &Team, mcp: &FakeMcp, way: &str, name: &str) -> Result<ConnectorId> {
+    let id = ConnectorId::random();
+    let key = Some(Secret::new(KEY.to_owned()));
+    team.core
+        .put_connector(id.clone(), name, &mcp.address(way), key, true)
+        .await?;
+    Ok(id)
+}
+
+async fn agent_using(
+    team: &Team,
+    engine: Engine,
+    autonomy: Autonomy,
+    connector: &ConnectorId,
+) -> Result<AgentId> {
+    let connector = connector.clone();
+    team.agent_with("Nina", engine, |profile| {
+        profile.autonomy = autonomy;
+        profile.tools.connectors = vec![connector];
+    })
+    .await
+}
+
+/// Says `text` to the agent and allows whatever is asked. Returns what was asked and the answer.
+async fn allowing_all(
+    team: &Team,
+    agent: &AgentId,
+    text: &str,
+) -> Result<(Vec<Approval>, String, ConversationId)> {
+    let mut events = team.core.watch();
+    let id = team.converse(&[agent], text).await?;
+    let mut asked = Vec::new();
+    loop {
+        let told = events_until(&mut events, |event| {
+            matches!(event, Event::Closed { .. })
+                || matches!(event, Event::Approval { approval, .. } if approval.answer.is_none())
+        })
+        .await?;
+        match told.last() {
+            Some(Event::Approval { approval, .. }) => {
+                asked.push(approval.clone());
+                team.core.answer(approval.id.clone(), Answer::Once).await?;
+            }
+            _ => break,
+        }
+    }
+    let said = last_text(team, &id).await?;
+    Ok((asked, said, id))
+}
+
+#[tokio::test]
+async fn an_agent_is_offered_the_tools_of_its_connectors_and_each_use_is_judged() -> Result<()> {
+    let mcp = FakeMcp::start().await?;
+    for engine in ENGINES {
+        for (way, autonomy, asks, said) in [
+            ("json", Autonomy::Ask, 1, "ok: said oi"),
+            ("sse", Autonomy::Act, 0, "ok: said oi"),
+            ("json", Autonomy::Read, 0, "error: "),
+        ] {
+            let team = Team::start(fake(), 4).await?;
+            let connector = connect(&team, &mcp, way, "Crm").await?;
+            let nina = agent_using(&team, engine, autonomy, &connector).await?;
+            let what = format!("{engine:?} {way} {autonomy:?}");
+
+            let (_, listed, _) = allowing_all(&team, &nina, "tools").await?;
+            assert_eq!(listed, "tools: crm_say crm_fail", "{what}");
+
+            let text = r#"tool crm_say {"text":"oi"}"#;
+            let (asked, answered, id) = allowing_all(&team, &nina, text).await?;
+
+            assert_eq!(asked.len(), asks, "{what}");
+            assert!(answered.starts_with(said), "{what}: {answered}");
+            let message = messages(&team, &id).await?.pop().context("no answer")?;
+            let step = message.steps.first().context("no step")?;
+            assert_eq!(
+                (step.kind, step.target.as_str()),
+                (StepKind::Tool, "Crm · say"),
+                "{what}"
+            );
+        }
+    }
+    let seen = mcp.seen();
+    let bearer = format!("Bearer {KEY}");
+    assert!(
+        seen.iter()
+            .all(|(_, authorization)| *authorization == bearer)
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_connector_that_cannot_be_used_is_told() -> Result<()> {
+    let mcp = FakeMcp::start().await?;
+    let team = Team::start(fake(), 4).await?;
+    for (address, refused) in [
+        (mcp.address("moved"), "offline"),
+        ("http://127.0.0.1:1/mcp".to_owned(), "offline"),
+        ("ftp://example.com".to_owned(), "invalid"),
+        ("https://u:p@example.com".to_owned(), "invalid"),
+    ] {
+        let id = ConnectorId::random();
+        let put = team
+            .core
+            .put_connector(id, "Crm", &address, None, true)
+            .await;
+        let why = match put {
+            Err(CoreError::Offline) => "offline",
+            Err(CoreError::Invalid(_)) => "invalid",
+            other => bail!("{address}: {other:?}"),
+        };
+        assert_eq!(why, refused, "{address}");
+    }
+    assert!(team.core.connectors().await?.is_empty());
+
+    // A refused key is kept and shown.
+    connect(&team, &mcp, "locked", "Trancado").await?;
+    let kept = team.core.connectors().await?;
+    assert_eq!(
+        kept.first().map(|one| (one.error, one.tools)),
+        Some((Some(ConnectorError::Refused), None))
+    );
+    let taken = team
+        .core
+        .put_connector(
+            ConnectorId::random(),
+            "trancado",
+            "https://x.com",
+            None,
+            false,
+        )
+        .await;
+    assert!(matches!(taken, Err(CoreError::Store(StoreError::Taken))));
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_key_never_goes_to_another_address_and_removing_takes_it_from_the_agents() -> Result<()> {
+    let mcp = FakeMcp::start().await?;
+    let team = Team::start(fake(), 4).await?;
+    let id = connect(&team, &mcp, "json", "Crm").await?;
+    let nina = agent_using(&team, Engine::Codex, Autonomy::Act, &id).await?;
+    let (_, _, conversation) = allowing_all(&team, &nina, "tools").await?;
+
+    team.core
+        .put_connector(id.clone(), "Crm", &mcp.address("sse"), None, true)
+        .await?;
+    let before = mcp.seen();
+    assert!(
+        before
+            .iter()
+            .any(|(way, key)| way == "sse" && key.is_empty())
+    );
+    assert!(
+        before
+            .iter()
+            .all(|(way, key)| way != "sse" || key.is_empty())
+    );
+
+    team.core.remove_connector(id).await?;
+
+    let profile = team.core.agents().await?.remove(0).profile;
+    assert!(profile.tools.connectors.is_empty());
+    // The thread began with the tool, so another one takes its place.
+    let mut events = team.core.watch();
+    team.send(&conversation, "tools").await?;
+    until_done(&mut events, &conversation, &nina).await?;
+    assert_eq!(last_text(&team, &conversation).await?, "tools: ");
+    Ok(())
+}
+
+#[tokio::test]
+async fn an_answer_too_big_is_an_error_of_the_tool() -> Result<()> {
+    let mcp = FakeMcp::start().await?;
+    let team = Team::start(fake(), 4).await?;
+    let id = connect(&team, &mcp, "big", "Big").await?;
+    let nina = agent_using(&team, Engine::Claude, Autonomy::Act, &id).await?;
+
+    let (_, said, _) = allowing_all(&team, &nina, "tool big_say {}").await?;
+
+    assert!(said.starts_with("error: Big: "), "{said}");
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_secret_is_used_without_being_seen_and_always_asks() -> Result<()> {
+    let mcp = FakeMcp::start().await?;
+    let request = json!({
+        "method": "POST",
+        "url": mcp.address("echo"),
+        "headers": {"authorization": "Bearer {{secret:Meu token}}"},
+        "body": "{{secret:Meu token}}",
+    });
+    let text = format!("tool web_request_with_secret {request}");
+    for engine in ENGINES {
+        for autonomy in [Autonomy::Act, Autonomy::Read] {
+            let team = Team::start(fake(), 4).await?;
+            let nina = team
+                .agent_with("Nina", engine, |profile| profile.autonomy = autonomy)
+                .await?;
+            let value = Some(Secret::new(VALUE.to_owned()));
+            team.core
+                .put_secret(SecretId::random(), "Meu token", value, vec![nina.clone()])
+                .await?;
+            let what = format!("{engine:?} {autonomy:?}");
+
+            let (asked, said, id) = allowing_all(&team, &nina, &text).await?;
+
+            assert!(!said.contains(VALUE), "{what}: {said}");
+            let message = messages(&team, &id).await?.pop().context("no answer")?;
+            assert!(!format!("{message:?} {asked:?}").contains(VALUE), "{what}");
+            if autonomy == Autonomy::Read {
+                assert!(asked.is_empty() && said.starts_with("error: "), "{what}");
+                continue;
+            }
+            assert!(said.starts_with("ok: HTTP 200"), "{what}: {said}");
+            let shown = asked.first().and_then(|one| one.command.as_deref());
+            assert!(
+                shown.is_some_and(|shown| shown.contains("{{secret:Meu token}}")),
+                "{what}: {shown:?}"
+            );
+        }
+    }
+    let bearer = format!("Bearer {VALUE}");
+    assert!(
+        mcp.seen()
+            .iter()
+            .any(|(_, authorization)| *authorization == bearer)
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn an_agent_with_nothing_is_offered_nothing() -> Result<()> {
+    for engine in ENGINES {
+        let team = Team::start(fake(), 4).await?;
+        let nina = team.agent("Nina", engine).await?;
+
+        let id = converse_and_wait(&team, &nina, "tools").await?;
+
+        assert_eq!(last_text(&team, &id).await?, "tools: ", "{engine:?}");
+    }
+    Ok(())
+}

@@ -25,10 +25,11 @@ use tokio::{
 };
 use tokio_util::sync::{CancellationToken, DropGuard};
 
-use self::items::{ChangeAsk, CommandAsk, FileChange, Item};
+use self::items::{CallAsk, ChangeAsk, CommandAsk, FileChange, Item};
 use crate::{
     Conversation, Decision, EngineError, EngineEvent, ExitInfo, FailureKind, InterruptHandle,
-    Launch, QuotaWindow, TokenUsage, ToolCall, TurnFailure, TurnOutcome, TurnStatus,
+    Launch, OfferedTool, QuotaWindow, TokenUsage, ToolCall, ToolReply, TurnFailure, TurnOutcome,
+    TurnStatus,
     conversation::InterruptTarget,
     lines::{LineWriter, encode},
     lock,
@@ -39,6 +40,7 @@ pub use access::{CodexAccess, private_home};
 
 const COMMAND_APPROVAL: &str = "item/commandExecution/requestApproval";
 const CHANGE_APPROVAL: &str = "item/fileChange/requestApproval";
+const TOOL_CALL: &str = "item/tool/call";
 const CALL_TIMEOUT: Duration = Duration::from_secs(30);
 /// Events a conversation may leave unread before it is dropped. One slow reader must not hold
 /// back every other conversation of the same process.
@@ -65,6 +67,9 @@ pub struct CodexOptions {
     /// Whether it may run commands, which is also how it reads files.
     pub shell: bool,
     pub web: bool,
+    /// Tools of our own, which the thread asks us to use. It keeps the ones it began with:
+    /// resuming it cannot change them.
+    pub offered: Arc<[OfferedTool]>,
 }
 
 #[derive(Debug)]
@@ -114,6 +119,22 @@ enum NoteKind {
 enum Ask {
     Command(Box<CommandAsk>),
     Change(ChangeAsk),
+    /// A use of one of our tools.
+    Tool(CallAsk),
+}
+
+/// A request of the process still waiting, and the shape its answer takes.
+#[derive(Debug)]
+struct Waiting {
+    id: Box<RawValue>,
+    is_tool: bool,
+}
+
+impl Waiting {
+    fn of(id: Box<RawValue>, ask: &Ask) -> Self {
+        let is_tool = matches!(ask, Ask::Tool(_));
+        Self { id, is_tool }
+    }
 }
 
 impl CodexServer {
@@ -158,6 +179,10 @@ impl CodexServer {
                 title: "anarchy",
                 version: env!("CARGO_PKG_VERSION"),
             },
+            // What offering our own tools takes.
+            capabilities: Capabilities {
+                experimental_api: true,
+            },
         };
         let _: serde::de::IgnoredAny = server.shared.call("initialize", &client).await?;
         let ready = encode(&Notification {
@@ -182,7 +207,19 @@ impl CodexServer {
         } else {
             "thread/start"
         };
+        let offered: Vec<_> = options
+            .offered
+            .iter()
+            .filter(|_| options.resume.is_none())
+            .map(|tool| DynamicTool {
+                kind: "function",
+                name: &tool.name,
+                description: &tool.description,
+                input_schema: &tool.input_schema,
+            })
+            .collect();
         let params = ThreadParams {
+            dynamic_tools: offered,
             thread_id: options.resume.as_deref(),
             cwd,
             model: options.model.as_deref(),
@@ -275,8 +312,13 @@ impl Shared {
     }
 
     /// Refuses a request without waiting. One that cannot be sent goes with the process.
-    fn refuse(&self, id: &RawValue) {
-        if !decision(id, false).is_ok_and(|line| self.writer.try_send(line)) {
+    fn refuse(&self, waiting: &Waiting) {
+        let refusal = if waiting.is_tool {
+            tool_answer(&waiting.id, &ToolReply::failed("This was not done."))
+        } else {
+            decision(&waiting.id, false)
+        };
+        if !refusal.is_ok_and(|line| self.writer.try_send(line)) {
             tracing::warn!("could not answer a request from Codex");
         }
     }
@@ -367,11 +409,13 @@ fn dispatch(
 /// what nobody is there to decide: a request is never left waiting.
 fn ask(method: &str, id: &RawValue, params: &str, shared: &Shared) -> Option<Vec<u8>> {
     let params = params.as_bytes();
+    let is_tool = method == TOOL_CALL;
     let asked = match method {
+        TOOL_CALL => parse(params).map(Ask::Tool),
         COMMAND_APPROVAL => parse(params).map(|ask: CommandAsk| Ask::Command(Box::new(ask))),
         CHANGE_APPROVAL => parse(params).map(Ask::Change),
         _ => {
-            return encode(&Answer {
+            return encode(&Answer::<()> {
                 id,
                 result: None,
                 error: Some(RpcError {
@@ -392,9 +436,26 @@ fn ask(method: &str, id: &RawValue, params: &str, shared: &Shared) -> Option<Vec
     });
     if delivered {
         None
+    } else if is_tool {
+        tool_answer(id, &ToolReply::failed("This was not done.")).ok()
     } else {
         decision(id, false).ok()
     }
+}
+
+fn tool_answer(id: &RawValue, reply: &ToolReply) -> Result<Vec<u8>, EngineError> {
+    let content = TextInput {
+        kind: "inputText",
+        text: &reply.text,
+    };
+    encode(&Answer {
+        id,
+        result: Some(ToolResult {
+            content_items: [content],
+            success: reply.ok,
+        }),
+        error: None,
+    })
 }
 
 fn decision(id: &RawValue, accept: bool) -> Result<Vec<u8>, EngineError> {
@@ -486,7 +547,7 @@ pub struct CodexConversation {
     /// What each change of files of the turn would do, by item.
     changes: HashMap<String, Vec<FileChange>>,
     /// The requests still waiting, by the name they were told by.
-    asked: HashMap<String, Box<RawValue>>,
+    asked: HashMap<String, Waiting>,
 }
 
 impl CodexConversation {
@@ -509,13 +570,15 @@ impl CodexConversation {
 
     /// Refuses what was asked and will not be answered anymore.
     fn refuse_waiting(&mut self) {
-        for (_, id) in self.asked.drain() {
-            self.shared.refuse(&id);
+        for (_, waiting) in self.asked.drain() {
+            self.shared.refuse(&waiting);
         }
     }
 
-    fn permission(&mut self, id: Box<RawValue>, ask: Ask) -> EngineEvent {
+    fn asked(&mut self, id: Box<RawValue>, ask: Ask) -> EngineEvent {
+        let is_tool = matches!(ask, Ask::Tool(_));
         let call: ToolCall = match ask {
+            Ask::Tool(ask) => ask.call(),
             Ask::Command(ask) => ask.call(),
             Ask::Change(ask) => {
                 let changes = self.changes.get(&ask.item_id).map(Vec::as_slice);
@@ -523,8 +586,12 @@ impl CodexConversation {
             }
         };
         let request = id.get().to_owned();
-        self.asked.insert(request.clone(), id);
-        EngineEvent::Permission { request, call }
+        self.asked.insert(request.clone(), Waiting { id, is_tool });
+        if is_tool {
+            EngineEvent::ToolRequest { request, call }
+        } else {
+            EngineEvent::Permission { request, call }
+        }
     }
 
     /// Turns a note about `turn_id`, the running turn, into an event.
@@ -563,7 +630,7 @@ impl CodexConversation {
             NoteKind::ItemEnded(item) => item
                 .ended()
                 .map(|(id, ok, changes)| EngineEvent::StepEnded { id, ok, changes }),
-            NoteKind::Asked { id, ask } => Some(self.permission(id, ask)),
+            NoteKind::Asked { id, ask } => Some(self.asked(id, ask)),
             NoteKind::Ended(turn) => {
                 let status = match turn.status.as_str() {
                     "completed" => TurnStatus::Completed,
@@ -581,8 +648,8 @@ impl Drop for CodexConversation {
         self.refuse_waiting();
         // Also the ones that arrived and were never read.
         while let Ok(note) = self.notes.try_recv() {
-            if let NoteKind::Asked { id, .. } = note.kind {
-                self.shared.refuse(&id);
+            if let NoteKind::Asked { id, ask } = note.kind {
+                self.shared.refuse(&Waiting::of(id, &ask));
             }
         }
         // When the process is gone there is nothing to remove.
@@ -624,8 +691,8 @@ impl Conversation for CodexConversation {
             };
             // Leftovers of a turn that was already given up.
             if note.turn_id != current {
-                if let NoteKind::Asked { id, .. } = note.kind {
-                    self.shared.refuse(&id);
+                if let NoteKind::Asked { id, ask } = note.kind {
+                    self.shared.refuse(&Waiting::of(id, &ask));
                 }
                 continue;
             }
@@ -636,11 +703,19 @@ impl Conversation for CodexConversation {
     }
 
     async fn answer(&mut self, request: &str, verdict: Decision) -> Result<(), EngineError> {
-        let Some(id) = self.asked.remove(request) else {
+        let Some(waiting) = self.asked.remove(request) else {
             return Ok(());
         };
         // Codex has no room for the reason of a refusal.
-        let line = decision(&id, verdict == Decision::Allow)?;
+        let line = decision(&waiting.id, verdict == Decision::Allow)?;
+        self.shared.writer.send(line).await
+    }
+
+    async fn reply(&mut self, request: &str, reply: ToolReply) -> Result<(), EngineError> {
+        let Some(waiting) = self.asked.remove(request) else {
+            return Ok(());
+        };
+        let line = tool_answer(&waiting.id, &reply)?;
         self.shared.writer.send(line).await
     }
 
@@ -728,10 +803,10 @@ struct Notification {
 }
 
 #[derive(Serialize)]
-struct Answer<'a> {
+struct Answer<'a, R> {
     id: &'a RawValue,
     #[serde(skip_serializing_if = "Option::is_none")]
-    result: Option<ApprovalResult>,
+    result: Option<R>,
     #[serde(skip_serializing_if = "Option::is_none")]
     error: Option<RpcError>,
 }
@@ -743,8 +818,22 @@ struct ApprovalResult {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
+struct ToolResult<'a> {
+    content_items: [TextInput<'a>; 1],
+    success: bool,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 struct InitializeParams {
     client_info: ClientInfo,
+    capabilities: Capabilities,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Capabilities {
+    experimental_api: bool,
 }
 
 #[derive(Serialize)]
@@ -770,6 +859,18 @@ struct ThreadParams<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     sandbox: Option<&'static str>,
     config: Value,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    dynamic_tools: Vec<DynamicTool<'a>>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct DynamicTool<'a> {
+    #[serde(rename = "type")]
+    kind: &'static str,
+    name: &'a str,
+    description: &'a str,
+    input_schema: &'a Value,
 }
 
 #[derive(Serialize)]

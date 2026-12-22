@@ -13,14 +13,21 @@ anarchy-core = { path = "crates/core" }
 anarchy-engine = { path = "crates/engine" }
 anarchy-server = { path = "crates/server" }
 anarchy-store = { path = "crates/store" }
+anarchy-tools = { path = "crates/tools" }
 anyhow = "1"
+base64 = "0.22"
 axum = { version = "0.8", default-features = false, features = ["http1", "tokio", "ws"] }
 chacha20poly1305 = "0.11"
 futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
 getrandom = "0.4"
+http-body-util = "0.1"
+hyper = { version = "1", features = ["client", "http1"] }
+hyper-rustls = { version = "0.27", default-features = false, features = ["http1", "ring", "tls12", "webpki-roots"] }
+hyper-util = { version = "0.1", features = ["client-legacy", "http1", "tokio"] }
 memchr = "2"
 nix = { version = "0.31", default-features = false, features = ["signal"] }
 rusqlite = { version = "0.44", features = ["bundled"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value"] }
 sha2 = "0.11"

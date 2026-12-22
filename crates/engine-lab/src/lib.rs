@@ -1,10 +1,12 @@
 //! Helpers shared by the tests and by the `measure` program.
 
 mod browser;
+mod mcp;
 mod team;
 
 use std::{
     path::Path,
+    sync::Arc,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
@@ -15,6 +17,7 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 pub use browser::Browser;
+pub use mcp::FakeMcp;
 pub use team::{Team, events_until, request};
 
 /// A file that, in the folder an agent works in, makes the fake tool forget every session.
@@ -86,6 +89,7 @@ pub fn plain_claude(program: &Path, cwd: &Path, model: &str) -> ClaudeOptions {
         model: model.to_owned(),
         system_prompt: "Answer in one short sentence.".to_owned(),
         tools: Vec::new(),
+        offered: Arc::default(),
         session_id: Uuid::new_v4(),
         resume: false,
     }

@@ -44,6 +44,18 @@ pub enum Action {
     WebSearch {
         query: String,
     },
+    /// A tool of a connector, offered by us.
+    Connector {
+        connector: String,
+        tool: String,
+    },
+    /// A web request of ours with secrets of the person put in.
+    SecretRequest {
+        /// The method and the address.
+        line: String,
+        /// The whole request, with no value in it.
+        written: String,
+    },
     /// Anything not known here.
     Other,
 }

@@ -4,6 +4,7 @@ use std::{path::Path, time::Instant};
 
 use anarchy_engine::{Action, LineChanges, ToolCall};
 use anarchy_store::{Step, StepKind, StepStatus};
+use anarchy_tools::text::clean;
 
 use crate::{Event, log, policy::resolve, turn::Draft};
 
@@ -81,8 +82,10 @@ pub(crate) fn kind_of(action: &Action) -> StepKind {
         Action::Search { .. } => StepKind::Search,
         Action::Write { .. } => StepKind::Edit,
         Action::Command { .. } => StepKind::Command,
-        Action::Fetch { .. } | Action::WebSearch { .. } => StepKind::Web,
-        Action::Other => StepKind::Tool,
+        Action::Fetch { .. } | Action::WebSearch { .. } | Action::SecretRequest { .. } => {
+            StepKind::Web
+        }
+        Action::Connector { .. } | Action::Other => StepKind::Tool,
     }
 }
 
@@ -102,7 +105,23 @@ pub(crate) fn target_of(call: &ToolCall, folder: &Path) -> String {
         Action::Command { command, .. } => command.clone(),
         Action::Fetch { url } => url.clone(),
         Action::WebSearch { query } => query.clone(),
+        Action::Connector { connector, tool } => format!("{connector} · {tool}"),
+        Action::SecretRequest { line, .. } => line.clone(),
         Action::Other => call.tool.clone(),
+    }
+}
+
+/// What is allowed by allowing it, whole, when the target alone does not say.
+pub(crate) fn command_of(call: &ToolCall, folder: &Path) -> Option<String> {
+    match &call.action {
+        Action::Command { .. } => Some(target_of(call, folder)),
+        Action::SecretRequest { written, .. } => Some(written.clone()),
+        // What would be sent to the connector.
+        Action::Connector { .. } => {
+            let input = format!("{:#}", call.input);
+            Some(format!("{}\n{}", target_of(call, folder), clean(&input)))
+        }
+        _ => None,
     }
 }
 
