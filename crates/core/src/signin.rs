@@ -4,7 +4,7 @@
 use std::{
     collections::HashMap,
     sync::{MutexGuard, PoisonError},
-    time::{Duration, Instant},
+    time::Instant,
 };
 
 use anarchy_store::{BrowserId, Connector, ConnectorError, ConnectorId, StoreError};
@@ -19,8 +19,6 @@ use crate::{
     vault::Secret,
 };
 
-/// How long the person has to come back.
-const LASTS: Duration = Duration::from_secs(10 * 60);
 /// Sign-ins waiting at once, so that asking over and over takes no more memory.
 const MOST: usize = 32;
 const LONGEST_CLIENT: usize = 2_000;
@@ -114,7 +112,8 @@ impl Inner {
             .lock()
             // Nothing done under this lock can panic.
             .unwrap_or_else(PoisonError::into_inner);
-        flows.retain(|_, flow| flow.since.elapsed() < LASTS);
+        let lasts = self.connectors.sign_in_lasts;
+        flows.retain(|_, flow| flow.since.elapsed() < lasts);
         flows
     }
 

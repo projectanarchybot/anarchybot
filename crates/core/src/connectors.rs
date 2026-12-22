@@ -114,6 +114,7 @@ pub(crate) struct Connectors {
     pub(crate) guarded: Http,
     logins: Mutex<HashMap<ConnectorId, Arc<Held>>>,
     pub(crate) flows: Mutex<Flows>,
+    pub(crate) sign_in_lasts: Duration,
     asking: Mutex<JoinSet<()>>,
     /// Held from reading which link is current to having written what it or a new one said.
     saving: tokio::sync::Mutex<()>,
@@ -127,12 +128,14 @@ impl Connectors {
         guarded: Http,
         stale_after: Duration,
         kept_for: Duration,
+        sign_in_lasts: Duration,
     ) -> Self {
         Self {
             http,
             guarded,
             logins: Mutex::default(),
             flows: Mutex::default(),
+            sign_in_lasts,
             links: Mutex::default(),
             asking: Mutex::default(),
             saving: tokio::sync::Mutex::default(),

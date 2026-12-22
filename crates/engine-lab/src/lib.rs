@@ -3,6 +3,7 @@
 mod away;
 mod browser;
 mod mcp;
+mod oauth;
 mod serving;
 mod team;
 
@@ -23,6 +24,7 @@ use uuid::Uuid;
 pub use away::{FakeAway, Pushed};
 pub use browser::Browser;
 pub use mcp::FakeMcp;
+pub use oauth::{Deeds, FakeSignIn, Ways};
 pub use team::{Team, events_until, request};
 
 /// Makes a folder a Git repository on branch `main`, with what is in it committed.

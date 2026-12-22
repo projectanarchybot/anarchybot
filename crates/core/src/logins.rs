@@ -183,27 +183,32 @@ impl Inner {
         }
         let inner = Arc::clone(self);
         let renewing = Arc::clone(link);
+        let before = link.held.renewals();
         // Not given up with the turn: a new refresh token that is not kept is a connection lost.
         let renewed = self
             .tasks
-            .spawn(async move { inner.renew(&renewing, refused).await });
+            .spawn(async move { inner.renew(&renewing, refused, before).await });
         if let Err(error) = renewed.await {
             log("could not renew a sign-in", &error);
         }
         link.install().await
     }
 
-    async fn renew(&self, link: &Link, refused: Option<u64>) {
+    async fn renew(&self, link: &Link, refused: Option<u64>, before: u64) {
         let held = &link.held;
         let mut kept = held.login.lock().await;
+        // Another renewed while this one waited its turn: that answers for both.
+        if held.renewals() != before {
+            return;
+        }
         let Some(login) = kept.as_mut() else {
             return;
         };
         let Some(tokens) = login.tokens.clone() else {
             return;
         };
-        // One that renewed since the refusal did it for both.
-        let refused = refused.is_some_and(|seen| seen == held.renewals());
+        // A token refused before the last renewal says nothing of the one in use.
+        let refused = refused.is_some_and(|seen| seen == before);
         let ending = tokens
             .expires_at
             .is_some_and(|at| at.saturating_sub(now()) < RENEW_BEFORE_MS);

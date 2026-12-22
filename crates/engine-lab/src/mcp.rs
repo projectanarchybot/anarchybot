@@ -131,8 +131,7 @@ async fn serve(
     if method != "initialize" && session.is_none_or(|session| session != SESSION) {
         return StatusCode::BAD_REQUEST.into_response();
     }
-    let result = answer(&way, method, &message["params"]);
-    let answer = json!({"jsonrpc": "2.0", "id": id, "result": result}).to_string();
+    let answer = reply(&way, id, method, &message["params"]);
     let session = [("mcp-session-id", SESSION)];
     if way == "sse" {
         let notice = json!({"jsonrpc": "2.0", "method": "notifications/progress"});
@@ -143,6 +142,12 @@ async fn serve(
         let kind = [(header::CONTENT_TYPE, "application/json")];
         (session, kind, answer).into_response()
     }
+}
+
+/// What an MCP server answers to a request, as JSON.
+pub(crate) fn reply(way: &str, id: &Value, method: &str, params: &Value) -> String {
+    let result = answer(way, method, params);
+    json!({"jsonrpc": "2.0", "id": id, "result": result}).to_string()
 }
 
 /// Two tools, listed one to a page: `say` answers with its text and `fail` with an error.

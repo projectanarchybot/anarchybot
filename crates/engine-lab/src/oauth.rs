@@ -1,0 +1,392 @@
+//! An MCP server that asks who is calling, and the authorization server that answers for it, both
+//! on one address of this machine.
+
+use std::{
+    collections::{HashMap, HashSet},
+    sync::{Arc, Mutex, MutexGuard, PoisonError},
+    time::Duration,
+};
+
+use anyhow::{Context, Result};
+use axum::{
+    Router,
+    body::Bytes,
+    extract::{Path, Query, State},
+    http::{HeaderMap, StatusCode, Uri, header},
+    response::{IntoResponse, Response},
+    routing::{get, post},
+};
+use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+
+use crate::{mcp, serving::Serving};
+
+/// How the server behaves.
+#[derive(Debug, Clone)]
+pub struct Ways {
+    /// It registers clients by itself.
+    pub registers: bool,
+    /// It names itself when it sends the browser back.
+    pub says_issuer: bool,
+    /// What it says its name is when it does, instead of its own.
+    pub sends_issuer: Option<String>,
+    /// It asks for PKCE.
+    pub pkce: bool,
+    /// Seconds a token lasts.
+    pub lasts: u64,
+    /// It gives no new tokens for a refresh token.
+    pub refuses_renewal: bool,
+    /// How long it takes to give tokens.
+    pub slow: Duration,
+    /// Documents served in place of the ones it would write, by path.
+    pub documents: HashMap<String, Value>,
+}
+
+impl Default for Ways {
+    fn default() -> Self {
+        Self {
+            registers: true,
+            says_issuer: true,
+            sends_issuer: None,
+            pkce: true,
+            lasts: 3600,
+            refuses_renewal: false,
+            slow: Duration::ZERO,
+            documents: HashMap::new(),
+        }
+    }
+}
+
+/// A sign-in under way: what the code stands for.
+#[derive(Debug)]
+struct Granting {
+    client: String,
+    challenge: String,
+    redirect: String,
+    resource: String,
+}
+
+/// What the server has been asked and has given.
+#[derive(Debug, Default)]
+pub struct Deeds {
+    /// Clients registered, with what they asked for.
+    pub registrations: Vec<Value>,
+    /// Requests for tokens, as their forms.
+    pub tokens: Vec<HashMap<String, String>>,
+    pub revoked: Vec<String>,
+    /// The `authorization` of each request to the MCP server.
+    pub bearers: Vec<String>,
+}
+
+#[derive(Debug, Default)]
+struct Kept {
+    ways: Ways,
+    deeds: Deeds,
+    codes: HashMap<String, Granting>,
+    access: HashSet<String>,
+    refresh: HashSet<String>,
+    numbered: u32,
+}
+
+#[derive(Debug, Clone, Default)]
+struct Shared {
+    kept: Arc<Mutex<Kept>>,
+}
+
+impl Shared {
+    fn kept(&self) -> MutexGuard<'_, Kept> {
+        self.kept.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+impl Kept {
+    fn next(&mut self, what: &str) -> String {
+        self.numbered += 1;
+        format!("{what}-{}", self.numbered)
+    }
+
+    fn grant(&mut self) -> Value {
+        let access = self.next("access");
+        let refresh = self.next("refresh");
+        self.access.insert(access.clone());
+        self.refresh.insert(refresh.clone());
+        json!({
+            "access_token": access,
+            "refresh_token": refresh,
+            "token_type": "Bearer",
+            "expires_in": self.ways.lasts,
+        })
+    }
+}
+
+/// Listening on this machine until dropped.
+#[derive(Debug)]
+pub struct FakeSignIn {
+    serving: Serving,
+    shared: Shared,
+}
+
+impl FakeSignIn {
+    /// # Errors
+    ///
+    /// Fails when no port can be had.
+    pub async fn start() -> Result<Self> {
+        let shared = Shared::default();
+        let router = Router::new()
+            .route("/mcp", post(serve_mcp))
+            .route("/other", post(serve_mcp))
+            .route("/register", post(register))
+            .route("/authorize", get(authorize))
+            .route("/token", post(token))
+            .route("/revoke", post(revoke))
+            .route("/.well-known/{*document}", get(document))
+            .with_state(shared.clone());
+        let serving = Serving::start(router).await?;
+        Ok(Self { serving, shared })
+    }
+
+    #[must_use]
+    pub fn origin(&self) -> &str {
+        &self.serving.origin
+    }
+
+    /// The address of the connector.
+    #[must_use]
+    pub fn address(&self) -> String {
+        format!("{}/mcp", self.origin())
+    }
+
+    /// The name of the authorization server.
+    #[must_use]
+    pub fn issuer(&self) -> String {
+        format!("{}/auth", self.origin())
+    }
+
+    pub fn change(&self, change: impl FnOnce(&mut Ways)) {
+        change(&mut self.shared.kept().ways);
+    }
+
+    /// Reads what it was asked and gave.
+    pub fn deeds<T>(&self, read: impl FnOnce(&Deeds) -> T) -> T {
+        read(&self.shared.kept().deeds)
+    }
+
+    /// Makes every access token stop working, as one that ended does.
+    pub fn end_access(&self) {
+        self.shared.kept().access.clear();
+    }
+
+    /// What the person allowing does: the address the browser is sent back to.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the address does not ask as it should.
+    pub fn approve(&self, address: &str) -> Result<String> {
+        let query = address
+            .split_once('?')
+            .map(|(_, query)| query)
+            .context("no query")?;
+        approve(&self.shared, &fields(query), &self.issuer())
+    }
+}
+
+fn approve(shared: &Shared, asked: &HashMap<String, String>, issuer: &str) -> Result<String> {
+    let field = |name: &str| asked.get(name).cloned().context(name.to_owned());
+    anyhow::ensure!(field("response_type")? == "code", "not a code");
+    anyhow::ensure!(field("code_challenge_method")? == "S256", "not S256");
+    let redirect = field("redirect_uri")?;
+    let state = field("state")?;
+    let mut kept = shared.kept();
+    let code = kept.next("code");
+    let granting = Granting {
+        client: field("client_id")?,
+        challenge: field("code_challenge")?,
+        redirect: redirect.clone(),
+        resource: field("resource")?,
+    };
+    kept.codes.insert(code.clone(), granting);
+    let mut back = format!("{redirect}?code={code}&state={state}");
+    if kept.ways.says_issuer {
+        let issuer = kept.ways.sends_issuer.as_deref().unwrap_or(issuer);
+        back.push_str(&format!("&iss={issuer}"));
+    }
+    Ok(back)
+}
+
+/// The address the server was asked at.
+fn origin(headers: &HeaderMap) -> String {
+    let host = headers.get(header::HOST);
+    let host = host.and_then(|host| host.to_str().ok()).unwrap_or_default();
+    format!("http://{host}")
+}
+
+/// A form or a query, decoded.
+fn fields(text: &str) -> HashMap<String, String> {
+    let decode = |text: &str| {
+        let mut bytes = Vec::new();
+        let mut rest = text.bytes();
+        while let Some(byte) = rest.next() {
+            let pair = |high: Option<u8>, low: Option<u8>| {
+                let digit = |byte: Option<u8>| char::from(byte?).to_digit(16);
+                u8::try_from(digit(high)? * 16 + digit(low)?).ok()
+            };
+            match byte {
+                b'+' => bytes.push(b' '),
+                b'%' => bytes.extend(pair(rest.next(), rest.next())),
+                other => bytes.push(other),
+            }
+        }
+        String::from_utf8_lossy(&bytes).into_owned()
+    };
+    text.split('&')
+        .filter_map(|pair| pair.split_once('='))
+        .map(|(name, value)| (decode(name), decode(value)))
+        .collect()
+}
+
+async fn serve_mcp(
+    State(shared): State<Shared>,
+    uri: Uri,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    let bearer = headers
+        .get(header::AUTHORIZATION)
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or_default()
+        .to_owned();
+    let known = {
+        let mut kept = shared.kept();
+        kept.deeds.bearers.push(bearer.clone());
+        bearer
+            .strip_prefix("Bearer ")
+            .is_some_and(|token| kept.access.contains(token))
+    };
+    if !known {
+        let origin = origin(&headers);
+        let pointer = format!(
+            "Bearer resource_metadata=\"{origin}/.well-known/oauth-protected-resource{}\", \
+             scope=\"files:read\"",
+            uri.path()
+        );
+        let header = [(header::WWW_AUTHENTICATE, pointer)];
+        return (StatusCode::UNAUTHORIZED, header).into_response();
+    }
+    let Ok(message) = serde_json::from_slice::<Value>(&body) else {
+        return StatusCode::BAD_REQUEST.into_response();
+    };
+    let Some(id) = message.get("id") else {
+        return StatusCode::ACCEPTED.into_response();
+    };
+    let method = message["method"].as_str().unwrap_or_default();
+    let answer = mcp::reply("json", id, method, &message["params"]);
+    let kind = [(header::CONTENT_TYPE, "application/json")];
+    (kind, answer).into_response()
+}
+
+async fn document(
+    State(shared): State<Shared>,
+    Path(name): Path<String>,
+    headers: HeaderMap,
+) -> Response {
+    let origin = origin(&headers);
+    let ways = shared.kept().ways.clone();
+    let path = format!("/.well-known/{name}");
+    let written = ways.documents.get(&path).cloned().or_else(|| {
+        if let Some(resource) = name.strip_prefix("oauth-protected-resource") {
+            Some(json!({
+                "resource": format!("{origin}{resource}"),
+                "authorization_servers": [format!("{origin}/auth")],
+                "scopes_supported": ["all"],
+            }))
+        } else if name == "oauth-authorization-server/auth" {
+            let mut metadata = json!({
+                "issuer": format!("{origin}/auth"),
+                "authorization_endpoint": format!("{origin}/authorize"),
+                "token_endpoint": format!("{origin}/token"),
+                "revocation_endpoint": format!("{origin}/revoke"),
+                "authorization_response_iss_parameter_supported": ways.says_issuer,
+            });
+            if ways.pkce {
+                metadata["code_challenge_methods_supported"] = json!(["S256"]);
+            }
+            if ways.registers {
+                metadata["registration_endpoint"] = json!(format!("{origin}/register"));
+            }
+            Some(metadata)
+        } else {
+            None
+        }
+    });
+    match written {
+        Some(written) => json_answer(StatusCode::OK, &written),
+        None => StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
+fn json_answer(status: StatusCode, body: &Value) -> Response {
+    let kind = [(header::CONTENT_TYPE, "application/json")];
+    (status, kind, body.to_string()).into_response()
+}
+
+async fn register(State(shared): State<Shared>, body: Bytes) -> Response {
+    let Ok(asked) = serde_json::from_slice::<Value>(&body) else {
+        return StatusCode::BAD_REQUEST.into_response();
+    };
+    let mut kept = shared.kept();
+    let client = kept.next("client");
+    kept.deeds.registrations.push(asked);
+    json_answer(StatusCode::CREATED, &json!({"client_id": client}))
+}
+
+async fn authorize(
+    State(shared): State<Shared>,
+    headers: HeaderMap,
+    Query(asked): Query<HashMap<String, String>>,
+) -> Response {
+    let issuer = format!("{}/auth", origin(&headers));
+    match approve(&shared, &asked, &issuer) {
+        Ok(back) => (StatusCode::FOUND, [(header::LOCATION, back)]).into_response(),
+        Err(_) => StatusCode::BAD_REQUEST.into_response(),
+    }
+}
+
+async fn token(State(shared): State<Shared>, body: Bytes) -> Response {
+    let form = fields(&String::from_utf8_lossy(&body));
+    let slow = shared.kept().ways.slow;
+    tokio::time::sleep(slow).await;
+    let mut kept = shared.kept();
+    kept.deeds.tokens.push(form.clone());
+    let field = |name: &str| form.get(name).map(String::as_str).unwrap_or_default();
+    let granted = match field("grant_type") {
+        "authorization_code" => kept.codes.remove(field("code")).is_some_and(|granting| {
+            let hashed = URL_SAFE_NO_PAD.encode(Sha256::digest(field("code_verifier")));
+            hashed == granting.challenge
+                && field("client_id") == granting.client
+                && field("redirect_uri") == granting.redirect
+                && field("resource") == granting.resource
+        }),
+        // Rotated: each one is good once.
+        "refresh_token" => {
+            !kept.ways.refuses_renewal && kept.refresh.remove(field("refresh_token"))
+        }
+        _ => false,
+    };
+    if granted {
+        let tokens = kept.grant();
+        json_answer(StatusCode::OK, &tokens)
+    } else {
+        json_answer(StatusCode::BAD_REQUEST, &json!({"error": "invalid_grant"}))
+    }
+}
+
+async fn revoke(State(shared): State<Shared>, body: Bytes) -> StatusCode {
+    let form = fields(&String::from_utf8_lossy(&body));
+    let token = form.get("token").cloned().unwrap_or_default();
+    let mut kept = shared.kept();
+    kept.access.remove(&token);
+    kept.refresh.remove(&token);
+    kept.deeds.revoked.push(token);
+    StatusCode::OK
+}
