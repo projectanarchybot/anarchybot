@@ -256,7 +256,12 @@ const screens: Screen[] = [
   // The day of the drawings, to be compared with them.
   ...[
     { name: 'dia-inicio', path: '/?scene=day' },
-    { name: 'dia-conversa', path: '/?scene=day#/conversa/viagem' },
+    {
+      name: 'dia-conversa',
+      path: '/?scene=day#/conversa/viagem',
+      // The button of the flow arrives after the strip does.
+      prepare: (page: Page) => expect(page.getByRole('button', { name: 'Parar o fluxo' })).toBeVisible(),
+    },
     { name: 'dia-bot', path: '/?scene=day#/agentes/ivo' },
     { name: 'dia-apps', path: '/?scene=day#/apps' },
   ].flatMap((screen): Screen[] => [

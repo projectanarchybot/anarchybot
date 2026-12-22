@@ -145,7 +145,7 @@ const en: PageWords = {
     accountTitle: 'Connect the AI account',
     accountNote: 'It is what makes the bots think. One is enough.',
     start: 'Start',
-    says: 'Each bot looks after one part and I put it together.',
+    says: (chose: boolean) => `${chose ? 'Good choice. ' : ''}Each bot looks after one part and I put it together.`,
     greeting: (name: string, callsMe: string) => `Hi${callsMe && `, ${callsMe}`}! I am ${name}. Ask for whatever you need.`,
     first: 'Organise my week',
     bots: {

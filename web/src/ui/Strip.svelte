@@ -29,7 +29,7 @@
         <Icon name={more.chevronRight} size={16} class={reached ? 'text-green-ink' : 'text-outline'} />
       </li>
     {/if}
-    <li class={['relative flex flex-none flex-col items-center gap-2 text-center', small ? 'w-19' : 'w-26']} aria-current={item.state === 'now' ? 'step' : undefined}>
+    <li class={['relative flex flex-col items-center gap-2 text-center', small ? 'w-19 min-w-16' : 'w-26 flex-none']} aria-current={item.state === 'now' ? 'step' : undefined}>
       {#if item.agent}
         <Bot agent={item.agent} size={small ? 48 : 56} state={face(item)} />
       {:else}

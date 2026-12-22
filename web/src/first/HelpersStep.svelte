@@ -18,7 +18,7 @@
   }
 </script>
 
-<div class="flex flex-col gap-1.5">
+<div class="mt-auto flex flex-col gap-1.5">
   <h1 class="text-34 font-semibold text-balance max-mid:text-28">{t.firstUse.helpersTitle}</h1>
   <p class="text-16 text-muted">{t.firstUse.helpersNote(main)}</p>
 </div>
@@ -38,8 +38,10 @@
         />
         {#if chosen}<span class="pointer-events-none absolute top-3 right-3 flex size-6 items-center justify-center text-white"><Icon name="check" size={14} /></span>{/if}
         <Bot agent={bot} size={92} state={chosen ? 'done' : 'resting'} />
-        <span class="text-[17px] font-semibold">{words.name}</span>
-        <span class="text-muted">{words.job}</span>
+        <span class="flex flex-col">
+          <span class="text-[17px] font-semibold">{words.name}</span>
+          <span class="text-14 text-muted">{words.job}</span>
+        </span>
       </label>
     </li>
   {/each}
@@ -51,8 +53,10 @@
       onclick={() => (helpers.own = helpers.own ? undefined : { name: '', does: '' })}
     >
       <span class="flex size-16 items-center justify-center rounded-full surface"><Icon name="plus" size={26} /></span>
-      <span class="text-[17px] font-semibold">{t.firstUse.own}</span>
-      <span class="text-muted">{t.firstUse.ownNote}</span>
+      <span class="flex flex-col">
+        <span class="text-[17px] font-semibold">{t.firstUse.own}</span>
+        <span class="text-14 text-muted">{t.firstUse.ownNote}</span>
+      </span>
     </button>
   </li>
 </ul>

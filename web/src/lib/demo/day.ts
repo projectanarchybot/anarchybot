@@ -51,7 +51,7 @@ export const dayConversations: Conversation[] = [
       },
       { id: 'viagem-4', agentId: 'tobias', at: at(9, 16), asked: { agentId: 'lia', task: 'Conferir se cabe em R$ 2.000' }, text: '', open: true },
     ],
-    activities: [{ agentId: 'tobias', state: 'working', since: Date.now() - 46_000 }],
+    activities: [{ agentId: 'tobias', state: 'working', writing: true, since: Date.now() - 46_000 }],
   },
 ]
 
@@ -94,7 +94,7 @@ export const dayWorkspace: Workspace = {
   agents: bots,
   modes: [{ personId: 'owner', advanced: false, assistantId: 'lia', callsMe: 'Marina' }],
   conversations: [
-    { id: 'viagem', title: 'Viagem para Recife', agentIds: trip, latest: 'Passo 2 de 3' },
+    { id: 'viagem', title: 'Viagem para Recife', agentIds: trip, latest: 'Passo 2 de 4' },
     { id: 'escola', title: 'Responder a escola', agentIds: ['ivo'], latest: 'Posso enviar?', waiting: 1 },
     { id: 'compras', title: 'Lista de compras', agentIds: ['dora'], latest: 'Montando a lista' },
     { id: 'casa', title: 'Casa', agentIds: ['dora', 'nina'], latest: 'Dora monta a lista' },
@@ -105,8 +105,8 @@ export const dayWorkspace: Workspace = {
   requests: [send],
   runs: [run],
   live: [
-    { conversationId: 'viagem', activity: { agentId: 'tobias', state: 'working', since: Date.now() - 46_000 } },
-    { conversationId: 'compras', activity: { agentId: 'dora', state: 'working', since: Date.now() - 20_000 } },
+    { conversationId: 'viagem', activity: { agentId: 'tobias', state: 'working', writing: true, since: Date.now() - 46_000 } },
+    { conversationId: 'compras', activity: { agentId: 'dora', state: 'working', writing: true, since: Date.now() - 20_000 } },
   ],
 }
 

@@ -22,13 +22,15 @@
     {const current = $derived(routine.id === selected)}
     <li
       class={[
-        'flex min-h-18 items-center gap-3 rounded-[20px] pr-3.5 max-mid:surface',
+        'flex min-h-18 items-center gap-3 rounded-[20px] max-mid:surface max-mid:pr-3.5',
+        // On the page of a bot the list is inside a card, whose padding it lines up with.
+        !byApp && 'mid:pr-3.5',
         current ? 'bg-field' : 'mid:hover:bg-field/60',
       ]}
     >
       <a
         href={routineHref(routine.id)}
-        class="flex min-w-0 flex-1 items-center gap-3.5 self-stretch rounded-[20px] py-3 pl-3.5"
+        class={['flex min-w-0 flex-1 items-center gap-3.5 self-stretch rounded-[20px] py-3 max-mid:pl-3.5', !byApp && 'mid:pl-3.5']}
         aria-current={current ? 'page' : undefined}
       >
         {#if byApp}<AppIcon app={appOf('rotinas')} size={40} />{:else}<Bot agent={app.agent(routine.agentId)} size={40} />{/if}

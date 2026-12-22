@@ -146,7 +146,7 @@
         {#if main}<Bot agent={main} size={narrow.current ? 60 : 84} state={app.stateOf(main.id)} />{/if}
         <div class="min-w-0">
           <h1 class="text-[32px] leading-10 font-semibold text-balance max-mid:text-[24px] max-mid:leading-[30px]" tabindex="-1" bind:this={heading}>{greeting}</h1>
-          <p class="text-16 text-muted max-mid:text-15" role="status">{t.homePage.summary(busy.length - waiting, waiting)}</p>
+          <p class="text-16 text-muted max-mid:text-15" role="status">{t.homePage.summary(narrow.current && waiting > 0 ? 0 : busy.length - waiting, waiting)}</p>
         </div>
       </header>
 

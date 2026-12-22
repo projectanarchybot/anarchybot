@@ -145,7 +145,7 @@ const pt = {
     accountTitle: 'Conecte a conta da IA',
     accountNote: 'É ela que faz os bots pensarem. Basta uma.',
     start: 'Começar',
-    says: 'Cada bot cuida de uma parte e eu junto tudo.',
+    says: (chose: boolean) => `${chose ? 'Boa escolha. ' : ''}Cada bot cuida de uma parte e eu junto tudo.`,
     greeting: (name: string, callsMe: string) => `Oi${callsMe && `, ${callsMe}`}! Eu sou ${name}. Pode pedir o que precisar.`,
     first: 'Organizar minha semana',
     bots: {
