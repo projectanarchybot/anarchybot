@@ -115,35 +115,17 @@ pub fn symlink(target: &Path, link: &Path) -> io::Result<()> {
     }
 }
 
-/// Has at `ours` the file at `theirs`, which holds a sign-in that is renewed now and then.
-///
-/// A second name for the same file needs no right, and Codex writes a renewed sign-in into the
-/// file it has, so both names see it. It only works within one drive; a symbolic link is tried
-/// otherwise. Should Codex ever write a new file over ours instead, that one stays while newer.
+/// A sign-in is not shared here: a link takes a right not everyone has, and Codex refuses to write
+/// its sign-in into a file that has a second name (a hard link).
+pub const SHARES_SIGN_INS: bool = false;
+
+/// Nothing to do, see [`SHARES_SIGN_INS`].
 ///
 /// # Errors
 ///
-/// Fails when neither link can be made.
-pub fn share_account(theirs: &Path, ours: &Path) -> io::Result<()> {
-    let written = |path: &Path| fs::metadata(path).and_then(|found| found.modified());
-    let theirs_written = match written(theirs) {
-        Ok(at) => at,
-        // Signed out there, so here too.
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return remove(ours),
-        Err(error) => return Err(error),
-    };
-    if written(ours).is_ok_and(|at| at > theirs_written) {
-        return Ok(());
-    }
-    remove(ours)?;
-    fs::hard_link(theirs, ours).or_else(|_| symlink(theirs, ours))
-}
-
-fn remove(file: &Path) -> io::Result<()> {
-    match fs::remove_file(file) {
-        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
-        _ => Ok(()),
-    }
+/// Never fails.
+pub fn share_account(_theirs: &Path, _ours: &Path) -> io::Result<()> {
+    Ok(())
 }
 
 /// Who besides the person and the system may read what is in a folder, when that is worth a
@@ -267,28 +249,6 @@ mod tests {
 
         let told = others_who_read(&data).context("nothing told")?;
         assert!(told.contains("Everyone"), "{told}");
-        Ok(())
-    }
-
-    #[test]
-    fn a_sign_in_renewed_in_place_is_seen_by_both() -> Result<()> {
-        let folder = tempfile::tempdir()?;
-        let (theirs, ours) = (folder.path().join("theirs"), folder.path().join("ours"));
-        fs::write(&theirs, "first")?;
-
-        share_account(&theirs, &ours)?;
-        fs::write(&ours, "renewed")?;
-
-        assert_eq!(fs::read_to_string(&theirs)?, "renewed");
-        // Signing in again there makes another file, which takes the place of ours.
-        fs::remove_file(&theirs)?;
-        fs::write(&theirs, "again")?;
-        share_account(&theirs, &ours)?;
-        assert_eq!(fs::read_to_string(&ours)?, "again");
-        // And signing out there signs out here.
-        fs::remove_file(&theirs)?;
-        share_account(&theirs, &ours)?;
-        assert!(!ours.exists());
         Ok(())
     }
 }

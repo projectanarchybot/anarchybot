@@ -112,14 +112,3 @@ jobs:
         if: ${{ !cancelled() }}
         shell: bash
         run: target/release/measure signed-out codex "$(command -v codex)"
-      # The first account of Codex is shared by a second name of the same file: this proves that
-      # the real tool writes a sign-in into the file it has, and so both names see it.
-      - name: Codex writes its sign-in where it was
-        if: runner.os == 'Windows' && !cancelled()
-        shell: bash
-        run: |
-          mkdir theirs ours
-          echo sk-first | CODEX_HOME=theirs codex login --with-api-key
-          cmd //c 'mklink /H ours\auth.json theirs\auth.json'
-          echo sk-second | CODEX_HOME=ours codex login --with-api-key
-          grep --quiet sk-second theirs/auth.json

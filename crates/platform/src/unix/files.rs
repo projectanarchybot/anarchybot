@@ -111,6 +111,9 @@ pub fn symlink(target: &Path, link: &Path) -> io::Result<()> {
     std::os::unix::fs::symlink(target, link)
 }
 
+/// A second name of the file that holds a sign-in shares it.
+pub const SHARES_SIGN_INS: bool = true;
+
 /// Has at `ours` the file at `theirs`, which holds a sign-in that is renewed now and then. A
 /// newer one written over ours stays.
 ///

@@ -27,7 +27,7 @@ use anarchy_core::{Core, Event, Programs, Settings, choose};
 use anarchy_engine::{
     ClaudePool, Conversation, EngineEvent, FailureKind, Launch, TurnStatus,
     claude::ClaudeConversation,
-    codex::{CodexConversation, CodexOptions, CodexServer},
+    codex::{CodexAccess, CodexConversation, CodexOptions, CodexServer},
 };
 use anarchy_server::{Config, PING_EVERY, Server};
 use anarchy_store::{
@@ -412,7 +412,17 @@ async fn open_codex(program: &Path) -> Result<(CodexServer, CodexConversation)> 
     let server = CodexServer::start(&Launch::new(program, &cwd)).await?;
     report("codex: start", started.elapsed());
     let started = Instant::now();
-    let conversation = server.open(&cwd, &CodexOptions::default()).await?;
+    // On Windows the sandbox of Codex cannot keep reading to one folder, and it refuses to open
+    // such a thread: what runs there is the one that asks for everything.
+    let options = CodexOptions {
+        access: if cfg!(windows) {
+            CodexAccess::AskEverything
+        } else {
+            CodexAccess::default()
+        },
+        ..CodexOptions::default()
+    };
+    let conversation = server.open(&cwd, &options).await?;
     report("codex: open a conversation", started.elapsed());
     Ok((server, conversation))
 }

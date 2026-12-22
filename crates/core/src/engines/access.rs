@@ -51,18 +51,26 @@ enum Home {
 }
 
 impl Engines {
+    /// The folder of an account that has one of its own: every one but the first of each tool,
+    /// and the first of Codex too where a sign-in cannot be shared.
+    pub(crate) fn own_folder(&self, id: &AccountId, engine: Engine) -> Option<PathBuf> {
+        if *id != AccountId::first(engine) {
+            Some(self.folder_of(id.as_str()))
+        } else {
+            (engine == Engine::Codex && !files::SHARES_SIGN_INS).then(|| self.codex_home.clone())
+        }
+    }
+
     pub(crate) fn account_access(
         &self,
         id: &AccountId,
         engine: Engine,
         key: Option<Secret>,
     ) -> Access {
-        let home = if *id != AccountId::first(engine) {
-            Home::Own(self.folder_of(id.as_str()))
-        } else if engine == Engine::Codex {
-            Home::Shared
-        } else {
-            Home::Inherited
+        let home = match self.own_folder(id, engine) {
+            Some(folder) => Home::Own(folder),
+            None if engine == Engine::Codex => Home::Shared,
+            None => Home::Inherited,
         };
         Access {
             id: id.to_string(),

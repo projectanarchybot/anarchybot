@@ -41,6 +41,11 @@ export class RealServer {
       // The mark by which the fake tool knows it has an account.
       await writeFile(join(server.home, `${tool}.signed-in`), '')
     }
+    // Where the sign-in of Codex cannot be shared, the server has one of its own.
+    if (process.platform === 'win32') {
+      await mkdir(join(server.home, 'data/codex'), { recursive: true })
+      await writeFile(join(server.home, 'data/codex/signed-in'), '')
+    }
     await server.run()
     return server
   }
@@ -88,13 +93,7 @@ export class RealServer {
   async remove(): Promise<void> {
     await this.stop('SIGKILL')
     // Windows holds a folder for a moment after the processes in it were killed.
-    try {
-      await rm(this.home, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 })
-    } catch (error) {
-      const { execFileSync } = await import('node:child_process')
-      const list = `Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*anarchy-*' -or $_.ExecutablePath -like '*anarchy-*' } | Format-List ProcessId,ParentProcessId,CommandLine`
-      console.log(String(error), execFileSync('powershell', ['-NoProfile', '-Command', list]).toString())
-    }
+    await rm(this.home, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 })
   }
 }
 

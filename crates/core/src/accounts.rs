@@ -221,10 +221,9 @@ impl Inner {
             Engine::Claude => (&engines.programs.claude, "CLAUDE_CONFIG_DIR", "auth login"),
             Engine::Codex => (&engines.programs.codex, "CODEX_HOME", "login"),
         };
-        let folder = (!account.is_first()).then(|| {
-            let folder = engines.folder_of(account.id.as_str());
-            folder.to_string_lossy().into_owned()
-        });
+        let folder = engines
+            .own_folder(&account.id, account.engine)
+            .map(|folder| folder.to_string_lossy().into_owned());
         let variable = folder.as_deref().map(|folder| (variable, folder));
         match &self.accounts.sign_in_with {
             Some(prefix) => {

@@ -46,6 +46,8 @@ O programa **não é assinado**, então o SmartScreen avisa na primeira vez: con
 
 Os agentes rodam como você, como no Linux fora do Docker. Se `--data` apontar para uma pasta que outras contas do computador leem, o programa avisa ao iniciar.
 
+O **Codex** tem limites no Windows: o login é feito separado para o anarchy, com o comando que a tela mostra; e o sandbox dele não consegue restringir a leitura à pasta, então ele só trabalha com agentes que podem rodar comandos e mudar arquivos (que perguntam antes). Nos outros níveis, inclusive o de só ler, o Codex recusa e o agente não roda.
+
 Os testes rodam no Windows com ferramentas de mentira. **Ainda não verificado:** uma conversa com o Claude ou o Codex de verdade, com conta; Windows em ARM.
 
 ## Avisos e aplicativo
