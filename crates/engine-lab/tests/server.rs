@@ -26,6 +26,8 @@ mod refusals;
 mod routines;
 #[path = "server/settings.rs"]
 mod settings;
+#[path = "server/skills.rs"]
+mod skills;
 #[path = "server/team.rs"]
 mod team;
 #[path = "server/terminal.rs"]

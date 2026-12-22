@@ -100,6 +100,8 @@ struct State {
     routines_rev: u32,
     /// Grows whenever the memory changes.
     memory_rev: u32,
+    /// Grows whenever the skills change.
+    skills_rev: u32,
 }
 
 #[derive(Debug)]
@@ -198,6 +200,10 @@ impl Hub {
             }
             Event::Memory => {
                 state.memory_rev += 1;
+                workspace_changed = true;
+            }
+            Event::Skills => {
+                state.skills_rev += 1;
                 workspace_changed = true;
             }
             Event::Message {
@@ -354,6 +360,10 @@ impl Hub {
 
     pub(crate) fn memory_rev(&self) -> u32 {
         self.lock().memory_rev
+    }
+
+    pub(crate) fn skills_rev(&self) -> u32 {
+        self.lock().skills_rev
     }
 
     /// Who is working, in which conversation.

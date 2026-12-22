@@ -38,7 +38,7 @@ const instructions: Record<string, string> = {
 
 /** What the server keeps about each agent beyond what the workspace tells. */
 export function profileOf({ id, name, role, engine, model, shape, color, limitUsd, team = ALONE }: Agent): Profile {
-  const tools = { files: true, commands: true, web: false, connectors: [] }
+  const tools = { files: true, commands: true, web: false, connectors: [], skills: [] }
   return { name, role, engine, model, shape, color, limitUsd, team, tools, instructions: instructions[id] ?? '', autonomy: 'ask' }
 }
 

@@ -25,6 +25,7 @@ mod prompt;
 mod providers;
 mod routines;
 mod secrets;
+mod skills;
 mod steering;
 mod steps;
 mod team;
@@ -67,6 +68,7 @@ pub use event::{Activity, ActivityState, Event};
 pub use notices::{NoticeStatus, TelegramStatus};
 pub use providers::ProviderProblem;
 pub use routines::Proof;
+pub use skills::import::{FoundSkill, ImportProblem};
 pub use vault::{Secret, Vault};
 
 use accounts::Accounts;

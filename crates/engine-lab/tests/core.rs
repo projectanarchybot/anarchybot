@@ -12,6 +12,8 @@ mod memory;
 mod permissions;
 #[path = "core/routines.rs"]
 mod routines;
+#[path = "core/skills.rs"]
+mod skills;
 #[path = "core/steering.rs"]
 mod steering;
 #[path = "core/team.rs"]

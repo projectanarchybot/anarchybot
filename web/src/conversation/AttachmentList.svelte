@@ -4,6 +4,7 @@
   import { t } from '../lib/page-texts'
   import IconButton from '../ui/IconButton.svelte'
   import IconTile from '../ui/IconTile.svelte'
+  import { more } from '../ui/moreIcons'
 
   type Props = {
     attachments: Attachment[]
@@ -19,7 +20,7 @@
     {#each attachments as attachment (attachment.id)}
       {const picture = $derived(attachment.kind === 'image')}
       <li class={['flex items-center', roomy ? 'gap-3' : 'gap-2.5']}>
-        <IconTile icon={picture ? 'image' : 'fileText'} tone={picture ? 'blue' : 'violet'} size={roomy ? 40 : 36} />
+        <IconTile icon={picture ? 'image' : more.fileText} tone={picture ? 'blue' : 'violet'} size={roomy ? 40 : 36} />
         <div class={['flex min-w-0 flex-1', roomy ? 'flex-col' : 'items-center gap-2.5']}>
           <!-- Only a picture is shown by the browser; anything else is downloaded. -->
           <a

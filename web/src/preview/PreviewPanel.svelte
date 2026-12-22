@@ -8,6 +8,7 @@
   import Button from '../ui/Button.svelte'
   import IconButton from '../ui/IconButton.svelte'
   import { readAddress, writeAddress, type AppAddress } from './address'
+  import { more } from '../ui/moreIcons'
 
   const app = useApp()
   const asking = new Asking()
@@ -98,9 +99,9 @@
       />
     </form>
     <span class={['flex rounded-full', phone && 'bg-field']}>
-      <IconButton icon="smartphone" label={t.preview.phone} size={36} pressed={phone} onclick={() => (phone = !phone)} />
+      <IconButton icon={more.smartphone} label={t.preview.phone} size={36} pressed={phone} onclick={() => (phone = !phone)} />
     </span>
-    <IconButton icon="externalLink" label={t.preview.apart} size={36} disabled={!shown} onclick={() => shown && void openApart(shown)} />
+    <IconButton icon={more.externalLink} label={t.preview.apart} size={36} disabled={!shown} onclick={() => shown && void openApart(shown)} />
     {#if !narrow.current}
       <IconButton icon="x" label={t.preview.close} size={36} onclick={() => app.leavePanel('preview')} />
     {/if}

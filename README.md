@@ -60,6 +60,14 @@ Quando um limite de uso acaba, o agente para. Em cada caso você pode pedir que 
 
 **Outros modelos**, de um serviço compatível com a OpenAI ou do seu computador, rodam pelo Codex. A versão atual dele só fala a API **Responses** da OpenAI: serviços que só têm Chat Completions não funcionam. O endereço precisa ser `https`, ou `http` neste computador ou numa rede privada. A chave fica cifrada no cofre e chega à ferramenta só pelo ambiente do processo. O custo desses modelos não é conhecido, então o limite de gasto não os conta.
 
+## Skills
+
+Skills são os jeitos de trabalhar que os agentes sabem, em **Agentes › Skills**: nome, uma linha que diz para que servem, texto em Markdown e quem usa. O agente recebe só o nome e a linha das suas skills e lê o texto quando precisa. Cada mudança aceita vira uma versão, e voltar para uma antiga cria outra igual a ela.
+
+Um agente pode sugerir uma skill nova ou uma mudança, e a sugestão sempre espera você, mesmo com a autonomia em agir sozinho.
+
+**Importar** traz skills de uma pasta deste computador com `SKILL.md` (nome e descrição no cabeçalho, depois o texto), ou com várias. Só o texto entra: scripts e outros arquivos ficam de fora e nada é executado. Uma skill importada não é de ninguém até você dizer quem usa.
+
 ## Docker
 
 ```sh

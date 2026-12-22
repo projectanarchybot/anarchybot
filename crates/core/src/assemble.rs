@@ -285,6 +285,7 @@ impl Proposal {
                     commands: proposed.commands,
                     web: proposed.web,
                     connectors: Vec::new(),
+                    skills: Vec::new(),
                 },
                 team: Teamwork {
                     delegates: proposed.delegates,

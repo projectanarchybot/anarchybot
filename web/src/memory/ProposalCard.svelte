@@ -7,7 +7,7 @@
   import AgentBadge from '../ui/AgentBadge.svelte'
   import Alert from '../ui/Alert.svelte'
   import Button from '../ui/Button.svelte'
-  import Difference from './Difference.svelte'
+  import Difference from '../ui/Difference.svelte'
 
   type Props = { proposal: Proposal }
   let { proposal }: Props = $props()

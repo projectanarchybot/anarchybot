@@ -74,6 +74,22 @@ pub(crate) fn outside_data(mark: &str, data: &str) -> String {
     format!("<outside-data-{mark}>\n{data}\n</outside-data-{mark}>")
 }
 
+pub(crate) fn one_line(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// The first lines of a list that fit in the room, which they take.
+pub(crate) fn fitting(lines: impl Iterator<Item = String>, room: &mut usize) -> Vec<String> {
+    lines
+        .take_while(|line| {
+            // The mark of the list and the end of the line.
+            let left = room.checked_sub(line.len() + 3);
+            *room = left.unwrap_or(*room);
+            left.is_some()
+        })
+        .collect()
+}
+
 /// Turns what is new in the conversation into what the agent reads.
 pub(crate) fn prompt(news: &[Line]) -> String {
     match news {

@@ -468,6 +468,26 @@ impl Session {
                 core.answer_proposal(self.project()?, id, keep, text)
                     .await?;
             }
+            Command::Skills => return Ok(Some(Payload::Skills(core.skills().await?))),
+            Command::Skill { id } => return Ok(Some(Payload::Skill(core.skill(id).await?))),
+            Command::PutSkill { skill, answers } => {
+                let skill = core.save_skill(skill, answers).await?;
+                return Ok(Some(Payload::Skill(skill)));
+            }
+            Command::RemoveSkill { id } => core.remove_skill(id).await?,
+            Command::SkillVersions { id } => {
+                let versions = core.skill_versions(id).await?;
+                return Ok(Some(Payload::SkillVersions(versions)));
+            }
+            Command::RestoreSkillVersion { id, version } => {
+                let skill = core.restore_skill_version(id, version).await?;
+                return Ok(Some(Payload::Skill(skill)));
+            }
+            Command::RefuseSkillProposal { id } => core.refuse_skill_proposal(id).await?,
+            Command::SkillFolder { path } => {
+                let found = core.read_skill_folder(&app.home.expand(&path)).await?;
+                return Ok(Some(Payload::SkillFolder(found)));
+            }
             // Dealt with before: they answer in their own way.
             Command::Start { .. }
             | Command::Older { .. }

@@ -9,8 +9,8 @@
   import Button from '../ui/Button.svelte'
   import IconButton from '../ui/IconButton.svelte'
   import Modal from '../ui/Modal.svelte'
-  import { changedBy } from './author'
-  import Difference from './Difference.svelte'
+  import { changedBy } from '../lib/author'
+  import Difference from '../ui/Difference.svelte'
 
   type Props = { page: MemoryPage; onclose: () => void }
   let { page, onclose }: Props = $props()

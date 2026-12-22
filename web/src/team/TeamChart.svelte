@@ -16,6 +16,7 @@
   import Tag from '../ui/Tag.svelte'
   import AssembleButton from './AssembleButton.svelte'
   import ViewSwitch from './ViewSwitch.svelte'
+  import { more } from '../ui/moreIcons'
 
   /** Who can ask whom, and what was passed on today. */
   type Props = { workspace: Workspace; agents: Agent[] }
@@ -153,7 +154,7 @@
     {:else}
       <div class="flex flex-none flex-col items-center overflow-x-auto px-1 py-2">
         <p class="flex h-14 w-37 items-center justify-center gap-2.5 rounded-full bg-strong text-15 font-semibold text-on-strong">
-          <Icon name="user" />{t.you}
+          <Icon name={more.user} />{t.you}
         </p>
         {#each rows as row, level (level)}
           <span class="h-9 w-px bg-outline" aria-hidden="true"></span>
@@ -194,7 +195,7 @@
               <button type="button" class="flex min-h-11 w-full items-center gap-2.5 rounded-xl text-left" onclick={() => openHandoff(handoff)}>
                 <span class="sr-only">{t.team.fromTo(from.name, to.name)}</span>
                 <AgentBadge agent={from} size={28} />
-                <Icon name="arrowRight" class="flex-none text-muted" />
+                <Icon name={more.arrowRight} class="flex-none text-muted" />
                 <AgentBadge agent={to} size={28} />
                 <span class="min-w-0 flex-1 truncate">{handoff.task}</span>
                 <Tag tone={TONES[handoff.status]}>{statusWords[handoff.status]}</Tag>

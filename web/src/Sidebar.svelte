@@ -2,7 +2,7 @@
   import { useApp } from './lib/app.svelte'
   import { parentFolder } from './lib/folders'
   import type { Workspace } from './lib/protocol'
-  import { AGENTS, conversationHref, REQUESTS, type Route } from './lib/route'
+  import { AGENTS, conversationHref, REQUESTS, sectionOf, type Route } from './lib/route'
   import { sections } from './lib/sections'
   import { t } from './lib/texts'
   import ProjectMenu from './projects/ProjectMenu.svelte'
@@ -22,7 +22,7 @@
 </script>
 
 {#snippet section(icon: IconName, label: string, page: Route['page'], href: string, count = 0)}
-  {const current = $derived(page === app.route.page)}
+  {const current = $derived(page === sectionOf(app.route.page))}
   <a
     class={[
       'flex h-10.5 w-full items-center gap-3 rounded-[14px] px-3 font-medium',

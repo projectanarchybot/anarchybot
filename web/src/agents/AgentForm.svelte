@@ -19,6 +19,7 @@
   import LimitCard from './LimitCard.svelte'
   import LookPicker from './LookPicker.svelte'
   import ModelChoice from './ModelChoice.svelte'
+  import SkillList from './SkillList.svelte'
   import TeamFields from './TeamFields.svelte'
   import ToolList from './ToolList.svelte'
 
@@ -183,6 +184,7 @@
               <p class="text-13 text-muted">{t.form.autonomyHelp[draft.autonomy]}</p>
             </section>
             <ToolList bind:tools={draft.tools} connectors={app.settings?.connectors ?? []} />
+            <SkillList {workspace} bind:chosen={draft.tools.skills} />
             <section class="card gap-2.5!">
               <h3 class="text-15 font-semibold">{t.team.title}</h3>
               <TeamFields team={draft.team} {others} onchange={(team) => (draft!.team = team)} />

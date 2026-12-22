@@ -179,7 +179,7 @@ impl Store {
             let sql = "DELETE FROM memory_proposals
                 WHERE project_id = ?1 AND agent_id = ?2 AND title_key = ?3";
             connection.execute(sql, params![project_id, origin.agent_id, key])?;
-            make_room(connection, origin.agent_id.as_ref())?;
+            make_room(connection, "memory_proposals", origin.agent_id.as_ref())?;
             let sql = "INSERT INTO memory_proposals
                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)";
             connection.execute(
@@ -221,7 +221,7 @@ impl Store {
             if now {
                 return keep_note(connection, &agent_id, Some(&conversation_id), &text, at);
             }
-            make_room(connection, Some(&agent_id))?;
+            make_room(connection, "memory_proposals", Some(&agent_id))?;
             let sql = "INSERT INTO memory_proposals
                 VALUES (?1, ?2, ?3, ?4, ?5, NULL, 0, '', NULL, NULL, ?6)";
             connection.execute(
@@ -453,9 +453,14 @@ fn versioned(connection: &Connection, id: &PageId) -> rusqlite::Result<Option<(P
         .optional()
 }
 
-fn make_room(connection: &Connection, agent_id: Option<&AgentId>) -> Result<(), StoreError> {
-    let sql = "SELECT count(*) >= ?2 FROM memory_proposals WHERE agent_id = ?1";
-    if connection.query_row(sql, params![agent_id, MOST_WAITING], |row| row.get(0))? {
+/// Refuses one more proposal of an agent with too many waiting.
+pub(crate) fn make_room(
+    connection: &Connection,
+    table: &str,
+    agent_id: Option<&AgentId>,
+) -> Result<(), StoreError> {
+    let sql = format!("SELECT count(*) >= ?2 FROM {table} WHERE agent_id = ?1");
+    if connection.query_row(&sql, params![agent_id, MOST_WAITING], |row| row.get(0))? {
         return Err(StoreError::NoRoom("proposals"));
     }
     Ok(())

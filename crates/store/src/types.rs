@@ -90,7 +90,8 @@ text_ids!(
     NoteId,
     ProposalId,
     AccountId,
-    ProviderId
+    ProviderId,
+    SkillId
 );
 
 impl AccountId {
@@ -144,6 +145,17 @@ text_enums! {
     Engine { Claude = "claude", Codex = "codex" }
     Shape { Domes = "domes", Pinwheel = "pinwheel", Leaf = "leaf", Ring = "ring" }
     Color { Orange = "orange", Blue = "blue", Green = "green", Violet = "violet" }
+    /// The drawing of a skill.
+    SkillIcon {
+        Flask = "flask",
+        Rocket = "rocket",
+        Palette = "palette",
+        Book = "book",
+        Sparkle = "sparkle",
+        Terminal = "terminal",
+        Globe = "globe",
+        Shield = "shield",
+    }
     /// How the server picked who answers a message that names nobody.
     Why { Last = "last", Role = "role", Only = "only" }
     TurnState {
@@ -365,6 +377,9 @@ pub struct Tools {
     /// The connectors it may use.
     #[serde(default)]
     pub connectors: Vec<ConnectorId>,
+    /// The skills it knows.
+    #[serde(default)]
+    pub skills: Vec<SkillId>,
 }
 
 impl Default for Tools {
@@ -374,6 +389,7 @@ impl Default for Tools {
             commands: true,
             web: false,
             connectors: Vec::new(),
+            skills: Vec::new(),
         }
     }
 }
