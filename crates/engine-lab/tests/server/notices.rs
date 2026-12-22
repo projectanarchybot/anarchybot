@@ -62,6 +62,14 @@ async fn connected(tab: &mut Tab) -> Result<String> {
     Ok(bot["code"].as_str().context("no code")?.to_owned())
 }
 
+/// The same, with the chat already tied.
+async fn away_and_tied() -> Result<(FakeAway, Team)> {
+    let (fake, mut team) = away().await?;
+    let code = connected(&mut team.tab).await?;
+    fake.hear("message", typed(PERSON, &code)).await?;
+    Ok((fake, team))
+}
+
 async fn tied(tab: &mut Tab) -> Result<bool> {
     let settings = tab.settings(json!({"type": "settings"})).await?;
     Ok(settings["notices"]["bot"]["tied"] == true)
@@ -115,9 +123,7 @@ async fn only_who_types_the_code_ties_the_chat() -> Result<()> {
 
 #[tokio::test]
 async fn a_request_and_a_message_go_through_telegram() -> Result<()> {
-    let (fake, mut team) = away().await?;
-    let code = connected(&mut team.tab).await?;
-    fake.hear("message", typed(PERSON, &code)).await?;
+    let (fake, mut team) = away_and_tied().await?;
     let id = new_id();
 
     team.tab
@@ -177,9 +183,7 @@ async fn a_request_and_a_message_go_through_telegram() -> Result<()> {
 
 #[tokio::test]
 async fn nothing_is_sent_about_what_a_tab_shows() -> Result<()> {
-    let (fake, mut team) = away().await?;
-    let code = connected(&mut team.tab).await?;
-    fake.hear("message", typed(PERSON, &code)).await?;
+    let (fake, mut team) = away_and_tied().await?;
     let watched = new_id();
     team.tab
         .done(json!({"type": "watching", "conversationId": watched}))
