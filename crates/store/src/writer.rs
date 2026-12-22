@@ -34,7 +34,11 @@ impl Writer {
             .name("store-writer".to_owned())
             .spawn(move || {
                 write_all(connection, &waiting);
-                drop(guard);
+                // Said out loud: a program being started holds a copy of the file for an instant,
+                // and closing ours alone would leave the database taken until it is gone.
+                if let Err(error) = guard.unlock() {
+                    tracing::warn!(%error, "could not let go of the database");
+                }
             })?;
         Ok(Self { jobs, thread })
     }
