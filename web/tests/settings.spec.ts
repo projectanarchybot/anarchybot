@@ -273,3 +273,14 @@ test('notices are chosen for each way, and Telegram is connected by a code', asy
   await expect(places).toContainText('Falta mandar o código')
   await expect(notices.getByRole('radio', { name: 'Telegram' })).toBeVisible()
 })
+
+test('what goes to another place is told before it is downloaded', async ({ page }) => {
+  await openSettings(page)
+  await card(page, 'Backup').getByRole('button', { name: 'Baixar tudo para mudar de lugar' }).click()
+  const move = dialog(page, 'Mudar de lugar')
+  await expect(move).toContainText('1.240 arquivos, até 86,4 MB antes de comprimir')
+  await expect(move).toContainText('é a sua pasta pessoal inteira')
+  await expect(move).toContainText('Chaves do cofre: GITHUB_TOKEN')
+  await move.getByRole('button', { name: 'Baixar' }).click()
+  await expect(move).toHaveCount(0)
+})

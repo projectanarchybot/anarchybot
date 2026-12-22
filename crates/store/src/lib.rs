@@ -19,6 +19,7 @@ mod folders;
 mod groups;
 mod logins;
 mod memory;
+mod moving;
 mod notices;
 mod overview;
 mod people;
@@ -63,6 +64,7 @@ pub use flows::{Flow, FlowRun, FlowStep, RunStep, Starting, StepBrief};
 pub use folders::ConversationFolder;
 pub use groups::Group;
 pub use memory::{MemoryPage, Origin, PageDraft, PageFound, PageName, PageVersion, Source};
+pub use moving::{ToMove, TypedAgain, copy_to_move, to_move};
 pub use notices::{
     NoticeKinds, NoticePreferences, PushSubscription, TelegramLink, TelegramMessage,
 };
@@ -71,6 +73,7 @@ pub use people::{Invitation, Person, PersonName};
 pub use preferences::Mode;
 pub use proposals::{Kept, MemoryOverview, Note, NoteCount, PageListing, Proposal, ProposedPage};
 pub use routines::{Fired, Firing, Routine, RoutinePlan, RoutineRun, When};
+pub use schema::VERSION as SCHEMA_VERSION;
 pub use search::Found;
 pub use secrets::{Sealed, SecretSummary};
 pub use skills::{

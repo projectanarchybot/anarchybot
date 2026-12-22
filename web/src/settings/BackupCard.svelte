@@ -9,6 +9,7 @@
   import Alert from '../ui/Alert.svelte'
   import Button from '../ui/Button.svelte'
   import Command from '../ui/Command.svelte'
+  import MoveOutDialog from './MoveOutDialog.svelte'
   import SettingsCard from './SettingsCard.svelte'
 
   type Props = { backup: Backup; wanted: boolean }
@@ -20,6 +21,7 @@
   const run = $derived(streak(days))
 
   let restoring = $state(false)
+  let movingOut = $state(false)
 </script>
 
 <SettingsCard group="backup" {wanted}>
@@ -46,6 +48,8 @@
       {t.backup.restore}
     </Button>
   </div>
+  <Button look="quiet" class="h-10 self-start px-2.5 max-mid:h-11" onclick={() => (movingOut = true)}>{t.move.button}</Button>
+  {#if movingOut}<MoveOutDialog onclose={() => (movingOut = false)} />{/if}
   {#if restoring}
     <div class="flex flex-col gap-2 text-13">
       <p>{t.backup.how}</p>

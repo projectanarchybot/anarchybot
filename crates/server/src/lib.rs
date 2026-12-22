@@ -16,6 +16,7 @@ mod http;
 mod hub;
 mod links;
 mod lockout;
+mod moving;
 mod oauth;
 mod people;
 mod preview;
@@ -49,12 +50,14 @@ use tokio_util::{sync::CancellationToken, task::TaskTracker};
 pub use anarchy_core::Programs;
 pub use health::check;
 pub use links::link;
+pub use moving::{Carried, Plan, PlanFolder};
 
 use access::Access;
 use backups::Backups;
 use files::Screen;
 use home::Home;
 use hub::Hub;
+use moving::{Moving, Source};
 use preview::Preview;
 use terminal::Terminals;
 
@@ -128,6 +131,7 @@ pub(crate) struct App {
     hub: Arc<Hub>,
     access: Access,
     backups: Backups,
+    moving: Moving,
     /// Where the links made beside the server wait.
     links: PathBuf,
     calls: calls::Limit,
@@ -215,6 +219,19 @@ impl Server {
         if let Some(profiles) = config.browser_data {
             settings.browsing.profiles = profiles;
         }
+        let own = [
+            Some(data.clone()),
+            Some(settings.files.clone()),
+            Some(settings.accounts.path.clone()),
+            Some(settings.browsing.profiles.clone()),
+        ];
+        let moving = Source {
+            database: data.join(DATABASE),
+            files: settings.files.clone(),
+            own: own.into_iter().flatten().collect(),
+            home: config.home.clone(),
+            added: Vec::new(),
+        };
         settings.browsing.program = config.browser;
         settings.browsing.sandbox = config.browser_sandbox;
         settings.browsing.find.clone_from(&config.find);
@@ -258,6 +275,7 @@ impl Server {
             access,
             // Absolute, because it is shown to whoever restores from another folder.
             backups: Backups::new(data.join(BACKUPS)),
+            moving: Moving::new(moving),
             links: data.join(links::FOLDER),
             calls: calls::Limit::default(),
             home: Home::new(config.home),
@@ -442,6 +460,45 @@ pub fn back_up(data: &Path, files: Option<&Path>) -> Result<()> {
     anarchy_store::back_up(&database, &kept_in(data, files), &data.join(BACKUPS), now())
         .context("could not back up")
 }
+
+/// Writes the file of a move of the team of `data` to `into`, which must not exist, with a server
+/// running or not. `project` is taken along even when it is no project yet. `tell` hears what goes
+/// before it starts.
+///
+/// # Errors
+///
+/// Fails, leaving no file, when there is no database at `data` or the file cannot be written.
+pub fn export(
+    data: &Path,
+    files: Option<&Path>,
+    project: Option<&Path>,
+    into: &Path,
+    tell: impl FnOnce(&Plan),
+) -> Result<()> {
+    let database = data.join(DATABASE);
+    ensure!(database.is_file(), "there is no data at {}", data.display());
+    let added = match project {
+        Some(folder) => {
+            let real = std::fs::canonicalize(folder)
+                .with_context(|| format!("there is no folder at {}", folder.display()))?;
+            let real = real.into_os_string().into_string().ok();
+            Some(real.context("the name of the project is not text")?)
+        }
+        None => None,
+    };
+    let source = Source {
+        database,
+        files: kept_in(data, files),
+        own: vec![path::absolute(data)?, kept_in(data, files)],
+        home: std::env::var_os("HOME").map(PathBuf::from),
+        added: added.into_iter().collect(),
+    };
+    moving::write_file(&source, into, tell)
+        .with_context(|| format!("could not write {}", into.display()))
+}
+
+/// The version of the database this program writes: it takes any up to it.
+pub const SCHEMA_VERSION: usize = anarchy_store::SCHEMA_VERSION;
 
 /// Where the attached files are.
 fn kept_in(data: &Path, files: Option<&Path>) -> PathBuf {

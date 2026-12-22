@@ -19,6 +19,7 @@ anyhow = "1"
 base64 = "0.22"
 axum = { version = "0.8", default-features = false, features = ["http1", "tokio", "ws"] }
 chacha20poly1305 = "0.11"
+flate2 = "1"
 futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
 getrandom = "0.4"
 hmac = "0.13"
@@ -38,6 +39,8 @@ rustls = { version = "0.23", default-features = false, features = ["ring", "std"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value"] }
 sha2 = "0.11"
+# Without the extended attributes, which nothing here keeps.
+tar = { version = "0.4", default-features = false }
 tempfile = "3"
 thiserror = "2"
 tokio = { version = "1", features = ["fs", "io-util", "macros", "process", "rt-multi-thread", "sync", "time"] }

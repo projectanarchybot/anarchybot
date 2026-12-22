@@ -109,6 +109,8 @@
     {"type": "removePerson", "id": "a"},
     {"type": "terminals"},
     {"type": "backUp"},
+    {"type": "exportPlan"},
+    {"type": "export"},
     {"type": "newCode"},
     {"type": "newTelegramCode"},
     {"type": "disconnectTelegram"},

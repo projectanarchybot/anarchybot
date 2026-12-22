@@ -18,6 +18,7 @@ anarchy-store.workspace = true
 anarchy-tools.workspace = true
 anyhow.workspace = true
 axum = { workspace = true, features = ["query"] }
+flate2.workspace = true
 futures-util.workspace = true
 getrandom.workspace = true
 hyper.workspace = true
@@ -27,11 +28,15 @@ pty-process.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
+tar.workspace = true
 tokio = { workspace = true, features = ["net", "signal"] }
 tokio-util = { workspace = true, features = ["rt"] }
 tracing.workspace = true
 tracing-subscriber.workspace = true
 uuid.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
 
 [lints]
 workspace = true
