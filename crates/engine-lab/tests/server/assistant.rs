@@ -46,8 +46,8 @@ async fn each_person_has_their_own_mode() -> Result<()> {
 async fn the_first_use_gives_the_owner_an_assistant_that_stays() -> Result<()> {
     let running = Running::start().await?;
     let mut owner = running.tab().await?;
-    let (agent, conversation) = (new_id(), new_id());
-    let start = json!({"type": "startAssistant", "agentId": agent, "conversationId": conversation,
+    let agent = new_id();
+    let start = json!({"type": "startAssistant", "agentId": agent, "conversationId": new_id(),
         "messageId": new_id(), "name": "Lia", "shape": "bowl", "color": "violet",
         "persona": chosen_persona(), "greeting": "Oi, Marina!"});
     let (_, reason) = owner.refusal(start.clone()).await?;

@@ -502,7 +502,7 @@ const en: PageWords = {
     role: 'Role',
     rolePlaceholder: 'Writes the server',
     shape: 'Shape',
-    shapes: { domes: 'Domes', pinwheel: 'Pinwheel', leaf: 'Leaf', ring: 'Ring' },
+    shapes: { domes: 'Domes', pinwheel: 'Pinwheel', leaf: 'Leaf', ring: 'Ring', bowl: 'Bowl' },
     color: 'Colour',
     colors: { orange: 'Orange', blue: 'Blue', green: 'Green', violet: 'Violet' },
     instructions: 'Instructions',

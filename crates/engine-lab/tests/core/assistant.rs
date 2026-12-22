@@ -44,18 +44,22 @@ fn first_use(team: &Team) -> NewAssistant {
     }
 }
 
-#[tokio::test]
-async fn the_first_use_makes_an_assistant_that_greets() -> Result<()> {
+/// A team whose owner went through the first use.
+async fn started() -> Result<(Team, NewAssistant)> {
     let team = connected().await?;
     let new = first_use(&team);
-    let owner = PersonId::owner();
-
     team.core
-        .start_assistant(owner.clone(), new.clone())
+        .start_assistant(PersonId::owner(), new.clone())
         .await?;
+    Ok((team, new))
+}
+
+#[tokio::test]
+async fn the_first_use_makes_an_assistant_that_greets() -> Result<()> {
+    let (team, new) = started().await?;
     // Asked again after a lost answer, nothing is made twice.
     team.core
-        .start_assistant(owner.clone(), new.clone())
+        .start_assistant(PersonId::owner(), new.clone())
         .await?;
 
     let agents = team.core.agents().await?;
@@ -78,12 +82,8 @@ async fn the_first_use_makes_an_assistant_that_greets() -> Result<()> {
 
 #[tokio::test]
 async fn what_it_is_told_follows_what_the_person_chose() -> Result<()> {
-    let team = connected().await?;
-    let new = first_use(&team);
+    let (team, new) = started().await?;
     let owner = PersonId::owner();
-    team.core
-        .start_assistant(owner.clone(), new.clone())
-        .await?;
 
     let manners = [
         (Manner::Direct, "Be direct"),
@@ -115,11 +115,7 @@ async fn what_it_is_told_follows_what_the_person_chose() -> Result<()> {
 
 #[tokio::test]
 async fn the_main_assistant_cannot_be_removed() -> Result<()> {
-    let team = connected().await?;
-    let new = first_use(&team);
-    team.core
-        .start_assistant(PersonId::owner(), new.clone())
-        .await?;
+    let (team, new) = started().await?;
 
     let refused = team.core.remove_agent(new.agent_id).await;
 

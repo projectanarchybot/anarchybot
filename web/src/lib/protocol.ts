@@ -2,7 +2,7 @@
 
 import type { Language } from './preferences'
 
-export type AgentShape = 'domes' | 'pinwheel' | 'leaf' | 'ring'
+export type AgentShape = 'domes' | 'pinwheel' | 'leaf' | 'ring' | 'bowl'
 export type AgentColor = 'orange' | 'blue' | 'green' | 'violet'
 export type Engine = 'claude' | 'codex'
 
@@ -154,6 +154,42 @@ export type FlowRun = {
   steps: (FlowStep & { tookMs?: number })[]
 }
 
+/** How one person has the program. Whoever is not listed has the simple screens. */
+export type Mode = {
+  personId: string
+  advanced: boolean
+  /** The one of the team that is their assistant. */
+  assistantId?: string
+}
+
+export type Manner = 'direct' | 'close' | 'formal'
+export type AnswerLength = 'short' | 'medium' | 'complete'
+export type Subject = 'agenda' | 'email' | 'money' | 'home' | 'health' | 'travel' | 'studies' | 'news'
+
+/** How the assistant behaves with a person, as they chose it. The server writes what the engine is told. */
+export type Persona = {
+  /** What it calls the person. Empty for no name. */
+  callsMe: string
+  manner: Manner
+  length: AnswerLength
+  /** What it must always have in mind. */
+  remember: string
+  subjects: Subject[]
+}
+
+/** What the first use asks for. Nothing about engines, models or folders. */
+export type NewAssistant = {
+  agentId: string
+  conversationId: string
+  messageId: string
+  name: string
+  shape: AgentShape
+  color: AgentColor
+  persona: Persona
+  /** What the assistant says first. */
+  greeting: string
+}
+
 export type Workspace = {
   /** Who is at this tab. Absent for the owner. */
   me?: Me
@@ -168,6 +204,8 @@ export type Workspace = {
   /** The machine of the server has a browser to give to agents. */
   browser?: true
   agents: Agent[]
+  /** Of everyone who chose something. Absent while nobody did. */
+  modes?: Mode[]
   conversations: ConversationSummary[]
   /** Of every project. Absent while there is none. */
   groups?: Group[]
@@ -743,6 +781,11 @@ export type Question =
   | { type: 'createAgent'; agentId: string; profile: Profile }
   | { type: 'updateAgent'; agentId: string; profile: Profile }
   | { type: 'removeAgent'; agentId: string }
+  /** Everything the program has, or the simple screens, for whoever asks. */
+  | { type: 'setMode'; advanced: boolean }
+  | { type: 'persona' }
+  | { type: 'setPersona'; persona: Persona }
+  | ({ type: 'startAssistant' } & NewAssistant)
   | { type: 'wholeFile'; conversationId: string; path: string }
   | { type: 'answer'; approvalId: string; answer: Answer; text?: string }
   /** The latest requests already answered or expired, newest first. */
@@ -901,6 +944,7 @@ type ReplyData = {
   folders: Folders
   projectId: string
   profile: Profile
+  persona: Persona
   lines: DiffLine[]
   answered: AnsweredRequest[]
   settings: Settings
@@ -938,6 +982,7 @@ export const ANSWERED_IN = {
   folders: 'folders',
   addProject: 'projectId',
   profile: 'profile',
+  persona: 'persona',
   wholeFile: 'lines',
   answered: 'answered',
   settings: 'settings',

@@ -508,7 +508,7 @@ const pt = {
     role: 'Função',
     rolePlaceholder: 'Escreve o servidor',
     shape: 'Forma',
-    shapes: { domes: 'Cúpulas', pinwheel: 'Cata-vento', leaf: 'Folha', ring: 'Anel' },
+    shapes: { domes: 'Cúpulas', pinwheel: 'Cata-vento', leaf: 'Folha', ring: 'Anel', bowl: 'Tigela' },
     color: 'Cor',
     colors: { orange: 'Laranja', blue: 'Azul', green: 'Verde', violet: 'Violeta' },
     instructions: 'Instruções',
