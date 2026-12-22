@@ -37,7 +37,7 @@ export class RealServer {
   /** Starts the program, over what a previous run left and at the same address. */
   async run(): Promise<void> {
     const at = (name: string) => join(this.home, name)
-    const options = { port: this.#port, data: at('data'), project: at('loja'), web: resolve('dist'), claude: at('claude'), codex: at('codex') }
+    const options = { port: this.#port, data: at('data'), project: at('loja'), claude: at('claude'), codex: at('codex') }
     const program = spawn(
       join(PROGRAMS, 'anarchy-bot'),
       Object.entries(options).flatMap(([name, value]) => [`--${name}`, value]),

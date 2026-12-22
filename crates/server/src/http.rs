@@ -29,12 +29,14 @@ const CONTENT_SECURITY_POLICY: &str =
 const ENTER: &str = "/enter";
 const LIVE: &str = "/live";
 const SESSION: &str = "/session";
+pub(crate) const HEALTH: &str = "/health";
 
 pub(crate) fn router(app: Arc<App>) -> Router {
     let sign_in = post(entry::sign_in).layer(DefaultBodyLimit::max(LARGEST_BODY));
     Router::new()
         .route(ENTER, get(entry::enter))
         .route(LIVE, get(live))
+        .route(HEALTH, get(entry::health))
         .route(SESSION, sign_in.get(entry::session))
         .fallback(files::file)
         .layer(middleware::from_fn_with_state(Arc::clone(&app), guard))
@@ -75,14 +77,13 @@ async fn admit(app: &App, request: &mut Request) -> Result<(), Response> {
     }
     let live = path == LIVE;
     let headers = request.headers();
-    let Some(host) = app.access.host(headers) else {
+    let Some(here) = app.access.origin(headers) else {
         return refuse(StatusCode::FORBIDDEN, "Unknown host.");
     };
     // Browsers send cookies to sockets opened by any page, but always say which page it was.
     let from_here = headers
         .get(header::ORIGIN)
-        .and_then(|origin| origin.to_str().ok()?.strip_prefix("http://"))
-        == Some(host);
+        .is_some_and(|origin| origin == here);
     if live {
         let browser = access::browser(&app.core, headers)
             .await

@@ -1,4 +1,4 @@
-//! Puts the team behind HTTP and a WebSocket, only for this machine.
+//! Puts the team behind HTTP and a WebSocket.
 
 mod access;
 mod backups;
@@ -6,6 +6,7 @@ mod connection;
 mod entry;
 mod files;
 mod folders;
+mod health;
 mod home;
 mod http;
 mod hub;
@@ -18,7 +19,7 @@ mod workspace;
 use std::{
     fs::DirBuilder,
     future::Future,
-    net::Ipv4Addr,
+    net::IpAddr,
     os::unix::fs::DirBuilderExt,
     path::{self, Path, PathBuf},
     sync::Arc,
@@ -33,9 +34,11 @@ use tokio::{net::TcpListener, sync::Mutex, task::JoinHandle, time::timeout};
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
 
 pub use anarchy_core::Programs;
+pub use health::check;
 
 use access::Access;
 use backups::Backups;
+use files::Screen;
 use home::Home;
 use hub::Hub;
 
@@ -52,14 +55,18 @@ const GOODBYE: Duration = Duration::from_secs(3);
 pub struct Config {
     /// 0 picks a free one.
     pub port: u16,
+    /// Who can reach the port: this machine only, unless there is something in front of the server.
+    pub listen: IpAddr,
+    /// Where people reach the server when it is not by this machine, like `https://team.example.com`.
+    pub address: Option<String>,
     /// Where the database, the vault key and the backups are kept.
     pub data: PathBuf,
     /// The folder the agents work in, the first one shown.
     pub project: PathBuf,
     /// Shown and typed as `~`.
     pub home: Option<PathBuf>,
-    /// The built files of the screen.
-    pub web: PathBuf,
+    /// The built files of the screen. Those inside the program when absent.
+    pub web: Option<PathBuf>,
     pub programs: Programs,
     /// How often an open tab is asked for a sign of life. [`PING_EVERY`] unless testing.
     pub ping_every: Duration,
@@ -72,7 +79,7 @@ pub(crate) struct App {
     access: Access,
     backups: Backups,
     home: Home,
-    web: PathBuf,
+    screen: Screen,
     /// Tells this run of the server from any other.
     run: String,
     /// Connections and what is done on their behalf.
@@ -104,13 +111,15 @@ impl Server {
     ///
     /// Fails when the data folder, the database, the project or the port cannot be used.
     pub async fn start(config: Config) -> Result<Self> {
+        let screen = Screen::new(config.web).context("this program has no screen: use --web")?;
+        let address = config.address.as_deref().map(access::address).transpose()?;
         private_folder(&config.data)?;
         // Opened first: it also keeps a second server away from the same data.
         let store = Store::open(&config.data.join(DATABASE)).context("could not open the data")?;
-        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, config.port))
+        let listener = TcpListener::bind((config.listen, config.port))
             .await
             .with_context(|| format!("could not listen on port {}", config.port))?;
-        let access = Access::new(listener.local_addr()?.port())?;
+        let access = Access::new(listener.local_addr()?.port(), address)?;
         let settings = Settings {
             programs: config.programs,
             turns_at_once: TURNS_AT_ONCE,
@@ -134,7 +143,7 @@ impl Server {
             // Absolute, because it is shown to whoever restores from another folder.
             backups: Backups::new(path::absolute(&config.data)?.join(BACKUPS)),
             home: Home::new(config.home),
-            web: config.web,
+            screen,
             run: uuid::Uuid::new_v4().simple().to_string(),
             tasks: TaskTracker::new(),
             stop: stop.clone(),

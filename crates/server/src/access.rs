@@ -1,8 +1,8 @@
 //! Who may talk to the server: a browser that holds a token it got by following the link of this
 //! run or by typing its code. Only the hash of each token is kept.
 //!
-//! The server listens only to this machine, but this cannot protect from other programs of the
-//! same user, which can read the files of the server.
+//! None of this protects from other programs of the same user, which can read the files of the
+//! server.
 
 use std::{
     sync::{Mutex, MutexGuard, PoisonError},
@@ -11,11 +11,11 @@ use std::{
 
 use anarchy_core::{Core, CoreError};
 use anarchy_store::BrowserId;
-use anyhow::{Result, anyhow};
+use anyhow::{Result, anyhow, ensure};
 use axum::http::{HeaderMap, header};
 use sha2::{Digest, Sha256};
 
-use crate::lockout::Lockout;
+use crate::{App, lockout::Lockout};
 
 const COOKIE: &str = "anarchy";
 const TOKEN_BYTES: usize = 32;
@@ -26,8 +26,9 @@ const COOKIE_SECONDS: u32 = 400 * 24 * 60 * 60;
 
 pub(crate) struct Access {
     codes: Mutex<Codes>,
-    /// The only names the server answers to, which stops pages that rebind a name to it.
-    hosts: [String; 2],
+    /// The only addresses the server answers to, which stops pages that rebind a name to it. The
+    /// first is the one of the link.
+    origins: Vec<String>,
 }
 
 struct Codes {
@@ -47,19 +48,21 @@ pub(crate) enum Attempt {
 }
 
 impl Access {
-    pub(crate) fn new(port: u16) -> Result<Self> {
+    /// `address` is where people reach the server when it is not by this machine.
+    pub(crate) fn new(port: u16, address: Option<String>) -> Result<Self> {
+        let here = ["127.0.0.1", "localhost"].map(|name| format!("http://{name}:{port}"));
         Ok(Self {
             codes: Mutex::new(Codes {
                 link: random_hex::<LINK_BYTES>()?,
                 typed: random_code()?,
                 lockout: Lockout::default(),
             }),
-            hosts: [format!("127.0.0.1:{port}"), format!("localhost:{port}")],
+            origins: address.into_iter().chain(here).collect(),
         })
     }
 
     pub(crate) fn link(&self) -> String {
-        format!("http://{}/enter?code={}", self.hosts[0], self.codes().link)
+        format!("{}/enter?code={}", self.origins[0], self.codes().link)
     }
 
     pub(crate) fn code(&self) -> String {
@@ -76,10 +79,13 @@ impl Access {
         Ok(typed)
     }
 
-    /// The host asked for, when it is one of the server's.
-    pub(crate) fn host<'a>(&self, headers: &'a HeaderMap) -> Option<&'a str> {
+    /// The address asked for, when it is one of the server's.
+    pub(crate) fn origin(&self, headers: &HeaderMap) -> Option<&str> {
         let host = headers.get(header::HOST)?.to_str().ok()?;
-        self.hosts.iter().any(|known| known == host).then_some(host)
+        self.origins
+            .iter()
+            .find(|origin| host_of(origin) == Some(host))
+            .map(String::as_str)
     }
 
     /// Whether this is the query of the link. It is too long to be guessed, so it is not counted.
@@ -128,16 +134,40 @@ pub(crate) async fn browser(
     Ok(None)
 }
 
+/// An address as people write it, turned into what browsers send as `Origin`.
+pub(crate) fn address(written: &str) -> Result<String> {
+    let origin = written.trim_end_matches('/').to_ascii_lowercase();
+    let is_whole = host_of(&origin).is_some_and(|host| {
+        !host.is_empty()
+            && host
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || b".-:[]".contains(&byte))
+    });
+    ensure!(is_whole, "{written} is not like https://team.example.com");
+    Ok(origin)
+}
+
+fn host_of(origin: &str) -> Option<&str> {
+    let after = |scheme| origin.strip_prefix(scheme);
+    after("https://").or_else(|| after("http://"))
+}
+
 /// Gives a new token to the browser asking, and returns the cookie that carries it.
-pub(crate) async fn admit(core: &Core, headers: &HeaderMap) -> Result<String> {
+pub(crate) async fn admit(app: &App, headers: &HeaderMap) -> Result<String> {
     let token = random_hex::<TOKEN_BYTES>()?;
     let agent = headers
         .get(header::USER_AGENT)
         .and_then(|value| value.to_str().ok())
         .unwrap_or_default();
-    core.add_browser(hash(&token), name(agent)).await?;
+    app.core.add_browser(hash(&token), name(agent)).await?;
+    let origin = app.access.origin(headers).unwrap_or_default();
+    let secure = if origin.starts_with("https:") {
+        "; Secure"
+    } else {
+        ""
+    };
     Ok(format!(
-        "{COOKIE}={token}; HttpOnly; SameSite=Strict; Path=/; Max-Age={COOKIE_SECONDS}"
+        "{COOKIE}={token}; HttpOnly; SameSite=Strict; Path=/; Max-Age={COOKIE_SECONDS}{secure}"
     ))
 }
 
@@ -216,7 +246,7 @@ mod tests {
 
     #[test]
     fn a_wait_shuts_out_even_the_right_code() -> Result<()> {
-        let access = Access::new(1)?;
+        let access = Access::new(1, None)?;
         let now = Instant::now();
         let code = access.code();
         for _ in 0..5 {
@@ -232,7 +262,7 @@ mod tests {
 
     #[test]
     fn a_new_code_ends_the_old_one_and_the_old_link() -> Result<()> {
-        let access = Access::new(1)?;
+        let access = Access::new(1, None)?;
         let (link, old) = (access.link(), access.code());
 
         let new = access.new_code()?;
@@ -256,5 +286,24 @@ mod tests {
             "Firefox · Windows"
         );
         assert_eq!(name("<b>evil</b>"), "");
+    }
+
+    #[test]
+    fn only_its_own_addresses_are_answered() -> Result<()> {
+        let access = Access::new(4317, Some(address("https://Team.example.com/")?))?;
+        let origin = |host: &'static str| {
+            let headers = [(header::HOST, header::HeaderValue::from_static(host))];
+            access.origin(&HeaderMap::from_iter(headers))
+        };
+
+        assert!(access.link().starts_with("https://team.example.com/enter?"));
+        assert_eq!(origin("team.example.com"), Some("https://team.example.com"));
+        assert_eq!(origin("localhost:4317"), Some("http://localhost:4317"));
+        assert_eq!(origin("127.0.0.1:80"), None);
+        assert_eq!(origin("evil.example.com"), None);
+        for wrong in ["team.example.com", "https://", "https://a/b", "ftp://a"] {
+            assert!(address(wrong).is_err(), "{wrong}");
+        }
+        Ok(())
     }
 }

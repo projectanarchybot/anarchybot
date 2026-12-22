@@ -1,0 +1,32 @@
+# The screen
+FROM node:24-bookworm-slim AS web
+WORKDIR /web
+COPY web/package.json web/package-lock.json ./
+RUN npm ci --ignore-scripts --no-audit --no-fund
+COPY web .
+RUN npm run build
+
+# The program, with the screen inside
+FROM rust:1.100.1-bookworm AS program
+WORKDIR /source
+COPY Cargo.toml Cargo.lock ./
+COPY crates crates
+COPY web/content-security-policy.txt web/
+COPY --from=web /web/dist /screen
+RUN ANARCHY_WEB=/screen cargo build --release --locked --bin anarchy-bot
+
+FROM node:24-bookworm-slim
+# What the agents work with, and an init that takes care of the processes they leave behind.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates git ripgrep tini \
+    && rm -rf /var/lib/apt/lists/* \
+    && npm install --global --no-audit --no-fund @anthropic-ai/claude-code@2.1.354 @openai/codex@0.179.0 \
+    && npm cache clean --force \
+    && install -d -o node -g node -m 700 /data \
+    && install -d -o node -g node /projects
+COPY --from=program /source/target/release/anarchy-bot /usr/local/bin/
+USER node
+VOLUME ["/data", "/projects", "/home/node"]
+EXPOSE 4317
+HEALTHCHECK --interval=30s --timeout=6s --start-period=10s CMD ["anarchy-bot", "health"]
+ENTRYPOINT ["tini", "--", "anarchy-bot", "--listen", "0.0.0.0", "--data", "/data", "--project", "/projects"]

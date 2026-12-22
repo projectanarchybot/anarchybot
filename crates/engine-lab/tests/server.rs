@@ -11,7 +11,7 @@ mod refusals;
 #[path = "server/settings.rs"]
 mod settings;
 
-use std::{collections::HashMap, time::Duration};
+use std::{collections::HashMap, net::Ipv4Addr, time::Duration};
 
 use anarchy_server::{Config, PING_EVERY, Programs, Server};
 use anyhow::{Context, Result, bail, ensure};
@@ -63,10 +63,12 @@ impl Folders {
         let path = |name: &str| self.root.path().join(name);
         Config {
             port: 0,
+            listen: Ipv4Addr::LOCALHOST.into(),
+            address: None,
             data: path("data"),
             project: path("project"),
             home: Some(self.root.path().to_owned()),
-            web: path("web"),
+            web: Some(path("web")),
             programs: Programs {
                 claude: path("claude"),
                 codex: path("codex"),
