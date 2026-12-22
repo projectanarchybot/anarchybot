@@ -108,7 +108,7 @@ impl Asking {
 }
 
 fn autonomy(level: Autonomy) -> impl FnOnce(&mut Profile) {
-    move |profile: &mut Profile| profile.autonomy = level;
+    move |profile: &mut Profile| profile.autonomy = level
 }
 
 fn short_wait(settings: &mut Settings) {
