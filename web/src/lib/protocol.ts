@@ -204,6 +204,8 @@ export type Workspace = {
   itemsRev?: number
   /** Another one means the routines are to be asked for again. */
   routinesRev?: number
+  /** The same for the automations. */
+  automationsRev?: number
   /** The same for the flows. */
   flowsRev?: number
   /** The runs the conversations of the project show. */
@@ -332,6 +334,8 @@ export type Message = {
   readBy?: string
   /** The name of the routine that wrote it in the place of the person. */
   routine?: string
+  /** The name of the automation whose event it tells. */
+  automation?: string
   switched?: Switched
   /** Set on an answer a teammate asked for. `insteadOf` is who was asked and could not answer. */
   asked?: { agentId: string; task: string; insteadOf?: string }
@@ -443,6 +447,61 @@ export type Routine = RoutinePlan & {
   runs: Run[]
 }
 
+/** What an automation asks to be so. A sentence is judged by the first bot, a comparison by the server. */
+export type Condition =
+  | { kind: 'sentence'; text: string }
+  | { kind: 'compare'; field: string; op: 'is' | 'has' | 'over' | 'under'; value: string }
+
+export type AutomationEvent =
+  | 'item_made'
+  | 'item_done'
+  | 'item_due'
+  | 'item_late'
+  | 'file_arrived'
+  | 'bot_done'
+  | 'bot_failed'
+  | 'bot_waits'
+  | 'call'
+  | 'telegram'
+
+/** What the person decides about an automation: when this happens, bots do that. */
+export type AutomationPlan = {
+  id: string
+  name: string
+  event: AutomationEvent
+  /**
+   * What the event must carry: `kind` and `list` of a thing, `type` of a file, `bot` by id, and
+   * `after`, in hours for a late thing and in minutes for a bot that waits.
+   */
+  with?: Partial<Record<'kind' | 'list' | 'type' | 'bot' | 'after', string>>
+  onlyIf?: Condition
+  steps: FlowStep[]
+  /** `always` asks before any change, `outside` only before what leaves. */
+  ask: 'always' | 'outside' | 'never'
+  on: boolean
+}
+
+export type AutomationRun = {
+  at: number
+  state: 'pending' | 'running' | 'waiting' | 'done' | 'failed' | 'stopped' | 'skipped'
+  /** Absent for one that was not so, and once its conversation is removed. */
+  conversationId?: string
+}
+
+export type Automation = AutomationPlan & {
+  projectId: string
+  /** A bot proposed it and it waits to be turned on. */
+  proposed?: true
+  /** Why it turned itself off. */
+  off?: 'agent' | 'folder' | 'often'
+  /** Where it was proposed. */
+  conversationId?: string
+  times: number
+  lastAt?: number
+  /** The latest first. */
+  runs: AutomationRun[]
+}
+
 export type SkillIcon = 'flask' | 'rocket' | 'palette' | 'book' | 'sparkle' | 'terminal' | 'globe' | 'shield'
 
 /** A skill of the team as the list shows it. */
@@ -540,6 +599,7 @@ export type PageFound = { id: string; title: string; before: string; match: stri
 
 /** `public`: services outside the computer of the server can reach it. */
 export type Routines = { list: Routine[]; public: boolean }
+export type Automations = { list: Automation[]; public: boolean }
 
 /** Told once. */
 export type CallAddress = { url: string; secret: string }
@@ -813,6 +873,7 @@ export type Question =
   | { type: 'stopAssembly' }
   | SettingsQuestion
   | RoutineQuestion
+  | AutomationQuestion
   | ItemQuestion
   | OrganizeQuestion
   | FlowQuestion
@@ -978,6 +1039,15 @@ export type RoutineQuestion =
   | { type: 'removeRoutine'; id: string }
   | { type: 'runRoutine'; id: string }
 
+/** Each of these but the test is answered with the automations as they stand after it. */
+export type AutomationQuestion =
+  | { type: 'automations' }
+  | { type: 'putAutomation'; automation: AutomationPlan }
+  | { type: 'setAutomation'; id: string; on: boolean }
+  | { type: 'removeAutomation'; id: string }
+  /** Says in a conversation made for it what it would do, changing nothing. */
+  | { type: 'testAutomation'; automation: AutomationPlan; conversationId: string }
+
 /** About the skills of the team. */
 export type SkillQuestion =
   | { type: 'skills' }
@@ -1072,6 +1142,7 @@ type ReplyData = {
   usage: MonthUsage
   flows: Flow[]
   routines: Routines
+  automations: Automations
   items: Item[]
   item: Item
   itemHistory: ItemChange[]
@@ -1146,6 +1217,10 @@ export const ANSWERED_IN = {
   putRoutine: 'routines',
   removeRoutine: 'routines',
   runRoutine: 'routines',
+  automations: 'automations',
+  putAutomation: 'automations',
+  setAutomation: 'automations',
+  removeAutomation: 'automations',
   items: 'items',
   saveItem: 'item',
   itemHistory: 'itemHistory',

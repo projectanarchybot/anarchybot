@@ -102,6 +102,7 @@ struct State {
     items_rev: u32,
     /// Grows whenever a routine changes.
     routines_rev: u32,
+    automations_rev: u32,
     /// Grows whenever a flow changes.
     flows_rev: u32,
     /// Grows whenever the memory changes.
@@ -210,6 +211,10 @@ impl Hub {
             }
             Event::Routines => {
                 state.routines_rev += 1;
+                workspace_changed = true;
+            }
+            Event::Automations => {
+                state.automations_rev += 1;
                 workspace_changed = true;
             }
             Event::Flows => {
@@ -398,6 +403,10 @@ impl Hub {
 
     pub(crate) fn routines_rev(&self) -> u32 {
         self.lock().routines_rev
+    }
+
+    pub(crate) fn automations_rev(&self) -> u32 {
+        self.lock().automations_rev
     }
 
     pub(crate) fn flows_rev(&self) -> u32 {
@@ -756,6 +765,7 @@ mod tests {
             id: id.clone(),
             agent_id: Some(AgentId::random()),
             routine: None,
+            automation: None,
             by: None,
             at: 1,
             text: text.to_owned(),

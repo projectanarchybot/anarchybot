@@ -59,6 +59,7 @@ import { DemoDesk } from './desk'
 import { DemoMemory } from './memory'
 import { asViewer, DemoPeople } from './people'
 import { DemoSkills } from './skills'
+import { changeAutomations, demoAutomations } from './automations'
 import { changeRoutines, comingAfter, demoRoutines } from './routines'
 import { searchIn } from './search'
 import {
@@ -106,6 +107,7 @@ export class DemoServer implements Connection {
   #people = new DemoPeople()
   #routines = demoRoutines
   #persona: Persona = { callsMe: 'Marina', manner: 'close', length: 'medium', remember: '', subjects: [] }
+  #automations = demoAutomations
   #desk = new DemoDesk()
   #browser = new DemoBrowser()
   #memory: DemoMemory
@@ -151,6 +153,7 @@ export class DemoServer implements Connection {
     this.#workspace = { projects: [], models, modes, agents: [], conversations: [], requests: [], live: [] }
     this.#settings = scene === 'keys' ? keysOnlySettings : emptySettings
     this.#routines = []
+    this.#automations = []
     this.#conversations.clear()
     this.#elsewhere.clear()
   }
@@ -281,6 +284,15 @@ export class DemoServer implements Connection {
       case 'runRoutine':
         this.#routines = changeRoutines(this.#routines, question)
         return { list: this.#routines, public: false }
+      // The demo has no bot to say what it would do.
+      case 'testAutomation':
+        return
+      case 'automations':
+      case 'putAutomation':
+      case 'setAutomation':
+      case 'removeAutomation':
+        this.#automations = changeAutomations(this.#automations, question)
+        return { list: this.#automations, public: false }
       case 'memory':
       case 'memoryPage':
       case 'memoryVersions':

@@ -275,6 +275,11 @@ impl Store {
             let sql = "UPDATE people SET role = ?2
                 WHERE id = ?1 AND role <> 'owner' AND removed_at IS NULL";
             found(connection.execute(sql, params![id, role])?, "person")?;
+            // Who only reads has nothing done in their name.
+            if role == Role::Viewer {
+                let sql = "UPDATE automations SET enabled = 0 WHERE person_id = ?1";
+                connection.execute(sql, [&id])?;
+            }
             Ok(browsers::of(connection, &id)?)
         };
         self.writer.write(change).await
@@ -292,7 +297,8 @@ impl Store {
                 WHERE id = ?1 AND role <> 'owner' AND removed_at IS NULL";
             found(connection.execute(sql, params![id, at])?, "person")?;
             let ended = browsers::of(connection, &id)?;
-            connection.execute("DELETE FROM browsers WHERE person_id = ?1", [id])?;
+            connection.execute("DELETE FROM browsers WHERE person_id = ?1", [&id])?;
+            connection.execute("DELETE FROM automations WHERE person_id = ?1", [id])?;
             Ok(ended)
         };
         self.writer.write(change).await

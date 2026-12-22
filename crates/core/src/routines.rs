@@ -6,11 +6,12 @@ pub(crate) mod calendar;
 use std::path::Path;
 
 use anarchy_store::{
-    ConversationId, Fired, Firing, MessageId, NewMessage, OffReason, PersonId, ProjectId, Routine,
-    RoutineId, RoutinePlan, StoreError, When,
+    AgentId, AutomationId, ConversationId, Fired, Firing, MessageId, NewMessage, OffReason,
+    PersonId, ProjectId, Routine, RoutineId, RoutinePlan, StoreError, When,
 };
 use hmac::{Hmac, KeyInit, Mac};
 use jiff::tz::TimeZone;
+use serde_json::Map;
 use sha2::Sha256;
 
 use crate::{
@@ -108,21 +109,31 @@ impl Core {
         }
     }
 
-    /// Makes the secret of the address of a routine, ending the one before. It is told only here.
+    /// Makes the secret of the address of a routine or of an automation, ending the one before.
+    /// It is told only here.
     ///
     /// # Errors
     ///
-    /// Fails when there is no such routine, or there is no vault to keep it.
-    pub async fn new_call_secret(&self, id: RoutineId) -> Result<Secret, CoreError> {
+    /// Fails when there is no such routine nor automation of the person, or there is no vault to
+    /// keep it.
+    pub async fn new_call_secret(&self, id: RoutineId, by: PersonId) -> Result<Secret, CoreError> {
         let mut bytes = [0; SECRET_BYTES];
         getrandom::fill(&mut bytes).map_err(|_| CoreError::Crypto)?;
         let secret = Secret::new(hex(&bytes));
-        let sealed = self
-            .inner
-            .accounts
-            .vault()?
-            .seal(&format!("routine:{id}"), &secret)?;
-        self.inner.store.set_call_secret(id, sealed).await?;
+        let vault = self.inner.accounts.vault()?;
+        let store = &self.inner.store;
+        let sealed = vault.seal(&format!("routine:{id}"), &secret)?;
+        match store.set_call_secret(id.clone(), sealed).await {
+            Err(StoreError::NotFound(_)) => {
+                let other: AutomationId = id
+                    .to_string()
+                    .parse()
+                    .map_err(|_| StoreError::NotFound("routine"))?;
+                let sealed = vault.seal(&format!("automation:{id}"), &secret)?;
+                store.set_automation_secret(by, other, sealed).await?;
+            }
+            kept => kept?,
+        }
         Ok(secret)
     }
 
@@ -139,30 +150,41 @@ impl Core {
         body: &[u8],
         delivery: Option<&str>,
     ) -> Result<(), CoreError> {
-        let sealed = match &id {
-            Some(id) => self.inner.store.call_secret(id.clone()).await?,
-            None => None,
-        };
-        let secret = match (&id, &sealed) {
-            (Some(id), Some(sealed)) => Some(
+        // The same address serves a routine and an automation, and their ids never meet.
+        let mut kept = None;
+        if let Some(id) = &id {
+            if let Some(sealed) = self.inner.store.call_secret(id.clone()).await? {
+                kept = Some(("routine", sealed));
+            } else if let Ok(other) = id.to_string().parse()
+                && let Some(sealed) = self.inner.store.automation_secret(other).await?
+            {
+                kept = Some(("automation", sealed));
+            }
+        }
+        let secret = match (&id, &kept) {
+            (Some(id), Some((owner, sealed))) => Some(
                 self.inner
                     .accounts
                     .vault()?
-                    .unseal(&format!("routine:{id}"), sealed)?,
+                    .unseal(&format!("{owner}:{id}"), sealed)?,
             ),
             _ => None,
         };
         let known = secret.as_ref().map_or(NOBODY, Secret::expose);
         let proven = proves(proof, known, body)?;
-        let (true, Some(id), Some(_)) = (proven, id, secret) else {
+        let (true, Some(id), Some((owner, _)), Some(_)) = (proven, id, kept, secret) else {
             return Err(CoreError::Denied);
         };
+        let delivery: Option<String> =
+            delivery.map(|id| id.chars().take(LONGEST_DELIVERY).collect());
+        if owner == "automation" {
+            return self.inner.called(&id.to_string(), body, delivery).await;
+        }
         let routine = self.inner.store.routine(id).await?;
         if !routine.plan.on {
             return Err(CoreError::Busy);
         }
         let task = with_data(&routine.plan.task, body);
-        let delivery = delivery.map(|id| id.chars().take(LONGEST_DELIVERY).collect());
         match self
             .inner
             .fire(&routine, task, None, delivery, None)
@@ -252,7 +274,7 @@ impl Inner {
         self.tell_message(
             conversation_id,
             message,
-            Some(plan.name.clone()),
+            (Some(plan.name.clone()), None),
             team.clone(),
         );
         drop(order);
@@ -266,27 +288,8 @@ impl Inner {
 
     /// One whose agent or folder is gone turns itself off and says why.
     async fn check_still_possible(&self, routine: &Routine) -> Result<(), CoreError> {
-        let (agents, projects) = tokio::try_join!(self.store.agents(), self.store.projects())?;
-        let agent = agents
-            .into_iter()
-            .find(|agent| agent.id == routine.plan.agent_id && !agent.removed);
-        let folder = agent.as_ref().and_then(|agent| {
-            agent.profile.folder.clone().or_else(|| {
-                let project = projects
-                    .into_iter()
-                    .find(|one| one.id == routine.project_id);
-                project.map(|project| project.path)
-            })
-        });
-        let gone = match (&agent, folder) {
-            (None, _) => Some(OffReason::Agent),
-            (Some(_), Some(folder)) if Path::new(&folder).is_absolute() => existing_folder(&folder)
-                .await
-                .is_err()
-                .then_some(OffReason::Folder),
-            (Some(_), _) => Some(OffReason::Folder),
-        };
-        let Some(reason) = gone else {
+        let agents = [&routine.plan.agent_id];
+        let Some(reason) = self.gone(agents, &routine.project_id).await? else {
             return Ok(());
         };
         self.store
@@ -298,10 +301,60 @@ impl Inner {
             conversation_id: routine.conversation_id.clone(),
         });
         Err(match reason {
-            OffReason::Agent => StoreError::NotFound("agent").into(),
             OffReason::Folder => CoreError::Folder,
             OffReason::Flow => StoreError::NotFound("flow").into(),
+            OffReason::Agent | OffReason::Often => StoreError::NotFound("agent").into(),
         })
+    }
+
+    /// Why what these agents would do in a project can no longer be done.
+    pub(crate) async fn gone<'a>(
+        &self,
+        wanted: impl IntoIterator<Item = &'a AgentId>,
+        project_id: &ProjectId,
+    ) -> Result<Option<OffReason>, StoreError> {
+        let (agents, projects) = tokio::try_join!(self.store.agents(), self.store.projects())?;
+        let project = projects.into_iter().find(|one| one.id == *project_id);
+        for id in wanted {
+            let found = agents
+                .iter()
+                .find(|agent| agent.id == *id && !agent.removed);
+            let Some(agent) = found else {
+                return Ok(Some(OffReason::Agent));
+            };
+            let folder = agent.profile.folder.clone();
+            let folder = folder.or_else(|| project.as_ref().map(|project| project.path.clone()));
+            let usable = match folder {
+                Some(folder) if Path::new(&folder).is_absolute() => {
+                    existing_folder(&folder).await.is_ok()
+                }
+                _ => false,
+            };
+            if !usable {
+                return Ok(Some(OffReason::Folder));
+            }
+        }
+        Ok(None)
+    }
+
+    /// A call to the address of an automation, with what it brought.
+    async fn called(
+        &self,
+        id: &str,
+        body: &[u8],
+        delivery: Option<String>,
+    ) -> Result<(), CoreError> {
+        let id: AutomationId = id.parse().map_err(|_| CoreError::Denied)?;
+        if !self.store.automation(id.clone()).await?.plan.on {
+            return Err(CoreError::Busy);
+        }
+        let mut data = Map::new();
+        if !body.is_empty() {
+            data.insert("text".to_owned(), String::from_utf8_lossy(body).into());
+        }
+        self.store.note_for(id, None, delivery, data, now()).await?;
+        self.automations_changed();
+        Ok(())
     }
 }
 
@@ -361,7 +414,7 @@ fn proves(proof: Proof<'_>, secret: &str, body: &[u8]) -> Result<bool, CoreError
 }
 
 /// The task followed by what a call brought, between marks the data cannot guess.
-fn with_data(task: &str, body: &[u8]) -> String {
+pub(crate) fn with_data(task: &str, body: &[u8]) -> String {
     if body.is_empty() {
         return task.to_owned();
     }

@@ -19,6 +19,7 @@ use serde_json::Value;
 use crate::{
     CoreError, Inner,
     agent_browser::{self, Browse},
+    automations::tools::{AutomationRequest, Proposer, automation_tool},
     connectors::Link,
     items::tools::{Counter, ThingsRequest, thing_tools},
     log,
@@ -31,6 +32,13 @@ use crate::{
 /// The longest name a tool is offered by, leaving room for what the engine puts before it.
 const LONGEST_NAME: usize = 48;
 const MOST_TOOLS: usize = 128;
+
+/// Our tools that change nothing of what the team keeps.
+const ONLY_READ: [&str; 4] = ["search_memory", "read_memory", "read_skill", "things_find"];
+
+pub(crate) fn only_reads(tool: &str) -> bool {
+    ONLY_READ.contains(&tool)
+}
 
 /// What our tools answer when something is left for the person to say.
 pub(crate) const WAITS: &str = "It waits for the person to accept it. Do not propose it again.";
@@ -69,6 +77,8 @@ pub(crate) struct Toolbox {
     desk: Arc<Desk>,
     skills: Arc<SkillDesk>,
     things: Arc<Counter>,
+    /// Only the main assistant proposes automations.
+    proposer: Option<Arc<Proposer>>,
     /// What the agent is told is kept in memory, and the skills it has. Empty when there is none.
     brief: String,
     connected: HashMap<String, (Arc<Link>, String)>,
@@ -107,6 +117,10 @@ pub(crate) enum Use {
         request: ThingsRequest,
         counter: Arc<Counter>,
     },
+    Automation {
+        request: AutomationRequest,
+        proposer: Arc<Proposer>,
+    },
     Connector {
         inner: Arc<Inner>,
         link: Arc<Link>,
@@ -127,6 +141,7 @@ impl Use {
             Self::Memory { request, desk } => desk.run(request).await,
             Self::Skill { request, desk } => desk.run(request).await,
             Self::Things { request, counter } => counter.run(request).await,
+            Self::Automation { request, proposer } => proposer.run(request).await,
             Self::Connector {
                 inner,
                 link,
@@ -211,6 +226,10 @@ impl Toolbox {
                 ThingsRequest::parse(&call.tool, &call.input)
                     .map(|request| request.map(|request| request.about()))
             })
+            .or_else(|| {
+                AutomationRequest::parse(&call.tool, &call.input)
+                    .map(|request| request.map(|request| request.about()))
+            })
         {
             call.action = Action::Own {
                 about: about.unwrap_or_default(),
@@ -289,6 +308,14 @@ impl Toolbox {
             return Ok(Use::Things {
                 request: request.map_err(ToolReply::failed)?,
                 counter: Arc::clone(&self.things),
+            });
+        }
+        if let Some(proposer) = &self.proposer
+            && let Some(request) = AutomationRequest::parse(&call.tool, &call.input)
+        {
+            return Ok(Use::Automation {
+                request: request.map_err(ToolReply::failed)?,
+                proposer: Arc::clone(proposer),
             });
         }
         if let Some((link, tool)) = self.connected.get(&call.tool) {
@@ -372,6 +399,15 @@ impl Inner {
             conversation_id.clone(),
             agent.profile.name.clone(),
         );
+        let proposer = agent.persona.is_some().then(|| {
+            offered.push(automation_tool());
+            let turn = turn.map(|turn| turn.id);
+            Arc::new(Proposer::new(
+                Arc::clone(self),
+                turn,
+                conversation_id.clone(),
+            ))
+        });
         // Nothing is read for an agent that asks nobody.
         let mates = match agent.profile.team.delegates {
             true => match self.store.agents().await {
@@ -431,6 +467,7 @@ impl Inner {
             desk: Arc::new(desk),
             skills: Arc::new(skills),
             things: Arc::new(things),
+            proposer,
             brief,
             connected,
             secrets,

@@ -8,7 +8,11 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::{
-    AgentId, ConversationId, ItemId, PersonId, Stage, Store, StoreError, board, search::query,
+    AgentId, ConversationId, Happening, ITEM_DONE, ITEM_MADE, ItemId, PersonId, Stage, Store,
+    StoreError,
+    automations::{self, item_data},
+    board,
+    search::query,
 };
 
 /// Who is looking: a person reaches their own things and everybody's, `None` only everybody's.
@@ -556,6 +560,12 @@ fn seen(
         .optional()?)
 }
 
+/// An item whoever it belongs to, for the server alone.
+pub(crate) fn any(connection: &Connection, id: &ItemId) -> rusqlite::Result<Item> {
+    let sql = format!("SELECT {COLUMNS} FROM items WHERE id = ?1");
+    connection.prepare_cached(&sql)?.query_row([id], item_of)
+}
+
 fn exists(connection: &Connection, id: &ItemId) -> rusqlite::Result<bool> {
     let sql = "SELECT EXISTS (SELECT 1 FROM items WHERE id = ?1)";
     connection
@@ -614,6 +624,23 @@ fn apply(
             before.version + 1
         }
     };
+    if let Some(after) = &after {
+        let made = before.is_none();
+        let done = before
+            .as_ref()
+            .is_some_and(|before| before.done_at.is_none())
+            && after.done_at.is_some();
+        if made || done {
+            let event = if made { ITEM_MADE } else { ITEM_DONE };
+            note_item(
+                connection,
+                event,
+                after,
+                author.conversation_id.as_ref(),
+                at,
+            )?;
+        }
+    }
     let owner = before.as_ref().or(after.as_ref());
     let sql = "INSERT INTO item_changes
         (item, version, owner, before, at, author, conversation)
@@ -628,6 +655,23 @@ fn apply(
         author.conversation_id
     ])?;
     Ok(after)
+}
+
+/// Tells the automations of what happened to a thing.
+pub(crate) fn note_item(
+    connection: &Connection,
+    event: &str,
+    item: &Item,
+    conversation: Option<&ConversationId>,
+    at: i64,
+) -> Result<(), StoreError> {
+    let happening = Happening {
+        event,
+        owner: item.owner.as_ref().map(PersonId::as_str),
+        conversation,
+        key: None,
+    };
+    automations::note(connection, &happening, at, |_| Ok(Some(item_data(item))))
 }
 
 /// Undoes the latest change of an item, only when `of` made it if that is given.
@@ -764,12 +808,12 @@ fn item_of(row: &Row<'_>) -> rusqlite::Result<Item> {
     })
 }
 
-fn written(value: &impl Serialize) -> String {
+pub(crate) fn written(value: &impl Serialize) -> String {
     // Only maps with keys that are not text fail, and there are none here.
     serde_json::to_string(value).unwrap_or_default()
 }
 
-fn json<T: serde::de::DeserializeOwned>(
+pub(crate) fn json<T: serde::de::DeserializeOwned>(
     row: &Row<'_>,
     column: usize,
 ) -> rusqlite::Result<Option<T>> {

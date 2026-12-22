@@ -44,22 +44,7 @@ impl Core {
         mut steps: Vec<FlowStep>,
     ) -> Result<(), CoreError> {
         let name = named(name)?;
-        if !(1..=MOST_STEPS).contains(&steps.len()) {
-            return Err(CoreError::Invalid("a flow has 1 to 12 steps"));
-        }
-        let agents = self.inner.store.agents().await?;
-        for step in &mut steps {
-            step.task = step.task.trim().to_owned();
-            if step.task.is_empty() || step.task.len() > LONGEST_TASK {
-                return Err(CoreError::Invalid("say what each step does"));
-            }
-            if !agents
-                .iter()
-                .any(|agent| agent.id == step.agent_id && !agent.removed)
-            {
-                return Err(CoreError::Invalid("choose an agent for each step"));
-            }
-        }
+        self.inner.check_steps(&mut steps).await?;
         let flow = Flow {
             id,
             project_id,
@@ -149,6 +134,27 @@ impl Core {
 }
 
 impl Inner {
+    /// The steps of a flow or of an automation, as they are kept.
+    pub(crate) async fn check_steps(&self, steps: &mut [FlowStep]) -> Result<(), CoreError> {
+        if !(1..=MOST_STEPS).contains(&steps.len()) {
+            return Err(CoreError::Invalid("there are 1 to 12 steps"));
+        }
+        let agents = self.store.agents().await?;
+        for step in steps {
+            step.task = step.task.trim().to_owned();
+            if step.task.is_empty() || step.task.len() > LONGEST_TASK {
+                return Err(CoreError::Invalid("say what each step does"));
+            }
+            if !agents
+                .iter()
+                .any(|agent| agent.id == step.agent_id && !agent.removed)
+            {
+                return Err(CoreError::Invalid("choose an agent for each step"));
+            }
+        }
+        Ok(())
+    }
+
     /// Tells what a step brought along: who joined the conversation, and what a flow now asks
     /// before going on.
     pub(crate) async fn after_step(&self, conversation_id: &ConversationId) {
@@ -177,6 +183,7 @@ impl Inner {
                 id: asked.message_id.clone(),
                 agent_id: Some(asked.agent_id.clone()),
                 routine: None,
+                automation: None,
                 at: asked.at,
                 text: String::new(),
                 open: false,

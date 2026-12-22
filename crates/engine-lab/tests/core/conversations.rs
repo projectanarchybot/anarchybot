@@ -7,7 +7,7 @@ use std::{
 };
 
 use anarchy_core::{CoreError, Event};
-use anarchy_store::{ConversationId, StoreError};
+use anarchy_store::{ConversationId, PersonId, StoreError};
 use anyhow::{Context, Result, bail, ensure};
 use engine_lab::{Team, events_until};
 
@@ -20,7 +20,10 @@ async fn assert_removed(team: &Team, id: &ConversationId) {
 
 /// A file attached to a conversation, and where its bytes are.
 async fn attach(team: &Team, id: &ConversationId) -> Result<PathBuf> {
-    let mut upload = team.core.upload(id.clone(), "nota.txt").await?;
+    let mut upload = team
+        .core
+        .upload(id.clone(), "nota.txt", PersonId::owner())
+        .await?;
     upload.write(b"nota").await?;
     let attachment = team.core.attach(upload).await?;
     Ok(team.core.attachment(attachment.id).await?.1)

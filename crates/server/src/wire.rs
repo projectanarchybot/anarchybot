@@ -6,14 +6,14 @@ use anarchy_core::{
 };
 use anarchy_store::{
     AccountId, Agent, AgentId, AgentSpending, Answer, Approval, ApprovalId, Asked, Attachment,
-    AttachmentId, BrowserId, Chosen, Color, ConnectorError, ConnectorId, ConversationFolder,
-    ConversationId, Engine, FailureKind, Flow, FlowId, FlowRun, FlowRunId, FlowStep, FolderId,
-    Found, Group, GroupId, Handoff, Home, InvitationId, Item, ItemChange, ItemId, Language,
-    MemoryOverview, MemoryPage, Message, MessageId, Mode, MonthUsage, Note, NoteId, NoticeKinds,
-    NoticePreferences, NoticeWay, PageDraft, PageFound, PageId, PageVersion, PersonId, PersonName,
-    Persona, Profile, ProjectId, ProposalId, ProviderId, Quiet, Role, Routine, RoutineId,
-    RoutinePlan, SecretId, Shape, Skill, SkillDraft, SkillId, SkillVersion, SkillsOverview, Stage,
-    Step, StepKind, Teamwork,
+    AttachmentId, Automation, AutomationId, AutomationPlan, BrowserId, Chosen, Color,
+    ConnectorError, ConnectorId, ConversationFolder, ConversationId, Engine, FailureKind, Flow,
+    FlowId, FlowRun, FlowRunId, FlowStep, FolderId, Found, Group, GroupId, Handoff, Home,
+    InvitationId, Item, ItemChange, ItemId, Language, MemoryOverview, MemoryPage, Message,
+    MessageId, Mode, MonthUsage, Note, NoteId, NoticeKinds, NoticePreferences, NoticeWay,
+    PageDraft, PageFound, PageId, PageVersion, PersonId, PersonName, Persona, Profile, ProjectId,
+    ProposalId, ProviderId, Quiet, Role, Routine, RoutineId, RoutinePlan, SecretId, Shape, Skill,
+    SkillDraft, SkillId, SkillVersion, SkillsOverview, Stage, Step, StepKind, Teamwork,
 };
 use axum::extract::ws::Utf8Bytes;
 use serde::{Deserialize, Serialize};
@@ -428,6 +428,24 @@ pub(crate) enum Command {
     NewCallAddress {
         id: RoutineId,
     },
+    /// The automations of the person. Each command that changes them answers with the list.
+    Automations,
+    PutAutomation {
+        automation: AutomationPlan,
+    },
+    /// Turning one on is also how a proposal is accepted.
+    SetAutomation {
+        id: AutomationId,
+        on: bool,
+    },
+    RemoveAutomation {
+        id: AutomationId,
+    },
+    /// Says in a conversation made for it what an automation would do, changing nothing.
+    TestAutomation {
+        automation: AutomationPlan,
+        conversation_id: ConversationId,
+    },
     /// The memory of the project of the tab: its pages, the notes and what waits.
     Memory,
     MemoryPage {
@@ -638,7 +656,8 @@ pub(crate) enum Payload {
     ReadyBots(&'static [ReadyBot]),
     Found(Vec<Found>),
     Usage(MonthUsage),
-    Routines(Routines),
+    Routines(Listed<Routine>),
+    Automations(Listed<Automation>),
     Items(Vec<Item>),
     Item(Box<Item>),
     ItemHistory(Vec<ItemChange>),
@@ -740,8 +759,8 @@ pub(crate) struct PreviewPorts {
 }
 
 #[derive(Debug, Serialize)]
-pub(crate) struct Routines {
-    pub(crate) list: Vec<Routine>,
+pub(crate) struct Listed<T> {
+    pub(crate) list: Vec<T>,
     /// Services outside this machine can reach the server.
     pub(crate) public: bool,
 }
@@ -978,6 +997,9 @@ pub(crate) struct Workspace<'a> {
     /// Another one means the routines are to be asked for again.
     #[serde(rename = "routinesRev", skip_serializing_if = "is_zero")]
     pub(crate) routines_rev: u32,
+    /// The same for the automations.
+    #[serde(rename = "automationsRev", skip_serializing_if = "is_zero")]
+    pub(crate) automations_rev: u32,
     /// The same for the flows.
     #[serde(rename = "flowsRev", skip_serializing_if = "is_zero")]
     pub(crate) flows_rev: u32,
@@ -1305,7 +1327,8 @@ pub(crate) enum Change {
     },
     Message {
         conversation_id: ConversationId,
-        message: Message,
+        /// Boxed, as in the event it comes from.
+        message: Box<Message>,
     },
     Text {
         conversation_id: ConversationId,
@@ -1365,6 +1388,7 @@ impl Change {
             | Event::Routines
             | Event::Items
             | Event::Flows
+            | Event::Automations
             | Event::Memory
             | Event::Skills
             | Event::Connectors => return None,
@@ -1385,7 +1409,7 @@ impl Change {
                 conversation_id.clone(),
                 Self::Message {
                     conversation_id,
-                    message: *message,
+                    message,
                 },
             ),
             Event::Text {

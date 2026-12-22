@@ -1,0 +1,100 @@
+//! What waits to be fired never stays for ever, and proposals have an end.
+
+use anarchy_store::{
+    AskBefore, AutomationId, AutomationPlan, AutomationState, CALLED, FlowStep, Opened, PersonId,
+    Taken,
+};
+
+use super::*;
+
+impl Fixture {
+    fn plan(&self) -> AutomationPlan {
+        AutomationPlan {
+            id: AutomationId::random(),
+            name: "Aviso".to_owned(),
+            event: CALLED.to_owned(),
+            with: Default::default(),
+            only_if: None,
+            steps: vec![FlowStep {
+                agent_id: self.nina.clone(),
+                task: "Avise".to_owned(),
+                wait: false,
+            }],
+            ask: AskBefore::Outside,
+            on: true,
+        }
+    }
+
+    async fn save(&self, plan: &AutomationPlan, proposed: bool) -> Result<(), StoreError> {
+        let project = self.conversation.project_id.clone();
+        let proposed_in = proposed.then(|| self.conversation.id.clone());
+        self.store
+            .save_automation(plan.clone(), project, PersonId::owner(), proposed_in, 10)
+            .await
+    }
+
+    /// Notes one event, and returns its place among those that wait.
+    async fn noted(&self, plan: &AutomationPlan) -> Result<i64> {
+        self.store
+            .note_for(plan.id.clone(), None, None, Default::default(), 11)
+            .await?;
+        let pending = self.store.pending_events().await?;
+        Ok(pending.first().context("nothing was noted")?.seq)
+    }
+}
+
+#[tokio::test]
+async fn an_event_of_one_that_was_turned_off_is_let_go() -> Result<()> {
+    let fixture = Fixture::new().await?;
+    let mut plan = fixture.plan();
+    fixture.save(&plan, false).await?;
+    let seq = fixture.noted(&plan).await?;
+
+    plan.on = false;
+    fixture.save(&plan, false).await?;
+    let opened = Opened {
+        project_id: fixture.conversation.project_id.clone(),
+        person_id: PersonId::owner(),
+        plan,
+        conversation_id: ConversationId::random(),
+        message: message("Aviso"),
+        attachment: None,
+    };
+    let taken = fixture.store.fire_automation(seq, opened).await?;
+
+    assert_eq!(taken, Taken::Gone);
+    assert_eq!(fixture.store.automation_clock().await?, (false, false));
+    Ok(())
+}
+
+#[tokio::test]
+async fn an_event_that_could_not_be_fired_is_shown_and_not_tried_again() -> Result<()> {
+    let fixture = Fixture::new().await?;
+    let plan = fixture.plan();
+    fixture.save(&plan, false).await?;
+    let seq = fixture.noted(&plan).await?;
+
+    fixture.store.fail_event(seq).await?;
+
+    assert_eq!(fixture.store.pending_events().await?, []);
+    let automation = fixture.store.automation(plan.id).await?;
+    assert_eq!(automation.runs[0].state, AutomationState::Failed);
+    Ok(())
+}
+
+#[tokio::test]
+async fn too_many_proposals_wait_for_nobody() -> Result<()> {
+    let fixture = Fixture::new().await?;
+    for _ in 0..20 {
+        fixture.save(&fixture.plan(), true).await?;
+    }
+
+    let one_more = fixture.save(&fixture.plan(), true).await;
+
+    assert!(
+        matches!(one_more, Err(StoreError::NoRoom(_))),
+        "{one_more:?}"
+    );
+    fixture.save(&fixture.plan(), false).await?;
+    Ok(())
+}

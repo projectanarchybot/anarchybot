@@ -3,8 +3,8 @@
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
 use crate::{
-    AgentId, Attached, Attachment, AttachmentId, ConversationId, Store, StoreError, TurnId,
-    conversations::is_removed,
+    AgentId, Attached, Attachment, AttachmentId, ConversationId, FILE_ARRIVED, Happening, PersonId,
+    Store, StoreError, TurnId, automations, conversations::is_removed,
 };
 
 const COLUMNS: &str = "id, name, bytes, kind, extension";
@@ -12,6 +12,27 @@ const COLUMNS: &str = "id, name, bytes, kind, extension";
 /// What one conversation may hold.
 const MOST_FILES: u32 = 100;
 const MOST_BYTES: i64 = 200 * 1024 * 1024;
+
+pub(crate) fn insert(
+    connection: &Connection,
+    conversation_id: &ConversationId,
+    attachment: &Attachment,
+    at: i64,
+) -> rusqlite::Result<()> {
+    let sql = "INSERT INTO attachments
+        (id, conversation_id, name, extension, kind, bytes, at)
+        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)";
+    connection.prepare_cached(sql)?.execute(params![
+        attachment.id,
+        conversation_id,
+        attachment.name,
+        attachment.extension,
+        attachment.kind,
+        attachment.bytes,
+        at
+    ])?;
+    Ok(())
+}
 
 impl Store {
     /// # Errors
@@ -21,6 +42,7 @@ impl Store {
         &self,
         conversation_id: ConversationId,
         attachment: Attachment,
+        by: PersonId,
         at: i64,
     ) -> Result<(), StoreError> {
         let change = move |connection: &Connection| {
@@ -36,19 +58,25 @@ impl Store {
             if files >= MOST_FILES || bytes + attachment.bytes > MOST_BYTES {
                 return Err(StoreError::Full);
             }
-            let sql = "INSERT INTO attachments
-                (id, conversation_id, name, extension, kind, bytes, at)
-                VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)";
-            connection.prepare_cached(sql)?.execute(params![
-                attachment.id,
-                conversation_id,
-                attachment.name,
-                attachment.extension,
-                attachment.kind,
-                attachment.bytes,
-                at
-            ])?;
-            Ok(())
+            insert(connection, &conversation_id, &attachment, at)?;
+            let happening = Happening {
+                event: FILE_ARRIVED,
+                owner: Some(by.as_str()),
+                conversation: Some(&conversation_id),
+                key: None,
+            };
+            automations::note(connection, &happening, at, |_| {
+                let data = [
+                    ("file", attachment.id.to_string()),
+                    ("title", attachment.name.clone()),
+                    ("type", attachment.kind.as_str().to_owned()),
+                ];
+                Ok(Some(
+                    data.into_iter()
+                        .map(|(name, value)| (name.to_owned(), value.into()))
+                        .collect(),
+                ))
+            })
         };
         self.writer.write(change).await
     }

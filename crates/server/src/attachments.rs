@@ -2,9 +2,10 @@
 
 use std::{fmt::Write as _, io, sync::Arc};
 
-use anarchy_core::{CoreError, LARGEST_FILE};
-use anarchy_store::{AttachmentId, AttachmentKind, ConversationId, StoreError};
+use anarchy_core::{CoreError, LARGEST_FILE, Who};
+use anarchy_store::{AttachmentId, AttachmentKind, ConversationId, PersonId, StoreError};
 use axum::{
+    Extension,
     body::Body,
     extract::{Path, Query, State},
     http::{HeaderMap, HeaderValue, StatusCode, header},
@@ -29,6 +30,7 @@ pub(crate) struct Sent {
 
 pub(crate) async fn upload(
     State(app): State<Arc<App>>,
+    Extension(who): Extension<Who>,
     Query(sent): Query<Sent>,
     headers: HeaderMap,
     body: Body,
@@ -39,7 +41,7 @@ pub(crate) async fn upload(
     if declared.is_some_and(|length| length > LARGEST_FILE) {
         return StatusCode::PAYLOAD_TOO_LARGE.into_response();
     }
-    match receive(&app, sent, body).await {
+    match receive(&app, sent, who.person, body).await {
         Ok(Some(json)) => {
             let headers = [(header::CONTENT_TYPE, "application/json")];
             (StatusCode::CREATED, headers, json).into_response()
@@ -54,9 +56,10 @@ pub(crate) async fn upload(
 async fn receive(
     app: &App,
     Sent { conversation, name }: Sent,
+    by: PersonId,
     body: Body,
 ) -> Result<Option<String>, CoreError> {
-    let mut upload = app.core.upload(conversation, &name).await?;
+    let mut upload = app.core.upload(conversation, &name, by).await?;
     let mut pieces = body.into_data_stream();
     while let Some(piece) = pieces.next().await {
         let Ok(piece) = piece else {

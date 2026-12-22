@@ -12,7 +12,7 @@ use anarchy_engine::{
     Action, Conversation, Decision, EngineError, EngineEvent, TokenUsage, ToolCall, ToolReply,
     TurnOutcome, TurnStatus,
 };
-use anarchy_store::{Answer, Approval, ApprovalId, Ask, Exact};
+use anarchy_store::{Answer, Approval, ApprovalId, Ask, Exact, Guard};
 use tokio::{
     sync::oneshot,
     task::JoinSet,
@@ -24,13 +24,14 @@ use crate::{
     Inner, log, now,
     policy::{Verdict, judge},
     steps::{command_of, cut, kind_of, target_of},
-    toolbox::Use,
+    toolbox::{self, Use},
     turn::Draft,
 };
 
 /// How long an engine has to stop by itself. After that, it is dropped.
 const STOP_GRACE: Duration = Duration::from_secs(5);
 
+const TESTING: &str = "This is a test: nothing is changed. Say what you would do instead.";
 const STOPPED: &str = "The person stopped you.";
 const REFUSED: &str = "The person said no. Do not try to do this another way: do something else, \
     or say what you need.";
@@ -280,6 +281,22 @@ pub(crate) async fn converse(
     }
 }
 
+/// What the run of an automation adds to what its bot may do: a test changes nothing, and one that
+/// always asks does so before any change.
+fn guarded(guard: Option<Guard>, call: &ToolCall, verdict: Verdict) -> Verdict {
+    let changes = match &call.action {
+        Action::Read { .. } | Action::Search { .. } | Action::WebSearch { .. } => false,
+        Action::Own { .. } => !toolbox::only_reads(&call.tool),
+        Action::Browser { deed, .. } => deed.changes(),
+        _ => true,
+    };
+    match guard {
+        Some(Guard::Test) if changes => Verdict::Refuse(TESTING),
+        Some(Guard::All) if changes && verdict == Verdict::Allow => Verdict::Ask,
+        _ => verdict,
+    }
+}
+
 /// What "always" is remembered for. In the browser the same mark is another thing on another page.
 fn what_is_allowed(call: &ToolCall) -> String {
     match &call.action {
@@ -322,7 +339,8 @@ impl<'a> Draft<'a> {
             &attached,
             &call.action,
         );
-        let refusal = match verdict {
+        let guard = self.turn.step.as_ref().and_then(|step| step.guard);
+        let refusal = match guarded(guard, &call, verdict) {
             Verdict::Allow => return Decided::Now(wanted, Decision::Allow),
             Verdict::Refuse(why) => why,
             Verdict::Ask => {

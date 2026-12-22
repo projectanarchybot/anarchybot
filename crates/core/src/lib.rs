@@ -6,6 +6,7 @@ mod approvals;
 mod assemble;
 mod assistant;
 mod attachments;
+mod automations;
 mod browsers;
 mod changes;
 mod choose;
@@ -40,6 +41,7 @@ mod steering;
 mod steps;
 mod team;
 mod toolbox;
+mod triggers;
 mod turn;
 mod vault;
 mod warm;
@@ -48,7 +50,10 @@ use std::{
     collections::HashMap,
     future::Future,
     path::{Path, PathBuf},
-    sync::{self, Arc, atomic::AtomicUsize},
+    sync::{
+        self, Arc,
+        atomic::{AtomicI64, AtomicUsize},
+    },
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
@@ -243,6 +248,8 @@ struct Inner {
     ended: watch::Sender<()>,
     /// The next time the clock has something to do may be another.
     rescheduled: Notify,
+    /// Up to when the automations set off by time were looked at.
+    noted_through: AtomicI64,
     /// How to reach each running turn. Whoever comes first, the turn or the one who wants it,
     /// creates the entry.
     signals: Mutex<HashMap<TurnId, Signals>>,
@@ -317,6 +324,7 @@ impl Core {
             ended: watch::Sender::new(()),
             browsers: settings.browsing.start()?,
             rescheduled: Notify::new(),
+            noted_through: AtomicI64::new(i64::MIN),
             signals: Mutex::default(),
             turns_at_once: settings.turns_at_once.max(1),
             files: Files::new(std::path::absolute(&settings.files)?),
@@ -658,7 +666,7 @@ impl Inner {
     /// holds the order, and then calls [`Inner::follow_up`].
     fn tell_sent(&self, conversation: &Conversation, message: NewMessage, joined: Vec<AgentId>) {
         let team = (!joined.is_empty()).then(|| [&conversation.agent_ids[..], &joined].concat());
-        self.tell_message(&conversation.id, message, None, team);
+        self.tell_message(&conversation.id, message, (None, None), team);
     }
 
     /// Tells of a message that was just saved, from the person or in their place. The caller
@@ -667,7 +675,7 @@ impl Inner {
         &self,
         conversation_id: &ConversationId,
         message: NewMessage,
-        routine: Option<String>,
+        (routine, automation): (Option<String>, Option<String>),
         team: Option<Vec<AgentId>>,
     ) {
         self.tell(Event::Message {
@@ -676,6 +684,7 @@ impl Inner {
                 id: message.id,
                 agent_id: None,
                 routine,
+                automation,
                 at: message.at,
                 text: message.text,
                 open: false,

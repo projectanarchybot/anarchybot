@@ -11,6 +11,16 @@ Time de agentes de IA que usa Claude Code e Codex, acessado pelo navegador.
 - **Compilação e testes só no GitHub:** nesta máquina só se escreve o código. Compilar, clippy, testes, medições e pacotes rodam no GitHub Actions (`.github/workflows/`). Não rodar `cargo build`, `cargo check`, `cargo test`, `vite build` nem equivalentes aqui: enviar a branch e ler o resultado no Actions.
 - **Idioma:** falar com o usuário em português do Brasil.
 
+## Prioridade: o design e os fluxos estão travados
+
+Decisão do usuário em 22/12/2026. Vale acima das skills, das referências e da preferência de quem escreve.
+
+1. **Não mexer no que foi aprovado:** cores, tipografia, espaçamento, componentes, casca, posição das coisas e textos das telas aprovadas ficam como estão. Só mudam quando o usuário pedir aquela mudança.
+2. **Não quebrar nem alterar fluxo:** o caminho que a pessoa já faz (clicar, abrir, confirmar, voltar) continua igual depois de qualquer mudança. Os testes dos fluxos existentes não são afrouxados para o código novo passar.
+3. **Função nova se adapta ao projeto, nunca o contrário:** quando o usuário mandar uma função, exemplo, vídeo ou código de fora, trazer a ideia para o nosso visual (peças de `web/src/ui/`, valores de `web/src/app.css`, a casca e os apps que existem) e para o nosso código (arquitetura, contrato, nomes e regras deste arquivo). Não trazer junto o visual nem a estrutura de onde ela veio.
+4. **Tela nova** usa só o design system aprovado e entra em um lugar que já existe na casca.
+5. **Se a função não couber sem mudar algo travado,** parar essa parte, mostrar ao usuário o que precisaria mudar e esperar a resposta. Correção de defeito que faz a tela voltar ao desenho aprovado não precisa de pergunta.
+
 ## Código limpo, sem repetição
 
 1. **Procurar antes de criar.** Antes de escrever função, componente, tipo, cor ou texto, buscar no projeto se já existe algo que sirva.

@@ -4,10 +4,10 @@
 use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::{
-    AgentId, ConversationId, Item, ItemId, NewMessage, ProjectId, Sight, Stage, Store, StoreError,
-    TurnState,
+    AgentId, ConversationId, ITEM_DONE, Item, ItemId, NewMessage, ProjectId, Sight, Stage, Store,
+    StoreError, TurnState,
     conversations::{insert, receive},
-    flows,
+    flows, items,
 };
 
 /// The digits of the keys that sort the cards, in their order.
@@ -238,6 +238,11 @@ fn shift(
     connection
         .prepare_cached(sql)?
         .execute(params![id, stage, reason, position, at])?;
+    if stage == Stage::Done {
+        let item = items::any(connection, id)?;
+        let conversation = item.conversation_id.clone();
+        items::note_item(connection, ITEM_DONE, &item, conversation.as_ref(), at)?;
+    }
     Ok(())
 }
 

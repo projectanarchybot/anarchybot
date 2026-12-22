@@ -21,8 +21,8 @@ use crate::{
     hub::{Moment, Tab},
     oauth, roles, settings,
     wire::{
-        CallAddress, Change, ClientTyped, Command, Conversation, Doing, Notice, Older, Payload,
-        Reason, Refusal, Routines, Shown, Stamped, Written, frame,
+        CallAddress, Change, ClientTyped, Command, Conversation, Doing, Listed, Notice, Older,
+        Payload, Reason, Refusal, Shown, Stamped, Written, frame,
     },
     workspace,
 };
@@ -638,6 +638,31 @@ impl Session {
                 return self.routines().await;
             }
             Command::NewCallAddress { id } => return self.new_call_address(id).await,
+            Command::Automations => return self.automations().await,
+            Command::PutAutomation { automation } => {
+                let by = self.who.person.clone();
+                core.save_automation(self.project()?, automation, by)
+                    .await?;
+                return self.automations().await;
+            }
+            Command::SetAutomation { id, on } => {
+                core.set_automation(self.who.person.clone(), id, on).await?;
+                return self.automations().await;
+            }
+            Command::RemoveAutomation { id } => {
+                core.remove_automation(self.who.person.clone(), id).await?;
+                return self.automations().await;
+            }
+            Command::TestAutomation {
+                automation,
+                conversation_id,
+            } => {
+                let by = self.who.person.clone();
+                let project = self.project()?;
+                core.test_automation(project, by, automation, conversation_id.clone())
+                    .await?;
+                self.show(&[conversation_id]).await?;
+            }
             Command::Memory => {
                 let memory = core.memory(self.project()?).await?;
                 return Ok(Some(Payload::Memory(memory)));
@@ -798,8 +823,16 @@ impl Session {
         Ok(Some(Payload::Flows(flows)))
     }
 
+    async fn automations(&self) -> Result<Option<Payload>, CoreError> {
+        let automations = Listed {
+            list: self.app.core.automations(self.sight()).await?,
+            public: self.app.access.is_public(),
+        };
+        Ok(Some(Payload::Automations(automations)))
+    }
+
     async fn routines(&self) -> Result<Option<Payload>, CoreError> {
-        let routines = Routines {
+        let routines = Listed {
             list: self.app.core.routines(self.project()?).await?,
             public: self.app.access.is_public(),
         };
@@ -807,7 +840,11 @@ impl Session {
     }
 
     async fn new_call_address(&self, id: RoutineId) -> Result<Option<Payload>, CoreError> {
-        let secret = self.app.core.new_call_secret(id.clone()).await?;
+        let secret = self
+            .app
+            .core
+            .new_call_secret(id.clone(), self.who.person.clone())
+            .await?;
         Ok(Some(Payload::CallAddress(CallAddress {
             url: format!("{}{}/{id}", self.app.access.address(), http::CALL),
             secret: secret.expose().to_owned(),

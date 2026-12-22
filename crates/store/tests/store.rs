@@ -1,5 +1,7 @@
 //! The rules of the queue and of what is kept, on a real database file.
 
+#[path = "store/automations.rs"]
+mod automations;
 #[path = "store/history.rs"]
 mod history;
 #[path = "store/items.rs"]
@@ -14,9 +16,9 @@ use std::os::unix::fs::MetadataExt;
 use anarchy_store::{
     AgentId, AgentTurn, Answer, Approval, ApprovalId, Ask, Attachment, AttachmentId,
     AttachmentKind, Color, Conversation, ConversationId, Engine, Exact, Failure, FailureKind, Line,
-    MessageId, NewMessage, Next, Page, Profile, Project, ProjectId, Sent, Shape, StartedTurn, Step,
-    StepKind, StepStatus, Store, StoreError, TurnEnd, TurnResult, TurnState, Usage, backups,
-    restore,
+    MessageId, NewMessage, Next, Page, PersonId, Profile, Project, ProjectId, Sent, Shape,
+    StartedTurn, Step, StepKind, StepStatus, Store, StoreError, TurnEnd, TurnResult, TurnState,
+    Usage, backups, restore,
 };
 use anyhow::{Context, Result, bail};
 use tempfile::TempDir;
@@ -830,7 +832,7 @@ async fn a_backup_shares_the_files_that_did_not_change() -> Result<()> {
     std::fs::write(&file, "nota")?;
     fixture
         .store
-        .add_attachment(id.clone(), attachment.clone(), 1)
+        .add_attachment(id.clone(), attachment.clone(), PersonId::owner(), 1)
         .await?;
 
     for at in [1000, 2000] {

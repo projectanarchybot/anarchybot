@@ -11,6 +11,7 @@ pub(crate) fn least(command: &Command) -> Role {
         // Reading, and what is of the asking browser alone.
         Command::Answered
         | Command::Home
+        | Command::Automations
         | Command::EndSession { .. }
         | Command::Flows
         | Command::Handoffs { .. }
@@ -53,6 +54,7 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::NewCallAddress { .. }
         | Command::OpenPreview { .. }
         | Command::PreviewPorts
+        | Command::PutAutomation { .. }
         | Command::PutFlow { .. }
         | Command::PutFolder { .. }
         | Command::PutGroup { .. }
@@ -63,6 +65,7 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::RefuseSkillProposal { .. }
         | Command::RemoveAgent { .. }
         | Command::RemoveAttachment { .. }
+        | Command::RemoveAutomation { .. }
         | Command::RemoveConversation { .. }
         | Command::RemoveFlow { .. }
         | Command::RemoveFolder { .. }
@@ -80,12 +83,14 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::RunFlow { .. }
         | Command::RunRoutine { .. }
         | Command::SaveItem { .. }
+        | Command::SetAutomation { .. }
         | Command::Send { .. }
         | Command::StartItem { .. }
         | Command::Steer { .. }
         | Command::Stop { .. }
         | Command::StopAssembly
         | Command::StopFlow { .. }
+        | Command::TestAutomation { .. }
         | Command::Typing { .. }
         | Command::UndoItem { .. }
         | Command::UpdateAgent { .. }
@@ -178,7 +183,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 121);
+        assert_eq!(kinds.len(), 127);
         Ok(())
     }
 }

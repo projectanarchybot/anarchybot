@@ -1,7 +1,7 @@
 //! What the team does without being asked: when each routine runs, and how its runs went.
 
 use rusqlite::{
-    Connection, OptionalExtension, Row, params,
+    Connection, OptionalExtension, Row, ToSql, params,
     types::{FromSql, FromSqlError, FromSqlResult, ValueRef},
 };
 use serde::{Deserialize, Serialize};
@@ -312,17 +312,7 @@ impl Store {
         self.read(move |connection| {
             let sql = "SELECT secret_nonce, secret FROM routines
                 WHERE id = ?1 AND secret IS NOT NULL";
-            let secret = connection
-                .prepare_cached(sql)?
-                .query_row([id], |row| {
-                    Ok(Sealed {
-                        nonce: row.get(0)?,
-                        value: row.get(1)?,
-                        tail: String::new(),
-                    })
-                })
-                .optional()?;
-            Ok(secret)
+            Ok(sealed_address(connection, sql, id)?)
         })
         .await
     }
@@ -553,4 +543,22 @@ fn read_run(row: &Row<'_>) -> rusqlite::Result<RoutineRun> {
         conversation_id: row.get(4)?,
         message_id: row.get(5)?,
     })
+}
+
+/// The sealed secret of an address, of the one row that `sql` picks by its id.
+pub(crate) fn sealed_address(
+    connection: &Connection,
+    sql: &str,
+    id: impl ToSql,
+) -> rusqlite::Result<Option<Sealed>> {
+    connection
+        .prepare_cached(sql)?
+        .query_row([id], |row| {
+            Ok(Sealed {
+                nonce: row.get(0)?,
+                value: row.get(1)?,
+                tail: String::new(),
+            })
+        })
+        .optional()
 }

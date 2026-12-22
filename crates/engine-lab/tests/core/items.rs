@@ -13,11 +13,11 @@ use tokio::time::timeout;
 
 use super::*;
 
-fn tool(name: &str, input: &Value) -> String {
+pub(super) fn tool(name: &str, input: &Value) -> String {
     format!("tool {name} {input}")
 }
 
-fn put(title: &str) -> String {
+pub(super) fn put(title: &str) -> String {
     let items = json!({"items": [{"kind": "task", "title": title}]});
     tool("things_put", &items)
 }
