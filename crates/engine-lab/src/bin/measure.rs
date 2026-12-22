@@ -15,7 +15,7 @@ use std::{
 use anarchy_engine::{
     ClaudePool, Conversation, EngineEvent, FailureKind, Launch, TurnStatus,
     claude::ClaudeConversation,
-    codex::{CodexOptions, CodexServer},
+    codex::{CodexConversation, CodexOptions, CodexServer},
 };
 use anyhow::{Context, Result, bail, ensure};
 use engine_lab::{FinishedTurn, percentile, plain_claude, run_turn, unix_nanos};
@@ -151,14 +151,20 @@ async fn claude(program: &Path, model: &str) -> Result<()> {
     )
 }
 
-async fn codex(program: &Path) -> Result<()> {
+/// Starts the Codex server and opens one conversation, reporting how long each step takes.
+async fn open_codex(program: &Path) -> Result<(CodexServer, CodexConversation)> {
     let cwd = std::env::temp_dir();
     let started = Instant::now();
     let server = CodexServer::start(&Launch::new(program, &cwd)).await?;
     report("codex: start", started.elapsed());
     let started = Instant::now();
-    let mut conversation = server.open(&cwd, &CodexOptions::default()).await?;
+    let conversation = server.open(&cwd, &CodexOptions::default()).await?;
     report("codex: open a conversation", started.elapsed());
+    Ok((server, conversation))
+}
+
+async fn codex(program: &Path) -> Result<()> {
+    let (server, mut conversation) = open_codex(program).await?;
     for number in 1..=3 {
         let turn = run_turn(&mut conversation, PROMPT).await?;
         report_turn(&format!("codex turn {number}"), &turn)?;
@@ -177,13 +183,7 @@ async fn signed_out_claude(program: &Path) -> Result<()> {
 }
 
 async fn signed_out_codex(program: &Path) -> Result<()> {
-    let cwd = std::env::temp_dir();
-    let started = Instant::now();
-    let server = CodexServer::start(&Launch::new(program, &cwd)).await?;
-    report("codex: start", started.elapsed());
-    let started = Instant::now();
-    let mut conversation = server.open(&cwd, &CodexOptions::default()).await?;
-    report("codex: open a conversation", started.elapsed());
+    let (_server, mut conversation) = open_codex(program).await?;
     let turn = run_turn(&mut conversation, PROMPT).await?;
     report("codex: signed-out turn", turn.total);
     expect_signed_out(&turn)

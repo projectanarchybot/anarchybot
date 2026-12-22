@@ -3,7 +3,8 @@
   import type { Answer, Approval } from '../lib/protocol'
   import { t } from '../lib/texts'
   import ActionButton from '../ui/ActionButton.svelte'
-  import Icon from '../ui/Icon.svelte'
+  import Button from '../ui/Button.svelte'
+  import IconTile from '../ui/IconTile.svelte'
 
   type Props = {
     approval: Approval
@@ -37,21 +38,13 @@
   />
 {/snippet}
 
-{#snippet refuse(size: string)}
-  <button type="button" class={['rounded-full font-medium', size]} aria-disabled={answer !== undefined} onclick={() => reply('refuse')}>
-    {t.refuse}
-  </button>
-{/snippet}
-
 <section
   class={['card', answered && 'leaving']}
   aria-label={approval.title}
   onanimationend={(event) => answered && event.target === event.currentTarget && onleave()}
 >
   <div class="flex items-center gap-3">
-    <span class="flex size-9 flex-none items-center justify-center rounded-full bg-orange-soft text-orange-ink max-mid:hidden">
-      <Icon name="hand" />
-    </span>
+    <span class="max-mid:hidden"><IconTile icon="hand" tone="orange" round /></span>
     <div class="min-w-0">
       <h3 class="text-16 font-semibold">{approval.title}</h3>
       <p class="text-13 text-muted max-mid:hidden">{approval.consequence}</p>
@@ -63,22 +56,15 @@
 
   {#if narrow.current}
     <div class="flex gap-2">
-      {@render refuse('h-12 flex-1 border border-line bg-panel')}
+      <Button class="h-12 flex-1" inert={answer !== undefined} onclick={() => reply('refuse')}>{t.refuse}</Button>
       {@render authorize('h-12 flex-1 [--half:24px]')}
     </div>
   {:else}
     <div class="flex items-center gap-2">
       {@render authorize('h-10 px-4.5')}
-      <button
-        type="button"
-        class="h-10 rounded-full border border-line bg-panel px-4.5 font-medium"
-        aria-disabled={answer !== undefined}
-        onclick={() => reply('always')}
-      >
-        {t.authorizeAlways}
-      </button>
+      <Button inert={answer !== undefined} onclick={() => reply('always')}>{t.authorizeAlways}</Button>
       <span class="flex-1"></span>
-      {@render refuse('h-10 px-4.5 text-muted')}
+      <Button look="quiet" inert={answer !== undefined} onclick={() => reply('refuse')}>{t.refuse}</Button>
     </div>
   {/if}
 </section>

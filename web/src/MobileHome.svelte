@@ -6,9 +6,11 @@
   import { t } from './lib/texts'
   import BadgeStack from './ui/BadgeStack.svelte'
   import Icon from './ui/Icon.svelte'
+  import IconButton from './ui/IconButton.svelte'
   import type { IconName } from './ui/icons'
   import Logo from './ui/Logo.svelte'
   import SpendCard from './ui/SpendCard.svelte'
+  import Tag from './ui/Tag.svelte'
 
   type Props = { workspace: Workspace }
   let { workspace }: Props = $props()
@@ -29,9 +31,7 @@
         <span class="truncate">{workspace.project.name}</span>
         <Icon name="chevronDown" class="text-muted" />
       </h1>
-      <a href="#/nova" class="flex size-11 flex-none items-center justify-center rounded-full bg-strong text-on-strong" aria-label={t.newConversation}>
-        <Icon name="squarePen" />
-      </a>
+      <IconButton icon="squarePen" label={t.newConversation} look="strong" size={44} href="#/nova" />
     </header>
 
     <LinkPill />
@@ -42,16 +42,14 @@
     <ul class="flex flex-1 flex-col gap-3" aria-label={t.conversations}>
       {#each workspace.conversations as conversation (conversation.id)}
         <li>
-          <a href={conversationHref(conversation.id)} class="flex h-19 items-center gap-3 rounded-[22px] border border-line bg-panel px-3.5">
+          <a href={conversationHref(conversation.id)} class="flex h-19 items-center gap-3 rounded-[22px] surface px-3.5">
             <BadgeStack agents={app.agentsOf(conversation.agentIds)} size={34} />
             <span class="flex min-w-0 flex-1 flex-col">
               <span class="truncate text-15 leading-[21px] font-semibold">{conversation.title}</span>
               <span class="truncate text-13 text-muted">{conversation.latest}</span>
             </span>
             {#if conversation.waiting > 0}
-              <span class="flex h-6.5 flex-none items-center rounded-full bg-orange-soft px-2.5 text-12 font-medium text-orange-ink">
-                {conversation.waiting}
-              </span>
+              <Tag tone="orange">{conversation.waiting} <span class="sr-only">{t.waitingForYou}</span></Tag>
             {/if}
           </a>
         </li>
@@ -62,7 +60,7 @@
   </main>
 
   <nav class="flex-none px-4 pt-2 pb-[max(12px,env(safe-area-inset-bottom))]" aria-label={t.sections}>
-    <ul class="flex h-16 items-center rounded-full border border-line bg-panel px-1.5">
+    <ul class="flex h-16 items-center rounded-full surface px-1.5">
       <li class="flex-1">
         <a href="#/" class="tab bg-field" aria-current="page"><Icon name="messages" size={20} />{t.conversations}</a>
       </li>

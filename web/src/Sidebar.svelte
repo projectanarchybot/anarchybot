@@ -3,6 +3,8 @@
   import type { Workspace } from './lib/protocol'
   import { t } from './lib/texts'
   import Icon from './ui/Icon.svelte'
+  import IconButton from './ui/IconButton.svelte'
+  import IconTile from './ui/IconTile.svelte'
   import type { IconName } from './ui/icons'
   import Logo from './ui/Logo.svelte'
   import SpendCard from './ui/SpendCard.svelte'
@@ -30,18 +32,11 @@
   <header class="flex flex-none items-center gap-2.5">
     <Logo />
     <span class="flex-1 text-16 font-semibold">anarchy</span>
-    <a
-      href="#/nova"
-      class="flex size-10 items-center justify-center rounded-full border border-line bg-panel"
-      aria-label={t.newConversation}
-      title={t.newConversation}
-    >
-      <Icon name="squarePen" />
-    </a>
+    <span class="flex rounded-full bg-panel"><IconButton icon="squarePen" label={t.newConversation} look="outline" href="#/nova" /></span>
   </header>
 
-  <button type="button" class="flex h-15 flex-none items-center gap-3 rounded-[18px] border border-line bg-panel px-3 text-left" disabled>
-    <span class="flex size-9 flex-none items-center justify-center rounded-xl bg-field"><Icon name="folder" /></span>
+  <button type="button" class="flex h-15 flex-none items-center gap-3 rounded-[18px] surface px-3 text-left" disabled>
+    <IconTile icon="folder" tone="field" />
     <span class="flex min-w-0 flex-1 flex-col">
       <span class="sr-only">{t.project}</span>
       <span class="truncate leading-5 font-semibold">{workspace.project.name}</span>

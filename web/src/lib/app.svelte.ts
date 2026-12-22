@@ -1,5 +1,6 @@
 import { createContext } from 'svelte'
 import { MediaQuery, SvelteMap } from 'svelte/reactivity'
+import { begin } from './begin'
 import { ConversationView } from './conversation.svelte'
 import type { Agent, Answer, Connection, Link, Message, ServerEvent, Workspace } from './protocol'
 
@@ -60,11 +61,7 @@ export class App {
   create(agentIds: string[], text: string): void {
     const id = newId()
     const message = personMessage(text)
-    const title = text.split('\n', 1)[0] ?? text
-    this.#conversations.set(
-      id,
-      new ConversationView({ id, title, agentIds, messages: [message], hasOlder: false, activities: [], attachments: [] }),
-    )
+    this.#conversations.set(id, new ConversationView(begin(id, agentIds, message)))
     this.#connection.create(id, agentIds, message)
     location.hash = conversationHref(id)
   }

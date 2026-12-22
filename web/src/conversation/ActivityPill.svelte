@@ -6,6 +6,7 @@
   import { t } from '../lib/texts'
   import AgentBadge from '../ui/AgentBadge.svelte'
   import Icon from '../ui/Icon.svelte'
+  import IconTile from '../ui/IconTile.svelte'
   import type { IconName } from '../ui/icons'
   import Pill from '../ui/Pill.svelte'
   import { describe } from './describe'
@@ -25,10 +26,13 @@
 </script>
 
 <!-- With room, the button says what it does. In the narrow column it becomes its icon. -->
-{#snippet action(label: string, icon: IconName, onclick: (() => void) | undefined)}
+{#snippet action(label: string, icon: IconName, onclick: (() => void) | undefined, narrow = '')}
   <button
     type="button"
-    class="flex h-10 flex-none items-center justify-center rounded-full bg-white font-semibold text-[#101214] disabled:opacity-60 @max-[359px]:w-10 @min-[360px]:px-4"
+    class={[
+      'flex h-10 flex-none items-center justify-center rounded-full bg-white font-semibold text-[#101214] disabled:opacity-60 @max-[359px]:w-10 @min-[360px]:px-4',
+      narrow,
+    ]}
     aria-label={label}
     title={label}
     disabled={!onclick}
@@ -56,20 +60,9 @@
     {:else if activity.state === 'queued'}
       <span class="pr-1 text-20 font-medium text-pill-blue tabular-nums">{t.pill.position(activity.position)}</span>
     {:else if activity.state === 'waiting'}
-      <button
-        type="button"
-        class="flex h-10 flex-none items-center justify-center rounded-full font-semibold @max-[359px]:w-10 @max-[359px]:bg-pill-orange-soft @max-[359px]:text-pill-orange @min-[360px]:bg-white @min-[360px]:px-4 @min-[360px]:text-[#101214]"
-        aria-label={t.pill.seeRequest}
-        title={t.pill.seeRequest}
-        onclick={onsee}
-      >
-        <span class="@max-[359px]:hidden">{t.pill.seeRequest}</span>
-        <Icon name="hand" class="@min-[360px]:hidden" />
-      </button>
+      {@render action(t.pill.seeRequest, 'hand', onsee, '@max-[359px]:bg-pill-orange-soft @max-[359px]:text-pill-orange')}
     {:else if activity.state === 'done'}
-      <span class="flex size-10 flex-none items-center justify-center rounded-full bg-pill-green-soft text-pill-green">
-        <Icon name="check" size={20} />
-      </span>
+      <IconTile icon="check" tone="pillGreen" size={40} round />
     {:else if activity.state === 'stopped'}
       {@render action(t.pill.resume, 'play', onresume)}
     {:else if activity.state === 'failed' && activity.fix === 'retry'}

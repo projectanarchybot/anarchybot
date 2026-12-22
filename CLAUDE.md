@@ -11,6 +11,18 @@ Time de agentes de IA que usa Claude Code e Codex, acessado pelo navegador.
 - **Compilação e testes só no GitHub:** nesta máquina só se escreve o código. Compilar, clippy, testes, medições e pacotes rodam no GitHub Actions (`.github/workflows/`). Não rodar `cargo build`, `cargo check`, `cargo test`, `vite build` nem equivalentes aqui: enviar a branch e ler o resultado no Actions.
 - **Idioma:** falar com o usuário em português do Brasil.
 
+## Código limpo, sem repetição
+
+1. **Procurar antes de criar.** Antes de escrever função, componente, tipo, cor ou texto, buscar no projeto se já existe algo que sirva.
+2. **Se existe e dá para aproveitar, aproveitar.** Se falta pouco, ampliar o que existe em vez de fazer outro parecido.
+3. **Duplicar só com necessidade real**, quando juntar deixaria o código mais lento ou mais difícil de entender. O motivo fica num comentário no local.
+4. **Uma fonte para cada coisa:** cores e medidas em `web/src/app.css`, textos em `web/src/lib/texts.ts`, peças de interface em `web/src/ui/`, contrato com o servidor em `web/src/lib/protocol.ts`.
+5. **Nada sem uso:** apagar código morto, comentado ou feito "para o futuro".
+6. **Nomes que explicam** e arquivos com um assunto só. Comentário diz o porquê, não o quê.
+7. O GitHub Actions reprova trecho copiado (`jscpd`, limite zero).
+
+Skills para isso: `clean-code` e `dry-refactoring` ao escrever e revisar código; `ux-heuristics`, `refactoring-ui` e `accessibility` ao desenhar e revisar telas. Se uma skill contrariar este arquivo, vale este arquivo: desempenho vem primeiro, e em Rust os erros são `Result`.
+
 ## Design: sempre pelo OpenPencil local
 
 Toda prévia, tela nova, mudança visual de tela e o design system passam primeiro pelo [OpenPencil](https://openpencil.dev/) instalado nesta máquina, pelas ferramentas MCP `open-pencil`.

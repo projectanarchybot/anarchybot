@@ -1,5 +1,6 @@
 <script lang="ts">
   import Icon from './Icon.svelte'
+  import Spinner from './Spinner.svelte'
 
   type Props = {
     label: string
@@ -25,7 +26,7 @@
   <span class="skin" data-phase={phase}></span>
   <span class={['label', phase !== 'idle' && 'gone']}>{label}</span>
   {#if phase === 'busy'}
-    <span class="center text-on-strong"><span class="spinner"></span></span>
+    <span class="center text-on-strong"><Spinner size={18} /></span>
   {:else if phase === 'done'}
     <span class="center done text-white"><Icon name="check" size={20} /></span>
   {/if}
@@ -70,23 +71,8 @@
     justify-content: center;
   }
 
-  .spinner {
-    width: 18px;
-    height: 18px;
-    border: 2px solid currentColor;
-    border-right-color: transparent;
-    border-radius: 50%;
-    animation: turn 750ms linear infinite;
-  }
-
   .done {
     animation: pop 200ms ease-out;
-  }
-
-  @keyframes turn {
-    to {
-      transform: rotate(1turn);
-    }
   }
 
   @keyframes pop {

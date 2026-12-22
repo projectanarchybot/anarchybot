@@ -4,6 +4,8 @@
   import type { Step } from '../lib/protocol'
   import { t } from '../lib/texts'
   import Icon from '../ui/Icon.svelte'
+  import LineCount from '../ui/LineCount.svelte'
+  import Spinner from '../ui/Spinner.svelte'
 
   type Props = { steps: Step[] }
   let { steps }: Props = $props()
@@ -13,7 +15,7 @@
 
 {#snippet mark(status: Step['status'])}
   {#if status === 'running'}
-    <span class="spinner" role="img" aria-label={t.stepStatus.running}></span>
+    <span class="flex text-blue"><Spinner label={t.stepStatus.running} /></span>
   {:else}
     <span
       class={['flex size-5 flex-none items-center justify-center rounded-full text-white', status === 'done' ? 'bg-green' : 'bg-red']}
@@ -32,10 +34,7 @@
         {@render mark(step.status)}
         <span class="min-w-0 flex-1 truncate" title={step.label}>{step.label}</span>
         {#if step.added !== undefined || step.removed !== undefined}
-          <span class="flex gap-1.5 text-13 font-medium tabular-nums">
-            <span class="text-green-ink">+{step.added ?? 0}</span>
-            <span class="text-red-ink">−{step.removed ?? 0}</span>
-          </span>
+          <LineCount added={step.added ?? 0} removed={step.removed ?? 0} class="gap-1.5 text-13 font-medium" />
         {:else if step.tookMs !== undefined}
           <span class="text-13 text-muted tabular-nums">{duration(step.tookMs)}</span>
         {/if}
@@ -45,7 +44,7 @@
 {/snippet}
 
 {#if narrow.current && steps.length > 1 && last}
-  <details class="group rounded-[18px] border border-line bg-panel px-3.5">
+  <details class="group rounded-[18px] surface px-3.5">
     <summary class="flex h-12 cursor-pointer list-none items-center gap-2.5 [&::-webkit-details-marker]:hidden">
       {@render mark(last.status)}
       <span class="min-w-0 flex-1 truncate">{t.stepsDone(steps.length)}</span>
@@ -56,21 +55,3 @@
 {:else}
   <div class="rounded-[16px] border border-line px-3.5 py-2.5 max-mid:bg-panel">{@render list()}</div>
 {/if}
-
-<style>
-  .spinner {
-    flex: none;
-    width: 20px;
-    height: 20px;
-    border: 2px solid var(--blue);
-    border-right-color: transparent;
-    border-radius: 50%;
-    animation: turn 750ms linear infinite;
-  }
-
-  @keyframes turn {
-    to {
-      transform: rotate(1turn);
-    }
-  }
-</style>

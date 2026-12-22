@@ -1,0 +1,7 @@
+{
+  "path": ["crates", "web/src", "web/tests"],
+  "threshold": 0,
+  "minTokens": 50,
+  "minLines": 5,
+  "reporters": ["console"]
+}

@@ -1,8 +1,8 @@
 <script lang="ts">
   import { narrow } from '../lib/app.svelte'
-  import { sendsMessage } from '../lib/composing'
   import { t } from '../lib/texts'
-  import Icon from '../ui/Icon.svelte'
+  import IconButton from '../ui/IconButton.svelte'
+  import MessageField from '../ui/MessageField.svelte'
 
   type Props = {
     draft: string
@@ -11,6 +11,8 @@
     onattach: () => void
   }
   let { draft = $bindable(), field = $bindable(), onsend, onattach }: Props = $props()
+
+  const size = $derived(narrow.current ? 44 : 40)
 
   function send() {
     const text = draft.trim()
@@ -29,38 +31,15 @@
     send()
   }}
 >
-  <button type="button" class="round" aria-label={t.attach} title={t.attach} onclick={onattach}><Icon name="paperclip" /></button>
-  <textarea
-    class="my-[8.5px] field-sizing-content max-h-40 min-h-[23px] min-w-0 flex-1 resize-none text-15 outline-none placeholder:text-muted max-mid:my-[11px] max-mid:text-16"
-    rows="1"
+  <IconButton icon="paperclip" label={t.attach} {size} onclick={onattach} />
+  <MessageField
+    class="my-[8.5px] max-h-40 min-h-[23px] min-w-0 flex-1 text-15 max-mid:my-[11px] max-mid:text-16"
+    rows={1}
     aria-label={t.writeToTeamShort}
     placeholder={narrow.current ? t.writeToTeamShort : t.writeToTeam}
     bind:value={draft}
-    bind:this={field}
-    onkeydown={(event) => {
-      if (!sendsMessage(event)) return
-      event.preventDefault()
-      send()
-    }}
-  ></textarea>
-  <button type="submit" class="round bg-strong text-on-strong" aria-label={t.send} title={t.send}><Icon name="arrowUp" /></button>
+    bind:element={field}
+    onsend={send}
+  />
+  <IconButton icon="arrowUp" label={t.send} look="strong" type="submit" {size} />
 </form>
-
-<style>
-  .round {
-    display: flex;
-    flex: none;
-    align-items: center;
-    justify-content: center;
-    width: 40px;
-    height: 40px;
-    border-radius: 50%;
-  }
-
-  @media (width < 820px) {
-    .round {
-      width: 44px;
-      height: 44px;
-    }
-  }
-</style>

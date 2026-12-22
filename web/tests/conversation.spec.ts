@@ -113,9 +113,9 @@ test('older messages come in above without moving what is being read', async ({ 
 test('a new conversation starts with the chosen agents', async ({ page }) => {
   await page.goto('/?scene=still')
   await page.getByRole('link', { name: 'Nova conversa' }).click()
-  await page.getByRole('checkbox', { name: /Nina/ }).uncheck()
-  await page.getByRole('checkbox', { name: /Ivo/ }).uncheck()
-  await page.getByRole('checkbox', { name: /Dora/ }).check()
+  // The box itself is drawn by us, so a person presses the card around it.
+  for (const name of ['Nina', 'Ivo', 'Dora']) await page.locator('label', { hasText: name }).click()
+  await expect(page.getByRole('checkbox', { checked: true })).toHaveCount(1)
   await page.getByRole('textbox', { name: 'Nova conversa' }).fill('Desenha a tela de login')
   await page.keyboard.press('Enter')
   await expect(page.getByRole('heading', { level: 1, name: 'Desenha a tela de login' })).toBeVisible()

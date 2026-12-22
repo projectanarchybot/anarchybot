@@ -13,7 +13,7 @@
 </script>
 
 <div class={['edge', lit && 'lit']}>
-  {#if lit}<span class="light" aria-hidden="true"></span>{/if}
+  {#if lit}<span class="light animate-orbit" aria-hidden="true"></span>{/if}
   <div class="pill @container">
     <div class="flex h-16 items-center gap-3 px-3">
       {@render lead()}
@@ -58,7 +58,6 @@
       #33383e
     );
     translate: 0 -50%;
-    animation: turn 2.4s linear infinite;
   }
 
   .pill {
@@ -69,11 +68,5 @@
 
   .edge:not(.lit) .pill {
     box-shadow: inset 0 0 0 1px var(--pill-line);
-  }
-
-  @keyframes turn {
-    to {
-      transform: rotate(1turn);
-    }
   }
 </style>

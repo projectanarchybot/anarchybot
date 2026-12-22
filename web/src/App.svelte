@@ -34,7 +34,7 @@
       {:else if app.current}
         <Conversation conversation={app.current} />
       {:else}
-        <main class="flex-1 mid:rounded-[24px] mid:border mid:border-line mid:bg-panel"></main>
+        <main class="flex-1 mid:rounded-[24px] mid:surface"></main>
       {/if}
     </div>
   {/if}

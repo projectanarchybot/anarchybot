@@ -46,7 +46,8 @@ jobs:
       - *checkout
       - *node
       - *install
-      - run: npm run build
+      - &build
+        run: npm run build
       - run: npm run size
       # The machine already has Chrome.
       - run: npm run browser
@@ -60,3 +61,14 @@ jobs:
             web/shots
             web/test-results
           retention-days: 7
+
+  speed:
+    name: Speed
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - *checkout
+      - *node
+      - *install
+      - *build
+      - run: npm run speed

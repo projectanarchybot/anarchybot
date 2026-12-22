@@ -1,3 +1,4 @@
+import { begin } from '../begin'
 import type { Answer, Connection, Conversation, DiffLine, Message, ServerEvent, Workspace } from '../protocol'
 import { agents, conversations, hostile, olderThan, pix, replies, states, wholeFile, workspace } from './data'
 
@@ -41,10 +42,10 @@ export class DemoServer implements Connection {
   }
 
   create(id: string, agentIds: string[], message: Message): void {
-    const title = message.text.split('\n', 1)[0] ?? message.text
-    this.#conversations.set(id, { id, title, agentIds, messages: [message], hasOlder: false, activities: [], attachments: [] })
+    const conversation = begin(id, agentIds, message)
+    this.#conversations.set(id, conversation)
     this.#setWorkspace({
-      conversations: [{ id, title, agentIds, latest: message.text, waiting: 0 }, ...this.#workspace.conversations],
+      conversations: [{ id, title: conversation.title, agentIds, latest: message.text, waiting: 0 }, ...this.#workspace.conversations],
     })
     this.#reply(id, message)
   }

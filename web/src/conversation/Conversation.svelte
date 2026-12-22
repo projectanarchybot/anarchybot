@@ -5,7 +5,9 @@
   import { list } from '../lib/format'
   import { t } from '../lib/texts'
   import BadgeStack from '../ui/BadgeStack.svelte'
-  import Icon from '../ui/Icon.svelte'
+  import Button from '../ui/Button.svelte'
+  import IconButton from '../ui/IconButton.svelte'
+  import LineCount from '../ui/LineCount.svelte'
   import AttachmentsCard from './AttachmentsCard.svelte'
   import ChangesCard from './ChangesCard.svelte'
   import ChangesDrawer from './ChangesDrawer.svelte'
@@ -58,13 +60,11 @@
 {#snippet pills()}<Pills {conversation} brief={!wide.current} onsee={see} />{/snippet}
 
 <main
-  class="flex h-full min-w-0 flex-1 flex-col mid:overflow-hidden mid:rounded-[24px] mid:border mid:border-line mid:bg-panel"
+  class="flex h-full min-w-0 flex-1 flex-col mid:overflow-hidden mid:rounded-[24px] mid:surface"
 >
   <header class="flex h-[72px] flex-none items-center gap-3.5 px-6 max-mid:h-15 max-mid:gap-2.5 max-mid:px-3 mid:border-b mid:border-line">
     {#if narrow.current}
-      <a href="#/" class="flex size-11 flex-none items-center justify-center rounded-full" aria-label={t.back}>
-        <Icon name="chevronLeft" size={22} />
-      </a>
+      <IconButton icon="chevronLeft" label={t.back} size={44} iconSize={22} href="#/" />
     {/if}
     <div class="min-w-0 flex-1">
       <h1 class="truncate text-18 font-semibold max-mid:text-16">{conversation.title}</h1>
@@ -74,26 +74,13 @@
     </div>
     {#if !narrow.current}<BadgeStack {agents} />{/if}
     {#if !wide.current && conversation.changes}
-      <button
-        type="button"
-        class="flex h-11 flex-none items-center gap-1.5 rounded-full border border-line bg-panel px-3.5 font-semibold tabular-nums"
-        aria-label="{t.changes}: {t.addedRemoved(totals.added, totals.removed)}"
-        onclick={() => (reviewing = true)}
-      >
-        <span class="text-green-ink">+{totals.added}</span>
-        <span class="text-red-ink">−{totals.removed}</span>
-      </button>
+      <Button class="h-11 px-3.5" onclick={() => (reviewing = true)}>
+        <span class="sr-only">{t.changes}:</span>
+        <LineCount {...totals} class="gap-1.5 font-semibold" />
+      </Button>
     {/if}
     {#if !narrow.current}
-      <button
-        type="button"
-        class="flex size-10 flex-none items-center justify-center rounded-full border border-line"
-        aria-label={t.callAgent}
-        title={t.callAgent}
-        onclick={() => startWith('@')}
-      >
-        <Icon name="userPlus" />
-      </button>
+      <IconButton icon="userPlus" label={t.callAgent} look="outline" onclick={() => startWith('@')} />
     {/if}
   </header>
 

@@ -1,10 +1,11 @@
 <script lang="ts">
   import { narrow, useApp } from './lib/app.svelte'
-  import { sendsMessage } from './lib/composing'
   import type { Workspace } from './lib/protocol'
   import { t } from './lib/texts'
   import AgentBadge from './ui/AgentBadge.svelte'
   import Icon from './ui/Icon.svelte'
+  import IconButton from './ui/IconButton.svelte'
+  import MessageField from './ui/MessageField.svelte'
 
   type Props = { workspace: Workspace }
   let { workspace }: Props = $props()
@@ -27,11 +28,9 @@
   }
 </script>
 
-<main class="flex h-full min-w-0 flex-1 flex-col overflow-y-auto mid:rounded-[24px] mid:border mid:border-line mid:bg-panel">
+<main class="flex h-full min-w-0 flex-1 flex-col overflow-y-auto mid:rounded-[24px] mid:surface">
   {#if narrow.current}
-    <a href="#/" class="mx-3 my-2 flex size-11 flex-none items-center justify-center rounded-full" aria-label={t.back}>
-      <Icon name="chevronLeft" size={22} />
-    </a>
+    <div class="flex-none px-3 py-2"><IconButton icon="chevronLeft" label={t.back} size={44} iconSize={22} href="#/" /></div>
   {/if}
 
   <form
@@ -44,34 +43,25 @@
     <h1 class="text-center text-34 font-semibold text-balance max-mid:text-left max-mid:text-22">{t.emptyTitle(workspace.project.name)}</h1>
 
     <div class="box">
-      <!-- svelte-ignore a11y_autofocus (this screen exists to write the first message) -->
-      <textarea
-        class="field-sizing-content max-h-[40vh] min-h-16 w-full resize-none px-2.5 pt-2 text-16 leading-[26px] outline-none placeholder:text-muted mid:text-[17px]"
-        rows="2"
+      <MessageField
+        class="max-h-[40vh] min-h-16 w-full px-2.5 pt-2 text-16 leading-[26px] mid:text-[17px]"
+        rows={2}
         aria-label={t.newConversation}
         placeholder={t.emptyPlaceholder}
         autofocus
         bind:value={text}
-        bind:this={field}
-        onkeydown={(event) => {
-          if (!sendsMessage(event)) return
-          event.preventDefault()
-          start()
-        }}
-      ></textarea>
+        bind:element={field}
+        onsend={start}
+      />
       <div class="flex items-center gap-2">
-        <button type="button" class="flex size-10 items-center justify-center rounded-full bg-field" aria-label={t.attach} title={t.attach} disabled>
-          <Icon name="paperclip" />
-        </button>
+        <IconButton icon="paperclip" label={t.attach} look="field" disabled />
         <button type="button" class="flex h-10 min-w-0 items-center gap-2 rounded-full bg-field px-3.5 font-medium" disabled>
           <Icon name="folder" size={16} />
           <span class="truncate">{workspace.project.name}</span>
           <Icon name="chevronDown" size={15} class="text-muted" />
         </button>
         <span class="flex-1"></span>
-        <button type="submit" class="flex size-10 flex-none items-center justify-center rounded-full bg-strong text-on-strong" aria-label={t.send} title={t.send}>
-          <Icon name="arrowUp" />
-        </button>
+        <IconButton icon="arrowUp" label={t.send} look="strong" type="submit" />
       </div>
     </div>
 

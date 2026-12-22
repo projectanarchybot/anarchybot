@@ -11,7 +11,7 @@
   const share = $derived(spend.limitUsd > 0 ? spend.usedUsd / spend.limitUsd : 0)
 </script>
 
-<section class={['flex flex-none flex-col gap-2.5 border border-line bg-panel p-4', brief ? 'rounded-[22px]' : 'rounded-[20px]']}>
+<section class={['flex flex-none flex-col gap-2.5 surface p-4', brief ? 'rounded-[22px]' : 'rounded-[20px]']}>
   <div class="flex items-center justify-between text-13">
     <h2 class="text-muted">{t.spendOf(monthName(now()))}</h2>
     <span class="font-medium tabular-nums">

@@ -116,6 +116,15 @@
   --breakpoint-mid: 820px;
   --breakpoint-wide: 1180px;
 
+  --animate-spin: spin 750ms linear infinite;
+  --animate-orbit: spin 2.4s linear infinite;
+
+  @keyframes spin {
+    to {
+      transform: rotate(1turn);
+    }
+  }
+
   --font-sans: 'Geist', ui-sans-serif, system-ui, sans-serif;
   --font-mono: 'Geist Mono', ui-monospace, monospace;
 
@@ -144,6 +153,12 @@
   --text-34: 34px;
   --text-34--line-height: 40px;
   --text-34--letter-spacing: -0.02em;
+}
+
+/* What sits on the window: white in the light theme, one step up from black in the dark one. */
+@utility surface {
+  border: 1px solid var(--line);
+  background-color: var(--panel);
 }
 
 @layer base {

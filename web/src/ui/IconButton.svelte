@@ -1,0 +1,42 @@
+<script lang="ts">
+  import Icon from './Icon.svelte'
+  import type { IconName } from './icons'
+
+  const LOOKS = {
+    bare: '',
+    outline: 'border border-line',
+    field: 'bg-field',
+    strong: 'bg-strong text-on-strong',
+  }
+
+  type Props = {
+    icon: IconName
+    /** Said by screen readers and shown when the pointer rests on it. */
+    label: string
+    look?: keyof typeof LOOKS
+    /** At least 44 where fingers press. */
+    size?: number
+    iconSize?: number
+    /** Goes to an address, instead of doing something here. */
+    href?: string
+    type?: 'button' | 'submit'
+    disabled?: boolean
+    onclick?: () => void
+  }
+  let { icon, label, look = 'bare', size = 40, iconSize = 18, href, type = 'button', disabled, onclick }: Props = $props()
+</script>
+
+<svelte:element
+  this={href ? 'a' : 'button'}
+  class={['flex flex-none items-center justify-center rounded-full', LOOKS[look]]}
+  style:width="{size}px"
+  style:height="{size}px"
+  aria-label={label}
+  title={label}
+  {href}
+  type={href ? undefined : type}
+  {disabled}
+  {onclick}
+>
+  <Icon name={icon} size={iconSize} />
+</svelte:element>

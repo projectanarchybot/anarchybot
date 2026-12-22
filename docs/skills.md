@@ -1,6 +1,6 @@
 # Skills do projeto
 
-36 skills instaladas em `.claude/skills/` em 2026-12-22, copiadas de commits fixos. Não se atualizam sozinhas.
+40 skills instaladas em `.claude/skills/` em 2026-12-22, copiadas de commits fixos. Não se atualizam sozinhas.
 
 ## Backend em Rust
 
@@ -79,6 +79,10 @@ Conferidas com o original.
 | 34 | `rust-testing` | Testes em Rust: async, rstest, mockall, proptest | [affaan-m/ECC@bf100d5](https://github.com/affaan-m/ECC/tree/bf100d562a6643406a67a0ec3c63a6b68058112f/skills/rust-testing) | MIT |
 | 35 | `system-design` | Filas, cache, capacidade e confiabilidade | [wondelai/skills@436074a](https://github.com/wondelai/skills/tree/436074a61568d7805e94607bdedec4a73784a6da/system-design) | MIT |
 | 36 | `typescript-best-practices` | Tipagem e padrões de TypeScript | [cursor/plugins@65f7ce6](https://github.com/cursor/plugins/tree/65f7ce609b20660d4aee5dd5bd748df433459a0c/harness/pstack/claude-code/skills/typescript-best-practices) | não declarada |
+| 37 | `clean-code` | Nomes, funções pequenas, organização, sinais de código ruim | [wondelai/skills@a060189](https://github.com/wondelai/skills/tree/a060189f9381540537d899f44761ed08e5e7fa53/clean-code) | MIT |
+| 38 | `dry-refactoring` | Achar e eliminar código repetido com o `jscpd` | [kucherenko/jscpd@bc8f3cb](https://github.com/kucherenko/jscpd/tree/bc8f3cbc3c523ebf6ef8225ad4b4c3b77d06917b/skills/dry-refactoring) | MIT |
+| 39 | `ux-heuristics` | Heurísticas de Nielsen e Krug, com nota de gravidade | [wondelai/skills@a060189](https://github.com/wondelai/skills/tree/a060189f9381540537d899f44761ed08e5e7fa53/ux-heuristics) | MIT |
+| 40 | `refactoring-ui` | Hierarquia, espaço, cor e profundidade na interface | [wondelai/skills@a060189](https://github.com/wondelai/skills/tree/a060189f9381540537d899f44761ed08e5e7fa53/refactoring-ui) | MIT |
 
 ## Observações
 

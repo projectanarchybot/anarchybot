@@ -4,6 +4,7 @@ export default defineConfig({
   testDir: 'tests',
   fullyParallel: true,
   forbidOnly: true,
+  workers: 4,
   timeout: 20_000,
   reporter: [['list']],
   use: {
@@ -16,8 +17,8 @@ export default defineConfig({
   },
   projects: [
     { name: 'screen', testIgnore: 'speed.spec.ts' },
-    // Alone, after the others, so that nothing else competes for the machine.
-    { name: 'speed', testMatch: 'speed.spec.ts', dependencies: ['screen'], fullyParallel: false },
+    // On a machine of its own, one at a time, so that nothing competes with what is measured.
+    { name: 'speed', testMatch: 'speed.spec.ts', fullyParallel: false, workers: 1 },
   ],
   webServer: { command: 'npx vite preview --host 127.0.0.1 --port 4173 --strictPort', url: 'http://127.0.0.1:4173' },
 })
