@@ -25,13 +25,16 @@
     if (done) confirming = false
   }
 
-  /** The switch shows what the server says, so the press moves nothing by itself. */
-  function toggle(event: MouseEvent) {
-    event.preventDefault()
+  /** The switch ends where the server says, whatever the press showed meanwhile. */
+  function toggle(event: MouseEvent & { currentTarget: HTMLInputElement }) {
+    const input = event.currentTarget
     asking.failure = undefined
     code = ''
-    if (!terminal.on && terminal.needsCode) confirming = true
-    else void change(!terminal.on)
+    if (input.checked && terminal.needsCode) {
+      // Not moved before the code is typed.
+      event.preventDefault()
+      confirming = true
+    } else void change(input.checked).then(() => (input.checked = terminal.on))
   }
 </script>
 

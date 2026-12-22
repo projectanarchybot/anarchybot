@@ -33,7 +33,7 @@ impl Running {
         Ok(request)
     }
 
-    pub(super) async fn line_of(&self, id: &str, cookie: &str) -> Result<Line> {
+    async fn line_of(&self, id: &str, cookie: &str) -> Result<Line> {
         let origin = format!("http://{}", self.host);
         let (socket, _) = connect_async(self.line_request(id, cookie, &origin)?).await?;
         let mut line = Line {
