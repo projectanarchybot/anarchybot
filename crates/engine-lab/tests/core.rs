@@ -145,6 +145,36 @@ fn assert_kept(messages: &[Message]) {
     assert!(last.is_some_and(|message| message.text.starts_with('.') && !message.open));
 }
 
+/// Nina at work in a conversation, and Ivo called into it, so that he waits for her.
+async fn ivo_behind_nina() -> Result<(Team, AgentId, AgentId, Receiver<Event>, ConversationId)> {
+    let (team, nina, ivo) = team_of_two(4).await?;
+    let (events, id) = busy(&team, &nina).await?;
+    team.send(&id, "@Ivo veja").await?;
+    Ok((team, nina, ivo, events, id))
+}
+
+/// A team with room for one turn only: the second conversation waits for the first.
+struct OneAtATime {
+    team: Team,
+    nina: AgentId,
+    events: Receiver<Event>,
+    first: ConversationId,
+    second: ConversationId,
+}
+
+async fn one_at_a_time(second: &str) -> Result<OneAtATime> {
+    let (team, nina) = team_of_one(Engine::Claude, 1).await?;
+    let (events, first) = busy(&team, &nina).await?;
+    let second = team.converse(&[&nina], second).await?;
+    Ok(OneAtATime {
+        team,
+        nina,
+        events,
+        first,
+        second,
+    })
+}
+
 async fn ask(team: &Team, id: &ConversationId, agent: &AgentId, text: &str) -> Result<String> {
     let mut events = team.core.watch();
     team.send(id, text).await?;
@@ -209,10 +239,7 @@ async fn a_message_is_told_and_answered_piece_by_piece() -> Result<()> {
 
 #[tokio::test]
 async fn a_mention_brings_another_agent_who_waits_in_line() -> Result<()> {
-    let (team, nina, ivo) = team_of_two(4).await?;
-    let (mut events, id) = busy(&team, &nina).await?;
-
-    team.send(&id, "@Ivo veja").await?;
+    let (team, nina, ivo, mut events, id) = ivo_behind_nina().await?;
 
     let joined = events_until(&mut events, |event| matches!(event, Event::Team { .. })).await?;
     assert_eq!(
@@ -259,10 +286,13 @@ async fn conversations_answer_at_the_same_time() -> Result<()> {
 
 #[tokio::test]
 async fn the_limit_of_turns_makes_conversations_wait() -> Result<()> {
-    let (team, nina) = team_of_one(Engine::Claude, 1).await?;
-    let (mut events, first) = busy(&team, &nina).await?;
-
-    let second = team.converse(&[&nina], "echo depois").await?;
+    let OneAtATime {
+        team,
+        nina,
+        mut events,
+        first,
+        second,
+    } = one_at_a_time("echo depois").await?;
     let waiting = open(&team, &second).await?;
 
     assert_eq!(waiting.latest.messages.len(), 1);
@@ -297,9 +327,13 @@ async fn stopping_keeps_what_was_written_and_resuming_goes_on() -> Result<()> {
 
 #[tokio::test]
 async fn stopping_takes_an_agent_out_of_the_line() -> Result<()> {
-    let (team, nina) = team_of_one(Engine::Claude, 1).await?;
-    let (mut events, first) = busy(&team, &nina).await?;
-    let second = team.converse(&[&nina], "echo nunca").await?;
+    let OneAtATime {
+        team,
+        nina,
+        mut events,
+        first,
+        second,
+    } = one_at_a_time("echo nunca").await?;
 
     stop(&team, &mut events, &second, &nina).await?;
     stop(&team, &mut events, &first, &nina).await?;
@@ -471,9 +505,7 @@ async fn what_arrives_twice_is_done_once() -> Result<()> {
 
 #[tokio::test]
 async fn removing_an_agent_stops_it_and_frees_the_line() -> Result<()> {
-    let (team, nina, ivo) = team_of_two(4).await?;
-    let (mut events, id) = busy(&team, &nina).await?;
-    team.send(&id, "@Ivo veja").await?;
+    let (team, nina, ivo, mut events, id) = ivo_behind_nina().await?;
 
     team.core.remove_agent(nina.clone()).await?;
 
@@ -489,7 +521,7 @@ async fn removing_an_agent_stops_it_and_frees_the_line() -> Result<()> {
 #[tokio::test]
 async fn removing_an_agent_that_waits_tells_the_conversation() -> Result<()> {
     let (team, nina, ivo) = team_of_two(1).await?;
-    let (mut events, first) = busy(&team, &nina).await?;
+    let (mut events, _) = busy(&team, &nina).await?;
     let second = team.converse(&[&ivo], "echo nunca").await?;
 
     team.core.remove_agent(ivo).await?;
