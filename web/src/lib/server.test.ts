@@ -422,7 +422,7 @@ describe('attached files', () => {
   const file = (name: string, size = 3) => ({ name, size }) as File
   const uploads = () => events.flatMap((event) => (event.type === 'upload' ? [event.upload] : []))
 
-  it('hold back what was said until they are there, in order, even across a lost connection', () => {
+  it('hold back what was said until they are there, in order, even across a lost connection', async () => {
     const server = started()
     socket().accept()
     server.create('c1', ['nina'], message, [file('a b.txt'), file('c')])
@@ -432,7 +432,7 @@ describe('attached files', () => {
     expect(types()).toEqual(['start', 'send'])
     expect(FakeRequest.made[0]!.url).toBe('/files?conversation=c1&name=a+b.txt')
 
-    fall()
+    await fall()
     FakeRequest.made[0]!.end(201)
     FakeRequest.made[1]!.end(507)
     vi.advanceTimersByTime(60_000)

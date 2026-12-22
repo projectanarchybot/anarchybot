@@ -112,6 +112,8 @@ export class DemoServer implements Connection {
         return this.#answer(question.approvalId, question.answer)
       case 'answered':
         return this.#answered
+      case 'wholeFile':
+        return wholeFile
       case 'newCode':
         return '482913'
       default:
