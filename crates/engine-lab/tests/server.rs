@@ -559,8 +559,14 @@ async fn a_repeated_command_changes_nothing() -> Result<()> {
     let second = send(&id, "echo dois");
     tab.converse(&id, &mut view, second.clone(), 4).await?;
 
-    tab.done(first).await?;
+    tab.done(first.clone()).await?;
     tab.done(second).await?;
+    // The same message under another conversation creates nothing.
+    let mut elsewhere = first;
+    elsewhere["conversationId"] = new_id().into();
+    tab.done(elsewhere).await?;
+    let listed = &running.tab().await?.workspace["conversations"];
+    assert_eq!(listed.as_array().map(Vec::len), Some(1));
     let frames = tab
         .done(json!({"type": "open", "conversationId": id}))
         .await?;
@@ -878,7 +884,8 @@ async fn shutting_down_tells_the_tabs() -> Result<()> {
 async fn only_who_entered_reaches_the_server() -> Result<()> {
     let running = Running::start().await?;
     let cookie = ("Cookie", running.cookie.as_str());
-    let wrong = format!("anarchy={}", "0".repeat(64));
+    let (name, _) = running.cookie.split_once('=').context("no name")?;
+    let wrong = format!("{name}={}", "0".repeat(64));
 
     for (path, headers) in [
         ("/live", vec![]),

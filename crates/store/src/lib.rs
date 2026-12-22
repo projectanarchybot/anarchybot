@@ -38,7 +38,7 @@ pub use conversations::Sent;
 pub use error::StoreError;
 pub use overview::ProjectUse;
 pub use secrets::{Sealed, SecretSummary};
-pub use spending::{Over, Spending};
+pub use spending::{AgentSpending, Over, Spending};
 pub use turns::Next;
 pub use types::{
     Agent, AgentId, AgentTurn, Answer, Answered, Approval, ApprovalId, Asked, Autonomy, BrowserId,

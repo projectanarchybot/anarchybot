@@ -9,8 +9,8 @@
   import Field from '../ui/Field.svelte'
   import SettingsCard from './SettingsCard.svelte'
 
-  type Props = { limit: number | undefined; used: number; wanted: boolean }
-  let { limit, used, wanted }: Props = $props()
+  type Props = { limit: number | undefined; used: number; estimated: boolean | undefined; wanted: boolean }
+  let { limit, used, estimated, wanted }: Props = $props()
 
   const app = useApp()
   const asking = new Asking()
@@ -33,7 +33,7 @@
       <path d="M11 110a99 99 0 0 1 198 0" stroke="var(--blue)" pathLength="100" stroke-dasharray="{share * 100} 100" />
     </svg>
     <p class="absolute inset-x-0 bottom-0 flex flex-col items-center">
-      <span class="text-28 font-semibold tabular-nums">{usd(used)}</span>
+      <span class="text-28 font-semibold tabular-nums">{usd(used, estimated)}</span>
       <span class="text-13 text-muted">{limit === undefined ? t.form.noLimit : t.outOf(usd(limit))}</span>
     </p>
   </div>

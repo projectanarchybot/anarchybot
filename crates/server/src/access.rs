@@ -120,12 +120,13 @@ pub(crate) async fn browser(
     core: &Core,
     headers: &HeaderMap,
 ) -> Result<Option<BrowserId>, CoreError> {
+    let cookie = cookie_name(headers);
     let tokens = headers
         .get_all(header::COOKIE)
         .iter()
         .filter_map(|value| value.to_str().ok())
         .flat_map(|value| value.split(';'))
-        .filter_map(|pair| pair.trim().strip_prefix(COOKIE)?.strip_prefix('='));
+        .filter_map(|pair| pair.trim().strip_prefix(&cookie)?.strip_prefix('='));
     for token in tokens {
         if let Some(id) = core.browser(hash(token)).await? {
             return Ok(Some(id));
@@ -166,9 +167,25 @@ pub(crate) async fn admit(app: &App, headers: &HeaderMap) -> Result<String> {
     } else {
         ""
     };
+    let cookie = cookie_name(headers);
     Ok(format!(
-        "{COOKIE}={token}; HttpOnly; SameSite=Strict; Path=/; Max-Age={COOKIE_SECONDS}{secure}"
+        "{cookie}={token}; HttpOnly; SameSite=Strict; Path=/; Max-Age={COOKIE_SECONDS}{secure}"
     ))
+}
+
+/// Browsers do not keep cookies apart by port, so two servers of one computer need two names, or
+/// each one would end the session of the other. The port is the one the browser asked for, which
+/// stays the same when the server starts again.
+fn cookie_name(headers: &HeaderMap) -> String {
+    let port = headers
+        .get(header::HOST)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|host| host.rsplit_once(':'))
+        .and_then(|(_, port)| port.parse::<u16>().ok());
+    match port {
+        Some(port) => format!("{COOKIE}-{port}"),
+        None => COOKIE.to_owned(),
+    }
 }
 
 fn hash(token: &str) -> [u8; 32] {

@@ -14,6 +14,8 @@ export type Agent = {
   color: AgentColor
   /** This month. */
   spentUsd?: number
+  /** Part of `spentUsd` was worked out from tokens. */
+  spentEstimated?: true
   limitUsd?: number
   /** When its last turn ended. */
   freeSince?: number
@@ -59,7 +61,8 @@ export type ConversationSummary = {
 }
 
 /** This month, of everyone. */
-export type Spend = { usedUsd: number; limitUsd?: number }
+/** `estimated`: part of what was used was worked out from tokens. */
+export type Spend = { usedUsd: number; limitUsd?: number; estimated?: true }
 
 export type Workspace = {
   /** Absent while there is none. */
@@ -139,7 +142,7 @@ export type Activity = { agentId: string } & (
   | { state: 'stopped' }
   /** `message` is technical, shown only when the kind says nothing. */
   | { state: 'failed'; kind: FailureKind; message: string }
-  | { state: 'limit'; usedUsd: number; limitUsd: number; of: 'agent' | 'all' }
+  | { state: 'limit'; usedUsd: number; limitUsd: number; of: 'agent' | 'all'; estimated?: true }
 )
 
 export type DiffLine = { number: number; kind: 'same' | 'added' | 'removed'; text: string }

@@ -9,6 +9,7 @@ mod event;
 mod gate;
 mod mention;
 mod policy;
+mod prices;
 mod projects;
 mod prompt;
 mod secrets;

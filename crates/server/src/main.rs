@@ -5,6 +5,7 @@ use std::{
     ffi::{OsStr, OsString},
     net::{IpAddr, Ipv4Addr},
     path::{self, PathBuf},
+    process::ExitCode,
 };
 
 use anarchy_server::{Config, PING_EVERY, Programs, Server, check, restore};
@@ -19,10 +20,21 @@ const USAGE: &str = "usage: anarchy-bot [--port 4317] [--data <folder>] [--proje
 const PORT: u16 = 4317;
 
 #[tokio::main]
-async fn main() -> Result<()> {
+async fn main() -> ExitCode {
     tracing_subscriber::fmt()
         .with_writer(std::io::stderr)
         .init();
+    match run().await {
+        Ok(()) => ExitCode::SUCCESS,
+        // The whole chain of causes, in the one line a person reads.
+        Err(error) => {
+            eprintln!("anarchy-bot: {error:#}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+async fn run() -> Result<()> {
     let mut args = env::args_os().skip(1).peekable();
     if args.next_if(|first| first == "restore").is_some() {
         return put_back(args);

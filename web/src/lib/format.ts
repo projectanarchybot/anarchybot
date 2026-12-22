@@ -27,8 +27,9 @@ export const monthName = (at: number): string => month.format(at)
 export const list = (items: string[]): string => names.format(items)
 export const plain = (value: number): string => whole.format(value)
 
-export function usd(value: number): string {
-  return Number.isInteger(value) ? roundMoney.format(value) : money.format(value)
+export function usd(value: number, estimated?: boolean): string {
+  const amount = Number.isInteger(value) ? roundMoney.format(value) : money.format(value)
+  return estimated ? t.estimated(amount) : amount
 }
 
 /** Whole minutes left until then, counting one that has begun. */

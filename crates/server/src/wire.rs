@@ -2,8 +2,9 @@
 
 use anarchy_core::{Activity, ActivityState, Event, Secret};
 use anarchy_store::{
-    Agent, AgentId, Answer, Approval, ApprovalId, Asked, BrowserId, Color, ConversationId, Engine,
-    FailureKind, Message, MessageId, Profile, ProjectId, SecretId, Shape, Step, StepKind,
+    Agent, AgentId, AgentSpending, Answer, Approval, ApprovalId, Asked, BrowserId, Color,
+    ConversationId, Engine, FailureKind, Message, MessageId, Profile, ProjectId, SecretId, Shape,
+    Step, StepKind,
 };
 use axum::extract::ws::Utf8Bytes;
 use serde::{Deserialize, Serialize};
@@ -303,6 +304,9 @@ pub(crate) struct Workspace<'a> {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Spend {
     pub(crate) used_usd: f64,
+    /// Part of it was worked out from tokens.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) estimated: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) limit_usd: Option<f64>,
 }
@@ -347,12 +351,18 @@ pub(crate) struct Member<'a> {
     /// This month.
     #[serde(skip_serializing_if = "Option::is_none")]
     spent_usd: Option<f64>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    spent_estimated: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     limit_usd: Option<f64>,
 }
 
 impl<'a> Member<'a> {
-    pub(crate) fn new(agent: &'a Agent, free_since: Option<i64>, spent_usd: Option<f64>) -> Self {
+    pub(crate) fn new(
+        agent: &'a Agent,
+        free_since: Option<i64>,
+        spent: Option<&AgentSpending>,
+    ) -> Self {
         let profile = &agent.profile;
         Self {
             id: &agent.id,
@@ -364,7 +374,8 @@ impl<'a> Member<'a> {
             color: profile.color,
             removed: agent.removed,
             free_since,
-            spent_usd,
+            spent_usd: spent.map(|spent| spent.used_usd),
+            spent_estimated: spent.is_some_and(|spent| spent.estimated),
             limit_usd: profile.limit_usd,
         }
     }
@@ -438,6 +449,8 @@ enum State {
         used_usd: f64,
         limit_usd: f64,
         of: &'static str,
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        estimated: bool,
     },
     Queued {
         position: usize,
@@ -488,9 +501,11 @@ impl From<Activity> for Doing {
                 used_usd,
                 limit_usd,
                 of_all,
+                estimated,
             } => State::Limit {
                 used_usd,
                 limit_usd,
+                estimated,
                 of: if of_all { "all" } else { "agent" },
             },
             ActivityState::Queued { position, after } => State::Queued {

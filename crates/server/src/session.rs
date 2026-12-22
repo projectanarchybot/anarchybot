@@ -173,7 +173,11 @@ impl Session {
                     message.into(),
                 )
                 .await?;
-                self.show(&[conversation_id]).await?;
+                // A message that had already arrived makes no conversation to show.
+                match self.show(&[conversation_id]).await {
+                    Err(error) if is_missing(&error) => {}
+                    shown => shown?,
+                }
             }
             Command::Send {
                 conversation_id,

@@ -383,6 +383,33 @@ async fn pages_go_back_in_order() -> Result<()> {
 }
 
 #[tokio::test]
+async fn the_answer_being_written_stays_in_the_latest_page() -> Result<()> {
+    let fixture = Fixture::new().await?;
+    let turn = fixture.started().await?;
+    for number in 2..=5 {
+        fixture.send(&number.to_string(), &fixture.nina).await?;
+    }
+    let id = fixture.conversation.id.clone();
+
+    let latest = fixture.store.messages(id.clone(), None, 2).await?;
+
+    let ids: Vec<_> = latest.messages.iter().map(|one| &one.id).collect();
+    assert_eq!(ids.len(), 5);
+    assert!(ids[0] == &turn.answer.id && latest.messages[0].open);
+    assert!(latest.has_older);
+    let before = Some(turn.answer.id.clone());
+    let older = fixture.store.messages(id.clone(), before, 2).await?;
+    assert_eq!(older.messages.len(), 1);
+    assert_eq!(older.messages[0].text, "primeiro");
+    assert!(!older.has_older);
+
+    fixture.finish(&turn, done("pronto")).await?;
+    let closed = fixture.store.messages(id, None, 2).await?;
+    assert_eq!(closed.messages.len(), 2);
+    Ok(())
+}
+
+#[tokio::test]
 async fn only_the_running_answer_is_open() -> Result<()> {
     let fixture = Fixture::new().await?;
     let turn = fixture.started().await?;

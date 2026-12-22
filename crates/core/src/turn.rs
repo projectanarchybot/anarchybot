@@ -7,8 +7,8 @@ use std::{
 
 use anarchy_engine::{EngineError, FailureKind as EngineFailure, TurnFailure, TurnStatus};
 use anarchy_store::{
-    ConversationId, Failure, FailureKind, MessageId, Next, StartedTurn, Step, StoreError, TurnEnd,
-    TurnResult, Usage,
+    ConversationId, Engine, Failure, FailureKind, MessageId, Next, Profile, StartedTurn, Step,
+    StoreError, TurnEnd, TurnResult, Usage,
 };
 use tokio::{
     task::JoinSet,
@@ -19,7 +19,7 @@ use tokio_util::sync::CancellationToken;
 use crate::{
     Activity, ActivityState, Event, Inner,
     engines::Answer,
-    log, now,
+    log, now, prices,
     prompt::{prompt, with_answers},
 };
 
@@ -159,7 +159,7 @@ impl Inner {
         let (text, gave_up) = (draft.text, draft.gave_up);
 
         let at = now();
-        let mut end = conclude(answer, text, at);
+        let mut end = conclude(&turn.agent.profile, answer, text, at);
         if gave_up && end.result == TurnResult::Done {
             end.result = TurnResult::Waiting;
         }
@@ -251,7 +251,12 @@ fn lost_session(answer: &Result<Answer, EngineError>) -> bool {
     }
 }
 
-fn conclude(answer: Result<Answer, EngineError>, text: String, at: i64) -> TurnEnd {
+fn conclude(
+    profile: &Profile,
+    answer: Result<Answer, EngineError>,
+    text: String,
+    at: i64,
+) -> TurnEnd {
     let Answer { outcome, session } = match answer {
         Ok(answer) => answer,
         Err(error) => {
@@ -269,11 +274,15 @@ fn conclude(answer: Result<Answer, EngineError>, text: String, at: i64) -> TurnE
         }
     };
     let count = |tokens: u64| i64::try_from(tokens).unwrap_or(i64::MAX);
+    let estimated = outcome.cost_usd.is_none() && profile.engine == Engine::Codex;
     let usage = Usage {
         input: count(outcome.usage.input),
         cached_input: count(outcome.usage.cached_input),
         output: count(outcome.usage.output),
-        cost_usd: outcome.cost_usd,
+        cost_usd: outcome
+            .cost_usd
+            .or_else(|| estimated.then(|| prices::estimate(&profile.model, outcome.usage))),
+        estimated,
     };
     let (result, session) = match outcome.status {
         TurnStatus::Completed => (TurnResult::Done, session),

@@ -146,10 +146,12 @@ export class ConversationView {
     this.hasOlder = hasOlder
   }
 
-  /** Forgets what was loaded by scrolling back, so returning here is as fast as the first time. */
+  /** Forgets what was loaded by scrolling back, so returning here is as fast as the first time. An answer still being written stays, as the server would send it again. */
   trim(): void {
-    if (this.messages.length <= PAGE) return
-    this.messages = this.messages.slice(-PAGE)
+    const writing = this.messages.findIndex((message) => message.open)
+    const from = Math.min(this.messages.length - PAGE, writing < 0 ? Infinity : writing)
+    if (from <= 0) return
+    this.messages = this.messages.slice(from)
     this.hasOlder = true
   }
 

@@ -443,4 +443,6 @@ pub struct Usage {
     pub cached_input: i64,
     pub output: i64,
     pub cost_usd: Option<f64>,
+    /// The cost was worked out from the tokens, not reported by the engine.
+    pub estimated: bool,
 }

@@ -11,8 +11,8 @@
   import LanguageCard from './LanguageCard.svelte'
   import ThemeCard from './ThemeCard.svelte'
 
-  type Props = { settings: Settings; used: number }
-  let { settings, used }: Props = $props()
+  type Props = { settings: Settings; used: number; estimated: boolean | undefined }
+  let { settings, used, estimated }: Props = $props()
 
   const connected = $derived(settings.engines.filter((one) => one.account).map((one) => toolNames[one.engine]))
   const broken = $derived(settings.connectors.filter((one) => one.error).length)
@@ -20,7 +20,7 @@
   /** What each group says of how it stands, without opening it. */
   const summaries: Record<SettingsGroup, string> = $derived({
     modelos: connected.length > 0 ? t.models.areConnected(list(connected), connected.length) : t.models.noneConnected,
-    limite: settings.limitUsd === undefined ? t.form.used(usd(used)) : `${usd(used)} ${t.outOf(usd(settings.limitUsd))}`,
+    limite: settings.limitUsd === undefined ? t.form.used(usd(used, estimated)) : `${usd(used, estimated)} ${t.outOf(usd(settings.limitUsd))}`,
     conectores: broken > 0 ? t.connectors.needAttention(broken) : t.connectors.count(settings.connectors.length),
     cofre: t.vault.count(settings.secrets.length),
     backup: settings.backup.at === undefined ? t.backup.none : `${dayOf(settings.backup.at, now())}, ${timeOfDay(settings.backup.at)}`,
