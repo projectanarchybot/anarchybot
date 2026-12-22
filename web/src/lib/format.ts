@@ -12,10 +12,16 @@ const names = new Intl.ListFormat(t.language, { type: 'conjunction' })
 export const timeOfDay = (at: number): string => clock.format(at)
 /** When something happened, as said after "since": a time today, "yesterday", or a date. */
 export function since(at: number, now: number): string {
-  const days = Math.round((new Date(now).setHours(0, 0, 0, 0) - new Date(at).setHours(0, 0, 0, 0)) / 86_400_000)
+  const days = daysBetween(at, now)
   if (days === 0) return clock.format(at)
   return days === 1 ? t.yesterday : day.format(at)
 }
+
+/** The day something happened: "today", "yesterday", or a date. */
+export const dayOf = (at: number, now: number): string => (daysBetween(at, now) === 0 ? t.today : since(at, now))
+
+export const startOfDay = (at: number): number => new Date(at).setHours(0, 0, 0, 0)
+const daysBetween = (at: number, now: number): number => Math.round((startOfDay(now) - startOfDay(at)) / 86_400_000)
 
 export const monthName = (at: number): string => month.format(at)
 export const list = (items: string[]): string => names.format(items)
@@ -24,6 +30,11 @@ export const plain = (value: number): string => whole.format(value)
 export function usd(value: number): string {
   return Number.isInteger(value) ? roundMoney.format(value) : money.format(value)
 }
+
+/** Whole minutes left until then, counting one that has begun. */
+export const minutesUntil = (then: number, now: number): number => Math.max(0, Math.ceil((then - now) / 60_000))
+/** Whole minutes passed since then, never less than the first. */
+export const minutesSince = (then: number, now: number): number => Math.max(1, Math.floor((now - then) / 60_000))
 
 /** A running clock: 0:46, 12:05, 1:02:03. */
 export function stopwatch(ms: number): string {

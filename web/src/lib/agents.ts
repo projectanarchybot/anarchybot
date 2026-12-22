@@ -18,7 +18,7 @@ export function atWork({ live, conversations }: Workspace, agentId: string) {
   for (const { conversationId, activity } of live) {
     if (activity.agentId !== agentId || activity.state !== 'working') continue
     const title = conversations.find((one) => one.id === conversationId)?.title
-    return { since: activity.since, detail: activity.detail, title }
+    return { since: activity.since, step: activity.step, title }
   }
   return undefined
 }

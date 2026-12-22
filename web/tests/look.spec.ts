@@ -1,10 +1,20 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
+import { signedOut } from './signedOut'
 
 const phone = { width: 390, height: 844 }
 const tablet = { width: 1024, height: 768 }
 
-type Screen = { name: string; path: string; size?: { width: number; height: number }; prepare?: (page: Page) => Promise<void> }
+type Screen = {
+  name: string
+  path: string
+  size?: { width: number; height: number }
+  /** Before the page opens. */
+  setup?: (page: Page) => Promise<unknown>
+  prepare?: (page: Page) => Promise<void>
+  /** A console error that is part of the screen. */
+  expected?: RegExp
+}
 
 const openChanges = async (page: Page) => {
   await page.getByRole('button', { name: /Ver código|^Mudanças/ }).click()
@@ -20,11 +30,22 @@ const goUp = async (page: Page) => {
   await expect(page.getByRole('button', { name: /Ir para o fim|espera você/ })).toBeVisible()
 }
 
-const appears = (role: 'dialog' | 'textbox', name: string) => (page: Page) => expect(page.getByRole(role, { name })).toBeVisible()
+const appears = (role: 'dialog' | 'textbox' | 'heading', name: string) => (page: Page) => expect(page.getByRole(role, { name })).toBeVisible()
 const newConversation = appears('dialog', 'Nova conversa')
 const form = appears('textbox', 'Nome')
 
 const press = async (page: Page, name: string | RegExp) => page.getByRole('button', { name }).click()
+
+const typeCode = (page: Page) => page.getByRole('textbox', { name: 'Código de 6 números' }).fill('482')
+
+const settingsLoaded = appears('heading', 'Tema')
+
+const opening = (button: string) => async (page: Page) => {
+  await press(page, button)
+  await expect(page.getByRole('dialog')).toBeVisible()
+}
+
+const stepsLoaded = async (page: Page) => expect(page.getByRole('button', { name: 'Conectar Claude Code' })).toBeVisible()
 
 const callInDialog = async (page: Page) => {
   await page.getByRole('textbox', { name: 'O que você precisa' }).fill('Avisar o cliente um dia antes da consulta, @')
@@ -55,8 +76,15 @@ const removing = async (page: Page) => {
   await expect(page.getByRole('dialog')).toBeVisible()
 }
 
+/** The browser logs the answer that asks for the code. */
+const REFUSED_SESSION = /status of 401/
+
 const screens: Screen[] = [
   { name: 'conversa', path: '/?scene=still' },
+  { name: 'passos', path: '/?scene=first', prepare: stepsLoaded },
+  { name: 'celular-passos', path: '/?scene=first', size: phone, prepare: stepsLoaded },
+  { name: 'entrar', path: '/', setup: signedOut, prepare: typeCode, expected: REFUSED_SESSION },
+  { name: 'celular-entrar', path: '/', size: phone, setup: signedOut, prepare: typeCode, expected: REFUSED_SESSION },
   { name: 'estados', path: '/?scene=states' },
   { name: 'sem-conexao', path: '/?scene=offline' },
   { name: 'mudancas', path: '/?scene=still', prepare: openChanges },
@@ -73,6 +101,8 @@ const screens: Screen[] = [
   { name: 'pasta', path: '/?scene=still', prepare: folder },
   { name: 'vazia', path: '/?scene=still', prepare: emptyProject },
   { name: 'resposta-longa', path: '/?scene=still#/conversa/agenda' },
+  { name: 'pedidos', path: '/?scene=still#/pedidos' },
+  { name: 'tablet-pedidos', path: '/?scene=still#/pedidos', size: tablet },
   { name: 'tablet-conversa', path: '/?scene=still', size: tablet },
   { name: 'celular-inicio', path: '/?scene=still', size: phone },
   { name: 'celular-conversa', path: '/?scene=still#/conversa/pix', size: phone },
@@ -84,6 +114,17 @@ const screens: Screen[] = [
   { name: 'celular-agente', path: '/?scene=still#/agentes/nina', size: phone, prepare: form },
   { name: 'celular-trocar', path: '/?scene=still', size: phone, prepare: projects },
   { name: 'celular-pasta', path: '/?scene=still', size: phone, prepare: folder },
+  { name: 'celular-pedidos', path: '/?scene=still#/pedidos', size: phone },
+  { name: 'config', path: '/?scene=still#/configuracoes', prepare: settingsLoaded },
+  { name: 'tablet-config', path: '/?scene=still#/configuracoes', size: tablet, prepare: settingsLoaded },
+  { name: 'celular-config', path: '/?scene=still#/configuracoes', size: phone, prepare: settingsLoaded },
+  ...(['modelos', 'limite', 'conectores', 'cofre', 'backup', 'acesso'] as const).map(
+    (group): Screen => ({ name: `celular-config-${group}`, path: `/?scene=still#/configuracoes/${group}`, size: phone }),
+  ),
+  { name: 'config-chave', path: '/?scene=still#/configuracoes', prepare: opening('Adicionar conta') },
+  { name: 'config-conector', path: '/?scene=still#/configuracoes', prepare: opening('Novo conector') },
+  { name: 'config-segredo', path: '/?scene=still#/configuracoes', prepare: opening('Guardar chave') },
+  { name: 'config-limite', path: '/?scene=still#/configuracoes', prepare: opening('Mudar limite') },
 ]
 
 for (const theme of ['light', 'dark'] as const) {
@@ -95,6 +136,7 @@ for (const theme of ['light', 'dark'] as const) {
 
       await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
       if (screen.size) await page.setViewportSize(screen.size)
+      await screen.setup?.(page)
       await page.goto(screen.path)
       await expect(page.getByRole('main')).toBeVisible()
       await screen.prepare?.(page)
@@ -104,7 +146,7 @@ for (const theme of ['light', 'dark'] as const) {
       const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze()
       expect(violations.map((one) => `${one.id}: ${one.nodes.map((node) => `${node.html} ${node.failureSummary}`).join('\n')}`)).toEqual([])
       expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 'nothing overflows sideways').toBeLessThanOrEqual(0)
-      expect(problems).toEqual([])
+      expect(problems.filter((problem) => !screen.expected?.test(problem))).toEqual([])
     })
   }
 }

@@ -8,6 +8,7 @@
   import { t } from './lib/texts'
   import ProjectSelect from './projects/ProjectSelect.svelte'
   import AgentBadge from './ui/AgentBadge.svelte'
+  import Alert from './ui/Alert.svelte'
   import Button from './ui/Button.svelte'
   import Dialog from './ui/Dialog.svelte'
   import Icon from './ui/Icon.svelte'
@@ -54,6 +55,7 @@
 
 <Dialog title={t.newConversation} submitLabel={t.start} onclose={() => app.closeComposer()} onsubmit={start}>
   <div class="flex flex-col gap-4">
+    {#if app.createRefused}<Alert>{t.notStarted(t.refusal[app.createRefused])}</Alert>{/if}
     <MentionField
       class="control h-29 flex-none py-3.5 text-15 max-mid:h-30 max-mid:text-16"
       aria-label={t.request}

@@ -1,20 +1,30 @@
+import archive from 'lucide-static/icons/archive.svg?raw'
 import arrowDown from 'lucide-static/icons/arrow-down.svg?raw'
 import arrowUp from 'lucide-static/icons/arrow-up.svg?raw'
 import check from 'lucide-static/icons/check.svg?raw'
 import chevronDown from 'lucide-static/icons/chevron-down.svg?raw'
 import chevronLeft from 'lucide-static/icons/chevron-left.svg?raw'
+import chevronRight from 'lucide-static/icons/chevron-right.svg?raw'
 import chevronsUpDown from 'lucide-static/icons/chevrons-up-down.svg?raw'
+import clock from 'lucide-static/icons/clock.svg?raw'
+import copy from 'lucide-static/icons/copy.svg?raw'
 import cornerDownLeft from 'lucide-static/icons/corner-down-left.svg?raw'
+import cpu from 'lucide-static/icons/cpu.svg?raw'
 import fileCode from 'lucide-static/icons/file-code.svg?raw'
 import filePen from 'lucide-static/icons/file-pen.svg?raw'
 import fileText from 'lucide-static/icons/file-text.svg?raw'
+import folderOpen from 'lucide-static/icons/folder-open.svg?raw'
 import folderPlus from 'lucide-static/icons/folder-plus.svg?raw'
+import folderSearch from 'lucide-static/icons/folder-search.svg?raw'
 import folder from 'lucide-static/icons/folder.svg?raw'
 import gitBranch from 'lucide-static/icons/git-branch.svg?raw'
 import globe from 'lucide-static/icons/globe.svg?raw'
 import hand from 'lucide-static/icons/hand.svg?raw'
 import image from 'lucide-static/icons/image.svg?raw'
 import inbox from 'lucide-static/icons/inbox.svg?raw'
+import key from 'lucide-static/icons/key-round.svg?raw'
+import languages from 'lucide-static/icons/languages.svg?raw'
+import lock from 'lucide-static/icons/lock-keyhole.svg?raw'
 import logIn from 'lucide-static/icons/log-in.svg?raw'
 import messages from 'lucide-static/icons/messages-square.svg?raw'
 import minus from 'lucide-static/icons/minus.svg?raw'
@@ -24,35 +34,48 @@ import plug from 'lucide-static/icons/plug.svg?raw'
 import plus from 'lucide-static/icons/plus.svg?raw'
 import retry from 'lucide-static/icons/rotate-ccw.svg?raw'
 import settings from 'lucide-static/icons/settings-2.svg?raw'
+import shield from 'lucide-static/icons/shield-check.svg?raw'
 import squarePen from 'lucide-static/icons/square-pen.svg?raw'
 import squareTerminal from 'lucide-static/icons/square-terminal.svg?raw'
+import sunMoon from 'lucide-static/icons/sun-moon.svg?raw'
 import trash from 'lucide-static/icons/trash-2.svg?raw'
 import trendingUp from 'lucide-static/icons/trending-up.svg?raw'
 import userPlus from 'lucide-static/icons/user-plus.svg?raw'
 import users from 'lucide-static/icons/users-round.svg?raw'
+import wallet from 'lucide-static/icons/wallet.svg?raw'
 import wifiOff from 'lucide-static/icons/wifi-off.svg?raw'
 import wifi from 'lucide-static/icons/wifi.svg?raw'
 import x from 'lucide-static/icons/x.svg?raw'
 
 /** Drawn at build time: an icon on screen is one ready piece of SVG, not a component per line. */
 export const icons = {
+  archive,
   arrowDown,
   arrowUp,
   check,
   chevronDown,
   chevronLeft,
+  chevronRight,
   chevronsUpDown,
+  clock,
+  copy,
   cornerDownLeft,
+  cpu,
   fileCode,
   filePen,
   fileText,
   folder,
+  folderOpen,
   folderPlus,
+  folderSearch,
   gitBranch,
   globe,
   hand,
   image,
   inbox,
+  key,
+  languages,
+  lock,
   logIn,
   messages,
   minus,
@@ -62,12 +85,15 @@ export const icons = {
   plus,
   retry,
   settings,
+  shield,
   squarePen,
   squareTerminal,
+  sunMoon,
   trash,
   trendingUp,
   userPlus,
   users,
+  wallet,
   wifi,
   wifiOff,
   x,

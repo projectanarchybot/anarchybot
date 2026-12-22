@@ -6,6 +6,7 @@
   import Icon from '../ui/Icon.svelte'
   import LineCount from '../ui/LineCount.svelte'
   import Spinner from '../ui/Spinner.svelte'
+  import { doing } from './describe'
 
   type Props = { steps: Step[] }
   let { steps }: Props = $props()
@@ -32,7 +33,8 @@
     {#each steps as step (step.id)}
       <li class="flex min-h-7 items-center gap-2.5">
         {@render mark(step.status)}
-        <span class="min-w-0 flex-1 truncate" title={step.label}>{step.label}</span>
+        {const label = $derived(doing(step, step.status))}
+        <span class="min-w-0 flex-1 truncate" title={label}>{label}</span>
         {#if step.added !== undefined || step.removed !== undefined}
           <LineCount added={step.added ?? 0} removed={step.removed ?? 0} class="gap-1.5 text-13 font-medium" />
         {:else if step.tookMs !== undefined}
