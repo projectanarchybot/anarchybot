@@ -331,6 +331,41 @@ fn chosen(agent_id: Option<AgentId>, why: Option<Why>) -> Option<Chosen> {
 }
 
 /// Returns `false` when there already was one with this id.
+impl Store {
+    /// A conversation the agent opens, with words no engine wrote.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn open_with_greeting(
+        &self,
+        conversation: Conversation,
+        message_id: MessageId,
+        text: String,
+        at: i64,
+    ) -> Result<(), StoreError> {
+        let change = move |connection: &Connection| {
+            let Conversation {
+                id,
+                project_id,
+                title,
+                agent_ids,
+            } = conversation;
+            if !insert(connection, &id, &project_id, &title, at)? {
+                return Ok(());
+            }
+            for agent_id in &agent_ids {
+                join(connection, &id, agent_id)?;
+                let sql = "INSERT INTO messages (id, conversation_id, agent_id, at, text)
+                    VALUES (?1, ?2, ?3, ?4, ?5)";
+                connection.execute(sql, params![message_id, id, agent_id, at, text])?;
+            }
+            Ok(())
+        };
+        self.writer.write(change).await
+    }
+}
+
 pub(crate) fn insert(
     connection: &Connection,
     id: &ConversationId,

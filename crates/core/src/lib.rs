@@ -4,6 +4,7 @@ mod accounts;
 mod agent_browser;
 mod approvals;
 mod assemble;
+mod assistant;
 mod attachments;
 mod browsers;
 mod changes;
@@ -67,6 +68,7 @@ use tokio_util::{
 pub use accounts::{AccountStatus, Models};
 pub use agent_browser::Browsing;
 pub use anarchy_tools::ServiceProblem;
+pub use assistant::NewAssistant;
 pub use attachments::{LARGEST_FILE, Upload};
 pub use browsers::Who;
 pub use changes::{Changes, DiffLine, FileChange, LineKind};
@@ -112,6 +114,8 @@ pub struct Settings {
     pub data: PathBuf,
     /// Where the attached files are kept.
     pub files: PathBuf,
+    /// The folder of the assistant of a person, made when the assistant is.
+    pub assistant: PathBuf,
     /// Turns running together, in all conversations. Each one may hold a process of its own.
     pub turns_at_once: usize,
     /// A folder of its own for Codex, so that the settings of the person do not apply.
@@ -160,6 +164,7 @@ impl Settings {
             sign_in_with: None,
             keys_only: false,
             files: files_in(&data),
+            assistant: data.join("assistant"),
             browsing: Browsing::none(&data),
             data,
             approval_wait: Duration::from_secs(10 * 60),
@@ -239,6 +244,7 @@ struct Inner {
     signals: Mutex<HashMap<TurnId, Signals>>,
     turns_at_once: usize,
     files: Files,
+    assistant_folder: PathBuf,
     changes: Tracking,
     /// What goes on by itself, and what ends it.
     tasks: TaskTracker,
@@ -310,6 +316,7 @@ impl Core {
             signals: Mutex::default(),
             turns_at_once: settings.turns_at_once.max(1),
             files: Files::new(std::path::absolute(&settings.files)?),
+            assistant_folder: std::path::absolute(settings.assistant)?,
             changes: Tracking::new(&settings.data)?,
             assembly_folder: std::path::absolute(settings.data.join("assembly"))?,
             assembling: sync::Mutex::default(),
@@ -419,8 +426,15 @@ impl Core {
     ///
     /// # Errors
     ///
-    /// Fails when there is no such agent.
+    /// Fails when there is no such agent, or it is the assistant of someone.
     pub async fn remove_agent(&self, id: AgentId) -> Result<(), CoreError> {
+        let modes = self.inner.store.modes().await?;
+        if modes
+            .iter()
+            .any(|mode| mode.assistant_id.as_ref() == Some(&id))
+        {
+            return Err(CoreError::Invalid("the main assistant cannot be removed"));
+        }
         let removal = self.inner.store.remove_agent(id.clone(), now()).await?;
         // Its routines turned themselves off.
         self.inner.tell(Event::Routines);

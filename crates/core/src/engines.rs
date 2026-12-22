@@ -15,8 +15,8 @@ use anarchy_engine::{
     codex::{CodexAccess, CodexOptions, CodexServer},
 };
 use anarchy_store::{
-    AgentId, Autonomy, ConversationId, Engine, Profile, ReadyToStart, StartedTurn, make_folder,
-    model_of,
+    Agent, AgentId, Autonomy, ConversationId, Engine, Profile, ReadyToStart, StartedTurn,
+    make_folder, model_of,
 };
 use tokio::sync::Mutex;
 use tokio_util::sync::CancellationToken;
@@ -131,7 +131,7 @@ impl Engines {
                     memory: draft.toolbox.brief().to_owned(),
                     ..self.claude_options(
                         access,
-                        profile,
+                        &turn.agent,
                         &turn.folder,
                         files,
                         session_id,
@@ -166,7 +166,7 @@ impl Engines {
                     offered: draft.toolbox.offered(),
                     provider: access.provider.clone(),
                     ..codex_options(
-                        profile,
+                        &turn.agent,
                         draft.toolbox.brief(),
                         kept.map(|(thread, _)| thread),
                         files,
@@ -278,7 +278,7 @@ impl Engines {
                     memory: toolbox.brief().to_owned(),
                     ..self.claude_options(
                         access,
-                        &agent.profile,
+                        &agent,
                         &folder,
                         files,
                         session_id,
@@ -320,16 +320,17 @@ impl Engines {
     fn claude_options(
         &self,
         access: &Access,
-        profile: &Profile,
+        agent: &Agent,
         folder: &str,
         files: &Path,
         session_id: Uuid,
         resume: bool,
     ) -> ClaudeOptions {
+        let profile = &agent.profile;
         ClaudeOptions {
             launch: self.claude_launch(access, folder),
             model: profile.model.clone(),
-            system_prompt: prompt::instructions(profile),
+            system_prompt: prompt::instructions(agent),
             memory: String::new(),
             tools: claude_tools(profile),
             offered: Arc::default(),
@@ -377,12 +378,8 @@ fn claude_tools(profile: &Profile) -> Vec<String> {
 }
 
 /// Codex reads files with commands, so reading needs its shell too.
-fn codex_options(
-    profile: &Profile,
-    memory: &str,
-    session: Option<&str>,
-    files: &Path,
-) -> CodexOptions {
+fn codex_options(agent: &Agent, memory: &str, session: Option<&str>, files: &Path) -> CodexOptions {
+    let profile = &agent.profile;
     let tools = &profile.tools;
     let changes = profile.autonomy != Autonomy::Read;
     let access = if !changes {
@@ -394,7 +391,7 @@ fn codex_options(
     };
     CodexOptions {
         model: Some(model_of(&profile.model).1.to_owned()),
-        instructions: Some(prompt::instructions(profile) + memory),
+        instructions: Some(prompt::instructions(agent) + memory),
         resume: session.map(str::to_owned),
         access,
         shell: tools.files || (tools.commands && changes),

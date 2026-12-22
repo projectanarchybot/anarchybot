@@ -30,7 +30,7 @@ impl Running {
     }
 
     /// Invites someone, lets them in, and returns their cookie.
-    async fn joined(&self, owner: &mut Tab, name: &str, role: &str) -> Result<String> {
+    pub(super) async fn joined(&self, owner: &mut Tab, name: &str, role: &str) -> Result<String> {
         let token = Self::token(owner, invite(name, role)).await?;
         let answer = self.accept(&token, name, "").await?;
         ensure!(answer.status == 204, "did not get in: {}", answer.status);
@@ -38,7 +38,7 @@ impl Running {
     }
 
     /// A tab of this browser, with what the server says it is.
-    async fn greeted(&self, cookie: &str) -> Result<(Tab, Value)> {
+    pub(super) async fn greeted(&self, cookie: &str) -> Result<(Tab, Value)> {
         let mut tab = self.connect_as(cookie).await?;
         tab.say(json!({"type": "start", "open": []})).await?;
         let welcome = tab.next().await?;

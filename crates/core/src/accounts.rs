@@ -20,7 +20,7 @@ use crate::{
 };
 
 /// The names Claude Code accepts for its models.
-const CLAUDE_MODELS: [&str; 3] = ["opus", "sonnet", "haiku"];
+pub(crate) const CLAUDE_MODELS: [&str; 3] = ["opus", "sonnet", "haiku"];
 /// How long a tool has to say what it is and who it works for.
 const LOOK: Duration = Duration::from_secs(10);
 /// How long a person has to sign in.

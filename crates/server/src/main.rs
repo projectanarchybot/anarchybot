@@ -17,6 +17,7 @@ const USAGE: &str = "usage: anarchy-bot [--port 4317] [--data <folder>] [--proje
                    [--files <folder>] [--listen 127.0.0.1] [--address https://team.example.com] [--web <folder>]
                    [--preview-port 4318] [--preview-address https://preview.example.com]
                    [--shell <program>] [--find <program>]
+                   [--assistant <folder>]
                    [--accounts <folder>] [--sign-in-with <command>] [--keys-only]
                    [--browser <program>] [--browser-data <folder>] [--no-browser-sandbox]
        anarchy-bot health [--port 4317]
@@ -123,6 +124,7 @@ fn config(mut args: impl Iterator<Item = OsString>) -> Result<Config> {
     let mut data = None;
     let mut files = None;
     let mut project = PathBuf::from(".");
+    let mut assistant = None;
     let mut web = None;
     let mut claude = PathBuf::from("claude");
     let mut codex = PathBuf::from("codex");
@@ -165,6 +167,7 @@ fn config(mut args: impl Iterator<Item = OsString>) -> Result<Config> {
             Some("--data") => data = Some(value.into()),
             Some("--files") => files = Some(value.into()),
             Some("--project") => project = value.into(),
+            Some("--assistant") => assistant = Some(path::absolute(value)?),
             Some("--web") => web = Some(value.into()),
             Some("--claude") => claude = program(value)?,
             Some("--codex") => codex = program(value)?,
@@ -191,6 +194,7 @@ fn config(mut args: impl Iterator<Item = OsString>) -> Result<Config> {
         data: or_default(data)?,
         files,
         project,
+        assistant,
         home: env::var_os("HOME").map(PathBuf::from),
         web,
         programs: Programs { claude, codex },

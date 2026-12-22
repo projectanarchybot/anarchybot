@@ -1,5 +1,7 @@
 //! The whole server, with a real socket and the fake command line tool.
 
+#[path = "server/assistant.rs"]
+mod assistant;
 #[path = "server/backups.rs"]
 mod backups;
 #[path = "server/browser.rs"]
@@ -103,6 +105,7 @@ impl Folders {
             data: path("data"),
             files: None,
             project: path("project"),
+            assistant: None,
             home: Some(self.root.path().to_owned()),
             web: Some(path("web")),
             programs: Programs {

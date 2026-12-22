@@ -5,8 +5,8 @@ use std::{collections::HashMap, sync::Arc, time::Duration};
 
 use anarchy_core::{CoreError, Models};
 use anarchy_store::{
-    Agent, AgentId, Asked, ConversationFolder, ConversationSummary, Group, ProjectId, ProjectUse,
-    Spending, StoreError,
+    Agent, AgentId, Asked, ConversationFolder, ConversationSummary, Group, Mode, ProjectId,
+    ProjectUse, Spending, StoreError,
 };
 use axum::extract::ws::Utf8Bytes;
 use tokio::{sync::watch, time::sleep};
@@ -28,6 +28,7 @@ const JOIN_CHANGES: Duration = Duration::from_millis(15);
 struct Common {
     projects: Vec<ProjectUse>,
     agents: Vec<Agent>,
+    modes: Vec<Mode>,
     free_since: HashMap<AgentId, i64>,
     models: Models,
     providers: Vec<ProviderModels>,
@@ -49,6 +50,7 @@ async fn common(app: &App) -> Result<Common, CoreError> {
         skill_proposals,
         groups,
         folders,
+        modes,
     ) = tokio::try_join!(
         app.core.project_uses(),
         app.core.agents(),
@@ -59,10 +61,12 @@ async fn common(app: &App) -> Result<Common, CoreError> {
         app.core.skill_proposals_waiting(),
         app.core.groups(),
         app.core.folders(),
+        app.core.modes(),
     )?;
     Ok(Common {
         projects,
         agents,
+        modes,
         free_since,
         models: app.core.models(),
         providers: providers
@@ -153,6 +157,7 @@ async fn read(app: &App, common: &Common, shown: &ProjectUse) -> Result<Utf8Byte
                 Member::new(agent, common.free_since.get(&agent.id).copied(), spent)
             })
             .collect(),
+        modes: &common.modes,
         models: Choices {
             claude: common.models.claude,
             codex: &common.models.codex,

@@ -171,8 +171,23 @@ text_enums! {
         /// Also holds the accounts, the keys and the computer.
         Owner = "owner",
     }
-    Shape { Domes = "domes", Pinwheel = "pinwheel", Leaf = "leaf", Ring = "ring" }
+    Shape { Domes = "domes", Pinwheel = "pinwheel", Leaf = "leaf", Ring = "ring", Bowl = "bowl" }
     Color { Orange = "orange", Blue = "blue", Green = "green", Violet = "violet" }
+    /// How an assistant talks.
+    Manner { Direct = "direct", Close = "close", Formal = "formal" }
+    /// How long its answers are.
+    AnswerLength { Short = "short", Medium = "medium", Complete = "complete" }
+    /// What a person wants help with.
+    Subject {
+        Agenda = "agenda",
+        Email = "email",
+        Money = "money",
+        Home = "home",
+        Health = "health",
+        Travel = "travel",
+        Studies = "studies",
+        News = "news",
+    }
     /// The drawing of a skill.
     SkillIcon {
         Flask = "flask",
@@ -456,6 +471,34 @@ pub struct Agent {
     pub profile: Profile,
     /// A removed agent takes no more turns, but still signs its old messages.
     pub removed: bool,
+    /// Present in the one that is the assistant of a person.
+    pub persona: Option<Persona>,
+}
+
+/// How the assistant of a person behaves with them, as they chose it. Never a piece of a prompt:
+/// the server writes what the engine is told from these.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Persona {
+    /// What it calls the person. Empty for no name.
+    pub calls_me: String,
+    pub manner: Manner,
+    pub length: AnswerLength,
+    /// What it must always have in mind.
+    pub remember: String,
+    pub subjects: Vec<Subject>,
+}
+
+impl Default for Persona {
+    fn default() -> Self {
+        Self {
+            calls_me: String::new(),
+            manner: Manner::Close,
+            length: AnswerLength::Medium,
+            remember: String::new(),
+            subjects: Vec::new(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

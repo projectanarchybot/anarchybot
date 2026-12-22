@@ -1,0 +1,207 @@
+//! The assistant of a person, and how each one has the program.
+
+use anarchy_store::{
+    AgentId, Autonomy, Color, Conversation, ConversationId, DEEPEST, Engine, MessageId, Mode,
+    PersonId, Persona, Profile, ProjectId, Shape, Teamwork, Tools, make_folder,
+};
+use anarchy_tools::text::is_hidden;
+
+use crate::{
+    Core, CoreError, Event, LONGEST_NAME, accounts::CLAUDE_MODELS, checked, forges, now, title,
+};
+
+const LONGEST_REMEMBER: usize = 4_000;
+const LONGEST_GREETING: usize = 2_000;
+
+/// What the first use asks for. Nothing about engines, models or folders is asked.
+#[derive(Debug, Clone)]
+pub struct NewAssistant {
+    pub agent_id: AgentId,
+    pub conversation_id: ConversationId,
+    pub message_id: MessageId,
+    /// Where the first conversation is.
+    pub project_id: ProjectId,
+    pub name: String,
+    pub shape: Shape,
+    pub color: Color,
+    pub persona: Persona,
+    /// What the assistant says first, written by the screen in the person's language.
+    pub greeting: String,
+}
+
+impl Core {
+    /// Of everyone who chose something.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn modes(&self) -> Result<Vec<Mode>, CoreError> {
+        Ok(self.inner.store.modes().await?)
+    }
+
+    /// What the assistant of a person was told about them.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn persona(&self, person_id: PersonId) -> Result<Persona, CoreError> {
+        Ok(self.inner.store.persona(person_id).await?)
+    }
+
+    /// Shows a person everything the program has, or the simple screens.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn set_advanced(&self, person_id: PersonId, advanced: bool) -> Result<(), CoreError> {
+        self.inner.store.set_advanced(person_id, advanced).await?;
+        self.inner.tell(Event::Workspace);
+        Ok(())
+    }
+
+    /// Takes effect in the assistant's next turn.
+    ///
+    /// # Errors
+    ///
+    /// Fails when a field is not valid.
+    pub async fn set_persona(
+        &self,
+        person_id: PersonId,
+        persona: Persona,
+    ) -> Result<(), CoreError> {
+        let persona = checked_persona(persona)?;
+        self.inner
+            .store
+            .set_persona(person_id, None, persona)
+            .await?;
+        self.inner.tell(Event::Workspace);
+        Ok(())
+    }
+
+    /// Makes the assistant of a person, and the conversation where it greets them. Asking again
+    /// for the same one, after a lost answer, is harmless.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the person already has another assistant, no account is connected, or what was
+    /// chosen is not valid.
+    pub async fn start_assistant(
+        &self,
+        person_id: PersonId,
+        new: NewAssistant,
+    ) -> Result<(), CoreError> {
+        let modes = self.inner.store.modes().await?;
+        let kept = modes
+            .into_iter()
+            .find(|mode| mode.person_id == person_id)
+            .and_then(|mode| mode.assistant_id);
+        if kept.is_some_and(|kept| kept != new.agent_id) {
+            return Err(CoreError::Invalid("there already is an assistant"));
+        }
+        if new.greeting.trim().is_empty() || new.greeting.chars().count() > LONGEST_GREETING {
+            return Err(CoreError::Invalid("the message is empty or too long"));
+        }
+        let persona = checked_persona(new.persona)?;
+        let profile = self
+            .assistant_profile(new.name, new.shape, new.color)
+            .await?;
+        let store = &self.inner.store;
+        store
+            .create_agent(new.agent_id.clone(), profile, now())
+            .await?;
+        store
+            .set_persona(person_id, Some(new.agent_id.clone()), persona)
+            .await?;
+        let conversation = Conversation {
+            id: new.conversation_id,
+            project_id: new.project_id,
+            title: title(&new.greeting),
+            agent_ids: vec![new.agent_id],
+        };
+        store
+            .open_with_greeting(conversation, new.message_id, new.greeting, now())
+            .await?;
+        self.inner.tell(Event::Workspace);
+        Ok(())
+    }
+
+    /// The engine with an account, its usual model, a folder of its own, and the person asked
+    /// before anything that cannot be taken back.
+    async fn assistant_profile(
+        &self,
+        name: String,
+        shape: Shape,
+        color: Color,
+    ) -> Result<Profile, CoreError> {
+        let engine = self.connected_engine().await?;
+        let model = match engine {
+            Engine::Claude => CLAUDE_MODELS[0].to_owned(),
+            Engine::Codex => {
+                if self.models().codex.is_empty() {
+                    self.learn_codex_models().await;
+                }
+                let models = self.models().codex;
+                models.into_iter().next().ok_or(CoreError::Unanswered)?
+            }
+        };
+        let folder = &self.inner.assistant_folder;
+        make_folder(folder)?;
+        let folder = folder.to_str().ok_or(CoreError::Folder)?.to_owned();
+        checked(Profile {
+            name,
+            role: String::new(),
+            instructions: String::new(),
+            engine,
+            model,
+            folder: Some(folder),
+            shape,
+            color,
+            autonomy: Autonomy::Ask,
+            tools: Tools {
+                web: true,
+                ..Tools::default()
+            },
+            limit_usd: None,
+            team: Teamwork {
+                delegates: true,
+                depth: DEEPEST,
+                ..Teamwork::default()
+            },
+        })
+        .await
+    }
+
+    async fn connected_engine(&self) -> Result<Engine, CoreError> {
+        let statuses = self.account_statuses(false).await?;
+        let connected = |engine| {
+            statuses.iter().any(|status| {
+                status.account.engine == engine
+                    && status.account.chosen
+                    && (status.signed_in || status.account.key.is_some())
+            })
+        };
+        [Engine::Claude, Engine::Codex]
+            .into_iter()
+            .find(|&engine| connected(engine))
+            .ok_or(CoreError::NotSignedIn)
+    }
+}
+
+/// The fields go into what the engine is told: none may pass for another part of it.
+fn checked_persona(mut persona: Persona) -> Result<Persona, CoreError> {
+    persona.calls_me = persona.calls_me.trim().to_owned();
+    if persona.calls_me.chars().count() > LONGEST_NAME
+        || persona.calls_me.contains(forges)
+        || persona.calls_me.contains(char::is_control)
+        || persona.calls_me.contains(is_hidden)
+    {
+        return Err(CoreError::Invalid("this name cannot be used"));
+    }
+    persona.remember = persona.remember.trim().to_owned();
+    if persona.remember.chars().count() > LONGEST_REMEMBER {
+        return Err(CoreError::Invalid("the description is too long"));
+    }
+    persona.subjects.sort_unstable();
+    persona.subjects.dedup();
+    Ok(persona)
+}

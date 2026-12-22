@@ -62,6 +62,7 @@ pub(crate) mod tests {
                 team: Teamwork::default(),
             },
             removed: false,
+            persona: None,
         }
     }
 

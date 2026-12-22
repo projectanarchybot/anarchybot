@@ -282,6 +282,7 @@ fn choose_who_answers() -> Result<()> {
                 id: AgentId::random(),
                 profile,
                 removed: false,
+                persona: None,
             })
         })
         .collect::<Result<Vec<_>>>()?;
@@ -354,6 +355,7 @@ fn config(folder: &Path) -> Result<Config> {
         data: folder.join("data"),
         files: None,
         project: folder.to_owned(),
+        assistant: None,
         home: None,
         web: Some(folder.to_owned()),
         programs: Programs {
