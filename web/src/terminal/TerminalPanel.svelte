@@ -71,7 +71,7 @@
 
 <!-- Dark in both themes, as terminals are drawn. -->
 <section
-  class="flex min-h-0 flex-1 flex-col overflow-hidden surface text-ink [color-scheme:dark] bg-window! mid:rounded-[24px]"
+  class="flex min-h-0 flex-1 flex-col overflow-hidden surface always-dark bg-window! text-ink mid:rounded-[24px]"
   aria-label={t.terminal.title}
 >
   <header class="flex flex-none items-center gap-1 px-2.5 py-2">

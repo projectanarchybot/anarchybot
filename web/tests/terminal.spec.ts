@@ -8,9 +8,15 @@ const written = (page: Page) => panel(page).locator('.xterm-rows')
 test('a terminal shows colours under the policy of the page, takes keys and lets them go', async ({ page }) => {
   // What the policy refuses is told in the console.
   const problems = problemsOf(page)
+  // Where colours that change in no time once were all read as the first.
+  await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' })
   await page.goto('/?scene=still')
   await openPanel(page, 'Terminal')
   await expect(written(page)).toContainText('test result: ok. 38 passed')
+  // Dark in the light theme too, the panel and what the emulator paints.
+  for (const painted of [panel(page), panel(page).locator('.xterm-scrollable-element')]) {
+    await expect(painted).toHaveCSS('background-color', 'rgb(8, 9, 10)')
+  }
   const colorOf = (text: string) => written(page).getByText(text).first().evaluate((element) => getComputedStyle(element).color)
   expect(await colorOf('checkout::valor_mudou')).not.toBe(await colorOf('test result'))
 

@@ -16,7 +16,8 @@
 
 /* The colours of the approved design system. Meaning, not decoration:
    blue is focus, choice and use; orange waits for the person; green went well; red failed or stops. */
-:root {
+:root,
+.always-dark {
   color-scheme: light dark;
 
   --window: light-dark(#e9ebef, #08090a);
@@ -61,6 +62,11 @@
   --pill-red: #ff5a4d;
   --pill-green-soft: #12402c;
   --pill-orange-soft: #4a2712;
+}
+
+/* What is drawn dark in both themes. The colours are declared on it too, so that they are read there. */
+.always-dark {
+  color-scheme: dark;
 }
 
 :root[data-theme='light'] {

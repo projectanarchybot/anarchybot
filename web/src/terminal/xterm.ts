@@ -81,6 +81,8 @@ function open(address: string): void {
 
 function themeOf(host: HTMLElement): ITheme {
   const probe = host.appendChild(document.createElement('i'))
+  // A change of colour that took any time would be read as the one before.
+  probe.style.transition = 'none'
   const color = (name: string) => {
     probe.style.color = `var(--${name})`
     return getComputedStyle(probe).color
