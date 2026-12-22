@@ -24,6 +24,7 @@ mod history;
 mod items;
 mod limits;
 mod logins;
+mod mail;
 mod memory;
 mod mention;
 mod notices;
@@ -86,6 +87,9 @@ pub use engines::{AccountFolders, Programs};
 pub use error::CoreError;
 pub use event::{Activity, ActivityState, Event};
 pub use items::{ItemInput, forget_sealed};
+pub use mail::{
+    Contact, DraftInput, MailAccountSummary, MailHead, MailList, MailMessage, NewMailAccount,
+};
 pub use notices::{NoticeStatus, TelegramStatus};
 pub use providers::ProviderProblem;
 pub use routines::Proof;
@@ -239,6 +243,7 @@ struct Inner {
     browsers: Arc<anarchy_browser::Browsers>,
     notices: Notices,
     calendars: calendar::Calendars,
+    mail: mail::Mail,
     server_id: String,
     events: broadcast::Sender<Event>,
     /// Held from a change until it is told, so that events come in the order things happened.
@@ -305,6 +310,7 @@ impl Core {
         let fetcher = Fetcher::new(settings.public_only).map_err(|_| CoreError::Crypto)?;
         let inner = Arc::new(Inner {
             notices,
+            mail: mail::Mail::new(settings.public_only, fetcher.without_redirects()),
             calendars: calendar::Calendars::new(fetcher),
             server_id,
             store,

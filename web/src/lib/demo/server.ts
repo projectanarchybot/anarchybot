@@ -299,7 +299,7 @@ export class DemoServer implements Connection {
       case 'removePerson':
       case 'rename':
         return this.#people.answer(question)
-      // No screen of the things or of the calendar yet, so the demonstration keeps none.
+      // No screen of the things, of the calendar or of the e-mail yet: the demonstration keeps none.
       case 'calendars':
       case 'addCalendar':
       case 'removeCalendar':
@@ -307,6 +307,21 @@ export class DemoServer implements Connection {
       case 'agenda':
       case 'newCalendarFeed':
       case 'endCalendarFeed':
+      case 'mailAccounts':
+      case 'addMailAccount':
+      case 'removeMailAccount':
+      case 'refreshMail':
+      case 'mailList':
+      case 'mailMessage':
+      case 'mailDrafts':
+      case 'putMailDraft':
+      case 'removeMailDraft':
+      case 'sendMailDraft':
+      case 'sortMail':
+      case 'undoMailSort':
+      case 'unsubscribeMail':
+      case 'mailAwaited':
+      case 'stopAwaitingMail':
       case 'items':
       case 'saveItem':
       case 'moveItem':

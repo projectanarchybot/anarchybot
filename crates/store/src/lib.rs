@@ -23,6 +23,7 @@ mod folders;
 mod groups;
 mod items;
 mod logins;
+mod mail;
 mod memory;
 mod moving;
 mod notices;
@@ -62,8 +63,8 @@ pub use approvals::{Ask, Settled};
 pub use automations::{
     AFTER, Automation, AutomationPlan, AutomationRun, BEFORE, BOT_DONE, BOT_FAILED, BOT_WAITS,
     CALLED, Compared, Condition, EVENT_CHANGED, EVENT_SOON, FILE_ARRIVED, HOURLY, Happening,
-    ITEM_DONE, ITEM_DUE, ITEM_LATE, ITEM_MADE, Listening, Opened, Pending, TELEGRAM, Taken, Timed,
-    item_data,
+    ITEM_DONE, ITEM_DUE, ITEM_LATE, ITEM_MADE, Listening, MAIL_ARRIVED, MAIL_FROM, MAIL_SUBJECT,
+    Opened, Pending, TELEGRAM, Taken, Timed, item_data,
 };
 pub use backup::{Backup, back_up, backups, restore};
 pub use board::Start;
@@ -83,6 +84,7 @@ pub use items::{
     Advance, Author, DueItem, Item, ItemChange, ItemFilter, Period, Progress, Repeat, Sight, Undo,
     Undone,
 };
+pub use mail::{MailAccount, MailAwaited, MailDraft, MailLook, MailMove, MailNews, MailServer};
 pub use memory::{MemoryPage, Origin, PageDraft, PageFound, PageName, PageVersion, Source};
 pub use moving::{Forget, ToMove, TypedAgain, copy_to_move, to_move};
 pub use notices::{
@@ -106,13 +108,13 @@ pub use turns::Next;
 pub use types::{
     AccountId, Agent, AgentId, AgentTurn, Answer, AnswerLength, Answered, Approval, ApprovalId,
     AskBefore, Asked, AskedBy, Attached, Attachment, AttachmentId, AttachmentKind, AutomationId,
-    AutomationState, Autonomy, Before, BrowserId, CalendarError, CalendarId, CalendarKind, Ceiling,
-    Changed, Chosen, Color, ConnectorError, ConnectorId, Conversation, ConversationId,
-    ConversationSummary, DEEPEST, Engine, Errand, Exact, Failure, FailureKind, FlowId, FlowRunId,
-    FolderId, GroupId, Guard, InvalidId, InvitationId, ItemId, Language, Line, Manner, Message,
-    MessageId, NewMessage, NoteId, NoticeWay, OffReason, Page, PageId, PersonId, Persona, Place,
-    Profile, Project, ProjectId, ProposalId, ProviderId, ReadyToStart, Removal, Role, RoutineId,
-    RunState, SecretId, Shape, SkillIcon, SkillId, Stage, StartedTurn, Step, StepKind, StepStatus,
+    AutomationState, Autonomy, Before, BrowserId, CalendarId, CalendarKind, Ceiling, Changed,
+    Chosen, Color, ConnectorError, ConnectorId, Conversation, ConversationId, ConversationSummary,
+    DEEPEST, Engine, Errand, Exact, Failure, FailureKind, FlowId, FlowRunId, FolderId, GroupId,
+    Guard, InvalidId, InvitationId, ItemId, Language, Line, Manner, Message, MessageId, NewMessage,
+    NoteId, NoticeWay, OffReason, Page, PageId, PersonId, Persona, Place, Profile, Project,
+    ProjectId, ProposalId, ProviderId, ReadyToStart, Removal, Role, RoutineId, RunState, SecretId,
+    Shape, SkillIcon, SkillId, SourceError, Stage, StartedTurn, Step, StepKind, StepStatus,
     Subject, SwitchWhy, Switched, Teamwork, Tools, TurnEnd, TurnId, TurnResult, TurnState, Usage,
     Why,
 };

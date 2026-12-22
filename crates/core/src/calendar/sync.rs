@@ -7,8 +7,8 @@ use std::{
 };
 
 use anarchy_store::{
-    BEFORE, CalendarError, CalendarId, CalendarKind, CalendarObject, CalendarSource, CalendarSync,
-    PersonId, StoreError,
+    BEFORE, CalendarId, CalendarKind, CalendarObject, CalendarSource, CalendarSync, PersonId,
+    SourceError, StoreError,
 };
 use anarchy_tools::{Address, FetchError};
 use jiff::tz::TimeZone;
@@ -177,9 +177,9 @@ impl Inner {
             Ok(delta) => delta,
             Err(error) => {
                 let kept = match error {
-                    FetchError::Refused | FetchError::Forbidden => CalendarError::Refused,
-                    FetchError::Unreadable => CalendarError::Unreadable,
-                    FetchError::Unreachable | FetchError::Changed => CalendarError::Offline,
+                    FetchError::Refused | FetchError::Forbidden => SourceError::Refused,
+                    FetchError::Unreadable => SourceError::Unreadable,
+                    FetchError::Unreachable | FetchError::Changed => SourceError::Offline,
                 };
                 if self.store.fail_calendar(&source, kept).await? {
                     self.tell(Event::Calendar);

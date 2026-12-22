@@ -66,6 +66,7 @@ pub struct Fetched {
 pub struct Fetcher {
     http: Http,
     public_only: bool,
+    redirects: usize,
 }
 
 impl Fetcher {
@@ -80,7 +81,20 @@ impl Fetcher {
         } else {
             Http::guarded()?
         };
-        Ok(Self { http, public_only })
+        Ok(Self {
+            http,
+            public_only,
+            redirects: REDIRECTS,
+        })
+    }
+
+    /// The same, that asks only the address given: for a request that must not be made twice.
+    #[must_use]
+    pub fn without_redirects(&self) -> Self {
+        Self {
+            redirects: 0,
+            ..self.clone()
+        }
     }
 
     /// Whether the address may be fetched at all, as far as it can be told without asking.
@@ -104,7 +118,7 @@ impl Fetcher {
     ) -> Result<Fetched, FetchError> {
         let method = Method::from_bytes(method.as_bytes()).map_err(|_| FetchError::Forbidden)?;
         let mut address = address.clone();
-        for _ in 0..=REDIRECTS {
+        for _ in 0..=self.redirects {
             if !self.allows(&address) {
                 return Err(FetchError::Forbidden);
             }

@@ -3,7 +3,8 @@
 
 use anarchy_store::{
     AFTER, BEFORE, BOT_DONE, BOT_FAILED, BOT_WAITS, CALLED, EVENT_CHANGED, EVENT_SOON,
-    FILE_ARRIVED, ITEM_DONE, ITEM_DUE, ITEM_LATE, ITEM_MADE, TELEGRAM,
+    FILE_ARRIVED, ITEM_DONE, ITEM_DUE, ITEM_LATE, ITEM_MADE, MAIL_ARRIVED, MAIL_FROM, MAIL_SUBJECT,
+    TELEGRAM,
 };
 use serde_json::{Map, Value};
 
@@ -81,6 +82,15 @@ pub(crate) const TRIGGERS: &[Trigger] = &[
         name: EVENT_CHANGED,
         fields: &["calendar"],
         example: AN_EVENT,
+    },
+    Trigger {
+        name: MAIL_ARRIVED,
+        fields: &[MAIL_FROM, MAIL_SUBJECT, "account"],
+        example: &[
+            (MAIL_FROM, "Nina <nina@example.com>"),
+            (MAIL_SUBJECT, "Orçamento"),
+            ("account", "Trabalho"),
+        ],
     },
     Trigger {
         name: CALLED,

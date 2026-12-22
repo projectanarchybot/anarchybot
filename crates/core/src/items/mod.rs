@@ -328,7 +328,7 @@ impl Inner {
     }
 
     /// What a person writes from the screen or the chat.
-    async fn writing_of(&self, person: PersonId) -> Result<Writing, StoreError> {
+    pub(crate) async fn writing_of(&self, person: PersonId) -> Result<Writing, StoreError> {
         let name = self.name_of(&person);
         self.writing(Some(person), name, None).await
     }
@@ -351,7 +351,7 @@ impl Inner {
     }
 
     /// Writes several things, all or none.
-    async fn put_items(
+    pub(crate) async fn put_items(
         &self,
         writing: Writing,
         mut inputs: Vec<ItemInput>,

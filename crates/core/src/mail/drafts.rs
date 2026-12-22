@@ -1,0 +1,319 @@
+//! Drafts of our own, which the person sees and changes, and the one way anything is sent: a
+//! draft, as it is, after their yes.
+
+use std::sync::Arc;
+
+use anarchy_store::{MailAccount, MailAwaited, MailDraft, MailDraftId, PersonId, StoreError};
+use anarchy_tools::{Imap, Password, keeps_sent, submit};
+use jiff::Timestamp;
+use serde::Deserialize;
+
+use super::{
+    compose::{Letter, Mailbox, mailbox},
+    endpoint,
+    reading::{Place, Reference, name_of_place},
+    refused,
+};
+use crate::{Core, CoreError, Event, Inner, log, now};
+
+const MOST_RECIPIENTS: usize = 50;
+const MOST_DRAFTS: usize = 100;
+const LONGEST_SUBJECT: usize = 500;
+/// Characters of the text: the whole of it is shown before it goes.
+const LONGEST_TEXT: usize = 20_000;
+pub(super) const MOST_DAYS: u32 = 365;
+const DAY: i64 = 24 * 60 * 60 * 1000;
+
+/// A draft as it is written: what is left out stays as it was.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default, deny_unknown_fields)]
+pub struct DraftInput {
+    /// Of one there is.
+    pub id: Option<MailDraftId>,
+    /// The id or name of who sends it. Needed when there are several.
+    pub account: Option<String>,
+    pub to: Option<Vec<String>>,
+    pub cc: Option<Vec<String>>,
+    pub bcc: Option<Vec<String>>,
+    pub subject: Option<String>,
+    pub text: Option<String>,
+    /// The id of the message it answers.
+    pub reply_to: Option<String>,
+}
+
+fn mailboxes(typed: &[String]) -> Result<Vec<Mailbox>, CoreError> {
+    typed.iter().map(|one| mailbox(one)).collect()
+}
+
+/// The draft as it is kept, or why it cannot be.
+fn checked(draft: MailDraft) -> Result<MailDraft, CoreError> {
+    let all = [&draft.to, &draft.cc, &draft.bcc];
+    if all.iter().map(|one| one.len()).sum::<usize>() > MOST_RECIPIENTS {
+        return Err(CoreError::Invalid("too many people to send to"));
+    }
+    for typed in all {
+        mailboxes(typed)?;
+    }
+    if draft.subject.chars().count() > LONGEST_SUBJECT || draft.subject.contains(char::is_control) {
+        return Err(CoreError::Invalid("this subject cannot be used"));
+    }
+    if draft.text.chars().count() > LONGEST_TEXT {
+        return Err(CoreError::Invalid("the text is too long"));
+    }
+    Ok(draft)
+}
+
+/// The message a draft is, from the account that sends it.
+pub(super) fn letter(account: &MailAccount, draft: &MailDraft) -> Result<Letter, CoreError> {
+    Ok(Letter {
+        from: Mailbox {
+            name: String::new(),
+            address: account.address.clone(),
+        },
+        to: mailboxes(&draft.to)?,
+        cc: mailboxes(&draft.cc)?,
+        bcc: mailboxes(&draft.bcc)?,
+        subject: draft.subject.clone(),
+        text: draft.text.clone(),
+        in_reply_to: draft.in_reply_to.clone(),
+        references: draft.references.clone(),
+    })
+}
+
+impl Inner {
+    /// Makes or changes a draft. It goes to no server.
+    pub(super) async fn write_draft(
+        self: &Arc<Self>,
+        person: PersonId,
+        input: DraftInput,
+    ) -> Result<MailDraft, CoreError> {
+        let reply = input
+            .reply_to
+            .as_deref()
+            .map(Reference::parse)
+            .transpose()?;
+        let before = match &input.id {
+            Some(id) => Some(self.store.mail_draft(person.clone(), id.clone()).await?),
+            None => {
+                let drafts = self.store.mail_drafts(person.clone()).await?;
+                if drafts.len() >= MOST_DRAFTS {
+                    return Err(CoreError::Invalid("there are too many drafts"));
+                }
+                None
+            }
+        };
+        let account = input
+            .account
+            .or_else(|| before.as_ref().map(|one| one.account_id.to_string()))
+            .or_else(|| reply.as_ref().map(|one| one.account.clone()));
+        let mut accounts = self
+            .mail_accounts_of(person.clone(), account.as_deref())
+            .await?;
+        if accounts.len() > 1 {
+            return Err(CoreError::Invalid("say which account sends it"));
+        }
+        let account = accounts.pop().ok_or(StoreError::NotFound("account"))?;
+        let mut draft = before.unwrap_or_else(|| MailDraft {
+            id: MailDraftId::random(),
+            person_id: person.clone(),
+            account_id: account.id.clone(),
+            to: Vec::new(),
+            cc: Vec::new(),
+            bcc: Vec::new(),
+            subject: String::new(),
+            text: String::new(),
+            in_reply_to: None,
+            references: Vec::new(),
+            changed_at: 0,
+        });
+        draft.account_id = account.id;
+        draft.to = input.to.unwrap_or(draft.to);
+        draft.cc = input.cc.unwrap_or(draft.cc);
+        draft.bcc = input.bcc.unwrap_or(draft.bcc);
+        draft.subject = input.subject.unwrap_or(draft.subject);
+        draft.text = input.text.unwrap_or(draft.text);
+        if let Some(reply) = &reply {
+            let (_, answered) = self.mail_headers(person, reply).await?;
+            if draft.to.is_empty() {
+                let back = answered.reply_to.unwrap_or(answered.from);
+                draft.to = vec![back.written()];
+            }
+            if draft.subject.is_empty() {
+                let subject = answered.subject;
+                let already = subject.to_ascii_lowercase().starts_with("re:");
+                draft.subject = if already {
+                    subject
+                } else {
+                    format!("Re: {subject}")
+                };
+            }
+            draft.references = answered.references;
+            draft.references.extend(answered.message_id.clone());
+            draft.in_reply_to = answered.message_id;
+        }
+        // Different for every change, so that what was shown is told apart from what is there.
+        draft.changed_at = now().max(draft.changed_at + 1);
+        let draft = checked(draft)?;
+        self.store.put_mail_draft(draft.clone()).await?;
+        self.tell(Event::Mail);
+        Ok(draft)
+    }
+
+    /// Sends a draft as it is, once: it is taken out first, and put back when nothing went.
+    pub(super) async fn send_draft(
+        self: &Arc<Self>,
+        draft: MailDraft,
+        chase_days: Option<u32>,
+    ) -> Result<(), CoreError> {
+        if chase_days.is_some_and(|days| !(1..=MOST_DAYS).contains(&days)) {
+            return Err(CoreError::Invalid("say in how many days, up to a year"));
+        }
+        let person = draft.person_id.clone();
+        let account = self.mail_account(person.clone(), &draft.account_id).await?;
+        let letter = letter(&account, &draft)?;
+        let recipients = letter.recipients();
+        if recipients.is_empty() {
+            return Err(CoreError::Invalid("say who it goes to"));
+        }
+        let domain = account.address.rsplit_once('@').map_or("", |(_, one)| one);
+        let message_id = format!("{}@{domain}", uuid::Uuid::new_v4().simple());
+        let (zone, _) = self.zone_of(Some(person.clone())).await?;
+        let at = now();
+        let zoned = Timestamp::from_millisecond(at)
+            .unwrap_or_default()
+            .to_zoned(zone);
+        let message = letter.message(&message_id, &zoned);
+        let (user, password) = self.sign_in(&account)?;
+        let password = Password {
+            user,
+            password: password.expose(),
+        };
+        self.store
+            .remove_mail_draft(person, draft.id.clone())
+            .await?;
+        let envelope = (account.address.as_str(), &recipients[..], message.as_str());
+        let smtp = endpoint(&account.smtp);
+        let sent = submit(&smtp, self.mail.public_only, &password, Some(envelope)).await;
+        if let Err(error) = sent {
+            self.store.put_mail_draft(draft).await?;
+            return Err(refused(error));
+        }
+        if !keeps_sent(&account.smtp.host)
+            && let Err(error) = self.keep_sent(&account, &message).await
+        {
+            // It went all the same.
+            log("could not keep a copy of what was sent", &error);
+        }
+        if let Some(days) = chase_days {
+            let awaited = MailAwaited {
+                account_id: account.id,
+                message_id,
+                recipient: recipients.first().cloned().unwrap_or_default(),
+                subject: draft.subject,
+                sent_at: at,
+                chase_at: at + i64::from(days) * DAY,
+            };
+            self.store.await_mail(awaited).await?;
+        }
+        self.tell(Event::Mail);
+        Ok(())
+    }
+
+    async fn keep_sent(
+        self: &Arc<Self>,
+        account: &MailAccount,
+        message: &str,
+    ) -> Result<(), CoreError> {
+        let mut session = self.session(account).await?;
+        let imap: &mut Imap = &mut session;
+        let folder = name_of_place(imap, Place::Sent).await?;
+        imap.append(&folder, message.as_bytes())
+            .await
+            .map_err(refused)?;
+        session.done(self);
+        Ok(())
+    }
+}
+
+impl Core {
+    /// The drafts of a person, the latest first.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn mail_drafts(&self, person: PersonId) -> Result<Vec<MailDraft>, CoreError> {
+        Ok(self.inner.store.mail_drafts(person).await?)
+    }
+
+    /// Makes or changes a draft of a person, and returns it as kept.
+    ///
+    /// # Errors
+    ///
+    /// Fails when it cannot be written so, or there is no such draft, account or message.
+    pub async fn put_mail_draft(
+        &self,
+        person: PersonId,
+        draft: DraftInput,
+    ) -> Result<MailDraft, CoreError> {
+        self.inner.write_draft(person, draft).await
+    }
+
+    /// # Errors
+    ///
+    /// Fails when the person has no such draft.
+    pub async fn remove_mail_draft(
+        &self,
+        person: PersonId,
+        id: MailDraftId,
+    ) -> Result<(), CoreError> {
+        self.inner.store.remove_mail_draft(person, id).await?;
+        self.inner.tell(Event::Mail);
+        Ok(())
+    }
+
+    /// Sends a draft the person pressed to send. `changed_at` is of what they saw: one changed
+    /// since is not sent. With `chase_days`, a reminder comes when nobody answers in that time.
+    ///
+    /// # Errors
+    ///
+    /// Fails when there is no such draft, it changed, or the server does not take it.
+    pub async fn send_mail_draft(
+        &self,
+        person: PersonId,
+        id: MailDraftId,
+        changed_at: i64,
+        chase_days: Option<u32>,
+    ) -> Result<(), CoreError> {
+        let draft = self.inner.store.mail_draft(person, id).await?;
+        if draft.changed_at != changed_at {
+            return Err(StoreError::Changed.into());
+        }
+        self.inner.send_draft(draft, chase_days).await
+    }
+
+    /// The messages of a person that still wait for an answer.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn mail_awaited(&self, person: PersonId) -> Result<Vec<MailAwaited>, CoreError> {
+        Ok(self.inner.store.mail_awaited(person).await?)
+    }
+
+    /// # Errors
+    ///
+    /// Fails when the person waits for no such message.
+    pub async fn stop_awaiting_mail(
+        &self,
+        person: PersonId,
+        account: anarchy_store::MailAccountId,
+        message_id: String,
+    ) -> Result<(), CoreError> {
+        self.inner
+            .store
+            .stop_awaiting_mail(person, account, message_id)
+            .await?;
+        self.inner.tell(Event::Mail);
+        Ok(())
+    }
+}

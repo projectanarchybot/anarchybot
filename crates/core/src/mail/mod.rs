@@ -1,0 +1,355 @@
+//! The e-mail of each person: linking accounts, and the one connection kept for each while it is
+//! in use. An account is a person's own, and nobody else reaches it.
+
+mod compose;
+mod drafts;
+mod reading;
+mod sorting;
+mod sync;
+pub(crate) mod tools;
+mod unsubscribing;
+
+use std::{
+    collections::HashMap,
+    ops::{Deref, DerefMut},
+    sync::{Arc, Mutex, PoisonError},
+    time::{Duration, Instant},
+};
+
+use anarchy_store::{MailAccount, MailAccountId, MailServer, PersonId, SourceError, StoreError};
+use anarchy_tools::{Endpoint, Fetcher, Imap, MailError, Password, known_servers, submit};
+use serde::{Deserialize, Serialize};
+use tokio::{sync::OwnedMutexGuard, time::sleep};
+
+use crate::{Core, CoreError, Event, Inner, named, vault::Secret};
+
+pub use drafts::DraftInput;
+pub use reading::{Contact, MailHead, MailList, MailMessage};
+
+/// How long a connection that is not used is kept.
+const IDLE: Duration = Duration::from_secs(30);
+const LONGEST_PASSWORD: usize = 500;
+
+/// A connection kept for the next use, and since when it was not used.
+type Slot = Arc<tokio::sync::Mutex<Option<(Imap, Instant)>>>;
+
+/// What the e-mail needs while the server runs.
+#[derive(Debug)]
+pub(crate) struct Mail {
+    public_only: bool,
+    fetcher: Fetcher,
+    /// When each account was last looked at. After a start every one is looked at again.
+    checked: Mutex<HashMap<MailAccountId, i64>>,
+    open: Mutex<HashMap<MailAccountId, Slot>>,
+}
+
+impl Mail {
+    pub(crate) fn new(public_only: bool, fetcher: Fetcher) -> Self {
+        Self {
+            public_only,
+            fetcher,
+            checked: Mutex::default(),
+            open: Mutex::default(),
+        }
+    }
+
+    /// One connection, and so one use at a time, for each account.
+    fn slot(&self, id: &MailAccountId) -> Slot {
+        // Nothing done under this lock can panic.
+        let mut open = self.open.lock().unwrap_or_else(PoisonError::into_inner);
+        Arc::clone(open.entry(id.clone()).or_default())
+    }
+}
+
+/// A signed in connection in use, which is put back when [`Session::done`]. One dropped before,
+/// as when something failed, is closed.
+struct Session {
+    slot: OwnedMutexGuard<Option<(Imap, Instant)>>,
+    imap: Imap,
+}
+
+impl Deref for Session {
+    type Target = Imap;
+
+    fn deref(&self) -> &Imap {
+        &self.imap
+    }
+}
+
+impl DerefMut for Session {
+    fn deref_mut(&mut self) -> &mut Imap {
+        &mut self.imap
+    }
+}
+
+impl Session {
+    fn done(self, inner: &Arc<Inner>) {
+        let Self { mut slot, imap } = self;
+        *slot = Some((imap, Instant::now()));
+        let kept = Arc::clone(OwnedMutexGuard::mutex(&slot));
+        let stop = inner.stop.clone();
+        inner.spawn(async move {
+            tokio::select! {
+                () = stop.cancelled() => {}
+                () = sleep(IDLE) => {}
+            }
+            let mut kept = kept.lock().await;
+            if kept
+                .as_ref()
+                .is_some_and(|(_, used)| used.elapsed() >= IDLE)
+            {
+                *kept = None;
+            }
+        });
+    }
+}
+
+/// An account as the person sees it.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MailAccountSummary {
+    pub id: MailAccountId,
+    pub name: String,
+    pub address: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error: Option<SourceError>,
+}
+
+/// An account to link. The servers of the common providers are known by the address.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct NewMailAccount {
+    pub name: Option<String>,
+    pub address: String,
+    /// Who signs in, when it is not the address.
+    pub user: Option<String>,
+    /// The password of an app, never the one of the account.
+    pub password: Secret,
+    pub imap: Option<MailServer>,
+    pub smtp: Option<MailServer>,
+}
+
+pub(crate) fn refused(error: MailError) -> CoreError {
+    match error {
+        MailError::Forbidden => CoreError::Invalid("this address cannot be used"),
+        MailError::Refused => CoreError::Invalid("the server did not accept it"),
+        MailError::Insecure => CoreError::Invalid("the server offers no safe connection"),
+        MailError::Unreadable => CoreError::Invalid("what is there is not an e-mail server"),
+        MailError::Unsupported => CoreError::Invalid("this account cannot move messages"),
+        MailError::Unreachable => CoreError::Offline,
+    }
+}
+
+fn endpoint(server: &MailServer) -> Endpoint {
+    Endpoint {
+        host: server.host.clone(),
+        port: server.port,
+    }
+}
+
+fn password_id(id: &MailAccountId) -> String {
+    format!("mail:{id}:password")
+}
+
+/// The servers typed, or else the known ones of the provider.
+fn servers(new: &NewMailAccount) -> Result<(MailServer, MailServer), CoreError> {
+    let known = known_servers(&new.address);
+    let of = |typed: &Option<MailServer>, known: Option<&Endpoint>| {
+        let server = typed.clone().or_else(|| {
+            known.map(|known| MailServer {
+                host: known.host.clone(),
+                port: known.port,
+            })
+        });
+        server.filter(|server| {
+            let host = &server.host;
+            !host.is_empty()
+                && host.len() <= 253
+                && !host.contains(|one: char| one.is_whitespace() || "/@\\".contains(one))
+        })
+    };
+    let imap = of(&new.imap, known.as_ref().map(|(imap, _)| imap));
+    let smtp = of(&new.smtp, known.as_ref().map(|(_, smtp)| smtp));
+    imap.zip(smtp)
+        .ok_or(CoreError::Invalid("say the servers of this provider"))
+}
+
+impl Inner {
+    fn sign_in<'a>(&self, account: &'a MailAccount) -> Result<(&'a str, Secret), CoreError> {
+        let vault = self.accounts.vault()?;
+        let password = vault.unseal(&password_id(&account.id), &account.password)?;
+        Ok((&account.user, password))
+    }
+
+    async fn connect_mail(&self, account: &MailAccount) -> Result<Imap, CoreError> {
+        // One moved from another machine has nothing sealed that opens here.
+        let (user, password) = self
+            .sign_in(account)
+            .map_err(|_| refused(MailError::Refused))?;
+        let password = Password {
+            user,
+            password: password.expose(),
+        };
+        Imap::connect(&endpoint(&account.imap), self.mail.public_only, &password)
+            .await
+            .map_err(refused)
+    }
+
+    /// The connection of an account: the one kept, while it still answers, or a new one.
+    async fn session(&self, account: &MailAccount) -> Result<Session, CoreError> {
+        let mut slot = self.mail.slot(&account.id).lock_owned().await;
+        if let Some((mut imap, used)) = slot.take()
+            && used.elapsed() < IDLE
+            && imap.noop().await.is_ok()
+        {
+            return Ok(Session { slot, imap });
+        }
+        let imap = self.connect_mail(account).await?;
+        Ok(Session { slot, imap })
+    }
+
+    /// The accounts of a person, or the one they name by its id or name.
+    async fn mail_accounts_of(
+        &self,
+        person: PersonId,
+        named: Option<&str>,
+    ) -> Result<Vec<MailAccount>, CoreError> {
+        let mut accounts = self.store.mail_accounts(Some(person)).await?;
+        if let Some(named) = named.map(str::trim) {
+            accounts.retain(|account| {
+                account.id.to_string() == named || account.name.eq_ignore_ascii_case(named)
+            });
+        }
+        if accounts.is_empty() {
+            return Err(StoreError::NotFound("account").into());
+        }
+        Ok(accounts)
+    }
+
+    async fn mail_account(
+        &self,
+        person: PersonId,
+        id: &MailAccountId,
+    ) -> Result<MailAccount, CoreError> {
+        let accounts = self.store.mail_accounts(Some(person)).await?;
+        let found = accounts.into_iter().find(|account| account.id == *id);
+        Ok(found.ok_or(StoreError::NotFound("account"))?)
+    }
+}
+
+impl Core {
+    /// The e-mail accounts of a person.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn mail_accounts(
+        &self,
+        person: PersonId,
+    ) -> Result<Vec<MailAccountSummary>, CoreError> {
+        let accounts = self.inner.store.mail_accounts(Some(person)).await?;
+        Ok(accounts
+            .into_iter()
+            .map(|account| MailAccountSummary {
+                id: account.id,
+                name: account.name,
+                address: account.address,
+                error: account.error,
+            })
+            .collect())
+    }
+
+    /// Links an account of a person, once both its servers took the sign-in. What is in it then
+    /// is not news.
+    ///
+    /// # Errors
+    ///
+    /// Fails when an address may not be used, a server does not answer or refuses the sign-in,
+    /// the person has an account of this name, or there is no vault to keep the password.
+    pub async fn add_mail_account(
+        &self,
+        person: PersonId,
+        new: NewMailAccount,
+    ) -> Result<(), CoreError> {
+        let inner = &self.inner;
+        let address = compose::plain_address(&new.address)?;
+        let (imap, smtp) = servers(&new)?;
+        let user = new.user.as_deref().map(str::trim).unwrap_or_default();
+        let user = if user.is_empty() { &address } else { user };
+        if !(1..=LONGEST_PASSWORD).contains(&new.password.expose().len()) {
+            return Err(CoreError::Invalid("a name and a password are needed"));
+        }
+        let name = new.name.as_deref().map(str::trim).unwrap_or_default();
+        let name = if name.is_empty() {
+            address.rsplit_once('@').map_or("", |(_, domain)| domain)
+        } else {
+            name
+        };
+        let id = MailAccountId::random();
+        let account = MailAccount {
+            name: named(name)?,
+            user: user.to_owned(),
+            password: inner
+                .accounts
+                .vault()?
+                .seal(&password_id(&id), &new.password)?,
+            id: id.clone(),
+            person_id: person,
+            address,
+            imap,
+            smtp,
+            uid_validity: None,
+            last_uid: None,
+            error: None,
+        };
+        inner.connect_mail(&account).await?;
+        let password = Password {
+            user: &account.user,
+            password: new.password.expose(),
+        };
+        let smtp = endpoint(&account.smtp);
+        submit(&smtp, inner.mail.public_only, &password, None)
+            .await
+            .map_err(refused)?;
+        inner.store.add_mail_account(account.clone()).await?;
+        // A look that fails is kept with the account, and tried again.
+        inner.look_at_mail(account).await?;
+        inner.tell(Event::Mail);
+        inner.rescheduled.notify_one();
+        Ok(())
+    }
+
+    /// # Errors
+    ///
+    /// Fails when the person has no such account.
+    pub async fn remove_mail_account(
+        &self,
+        person: PersonId,
+        id: MailAccountId,
+    ) -> Result<(), CoreError> {
+        self.inner
+            .store
+            .remove_mail_account(person, id.clone())
+            .await?;
+        let mail = &self.inner.mail;
+        // Nothing done under this lock can panic.
+        let mut open = mail.open.lock().unwrap_or_else(PoisonError::into_inner);
+        open.remove(&id);
+        drop(open);
+        self.inner.tell(Event::Mail);
+        Ok(())
+    }
+
+    /// Looks at the inbox of every account of a person now.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read or written. An account that does not answer is told
+    /// of with it, not here.
+    pub async fn refresh_mail(&self, person: PersonId) -> Result<(), CoreError> {
+        for account in self.inner.store.mail_accounts(Some(person)).await? {
+            self.inner.look_at_mail(account).await?;
+        }
+        Ok(())
+    }
+}

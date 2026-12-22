@@ -17,8 +17,8 @@ use std::{
 };
 
 use anarchy_store::{
-    CalendarError, CalendarId, CalendarKind, CalendarSource, Item, ItemFilter, KeptObject,
-    PersonId, Sight, StoreError,
+    CalendarId, CalendarKind, CalendarSource, Item, ItemFilter, KeptObject, PersonId, Sight,
+    SourceError, StoreError,
 };
 use anarchy_tools::{Address, Dav, FetchError, Fetcher, Login};
 use jiff::{ToSpan, civil::Date, tz::TimeZone};
@@ -77,7 +77,7 @@ pub struct CalendarSummary {
     /// Of its address, only where it is.
     pub host: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub error: Option<CalendarError>,
+    pub error: Option<SourceError>,
 }
 
 /// A calendar to link.

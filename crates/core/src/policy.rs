@@ -388,6 +388,7 @@ mod tests {
         web: true,
         browser: true,
         calendar: false,
+        mail: false,
         connectors: Vec::new(),
         skills: Vec::new(),
     };
@@ -747,6 +748,7 @@ mod tests {
             web: false,
             browser: false,
             calendar: false,
+            mail: false,
             connectors: Vec::new(),
             skills: Vec::new(),
         };

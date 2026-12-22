@@ -301,6 +301,8 @@ impl Store {
             connection.execute("DELETE FROM automations WHERE person_id = ?1", [&id])?;
             connection.execute("DELETE FROM calendar_sources WHERE person_id = ?1", [&id])?;
             connection.execute("DELETE FROM calendar_feeds WHERE person_id = ?1", [&id])?;
+            // Its drafts, what it waited for and what it moved go with it.
+            connection.execute("DELETE FROM mail_accounts WHERE person_id = ?1", [&id])?;
             Ok(ended)
         };
         self.writer.write(change).await
