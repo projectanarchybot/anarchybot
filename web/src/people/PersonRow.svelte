@@ -51,7 +51,7 @@
     <Tag>{t.people.roles.owner}</Tag>
     {#if you}<IconButton icon="pencil" label={t.people.rename} onclick={onrename} />{/if}
   {:else}
-    <Select class="w-37.5 flex-none max-mid:w-28 [&>select]:h-10 [&>select]:w-full max-mid:[&>select]:h-11" aria-label={t.people.roleOf(name)} value={person.role} onchoose={(role) => ask({ type: 'setRole', id: person.id, role: role as Role })}>
+    <Select class="w-37.5 flex-none max-mid:w-30 [&>select]:h-10 [&>select]:w-full max-mid:[&>select]:h-11 max-mid:[&>select]:pr-8 max-mid:[&>select]:pl-3" aria-label={t.people.roleOf(name)} value={person.role} onchoose={(role) => ask({ type: 'setRole', id: person.id, role: role as Role })}>
       <RoleOptions />
     </Select>
     <span class="flex flex-none" bind:this={opener}>
