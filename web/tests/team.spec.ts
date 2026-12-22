@@ -50,7 +50,7 @@ test('a proposed team is edited and only exists once accepted', async ({ page })
 })
 
 test('a conversation says who asked whom', async ({ page }) => {
-  await page.goto('/?scene=team')
+  await page.goto('/?scene=team#/conversas')
   await expect(page.getByText('A pedido de Nina: Conferir se o valor muda antes de pagar')).toBeVisible()
   await expect(page.getByText('No lugar de Tobias, que não pôde responder')).toBeVisible()
   await expect(page.getByText('Esperando Ivo').first()).toBeVisible()

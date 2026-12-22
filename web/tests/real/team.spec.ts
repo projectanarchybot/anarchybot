@@ -111,7 +111,7 @@ test('ends in order when asked to', async ({ page, server }) => {
 test('opens another folder of the computer and changes project', async ({ page, server }) => {
   await enter(page, server)
   await createAgent(page, 'Nina')
-  await page.goto(`${new URL(server.link).origin}/#/`)
+  await page.goto(`${new URL(server.link).origin}/#/conversas`)
   await page.getByRole('button', { name: /^Projeto/ }).click()
   await page.getByRole('button', { name: /Abrir outra pasta/ }).click()
   const path = page.getByRole('combobox', { name: 'Caminho da pasta' })

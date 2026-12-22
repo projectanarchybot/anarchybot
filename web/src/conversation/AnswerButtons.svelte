@@ -17,8 +17,10 @@
     refuseLook?: 'quiet' | 'danger'
     /** Something else to do with the request, beside the answers. */
     more?: Snippet
+    /** In a narrow column, the answers are laid out as on a phone. */
+    stacked?: boolean
   }
-  let { approval, conversationId, refuseLook = 'quiet', more }: Props = $props()
+  let { approval, conversationId, refuseLook = 'quiet', more, stacked = false }: Props = $props()
 
   const app = useApp()
   const handover = $derived(approval.kind === 'handover')
@@ -69,7 +71,7 @@
   <p class="text-muted" role="status">{t.answers.expired}</p>
 {:else if !app.participates}
   {@render more?.()}
-{:else if narrow.current}
+{:else if narrow.current || stacked}
   {@render word()}
   <div class="flex gap-2">
     <Button look={refuseLook === 'danger' ? 'danger' : 'outline'} class="h-12 flex-1" inert={answer !== undefined} onclick={() => reply('refuse')}>

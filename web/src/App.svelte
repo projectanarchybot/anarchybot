@@ -40,6 +40,7 @@
   const settingsPage = later(() => import('./settings/SettingsPage.svelte'))
   const usagePage = later(() => import('./usage/UsagePage.svelte'))
   const appsPage = later(() => import('./apps/AppsPage.svelte'))
+  const homePage = later(() => import('./home/HomePage.svelte'))
   const browserPage = later(() => import('./browser/BrowserPage.svelte'))
   const search = later(() => import('./search/Search.svelte'))
   const openFolder = later(() => import('./folders/FolderPage.svelte'))
@@ -57,7 +58,7 @@
 
   /** Home is where the choices still to be made are asked for. The other pages stay reachable. */
   const starting = $derived(
-    app.route.page === 'home' &&
+    (app.route.page === 'home' || app.route.page === 'chats') &&
       workspace !== undefined &&
       app.owns &&
       (!workspace.project ||
@@ -76,7 +77,7 @@
   /** The pages that show whom to talk to beside them. */
   const talking = $derived(['home', 'chats', 'conversation', 'browser', 'folder'].includes(app.route.page))
   /** On a phone the contacts are a screen of their own. */
-  const listing = $derived(narrow.current && (app.route.page === 'home' || app.route.page === 'chats'))
+  const listing = $derived(narrow.current && app.route.page === 'chats')
   const title = $derived.by(() => {
     if (app.route.page === 'settings') return t.settings
     const named = appOfPage(app.route.page)
@@ -158,7 +159,9 @@
         <AppBar />
         {#if talking}<Contacts {workspace} />{/if}
       {/if}
-      {#if app.route.page === 'apps'}
+      {#if app.route.page === 'home'}
+        {#await homePage() then { default: HomePage }}<HomePage {workspace} />{/await}
+      {:else if app.route.page === 'apps'}
         {@render appList(workspace)}
       {:else if app.route.page === 'agents'}
         {@render agents(workspace)}

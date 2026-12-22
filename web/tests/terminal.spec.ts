@@ -10,7 +10,7 @@ test('a terminal shows colours under the policy of the page, takes keys and lets
   const problems = problemsOf(page)
   // Where colours that change in no time once were all read as the first.
   await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' })
-  await page.goto('/?scene=still')
+  await page.goto('/?scene=still#/conversas')
   await openPanel(page, 'Terminal')
   await expect(written(page)).toContainText('test result: ok. 38 passed')
   // Dark in the light theme too, the panel and what the emulator paints.

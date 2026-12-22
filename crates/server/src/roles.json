@@ -16,6 +16,7 @@
     {"type": "searchMemory", "text": "x"},
     {"type": "subscribe", "endpoint": "e", "p256dh": "p", "auth": "a", "language": "en"},
     {"type": "answered"},
+    {"type": "home"},
     {"type": "routines"},
     {"type": "flows"},
     {"type": "memory"},

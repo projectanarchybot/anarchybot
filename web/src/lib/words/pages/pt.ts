@@ -494,6 +494,24 @@ const pt = {
     create: (n: number) => (n === 1 ? 'Criar 1 agente' : `Criar ${n} agentes`),
     again: 'Mudar o objetivo',
   },
+  homePage: {
+    greeting: (hour: number, name: string) => (hour < 12 ? 'Bom dia' : hour < 18 ? 'Boa tarde' : 'Boa noite') + (name && `, ${name}`),
+    summary: (working: number, waiting: number) => {
+      const spelled = (n: number) => ['Um', 'Dois', 'Três', 'Quatro', 'Cinco'][n - 1] ?? String(n)
+      const at = working > 0 ? `${spelled(working)} ${working === 1 ? 'bot está' : 'bots estão'} trabalhando` : ''
+      if (waiting === 0) return at ? `${at}.` : 'Tudo em dia. Do que você precisa?'
+      const asks = `${spelled(waiting)} ${waiting === 1 ? 'espera' : 'esperam'} você`
+      return at ? `${at} e ${asks.toLowerCase()}.` : `${asks}.`
+    },
+    ask: 'Peça alguma coisa',
+    suggestions: ['Planejar uma viagem', 'Organizar minha semana', 'Resumir um texto'],
+    open: 'Abrir',
+    you: 'Você',
+    approves: 'Aprova',
+    ready: 'Ficou pronto',
+    coming: 'Próximas rotinas',
+    canDo: 'Seus bots podem ajudar',
+  },
   appNotes: {
     inicio: '',
     conversas: 'Fale com um bot, ou com vários juntos',

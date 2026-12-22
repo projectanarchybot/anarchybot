@@ -402,6 +402,10 @@ impl Session {
                     core.watching(self.tab.id(), conversation_id);
                 }
             }
+            Command::Home => {
+                let home = core.home(self.project()?, self.who.person.clone()).await?;
+                return Ok(Some(Payload::Home(home)));
+            }
             Command::Answered => {
                 return Ok(Some(Payload::Answered(core.answered().await?)));
             }

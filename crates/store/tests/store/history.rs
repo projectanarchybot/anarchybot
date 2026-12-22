@@ -1,6 +1,6 @@
 //! Finding what was said, and summing what a month took.
 
-use anarchy_store::{Found, Month, Usage};
+use anarchy_store::{Found, Month, PersonId, Usage};
 
 use super::*;
 
@@ -148,5 +148,27 @@ async fn a_month_is_summed_by_day_and_by_agent_where_the_person_is() -> Result<(
     let empty = fixture.store.usage(month("2025-02", 0)).await?;
     assert_eq!((empty.days.len(), empty.agents.len()), (28, 0));
     assert_eq!(empty.cached_share, None);
+    Ok(())
+}
+
+#[tokio::test]
+async fn the_first_screen_tells_where_a_bot_finished_and_what_it_was_called() -> Result<()> {
+    let fixture = Fixture::new().await?;
+    let project = fixture.conversation.project_id.clone();
+    let turn = fixture.writing("feito").await?;
+    let person = PersonId::owner();
+    let before = fixture.store.home(project.clone(), person.clone()).await?;
+    assert!(before.ready.is_empty());
+
+    fixture.finish(&turn, done("feito")).await?;
+    let home = fixture.store.home(project, person).await?;
+    let ready: Vec<_> = home
+        .ready
+        .iter()
+        .map(|one| (one.title.as_str(), &one.agent_id, one.at))
+        .collect();
+    assert_eq!(ready, [("Pix", &fixture.nina, 20)]);
+    assert!(home.coming.is_empty());
+    assert_eq!(home.calls_me, "");
     Ok(())
 }

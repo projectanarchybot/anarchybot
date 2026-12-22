@@ -85,7 +85,7 @@ const composer = (page: Page) => page.getByRole('textbox', { name: 'Escreva para
 
 async function openConversation(page: Page): Promise<Server> {
   const server = await Server.on(page)
-  await page.goto('/')
+  await page.goto('/#/conversas')
   expect(await server.welcome()).toEqual({ type: 'start', open: [] })
   await server.next('open')
   server.tell({

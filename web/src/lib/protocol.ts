@@ -287,6 +287,16 @@ export type Request = {
 
 export type AnsweredRequest = Request & { answeredAt: number }
 
+/** What the first screen shows beyond the workspace, of the project of the tab. */
+export type Home = {
+  /** What the person's assistant calls them. Empty for no name. */
+  callsMe: string
+  /** The conversations where a bot last finished, the latest first. */
+  ready: { conversationId: string; title: string; agentId: string; at: number }[]
+  /** The routines next in line, the soonest first. */
+  coming: { agentId: string; name: string; at: number }[]
+}
+
 export type Message = {
   id: string
   /** Absent when the person wrote it. */
@@ -760,6 +770,7 @@ export type Question =
   | { type: 'answer'; approvalId: string; answer: Answer; text?: string }
   /** The latest requests already answered or expired, newest first. */
   | { type: 'answered' }
+  | { type: 'home' }
   /** Tries a service of models without keeping anything. */
   | { type: 'testProvider'; id?: string; address: string; key?: string }
   /** What agents asked of one another since `since`, newest first. */
@@ -916,6 +927,7 @@ type ReplyData = {
   profile: Profile
   lines: DiffLine[]
   answered: AnsweredRequest[]
+  home: Home
   settings: Settings
   service: ServiceReport
   code: string
@@ -953,6 +965,7 @@ export const ANSWERED_IN = {
   profile: 'profile',
   wholeFile: 'lines',
   answered: 'answered',
+  home: 'home',
   settings: 'settings',
   setKey: 'settings',
   connect: 'settings',

@@ -31,6 +31,7 @@ import {
 } from '../protocol'
 import {
   answeredBefore,
+  readyAtHome,
   conversations,
   elsewhere,
   folders,
@@ -54,7 +55,7 @@ import { DemoDesk } from './desk'
 import { DemoMemory } from './memory'
 import { asViewer, DemoPeople } from './people'
 import { DemoSkills } from './skills'
-import { changeRoutines, demoRoutines } from './routines'
+import { changeRoutines, comingAfter, demoRoutines } from './routines'
 import { searchIn } from './search'
 import {
   changeSettings,
@@ -209,6 +210,8 @@ export class DemoServer implements Connection {
         return this.#answer(question.approvalId, question.answer)
       case 'answered':
         return this.#answered
+      case 'home':
+        return { callsMe: 'Marina', ready: readyAtHome, coming: comingAfter(this.#routines) }
       case 'wholeFile':
         return wholeFile
       case 'terminals':

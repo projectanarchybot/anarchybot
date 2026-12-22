@@ -7,7 +7,7 @@ const inList = (page: Page, routine: string) => page.getByRole('main').getByRole
 const save = (page: Page) => page.getByRole('button', { name: 'Salvar' }).click()
 
 async function open(page: Page) {
-  await page.goto('/?scene=still')
+  await page.goto('/?scene=still#/conversas')
   await page.getByRole('link', { name: 'Rotinas' }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Rotinas' })).toBeVisible()
 }
@@ -69,7 +69,7 @@ test('what was not saved is only lost when the person says so', async ({ page })
 
 test('on a phone a routine opens on a screen of its own', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
-  await page.goto('/?scene=still')
+  await page.goto('/?scene=still#/conversas')
   await page.getByRole('link', { name: 'Apps' }).click()
   await page.getByRole('link', { name: 'Rotinas' }).click()
   await inList(page, 'Conferir os testes da noite').click()

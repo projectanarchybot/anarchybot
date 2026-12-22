@@ -6,7 +6,7 @@ const card = (page: Page, name: string) => page.getByRole('link', { name: new Re
 const title = (page: Page, name: string) => page.getByRole('heading', { name, exact: true })
 
 async function open(page: Page) {
-  await page.goto('/?scene=still')
+  await page.goto('/?scene=still#/conversas')
   await page.getByRole('link', { name: 'Agentes' }).click()
   await page.getByRole('radio', { name: /^Skills/ }).check()
   await expect(title(page, 'Skills')).toBeVisible()

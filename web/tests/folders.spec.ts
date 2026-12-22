@@ -5,7 +5,7 @@ import { problemsOf } from './problems'
 const PIX = 'Pix cobrado em dobro'
 
 async function withFolder(page: Page) {
-  await page.goto('/?scene=still')
+  await page.goto('/?scene=still#/conversas')
   const list = page.getByRole('navigation', { name: 'Conversas' })
   await makeFolder(page, 'Site', list)
   const folder = list.getByRole('button', { name: /^Site/ })

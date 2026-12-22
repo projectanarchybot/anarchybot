@@ -1,0 +1,31 @@
+<script lang="ts">
+  import Bot from './Bot.svelte'
+  import Icon from './Icon.svelte'
+  import { more } from './moreIcons'
+  import type { StripItem } from './strip'
+
+  type Props = { items: StripItem[]; label: string }
+  let { items, label }: Props = $props()
+</script>
+
+<!-- Work step by step, from left to right. It scrolls sideways when it does not fit. -->
+<ol class="flex items-start gap-1 overflow-x-auto py-0.5 [scrollbar-width:thin]" aria-label={label}>
+  {#each items as item, index (index)}
+    {#if index > 0}
+      <li class={['mt-3 flex-none', items[index - 1].state === 'done' ? 'text-green-ink' : 'text-muted']} aria-hidden="true">
+        <Icon name={more.arrowRight} size={16} />
+      </li>
+    {/if}
+    <li class="flex w-24 flex-none flex-col items-center gap-1 text-center" aria-current={item.state === 'now' ? 'step' : undefined}>
+      <span class={['flex size-11 items-center justify-center rounded-full', item.state === 'now' && 'ring-2 ring-green', item.state === 'later' && 'opacity-60']}>
+        {#if item.agent}
+          <Bot agent={item.agent} size={40} />
+        {:else}
+          <span class="flex size-9 items-center justify-center rounded-full bg-field"><Icon name={more.user} size={18} /></span>
+        {/if}
+      </span>
+      <span class="w-full truncate text-13 leading-4 font-semibold">{item.label}</span>
+      <span class="line-clamp-2 text-12 leading-4 text-muted">{item.sub}</span>
+    </li>
+  {/each}
+</ol>

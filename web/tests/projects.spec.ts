@@ -5,14 +5,14 @@ const path = (page: Page) => page.getByRole('combobox', { name: 'Caminho da past
 const title = (page: Page, name: string | RegExp) => page.getByRole('heading', { level: 1, name })
 
 async function openFolderDialog(page: Page) {
-  await page.goto('/?scene=still')
+  await page.goto('/?scene=still#/conversas')
   await card(page).click()
   await page.getByRole('button', { name: /Abrir outra pasta/ }).click()
   await expect(path(page)).toBeFocused()
 }
 
 test('changes project from the menu under the card', async ({ page }) => {
-  await page.goto('/?scene=still')
+  await page.goto('/?scene=still#/conversas')
   await card(page).press('Enter')
   const other = page.getByRole('button', { name: /^loja-da-ana/ })
   await expect(other).toContainText('~/projetos, 1 conversa')
@@ -69,7 +69,7 @@ test('a new conversation can be started in another project', async ({ page }) =>
 
 test('on the phone, changes project from the name on top', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
-  await page.goto('/?scene=still')
+  await page.goto('/?scene=still#/conversas')
   await page.getByRole('button', { name: 'agenda-facil' }).click()
   await page.getByRole('button', { name: /loja-da-ana/ }).click()
   await expect(page.getByRole('link', { name: /Vitrine nova/ })).toBeVisible()

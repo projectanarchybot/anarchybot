@@ -12,8 +12,10 @@
   import Tag from '../ui/Tag.svelte'
 
   /** `first` is the one that has waited the longest, drawn to be answered before the others. */
-  type Props = { request: Request; first: boolean }
-  let { request, first }: Props = $props()
+  type Props = { request: Request; first: boolean; stacked?: boolean }
+  let { request, first, stacked = false }: Props = $props()
+  /** A narrow column draws the card as a phone does. */
+  const tight = $derived(narrow.current || stacked)
 
   const app = useApp()
   const id = $props.id()
@@ -38,10 +40,10 @@
     <div class="min-w-0 flex-1">
       <h2 class="text-18 font-semibold max-mid:text-16" {id}>{t.requestNames[approval.kind]}</h2>
       <p class="truncate text-13 text-muted">
-        {narrow.current ? `${agent.name}, ${left.toLowerCase()}` : t.requestsPage.by(agent.name, request.title)}
+        {tight ? `${agent.name}, ${left.toLowerCase()}` : t.requestsPage.by(agent.name, request.title)}
       </p>
     </div>
-    {#if !narrow.current}
+    {#if !tight}
       <Tag tone={first ? 'orange' : 'field'}><Icon name="clock" size={14} />{left}</Tag>
     {/if}
   </div>
@@ -49,7 +51,7 @@
   {#if approval.reason}<p class="text-15 [overflow-wrap:anywhere]">{approval.reason}</p>{/if}
   <code class="command max-h-50">{approval.command ?? approval.target}</code>
 
-  <AnswerButtons {approval} conversationId={request.conversationId} refuseLook="danger" more={open} />
+  <AnswerButtons {approval} conversationId={request.conversationId} refuseLook="danger" more={open} {stacked} />
 </article>
 
 <style>

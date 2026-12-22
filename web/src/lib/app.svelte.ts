@@ -24,7 +24,7 @@ import type {
   TerminalLine,
   Workspace,
 } from './protocol'
-import { composingIn, conversationHref, NEW_CONVERSATION, newId, panelHref, readRoute, type PanelName, type Route } from './route'
+import { CHATS, composingIn, conversationHref, NEW_CONVERSATION, newId, panelHref, readRoute, type PanelName, type Route } from './route'
 import { botState, type BotState } from './state'
 import { remembered } from './storage'
 import { t } from './texts'
@@ -88,10 +88,10 @@ export class App {
   /** Set by a screen with unsaved work. It asks the person, and calls `leave` if they give the work up. */
   #ask: ((leave: () => void) => void) | undefined
 
-  /** On a wide screen, home is already the latest conversation. */
+  /** On a wide screen, the page of conversations is already the latest one. */
   currentId = $derived.by(() => {
     if (this.route.page === 'conversation' || this.route.page === 'browser') return this.route.id
-    const latest = this.route.page === 'home' || this.route.page === 'chats' || this.route.page === 'folder'
+    const latest = this.route.page === 'chats' || this.route.page === 'folder'
     if (latest && !narrow.current) return this.workspace?.conversations[0]?.id
     return undefined
   })
@@ -264,7 +264,7 @@ export class App {
     if (this.route.page !== 'conversation') return
     // Changing the address would close the dialog, which stays open over the new project.
     if (this.composing) this.route = { page: 'home' }
-    else location.replace('#/')
+    else location.replace(CHATS)
   }
 
   /** Closes the search and goes to what was found, in whichever project it is. */
@@ -461,7 +461,7 @@ export class App {
 
   #leave(conversationId: string): void {
     this.#conversations.delete(conversationId)
-    if (location.hash === conversationHref(conversationId)) location.replace('#/')
+    if (location.hash === conversationHref(conversationId)) location.replace(CHATS)
   }
 
   /** What was typed is never lost: it goes back to where it was typed. */

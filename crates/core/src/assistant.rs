@@ -1,7 +1,7 @@
 //! The assistant of a person, and how each one has the program.
 
 use anarchy_store::{
-    AgentId, Autonomy, Color, Conversation, ConversationId, DEEPEST, Engine, MessageId, Mode,
+    AgentId, Autonomy, Color, Conversation, ConversationId, DEEPEST, Engine, Home, MessageId, Mode,
     PersonId, Persona, Profile, ProjectId, Shape, Teamwork, Tools, make_folder,
 };
 use anarchy_tools::text::is_hidden;
@@ -46,6 +46,19 @@ impl Core {
     /// Fails when the database cannot be read.
     pub async fn persona(&self, person_id: PersonId) -> Result<Persona, CoreError> {
         Ok(self.inner.store.persona(person_id).await?)
+    }
+
+    /// The first screen of a person in a project.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn home(
+        &self,
+        project_id: ProjectId,
+        person_id: PersonId,
+    ) -> Result<Home, CoreError> {
+        Ok(self.inner.store.home(project_id, person_id).await?)
     }
 
     /// Shows a person everything the program has, or the simple screens.

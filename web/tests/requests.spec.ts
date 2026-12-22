@@ -6,7 +6,7 @@ const title = (page: Page, name: string) => page.getByRole('heading', { level: 1
 const answeredList = (page: Page) => page.locator('section', { has: page.getByRole('heading', { name: 'Já respondidos' }) })
 
 async function openRequests(page: Page) {
-  await page.goto('/?scene=still')
+  await page.goto('/?scene=still#/conversas')
   await page.getByRole('link', { name: /^Pedidos 2/ }).click()
   await expect(title(page, 'Dois pedidos esperam você')).toBeVisible()
 }
@@ -52,7 +52,7 @@ test('only the requests of this folder can be shown', async ({ page }) => {
 
 test('on the phone, the tab counts them', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
-  await page.goto('/?scene=still')
+  await page.goto('/?scene=still#/conversas')
   await page.getByRole('link', { name: /Pedidos/ }).click()
   await expect(page.getByRole('article')).toHaveCount(2)
   await expect(push(page)).toContainText('Nina, vence em 12 min')

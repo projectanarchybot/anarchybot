@@ -51,7 +51,7 @@ test('earlier months have no forecast, mark estimates and put the deleted agents
 test('on the phone, it is reached through the page of apps, with a list of months', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.clock.setFixedTime(NOW)
-  await page.goto('/?scene=still')
+  await page.goto('/?scene=still#/conversas')
   await page.getByRole('link', { name: 'Apps' }).click()
   await expect(page.getByRole('listitem').filter({ hasText: 'Uso' })).toContainText(/em dezembro/)
   await page.getByRole('link', { name: 'Uso', exact: true }).click()

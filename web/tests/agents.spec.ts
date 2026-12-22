@@ -5,7 +5,7 @@ const inList = (page: Page, agent: string) => page.getByRole('link', { name: new
 const save = (page: Page) => page.getByRole('button', { name: 'Salvar' }).click()
 
 async function openNina(page: Page) {
-  await page.goto('/?scene=still')
+  await page.goto('/?scene=still#/conversas')
   await page.getByRole('link', { name: 'Agentes' }).click()
   await expect(name(page)).toHaveValue('Nina')
 }
@@ -73,7 +73,7 @@ test('removing asks first', async ({ page }) => {
 })
 
 test('a name nobody has leads to a new agent with it', async ({ page }) => {
-  await page.goto('/?scene=still')
+  await page.goto('/?scene=still#/conversas')
   await page.getByRole('textbox', { name: 'Escreva para o time' }).pressSequentially('@zeca')
   await page.keyboard.press('Tab')
   await page.getByRole('button', { name: 'Criar agente' }).press('Enter')
@@ -82,7 +82,7 @@ test('a name nobody has leads to a new agent with it', async ({ page }) => {
 
 test('on the phone, the list and the form are one screen each', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
-  await page.goto('/?scene=still')
+  await page.goto('/?scene=still#/conversas')
   await page.getByRole('link', { name: 'Agentes' }).click()
   await expect(name(page)).toHaveCount(0)
   await inList(page, 'Nina').click()

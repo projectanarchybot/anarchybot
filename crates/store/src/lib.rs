@@ -66,7 +66,7 @@ pub use memory::{MemoryPage, Origin, PageDraft, PageFound, PageName, PageVersion
 pub use notices::{
     NoticeKinds, NoticePreferences, PushSubscription, TelegramLink, TelegramMessage,
 };
-pub use overview::ProjectUse;
+pub use overview::{Coming, Home, ProjectUse, Ready};
 pub use people::{Invitation, Person, PersonName};
 pub use preferences::Mode;
 pub use proposals::{Kept, MemoryOverview, Note, NoteCount, PageListing, Proposal, ProposedPage};

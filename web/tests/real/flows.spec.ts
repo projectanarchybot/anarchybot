@@ -1,7 +1,7 @@
 import { expect } from '@playwright/test'
 import { makeFolder, saveGroup } from '../organize'
 import { problemsOf } from '../problems'
-import { begin, createAgent, test, enter } from './server'
+import { begin, createAgent, test, enter, startNew } from './server'
 
 test('a group, a folder and a flow of three steps that waits', async ({ page, server }) => {
   const problems = problemsOf(page)
@@ -9,7 +9,7 @@ test('a group, a folder and a flow of three steps that waits', async ({ page, se
   await createAgent(page, 'Nina')
   await createAgent(page, 'Ivo')
 
-  await page.getByRole('link', { name: 'Nova conversa' }).click()
+  await startNew(page)
   const starting = page.getByRole('dialog', { name: 'Nova conversa' })
   await saveGroup(page, 'Time do site')
   await expect(starting.getByRole('button', { name: 'Time do site' })).toBeVisible()

@@ -20,7 +20,7 @@ test('someone invited takes part, then only reads, and then is out', async ({ pa
   await expect(bia).not.toHaveURL(/invite/)
   await say(bia, 'echo Tudo.')
 
-  await page.evaluate(() => (location.hash = '#/'))
+  await page.evaluate(() => (location.hash = '#/conversas'))
   await expect(page.getByRole('heading', { name: /^Bia,/ })).toBeAttached()
 
   await people()

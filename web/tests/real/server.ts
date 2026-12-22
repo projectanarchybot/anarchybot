@@ -99,7 +99,7 @@ export async function enter(page: Page, server: RealServer): Promise<void> {
   await page.evaluate(() => (location.hash = '#/configuracoes'))
   await page.getByRole('switch', { name: 'Modo avançado' }).check()
   await expect(page.getByRole('link', { name: 'Agentes' })).toBeVisible()
-  await page.goto(new URL(server.link).origin)
+  await page.goto(`${new URL(server.link).origin}/#/conversas`)
 }
 
 export const composer = (page: Page) => page.getByRole('textbox', { name: 'Escreva para o time' })
@@ -111,8 +111,14 @@ export async function createAgent(page: Page, name: string): Promise<void> {
   await expect(page.getByRole('link', { name })).toHaveAttribute('aria-current', 'page')
 }
 
-export async function begin(page: Page, request: string): Promise<void> {
+/** Opens the dialog of a new conversation, which is offered beside the contacts. */
+export async function startNew(page: Page): Promise<void> {
+  await page.evaluate(() => (location.hash = '#/conversas'))
   await page.getByRole('link', { name: 'Nova conversa' }).click()
+}
+
+export async function begin(page: Page, request: string): Promise<void> {
+  await startNew(page)
   const dialog = page.getByRole('dialog', { name: 'Nova conversa' })
   await dialog.getByRole('textbox', { name: 'O que você precisa' }).fill(request)
   await page.keyboard.press('Enter')

@@ -10,6 +10,7 @@ pub(crate) fn least(command: &Command) -> Role {
     match command {
         // Reading, and what is of the asking browser alone.
         Command::Answered
+        | Command::Home
         | Command::EndSession { .. }
         | Command::Flows
         | Command::Handoffs { .. }

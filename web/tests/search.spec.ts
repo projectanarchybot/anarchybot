@@ -12,7 +12,7 @@ async function search(page: Page, text: string) {
 }
 
 test('the keys open it, words are found without accents, and Enter goes to the message', async ({ page }) => {
-  await page.goto('/?scene=still')
+  await page.goto('/?scene=still#/conversas')
   await search(page, 'cobranca')
   await expect(results(page).first()).toContainText('Pix cobrado em dobro')
   await expect(results(page).first().locator('strong')).toHaveText('cobrança')
@@ -25,7 +25,7 @@ test('the keys open it, words are found without accents, and Enter goes to the m
 })
 
 test('a message older than what was loaded is brought, shown and marked, in another conversation', async ({ page }) => {
-  await page.goto('/?scene=still')
+  await page.goto('/?scene=still#/conversas')
   await page.getByRole('button', { name: 'Buscar' }).click()
   await field(page).fill('pedido 1:')
   await expect(results(page)).toHaveCount(1)
@@ -36,7 +36,7 @@ test('a message older than what was loaded is brought, shown and marked, in anot
 })
 
 test('the arrows choose, the project narrows, and a result of another project takes there', async ({ page }) => {
-  await page.goto('/?scene=still')
+  await page.goto('/?scene=still#/conversas')
   await search(page, 'a')
   const first = results(page).first()
   await expect(first).toHaveAttribute('aria-selected', 'true')
@@ -57,7 +57,7 @@ test('the arrows choose, the project narrows, and a result of another project ta
 })
 
 test('text found is only text, and closing gives the focus back', async ({ page }) => {
-  await page.goto('/?scene=hostile')
+  await page.goto('/?scene=hostile#/conversas')
   const open = page.getByRole('button', { name: 'Buscar' })
   await open.click()
   await field(page).fill('onerror')
@@ -72,7 +72,7 @@ test('text found is only text, and closing gives the focus back', async ({ page 
 
 test('on the phone it takes the screen, from the list of conversations', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
-  await page.goto('/?scene=still')
+  await page.goto('/?scene=still#/conversas')
   await page.getByRole('button', { name: 'Buscar' }).click()
   await field(page).fill('consulta')
   await results(page).first().click()

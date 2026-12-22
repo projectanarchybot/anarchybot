@@ -2,8 +2,41 @@
 //! worked.
 
 use rusqlite::{Connection, params};
+use serde::Serialize;
 
-use crate::{AgentId, Project, ProjectId, Store, StoreError};
+use crate::{AgentId, ConversationId, PersonId, Project, ProjectId, Store, StoreError};
+
+/// How many of each thing the first screen lists.
+const SHOWN_AT_HOME: u32 = 3;
+
+/// What the first screen shows that the workspace does not already say.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Home {
+    /// What the person's assistant calls them. Empty for no name.
+    pub calls_me: String,
+    /// The conversations where a bot last finished, the latest first.
+    pub ready: Vec<Ready>,
+    /// The routines next in line, the soonest first.
+    pub coming: Vec<Coming>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Ready {
+    pub conversation_id: ConversationId,
+    pub title: String,
+    pub agent_id: AgentId,
+    pub at: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Coming {
+    pub agent_id: AgentId,
+    pub name: String,
+    pub at: i64,
+}
 
 /// A project and how it has been used.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -40,6 +73,54 @@ impl Store {
                 })
             })?;
             Ok(uses.collect::<Result<_, _>>()?)
+        })
+        .await
+    }
+
+    /// The first screen of a person in a project, read in one go.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn home(
+        &self,
+        project_id: ProjectId,
+        person_id: PersonId,
+    ) -> Result<Home, StoreError> {
+        let calls_me = self.persona(person_id).await?.calls_me;
+        self.read(move |connection| {
+            let sql = "SELECT c.id, c.title, t.agent_id, t.ended_at
+                FROM conversations c JOIN turns t ON t.id = (
+                    SELECT id FROM turns WHERE conversation_id = c.id AND state = 'done'
+                    ORDER BY ended_at DESC, id DESC LIMIT 1)
+                WHERE c.project_id = ?1 AND c.removed_at IS NULL
+                ORDER BY t.ended_at DESC LIMIT ?2";
+            let mut query = connection.prepare_cached(sql)?;
+            let ready = query.query_map(params![project_id, SHOWN_AT_HOME], |row| {
+                Ok(Ready {
+                    conversation_id: row.get(0)?,
+                    title: row.get(1)?,
+                    agent_id: row.get(2)?,
+                    at: row.get(3)?,
+                })
+            })?;
+            let ready = ready.collect::<Result<_, _>>()?;
+            let sql = "SELECT agent_id, name, next_at FROM routines
+                WHERE project_id = ?1 AND enabled AND next_at IS NOT NULL
+                ORDER BY next_at, id LIMIT ?2";
+            let mut query = connection.prepare_cached(sql)?;
+            let coming = query.query_map(params![project_id, SHOWN_AT_HOME], |row| {
+                Ok(Coming {
+                    agent_id: row.get(0)?,
+                    name: row.get(1)?,
+                    at: row.get(2)?,
+                })
+            })?;
+            Ok(Home {
+                calls_me,
+                ready,
+                coming: coming.collect::<Result<_, _>>()?,
+            })
         })
         .await
     }

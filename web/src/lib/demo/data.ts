@@ -17,6 +17,7 @@ import type {
   Request,
   Step,
   Workspace,
+  Home,
 } from '../protocol'
 
 export const DAY = 86_400_000
@@ -110,6 +111,11 @@ const step = (id: string, kind: Step['kind'], target: string, more: Partial<Step
   status: 'done',
   ...more,
 })
+
+export const readyAtHome: Home['ready'] = [
+  { conversationId: 'agenda', title: 'Tela de agenda no celular', agentId: 'dora', at: yesterday(17) },
+  { conversationId: 'dependencias', title: 'Atualizar dependências', agentId: 'tobias', at: yesterday(11) - 3 * DAY },
+]
 
 /** The other projects, each with what was talked about in it. */
 export const elsewhere: Record<string, ConversationSummary[]> = {

@@ -8,7 +8,7 @@ const tree = (page: Page) => page.getByRole('navigation', { name: 'Páginas' })
 const heading = (page: Page, name: string) => page.getByRole('heading', { level: 1, name })
 
 async function open(page: Page) {
-  await page.goto('/?scene=still')
+  await page.goto('/?scene=still#/conversas')
   await page.getByRole('link', { name: 'Sobre você' }).click()
   await expect(heading(page, 'Como o pagamento funciona')).toBeVisible()
 }

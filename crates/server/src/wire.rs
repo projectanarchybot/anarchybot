@@ -8,8 +8,8 @@ use anarchy_store::{
     AccountId, Agent, AgentId, AgentSpending, Answer, Approval, ApprovalId, Asked, Attachment,
     AttachmentId, BrowserId, Chosen, Color, ConnectorError, ConnectorId, ConversationFolder,
     ConversationId, Engine, FailureKind, Flow, FlowId, FlowRun, FlowRunId, FlowStep, FolderId,
-    Found, Group, GroupId, Handoff, InvitationId, Language, MemoryOverview, MemoryPage, Message,
-    MessageId, Mode, MonthUsage, Note, NoteId, NoticeKinds, NoticePreferences, NoticeWay,
+    Found, Group, GroupId, Handoff, Home, InvitationId, Language, MemoryOverview, MemoryPage,
+    Message, MessageId, Mode, MonthUsage, Note, NoteId, NoticeKinds, NoticePreferences, NoticeWay,
     PageDraft, PageFound, PageId, PageVersion, PersonId, PersonName, Persona, Profile, ProjectId,
     ProposalId, ProviderId, Role, Routine, RoutineId, RoutinePlan, SecretId, Shape, Skill,
     SkillDraft, SkillId, SkillVersion, SkillsOverview, Step, StepKind, Teamwork,
@@ -93,6 +93,8 @@ pub(crate) enum Command {
     },
     /// The requests already answered or expired.
     Answered,
+    /// What the first screen shows beyond the workspace, of the project of the tab.
+    Home,
     /// The person began to write in a conversation.
     Typing {
         conversation_id: ConversationId,
@@ -565,6 +567,7 @@ pub(crate) enum Payload {
     Code(String),
     Lines(Vec<DiffLine>),
     Answered(Vec<Asked>),
+    Home(Home),
     Found(Vec<Found>),
     Usage(MonthUsage),
     Routines(Routines),

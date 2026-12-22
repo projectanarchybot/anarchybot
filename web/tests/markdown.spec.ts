@@ -5,7 +5,7 @@ test('what an agent writes never becomes HTML nor calls a stranger', async ({ pa
   page.on('request', (request) => {
     if (!request.url().startsWith('http://127.0.0.1:4173')) outside.push(request.url())
   })
-  await page.goto('/?scene=hostile')
+  await page.goto('/?scene=hostile#/conversas')
   const answer = page.locator('.markdown').last()
   await expect(answer).toContainText('<img src=x onerror=')
   await expect(answer.locator('img, script, iframe')).toHaveCount(0)
