@@ -20,6 +20,8 @@ pub struct NoticeKinds {
     /// Answers that ended or failed.
     pub answers: bool,
     pub routines: bool,
+    /// The limit of the whole team for the month, near its end and at it.
+    pub limit: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -66,12 +68,14 @@ impl Store {
     pub async fn notice_preferences(&self) -> Result<NoticePreferences, StoreError> {
         self.read(|connection| {
             let kinds = |way: NoticeWay| {
-                let sql = "SELECT requests, answers, routines FROM notice_ways WHERE way = ?1";
+                let sql =
+                    "SELECT requests, answers, routines, spending FROM notice_ways WHERE way = ?1";
                 connection.prepare_cached(sql)?.query_row([way], |row| {
                     Ok(NoticeKinds {
                         requests: row.get(0)?,
                         answers: row.get(1)?,
                         routines: row.get(2)?,
+                        limit: row.get(3)?,
                     })
                 })
             };
@@ -94,10 +98,15 @@ impl Store {
         kinds: NoticeKinds,
     ) -> Result<(), StoreError> {
         let change = move |connection: &Connection| {
-            let sql = "UPDATE notice_ways SET requests = ?2, answers = ?3, routines = ?4
-                WHERE way = ?1";
-            let values = params![way, kinds.requests, kinds.answers, kinds.routines];
-            connection.execute(sql, values)?;
+            let sql = "UPDATE notice_ways
+                SET requests = ?2, answers = ?3, routines = ?4, spending = ?5 WHERE way = ?1";
+            let NoticeKinds {
+                requests,
+                answers,
+                routines,
+                limit,
+            } = kinds;
+            connection.execute(sql, params![way, requests, answers, routines, limit])?;
             Ok(())
         };
         self.writer.write(change).await
@@ -136,7 +145,8 @@ impl Store {
             let sql = "UPDATE settings SET vapid_nonce = ?1, vapid_key = ?2
                 WHERE vapid_key IS ?3";
             let old = unreadable.map(|old| old.value);
-            if connection.execute(sql, params![key.nonce, key.value, old])? > 0 {
+            let changed = connection.execute(sql, params![key.nonce, key.value, old])? > 0;
+            if changed && old.is_some() {
                 connection.execute("DELETE FROM push_subscriptions", [])?;
             }
             push_key(connection)?.ok_or(StoreError::NotFound("push key"))

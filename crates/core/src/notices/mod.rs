@@ -1,6 +1,6 @@
 //! What is worth telling a person who is away, decided in one place for every way of telling: a
-//! request waiting for them, an answer that ended or failed, a routine that failed. Nothing is
-//! sent about a conversation a visible tab is showing, and no notice carries text of one unless
+//! request waiting for them, an answer that ended or failed, a routine that failed, the limit of
+//! the month near its end. Nothing is sent about a conversation a visible tab is showing, and no notice carries text of one unless
 //! the person turned that on.
 
 mod telegram;
@@ -32,8 +32,10 @@ const SNIPPET: usize = 120;
 /// How long the push services keep a notice for a browser that is off. A request is kept only
 /// while it can be answered.
 const LASTING: Duration = Duration::from_secs(24 * 60 * 60);
-/// What stands for the routines, which have no conversation when they fail to start.
-const ROUTINES_TAG: &str = "routines";
+/// The part of the limit of the month from which the person is told.
+const NEAR_LIMIT: f64 = 0.8;
+/// Who tells what no agent or routine does.
+const PROGRAM: &str = "anarchy";
 
 /// Something that may be worth a notice.
 #[derive(Debug)]
@@ -53,6 +55,8 @@ pub(crate) enum Happened {
         name: String,
         conversation_id: Option<ConversationId>,
     },
+    /// A turn cost this much, in dollars.
+    Spent(f64),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -61,6 +65,8 @@ enum Kind {
     Answered,
     Failed,
     RoutineFailed,
+    NearLimit,
+    LimitReached,
 }
 
 impl Kind {
@@ -69,6 +75,7 @@ impl Kind {
             Self::Request => kinds.requests,
             Self::Answered | Self::Failed => kinds.answers,
             Self::RoutineFailed => kinds.routines,
+            Self::NearLimit | Self::LimitReached => kinds.limit,
         }
     }
 }
@@ -76,11 +83,25 @@ impl Kind {
 struct Notice {
     kind: Kind,
     conversation_id: Option<ConversationId>,
-    /// The agent or the routine.
+    /// The agent, the routine or the program.
     who: String,
     /// What was said or asked.
     about: String,
     approval_id: Option<ApprovalId>,
+}
+
+impl Notice {
+    /// What tells it from the others, and where it leads.
+    fn place(&self) -> (String, String) {
+        match (&self.conversation_id, self.kind) {
+            (Some(id), _) => (id.to_string(), format!("#/conversa/{id}")),
+            (None, Kind::NearLimit | Kind::LimitReached) => {
+                ("limit".to_owned(), "#/uso".to_owned())
+            }
+            // One that fails to start has no conversation.
+            (None, _) => ("routines".to_owned(), "#/rotinas".to_owned()),
+        }
+    }
 }
 
 /// How the notices stand.
@@ -216,6 +237,20 @@ impl Inner {
                 about: String::new(),
                 approval_id: None,
             },
+            Happened::Spent(cost) => {
+                let spending = self.store.spending(now()).await?;
+                let limit = spending.limit_usd.unwrap_or(f64::INFINITY);
+                let Some(kind) = reached(spending.used_usd - cost, spending.used_usd, limit) else {
+                    return Ok(());
+                };
+                Notice {
+                    kind,
+                    conversation_id: None,
+                    who: PROGRAM.to_owned(),
+                    about: String::new(),
+                    approval_id: None,
+                }
+            }
         };
         let watched = notice
             .conversation_id
@@ -252,7 +287,7 @@ impl Inner {
             let payload = payload(notice, with_text, subscription.language);
             let inner = Arc::clone(self);
             let key = Arc::clone(&key);
-            let topic = topic(notice.conversation_id.as_ref());
+            let topic = topic(&notice.place().0);
             let asking = notice.kind == Kind::Request;
             self.spawn(async move {
                 inner
@@ -322,14 +357,11 @@ impl Inner {
 
 /// What the browser shows: who, what happened and, when wanted, how it begins.
 fn payload(notice: &Notice, with_text: bool, language: Language) -> String {
-    let url = notice
-        .conversation_id
-        .as_ref()
-        .map_or_else(|| "#/rotinas".to_owned(), |id| format!("#/conversa/{id}"));
+    let (tag, url) = notice.place();
     serde_json::json!({
         "title": notice.who,
         "body": body(notice, with_text, words::of(language)),
-        "tag": notice.conversation_id.as_ref().map_or_else(|| ROUTINES_TAG.to_owned(), ToString::to_string),
+        "tag": tag,
         "url": url,
     })
     .to_string()
@@ -342,6 +374,8 @@ fn body(notice: &Notice, with_text: bool, words: &words::Words) -> String {
         Kind::Answered => words.answered,
         Kind::Failed => words.failed,
         Kind::RoutineFailed => words.routine_failed,
+        Kind::NearLimit => words.near_limit,
+        Kind::LimitReached => words.limit_reached,
     };
     let snippet = snippet(&notice.about);
     if with_text && !snippet.is_empty() {
@@ -359,11 +393,20 @@ fn snippet(text: &str) -> String {
     }
 }
 
-/// The same for every notice of a conversation, so that a later one replaces an earlier that is
-/// still on its way.
-fn topic(conversation_id: Option<&ConversationId>) -> String {
-    let name = conversation_id.map_or_else(|| ROUTINES_TAG.to_owned(), ToString::to_string);
-    Sha256::digest(name.as_bytes())
+/// What a turn made the spending of the month go past, the furthest first.
+fn reached(before: f64, after: f64, limit: f64) -> Option<Kind> {
+    let passed = |mark: f64| before < mark && after >= mark;
+    if passed(limit) {
+        Some(Kind::LimitReached)
+    } else {
+        passed(limit * NEAR_LIMIT).then_some(Kind::NearLimit)
+    }
+}
+
+/// The same for every notice with the tag, so that a later one replaces an earlier that is still
+/// on its way.
+fn topic(tag: &str) -> String {
+    Sha256::digest(tag.as_bytes())
         .iter()
         .take(16)
         .fold(String::new(), |mut hex, byte| {
@@ -498,10 +541,20 @@ mod tests {
 
     #[test]
     fn a_topic_is_short_and_the_same_for_a_conversation() {
-        let id = ConversationId::random();
+        let id = ConversationId::random().to_string();
 
-        assert_eq!(topic(Some(&id)), topic(Some(&id)));
-        assert_ne!(topic(Some(&id)), topic(None));
-        assert_eq!(topic(Some(&id)).len(), 32);
+        assert_eq!(topic(&id), topic(&id));
+        assert_ne!(topic(&id), topic("routines"));
+        assert_eq!(topic(&id).len(), 32);
+    }
+
+    #[test]
+    fn each_mark_of_the_limit_is_told_once() {
+        assert_eq!(reached(1.0, 7.9, 10.0), None);
+        assert_eq!(reached(7.9, 8.0, 10.0), Some(Kind::NearLimit));
+        assert_eq!(reached(8.0, 9.9, 10.0), None);
+        assert_eq!(reached(1.0, 10.0, 10.0), Some(Kind::LimitReached));
+        assert_eq!(reached(10.0, 12.0, 10.0), None);
+        assert_eq!(reached(1.0, 99.0, f64::INFINITY), None);
     }
 }

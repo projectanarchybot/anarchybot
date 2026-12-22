@@ -8,7 +8,7 @@ const at = (daysAgo: number, hour: number, minute: number): number => new Date()
 const copy = (daysAgo: number) => ({ name: `anarchy-${daysAgo}.db`, at: at(daysAgo, 3, 0), bytes: 84_000_000 - daysAgo * 200_000 })
 const copies = Array.from({ length: 14 }, (_, daysAgo) => copy(daysAgo))
 
-const every = { requests: true, answers: true, routines: true }
+const every = { requests: true, answers: true, routines: true, limit: true }
 
 /** A key of the right shape, which subscribes nothing. */
 const demoNotices: Notices = {

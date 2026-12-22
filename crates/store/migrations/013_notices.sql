@@ -5,10 +5,11 @@ CREATE TABLE notice_ways (
     way TEXT PRIMARY KEY,
     requests INTEGER NOT NULL,
     answers INTEGER NOT NULL,
-    routines INTEGER NOT NULL
+    routines INTEGER NOT NULL,
+    spending INTEGER NOT NULL
 ) STRICT, WITHOUT ROWID;
 
-INSERT INTO notice_ways VALUES ('push', 1, 1, 1), ('telegram', 1, 1, 1);
+INSERT INTO notice_ways VALUES ('push', 1, 1, 1, 1), ('telegram', 1, 1, 1, 1);
 
 -- Whether a notice carries the beginning of what was said.
 ALTER TABLE settings ADD COLUMN notice_text INTEGER NOT NULL DEFAULT 0;

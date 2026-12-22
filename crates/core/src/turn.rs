@@ -259,6 +259,7 @@ impl Inner {
             routine: turn.routine,
             text: end.text.clone(),
         });
+        let cost = end.usage.cost_usd.unwrap_or_default();
         let engine = turn.agent.profile.engine;
         let session = end.session.clone();
         // So that the next answer of this conversation is never told before the end of this one.
@@ -275,8 +276,11 @@ impl Inner {
         }
         if let Err(error) = finished {
             log("could not save the end of a turn", &error);
-        } else if let Some(ended) = ended {
-            self.notices.happened(ended);
+        } else {
+            let spent = (cost > 0.0).then_some(Happened::Spent(cost));
+            for happened in ended.into_iter().chain(spent) {
+                self.notices.happened(happened);
+            }
         }
         self.tell(Event::Closed {
             conversation_id: conversation_id.clone(),
