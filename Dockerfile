@@ -16,11 +16,14 @@ COPY --from=web /web/dist /screen
 RUN ANARCHY_WEB=/screen cargo build --release --locked --bin anarchy-bot
 
 FROM node:24-bookworm-slim
+# `--build-arg BROWSER="chromium fonts-liberation"` makes the variant that gives agents a browser.
+# The ordinary image has none, and weighs nothing more for it.
+ARG BROWSER=""
 # What the agents work with, and an init that takes care of the processes they leave behind.
 # The server is `anarchy`. The agents are `node`, who has the number most people have on their
 # own machine, so that what they write in the projects belongs to that person.
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates git ripgrep tini tzdata \
+    && apt-get install -y --no-install-recommends ca-certificates git ripgrep tini tzdata $BROWSER \
     && rm -rf /var/lib/apt/lists/* \
     && npm install --global --no-audit --no-fund @anthropic-ai/claude-code@2.1.354 @openai/codex@0.179.0 \
     && npm cache clean --force \
@@ -34,7 +37,8 @@ RUN mkdir /usr/local/agent \
     && ln -s /usr/local/bin/as-agent /usr/local/agent/claude \
     && ln -s /usr/local/bin/as-agent /usr/local/agent/codex \
     && ln -s /usr/local/bin/as-agent /usr/local/agent/bash \
-    && ln -s /usr/local/bin/as-agent /usr/local/agent/find
+    && ln -s /usr/local/bin/as-agent /usr/local/agent/find \
+    && if command -v chromium > /dev/null; then ln -s /usr/local/bin/as-agent /usr/local/agent/chromium; fi
 COPY --from=program /source/target/release/anarchy-bot /usr/local/bin/
 WORKDIR /projects
 VOLUME ["/data", "/projects", "/home/node"]

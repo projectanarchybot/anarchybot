@@ -1,0 +1,73 @@
+//! The browser of an agent through the whole server: the agent asks to open a page, the person
+//! allows it, watches it, takes it over and gives it back.
+
+use engine_lab::{Browser, serve_folder};
+
+use super::*;
+
+const PAGE: &str = "<title>Orders</title><h1>Orders</h1>";
+
+#[tokio::test]
+async fn an_agent_browses_and_the_person_watches_and_takes_over() -> Result<()> {
+    let folders = Folders::new()?;
+    let project = folders.root.path().join("project");
+    fs::write(project.join("index.html"), PAGE)?;
+    let (_site, url) = serve_folder(&project).await?;
+    let mut config = folders.config(PING_EVERY);
+    let chrome = anarchy_browser::find(None).context("this test needs Chrome")?;
+    config.browser = Some(chrome);
+    let running = Running::configured(folders, config).await?;
+    let mut tab = running.tab().await?;
+    assert_eq!(tab.workspace["browser"], true);
+
+    let mut wanted = profile("Nina", "claude");
+    wanted["tools"]["browser"] = true.into();
+    let agent = new_id();
+    tab.done(create_agent(&agent, &wanted)).await?;
+    let conversation = new_id();
+    let open = format!("tool browser_open {}", json!({"url": url}));
+    tab.done(create(&conversation, &agent, &open)).await?;
+    let asked = |it: &Value| it["requests"][0]["approval"]["kind"] == "web";
+    let workspace = tab.workspace_where(asked).await?;
+    assert_eq!(workspace["agents"][0]["browses"], true);
+    let approval_id = workspace["requests"][0]["approval"]["id"].clone();
+    tab.done(json!({"type": "answer", "approvalId": approval_id, "answer": "once"}))
+        .await?;
+
+    let watcher = Browser::open(&running.server).await?;
+    let mut watching = watcher.watch(&conversation).await?;
+    let state = watching.state(|state| state["title"] == "Orders").await?;
+    assert_eq!(
+        (&state["agentId"], &state["open"]),
+        (&json!(agent), &json!(true))
+    );
+    let size = json!({"type": "size", "width": 600, "height": 400, "scale": 1});
+    watching.say(size).await?;
+    assert!(watching.picture().await?.starts_with(&[0xff, 0xd8]));
+    watching.say(json!({"type": "take"})).await?;
+    watching.state(|state| state["held"] == true).await?;
+    watching.say(json!({"type": "give"})).await?;
+    watching.state(|state| state["held"] == false).await?;
+
+    // Only who entered, from the page of the server, and only a conversation there is.
+    let origin = format!("http://{}", running.host);
+    let refused = async |id: &str, cookie: &str, origin: &str| {
+        let mut request = format!("ws://{}/browser/{id}", running.host).into_client_request()?;
+        for (name, value) in [("cookie", cookie), ("origin", origin)] {
+            request.headers_mut().insert(name, value.parse()?);
+        }
+        match connect_async(request).await {
+            Err(tokio_tungstenite::tungstenite::Error::Http(answer)) => Ok(answer.status()),
+            other => bail!("not refused: {other:?}"),
+        }
+    };
+    assert_eq!(refused(&conversation, "", &origin).await?, 401);
+    let elsewhere = "http://evil.example";
+    assert_eq!(
+        refused(&conversation, &running.cookie, elsewhere).await?,
+        403
+    );
+    assert_eq!(refused("none", &running.cookie, &origin).await?, 404);
+    running.server.shutdown().await;
+    Ok(())
+}

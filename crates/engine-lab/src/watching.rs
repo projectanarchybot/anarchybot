@@ -1,0 +1,113 @@
+//! The socket of the browser of a conversation, as the screen holds it, and a site of the project
+//! for the browser to open.
+
+use std::{path::Path, process::Stdio, time::Duration};
+
+use anyhow::{Context, Result};
+use futures_util::{SinkExt, StreamExt};
+use serde_json::{Value, json};
+use tokio::{
+    io::{AsyncBufReadExt, BufReader},
+    net::TcpStream,
+    process::{Child, Command},
+    time::timeout,
+};
+use tokio_tungstenite::{MaybeTlsStream, WebSocketStream, tungstenite::Message};
+
+/// A browser takes a while to start on a busy machine.
+const PATIENCE: Duration = Duration::from_secs(30);
+
+/// What came from the socket.
+#[derive(Debug)]
+pub enum Came {
+    /// A JPEG of the page.
+    Picture(Vec<u8>),
+    Told(Value),
+}
+
+#[derive(Debug)]
+pub struct Watching {
+    pub(crate) socket: WebSocketStream<MaybeTlsStream<TcpStream>>,
+}
+
+impl Watching {
+    /// # Errors
+    ///
+    /// Fails when the connection fell.
+    pub async fn say(&mut self, command: Value) -> Result<()> {
+        Ok(self.socket.send(Message::text(command.to_string())).await?)
+    }
+
+    /// What comes next. A picture is said to be shown at once, so that the next one may come.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the connection fell, or nothing comes.
+    pub async fn next(&mut self) -> Result<Came> {
+        loop {
+            let message = timeout(PATIENCE, self.socket.next())
+                .await
+                .context("nothing came")?
+                .context("the server left")??;
+            match message {
+                Message::Binary(jpeg) => {
+                    self.say(json!({"type": "shown"})).await?;
+                    return Ok(Came::Picture(jpeg.into()));
+                }
+                Message::Text(text) => return Ok(Came::Told(serde_json::from_str(&text)?)),
+                _ => {}
+            }
+        }
+    }
+
+    /// The next state that is as expected.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the connection fell, or it does not come.
+    pub async fn state(&mut self, matches: impl Fn(&Value) -> bool) -> Result<Value> {
+        loop {
+            if let Came::Told(told) = self.next().await?
+                && told["type"] == "state"
+                && matches(&told)
+            {
+                return Ok(told);
+            }
+        }
+    }
+
+    /// The next picture.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the connection fell, or none comes.
+    pub async fn picture(&mut self) -> Result<Vec<u8>> {
+        loop {
+            if let Came::Picture(jpeg) = self.next().await? {
+                return Ok(jpeg);
+            }
+        }
+    }
+}
+
+/// Serves the files of a folder from a process working in it, which makes it an app of the
+/// project there. Ends when dropped.
+///
+/// # Errors
+///
+/// Fails when Python does.
+pub async fn serve_folder(folder: &Path) -> Result<(Child, String)> {
+    let mut server = Command::new("python3")
+        .args(["-u", "-m", "http.server", "0", "--bind", "127.0.0.1"])
+        .current_dir(folder)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .kill_on_drop(true)
+        .spawn()?;
+    let mut said = BufReader::new(server.stdout.take().context("no output")?).lines();
+    let line = timeout(PATIENCE, said.next_line()).await??;
+    let line = line.context("it said nothing")?;
+    let (_, url) = line.split_once('(').context("no address")?;
+    let (url, _) = url.split_once(')').context("no address")?;
+    Ok((server, url.to_owned()))
+}

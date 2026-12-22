@@ -5,6 +5,7 @@ mod browser;
 mod mcp;
 mod serving;
 mod team;
+mod watching;
 
 use std::{
     path::Path,
@@ -24,6 +25,7 @@ pub use away::{FakeAway, Pushed};
 pub use browser::Browser;
 pub use mcp::FakeMcp;
 pub use team::{Team, events_until, request};
+pub use watching::{Came, Watching, serve_folder};
 
 /// Makes a folder a Git repository on branch `main`, with what is in it committed.
 ///

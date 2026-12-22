@@ -390,6 +390,7 @@ dependencies = [
 name = "engine-lab"
 version = "0.0.0"
 dependencies = [
+ "anarchy-browser",
  "anarchy-core",
  "anarchy-engine",
  "anarchy-server",

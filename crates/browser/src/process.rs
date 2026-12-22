@@ -22,7 +22,9 @@ const OPTIONS: &[&str] = &[
     "--proxy-bypass-list=<-loopback>",
     // No name is looked up but by the wall.
     "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1",
-    // What could leave beside the proxy.
+    // What could leave beside the proxy. The first is the one Chrome and Chromium read, the second
+    // the one a headless shell does.
+    "--webrtc-ip-handling-policy=disable_non_proxied_udp",
     "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
     "--disable-quic",
     "--dns-prefetch-disable",

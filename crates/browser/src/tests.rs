@@ -143,6 +143,7 @@ fn browsers(profiles: &Path, ports: Vec<u16>) -> Result<Arc<Browsers>> {
         program: Some(find(None).context("these tests need Chrome, Chromium or Edge")?),
         profiles: profiles.to_owned(),
         sandbox: true,
+        find: "find".into(),
         closed: Vec::new(),
         ports,
         idle: IDLE,

@@ -2,6 +2,8 @@
 
 #[path = "server/backups.rs"]
 mod backups;
+#[path = "server/browser.rs"]
+mod browser;
 #[path = "server/conversations.rs"]
 mod conversations;
 #[path = "server/entering.rs"]
@@ -31,7 +33,7 @@ mod team;
 #[path = "server/terminal.rs"]
 mod terminal;
 
-use std::{collections::HashMap, net::Ipv4Addr, time::Duration};
+use std::{collections::HashMap, fs, net::Ipv4Addr, time::Duration};
 
 use anarchy_server::{Config, PING_EVERY, Programs, Server};
 use anyhow::{Context, Result, bail, ensure};

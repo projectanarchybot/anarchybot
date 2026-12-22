@@ -42,7 +42,7 @@ impl Browsing {
     }
 
     pub(crate) fn start(self) -> std::io::Result<Arc<Browsers>> {
-        let find = Arc::new(self.find);
+        let find = Arc::new(self.find.clone());
         let own: Arc<HashSet<u16>> = Arc::new(self.own_ports.into_iter().collect());
         let ports: LocalPorts = Arc::new(move |folder| {
             let (find, own) = (Arc::clone(&find), Arc::clone(&own));
@@ -56,6 +56,7 @@ impl Browsing {
             program: self.program,
             profiles: std::path::absolute(self.profiles)?,
             sandbox: self.sandbox,
+            find: self.find,
             closed: self.closed_hosts,
             ports,
             idle: self.idle,

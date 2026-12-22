@@ -33,6 +33,8 @@ Abra o link que ele mostra. Só este computador consegue acessar.
 | `--preview-address` | Endereço público da prévia, outro que não o de `--address` | sem prévia fora deste computador |
 | `--shell` | Programa do terminal | `$SHELL`, ou `/bin/sh` |
 | `--find` | GNU `find`, para listar as portas do projeto | `find` |
+| `--browser` | Chrome, Chromium ou Edge que os agentes usam | o primeiro que achar |
+| `--browser-data` | Onde ficam os perfis do navegador dos agentes | `browser`, dentro de `--data` |
 
 `anarchy-bot health` diz se o servidor está bem. `anarchy-bot restore <arquivo>` volta um backup, com o servidor parado. Os anexos de cada cópia ficam na pasta `.files` ao lado dela e voltam junto; guarde as duas. O arquivo `vault.key`, na pasta de dados, não entra nos backups: sem ele, as chaves guardadas no cofre não abrem.
 
@@ -52,6 +54,17 @@ Quem usa o terminal pode fazer no computador tudo o que você pode. Ele vem liga
 
 A prévia mostra um app que está ouvindo neste computador, por uma porta própria, para que as páginas dele não possam agir como você no anarchy. Ela nunca alcança outra máquina nem as portas do próprio anarchy. Com `--address`, precisa de um endereço só dela em `--preview-address`, apontado para `--preview-port`. A lista de portas do projeto usa `/proc` e GNU `find`, então só aparece no Linux; a porta sempre pode ser digitada.
 
+## Navegador dos agentes
+
+Com o Chrome, o Chromium ou o Edge instalado no computador do servidor, um agente pode ter um navegador próprio: ligue **Navegador próprio** nas ferramentas dele (vem desligado). Ele abre sites, lê, clica e escreve; você acompanha ao vivo pelo menu da conversa, em **Navegador**, e pode **Assumir** a qualquer momento. Nada é baixado pelo anarchy.
+
+- Senhas, códigos por mensagem e cartões são sempre seus, em qualquer nível de autonomia: o agente não escreve nesses campos nem lê o que há neles. Ele pede que você assuma; ao devolver, ele só fica sabendo que você mexeu e em que endereço a página está.
+- O primeiro acesso a cada site numa conversa, e o que envia alguma coisa, pedem a sua autorização, a não ser que o agente tenha autonomia para agir sozinho.
+- Cada agente tem o próprio perfil, separado do seu navegador; o que ele entrou fica lá até o agente ser apagado.
+- As páginas passam por um filtro do anarchy: não alcançam o próprio anarchy, outras portas do computador (só as dos apps do projeto, no Linux), a rede local nem os endereços de metadados da nuvem.
+- No máximo 2 navegadores ao mesmo tempo; cada um usa algumas centenas de MB e fecha depois de 5 minutos sem uso.
+- Conteúdo de outro site dentro de um quadro da página não é lido pelo agente. O envio de arquivos para sites não existe; o que ele baixa vai para `downloads`, na pasta dele.
+
 ## Docker
 
 ```sh
@@ -68,6 +81,14 @@ docker exec -it -u node time codex login --device-auth
 A segunda porta é a da prévia, e tem que ter o mesmo número dos dois lados. O terminal roda como o usuário dos agentes, e a prévia mostra os apps que rodam dentro do contêiner.
 
 O servidor e os agentes usam usuários diferentes dentro do contêiner: um agente não consegue ler as conversas, os backups nem o cofre, só os anexos.
+
+A imagem comum não tem navegador. Para dar um aos agentes, construa a variante, que ocupa mais:
+
+```sh
+docker build -t anarchy-bot --build-arg BROWSER="chromium fonts-liberation" .
+```
+
+No contêiner o Chromium roda sem o isolamento (sandbox) dele, que o Docker não permite criar: quem o contém é o próprio contêiner, e ele roda como o usuário dos agentes, sem acesso aos dados do servidor.
 
 Para voltar um backup, pare o contêiner e rode o mesmo comando sobre os mesmos volumes:
 

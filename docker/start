@@ -7,6 +7,14 @@ else
     set -- --listen 0.0.0.0 --data /data/private --files /data/files --project /projects \
         --claude /usr/local/agent/claude --codex /usr/local/agent/codex \
         --shell /usr/local/agent/bash --find /usr/local/agent/find "$@"
+    # In the variant with a browser. A container lets Chromium make no sandbox of its own, so the
+    # browser is kept in by the container, and runs as the user of the agents.
+    if [ -e /usr/local/agent/chromium ]; then
+        set -- "$@" --browser /usr/local/agent/chromium --browser-data /home/node/browser
+        if [ -e /.dockerenv ] || [ -e /run/.containerenv ]; then
+            set -- "$@" --no-browser-sandbox
+        fi
+    fi
 fi
 exec setpriv --reuid anarchy --regid anarchy --clear-groups \
     --inh-caps -all,+setuid,+setgid,+kill --ambient-caps -all,+setuid,+setgid,+kill \

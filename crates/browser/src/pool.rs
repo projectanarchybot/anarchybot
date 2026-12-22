@@ -5,6 +5,7 @@ use std::{
     collections::HashMap,
     io,
     path::PathBuf,
+    process::Stdio,
     sync::{
         Arc, Mutex, MutexGuard, PoisonError,
         atomic::{AtomicUsize, Ordering},
@@ -12,8 +13,9 @@ use std::{
     time::Duration,
 };
 
+use anarchy_engine::inherited_env;
 use serde_json::json;
-use tokio::time::Instant;
+use tokio::{process::Command, time::Instant};
 
 use crate::{
     BrowserError,
@@ -37,6 +39,8 @@ pub struct Setup {
     pub profiles: PathBuf,
     /// Off only inside a container, which keeps the browser in by itself.
     pub sandbox: bool,
+    /// The `find` that erases a profile. It runs as whoever the browser runs as.
+    pub find: PathBuf,
     /// The names the server is known by, which no page reaches.
     pub closed: Vec<String>,
     /// The ports listened on by the apps of a project.
@@ -258,10 +262,22 @@ impl Browsers {
         if let Some(one) = running.remove(agent) {
             self.end(&one).await;
         }
-        match tokio::fs::remove_dir_all(self.profile(agent)).await {
-            Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
-            _ => Ok(()),
+        // In a container the profile is of another user, so it is not removed from here.
+        let erased = Command::new(&self.setup.find)
+            .arg(&self.setup.profiles)
+            .args(["-mindepth", "1", "-maxdepth", "1", "-name", agent])
+            .args(["-exec", "rm", "-rf", "{}", "+"])
+            .env_clear()
+            .envs(inherited_env())
+            .stdin(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .await?;
+        // With no folder of profiles there is nothing to erase.
+        if !erased.success() && tokio::fs::try_exists(&self.setup.profiles).await? {
+            return Err(io::Error::other("the profile could not be erased"));
         }
+        Ok(())
     }
 }
 
@@ -269,10 +285,12 @@ impl Browsers {
 async fn private_folder(folder: &std::path::Path) -> io::Result<()> {
     use std::os::unix::fs::PermissionsExt;
 
-    tokio::fs::create_dir_all(folder).await?;
-    let private = std::fs::Permissions::from_mode(0o700);
-    match tokio::fs::set_permissions(folder, private).await {
-        // In a container it belongs to whom the browser runs as, who made it private.
+    let made = async {
+        tokio::fs::create_dir_all(folder).await?;
+        tokio::fs::set_permissions(folder, std::fs::Permissions::from_mode(0o700)).await
+    };
+    match made.await {
+        // In a container it belongs to whom the browser runs as, who makes it private.
         Err(error) if error.kind() != io::ErrorKind::PermissionDenied => Err(error),
         _ => Ok(()),
     }
