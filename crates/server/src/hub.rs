@@ -515,6 +515,13 @@ mod tests {
         }
     }
 
+    /// A hub with one tab, and the ids of an answer in a conversation.
+    fn watched() -> Result<(Arc<Hub>, Watcher, ConversationId, MessageId)> {
+        let hub = Hub::new();
+        let watcher = Watcher::join(&hub)?;
+        Ok((hub, watcher, ConversationId::random(), MessageId::random()))
+    }
+
     fn message(id: &MessageId, text: &str, open: bool) -> Message {
         Message {
             id: id.clone(),
@@ -550,9 +557,7 @@ mod tests {
 
     #[test]
     fn a_held_tab_gets_what_was_read_and_then_every_change_since() -> Result<()> {
-        let hub = Hub::new();
-        let mut watcher = Watcher::join(&hub)?;
-        let (conversation_id, message_id) = (ConversationId::random(), MessageId::random());
+        let (hub, mut watcher, conversation_id, message_id) = watched()?;
         start(&hub, &conversation_id, &message_id);
         say(&hub, &conversation_id, &message_id, "um ");
 
@@ -622,9 +627,7 @@ mod tests {
 
     #[test]
     fn what_was_forgotten_is_read_again() -> Result<()> {
-        let hub = Hub::new();
-        let mut watcher = Watcher::join(&hub)?;
-        let (conversation_id, message_id) = (ConversationId::random(), MessageId::random());
+        let (hub, mut watcher, conversation_id, message_id) = watched()?;
         watcher.follow(&conversation_id);
         let moment = watcher.tab.hold(std::slice::from_ref(&conversation_id));
 
@@ -642,9 +645,7 @@ mod tests {
 
     #[test]
     fn a_tab_too_far_behind_is_cut() -> Result<()> {
-        let hub = Hub::new();
-        let watcher = Watcher::join(&hub)?;
-        let (conversation_id, message_id) = (ConversationId::random(), MessageId::random());
+        let (hub, watcher, conversation_id, message_id) = watched()?;
         watcher.follow(&conversation_id);
 
         let piece = "a".repeat(1024 * 1024);

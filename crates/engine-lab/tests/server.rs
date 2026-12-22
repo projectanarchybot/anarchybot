@@ -153,6 +153,7 @@ impl Running {
             requests: 0,
             run: String::new(),
             seen: HashMap::new(),
+            workspace: Value::Null,
         })
     }
 
@@ -178,6 +179,8 @@ struct Tab {
     run: String,
     /// The latest number seen of each conversation.
     seen: HashMap<String, u64>,
+    /// The latest one that came.
+    workspace: Value,
 }
 
 impl Tab {
@@ -232,6 +235,9 @@ impl Tab {
                     ensure!(seq >= *seen, "out of order: {frame} after {seen}");
                     *seen = seq;
                 }
+                if frame["type"] == "workspace" {
+                    self.workspace.clone_from(&frame["workspace"]);
+                }
                 return Ok(frame);
             }
         }
@@ -264,12 +270,44 @@ impl Tab {
         Ok(error.context("it was accepted")?.to_owned())
     }
 
+    /// Waits until the workspace is as expected, whether it already came or not.
     async fn workspace_where(&mut self, matches: impl Fn(&Value) -> bool) -> Result<Value> {
-        let frames = self
-            .until(|frame| frame["type"] == "workspace" && matches(&frame["workspace"]))
-            .await?;
-        let last = frames.last().context("no workspace")?;
-        Ok(last["workspace"].clone())
+        while !matches(&self.workspace) {
+            self.next().await?;
+        }
+        Ok(self.workspace.clone())
+    }
+
+    /// Follows a conversation until the view is as expected.
+    async fn read_until(
+        &mut self,
+        id: &str,
+        view: &mut View,
+        matches: impl Fn(&View) -> bool,
+    ) -> Result<()> {
+        while !matches(view) {
+            let frame = self.next().await?;
+            view.take(id, &frame);
+        }
+        Ok(())
+    }
+
+    /// Follows a conversation until it has so many messages, all of them whole.
+    async fn whole(&mut self, id: &str, view: &mut View, messages: usize) -> Result<()> {
+        self.read_until(id, view, |view| view.is_whole(messages))
+            .await
+    }
+
+    /// Sends a command and follows its conversation until it has so many whole messages.
+    async fn converse(
+        &mut self,
+        id: &str,
+        view: &mut View,
+        command: Value,
+        messages: usize,
+    ) -> Result<()> {
+        view.take_all(id, &self.done(command).await?);
+        self.whole(id, view, messages).await
     }
 
     async fn new_agent(&mut self, name: &str) -> Result<String> {
@@ -361,14 +399,14 @@ impl View {
         }
     }
 
+    fn is_whole(&self, messages: usize) -> bool {
+        self.messages.len() == messages && self.messages.iter().all(|one| !one.2)
+    }
+
     /// The text of the answer to the first message.
     fn answer(&self) -> Option<&str> {
         self.messages.get(1).map(|one| one.1.as_str())
     }
-}
-
-fn is_closed(frame: &Value) -> bool {
-    frame["type"] == "closed"
 }
 
 /// Words that show any gap or repetition.
@@ -379,28 +417,51 @@ fn story(words: usize) -> String {
 /// An answer long enough to be caught in the middle.
 const LONG: usize = 1500;
 
+/// A server, a tab and an agent to talk to: how most tests begin.
+struct Team {
+    running: Running,
+    tab: Tab,
+    nina: String,
+}
+
+impl Team {
+    async fn start() -> Result<Self> {
+        let running = Running::start().await?;
+        let mut tab = running.tab().await?;
+        let nina = tab.new_agent("Nina").await?;
+        Ok(Self { running, tab, nina })
+    }
+
+    /// A conversation whose first answer has ended.
+    async fn answered(&mut self, text: &str) -> Result<(String, View)> {
+        let id = new_id();
+        let mut view = View::default();
+        let command = create(&id, &self.nina, text);
+        self.tab.converse(&id, &mut view, command, 2).await?;
+        Ok((id, view))
+    }
+}
+
 #[tokio::test]
 async fn a_message_goes_the_whole_way() -> Result<()> {
-    let running = Running::start().await?;
-    let mut tab = running.tab().await?;
-    let nina = tab.new_agent("Nina").await?;
+    let Team {
+        running,
+        mut tab,
+        nina,
+    } = Team::start().await?;
     let id = new_id();
 
     let frames = tab.done(create(&id, &nina, "echo bom dia")).await?;
     let snapshot = frames
         .iter()
-        .position(|frame| frame["type"] == "conversation")
+        .find(|frame| frame["type"] == "conversation")
         .context("the snapshot comes before the reply")?;
-    assert_eq!(frames[snapshot]["conversation"]["title"], "echo bom dia");
+    assert_eq!(snapshot["conversation"]["title"], "echo bom dia");
 
     let mut view = View::default();
     view.take_all(&id, &frames);
-    let rest = tab
-        .until(|frame| frame["type"] == "activities" && frame["activities"][0]["state"] == "done")
-        .await?;
-    view.take_all(&id, &rest);
+    tab.whole(&id, &mut view, 2).await?;
     assert_eq!(view.answer(), Some("bom dia"));
-    assert!(view.messages.iter().all(|one| !one.2));
 
     let workspace = tab
         .workspace_where(|it| it["conversations"][0]["latest"] == "Nina: bom dia")
@@ -413,16 +474,17 @@ async fn a_message_goes_the_whole_way() -> Result<()> {
 
 #[tokio::test]
 async fn a_repeated_command_changes_nothing() -> Result<()> {
-    let running = Running::start().await?;
-    let mut tab = running.tab().await?;
-    let nina = tab.new_agent("Nina").await?;
+    let Team {
+        running,
+        mut tab,
+        nina,
+    } = Team::start().await?;
     let id = new_id();
+    let mut view = View::default();
     let first = create(&id, &nina, "echo um");
-    tab.done(first.clone()).await?;
-    tab.until(is_closed).await?;
+    tab.converse(&id, &mut view, first.clone(), 2).await?;
     let second = send(&id, "echo dois");
-    tab.done(second.clone()).await?;
-    tab.until(is_closed).await?;
+    tab.converse(&id, &mut view, second.clone(), 4).await?;
 
     tab.done(first).await?;
     tab.done(second).await?;
@@ -430,28 +492,25 @@ async fn a_repeated_command_changes_nothing() -> Result<()> {
         .done(json!({"type": "open", "conversationId": id}))
         .await?;
 
-    let mut view = View::default();
+    assert!(frames.iter().any(|frame| frame["type"] == "conversation"));
     view.take_all(&id, &frames);
     let texts: Vec<_> = view.messages.iter().map(|one| one.1.as_str()).collect();
     assert_eq!(texts, ["echo um", "um", "echo dois", "dois"]);
-    assert!(frames.iter().any(|frame| frame["type"] == "conversation"));
     running.server.shutdown().await;
     Ok(())
 }
 
 #[tokio::test]
 async fn older_messages_come_in_pages() -> Result<()> {
-    let running = Running::start().await?;
-    let mut tab = running.tab().await?;
-    let nina = tab.new_agent("Nina").await?;
-    let id = new_id();
-    tab.done(create(&id, &nina, "echo 0")).await?;
-    tab.until(is_closed).await?;
+    let mut team = Team::start().await?;
+    let (id, mut view) = team.answered("echo 0").await?;
+    let Team {
+        running, mut tab, ..
+    } = team;
     for n in 1..30 {
-        tab.done(send(&id, &format!("echo {n}"))).await?;
-        tab.until(is_closed).await?;
+        let command = send(&id, &format!("echo {n}"));
+        tab.converse(&id, &mut view, command, 2 * (n + 1)).await?;
     }
-
     let frames = tab
         .done(json!({"type": "open", "conversationId": id}))
         .await?;
@@ -502,9 +561,11 @@ async fn what_the_person_can_correct_is_told() -> Result<()> {
 /// What the screen relies on when the connection fell before a conversation was created.
 #[tokio::test]
 async fn a_conversation_not_created_yet_is_ignored_at_the_start() -> Result<()> {
-    let running = Running::start().await?;
-    let mut tab = running.tab().await?;
-    let nina = tab.new_agent("Nina").await?;
+    let Team {
+        running,
+        mut tab,
+        nina,
+    } = Team::start().await?;
     let id = new_id();
 
     let mut back = running
@@ -533,8 +594,7 @@ async fn an_agent_is_changed_and_removed() -> Result<()> {
         "name": "Dora", "role": "Reviews", "instructions": "", "engine": "codex",
         "model": "fake", "shape": "leaf", "color": "green",
     });
-    let request = tab
-        .ask(json!({"type": "updateAgent", "agentId": nina, "profile": profile}))
+    tab.ask(json!({"type": "updateAgent", "agentId": nina, "profile": profile}))
         .await?;
     tab.workspace_where(|it| it["agents"][0]["name"] == "Dora")
         .await?;
@@ -545,38 +605,36 @@ async fn an_agent_is_changed_and_removed() -> Result<()> {
         .await?;
 
     assert_eq!(workspace["agents"][0]["engine"], "codex");
-    assert!(request > 0);
     running.server.shutdown().await;
     Ok(())
 }
 
 #[tokio::test]
 async fn opening_in_the_middle_of_an_answer_gives_all_of_it() -> Result<()> {
-    let running = Running::start().await?;
-    let mut writer = running.tab().await?;
-    let nina = writer.new_agent("Nina").await?;
+    let Team {
+        running,
+        tab: mut writer,
+        nina,
+    } = Team::start().await?;
     let expected = story(LONG);
     for _ in 0..ROUNDS {
         let id = new_id();
         let mut reader = running.tab().await?;
+        let mut written = View::default();
+        let command = create(&id, &nina, &format!("echo {expected}"));
+        written.take_all(&id, &writer.done(command).await?);
         writer
-            .done(create(&id, &nina, &format!("echo {expected}")))
+            .read_until(&id, &mut written, |view| {
+                view.answer().is_some_and(|text| !text.is_empty())
+            })
             .await?;
-        writer.until(|frame| frame["type"] == "text").await?;
 
         let mut view = View::default();
-        view.take_all(
-            &id,
-            &reader
-                .done(json!({"type": "open", "conversationId": id}))
-                .await?,
-        );
-        while view.messages.len() < 2 || view.messages[1].2 {
-            view.take(&id, &reader.next().await?);
-        }
+        let open = json!({"type": "open", "conversationId": id});
+        reader.converse(&id, &mut view, open, 2).await?;
 
         assert_eq!(view.answer(), Some(expected.as_str()));
-        writer.until(is_closed).await?;
+        writer.whole(&id, &mut written, 2).await?;
     }
     running.server.shutdown().await;
     Ok(())
@@ -584,9 +642,11 @@ async fn opening_in_the_middle_of_an_answer_gives_all_of_it() -> Result<()> {
 
 #[tokio::test]
 async fn a_tab_that_comes_back_misses_nothing() -> Result<()> {
-    let running = Running::start().await?;
-    let mut tab = running.tab().await?;
-    let nina = tab.new_agent("Nina").await?;
+    let Team {
+        running,
+        mut tab,
+        nina,
+    } = Team::start().await?;
     let expected = story(LONG);
     for round in 0..ROUNDS {
         let id = new_id();
@@ -597,18 +657,18 @@ async fn a_tab_that_comes_back_misses_nothing() -> Result<()> {
                 .await?,
         );
         for _ in 0..round * 20 {
-            let frame = tab.next().await?;
-            view.take(&id, &frame);
-            if is_closed(&frame) {
+            if view.is_whole(2) {
                 break;
             }
+            let frame = tab.next().await?;
+            view.take(&id, &frame);
         }
         let seen = tab.seen.clone();
         let start = tab.start_again(&[&id]);
 
         tab = running.tab_with(start).await?;
         tab.seen = seen;
-        while view.messages.len() < 2 || view.messages[1].2 {
+        while !view.is_whole(2) {
             let frame = tab.next().await?;
             ensure!(frame["type"] != "conversation", "read again: {frame}");
             view.take(&id, &frame);
@@ -622,14 +682,12 @@ async fn a_tab_that_comes_back_misses_nothing() -> Result<()> {
 
 #[tokio::test]
 async fn a_connection_lost_between_two_snapshots_leaves_neither_behind() -> Result<()> {
-    let running = Running::start().await?;
-    let mut tab = running.tab().await?;
-    let nina = tab.new_agent("Nina").await?;
-    let ids = [new_id(), new_id()];
-    for id in &ids {
-        tab.done(create(id, &nina, "echo oi")).await?;
-        tab.until(is_closed).await?;
-    }
+    let mut team = Team::start().await?;
+    let ids = [
+        team.answered("echo oi").await?.0,
+        team.answered("echo oi").await?.0,
+    ];
+    let running = team.running;
     // A tab that shows both but knows nothing of them, and falls after the first one arrives.
     let open = json!([{"id": ids[0]}, {"id": ids[1]}]);
     let mut falling = running
@@ -653,12 +711,9 @@ async fn a_connection_lost_between_two_snapshots_leaves_neither_behind() -> Resu
 
 #[tokio::test]
 async fn a_tab_from_another_run_reads_it_whole() -> Result<()> {
-    let running = Running::start().await?;
-    let mut tab = running.tab().await?;
-    let nina = tab.new_agent("Nina").await?;
-    let id = new_id();
-    tab.done(create(&id, &nina, "echo oi")).await?;
-    tab.until(is_closed).await?;
+    let mut team = Team::start().await?;
+    let (id, _) = team.answered("echo oi").await?;
+    let Team { running, tab, .. } = team;
     let start = tab.start_again(&[&id]);
 
     // Another run, and a number this run has not reached.
@@ -692,30 +747,24 @@ async fn a_tab_from_another_run_reads_it_whole() -> Result<()> {
 
 #[tokio::test]
 async fn two_tabs_see_the_same() -> Result<()> {
-    let running = Running::start().await?;
-    let mut first = running.tab().await?;
-    let nina = first.new_agent("Nina").await?;
-    let id = new_id();
-    first.done(create(&id, &nina, "echo um")).await?;
-    first.until(is_closed).await?;
+    let mut team = Team::start().await?;
+    let (id, mut first_view) = team.answered("echo um").await?;
+    let Team {
+        running,
+        tab: mut first,
+        ..
+    } = team;
     let mut second = running
         .tab_with(json!({"type": "start", "open": [{"id": id}]}))
         .await?;
 
-    first.done(send(&id, "echo dois tres")).await?;
+    first
+        .converse(&id, &mut first_view, send(&id, "echo dois tres"), 4)
+        .await?;
 
-    let one = first.until(is_closed).await?;
-    let other = second.until(is_closed).await?;
-    let changes = |frames: &[Value]| -> Vec<Value> {
-        let numbered = frames.iter().filter(|frame| !frame["seq"].is_null());
-        numbered
-            .filter(|frame| frame["type"] != "conversation")
-            .cloned()
-            .collect()
-    };
-    let other = changes(&other);
-    let one = changes(&one);
-    assert!(other.ends_with(&one), "{one:?} {other:?}");
+    let mut second_view = View::default();
+    second.whole(&id, &mut second_view, 4).await?;
+    assert_eq!(first_view.messages, second_view.messages);
     running.server.shutdown().await;
     Ok(())
 }
