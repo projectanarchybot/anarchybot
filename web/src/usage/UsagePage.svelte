@@ -17,6 +17,7 @@
   import DayChart from './DayChart.svelte'
   import { forecast, monthBack, monthKey, offsetIn } from './month'
   import { rows } from './rows'
+  import { more } from '../ui/moreIcons'
 
   type Props = { workspace: Workspace }
   let { workspace }: Props = $props()
@@ -65,7 +66,7 @@
   {:else}
     <IconButton icon="chevronLeft" label={t.usagePage.previous} look="outline" onclick={() => back++} />
     <p class="min-w-28 text-center text-16 font-semibold" role="status">{monthTitle(first, now())}</p>
-    <IconButton icon="chevronRight" label={t.usagePage.next} look="outline" disabled={back === 0} onclick={() => back--} />
+    <IconButton icon={more.chevronRight} label={t.usagePage.next} look="outline" disabled={back === 0} onclick={() => back--} />
   {/if}
 {/snippet}
 

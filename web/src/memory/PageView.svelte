@@ -17,6 +17,7 @@
   import PageLink from './PageLink.svelte'
   import { pagesByTitle } from './titles'
   import Versions from './Versions.svelte'
+  import { more } from '../ui/moreIcons'
 
   type Props = {
     /** `NEW_PAGE_ID` for the form of a new one. */
@@ -70,7 +71,7 @@
           <h1 class="text-22 font-semibold [overflow-wrap:anywhere] max-mid:text-18">{page.title}</h1>
           <p class="text-13 text-muted">{t.memoryPage.changedBy(...changedBy(app, page.agentId, page.at, now()))}</p>
         </div>
-        <IconButton icon="history" label={t.memoryPage.history} look="outline" onclick={() => (listing = true)} />
+        <IconButton icon={more.history} label={t.memoryPage.history} look="outline" onclick={() => (listing = true)} />
         <!-- A phone has no room for the word beside the title. -->
         {#if narrow.current}
           <IconButton icon="squarePen" label={t.memoryPage.edit} look="outline" onclick={() => (editing = true)} />
@@ -106,7 +107,7 @@
           {#each page.mentions as mention (mention.id)}
             <li>
               <a class="flex min-h-10 items-center gap-2.5" href={pageHref(mention.id)}>
-                <Icon name="fileText" size={16} class="text-muted" />{mention.title}
+                <Icon name={more.fileText} size={16} class="text-muted" />{mention.title}
               </a>
             </li>
           {/each}

@@ -80,8 +80,8 @@ pub(crate) fn own_use<T: DeserializeOwned>(
     Some(serde_json::from_value(tagged).map_err(|error| error.to_string()))
 }
 
-/// The tools of the memory and of the skills are always there, so that a session never restarts over them. An agent
-/// without connectors or secrets pays for nothing else.
+/// The tools of the memory and of the skills are always there, so that a session never restarts over
+/// them. An agent without connectors or secrets pays for nothing else.
 #[derive(Debug)]
 pub(crate) struct Toolbox {
     offered: Arc<[OfferedTool]>,

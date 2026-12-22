@@ -1,21 +1,22 @@
 import type { SettingsGroup } from '../lib/route'
-import type { IconName } from '../ui/icons'
+import type { IconSource } from '../ui/icons'
+import { more } from '../ui/moreIcons'
 
 /** Every card of the settings. The ones that are not a group show on a phone inside another screen. */
 export type CardName = SettingsGroup | 'tema' | 'idioma' | 'onde' | 'instalar'
 
-type Look = { icon: IconName; tone: 'blue' | 'violet' | 'green' | 'orange' }
+type Look = { icon: IconSource; tone: 'blue' | 'violet' | 'green' | 'orange' }
 
 export const groupLooks: Record<CardName, Look> = {
-  modelos: { icon: 'cpu', tone: 'blue' },
-  limite: { icon: 'wallet', tone: 'blue' },
-  avisos: { icon: 'bell', tone: 'orange' },
+  modelos: { icon: more.cpu, tone: 'blue' },
+  limite: { icon: more.wallet, tone: 'blue' },
+  avisos: { icon: more.bell, tone: 'orange' },
   onde: { icon: 'send', tone: 'blue' },
-  instalar: { icon: 'smartphone', tone: 'green' },
-  conectores: { icon: 'plug', tone: 'violet' },
-  cofre: { icon: 'lock', tone: 'orange' },
-  backup: { icon: 'archive', tone: 'green' },
+  instalar: { icon: more.smartphone, tone: 'green' },
+  conectores: { icon: more.plug, tone: 'violet' },
+  cofre: { icon: more.lock, tone: 'orange' },
+  backup: { icon: more.archive, tone: 'green' },
   acesso: { icon: 'shield', tone: 'orange' },
-  tema: { icon: 'sunMoon', tone: 'violet' },
-  idioma: { icon: 'languages', tone: 'green' },
+  tema: { icon: more.sunMoon, tone: 'violet' },
+  idioma: { icon: more.languages, tone: 'green' },
 }

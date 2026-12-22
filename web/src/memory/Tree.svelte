@@ -8,6 +8,7 @@
   import AgentBadge from '../ui/AgentBadge.svelte'
   import Alert from '../ui/Alert.svelte'
   import Icon from '../ui/Icon.svelte'
+  import { more } from '../ui/moreIcons'
 
   /** Long enough not to ask at every letter of a word being typed. */
   const PAUSE_MS = 80
@@ -97,12 +98,12 @@
               href={pageHref(page.id)}
               aria-current={page.id === selected ? 'page' : undefined}
             >
-              <Icon name="fileText" size={16} class="text-muted" />
+              <Icon name={more.fileText} size={16} class="text-muted" />
               <span class="min-w-0 flex-1 truncate">{page.title}</span>
               {#if proposed.has(page.id)}
                 <span class="size-2 flex-none rounded-full bg-blue"><span class="sr-only">{t.memoryPage.proposed}</span></span>
               {/if}
-              {#if narrow.current}<Icon name="chevronRight" size={16} class="text-muted" />{/if}
+              {#if narrow.current}<Icon name={more.chevronRight} size={16} class="text-muted" />{/if}
             </a>
           </li>
         {/each}
