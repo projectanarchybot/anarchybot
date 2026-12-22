@@ -26,15 +26,25 @@ Abra o link que ele mostra. Só este computador consegue acessar.
 | `--port` | Porta | `4317` |
 | `--preview-port` | Porta da prévia do app | a seguinte à de `--port` |
 | `--project` | Primeira pasta em que os agentes trabalham | a pasta atual |
-| `--data` | Onde ficam as conversas, os backups e a chave do cofre | `~/.local/share/anarchy-bot` |
+| `--data` | Onde ficam as conversas, os backups e a chave do cofre | `~/.local/share/anarchy-bot`; no Windows, `%LOCALAPPDATA%\anarchy-bot` |
 | `--files` | Onde ficam os anexos; quem alcança a pasta consegue lê-los | `files`, dentro de `--data` |
 | `--address` | Endereço público, como `https://time.exemplo.com` | só este computador |
 | `--listen` | De onde aceita conexões | `127.0.0.1` |
 | `--preview-address` | Endereço público da prévia, outro que não o de `--address` | sem prévia fora deste computador |
-| `--shell` | Programa do terminal | `$SHELL`, ou `/bin/sh` |
-| `--find` | GNU `find`, para listar as portas do projeto | `find` |
+| `--shell` | Programa do terminal | `$SHELL`, ou `/bin/sh`; no Windows, o PowerShell |
+| `--find` | GNU `find`, para listar as portas do projeto (só no Linux) | `find` |
 
 `anarchy-bot health` diz se o servidor está bem. `anarchy-bot restore <arquivo>` volta um backup, com o servidor parado. Os anexos de cada cópia ficam na pasta `.files` ao lado dela e voltam junto; guarde as duas. O arquivo `vault.key`, na pasta de dados, não entra nos backups: sem ele, as chaves guardadas no cofre não abrem.
+
+## No Windows
+
+Para Windows x64, o programa vem num `.zip`: extraia e rode `anarchy-bot.exe` no PowerShell. Instale antes o Claude Code ou o Codex, e o [Git para Windows](https://git-scm.com/download/win) para ver as mudanças. Fechar a janela encerra o servidor e tudo o que ele abriu.
+
+O programa **não é assinado**, então o SmartScreen avisa na primeira vez: confira de onde veio o arquivo antes de escolher **Mais informações › Executar assim mesmo**.
+
+Os agentes rodam como você, como no Linux fora do Docker. Se `--data` apontar para uma pasta que outras contas do computador leem, o programa avisa ao iniciar.
+
+Os testes rodam no Windows com ferramentas de mentira. **Ainda não verificado:** uma conversa com o Claude ou o Codex de verdade, com conta; Windows em ARM.
 
 ## Avisos e aplicativo
 
@@ -50,7 +60,7 @@ No menu de uma conversa há um **terminal** (um shell na pasta do projeto) e a *
 
 Quem usa o terminal pode fazer no computador tudo o que você pode. Ele vem ligado quando o anarchy só é alcançado deste computador; com `--address` vem desligado, e ligá-lo, em Configurações, pede o código da janela do programa. No máximo 8 ao mesmo tempo; terminam junto com o programa. Só a pessoa digita neles: os agentes não os alcançam.
 
-A prévia mostra um app que está ouvindo neste computador, por uma porta própria, para que as páginas dele não possam agir como você no anarchy. Ela nunca alcança outra máquina nem as portas do próprio anarchy. Com `--address`, precisa de um endereço só dela em `--preview-address`, apontado para `--preview-port`. A lista de portas do projeto usa `/proc` e GNU `find`, então só aparece no Linux; a porta sempre pode ser digitada.
+A prévia mostra um app que está ouvindo neste computador, por uma porta própria, para que as páginas dele não possam agir como você no anarchy. Ela nunca alcança outra máquina nem as portas do próprio anarchy. Com `--address`, precisa de um endereço só dela em `--preview-address`, apontado para `--preview-port`. A lista de portas do projeto aparece no Linux (`/proc` e GNU `find`) e no Windows (`netstat`); a porta sempre pode ser digitada.
 
 ## Contas e outros modelos
 
