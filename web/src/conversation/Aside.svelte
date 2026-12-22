@@ -9,6 +9,6 @@
 
 <!-- Said beside a message, about it: why this one answers it. -->
 <p class="flex items-start gap-2 self-start text-13 text-muted">
-  <Icon name={icon} size={16} class="mt-0.5 flex-none" />
+  <Icon name={icon} size={16} class="mt-0.5" />
   <span class="flex min-w-0 flex-wrap items-center gap-x-2">{@render children()}</span>
 </p>

@@ -41,7 +41,8 @@
     {onclick}
   >
     <span class="@max-[360px]:hidden">{label}</span>
-    <Icon name={icon} class="@min-[360px]:hidden" />
+    <!-- The icon has its own display, which a class cannot take away. -->
+    <span class="flex @min-[360px]:hidden"><Icon name={icon} /></span>
   </button>
 {/snippet}
 
