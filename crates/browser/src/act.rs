@@ -9,6 +9,7 @@ use tokio::time::{Instant, sleep, timeout};
 
 use crate::{
     BrowserError,
+    cdp::Cdp,
     dom::{Dom, Element},
     page::Page,
     read,
@@ -583,6 +584,17 @@ async fn picture(page: &Page) -> Result<Done, BrowserError> {
     })
 }
 
+/// Refuses files again once dropped, also when the person takes over halfway: a page could leave
+/// some there by itself.
+struct NoMoreDownloads<'a>(&'a Cdp);
+
+impl Drop for NoMoreDownloads<'_> {
+    fn drop(&mut self) {
+        let refused = json!({"behavior": "deny"});
+        self.0.tell(None, "Browser.setDownloadBehavior", refused);
+    }
+}
+
 /// Presses on a link to a file and waits for the file, into the downloads of the folder.
 async fn download(
     page: &Page,
@@ -601,10 +613,10 @@ async fn download(
         ));
     }
     let mut events = page.cdp.events();
-    let behavior =
-        |behavior: &str| json!({"behavior": behavior, "downloadPath": into, "eventsEnabled": true});
+    let _closing = NoMoreDownloads(&page.cdp);
+    let kept = json!({"behavior": "allow", "downloadPath": into, "eventsEnabled": true});
     page.cdp
-        .call(None, "Browser.setDownloadBehavior", behavior("allow"))
+        .call(None, "Browser.setDownloadBehavior", kept)
         .await?;
     let (refusal, area) = click(page, mark, true).await?;
     let done = match refusal {
@@ -647,13 +659,6 @@ async fn download(
         .await
         .unwrap_or_else(|_| Done::failed("No file came.")),
     };
-    page.cdp
-        .call(
-            None,
-            "Browser.setDownloadBehavior",
-            json!({"behavior": "deny"}),
-        )
-        .await?;
     Ok((done, area))
 }
 

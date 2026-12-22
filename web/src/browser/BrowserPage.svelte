@@ -84,6 +84,7 @@
     return () => opened.close()
   })
 
+  const leave = () => (location.hash = conversationHref(conversation.id))
   const send = (command: BrowserCommand) => line?.send(command)
 
   let room = $state.raw<{ width: number; height: number }>()
@@ -149,7 +150,15 @@
   </main>
 
   <aside class="flex w-[320px] flex-none flex-col gap-3 overflow-y-auto max-wide:w-full max-wide:overflow-visible max-mid:px-3 max-mid:pb-3">
-    {#if activity}<Pill {activity} onstop={() => app.stop(conversation.id, activity.agentId)} />{/if}
+    {#if activity}
+      <Pill
+        {activity}
+        onstop={() => app.stop(conversation.id, activity.agentId)}
+        onresume={() => app.resume(conversation.id, activity.agentId)}
+        onwait={() => app.waitReset(conversation.id, activity.agentId)}
+        onsee={leave}
+      />
+    {/if}
 
     <section class="card flex-none" aria-labelledby="did">
       <h2 id="did" class="text-15 font-semibold">{t.browser.did(name)}</h2>
@@ -193,6 +202,6 @@
     </details>
 
     <span class="flex-1"></span>
-    <Button class="h-11 flex-none px-4.5" onclick={() => (location.hash = conversationHref(conversation.id))}>{t.browser.leave}</Button>
+    <Button class="h-11 flex-none px-4.5" onclick={leave}>{t.browser.leave}</Button>
   </aside>
 </div>

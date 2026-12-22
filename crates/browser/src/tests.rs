@@ -246,13 +246,19 @@ async fn an_agent_reads_and_acts_on_a_page() -> Result<()> {
     let using = ground.using("nina", send);
     assert_eq!(ground.browsers.inspect(&using).await.needs, Needs::Sends);
 
+    let link = mark(&page, "\"Get the report\"")?;
     let report = Request::Download {
-        r#ref: mark(&page, "\"Get the report\"")?,
+        r#ref: link.clone(),
     };
     let kept = ground.run("nina", report).await;
     assert!(kept.ok, "{}", kept.text);
     let downloaded = ground.folder.path().join("downloads/report.txt");
-    assert_eq!(fs::read_to_string(downloaded)?, "the report");
+    assert_eq!(fs::read_to_string(&downloaded)?, "the report");
+    // Only what was asked for as a file is kept.
+    fs::remove_file(&downloaded)?;
+    ground.run("nina", Request::Click { r#ref: link }).await;
+    sleep(Duration::from_millis(500)).await;
+    assert!(!downloaded.exists());
 
     let picture = ground.run("nina", Request::Picture {}).await;
     assert!(picture.picture.is_some_and(|jpeg| jpeg.starts_with("/9j/")));
