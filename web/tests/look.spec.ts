@@ -30,13 +30,20 @@ const goUp = async (page: Page) => {
   await expect(page.getByRole('button', { name: /Ir para o fim|espera você/ })).toBeVisible()
 }
 
-const appears = (role: 'dialog' | 'textbox', name: string) => (page: Page) => expect(page.getByRole(role, { name })).toBeVisible()
+const appears = (role: 'dialog' | 'textbox' | 'heading', name: string) => (page: Page) => expect(page.getByRole(role, { name })).toBeVisible()
 const newConversation = appears('dialog', 'Nova conversa')
 const form = appears('textbox', 'Nome')
 
 const press = async (page: Page, name: string | RegExp) => page.getByRole('button', { name }).click()
 
 const typeCode = (page: Page) => page.getByRole('textbox', { name: 'Código de 6 números' }).fill('482')
+
+const settingsLoaded = appears('heading', 'Tema')
+
+const opening = (button: string) => async (page: Page) => {
+  await press(page, button)
+  await expect(page.getByRole('dialog')).toBeVisible()
+}
 
 const callInDialog = async (page: Page) => {
   await page.getByRole('textbox', { name: 'O que você precisa' }).fill('Avisar o cliente um dia antes da consulta, @')
@@ -104,6 +111,16 @@ const screens: Screen[] = [
   { name: 'celular-trocar', path: '/?scene=still', size: phone, prepare: projects },
   { name: 'celular-pasta', path: '/?scene=still', size: phone, prepare: folder },
   { name: 'celular-pedidos', path: '/?scene=still#/pedidos', size: phone },
+  { name: 'config', path: '/?scene=still#/configuracoes', prepare: settingsLoaded },
+  { name: 'tablet-config', path: '/?scene=still#/configuracoes', size: tablet, prepare: settingsLoaded },
+  { name: 'celular-config', path: '/?scene=still#/configuracoes', size: phone, prepare: settingsLoaded },
+  ...(['modelos', 'limite', 'conectores', 'cofre', 'backup', 'acesso'] as const).map(
+    (group): Screen => ({ name: `celular-config-${group}`, path: `/?scene=still#/configuracoes/${group}`, size: phone }),
+  ),
+  { name: 'config-chave', path: '/?scene=still#/configuracoes', prepare: opening('Adicionar conta') },
+  { name: 'config-conector', path: '/?scene=still#/configuracoes', prepare: opening('Novo conector') },
+  { name: 'config-segredo', path: '/?scene=still#/configuracoes', prepare: opening('Guardar chave') },
+  { name: 'config-limite', path: '/?scene=still#/configuracoes', prepare: opening('Mudar limite') },
 ]
 
 for (const theme of ['light', 'dark'] as const) {

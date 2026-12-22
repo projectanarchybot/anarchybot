@@ -210,6 +210,10 @@ test('an agent is loaded from the server, saved, and a refusal is shown', async 
     tools: { files: true, commands: false, web: false, connectors: ['github'] },
   }
   expect(await server.reply('profile', { profile })).toMatchObject({ agentId: 'nina' })
+  const connectors = [{ id: 'github', name: 'GitHub', address: 'https://x', on: true }]
+  const backup = { days: [], folder: '~', copies: [] }
+  await server.reply('settings', { settings: { engines: [], connectors, secrets: [], backup, sessions: [] } })
+  await expect(page.getByRole('switch', { name: /GitHub/ })).toBeChecked()
   await expect(page.getByRole('textbox', { name: 'Instruções' })).toHaveValue('Leia antes.')
   await page.getByRole('switch', { name: /Rodar comandos/ }).check()
   await page.getByRole('button', { name: 'Salvar' }).click()

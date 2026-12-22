@@ -57,6 +57,8 @@
     else app.ask({ type: 'profile', agentId }).then(start, (error: unknown) => (loadFailure = why(error)))
   }
   load()
+  // The connectors to choose among. Without them the form still works.
+  app.change({ type: 'settings' }).catch(() => {})
 
   $effect(() => {
     if (dirty) return app.holdLeaving((go) => (leave = go))
@@ -204,7 +206,7 @@
               />
               <p class="text-13 text-muted">{t.form.autonomyHelp[draft.autonomy]}</p>
             </section>
-            <ToolList bind:tools={draft.tools} />
+            <ToolList bind:tools={draft.tools} connectors={app.settings?.connectors ?? []} />
             {#if narrow.current && !isNew}
               <Button look="danger" class="h-12 px-4.5" onclick={() => (removing = true)}>{t.form.removeConfirm(agent.name)}</Button>
             {/if}

@@ -24,11 +24,12 @@
   // Not needed to show the first screen, so downloaded apart, once the page has nothing else to do.
   const agentsPage = lazy(() => import('./agents/AgentsPage.svelte'))
   const requestsPage = lazy(() => import('./requests/RequestsPage.svelte'))
+  const settingsPage = lazy(() => import('./settings/SettingsPage.svelte'))
   const newConversation = lazy(() => import('./NewConversation.svelte'))
   const folderDialog = lazy(() => import('./projects/FolderDialog.svelte'))
 
   onMount(() => {
-    const prefetch = () => void Promise.all([agentsPage(), requestsPage(), newConversation(), folderDialog()])
+    const prefetch = () => void Promise.all([agentsPage(), requestsPage(), settingsPage(), newConversation(), folderDialog()])
     // Safari has no idle callback.
     if ('requestIdleCallback' in window) requestIdleCallback(prefetch)
     else setTimeout(prefetch, 1000)
@@ -50,6 +51,10 @@
   {#await requestsPage() then { default: RequestsPage }}<RequestsPage workspace={shown} />{/await}
 {/snippet}
 
+{#snippet settings(shown: NonNullable<typeof workspace>)}
+  {#await settingsPage() then { default: SettingsPage }}<SettingsPage workspace={shown} />{/await}
+{/snippet}
+
 {#snippet agents(shown: NonNullable<typeof workspace>)}
   {#await agentsPage() then { default: AgentsPage }}<AgentsPage workspace={shown} />{/await}
 {/snippet}
@@ -67,6 +72,8 @@
         {@render agents(workspace)}
       {:else if app.route.page === 'requests'}
         {@render requests(workspace)}
+      {:else if app.route.page === 'settings'}
+        {@render settings(workspace)}
       {:else if app.current}
         <Conversation conversation={app.current} />
       {:else if workspace.project && workspace.conversations.length === 0}

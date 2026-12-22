@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Snippet } from 'svelte'
 
-  const TONES = { field: 'bg-field', orange: 'bg-orange-soft text-orange-ink', green: 'bg-green-soft text-green-ink', red: 'bg-red-soft text-red-ink' }
+  const TONES = { field: 'bg-field', orange: 'bg-orange-soft text-orange-ink', green: 'bg-green-soft text-green-ink', red: 'bg-red-soft text-red-ink', blue: 'bg-blue-soft text-blue-ink' }
 
   type Props = { tone?: keyof typeof TONES; children: Snippet }
   let { tone = 'field', children }: Props = $props()
