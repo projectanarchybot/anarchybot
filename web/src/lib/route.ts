@@ -7,6 +7,8 @@ export type Route =
   | { page: 'agents'; id?: string; suggestedName?: string }
   /** `id` is absent on the list alone and `NEW_ROUTINE_ID` on the form of a new one. */
   | { page: 'routines'; id?: string }
+  /** `id` is a page and `NEW_PAGE_ID` the form of a new one; `notes` is the agent whose notes are shown. */
+  | { page: 'memory'; id?: string; notes?: string; suggestedTitle?: string }
   | { page: 'requests' }
   | { page: 'usage' }
   /** The sections that do not fit in the bar of a phone. */
@@ -22,6 +24,8 @@ export const AGENTS = '#/agentes'
 export const NEW_AGENT_ID = 'novo'
 export const ROUTINES = '#/rotinas'
 export const NEW_ROUTINE_ID = 'nova'
+export const MEMORY = '#/memoria'
+export const NEW_PAGE_ID = 'nova'
 export const REQUESTS = '#/pedidos'
 export const SETTINGS = '#/configuracoes'
 export const USAGE = '#/uso'
@@ -30,6 +34,10 @@ export const MORE = '#/mais'
 export const settingsHref = (group: SettingsGroup): string => `${SETTINGS}/${group}`
 export const conversationHref = (id: string): string => `#/conversa/${encodeURIComponent(id)}`
 export const routineHref = (id: string): string => `${ROUTINES}/${encodeURIComponent(id)}`
+export const pageHref = (id: string): string => `${MEMORY}/${encodeURIComponent(id)}`
+export const notesHref = (agentId: string): string => `${MEMORY}/notas/${encodeURIComponent(agentId)}`
+/** The form of a new page, with the title a link was looking for. */
+export const newPageHref = (title = ''): string => pageHref(NEW_PAGE_ID) + (title && `?titulo=${encodeURIComponent(title)}`)
 export const agentHref = (id: string): string => `${AGENTS}/${encodeURIComponent(id)}`
 /** The form of a new agent, with the name the person was looking for. */
 export const newAgentHref = (name = ''): string => agentHref(NEW_AGENT_ID) + (name && `?nome=${encodeURIComponent(name)}`)
@@ -42,6 +50,13 @@ export function readRoute(hash: string): Route {
   if (hash === MORE) return { page: 'more' }
   const routines = /^#\/rotinas(?:\/(.+))?$/.exec(hash)
   if (routines) return { page: 'routines', id: routines[1] && decodeURIComponent(routines[1]) }
+  const notes = /^#\/memoria\/notas\/(.+)$/.exec(hash)?.[1]
+  if (notes) return { page: 'memory', notes: decodeURIComponent(notes) }
+  const memory = /^#\/memoria(?:\/([^?]+))?(?:\?titulo=(.*))?$/.exec(hash)
+  if (memory) {
+    const [, page, title] = memory
+    return { page: 'memory', id: page && decodeURIComponent(page), suggestedTitle: title && decodeURIComponent(title) }
+  }
   const settings = /^#\/configuracoes(?:\/(.+))?$/.exec(hash)
   if (settings) return { page: 'settings', group: SETTINGS_GROUPS.find((group) => group === settings[1]) }
   const agents = /^#\/agentes(?:\/([^?]+))?(?:\?nome=(.*))?$/.exec(hash)

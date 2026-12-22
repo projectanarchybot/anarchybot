@@ -4,7 +4,7 @@
   import { now } from '../lib/clock.svelte'
   import { minutesSince } from '../lib/format'
   import type { AnsweredRequest, Workspace } from '../lib/protocol'
-  import { t } from '../lib/texts'
+  import { t } from '../lib/page-texts'
   import Tabs from '../Tabs.svelte'
   import AgentBadge from '../ui/AgentBadge.svelte'
   import IconTile from '../ui/IconTile.svelte'

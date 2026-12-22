@@ -1,7 +1,7 @@
 <script lang="ts">
   import { fileSize } from '../lib/format'
   import type { Attachment } from '../lib/protocol'
-  import { t } from '../lib/texts'
+  import { t } from '../lib/page-texts'
   import IconButton from '../ui/IconButton.svelte'
   import IconTile from '../ui/IconTile.svelte'
 

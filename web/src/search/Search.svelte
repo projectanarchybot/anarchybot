@@ -4,7 +4,7 @@
   import { writtenAt } from '../lib/format'
   import { latest } from '../lib/latest.svelte'
   import type { Found } from '../lib/protocol'
-  import { t } from '../lib/texts'
+  import { t } from '../lib/page-texts'
   import AgentBadge from '../ui/AgentBadge.svelte'
   import Alert from '../ui/Alert.svelte'
   import Icon from '../ui/Icon.svelte'
@@ -64,7 +64,7 @@
 </script>
 
 <Modal labelledby={titleId} placement="search" width={680} onclose={close}>
-  <h2 class="sr-only" id={titleId}>{t.search.open}</h2>
+  <h2 class="sr-only" id={titleId}>{t.openSearch}</h2>
   <div class="flex min-h-0 grow flex-col gap-3 p-3 max-mid:px-4 max-mid:pt-2">
     <div class="flex flex-none items-center gap-2">
       {#if narrow.current}

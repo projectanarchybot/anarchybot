@@ -1,7 +1,7 @@
 <script lang="ts">
   import { COLORS, SHAPES } from '../lib/agents'
   import type { AgentColor, AgentShape } from '../lib/protocol'
-  import { t } from '../lib/texts'
+  import { t } from '../lib/page-texts'
   import AgentBadge from '../ui/AgentBadge.svelte'
 
   type Props = { shape: AgentShape; color: AgentColor }

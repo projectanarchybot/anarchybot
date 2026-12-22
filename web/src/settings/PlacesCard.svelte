@@ -3,7 +3,7 @@
   import { Asking } from '../lib/asking.svelte'
   import type { Notices, Session } from '../lib/protocol'
   import { pushSupport, subscribePush, unsubscribePush } from '../lib/push'
-  import { t } from '../lib/texts'
+  import { t } from '../lib/page-texts'
   import Alert from '../ui/Alert.svelte'
   import Button from '../ui/Button.svelte'
   import Switch from '../ui/Switch.svelte'

@@ -4,7 +4,7 @@
   import { now } from '../lib/clock.svelte'
   import { dayOf, timeOfDay } from '../lib/format'
   import type { Session } from '../lib/protocol'
-  import { t } from '../lib/texts'
+  import { t } from '../lib/page-texts'
   import Alert from '../ui/Alert.svelte'
   import Button from '../ui/Button.svelte'
   import Confirm from '../ui/Confirm.svelte'

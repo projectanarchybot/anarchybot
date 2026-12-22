@@ -5,7 +5,7 @@ const MOST = 30
 const AROUND = 60
 
 /** One letter for one letter, so that places found in it are places in the text. */
-const plain = (text: string): string =>
+export const plain = (text: string): string =>
   Array.from(text, (letter) => letter.normalize('NFD').charAt(0).toLowerCase()).join('')
 
 /** Where a word of the text begins with `word`, or is exactly it. */

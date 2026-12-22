@@ -2,7 +2,7 @@
   import { useApp } from '../lib/app.svelte'
   import { Asking } from '../lib/asking.svelte'
   import type { NoticeKinds, Notices, NoticeWay } from '../lib/protocol'
-  import { t } from '../lib/texts'
+  import { t } from '../lib/page-texts'
   import Alert from '../ui/Alert.svelte'
   import Segmented from '../ui/Segmented.svelte'
   import Switch from '../ui/Switch.svelte'

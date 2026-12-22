@@ -1,8 +1,14 @@
+<script module lang="ts">
+  import { later } from '../lib/lazy'
+
+  // Only for a conversation that has files.
+  const list = later(() => import('./AttachmentList.svelte'))
+</script>
+
 <script lang="ts">
   import type { Attachment } from '../lib/protocol'
   import { t } from '../lib/texts'
   import IconButton from '../ui/IconButton.svelte'
-  import AttachmentList from './AttachmentList.svelte'
 
   type Props = { attachments: Attachment[]; onadd?: () => void; onremove: (id: string) => void }
   let { attachments, onadd, onremove }: Props = $props()
@@ -13,5 +19,7 @@
     <h2 class="flex-1 text-15 font-semibold">{t.attachments}</h2>
     <IconButton icon="plus" label={t.attach} look="field" size={32} iconSize={16} disabled={!onadd} onclick={onadd} />
   </header>
-  <AttachmentList {attachments} {onremove} />
+  {#if attachments.length > 0}
+    {#await list() then { default: AttachmentList }}<AttachmentList {attachments} {onremove} />{/await}
+  {/if}
 </section>

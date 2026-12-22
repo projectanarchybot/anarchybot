@@ -1,5 +1,6 @@
 /** This browser as a place to be told, through the push service of its maker. */
 import { install, isIphone } from './install.svelte'
+import { registerWorker } from './worker'
 
 /** `ready`, or why notices cannot be turned on here. */
 export type PushSupport = 'ready' | 'insecure' | 'installFirst' | 'unsupported' | 'blocked'
@@ -11,8 +12,6 @@ export function pushSupport(): PushSupport {
   if (!('serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window)) return 'unsupported'
   return Notification.permission === 'denied' ? 'blocked' : 'ready'
 }
-
-export const registerWorker = (): Promise<ServiceWorkerRegistration> => navigator.serviceWorker.register('/sw.js')
 
 const bytes = (base64url: string): Uint8Array<ArrayBuffer> =>
   Uint8Array.from(atob(base64url.replaceAll('-', '+').replaceAll('_', '/')), (letter) => letter.charCodeAt(0))

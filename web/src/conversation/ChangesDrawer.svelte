@@ -5,7 +5,7 @@
   import type { ConversationView } from '../lib/conversation.svelte'
   import type { Changes, DiffLine } from '../lib/protocol'
   import { why } from '../lib/refusal'
-  import { t } from '../lib/texts'
+  import { t } from '../lib/page-texts'
   import ActionButton from '../ui/ActionButton.svelte'
   import AgentBadge from '../ui/AgentBadge.svelte'
   import Alert from '../ui/Alert.svelte'

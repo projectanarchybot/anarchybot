@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { CallAddress } from '../lib/protocol'
-  import { t } from '../lib/texts'
+  import { t } from '../lib/page-texts'
   import Command from '../ui/Command.svelte'
 
   type Props = { address: CallAddress }
@@ -11,8 +11,8 @@
 
 <!-- What is only shown once. -->
 <div class="flex flex-col gap-2 rounded-2xl border border-line bg-card p-3.5">
-  <p class="text-13 font-medium text-orange-ink" role="status">{t.routines.shownOnce}</p>
-  {#each [[t.routines.address, address.url], [t.routines.secret, address.secret], [t.routines.example, example]] as [label, text] (label)}
+  <p class="text-13 font-medium text-orange-ink" role="status">{t.routinesPage.shownOnce}</p>
+  {#each [[t.routinesPage.address, address.url], [t.routinesPage.secret, address.secret], [t.routinesPage.example, example]] as [label, text] (label)}
     <div class="flex flex-col gap-1">
       <span class="text-13 text-muted">{label}</span>
       <Command command={text ?? ''} />

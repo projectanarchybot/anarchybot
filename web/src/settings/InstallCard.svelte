@@ -1,6 +1,6 @@
 <script lang="ts">
   import { install, isIphone } from '../lib/install.svelte'
-  import { t } from '../lib/texts'
+  import { t } from '../lib/page-texts'
   import Button from '../ui/Button.svelte'
   import SettingsCard from './SettingsCard.svelte'
 </script>

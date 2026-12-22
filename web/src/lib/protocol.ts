@@ -79,6 +79,10 @@ export type Workspace = {
   requests: Request[]
   /** Another one means the routines are to be asked for again. */
   routinesRev?: number
+  /** Another one means the memory is to be asked for again. */
+  memoryRev?: number
+  /** How many proposals wait for the person. */
+  proposals?: number
   /** Agents working right now, in any conversation. */
   live: { conversationId: string; activity: Activity }[]
 }
@@ -276,6 +280,46 @@ export type Routine = RoutinePlan & {
   runs: Run[]
 }
 
+/** A page of the memory of a project, as the tree names it. `folder` is empty at the root. */
+export type PageListing = { id: string; folder: string; title: string }
+
+export type MemoryPage = PageListing & {
+  text: string
+  /** Grows with each change. */
+  version: number
+  /** Who changed it last. Absent: the person. */
+  agentId?: string
+  at: number
+  /** The conversation it came from. */
+  conversation?: { id: string; title: string }
+  /** The pages that mention it. */
+  mentions: { id: string; title: string }[]
+}
+
+export type PageVersion = Pick<MemoryPage, 'version' | 'folder' | 'title' | 'text' | 'agentId' | 'at'>
+
+/** What an agent wants to keep: a page when it has a title, a note of its own when not. */
+export type Proposal = {
+  id: string
+  agentId: string
+  at: number
+  /** The page it changes. */
+  pageId?: string
+  folder: string
+  title?: string
+  text: string
+  /** The page changed after this was written from it. */
+  stale?: true
+}
+
+/** The pages of the project, who keeps notes, and what waits for the person. */
+export type Memory = { pages: PageListing[]; notes: { agentId: string; count: number }[]; proposals: Proposal[] }
+
+export type Note = { id: string; text: string; at: number }
+
+/** A page with the words searched for, and the piece of it around them. */
+export type PageFound = { id: string; title: string; before: string; match: string; after: string }
+
 /** `public`: services outside the computer of the server can reach it. */
 export type Routines = { list: Routine[]; public: boolean }
 
@@ -286,7 +330,7 @@ export type CallAddress = { url: string; secret: string }
 export type Link = { state: 'online' } | { state: 'offline'; retryAt: number } | { state: 'signedOut'; expired: boolean }
 
 /** Why the server refused. The screen writes the words. */
-export type Reason = 'missing' | 'taken' | 'folder' | 'notInstalled' | 'notSignedIn' | 'offline' | 'invalid' | 'busy' | 'server' | 'tooBig' | 'full' | 'noSession' | 'noSpace'
+export type Reason = 'missing' | 'taken' | 'folder' | 'notInstalled' | 'notSignedIn' | 'offline' | 'invalid' | 'busy' | 'server' | 'tooBig' | 'full' | 'noSession' | 'noSpace' | 'changed' | 'noRoom'
 
 export class Refusal extends Error {
   readonly reason: Reason
@@ -420,6 +464,7 @@ export type Question =
   | { type: 'answered' }
   | SettingsQuestion
   | RoutineQuestion
+  | MemoryQuestion
   /** Ends the secret the address had. */
   | { type: 'newCallAddress'; id: string }
   /** A new code to enter with. */
@@ -431,6 +476,20 @@ export type RoutineQuestion =
   | { type: 'putRoutine'; routine: RoutinePlan }
   | { type: 'removeRoutine'; id: string }
   | { type: 'runRoutine'; id: string }
+
+export type MemoryQuestion =
+  | { type: 'memory' }
+  | { type: 'memoryPage'; id: string }
+  /** `version` is the one it was written from, 0 for a new page. */
+  | { type: 'putMemoryPage'; page: Pick<MemoryPage, 'id' | 'folder' | 'title' | 'text' | 'version'> }
+  | { type: 'removeMemoryPage'; id: string }
+  | { type: 'memoryVersions'; id: string }
+  | { type: 'restoreMemoryVersion'; id: string; version: number }
+  | { type: 'searchMemory'; text: string }
+  | { type: 'memoryNotes'; agentId: string }
+  | { type: 'removeMemoryNote'; id: string }
+  /** `text` is what the person chose instead of what was proposed. */
+  | { type: 'answerProposal'; id: string; keep: boolean; text?: string }
 
 /** Each of these is answered with how the settings stand after it. */
 export type SettingsQuestion =
@@ -485,6 +544,11 @@ type ReplyData = {
   usage: MonthUsage
   routines: Routines
   callAddress: CallAddress
+  memory: Memory
+  memoryPage: MemoryPage
+  versions: PageVersion[]
+  memoryFound: PageFound[]
+  notes: Note[]
 }
 
 /** Where in its `reply` the answer to a question comes. The questions not listed here are only done or refused. */
@@ -520,6 +584,13 @@ export const ANSWERED_IN = {
   removeRoutine: 'routines',
   runRoutine: 'routines',
   newCallAddress: 'callAddress',
+  memory: 'memory',
+  memoryPage: 'memoryPage',
+  putMemoryPage: 'memoryPage',
+  restoreMemoryVersion: 'memoryPage',
+  memoryVersions: 'versions',
+  searchMemory: 'memoryFound',
+  memoryNotes: 'notes',
 } as const
 
 export type ReplyTo<T extends Question['type']> = T extends keyof typeof ANSWERED_IN ? ReplyData[(typeof ANSWERED_IN)[T]] : undefined

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { t } from '../lib/texts'
+  import { t } from '../lib/page-texts'
   import Button from './Button.svelte'
   import IconTile from './IconTile.svelte'
   import type { IconName } from './icons'

@@ -4,9 +4,9 @@ import { App as State } from './lib/app.svelte'
 // For what it listens to from the start.
 import './lib/install.svelte'
 import type { Connection } from './lib/protocol'
-import { registerWorker } from './lib/push'
 import { LiveServer, liveAddress } from './lib/server'
 import { t } from './lib/texts'
+import { registerWorker } from './lib/worker'
 
 /** The made-up project is only downloaded when the address asks for one of its scenes. */
 async function connect(): Promise<Connection> {

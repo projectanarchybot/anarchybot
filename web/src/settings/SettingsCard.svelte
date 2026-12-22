@@ -2,7 +2,7 @@
   import type { Snippet } from 'svelte'
   import { narrow } from '../lib/app.svelte'
   import { SETTINGS_GROUPS } from '../lib/route'
-  import { t } from '../lib/texts'
+  import { t } from '../lib/page-texts'
   import IconTile from '../ui/IconTile.svelte'
   import type { IconName } from '../ui/icons'
   import { groupLooks, type CardName } from './groups'

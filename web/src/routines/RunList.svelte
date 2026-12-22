@@ -3,7 +3,7 @@
   import { duration, usd } from '../lib/format'
   import type { Run, RunStatus } from '../lib/protocol'
   import { conversationHref } from '../lib/route'
-  import { t } from '../lib/texts'
+  import { t } from '../lib/page-texts'
   import { moment } from './words'
 
   type Props = { runs: Run[] }
@@ -20,7 +20,7 @@
   }
 
   function outcome({ status, tookMs, spentUsd }: Run): string {
-    if (status !== 'done' || tookMs === undefined) return t.routines.status[status]
+    if (status !== 'done' || tookMs === undefined) return t.routinesPage.status[status]
     return spentUsd === undefined ? duration(tookMs) : `${duration(tookMs)}, ${usd(spentUsd)}`
   }
 </script>

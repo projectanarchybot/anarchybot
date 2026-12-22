@@ -143,6 +143,10 @@ impl Store {
                 "DELETE FROM changes WHERE conversation_id = ?1",
                 // The next run starts another.
                 "UPDATE routines SET conversation_id = NULL WHERE conversation_id = ?1",
+                // What was kept stays, and no longer leads here.
+                "UPDATE memory_pages SET conversation_id = NULL WHERE conversation_id = ?1",
+                "UPDATE memory_notes SET conversation_id = NULL WHERE conversation_id = ?1",
+                "UPDATE memory_proposals SET conversation_id = NULL WHERE conversation_id = ?1",
             ] {
                 connection.execute(sql, [&id])?;
             }

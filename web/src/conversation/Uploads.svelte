@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { ConversationView } from '../lib/conversation.svelte'
-  import { t } from '../lib/texts'
+  import { t } from '../lib/page-texts'
   import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
 

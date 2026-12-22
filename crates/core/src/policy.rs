@@ -83,12 +83,18 @@ pub(crate) fn judge(
         Action::Command { .. } => tools.commands,
         Action::Fetch { .. } | Action::WebSearch { .. } => tools.web,
         // Giving an agent a connector or a secret is what turns these on.
-        Action::Connector { .. } | Action::SecretRequest { .. } | Action::Other => true,
+        Action::Connector { .. }
+        | Action::SecretRequest { .. }
+        | Action::Memory { .. }
+        | Action::Other => true,
     };
     if !has_tool {
         return Verdict::Refuse(TOOL_OFF);
     }
     match action {
+        // Reading what the team keeps changes nothing, and what is proposed waits for the person
+        // in the memory itself.
+        Action::Memory { .. } => Verdict::Allow,
         Action::Read { path } => reading(autonomy, folder, attached, path, None),
         Action::Search { path, pattern } => {
             reading(autonomy, folder, attached, path, pattern.as_deref())
@@ -681,6 +687,10 @@ mod tests {
             verdicts(&folder, &ALL, &Action::Other),
             [NO, Verdict::Ask, Verdict::Ask]
         );
+        let memory = Action::Memory {
+            about: "Pix".to_owned(),
+        };
+        assert_eq!(verdicts(&folder, &ALL, &memory), [Verdict::Allow; 3]);
         Ok(())
     }
 

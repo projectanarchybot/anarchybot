@@ -1,5 +1,6 @@
-//! The tools of our own that one turn offers its engine: those of the connectors of the agent, and
-//! the web request with its secrets. Their use is judged like any other, and done here.
+//! The tools of our own that one turn offers its engine: those of the memory of the team, those of
+//! the connectors of the agent, and the web request with its secrets. Their use is judged like any
+//! other, and done here.
 
 use std::{
     collections::{HashMap, HashSet},
@@ -8,19 +9,29 @@ use std::{
 };
 
 use anarchy_engine::{Action, OfferedTool, ToolCall, ToolReply};
-use anarchy_store::Agent;
+use anarchy_store::{Agent, ConversationId};
 use anarchy_tools::{Http, REQUEST_TOOL, SecretRequest, request_tool, text::slug};
 
-use crate::{Inner, connectors::Link, log, vault::Secret};
+use crate::{
+    Inner,
+    connectors::Link,
+    log,
+    memory::tools::{Desk, MemoryRequest, memory_tools},
+    vault::Secret,
+};
 
 /// The longest name a tool is offered by, leaving room for what the engine puts before it.
 const LONGEST_NAME: usize = 48;
 const MOST_TOOLS: usize = 128;
 
-/// Empty for an agent without connectors or secrets, which then pays for none of this.
+/// The tools of the memory are always there, so that a session never restarts over them. An agent
+/// without connectors or secrets pays for nothing else.
 #[derive(Debug)]
 pub(crate) struct Toolbox {
     offered: Arc<[OfferedTool]>,
+    desk: Arc<Desk>,
+    /// What the agent is told is kept in memory. Empty when nothing is.
+    brief: String,
     connected: HashMap<String, (Arc<Link>, String)>,
     secrets: Vec<(String, Secret)>,
     http: Http,
@@ -28,6 +39,10 @@ pub(crate) struct Toolbox {
 
 /// One use of one of these tools, ready to be done.
 pub(crate) enum Use {
+    Memory {
+        request: MemoryRequest,
+        desk: Arc<Desk>,
+    },
     Connector {
         link: Arc<Link>,
         tool: String,
@@ -42,6 +57,7 @@ pub(crate) enum Use {
 impl Use {
     pub(crate) async fn run(self) -> ToolReply {
         match self {
+            Self::Memory { request, desk } => desk.run(request).await,
             Self::Connector {
                 link,
                 tool,
@@ -67,11 +83,12 @@ impl Toolbox {
         Arc::clone(&self.offered)
     }
 
-    /// Tells one set of tools from another. Empty when there are none.
+    pub(crate) fn brief(&self) -> &str {
+        &self.brief
+    }
+
+    /// Tells one set of tools from another.
     pub(crate) fn fingerprint(&self) -> String {
-        if self.offered.is_empty() {
-            return String::new();
-        }
         let mut hasher = DefaultHasher::new();
         for tool in &*self.offered {
             tool.name.hash(&mut hasher);
@@ -87,7 +104,11 @@ impl Toolbox {
         if call.action != Action::Other {
             return;
         }
-        if let Some((link, tool)) = self.connected.get(&call.tool) {
+        if let Some(request) = MemoryRequest::parse(&call.tool, &call.input) {
+            call.action = Action::Memory {
+                about: request.map_or_else(|_| String::new(), |request| request.about()),
+            };
+        } else if let Some((link, tool)) = self.connected.get(&call.tool) {
             call.action = Action::Connector {
                 connector: link.name.clone(),
                 tool: tool.clone(),
@@ -108,6 +129,12 @@ impl Toolbox {
 
     /// What a use would do, or why it cannot be done.
     pub(crate) fn prepare(self: &Arc<Self>, call: &ToolCall) -> Result<Use, ToolReply> {
+        if let Some(request) = MemoryRequest::parse(&call.tool, &call.input) {
+            return Ok(Use::Memory {
+                request: request.map_err(ToolReply::failed)?,
+                desk: Arc::clone(&self.desk),
+            });
+        }
         if let Some((link, tool)) = self.connected.get(&call.tool) {
             return Ok(Use::Connector {
                 link: Arc::clone(link),
@@ -145,8 +172,14 @@ fn name_of(connector: &str, tool: &str, taken: &mut HashSet<String>) -> String {
 }
 
 impl Inner {
-    /// What a turn of this agent offers. Without `wait`, only what is already known.
-    pub(crate) async fn toolbox(self: &Arc<Self>, agent: &Agent, wait: bool) -> Arc<Toolbox> {
+    /// What a turn of this agent offers in a conversation. Without `wait`, only what is already
+    /// known.
+    pub(crate) async fn toolbox(
+        self: &Arc<Self>,
+        agent: &Agent,
+        conversation_id: &ConversationId,
+        wait: bool,
+    ) -> Arc<Toolbox> {
         let mut secrets = Vec::new();
         match self.store.granted(agent.id.clone()).await {
             Ok(granted) => {
@@ -163,8 +196,10 @@ impl Inner {
             }
             Err(error) => log("could not read the secrets of an agent", &error),
         }
-        let mut offered = Vec::new();
-        let mut taken = HashSet::new();
+        let desk = Desk::new(Arc::clone(self), agent, conversation_id.clone());
+        let brief = desk.brief().await;
+        let mut offered = memory_tools();
+        let mut taken: HashSet<_> = offered.iter().map(|tool| tool.name.clone()).collect();
         if !secrets.is_empty() {
             let names: Vec<_> = secrets.iter().map(|(name, _)| name.as_str()).collect();
             offered.push(request_tool(&names));
@@ -188,6 +223,8 @@ impl Inner {
         }
         Arc::new(Toolbox {
             offered: offered.into(),
+            desk: Arc::new(desk),
+            brief,
             connected,
             secrets,
             http: self.connectors.http.clone(),

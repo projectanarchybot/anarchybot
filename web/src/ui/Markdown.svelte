@@ -1,13 +1,16 @@
 <script lang="ts">
   import type { Token, Tokens } from 'marked'
+  import type { Snippet } from 'svelte'
   import { decodeEntities, safeHref } from '../lib/markdown'
 
   type Props = {
     blocks: Token[]
     /** Shows where the text is being written. */
     caret?: boolean
+    /** Draws a `[[Title]]`, in a text that was read for them. */
+    wiki?: Snippet<[string]>
   }
-  let { blocks, caret = false }: Props = $props()
+  let { blocks, caret = false, wiki }: Props = $props()
 
   const lastBlock = $derived(blocks.findLastIndex((block) => block.type !== 'space'))
 </script>
@@ -29,6 +32,8 @@
       <del>{@render inline((token as Tokens.Del).tokens)}</del>
     {:else if token.type === 'codespan'}
       <code>{(token as Tokens.Codespan).text}</code>
+    {:else if token.type === 'wiki' && wiki}
+      {@render wiki((token as Tokens.Generic).title as string)}
     {:else if token.type === 'br'}
       <br />
     {:else if token.type === 'link'}

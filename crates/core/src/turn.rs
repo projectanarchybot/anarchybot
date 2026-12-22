@@ -208,7 +208,7 @@ impl Inner {
             saved: None,
             steps: HashMap::new(),
             gave_up: false,
-            toolbox: self.toolbox(&turn.agent, true).await,
+            toolbox: self.toolbox(&turn.agent, &turn.conversation_id, true).await,
         };
         let answer = self.answer(&turn, &stop, &mut draft).await;
         let (text, gave_up, answer_id) = (draft.text, draft.gave_up, draft.answer_id);

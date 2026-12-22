@@ -10,6 +10,8 @@ mod entering;
 mod files;
 #[path = "server/history.rs"]
 mod history;
+#[path = "server/memory.rs"]
+mod memory;
 #[path = "server/notices.rs"]
 mod notices;
 #[path = "server/permissions.rs"]

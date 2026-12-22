@@ -2,7 +2,7 @@
   import { narrow, useApp } from '../lib/app.svelte'
   import { list } from '../lib/format'
   import type { Agent, Secret } from '../lib/protocol'
-  import { t } from '../lib/texts'
+  import { t } from '../lib/page-texts'
   import IconButton from '../ui/IconButton.svelte'
   import ItemRow from './ItemRow.svelte'
   import SecretDialog from './SecretDialog.svelte'

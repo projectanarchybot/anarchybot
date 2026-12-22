@@ -2,6 +2,7 @@ import archive from 'lucide-static/icons/archive.svg?raw'
 import arrowDown from 'lucide-static/icons/arrow-down.svg?raw'
 import arrowUp from 'lucide-static/icons/arrow-up.svg?raw'
 import bell from 'lucide-static/icons/bell.svg?raw'
+import bookOpen from 'lucide-static/icons/book-open.svg?raw'
 import calendarClock from 'lucide-static/icons/calendar-clock.svg?raw'
 import chartColumn from 'lucide-static/icons/chart-column.svg?raw'
 import check from 'lucide-static/icons/check.svg?raw'
@@ -24,6 +25,7 @@ import folder from 'lucide-static/icons/folder.svg?raw'
 import gitBranch from 'lucide-static/icons/git-branch.svg?raw'
 import globe from 'lucide-static/icons/globe.svg?raw'
 import hand from 'lucide-static/icons/hand.svg?raw'
+import history from 'lucide-static/icons/history.svg?raw'
 import image from 'lucide-static/icons/image.svg?raw'
 import inbox from 'lucide-static/icons/inbox.svg?raw'
 import key from 'lucide-static/icons/key-round.svg?raw'
@@ -64,6 +66,7 @@ export const icons = {
   arrowDown,
   arrowUp,
   bell,
+  bookOpen,
   calendarClock,
   chartColumn,
   check,
@@ -86,6 +89,7 @@ export const icons = {
   gitBranch,
   globe,
   hand,
+  history,
   image,
   inbox,
   key,

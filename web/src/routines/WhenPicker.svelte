@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { When } from '../lib/protocol'
-  import { t } from '../lib/texts'
+  import { t } from '../lib/page-texts'
   import Segmented from '../ui/Segmented.svelte'
   import Select from '../ui/Select.svelte'
   import { clockWhen } from './plan'
@@ -19,16 +19,16 @@
 </script>
 
 <Segmented
-  label={t.routines.when}
+  label={t.routinesPage.when}
   fill
-  options={(['clock', 'every', 'call'] as const).map((value) => ({ value, label: t.routines.kinds[value] }))}
+  options={(['clock', 'every', 'call'] as const).map((value) => ({ value, label: t.routinesPage.kinds[value] }))}
   bind:value={() => when.kind, (kind) => (when = START[kind]())}
 />
 
 {#if when.kind === 'clock'}
   <div class="flex flex-wrap items-center gap-x-1 gap-y-3">
     <fieldset class="flex min-w-56 flex-1 gap-1" disabled={when.monthDay !== undefined}>
-      <legend class="sr-only">{t.routines.days}</legend>
+      <legend class="sr-only">{t.routinesPage.days}</legend>
       {#each DAYS as day (day)}
         <label class="day">
           <input
@@ -49,7 +49,7 @@
     <input
       type="time"
       class="control h-10 w-auto! tabular-nums max-mid:h-11"
-      aria-label={t.routines.time}
+      aria-label={t.routinesPage.time}
       required
       value={when.at.padStart(5, '0')}
       oninput={(event) => {
@@ -58,20 +58,20 @@
     />
   </div>
   <Select
-    aria-label={t.routines.monthDay}
+    aria-label={t.routinesPage.monthDay}
     value={String(when.monthDay ?? '')}
     onchoose={(day) => {
       if (when.kind === 'clock') when = { ...when, monthDay: day === '' ? undefined : Number(day) }
     }}
   >
-    <option value="">{t.routines.byWeek}</option>
+    <option value="">{t.routinesPage.byWeek}</option>
     {#each { length: 31 }, index}
-      <option value={String(index + 1)}>{t.routines.dayOfMonth(index + 1)}</option>
+      <option value={String(index + 1)}>{t.routinesPage.dayOfMonth(index + 1)}</option>
     {/each}
   </Select>
 {:else if when.kind === 'every'}
   <Select
-    aria-label={t.routines.interval}
+    aria-label={t.routinesPage.interval}
     value={String(when.minutes)}
     onchoose={(minutes) => (when = { kind: 'every', minutes: Number(minutes) })}
   >
@@ -80,7 +80,7 @@
     {/each}
   </Select>
 {:else}
-  <p class="text-13 text-muted">{t.routines.callHint}</p>
+  <p class="text-13 text-muted">{t.routinesPage.callHint}</p>
 {/if}
 
 <style>
