@@ -1,5 +1,6 @@
 <script lang="ts">
   import { narrow } from '../lib/app.svelte'
+  import { doing } from '../conversation/describe'
   import { atWork } from '../lib/agents'
   import { now } from '../lib/clock.svelte'
   import { since, stopwatch } from '../lib/format'
@@ -34,7 +35,7 @@
         <li>
           <a href={agentHref(agent.id)} class={['block rounded-full', current && 'outline-2 -outline-offset-2 outline-ink']} aria-current={current ? 'page' : undefined}>
             {#if working}
-              <Pill lit top={working.detail ?? working.title ?? t.agentState.working} bottom={agent.name}>
+              <Pill lit top={working.step ? doing(working.step) : (working.title ?? t.agentState.working)} bottom={agent.name}>
                 {#snippet lead()}<AgentBadge {agent} size={40} />{/snippet}
                 {#snippet end()}
                   <span class="pr-1 text-[17px] font-medium text-pill-green tabular-nums">{stopwatch(now() - working.since)}</span>

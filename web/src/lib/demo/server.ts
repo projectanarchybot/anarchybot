@@ -1,23 +1,27 @@
 import { choosable } from '../agents'
 import { begin } from '../begin'
 import { parentFolder } from '../folders'
-import type {
-  Activity,
-  Agent,
-  Answer,
-  Connection,
-  Conversation,
-  ConversationSummary,
-  DiffLine,
-  Folder,
-  Message,
-  Profile,
-  Question,
-  ReplyTo,
-  ServerEvent,
-  Workspace,
+import {
+  Refusal,
+  type Activity,
+  type Agent,
+  type AnsweredRequest,
+  type Answer,
+  type Connection,
+  type Conversation,
+  type ConversationSummary,
+  type DiffLine,
+  type Folder,
+  type Message,
+  type Profile,
+  type Question,
+  type ReplyTo,
+  type ServerEvent,
+  type Settings,
+  type Workspace,
 } from '../protocol'
 import {
+  answeredBefore,
   conversations,
   elsewhere,
   folders,
@@ -31,9 +35,10 @@ import {
   wholeFile,
   workspace,
 } from './data'
+import { changeSettings, demoSettings, emptySettings } from './settings'
 
-/** `live` keeps going by itself. The others stand still, to be looked at and measured. */
-export type Scene = 'live' | 'still' | 'states' | 'offline' | 'hostile'
+/** `live` keeps going by itself. The others stand still, to be looked at and measured. `first` is before any choice. */
+export type Scene = 'live' | 'still' | 'states' | 'offline' | 'hostile' | 'first'
 
 type Turn = { conversationId: string; agentId: string; text: string }
 
@@ -42,6 +47,8 @@ export class DemoServer implements Connection {
   #scene: Scene
   #emit: (event: ServerEvent) => void = () => {}
   #workspace: Workspace = workspace
+  #settings: Settings = demoSettings
+  #answered: AnsweredRequest[] = answeredBefore
   #conversations: Map<string, Conversation>
   /** What each conversation still has to answer. The first turn is the one running. */
   #turns = new Map<string, Turn[]>()
@@ -55,6 +62,12 @@ export class DemoServer implements Connection {
     this.#scene = scene
     const list = scene === 'states' ? [states, ...conversations.slice(1)] : scene === 'hostile' ? [{ ...hostile, id: pix.id }] : conversations
     this.#conversations = new Map(list.map((conversation) => [conversation.id, conversation]))
+    if (scene !== 'first') return
+    const { models } = workspace
+    this.#workspace = { projects: [], models, agents: [], conversations: [], requests: [], live: [] }
+    this.#settings = emptySettings
+    this.#conversations.clear()
+    this.#elsewhere.clear()
   }
 
   start(onEvent: (event: ServerEvent) => void): void {
@@ -94,7 +107,50 @@ export class DemoServer implements Connection {
         return this.#setWorkspace({
           agents: this.#workspace.agents.map((agent) => (agent.id === question.agentId ? { ...agent, removed: true } : agent)),
         })
+      case 'answer':
+        return this.#answer(question.approvalId, question.answer)
+      case 'answered':
+        return this.#answered
+      case 'newCode':
+        return '482913'
+      default:
+        this.#settings = changeSettings(this.#settings, question)
+        if (question.type === 'setLimit' && this.#workspace.spend) {
+          this.#setWorkspace({ spend: { usedUsd: this.#workspace.spend.usedUsd, limitUsd: question.limitUsd } })
+        }
+        return this.#settings
     }
+  }
+
+  #answer(approvalId: string, answer: Answer): void {
+    const request = this.#workspace.requests.find((one) => one.approval.id === approvalId)
+    if (!request) return
+    const { conversationId, messageId, agentId, approval } = request
+    setTimeout(() => {
+      const conversation = this.#conversations.get(conversationId)
+      const refused = answer === 'refuse'
+      const answered = { ...approval, answer }
+      this.#emit({ type: 'approval', conversationId, messageId, approval: answered })
+      this.#emit({
+        type: 'step',
+        conversationId,
+        messageId,
+        step: { id: approval.id, kind: approval.kind, target: approval.target, status: refused ? 'refused' : 'done', tookMs: 1400 },
+      })
+      this.#setActivity(conversationId, agentId)
+      if (conversation?.changes) {
+        const { approvalMessageId: _, ...changes } = conversation.changes
+        this.#emit({ type: 'changes', conversationId, changes })
+      }
+      this.#answered = [{ ...request, approval: answered, answeredAt: Date.now() }, ...this.#answered]
+      this.#setWorkspace({ requests: this.#workspace.requests.filter((one) => one !== request) })
+      this.#setSummary(conversationId, { waiting: 0 })
+      this.#queue({
+        conversationId,
+        agentId,
+        text: refused ? 'Certo, não fiz. O que você quer mudar antes?' : 'Pronto. Deu certo e nada mais mudou no projeto.',
+      })
+    }, 700)
   }
 
   #folders(path: string): Folder[] {
@@ -114,7 +170,7 @@ export class DemoServer implements Connection {
     const known = this.#projectAt(path)
     if (known) return known.id
     if (path === LOCKED_FOLDER || !folders[parentFolder(path)]?.some((folder) => folder.path === path)) {
-      throw new Error('the folder cannot be read')
+      throw new Refusal('folder', 'the folder cannot be read')
     }
     const id = this.#newId()
     const name = path.slice(path.lastIndexOf('/') + 1)
@@ -126,21 +182,21 @@ export class DemoServer implements Connection {
   #showProject(id: string): void {
     const { project, projects, conversations } = this.#workspace
     const next = projects.find((one) => one.id === id)
-    if (!next) throw new Error('there is no such project')
+    if (!next) throw new Refusal('missing')
     if (project) this.#elsewhere.set(project.id, conversations)
     this.#setWorkspace({ project: next, conversations: this.#elsewhere.get(id) ?? [] })
   }
 
   #profile(agentId: string): Profile {
     const agent = this.#workspace.agents.find((one) => one.id === agentId)
-    if (!agent) throw new Error('there is no such agent')
+    if (!agent) throw new Refusal('missing')
     return this.#profiles.get(agentId) ?? profileOf(agent)
   }
 
   #keepAgent(id: string, profile: Profile): void {
     const { agents } = this.#workspace
     if (choosable(agents).some((other) => other.id !== id && other.name === profile.name)) {
-      throw new Error('this name or folder is already taken')
+      throw new Refusal('taken')
     }
     this.#profiles.set(id, profile)
     const { name, role, engine, model, shape, color, limitUsd } = profile
@@ -164,33 +220,6 @@ export class DemoServer implements Connection {
   send(id: string, message: Message): void {
     this.#emit({ type: 'message', conversationId: id, message })
     this.#reply(id, message)
-  }
-
-  answer(conversationId: string, messageId: string, answer: Answer): void {
-    const conversation = this.#conversations.get(conversationId)
-    const { approval, agentId } = conversation?.messages.find((message) => message.id === messageId) ?? {}
-    if (!conversation || !approval || !agentId) return
-    setTimeout(() => {
-      const refused = answer === 'refuse'
-      this.#emit({ type: 'answered', conversationId, messageId, answer })
-      this.#emit({
-        type: 'step',
-        conversationId,
-        messageId,
-        step: { id: approval.id, label: approval.command, status: refused ? 'failed' : 'done', ...(refused ? {} : { tookMs: 1400 }) },
-      })
-      this.#setActivity(conversationId, agentId)
-      if (conversation.changes) {
-        const { approvalMessageId: _, ...changes } = conversation.changes
-        this.#emit({ type: 'changes', conversationId, changes })
-      }
-      this.#setSummary(conversationId, { waiting: 0 })
-      this.#queue({
-        conversationId,
-        agentId,
-        text: refused ? 'Certo, não fiz. O que você quer mudar antes?' : 'Pronto. Deu certo e nada mais mudou no projeto.',
-      })
-    }, 700)
   }
 
   stop(conversationId: string, agentId: string): void {
@@ -338,7 +367,7 @@ export class DemoServer implements Connection {
   }
 }
 
-const SCENES: readonly Scene[] = ['live', 'still', 'states', 'offline', 'hostile']
+const SCENES: readonly Scene[] = ['live', 'still', 'states', 'offline', 'hostile', 'first']
 
 export function readScene(wanted: string): Scene {
   return SCENES.find((scene) => scene === wanted) ?? 'live'

@@ -4,9 +4,11 @@
   import { narrow, useApp } from '../lib/app.svelte'
   import type { ConversationView } from '../lib/conversation.svelte'
   import type { Changes, DiffLine } from '../lib/protocol'
+  import { why } from '../lib/refusal'
   import { t } from '../lib/texts'
   import ActionButton from '../ui/ActionButton.svelte'
   import AgentBadge from '../ui/AgentBadge.svelte'
+  import Alert from '../ui/Alert.svelte'
   import Button from '../ui/Button.svelte'
   import ChangeMeter from '../ui/ChangeMeter.svelte'
   import Icon from '../ui/Icon.svelte'
@@ -37,6 +39,9 @@
   let whole = $state.raw<Record<string, DiffLine[] | undefined>>({})
   let showWhole = $state(false)
   let asked = $state(false)
+  let failure = $state<string | undefined>()
+  /** The request to send these changes, while it waits. */
+  const request = $derived(changes.approvalMessageId ? conversation.message(changes.approvalMessageId)?.approval : undefined)
 
   const phase = $derived(!changes.approvalMessageId ? 'done' : asked ? 'busy' : 'idle')
 
@@ -50,9 +55,13 @@
   }
 
   function authorize() {
-    if (!changes.approvalMessageId) return
+    if (!request) return
     asked = true
-    app.answer(conversation, changes.approvalMessageId, 'once')
+    failure = undefined
+    app.ask({ type: 'answer', approvalId: request.id, answer: 'once' }).catch((error: unknown) => {
+      asked = false
+      failure = why(error)
+    })
   }
 
   function drawer(dialog: HTMLDialogElement) {
@@ -139,6 +148,8 @@
         </section>
       {/each}
 
+      {#if failure}<Alert>{failure}</Alert>{/if}
+
       {#each changes.reviews as review, index (index)}
         {const reviewer = $derived(app.agent(review.agentId))}
         <div class="flex items-start gap-3">
@@ -159,7 +170,7 @@
       <ActionButton
         label={t.authorizeSend}
         busyLabel={t.sendingAnswer}
-        doneLabel={t.authorized}
+        doneLabel={t.answers.once}
         {phase}
         class="h-10 px-4.5 max-mid:h-12 max-mid:flex-1 max-mid:[--half:24px]"
         onclick={authorize}

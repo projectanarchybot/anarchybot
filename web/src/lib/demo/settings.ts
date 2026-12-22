@@ -1,0 +1,99 @@
+/** The settings of the made-up computer, changed as the server would change them. */
+import { Refusal, type Engine, type Settings, type SettingsQuestion } from '../protocol'
+
+const DAY = 86_400_000
+
+const at = (daysAgo: number, hour: number, minute: number): number => new Date().setHours(hour, minute, 0, 0) - daysAgo * DAY
+
+const copy = (daysAgo: number) => ({ name: `anarchy-${daysAgo}.db`, at: at(daysAgo, 3, 0), bytes: 84_000_000 - daysAgo * 200_000 })
+const copies = Array.from({ length: 14 }, (_, daysAgo) => copy(daysAgo))
+
+export const demoSettings: Settings = {
+  engines: [
+    { engine: 'claude', installed: true, version: '2.1.0', account: 'login' },
+    { engine: 'codex', installed: true, version: '0.72.0', account: 'key', keyEnd: '4f2a' },
+  ],
+  limitUsd: 50,
+  connectors: [
+    { id: 'github', name: 'GitHub', address: 'https://mcp.example.com/github', on: true, tools: 14 },
+    { id: 'banco', name: 'Banco de teste', address: 'http://localhost:4000', on: true, tools: 3 },
+    { id: 'agenda', name: 'Agenda Google', address: 'https://mcp.example.com/calendar', on: false, error: 'refused' },
+  ],
+  secrets: [
+    { id: 'pix', name: 'Chave do Pix de teste', end: '91c0', agentIds: ['nina'] },
+    { id: 'whatsapp', name: 'Token do WhatsApp', end: '7ae3', agentIds: ['tobias'] },
+  ],
+  backup: { at: copies[0]?.at, bytes: copies[0]?.bytes, days: copies.map((one) => one.at), folder: '~/.local/share/anarchy/backups', copies },
+  sessions: [
+    { id: 'this', name: 'Chrome no Linux', at: Date.now(), current: true },
+    { id: 'phone', name: 'Celular', at: at(1, 21, 14) },
+  ],
+}
+
+/** A computer where nothing was set up yet. */
+export const emptySettings: Settings = {
+  engines: [
+    { engine: 'claude', installed: true, version: '2.1.0' },
+    { engine: 'codex', installed: false },
+  ],
+  connectors: [],
+  secrets: [],
+  backup: { days: [], folder: demoSettings.backup.folder, copies: [] },
+  sessions: demoSettings.sessions.slice(0, 1),
+}
+
+/** The address of a connector that never answers, to see how that is told. */
+export const SILENT_ADDRESS = 'http://localhost:9'
+
+const withEngine = (settings: Settings, engine: Engine, change: Partial<Settings['engines'][number]>): Settings => ({
+  ...settings,
+  engines: settings.engines.map((one) => (one.engine === engine ? { ...one, ...change } : one)),
+})
+
+function replaced<T extends { id: string }>(list: T[], next: T): T[] {
+  return list.some((one) => one.id === next.id) ? list.map((one) => (one.id === next.id ? next : one)) : [...list, next]
+}
+
+const without = <T extends { id: string }>(list: T[], id: string): T[] => list.filter((one) => one.id !== id)
+
+/** The settings after the change asked for. */
+export function changeSettings(settings: Settings, question: SettingsQuestion): Settings {
+  switch (question.type) {
+    case 'settings':
+      return settings
+    case 'setKey':
+      return withEngine(settings, question.engine, {
+        account: question.key ? 'key' : undefined,
+        keyEnd: question.key?.slice(-4),
+      })
+    case 'connect':
+      return withEngine(settings, question.engine, { account: 'login' })
+    case 'setLimit':
+      return { ...settings, limitUsd: question.limitUsd }
+    case 'putConnector': {
+      const { id, name, address, on } = question
+      if (address === SILENT_ADDRESS) throw new Refusal('offline')
+      const tools = settings.connectors.find((one) => one.id === id)?.tools ?? 2
+      return { ...settings, connectors: replaced(settings.connectors, { id, name, address, on, tools }) }
+    }
+    case 'removeConnector':
+      return { ...settings, connectors: without(settings.connectors, question.id) }
+    case 'putSecret': {
+      const { id, name, value, agentIds } = question
+      const end = value?.slice(-4) ?? settings.secrets.find((one) => one.id === id)?.end ?? ''
+      return { ...settings, secrets: replaced(settings.secrets, { id, name, end, agentIds }) }
+    }
+    case 'removeSecret':
+      return { ...settings, secrets: without(settings.secrets, question.id) }
+    case 'backUp': {
+      const made = { ...copy(0), at: Date.now() }
+      const { backup } = settings
+      return {
+        ...settings,
+        backup: { ...backup, at: made.at, bytes: made.bytes, days: [made.at, ...backup.days], copies: [made, ...backup.copies] },
+      }
+    }
+    case 'endSession':
+      return { ...settings, sessions: without(settings.sessions, question.id) }
+  }
+}

@@ -8,6 +8,7 @@
   import { t } from './lib/texts'
   import ProjectSelect from './projects/ProjectSelect.svelte'
   import AgentBadge from './ui/AgentBadge.svelte'
+  import Alert from './ui/Alert.svelte'
   import Button from './ui/Button.svelte'
   import Icon from './ui/Icon.svelte'
   import IconButton from './ui/IconButton.svelte'
@@ -38,6 +39,7 @@
   >
     <h1 class="text-center text-34 font-semibold text-balance max-mid:text-22">{t.emptyTitle(workspace.project.name)}</h1>
 
+    {#if app.createRefused}<Alert>{t.notStarted(t.refusal[app.createRefused])}</Alert>{/if}
     <div class="box">
       <MentionField
         class="max-h-[40vh] min-h-16 w-full px-2.5 pt-2 text-16 leading-[26px] mid:text-[17px]"

@@ -3,6 +3,7 @@
   import { now } from '../lib/clock.svelte'
   import { stopwatch } from '../lib/format'
   import type { Activity } from '../lib/protocol'
+  import { agentHref, settingsHref } from '../lib/route'
   import { t } from '../lib/texts'
   import AgentBadge from '../ui/AgentBadge.svelte'
   import Icon from '../ui/Icon.svelte'
@@ -66,11 +67,12 @@
     {:else if activity.state === 'stopped'}
       {@render action(t.pill.resume, 'play', onresume)}
     {:else if activity.state === 'failed' && activity.kind === 'signedOut'}
-      {@render action(t.pill.connect, 'logIn', undefined)}
+      {@render action(t.pill.connect, 'logIn', () => (location.hash = settingsHref('modelos')))}
     {:else if activity.state === 'failed'}
       {@render action(t.pill.retry, 'retry', onresume)}
     {:else}
-      {@render action(t.pill.raise, 'trendingUp', undefined)}
+      {@const raise = activity.of === 'all' ? settingsHref('limite') : agentHref(activity.agentId)}
+      {@render action(t.pill.raise, 'trendingUp', () => (location.hash = raise))}
     {/if}
   {/snippet}
 </Pill>

@@ -1,15 +1,18 @@
 import {
   ANSWERED_IN,
+  Refusal,
   type Command,
   type Connection,
   type Message,
   type Order,
   type Question,
+  type Reason,
   type ReplyTo,
   type ServerEvent,
   type ServerFrame,
   type TabFrame,
 } from './protocol'
+import { remembered } from './storage'
 
 const FIRST_WAIT_MS = 300
 const LONGEST_WAIT_MS = 10_000
@@ -19,29 +22,15 @@ const SPREAD = 0.3
 const STEADY_MS = 5000
 /** Under which the tab keeps the project the person chose. */
 const PROJECT_KEY = 'project'
+/** Kept once this browser was in, to tell an expired session from a first visit. */
+const ENTERED_KEY = 'entered'
+/** The close code of a session that was ended. */
+const ENDED = 1008
 
 type Waiting = {
   frame: Command & { request: number }
   /** Only for questions. */
   asker?: { resolve: (value: unknown) => void; reject: (reason: Error) => void }
-}
-
-/** A browser that keeps nothing still shows the page: it only forgets the choice. */
-const remembered = {
-  read(): string | undefined {
-    try {
-      return globalThis.localStorage?.getItem(PROJECT_KEY) ?? undefined
-    } catch {
-      return undefined
-    }
-  },
-  write(projectId: string): void {
-    try {
-      globalThis.localStorage?.setItem(PROJECT_KEY, projectId)
-    } catch {
-      // Full or forbidden: the choice then lasts while the tab does.
-    }
-  },
 }
 
 export const liveAddress = (page: { protocol: string; host: string }): string =>
@@ -59,7 +48,7 @@ export class LiveServer implements Connection {
   #requests = 0
   #run: string | undefined
   /** The project this tab shows, asked for again on every new connection. */
-  #projectId = remembered.read()
+  #projectId = remembered.read(PROJECT_KEY)
   #failures = 0
   #welcomedAt: number | undefined
   #retry: ReturnType<typeof setTimeout> | undefined
@@ -104,6 +93,11 @@ export class LiveServer implements Connection {
     this.#command({ type: 'resume', conversationId, agentId })
   }
 
+  reconnect(): void {
+    this.#failures = 0
+    this.#connect()
+  }
+
   #connect = (): void => {
     this.#retry = undefined
     const socket = new WebSocket(this.#address)
@@ -113,7 +107,16 @@ export class LiveServer implements Connection {
       for (const { frame } of this.#waiting.values()) this.#write(frame)
     }
     socket.onmessage = ({ data }) => this.#receive(JSON.parse(data as string) as ServerFrame)
-    socket.onclose = () => this.#reconnectLater()
+    socket.onclose = ({ code }) => void this.#fell(code)
+  }
+
+  /** A browser is not told why a connection was refused, so the server is asked whether it may come in at all. */
+  async #fell(code: number): Promise<void> {
+    const welcomed = this.#welcomedAt !== undefined
+    if ((!welcomed || code === ENDED) && (await lockedOut())) {
+      this.#welcomedAt = undefined
+      this.#emit({ type: 'link', link: { state: 'signedOut', expired: remembered.read(ENTERED_KEY) !== undefined } })
+    } else this.#reconnectLater()
   }
 
   #reconnectLater(): void {
@@ -149,6 +152,7 @@ export class LiveServer implements Connection {
       if (frame.run !== this.#run) for (const id of this.#shown.keys()) this.#shown.set(id, undefined)
       this.#run = frame.run
       this.#welcomedAt = Date.now()
+      remembered.write(ENTERED_KEY, 'yes')
       this.#emit({ type: 'link', link: { state: 'online' } })
     } else if (frame.type === 'reply') {
       this.#settle(frame)
@@ -165,28 +169,41 @@ export class LiveServer implements Connection {
     if (!waiting) return
     this.#waiting.delete(reply.request)
     const { frame, asker } = waiting
-    const { error } = reply
+    const { error, reason = 'server' } = reply
     if (error !== undefined) console.warn(`the server refused to ${frame.type}: ${error}`)
 
     if (!asker) {
-      if (error !== undefined) this.#takeBack(frame as Order)
+      if (error !== undefined) this.#takeBack(frame as Order, reason)
       return
     }
     const field = (ANSWERED_IN as Partial<Record<Command['type'], keyof typeof reply>>)[frame.type]
     const value = field && reply[field]
-    if (error !== undefined) asker.reject(new Error(error))
-    else if (field && value === undefined) asker.reject(new Error(`the reply came without ${field}`))
+    if (error !== undefined) asker.reject(new Refusal(reason, error))
+    else if (field && value === undefined) asker.reject(new Refusal('server', `the reply came without ${field}`))
     else {
       // Only a choice is remembered between visits, not whatever each tab happens to show.
-      if (frame.type === 'project') remembered.write(frame.projectId)
+      if (frame.type === 'project') remembered.write(PROJECT_KEY, frame.projectId)
       asker.resolve(value)
     }
   }
 
   /** The screen already showed what was asked for, so the server is asked how things really are. */
-  #takeBack({ type, conversationId }: Order): void {
+  #takeBack(order: Order, reason: Reason): void {
+    const { type, conversationId } = order
     if (type === 'create') this.#shown.delete(conversationId)
     // Asking again for what could not be opened would go on forever.
     else if (type !== 'open') this.open(conversationId)
+    if (order.type === 'create' || order.type === 'send') {
+      this.#emit({ type: 'refused', command: order.type, conversationId, message: order.message, reason })
+    }
+  }
+}
+
+/** A server that cannot be reached says nothing about it, and the connection is tried again. */
+async function lockedOut(): Promise<boolean> {
+  try {
+    return (await fetch('/session')).status === 401
+  } catch {
+    return false
   }
 }

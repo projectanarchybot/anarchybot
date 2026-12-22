@@ -2,7 +2,21 @@ import { createContext } from 'svelte'
 import { MediaQuery, SvelteMap } from 'svelte/reactivity'
 import { begin } from './begin'
 import { ConversationView } from './conversation.svelte'
-import type { Agent, Answer, Connection, DiffLine, Link, Message, Question, ReplyTo, ServerEvent, Workspace } from './protocol'
+import type {
+  Agent,
+  Connection,
+  DiffLine,
+  Link,
+  Message,
+  Question,
+  Reason,
+  Refused,
+  ReplyTo,
+  ServerEvent,
+  Settings,
+  SettingsQuestion,
+  Workspace,
+} from './protocol'
 import { conversationHref, NEW_CONVERSATION, newId, readRoute, type Route } from './route'
 
 const BACK_STAYS_MS = 4000
@@ -25,6 +39,10 @@ export class App {
   /** What was typed for a new conversation, kept when the dialog closes. */
   newRequest = $state('')
   openingFolder = $state(false)
+  /** Why the server did not take the new conversation, until another one is started. */
+  createRefused = $state<Reason | undefined>()
+  /** As the server last told them: asked for by the screens that need them. */
+  settings = $state.raw<Settings | undefined>()
   readonly canAttach: boolean
 
   #connection: Connection
@@ -44,7 +62,7 @@ export class App {
     return undefined
   })
   current = $derived(this.currentId === undefined ? undefined : this.#conversations.get(this.currentId))
-  requestsWaiting = $derived(this.workspace?.conversations.reduce((sum, one) => sum + (one.waiting ?? 0), 0) ?? 0)
+  requestsWaiting = $derived(this.workspace?.requests.length ?? 0)
 
   constructor(connection: Connection) {
     markVisited()
@@ -106,6 +124,16 @@ export class App {
     return this.#connection.ask(question)
   }
 
+  /** Asks for the settings, or changes one, and keeps how they stand after it. */
+  async change(question: SettingsQuestion): Promise<void> {
+    this.settings = await this.ask(question)
+  }
+
+  /** After the person entered. */
+  reconnect(): void {
+    this.#connection.reconnect?.()
+  }
+
   /** A conversation belongs to its project, so it does not stay on screen under another one. */
   async changeProject(projectId: string): Promise<void> {
     if (projectId === this.workspace?.project?.id) return
@@ -130,6 +158,7 @@ export class App {
     if (projectId && projectId !== this.workspace?.project?.id) void this.ask({ type: 'project', projectId }).catch(() => {})
     const id = newId()
     const message = personMessage(text)
+    this.createRefused = undefined
     this.#conversations.set(id, new ConversationView(begin(id, agentIds, message)))
     this.#connection.create(id, agentIds, message)
     if (files.length > 0) this.#connection.attach?.(id, files)
@@ -142,6 +171,7 @@ export class App {
 
   send(conversation: ConversationView, text: string): void {
     const message = personMessage(text)
+    conversation.refused = undefined
     conversation.add(message)
     this.#connection.send(conversation.id, message)
   }
@@ -153,10 +183,6 @@ export class App {
     const older = await this.ask({ type: 'older', conversationId: conversation.id, before: first.id }).catch(() => undefined)
     // The conversation may have been trimmed or replaced while waiting.
     if (older && conversation.messages[0]?.id === first.id) conversation.addOlder(older.messages, older.hasOlder)
-  }
-
-  answer(conversation: ConversationView, messageId: string, answer: Answer): void {
-    this.#connection.answer?.(conversation.id, messageId, answer)
   }
 
   stop(conversationId: string, agentId: string): void {
@@ -187,6 +213,10 @@ export class App {
       if (back) setTimeout(() => (this.justBack = false), BACK_STAYS_MS)
       return
     }
+    if (event.type === 'refused') {
+      this.#giveBack(event)
+      return
+    }
     if (event.type === 'conversation') {
       const known = this.#conversations.get(event.conversation.id)
       if (known) known.replace(event.conversation)
@@ -210,19 +240,9 @@ export class App {
       case 'step':
         conversation.message(event.messageId)?.putStep(event.step)
         break
-      case 'approval': {
-        const message = conversation.message(event.messageId)
-        if (message) {
-          message.approval = event.approval
-          message.answer = undefined
-        }
+      case 'approval':
+        conversation.message(event.messageId)?.putApproval(event.approval)
         break
-      }
-      case 'answered': {
-        const message = conversation.message(event.messageId)
-        if (message) message.answer = event.answer
-        break
-      }
       case 'closed':
         conversation.close(event.messageId)
         break
@@ -236,6 +256,24 @@ export class App {
         conversation.attachments = event.attachments
         break
     }
+  }
+
+  /** What was typed is never lost: it goes back to where it was typed. */
+  #giveBack({ command, conversationId, message, reason }: Refused): void {
+    if (command === 'send') {
+      this.#conversations.get(conversationId)?.giveBack(message, reason)
+      return
+    }
+    this.#conversations.delete(conversationId)
+    this.newRequest = message.text
+    this.createRefused = reason
+    if (this.route.page !== 'conversation' || this.route.id !== conversationId) return
+    // The conversation on screen never existed: the dialog opens again over home, with what was typed.
+    history.replaceState(VISITED, '', NEW_CONVERSATION)
+    this.#openedHere = false
+    this.#address = '#/'
+    this.route = { page: 'home' }
+    this.composing = true
   }
 }
 
