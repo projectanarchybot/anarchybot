@@ -1,6 +1,5 @@
 import appWindow from 'lucide-static/icons/app-window.svg?raw'
 import archive from 'lucide-static/icons/archive.svg?raw'
-import arrowLeft from 'lucide-static/icons/arrow-left.svg?raw'
 import arrowDown from 'lucide-static/icons/arrow-down.svg?raw'
 import arrowRight from 'lucide-static/icons/arrow-right.svg?raw'
 import arrowUp from 'lucide-static/icons/arrow-up.svg?raw'
@@ -39,7 +38,6 @@ import logIn from 'lucide-static/icons/log-in.svg?raw'
 import menu from 'lucide-static/icons/menu.svg?raw'
 import messages from 'lucide-static/icons/messages-square.svg?raw'
 import minus from 'lucide-static/icons/minus.svg?raw'
-import mousePointer from 'lucide-static/icons/mouse-pointer-2.svg?raw'
 import paperclip from 'lucide-static/icons/paperclip.svg?raw'
 import pencil from 'lucide-static/icons/pencil.svg?raw'
 import play from 'lucide-static/icons/play.svg?raw'
@@ -70,7 +68,6 @@ export const icons = {
   appWindow,
   archive,
   arrowDown,
-  arrowLeft,
   arrowRight,
   arrowUp,
   bell,
@@ -108,7 +105,6 @@ export const icons = {
   menu,
   messages,
   minus,
-  mousePointer,
   paperclip,
   pencil,
   play,

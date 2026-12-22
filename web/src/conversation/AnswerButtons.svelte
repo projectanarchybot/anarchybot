@@ -43,7 +43,7 @@
 <!-- What only the person does is not authorized: they go and do it, and giving the browser back answers. -->
 {#snippet authorize(size: string)}
   {#if handover && !approval.answer}
-    <Button look="strong" class={size} onclick={() => (location.hash = browserHref(conversationId))}>{t.openBrowser}</Button>
+    <Button look="strong" class={size} onclick={() => (location.hash = browserHref(conversationId))}>{t.panelNames.browser}</Button>
   {:else}
     <ActionButton label={t.authorize} busyLabel={t.sendingAnswer} doneLabel={t.answers.once} {phase} class={size} onclick={() => reply('once')} />
   {/if}

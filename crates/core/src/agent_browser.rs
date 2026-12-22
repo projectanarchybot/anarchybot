@@ -98,8 +98,8 @@ pub(crate) fn step_kind(deed: Deed, needs: Needs) -> StepKind {
         return StepKind::Handover;
     }
     match deed {
-        Deed::Open | Deed::Back => StepKind::Visit,
-        Deed::Look | Deed::Wait | Deed::Scroll | Deed::Picture => StepKind::Look,
+        Deed::Open | Deed::Back => StepKind::Web,
+        Deed::Look | Deed::Wait | Deed::Scroll | Deed::Picture => StepKind::Read,
         Deed::Click | Deed::Choose | Deed::Key | Deed::Download => StepKind::Press,
         Deed::Type => StepKind::Fill,
     }

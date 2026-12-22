@@ -157,10 +157,6 @@ text_enums! {
         Tool = "tool",
         /// A request to a teammate.
         Ask = "ask",
-        /// An address opened in the browser.
-        Visit = "visit",
-        /// The page read, waited for or scrolled.
-        Look = "look",
         /// Something pressed on the page.
         Press = "press",
         /// A field written in.

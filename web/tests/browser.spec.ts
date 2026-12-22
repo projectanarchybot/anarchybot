@@ -17,7 +17,7 @@ test('the browser of an agent is watched, taken over and given back', async ({ p
 
   await page.getByRole('button', { name: 'Assumir' }).click()
   await expect(page.getByRole('textbox', { name: 'Teclado da página' })).toBeVisible()
-  await picture.click()
+  await page.locator('canvas').click()
   await expect(page.getByRole('textbox', { name: 'Teclado da página' })).toBeFocused()
   await page.keyboard.press('Shift+Escape')
   await expect(page.getByRole('textbox', { name: 'Teclado da página' })).not.toBeFocused()

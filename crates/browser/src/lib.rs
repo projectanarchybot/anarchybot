@@ -10,6 +10,8 @@ mod page;
 mod pool;
 mod process;
 mod read;
+#[cfg(test)]
+mod tests;
 mod tools;
 mod use_of;
 mod viewer;

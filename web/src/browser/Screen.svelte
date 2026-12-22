@@ -14,6 +14,7 @@
   }
   let { page, agentName, canvas = $bindable(), oninput, onroom }: Props = $props()
 
+  const keysId = $props.id()
   let width = $state(0)
   let height = $state(0)
   let keyboard = $state<HTMLTextAreaElement>()
@@ -78,7 +79,7 @@
 </script>
 
 <div class="relative min-h-0 flex-1 overflow-hidden" bind:clientWidth={width} bind:clientHeight={height}>
-  <!-- svelte-ignore a11y_no_noninteractive_element_interactions (only while taken over; the keyboard has a field of its own, and the page can be read as text) -->
+  <!-- A picture until taken over; then what is done on it goes to the page. -->
   <canvas
     bind:this={canvas}
     class={['absolute', page.held ? 'cursor-default touch-none' : '']}
@@ -86,7 +87,7 @@
     style:top="{top}px"
     style:width="{page.width * scale}px"
     style:height="{page.height * scale}px"
-    role="img"
+    role={page.held ? 'application' : 'img'}
     aria-label={t.browser.picture(page.title || page.url)}
     {@attach scrolls}
     onmousemove={(event) => mouse('move', event)}
@@ -117,7 +118,7 @@
       bind:this={keyboard}
       class="peer absolute bottom-2 left-2 h-9 w-52 resize-none overflow-hidden rounded-full border border-outline bg-panel px-3.5 py-1.5 text-13"
       aria-label={t.browser.keyboard}
-      aria-description={t.browser.keys}
+      aria-describedby={keysId}
       placeholder={t.browser.keyboard}
       autocomplete="off"
       autocapitalize="off"
@@ -126,7 +127,7 @@
       onkeydown={(event) => key(true, event)}
       onkeyup={(event) => key(false, event)}
       oninput={written}></textarea>
-    <p class="pointer-events-none absolute bottom-3 left-56 hidden rounded-full bg-strong px-3 py-1 text-12 text-on-strong peer-focus:block">
+    <p id={keysId} class="pointer-events-none absolute bottom-3 left-56 hidden rounded-full bg-strong px-3 py-1 text-12 text-on-strong peer-focus:block">
       {t.browser.keys}
     </p>
   {/if}
