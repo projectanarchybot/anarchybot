@@ -9,9 +9,11 @@ use crate::{browsing, wire::Command};
 pub(crate) fn least(command: &Command) -> Role {
     match command {
         // Reading, and what is of the asking browser alone.
-        Command::Answered
+        Command::Agenda { .. }
+        | Command::Answered
         | Command::Home
         | Command::Automations
+        | Command::Calendars
         | Command::EndSession { .. }
         | Command::Flows
         | Command::Handoffs { .. }
@@ -44,14 +46,17 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::WholeFile { .. } => Role::Viewer,
         // Giving orders to the team.
         Command::AcceptFlow { .. }
+        | Command::AddCalendar { .. }
         | Command::Answer { .. }
         | Command::AnswerProposal { .. }
         | Command::Assemble { .. }
         | Command::Create { .. }
         | Command::CreateAgent { .. }
+        | Command::EndCalendarFeed
         | Command::FinishItem { .. }
         | Command::MoveConversation { .. }
         | Command::MoveItem { .. }
+        | Command::NewCalendarFeed
         | Command::NewCallAddress { .. }
         | Command::OpenPreview { .. }
         | Command::PreviewPorts
@@ -63,10 +68,12 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::PutRoutine { .. }
         | Command::PutSkill { .. }
         | Command::Reassign { .. }
+        | Command::RefreshCalendars
         | Command::RefuseSkillProposal { .. }
         | Command::RemoveAgent { .. }
         | Command::RemoveAttachment { .. }
         | Command::RemoveAutomation { .. }
+        | Command::RemoveCalendar { .. }
         | Command::RemoveConversation { .. }
         | Command::RemoveFlow { .. }
         | Command::RemoveFolder { .. }
@@ -186,7 +193,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 130);
+        assert_eq!(kinds.len(), 137);
         Ok(())
     }
 }

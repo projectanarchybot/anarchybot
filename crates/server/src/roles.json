@@ -20,6 +20,8 @@
     {"type": "readyBots"},
     {"type": "routines"},
     {"type": "automations"},
+    {"type": "calendars"},
+    {"type": "agenda", "from": "2026-12-01", "to": "2026-12-31"},
     {"type": "items"},
     {"type": "itemHistory", "id": "a"},
     {"type": "quiet"},
@@ -35,6 +37,11 @@
     {"type": "endSession", "id": "a"}
   ],
   "member": [
+    {"type": "addCalendar", "calendar": {"kind": "ics", "address": "a"}},
+    {"type": "removeCalendar", "id": "a"},
+    {"type": "refreshCalendars"},
+    {"type": "newCalendarFeed"},
+    {"type": "endCalendarFeed"},
     {"type": "moveItem", "id": "a", "stage": "doing"},
     {"type": "startItem", "id": "a"},
     {"type": "saveItem", "item": {"kind": "task", "title": "x"}},

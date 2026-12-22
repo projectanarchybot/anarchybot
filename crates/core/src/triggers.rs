@@ -2,8 +2,8 @@
 //! in the change that causes it, with [`anarchy_store::Happening`] or `Store::note_event`.
 
 use anarchy_store::{
-    AFTER, BOT_DONE, BOT_FAILED, BOT_WAITS, CALLED, FILE_ARRIVED, ITEM_DONE, ITEM_DUE, ITEM_LATE,
-    ITEM_MADE, TELEGRAM,
+    AFTER, BEFORE, BOT_DONE, BOT_FAILED, BOT_WAITS, CALLED, EVENT_CHANGED, EVENT_SOON,
+    FILE_ARRIVED, ITEM_DONE, ITEM_DUE, ITEM_LATE, ITEM_MADE, TELEGRAM,
 };
 use serde_json::{Map, Value};
 
@@ -18,6 +18,11 @@ pub(crate) struct Trigger {
 const THING: &[&str] = &["kind", "list"];
 const LATE: &[&str] = &["kind", "list", AFTER];
 const A_BOT: &[&str] = &["bot"];
+const AN_EVENT: &[(&str, &str)] = &[
+    ("title", "Reunião"),
+    ("start", "2026-12-24T10:00"),
+    ("calendar", "Trabalho"),
+];
 const A_THING: &[(&str, &str)] = &[
     ("kind", "task"),
     ("title", "Pagar a conta de luz"),
@@ -66,6 +71,16 @@ pub(crate) const TRIGGERS: &[Trigger] = &[
         name: BOT_WAITS,
         fields: &["bot", AFTER],
         example: AN_ANSWER,
+    },
+    Trigger {
+        name: EVENT_SOON,
+        fields: &["calendar", BEFORE],
+        example: AN_EVENT,
+    },
+    Trigger {
+        name: EVENT_CHANGED,
+        fields: &["calendar"],
+        example: AN_EVENT,
     },
     Trigger {
         name: CALLED,

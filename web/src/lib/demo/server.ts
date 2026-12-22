@@ -347,7 +347,14 @@ export class DemoServer implements Connection {
         return this.#people.answer(question)
       case 'items':
         return dueToday
-      // No screen of the board yet, so the demonstration changes none.
+      // No screen of the board or of the calendar yet, so the demonstration changes neither.
+      case 'calendars':
+      case 'addCalendar':
+      case 'removeCalendar':
+      case 'refreshCalendars':
+      case 'agenda':
+      case 'newCalendarFeed':
+      case 'endCalendarFeed':
       case 'saveItem':
       case 'moveItem':
       case 'startItem':

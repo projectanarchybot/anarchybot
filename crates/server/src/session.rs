@@ -648,6 +648,30 @@ impl Session {
                 return self.routines().await;
             }
             Command::NewCallAddress { id } => return self.new_call_address(id).await,
+            Command::Calendars => return self.calendars().await,
+            Command::AddCalendar { calendar } => {
+                core.add_calendar(self.who.person.clone(), calendar).await?;
+                return self.calendars().await;
+            }
+            Command::RemoveCalendar { id } => {
+                core.remove_calendar(self.who.person.clone(), id).await?;
+                return self.calendars().await;
+            }
+            Command::RefreshCalendars => {
+                core.refresh_calendars(self.who.person.clone()).await?;
+                return self.calendars().await;
+            }
+            Command::Agenda { from, to } => {
+                let agenda = core.agenda(self.sight(), &from, &to).await?;
+                return Ok(Some(Payload::Agenda(Box::new(agenda))));
+            }
+            Command::NewCalendarFeed => {
+                let secret = core.new_calendar_feed(self.who.person.clone()).await?;
+                let address = self.app.access.address();
+                let url = format!("{address}{}/{}.ics", http::FEED, secret.expose());
+                return Ok(Some(Payload::CalendarAddress(url)));
+            }
+            Command::EndCalendarFeed => core.end_calendar_feed(self.who.person.clone()).await?,
             Command::Automations => return self.automations().await,
             Command::PutAutomation { automation } => {
                 let by = self.who.person.clone();
@@ -841,6 +865,11 @@ impl Session {
             public: self.app.access.is_public(),
         };
         Ok(Some(Payload::Automations(automations)))
+    }
+
+    async fn calendars(&self) -> Result<Option<Payload>, CoreError> {
+        let calendars = self.app.core.calendars(self.who.person.clone()).await?;
+        Ok(Some(Payload::Calendars(calendars)))
     }
 
     async fn routines(&self) -> Result<Option<Payload>, CoreError> {

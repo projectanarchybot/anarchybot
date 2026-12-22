@@ -61,6 +61,11 @@ pub enum Action {
         /// What it was asked about: the words, the title, the note or the name.
         about: String,
     },
+    /// A tool of ours that changes something outside, which the person is always asked about.
+    Outside {
+        /// What will be written there.
+        shown: String,
+    },
     /// A tool of ours that asks a teammate to do a part of the work.
     Ask {
         name: String,

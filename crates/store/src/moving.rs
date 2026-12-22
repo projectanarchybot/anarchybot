@@ -47,6 +47,8 @@ pub struct TypedAgain {
     pub routines: Vec<String>,
     /// The Telegram bot.
     pub bot: Option<String>,
+    /// Calendars of the person who moves it: their address and password were sealed.
+    pub calendars: Vec<String>,
     /// Things with a sealed field, of the person who moves it and of everybody: the titles of
     /// what is another person's are not for this one to read.
     pub items: Vec<String>,
@@ -69,6 +71,9 @@ const LEFT_HERE: &str = "
     UPDATE connectors SET nonce = NULL, value = NULL;
     UPDATE routines SET secret_nonce = NULL, secret = NULL;
     UPDATE automations SET secret_nonce = NULL, secret = NULL;
+    UPDATE calendar_sources SET address_nonce = x'', address = x'',
+        password_nonce = NULL, password = NULL;
+    DELETE FROM calendar_feeds;
     DELETE FROM accounts WHERE id NOT IN ('claude', 'codex');
     UPDATE accounts SET nonce = NULL, value = NULL, tail = '', chosen = 1,
         limited_at = NULL, resets_at = NULL;
@@ -113,6 +118,9 @@ pub fn to_move(database: &Path, forget: Forget) -> Result<ToMove, StoreError> {
                     WHERE secret IS NOT NULL AND person_id = 'owner' ORDER BY name",
             )?,
             bot: names("SELECT bot FROM telegram")?.pop(),
+            calendars: names(
+                "SELECT name FROM calendar_sources WHERE person_id = 'owner' ORDER BY name",
+            )?,
             items: sealed_things(&connection, forget)?,
         },
     })
@@ -267,12 +275,17 @@ mod tests {
     use crate::schema::migrate;
 
     /// Sealed values and hashes of tokens, which `LEFT_HERE` empties or takes with their rows.
-    const LEFT: [&str; 20] = [
+    const LEFT: [&str; 25] = [
         "accounts.nonce",
         "accounts.value",
         "automations.secret",
         "automations.secret_nonce",
         "browsers.token_hash",
+        "calendar_feeds.hash",
+        "calendar_sources.address",
+        "calendar_sources.address_nonce",
+        "calendar_sources.password",
+        "calendar_sources.password_nonce",
         "connector_logins.nonce",
         "connector_logins.value",
         "connectors.nonce",

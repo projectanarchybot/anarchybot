@@ -301,6 +301,8 @@ fn guarded(guard: Option<Guard>, call: &ToolCall, verdict: Verdict) -> Verdict {
 fn what_is_allowed(call: &ToolCall) -> String {
     match &call.action {
         Action::Browser { on, at, .. } => format!("{} {on:?} {at}", call.input),
+        // The same words may write another thing once what is there has changed.
+        Action::Outside { shown } => format!("{} {shown:?}", call.input),
         _ => call.input.to_string(),
     }
 }
@@ -353,6 +355,7 @@ impl<'a> Draft<'a> {
                     self.turn.conversation_id.clone(),
                     self.turn.agent.id.clone(),
                     exact.clone(),
+                    matches!(call.action, Action::Outside { .. }),
                 );
                 match allowed.await {
                     Ok(true) => return Decided::Now(wanted, Decision::Allow),

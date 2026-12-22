@@ -535,7 +535,7 @@ pub fn forget_sealed(data: &mut Map<String, Value>) -> bool {
 }
 
 /// A thing as it is shown: of a sealed field only its end.
-fn masked(mut item: Item) -> Item {
+pub(crate) fn masked(mut item: Item) -> Item {
     mask(&mut item.data);
     item
 }

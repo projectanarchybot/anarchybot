@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 use super::{ItemInput, change::Writing, kinds, masked, schedule};
 use crate::{
     CoreError, Inner,
-    prompt::{marked, one_line},
+    prompt::{cut_line, marked},
     toolbox::{own_reply, own_use},
 };
 
@@ -285,27 +285,18 @@ fn line(item: Item) -> String {
     if !item.text.is_empty() {
         let _ = write!(line, " - {}", item.text);
     }
-    let line = one_line(&line);
-    match line.char_indices().nth(LINE) {
-        Some((end, _)) => format!("{}…", &line[..end]),
-        None => line,
-    }
+    cut_line(&line, LINE)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::toolbox::told_size;
 
     /// What the five add to every turn.
     #[test]
     fn the_tools_stay_small() {
-        let size: usize = thing_tools()
-            .iter()
-            .map(|tool| {
-                let schema = tool.input_schema.to_string();
-                tool.name.len() + tool.description.len() + schema.len()
-            })
-            .sum();
+        let size = told_size(&thing_tools());
 
         assert!(size <= 2_500, "{size}");
     }

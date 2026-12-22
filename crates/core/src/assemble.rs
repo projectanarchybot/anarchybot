@@ -285,6 +285,7 @@ impl Proposal {
                     commands: proposed.commands,
                     web: proposed.web,
                     browser: false,
+                    calendar: false,
                     connectors: Vec::new(),
                     skills: Vec::new(),
                 },

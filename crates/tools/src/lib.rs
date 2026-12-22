@@ -2,6 +2,8 @@
 //! request that uses secrets the agent never sees, and the notices to push services and to
 //! Telegram. It knows nothing of where any of it is kept.
 
+mod caldav;
+mod fetch;
 mod http;
 mod mcp;
 mod oauth;
@@ -17,6 +19,8 @@ pub mod text;
 mod wall;
 
 pub use anarchy_engine::{OfferedTool, ToolReply};
+pub use caldav::{Dav, DavCollection, DavResource};
+pub use fetch::{FetchError, Fetched, Fetcher, Login};
 pub use http::{Address, BadAddress, Http};
 pub use mcp::{McpError, McpServer, McpTool};
 pub use oauth::{

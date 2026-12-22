@@ -27,12 +27,20 @@ const KEY_BYTES: usize = 32;
 /// Shorter values show nothing: what is left unseen would be too little.
 const SHORTEST_WITH_TAIL: usize = 12;
 const TAIL: usize = 4;
+const RANDOM_BYTES: usize = 32;
 
 /// A value nobody should see. Wiped from memory when dropped.
 #[derive(Clone, PartialEq, Eq)]
 pub struct Secret(Zeroizing<String>);
 
 impl Secret {
+    /// A new one for an address or a sign-in, in hexadecimal.
+    pub(crate) fn random() -> Result<Self, CoreError> {
+        let mut bytes = [0; RANDOM_BYTES];
+        getrandom::fill(&mut bytes).map_err(|_| CoreError::Crypto)?;
+        Ok(Self::new(hex(&bytes)))
+    }
+
     #[must_use]
     pub fn new(value: String) -> Self {
         Self(Zeroizing::new(value))

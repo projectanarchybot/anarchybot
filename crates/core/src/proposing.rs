@@ -39,8 +39,8 @@ fn automation_tool() -> OfferedTool {
             (
                 "with",
                 json!({"type": "object", "description":
-                "Only these: kind, list, type (image, text, other), bot (name), after (hours; \
-                 minutes for bot_waits)"}),
+                "Only these: kind, list, type (image, text, other), bot or calendar (name), \
+                 after (hours; minutes for bot_waits), before (minutes)"}),
             ),
             ("if", text_property("Condition, when there is one")),
             ("then", json!({"type": "array", "items": step})),
@@ -289,15 +289,16 @@ fn bot(agents: &[Agent], asked: &str) -> Result<AgentId, CoreError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::toolbox::told_size;
 
     /// What each tool adds to each turn of the main assistant, in characters.
     #[test]
     fn the_tools_stay_small() {
         for tool in proposing_tools() {
-            let told =
-                tool.name.len() + tool.description.len() + tool.input_schema.to_string().len();
+            let name = tool.name.clone();
+            let told = told_size(&[tool]);
 
-            assert!(told < 900, "{}: {told}", tool.name);
+            assert!(told < 900, "{name}: {told}");
         }
     }
 }

@@ -1,5 +1,5 @@
-//! Calls from outside services to the routines. What can be refused without reading the body is
-//! refused before it.
+//! What outside services ask with a secret alone: calls to the routines and subscriptions to the
+//! calendar of a person. What can be refused without reading anything is refused before it.
 
 use std::{
     collections::hash_map::RandomState,
@@ -63,15 +63,46 @@ impl Limit {
     }
 }
 
+/// Counts one more use of the address told apart by `id`, or answers that there were too many.
+fn limited(app: &App, id: &str) -> Result<(), Response> {
+    app.calls.admit(id, Instant::now()).map_err(|wait| {
+        let headers = [(header::RETRY_AFTER, (wait.as_secs() + 1).to_string())];
+        (StatusCode::TOO_MANY_REQUESTS, headers).into_response()
+    })
+}
+
+/// `GET /feed/<secret>.ics`: the things with a date of one person.
+pub(crate) async fn feed(State(app): State<Arc<App>>, Path(file): Path<String>) -> Response {
+    let Some(secret) = file.strip_suffix(".ics") else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    if let Err(refusal) = limited(&app, secret) {
+        return refusal;
+    }
+    match app.core.calendar_feed(secret).await {
+        Ok(Some(calendar)) => {
+            let kind = [(header::CONTENT_TYPE, "text/calendar; charset=utf-8")];
+            (kind, calendar).into_response()
+        }
+        Ok(None) => StatusCode::NOT_FOUND.into_response(),
+        Err(error) => {
+            tracing::error!(
+                error = &error as &dyn std::error::Error,
+                "a subscription failed"
+            );
+            StatusCode::INTERNAL_SERVER_ERROR.into_response()
+        }
+    }
+}
+
 /// `POST /call/<id>`: answered as soon as the agent is in line.
 pub(crate) async fn call(
     State(app): State<Arc<App>>,
     Path(id): Path<String>,
     request: Request,
 ) -> Response {
-    if let Err(wait) = app.calls.admit(&id, Instant::now()) {
-        let headers = [(header::RETRY_AFTER, (wait.as_secs() + 1).to_string())];
-        return (StatusCode::TOO_MANY_REQUESTS, headers).into_response();
+    if let Err(refusal) = limited(&app, &id) {
+        return refusal;
     }
     let (parts, body) = request.into_parts();
     let text = |name: &str| parts.headers.get(name)?.to_str().ok();

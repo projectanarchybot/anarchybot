@@ -100,6 +100,8 @@ struct State {
     closed: bool,
     /// Grows whenever a thing of the assistant changes.
     items_rev: u32,
+    /// Grows whenever a calendar or what it holds changes.
+    calendar_rev: u32,
     /// Grows whenever a routine changes.
     routines_rev: u32,
     automations_rev: u32,
@@ -207,6 +209,10 @@ impl Hub {
             Event::Workspace => workspace_changed = true,
             Event::Items => {
                 state.items_rev += 1;
+                workspace_changed = true;
+            }
+            Event::Calendar => {
+                state.calendar_rev += 1;
                 workspace_changed = true;
             }
             Event::Routines => {
@@ -415,6 +421,10 @@ impl Hub {
 
     pub(crate) fn memory_rev(&self) -> u32 {
         self.lock().memory_rev
+    }
+
+    pub(crate) fn calendar_rev(&self) -> u32 {
+        self.lock().calendar_rev
     }
 
     pub(crate) fn skills_rev(&self) -> u32 {
