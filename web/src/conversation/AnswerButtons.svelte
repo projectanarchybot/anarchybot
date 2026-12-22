@@ -86,7 +86,7 @@
   {#if app.advanced && !once}{@render forGood()}{/if}
   <!-- A phone reads before it refuses: the answer is in the conversation. -->
   {#if !narrow.current}
-    <Button look="quiet" class="h-10" inert={answer !== undefined} onclick={() => reply('refuse')}>{refusing}</Button>
+    <Button look="quiet" class="h-10" data-safe inert={answer !== undefined} onclick={() => reply('refuse')}>{refusing}</Button>
   {/if}
 {:else if narrow.current}
   {@render word()}

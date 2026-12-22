@@ -87,7 +87,9 @@
     void tick().then(() => {
       if (asking?.contains(document.activeElement)) return
       const left = asking?.querySelectorAll('article') ?? []
-      const next = left[Math.min(at, left.length - 1)]?.querySelector('button')
+      const card = left[Math.min(at, left.length - 1)]
+      // Never on the button that allows: the next Enter would say yes to what was not read.
+      const next = card?.querySelector<HTMLElement>('[data-safe]') ?? card?.querySelector('button')
       ;(next ?? heading)?.focus()
     })
   })
