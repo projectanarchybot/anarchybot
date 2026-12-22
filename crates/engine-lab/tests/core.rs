@@ -290,7 +290,8 @@ async fn a_mention_brings_another_agent_who_waits_in_line() -> Result<()> {
 
     team.core.stop(id.clone(), nina.clone()).await?;
     until_done(&mut events, &id, &ivo).await?;
-    assert!(last_text(&team, &id).await?.contains("@Ivo veja"));
+    // Without the `@`, which reaches the tool set apart from the name.
+    assert!(last_text(&team, &id).await?.contains("Ivo veja"));
 
     // Without a mention, the first agent answers, whoever spoke last.
     let mut events = team.core.watch();
