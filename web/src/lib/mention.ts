@@ -1,0 +1,20 @@
+import type { Agent } from './protocol'
+
+export type Mention = { start: number; query: string }
+
+/** What is being typed after an @, right before the caret. An e-mail address is not a call. */
+export function mentionAt(text: string, caret: number): Mention | undefined {
+  const query = /(?<![\p{L}\p{N}_.-])@([\p{L}\p{N}_-]*)$/u.exec(text.slice(0, caret))?.[1]
+  return query === undefined ? undefined : { start: caret - query.length - 1, query }
+}
+
+/** Who can still be meant, those already in the conversation first. Nobody is left to choose once the name is whole. */
+export function choices(agents: Agent[], presentIds: string[], query: string): Agent[] | 'whole' {
+  const wanted = plain(query)
+  const found = agents.filter((agent) => plain(agent.name).startsWith(wanted))
+  if (found.length === 1 && plain(found[0]!.name) === wanted) return 'whole'
+  const isPresent = (agent: Agent) => presentIds.includes(agent.id)
+  return [...found.filter(isPresent), ...found.filter((agent) => !isPresent(agent))]
+}
+
+const plain = (text: string): string => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()

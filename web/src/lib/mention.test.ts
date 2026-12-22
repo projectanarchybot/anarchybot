@@ -1,0 +1,39 @@
+import { describe, expect, it } from 'vitest'
+import { choices, mentionAt } from './mention'
+import type { Agent } from './protocol'
+
+const agent = (name: string): Agent => ({ id: name, name, role: '', engine: 'claude', shape: 'leaf', color: 'green' })
+const names = (query: string, present: string[] = []) => {
+  const found = choices(['Ivo', 'Tobias', 'Tomé'].map(agent), present, query)
+  return found === 'whole' ? found : found.map((one) => one.name)
+}
+
+describe('mentionAt', () => {
+  it.each([
+    ['@', 1, { start: 0, query: '' }],
+    ['Avisa, @to', 10, { start: 7, query: 'to' }],
+    ['(@Zé', 4, { start: 1, query: 'Zé' }],
+    ['@to depois', 3, { start: 0, query: 'to' }],
+  ])('finds the call in "%s"', (text, caret, expected) => {
+    expect(mentionAt(text, caret)).toEqual(expected)
+  })
+
+  it.each(['', 'sem nada', 'ana@exemplo', '@Nina ', '@Nina, veja'])('finds none in "%s"', (text) => {
+    expect(mentionAt(text, text.length)).toBeUndefined()
+  })
+})
+
+describe('choices', () => {
+  it('puts who is already in the conversation first', () => {
+    expect(names('', ['Tomé'])).toEqual(['Tomé', 'Ivo', 'Tobias'])
+  })
+
+  it('ignores capitals and accents', () => {
+    expect(names('TO')).toEqual(['Tobias', 'Tomé'])
+    expect(names('tome')).toBe('whole')
+  })
+
+  it('finds nobody for an unknown name', () => {
+    expect(names('zeca')).toEqual([])
+  })
+})

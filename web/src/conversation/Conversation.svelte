@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { untrack } from 'svelte'
-  import { narrow, useApp, wide } from '../lib/app.svelte'
+  import { tick, untrack } from 'svelte'
+  import { narrow, touch, useApp, wide } from '../lib/app.svelte'
   import type { ConversationView } from '../lib/conversation.svelte'
   import { list } from '../lib/format'
   import { t } from '../lib/texts'
@@ -12,9 +12,11 @@
   import ChangesCard from './ChangesCard.svelte'
   import ChangesDrawer from './ChangesDrawer.svelte'
   import Composer from './Composer.svelte'
-  import { Follower, whenNear } from './follow'
+  import { Follower, whenNear } from './follow.svelte'
   import MessageRow from './MessageRow.svelte'
   import Pills from './Pills.svelte'
+  import { requestCard } from './request'
+  import ToEnd from './ToEnd.svelte'
 
   type Props = { conversation: ConversationView }
   let { conversation }: Props = $props()
@@ -44,16 +46,23 @@
   }
 
   /** Starts a sentence for the person to finish, keeping what they had written. */
-  function startWith(text: string) {
+  async function startWith(text: string) {
     const draft = conversation.draft
     conversation.draft = draft === '' || draft.endsWith(' ') ? draft + text : `${draft} ${text}`
+    await tick()
     field?.focus()
   }
 
   function see(messageId: string) {
-    const row = document.getElementById(`message-${messageId}`)
-    row?.scrollIntoView({ block: 'nearest' })
-    row?.querySelector<HTMLElement>('section button')?.focus({ preventScroll: true })
+    const card = requestCard(messageId)
+    card?.scrollIntoView({ block: 'nearest' })
+    card?.querySelector('button')?.focus({ preventScroll: true })
+  }
+
+  function goToEnd() {
+    follower.toEnd()
+    // The button pressed is gone. On a touch screen, moving on to the text would open the keyboard.
+    if (!touch.current) field?.focus()
   }
 </script>
 
@@ -84,26 +93,29 @@
     {/if}
   </header>
 
-  {#key conversation}
-    <div class="scroller" data-scroller {@attach follower.attach}>
-      <div class="mx-auto flex min-h-full w-full max-w-[860px] flex-col justify-end gap-6 px-11 py-6 max-mid:gap-4 max-mid:px-4 max-mid:py-2">
-        {#if conversation.hasOlder}
-          {#key conversation.messages[0]}
-            <p class="text-center text-13 text-muted" {@attach whenNear(() => void app.loadOlder(conversation))}>{t.loadingOlder}</p>
-          {/key}
-        {/if}
-        {#each conversation.messages as message (message.id)}
-          <MessageRow {message} onanswer={(answer) => app.answer(conversation, message.id, answer)} />
-        {/each}
+  <div class="relative flex min-h-0 flex-1 flex-col">
+    {#key conversation}
+      <div class="scroller" data-scroller {@attach follower.attach}>
+        <div class="mx-auto flex min-h-full w-full max-w-[860px] flex-col justify-end gap-6 px-11 py-6 max-mid:gap-4 max-mid:px-4 max-mid:py-2">
+          {#if conversation.hasOlder}
+            {#key conversation.messages[0]}
+              <p class="text-center text-13 text-muted" {@attach whenNear(() => void app.loadOlder(conversation))}>{t.loadingOlder}</p>
+            {/key}
+          {/if}
+          {#each conversation.messages as message (message.id)}
+            <MessageRow {message} onanswer={(answer) => app.answer(conversation, message.id, answer)} />
+          {/each}
+        </div>
       </div>
-    </div>
-  {/key}
+    {/key}
+    {#if follower.away}<ToEnd {conversation} onend={goToEnd} onsee={see} />{/if}
+  </div>
 
   <footer
     class="mx-auto flex w-full max-w-[908px] flex-none flex-col gap-2.5 px-6 pb-5 max-mid:px-3 max-mid:pt-2.5 max-mid:pb-[max(12px,env(safe-area-inset-bottom))]"
   >
     {#if !wide.current}{@render pills()}{/if}
-    <Composer bind:draft={conversation.draft} bind:field onsend={send} onattach={() => files?.click()} />
+    <Composer {conversation} bind:field onsend={send} onattach={() => files?.click()} />
   </footer>
 </main>
 

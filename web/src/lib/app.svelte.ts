@@ -12,6 +12,8 @@ const BACK_STAYS_MS = 4000
 export const narrow = new MediaQuery('width < 820px')
 /** From here on, there is room for the column with what is happening now. */
 export const wide = new MediaQuery('width >= 1180px')
+/** Fingers instead of a mouse, so most likely a keyboard on the screen. */
+export const touch = new MediaQuery('(pointer: coarse)')
 
 export class App {
   workspace = $state.raw<Workspace | undefined>()
@@ -123,6 +125,9 @@ export class App {
     const conversation = this.#conversations.get(event.conversationId)
     if (!conversation) return
     switch (event.type) {
+      case 'team':
+        conversation.agentIds = event.agentIds
+        break
       case 'message':
         conversation.add(event.message)
         break

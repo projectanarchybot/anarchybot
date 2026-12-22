@@ -47,7 +47,7 @@
     <span class="max-mid:hidden"><IconTile icon="hand" tone="orange" round /></span>
     <div class="min-w-0">
       <h3 class="text-16 font-semibold">{approval.title}</h3>
-      <p class="text-13 text-muted max-mid:hidden">{approval.consequence}</p>
+      <p class="text-13 text-muted">{approval.consequence}</p>
     </div>
   </div>
 
@@ -59,6 +59,8 @@
       <Button class="h-12 flex-1" inert={answer !== undefined} onclick={() => reply('refuse')}>{t.refuse}</Button>
       {@render authorize('h-12 flex-1 [--half:24px]')}
     </div>
+    <!-- Reaches further than the other two, so it stands apart from them. -->
+    <Button look="quiet" class="h-11" inert={answer !== undefined} onclick={() => reply('always')}>{t.authorizeAlways}</Button>
   {:else}
     <div class="flex items-center gap-2">
       {@render authorize('h-10 px-4.5')}
@@ -79,6 +81,15 @@
     border-radius: 22px;
     background: var(--card);
     box-shadow: 0 10px 28px #f060101f;
+  }
+
+  @media (width < 820px) {
+    .card {
+      gap: 12px;
+      padding: 16px;
+      border-radius: 24px;
+      background: var(--panel);
+    }
   }
 
   .command {

@@ -109,6 +109,7 @@ export type ServerEvent =
   | { type: 'link'; link: Link }
   | { type: 'workspace'; workspace: Workspace }
   | { type: 'conversation'; conversation: Conversation }
+  | { type: 'team'; conversationId: string; agentIds: string[] }
   | { type: 'message'; conversationId: string; message: Message }
   | { type: 'text'; conversationId: string; messageId: string; text: string }
   | { type: 'step'; conversationId: string; messageId: string; step: Step }

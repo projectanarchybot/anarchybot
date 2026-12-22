@@ -1,5 +1,5 @@
 import { begin } from '../begin'
-import type { Answer, Connection, Conversation, DiffLine, Message, ServerEvent, Workspace } from '../protocol'
+import type { Answer, Connection, Conversation, ConversationSummary, DiffLine, Message, ServerEvent, Workspace } from '../protocol'
 import { agents, conversations, hostile, olderThan, pix, replies, states, wholeFile, workspace } from './data'
 
 /** `live` keeps going by itself. The others stand still, to be looked at and measured. */
@@ -73,9 +73,7 @@ export class DemoServer implements Connection {
         const { approvalMessageId: _, ...changes } = conversation.changes
         this.#emit({ type: 'changes', conversationId, changes })
       }
-      this.#setWorkspace({
-        conversations: this.#workspace.conversations.map((one) => (one.id === conversationId ? { ...one, waiting: 0 } : one)),
-      })
+      this.#setSummary(conversationId, { waiting: 0 })
       this.#queue({
         conversationId,
         agentId,
@@ -124,6 +122,12 @@ export class DemoServer implements Connection {
     const conversation = this.#conversations.get(conversationId)
     if (!conversation) return
     const called = agents.filter((agent) => message.text.includes(`@${agent.name}`)).map((agent) => agent.id)
+    const agentIds = [...new Set([...conversation.agentIds, ...called])]
+    if (agentIds.length > conversation.agentIds.length) {
+      this.#conversations.set(conversationId, { ...conversation, agentIds })
+      this.#emit({ type: 'team', conversationId, agentIds })
+      this.#setSummary(conversationId, { agentIds })
+    }
     const answering = called.length > 0 ? called : conversation.agentIds.slice(0, 1)
     for (const agentId of answering) this.#queue({ conversationId, agentId, text: replies[agentId] ?? 'Certo.' })
   }
@@ -198,6 +202,12 @@ export class DemoServer implements Connection {
       activity: { agentId, state: 'working' as const, since, detail: 'Escrevendo' },
     }))
     this.#setWorkspace({ live })
+  }
+
+  #setSummary(conversationId: string, change: Partial<ConversationSummary>): void {
+    this.#setWorkspace({
+      conversations: this.#workspace.conversations.map((one) => (one.id === conversationId ? { ...one, ...change } : one)),
+    })
   }
 
   #setWorkspace(change: Partial<Workspace>): void {

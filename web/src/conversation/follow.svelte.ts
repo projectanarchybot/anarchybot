@@ -7,7 +7,7 @@ const NEAR_THE_END = 48
  * Runs after the browser has measured the page and before it paints, so it never forces a second measure.
  */
 export class Follower {
-  #pinned = true
+  #pinned = $state(true)
   #height = 0
   #top = 0
   #scroller: HTMLElement | undefined
@@ -17,6 +17,11 @@ export class Follower {
 
   constructor(first: () => string | undefined) {
     this.#firstNow = first
+  }
+
+  /** The person went up to read. */
+  get away(): boolean {
+    return !this.#pinned
   }
 
   toEnd(): void {

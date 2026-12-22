@@ -1,8 +1,10 @@
+import arrowDown from 'lucide-static/icons/arrow-down.svg?raw'
 import arrowUp from 'lucide-static/icons/arrow-up.svg?raw'
 import check from 'lucide-static/icons/check.svg?raw'
 import chevronDown from 'lucide-static/icons/chevron-down.svg?raw'
 import chevronLeft from 'lucide-static/icons/chevron-left.svg?raw'
 import chevronsUpDown from 'lucide-static/icons/chevrons-up-down.svg?raw'
+import cornerDownLeft from 'lucide-static/icons/corner-down-left.svg?raw'
 import fileCode from 'lucide-static/icons/file-code.svg?raw'
 import fileText from 'lucide-static/icons/file-text.svg?raw'
 import folder from 'lucide-static/icons/folder.svg?raw'
@@ -27,11 +29,13 @@ import x from 'lucide-static/icons/x.svg?raw'
 
 /** Drawn at build time: an icon on screen is one ready piece of SVG, not a component per line. */
 export const icons = {
+  arrowDown,
   arrowUp,
   check,
   chevronDown,
   chevronLeft,
   chevronsUpDown,
+  cornerDownLeft,
   fileCode,
   fileText,
   folder,
