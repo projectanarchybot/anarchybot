@@ -568,6 +568,7 @@ impl Fixture {
             reason: None,
             expires_at,
             answer: None,
+            by: None,
         };
         let asked = self
             .store

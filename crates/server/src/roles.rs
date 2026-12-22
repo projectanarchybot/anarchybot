@@ -5,107 +5,107 @@ use anarchy_store::Role;
 use crate::wire::Command;
 
 /// The least that may ask this. Without a wildcard, so that a new command does not build until
-/// someone decides.
+/// someone decides. Each role's are kept by name.
 pub(crate) fn least(command: &Command) -> Role {
     match command {
         // Reading, and what is of the asking browser alone.
-        Command::Start { .. }
-        | Command::Open { .. }
-        | Command::Older { .. }
-        | Command::Project { .. }
-        | Command::Search { .. }
-        | Command::Usage { .. }
-        | Command::Answered
-        | Command::Watching { .. }
+        Command::Answered
+        | Command::EndSession { .. }
         | Command::Handoffs { .. }
-        | Command::Profile { .. }
-        | Command::WholeFile { .. }
-        | Command::Routines
         | Command::Memory
+        | Command::MemoryNotes { .. }
         | Command::MemoryPage { .. }
         | Command::MemoryVersions { .. }
+        | Command::Older { .. }
+        | Command::Open { .. }
+        | Command::Profile { .. }
+        | Command::Project { .. }
+        | Command::Routines
+        | Command::Search { .. }
         | Command::SearchMemory { .. }
-        | Command::MemoryNotes { .. }
-        | Command::Skills
+        | Command::Settings
         | Command::Skill { .. }
         | Command::SkillVersions { .. }
-        | Command::Settings
+        | Command::Skills
+        | Command::Start { .. }
         | Command::Subscribe { .. }
         | Command::Unsubscribe
-        | Command::EndSession { .. } => Role::Viewer,
+        | Command::Usage { .. }
+        | Command::Watching { .. }
+        | Command::WholeFile { .. } => Role::Viewer,
         // Giving orders to the team.
-        Command::Create { .. }
+        Command::Answer { .. }
+        | Command::AnswerProposal { .. }
+        | Command::Assemble { .. }
+        | Command::Create { .. }
+        | Command::CreateAgent { .. }
+        | Command::NewCallAddress { .. }
+        | Command::OpenPreview { .. }
+        | Command::PreviewPorts
+        | Command::PutMemoryPage { .. }
+        | Command::PutRoutine { .. }
+        | Command::PutSkill { .. }
+        | Command::Reassign { .. }
+        | Command::RefuseSkillProposal { .. }
+        | Command::RemoveAgent { .. }
+        | Command::RemoveAttachment { .. }
+        | Command::RemoveConversation { .. }
+        | Command::RemoveMemoryNote { .. }
+        | Command::RemoveMemoryPage { .. }
+        | Command::RemoveRoutine { .. }
+        | Command::RemoveSkill { .. }
+        | Command::RenameConversation { .. }
+        | Command::RestoreMemoryVersion { .. }
+        | Command::RestoreSkillVersion { .. }
+        | Command::Resume { .. }
+        | Command::RunRoutine { .. }
         | Command::Send { .. }
         | Command::Steer { .. }
-        | Command::Reassign { .. }
         | Command::Stop { .. }
-        | Command::Resume { .. }
-        | Command::WaitReset { .. }
-        | Command::Answer { .. }
-        | Command::Typing { .. }
-        | Command::RenameConversation { .. }
-        | Command::RemoveConversation { .. }
-        | Command::RemoveAttachment { .. }
-        | Command::CreateAgent { .. }
-        | Command::UpdateAgent { .. }
-        | Command::RemoveAgent { .. }
-        | Command::Assemble { .. }
         | Command::StopAssembly
-        | Command::PutRoutine { .. }
-        | Command::RemoveRoutine { .. }
-        | Command::RunRoutine { .. }
-        | Command::NewCallAddress { .. }
-        | Command::PutMemoryPage { .. }
-        | Command::RemoveMemoryPage { .. }
-        | Command::RestoreMemoryVersion { .. }
-        | Command::RemoveMemoryNote { .. }
-        | Command::AnswerProposal { .. }
-        | Command::PutSkill { .. }
-        | Command::RemoveSkill { .. }
-        | Command::RestoreSkillVersion { .. }
-        | Command::RefuseSkillProposal { .. }
-        | Command::PreviewPorts
-        | Command::OpenPreview { .. } => Role::Member,
+        | Command::Typing { .. }
+        | Command::UpdateAgent { .. }
+        | Command::WaitReset { .. } => Role::Member,
         // The accounts, the keys, the money, the computer and the people.
-        Command::SetLimit { .. }
-        | Command::SetKey { .. }
-        | Command::Connect { .. }
-        | Command::PutAccount { .. }
-        | Command::UseAccount { .. }
-        | Command::RemoveAccount { .. }
-        | Command::SetAccountChoices { .. }
-        | Command::PutProvider { .. }
-        | Command::RemoveProvider { .. }
-        | Command::TestProvider { .. }
-        | Command::PutSecret { .. }
-        | Command::RemoveSecret { .. }
-        | Command::PutConnector { .. }
-        | Command::RemoveConnector { .. }
-        | Command::SignIn { .. }
-        | Command::FinishSignIn { .. }
-        | Command::SignOut { .. }
-        | Command::Folders { .. }
-        | Command::AddProject { .. }
-        | Command::SkillFolder { .. }
-        | Command::Terminals
-        | Command::OpenTerminal { .. }
-        | Command::ResizeTerminal { .. }
-        | Command::CloseTerminal { .. }
-        | Command::SetTerminal { .. }
+        Command::AddProject { .. }
         | Command::BackUp
-        | Command::NewCode
+        | Command::CloseTerminal { .. }
+        | Command::Connect { .. }
         | Command::ConnectTelegram { .. }
-        | Command::NewTelegramCode
         | Command::DisconnectTelegram
-        | Command::SetNotices { .. }
-        | Command::SetNoticeText { .. }
-        | Command::People
+        | Command::FinishSignIn { .. }
+        | Command::Folders { .. }
         | Command::Invite { .. }
         | Command::InviteLink { .. }
+        | Command::NewCode
+        | Command::NewTelegramCode
+        | Command::OpenTerminal { .. }
+        | Command::People
+        | Command::PutAccount { .. }
+        | Command::PutConnector { .. }
+        | Command::PutProvider { .. }
+        | Command::PutSecret { .. }
+        | Command::RemoveAccount { .. }
+        | Command::RemoveConnector { .. }
         | Command::RemoveInvite { .. }
-        | Command::SetRole { .. }
         | Command::RemovePerson { .. }
-        | Command::Rename { .. } => Role::Owner,
+        | Command::RemoveProvider { .. }
+        | Command::RemoveSecret { .. }
+        | Command::Rename { .. }
+        | Command::ResizeTerminal { .. }
+        | Command::SetAccountChoices { .. }
+        | Command::SetKey { .. }
+        | Command::SetLimit { .. }
+        | Command::SetNoticeText { .. }
+        | Command::SetNotices { .. }
+        | Command::SetRole { .. }
+        | Command::SetTerminal { .. }
+        | Command::SignIn { .. }
+        | Command::SignOut { .. }
+        | Command::SkillFolder { .. }
+        | Command::Terminals
+        | Command::TestProvider { .. }
+        | Command::UseAccount { .. } => Role::Owner,
     }
 }
 

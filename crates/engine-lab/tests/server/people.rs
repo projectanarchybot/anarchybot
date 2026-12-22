@@ -43,6 +43,29 @@ impl Running {
         ensure!(welcome["type"] == "welcome", "first came {welcome}");
         Ok((tab, welcome["me"].clone()))
     }
+
+    /// A server with Bia taking part and a tab of theirs open.
+    async fn with_bia() -> Result<Joined> {
+        let running = Self::start().await?;
+        let mut owner = running.tab().await?;
+        let cookie = running.joined(&mut owner, "Bia", "member").await?;
+        let (bia, me) = running.greeted(&cookie).await?;
+        assert_eq!(me["role"], "member");
+        Ok(Joined {
+            running,
+            owner,
+            cookie,
+            bia,
+        })
+    }
+}
+
+struct Joined {
+    running: Running,
+    owner: Tab,
+    /// Bia's.
+    cookie: String,
+    bia: Tab,
 }
 
 fn invite(label: &str, role: &str) -> Value {
@@ -122,11 +145,12 @@ async fn another_link_ends_the_older_one() -> Result<()> {
 
 #[tokio::test]
 async fn a_change_of_role_reaches_the_open_tab() -> Result<()> {
-    let running = Running::start().await?;
-    let mut owner = running.tab().await?;
-    let cookie = running.joined(&mut owner, "Bia", "member").await?;
-    let (mut tab, me) = running.greeted(&cookie).await?;
-    assert_eq!(me["role"], "member");
+    let Joined {
+        running,
+        mut owner,
+        cookie,
+        mut bia,
+    } = Running::with_bia().await?;
 
     let id = person(&mut owner, "Bia").await?;
     owner
@@ -134,7 +158,7 @@ async fn a_change_of_role_reaches_the_open_tab() -> Result<()> {
         .await?;
 
     // The frames of the greeting may still be on their way.
-    while tab.next().await.is_ok() {}
+    while bia.next().await.is_ok() {}
     let (_, me) = running.greeted(&cookie).await?;
     assert_eq!(me["role"], "viewer");
     running.server.shutdown().await;
@@ -143,10 +167,12 @@ async fn a_change_of_role_reaches_the_open_tab() -> Result<()> {
 
 #[tokio::test]
 async fn a_removed_person_does_not_come_back() -> Result<()> {
-    let running = Running::start().await?;
-    let mut owner = running.tab().await?;
-    let cookie = running.joined(&mut owner, "Bia", "member").await?;
-    let (mut tab, _) = running.greeted(&cookie).await?;
+    let Joined {
+        running,
+        mut owner,
+        cookie,
+        mut bia,
+    } = Running::with_bia().await?;
     let origin = format!("http://{}", running.host);
     // The terminal is the owner's alone, even before the removal.
     let line = running.line_request("any", &cookie, &origin)?;
@@ -157,7 +183,7 @@ async fn a_removed_person_does_not_come_back() -> Result<()> {
         .done(json!({"type": "removePerson", "id": id}))
         .await?;
 
-    while tab.next().await.is_ok() {}
+    while bia.next().await.is_ok() {}
     let session = running.get("/session", &[("Cookie", &cookie)]).await?;
     assert_eq!(session.status, 401);
     assert!(running.connect_as(&cookie).await.is_err());
@@ -169,15 +195,17 @@ async fn a_removed_person_does_not_come_back() -> Result<()> {
 
 #[tokio::test]
 async fn what_an_agent_may_spend_is_the_owners_to_say() -> Result<()> {
-    let running = Running::start().await?;
-    let mut owner = running.tab().await?;
-    let cookie = running.joined(&mut owner, "Bia", "member").await?;
-    let (mut tab, _) = running.greeted(&cookie).await?;
+    let Joined {
+        running,
+        mut owner,
+        mut bia,
+        ..
+    } = Running::with_bia().await?;
     let mut spending = profile("Gil", "claude");
     spending["limitUsd"] = json!(5);
 
     let create = create_agent(&new_id(), &spending);
-    assert_eq!(tab.refusal(create.clone()).await?.1, "role");
+    assert_eq!(bia.refusal(create.clone()).await?.1, "role");
 
     owner.done(create).await?;
     running.server.shutdown().await;

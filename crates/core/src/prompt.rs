@@ -194,9 +194,9 @@ mod tests {
 
     fn line(author: Option<&str>, text: &str) -> Line {
         Line {
-            author: author.map(str::to_owned),
-            by_person: author.is_none(),
             text: text.to_owned(),
+            by_person: author.is_none(),
+            author: author.map(str::to_owned),
         }
     }
 
