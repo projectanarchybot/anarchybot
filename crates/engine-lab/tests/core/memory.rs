@@ -1,7 +1,5 @@
 //! The memory of the team, as the agents reach it and the person answers them.
 
-use std::fs;
-
 use anarchy_store::{PageDraft, PageId, Proposal, StepKind};
 use anyhow::Context;
 use serde_json::json;
