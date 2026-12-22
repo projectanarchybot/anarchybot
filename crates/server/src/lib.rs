@@ -1,4 +1,4 @@
-//! Puts the team behind HTTP and a WebSocket, only for this machine.
+//! Puts the team behind HTTP and a WebSocket.
 
 mod access;
 mod attachments;
@@ -7,6 +7,7 @@ mod connection;
 mod entry;
 mod files;
 mod folders;
+mod health;
 mod home;
 mod http;
 mod hub;
@@ -19,7 +20,7 @@ mod workspace;
 use std::{
     fs::DirBuilder,
     future::Future,
-    net::Ipv4Addr,
+    net::IpAddr,
     os::unix::fs::DirBuilderExt,
     path::{self, Path, PathBuf},
     sync::Arc,
@@ -34,15 +35,18 @@ use tokio::{net::TcpListener, sync::Mutex, task::JoinHandle, time::timeout};
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
 
 pub use anarchy_core::Programs;
+pub use health::check;
 
 use access::Access;
 use backups::Backups;
+use files::Screen;
 use home::Home;
 use hub::Hub;
 
 pub const PING_EVERY: Duration = Duration::from_secs(20);
 const DATABASE: &str = "anarchy.db";
 const VAULT_KEY: &str = "vault.key";
+/// Where Codex keeps its own things, apart from the person's.
 const BACKUPS: &str = "backups";
 /// Turns running together. Each one may hold a process of its own.
 const TURNS_AT_ONCE: usize = 4;
@@ -53,14 +57,21 @@ const GOODBYE: Duration = Duration::from_secs(3);
 pub struct Config {
     /// 0 picks a free one.
     pub port: u16,
+    /// Who can reach the port: this machine only, unless there is something in front of the server.
+    pub listen: IpAddr,
+    /// Where people reach the server when it is not by this machine, like `https://team.example.com`.
+    pub address: Option<String>,
     /// Where the database, the vault key and the backups are kept.
     pub data: PathBuf,
+    /// Where the attached files are kept, when not inside `data`. Whoever may read its parent
+    /// may read them.
+    pub files: Option<PathBuf>,
     /// The folder the agents work in, the first one shown.
     pub project: PathBuf,
     /// Shown and typed as `~`.
     pub home: Option<PathBuf>,
-    /// The built files of the screen.
-    pub web: PathBuf,
+    /// The built files of the screen. Those inside the program when absent.
+    pub web: Option<PathBuf>,
     pub programs: Programs,
     /// How often an open tab is asked for a sign of life. [`PING_EVERY`] unless testing.
     pub ping_every: Duration,
@@ -73,7 +84,7 @@ pub(crate) struct App {
     access: Access,
     backups: Backups,
     home: Home,
-    web: PathBuf,
+    screen: Screen,
     /// Tells this run of the server from any other.
     run: String,
     /// Connections and what is done on their behalf.
@@ -105,18 +116,21 @@ impl Server {
     ///
     /// Fails when the data folder, the database, the project or the port cannot be used.
     pub async fn start(config: Config) -> Result<Self> {
+        let screen = Screen::new(config.web).context("this program has no screen: use --web")?;
+        let address = config.address.as_deref().map(access::address).transpose()?;
         private_folder(&config.data)?;
         // Opened first: it also keeps a second server away from the same data.
         let store = Store::open(&config.data.join(DATABASE)).context("could not open the data")?;
-        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, config.port))
+        let listener = TcpListener::bind((config.listen, config.port))
             .await
             .with_context(|| format!("could not listen on port {}", config.port))?;
-        let access = Access::new(listener.local_addr()?.port())?;
-        let settings = Settings {
-            programs: config.programs,
-            turns_at_once: TURNS_AT_ONCE,
-            data: config.data.clone(),
-        };
+        let access = Access::new(listener.local_addr()?.port(), address)?;
+        // Absolute, because the tools run from other folders.
+        let data = path::absolute(&config.data)?;
+        let mut settings = Settings::new(config.programs, data, TURNS_AT_ONCE);
+        if let Some(files) = config.files {
+            settings.files = files;
+        }
         let vault = Vault::open(&config.data.join(VAULT_KEY))
             .context("could not open the key of the vault")?;
         let (core, events) = Core::start_watched(store, settings, Some(vault)).await?;
@@ -134,9 +148,9 @@ impl Server {
             hub,
             access,
             // Absolute, because it is shown to whoever restores from another folder.
-            backups: Backups::new(path::absolute(&config.data)?.join(BACKUPS)),
+            backups: Backups::new(data.join(BACKUPS)),
             home: Home::new(config.home),
-            web: config.web,
+            screen,
             run: uuid::Uuid::new_v4().simple().to_string(),
             tasks: TaskTracker::new(),
             stop: stop.clone(),

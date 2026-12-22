@@ -2,11 +2,13 @@
 //!
 //! A single task reads the process output and hands each event to the conversation it belongs to.
 
+mod access;
 mod account;
+mod items;
 
 use std::{
     collections::HashMap,
-    path::Path,
+    path::{Path, PathBuf},
     sync::{
         Arc, Mutex, OnceLock,
         atomic::{AtomicU64, Ordering},
@@ -15,7 +17,7 @@ use std::{
 };
 
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
-use serde_json::value::RawValue;
+use serde_json::{Value, value::RawValue};
 use tokio::{
     sync::{mpsc, oneshot, watch},
     task::JoinHandle,
@@ -23,15 +25,20 @@ use tokio::{
 };
 use tokio_util::sync::{CancellationToken, DropGuard};
 
+use self::items::{ChangeAsk, CommandAsk, FileChange, Item};
 use crate::{
-    Conversation, EngineError, EngineEvent, ExitInfo, FailureKind, InterruptHandle, Launch,
-    QuotaWindow, TokenUsage, TurnFailure, TurnOutcome, TurnStatus,
+    Conversation, Decision, EngineError, EngineEvent, ExitInfo, FailureKind, InterruptHandle,
+    Launch, QuotaWindow, TokenUsage, ToolCall, TurnFailure, TurnOutcome, TurnStatus,
     conversation::InterruptTarget,
     lines::{LineWriter, encode},
     lock,
     process::CliProcess,
 };
 
+pub use access::{CodexAccess, private_home};
+
+const COMMAND_APPROVAL: &str = "item/commandExecution/requestApproval";
+const CHANGE_APPROVAL: &str = "item/fileChange/requestApproval";
 const CALL_TIMEOUT: Duration = Duration::from_secs(30);
 /// Events a conversation may leave unread before it is dropped. One slow reader must not hold
 /// back every other conversation of the same process.
@@ -44,6 +51,8 @@ pub struct CodexServer {
     quota: watch::Receiver<Vec<QuotaWindow>>,
     stop: DropGuard,
     reader: JoinHandle<()>,
+    /// Where Codex is installed, which its own sandbox has to read.
+    package: Option<PathBuf>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -52,6 +61,12 @@ pub struct CodexOptions {
     pub instructions: Option<String>,
     /// A thread to continue, instead of starting a new one.
     pub resume: Option<String>,
+    pub access: CodexAccess,
+    /// Folders besides the working one whose files its sandbox may read.
+    pub read_also: Vec<PathBuf>,
+    /// Whether it may run commands, which is also how it reads files.
+    pub shell: bool,
+    pub web: bool,
 }
 
 #[derive(Debug)]
@@ -83,8 +98,24 @@ enum NoteKind {
     Text(String),
     Thinking(String),
     Usage(ThreadUsage),
-    Error { error: TurnError, will_retry: bool },
+    Error {
+        error: TurnError,
+        will_retry: bool,
+    },
+    ItemStarted(Item),
+    ItemEnded(Item),
+    /// The process waits to be told whether it may go on.
+    Asked {
+        id: Box<RawValue>,
+        ask: Ask,
+    },
     Ended(Turn),
+}
+
+#[derive(Debug)]
+enum Ask {
+    Command(Box<CommandAsk>),
+    Change(ChangeAsk),
 }
 
 impl CodexServer {
@@ -98,7 +129,9 @@ impl CodexServer {
     }
 
     async fn start_with(launch: &Launch, args: &[&str]) -> Result<Self, EngineError> {
-        let process = CliProcess::spawn(launch, args)?;
+        let mut launch = launch.clone();
+        launch.harden();
+        let process = CliProcess::spawn(&launch, args)?;
         let shared = Arc::new(Shared {
             writer: process.stdin.clone(),
             next_request: AtomicU64::new(1),
@@ -118,6 +151,7 @@ impl CodexServer {
             quota,
             stop: stop.drop_guard(),
             reader,
+            package: access::package_of(&launch.program),
         };
 
         let client = InitializeParams {
@@ -135,7 +169,7 @@ impl CodexServer {
         Ok(server)
     }
 
-    /// Opens a conversation that works in `cwd`, read-only and without asking for approvals.
+    /// Opens a conversation that works in `cwd`.
     ///
     /// # Errors
     ///
@@ -155,8 +189,17 @@ impl CodexServer {
             cwd,
             model: options.model.as_deref(),
             developer_instructions: options.instructions.as_deref(),
-            approval_policy: "never",
-            sandbox: "read-only",
+            approval_policy: options.access.approval_policy(),
+            approvals_reviewer: "user",
+            sandbox: options.access.sandbox(),
+            config: access::thread_config(
+                cwd,
+                options.access,
+                options.shell,
+                options.web,
+                self.package.as_deref(),
+                &options.read_also,
+            ),
         };
         let opened: ThreadOpened = self.shared.call(method, &params).await?;
         let thread_id = opened.thread.id;
@@ -169,6 +212,8 @@ impl CodexServer {
             notes,
             turn_id: Arc::default(),
             usage: UsageMeter::default(),
+            changes: HashMap::new(),
+            asked: HashMap::new(),
         })
     }
 
@@ -232,6 +277,13 @@ impl Shared {
         serde_json::from_str(json).map_err(|source| EngineError::UnreadableReply { method, source })
     }
 
+    /// Refuses a request without waiting. One that cannot be sent goes with the process.
+    fn refuse(&self, id: &RawValue) {
+        if !decision(id, false).is_ok_and(|line| self.writer.try_send(line)) {
+            tracing::warn!("could not answer a request from Codex");
+        }
+    }
+
     /// Asks a turn to stop without waiting for the answer.
     fn request_interrupt(&self, thread_id: &str, turn_id: &str) -> Result<(), EngineError> {
         let line = encode(&Request {
@@ -293,7 +345,7 @@ fn dispatch(
 ) -> Option<Vec<u8>> {
     let message: Incoming = parse(line)?;
     match (message.method, message.id) {
-        (Some(method), Some(id)) => answer(&method, id),
+        (Some(method), Some(id)) => ask(&method, id, message.params?.get(), shared),
         (Some(method), None) => {
             notify(&method, message.params?.get(), shared, quota);
             None
@@ -314,28 +366,64 @@ fn dispatch(
     }
 }
 
-/// Answers a request from Codex. Nothing is ever approved here.
-fn answer(method: &str, id: &RawValue) -> Option<Vec<u8>> {
-    let encoded = match method {
-        "item/commandExecution/requestApproval" | "item/fileChange/requestApproval" => {
-            encode(&Answer {
+/// Hands a request for permission to the conversation it belongs to. Returns the refusal of
+/// what nobody is there to decide: a request is never left waiting.
+fn ask(method: &str, id: &RawValue, params: &str, shared: &Shared) -> Option<Vec<u8>> {
+    let params = params.as_bytes();
+    let asked = match method {
+        COMMAND_APPROVAL => parse(params).map(|ask: CommandAsk| Ask::Command(Box::new(ask))),
+        CHANGE_APPROVAL => parse(params).map(Ask::Change),
+        _ => {
+            return encode(&Answer {
                 id,
-                result: Some(Decision {
-                    decision: "decline",
+                result: None,
+                error: Some(RpcError {
+                    code: -32601,
+                    message: "not supported by this client".to_owned(),
                 }),
-                error: None,
             })
+            .ok();
         }
-        _ => encode(&Answer {
-            id,
-            result: None,
-            error: Some(RpcError {
-                code: -32601,
-                message: "not supported by this client".to_owned(),
-            }),
-        }),
     };
-    encoded.ok()
+    let delivered = asked.zip(parse(params)).is_some_and(|(ask, turn)| {
+        let turn: TurnRef = turn;
+        let kind = NoteKind::Asked {
+            id: id.to_owned(),
+            ask,
+        };
+        deliver(shared, &turn.thread_id, turn.turn_id, kind)
+    });
+    if delivered {
+        None
+    } else {
+        decision(id, false).ok()
+    }
+}
+
+fn decision(id: &RawValue, accept: bool) -> Result<Vec<u8>, EngineError> {
+    let decision = if accept { "accept" } else { "decline" };
+    encode(&Answer {
+        id,
+        result: Some(ApprovalResult { decision }),
+        error: None,
+    })
+}
+
+/// Whether the conversation of the thread took it.
+fn deliver(shared: &Shared, thread_id: &str, turn_id: String, kind: NoteKind) -> bool {
+    // While a line is being read the process is alive, so the links are there.
+    let delivered = shared.with_links(|links| {
+        let Some(conversation) = links.conversations.get(thread_id) else {
+            return false;
+        };
+        let taken = conversation.try_send(TurnNote { turn_id, kind }).is_ok();
+        if !taken {
+            tracing::warn!(thread_id, "dropped a conversation that stopped reading");
+            links.conversations.remove(thread_id);
+        }
+        taken
+    });
+    delivered.unwrap_or_default()
 }
 
 fn notify(method: &str, params: &str, shared: &Shared, quota: &watch::Sender<Vec<QuotaWindow>>) {
@@ -358,6 +446,20 @@ fn notify(method: &str, params: &str, shared: &Shared, quota: &watch::Sender<Vec
             };
             (params.thread_id, params.turn_id, kind)
         }),
+        "item/started" => parse(params).map(|params: ItemParams| {
+            (
+                params.thread_id,
+                params.turn_id,
+                NoteKind::ItemStarted(params.item),
+            )
+        }),
+        "item/completed" => parse(params).map(|params: ItemParams| {
+            (
+                params.thread_id,
+                params.turn_id,
+                NoteKind::ItemEnded(params.item),
+            )
+        }),
         "turn/completed" => parse(params).map(|params: TurnEndedParams| {
             let turn_id = params.turn.id.clone();
             (params.thread_id, turn_id, NoteKind::Ended(params.turn))
@@ -370,19 +472,9 @@ fn notify(method: &str, params: &str, shared: &Shared, quota: &watch::Sender<Vec
         }
         _ => None,
     };
-    let Some((thread_id, turn_id, kind)) = note else {
-        return;
-    };
-    // While a line is being read the process is alive, so the links are there.
-    let _ = shared.with_links(|links| {
-        let Some(conversation) = links.conversations.get(&thread_id) else {
-            return;
-        };
-        if conversation.try_send(TurnNote { turn_id, kind }).is_err() {
-            tracing::warn!(thread_id, "dropped a conversation that stopped reading");
-            links.conversations.remove(&thread_id);
-        }
-    });
+    if let Some((thread_id, turn_id, kind)) = note {
+        deliver(shared, &thread_id, turn_id, kind);
+    }
 }
 
 /// One Codex thread.
@@ -394,6 +486,10 @@ pub struct CodexConversation {
     /// The running turn. Shared with the interrupt handles.
     turn_id: Arc<Mutex<Option<String>>>,
     usage: UsageMeter,
+    /// What each change of files of the turn would do, by item.
+    changes: HashMap<String, Vec<FileChange>>,
+    /// The requests still waiting, by the name they were told by.
+    asked: HashMap<String, Box<RawValue>>,
 }
 
 impl CodexConversation {
@@ -405,11 +501,33 @@ impl CodexConversation {
 
     fn end_turn(&mut self, status: TurnStatus) -> EngineEvent {
         lock(&self.turn_id).take();
+        self.changes.clear();
+        self.refuse_waiting();
         EngineEvent::Done(TurnOutcome {
             status,
             usage: self.usage.finish_turn(),
             cost_usd: None,
         })
+    }
+
+    /// Refuses what was asked and will not be answered anymore.
+    fn refuse_waiting(&mut self) {
+        for (_, id) in self.asked.drain() {
+            self.shared.refuse(&id);
+        }
+    }
+
+    fn permission(&mut self, id: Box<RawValue>, ask: Ask) -> EngineEvent {
+        let call: ToolCall = match ask {
+            Ask::Command(ask) => ask.call(),
+            Ask::Change(ask) => {
+                let changes = self.changes.get(&ask.item_id).map(Vec::as_slice);
+                ask.call(changes)
+            }
+        };
+        let request = id.get().to_owned();
+        self.asked.insert(request.clone(), id);
+        EngineEvent::Permission { request, call }
     }
 
     /// Turns a note about `turn_id`, the running turn, into an event.
@@ -439,6 +557,16 @@ impl CodexConversation {
             NoteKind::Error { error, .. } => Some(EngineEvent::Retrying {
                 message: error.message,
             }),
+            NoteKind::ItemStarted(item) => {
+                if let Item::FileChange { id, changes, .. } = &item {
+                    self.changes.insert(id.clone(), changes.clone());
+                }
+                item.started().map(EngineEvent::StepStarted)
+            }
+            NoteKind::ItemEnded(item) => item
+                .ended()
+                .map(|(id, ok, changes)| EngineEvent::StepEnded { id, ok, changes }),
+            NoteKind::Asked { id, ask } => Some(self.permission(id, ask)),
             NoteKind::Ended(turn) => {
                 let status = match turn.status.as_str() {
                     "completed" => TurnStatus::Completed,
@@ -453,6 +581,13 @@ impl CodexConversation {
 
 impl Drop for CodexConversation {
     fn drop(&mut self) {
+        self.refuse_waiting();
+        // Also the ones that arrived and were never read.
+        while let Ok(note) = self.notes.try_recv() {
+            if let NoteKind::Asked { id, .. } = note.kind {
+                self.shared.refuse(&id);
+            }
+        }
         // When the process is gone there is nothing to remove.
         let _ = self
             .shared
@@ -492,12 +627,24 @@ impl Conversation for CodexConversation {
             };
             // Leftovers of a turn that was already given up.
             if note.turn_id != current {
+                if let NoteKind::Asked { id, .. } = note.kind {
+                    self.shared.refuse(&id);
+                }
                 continue;
             }
             if let Some(event) = self.apply(&current, note.kind) {
                 return Ok(event);
             }
         }
+    }
+
+    async fn answer(&mut self, request: &str, verdict: Decision) -> Result<(), EngineError> {
+        let Some(id) = self.asked.remove(request) else {
+            return Ok(());
+        };
+        // Codex has no room for the reason of a refusal.
+        let line = decision(&id, verdict == Decision::Allow)?;
+        self.shared.writer.send(line).await
     }
 
     fn interrupt_handle(&self) -> InterruptHandle {
@@ -587,13 +734,13 @@ struct Notification {
 struct Answer<'a> {
     id: &'a RawValue,
     #[serde(skip_serializing_if = "Option::is_none")]
-    result: Option<Decision>,
+    result: Option<ApprovalResult>,
     #[serde(skip_serializing_if = "Option::is_none")]
     error: Option<RpcError>,
 }
 
 #[derive(Serialize)]
-struct Decision {
+struct ApprovalResult {
     decision: &'static str,
 }
 
@@ -621,7 +768,11 @@ struct ThreadParams<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     developer_instructions: Option<&'a str>,
     approval_policy: &'static str,
-    sandbox: &'static str,
+    /// Nobody but the person decides.
+    approvals_reviewer: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    sandbox: Option<&'static str>,
+    config: Value,
 }
 
 #[derive(Serialize)]
@@ -704,6 +855,21 @@ impl DeltaParams {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
+struct ItemParams {
+    thread_id: String,
+    turn_id: String,
+    item: Item,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct TurnRef {
+    thread_id: String,
+    turn_id: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct UsageParams {
     thread_id: String,
     turn_id: String,
@@ -757,14 +923,14 @@ struct TurnError {
     message: String,
     /// Either a plain code, or an object whose only key is the code.
     #[serde(default)]
-    codex_error_info: serde_json::Value,
+    codex_error_info: Value,
 }
 
 impl TurnError {
     fn kind(&self) -> FailureKind {
         let (code, details) = match &self.codex_error_info {
-            serde_json::Value::String(code) => (code.as_str(), None),
-            serde_json::Value::Object(fields) => match fields.iter().next() {
+            Value::String(code) => (code.as_str(), None),
+            Value::Object(fields) => match fields.iter().next() {
                 Some((code, details)) => (code.as_str(), Some(details)),
                 None => return FailureKind::Other,
             },
@@ -772,7 +938,7 @@ impl TurnError {
         };
         let http_status = details
             .and_then(|details| details.get("httpStatusCode"))
-            .and_then(serde_json::Value::as_u64);
+            .and_then(Value::as_u64);
         match (code, http_status) {
             ("unauthorized", _) | (_, Some(401)) => FailureKind::SignedOut,
             (
@@ -848,7 +1014,7 @@ mod tests {
 
     use super::*;
 
-    fn kind(info: serde_json::Value) -> FailureKind {
+    fn kind(info: Value) -> FailureKind {
         TurnError {
             message: String::new(),
             codex_error_info: info,
@@ -900,19 +1066,28 @@ mod tests {
         assert_eq!(meter.finish_turn().input, 5);
     }
 
-    #[test]
-    fn never_approves_a_request() {
+    #[tokio::test]
+    async fn a_request_nobody_can_decide_is_refused() {
+        let shared = Shared {
+            writer: LineWriter::start(tokio::io::sink()),
+            next_request: AtomicU64::new(1),
+            links: Mutex::new(Some(Links::default())),
+            exit: OnceLock::new(),
+        };
         let id = RawValue::from_string("7".to_owned()).ok();
-        let answers: Vec<_> = ["item/commandExecution/requestApproval", "something/new"]
+        let params = r#"{"threadId":"t","turnId":"u","itemId":"i"}"#;
+        let answers: Vec<_> = [COMMAND_APPROVAL, CHANGE_APPROVAL, "something/new"]
             .into_iter()
-            .filter_map(|method| answer(method, id.as_deref()?))
+            .filter_map(|method| ask(method, id.as_deref()?, params, &shared))
             .map(|line| String::from_utf8_lossy(&line).into_owned())
             .collect();
 
+        let declined = "{\"id\":7,\"result\":{\"decision\":\"decline\"}}\n";
         assert_eq!(
             answers,
             [
-                "{\"id\":7,\"result\":{\"decision\":\"decline\"}}\n",
+                declined,
+                declined,
                 "{\"id\":7,\"error\":{\"code\":-32601,\"message\":\"not supported by this client\"}}\n",
             ]
         );

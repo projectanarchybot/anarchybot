@@ -1,0 +1,110 @@
+import { spawn, type ChildProcess } from 'node:child_process'
+import { once } from 'node:events'
+import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { createInterface } from 'node:readline'
+import { test as base, expect, type Page } from '@playwright/test'
+
+/** Where cargo leaves the programs. */
+const PROGRAMS = resolve(process.env.PROGRAMS ?? '../target/debug')
+
+/** The program people run, with the fake tools in place of Claude Code and Codex, in a home folder of its own. */
+export class RealServer {
+  readonly home: string
+  /** What to open in the browser. */
+  link = ''
+  /** What can be typed instead. */
+  code = ''
+  #process: ChildProcess | undefined
+  #port = '0'
+
+  private constructor(home: string) {
+    this.home = home
+  }
+
+  static async start(): Promise<RealServer> {
+    const server = new RealServer(await mkdtemp(join(tmpdir(), 'anarchy-')))
+    await mkdir(join(server.home, 'loja/src'), { recursive: true })
+    await mkdir(join(server.home, 'site/.git'), { recursive: true })
+    for (const tool of ['claude', 'codex']) {
+      await symlink(join(PROGRAMS, 'fake-cli'), join(server.home, tool))
+      // The mark by which the fake tool knows it has an account.
+      await writeFile(join(server.home, `${tool}.signed-in`), '')
+    }
+    await server.run()
+    return server
+  }
+
+  /** Starts the program, over what a previous run left and at the same address. */
+  async run(): Promise<void> {
+    const at = (name: string) => join(this.home, name)
+    const options = { port: this.#port, data: at('data'), project: at('loja'), claude: at('claude'), codex: at('codex') }
+    const program = spawn(
+      join(PROGRAMS, 'anarchy-bot'),
+      Object.entries(options).flatMap(([name, value]) => [`--${name}`, value]),
+      { env: { ...process.env, HOME: this.home }, stdio: ['ignore', 'pipe', 'inherit'] },
+    )
+    this.#process = program
+    for await (const line of createInterface({ input: program.stdout })) {
+      this.link = /^Open (http:\S+)$/.exec(line)?.[1] ?? this.link
+      this.code = /^or enter the code (\d{6})$/.exec(line)?.[1] ?? ''
+      if (this.code === '') continue
+      this.#port = new URL(this.link).port
+      return
+    }
+    throw new Error('the server ended before saying where it is')
+  }
+
+  /** `SIGTERM` asks it to end in order; `SIGKILL` is a crash. */
+  async stop(signal: 'SIGTERM' | 'SIGKILL'): Promise<number | null> {
+    const program = this.#process
+    if (!program || program.exitCode !== null) return program?.exitCode ?? null
+    const ended = once(program, 'exit') as Promise<[number | null]>
+    program.kill(signal)
+    return (await ended)[0]
+  }
+
+  async remove(): Promise<void> {
+    await this.stop('SIGKILL')
+    await rm(this.home, { recursive: true, force: true })
+  }
+}
+
+export const test = base.extend<{ server: RealServer }>({
+  server: async ({}, use) => {
+    const server = await RealServer.start()
+    await use(server)
+    await server.remove()
+  },
+})
+
+export const composer = (page: Page) => page.getByRole('textbox', { name: 'Escreva para o time' })
+
+export async function createAgent(page: Page, name: string): Promise<void> {
+  await page.evaluate(() => (location.hash = '#/agentes/novo'))
+  await page.getByRole('textbox', { name: 'Nome' }).fill(name)
+  await page.getByRole('button', { name: 'Salvar' }).click()
+  await expect(page.getByRole('link', { name })).toHaveAttribute('aria-current', 'page')
+}
+
+export async function begin(page: Page, request: string): Promise<void> {
+  await page.getByRole('link', { name: 'Nova conversa' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Nova conversa' })
+  await dialog.getByRole('textbox', { name: 'O que você precisa' }).fill(request)
+  await page.keyboard.press('Enter')
+  await expect(dialog).toHaveCount(0)
+}
+
+export async function say(page: Page, text: string): Promise<void> {
+  await composer(page).fill(text)
+  await composer(page).press('Enter')
+}
+
+/** Nina is in the middle of an answer that only ends when it is stopped. */
+export async function slowly(page: Page, server: RealServer): Promise<void> {
+  await page.goto(server.link)
+  await createAgent(page, 'Nina')
+  await begin(page, 'slow')
+  await expect(page.locator('article').last()).toContainText('...')
+}

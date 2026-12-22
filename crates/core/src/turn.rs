@@ -1,28 +1,45 @@
 use std::{
-    sync::Arc,
+    collections::HashMap,
+    path::Path,
+    sync::{Arc, atomic::Ordering},
     time::{Duration, Instant},
 };
 
 use anarchy_engine::{EngineError, FailureKind as EngineFailure, TurnFailure, TurnStatus};
 use anarchy_store::{
-    ConversationId, Failure, FailureKind, MessageId, StartedTurn, StoreError, TurnEnd, TurnResult,
-    Usage,
+    ConversationId, Failure, FailureKind, MessageId, Next, StartedTurn, Step, StoreError, TurnEnd,
+    TurnResult, Usage,
 };
-use tokio::{task::JoinSet, time::interval};
+use tokio::{
+    task::JoinSet,
+    time::{interval, sleep},
+};
 use tokio_util::sync::CancellationToken;
 
-use crate::{Activity, ActivityState, Event, Inner, engines::Answer, now, prompt::prompt};
+use crate::{
+    Activity, ActivityState, Event, Inner,
+    engines::Answer,
+    log, now,
+    prompt::{prompt, with_answers},
+};
 
 /// How much of an answer a crash may lose.
 const SAVE_EVERY: Duration = Duration::from_secs(1);
 const TIDY_EVERY: Duration = Duration::from_secs(60);
+/// So that one that cannot be ended is not tried without rest.
+const SOONEST_EXPIRY: Duration = Duration::from_millis(50);
 
 /// Starts turns as they come and as others end, until told to stop.
 pub(crate) async fn schedule(inner: Arc<Inner>, stop: CancellationToken) {
     let mut running = JoinSet::new();
     let mut tidy = interval(TIDY_EVERY);
     loop {
-        while running.len() < inner.turns_at_once {
+        // A turn that waits for the person does not take the place of another.
+        while running
+            .len()
+            .saturating_sub(inner.waiting.load(Ordering::Relaxed))
+            < inner.turns_at_once
+        {
             match inner.next_turn().await {
                 Ok(Some(turn)) => {
                     let inner = Arc::clone(&inner);
@@ -36,8 +53,10 @@ pub(crate) async fn schedule(inner: Arc<Inner>, stop: CancellationToken) {
                 }
             }
         }
+        let expiry = inner.until_expiry().await;
         tokio::select! {
             () = stop.cancelled() => break,
+            () = sleep(expiry.unwrap_or_default()), if expiry.is_some() => inner.expire().await,
             () = inner.wake.notified() => {}
             Some(result) = running.join_next() => {
                 if let Err(error) = result {
@@ -52,16 +71,25 @@ pub(crate) async fn schedule(inner: Arc<Inner>, stop: CancellationToken) {
 }
 
 /// The answer as it arrives: told at once, saved from time to time.
-struct Draft<'a> {
-    inner: &'a Inner,
-    turn: &'a StartedTurn,
+pub(crate) struct Draft<'a> {
+    pub(crate) inner: &'a Inner,
+    pub(crate) turn: &'a StartedTurn,
     text: String,
     /// Absent while nothing was saved.
     saved: Option<Instant>,
+    /// The steps of the answer by id, with when each began.
+    pub(crate) steps: HashMap<String, (Step, Instant)>,
+    /// The person did not answer in time: the answer ends waiting for them.
+    pub(crate) gave_up: bool,
 }
 
-impl Draft<'_> {
-    fn add(&mut self, text: String) {
+impl<'a> Draft<'a> {
+    /// Where the agent of this answer works.
+    pub(crate) fn folder(&self) -> &'a Path {
+        Path::new(&self.turn.folder)
+    }
+
+    pub(crate) fn add(&mut self, text: String) {
         self.text.push_str(&text);
         self.inner.tell(Event::Text {
             conversation_id: self.turn.conversation_id.clone(),
@@ -80,15 +108,38 @@ impl Draft<'_> {
 
 impl Inner {
     async fn next_turn(&self) -> Result<Option<StartedTurn>, StoreError> {
-        let _order = self.order.lock().await;
-        let turn = self.store.next_turn(MessageId::random(), now()).await?;
-        if let Some(turn) = &turn {
-            self.tell(Event::Message {
-                conversation_id: turn.conversation_id.clone(),
-                message: turn.answer.clone(),
-            });
+        loop {
+            let order = self.order.lock().await;
+            match self.store.next_turn(MessageId::random(), now()).await? {
+                Some(Next::Started(turn)) => {
+                    self.tell(Event::Message {
+                        conversation_id: turn.conversation_id.clone(),
+                        message: turn.answer.clone(),
+                    });
+                    return Ok(Some(*turn));
+                }
+                Some(Next::OverLimit(conversation_id)) => {
+                    drop(order);
+                    self.tell_activities(&conversation_id, None).await;
+                    self.tell(Event::Workspace);
+                }
+                None => return Ok(None),
+            }
         }
-        Ok(turn)
+    }
+
+    /// How long until a request expires, when there is one.
+    async fn until_expiry(&self) -> Option<Duration> {
+        match self.store.next_expiry().await {
+            Ok(at) => {
+                let left = u64::try_from(at?.saturating_sub(now())).unwrap_or_default();
+                Some(Duration::from_millis(left).max(SOONEST_EXPIRY))
+            }
+            Err(error) => {
+                log("could not read when a request expires", &error);
+                None
+            }
+        }
     }
 
     async fn run(self: &Arc<Self>, turn: StartedTurn) {
@@ -102,12 +153,17 @@ impl Inner {
             turn: &turn,
             text: String::new(),
             saved: None,
+            steps: HashMap::new(),
+            gave_up: false,
         };
         let answer = self.answer(&turn, &stop, &mut draft).await;
-        let text = draft.text;
+        let (text, gave_up) = (draft.text, draft.gave_up);
 
         let at = now();
-        let end = conclude(answer, text, at);
+        let mut end = conclude(answer, text, at);
+        if gave_up && end.result == TurnResult::Done {
+            end.result = TurnResult::Waiting;
+        }
         let done = (end.result == TurnResult::Done).then(|| Activity {
             agent_id: turn.agent.id.clone(),
             state: ActivityState::Done {
@@ -139,18 +195,21 @@ impl Inner {
     ) -> Result<Answer, EngineError> {
         let session = turn.session.as_deref();
         let files = self.files.of(&turn.conversation_id);
-        let news = prompt(&turn.news) + &self.files.told(&turn.conversation_id, &turn.files, false);
+        let news = with_answers(prompt(&turn.news), &turn.answered)
+            + &self.files.told(&turn.conversation_id, &turn.files, false);
         let answer = self
             .engines
-            .answer(turn, session, &files, &news, stop, |text| draft.add(text))
+            .answer(turn, session, &files, &news, stop, draft)
             .await;
-        if session.is_none() || !lost_session(&answer) || !draft.text.is_empty() {
+        let did_something = !draft.text.is_empty() || !draft.steps.is_empty();
+        if session.is_none() || !lost_session(&answer) || did_something {
             return answer;
         }
         // The tool forgot the conversation, but we did not.
         let story = match self.store.whole_story(turn.id).await {
             Ok(story) => {
-                prompt(&story) + &self.files.told(&turn.conversation_id, &turn.files, true)
+                with_answers(prompt(&story), &turn.answered)
+                    + &self.files.told(&turn.conversation_id, &turn.files, true)
             }
             Err(error) => {
                 log("could not read the conversation again", &error);
@@ -158,7 +217,7 @@ impl Inner {
             }
         };
         self.engines
-            .answer(turn, None, &files, &story, stop, |text| draft.add(text))
+            .answer(turn, None, &files, &story, stop, draft)
             .await
     }
 
@@ -254,8 +313,4 @@ fn translate(failure: TurnFailure) -> Failure {
         },
         message: failure.message,
     }
-}
-
-fn log(what: &str, error: &(dyn std::error::Error + 'static)) {
-    tracing::error!(error, "{what}");
 }

@@ -4,7 +4,9 @@
 use std::{
     collections::HashSet,
     fmt::Write as _,
-    fs, io,
+    fs::{self, Permissions},
+    io,
+    os::unix::fs::PermissionsExt,
     path::{Path, PathBuf},
     str,
 };
@@ -180,9 +182,9 @@ impl Core {
         let file = File::options()
             .write(true)
             .create_new(true)
-            .mode(0o600)
             .open(&path)
             .await?;
+        open_to_agents(&path, 0o644)?;
         Ok(Upload {
             conversation_id,
             name: shown(name),
@@ -209,7 +211,7 @@ impl Core {
             extension: extension.to_owned(),
         };
         let files = &self.inner.files;
-        tokio::fs::create_dir_all(files.of(&upload.conversation_id)).await?;
+        make_folder(&files.of(&upload.conversation_id))?;
         let path = files.path(&upload.conversation_id, &attachment);
         tokio::fs::rename(&upload.temporary.0, &path).await?;
         let added = self
@@ -258,6 +260,22 @@ impl Core {
         }
         Ok(())
     }
+}
+
+/// Agents may run as another user than the server, as in Docker: what keeps others away from
+/// the files is the folder they are in, so their own mode does not deny anyone, whatever the
+/// `umask`.
+fn open_to_agents(path: &Path, mode: u32) -> io::Result<()> {
+    fs::set_permissions(path, Permissions::from_mode(mode))
+}
+
+/// Makes the folder of a conversation, and those above it that are missing.
+pub(crate) fn make_folder(folder: &Path) -> io::Result<()> {
+    if folder.is_dir() {
+        return Ok(());
+    }
+    fs::create_dir_all(folder)?;
+    open_to_agents(folder, 0o755)
 }
 
 async fn remove_if_there(path: &Path) -> io::Result<()> {

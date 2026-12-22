@@ -2,30 +2,29 @@ mod keys;
 
 use std::{
     path::{Path, PathBuf},
-    sync::{self, Arc},
-    time::Duration,
+    sync::{self, Arc, MutexGuard, PoisonError},
+    time::Instant,
 };
 
 use anarchy_engine::{
-    ClaudePool, Conversation, EngineError, EngineEvent, TokenUsage, TurnOutcome, TurnStatus,
+    ClaudePool, EngineError, TurnOutcome, TurnStatus,
     claude::ClaudeOptions,
-    codex::{CodexOptions, CodexServer},
+    codex::{CodexAccess, CodexOptions, CodexServer},
 };
-use anarchy_store::{Engine, StartedTurn};
-use tokio::{
-    sync::Mutex,
-    time::{Instant, sleep_until, timeout_at},
+use anarchy_store::{
+    AgentId, Autonomy, ConversationId, Engine, Profile, ReadyToStart, StartedTurn,
 };
+use tokio::sync::Mutex;
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
-use crate::prompt;
-
-/// How long an engine has to stop by itself. After that, it is dropped.
-const STOP_GRACE: Duration = Duration::from_secs(5);
-
-/// Enough to understand a project. Anything that changes it waits for the approvals to exist.
-const CLAUDE_TOOLS: [&str; 3] = ["Read", "Glob", "Grep"];
+use crate::{
+    attachments::make_folder,
+    gate::{converse, stopped},
+    prompt,
+    turn::Draft,
+    warm::{Warm, has_room},
+};
 
 /// Where the command line tools are.
 #[derive(Debug, Clone)]
@@ -38,6 +37,9 @@ pub struct Programs {
 #[derive(Debug)]
 pub(crate) struct Engines {
     pub(crate) programs: Programs,
+    /// Where Codex keeps its own things, apart from the person's.
+    codex_home: PathBuf,
+    warm: sync::Mutex<Vec<Warm>>,
     keys: sync::Mutex<keys::Keys>,
     claude: ClaudePool,
     codex: Mutex<Option<Arc<CodexServer>>>,
@@ -50,9 +52,11 @@ pub(crate) struct Answer {
 }
 
 impl Engines {
-    pub(crate) fn new(programs: Programs) -> Self {
+    pub(crate) fn new(programs: Programs, codex_home: PathBuf) -> Self {
         Self {
             programs,
+            codex_home,
+            warm: sync::Mutex::default(),
             keys: sync::Mutex::default(),
             claude: ClaudePool::default(),
             codex: Mutex::default(),
@@ -64,7 +68,7 @@ impl Engines {
         self.claude.evict_idle();
     }
 
-    /// Runs one turn, giving each piece of the answer to `say`.
+    /// Runs one turn, giving what happens in it to `draft`.
     pub(crate) async fn answer(
         &self,
         turn: &StartedTurn,
@@ -72,7 +76,7 @@ impl Engines {
         files: &Path,
         prompt: &str,
         stop: &CancellationToken,
-        say: impl FnMut(String) + Send,
+        draft: &mut Draft<'_>,
     ) -> Result<Answer, EngineError> {
         if stop.is_cancelled() {
             return Ok(Answer {
@@ -81,28 +85,16 @@ impl Engines {
             });
         }
         let profile = &turn.agent.profile;
-        let instructions = prompt::instructions(profile);
+        self.make_files_folder(files, profile.engine)?;
         match profile.engine {
             Engine::Claude => {
+                let warmed = self.take_warm(&turn.conversation_id, &turn.agent.id);
                 let known = session.and_then(|session| Uuid::parse_str(session).ok());
-                let session_id = known.unwrap_or_else(Uuid::new_v4);
-                // Given from the start, so that a first attachment restarts no process. Made
-                // right here: handing one system call to another thread costs more than it does,
-                // and the first word waits for it.
-                std::fs::create_dir_all(files).map_err(|source| EngineError::Spawn {
-                    program: self.programs.claude.display().to_string(),
-                    source,
-                })?;
-                let mut conversation = self.claude.checkout(ClaudeOptions {
-                    launch: self.claude_launch(&turn.folder),
-                    model: profile.model.clone(),
-                    system_prompt: instructions,
-                    tools: CLAUDE_TOOLS.map(str::to_owned).into(),
-                    read_also: vec![files.to_owned()],
-                    session_id,
-                    resume: known.is_some(),
-                })?;
-                let outcome = run(&mut conversation, prompt, stop, say).await?;
+                let session_id = known.or(warmed).unwrap_or_else(Uuid::new_v4);
+                let options =
+                    self.claude_options(profile, &turn.folder, files, session_id, known.is_some());
+                let mut conversation = self.claude.checkout(options)?;
+                let outcome = converse(&mut conversation, prompt, stop, draft).await?;
                 // After a failure the next turn may not continue this session.
                 if !matches!(outcome.status, TurnStatus::Failed(_)) {
                     self.claude.checkin(conversation);
@@ -113,20 +105,111 @@ impl Engines {
                 })
             }
             Engine::Codex => {
-                let options = CodexOptions {
-                    model: Some(profile.model.clone()),
-                    instructions: Some(instructions),
-                    resume: session.map(str::to_owned),
-                };
+                self.take_warm(&turn.conversation_id, &turn.agent.id);
+                let options = codex_options(profile, session, files);
                 let server = self.codex().await?;
                 let mut conversation = server.open(turn.folder.as_ref(), &options).await?;
-                let outcome = run(&mut conversation, prompt, stop, say).await?;
+                let outcome = converse(&mut conversation, prompt, stop, draft).await?;
                 Ok(Answer {
                     outcome,
                     session: Some(conversation.thread_id().to_owned()),
                 })
             }
         }
+    }
+
+    /// Starts what the next turn of this agent will use, when there is room.
+    pub(crate) async fn warm(
+        &self,
+        conversation_id: ConversationId,
+        ready: ReadyToStart,
+        files: &Path,
+    ) -> Result<(), EngineError> {
+        let ReadyToStart {
+            agent,
+            folder,
+            session,
+        } = ready;
+        if !has_room(&mut self.warmed(), &conversation_id, &agent.id) {
+            return Ok(());
+        }
+        let session = session.and_then(|session| Uuid::parse_str(&session).ok());
+        let reserved = match agent.profile.engine {
+            Engine::Claude => {
+                self.make_files_folder(files, Engine::Claude)?;
+                let session_id = session.unwrap_or_else(Uuid::new_v4);
+                let options = self.claude_options(
+                    &agent.profile,
+                    &folder,
+                    files,
+                    session_id,
+                    session.is_some(),
+                );
+                self.claude.prewarm(options)?;
+                session.is_none().then_some(session_id)
+            }
+            // One process serves every thread.
+            Engine::Codex => {
+                self.codex().await?;
+                None
+            }
+        };
+        self.warmed().push(Warm {
+            conversation_id,
+            agent_id: agent.id,
+            session: reserved,
+            since: Instant::now(),
+        });
+        Ok(())
+    }
+
+    /// The session opened ahead for this agent, which its turn takes.
+    fn take_warm(&self, conversation_id: &ConversationId, agent_id: &AgentId) -> Option<Uuid> {
+        let mut warm = self.warmed();
+        let at = warm.iter().position(|warm| {
+            warm.conversation_id == *conversation_id && warm.agent_id == *agent_id
+        })?;
+        warm.swap_remove(at).session
+    }
+
+    fn warmed(&self) -> MutexGuard<'_, Vec<Warm>> {
+        // Nothing done under this lock can panic.
+        self.warm.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn claude_options(
+        &self,
+        profile: &Profile,
+        folder: &str,
+        files: &Path,
+        session_id: Uuid,
+        resume: bool,
+    ) -> ClaudeOptions {
+        ClaudeOptions {
+            launch: self.claude_launch(folder),
+            model: profile.model.clone(),
+            system_prompt: prompt::instructions(profile),
+            tools: claude_tools(profile),
+            // Given from the start, so that a first attachment restarts no process.
+            read_also: vec![files.to_owned()],
+            session_id,
+            resume,
+        }
+    }
+
+    /// Made right here: handing one system call to another thread costs more than it does, and
+    /// the first word waits for it.
+    fn make_files_folder(&self, files: &Path, engine: Engine) -> Result<(), EngineError> {
+        make_folder(files).map_err(|source| {
+            let program = match engine {
+                Engine::Claude => &self.programs.claude,
+                Engine::Codex => &self.programs.codex,
+            };
+            EngineError::Spawn {
+                program: program.display().to_string(),
+                source,
+            }
+        })
     }
 
     /// The Codex process, started when first needed and again if it ended.
@@ -144,44 +227,41 @@ impl Engines {
     }
 }
 
-fn stopped() -> TurnOutcome {
-    TurnOutcome {
-        status: TurnStatus::Interrupted,
-        usage: TokenUsage::default(),
-        cost_usd: None,
-    }
+/// The built-in tools an agent is offered.
+fn claude_tools(profile: &Profile) -> Vec<String> {
+    let tools = profile.tools;
+    let changes = profile.autonomy != Autonomy::Read;
+    let groups: [(bool, &[&str]); 4] = [
+        (tools.files, &["Read", "Glob", "Grep"]),
+        (tools.files && changes, &["Edit", "Write"]),
+        (tools.commands && changes, &["Bash"]),
+        (tools.web && changes, &["WebFetch", "WebSearch"]),
+    ];
+    groups
+        .into_iter()
+        .filter(|(offered, _)| *offered)
+        .flat_map(|(_, names)| names.iter().map(|&name| name.to_owned()))
+        .collect()
 }
 
-async fn run(
-    conversation: &mut impl Conversation,
-    prompt: &str,
-    stop: &CancellationToken,
-    mut say: impl FnMut(String) + Send,
-) -> Result<TurnOutcome, EngineError> {
-    conversation.send(prompt).await?;
-    let interrupt = conversation.interrupt_handle();
-    let mut deadline = None;
-    loop {
-        let event = tokio::select! {
-            () = stop.cancelled(), if deadline.is_none() => {
-                let limit = Instant::now() + STOP_GRACE;
-                deadline = Some(limit);
-                // Whether it worked shows in the events that follow, or in their absence.
-                let _ = timeout_at(limit, interrupt.interrupt()).await;
-                continue;
-            }
-            () = sleep_until(deadline.unwrap_or_else(Instant::now)), if deadline.is_some() => {
-                return Ok(stopped());
-            }
-            event = conversation.next_event() => event,
-        };
-        match event {
-            Ok(EngineEvent::Text(text)) => say(text),
-            Ok(EngineEvent::Done(outcome)) => return Ok(outcome),
-            Ok(_) => {}
-            // The person wanted it to stop, and it did.
-            Err(_) if deadline.is_some() => return Ok(stopped()),
-            Err(error) => return Err(error),
-        }
+/// Codex reads files with commands, so reading needs its shell too.
+fn codex_options(profile: &Profile, session: Option<&str>, files: &Path) -> CodexOptions {
+    let tools = profile.tools;
+    let changes = profile.autonomy != Autonomy::Read;
+    let access = if !changes {
+        CodexAccess::ReadFolder
+    } else if tools.commands {
+        CodexAccess::AskEverything
+    } else {
+        CodexAccess::AskToChange
+    };
+    CodexOptions {
+        model: Some(profile.model.clone()),
+        instructions: Some(prompt::instructions(profile)),
+        resume: session.map(str::to_owned),
+        access,
+        shell: tools.files || (tools.commands && changes),
+        web: tools.web && changes,
+        read_also: tools.files.then(|| files.to_owned()).into_iter().collect(),
     }
 }

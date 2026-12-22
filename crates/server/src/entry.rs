@@ -33,7 +33,7 @@ pub(crate) async fn enter(State(app): State<Arc<App>>, uri: Uri, headers: Header
     match access::browser(&app.core, &headers).await {
         // Opening the link again adds nothing.
         Ok(Some(_)) => Redirect::to("/").into_response(),
-        Ok(None) => match access::admit(&app.core, &headers).await {
+        Ok(None) => match access::admit(&app, &headers).await {
             Ok(cookie) => ([(header::SET_COOKIE, cookie)], Redirect::to("/")).into_response(),
             Err(error) => failed(error.as_ref()),
         },
@@ -68,7 +68,7 @@ pub(crate) async fn sign_in(
         return StatusCode::BAD_REQUEST.into_response();
     };
     match app.access.try_code(&code, Instant::now()) {
-        Attempt::Accepted => match access::admit(&app.core, &headers).await {
+        Attempt::Accepted => match access::admit(&app, &headers).await {
             Ok(cookie) => (StatusCode::NO_CONTENT, [(header::SET_COOKIE, cookie)]).into_response(),
             Err(error) => failed(error.as_ref()),
         },
@@ -77,6 +77,17 @@ pub(crate) async fn sign_in(
             let seconds = wait.as_secs() + u64::from(wait.subsec_nanos() > 0);
             let headers = [(header::RETRY_AFTER, seconds.to_string())];
             (StatusCode::TOO_MANY_REQUESTS, headers).into_response()
+        }
+    }
+}
+
+/// Whether the server can do its work: it runs and its data can be read.
+pub(crate) async fn health(State(app): State<Arc<App>>) -> StatusCode {
+    match app.core.projects().await {
+        Ok(_) => StatusCode::NO_CONTENT,
+        Err(error) => {
+            tracing::error!(error = &error as &dyn std::error::Error, "not healthy");
+            StatusCode::SERVICE_UNAVAILABLE
         }
     }
 }

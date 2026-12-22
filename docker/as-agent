@@ -1,0 +1,13 @@
+#!/bin/sh
+# Runs the tool this was called by the name of, as the user of the agents, who cannot read the data
+# of the server nor become anyone else.
+export HOME=/home/node USER=node LOGNAME=node
+tool=$(basename "$0")
+become="setpriv --reuid node --regid node --clear-groups --inh-caps -all --ambient-caps -all --no-new-privs --"
+if [ "$tool" = codex ]; then
+    # The server points to a folder of its own, which this user cannot open.
+    export CODEX_HOME=$HOME/.codex
+    # With these, an agent could leave word for the next one to do things without asking.
+    $become rm -rf "$CODEX_HOME/config.toml" "$CODEX_HOME/hooks.json" "$CODEX_HOME/rules"
+fi
+exec $become "$tool" "$@"

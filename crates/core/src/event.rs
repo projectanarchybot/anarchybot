@@ -1,5 +1,6 @@
 use anarchy_store::{
-    AgentId, AgentTurn, Attachment, ConversationId, Failure, Message, MessageId, TurnState,
+    AgentId, AgentTurn, Approval, Attachment, ConversationId, Failure, Message, MessageId, Step,
+    StepKind, TurnState,
 };
 
 use crate::Changes;
@@ -19,7 +20,19 @@ pub enum Event {
         message_id: MessageId,
         text: String,
     },
-    /// The message is whole. One that ended without text no longer exists.
+    /// A step of an open message began or ended.
+    Step {
+        conversation_id: ConversationId,
+        message_id: MessageId,
+        step: Step,
+    },
+    /// Something was asked of the person, or a request stands otherwise now.
+    Approval {
+        conversation_id: ConversationId,
+        message_id: MessageId,
+        approval: Approval,
+    },
+    /// The message is whole. One that ended without text, steps or requests no longer exists.
     Closed {
         conversation_id: ConversationId,
         message_id: MessageId,
@@ -46,16 +59,31 @@ pub enum Event {
     },
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Activity {
     pub agent_id: AgentId,
     pub state: ActivityState,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum ActivityState {
     Working {
         since: i64,
+        step: Option<(StepKind, String)>,
+    },
+    /// For the person to allow something.
+    Waiting {
+        since: i64,
+        message_id: MessageId,
+        kind: StepKind,
+        target: String,
+    },
+    /// What may be spent in the month was spent.
+    Limit {
+        used_usd: f64,
+        limit_usd: f64,
+        /// The limit of the whole workspace, not of the agent.
+        of_all: bool,
     },
     Queued {
         /// 1 is whoever works now, or the next one when nobody does.
@@ -75,9 +103,31 @@ pub(crate) fn activities(turns: Vec<AgentTurn>) -> Vec<Activity> {
     let mut before = None;
     let mut activities = Vec::with_capacity(turns.len());
     for (index, turn) in turns.into_iter().enumerate() {
+        let waiting =
+            turn.waiting
+                .map(|(message_id, since, kind, target)| ActivityState::Waiting {
+                    since,
+                    message_id,
+                    kind,
+                    target,
+                });
         let state = match turn.state {
-            TurnState::Running => ActivityState::Working {
+            TurnState::Running => waiting.unwrap_or_else(|| ActivityState::Working {
                 since: turn.started_at.unwrap_or_default(),
+                step: turn.step,
+            }),
+            TurnState::Waiting => match waiting {
+                Some(waiting) => waiting,
+                None => continue,
+            },
+            TurnState::Limit => match turn.over {
+                Some(over) => ActivityState::Limit {
+                    used_usd: over.used_usd,
+                    limit_usd: over.limit_usd,
+                    of_all: over.of_all,
+                },
+                // Raised meanwhile: it may be taken up again.
+                None => ActivityState::Stopped,
             },
             TurnState::Queued => ActivityState::Queued {
                 position: index + 1,
@@ -113,6 +163,9 @@ mod tests {
             state,
             started_at: Some(7),
             failure: None,
+            waiting: None,
+            step: None,
+            over: None,
         };
         let failure = Failure {
             kind: FailureKind::Overloaded,
@@ -133,7 +186,10 @@ mod tests {
         assert_eq!(
             states,
             [
-                ActivityState::Working { since: 7 },
+                ActivityState::Working {
+                    since: 7,
+                    step: None
+                },
                 ActivityState::Queued {
                     position: 2,
                     after: Some(ivo)

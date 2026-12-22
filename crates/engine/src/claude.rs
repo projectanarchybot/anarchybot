@@ -4,6 +4,8 @@
 //! goes through the protocol and leaves the process, and the conversation, ready for the next turn.
 
 use std::{
+    borrow::Cow,
+    collections::{HashMap, VecDeque},
     path::PathBuf,
     sync::{
         Arc,
@@ -12,11 +14,12 @@ use std::{
 };
 
 use serde::{Deserialize, Serialize, de::IgnoredAny};
+use serde_json::{Value, json};
 use uuid::Uuid;
 
 use crate::{
-    Conversation, EngineError, EngineEvent, FailureKind, InterruptHandle, Launch, QuotaWindow,
-    TokenUsage, TurnFailure, TurnOutcome, TurnStatus,
+    Action, Conversation, Decision, EngineError, EngineEvent, FailureKind, InterruptHandle, Launch,
+    LineChanges, QuotaWindow, TokenUsage, ToolCall, TurnFailure, TurnOutcome, TurnStatus,
     conversation::InterruptTarget,
     lines::{LineWriter, encode},
     process::CliProcess,
@@ -74,12 +77,19 @@ impl ClaudeConversation {
     /// Fails when the program cannot be started.
     pub fn start(options: ClaudeOptions) -> Result<Self, EngineError> {
         let mut launch = options.launch.clone();
-        launch.env.push((
-            "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC".into(),
-            "1".into(),
-        ));
+        for name in [
+            "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC",
+            // Nothing a turn starts may go on after it.
+            "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS",
+        ] {
+            launch.env.push((name.into(), "1".into()));
+        }
+        launch.harden();
         let session_id = options.session_id.to_string();
         let tools = options.tools.join(",");
+        // Left alone, the tool runs what it takes for harmless without asking: `cat` of any file
+        // on the machine among it. Asked for by name, every use comes here.
+        let settings = json!({"permissions": {"ask": options.tools}}).to_string();
         let session_flag = if options.resume {
             "--resume"
         } else {
@@ -100,6 +110,12 @@ impl ClaudeConversation {
             "",
             "--tools",
             &tools,
+            "--settings",
+            &settings,
+            "--permission-prompt-tool",
+            "stdio",
+            "--permission-mode",
+            "default",
             "--model",
             &options.model,
             "--system-prompt",
@@ -148,6 +164,7 @@ impl Conversation for ClaudeConversation {
         }
         let line = encode(&UserLine::new(prompt))?;
         self.turn.interrupted.store(false, Ordering::Release);
+        self.parser.asked.clear();
         self.process.stdin.send(line).await?;
         // Only now, so an interrupt can never be written ahead of the prompt it should stop.
         self.turn.active.store(true, Ordering::Release);
@@ -159,18 +176,39 @@ impl Conversation for ClaudeConversation {
             return Err(EngineError::NoActiveTurn);
         }
         loop {
+            // One line may hold several uses of tools.
+            if let Some(event) = self.parser.events.pop_front() {
+                if matches!(event, EngineEvent::Done(_)) {
+                    self.turn.active.store(false, Ordering::Release);
+                }
+                return Ok(event);
+            }
             let Some(line) = self.process.stdout.next_line().await? else {
                 return Err(EngineError::Exited(self.process.exit_info().await));
             };
             let interrupted = self.turn.interrupted.load(Ordering::Acquire);
-            let Some(event) = self.parser.apply(line, interrupted) else {
-                continue;
-            };
-            if matches!(event, EngineEvent::Done(_)) {
-                self.turn.active.store(false, Ordering::Release);
+            // Only queued, so that cancelling this wait never leaves a request unanswered.
+            if let Some(refusal) = self.parser.apply(line, interrupted)
+                && !self.process.stdin.try_send(refusal)
+            {
+                tracing::warn!("could not answer a request from Claude Code");
             }
-            return Ok(event);
         }
+    }
+
+    async fn answer(&mut self, request: &str, decision: Decision) -> Result<(), EngineError> {
+        let Some(input) = self.parser.asked.remove(request) else {
+            return Ok(());
+        };
+        let response = match decision {
+            Decision::Allow => json!({"behavior": "allow", "updatedInput": input}),
+            Decision::Deny(message) => json!({"behavior": "deny", "message": message}),
+        };
+        let line = encode(&json!({
+            "type": "control_response",
+            "response": {"subtype": "success", "request_id": request, "response": response},
+        }))?;
+        self.process.stdin.send(line).await
     }
 
     fn interrupt_handle(&self) -> InterruptHandle {
@@ -223,7 +261,7 @@ struct UserMessage<'a> {
 struct TextBlock<'a> {
     #[serde(rename = "type")]
     kind: &'static str,
-    text: &'a str,
+    text: Cow<'a, str>,
 }
 
 impl<'a> UserLine<'a> {
@@ -232,10 +270,32 @@ impl<'a> UserLine<'a> {
             kind: "user",
             message: UserMessage {
                 role: "user",
-                content: [TextBlock { kind: "text", text }],
+                content: [TextBlock {
+                    kind: "text",
+                    text: without_attachments(text),
+                }],
             },
         }
     }
+}
+
+/// The tool reads any file named after an `@` and hands it to the model, without asking anyone,
+/// and the text may come from another agent. A character that shows nothing keeps the two apart.
+fn without_attachments(text: &str) -> Cow<'_, str> {
+    if !text.contains('@') {
+        return Cow::Borrowed(text);
+    }
+    let mut kept = String::with_capacity(text.len() + 16);
+    let mut before = None;
+    for c in text.chars() {
+        kept.push(c);
+        // An e-mail address is not a path.
+        if c == '@' && !before.is_some_and(|before: char| before.is_ascii_alphanumeric()) {
+            kept.push('\u{2060}');
+        }
+        before = Some(c);
+    }
+    Cow::Owned(kept)
 }
 
 #[derive(Serialize)]
@@ -258,28 +318,98 @@ struct Parser {
     spent_usd: f64,
     /// Error code of the last assistant message, which the final result does not repeat.
     failure: Option<String>,
+    events: VecDeque<EngineEvent>,
+    /// What each request still waiting wants to give its tool, sent back when allowed.
+    asked: HashMap<String, Value>,
 }
 
 impl Parser {
-    fn apply(&mut self, line: &[u8], interrupted: bool) -> Option<EngineEvent> {
+    /// Takes in one line. Returns the refusal of a request that cannot be served.
+    fn apply(&mut self, line: &[u8], interrupted: bool) -> Option<Vec<u8>> {
         let kind = parse::<LineKind>(line)?.kind;
         match kind.as_str() {
-            "stream_event" => parse::<StreamLine>(line)?.into_event(),
+            "stream_event" => self.events.extend(parse::<StreamLine>(line)?.into_event()),
             "assistant" => {
                 let message = parse::<AssistantLine>(line)?;
                 if message.error.is_some() {
                     self.failure = message.error;
                 }
-                None
+                // What a subagent does is its own.
+                if message.parent_tool_use_id.is_none() {
+                    let content = message.message.map(|message| message.content);
+                    for block in content.into_iter().flatten() {
+                        if let Block::ToolUse { id, name, input } = block {
+                            let call = tool_call(id, name, input, None);
+                            self.events.push_back(EngineEvent::StepStarted(call));
+                        }
+                    }
+                }
             }
-            "rate_limit_event" => parse::<QuotaLine>(line)?.into_event(),
+            "user" => self.tool_results(parse(line)?),
+            "control_request" => return self.control(parse(line)?),
+            "rate_limit_event" => self.events.extend(parse::<QuotaLine>(line)?.into_event()),
             "result" => {
                 // A result always ends the turn, even one that cannot be read.
                 let result = parse(line).unwrap_or_else(ResultLine::unreadable);
-                Some(EngineEvent::Done(self.finish(result, interrupted)))
+                let outcome = self.finish(result, interrupted);
+                self.events.push_back(EngineEvent::Done(outcome));
             }
-            _ => None,
+            _ => {}
         }
+        None
+    }
+
+    fn tool_results(&mut self, line: UserResultLine) {
+        if line.parent_tool_use_id.is_some() {
+            return;
+        }
+        let changes = line.tool_use_result.as_ref().and_then(changes_of);
+        let Value::Array(content) = line.message.content else {
+            return;
+        };
+        for block in content {
+            let Ok(Block::ToolResult {
+                tool_use_id,
+                is_error,
+            }) = serde_json::from_value(block)
+            else {
+                continue;
+            };
+            let ok = !is_error.unwrap_or_default();
+            self.events.push_back(EngineEvent::StepEnded {
+                id: tool_use_id,
+                ok,
+                changes: changes.filter(|_| ok),
+            });
+        }
+    }
+
+    /// Only permission can be asked for. Anything else is answered at once, never left waiting.
+    fn control(&mut self, line: ControlInput) -> Option<Vec<u8>> {
+        let ControlInput {
+            request_id,
+            request,
+        } = line;
+        if request.subtype == "can_use_tool"
+            && let (Some(name), Some(input), Some(id)) =
+                (request.tool_name, request.input, request.tool_use_id)
+        {
+            self.asked.insert(request_id.clone(), input.clone());
+            self.events.push_back(EngineEvent::Permission {
+                call: tool_call(id, name, input, request.description),
+                request: request_id,
+            });
+            return None;
+        }
+        encode(&json!({
+            "type": "control_response",
+            "response": {
+                "subtype": "error",
+                "request_id": request_id,
+                "error": "not supported by this client",
+            },
+        }))
+        .ok()
     }
 
     fn finish(&mut self, result: ResultLine, interrupted: bool) -> TurnOutcome {
@@ -385,6 +515,124 @@ impl StreamLine {
 struct AssistantLine {
     #[serde(default)]
     error: Option<String>,
+    #[serde(default)]
+    message: Option<AssistantMessage>,
+    #[serde(default)]
+    parent_tool_use_id: Option<IgnoredAny>,
+}
+
+#[derive(Deserialize)]
+struct AssistantMessage {
+    #[serde(default)]
+    content: Vec<Block>,
+}
+
+/// The parts of a message that tell of tools.
+#[derive(Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+enum Block {
+    ToolUse {
+        id: String,
+        name: String,
+        #[serde(default)]
+        input: Value,
+    },
+    ToolResult {
+        tool_use_id: String,
+        #[serde(default)]
+        is_error: Option<bool>,
+    },
+    #[serde(other)]
+    Other,
+}
+
+#[derive(Deserialize)]
+struct UserResultLine {
+    message: UserResultMessage,
+    #[serde(default)]
+    parent_tool_use_id: Option<IgnoredAny>,
+    /// Its shape depends on the tool.
+    #[serde(default)]
+    tool_use_result: Option<Value>,
+}
+
+#[derive(Deserialize)]
+struct UserResultMessage {
+    content: Value,
+}
+
+#[derive(Deserialize)]
+struct ControlInput {
+    request_id: String,
+    request: AskedTool,
+}
+
+#[derive(Deserialize)]
+struct AskedTool {
+    subtype: String,
+    #[serde(default)]
+    tool_name: Option<String>,
+    #[serde(default)]
+    input: Option<Value>,
+    #[serde(default)]
+    tool_use_id: Option<String>,
+    #[serde(default)]
+    description: Option<String>,
+}
+
+fn tool_call(id: String, tool: String, mut input: Value, reason: Option<String>) -> ToolCall {
+    // Words about the use, not part of it. The model writes them anew each time.
+    let described = match input.as_object_mut() {
+        Some(fields) if tool == "Bash" => fields.remove("description"),
+        _ => None,
+    };
+    let reason = reason.or_else(|| Some(described?.as_str()?.to_owned()));
+    let action = action(&tool, &input);
+    ToolCall {
+        id,
+        tool,
+        input,
+        action,
+        reason,
+    }
+}
+
+/// A tool used in a way not known here is [`Action::Other`], which is never taken for harmless.
+fn action(tool: &str, input: &Value) -> Action {
+    let text = |name: &str| input.get(name).and_then(Value::as_str).map(str::to_owned);
+    let known = match tool {
+        "Read" => text("file_path").map(|path| Action::Read { path }),
+        "Edit" | "Write" => text("file_path").map(|path| Action::Write { paths: vec![path] }),
+        "Glob" | "Grep" => Some(Action::Search {
+            path: text("path").unwrap_or_else(|| ".".to_owned()),
+            pattern: text(if tool == "Glob" { "pattern" } else { "glob" }),
+        }),
+        "Bash" => text("command").map(|command| Action::Command {
+            command,
+            cwd: None,
+            escalated: input.get("dangerouslyDisableSandbox") == Some(&Value::Bool(true)),
+        }),
+        "WebFetch" => text("url").map(|url| Action::Fetch { url }),
+        "WebSearch" => text("query").map(|query| Action::WebSearch { query }),
+        _ => None,
+    };
+    known.unwrap_or(Action::Other)
+}
+
+/// Lines added and removed by an edit, or by a file written anew.
+fn changes_of(result: &Value) -> Option<LineChanges> {
+    let hunks = result.get("structuredPatch")?.as_array()?;
+    let mut changes = LineChanges::default();
+    for hunk in hunks {
+        let lines = hunk.get("lines").and_then(Value::as_array);
+        changes.count(lines.into_iter().flatten().filter_map(Value::as_str));
+    }
+    if result.get("type").and_then(Value::as_str) == Some("create") {
+        let content = result.get("content").and_then(Value::as_str);
+        let lines = content.map_or(0, |content| content.lines().count());
+        changes.added = u32::try_from(lines).unwrap_or(u32::MAX);
+    }
+    Some(changes)
 }
 
 #[derive(Deserialize)]
@@ -481,8 +729,14 @@ impl From<ClaudeUsage> for TokenUsage {
 mod tests {
     use super::*;
 
+    /// The event a line brings, when it brings one.
+    fn event(parser: &mut Parser, line: &str, interrupted: bool) -> Option<EngineEvent> {
+        parser.apply(line.as_bytes(), interrupted);
+        parser.events.pop_front()
+    }
+
     fn outcome(parser: &mut Parser, line: &str, interrupted: bool) -> Option<TurnOutcome> {
-        match parser.apply(line.as_bytes(), interrupted) {
+        match event(parser, line, interrupted) {
             Some(EngineEvent::Done(outcome)) => Some(outcome),
             _ => None,
         }
@@ -491,14 +745,14 @@ mod tests {
     #[test]
     fn reads_text_but_not_subagent_text() {
         let mut parser = Parser::default();
-        let own = br#"{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Oi"}},"parent_tool_use_id":null}"#;
-        let nested = br#"{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Oi"}},"parent_tool_use_id":"toolu_1"}"#;
+        let own = r#"{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Oi"}},"parent_tool_use_id":null}"#;
+        let nested = r#"{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Oi"}},"parent_tool_use_id":"toolu_1"}"#;
 
         assert_eq!(
-            parser.apply(own, false),
+            event(&mut parser, own, false),
             Some(EngineEvent::Text("Oi".into()))
         );
-        assert_eq!(parser.apply(nested, false), None);
+        assert_eq!(event(&mut parser, nested, false), None);
     }
 
     #[test]
@@ -512,16 +766,16 @@ mod tests {
             r#"{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"thinking_delta","thinking":"","estimated_tokens":50}}}"#,
             r#"{"type":"stream_event","event":{"type":"message_delta","delta":{"stop_reason":"end_turn"}}}"#,
         ] {
-            assert_eq!(parser.apply(line.as_bytes(), false), None, "{line}");
+            assert_eq!(event(&mut parser, line, false), None, "{line}");
         }
     }
 
     #[test]
     fn reports_quota_windows() {
-        let line = br#"{"type":"rate_limit_event","rate_limit_info":{"status":"allowed","unifiedWindows":{"five_hour":{"utilization":0.25,"resetsAt":1700000000,"status":"allowed"}}}}"#;
+        let line = r#"{"type":"rate_limit_event","rate_limit_info":{"status":"allowed","unifiedWindows":{"five_hour":{"utilization":0.25,"resetsAt":1700000000,"status":"allowed"}}}}"#;
 
         assert_eq!(
-            Parser::default().apply(line, false),
+            event(&mut Parser::default(), line, false),
             Some(EngineEvent::Quota(vec![QuotaWindow {
                 minutes: Some(300),
                 used_percent: 25.0,
@@ -576,6 +830,81 @@ mod tests {
                 ..
             }))
         ));
+    }
+
+    #[test]
+    fn asks_about_a_tool_and_keeps_only_what_it_does() -> Result<(), String> {
+        let mut parser = Parser::default();
+        let line = r#"{"type":"control_request","request_id":"r1","request":{"subtype":"can_use_tool","tool_name":"Bash","input":{"timeout":5,"command":"npm test","description":"Run tests"},"tool_use_id":"t1"}}"#;
+
+        let asked = event(&mut parser, line, false);
+
+        let Some(EngineEvent::Permission { request, call }) = asked else {
+            return Err(format!("{asked:?}"));
+        };
+        assert_eq!((request.as_str(), call.id.as_str()), ("r1", "t1"));
+        assert_eq!(
+            call.input.to_string(),
+            r#"{"command":"npm test","timeout":5}"#
+        );
+        assert_eq!(call.reason.as_deref(), Some("Run tests"));
+        assert!(parser.asked["r1"].get("description").is_some());
+        Ok(())
+    }
+
+    #[test]
+    fn refuses_at_once_what_it_cannot_serve() {
+        let line = br#"{"type":"control_request","request_id":"r2","request":{"subtype":"hook_callback"}}"#;
+
+        let refusal = Parser::default().apply(line, false);
+
+        let refusal = refusal.map(|line| String::from_utf8_lossy(&line).into_owned());
+        assert!(refusal.is_some_and(|line| line.contains(r#""subtype":"error""#)));
+    }
+
+    #[test]
+    fn tells_each_step_with_the_lines_it_changed() -> Result<(), String> {
+        let mut parser = Parser::default();
+        let used = r#"{"type":"assistant","message":{"content":[{"type":"text","text":"a"},{"type":"tool_use","id":"t1","name":"Edit","input":{"file_path":"a.txt"}},{"type":"tool_use","id":"t2","name":"Novelty","input":{}}]}}"#;
+        let ended = r#"{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t1"}]},"tool_use_result":{"structuredPatch":[{"lines":[" same","-old","+new","+more"]}]}}"#;
+        parser.apply(used.as_bytes(), false);
+        parser.apply(ended.as_bytes(), false);
+
+        let told: Vec<_> = parser.events.drain(..).collect();
+
+        let [
+            EngineEvent::StepStarted(edit),
+            EngineEvent::StepStarted(unknown),
+            EngineEvent::StepEnded { id, ok, changes },
+        ] = &told[..]
+        else {
+            return Err(format!("{told:?}"));
+        };
+        assert_eq!(
+            edit.action,
+            Action::Write {
+                paths: vec!["a.txt".into()]
+            }
+        );
+        assert_eq!(unknown.action, Action::Other);
+        assert_eq!((id.as_str(), *ok), ("t1", true));
+        assert_eq!(
+            *changes,
+            Some(LineChanges {
+                added: 2,
+                removed: 1
+            })
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn no_path_in_a_message_is_attached_by_itself() {
+        assert_eq!(
+            without_attachments("veja @/etc/passwd e (@~/x), de ana@casa.com"),
+            "veja @\u{2060}/etc/passwd e (@\u{2060}~/x), de ana@casa.com"
+        );
+        assert!(matches!(without_attachments("oi"), Cow::Borrowed(_)));
     }
 
     #[test]

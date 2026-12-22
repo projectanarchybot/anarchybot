@@ -13,6 +13,7 @@
     "build": "vite build",
     "size": "node tests/size.js",
     "browser": "playwright test --project screen",
+    "real": "playwright test --project real",
     "speed": "playwright test --project speed"
   },
   "dependencies": {

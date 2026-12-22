@@ -231,7 +231,9 @@ impl Hub {
             Event::Message { .. }
             | Event::Team { .. }
             | Event::Attachments { .. }
-            | Event::Changes { .. } => {}
+            | Event::Changes { .. }
+            | Event::Step { .. }
+            | Event::Approval { .. } => {}
         }
         if let Some((conversation_id, change)) = Change::of(event) {
             state.publish(conversation_id, &change);
@@ -615,6 +617,8 @@ mod tests {
             at: 1,
             text: text.to_owned(),
             open,
+            steps: Vec::new(),
+            approval: None,
         }
     }
 

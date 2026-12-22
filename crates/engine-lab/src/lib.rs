@@ -48,6 +48,13 @@ pub fn git(folder: &Path, args: &[&str]) -> Result<String> {
 /// A file that, in the folder an agent works in, makes the fake tool forget every session.
 pub const LOST_SESSIONS: &str = "lost-sessions";
 
+/// A file that, in that folder, makes the fake tool write there the id of each process of it.
+pub const RECORD_STARTS: &str = "record-starts";
+
+/// A file that, in that folder, makes the fake tool, once told it may do something, also try
+/// something else and then the same again.
+pub const TRIES_MORE: &str = "tries-more";
+
 /// What a whole turn produced.
 #[derive(Debug)]
 pub struct FinishedTurn {

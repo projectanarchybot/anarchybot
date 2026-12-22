@@ -1,0 +1,108 @@
+//! What waits for the person, their answers and what they let the team spend.
+
+use std::sync::Arc;
+
+use anarchy_store::{Answer, ApprovalId, Asked, Spending};
+
+use crate::{Core, CoreError, Event, Inner, amount, log, now};
+
+/// Answered requests the person can look back at.
+const SHOWN_ANSWERED: u32 = 20;
+
+impl Core {
+    /// Answers a request. The first answer counts, and one whose time has passed stands as
+    /// expired: either way the event tells what stands.
+    ///
+    /// # Errors
+    ///
+    /// Fails when there is no such request.
+    pub async fn answer(&self, id: ApprovalId, answer: Answer) -> Result<(), CoreError> {
+        if answer == Answer::Expired {
+            return Err(CoreError::Invalid("this is not an answer"));
+        }
+        let inner = &self.inner;
+        // Whoever takes the listener is the one who tells the turn.
+        let listener = inner.listeners().remove(&id);
+        let settled = inner
+            .store
+            .answer(id, answer, listener.is_some(), now())
+            .await?;
+        let stands = settled.asked.approval.answer;
+        inner.tell_approval(settled.asked.clone()).await;
+        if let Some((listener, stands)) = listener.zip(stands) {
+            // Failing means the turn is over.
+            let _ = listener.send(stands);
+        }
+        // The agent may be back in the queue.
+        inner.wake.notify_one();
+        Ok(())
+    }
+
+    /// Every request waiting for the person, in all projects, the oldest first.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn requests(&self) -> Result<Vec<Asked>, CoreError> {
+        Ok(self.inner.store.waiting_requests().await?)
+    }
+
+    /// The latest requests answered or expired, the newest first.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn answered(&self) -> Result<Vec<Asked>, CoreError> {
+        Ok(self.inner.store.settled_requests(SHOWN_ANSWERED).await?)
+    }
+
+    /// What was spent this month, and the limit of the whole workspace.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn spending(&self) -> Result<Spending, CoreError> {
+        Ok(self.inner.store.spending(now()).await?)
+    }
+
+    /// Sets what the whole workspace may spend in a month.
+    ///
+    /// # Errors
+    ///
+    /// Fails when it is not an amount, or cannot be saved.
+    pub async fn set_limit(&self, limit_usd: Option<f64>) -> Result<(), CoreError> {
+        amount(limit_usd)?;
+        self.inner.store.set_limit(limit_usd).await?;
+        self.inner.tell(Event::Workspace);
+        Ok(())
+    }
+}
+
+impl Inner {
+    /// Tells how a request stands, and what that changes.
+    pub(crate) async fn tell_approval(&self, asked: Asked) {
+        self.tell(Event::Approval {
+            conversation_id: asked.conversation_id.clone(),
+            message_id: asked.message_id,
+            approval: asked.approval,
+        });
+        self.tell_activities(&asked.conversation_id, None).await;
+        self.tell(Event::Workspace);
+    }
+
+    /// Ends the requests nobody answered in time.
+    pub(crate) async fn expire(self: &Arc<Self>) {
+        match self.store.expire(now()).await {
+            Ok(expired) => {
+                for asked in expired {
+                    if let Some(listener) = self.listeners().remove(&asked.approval.id) {
+                        // Failing means the turn is over.
+                        let _ = listener.send(Answer::Expired);
+                    }
+                    self.tell_approval(asked).await;
+                }
+            }
+            Err(error) => log("could not end the requests that expired", &error),
+        }
+    }
+}

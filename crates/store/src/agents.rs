@@ -1,10 +1,13 @@
-use rusqlite::{Connection, Row, Statement, params};
+use rusqlite::{Connection, OptionalExtension, Row, Statement, params};
 
-use crate::{Agent, AgentId, Profile, Project, Removal, Store, StoreError, TurnId};
+use crate::{
+    Agent, AgentId, Profile, Project, Removal, Store, StoreError, Tools, TurnId, approvals,
+};
 
 /// Every agent, or only one.
 const SELECT_AGENTS: &str = "SELECT id, name, role, instructions, engine, model, folder, shape,
-    color, removed_at IS NOT NULL FROM agents WHERE ?1 IS NULL OR id = ?1 ORDER BY created_at, id";
+    color, autonomy, tool_files, tool_commands, tool_web, limit_usd, removed_at IS NOT NULL
+    FROM agents WHERE ?1 IS NULL OR id = ?1 ORDER BY created_at, id";
 
 impl Store {
     /// # Errors
@@ -51,12 +54,14 @@ impl Store {
     ) -> Result<(), StoreError> {
         let change = move |connection: &Connection| {
             let sql = "INSERT INTO agents
-                (name, role, instructions, engine, model, folder, shape, color, id, created_at)
-                VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10) ON CONFLICT (id) DO NOTHING";
+                (name, role, instructions, engine, model, folder, shape, color, autonomy,
+                    tool_files, tool_commands, tool_web, limit_usd, id, created_at)
+                VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)
+                ON CONFLICT (id) DO NOTHING";
             let mut insert = connection.prepare(sql)?;
             bind_profile(&mut insert, &profile)?;
-            insert.raw_bind_parameter(9, &id)?;
-            insert.raw_bind_parameter(10, at)?;
+            insert.raw_bind_parameter(14, &id)?;
+            insert.raw_bind_parameter(15, at)?;
             insert.raw_execute()?;
             Ok(())
         };
@@ -70,12 +75,24 @@ impl Store {
     /// Fails when there is no such agent, or when another one has this name.
     pub async fn update_agent(&self, id: AgentId, profile: Profile) -> Result<(), StoreError> {
         let change = move |connection: &Connection| {
+            // A Codex thread keeps what it was allowed when it began.
+            let before = agent(connection, &id).optional()?;
+            let changed = before.is_some_and(|before| {
+                let before = before.profile;
+                (before.autonomy, before.tools, before.folder)
+                    != (profile.autonomy, profile.tools, profile.folder.clone())
+            });
+            if changed {
+                let sql = "DELETE FROM sessions WHERE agent_id = ?1 AND engine = 'codex'";
+                connection.execute(sql, [&id])?;
+            }
             let sql = "UPDATE agents SET name = ?1, role = ?2, instructions = ?3, engine = ?4,
-                model = ?5, folder = ?6, shape = ?7, color = ?8
-                WHERE id = ?9 AND removed_at IS NULL";
+                model = ?5, folder = ?6, shape = ?7, color = ?8, autonomy = ?9, tool_files = ?10,
+                tool_commands = ?11, tool_web = ?12, limit_usd = ?13
+                WHERE id = ?14 AND removed_at IS NULL";
             let mut update = connection.prepare(sql)?;
             bind_profile(&mut update, &profile)?;
-            update.raw_bind_parameter(9, &id)?;
+            update.raw_bind_parameter(14, &id)?;
             match update.raw_execute()? {
                 0 => Err(StoreError::NotFound("agent")),
                 _ => Ok(()),
@@ -106,6 +123,7 @@ impl Store {
             ] {
                 connection.execute(sql, [&id])?;
             }
+            approvals::cancel(connection, None, &id, at)?;
             let sql = "SELECT id FROM turns WHERE agent_id = ?1 AND state = 'running'";
             let mut query = connection.prepare(sql)?;
             let running = query.query_map([&id], |row| row.get(0).map(TurnId))?;
@@ -132,7 +150,7 @@ impl Store {
     }
 }
 
-/// Fills the first eight values of a statement, in the order of the fields.
+/// Fills the first thirteen values of a statement, in the order of the fields.
 fn bind_profile(statement: &mut Statement<'_>, profile: &Profile) -> rusqlite::Result<()> {
     let values = params![
         profile.name,
@@ -143,6 +161,11 @@ fn bind_profile(statement: &mut Statement<'_>, profile: &Profile) -> rusqlite::R
         profile.folder,
         profile.shape,
         profile.color,
+        profile.autonomy,
+        profile.tools.files,
+        profile.tools.commands,
+        profile.tools.web,
+        profile.limit_usd,
     ];
     (1_usize..)
         .zip(values)
@@ -167,7 +190,15 @@ fn read_agent(row: &Row<'_>) -> rusqlite::Result<Agent> {
             folder: row.get(6)?,
             shape: row.get(7)?,
             color: row.get(8)?,
+            autonomy: row.get(9)?,
+            tools: Tools {
+                files: row.get(10)?,
+                commands: row.get(11)?,
+                web: row.get(12)?,
+                connectors: [],
+            },
+            limit_usd: row.get(13)?,
         },
-        removed: row.get(9)?,
+        removed: row.get(14)?,
     })
 }

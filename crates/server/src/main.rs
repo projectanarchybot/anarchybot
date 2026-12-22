@@ -2,17 +2,21 @@
 
 use std::{
     env,
-    ffi::OsString,
+    ffi::{OsStr, OsString},
+    net::{IpAddr, Ipv4Addr},
     path::{self, PathBuf},
 };
 
-use anarchy_server::{Config, PING_EVERY, Programs, Server, restore};
+use anarchy_server::{Config, PING_EVERY, Programs, Server, check, restore};
 use anyhow::{Context, Result, bail};
 use tokio::signal::unix::{SignalKind, signal};
 
 const USAGE: &str = "usage: anarchy-bot [--port 4317] [--data <folder>] [--project <folder>] \
-    [--web <folder>] [--claude <program>] [--codex <program>]
+    [--claude <program>] [--codex <program>]
+                   [--files <folder>] [--listen 127.0.0.1] [--address https://team.example.com] [--web <folder>]
+       anarchy-bot health [--port 4317]
        anarchy-bot restore <backup> [--data <folder>]";
+const PORT: u16 = 4317;
 
 #[tokio::main]
 async fn main() -> Result<()> {
@@ -22,6 +26,13 @@ async fn main() -> Result<()> {
     let mut args = env::args_os().skip(1).peekable();
     if args.next_if(|first| first == "restore").is_some() {
         return put_back(args);
+    }
+    if args.next_if(|first| first == "health").is_some() {
+        return match (args.next(), args.next(), args.next()) {
+            (None, ..) => check(PORT),
+            (Some(option), Some(value), None) if option == "--port" => check(port(&value)?),
+            _ => bail!("{USAGE}"),
+        };
     }
     let server = Server::start(config(args)?).await?;
     println!("Open {}", server.link());
@@ -51,10 +62,13 @@ fn put_back(mut args: impl Iterator<Item = OsString>) -> Result<()> {
 }
 
 fn config(mut args: impl Iterator<Item = OsString>) -> Result<Config> {
-    let mut port = 4317;
+    let mut at = PORT;
+    let mut listen = IpAddr::V4(Ipv4Addr::LOCALHOST);
+    let mut address = None;
     let mut data = None;
+    let mut files = None;
     let mut project = PathBuf::from(".");
-    let mut web = PathBuf::from("web/dist");
+    let mut web = None;
     let mut claude = PathBuf::from("claude");
     let mut codex = PathBuf::from("codex");
     while let Some(option) = args.next() {
@@ -62,32 +76,44 @@ fn config(mut args: impl Iterator<Item = OsString>) -> Result<Config> {
             bail!("{USAGE}");
         };
         match option.to_str() {
-            Some("--port") => {
-                port = value
-                    .to_str()
-                    .and_then(|port| port.parse().ok())
-                    .context("the port is a number up to 65535")?;
+            Some("--port") => at = port(&value)?,
+            Some("--listen") => {
+                let given = value.to_str().and_then(|value| value.parse().ok());
+                listen = given.context("--listen takes an address like 0.0.0.0")?;
+            }
+            Some("--address") => {
+                let given = value.into_string().ok();
+                address = Some(given.context("--address takes an address of the web")?);
             }
             Some("--data") => data = Some(value.into()),
+            Some("--files") => files = Some(value.into()),
             Some("--project") => project = value.into(),
-            Some("--web") => web = value.into(),
+            Some("--web") => web = Some(value.into()),
             Some("--claude") => claude = program(value)?,
             Some("--codex") => codex = program(value)?,
             _ => bail!("{USAGE}"),
         }
     }
     Ok(Config {
-        port,
+        port: at,
+        listen,
+        address,
         data: match data {
             Some(data) => data,
             None => default_data()?,
         },
+        files,
         project,
         home: env::var_os("HOME").map(PathBuf::from),
         web,
         programs: Programs { claude, codex },
         ping_every: PING_EVERY,
     })
+}
+
+fn port(value: &OsStr) -> Result<u16> {
+    let port = value.to_str().and_then(|port| port.parse().ok());
+    port.context("the port is a number up to 65535")
 }
 
 /// A name is looked for in `PATH`. A path has to hold from any folder, since agents run in theirs.

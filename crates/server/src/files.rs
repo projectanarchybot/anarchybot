@@ -1,13 +1,14 @@
-//! The files of the screen, from the web folder and nowhere else.
+//! The files of the screen, from inside the program or from the web folder, and nowhere else.
 
 use std::{
+    borrow::Cow,
     path::{Path, PathBuf},
     sync::Arc,
 };
 
 use axum::{
     extract::State,
-    http::{StatusCode, Uri, header},
+    http::{HeaderMap, HeaderValue, StatusCode, Uri, header},
     response::{IntoResponse, Response},
 };
 
@@ -16,11 +17,52 @@ use crate::App;
 /// Files in this folder carry a hash of their content in the name, so they never change.
 const HASHED: &str = "assets/";
 
-pub(crate) async fn file(State(app): State<Arc<App>>, uri: Uri) -> Response {
+/// Every file with its name, in order. Empty when the program was built without the screen.
+static INSIDE: &[(&str, &[u8])] = include!(concat!(env!("OUT_DIR"), "/screen.rs"));
+
+/// Where the files come from.
+#[derive(Debug)]
+pub(crate) enum Screen {
+    Inside,
+    Folder(PathBuf),
+}
+
+impl Screen {
+    /// From `folder` when one is given, or from inside the program.
+    pub(crate) fn new(folder: Option<PathBuf>) -> Option<Self> {
+        match folder {
+            Some(folder) => Some(Self::Folder(folder)),
+            None => (!INSIDE.is_empty()).then_some(Self::Inside),
+        }
+    }
+
+    async fn read(&self, name: &str) -> Option<Cow<'static, [u8]>> {
+        match self {
+            Self::Inside => {
+                let at = INSIDE.binary_search_by_key(&name, |(name, _)| name).ok()?;
+                Some(Cow::Borrowed(INSIDE[at].1))
+            }
+            Self::Folder(folder) => read(folder, name).await.ok().map(Cow::Owned),
+        }
+    }
+}
+
+pub(crate) async fn file(State(app): State<Arc<App>>, uri: Uri, asked: HeaderMap) -> Response {
     let Some(name) = name(uri.path()) else {
         return StatusCode::NOT_FOUND.into_response();
     };
-    let Ok(content) = read(&app.web, name).await else {
+    // The build leaves a compressed copy beside every file that gains from it.
+    let packed = if takes_brotli(&asked) {
+        app.screen.read(&format!("{name}.br")).await
+    } else {
+        None
+    };
+    let is_packed = packed.is_some();
+    let content = match packed {
+        Some(content) => Some(content),
+        None => app.screen.read(name).await,
+    };
+    let Some(content) = content else {
         return StatusCode::NOT_FOUND.into_response();
     };
     let cache = if name.starts_with(HASHED) {
@@ -31,8 +73,23 @@ pub(crate) async fn file(State(app): State<Arc<App>>, uri: Uri) -> Response {
     let headers = [
         (header::CONTENT_TYPE, content_type(name)),
         (header::CACHE_CONTROL, cache),
+        (header::VARY, "Accept-Encoding"),
     ];
-    (headers, content).into_response()
+    let mut response = (headers, content).into_response();
+    if is_packed {
+        response
+            .headers_mut()
+            .insert(header::CONTENT_ENCODING, HeaderValue::from_static("br"));
+    }
+    response
+}
+
+/// Browsers only say so on connections they trust.
+fn takes_brotli(asked: &HeaderMap) -> bool {
+    asked
+        .get(header::ACCEPT_ENCODING)
+        .and_then(|value| value.to_str().ok())
+        .is_some_and(|value| value.split(',').any(|one| one.trim() == "br"))
 }
 
 /// The file a path asks for. Only plain names: nothing hidden, nothing that leaves the folder and

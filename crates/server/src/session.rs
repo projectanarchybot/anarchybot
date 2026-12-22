@@ -94,6 +94,12 @@ impl Session {
         }
     }
 
+    /// Refuses a command that is not known or not whole.
+    pub(crate) fn refuse_unknown(&self, request: u64) {
+        let unknown = CoreError::Invalid("this command is not known");
+        self.tab.send(reply(request, Err(unknown)));
+    }
+
     pub(crate) async fn handle(&mut self, request: u64, command: Command) {
         self.note_use().await;
         let app = Arc::clone(&self.app);
@@ -142,6 +148,10 @@ impl Session {
                 conversation_id,
                 path,
             } => return self.whole_file(request, conversation_id, path),
+            Command::SetLimit { limit_usd } => {
+                let done = core.set_limit(limit_usd).await;
+                return self.settings_later(request, false, ready(done));
+            }
             command => self.act(command).await,
         };
         self.tab.send(reply(request, done));
@@ -181,6 +191,25 @@ impl Session {
                 conversation_id,
                 agent_id,
             } => core.resume(conversation_id, agent_id).await?,
+            Command::Answer {
+                approval_id,
+                answer,
+            } => core.answer(approval_id, answer).await?,
+            Command::Answered => {
+                return Ok(Some(Payload::Answered(core.answered().await?)));
+            }
+            Command::Typing {
+                conversation_id,
+                text,
+            } => {
+                // Starting a tool takes a while, and nothing waits for it.
+                let warming = Arc::clone(&app);
+                app.spawn(async move {
+                    if let Err(error) = warming.core.warm(conversation_id, &text).await {
+                        explain(&error);
+                    }
+                });
+            }
             Command::CreateAgent { agent_id, profile } => {
                 core.create_agent(agent_id, self.typed(profile)).await?;
             }
@@ -221,7 +250,8 @@ impl Session {
             | Command::RemoveSecret { .. }
             | Command::BackUp
             | Command::EndSession { .. }
-            | Command::WholeFile { .. } => {}
+            | Command::WholeFile { .. }
+            | Command::SetLimit { .. } => {}
         }
         Ok(None)
     }

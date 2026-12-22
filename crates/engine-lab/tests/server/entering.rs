@@ -166,3 +166,20 @@ async fn a_session_is_listed_and_ended_with_its_tabs() -> Result<()> {
     running.server.shutdown().await;
     Ok(())
 }
+
+#[tokio::test]
+async fn whoever_watches_over_it_knows_it_is_well() -> Result<()> {
+    let running = Running::start().await?;
+    let port = running
+        .host
+        .rsplit_once(':')
+        .context("no port")?
+        .1
+        .parse()?;
+    let ask = move || tokio::task::spawn_blocking(move || anarchy_server::check(port));
+
+    ask().await??;
+    running.server.shutdown().await;
+    assert!(ask().await?.is_err());
+    Ok(())
+}

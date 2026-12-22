@@ -4,6 +4,7 @@
 //! rule that keeps the queue right lives in the database itself: see `migrations`.
 
 mod agents;
+mod approvals;
 mod attachments;
 mod backup;
 mod browsers;
@@ -14,6 +15,8 @@ mod overview;
 mod readers;
 mod schema;
 mod secrets;
+mod spending;
+mod steps;
 mod turns;
 mod types;
 mod writer;
@@ -24,26 +27,34 @@ use std::{
     os::unix::fs::OpenOptionsExt,
     path::Path,
     sync::Arc,
+    thread,
+    time::{Duration, Instant},
 };
 
 use rusqlite::Connection;
 
+pub use approvals::{Ask, Settled};
 pub use backup::{Backup, backups, restore};
 pub use browsers::Browser;
 pub use conversations::Sent;
 pub use error::StoreError;
 pub use overview::ProjectUse;
 pub use secrets::{Sealed, SecretSummary};
+pub use spending::{Over, Spending};
+pub use turns::Next;
 pub use types::{
-    Agent, AgentId, AgentTurn, Attached, Attachment, AttachmentId, AttachmentKind, Before,
-    BrowserId, Changed, Color, Conversation, ConversationId, ConversationSummary, Engine, Failure,
-    FailureKind, InvalidId, Line, Message, MessageId, NewMessage, Page, Profile, Project,
-    ProjectId, Removal, SecretId, Shape, StartedTurn, TurnEnd, TurnId, TurnResult, TurnState,
-    Usage,
+    Agent, AgentId, AgentTurn, Answer, Answered, Approval, ApprovalId, Asked, Attached, Attachment,
+    AttachmentId, AttachmentKind, Autonomy, Before, BrowserId, Changed, Color, Conversation,
+    ConversationId, ConversationSummary, Engine, Exact, Failure, FailureKind, InvalidId, Line,
+    Message, MessageId, NewMessage, Page, Profile, Project, ProjectId, ReadyToStart, Removal,
+    SecretId, Shape, StartedTurn, Step, StepKind, StepStatus, Tools, TurnEnd, TurnId, TurnResult,
+    TurnState, Usage,
 };
 
 use readers::Readers;
 use writer::Writer;
+
+const LOCK_WAIT: Duration = Duration::from_secs(1);
 
 /// The open database. Only one server at a time may hold it.
 #[derive(Debug)]
@@ -93,15 +104,22 @@ impl Store {
 }
 
 /// Locks a file next to the database. Locking the database itself would get in the way of the
-/// locks SQLite uses.
+/// locks SQLite uses. One still held is waited for: a server that just stopped takes a moment to
+/// let go, and so does a process being started, which holds every file until it becomes another.
 fn lock(path: &Path) -> Result<File, StoreError> {
     let mut name = OsString::from(path);
     name.push(".lock");
     let file = private(Path::new(&name))?;
-    match file.try_lock() {
-        Ok(()) => Ok(file),
-        Err(TryLockError::WouldBlock) => Err(StoreError::InUse),
-        Err(TryLockError::Error(error)) => Err(error.into()),
+    let started = Instant::now();
+    loop {
+        match file.try_lock() {
+            Ok(()) => return Ok(file),
+            Err(TryLockError::WouldBlock) if started.elapsed() < LOCK_WAIT => {
+                thread::sleep(LOCK_WAIT / 50);
+            }
+            Err(TryLockError::WouldBlock) => return Err(StoreError::InUse),
+            Err(TryLockError::Error(error)) => return Err(error.into()),
+        }
     }
 }
 

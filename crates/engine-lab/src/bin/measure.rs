@@ -10,6 +10,7 @@
 //! ```
 
 use std::{
+    net::Ipv4Addr,
     path::{Path, PathBuf},
     time::{Duration, Instant},
 };
@@ -236,14 +237,11 @@ async fn open_a_long_conversation() -> Result<()> {
     store.close();
 
     let program = fake_cli()?;
-    let settings = Settings {
-        programs: Programs {
-            claude: program.clone(),
-            codex: program,
-        },
-        turns_at_once: 1,
-        data: path.parent().context("no folder")?.to_owned(),
+    let programs = Programs {
+        claude: program.clone(),
+        codex: program,
     };
+    let settings = Settings::new(programs, folder.path().to_owned(), 1);
     let core = Core::start(Store::open(&path)?, settings).await?;
     let mut times = Vec::with_capacity(OPENS);
     for _ in 0..OPENS {
@@ -266,10 +264,13 @@ async fn server(limit: Option<Duration>) -> Result<()> {
     let folder = tempfile::tempdir()?;
     let server = Server::start(Config {
         port: 0,
+        listen: Ipv4Addr::LOCALHOST.into(),
+        address: None,
         data: folder.path().join("data"),
+        files: None,
         project: folder.path().to_owned(),
         home: None,
-        web: folder.path().to_owned(),
+        web: Some(folder.path().to_owned()),
         programs: Programs {
             claude: fake.clone(),
             codex: fake,

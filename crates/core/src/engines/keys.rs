@@ -2,7 +2,10 @@
 
 use std::sync::{MutexGuard, PoisonError};
 
-use anarchy_engine::{EngineError, Launch, codex::CodexServer};
+use anarchy_engine::{
+    EngineError, Launch,
+    codex::{CodexServer, private_home},
+};
 use anarchy_store::Engine;
 
 use super::Engines;
@@ -53,7 +56,11 @@ impl Engines {
     /// Codex does not read a key from its environment here: it is told over its own protocol, and
     /// keeps it in memory only.
     pub(super) async fn start_codex(&self) -> Result<CodexServer, EngineError> {
-        let launch = Launch::new(&self.programs.codex, std::env::temp_dir());
+        private_home(&self.codex_home)?;
+        let mut launch = Launch::new(&self.programs.codex, std::env::temp_dir());
+        launch
+            .env
+            .push(("CODEX_HOME".into(), self.codex_home.clone().into()));
         let key = self.keys().codex.clone();
         match key {
             Some(key) => CodexServer::start_with_key(&launch, key.expose()).await,

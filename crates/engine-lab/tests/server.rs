@@ -6,6 +6,8 @@ mod backups;
 mod entering;
 #[path = "server/files.rs"]
 mod files;
+#[path = "server/permissions.rs"]
+mod permissions;
 #[path = "server/projects.rs"]
 mod projects;
 #[path = "server/refusals.rs"]
@@ -13,7 +15,7 @@ mod refusals;
 #[path = "server/settings.rs"]
 mod settings;
 
-use std::{collections::HashMap, time::Duration};
+use std::{collections::HashMap, net::Ipv4Addr, time::Duration};
 
 use anarchy_server::{Config, PING_EVERY, Programs, Server};
 use anyhow::{Context, Result, bail, ensure};
@@ -65,10 +67,13 @@ impl Folders {
         let path = |name: &str| self.root.path().join(name);
         Config {
             port: 0,
+            listen: Ipv4Addr::LOCALHOST.into(),
+            address: None,
             data: path("data"),
+            files: None,
             project: path("project"),
             home: Some(self.root.path().to_owned()),
-            web: path("web"),
+            web: Some(path("web")),
             programs: Programs {
                 claude: path("claude"),
                 codex: path("codex"),
@@ -400,7 +405,8 @@ impl Tab {
 fn profile(name: &str, engine: &str) -> Value {
     json!({
         "name": name, "role": "Tests", "instructions": "", "engine": engine,
-        "model": "fake", "shape": "ring", "color": "blue",
+        "model": "fake", "shape": "ring", "color": "blue", "autonomy": "ask",
+        "tools": {"files": true, "commands": true, "web": false, "connectors": []},
     })
 }
 

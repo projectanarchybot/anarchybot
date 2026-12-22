@@ -1,0 +1,394 @@
+//! What passes by itself, what waits for the person and what is refused, from end to end.
+
+use std::{fs, time::Duration};
+
+use anarchy_core::{ActivityState, Event, Settings};
+use anarchy_store::{
+    AgentId, Answer, Approval, Autonomy, ConversationId, Engine, Profile, StepKind, StepStatus,
+    Tools,
+};
+use anyhow::{Context, Result, bail};
+use engine_lab::{RECORD_STARTS, TRIES_MORE, Team, events_until};
+use tokio::sync::broadcast::Receiver;
+
+use super::{
+    ENGINES, converse_and_wait, fake, last_text, messages, open, resumed_until, resumed_until_done,
+    until_done, until_state, until_stopped,
+};
+
+/// Long enough for an answer given at once, short enough to give up on in a test.
+const SHORT: Duration = Duration::from_millis(400);
+
+struct Asking {
+    team: Team,
+    nina: AgentId,
+    events: Receiver<Event>,
+    id: ConversationId,
+}
+
+impl Asking {
+    /// An agent that was asked to do `text`, and is at it.
+    async fn start(
+        engine: Engine,
+        text: &str,
+        settings: impl FnOnce(&mut Settings),
+        profile: impl FnOnce(&mut Profile),
+    ) -> Result<Self> {
+        let team = Team::start_with(fake(), 4, settings).await?;
+        fs::create_dir(team.folder().join(".git"))?;
+        let nina = team.agent_with("Nina", engine, profile).await?;
+        let events = team.core.watch();
+        let id = team.converse(&[&nina], text).await?;
+        Ok(Self {
+            team,
+            nina,
+            events,
+            id,
+        })
+    }
+
+    async fn request(&mut self) -> Result<Approval> {
+        let told = events_until(
+            &mut self.events,
+            |event| matches!(event, Event::Approval { approval, .. } if approval.answer.is_none()),
+        )
+        .await?;
+        match told.last() {
+            Some(Event::Approval { approval, .. }) => Ok(approval.clone()),
+            _ => bail!("no request"),
+        }
+    }
+
+    async fn answer(&mut self, answer: Answer) -> Result<()> {
+        let request = self.request().await?;
+        Ok(self.team.core.answer(request.id, answer).await?)
+    }
+
+    async fn done(&mut self) -> Result<String> {
+        until_done(&mut self.events, &self.id, &self.nina).await?;
+        last_text(&self.team, &self.id).await
+    }
+
+    async fn waiting(&mut self) -> Result<()> {
+        let waiting = |state: &ActivityState| matches!(state, ActivityState::Waiting { .. });
+        until_state(&mut self.events, &self.id, &self.nina, waiting).await?;
+        Ok(())
+    }
+
+    /// The turn gave up on the person, and the message ended.
+    async fn gave_up(&mut self) -> Result<()> {
+        events_until(&mut self.events, |event| {
+            matches!(event, Event::Closed { .. })
+        })
+        .await?;
+        self.waiting().await
+    }
+
+    /// Refuses whatever is asked until the turn ends. Returns what was asked and the answer.
+    async fn refusing_all(&mut self) -> Result<(Vec<String>, String)> {
+        let mut asked = Vec::new();
+        loop {
+            let told = events_until(&mut self.events, |event| {
+                matches!(event, Event::Closed { .. })
+                    || matches!(event, Event::Approval { approval, .. }
+                        if approval.answer.is_none())
+            })
+            .await?;
+            match told.last() {
+                Some(Event::Approval { approval, .. }) => {
+                    asked.push(approval.target.clone());
+                    let id = approval.id.clone();
+                    self.team.core.answer(id, Answer::Refuse).await?;
+                }
+                _ => break,
+            }
+        }
+        Ok((asked, last_text(&self.team, &self.id).await?))
+    }
+}
+
+fn autonomy(level: Autonomy) -> impl FnOnce(&mut Profile) {
+    move |profile| profile.autonomy = level;
+}
+
+fn short_wait(settings: &mut Settings) {
+    settings.approval_wait = SHORT;
+}
+
+/// What a turn asked about, and whether each use was allowed.
+struct Case {
+    autonomy: Autonomy,
+    uses: &'static str,
+    asked: &'static [&'static str],
+    said: &'static str,
+}
+
+const CASES: [Case; 3] = [
+    Case {
+        autonomy: Autonomy::Read,
+        uses: "use write a.txt ; bash ls ; bash make",
+        asked: &[],
+        said: "no no no ",
+    },
+    Case {
+        autonomy: Autonomy::Ask,
+        uses: "use write a.txt ; bash ls ; bash git status ; bash make ; write .git/config ; \
+               write /etc/hosts ; bash ls;rm a",
+        // A chain of commands is one command, and asks.
+        asked: &["make", ".git/config", "/etc/hosts", "ls;rm a"],
+        said: "yes yes yes no no no no ",
+    },
+    Case {
+        autonomy: Autonomy::Act,
+        uses: "use write a.txt ; bash make ; write .bashrc ; write /etc/hosts",
+        asked: &[".bashrc", "/etc/hosts"],
+        said: "yes yes no no ",
+    },
+];
+
+#[tokio::test]
+async fn each_level_lets_pass_asks_or_refuses() -> Result<()> {
+    for engine in ENGINES {
+        for case in &CASES {
+            let level = autonomy(case.autonomy);
+            let mut asking = Asking::start(engine, case.uses, |_| {}, level).await?;
+
+            let (asked, said) = asking.refusing_all().await?;
+
+            let what = format!("{engine:?} {:?}", case.autonomy);
+            assert_eq!(asked, case.asked, "{what}");
+            assert_eq!(said, case.said, "{what}");
+        }
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn reading_and_the_web_and_the_unknown() -> Result<()> {
+    let uses = "use read a.txt ; read /etc/hosts";
+    let mut reader = Asking::start(Engine::Claude, uses, |_| {}, autonomy(Autonomy::Read)).await?;
+    assert_eq!(reader.refusing_all().await?, (vec![], "yes no ".to_owned()));
+
+    let web = |profile: &mut Profile| profile.tools.web = true;
+    let uses = "use fetch https://example.com ; mystery x";
+    let mut asking = Asking::start(Engine::Claude, uses, |_| {}, web).await?;
+    let (asked, said) = asking.refusing_all().await?;
+    assert_eq!(asked, ["https://example.com", "Mystery"]);
+    assert_eq!(said, "no no ");
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_tool_that_is_off_is_refused_without_asking() -> Result<()> {
+    for engine in ENGINES {
+        let off = |profile: &mut Profile| {
+            profile.autonomy = Autonomy::Act;
+            profile.tools = Tools {
+                files: false,
+                commands: false,
+                web: false,
+                connectors: [],
+            };
+        };
+        let uses = "use write a.txt ; bash ls";
+        let mut asking = Asking::start(engine, uses, |_| {}, off).await?;
+
+        let (asked, said) = asking.refusing_all().await?;
+
+        assert_eq!((asked.len(), said.as_str()), (0, "no no "), "{engine:?}");
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_yes_lets_the_turn_go_on_and_every_use_is_a_step() -> Result<()> {
+    for engine in ENGINES {
+        let uses = "use write a.txt ; bash make";
+        let mut asking = Asking::start(engine, uses, |_| {}, |_| {}).await?;
+        let request = asking.request().await?;
+        assert_eq!(request.kind, StepKind::Command, "{engine:?}");
+        assert_eq!(request.command.as_deref(), Some("make"));
+        asking.waiting().await?;
+        let pending = asking.team.core.requests().await?;
+        assert_eq!(pending.len(), 1);
+
+        let core = &asking.team.core;
+        core.answer(request.id.clone(), Answer::Once).await?;
+        // The first answer counts.
+        core.answer(request.id, Answer::Refuse).await?;
+
+        assert_eq!(asking.done().await?, "yes yes ", "{engine:?}");
+        let message = messages(&asking.team, &asking.id).await?.pop();
+        let message = message.context("no answer")?;
+        let steps: Vec<_> = message
+            .steps
+            .iter()
+            .map(|step| (step.kind, step.target.as_str(), step.status))
+            .collect();
+        assert_eq!(
+            steps,
+            [
+                (StepKind::Edit, "a.txt", StepStatus::Done),
+                (StepKind::Command, "make", StepStatus::Done),
+            ],
+            "{engine:?}"
+        );
+        assert!(message.steps[0].added.is_some_and(|added| added > 0));
+        let approval = message.approval.and_then(|approval| approval.answer);
+        assert_eq!(approval, Some(Answer::Once));
+        assert!(asking.team.core.requests().await?.is_empty());
+        assert_eq!(asking.team.core.answered().await?.len(), 1);
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn an_answer_after_the_turn_lets_only_the_same_pass() -> Result<()> {
+    for engine in ENGINES {
+        for (answer, said) in [
+            (Answer::Once, "yes no no "),
+            (Answer::Always, "yes no yes "),
+        ] {
+            let mut asking = Asking::start(engine, "use bash make", short_wait, |_| {}).await?;
+            fs::write(asking.team.folder().join(TRIES_MORE), "")?;
+            let request = asking.request().await?;
+            asking.gave_up().await?;
+            assert_eq!(last_text(&asking.team, &asking.id).await?, "no ");
+
+            asking.team.core.answer(request.id, answer).await?;
+            // The different one is asked about, and nobody answers.
+            let other = asking.request().await?;
+            assert_eq!(other.command.as_deref(), Some("make --other"));
+            asking.gave_up().await?;
+
+            let text = last_text(&asking.team, &asking.id).await?;
+            assert_eq!(text, said, "{engine:?} {answer:?}");
+        }
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_request_waits_through_a_restart() -> Result<()> {
+    for engine in ENGINES {
+        for (answer, said) in [(Answer::Once, "yes "), (Answer::Refuse, "ok")] {
+            let mut asking = Asking::start(engine, "use bash make", |_| {}, |_| {}).await?;
+            let request = asking.request().await?;
+
+            let team = asking.team.restart().await?;
+
+            let waiting = open(&team, &asking.id).await?;
+            assert!(matches!(
+                waiting.activities.first().map(|one| &one.state),
+                Some(ActivityState::Waiting { .. })
+            ));
+            let mut events = team.core.watch();
+            team.core.answer(request.id, answer).await?;
+            until_done(&mut events, &asking.id, &asking.nina).await?;
+            assert_eq!(last_text(&team, &asking.id).await?, said, "{engine:?}");
+        }
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_request_expires() -> Result<()> {
+    let expiring = |settings: &mut Settings| settings.approval_lifetime = SHORT;
+    let mut asking = Asking::start(Engine::Claude, "use bash make", expiring, |_| {}).await?;
+    let request = asking.request().await?;
+
+    let told = events_until(&mut asking.events, |event| {
+        matches!(event, Event::Approval { approval, .. }
+            if approval.answer == Some(Answer::Expired))
+    })
+    .await?;
+
+    assert!(!told.is_empty());
+    asking.team.core.answer(request.id, Answer::Once).await?;
+    assert!(asking.team.core.requests().await?.is_empty());
+    Ok(())
+}
+
+#[tokio::test]
+async fn stopping_while_it_waits_ends_the_request() -> Result<()> {
+    for engine in ENGINES {
+        let mut asking = Asking::start(engine, "use bash make", |_| {}, |_| {}).await?;
+        asking.waiting().await?;
+
+        asking
+            .team
+            .core
+            .stop(asking.id.clone(), asking.nina.clone())
+            .await?;
+
+        until_stopped(&mut asking.events, &asking.id, &asking.nina).await?;
+        assert!(asking.team.core.requests().await?.is_empty(), "{engine:?}");
+        converse_and_wait(&asking.team, &asking.nina, "echo depois").await?;
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn whoever_waits_for_the_person_takes_no_place_in_line() -> Result<()> {
+    let team = Team::start(fake(), 1).await?;
+    let nina = team.agent("Nina", Engine::Claude).await?;
+    let mut events = team.core.watch();
+    team.converse(&[&nina], "use bash make").await?;
+    events_until(&mut events, |event| matches!(event, Event::Approval { .. })).await?;
+
+    converse_and_wait(&team, &nina, "echo ao mesmo tempo").await?;
+
+    assert_eq!(team.core.requests().await?.len(), 1);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_spent_limit_holds_the_next_turn_until_it_is_raised() -> Result<()> {
+    let team = Team::start(fake(), 4).await?;
+    // A turn of the fake Claude Code costs half a dollar.
+    let limited = |profile: &mut Profile| profile.limit_usd = Some(0.4);
+    let nina = team.agent_with("Nina", Engine::Claude, limited).await?;
+    let id = converse_and_wait(&team, &nina, "echo um").await?;
+    let is_over = |state: &ActivityState| matches!(state, ActivityState::Limit { .. });
+    let mut events = team.core.watch();
+
+    team.send(&id, "echo dois").await?;
+
+    let over = until_state(&mut events, &id, &nina, is_over).await?;
+    assert!(matches!(over, ActivityState::Limit { of_all: false, .. }));
+    assert_eq!(messages(&team, &id).await?.len(), 3);
+    let mut profile = team.core.agents().await?.remove(0).profile;
+    profile.limit_usd = None;
+    team.core.update_agent(nina.clone(), profile).await?;
+    team.core.set_limit(Some(0.1)).await?;
+    let over = resumed_until(&team, &id, &nina, is_over).await?;
+    assert!(matches!(over, ActivityState::Limit { of_all: true, .. }));
+    team.core.set_limit(None).await?;
+    resumed_until_done(&team, &id, &nina).await?;
+    assert_eq!(last_text(&team, &id).await?, "dois");
+    Ok(())
+}
+
+#[tokio::test]
+async fn the_next_turn_uses_the_process_started_while_the_person_wrote() -> Result<()> {
+    let team = Team::start(fake(), 4).await?;
+    let record = team.folder().join(RECORD_STARTS);
+    fs::write(&record, "")?;
+    let nina = team.agent("Nina", Engine::Claude).await?;
+    let ivo = team.agent("Ivo", Engine::Claude).await?;
+    let id = converse_and_wait(&team, &nina, "echo oi").await?;
+
+    for _ in 0..2 {
+        team.core.warm(id.clone(), "@Ivo ").await?;
+        // Nina's process is already waiting.
+        team.core.warm(id.clone(), "").await?;
+    }
+    let mut events = team.core.watch();
+    team.send(&id, "@Ivo veja").await?;
+    until_done(&mut events, &id, &ivo).await?;
+
+    let started = fs::read_to_string(record)?;
+    let started: Vec<_> = started.lines().collect();
+    assert_eq!(started.len(), 2, "{started:?}");
+    Ok(())
+}

@@ -1,0 +1,124 @@
+//! What an agent does with its tools while it answers, as the person sees it.
+
+use std::{path::Path, time::Instant};
+
+use anarchy_engine::{Action, LineChanges, ToolCall};
+use anarchy_store::{Step, StepKind, StepStatus};
+
+use crate::{Event, log, policy::resolve, turn::Draft};
+
+/// Characters kept of what a step was about.
+const LONGEST_TARGET: usize = 500;
+
+impl Draft<'_> {
+    pub(crate) async fn begin_step(&mut self, call: &ToolCall) {
+        let step = Step {
+            id: call.id.clone(),
+            kind: kind_of(&call.action),
+            target: cut(&target_of(call, self.folder())),
+            status: StepStatus::Running,
+            took_ms: None,
+            added: None,
+            removed: None,
+        };
+        self.steps
+            .insert(call.id.clone(), (step.clone(), Instant::now()));
+        self.put_step(step).await;
+    }
+
+    pub(crate) async fn end_step(&mut self, id: &str, ok: bool, changes: Option<LineChanges>) {
+        let Some((step, began)) = self.steps.get_mut(id) else {
+            return;
+        };
+        // One that was not allowed to happen did not merely fail.
+        if step.status == StepStatus::Running {
+            step.status = if ok {
+                StepStatus::Done
+            } else {
+                StepStatus::Failed
+            };
+        }
+        step.took_ms = i64::try_from(began.elapsed().as_millis()).ok();
+        step.added = changes.map(|changes| changes.added);
+        step.removed = changes.map(|changes| changes.removed);
+        let step = step.clone();
+        self.put_step(step).await;
+    }
+
+    pub(crate) async fn refuse_step(&mut self, id: &str) {
+        let Some((step, _)) = self.steps.get_mut(id) else {
+            return;
+        };
+        step.status = StepStatus::Refused;
+        let step = step.clone();
+        self.put_step(step).await;
+    }
+
+    /// Saved before it is told, and before the tool is allowed to go on.
+    async fn put_step(&self, step: Step) {
+        let message_id = self.turn.answer.id.clone();
+        if let Err(error) = self
+            .inner
+            .store
+            .save_step(message_id.clone(), step.clone())
+            .await
+        {
+            log("could not save a step", &error);
+        }
+        let conversation_id = &self.turn.conversation_id;
+        self.inner.tell(Event::Step {
+            conversation_id: conversation_id.clone(),
+            message_id,
+            step,
+        });
+        self.inner.tell_activities(conversation_id, None).await;
+    }
+}
+
+pub(crate) fn kind_of(action: &Action) -> StepKind {
+    match action {
+        Action::Read { .. } => StepKind::Read,
+        Action::Search { .. } => StepKind::Search,
+        Action::Write { .. } => StepKind::Edit,
+        Action::Command { .. } => StepKind::Command,
+        Action::Fetch { .. } | Action::WebSearch { .. } => StepKind::Web,
+        Action::Other => StepKind::Tool,
+    }
+}
+
+/// The file, the command, the address or the name of the tool.
+pub(crate) fn target_of(call: &ToolCall, folder: &Path) -> String {
+    match &call.action {
+        Action::Read { path } => shown(folder, path),
+        Action::Search { path, pattern } => match pattern {
+            Some(pattern) => format!("{} {pattern}", shown(folder, path)),
+            None => shown(folder, path),
+        },
+        Action::Write { paths } => paths
+            .iter()
+            .map(|path| shown(folder, path))
+            .collect::<Vec<_>>()
+            .join(", "),
+        Action::Command { command, .. } => command.clone(),
+        Action::Fetch { url } => url.clone(),
+        Action::WebSearch { query } => query.clone(),
+        Action::Other => call.tool.clone(),
+    }
+}
+
+pub(crate) fn cut(text: &str) -> String {
+    text.chars().take(LONGEST_TARGET).collect()
+}
+
+/// Where a path really leads, so that a link never hides it: relative to the folder when inside.
+fn shown(folder: &Path, path: &str) -> String {
+    let (Some(root), Some(real)) = (resolve(folder, ""), resolve(folder, path)) else {
+        return path.to_owned();
+    };
+    let shown = match real.strip_prefix(&root) {
+        Ok(inside) if inside.as_os_str().is_empty() => Path::new("."),
+        Ok(inside) => inside,
+        Err(_) => &real,
+    };
+    shown.display().to_string()
+}

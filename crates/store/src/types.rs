@@ -6,6 +6,8 @@ use rusqlite::{
 };
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de::Error};
 
+use crate::Over;
+
 const LONGEST_ID: usize = 64;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
@@ -75,7 +77,8 @@ text_ids!(
     MessageId,
     BrowserId,
     SecretId,
-    AttachmentId
+    AttachmentId,
+    ApprovalId
 );
 
 /// Enums kept as readable text.
@@ -116,7 +119,42 @@ text_enums! {
         Running = "running",
         Done = "done",
         Stopped = "stopped",
+        /// Waits for the person to allow something.
+        Waiting = "waiting",
+        /// Did not start: what may be spent in the month was spent.
+        Limit = "limit",
         Failed = "failed",
+    }
+    Autonomy {
+        /// Reads, and changes nothing.
+        Read = "read",
+        /// Asks before what reaches further than the files of its folder.
+        Ask = "ask",
+        /// Does everything inside its folder by itself.
+        Act = "act",
+    }
+    StepKind {
+        Read = "read",
+        Search = "search",
+        Edit = "edit",
+        Command = "command",
+        Web = "web",
+        Tool = "tool",
+    }
+    StepStatus {
+        Running = "running",
+        Done = "done",
+        Failed = "failed",
+        /// Not allowed to happen.
+        Refused = "refused",
+    }
+    Answer {
+        Once = "once",
+        /// And every identical one of this agent in this conversation.
+        Always = "always",
+        Refuse = "refuse",
+        /// Nobody answered in time.
+        Expired = "expired",
     }
     FailureKind {
         /// The account is not signed in, or its credential was refused.
@@ -157,7 +195,8 @@ pub struct Project {
 }
 
 /// What the person decides about an agent.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Profile {
     pub name: String,
     pub role: String,
@@ -169,9 +208,36 @@ pub struct Profile {
     pub folder: Option<String>,
     pub shape: Shape,
     pub color: Color,
+    pub autonomy: Autonomy,
+    pub tools: Tools,
+    /// What it may spend in a month.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub limit_usd: Option<f64>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// The groups of tools an agent has.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Tools {
+    pub files: bool,
+    pub commands: bool,
+    pub web: bool,
+    /// None can be added yet.
+    #[serde(default)]
+    pub connectors: [(); 0],
+}
+
+impl Default for Tools {
+    fn default() -> Self {
+        Self {
+            files: true,
+            commands: true,
+            web: false,
+            connectors: [],
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
 pub struct Agent {
     pub id: AgentId,
     pub profile: Profile,
@@ -189,6 +255,8 @@ pub struct Conversation {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ConversationSummary {
+    /// Requests in it waiting for the person.
+    pub waiting: u32,
     pub conversation: Conversation,
     pub updated_at: i64,
     /// Who wrote the last message, and how it begins.
@@ -207,6 +275,70 @@ pub struct Message {
     /// Still being written.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub open: bool,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub steps: Vec<Step>,
+    /// What it asked for last, waiting or answered.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub approval: Option<Approval>,
+}
+
+/// One use of a tool, as the person sees it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Step {
+    pub id: String,
+    pub kind: StepKind,
+    /// The file, the command, the address or the name of the tool.
+    pub target: String,
+    pub status: StepStatus,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub took_ms: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub added: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub removed: Option<u32>,
+}
+
+/// A request for permission, as the person sees it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Approval {
+    pub id: ApprovalId,
+    pub kind: StepKind,
+    pub target: String,
+    /// The whole command, never cut: it is what gets allowed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub command: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    pub expires_at: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub answer: Option<Answer>,
+}
+
+/// A request and where it was made, for the lists of all projects.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Asked {
+    pub project_id: ProjectId,
+    /// Of the conversation.
+    pub title: String,
+    pub conversation_id: ConversationId,
+    pub message_id: MessageId,
+    pub agent_id: AgentId,
+    pub at: i64,
+    pub approval: Approval,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub answered_at: Option<i64>,
+}
+
+/// What is asked, exactly. Two uses of tools are the same when all of this is.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Exact {
+    pub folder: String,
+    pub tool: String,
+    /// JSON with its keys in order.
+    pub input: String,
 }
 
 /// Something the person wrote.
@@ -225,12 +357,18 @@ pub struct Page {
 }
 
 /// Where an agent is in a conversation: its running turn, or else its latest one.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct AgentTurn {
     pub agent_id: AgentId,
     pub state: TurnState,
     pub started_at: Option<i64>,
     pub failure: Option<Failure>,
+    /// The request it waits for, with when it was asked and in which message.
+    pub waiting: Option<(MessageId, i64, StepKind, String)>,
+    /// What it is doing now.
+    pub step: Option<(StepKind, String)>,
+    /// The limit that kept it from starting, while it still holds.
+    pub over: Option<Over>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -241,7 +379,7 @@ pub struct Failure {
 }
 
 /// Everything needed to run a turn that has just left the queue.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct StartedTurn {
     pub id: TurnId,
     pub conversation_id: ConversationId,
@@ -255,6 +393,24 @@ pub struct StartedTurn {
     pub news: Vec<Line>,
     /// Every file attached to the conversation, oldest first.
     pub files: Vec<Attached>,
+    /// What the person answered since the agent last worked.
+    pub answered: Vec<Answered>,
+}
+
+/// What a turn would start with, known ahead of it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ReadyToStart {
+    pub agent: Agent,
+    pub folder: String,
+    pub session: Option<String>,
+}
+
+/// An answer the agent has not heard of.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Answered {
+    pub tool: String,
+    pub target: String,
+    pub allowed: bool,
 }
 
 /// A file the person gave to a conversation.
@@ -320,6 +476,8 @@ pub struct TurnEnd {
 pub enum TurnResult {
     Done,
     Stopped,
+    /// The answer of the person is still to come.
+    Waiting,
     Failed(Failure),
 }
 
