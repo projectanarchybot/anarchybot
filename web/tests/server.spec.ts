@@ -1,18 +1,21 @@
 import { expect, test, type Page, type WebSocketRoute } from '@playwright/test'
-import type { Activity, ConversationEvent, FailureKind, ServerFrame, TabFrame, Workspace } from '../src/lib/protocol'
+import type { Activity, ConversationEvent, FailureKind, Profile, ServerFrame, TabFrame, Workspace } from '../src/lib/protocol'
 
 const workspace: Workspace = {
-  project: { name: 'loja', path: '~/loja' },
+  project: { id: 'loja', name: 'loja', path: '~/loja' },
+  projects: [{ id: 'loja', name: 'loja', path: '~/loja', conversations: 1 }],
+  models: { claude: ['opus'], codex: ['gpt'] },
   agents: [
-    { id: 'nina', name: 'Nina', role: 'Escreve', engine: 'claude', shape: 'domes', color: 'orange' },
-    { id: 'ivo', name: 'Ivo', role: 'Revisa', engine: 'codex', shape: 'leaf', color: 'green' },
-    { id: 'tobias', name: 'Tobias', role: 'Integra', engine: 'codex', shape: 'pinwheel', color: 'blue', removed: true },
+    { id: 'nina', name: 'Nina', role: 'Escreve', engine: 'claude', model: 'opus', shape: 'domes', color: 'orange' },
+    { id: 'ivo', name: 'Ivo', role: 'Revisa', engine: 'codex', model: 'gpt', shape: 'leaf', color: 'green' },
+    { id: 'tobias', name: 'Tobias', role: 'Integra', engine: 'codex', model: 'gpt', shape: 'pinwheel', color: 'blue', removed: true },
   ],
   conversations: [{ id: 'c1', title: 'Carrinho vazio', agentIds: ['nina', 'tobias'], latest: 'Ontem' }],
   live: [],
 }
 
 type Sent<T extends TabFrame['type']> = TabFrame & { type: T }
+type Reply = Extract<ServerFrame, { type: 'reply' }>
 
 /** Plays the server of the contract on the other side of the page's WebSocket. */
 class Server {
@@ -63,9 +66,10 @@ class Server {
     return start
   }
 
-  async reply<T extends 'open' | 'send' | 'resume'>(type: T): Promise<Sent<T>> {
+  /** Answers the next command of this kind, with what it asked for or why not. */
+  async reply<T extends Exclude<TabFrame['type'], 'start'>>(type: T, answer: Partial<Reply> = {}): Promise<Sent<T>> {
     const frame = await this.next(type)
-    this.send({ type: 'reply', request: (frame as { request: number }).request })
+    this.send({ ...answer, type: 'reply', request: (frame as { request: number }).request })
     return frame
   }
 
@@ -116,7 +120,7 @@ test('sends, receives a streamed answer and gets the rest after losing the conne
   await server.drop()
   await expect(page.getByText('Sem conexão com o servidor').last()).toBeVisible()
   const start = await server.welcome()
-  expect(start).toEqual({ type: 'start', run: 'first', open: [{ id: 'c1', seq: seen }] })
+  expect(start).toEqual({ type: 'start', run: 'first', projectId: 'loja', open: [{ id: 'c1', seq: seen }] })
   server.tell({ type: 'text', conversationId: 'c1', messageId: 'r1', text: 'segunda parte.' })
   server.tell({ type: 'closed', conversationId: 'c1', messageId: 'r1' })
   server.activities({ agentId: 'nina', state: 'done', tookMs: 2000 })
@@ -166,8 +170,10 @@ test('a removed agent cannot be chosen nor called', async ({ page }) => {
   await composer(page).pressSequentially('@')
   await expect(page.getByRole('option')).toHaveText([/Nina/, /Ivo/])
   await page.getByRole('link', { name: 'Nova conversa' }).click()
-  await expect(page.getByRole('checkbox')).toHaveCount(2)
-  await expect(page.getByRole('checkbox', { checked: true })).toHaveCount(1)
+  const dialog = page.getByRole('dialog', { name: 'Nova conversa' })
+  await expect(dialog.getByRole('list', { name: 'Quem participa' }).getByRole('listitem')).toHaveText(['Nina'])
+  const others = dialog.getByRole('combobox', { name: 'Adicionar agente' }).locator('option:not([hidden])')
+  await expect(others).toHaveText(['Ivo', 'Criar agente…'])
 })
 
 test('a project with no agents and no conversations does not break the page', async ({ page }) => {
@@ -177,10 +183,41 @@ test('a project with no agents and no conversations does not break the page', as
   const server = await Server.on(page)
   await page.goto('/')
   await server.welcome({ ...workspace, agents: [], conversations: [] })
-  await expect(page.getByRole('main')).toBeVisible()
-  await page.getByRole('link', { name: 'Nova conversa' }).click()
-  await page.getByRole('textbox', { name: 'Nova conversa' }).fill('@')
-  await page.keyboard.press('Enter')
   await expect(page.getByRole('heading', { level: 1, name: 'O que vamos fazer em loja?' })).toBeVisible()
+  await page.getByRole('link', { name: 'Nova conversa' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Nova conversa' })
+  await dialog.getByRole('textbox', { name: 'O que você precisa' }).fill('@')
+  await page.keyboard.press('Enter')
+  await expect(dialog).toBeVisible()
+  await dialog.getByRole('button', { name: 'Criar agente' }).click()
+  await expect(page.getByRole('textbox', { name: 'Nome' })).toBeVisible()
   expect(problems).toEqual([])
+})
+
+test('an agent is loaded from the server, saved, and a refusal is shown', async ({ page }) => {
+  const server = await openConversation(page)
+  await page.getByRole('link', { name: 'Agentes' }).click()
+  const profile: Profile = {
+    name: 'Nina',
+    role: 'Escreve',
+    instructions: 'Leia antes.',
+    engine: 'claude',
+    model: 'opus',
+    shape: 'domes',
+    color: 'orange',
+    autonomy: 'ask',
+    tools: { files: true, commands: false, web: false, connectors: ['github'] },
+  }
+  expect(await server.reply('profile', { profile })).toMatchObject({ agentId: 'nina' })
+  await expect(page.getByRole('textbox', { name: 'Instruções' })).toHaveValue('Leia antes.')
+  await page.getByRole('switch', { name: /Rodar comandos/ }).check()
+  await page.getByRole('button', { name: 'Salvar' }).click()
+  const sent = await server.reply('updateAgent', { error: 'the server could not do this' })
+  // What the screen does not show goes back untouched.
+  expect(sent).toMatchObject({ agentId: 'nina', profile: { ...profile, tools: { ...profile.tools, commands: true } } })
+  await expect(page.getByRole('alert')).toHaveText('Não deu para salvar. (the server could not do this)')
+  await page.getByRole('button', { name: 'Salvar' }).click()
+  await server.reply('updateAgent')
+  await expect(page.getByText('Salvo', { exact: true })).toBeVisible()
+  await expect(page.getByRole('alert')).toHaveCount(0)
 })

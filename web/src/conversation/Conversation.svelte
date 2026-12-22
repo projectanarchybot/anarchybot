@@ -2,7 +2,9 @@
   import { tick, untrack } from 'svelte'
   import { narrow, touch, useApp, wide } from '../lib/app.svelte'
   import type { ConversationView } from '../lib/conversation.svelte'
+  import { choosable } from '../lib/agents'
   import { list } from '../lib/format'
+  import { newAgentHref } from '../lib/route'
   import { t } from '../lib/texts'
   import BadgeStack from '../ui/BadgeStack.svelte'
   import Button from '../ui/Button.svelte'
@@ -54,6 +56,12 @@
     field?.focus()
   }
 
+  /** With nobody to call yet, the way is to make the first agent. */
+  function callSomeone() {
+    if (choosable(app.workspace?.agents ?? []).length > 0) void startWith('@')
+    else location.hash = newAgentHref()
+  }
+
   function see(messageId: string) {
     const card = requestCard(messageId)
     card?.scrollIntoView({ block: 'nearest' })
@@ -79,7 +87,7 @@
     <div class="min-w-0 flex-1">
       <h1 class="truncate text-18 font-semibold max-mid:text-16">{conversation.title}</h1>
       <p class="truncate text-13 text-muted">
-        {narrow.current ? names : t.teamIn(names, app.workspace?.project.name ?? '')}
+        {narrow.current ? names : t.teamIn(names, app.workspace?.project?.name ?? '')}
       </p>
     </div>
     {#if !narrow.current}<BadgeStack {agents} />{/if}
@@ -90,7 +98,7 @@
       </Button>
     {/if}
     {#if !narrow.current}
-      <IconButton icon="userPlus" label={t.callAgent} look="outline" onclick={() => startWith('@')} />
+      <IconButton icon="userPlus" label={t.callAgent} look="outline" onclick={callSomeone} />
     {/if}
   </header>
 

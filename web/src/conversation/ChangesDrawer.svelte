@@ -12,6 +12,8 @@
   import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
   import LineCount from '../ui/LineCount.svelte'
+  import { modal } from '../ui/modal'
+  import Segmented from '../ui/Segmented.svelte'
   import Tag from '../ui/Tag.svelte'
   import CodeLines from './CodeLines.svelte'
 
@@ -53,12 +55,10 @@
     app.answer(conversation, changes.approvalMessageId, 'once')
   }
 
-  function modal(dialog: HTMLDialogElement) {
-    const opener = document.activeElement
-    dialog.showModal()
+  function drawer(dialog: HTMLDialogElement) {
+    const close = modal(dialog)
     return () => {
-      dialog.close()
-      if (opener instanceof HTMLElement) opener.focus({ preventScroll: true })
+      close()
       onclosed()
     }
   }
@@ -71,19 +71,10 @@
   </div>
 {/snippet}
 
-{#snippet choice(label: string, on: boolean, onclick: () => void)}
-  <button
-    type="button"
-    class={['h-9 rounded-full px-4 font-medium', on ? 'bg-thumb shadow-[0_1px_3px_#0000001f]' : 'text-muted']}
-    aria-pressed={on}
-    {onclick}>{label}</button
-  >
-{/snippet}
-
 <dialog
   class="fixed inset-0 m-0 size-full max-h-none max-w-none overflow-hidden bg-transparent text-ink backdrop:bg-transparent"
   aria-labelledby="changes-title"
-  {@attach modal}
+  {@attach drawer}
   oncancel={(event) => {
     event.preventDefault()
     onclose()
@@ -105,7 +96,7 @@
       <div class="min-w-0 flex-1">
         <h2 class="truncate text-20 font-semibold max-mid:text-18" id="changes-title">{t.changesOf(author.name)}</h2>
         <p class="truncate text-13 text-muted">
-          {narrow.current ? changes.branch : t.branchIn(changes.branch, app.workspace?.project.name ?? '')}
+          {narrow.current ? changes.branch : t.branchIn(changes.branch, app.workspace?.project?.name ?? '')}
         </p>
       </div>
       {#if !narrow.current}
@@ -125,10 +116,14 @@
           {#if changes.testsPassed !== undefined}{@render number(t.testsPassed, String(changes.testsPassed), '')}{/if}
         </dl>
         <div class="flex items-center">
-          <div class="flex gap-0.5 rounded-full bg-field p-1">
-            {@render choice(t.onlyChanged, !showWhole, () => (showWhole = false))}
-            {@render choice(t.wholeFile, showWhole, () => void openWhole())}
-          </div>
+          <Segmented
+            label={t.changes}
+            options={[
+              { value: 'changed', label: t.onlyChanged },
+              { value: 'whole', label: t.wholeFile },
+            ]}
+            bind:value={() => (showWhole ? 'whole' : 'changed'), (view) => (view === 'whole' ? void openWhole() : (showWhole = false))}
+          />
           <span class="flex-1 text-right text-13 text-muted">{t.files(changes.files.length)}</span>
         </div>
       {/if}

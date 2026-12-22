@@ -1,24 +1,29 @@
 <script lang="ts">
-  import type { Snippet } from 'svelte'
+  import type { HTMLButtonAttributes } from 'svelte/elements'
 
-  type Props = {
-    look?: 'outline' | 'quiet'
-    class?: string
+  const LOOKS = {
+    outline: 'surface',
+    quiet: 'text-muted',
+    strong: 'bg-strong text-on-strong',
+    danger: 'bg-red-soft text-red-ink',
+  }
+
+  type Props = HTMLButtonAttributes & {
+    look?: keyof typeof LOOKS
     /** Still reachable and read aloud, but pressing it does nothing. */
     inert?: boolean
-    /** Absent while what it opens does not exist yet. */
-    onclick?: () => void
-    children: Snippet
   }
-  let { look = 'outline', class: extra = 'h-10 px-4.5', inert = false, onclick, children }: Props = $props()
+  let { look = 'outline', class: extra = 'h-10 px-4.5', inert = false, type = 'button', onclick, children, ...rest }: Props = $props()
 </script>
 
+<!-- A button that neither does something nor sends a form leads to what does not exist yet. -->
 <button
-  type="button"
-  class={['shrink-0 rounded-full font-medium disabled:opacity-60', look === 'outline' ? 'surface' : 'text-muted', extra]}
+  {type}
+  class={['shrink-0 rounded-full font-medium disabled:opacity-60', LOOKS[look], extra]}
   aria-disabled={inert}
-  disabled={!onclick}
-  onclick={() => !inert && onclick?.()}
+  disabled={!onclick && type !== 'submit'}
+  onclick={(event) => !inert && onclick?.(event)}
+  {...rest}
 >
-  {@render children()}
+  {@render children?.()}
 </button>

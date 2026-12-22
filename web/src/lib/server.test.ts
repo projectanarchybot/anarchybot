@@ -36,6 +36,7 @@ class FakeSocket {
 }
 
 const socket = (): FakeSocket => FakeSocket.made.at(-1)!
+const olderThan = (server: LiveServer) => server.ask({ type: 'older', conversationId: 'c1', before: 'm1' })
 const message: Message = { id: 'm1', at: 1, text: 'oi' }
 const team = (seq: number): ServerFrame => ({ seq, type: 'team', conversationId: 'c1', agentIds: ['nina'] })
 
@@ -189,7 +190,7 @@ describe('replies', () => {
   it('answers older messages after the connection came back', async () => {
     const server = started()
     socket().accept()
-    const older = server.older('c1', 'm1')
+    const older = olderThan(server)
     fall()
     vi.advanceTimersByTime(300)
     socket().accept()
@@ -202,7 +203,7 @@ describe('replies', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     const server = started()
     socket().accept()
-    const older = server.older('c1', 'm1')
+    const older = olderThan(server)
     socket().receive({ type: 'reply', request: 1, error: 'no' })
     await expect(older).rejects.toThrow('no')
   })
@@ -229,5 +230,66 @@ describe('replies', () => {
     vi.advanceTimersByTime(300)
     socket().accept()
     expect(socket().sent).toEqual([{ type: 'start', run: 'a', open: [] }])
+  })
+})
+
+describe('questions', () => {
+  it('give back what the reply carries, and nothing for what is only done', async () => {
+    const server = started()
+    socket().accept()
+    const added = server.ask({ type: 'addProject', path: '~/loja' })
+    const removed = server.ask({ type: 'removeAgent', agentId: 'nina' })
+    socket().receive({ type: 'reply', request: 1, projectId: 'loja' })
+    socket().receive({ type: 'reply', request: 2 })
+    await expect(added).resolves.toBe('loja')
+    await expect(removed).resolves.toBeUndefined()
+  })
+
+  it('give up on a reply without what was asked for', async () => {
+    const server = started()
+    socket().accept()
+    const profile = server.ask({ type: 'profile', agentId: 'nina' })
+    socket().receive({ type: 'reply', request: 1 })
+    await expect(profile).rejects.toThrow('profile')
+  })
+})
+
+describe('the project of the tab', () => {
+  let kept: Map<string, string>
+
+  beforeEach(() => {
+    kept = new Map()
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => kept.get(key) ?? null,
+      setItem: (key: string, value: string) => kept.set(key, value),
+    })
+  })
+
+  const workspace = (id: string): ServerFrame => ({
+    type: 'workspace',
+    workspace: { project: { id, name: id, path: `~/${id}` }, projects: [], models: { claude: [], codex: [] }, agents: [], conversations: [], live: [] },
+  })
+
+  it('is remembered once chosen, and asked for on the next visit', async () => {
+    const server = started()
+    socket().accept()
+    const changed = server.ask({ type: 'project', projectId: 'loja' })
+    socket().receive(workspace('loja'))
+    socket().receive({ type: 'reply', request: 1 })
+    await changed
+    started()
+    socket().accept()
+    expect(socket().sent[0]).toEqual({ type: 'start', projectId: 'loja', open: [] })
+  })
+
+  it('stays the one on screen after the connection falls, without being a choice', () => {
+    started()
+    socket().accept()
+    socket().receive(workspace('site'))
+    fall()
+    vi.advanceTimersByTime(300)
+    socket().accept()
+    expect(socket().sent[0]).toEqual({ type: 'start', run: 'a', projectId: 'site', open: [] })
+    expect(kept.size).toBe(0)
   })
 })

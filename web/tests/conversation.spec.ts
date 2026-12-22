@@ -62,7 +62,7 @@ test('the drawer opens, shows the whole file, closes with Escape and gives the f
   const open = page.getByRole('button', { name: 'Ver código' })
   await open.click()
   const drawer = page.getByRole('dialog', { name: 'Mudanças de Nina' })
-  await drawer.getByRole('button', { name: 'Arquivo inteiro' }).click()
+  await drawer.getByRole('radio', { name: 'Arquivo inteiro' }).check()
   await expect(drawer.getByText('pub struct Cobranca {')).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(drawer).toHaveCount(0)
@@ -128,14 +128,63 @@ test('coming back to a long conversation shows only its end again', async ({ pag
 test('a new conversation starts with the chosen agents', async ({ page }) => {
   await page.goto('/?scene=still')
   await page.getByRole('link', { name: 'Nova conversa' }).click()
-  // The box itself is drawn by us, so a person presses the card around it.
-  for (const name of ['Nina', 'Ivo', 'Dora']) await page.locator('label', { hasText: name }).click()
-  await expect(page.getByRole('checkbox', { checked: true })).toHaveCount(1)
-  await page.getByRole('textbox', { name: 'Nova conversa' }).fill('Desenha a tela de login')
+  const dialog = page.getByRole('dialog', { name: 'Nova conversa' })
+  // The latest team comes chosen.
+  for (const name of ['Nina', 'Ivo']) await dialog.getByRole('button', { name: `Tirar ${name}` }).click()
+  await dialog.getByRole('combobox', { name: 'Adicionar agente' }).selectOption({ label: 'Dora' })
+  await dialog.getByRole('textbox', { name: 'O que você precisa' }).fill('Desenha a tela de login')
   await page.keyboard.press('Enter')
+  await expect(dialog).toHaveCount(0)
   await expect(page.getByRole('heading', { level: 1, name: 'Desenha a tela de login' })).toBeVisible()
   await expect(page.getByText('Deixo o botão desligado')).toBeVisible()
   await expect(page.getByRole('link', { name: 'Desenha a tela de login' })).toHaveAttribute('aria-current', 'page')
+  await page.goBack()
+  await expect(dialog).toHaveCount(0)
+})
+
+test('the dialog keeps what was typed, calls with @ and gives the focus back', async ({ page }) => {
+  await page.goto('/?scene=still')
+  const open = page.getByRole('link', { name: 'Nova conversa' })
+  await open.click()
+  const dialog = page.getByRole('dialog', { name: 'Nova conversa' })
+  const request = dialog.getByRole('textbox', { name: 'O que você precisa' })
+  await expect(request).toBeFocused()
+  await request.pressSequentially('Avisa o cliente, @to')
+  await page.keyboard.press('Enter')
+  await expect(request).toHaveValue('Avisa o cliente, @Tobias ')
+  await expect(dialog.getByRole('button', { name: 'Tirar Tobias' })).toBeVisible()
+
+  // The first Escape puts the list away, the next one the dialog.
+  await request.pressSequentially('@')
+  await page.keyboard.press('Escape')
+  await expect(dialog.getByRole('listbox')).toHaveCount(0)
+  await expect(dialog).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  await expect(page).not.toHaveURL(/nova/)
+  await expect(open).toBeFocused()
+
+  await open.click()
+  await expect(request).toHaveValue('Avisa o cliente, @Tobias @')
+})
+
+test('the address of a new conversation opens the dialog, and closing it goes home', async ({ page }) => {
+  await page.goto('/?scene=still#/nova')
+  const dialog = page.getByRole('dialog', { name: 'Nova conversa' })
+  await dialog.getByRole('button', { name: 'Cancelar' }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(page).toHaveURL(/#\/$/)
+  await expect(page.getByRole('heading', { level: 1, name: 'Pix cobrado em dobro' })).toBeVisible()
+})
+
+test('a file chosen for a new conversation goes with it', async ({ page }) => {
+  await page.goto('/?scene=still#/nova')
+  const dialog = page.getByRole('dialog', { name: 'Nova conversa' })
+  await dialog.locator('input[type=file]').setInputFiles({ name: 'nota.txt', mimeType: 'text/plain', buffer: Buffer.alloc(3000) })
+  await expect(dialog.getByRole('button', { name: 'Tirar nota.txt' })).toBeVisible()
+  await dialog.getByRole('textbox', { name: 'O que você precisa' }).fill('Leia a nota')
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('listitem').filter({ hasText: 'nota.txt' })).toContainText('3 KB')
 })
 
 test('a draft waits in its own conversation', async ({ page }) => {

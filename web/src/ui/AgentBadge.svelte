@@ -13,13 +13,18 @@
 <script lang="ts">
   import type { Agent } from '../lib/protocol'
 
-  type Props = { agent: Agent; size?: number }
-  let { agent, size = 36 }: Props = $props()
+  type Props = {
+    agent: Pick<Agent, 'shape' | 'color'>
+    size?: number
+    /** Only the shape, to choose among others. */
+    quiet?: boolean
+  }
+  let { agent, size = 36, quiet = false }: Props = $props()
 </script>
 
 <!-- The name is always written next to it, so the badge stays silent for screen readers. -->
-<span class="badge" style:--size="{size}px" style:--color="var(--{agent.color})" aria-hidden="true">
-  <svg viewBox="0 0 18 18"><path d={SHAPES[agent.shape]} fill="#fff" fill-rule="evenodd" /></svg>
+<span class={['badge', quiet && 'quiet']} style:--size="{size}px" style:--color="var(--{agent.color})" aria-hidden="true">
+  <svg viewBox="0 0 18 18"><path d={SHAPES[agent.shape]} fill="currentColor" fill-rule="evenodd" /></svg>
 </span>
 
 <style>
@@ -32,7 +37,14 @@
     height: var(--size);
     border-radius: calc(var(--size) * 0.32);
     background: var(--color);
+    color: #fff;
     box-shadow: inset 0 1px 0 #ffffff40;
+  }
+
+  .quiet {
+    background: var(--field);
+    color: var(--muted);
+    box-shadow: none;
   }
 
   svg {

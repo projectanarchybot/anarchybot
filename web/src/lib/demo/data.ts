@@ -1,13 +1,28 @@
 /** Made-up project used while the server does not exist. Same content as the approved drawing. */
 import { PAGE } from '../conversation.svelte'
-import type { Activity, Agent, Conversation, DiffLine, Message, Workspace } from '../protocol'
+import type { Activity, Agent, Conversation, ConversationSummary, DiffLine, Folder, Message, Profile, Workspace } from '../protocol'
+
+const at = (hour: number, minute: number): number => new Date().setHours(hour, minute, 0, 0)
+const yesterday = (hour: number): number => at(hour, 0) - 86_400_000
 
 export const agents: Agent[] = [
-  { id: 'nina', name: 'Nina', role: 'Escreve o servidor', engine: 'claude', shape: 'domes', color: 'orange' },
-  { id: 'ivo', name: 'Ivo', role: 'Revisa e testa', engine: 'claude', shape: 'leaf', color: 'green' },
-  { id: 'tobias', name: 'Tobias', role: 'Cuida das integrações', engine: 'codex', shape: 'pinwheel', color: 'blue' },
-  { id: 'dora', name: 'Dora', role: 'Desenha as telas', engine: 'codex', shape: 'ring', color: 'violet' },
+  { id: 'nina', name: 'Nina', role: 'Escreve o servidor', engine: 'claude', model: 'Opus 5.6', shape: 'domes', color: 'orange', spentUsd: 9.1, limitUsd: 20, freeSince: at(14, 32) },
+  { id: 'ivo', name: 'Ivo', role: 'Revisa e testa', engine: 'claude', model: 'Sonnet 5.6', shape: 'leaf', color: 'green', freeSince: at(13, 52) },
+  { id: 'tobias', name: 'Tobias', role: 'Cuida das integrações', engine: 'codex', model: 'GPT-5.6', shape: 'pinwheel', color: 'blue', freeSince: at(14, 10) },
+  { id: 'dora', name: 'Dora', role: 'Desenha as telas', engine: 'codex', model: 'GPT-5.6', shape: 'ring', color: 'violet', freeSince: yesterday(17) },
 ]
+
+const models: Workspace['models'] = { claude: ['Opus 5.6', 'Sonnet 5.6', 'Haiku 5.5'], codex: ['GPT-5.6', 'GPT-5.6 mini'] }
+
+const instructions: Record<string, string> = {
+  nina: 'Você cuida do servidor do agenda-facil, em Rust.\n\nAntes de mudar um arquivo, leia os testes que passam por ele. Depois de mudar, rode os testes e conte o resultado.\n\nExplique em português simples, em até cinco linhas.',
+}
+
+/** What the server keeps about each agent beyond what the workspace tells. */
+export function profileOf({ id, name, role, engine, model, shape, color, limitUsd }: Agent): Profile {
+  const tools = { files: true, commands: true, web: false, connectors: [] }
+  return { name, role, engine, model, shape, color, limitUsd, tools, instructions: instructions[id] ?? '', autonomy: 'ask' }
+}
 
 const reviewing: Activity = {
   agentId: 'ivo',
@@ -17,8 +32,20 @@ const reviewing: Activity = {
   task: 'revisando',
 }
 
+/** The other projects, each with what was talked about in it. */
+export const elsewhere: Record<string, ConversationSummary[]> = {
+  loja: [{ id: 'vitrine', title: 'Vitrine nova', agentIds: ['dora'], latest: 'Dora terminou ontem' }],
+  site: [],
+}
+
 export const workspace: Workspace = {
-  project: { name: 'agenda-facil', path: '~/projetos' },
+  project: { id: 'agenda', name: 'agenda-facil', path: '~/projetos/agenda-facil' },
+  projects: [
+    { id: 'agenda', name: 'agenda-facil', path: '~/projetos/agenda-facil', conversations: 4 },
+    { id: 'loja', name: 'loja-da-ana', path: '~/projetos/loja-da-ana', conversations: 1 },
+    { id: 'site', name: 'site-pessoal', path: '~/sites/site-pessoal', conversations: 0 },
+  ],
+  models,
   agents,
   conversations: [
     { id: 'pix', title: 'Pix cobrado em dobro', agentIds: ['nina', 'ivo'], latest: 'Nina espera você', waiting: 1 },
@@ -29,8 +56,6 @@ export const workspace: Workspace = {
   spend: { usedUsd: 18.4, limitUsd: 50 },
   live: [{ conversationId: 'pix', activity: reviewing }],
 }
-
-const at = (hour: number, minute: number): number => new Date().setHours(hour, minute, 0, 0)
 
 const changed: DiffLine[] = [
   { number: 41, kind: 'same', text: 'pub async fn cobrar(pedido: &Pedido) -> Result<Cobranca> {' },
@@ -187,6 +212,18 @@ const dependencias: Conversation = {
   attachments: [],
 }
 
+/** The folders of the made-up computer, by the folder that holds them. */
+export const folders: Record<string, Folder[]> = Object.fromEntries(
+  Object.entries({
+    '~': ['loja-antiga', 'projetos', 'sites'],
+    '~/projetos': ['agenda-facil', 'loja-da-ana', 'painel-vendas', 'robo-de-precos'],
+    '~/sites': ['site-pessoal'],
+  }).map(([parent, names]) => [parent, names.map((name) => ({ name, path: `${parent}/${name}` }))]),
+)
+
+/** A folder the program is not allowed to read. */
+export const LOCKED_FOLDER = '~/loja-antiga'
+
 const LONG = 600
 
 /** A conversation long enough to notice anything that grows with its size. */
@@ -214,7 +251,17 @@ const agenda: Conversation = {
   attachments: [],
 }
 
-export const conversations: Conversation[] = [pix, whatsapp, agenda, dependencias]
+const vitrine: Conversation = {
+  id: 'vitrine',
+  title: 'Vitrine nova',
+  agentIds: ['dora'],
+  hasOlder: false,
+  messages: [{ id: 'vitrine-1', at: yesterday(16), text: 'Monta a vitrine nova da loja.' }],
+  activities: [],
+  attachments: [],
+}
+
+export const conversations: Conversation[] = [pix, whatsapp, agenda, dependencias, vitrine]
 
 export function olderThan(messageId: string): { messages: Message[]; hasOlder: boolean } {
   const end = history.findIndex((message) => message.id === messageId)

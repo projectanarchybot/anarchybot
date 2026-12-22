@@ -1,6 +1,36 @@
+import { choosable } from '../agents'
 import { begin } from '../begin'
-import type { Activity, Answer, Connection, Conversation, ConversationSummary, DiffLine, Message, ServerEvent, Workspace } from '../protocol'
-import { agents, conversations, hostile, olderThan, pix, replies, states, wholeFile, workspace } from './data'
+import { parentFolder } from '../folders'
+import type {
+  Activity,
+  Agent,
+  Answer,
+  Connection,
+  Conversation,
+  ConversationSummary,
+  DiffLine,
+  Folder,
+  Message,
+  Profile,
+  Question,
+  ReplyTo,
+  ServerEvent,
+  Workspace,
+} from '../protocol'
+import {
+  conversations,
+  elsewhere,
+  folders,
+  hostile,
+  LOCKED_FOLDER,
+  olderThan,
+  pix,
+  profileOf,
+  replies,
+  states,
+  wholeFile,
+  workspace,
+} from './data'
 
 /** `live` keeps going by itself. The others stand still, to be looked at and measured. */
 export type Scene = 'live' | 'still' | 'states' | 'offline' | 'hostile'
@@ -16,6 +46,9 @@ export class DemoServer implements Connection {
   /** What each conversation still has to answer. The first turn is the one running. */
   #turns = new Map<string, Turn[]>()
   #running = new Map<string, { agentId: string; since: number; end: () => void }>()
+  #profiles = new Map<string, Profile>()
+  /** Conversations of the projects not on screen. */
+  #elsewhere = new Map(Object.entries(elsewhere))
   #ids = 0
 
   constructor(scene: Scene) {
@@ -37,8 +70,83 @@ export class DemoServer implements Connection {
     if (id === pix.id && this.#scene === 'live') this.#finishReview()
   }
 
-  async older(_id: string, before: string) {
-    return olderThan(before)
+  async ask<Q extends Question>(question: Q): Promise<ReplyTo<Q['type']>> {
+    return this.#respond(question) as ReplyTo<Q['type']>
+  }
+
+  /** What each question gets back. Refusals are thrown, in the words of the server. */
+  #respond(question: Question): unknown {
+    switch (question.type) {
+      case 'older':
+        return olderThan(question.before)
+      case 'folders':
+        return { path: question.path, folders: this.#folders(question.path) }
+      case 'addProject':
+        return this.#addProject(question.path)
+      case 'project':
+        return this.#showProject(question.projectId)
+      case 'profile':
+        return this.#profile(question.agentId)
+      case 'createAgent':
+      case 'updateAgent':
+        return this.#keepAgent(question.agentId, question.profile)
+      case 'removeAgent':
+        return this.#setWorkspace({
+          agents: this.#workspace.agents.map((agent) => (agent.id === question.agentId ? { ...agent, removed: true } : agent)),
+        })
+    }
+  }
+
+  #folders(path: string): Folder[] {
+    const slash = path.lastIndexOf('/')
+    const wanted = path.slice(slash + 1)
+    const inside = folders[path.slice(0, Math.max(0, slash))] ?? []
+    return inside
+      .filter((folder) => folder.name.startsWith(wanted))
+      .map((folder) => ({ ...folder, projectId: this.#projectAt(folder.path)?.id }))
+  }
+
+  #projectAt(path: string) {
+    return this.#workspace.projects.find((project) => project.path === path)
+  }
+
+  #addProject(path: string): string {
+    const known = this.#projectAt(path)
+    if (known) return known.id
+    if (path === LOCKED_FOLDER || !folders[parentFolder(path)]?.some((folder) => folder.path === path)) {
+      throw new Error('the folder cannot be read')
+    }
+    const id = this.#newId()
+    const name = path.slice(path.lastIndexOf('/') + 1)
+    this.#elsewhere.set(id, [])
+    this.#setWorkspace({ projects: [...this.#workspace.projects, { id, name, path, conversations: 0 }] })
+    return id
+  }
+
+  #showProject(id: string): void {
+    const { project, projects, conversations } = this.#workspace
+    const next = projects.find((one) => one.id === id)
+    if (!next) throw new Error('there is no such project')
+    if (project) this.#elsewhere.set(project.id, conversations)
+    this.#setWorkspace({ project: next, conversations: this.#elsewhere.get(id) ?? [] })
+  }
+
+  #profile(agentId: string): Profile {
+    const agent = this.#workspace.agents.find((one) => one.id === agentId)
+    if (!agent) throw new Error('there is no such agent')
+    return this.#profiles.get(agentId) ?? profileOf(agent)
+  }
+
+  #keepAgent(id: string, profile: Profile): void {
+    const { agents } = this.#workspace
+    if (choosable(agents).some((other) => other.id !== id && other.name === profile.name)) {
+      throw new Error('this name or folder is already taken')
+    }
+    this.#profiles.set(id, profile)
+    const { name, role, engine, model, shape, color, limitUsd } = profile
+    const known = agents.find((agent) => agent.id === id)
+    const next: Agent = { ...known, id, name, role, engine, model, shape, color, limitUsd }
+    this.#setWorkspace({ agents: known ? agents.map((agent) => (agent.id === id ? next : agent)) : [...agents, next] })
   }
 
   create(id: string, agentIds: string[], message: Message): void {
@@ -46,6 +154,9 @@ export class DemoServer implements Connection {
     this.#conversations.set(id, conversation)
     this.#setWorkspace({
       conversations: [{ id, title: conversation.title, agentIds, latest: message.text, waiting: 0 }, ...this.#workspace.conversations],
+      projects: this.#workspace.projects.map((one) =>
+        one.id === this.#workspace.project?.id ? { ...one, conversations: one.conversations + 1 } : one,
+      ),
     })
     this.#reply(id, message)
   }
@@ -121,7 +232,9 @@ export class DemoServer implements Connection {
   #reply(conversationId: string, message: Message): void {
     const conversation = this.#conversations.get(conversationId)
     if (!conversation) return
-    const called = agents.filter((agent) => message.text.includes(`@${agent.name}`)).map((agent) => agent.id)
+    const called = choosable(this.#workspace.agents)
+      .filter((agent) => message.text.includes(`@${agent.name}`))
+      .map((agent) => agent.id)
     const agentIds = [...new Set([...conversation.agentIds, ...called])]
     if (agentIds.length > conversation.agentIds.length) {
       this.#conversations.set(conversationId, { ...conversation, agentIds })

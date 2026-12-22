@@ -20,6 +20,41 @@ const goUp = async (page: Page) => {
   await expect(page.getByRole('button', { name: /Ir para o fim|espera você/ })).toBeVisible()
 }
 
+const appears = (role: 'dialog' | 'textbox', name: string) => (page: Page) => expect(page.getByRole(role, { name })).toBeVisible()
+const newConversation = appears('dialog', 'Nova conversa')
+const form = appears('textbox', 'Nome')
+
+const press = async (page: Page, name: string | RegExp) => page.getByRole('button', { name }).click()
+
+const callInDialog = async (page: Page) => {
+  await page.getByRole('textbox', { name: 'O que você precisa' }).fill('Avisar o cliente um dia antes da consulta, @')
+}
+
+const projects = async (page: Page) => {
+  await press(page, /agenda-facil/)
+  await expect(page.getByRole('button', { name: /Abrir outra pasta/ })).toBeVisible()
+}
+
+const folder = async (page: Page) => {
+  await projects(page)
+  await press(page, /Abrir outra pasta/)
+  await expect(page.getByRole('option')).toHaveCount(4)
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('ArrowDown')
+}
+
+const emptyProject = async (page: Page) => {
+  await projects(page)
+  await press(page, /site-pessoal/)
+  await expect(page.getByRole('heading', { level: 1, name: /site-pessoal/ })).toBeVisible()
+}
+
+const removing = async (page: Page) => {
+  await press(page, /^Apagar/)
+  await expect(page.getByRole('dialog')).toBeVisible()
+}
+
 const screens: Screen[] = [
   { name: 'conversa', path: '/?scene=still' },
   { name: 'estados', path: '/?scene=states' },
@@ -29,7 +64,14 @@ const screens: Screen[] = [
   { name: 'chamar-ninguem', path: '/?scene=still', prepare: write('@zeca') },
   { name: 'fim', path: '/?scene=still#/conversa/agenda', prepare: goUp },
   { name: 'fim-pedido', path: '/?scene=still', size: { width: 1440, height: 560 }, prepare: goUp },
-  { name: 'nova', path: '/?scene=still#/nova' },
+  { name: 'nova', path: '/?scene=still#/nova', prepare: newConversation },
+  { name: 'nova-chamar', path: '/?scene=still#/nova', prepare: callInDialog },
+  { name: 'agente', path: '/?scene=still#/agentes/nina', prepare: form },
+  { name: 'agente-novo', path: '/?scene=still#/agentes/novo', prepare: form },
+  { name: 'agente-apagar', path: '/?scene=still#/agentes/nina', prepare: removing },
+  { name: 'trocar', path: '/?scene=still', prepare: projects },
+  { name: 'pasta', path: '/?scene=still', prepare: folder },
+  { name: 'vazia', path: '/?scene=still', prepare: emptyProject },
   { name: 'resposta-longa', path: '/?scene=still#/conversa/agenda' },
   { name: 'tablet-conversa', path: '/?scene=still', size: tablet },
   { name: 'celular-inicio', path: '/?scene=still', size: phone },
@@ -37,7 +79,11 @@ const screens: Screen[] = [
   { name: 'celular-mudancas', path: '/?scene=still#/conversa/pix', size: phone, prepare: openChanges },
   { name: 'celular-chamar', path: '/?scene=still#/conversa/pix', size: phone, prepare: write('Agora avisa o cliente, @') },
   { name: 'celular-fim', path: '/?scene=still#/conversa/agenda', size: phone, prepare: goUp },
-  { name: 'celular-nova', path: '/?scene=still#/nova', size: phone },
+  { name: 'celular-nova', path: '/?scene=still#/nova', size: phone, prepare: newConversation },
+  { name: 'celular-agentes', path: '/?scene=still#/agentes', size: phone },
+  { name: 'celular-agente', path: '/?scene=still#/agentes/nina', size: phone, prepare: form },
+  { name: 'celular-trocar', path: '/?scene=still', size: phone, prepare: projects },
+  { name: 'celular-pasta', path: '/?scene=still', size: phone, prepare: folder },
 ]
 
 for (const theme of ['light', 'dark'] as const) {

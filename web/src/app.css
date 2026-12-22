@@ -161,6 +161,43 @@
   background-color: var(--panel);
 }
 
+/* One subject of a form, in a box of its own. */
+@utility card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background-color: var(--card);
+}
+
+/* Where something is typed or chosen: blue while in use, red when it was refused. */
+@utility control {
+  width: 100%;
+  border: 1px solid var(--outline);
+  border-radius: 14px;
+  padding-inline: 16px;
+  background-color: var(--field);
+  color: var(--ink);
+
+  &:focus-visible {
+    border-color: var(--blue);
+    outline: 1px solid var(--blue);
+    outline-offset: 0;
+  }
+
+  &[aria-invalid='true'] {
+    border-color: var(--red);
+    outline: 1px solid var(--red);
+    outline-offset: 0;
+  }
+
+  &::placeholder {
+    color: var(--muted);
+  }
+}
+
 /* Drawn at 40 pixels, pressed at 44: fingers need more room than the drawing shows. */
 @utility finger {
   position: relative;
@@ -205,7 +242,8 @@
   @media (prefers-reduced-motion: reduce) {
     *,
     ::before,
-    ::after {
+    ::after,
+    ::backdrop {
       animation-duration: 1ms !important;
       animation-delay: 0ms !important;
       animation-iteration-count: 1 !important;

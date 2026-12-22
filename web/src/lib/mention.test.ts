@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { choices, mentionAt } from './mention'
 import type { Agent } from './protocol'
 
-const agent = (name: string): Agent => ({ id: name, name, role: '', engine: 'claude', shape: 'leaf', color: 'green' })
+const agent = (name: string): Agent => ({ id: name, name, role: '', engine: 'claude', model: '', shape: 'leaf', color: 'green' })
 const names = (query: string, present: string[] = []) => {
   const found = choices(['Ivo', 'Tobias', 'Tomé'].map(agent), present, query)
   return found === 'whole' ? found : found.map((one) => one.name)

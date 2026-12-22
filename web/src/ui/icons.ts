@@ -6,25 +6,32 @@ import chevronLeft from 'lucide-static/icons/chevron-left.svg?raw'
 import chevronsUpDown from 'lucide-static/icons/chevrons-up-down.svg?raw'
 import cornerDownLeft from 'lucide-static/icons/corner-down-left.svg?raw'
 import fileCode from 'lucide-static/icons/file-code.svg?raw'
+import filePen from 'lucide-static/icons/file-pen.svg?raw'
 import fileText from 'lucide-static/icons/file-text.svg?raw'
+import folderPlus from 'lucide-static/icons/folder-plus.svg?raw'
 import folder from 'lucide-static/icons/folder.svg?raw'
 import gitBranch from 'lucide-static/icons/git-branch.svg?raw'
+import globe from 'lucide-static/icons/globe.svg?raw'
 import hand from 'lucide-static/icons/hand.svg?raw'
 import image from 'lucide-static/icons/image.svg?raw'
 import inbox from 'lucide-static/icons/inbox.svg?raw'
 import logIn from 'lucide-static/icons/log-in.svg?raw'
 import messages from 'lucide-static/icons/messages-square.svg?raw'
+import minus from 'lucide-static/icons/minus.svg?raw'
 import paperclip from 'lucide-static/icons/paperclip.svg?raw'
 import play from 'lucide-static/icons/play.svg?raw'
+import plug from 'lucide-static/icons/plug.svg?raw'
 import plus from 'lucide-static/icons/plus.svg?raw'
 import retry from 'lucide-static/icons/rotate-ccw.svg?raw'
 import settings from 'lucide-static/icons/settings-2.svg?raw'
 import squarePen from 'lucide-static/icons/square-pen.svg?raw'
+import squareTerminal from 'lucide-static/icons/square-terminal.svg?raw'
+import trash from 'lucide-static/icons/trash-2.svg?raw'
 import trendingUp from 'lucide-static/icons/trending-up.svg?raw'
 import userPlus from 'lucide-static/icons/user-plus.svg?raw'
 import users from 'lucide-static/icons/users-round.svg?raw'
-import wifi from 'lucide-static/icons/wifi.svg?raw'
 import wifiOff from 'lucide-static/icons/wifi-off.svg?raw'
+import wifi from 'lucide-static/icons/wifi.svg?raw'
 import x from 'lucide-static/icons/x.svg?raw'
 
 /** Drawn at build time: an icon on screen is one ready piece of SVG, not a component per line. */
@@ -37,20 +44,27 @@ export const icons = {
   chevronsUpDown,
   cornerDownLeft,
   fileCode,
+  filePen,
   fileText,
   folder,
+  folderPlus,
   gitBranch,
+  globe,
   hand,
   image,
   inbox,
   logIn,
   messages,
+  minus,
   paperclip,
   play,
+  plug,
   plus,
   retry,
   settings,
   squarePen,
+  squareTerminal,
+  trash,
   trendingUp,
   userPlus,
   users,

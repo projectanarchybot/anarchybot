@@ -4,7 +4,6 @@
 </script>
 
 <script lang="ts">
-  import type { ConversationView } from '../lib/conversation.svelte'
   import type { Activity, Agent } from '../lib/protocol'
   import { t } from '../lib/texts'
   import AgentBadge from '../ui/AgentBadge.svelte'
@@ -13,29 +12,41 @@
 
   type Props = {
     id: string
-    conversation: ConversationView
     agents: Agent[]
+    presentIds: string[]
+    activities: Activity[]
+    inline: boolean
     /** What was typed, for when it is nobody's name. */
     query: string
     /** The one Enter calls. None on a touch screen, where a finger chooses. */
     at: number
     onpick: (agent: Agent) => void
+    /** Nobody has the name typed: makes an agent with it. */
+    oncreate: () => void
+    /** The focus left the list. */
+    onblur: (event: FocusEvent) => void
   }
-  let { id, conversation, agents, query, at, onpick }: Props = $props()
+  let { id, agents, presentIds, activities, inline, query, at, onpick, oncreate, onblur }: Props = $props()
 
   const INKS: Partial<Record<Activity['state'], string>> = { waiting: 'text-orange-ink', working: 'text-green-ink' }
 
   function situation(agent: Agent): { text: string; ink: string } {
-    const state = conversation.activities.find((activity) => activity.agentId === agent.id)?.state
+    const state = activities.find((activity) => activity.agentId === agent.id)?.state
     if (state) return { text: t.agentState[state], ink: INKS[state] ?? 'text-muted' }
-    return { text: conversation.agentIds.includes(agent.id) ? '' : t.joins, ink: 'text-muted' }
+    return { text: presentIds.includes(agent.id) ? '' : t.joins, ink: 'text-muted' }
   }
 
   const keepInView = (option: HTMLElement) => option.scrollIntoView({ block: 'nearest' })
 </script>
 
 <!-- Pressing here must not take the focus from the text being written. -->
-<div class="menu" role="presentation" onmousedown={(event) => event.preventDefault()}>
+<div
+  class={['menu', inline && 'inline']}
+  role="presentation"
+  data-mentions
+  onmousedown={(event) => event.preventDefault()}
+  onfocusout={onblur}
+>
   {#if agents.length > 0}
     <div class="flex flex-col gap-1" role="listbox" {id} aria-label={t.callAgent}>
       {#each agents as agent, index (agent.id)}
@@ -63,7 +74,7 @@
   {:else}
     <div class="flex h-14 items-center gap-3 px-2.5">
       <p class="min-w-0 flex-1 truncate text-muted" role="status">{t.nobodyCalled(query)}</p>
-      <Button>{t.createAgent}</Button>
+      <Button onclick={oncreate}>{t.createAgent}</Button>
     </div>
   {/if}
 </div>
@@ -85,6 +96,14 @@
     box-shadow: 0 18px 48px #00000033;
     scrollbar-width: thin;
     animation: rise 120ms ease-out;
+  }
+
+  .inline {
+    position: static;
+    flex: none;
+    width: 100%;
+    max-height: 240px;
+    box-shadow: none;
   }
 
   @keyframes rise {
