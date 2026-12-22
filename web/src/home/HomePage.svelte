@@ -13,6 +13,8 @@
   import Tabs from '../shell/Tabs.svelte'
   import Bot from '../ui/Bot.svelte'
   import Strip from '../ui/Strip.svelte'
+  import Icon from '../ui/Icon.svelte'
+  import { more } from '../ui/moreIcons'
   import AskBox from './AskBox.svelte'
   import Today from './Today.svelte'
   import WorkCard from './WorkCard.svelte'
@@ -23,6 +25,8 @@
   const app = useApp()
   /** What was last seen here, shown at once while the server is asked. */
   const KEPT = 'anarchy.home'
+  /** Beside each suggestion, in the order of the words. */
+  const SUGGESTED = [more.plane, more.mail, more.receipt]
 
   const today = $derived(dateOf(roughNow()))
   const last = kept()
@@ -63,6 +67,9 @@
   const busy = $derived(bots.filter((bot) => ['waiting', 'working', 'thinking'].includes(app.stateOf(bot.id))))
   const waiting = $derived(busy.filter((bot) => app.stateOf(bot.id) === 'waiting').length)
   const going = $derived((workspace.runs ?? []).filter((run) => run.state === 'running'))
+  // Who works on a flow shown whole does not get a card of its own as well.
+  const inFlows = $derived(new Set(going.map((run) => run.steps[run.step]?.agentId)))
+  const apart = $derived(busy.filter((bot) => !inFlows.has(bot.id) || app.stateOf(bot.id) === 'waiting'))
   const quiet = $derived(busy.length === 0 && workspace.requests.length === 0 && going.length === 0)
   const hour = $derived(new Date(roughNow()).getHours())
   const greeting = $derived(t.homePage.greeting(hour, home?.callsMe || workspace.me?.name || ''))
@@ -95,7 +102,7 @@
   </div>
   {#if home && home.ready.length > 0}
     <section class="flex flex-col gap-1 rounded-3xl surface p-4" aria-labelledby="ready">
-      <h2 class="text-13 font-medium text-muted" id="ready">{t.homePage.ready}</h2>
+      <h2 class="text-16 font-semibold" id="ready">{t.homePage.ready}</h2>
       {#each home.ready as one (one.conversationId)}
         {const agent = $derived(app.agent(one.agentId))}
         <a class="flex min-h-14 items-center gap-3" href={conversationHref(one.conversationId)}>
@@ -110,7 +117,7 @@
   {/if}
   {#if home && home.coming.length > 0}
     <section class="flex flex-col gap-1 rounded-3xl surface p-4" aria-labelledby="coming">
-      <h2 class="text-13 font-medium text-muted" id="coming">{t.homePage.coming}</h2>
+      <h2 class="text-16 font-semibold" id="coming">{t.homePage.coming}</h2>
       {#each home.coming as one (`${one.agentId}${one.name}`)}
         <a class="flex min-h-11 items-center gap-2.5" href={ROUTINES}>
           <Bot agent={app.agent(one.agentId)} size={32} />
@@ -128,7 +135,7 @@
       <header class="flex items-center gap-4">
         {#if main}<Bot agent={main} size={narrow.current ? 60 : 84} state={app.stateOf(main.id)} />{/if}
         <div class="min-w-0">
-          <h1 class="text-28 font-semibold text-balance max-mid:text-22" tabindex="-1" bind:this={heading}>{greeting}</h1>
+          <h1 class="text-34 font-semibold text-balance max-mid:text-22" tabindex="-1" bind:this={heading}>{greeting}</h1>
           <p class="text-16 text-muted" role="status">{t.homePage.summary(busy.length - waiting, waiting)}</p>
         </div>
       </header>
@@ -150,8 +157,12 @@
 
       {#if app.participates && main}
         <ul class="flex flex-none flex-wrap gap-2">
-          {#each t.homePage.suggestions as one (one)}
-            <li><button type="button" class="h-11 rounded-full surface px-4" onclick={() => suggest(one)}>{one}</button></li>
+          {#each t.homePage.suggestions as one, index (one)}
+            <li>
+              <button type="button" class="flex h-11 items-center gap-2 rounded-full surface px-4 font-medium" onclick={() => suggest(one)}>
+                <Icon name={SUGGESTED[index] ?? 'sparkle'} size={17} />{one}
+              </button>
+            </li>
           {/each}
         </ul>
       {/if}
@@ -164,13 +175,13 @@
             <h2 class="min-w-0 flex-1 truncate text-18 font-semibold">{run.name}</h2>
             <a class="flex h-11 items-center rounded-full surface px-4 font-medium" href={conversationHref(run.conversationId)}>{t.homePage.open}</a>
           </header>
-          <Strip items={stripOf(run, (id) => app.agent(id), t.homePage.you, t.homePage.approves)} label={run.name} />
+          <Strip items={stripOf(run, (id) => app.agent(id), t.strip)} label={run.name} />
         </section>
       {/each}
 
-      {#if busy.length > 0}
+      {#if apart.length > 0}
         <ul class="grid flex-none gap-3 mid:grid-cols-2">
-          {#each busy as agent (agent.id)}
+          {#each apart as agent (agent.id)}
             <li class="min-w-0"><WorkCard {workspace} {agent} /></li>
           {/each}
         </ul>
@@ -180,7 +191,7 @@
 
       {#if quiet && bots.length > 0}
         <section class="flex flex-col gap-1" aria-labelledby="can">
-          <h2 class="text-13 font-medium text-muted" id="can">{t.homePage.canDo}</h2>
+          <h2 class="text-16 font-semibold" id="can">{t.homePage.canDo}</h2>
           {#each bots as bot (bot.id)}
             <a class="flex min-h-14 items-center gap-3" href={newConversationHref(bot.id)}>
               <Bot agent={bot} size={40} />

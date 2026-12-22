@@ -26,5 +26,5 @@
     <p class="flex-1 text-13 text-muted tabular-nums">{t.flows.of(run.step + 1, run.steps.length)}, {state}</p>
     {#if going && app.participates}<Button class="h-11 px-4" onclick={stop}>{t.flows.stop}</Button>{/if}
   </div>
-  <Strip items={stripOf(run, (id) => app.agent(id), t.homePage.you, t.homePage.approves)} label={run.name} />
+  <Strip items={stripOf(run, (id) => app.agent(id), t.strip)} label={run.name} />
 </section>

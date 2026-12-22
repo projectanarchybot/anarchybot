@@ -491,6 +491,7 @@ const en: PageWords = {
     create: (n) => (n === 1 ? 'Create 1 bot' : `Create ${n} bots`),
     again: 'Change the goal',
   },
+  strip: { done: 'Done', now: 'Working', waiting: 'Waits for you', later: 'Queued', approve: 'Approve', yourTurn: 'Your turn later' },
   homePage: {
     greeting: (hour: number, name: string) => (hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening') + (name && `, ${name}`),
     summary: (working: number, waiting: number) => {
@@ -500,11 +501,9 @@ const en: PageWords = {
       const asks = `${spelled(waiting)} ${waiting === 1 ? 'waits' : 'wait'} for you`
       return at ? `${at} and ${asks.toLowerCase()}.` : `${asks}.`
     },
-    ask: 'Ask for something',
-    suggestions: ['Plan a trip', 'Organise my week', 'Summarise a text'],
+    ask: 'Ask, note or wonder',
+    suggestions: ['Plan a trip', 'Read my e-mails', 'See my bills'],
     open: 'Open',
-    you: 'You',
-    approves: 'Approve',
     ready: 'Ready',
     coming: 'Next routines',
     today: 'Today',

@@ -17,6 +17,8 @@ import gift from 'lucide-static/icons/gift.svg?raw'
 import history from 'lucide-static/icons/history.svg?raw'
 import languages from 'lucide-static/icons/languages.svg?raw'
 import mapPin from 'lucide-static/icons/map-pin.svg?raw'
+import mail from 'lucide-static/icons/mail.svg?raw'
+import plane from 'lucide-static/icons/plane.svg?raw'
 import lock from 'lucide-static/icons/lock-keyhole.svg?raw'
 import receipt from 'lucide-static/icons/receipt.svg?raw'
 import minus from 'lucide-static/icons/minus.svg?raw'
@@ -30,6 +32,8 @@ import wallet from 'lucide-static/icons/wallet.svg?raw'
 export const more = {
   archive: { svg: archive },
   gift: { svg: gift },
+  mail: { svg: mail },
+  plane: { svg: plane },
   mapPin: { svg: mapPin },
   receipt: { svg: receipt },
   arrowLeft: { svg: arrowLeft },

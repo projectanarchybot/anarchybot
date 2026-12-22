@@ -20,13 +20,16 @@ export function markOf({ step }: FlowRun, index: number): StripItem['state'] {
   return index === step ? 'now' : 'later'
 }
 
-/** The run as a strip: who does each step, and the person where they are asked before it. */
-export function stripOf(run: FlowRun, agent: (id: string) => Agent, you: string, approve: string): StripItem[] {
+export type StripWords = { done: string; now: string; waiting: string; later: string; approve: string; yourTurn: string }
+
+/** The run as a strip: what is done at each step and by whom, and the person where they are asked. */
+export function stripOf(run: FlowRun, agent: (id: string) => Agent, words: StripWords): StripItem[] {
   return run.steps.flatMap((step, index) => {
     const state = markOf(run, index)
-    const bot = agent(step.agentId)
-    const own: StripItem = { agent: bot, label: bot.name, sub: step.task, state }
+    const sub = state === 'now' && run.waiting ? words.waiting : words[state]
+    const own: StripItem = { agent: agent(step.agentId), label: step.task, sub, state }
     if (!step.wait) return [own]
-    return [{ label: you, sub: approve, state: state === 'later' ? state : 'done' }, own]
+    const asked: StripItem = state === 'later' ? { label: words.approve, sub: words.yourTurn, state } : { label: words.approve, sub: words.done, state: 'done' }
+    return [asked, own]
   })
 }

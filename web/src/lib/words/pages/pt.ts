@@ -496,6 +496,7 @@ const pt = {
     create: (n: number) => (n === 1 ? 'Criar 1 bot' : `Criar ${n} bots`),
     again: 'Mudar o objetivo',
   },
+  strip: { done: 'Pronto', now: 'Fazendo', waiting: 'Espera você', later: 'Na fila', approve: 'Aprovar', yourTurn: 'Sua vez depois' },
   homePage: {
     greeting: (hour: number, name: string) => (hour < 12 ? 'Bom dia' : hour < 18 ? 'Boa tarde' : 'Boa noite') + (name && `, ${name}`),
     summary: (working: number, waiting: number) => {
@@ -505,11 +506,9 @@ const pt = {
       const asks = `${spelled(waiting)} ${waiting === 1 ? 'espera' : 'esperam'} você`
       return at ? `${at} e ${asks.toLowerCase()}.` : `${asks}.`
     },
-    ask: 'Peça alguma coisa',
-    suggestions: ['Planejar uma viagem', 'Organizar minha semana', 'Resumir um texto'],
+    ask: 'Peça, anote ou pergunte',
+    suggestions: ['Planejar uma viagem', 'Ler meus e-mails', 'Ver minhas contas'],
     open: 'Abrir',
-    you: 'Você',
-    approves: 'Aprova',
     ready: 'Ficou pronto',
     coming: 'Próximas rotinas',
     today: 'Hoje',

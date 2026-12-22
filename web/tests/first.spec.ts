@@ -32,7 +32,7 @@ test('three steps end on the first screen, with the bots chosen and a first requ
   await page.getByRole('button', { name: 'Conectar Claude Code' }).press('Enter')
   await start.click()
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(/^(Bom dia|Boa tarde|Boa noite), Marina/)
-  await expect(page.getByRole('textbox', { name: 'Peça alguma coisa' })).toHaveValue('Me lembre dos compromissos desta semana')
+  await expect(page.getByRole('textbox', { name: 'Peça, anote ou pergunte' })).toHaveValue('Me lembre dos compromissos desta semana')
   for (const name of ['Bia', 'Nina', 'Tobias']) {
     await expect(page.getByRole('navigation', { name: 'Conversas' }).getByRole('link', { name: new RegExp(name) })).toBeVisible()
   }

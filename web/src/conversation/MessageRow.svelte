@@ -49,7 +49,7 @@
     <div class="flex items-start mid:row-span-2"><Bot {agent} size={narrow.current ? 30 : 36} /></div>
     <header class="flex min-h-[30px] items-center gap-2 mid:min-h-6">
       <h2 class="font-semibold">{agent.name}</h2>
-      <span class="text-13 text-muted max-mid:hidden">{engineNames[agent.engine]}</span>
+      {#if app.advanced}<span class="text-13 text-muted max-mid:hidden">{engineNames[agent.engine]}</span>{/if}
       <time class="text-13 text-muted tabular-nums">{at}</time>
     </header>
     <div class="flex min-w-0 flex-col gap-2.5 pt-2.5 max-mid:col-span-2">

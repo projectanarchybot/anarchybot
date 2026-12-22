@@ -59,7 +59,7 @@
 </script>
 
 {#snippet heading(title: string, id: string)}
-  <h2 class="flex-1 text-13 font-medium text-muted" {id}>{title}</h2>
+  <h2 class="flex-1 text-16 font-semibold" {id}>{title}</h2>
 {/snippet}
 
 <section class="flex flex-none flex-col gap-1 rounded-3xl surface p-4" aria-labelledby="present">

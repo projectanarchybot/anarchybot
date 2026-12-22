@@ -142,7 +142,7 @@
       <div class="min-w-0 flex-1">
         <h1 class="truncate text-18 font-semibold max-mid:text-16">{conversation.title}</h1>
         <p class="truncate text-13 text-muted">
-          {narrow.current ? names : t.teamIn(names, app.workspace?.project?.name ?? '')}
+          {narrow.current || !app.advanced ? names : t.teamIn(names, app.workspace?.project?.name ?? '')}
         </p>
       </div>
       {#if !narrow.current}<BotStack {agents} />{/if}
