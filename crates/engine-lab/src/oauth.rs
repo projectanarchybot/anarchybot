@@ -273,14 +273,10 @@ async fn serve_mcp(
         let header = [(header::WWW_AUTHENTICATE, pointer)];
         return (StatusCode::UNAUTHORIZED, header).into_response();
     }
-    let Ok(message) = serde_json::from_slice::<Value>(&body) else {
-        return StatusCode::BAD_REQUEST.into_response();
+    let answer = match mcp::request(&body) {
+        Ok(message) => mcp::reply("json", &message),
+        Err(status) => return status.into_response(),
     };
-    let Some(id) = message.get("id") else {
-        return StatusCode::ACCEPTED.into_response();
-    };
-    let method = message["method"].as_str().unwrap_or_default();
-    let answer = mcp::reply("json", id, method, &message["params"]);
     let kind = [(header::CONTENT_TYPE, "application/json")];
     (kind, answer).into_response()
 }
