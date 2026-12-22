@@ -1,7 +1,6 @@
 //! The skills of the team: what agents are told, what they may read, and what waits.
 
-use std::os::unix::fs::symlink;
-
+use anarchy_platform::files::symlink;
 use anarchy_store::{
     AgentId, Color, ProposalId, SkillDraft, SkillIcon, SkillId, SkillProposal, StepKind,
 };

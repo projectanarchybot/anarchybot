@@ -13,7 +13,6 @@ use std::{
 };
 
 use anarchy_store::{BrowserId, ProjectId};
-use pty_process::Size;
 use tokio::{
     sync::{mpsc, watch},
     time::timeout,
@@ -22,6 +21,7 @@ use tokio_util::{sync::CancellationToken, task::TaskTracker};
 use uuid::Uuid;
 
 use screen::{Screen, Watching};
+use shell::Size;
 
 /// Open at the same time, of everyone.
 const MOST: usize = 8;
@@ -60,7 +60,7 @@ pub(crate) struct Terminal {
 pub(crate) enum Unopened {
     Off,
     Full,
-    Failed(pty_process::Error),
+    Failed(std::io::Error),
 }
 
 impl Terminals {
@@ -219,5 +219,8 @@ fn end_where(state: &mut State, ends: impl Fn(&Terminal) -> bool) {
 
 /// A window no program chokes on, whatever was asked.
 fn window(cols: u16, rows: u16) -> Size {
-    Size::new(rows.clamp(1, 1000), cols.clamp(2, 1000))
+    Size {
+        rows: rows.clamp(1, 1000),
+        cols: cols.clamp(2, 1000),
+    }
 }

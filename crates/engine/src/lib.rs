@@ -22,7 +22,7 @@ pub use event::{
 };
 pub use offered::{OfferedTool, ToolReply};
 pub use pool::{ClaudePool, PoolLimits};
-pub use process::{Launch, inherited_env};
+pub use process::Launch;
 pub use tool::{ToolOutput, run_tool};
 pub use tool_call::{Action, Decision, LineChanges, ToolCall};
 

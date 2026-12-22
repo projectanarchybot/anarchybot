@@ -1,13 +1,13 @@
 //! Backups and the way back from one.
 
-use std::{fs, os::unix::fs::PermissionsExt, path::PathBuf};
+use std::{fs, path::PathBuf};
 
 use anarchy_server::restore;
 
 use super::*;
 
 /// The files of the backups, the oldest first.
-fn backups(data: &std::path::Path) -> Result<Vec<PathBuf>> {
+fn backups(data: &Path) -> Result<Vec<PathBuf>> {
     let mut files = Vec::new();
     for entry in fs::read_dir(data.join("backups"))? {
         files.push(entry?.path());
@@ -38,7 +38,11 @@ async fn a_backup_is_private_and_only_the_last_ones_are_kept() -> Result<()> {
     assert!(names.map(|copy| copy["name"].as_str()).eq(newest));
     assert_eq!(backup["copies"][0]["at"], backup["at"]);
     assert_eq!(backup["copies"][0]["bytes"], backup["bytes"]);
+    // Elsewhere a file is as private as the folder it is in.
+    #[cfg(unix)]
     for file in files {
+        use std::os::unix::fs::PermissionsExt;
+
         assert_eq!(fs::metadata(&file)?.permissions().mode() & 0o777, 0o600);
     }
     running.server.shutdown().await;

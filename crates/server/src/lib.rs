@@ -22,16 +22,15 @@ mod wire;
 mod workspace;
 
 use std::{
-    fs::DirBuilder,
     future::Future,
     net::{IpAddr, SocketAddr},
-    os::unix::fs::DirBuilderExt,
     path::{self, Path, PathBuf},
     sync::Arc,
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
 use anarchy_core::{AccountFolders, Core, Settings, Vault, files_in};
+use anarchy_platform::files;
 use anarchy_store::Store;
 use anyhow::{Context, Result, ensure};
 use axum::{http::HeaderValue, serve::ListenerExt};
@@ -387,11 +386,7 @@ pub fn restore(data: &Path, files: Option<&Path>, file: &Path) -> Result<Option<
 }
 
 fn private_folder(folder: &Path) -> Result<()> {
-    DirBuilder::new()
-        .recursive(true)
-        .mode(0o700)
-        .create(folder)
-        .context("could not create the data folder")
+    files::create_private_folder(folder).context("could not create the data folder")
 }
 
 /// Makes the project given at the start the one in use.

@@ -3,11 +3,13 @@
 mod away;
 mod browser;
 mod mcp;
+mod processes;
 mod serving;
 mod team;
 
 use std::{
-    path::Path,
+    io,
+    path::{Path, PathBuf},
     process::Command,
     sync::Arc,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
@@ -16,6 +18,7 @@ use std::{
 use anarchy_engine::{
     Conversation, EngineError, EngineEvent, Launch, TurnOutcome, claude::ClaudeOptions,
 };
+use anarchy_platform::files;
 use anyhow::{Result, ensure};
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -23,6 +26,7 @@ use uuid::Uuid;
 pub use away::{FakeAway, Pushed};
 pub use browser::Browser;
 pub use mcp::FakeMcp;
+pub use processes::{runs, until_stopped};
 pub use team::{Team, events_until, request};
 
 /// Makes a folder a Git repository on branch `main`, with what is in it committed.
@@ -50,6 +54,19 @@ pub fn git(folder: &Path, args: &[&str]) -> Result<String> {
         .output()?;
     ensure!(output.status.success(), "git {args:?} failed: {output:?}");
     Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+}
+
+/// Has the fake tool in `folder` under the name of one it stands for, and gives its path without
+/// the ending programs have on some systems.
+///
+/// # Errors
+///
+/// Fails when it cannot be linked.
+pub fn install_fake(fake: &Path, folder: &Path, name: &str) -> io::Result<PathBuf> {
+    let program = folder.join(name);
+    let file = program.with_extension(std::env::consts::EXE_EXTENSION);
+    files::symlink(fake, &file)?;
+    Ok(program)
 }
 
 /// A file that, in the folder an agent works in, makes the fake tool forget every session.

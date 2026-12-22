@@ -3,7 +3,6 @@
 
 use std::{
     fs, io,
-    os::unix::fs::DirBuilderExt,
     path::{Path, PathBuf},
     sync::Arc,
 };
@@ -12,6 +11,7 @@ use anarchy_engine::{
     EngineError, Launch,
     codex::{CodexProvider, CodexServer, PROVIDER_KEY, clean_home, private_home},
 };
+use anarchy_platform::files;
 use anarchy_store::{AccountId, Engine};
 
 use super::Engines;
@@ -104,8 +104,7 @@ impl Engines {
         match &access.home {
             Home::Shared => private_home(&self.codex_home),
             Home::Own(folder) if self.accounts.owned => {
-                let mut builder = fs::DirBuilder::new();
-                builder.recursive(true).mode(0o700).create(folder)?;
+                files::create_private_folder(folder)?;
                 match access.engine {
                     Engine::Codex => clean_home(folder),
                     Engine::Claude => Ok(()),

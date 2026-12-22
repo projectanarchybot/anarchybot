@@ -3,11 +3,11 @@
 //!
 //! It changes nothing; it reads the file system only to follow links.
 
-use std::{
-    fs,
-    io::ErrorKind,
-    path::{Component, Path, PathBuf},
-};
+#[cfg_attr(unix, path = "policy/unix.rs")]
+#[cfg_attr(windows, path = "policy/windows.rs")]
+mod system;
+
+use std::path::{Component, Path, PathBuf};
 
 use anarchy_engine::Action;
 use anarchy_store::{Autonomy, Tools};
@@ -24,9 +24,6 @@ const TOOL_OFF: &str = "This agent does not have this tool turned on. Do the par
     say what you would need.";
 const READS_ONLY: &str = "This agent only reads. Tell the person what should change instead.";
 const OUTSIDE: &str = "This agent only reads files inside its folder.";
-
-/// Links followed before a path is taken as one that cannot be known.
-const MOST_LINKS: u32 = 40;
 
 /// Names that change what runs later, on their own: version control, the settings of the agents
 /// themselves, shells, editors and whatever keeps keys. Compared without regard to case.
@@ -181,10 +178,9 @@ fn shows_attached(attached: &Path, command: &str) -> bool {
 
 /// Whether there is nothing in a command that a shell would act on.
 fn is_plain(command: &str) -> bool {
-    command.chars().all(|c| {
-        c.is_ascii_alphanumeric()
-            || matches!(c, ' ' | '.' | '_' | '/' | '@' | ':' | '=' | ',' | '+' | '-')
-    })
+    command
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || system::PLAIN.contains(c))
 }
 
 /// Whether a pattern of files can only pick what is below where it starts.
@@ -201,6 +197,7 @@ fn stays_below(pattern: &str) -> bool {
         && !pattern.contains("..")
         && !pattern.contains("[.")
         && !pattern.contains('\\')
+        && !system::names_another_place(pattern)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -246,46 +243,7 @@ pub(crate) fn resolve(folder: &Path, path: &str) -> Option<PathBuf> {
     if path.starts_with('~') {
         return None;
     }
-    let mut real = PathBuf::new();
-    let mut links = 0;
-    follow(&mut real, &folder.join(path), &mut links)?;
-    Some(real)
-}
-
-fn follow(real: &mut PathBuf, path: &Path, links: &mut u32) -> Option<()> {
-    for part in path.components() {
-        match part {
-            Component::RootDir => *real = PathBuf::from("/"),
-            Component::CurDir => {}
-            // Right after following links, so it leaves where they led.
-            Component::ParentDir => {
-                real.pop();
-            }
-            Component::Normal(name) => {
-                real.push(name);
-                match fs::symlink_metadata(&*real) {
-                    Ok(found) if found.is_symlink() => {
-                        *links += 1;
-                        if *links > MOST_LINKS {
-                            return None;
-                        }
-                        let target = fs::read_link(&*real).ok()?;
-                        real.pop();
-                        follow(real, &target, links)?;
-                    }
-                    Ok(_) => {}
-                    Err(error)
-                        if matches!(
-                            error.kind(),
-                            ErrorKind::NotFound | ErrorKind::NotADirectory
-                        ) => {}
-                    Err(_) => return None,
-                }
-            }
-            Component::Prefix(_) => return None,
-        }
-    }
-    Some(())
+    system::real(&folder.join(path), path)
 }
 
 /// A command from a very short list, with nothing a shell would act on, that only tells what is in
@@ -359,8 +317,9 @@ fn owns_repository(folder: &Path, cwd: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use std::os::unix::fs::symlink;
+    use std::fs;
 
+    use anarchy_platform::files::symlink;
     use anyhow::Result;
     use tempfile::TempDir;
 
@@ -512,16 +471,19 @@ mod tests {
         let closed = [NO, Verdict::Ask, Verdict::Ask];
 
         let own = at("c1/a.txt");
+        // No line with the paths of Windows is read as one that only shows a file.
+        let shown = if cfg!(windows) {
+            Verdict::Ask
+        } else {
+            Verdict::Allow
+        };
         assert_eq!(judged(&read(&own)), [Verdict::Allow; 3]);
         let listing = Action::Search {
             path: at("c1"),
             pattern: Some("*".to_owned()),
         };
         assert_eq!(judged(&listing), [Verdict::Allow; 3]);
-        assert_eq!(
-            judged(&cat(own.clone())),
-            [NO, Verdict::Allow, Verdict::Allow]
-        );
+        assert_eq!(judged(&cat(own.clone())), [NO, shown, Verdict::Allow]);
         for path in [at("c2/b.txt"), at("c1/../c2/b.txt"), at("c1/out/x"), at("")] {
             assert_eq!(judged(&read(&path)), closed, "{path}");
             let found = judged(&cat(format!("{own} {path}")));

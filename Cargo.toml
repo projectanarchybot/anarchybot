@@ -11,6 +11,7 @@ publish = false
 [workspace.dependencies]
 anarchy-core = { path = "crates/core" }
 anarchy-engine = { path = "crates/engine" }
+anarchy-platform = { path = "crates/platform" }
 anarchy-server = { path = "crates/server" }
 anarchy-store = { path = "crates/store" }
 anarchy-tools = { path = "crates/tools" }

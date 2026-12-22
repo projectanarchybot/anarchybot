@@ -9,6 +9,7 @@ publish.workspace = true
 [dependencies]
 anarchy-core.workspace = true
 anarchy-engine.workspace = true
+anarchy-platform.workspace = true
 anarchy-server.workspace = true
 anarchy-store.workspace = true
 anyhow.workspace = true
@@ -22,6 +23,9 @@ tempfile.workspace = true
 tokio.workspace = true
 tokio-tungstenite = "0.29"
 uuid.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+sysinfo = { version = "0.40", default-features = false, features = ["system"] }
 
 [lints]
 workspace = true

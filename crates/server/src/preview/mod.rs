@@ -2,6 +2,8 @@
 //! the person at the server. It has a door of its own: a ticket the socket of the person makes,
 //! good once, turned into a cookie that is worth nothing at the server.
 
+#[cfg_attr(unix, path = "ports_unix.rs")]
+#[cfg_attr(windows, path = "ports_windows.rs")]
 mod ports;
 mod proxy;
 
@@ -29,6 +31,8 @@ const ENTER: &str = "/__anarchy/enter";
 /// How long a ticket waits to be used.
 const TICKET_FOR: Duration = Duration::from_secs(30);
 const MOST_TICKETS: usize = 32;
+/// How long listing what listens may take.
+const PATIENCE: Duration = Duration::from_secs(5);
 
 pub(crate) struct Preview {
     /// The origin of the server and the one that shows the preview to whoever is there. None when

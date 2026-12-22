@@ -32,7 +32,8 @@ fn collect(root: &Path, folder: &Path, files: &mut Vec<(String, PathBuf)>) -> io
         if path.is_dir() {
             collect(root, &path, files)?;
         } else if let Some(name) = path.strip_prefix(root).ok().and_then(Path::to_str) {
-            files.push((name.to_owned(), path));
+            // Asked for by the browser with the slash of addresses, on every system.
+            files.push((name.replace('\\', "/"), path));
         }
     }
     Ok(())

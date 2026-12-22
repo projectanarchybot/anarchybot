@@ -93,8 +93,10 @@ async fn deleting_ends_the_process_kept_warm() -> Result<()> {
 
     team.core.remove_conversation(id).await?;
 
-    for process in ids {
-        until_gone(&Path::new("/proc").join(process.to_string())).await?;
+    let mut processes = Vec::new();
+    for id in ids {
+        processes.push(id.to_string().parse()?);
     }
+    engine_lab::until_stopped(&processes).await?;
     Ok(())
 }

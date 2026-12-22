@@ -8,10 +8,11 @@ use std::{
     time::Duration,
 };
 
-use anarchy_engine::inherited_env;
+use anarchy_platform::env::inherited;
 use tokio::{process::Command, time::timeout};
 
-const PATIENCE: Duration = Duration::from_secs(5);
+use super::PATIENCE;
+
 /// The state of a listening socket in `/proc/net/tcp`.
 const LISTENING: &str = "0A";
 
@@ -45,7 +46,7 @@ pub(crate) async fn listening(find: &Path, folder: &Path) -> Vec<u16> {
         ])
         .args([")", "-printf", "%p %l\n"])
         .env_clear()
-        .envs(inherited_env())
+        .envs(inherited())
         .stdin(Stdio::null())
         .stderr(Stdio::null())
         .kill_on_drop(true)

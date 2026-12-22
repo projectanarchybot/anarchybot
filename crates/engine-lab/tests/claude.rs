@@ -7,8 +7,8 @@ use anarchy_engine::{
     TurnStatus,
     claude::{ClaudeConversation, ClaudeOptions},
 };
-use anyhow::{Context, Result, bail};
-use engine_lab::{hears, plain_claude, run_turn};
+use anyhow::{Context, Result};
+use engine_lab::{hears, plain_claude, run_turn, runs, until_stopped};
 
 fn options() -> ClaudeOptions {
     plain_claude(
@@ -16,22 +16,6 @@ fn options() -> ClaudeOptions {
         &std::env::temp_dir(),
         "fake",
     )
-}
-
-/// Waits until a process is gone. A zombie counts as gone: it no longer runs.
-async fn wait_for_exit(pid: &str) -> Result<()> {
-    for _ in 0..200 {
-        let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).unwrap_or_default();
-        let state = stat
-            .rsplit(") ")
-            .next()
-            .and_then(|rest| rest.chars().next());
-        if matches!(state, None | Some('Z' | 'X')) {
-            return Ok(());
-        }
-        tokio::time::sleep(Duration::from_millis(10)).await;
-    }
-    bail!("process {pid} is still running");
 }
 
 #[tokio::test]
@@ -157,12 +141,12 @@ async fn dropping_a_conversation_kills_what_it_started() -> Result<()> {
     let mut conversation = ClaudeConversation::start(options())?;
     let pid = run_turn(&mut conversation, "pid").await?.text;
     let child = run_turn(&mut conversation, "child").await?.text;
-    assert!(Path::new("/proc").join(&child).exists());
+    let (pid, child) = (pid.parse()?, child.parse()?);
+    assert!(runs(child));
 
     drop(conversation);
 
-    wait_for_exit(&pid).await?;
-    wait_for_exit(&child).await
+    until_stopped(&[pid, child]).await
 }
 
 #[tokio::test]
@@ -209,7 +193,7 @@ async fn the_pool_replaces_a_process_that_no_longer_fits() -> Result<()> {
     let mut conversation = pool.checkout(options)?;
 
     assert_ne!(run_turn(&mut conversation, "pid").await?.text, pid);
-    wait_for_exit(&pid).await
+    until_stopped(&[pid.parse()?]).await
 }
 
 #[tokio::test]
@@ -240,7 +224,7 @@ async fn the_pool_ends_the_oldest_process_when_full() -> Result<()> {
     pool.prewarm(options())?;
 
     assert_eq!(pool.idle_count(), 1);
-    wait_for_exit(&pid).await
+    until_stopped(&[pid.parse()?]).await
 }
 
 #[tokio::test]
@@ -259,5 +243,5 @@ async fn the_pool_ends_processes_that_wait_too_long() -> Result<()> {
 
     assert_eq!(strict.evict_idle(), 1);
     assert_eq!(strict.idle_count(), 0);
-    wait_for_exit(&pid).await
+    until_stopped(&[pid.parse()?]).await
 }

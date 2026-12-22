@@ -26,7 +26,8 @@ test('a backup brings back what there was, from the command line', async ({ page
   expect(running.code).toBe(1)
   expect(running.said).toMatch(oneLine('already open in another server'))
 
-  expect(await server.stop('SIGTERM')).toBe(0)
+  // No signal asks a program to end in Windows: it is ended at once, and there is no code of its own.
+  expect(await server.stop('SIGTERM')).toBe(process.platform === 'win32' ? null : 0)
   const nonsense = join(server.home, 'nonsense.db')
   await writeFile(nonsense, 'not a database at all')
   const refused = await server.restore(nonsense)

@@ -35,14 +35,14 @@ mod writer;
 
 use std::{
     ffi::OsString,
-    fs::{File, OpenOptions, TryLockError},
-    os::unix::fs::OpenOptionsExt,
+    fs::{File, TryLockError},
     path::Path,
     sync::Arc,
     thread,
     time::{Duration, Instant},
 };
 
+use anarchy_platform::files::private_options;
 use rusqlite::Connection;
 
 pub use accounts::{Account, Choices, Provider, Via, model_of};
@@ -155,10 +155,9 @@ fn lock(path: &Path) -> Result<File, StoreError> {
 
 /// Opens a file that only its owner can read, creating it if needed.
 fn private(path: &Path) -> std::io::Result<File> {
-    OpenOptions::new()
+    private_options()
         .write(true)
         .create(true)
         .truncate(false)
-        .mode(0o600)
         .open(path)
 }

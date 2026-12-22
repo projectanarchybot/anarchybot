@@ -6,13 +6,12 @@
 //! environment of the processes of that user.
 
 use std::{
-    fmt,
-    fs::{self, OpenOptions},
+    fmt, fs,
     io::{self, Write},
-    os::unix::fs::OpenOptionsExt,
     path::Path,
 };
 
+use anarchy_platform::files;
 use anarchy_store::Sealed;
 use chacha20poly1305::{
     KeyInit, XChaCha20Poly1305, XNonce,
@@ -129,10 +128,9 @@ fn payload<'a>(id: &'a str, msg: &'a [u8]) -> Payload<'a, 'a> {
 fn new_key(path: &Path) -> io::Result<Zeroizing<Vec<u8>>> {
     let mut key = Zeroizing::new(vec![0; KEY_BYTES]);
     getrandom::fill(&mut key).map_err(io::Error::other)?;
-    let mut file = OpenOptions::new()
+    let mut file = files::private_options()
         .write(true)
         .create_new(true)
-        .mode(0o600)
         .open(path)?;
     file.write_all(&key)?;
     file.sync_all()?;
@@ -141,9 +139,7 @@ fn new_key(path: &Path) -> io::Result<Zeroizing<Vec<u8>>> {
 
 #[cfg(test)]
 mod tests {
-    use std::os::unix::fs::PermissionsExt;
-
-    use anyhow::{Context, Result};
+    use anyhow::Result;
 
     use super::*;
 
@@ -161,8 +157,13 @@ mod tests {
         assert_ne!(again.seal("one", &secret)?.nonce, sealed.nonce);
         let other = Vault::open(&folder.path().join("other.key"))?;
         assert!(other.unseal("one", &sealed).is_err());
-        let mode = fs::metadata(&path).context("no key")?.permissions().mode();
-        assert_eq!(mode & 0o777, 0o600);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+
+            let mode = fs::metadata(&path)?.permissions().mode();
+            assert_eq!(mode & 0o777, 0o600);
+        }
         Ok(())
     }
 

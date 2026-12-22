@@ -26,7 +26,9 @@ use serde_json::{Value, json};
 fn main() -> io::Result<()> {
     let args: Vec<String> = std::env::args().collect();
     let words: Vec<&str> = args.iter().skip(1).map(String::as_str).collect();
-    let beside = |suffix: &str| PathBuf::from(format!("{}.{suffix}", args[0]));
+    let started_as = args[0].strip_suffix(std::env::consts::EXE_SUFFIX);
+    let started_as = started_as.unwrap_or(&args[0]);
+    let beside = |suffix: &str| PathBuf::from(format!("{started_as}.{suffix}"));
     let account = |variable: &str| {
         std::env::var_os(variable).map_or_else(
             || beside("signed-in"),
@@ -58,6 +60,8 @@ fn main() -> io::Result<()> {
             fs::write(account(variable), "")?;
         }
         ["app-server", ..] => return codex(),
+        // What a turn leaves behind: a program that goes on by itself.
+        ["linger"] => thread::sleep(Duration::from_secs(300)),
         _ => return claude(),
     }
     Ok(())
@@ -292,12 +296,14 @@ impl Turn<'_> {
             }
             // Leaves a child behind that keeps running after the turn.
             "child" => {
-                let child = Command::new("sleep")
-                    .arg("300")
-                    .stdin(Stdio::null())
-                    .stdout(Stdio::null())
-                    .stderr(Stdio::null())
-                    .spawn();
+                let child = std::env::current_exe().and_then(|fake| {
+                    Command::new(fake)
+                        .arg("linger")
+                        .stdin(Stdio::null())
+                        .stdout(Stdio::null())
+                        .stderr(Stdio::null())
+                        .spawn()
+                });
                 if let Ok(child) = child {
                     (self.say)(&child.id().to_string());
                 }

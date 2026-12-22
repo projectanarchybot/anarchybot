@@ -33,11 +33,17 @@ mod team;
 #[path = "server/terminal.rs"]
 mod terminal;
 
-use std::{collections::HashMap, net::Ipv4Addr, time::Duration};
+use std::{
+    collections::HashMap,
+    net::Ipv4Addr,
+    path::{Path, PathBuf},
+    time::Duration,
+};
 
+use anarchy_platform::{files, program};
 use anarchy_server::{Config, PING_EVERY, Programs, Server};
 use anyhow::{Context, Result, bail, ensure};
-use engine_lab::wire_profile as profile;
+use engine_lab::{install_fake, wire_profile as profile};
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{Value, json};
 use tempfile::TempDir;
@@ -56,6 +62,15 @@ const PAGE: &str = "<!doctype html><title>anarchy</title>";
 /// Races are tried this many times.
 const ROUNDS: usize = 15;
 
+/// The shell of the terminals: the plain one of each system.
+fn shell() -> PathBuf {
+    if cfg!(windows) {
+        program::default_shell()
+    } else {
+        "/bin/sh".into()
+    }
+}
+
 /// Where a server keeps its things, so that it can be started again over them.
 struct Folders {
     root: TempDir,
@@ -72,14 +87,14 @@ impl Folders {
         std::fs::write(root.path().join("web/index.html"), PAGE)?;
         std::fs::write(root.path().join("web/assets/app-1a2b.js"), "let a")?;
         std::fs::write(root.path().join("secret.txt"), "not for the browser")?;
-        std::os::unix::fs::symlink(
-            root.path().join("secret.txt"),
-            root.path().join("web/leak.txt"),
+        files::symlink(
+            &root.path().join("secret.txt"),
+            &root.path().join("web/leak.txt"),
         )?;
         // Each tool under its own name, so that each has its own account.
         for tool in ["claude", "codex"] {
-            let fake = env!("CARGO_BIN_EXE_fake-cli");
-            std::os::unix::fs::symlink(fake, root.path().join(tool))?;
+            let fake = Path::new(env!("CARGO_BIN_EXE_fake-cli"));
+            install_fake(fake, root.path(), tool)?;
         }
         Ok(Self { root, away: None })
     }
@@ -92,7 +107,7 @@ impl Folders {
             address: None,
             preview_port: None,
             preview_address: None,
-            shell: "/bin/sh".into(),
+            shell: shell(),
             find: "find".into(),
             data: path("data"),
             files: None,

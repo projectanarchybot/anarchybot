@@ -7,6 +7,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
+use anarchy_platform::files;
 use serde::Serialize;
 
 use super::{LONGEST_ABOUT, LONGEST_SKILL_NAME, LONGEST_TEXT};
@@ -51,7 +52,7 @@ pub struct FoundSkill {
 /// Blocks while the folder is read.
 pub(crate) fn read_folder(folder: &Path) -> Result<Vec<FoundSkill>, CoreError> {
     let unusable = |_| CoreError::Folder;
-    let root = fs::canonicalize(folder).map_err(unusable)?;
+    let root = files::canonicalize(folder).map_err(unusable)?;
     if !root.is_dir() {
         return Err(CoreError::Folder);
     }
@@ -92,7 +93,8 @@ fn skill_in(root: &Path, folder: &Path) -> FoundSkill {
 
 /// The text of the file of a skill, when it really is inside the folder given.
 fn contents(root: &Path, folder: &Path) -> Result<String, ImportProblem> {
-    let path = fs::canonicalize(folder.join(SKILL_FILE)).map_err(|_| ImportProblem::Unreadable)?;
+    let path =
+        files::canonicalize(&folder.join(SKILL_FILE)).map_err(|_| ImportProblem::Unreadable)?;
     if !path.starts_with(root) {
         return Err(ImportProblem::Outside);
     }

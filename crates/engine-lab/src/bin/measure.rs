@@ -359,7 +359,8 @@ async fn server(limit: Option<Duration>) -> Result<()> {
 }
 
 fn fake_cli() -> Result<PathBuf> {
-    let program = std::env::current_exe()?.with_file_name("fake-cli");
+    let name = format!("fake-cli{}", std::env::consts::EXE_SUFFIX);
+    let program = std::env::current_exe()?.with_file_name(name);
     ensure!(program.exists(), "{} is missing", program.display());
     Ok(program)
 }

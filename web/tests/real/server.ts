@@ -1,6 +1,6 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { once } from 'node:events'
-import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
+import { copyFile, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
@@ -8,6 +8,12 @@ import { test as base, expect, type Page } from '@playwright/test'
 
 /** Where cargo leaves the programs. */
 const PROGRAMS = resolve(process.env.PROGRAMS ?? '../target/debug')
+
+/** Has the fake tool under the name of one it stands for. A link takes a right not everyone has there. */
+const install = (home: string, tool: string): Promise<void> =>
+  process.platform === 'win32'
+    ? copyFile(join(PROGRAMS, 'fake-cli.exe'), join(home, `${tool}.exe`))
+    : symlink(join(PROGRAMS, 'fake-cli'), join(home, tool))
 
 /** The program people run, with the fake tools in place of Claude Code and Codex, in a home folder of its own. */
 export class RealServer {
@@ -31,7 +37,7 @@ export class RealServer {
     await mkdir(join(server.home, 'loja/src'), { recursive: true })
     await mkdir(join(server.home, 'site/.git'), { recursive: true })
     for (const tool of ['claude', 'codex']) {
-      await symlink(join(PROGRAMS, 'fake-cli'), join(server.home, tool))
+      await install(server.home, tool)
       // The mark by which the fake tool knows it has an account.
       await writeFile(join(server.home, `${tool}.signed-in`), '')
     }
@@ -46,7 +52,7 @@ export class RealServer {
     const program = spawn(
       join(PROGRAMS, 'anarchy-bot'),
       Object.entries(options).flatMap(([name, value]) => [`--${name}`, value]),
-      { env: { ...process.env, HOME: this.home }, stdio: ['ignore', 'pipe', 'inherit'] },
+      { env: { ...process.env, HOME: this.home, USERPROFILE: this.home }, stdio: ['ignore', 'pipe', 'inherit'] },
     )
     this.#process = program
     for await (const line of createInterface({ input: program.stdout })) {

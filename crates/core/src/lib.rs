@@ -42,6 +42,7 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
+use anarchy_platform::files;
 use anarchy_store::{
     Agent, AgentId, Answer, ApprovalId, Askers, Attachment, Chosen, Conversation, ConversationId,
     ConversationSummary, DEEPEST, Engine, MessageId, NewMessage, Page, Profile, Project, ProjectId,
@@ -783,7 +784,11 @@ async fn existing_folder(folder: &str) -> Result<String, CoreError> {
         return Err(CoreError::Folder);
     }
     let unusable = |_| CoreError::Folder;
-    let path = tokio::fs::canonicalize(folder).await.map_err(unusable)?;
+    let asked = PathBuf::from(folder);
+    let path = tokio::task::spawn_blocking(move || files::canonicalize(&asked))
+        .await
+        .map_err(|_| CoreError::Folder)?
+        .map_err(unusable)?;
     let metadata = tokio::fs::metadata(&path).await.map_err(unusable)?;
     if !metadata.is_dir() {
         return Err(CoreError::Folder);

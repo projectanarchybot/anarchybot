@@ -4,13 +4,13 @@ use std::{
     env,
     ffi::{OsStr, OsString},
     net::{IpAddr, Ipv4Addr},
-    path::{self, PathBuf},
+    path::{self, Path, PathBuf},
     process::ExitCode,
 };
 
+use anarchy_platform::{files, program, signals};
 use anarchy_server::{Config, PING_EVERY, Programs, Server, check, restore};
 use anyhow::{Context, Result, bail};
-use tokio::signal::unix::{SignalKind, signal};
 
 const USAGE: &str = "usage: anarchy-bot [--port 4317] [--data <folder>] [--project <folder>] \
     [--claude <program>] [--codex <program>]
@@ -49,14 +49,17 @@ async fn run() -> Result<()> {
             _ => bail!("{USAGE}"),
         };
     }
-    let server = Server::start(config(args)?).await?;
+    let config = config(args)?;
+    program::leave_start_folder();
+    let chosen =
+        Some(config.data.clone()).filter(|data| program::default_data().as_ref() != Some(data));
+    let server = Server::start(config).await?;
+    if let Some(data) = chosen {
+        warn_of_readers(&data);
+    }
     println!("Open {}", server.link());
     println!("or enter the code {}", server.code());
-    let mut terminate = signal(SignalKind::terminate())?;
-    tokio::select! {
-        result = tokio::signal::ctrl_c() => result?,
-        _ = terminate.recv() => {}
-    }
+    signals::stop_asked().await?;
     server.shutdown().await;
     Ok(())
 }
@@ -91,10 +94,10 @@ fn config(mut args: impl Iterator<Item = OsString>) -> Result<Config> {
     let mut address = None;
     let mut preview_port = None;
     let mut preview_address = None;
-    let mut shell = env::var_os("SHELL").map_or_else(|| "/bin/sh".into(), PathBuf::from);
+    let mut shell = program::default_shell();
     let mut find = PathBuf::from("find");
     let mut data = None;
-    let mut files = None;
+    let mut kept = None;
     let mut project = PathBuf::from(".");
     let mut web = None;
     let mut claude = PathBuf::from("claude");
@@ -116,14 +119,15 @@ fn config(mut args: impl Iterator<Item = OsString>) -> Result<Config> {
             Some("--preview-address") => {
                 preview_address = Some(text("--preview-address", value)?);
             }
-            Some("--shell") => shell = program(value)?,
-            Some("--find") => find = program(value)?,
-            Some("--data") => data = Some(value.into()),
-            Some("--files") => files = Some(value.into()),
+            Some("--shell") => shell = named(value)?,
+            Some("--find") => find = named(value)?,
+            // Whole, since the program may not stay in the folder it was started in.
+            Some("--data") => data = Some(path::absolute(value)?),
+            Some("--files") => kept = Some(path::absolute(value)?),
             Some("--project") => project = value.into(),
-            Some("--web") => web = Some(value.into()),
-            Some("--claude") => claude = program(value)?,
-            Some("--codex") => codex = program(value)?,
+            Some("--web") => web = Some(path::absolute(value)?),
+            Some("--claude") => claude = named(value)?,
+            Some("--codex") => codex = named(value)?,
             Some("--accounts") => accounts = Some(path::absolute(value)?),
             Some("--sign-in-with") => sign_in_with = Some(text("--sign-in-with", value)?),
             _ => bail!("{USAGE}"),
@@ -141,9 +145,9 @@ fn config(mut args: impl Iterator<Item = OsString>) -> Result<Config> {
             Some(data) => data,
             None => default_data()?,
         },
-        files,
-        project,
-        home: env::var_os("HOME").map(PathBuf::from),
+        files: kept,
+        project: path::absolute(project)?,
+        home: program::home_folder(),
         web,
         programs: Programs { claude, codex },
         accounts,
@@ -166,8 +170,15 @@ fn text(option: &str, value: OsString) -> Result<String> {
         .with_context(|| format!("{option} takes text"))
 }
 
+/// A folder of the person's choosing may be open to others, who would read what is in it.
+fn warn_of_readers(data: &Path) {
+    if let Some(others) = files::others_who_read(data) {
+        eprintln!("warning: {} may be read by {others}", data.display());
+    }
+}
+
 /// A name is looked for in `PATH`. A path has to hold from any folder, since agents run in theirs.
-fn program(value: OsString) -> Result<PathBuf> {
+fn named(value: OsString) -> Result<PathBuf> {
     let program = PathBuf::from(value);
     if program.components().count() > 1 {
         Ok(path::absolute(program)?)
@@ -177,13 +188,5 @@ fn program(value: OsString) -> Result<PathBuf> {
 }
 
 fn default_data() -> Result<PathBuf> {
-    let folder = |name| {
-        env::var_os(name)
-            .map(PathBuf::from)
-            .filter(|path| path.is_absolute())
-    };
-    let base = folder("XDG_DATA_HOME")
-        .or_else(|| folder("HOME").map(|home| home.join(".local/share")))
-        .context("say where to keep the data with --data")?;
-    Ok(base.join("anarchy-bot"))
+    program::default_data().context("say where to keep the data with --data")
 }

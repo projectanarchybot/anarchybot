@@ -47,9 +47,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: linux-x64, os: ubuntu-22.04 }
-          - { name: linux-arm64, os: ubuntu-22.04-arm }
-          - { name: macos-arm64, os: macos-15 }
+          - { name: linux-x64, os: ubuntu-22.04, archive: tar.gz }
+          - { name: linux-arm64, os: ubuntu-22.04-arm, archive: tar.gz }
+          - { name: macos-arm64, os: macos-15, archive: tar.gz }
+          - { name: windows-x64, os: windows-2025, archive: zip }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
@@ -63,6 +64,7 @@ jobs:
         env:
           ANARCHY_WEB: ${{ github.workspace }}/screen
       - name: It starts alone, shows the screen and says it is well
+        shell: bash
         run: |
           mkdir try && cd try
           ../target/release/anarchy-bot --data data > said &
@@ -70,13 +72,22 @@ jobs:
           ../target/release/anarchy-bot health
           curl --fail --silent http://127.0.0.1:4317/ | grep --quiet '<title>'
           grep --quiet '^Open http://127.0.0.1:4317/enter' said
-          kill %1 && wait %1
-      - run: tar --create --gzip --file anarchy-bot-${{ matrix.name }}.tar.gz --directory target/release anarchy-bot
-      - run: ls -l target/release/anarchy-bot *.tar.gz
+          kill %1
+          # Ended in order, except where no signal asks for that.
+          wait %1 || [ "$RUNNER_OS" = Windows ]
+      - name: Pack it
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then
+            7z a anarchy-bot-${{ matrix.name }}.zip ./target/release/anarchy-bot.exe
+          else
+            tar --create --gzip --file anarchy-bot-${{ matrix.name }}.tar.gz --directory target/release anarchy-bot
+          fi
+          ls -l target/release/anarchy-bot* anarchy-bot-*
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: anarchy-bot-${{ matrix.name }}
-          path: anarchy-bot-${{ matrix.name }}.tar.gz
+          path: anarchy-bot-${{ matrix.name }}.${{ matrix.archive }}
           retention-days: 7
 
   image:
@@ -156,7 +167,7 @@ jobs:
         with:
           pattern: anarchy-bot-*
           merge-multiple: true
-      - run: sha256sum *.tar.gz > SHA256SUMS
-      - run: gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --generate-notes *.tar.gz SHA256SUMS
+      - run: sha256sum *.tar.gz *.zip > SHA256SUMS
+      - run: gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --generate-notes *.tar.gz *.zip SHA256SUMS
         env:
           GH_TOKEN: ${{ github.token }}
