@@ -29,7 +29,7 @@ pub(super) fn write(ready: &Ready, into: impl Write, own: Own) -> io::Result<()>
     add_file(
         &mut tar,
         Path::new(&format!("{stem}.db")),
-        &ready.database,
+        &ready.database.0,
         0,
     )?;
     let attached = format!("{stem}.files");
