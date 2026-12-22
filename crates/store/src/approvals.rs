@@ -4,7 +4,7 @@ use rusqlite::{Connection, OptionalExtension, Params, Row, params};
 
 use crate::{
     AgentId, Answer, Answered, Approval, ApprovalId, Asked, ConversationId, Exact, MessageId,
-    Store, StoreError, TurnId, turns::enqueue,
+    Store, StoreError, TurnId, team,
 };
 
 const SELECT_ASKED: &str = "SELECT c.project_id, c.title, a.conversation_id, m.id, a.agent_id,
@@ -320,7 +320,11 @@ fn spend(connection: &Connection, id: &ApprovalId) -> rusqlite::Result<()> {
 fn release(connection: &Connection, asked: &Asked, at: i64) -> rusqlite::Result<()> {
     give_up(connection, &asked.conversation_id, &asked.agent_id, at)?;
     if asked.approval.answer != Some(Answer::Expired) {
-        enqueue(connection, &asked.conversation_id, &asked.agent_id)?;
+        let sql = "SELECT turn FROM approvals WHERE id = ?1";
+        let turn = connection
+            .prepare_cached(sql)?
+            .query_row([&asked.approval.id], |row| row.get(0).map(TurnId))?;
+        team::again(connection, turn, &asked.conversation_id, &asked.agent_id)?;
     }
     Ok(())
 }

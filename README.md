@@ -38,7 +38,7 @@ Abra o link que ele mostra. Só este computador consegue acessar.
 
 ## Avisos e aplicativo
 
-Em **Configurações** você escolhe o que vale um aviso (um pedido de permissão, uma resposta pronta, uma rotina que falhou) e por onde ele chega. Nada é enviado sobre a conversa que está aberta numa aba visível, e o aviso não leva texto da conversa a não ser que você ligue isso.
+Em **Configurações** você escolhe o que vale um aviso (um pedido de permissão, uma resposta pronta, uma rotina que falhou, o limite de gasto do mês em 80% e no fim) e por onde ele chega. Nada é enviado sobre a conversa que está aberta numa aba visível, e o aviso não leva texto da conversa a não ser que você ligue isso.
 
 - **Navegador:** os avisos passam pelo serviço de push do próprio navegador, cifrados. Só funciona em `localhost` ou com HTTPS (veja [abaixo](#num-servidor-seu-com-https)). No iPhone, adicione primeiro a página à tela de início.
 - **Aplicativo:** a página pode ser instalada no computador ou no celular.

@@ -49,7 +49,9 @@ impl Core {
         let Some(ready) = ready else {
             return Ok(());
         };
-        let toolbox = inner.toolbox(&ready.agent, &conversation_id, false).await;
+        let toolbox = inner
+            .toolbox(&ready.agent, &conversation_id, false, None)
+            .await;
         let files = inner.files.of(&conversation_id);
         inner
             .engines

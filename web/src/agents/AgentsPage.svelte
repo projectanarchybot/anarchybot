@@ -2,7 +2,8 @@
   import { narrow, useApp } from '../lib/app.svelte'
   import { choosable } from '../lib/agents'
   import type { Workspace } from '../lib/protocol'
-  import { agentHref, newAgentHref } from '../lib/route'
+  import { agentHref, CHART_ID, newAgentHref } from '../lib/route'
+  import TeamChart from '../team/TeamChart.svelte'
   import AgentForm from './AgentForm.svelte'
   import AgentList from './AgentList.svelte'
 
@@ -21,11 +22,15 @@
   })
 </script>
 
-{#if !narrow.current || route?.id === undefined}
-  <AgentList {workspace} {agents} selected={route?.id} />
-{/if}
-{#if route?.id !== undefined}
-  {#key route.id}
-    <AgentForm {workspace} agentId={route.id} suggestedName={route.suggestedName} />
-  {/key}
+{#if route?.id === CHART_ID}
+  <TeamChart {workspace} {agents} />
+{:else}
+  {#if !narrow.current || route?.id === undefined}
+    <AgentList {workspace} {agents} selected={route?.id} />
+  {/if}
+  {#if route?.id !== undefined}
+    {#key route.id}
+      <AgentForm {workspace} agentId={route.id} suggestedName={route.suggestedName} />
+    {/key}
+  {/if}
 {/if}

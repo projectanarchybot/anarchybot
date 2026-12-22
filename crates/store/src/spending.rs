@@ -42,26 +42,66 @@ impl Store {
     pub async fn spending(&self, at: i64) -> Result<Spending, StoreError> {
         self.read(move |connection| {
             let sql = format!(
-                "SELECT agent_id, sum(cost_usd), max(cost_estimated) FROM turns
+                "SELECT agent_id, sum(cost_usd), max(cost_estimated) FROM spent
                     WHERE {THIS_MONTH} AND cost_usd > 0 GROUP BY agent_id"
             );
-            let agents = connection
-                .prepare_cached(&sql)?
-                .query_map([at], |row| {
-                    Ok(AgentSpending {
-                        agent_id: row.get(0)?,
-                        used_usd: row.get(1)?,
+            let mut used_usd = 0.0;
+            let mut agents = Vec::new();
+            let mut query = connection.prepare_cached(&sql)?;
+            let mut rows = query.query([at])?;
+            while let Some(row) = rows.next()? {
+                let cost: f64 = row.get(1)?;
+                used_usd += cost;
+                // Assembling a team costs, and is no agent's.
+                if let Some(agent_id) = row.get(0)? {
+                    agents.push(AgentSpending {
+                        agent_id,
+                        used_usd: cost,
                         estimated: row.get(2)?,
-                    })
-                })?
-                .collect::<rusqlite::Result<Vec<_>>>()?;
+                    });
+                }
+            }
             Ok(Spending {
-                used_usd: agents.iter().map(|agent| agent.used_usd).sum(),
+                used_usd,
                 limit_usd: limit(connection)?,
                 agents,
             })
         })
         .await
+    }
+
+    /// Counts what assembling a team cost, which no conversation holds.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn count_assembly(
+        &self,
+        at: i64,
+        cost_usd: Option<f64>,
+        estimated: bool,
+    ) -> Result<(), StoreError> {
+        let change = move |connection: &Connection| {
+            let sql = "INSERT INTO assemblies (ended_at, cost_usd, cost_estimated)
+                VALUES (?1, ?2, ?3)";
+            connection.execute(sql, params![at, cost_usd, estimated])?;
+            Ok(())
+        };
+        self.writer.write(change).await
+    }
+
+    /// Whether the workspace spent all it may this month.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn is_spent(&self, at: i64) -> Result<bool, StoreError> {
+        let Spending {
+            used_usd,
+            limit_usd,
+            ..
+        } = self.spending(at).await?;
+        Ok(limit_usd.is_some_and(|limit_usd| used_usd >= limit_usd))
     }
 
     /// The limit of the whole workspace for a month, or none.
@@ -94,7 +134,7 @@ pub(crate) fn over(
 ) -> rusqlite::Result<Option<Over>> {
     let sql = format!(
         "SELECT ifnull(sum(cost_usd), 0.0), ifnull(max(cost_estimated AND cost_usd > 0), 0)
-            FROM turns WHERE {THIS_MONTH} AND ifnull(agent_id = ?2, 1)"
+            FROM spent WHERE {THIS_MONTH} AND (?2 IS NULL OR agent_id IS ?2)"
     );
     let used = |agent_id: Option<&AgentId>| {
         connection

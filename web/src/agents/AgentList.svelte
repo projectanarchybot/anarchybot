@@ -9,6 +9,8 @@
   import { t } from '../lib/page-texts'
   import KindSwitch from '../KindSwitch.svelte'
   import Tabs from '../Tabs.svelte'
+  import AssembleButton from '../team/AssembleButton.svelte'
+  import ViewSwitch from '../team/ViewSwitch.svelte'
   import AgentBadge from '../ui/AgentBadge.svelte'
   import IconButton from '../ui/IconButton.svelte'
   import Pill from '../ui/Pill.svelte'
@@ -27,6 +29,8 @@
       <IconButton icon="plus" label={t.form.newAgent} look="strong" size={narrow.current ? 44 : 40} href={newAgentHref()} />
     </header>
     <KindSwitch {workspace} fill />
+    <ViewSwitch view="list" fill />
+    <AssembleButton />
     {#if agents.length === 0}
       <p class="text-muted">{t.form.noAgents}</p>
     {/if}

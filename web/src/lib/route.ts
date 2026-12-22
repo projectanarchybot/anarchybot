@@ -29,6 +29,8 @@ export type SettingsGroup = (typeof SETTINGS_GROUPS)[number]
 export const NEW_CONVERSATION = '#/nova'
 export const AGENTS = '#/agentes'
 export const NEW_AGENT_ID = 'novo'
+/** In the place of the id of an agent: who can ask whom. */
+export const CHART_ID = 'organograma'
 export const ROUTINES = '#/rotinas'
 export const NEW_ROUTINE_ID = 'nova'
 export const MEMORY = '#/memoria'
@@ -55,6 +57,7 @@ const SKILL_MODES = { open: 'abrir', change: 'mudar' } as const
 export const skillHref = (id: string, mode?: keyof typeof SKILL_MODES): string =>
   `${SKILLS}/${encodeURIComponent(id)}` + (mode ? `/${SKILL_MODES[mode]}` : '')
 export const agentHref = (id: string): string => `${AGENTS}/${encodeURIComponent(id)}`
+export const CHART = agentHref(CHART_ID)
 /** The form of a new agent, with the name the person was looking for. */
 export const newAgentHref = (name = ''): string => agentHref(NEW_AGENT_ID) + (name && `?nome=${encodeURIComponent(name)}`)
 

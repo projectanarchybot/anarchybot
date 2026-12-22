@@ -669,6 +669,7 @@ mod tests {
             approval: None,
             answered: None,
             read_by: None,
+            asked: None,
         }
     }
 

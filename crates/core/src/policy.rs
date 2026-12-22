@@ -86,6 +86,7 @@ pub(crate) fn judge(
         Action::Connector { .. }
         | Action::SecretRequest { .. }
         | Action::Own { .. }
+        | Action::Ask { .. }
         | Action::Other => true,
     };
     if !has_tool {
@@ -94,7 +95,8 @@ pub(crate) fn judge(
     match action {
         // Reading what the team keeps changes nothing, and what is proposed waits for the person
         // in the memory itself.
-        Action::Own { .. } => Verdict::Allow,
+        // Whom one may ask the person chose, and being asked gives nobody more than the asker has.
+        Action::Own { .. } | Action::Ask { .. } => Verdict::Allow,
         Action::Read { path } => reading(autonomy, folder, attached, path, None),
         Action::Search { path, pattern } => {
             reading(autonomy, folder, attached, path, pattern.as_deref())

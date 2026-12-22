@@ -14,6 +14,8 @@ mod routines;
 mod skills;
 #[path = "core/steering.rs"]
 mod steering;
+#[path = "core/team.rs"]
+mod team;
 
 use std::{
     fs,

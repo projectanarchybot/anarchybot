@@ -4,10 +4,10 @@ use anarchy_core::{Activity, ActivityState, Changes, DiffLine, Event, FoundSkill
 use anarchy_store::{
     Agent, AgentId, AgentSpending, Answer, Approval, ApprovalId, Asked, Attachment, AttachmentId,
     BrowserId, Chosen, Color, ConnectorError, ConnectorId, ConversationId, Engine, FailureKind,
-    Found, Language, MemoryOverview, MemoryPage, Message, MessageId, MonthUsage, Note, NoteId,
-    NoticeKinds, NoticePreferences, NoticeWay, PageDraft, PageFound, PageId, PageVersion, Profile,
-    ProjectId, ProposalId, Routine, RoutineId, RoutinePlan, SecretId, Shape, Skill, SkillDraft,
-    SkillId, SkillVersion, SkillsOverview, Step, StepKind,
+    Found, Handoff, Language, MemoryOverview, MemoryPage, Message, MessageId, MonthUsage, Note,
+    NoteId, NoticeKinds, NoticePreferences, NoticeWay, PageDraft, PageFound, PageId, PageVersion,
+    Profile, ProjectId, ProposalId, Routine, RoutineId, RoutinePlan, SecretId, Shape, Skill,
+    SkillDraft, SkillId, SkillVersion, SkillsOverview, Step, StepKind, Teamwork,
 };
 use axum::extract::ws::Utf8Bytes;
 use serde::{Deserialize, Serialize};
@@ -102,6 +102,17 @@ pub(crate) enum Command {
     Profile {
         agent_id: AgentId,
     },
+    /// The requests of one agent to another since a moment.
+    Handoffs {
+        since: i64,
+    },
+    /// Asks the coordinator for a team. Nothing is created by it.
+    Assemble {
+        goal: String,
+        engine: Engine,
+        model: String,
+    },
+    StopAssembly,
     Project {
         project_id: ProjectId,
     },
@@ -351,6 +362,7 @@ pub(crate) enum Reason {
     Offline,
     Invalid,
     Busy,
+    Limit,
     Changed,
     NoRoom,
     Server,
@@ -372,6 +384,8 @@ pub(crate) enum Payload {
     Folders(Folders),
     ProjectId(ProjectId),
     Profile(Profile),
+    Handoffs(Vec<Handoff>),
+    Proposals(Vec<Profile>),
     Settings(Settings),
     Code(String),
     Lines(Vec<DiffLine>),
@@ -648,6 +662,9 @@ pub(crate) struct Member<'a> {
     spent_estimated: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     limit_usd: Option<f64>,
+    /// Only for one that asks others.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    team: Option<&'a Teamwork>,
 }
 
 impl<'a> Member<'a> {
@@ -670,6 +687,7 @@ impl<'a> Member<'a> {
             spent_usd: spent.map(|spent| spent.used_usd),
             spent_estimated: spent.is_some_and(|spent| spent.estimated),
             limit_usd: profile.limit_usd,
+            team: profile.team.delegates.then_some(&profile.team),
         }
     }
 }

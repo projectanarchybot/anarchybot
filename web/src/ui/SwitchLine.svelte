@@ -3,21 +3,23 @@
   import Switch from './Switch.svelte'
 
   type Props = {
-    lead: Snippet
+    /** Drawn before the words. */
+    lead?: Snippet
     name: string
-    help: string
-    checked: boolean
-    onchange: (on: boolean) => void
+    help?: string
+    disabled?: boolean
+    get: () => boolean
+    set: (on: boolean) => void
   }
-  let { lead, name, help, checked, onchange }: Props = $props()
+  let { lead, name, help, disabled = false, get, set }: Props = $props()
 </script>
 
 <!-- The whole line turns the switch, so a finger has room. -->
 <label class="flex min-h-12 cursor-pointer items-center gap-3">
-  {@render lead()}
+  {@render lead?.()}
   <span class="flex min-w-0 flex-1 flex-col">
     <span class="leading-5 font-medium">{name}</span>
-    <span class="text-12 text-muted">{help}</span>
+    {#if help !== undefined}<span class="text-12 text-muted">{help}</span>{/if}
   </span>
-  <Switch bind:checked={() => checked, onchange} />
+  <Switch {disabled} bind:checked={get, set} />
 </label>

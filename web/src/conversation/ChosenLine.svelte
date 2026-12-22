@@ -3,8 +3,8 @@
   import { useApp } from '../lib/app.svelte'
   import type { ConversationView, MessageView } from '../lib/conversation.svelte'
   import { t } from '../lib/texts'
-  import Icon from '../ui/Icon.svelte'
   import Select from '../ui/Select.svelte'
+  import Aside from './Aside.svelte'
 
   /** Why the server chose who answers a message, and the way to ask another instead. */
   type Props = { conversation: ConversationView; message: MessageView; newest: boolean }
@@ -25,8 +25,7 @@
 </script>
 
 {#if shown}
-  <p class="flex flex-wrap items-center gap-x-2 self-start text-13 text-muted">
-    <Icon name="sparkle" size={16} />
+  <Aside icon="sparkle">
     <span>{words}</span>
     {#if newest && others.length > 0}
       <Select look="bare" value="" aria-label={t.changeWho} onchoose={(agentId) => app.reassign(conversation, message, agentId)}>
@@ -34,5 +33,5 @@
         {#each others as agent (agent.id)}<option value={agent.id}>{agent.name}</option>{/each}
       </Select>
     {/if}
-  </p>
+  </Aside>
 {/if}

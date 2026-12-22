@@ -61,6 +61,10 @@ pub enum Action {
         /// What it was asked about: the words, the title, the note or the name.
         about: String,
     },
+    /// A tool of ours that asks a teammate to do a part of the work.
+    Ask {
+        name: String,
+    },
     /// Anything not known here.
     Other,
 }

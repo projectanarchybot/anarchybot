@@ -11,8 +11,7 @@ use std::{
 
 use anarchy_engine::{OfferedTool, ToolReply};
 use anarchy_store::{
-    Agent, AgentId, Autonomy, ConversationId, Kept, MessageId, Origin, ProjectId, ProposedPage,
-    StoreError,
+    Agent, AgentId, Autonomy, ConversationId, Kept, Origin, ProjectId, ProposedPage, StoreError,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -20,7 +19,7 @@ use serde_json::{Value, json};
 use super::{LONGEST_NOTE, LONGEST_PAGE, fits, foldered, named};
 use crate::{
     CoreError, Event, Inner, log, now,
-    prompt::{fitting, one_line, outside_data},
+    prompt::{fitting, marked, one_line, outside_data},
     toolbox::{WAITS, own_reply, own_tool, own_use, text_property},
 };
 
@@ -260,11 +259,6 @@ impl Desk {
         self.inner.tell(Event::Memory);
         Ok(if self.acts { KEPT } else { WAITS }.to_owned())
     }
-}
-
-/// Data for the agent, between marks of their own.
-fn marked(data: &str) -> String {
-    outside_data(&MessageId::random().to_string(), data)
 }
 
 /// The titles and the newest notes that fit. The notes get half of the room at least.

@@ -3,7 +3,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 use crate::{
     AgentId, Attachment, Chosen, Conversation, ConversationId, ConversationSummary, Engine,
     Message, MessageId, NewMessage, Page, ProjectId, Store, StoreError, TurnId, Why, approvals,
-    attachments, steps, turns::enqueue,
+    attachments, steps, team, turns::enqueue,
 };
 
 /// How much of the last message a summary carries.
@@ -133,6 +133,8 @@ impl Store {
                 .collect::<rusqlite::Result<_>>()?;
             // Messages take their steps and requests with them.
             for sql in [
+                "DELETE FROM handoffs WHERE turn IN
+                    (SELECT id FROM turns WHERE conversation_id = ?1)",
                 "DELETE FROM turns WHERE conversation_id = ?1 AND state IN ('queued', 'limit')",
                 "UPDATE turns SET failure = NULL, failure_message = NULL
                     WHERE conversation_id = ?1",
@@ -273,6 +275,7 @@ impl Store {
                     approval: approvals::latest_of(connection, seq)?,
                     answered: chosen(row.get(7)?, row.get(8)?),
                     read_by: row.get(9)?,
+                    asked: team::asked_by(connection, seq)?,
                 });
             }
             messages.reverse();
@@ -333,13 +336,12 @@ fn running_answer(
     connection: &Connection,
     conversation_id: &ConversationId,
 ) -> rusqlite::Result<Option<i64>> {
-    let sql = "SELECT answer FROM turns INDEXED BY turns_running
+    // The oldest of them: one waiting for a teammate began before whom it asked.
+    let sql = "SELECT min(answer) FROM turns INDEXED BY turns_running
         WHERE conversation_id = ?1 AND state = 'running'";
     connection
         .prepare_cached(sql)?
         .query_row([conversation_id], |row| row.get(0))
-        .optional()
-        .map(Option::flatten)
 }
 
 fn conversation(connection: &Connection, id: ConversationId) -> Result<Conversation, StoreError> {
@@ -420,7 +422,7 @@ pub(crate) fn touch(connection: &Connection, id: &ConversationId, at: i64) -> ru
 }
 
 /// Returns whether the agent was not there yet.
-fn join(
+pub(crate) fn join(
     connection: &Connection,
     conversation_id: &ConversationId,
     agent_id: &AgentId,

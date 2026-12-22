@@ -20,8 +20,8 @@
       {lead}
       name={agent.name}
       help={agent.role}
-      checked={agentIds.includes(agent.id)}
-      onchange={(on) => (agentIds = on ? [...agentIds, agent.id] : agentIds.filter((other) => other !== agent.id))}
+      get={() => agentIds.includes(agent.id)}
+      set={(on) => (agentIds = on ? [...agentIds, agent.id] : agentIds.filter((other) => other !== agent.id))}
     />
   {/each}
 </fieldset>

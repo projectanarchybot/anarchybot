@@ -5,6 +5,7 @@
   import type { Engine, Workspace } from '../lib/protocol'
   import { NEW_CONVERSATION, newId } from '../lib/route'
   import { t } from '../lib/page-texts'
+  import AssembleButton from '../team/AssembleButton.svelte'
   import { engineOptions } from '../lib/texts'
   import AgentBadge from '../ui/AgentBadge.svelte'
   import Alert from '../ui/Alert.svelte'
@@ -84,6 +85,7 @@
   <Button look="strong" type="submit" class="h-13 w-full text-16" disabled={!workspace.project || !connected} aria-busy={asking.busy}>
     {t.first.create}
   </Button>
+  <AssembleButton class="h-13 w-full" disabled={!workspace.project || !connected} />
 </form>
 
 <style>

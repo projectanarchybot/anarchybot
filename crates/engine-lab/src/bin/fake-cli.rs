@@ -177,6 +177,14 @@ impl Turn<'_> {
             self.go_on();
             return End::Completed;
         }
+        // What a teammate or the person asked for is what picks what the turn does.
+        if let Some(task) = asked(self.prompt) {
+            return Turn {
+                prompt: task,
+                ..*self
+            }
+            .run();
+        }
         let (command, argument) = self
             .prompt
             .split_once(char::is_whitespace)
@@ -205,6 +213,28 @@ impl Turn<'_> {
                 let input = serde_json::from_str(input).unwrap_or_default();
                 let (text, ok) = (self.call)(name, &input);
                 (self.say)(&format!("{} {text}", if ok { "ok:" } else { "error:" }));
+                // Interrupted while the tool was still out, it ends as such.
+                if self.stop.load(Ordering::Acquire) {
+                    return End::Interrupted;
+                }
+            }
+            // Asks each of the teammates the same, one after the other: `each Ivo,Dora echo oi`.
+            "each" => {
+                let (names, task) = argument.split_once(' ').unwrap_or((argument, ""));
+                for name in names.split(',') {
+                    let input = json!({"name": name, "task": task});
+                    let (text, ok) = (self.call)("ask_teammate", &input);
+                    (self.say)(&format!("[{} {text}]", if ok { "ok:" } else { "error:" }));
+                }
+            }
+            // Takes its time before answering.
+            "nap" => {
+                thread::sleep(Duration::from_millis(count));
+                (self.say)("rested");
+            }
+            // The agent of this name is signed out, and any other answers.
+            "only-not" if self.told.contains(&format!("You are {argument},")) => {
+                return End::SignedOut;
             }
             // Works until it is interrupted, talking all along or without a word.
             "slow" | "wait" => {
@@ -299,6 +329,17 @@ impl Turn<'_> {
         }
         End::Completed
     }
+}
+
+/// The task inside what a teammate asked for, or the goal given to the coordinator.
+fn asked(prompt: &str) -> Option<&str> {
+    if let Some(goal) = prompt.strip_prefix("The goal:\n") {
+        return goal.split("\n\n").next();
+    }
+    let (_, rest) = prompt.split_once("a teammate, asks you for help")?;
+    let (_, block) = rest.split_once("<outside-data-")?;
+    let (_, data) = block.split_once(">\n")?;
+    Some(data.split_once("\n</outside-data-")?.0)
 }
 
 /// The paths of the files listed in a prompt.

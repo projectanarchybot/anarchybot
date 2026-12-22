@@ -9,7 +9,7 @@ use std::{
 };
 
 use anarchy_engine::{Action, OfferedTool, ToolCall, ToolReply};
-use anarchy_store::{Agent, ConversationId, StoreError};
+use anarchy_store::{Agent, ConversationId, StartedTurn, StoreError};
 use anarchy_tools::{Http, REQUEST_TOOL, SecretRequest, request_tool, text::slug};
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -20,6 +20,7 @@ use crate::{
     log,
     memory::tools::{Desk, MemoryRequest, memory_tools},
     skills::tools::{SkillDesk, SkillRequest, skill_tools},
+    team::{AskRequest, Envoy, Mates},
     vault::Secret,
 };
 
@@ -91,10 +92,16 @@ pub(crate) struct Toolbox {
     connected: HashMap<String, (Arc<Link>, String)>,
     secrets: Vec<(String, Secret)>,
     http: Http,
+    /// Absent when the agent asks nobody, and in a process started ahead.
+    envoy: Option<Arc<Envoy>>,
 }
 
 /// One use of one of these tools, ready to be done.
 pub(crate) enum Use {
+    Ask {
+        envoy: Arc<Envoy>,
+        request: AskRequest,
+    },
     Memory {
         request: MemoryRequest,
         desk: Arc<Desk>,
@@ -117,6 +124,7 @@ pub(crate) enum Use {
 impl Use {
     pub(crate) async fn run(self) -> ToolReply {
         match self {
+            Self::Ask { envoy, request } => envoy.ask(request).await,
             Self::Memory { request, desk } => desk.run(request).await,
             Self::Skill { request, desk } => desk.run(request).await,
             Self::Connector {
@@ -148,6 +156,13 @@ impl Toolbox {
         &self.brief
     }
 
+    /// Whether a teammate answered since the last time this was asked.
+    pub(crate) fn take_answered(&self) -> bool {
+        self.envoy
+            .as_ref()
+            .is_some_and(|envoy| envoy.take_answered())
+    }
+
     /// Tells one set of tools from another.
     pub(crate) fn fingerprint(&self) -> String {
         let mut hasher = DefaultHasher::new();
@@ -165,13 +180,20 @@ impl Toolbox {
         if call.action != Action::Other {
             return;
         }
-        let own = MemoryRequest::parse(&call.tool, &call.input)
+        if let Some(request) = AskRequest::parse(&call.tool, &call.input) {
+            let name = request.map_or_else(|_| String::new(), |request| request.name);
+            // Shown as the person wrote it, however the model did.
+            let known = self.envoy.as_ref().and_then(|envoy| envoy.name_of(&name));
+            call.action = Action::Ask {
+                name: known.unwrap_or(name),
+            };
+        } else if let Some(about) = MemoryRequest::parse(&call.tool, &call.input)
             .map(|request| request.map(|request| request.about()))
             .or_else(|| {
                 SkillRequest::parse(&call.tool, &call.input)
                     .map(|request| request.map(|request| request.about()))
-            });
-        if let Some(about) = own {
+            })
+        {
             call.action = Action::Own {
                 about: about.unwrap_or_default(),
             };
@@ -196,6 +218,14 @@ impl Toolbox {
 
     /// What a use would do, or why it cannot be done.
     pub(crate) fn prepare(self: &Arc<Self>, call: &ToolCall) -> Result<Use, ToolReply> {
+        if let Some(envoy) = &self.envoy
+            && let Some(request) = AskRequest::parse(&call.tool, &call.input)
+        {
+            return Ok(Use::Ask {
+                envoy: Arc::clone(envoy),
+                request: request.map_err(ToolReply::failed)?,
+            });
+        }
         if let Some(request) = MemoryRequest::parse(&call.tool, &call.input) {
             return Ok(Use::Memory {
                 request: request.map_err(ToolReply::failed)?,
@@ -246,17 +276,24 @@ fn name_of(connector: &str, tool: &str, taken: &mut HashSet<String>) -> String {
 
 impl Inner {
     /// What a turn of this agent offers in a conversation. Without `wait`, only what is already
-    /// known.
+    /// known. `turn` is the one about to run, absent for a process started ahead.
     pub(crate) async fn toolbox(
         self: &Arc<Self>,
         agent: &Agent,
         conversation_id: &ConversationId,
         wait: bool,
+        turn: Option<&StartedTurn>,
     ) -> Arc<Toolbox> {
+        let lent = turn.and_then(|turn| turn.errand.as_ref());
         let mut secrets = Vec::new();
+        let mut secret_ids = Vec::new();
         match self.store.granted(agent.id.clone()).await {
             Ok(granted) => {
                 for (id, name, sealed) in granted {
+                    if lent.is_some_and(|errand| !errand.ceiling.secrets.contains(&id)) {
+                        continue;
+                    }
+                    secret_ids.push(id.clone());
                     let value = self
                         .accounts
                         .vault()
@@ -274,6 +311,24 @@ impl Inner {
         let brief = desk.brief().await + &skills.brief().await;
         let mut offered = memory_tools();
         offered.extend(skill_tools());
+        // Nothing is read for an agent that asks nobody.
+        let mates = match agent.profile.team.delegates {
+            true => match self.store.agents().await {
+                Ok(agents) => Mates::of(agent, &agents),
+                Err(error) => {
+                    log("could not read the team", &error);
+                    Mates::default()
+                }
+            },
+            false => Mates::default(),
+        };
+        let envoy = match (mates.tool(), turn) {
+            (Some(tool), turn) => {
+                offered.push(tool);
+                turn.map(|turn| Arc::new(Envoy::new(Arc::clone(self), turn, mates, secret_ids)))
+            }
+            (None, _) => None,
+        };
         let mut taken: HashSet<_> = offered.iter().map(|tool| tool.name.clone()).collect();
         if !secrets.is_empty() {
             let names: Vec<_> = secrets.iter().map(|(name, _)| name.as_str()).collect();
@@ -304,6 +359,7 @@ impl Inner {
             connected,
             secrets,
             http: self.connectors.http.clone(),
+            envoy,
         })
     }
 }

@@ -19,23 +19,26 @@
   ]
 </script>
 
-{#snippet line(icon: IconName, name: string, help: string, checked: boolean, set: (on: boolean) => void)}
-  {#snippet lead()}<IconTile {icon} tone="field" />{/snippet}
-  <li><SwitchLine {lead} {name} {help} {checked} onchange={set} /></li>
+{#snippet line(icon: IconName, name: string, help: string, get: () => boolean, set: (on: boolean) => void)}
+  <li>
+    <SwitchLine {name} {help} {get} {set}>
+      {#snippet lead()}<IconTile {icon} tone="field" />{/snippet}
+    </SwitchLine>
+  </li>
 {/snippet}
 
 <section class="card flex-1 gap-2.5!">
   <h3 class="text-15 font-semibold">{t.form.tools}</h3>
   <ul class="flex flex-col gap-1">
     {#each own as { key, icon } (key)}
-      {@render line(icon, t.form.toolNames[key], t.form.toolHelp[key], tools[key], (on) => (tools[key] = on))}
+      {@render line(icon, t.form.toolNames[key], t.form.toolHelp[key], () => tools[key], (on) => (tools[key] = on))}
     {/each}
     {#each connectors as { id, name, on } (id)}
       {@render line(
         'plug',
         name,
         on ? t.connectors.one : t.connectors.off,
-        tools.connectors.includes(id),
+        () => tools.connectors.includes(id),
         (chosen) => use(id, chosen),
       )}
     {/each}

@@ -26,6 +26,7 @@ mod skills;
 mod spending;
 mod steering;
 mod steps;
+mod team;
 mod turns;
 mod types;
 mod usage;
@@ -64,15 +65,17 @@ pub use skills::{
     SkillsOverview,
 };
 pub use spending::{AgentSpending, Over, Spending};
+pub use team::{Askers, HandedOff, Handing, Handoff, NoHandoff, Outcome, Withdrawn};
 pub use turns::Next;
 pub use types::{
-    Agent, AgentId, AgentTurn, Answer, Answered, Approval, ApprovalId, Asked, Attached, Attachment,
-    AttachmentId, AttachmentKind, Autonomy, Before, BrowserId, Changed, Chosen, Color,
-    ConnectorError, ConnectorId, Conversation, ConversationId, ConversationSummary, Engine, Exact,
-    Failure, FailureKind, InvalidId, Language, Line, Message, MessageId, NewMessage, NoteId,
-    NoticeWay, OffReason, Page, PageId, Place, Profile, Project, ProjectId, ProposalId,
-    ReadyToStart, Removal, RoutineId, SecretId, Shape, SkillIcon, SkillId, StartedTurn, Step,
-    StepKind, StepStatus, Tools, TurnEnd, TurnId, TurnResult, TurnState, Usage, Why,
+    Agent, AgentId, AgentTurn, Answer, Answered, Approval, ApprovalId, Asked, AskedBy, Attached,
+    Attachment, AttachmentId, AttachmentKind, Autonomy, Before, BrowserId, Ceiling, Changed,
+    Chosen, Color, ConnectorError, ConnectorId, Conversation, ConversationId, ConversationSummary,
+    DEEPEST, Engine, Errand, Exact, Failure, FailureKind, InvalidId, Language, Line, Message,
+    MessageId, NewMessage, NoteId, NoticeWay, OffReason, Page, PageId, Place, Profile, Project,
+    ProjectId, ProposalId, ReadyToStart, Removal, RoutineId, SecretId, Shape, SkillIcon, SkillId,
+    StartedTurn, Step, StepKind, StepStatus, Teamwork, Tools, TurnEnd, TurnId, TurnResult,
+    TurnState, Usage, Why,
 };
 pub use usage::{AgentUsage, Month, MonthUsage};
 

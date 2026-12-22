@@ -96,6 +96,15 @@ impl ClaudeConversation {
             launch.env.push((name.into(), "1".into()));
         }
         launch.harden();
+        // One of our tools may be a request to a teammate, which takes as long as their answer
+        // does. The tool would give up on a silent one after a few minutes.
+        for (name, value) in [
+            ("MCP_TOOL_TIMEOUT", "86400000"),
+            ("CLAUDE_CODE_SDK_MCP_TOOL_IDLE_TIMEOUT", "0"),
+            ("CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT", "0"),
+        ] {
+            launch.env.push((name.into(), value.into()));
+        }
         let session_id = options.session_id.to_string();
         let tools = options.tools.join(",");
         // Left alone, the tool runs what it takes for harmless without asking: `cat` of any file

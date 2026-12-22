@@ -157,7 +157,14 @@ pub(crate) async fn listen(inner: Arc<Inner>) {
             }
             Err(error) => {
                 log("could not use the Telegram bot", &error);
-                changed.await;
+                // A token the vault no longer opens has to be typed again.
+                if matches!(error, CoreError::Crypto) {
+                    inner.telegram().error = Some(ConnectorError::Refused);
+                }
+                tokio::select! {
+                    () = changed => {}
+                    () = sleep(LONGEST_RETRY) => {}
+                }
                 continue;
             }
         };
@@ -290,7 +297,7 @@ impl Inner {
         let Some(tied) = link.tied else {
             let right = self.telegram().take_code(text);
             if right && self.store.tie_telegram(from.0, from.1).await? {
-                let _ = bot.send(from.0, words.tied, &[], None).await;
+                let _ = bot.send(from.0, words.tied, &[]).await;
             }
             return Ok(());
         };
@@ -322,7 +329,7 @@ impl Inner {
             None => false,
         };
         if !sent {
-            let _ = bot.send(tied.0, words.no_conversation, &[], None).await;
+            let _ = bot.send(tied.0, words.no_conversation, &[]).await;
         }
         Ok(())
     }
@@ -362,7 +369,7 @@ impl Inner {
                 let _ = bot.delete(chat, message_id).await;
             }
         }
-        match bot.send(chat, &within_limit(text), &buttons, None).await {
+        match bot.send(chat, &within_limit(text), &buttons).await {
             Ok(message_id) => {
                 let message = TelegramMessage {
                     message_id,
@@ -398,7 +405,7 @@ impl Inner {
             (false, text) => text,
         };
         let message = within_limit(format!("{who}: {said}"));
-        let message_id = bot.send(chat, &message, &[], None).await;
+        let message_id = bot.send(chat, &message, &[]).await;
         let turns = self.store.agent_turns(conversation_id.clone(), now());
         let still_working = activities(turns.await?).iter().any(|one| {
             matches!(

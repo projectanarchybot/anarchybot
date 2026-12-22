@@ -144,7 +144,7 @@ impl Store {
         self.read(move |connection| {
             let sql = "SELECT t.agent_id FROM turns t
                 JOIN participants p USING (conversation_id, agent_id)
-                WHERE t.conversation_id = ?1 ORDER BY t.id DESC LIMIT 1";
+                WHERE t.conversation_id = ?1 AND t.asked = 0 ORDER BY t.id DESC LIMIT 1";
             Ok(connection
                 .prepare_cached(sql)?
                 .query_row([&conversation_id], |row| row.get(0))

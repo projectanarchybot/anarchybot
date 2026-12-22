@@ -27,8 +27,8 @@
             {lead}
             name={skill.name}
             help={skill.about}
-            checked={chosen.includes(skill.id)}
-            onchange={(on) => (chosen = on ? [...chosen, skill.id] : chosen.filter((other) => other !== skill.id))}
+            get={() => chosen.includes(skill.id)}
+            set={(on) => (chosen = on ? [...chosen, skill.id] : chosen.filter((other) => other !== skill.id))}
           />
         </li>
       {/each}

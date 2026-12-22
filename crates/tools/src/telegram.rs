@@ -269,7 +269,6 @@ impl Bot {
         chat: i64,
         text: &str,
         buttons: &[Button],
-        replying: Option<i64>,
     ) -> Result<i64, TelegramError> {
         #[derive(Deserialize)]
         struct Sent {
@@ -282,10 +281,6 @@ impl Bot {
                 .map(|button| json!({"text": button.label, "callback_data": button.data}))
                 .collect();
             body["reply_markup"] = json!({"inline_keyboard": [row]});
-        }
-        if let Some(message_id) = replying {
-            body["reply_parameters"] =
-                json!({"message_id": message_id, "allow_sending_without_reply": true});
         }
         let sent: Sent = self.ask("sendMessage", body, ASK).await?;
         Ok(sent.message_id)
