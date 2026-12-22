@@ -281,6 +281,7 @@ test('what goes to another place is told before it is downloaded', async ({ page
   await expect(move).toContainText('1.240 arquivos, até 86,4 MB antes de comprimir')
   await expect(move).toContainText('é a sua pasta pessoal inteira')
   await expect(move).toContainText('Chaves do cofre: GITHUB_TOKEN')
+  await expect(move).toContainText('Campos guardados com o cofre, em: Passaporte')
   // On the computer itself nothing is asked to prove who it is.
   await expect(move.getByRole('textbox')).toHaveCount(0)
   await move.getByRole('button', { name: 'Baixar' }).click()

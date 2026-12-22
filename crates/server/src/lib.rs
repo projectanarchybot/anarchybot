@@ -180,6 +180,8 @@ impl Server {
         private_folder(&config.data)?;
         // Opened first: it also keeps a second server away from the same data.
         let store = Store::open(&config.data.join(DATABASE)).context("could not open the data")?;
+        // Only now: what another server is making is its own.
+        moving::clear_left_over(&config.data).context("could not clear the data")?;
         let listener = TcpListener::bind((config.listen, config.port))
             .await
             .with_context(|| format!("could not listen on port {}", config.port))?;

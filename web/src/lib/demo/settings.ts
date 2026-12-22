@@ -240,6 +240,6 @@ export const movePlan: MovePlan = {
   rebuilt: 2,
   links: 0,
   unreadable: 0,
-  typedAgain: { secrets: ['GITHUB_TOKEN'], services: [], connectors: [], routines: [] },
+  typedAgain: { secrets: ['GITHUB_TOKEN'], services: [], connectors: [], routines: [], items: ['Passaporte'] },
   needsCode: false,
 }

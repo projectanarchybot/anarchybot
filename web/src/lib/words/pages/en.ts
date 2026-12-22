@@ -366,6 +366,7 @@ const en: PageWords = {
     services: 'Keys of other models',
     connectors: 'Connectors',
     routines: 'Call addresses of routines',
+    items: 'Fields kept with the vault, in',
     bot: 'Telegram bot',
     careful: 'The file holds your conversations and projects, files like .env included. Keep it safe.',
     askCode: 'Type the code shown in the window of the program.',

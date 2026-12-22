@@ -16,6 +16,7 @@ use tar::{Archive, EntryType};
 use super::*;
 
 const SECRET: &str = "sk-only-for-this-machine-4f1c9a";
+const NUMBER: &str = "AB-123456789";
 const STRANGE: &str = "naïve ☂ $(touch x) 'quoted'.txt";
 
 /// Every entry by its path: its kind, and its content or where it leads.
@@ -114,6 +115,16 @@ async fn lived_in() -> Result<(Running, Tab)> {
         "type": "putSecret", "id": "token", "name": "TOKEN", "value": SECRET, "agentIds": [nina],
     }))
     .await?;
+    let item = json!({
+        "kind": "document", "title": "Passaporte",
+        "data": {"number": NUMBER, "expires": "2099-01-31"},
+    });
+    let save = json!({"type": "saveItem", "item": item});
+    let saved = tab.reply_to(save, "item").await?;
+    // Changed once, so that its history holds the number too.
+    let renamed = json!({"id": saved["id"], "title": "Passaporte novo"});
+    tab.reply_to(json!({"type": "saveItem", "item": renamed}), "item")
+        .await?;
     Ok((running, tab))
 }
 
@@ -150,6 +161,8 @@ async fn everything_goes_in_one_file_and_nothing_that_only_works_here() -> Resul
         Connection::open(&database)?
             .query_row("SELECT value FROM secrets", [], |row| row.get(0))?;
     let before = column(&database, "SELECT path FROM projects ORDER BY path")?;
+    let number = column(&database, "SELECT data ->> '$.number.value' FROM items")?;
+    let number = number.first().context("nothing sealed")?.clone();
 
     let told = tab
         .reply_to(json!({"type": "exportPlan"}), "exportPlan")
@@ -163,6 +176,7 @@ async fn everything_goes_in_one_file_and_nothing_that_only_works_here() -> Resul
     assert!(head.contains("content-disposition: attachment; filename=\"anarchy-"));
     assert_eq!(told["needsCode"], false);
     assert_eq!(told["typedAgain"]["secrets"], json!(["TOKEN"]));
+    assert_eq!(told["typedAgain"]["items"], json!(["Passaporte novo"]));
     assert_eq!((&told["links"], &told["rebuilt"]), (&json!(2), &json!(1)));
     let unpacked = Unpacked::of(&packed)?;
     for (path, content) in [
@@ -187,7 +201,11 @@ async fn everything_goes_in_one_file_and_nothing_that_only_works_here() -> Resul
         assert!(!unpacked.entries.contains_key(path), "{path}");
     }
     let key = fs::read(root.join("data/vault.key"))?;
-    for left in [SECRET.as_bytes(), &sealed, &key, b"not for the browser"] {
+    let kept = [SECRET, NUMBER, &number].map(str::as_bytes);
+    for left in kept
+        .into_iter()
+        .chain([&sealed[..], &key, b"not for the browser"])
+    {
         assert!(!unpacked.holds(left), "{}", String::from_utf8_lossy(left));
     }
 
@@ -206,6 +224,16 @@ async fn everything_goes_in_one_file_and_nothing_that_only_works_here() -> Resul
         ["/projects/own"]
     );
     assert_eq!(column(&there, "SELECT name FROM secrets")?, ["TOKEN"]);
+    for data in [
+        "SELECT data FROM items",
+        "SELECT before -> '$.data' FROM item_changes WHERE before IS NOT NULL",
+    ] {
+        assert_eq!(
+            column(&there, data)?,
+            [r#"{"expires":"2099-01-31"}"#],
+            "{data}"
+        );
+    }
     for gone in [
         "SELECT id FROM browsers",
         "SELECT name FROM secrets WHERE length(value) > 0",
@@ -228,6 +256,8 @@ async fn the_command_writes_the_same_file_and_never_over_another() -> Result<()>
     drop(tab);
     let root = running.folders.root.path().to_owned();
     write(&root, &[("extra/note.md", "also this")])?;
+    // As left by a process that died while making one.
+    write(&root, &[("data/moving-left.db", "a whole database")])?;
     let into = root.join("a/site/move.tar.gz");
     let data = root.join("data");
     let extra = root.join("extra");
@@ -241,6 +271,8 @@ async fn the_command_writes_the_same_file_and_never_over_another() -> Result<()>
     let unpacked = Unpacked::of(&fs::read(&into)?)?;
     assert_eq!(unpacked.text("projects/extra/note.md"), Some("also this"));
     assert!(!unpacked.entries.contains_key("projects/site/move.tar.gz"));
+    running.server.shutdown().await;
+    let running = Running::over(running.folders, PING_EVERY).await?;
     // No copy of the database is left behind.
     let left: Vec<PathBuf> = fs::read_dir(&data)?
         .filter_map(|entry| Some(entry.ok()?.path()))

@@ -764,12 +764,12 @@ fn item_of(row: &Row<'_>) -> rusqlite::Result<Item> {
     })
 }
 
-fn written(value: &impl Serialize) -> String {
+pub(crate) fn written(value: &impl Serialize) -> String {
     // Only maps with keys that are not text fail, and there are none here.
     serde_json::to_string(value).unwrap_or_default()
 }
 
-fn json<T: serde::de::DeserializeOwned>(
+pub(crate) fn json<T: serde::de::DeserializeOwned>(
     row: &Row<'_>,
     column: usize,
 ) -> rusqlite::Result<Option<T>> {

@@ -8,12 +8,18 @@ use std::path::{Path, PathBuf};
 
 use rusqlite::{Connection, OpenFlags, params};
 use serde::Serialize;
+use serde_json::{Map, Value};
 
 use crate::{
     ProjectId, StoreError,
     backup::{attached_files, check, vacuum},
+    items::{json, written},
     private,
 };
+
+/// Takes the sealed fields out of the data of a thing, and says whether there were any. Whoever
+/// seals them knows them.
+pub type Forget = fn(&mut Map<String, Value>) -> bool;
 
 /// What a copy for moving is made of, as the database knows it.
 #[derive(Debug)]
@@ -41,6 +47,9 @@ pub struct TypedAgain {
     pub routines: Vec<String>,
     /// The Telegram bot.
     pub bot: Option<String>,
+    /// Things with a sealed field, of the person who moves it and of everybody: the titles of
+    /// what is another person's are not for this one to read.
+    pub items: Vec<String>,
 }
 
 /// Nothing below is of use elsewhere: sessions of the tools and of browsers, links, what a
@@ -63,6 +72,9 @@ const LEFT_HERE: &str = "
     UPDATE accounts SET nonce = NULL, value = NULL, tail = '', chosen = 1,
         limited_at = NULL, resets_at = NULL;
     UPDATE agents SET folder = NULL WHERE removed_at IS NOT NULL;
+    -- A notice decided and not yet sent is this program's to send: there too, it would come
+    -- twice, or late.
+    UPDATE items SET telling = NULL;
 ";
 
 /// Reads what would go.
@@ -70,7 +82,7 @@ const LEFT_HERE: &str = "
 /// # Errors
 ///
 /// Fails when the database cannot be read.
-pub fn to_move(database: &Path) -> Result<ToMove, StoreError> {
+pub fn to_move(database: &Path, forget: Forget) -> Result<ToMove, StoreError> {
     let connection = Connection::open_with_flags(database, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
     let names = |sql| column(&connection, sql);
     let assistant_folders = names(
@@ -94,6 +106,7 @@ pub fn to_move(database: &Path) -> Result<ToMove, StoreError> {
             )?,
             routines: names("SELECT name FROM routines WHERE secret IS NOT NULL ORDER BY name")?,
             bot: names("SELECT bot FROM telegram")?.pop(),
+            items: sealed_things(&connection, forget)?,
         },
     })
 }
@@ -111,6 +124,7 @@ pub fn copy_to_move(
     at: i64,
     added: &[String],
     relocate: impl Fn(&str) -> Option<String>,
+    forget: Forget,
 ) -> Result<String, StoreError> {
     private(copy)?;
     let stamp = vacuum(database, copy, at)?;
@@ -130,6 +144,7 @@ pub fn copy_to_move(
         )?;
     }
     change.execute_batch(LEFT_HERE)?;
+    forget_sealed_fields(&change, forget)?;
     move_folders(&change, &relocate)?;
     change.commit()?;
     // What was deleted or rewritten is otherwise still in the pages of the file.
@@ -137,6 +152,51 @@ pub fn copy_to_move(
     drop(connection);
     check(copy)?;
     Ok(stamp)
+}
+
+fn sealed_things(connection: &Connection, forget: Forget) -> rusqlite::Result<Vec<String>> {
+    let mut query = connection.prepare(
+        "SELECT data, title FROM items WHERE owner IS NULL OR owner = 'owner'
+         ORDER BY title COLLATE NOCASE",
+    )?;
+    let mut rows = query.query([])?;
+    let mut titles = Vec::new();
+    while let Some(row) = rows.next()? {
+        if json(row, 0)?.is_some_and(|mut data| forget(&mut data)) {
+            titles.push(row.get(1)?);
+        }
+    }
+    Ok(titles)
+}
+
+/// Where the data of a thing is kept, as it is and as it was before each change: what reads it,
+/// by the number of the row, and what writes it back.
+const DATA: [[&str; 2]; 2] = [
+    [
+        "SELECT seq, data FROM items",
+        "UPDATE items SET data = ?2 WHERE seq = ?1",
+    ],
+    [
+        "SELECT seq, before -> '$.data' FROM item_changes",
+        "UPDATE item_changes SET before = json_set(before, '$.data', json(?2)) WHERE seq = ?1",
+    ],
+];
+
+fn forget_sealed_fields(connection: &Connection, forget: Forget) -> rusqlite::Result<()> {
+    for [list, rewrite] in DATA {
+        let mut query = connection.prepare(list)?;
+        let mut rows = query.query([])?;
+        let mut update = connection.prepare(rewrite)?;
+        while let Some(row) = rows.next()? {
+            let Some(mut data) = json::<Map<String, Value>>(row, 1)? else {
+                continue;
+            };
+            if forget(&mut data) {
+                update.execute(params![row.get::<_, i64>(0)?, written(&data)])?;
+            }
+        }
+    }
+    Ok(())
 }
 
 /// What a folder carries while it has moved and others are still to: a folder may move to where
@@ -190,4 +250,83 @@ fn column(connection: &Connection, sql: &str) -> rusqlite::Result<Vec<String>> {
     let mut query = connection.prepare(sql)?;
     let found = query.query_map([], |row| row.get(0))?;
     found.collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use anyhow::Result;
+
+    use super::*;
+    use crate::schema::migrate;
+
+    /// Sealed values and hashes of tokens, which `LEFT_HERE` empties or takes with their rows.
+    const LEFT: [&str; 18] = [
+        "accounts.nonce",
+        "accounts.value",
+        "browsers.token_hash",
+        "connector_logins.nonce",
+        "connector_logins.value",
+        "connectors.nonce",
+        "connectors.value",
+        "invitations.token_hash",
+        "providers.nonce",
+        "providers.value",
+        "routines.secret",
+        "routines.secret_nonce",
+        "secrets.nonce",
+        "secrets.value",
+        "settings.vapid_key",
+        "settings.vapid_nonce",
+        "telegram.nonce",
+        "telegram.token",
+    ];
+    /// Named like them, and nothing to hide.
+    const GOES: [&str; 1] = ["secret_agents.secret_id"];
+
+    #[test]
+    fn no_column_that_may_hold_a_secret_is_forgotten() -> Result<()> {
+        let mut connection = Connection::open_in_memory()?;
+        migrate(&mut connection)?;
+
+        let found = column(
+            &connection,
+            "SELECT m.name || '.' || c.name FROM pragma_table_list AS m,
+                 pragma_table_info(m.name) AS c
+             WHERE m.type = 'table' AND m.schema = 'main' AND m.name NOT LIKE 'sqlite%'
+                 AND (c.type = 'BLOB' OR c.name LIKE '%nonce%' OR c.name LIKE '%secret%')
+             ORDER BY 1",
+        )?;
+
+        let mut decided = [LEFT.as_slice(), &GOES].concat();
+        decided.sort_unstable();
+        assert_eq!(
+            found, decided,
+            "a column that may hold a secret: clear it in `LEFT_HERE` (and name what has to be \
+             typed again in `TypedAgain`) and list it in `LEFT`, or list it in `GOES` if it may \
+             travel"
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn a_notice_that_waits_is_not_taken() -> Result<()> {
+        let mut connection = Connection::open_in_memory()?;
+        migrate(&mut connection)?;
+        connection.execute(
+            "INSERT INTO items (id, kind, list, title, text, data, zone, insist, version,
+                 made_by, created_at, changed_at, telling)
+             VALUES ('a', 'task', '', 't', '', '{}', 'UTC', 0, 1, 'owner', 0, 0, 1)",
+            [],
+        )?;
+
+        connection.execute_batch(LEFT_HERE)?;
+
+        let waiting: i64 = connection.query_row(
+            "SELECT count(*) FROM items WHERE telling IS NOT NULL",
+            [],
+            |row| row.get(0),
+        )?;
+        assert_eq!(waiting, 0);
+        Ok(())
+    }
 }

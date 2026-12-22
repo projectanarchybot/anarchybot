@@ -34,6 +34,7 @@
     [t.move.services, again.services],
     [t.move.connectors, again.connectors],
     [t.move.routines, again.routines],
+    [t.move.items, again.items],
     [t.move.bot, again.bot ? [again.bot] : []],
   ]
   const typedAgain = $derived(plan === undefined ? [] : groups(plan.typedAgain).filter(([, names]) => names.length > 0))

@@ -371,6 +371,7 @@ const pt = {
     services: 'Chaves de outros modelos',
     connectors: 'Conectores',
     routines: 'Endereços de chamada das rotinas',
+    items: 'Campos guardados com o cofre, em',
     bot: 'Bot do Telegram',
     careful: 'O arquivo leva suas conversas e seus projetos, inclusive arquivos como .env. Guarde com cuidado.',
     askCode: 'Digite o código que aparece na janela do programa.',

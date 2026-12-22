@@ -152,6 +152,7 @@ fn say(plan: &Plan) {
         ("Keys of services", &typed.services),
         ("Connectors", &typed.connectors),
         ("Call addresses of routines", &typed.routines),
+        ("Sealed fields of", &typed.items),
     ] {
         if !names.is_empty() {
             println!("To type again. {what}: {}", names.join(", "));

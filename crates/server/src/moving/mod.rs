@@ -13,7 +13,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use anarchy_core::now;
+use anarchy_core::{forget_sealed, now};
 use anarchy_store::{StoreError, TypedAgain, copy_to_move, to_move};
 use serde::Serialize;
 
@@ -26,6 +26,20 @@ use walk::{Kind, Left, Own, walk};
 
 /// How much is written at once.
 const PIECE: usize = 64 * 1024;
+/// How the copies of the database made to move are named.
+const SCRATCH: &str = "moving-";
+
+/// Takes away the copies that a process left when it died before its end: each is a whole
+/// database. One that `export` is making beside a server that starts is lost, and asked again.
+pub(crate) fn clear_left_over(data: &Path) -> io::Result<()> {
+    for entry in fs::read_dir(data)? {
+        let entry = entry?;
+        if entry.file_name().to_string_lossy().starts_with(SCRATCH) {
+            fs::remove_file(entry.path())?;
+        }
+    }
+    Ok(())
+}
 
 /// Where the things to move are.
 #[derive(Debug)]
@@ -106,7 +120,7 @@ impl Source {
 
     /// Reads everything once, to say its size. Blocks for as long as that takes.
     fn plan(&self) -> Result<Plan, StoreError> {
-        let found = to_move(&self.database)?;
+        let found = to_move(&self.database, forget_sealed)?;
         let kept = self.kept();
         let places = self.places(&found, &kept);
         let attached = found.attachments.iter().map(|file| self.files.join(file));
@@ -149,13 +163,20 @@ impl Source {
 
     /// Copies the database and rewrites the copy. Blocks.
     fn ready(&self) -> Result<Ready, StoreError> {
-        let found = to_move(&self.database)?;
+        let found = to_move(&self.database, forget_sealed)?;
         let kept = self.kept();
         let places = self.places(&found, &kept);
-        let name = format!("moving-{}.db", uuid::Uuid::new_v4().simple());
+        let name = format!("{SCRATCH}{}.db", uuid::Uuid::new_v4().simple());
         let database = Scratch(self.database.with_file_name(name));
         let relocate = |folder: &str| places.relocate(folder);
-        let stamp = copy_to_move(&self.database, &database.0, now(), &self.added, relocate)?;
+        let stamp = copy_to_move(
+            &self.database,
+            &database.0,
+            now(),
+            &self.added,
+            relocate,
+            forget_sealed,
+        )?;
         Ok(Ready {
             stamp,
             database,

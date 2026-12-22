@@ -72,7 +72,7 @@ pub use items::{
     Undone,
 };
 pub use memory::{MemoryPage, Origin, PageDraft, PageFound, PageName, PageVersion, Source};
-pub use moving::{ToMove, TypedAgain, copy_to_move, to_move};
+pub use moving::{Forget, ToMove, TypedAgain, copy_to_move, to_move};
 pub use notices::{
     NoticeKinds, NoticePreferences, PushSubscription, TelegramLink, TelegramMessage,
 };
