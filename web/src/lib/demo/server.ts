@@ -21,6 +21,8 @@ import {
   type ReplyTo,
   type ServerEvent,
   type Settings,
+  type BrowserEvents,
+  type BrowserLine,
   type TerminalEvents,
   type TerminalLine,
   type Workspace,
@@ -44,6 +46,7 @@ import {
   wholeFile,
   workspace,
 } from './data'
+import { DemoBrowser } from './browser'
 import { DemoDesk } from './desk'
 import { DemoMemory } from './memory'
 import { changeRoutines, demoRoutines } from './routines'
@@ -69,6 +72,7 @@ export class DemoServer implements Connection {
   #answered: AnsweredRequest[] = answeredBefore
   #routines = demoRoutines
   #desk = new DemoDesk()
+  #browser = new DemoBrowser()
   #memory: DemoMemory
   #conversations: Map<string, Conversation>
   /** What each conversation still has to answer. The first turn is the one running. */
@@ -328,6 +332,10 @@ export class DemoServer implements Connection {
     const before = this.#running.get(conversationId)?.agentId
     if (before !== undefined && before !== agentId) this.stop(conversationId, before)
     this.#queue({ conversationId, agentId, text: replies[agentId] ?? 'Certo.' })
+  }
+
+  async browser(_: string, events: BrowserEvents): Promise<BrowserLine> {
+    return this.#browser.line(events)
   }
 
   async terminal(_: string, events: TerminalEvents): Promise<TerminalLine> {

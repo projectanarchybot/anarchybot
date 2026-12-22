@@ -208,7 +208,7 @@ test('an agent is loaded from the server, saved, and a refusal is shown', async 
     color: 'orange',
     autonomy: 'ask',
     team: { delegates: false, calls: [], depth: 3 },
-    tools: { files: true, commands: false, web: false, connectors: ['github'] },
+    tools: { files: true, commands: false, web: false, browser: false, connectors: ['github'] },
   }
   expect(await server.reply('profile', { profile })).toMatchObject({ agentId: 'nina' })
   const connectors = [{ id: 'github', name: 'GitHub', address: 'https://x', on: true }]

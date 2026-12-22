@@ -14,6 +14,8 @@ export type Agent = {
   model: string
   shape: AgentShape
   color: AgentColor
+  /** It has a browser of its own. */
+  browses?: true
   /** This month. */
   spentUsd?: number
   /** Part of `spentUsd` was worked out from tokens. */
@@ -67,7 +69,7 @@ export type Profile = {
   shape: AgentShape
   color: AgentColor
   autonomy: Autonomy
-  tools: { files: boolean; commands: boolean; web: boolean; connectors: string[] }
+  tools: { files: boolean; commands: boolean; web: boolean; browser: boolean; connectors: string[] }
   limitUsd?: number
   team: Teamwork
 }
@@ -100,6 +102,8 @@ export type Workspace = {
   projects: (Project & { conversations: number })[]
   /** What can be chosen for an agent. */
   models: Record<Engine, string[]>
+  /** The machine of the server has a browser to give to agents. */
+  browser?: true
   agents: Agent[]
   conversations: ConversationSummary[]
   spend?: Spend
@@ -115,7 +119,7 @@ export type Workspace = {
   live: { conversationId: string; activity: Activity }[]
 }
 
-export type StepKind = 'read' | 'search' | 'edit' | 'command' | 'web' | 'tool' | 'ask'
+export type StepKind = 'read' | 'search' | 'edit' | 'command' | 'web' | 'tool' | 'ask' | 'visit' | 'look' | 'press' | 'fill' | 'handover'
 
 /** What is being done, or asked to be done, to what: a file, a command, an address or a tool. The words are the screen's. */
 export type Doing = { kind: StepKind; target: string }
@@ -432,6 +436,54 @@ export type Terminals = { on: boolean; list: string[]; opened?: string }
 /** `ports`: what the apps running in the folder of the project listen on. */
 export type PreviewPorts = { on: boolean; ports: number[] }
 
+/** What the agent did in the browser. */
+export type BrowserDeed = 'open' | 'look' | 'click' | 'type' | 'choose' | 'key' | 'scroll' | 'back' | 'wait' | 'picture' | 'download'
+
+/** The browser of a conversation, as it is now. Sizes and places are in the pixels of the page. */
+export type BrowserState = {
+  type: 'state'
+  /** Whose it is. Absent before an agent uses one here. */
+  agentId: string | null
+  url: string
+  title: string
+  canBack: boolean
+  canForward: boolean
+  loading: boolean
+  /** The person has taken it over. */
+  held: boolean
+  /** There is a page to see. */
+  open: boolean
+  width: number
+  height: number
+  /** Where the agent last acted. */
+  mark: { x: number; y: number; width: number; height: number } | null
+  log: { deed: BrowserDeed; on: string; ok: boolean | null; afterMs: number }[]
+}
+
+export type BrowserTold = BrowserState | { type: 'text'; text: string } | { type: 'notAddress' }
+
+/** What the person does with the mouse, the keyboard or the clipboard. */
+export type BrowserInput =
+  | { type: 'mouse'; kind: 'move' | 'down' | 'up' | 'wheel'; x: number; y: number; button?: 'none' | 'left' | 'middle' | 'right'; dx?: number; dy?: number; count?: number; modifiers?: number }
+  | { type: 'key'; down: boolean; key: string; code: string; keyCode: number; modifiers: number }
+  | { type: 'text'; text: string }
+
+export type BrowserCommand =
+  | { type: 'size'; width: number; height: number; scale: number }
+  | { type: 'take' | 'give' | 'back' | 'forward' | 'reload' | 'read' }
+  | { type: 'go'; url: string }
+  | { type: 'input'; input: BrowserInput }
+
+export type BrowserEvents = {
+  told(told: BrowserTold): void
+  /** A JPEG of the page. `shown` asks for the next. */
+  picture(jpeg: Blob, shown: () => void): void
+  connected(there: boolean): void
+}
+
+/** The way to the browser of one conversation, apart from the conversations, as the terminals are. */
+export type BrowserLine = { send(command: BrowserCommand): void; close(): void }
+
 /** What a terminal says. `replay` is what was shown before this connection, which comes first. */
 export type TerminalEvents = {
   output(bytes: Uint8Array, replay: boolean, shown: () => void): void
@@ -697,6 +749,7 @@ export interface Connection {
   rename(conversationId: string, title: string): void
   remove(conversationId: string): void
   terminal(id: string, events: TerminalEvents): Promise<TerminalLine>
+  browser(conversationId: string, events: BrowserEvents): Promise<BrowserLine>
   /** Opens the way again, after the person entered. */
   reconnect?(): void
   // Absent while the server cannot do it: the screen then does not offer it.
