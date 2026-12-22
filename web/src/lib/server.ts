@@ -61,6 +61,8 @@ export class LiveServer implements Connection {
   /** Conversations with files on the way, and what waits so that the agents find them there. */
   #held = new Map<string, { files: number; commands: Order[] }>()
   #run: string | undefined
+  /** The conversation on screen while the tab is visible, said again on every new connection. */
+  #watched: string | undefined
   /** The project this tab shows, asked for again on every new connection. */
   #projectId = remembered.read(PROJECT_KEY)
   #failures = 0
@@ -113,6 +115,15 @@ export class LiveServer implements Connection {
     this.#write({ type: 'typing', conversationId, text, request: ++this.#requests })
   }
 
+  watching(conversationId?: string): void {
+    this.#watched = conversationId
+    this.#writeWatched()
+  }
+
+  #writeWatched(): void {
+    this.#write({ type: 'watching', conversationId: this.#watched, request: ++this.#requests })
+  }
+
   send(conversationId: string, { id, text }: Message): void {
     this.#command({ type: 'send', conversationId, message: { id, text } })
   }
@@ -144,6 +155,7 @@ export class LiveServer implements Connection {
     this.#socket = socket
     socket.onopen = () => {
       this.#write({ type: 'start', run: this.#run, projectId: this.#projectId, open: [...this.#shown].map(([id, seq]) => ({ id, seq })) })
+      if (this.#watched !== undefined) this.#writeWatched()
       for (const { frame } of this.#waiting.values()) this.#write(frame)
     }
     socket.onmessage = ({ data }) => this.#receive(JSON.parse(data as string) as ServerFrame)

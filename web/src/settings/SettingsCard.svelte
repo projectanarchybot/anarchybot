@@ -1,14 +1,14 @@
 <script lang="ts">
   import type { Snippet } from 'svelte'
   import { narrow } from '../lib/app.svelte'
-  import type { SettingsGroup } from '../lib/route'
+  import { SETTINGS_GROUPS } from '../lib/route'
   import { t } from '../lib/texts'
   import IconTile from '../ui/IconTile.svelte'
   import type { IconName } from '../ui/icons'
-  import { groupLooks } from './groups'
+  import { groupLooks, type CardName } from './groups'
 
   type Props = {
-    group: SettingsGroup | 'tema' | 'idioma'
+    group: CardName
     action?: Snippet
     children: Snippet
     /** The address asks for this card. */
@@ -17,8 +17,8 @@
   let { group, action, children, wanted = false }: Props = $props()
 
   const id = $props.id()
-  // Theme and language stay in the list of groups, so they keep their names there.
-  const alone = $derived(narrow.current && group !== 'tema' && group !== 'idioma')
+  // The cards that share a screen of a phone keep their names there.
+  const alone = $derived(narrow.current && SETTINGS_GROUPS.some((name) => name === group))
   const look: { icon: IconName; tone: 'blue' | 'violet' | 'green' | 'orange' } = $derived(groupLooks[group])
 
   function show(card: HTMLElement) {

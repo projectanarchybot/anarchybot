@@ -1,6 +1,7 @@
 import archive from 'lucide-static/icons/archive.svg?raw'
 import arrowDown from 'lucide-static/icons/arrow-down.svg?raw'
 import arrowUp from 'lucide-static/icons/arrow-up.svg?raw'
+import bell from 'lucide-static/icons/bell.svg?raw'
 import calendarClock from 'lucide-static/icons/calendar-clock.svg?raw'
 import chartColumn from 'lucide-static/icons/chart-column.svg?raw'
 import check from 'lucide-static/icons/check.svg?raw'
@@ -39,8 +40,10 @@ import plug from 'lucide-static/icons/plug.svg?raw'
 import plus from 'lucide-static/icons/plus.svg?raw'
 import retry from 'lucide-static/icons/rotate-ccw.svg?raw'
 import search from 'lucide-static/icons/search.svg?raw'
+import send from 'lucide-static/icons/send.svg?raw'
 import settings from 'lucide-static/icons/settings-2.svg?raw'
 import shield from 'lucide-static/icons/shield-check.svg?raw'
+import smartphone from 'lucide-static/icons/smartphone.svg?raw'
 import squarePen from 'lucide-static/icons/square-pen.svg?raw'
 import squareTerminal from 'lucide-static/icons/square-terminal.svg?raw'
 import sunMoon from 'lucide-static/icons/sun-moon.svg?raw'
@@ -59,6 +62,7 @@ export const icons = {
   archive,
   arrowDown,
   arrowUp,
+  bell,
   calendarClock,
   chartColumn,
   check,
@@ -97,8 +101,10 @@ export const icons = {
   plus,
   retry,
   search,
+  send,
   settings,
   shield,
+  smartphone,
   squarePen,
   squareTerminal,
   sunMoon,

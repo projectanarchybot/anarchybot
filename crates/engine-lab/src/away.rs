@@ -8,7 +8,7 @@ use std::{
 
 use anyhow::{Result, ensure};
 use axum::{
-    Json, Router,
+    Router,
     body::Bytes,
     extract::{Path, State},
     http::{HeaderMap, StatusCode, header},
@@ -187,11 +187,12 @@ async fn take_push(
 async fn answer_bot(
     State(shared): State<Shared>,
     Path((bot, method)): Path<(String, String)>,
-    Json(body): Json<Value>,
+    body: Bytes,
 ) -> Response {
     if bot.strip_prefix("bot") != Some(TOKEN) {
         return StatusCode::UNAUTHORIZED.into_response();
     }
+    let body: Value = serde_json::from_slice(&body).unwrap_or_default();
     let result = match method.as_str() {
         "getMe" => json!({"username": "team_bot"}),
         "getUpdates" => {
@@ -218,5 +219,6 @@ async fn answer_bot(
             json!({"message_id": message_id})
         }
     };
-    Json(json!({"ok": true, "result": result})).into_response()
+    let answer = json!({"ok": true, "result": result}).to_string();
+    ([(header::CONTENT_TYPE, "application/json")], answer).into_response()
 }

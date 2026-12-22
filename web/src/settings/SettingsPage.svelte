@@ -11,8 +11,11 @@
   import BackupCard from './BackupCard.svelte'
   import ConnectorsCard from './ConnectorsCard.svelte'
   import GroupList from './GroupList.svelte'
+  import InstallCard from './InstallCard.svelte'
   import LanguageCard from './LanguageCard.svelte'
   import ModelsCard from './ModelsCard.svelte'
+  import NoticesCard from './NoticesCard.svelte'
+  import PlacesCard from './PlacesCard.svelte'
   import SpendLimitCard from './SpendLimitCard.svelte'
   import ThemeCard from './ThemeCard.svelte'
   import VaultCard from './VaultCard.svelte'
@@ -38,6 +41,10 @@
       <ModelsCard engines={settings.engines} wanted={group === name} />
     {:else if name === 'limite'}
       <SpendLimitCard limit={settings.limitUsd} {used} {estimated} wanted={group === name} />
+    {:else if name === 'avisos'}
+      <NoticesCard notices={settings.notices} wanted={group === name} />
+      <PlacesCard notices={settings.notices} sessions={settings.sessions} />
+      <InstallCard />
     {:else if name === 'conectores'}
       <ConnectorsCard connectors={settings.connectors} wanted={group === name} />
     {:else if name === 'cofre'}
@@ -63,7 +70,7 @@
   {#if !settings}
     {#if loading.busy}<Spinner label={t.settingsPage.loading} />{/if}
   {:else if alone}
-    {@render card(alone)}
+    <div class="flex flex-col gap-3">{@render card(alone)}</div>
   {:else if narrow.current}
     <div class="flex flex-col gap-3"><GroupList {settings} {used} {estimated} /></div>
   {:else}
@@ -74,6 +81,7 @@
         <LanguageCard />
       </div>
       <div class="flex flex-col gap-3.5">
+        {@render card('avisos')}
         {@render card('limite')}
         {@render card('cofre')}
       </div>

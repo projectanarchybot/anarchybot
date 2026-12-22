@@ -136,6 +136,11 @@ export class App {
     this.settings = await this.ask(question)
   }
 
+  /** What a visible tab shows, so that no notice is sent about it. */
+  watching(conversationId?: string): void {
+    this.#connection.watching?.(conversationId)
+  }
+
   /** After the person entered. */
   reconnect(): void {
     this.#connection.reconnect?.()
