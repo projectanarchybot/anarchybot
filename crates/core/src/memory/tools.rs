@@ -11,14 +11,16 @@ use std::{
 
 use anarchy_engine::{OfferedTool, ToolReply};
 use anarchy_store::{
-    Agent, AgentId, Autonomy, ConversationId, Kept, MessageId, Origin, ProjectId, ProposedPage,
-    StoreError,
+    Agent, AgentId, Autonomy, ConversationId, Kept, Origin, ProjectId, ProposedPage, StoreError,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::{LONGEST_NOTE, LONGEST_PAGE, fits, foldered, named};
-use crate::{CoreError, Event, Inner, log, now, prompt::outside_data};
+use crate::{
+    CoreError, Event, Inner, log, now,
+    prompt::{marked, outside_data},
+};
 
 const SEARCH: &str = "search_memory";
 const READ: &str = "read_memory";
@@ -259,11 +261,6 @@ impl Desk {
         self.inner.tell(Event::Memory);
         Ok(if self.acts { KEPT } else { WAITS }.to_owned())
     }
-}
-
-/// Data for the agent, between marks of their own.
-fn marked(data: &str) -> String {
-    outside_data(&MessageId::random().to_string(), data)
 }
 
 fn one_line(text: &str) -> String {

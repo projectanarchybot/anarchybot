@@ -17,6 +17,11 @@ pub enum CoreError {
     Folder,
     #[error("the tool of this engine is not installed")]
     NotInstalled,
+    #[error("what may be spent this month was spent")]
+    OverLimit,
+    /// The engine ended without what was asked of it.
+    #[error("the engine did not answer as asked")]
+    Unanswered,
     #[error("the sign-in did not finish")]
     NotSignedIn,
     #[error("the address of the connector did not answer")]

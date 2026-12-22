@@ -18,7 +18,7 @@ use tokio::{
     task::JoinSet,
     time::{Instant, sleep_until, timeout_at},
 };
-use tokio_util::sync::CancellationToken;
+use tokio_util::{sync::CancellationToken, task::TaskTracker};
 
 use crate::{
     Inner, log, now,
@@ -94,6 +94,8 @@ struct Wanted {
 struct Running {
     tasks: JoinSet<(String, ToolReply)>,
     requests: Vec<String>,
+    /// So that stopping waits for what a use holds to be let go.
+    tracker: TaskTracker,
 }
 
 impl Running {
@@ -107,7 +109,8 @@ impl Running {
             (None, decision) => conversation.answer(&request, decision).await,
             (Some(run), Decision::Allow) => {
                 self.requests.push(request.clone());
-                self.tasks.spawn(async move { (request, run.run().await) });
+                let used = async move { (request, run.run().await) };
+                self.tasks.spawn(self.tracker.track_future(used));
                 Ok(())
             }
             (Some(_), Decision::Deny(why)) => {
@@ -139,7 +142,10 @@ pub(crate) async fn converse(
     let said = draft.signals.said.clone();
     let mut deadline = None;
     let mut queue: VecDeque<(Wanted, ToolCall)> = VecDeque::new();
-    let mut running = Running::default();
+    let mut running = Running {
+        tracker: inner.tasks.clone(),
+        ..Running::default()
+    };
     let mut open: Option<Open<'_>> = None;
     loop {
         // One at a time is put to the person; the others wait their turn.
@@ -215,6 +221,8 @@ pub(crate) async fn converse(
             }
             Next::Used(request, reply) => {
                 running.requests.retain(|waiting| *waiting != request);
+                // What it says after a teammate answered goes below that answer.
+                draft.read_more |= draft.toolbox.take_answered();
                 conversation.reply(&request, reply).await?;
             }
             Next::Event(Ok(EngineEvent::Text(text))) => {

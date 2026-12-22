@@ -5,7 +5,9 @@ use std::{
     time::{Duration, Instant},
 };
 
-use anarchy_engine::{EngineError, FailureKind as EngineFailure, TurnFailure, TurnStatus};
+use anarchy_engine::{
+    EngineError, FailureKind as EngineFailure, TurnFailure, TurnOutcome, TurnStatus,
+};
 use anarchy_store::{
     ConversationId, Engine, Failure, FailureKind, Message, MessageId, Next, Profile, StartedTurn,
     Step, StepStatus, StoreError, TurnEnd, TurnResult, Usage,
@@ -20,7 +22,8 @@ use crate::{
     Activity, ActivityState, Event, Inner, Signals,
     engines::Answer,
     log, now, prices,
-    prompt::{prompt, with_answers},
+    prompt::{self, with_answers},
+    team,
     toolbox::Toolbox,
 };
 
@@ -89,6 +92,8 @@ pub(crate) struct Draft<'a> {
     pub(crate) gave_up: bool,
     /// Our own tools this turn offers.
     pub(crate) toolbox: Arc<Toolbox>,
+    /// All that was said, over every message, for a teammate that waits for it.
+    pub(crate) whole: Option<String>,
 }
 
 impl<'a> Draft<'a> {
@@ -99,6 +104,9 @@ impl<'a> Draft<'a> {
 
     pub(crate) fn add(&mut self, text: String) {
         self.text.push_str(&text);
+        if let Some(whole) = &mut self.whole {
+            whole.push_str(&text);
+        }
         self.inner.tell(Event::Text {
             conversation_id: self.turn.conversation_id.clone(),
             message_id: self.answer_id.clone(),
@@ -147,6 +155,7 @@ impl<'a> Draft<'a> {
             message: Message {
                 id: next,
                 at,
+                asked: None,
                 ..self.turn.answer.clone()
             },
         });
@@ -167,6 +176,7 @@ impl Inner {
                 }
                 Some(Next::OverLimit(conversation_id)) => {
                     drop(order);
+                    self.ended.send_replace(());
                     self.tell_activities(&conversation_id, None).await;
                     self.tell(Event::Workspace);
                 }
@@ -189,7 +199,11 @@ impl Inner {
         }
     }
 
-    async fn run(self: &Arc<Self>, turn: StartedTurn) {
+    async fn run(self: &Arc<Self>, mut turn: StartedTurn) {
+        // Before anything looks at what the agent may do.
+        if let Some(errand) = &turn.errand {
+            team::lend(&mut turn.agent.profile, &mut turn.folder, &errand.ceiling);
+        }
         let watch = self.watch_changes(&turn);
         let conversation_id = &turn.conversation_id;
         self.tell_activities(conversation_id, None).await;
@@ -206,9 +220,15 @@ impl Inner {
             saved: None,
             steps: HashMap::new(),
             gave_up: false,
-            toolbox: self.toolbox(&turn.agent, &turn.conversation_id, true).await,
+            toolbox: self
+                .toolbox(&turn.agent, &turn.conversation_id, true, Some(&turn))
+                .await,
+            whole: turn.errand.is_some().then(String::new),
         };
         let answer = self.answer(&turn, &stop, &mut draft).await;
+        if let Some(whole) = draft.whole.take() {
+            self.store.keep_answer(turn.id, team::cut_answer(whole));
+        }
         let (text, gave_up, answer_id) = (draft.text, draft.gave_up, draft.answer_id);
 
         let at = now();
@@ -222,12 +242,17 @@ impl Inner {
                 took_ms: at - turn.answer.at,
             },
         });
+        // What it was asked stays out of the session its own answers go on from.
+        if turn.errand.is_some() {
+            end.session = None;
+        }
         let engine = turn.agent.profile.engine;
         let session = end.session.clone();
         // So that the next answer of this conversation is never told before the end of this one.
         let order = self.order.lock().await;
         let finished = self.store.finish_turn(turn.id, engine, end).await;
         self.signals.lock().await.remove(&turn.id);
+        self.ended.send_replace(());
         if let Ok(true) = finished {
             // Deleted while it ran: the process given back for the next turn has none to wait for.
             drop(order);
@@ -256,7 +281,11 @@ impl Inner {
     ) -> Result<Answer, EngineError> {
         let session = turn.session.as_deref();
         let files = self.files.of(&turn.conversation_id);
-        let news = with_answers(prompt(&turn.news), &turn.answered)
+        let told = match &turn.errand {
+            Some(errand) => prompt::errand(&turn.news, &errand.from, &errand.task),
+            None => prompt::prompt(&turn.news),
+        };
+        let news = with_answers(told, &turn.answered)
             + &self.files.told(&turn.conversation_id, &turn.files, false);
         let answer = self
             .engines
@@ -270,7 +299,7 @@ impl Inner {
         // The tool forgot the conversation, but we did not.
         let story = match self.store.whole_story(turn.id).await {
             Ok(story) => {
-                with_answers(prompt(&story), &turn.answered)
+                with_answers(prompt::prompt(&story), &turn.answered)
                     + &self.files.told(&turn.conversation_id, &turn.files, true)
             }
             Err(error) => {
@@ -347,17 +376,7 @@ fn conclude(
             };
         }
     };
-    let count = |tokens: u64| i64::try_from(tokens).unwrap_or(i64::MAX);
-    let estimated = outcome.cost_usd.is_none() && profile.engine == Engine::Codex;
-    let usage = Usage {
-        input: count(outcome.usage.input),
-        cached_input: count(outcome.usage.cached_input),
-        output: count(outcome.usage.output),
-        cost_usd: outcome
-            .cost_usd
-            .or_else(|| estimated.then(|| prices::estimate(&profile.model, outcome.usage))),
-        estimated,
-    };
+    let usage = usage_of(profile.engine, &profile.model, &outcome);
     let (result, session) = match outcome.status {
         TurnStatus::Completed => (TurnResult::Done, session),
         TurnStatus::Interrupted => (TurnResult::Stopped, session),
@@ -370,6 +389,21 @@ fn conclude(
         result,
         session,
         usage,
+    }
+}
+
+/// What a turn took, with the cost worked out from the tokens when the engine does not say.
+pub(crate) fn usage_of(engine: Engine, model: &str, outcome: &TurnOutcome) -> Usage {
+    let count = |tokens: u64| i64::try_from(tokens).unwrap_or(i64::MAX);
+    let estimated = outcome.cost_usd.is_none() && engine == Engine::Codex;
+    Usage {
+        input: count(outcome.usage.input),
+        cached_input: count(outcome.usage.cached_input),
+        output: count(outcome.usage.output),
+        cost_usd: outcome
+            .cost_usd
+            .or_else(|| estimated.then(|| prices::estimate(model, outcome.usage))),
+        estimated,
     }
 }
 

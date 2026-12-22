@@ -1,15 +1,16 @@
 use rusqlite::{Connection, OptionalExtension, Row, Statement, params, types::Type};
 
 use crate::{
-    Agent, AgentId, ConnectorId, Profile, Project, Removal, Store, StoreError, Tools, TurnId,
-    approvals,
+    Agent, AgentId, ConnectorId, Profile, Project, Removal, Store, StoreError, Teamwork, Tools,
+    TurnId, approvals,
 };
 
 /// Every agent, or only one.
 const SELECT_AGENTS: &str = "SELECT id, name, role, instructions, engine, model, folder, shape,
     color, autonomy, tool_files, tool_commands, tool_web, limit_usd, removed_at IS NOT NULL,
     (SELECT group_concat(connector_id ORDER BY connector_id) FROM agent_connectors
-        WHERE agent_id = agents.id)
+        WHERE agent_id = agents.id),
+    delegates, calls, depth, fallback
     FROM agents WHERE ?1 IS NULL OR id = ?1 ORDER BY created_at, id";
 
 impl Store {
@@ -58,13 +59,15 @@ impl Store {
         let change = move |connection: &Connection| {
             let sql = "INSERT INTO agents
                 (name, role, instructions, engine, model, folder, shape, color, autonomy,
-                    tool_files, tool_commands, tool_web, limit_usd, id, created_at)
-                VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)
+                    tool_files, tool_commands, tool_web, limit_usd, delegates, calls, depth,
+                    fallback, id, created_at)
+                VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16,
+                    ?17, ?18, ?19)
                 ON CONFLICT (id) DO NOTHING";
             let mut insert = connection.prepare(sql)?;
             bind_profile(&mut insert, &profile)?;
-            insert.raw_bind_parameter(14, &id)?;
-            insert.raw_bind_parameter(15, at)?;
+            insert.raw_bind_parameter(18, &id)?;
+            insert.raw_bind_parameter(19, at)?;
             if insert.raw_execute()? > 0 {
                 connect(connection, &id, &profile.tools.connectors)?;
             }
@@ -93,11 +96,12 @@ impl Store {
             }
             let sql = "UPDATE agents SET name = ?1, role = ?2, instructions = ?3, engine = ?4,
                 model = ?5, folder = ?6, shape = ?7, color = ?8, autonomy = ?9, tool_files = ?10,
-                tool_commands = ?11, tool_web = ?12, limit_usd = ?13
-                WHERE id = ?14 AND removed_at IS NULL";
+                tool_commands = ?11, tool_web = ?12, limit_usd = ?13, delegates = ?14,
+                calls = ?15, depth = ?16, fallback = ?17
+                WHERE id = ?18 AND removed_at IS NULL";
             let mut update = connection.prepare(sql)?;
             bind_profile(&mut update, &profile)?;
-            update.raw_bind_parameter(14, &id)?;
+            update.raw_bind_parameter(18, &id)?;
             match update.raw_execute()? {
                 0 => Err(StoreError::NotFound("agent")),
                 _ => Ok(connect(connection, &id, &profile.tools.connectors)?),
@@ -174,8 +178,10 @@ fn connect(
     Ok(())
 }
 
-/// Fills the first thirteen values of a statement, in the order of the fields.
+/// Fills the first seventeen values of a statement, in the order of the fields.
 fn bind_profile(statement: &mut Statement<'_>, profile: &Profile) -> rusqlite::Result<()> {
+    let calls = serde_json::to_string(&profile.team.calls)
+        .map_err(|error| rusqlite::Error::ToSqlConversionFailure(error.into()))?;
     let values = params![
         profile.name,
         profile.role,
@@ -190,6 +196,10 @@ fn bind_profile(statement: &mut Statement<'_>, profile: &Profile) -> rusqlite::R
         profile.tools.commands,
         profile.tools.web,
         profile.limit_usd,
+        profile.team.delegates,
+        calls,
+        profile.team.depth,
+        profile.team.fallback,
     ];
     (1_usize..)
         .zip(values)
@@ -237,6 +247,14 @@ fn read_agent(row: &Row<'_>) -> rusqlite::Result<Agent> {
                 connectors: connector_ids(row.get(15)?)?,
             },
             limit_usd: row.get(13)?,
+            team: Teamwork {
+                delegates: row.get(16)?,
+                calls: serde_json::from_str(&row.get::<_, String>(17)?).map_err(|error| {
+                    rusqlite::Error::FromSqlConversionFailure(17, Type::Text, error.into())
+                })?,
+                depth: row.get(18)?,
+                fallback: row.get(19)?,
+            },
         },
         removed: row.get(14)?,
     })

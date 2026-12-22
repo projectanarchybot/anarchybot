@@ -8,7 +8,7 @@ use std::{
 use anarchy_core::{Core, Event, Programs, Request, Settings, Vault};
 use anarchy_store::{
     AgentId, Autonomy, Color, ConversationId, Engine, MessageId, Profile, ProjectId, Shape, Store,
-    Tools,
+    Teamwork, Tools,
 };
 use anyhow::{Context, Result};
 use tempfile::TempDir;
@@ -113,6 +113,7 @@ impl Team {
             autonomy: Autonomy::Ask,
             tools: Tools::default(),
             limit_usd: None,
+            team: Teamwork::default(),
         };
         adjust(&mut profile);
         let id = AgentId::random();

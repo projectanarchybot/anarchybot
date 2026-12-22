@@ -11,8 +11,8 @@ use anarchy_store::{
     AgentId, AgentTurn, Answer, Approval, ApprovalId, Ask, Attachment, AttachmentId,
     AttachmentKind, Autonomy, Color, Conversation, ConversationId, Engine, Exact, Failure,
     FailureKind, Line, MessageId, NewMessage, Next, Page, Profile, Project, ProjectId, Sent, Shape,
-    StartedTurn, Step, StepKind, StepStatus, Store, StoreError, Tools, TurnEnd, TurnResult,
-    TurnState, Usage, backups, restore,
+    StartedTurn, Step, StepKind, StepStatus, Store, StoreError, Teamwork, Tools, TurnEnd,
+    TurnResult, TurnState, Usage, backups, restore,
 };
 use anyhow::{Context, Result, bail};
 use tempfile::TempDir;
@@ -38,6 +38,7 @@ fn profile(name: &str) -> Profile {
         autonomy: Autonomy::Ask,
         tools: Tools::default(),
         limit_usd: None,
+        team: Teamwork::default(),
     }
 }
 

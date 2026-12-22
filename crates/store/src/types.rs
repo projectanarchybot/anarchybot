@@ -90,7 +90,7 @@ text_ids!(
 macro_rules! text_enums {
     ($($(#[$meta:meta])* $name:ident { $($(#[$note:meta])* $variant:ident = $text:literal),+ $(,)? })+) => {$(
         $(#[$meta])*
-        #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
         pub enum $name {
             $($(#[$note])* #[serde(rename = $text)] $variant,)+
         }
@@ -139,6 +139,7 @@ text_enums! {
         /// It refused the key.
         Refused = "refused",
     }
+    /// From the one that may do least to the one that may do most.
     Autonomy {
         /// Reads, and changes nothing.
         Read = "read",
@@ -154,6 +155,8 @@ text_enums! {
         Command = "command",
         Web = "web",
         Tool = "tool",
+        /// A request to a teammate.
+        Ask = "ask",
     }
     StepStatus {
         Running = "running",
@@ -192,7 +195,7 @@ text_enums! {
 }
 
 /// Orders the turns, and never repeats.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct TurnId(pub(crate) i64);
 
 /// What removing an agent leaves to be done.
@@ -231,6 +234,72 @@ pub struct Profile {
     /// What it may spend in a month.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub limit_usd: Option<f64>,
+    #[serde(default)]
+    pub team: Teamwork,
+}
+
+/// The longest chain of requests from one agent to another.
+pub const DEEPEST: u8 = 3;
+
+/// Whom an agent may ask to do a part of its work.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Teamwork {
+    pub delegates: bool,
+    /// Whom it may ask. None means anyone of the team.
+    pub calls: Vec<AgentId>,
+    /// How long a chain of requests it starts may grow.
+    pub depth: u8,
+    /// Who answers when the one asked cannot.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fallback: Option<AgentId>,
+}
+
+impl Default for Teamwork {
+    fn default() -> Self {
+        Self {
+            delegates: false,
+            calls: Vec::new(),
+            depth: DEEPEST,
+            fallback: None,
+        }
+    }
+}
+
+/// The most a turn that a teammate asked for may do: never more than whoever asked.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Ceiling {
+    pub autonomy: Autonomy,
+    pub tools: Tools,
+    pub secrets: Vec<SecretId>,
+    /// Where the one who asked works.
+    pub folder: String,
+    /// Those who asked, the first first.
+    pub chain: Vec<AgentId>,
+    /// How long the chain may grow.
+    pub depth: u8,
+    /// The turn the whole chain began with.
+    pub root: TurnId,
+}
+
+/// Who asked for an answer, and what.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AskedBy {
+    pub agent_id: AgentId,
+    pub task: String,
+    /// Who was asked first and could not answer.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub instead_of: Option<AgentId>,
+}
+
+/// What a turn that a teammate asked for is told, and held to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Errand {
+    /// The name of who asked.
+    pub from: String,
+    pub task: String,
+    pub ceiling: Ceiling,
 }
 
 /// The groups of tools an agent has.
@@ -307,6 +376,9 @@ pub struct Message {
     /// Who took it in while answering.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub read_by: Option<AgentId>,
+    /// The teammate whose request it answers.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub asked: Option<AskedBy>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -431,6 +503,8 @@ pub struct StartedTurn {
     pub files: Vec<Attached>,
     /// What the person answered since the agent last worked.
     pub answered: Vec<Answered>,
+    /// Present when a teammate asked for this turn.
+    pub errand: Option<Errand>,
 }
 
 /// What a turn would start with, known ahead of it.

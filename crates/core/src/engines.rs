@@ -7,8 +7,9 @@ use std::{
 };
 
 use anarchy_engine::{
-    ClaudePool, EngineError, FailureKind, TokenUsage, TurnFailure, TurnOutcome, TurnStatus,
-    claude::ClaudeOptions,
+    ClaudePool, EngineError, FailureKind, OfferedTool, TokenUsage, TurnFailure, TurnOutcome,
+    TurnStatus,
+    claude::{ClaudeConversation, ClaudeOptions},
     codex::{CodexAccess, CodexOptions, CodexServer},
 };
 use anarchy_store::{
@@ -19,6 +20,7 @@ use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 use crate::{
+    assemble::{Proposal, coordinate},
     gate::{converse, stopped},
     prompt,
     toolbox::Toolbox,
@@ -98,10 +100,14 @@ impl Engines {
             });
         }
         let profile = &turn.agent.profile;
+        // One a teammate asked for starts anew and ends with it.
+        let asked = turn.errand.is_some();
         self.make_files_folder(files, profile.engine)?;
         match profile.engine {
             Engine::Claude => {
-                let warmed = self.take_warm(&turn.conversation_id, &turn.agent.id);
+                let warmed = (!asked)
+                    .then(|| self.take_warm(&turn.conversation_id, &turn.agent.id))
+                    .flatten();
                 let known = session.and_then(|session| Uuid::parse_str(session).ok());
                 let session_id = known.or(warmed).unwrap_or_else(Uuid::new_v4);
                 let options = ClaudeOptions {
@@ -112,7 +118,7 @@ impl Engines {
                 let mut conversation = self.claude.checkout(options)?;
                 let outcome = converse(&mut conversation, prompt, stop, draft).await?;
                 // After a failure the next turn may not continue this session.
-                if !matches!(outcome.status, TurnStatus::Failed(_)) {
+                if !asked && !matches!(outcome.status, TurnStatus::Failed(_)) {
                     self.claude.checkin(conversation);
                 }
                 Ok(Answer {
@@ -121,7 +127,9 @@ impl Engines {
                 })
             }
             Engine::Codex => {
-                self.take_warm(&turn.conversation_id, &turn.agent.id);
+                if !asked {
+                    self.take_warm(&turn.conversation_id, &turn.agent.id);
+                }
                 // A thread keeps the tools it began with: with others, it starts anew.
                 let tools = draft.toolbox.fingerprint();
                 let kept = session.map(|session| {
@@ -153,6 +161,58 @@ impl Engines {
                     outcome,
                     session: Some(session),
                 })
+            }
+        }
+    }
+
+    /// Runs the one turn of the coordinator: a process of its own, with no tool but ours.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "one call, and nothing to group them by"
+    )]
+    pub(crate) async fn consult(
+        &self,
+        engine: Engine,
+        model: &str,
+        system: &str,
+        tool: OfferedTool,
+        folder: &Path,
+        goal: &str,
+        proposal: &mut Proposal,
+        stop: &CancellationToken,
+    ) -> Result<TurnOutcome, EngineError> {
+        self.make_files_folder(folder, engine)?;
+        let offered: Arc<[OfferedTool]> = Arc::from([tool]);
+        match engine {
+            Engine::Claude => {
+                let options = ClaudeOptions {
+                    launch: self.claude_launch(&folder.to_string_lossy()),
+                    model: model.to_owned(),
+                    system_prompt: system.to_owned(),
+                    memory: String::new(),
+                    tools: Vec::new(),
+                    offered,
+                    read_also: Vec::new(),
+                    session_id: Uuid::new_v4(),
+                    resume: false,
+                };
+                let mut conversation = ClaudeConversation::start(options)?;
+                coordinate(&mut conversation, goal, proposal, stop).await
+            }
+            Engine::Codex => {
+                let options = CodexOptions {
+                    model: Some(model.to_owned()),
+                    instructions: Some(system.to_owned()),
+                    resume: None,
+                    access: CodexAccess::ReadFolder,
+                    shell: false,
+                    web: false,
+                    offered,
+                    read_also: Vec::new(),
+                };
+                let server = self.codex().await?;
+                let mut conversation = server.open(folder, &options).await?;
+                coordinate(&mut conversation, goal, proposal, stop).await
             }
         }
     }

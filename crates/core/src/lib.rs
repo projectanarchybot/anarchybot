@@ -2,6 +2,7 @@
 
 mod accounts;
 mod approvals;
+mod assemble;
 mod attachments;
 mod browsers;
 mod changes;
@@ -23,6 +24,7 @@ mod routines;
 mod secrets;
 mod steering;
 mod steps;
+mod team;
 mod toolbox;
 mod turn;
 mod vault;
@@ -37,13 +39,13 @@ use std::{
 };
 
 use anarchy_store::{
-    Agent, AgentId, Answer, ApprovalId, Attachment, Chosen, Conversation, ConversationId,
-    ConversationSummary, MessageId, NewMessage, Page, Profile, Project, ProjectId, Sent, Store,
-    StoreError, TurnId,
+    Agent, AgentId, Answer, ApprovalId, Askers, Attachment, Chosen, Conversation, ConversationId,
+    ConversationSummary, DEEPEST, MessageId, NewMessage, Page, Profile, Project, ProjectId, Sent,
+    Store, StoreError, TurnId,
 };
 use anarchy_tools::Http;
 use tokio::{
-    sync::{Mutex, Notify, broadcast, oneshot},
+    sync::{Mutex, Notify, broadcast, oneshot, watch},
     task::JoinHandle,
 };
 use tokio_util::{
@@ -170,6 +172,12 @@ struct Inner {
     order: Mutex<()>,
     /// Something new may be waiting in the queue.
     wake: Notify,
+    /// Where the coordinator, which has no project, runs.
+    assembly_folder: PathBuf,
+    /// How the team being assembled is stopped.
+    assembling: sync::Mutex<Option<CancellationToken>>,
+    /// A turn ended or was taken out of the queue, which a teammate may be waiting for.
+    ended: watch::Sender<()>,
     /// The next time a routine runs by the clock may be another.
     rescheduled: Notify,
     /// How to reach each running turn. Whoever comes first, the turn or the one who wants it,
@@ -228,11 +236,14 @@ impl Core {
             events: broadcast::Sender::new(EVENT_QUEUE),
             order: Mutex::default(),
             wake: Notify::new(),
+            ended: watch::Sender::new(()),
             rescheduled: Notify::new(),
             signals: Mutex::default(),
             turns_at_once: settings.turns_at_once.max(1),
             files: Files::new(std::path::absolute(&settings.files)?),
             changes: Tracking::new(&settings.data)?,
+            assembly_folder: std::path::absolute(settings.data.join("assembly"))?,
+            assembling: sync::Mutex::default(),
             tasks: TaskTracker::new(),
             stop: stop.clone(),
             listeners: sync::Mutex::default(),
@@ -345,6 +356,7 @@ impl Core {
         for turn in removal.running {
             self.inner.signals(turn).await.stop.cancel();
         }
+        self.inner.ended.send_replace(());
         // The line moved where nothing was running for it to tell by itself.
         for conversation_id in removal.left_line {
             self.inner.tell_activities(&conversation_id, None).await;
@@ -470,11 +482,15 @@ impl Core {
         conversation_id: ConversationId,
         agent_id: AgentId,
     ) -> Result<(), CoreError> {
+        // What it asked of others ends with it.
+        let asked = Askers::Agent(conversation_id.clone(), agent_id.clone());
+        self.inner.withdraw(asked).await;
         let (running, cancelled) = self
             .inner
             .store
             .stop(conversation_id.clone(), agent_id, now())
             .await?;
+        self.inner.ended.send_replace(());
         for asked in cancelled {
             self.inner.tell_approval(asked).await;
         }
@@ -573,6 +589,7 @@ impl Inner {
                 approval: None,
                 answered: message.answered,
                 read_by: None,
+                asked: None,
             },
         });
         if let Some(agent_ids) = team {
@@ -684,6 +701,11 @@ async fn checked(mut profile: Profile) -> Result<Profile, CoreError> {
     // As they are read back, so that saving the same ones changes nothing.
     profile.tools.connectors.sort_by_key(ToString::to_string);
     profile.tools.connectors.dedup();
+    if !(1..=DEEPEST).contains(&profile.team.depth) {
+        return Err(CoreError::Invalid("a chain of requests has 1 to 3"));
+    }
+    profile.team.calls.sort_by_key(ToString::to_string);
+    profile.team.calls.dedup();
     amount(profile.limit_usd)?;
     if let Some(folder) = &profile.folder {
         profile.folder = Some(existing_folder(folder).await?);
@@ -719,7 +741,7 @@ async fn existing_folder(folder: &str) -> Result<String, CoreError> {
 
 #[cfg(test)]
 mod tests {
-    use anarchy_store::{Autonomy, Color, Engine, Shape, Tools};
+    use anarchy_store::{Autonomy, Color, Engine, Shape, Teamwork, Tools};
 
     use super::*;
 
@@ -736,6 +758,7 @@ mod tests {
             autonomy: Autonomy::Ask,
             tools: Tools::default(),
             limit_usd: None,
+            team: Teamwork::default(),
         }
     }
 
