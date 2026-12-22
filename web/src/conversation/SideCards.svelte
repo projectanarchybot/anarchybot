@@ -120,7 +120,7 @@
       {#each happened as one (one.key)}
         <li class="flex min-h-9 items-center gap-2 text-13">
           <span class="min-w-9 flex-none text-muted tabular-nums">{since(one.at, roughNow())}</span>
-          <Bot agent={app.agent(one.agentId)} size={24} state="done" />
+          <Bot agent={app.agent(one.agentId)} size={24} state="done" still />
           <span class="min-w-0 flex-1 truncate" title={one.text}>{one.text}</span>
         </li>
       {/each}

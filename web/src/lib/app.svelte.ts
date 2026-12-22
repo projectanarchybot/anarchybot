@@ -289,9 +289,11 @@ export class App {
 
   mark(messageId: string): void {
     this.marked = messageId
-    setTimeout(() => {
+    const clear = () => {
       if (this.marked === messageId) this.marked = undefined
-    }, MARK_STAYS_MS)
+    }
+    // The time counts from the frame that shows it: putting a long conversation on screen may take a while.
+    requestAnimationFrame(() => setTimeout(clear, MARK_STAYS_MS))
   }
 
   /** Shows what is already here at once; asks the server only the first time. */
