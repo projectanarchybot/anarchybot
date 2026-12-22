@@ -39,9 +39,11 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::Assemble { .. }
         | Command::Create { .. }
         | Command::CreateAgent { .. }
+        | Command::MoveConversation { .. }
         | Command::NewCallAddress { .. }
         | Command::OpenPreview { .. }
         | Command::PreviewPorts
+        | Command::PutFolder { .. }
         | Command::PutGroup { .. }
         | Command::PutMemoryPage { .. }
         | Command::PutRoutine { .. }
@@ -51,6 +53,7 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::RemoveAgent { .. }
         | Command::RemoveAttachment { .. }
         | Command::RemoveConversation { .. }
+        | Command::RemoveFolder { .. }
         | Command::RemoveGroup { .. }
         | Command::RemoveMemoryNote { .. }
         | Command::RemoveMemoryPage { .. }
@@ -153,7 +156,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 97);
+        assert_eq!(kinds.len(), 100);
         Ok(())
     }
 }

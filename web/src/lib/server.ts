@@ -100,10 +100,10 @@ export class LiveServer implements Connection {
     })
   }
 
-  create(conversationId: string, agentIds: string[], { id, text }: Message, files: File[] = []): void {
+  create(conversationId: string, agentIds: string[], { id, text }: Message, files: File[] = [], folderId?: string): void {
     this.#shown.set(conversationId, undefined)
     this.attach(conversationId, files)
-    this.#command({ type: 'create', conversationId, agentIds, message: { id, text } })
+    this.#command({ type: 'create', conversationId, agentIds, message: { id, text }, folderId })
   }
 
   attach(conversationId: string, files: File[]): void {

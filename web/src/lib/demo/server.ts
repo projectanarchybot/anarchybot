@@ -167,6 +167,20 @@ export class DemoServer implements Connection {
             .map((group) => ({ ...group, agentIds: group.agentIds.filter((id) => id !== question.agentId) }))
             .filter((group) => group.agentIds.length > 0),
         })
+      case 'putFolder': {
+        const { id, projectId, name } = question
+        const folders = replaced(this.#workspace.folders ?? [], { id, projectId, name })
+        return this.#setWorkspace({ folders: folders.sort((a, b) => a.name.localeCompare(b.name)) })
+      }
+      case 'removeFolder':
+        return this.#setWorkspace({
+          folders: without(this.#workspace.folders ?? [], question.id),
+          conversations: this.#workspace.conversations.map((one) =>
+            one.folderId === question.id ? { ...one, folderId: undefined } : one,
+          ),
+        })
+      case 'moveConversation':
+        return this.#setSummary(question.conversationId, { folderId: question.folderId })
       case 'putGroup': {
         const { id, projectId, name, agentIds } = question
         return this.#setWorkspace({ groups: replaced(this.#workspace.groups ?? [], { id, projectId, name, agentIds }) })
@@ -369,12 +383,12 @@ export class DemoServer implements Connection {
     this.#setWorkspace({ agents: known ? agents.map((agent) => (agent.id === id ? next : agent)) : [...agents, next] })
   }
 
-  create(id: string, agentIds: string[], message: Message, files: File[] = []): void {
+  create(id: string, agentIds: string[], message: Message, files: File[] = [], folderId?: string): void {
     const conversation = begin(id, agentIds, message)
     this.#conversations.set(id, conversation)
     if (files.length > 0) this.attach(id, files)
     this.#setWorkspace({
-      conversations: [{ id, title: conversation.title, agentIds, latest: message.text, waiting: 0 }, ...this.#workspace.conversations],
+      conversations: [{ id, title: conversation.title, agentIds, latest: message.text, waiting: 0, folderId }, ...this.#workspace.conversations],
       projects: this.#workspace.projects.map((one) =>
         one.id === this.#workspace.project?.id ? { ...one, conversations: one.conversations + 1 } : one,
       ),

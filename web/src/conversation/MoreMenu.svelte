@@ -3,11 +3,13 @@
 
   const confirm = later(() => import('../ui/Confirm.svelte'))
   const renameDialog = later(() => import('./RenameDialog.svelte'))
+  const moveDialog = later(() => import('../folders/MoveDialog.svelte'))
 </script>
 
 <script lang="ts">
   import { narrow, useApp } from '../lib/app.svelte'
   import type { ConversationView } from '../lib/conversation.svelte'
+  import { foldersOf } from '../folders/folders'
   import { browserHref } from '../lib/route'
   import { t } from '../lib/texts'
   import Icon from '../ui/Icon.svelte'
@@ -30,7 +32,9 @@
   let menu = $state<HTMLElement>()
   let opener = $state<HTMLElement>()
   let open = $state(false)
+  const folders = $derived(app.workspace ? foldersOf(app.workspace) : [])
   let renaming = $state(false)
+  let moving = $state(false)
   let removing = $state(false)
 
   /** The menu goes first, so that the focus is back on its button before anything else opens. */
@@ -88,6 +92,7 @@
     {/if}
     {#if app.participates}
       {@render line('pencil', t.conversationMenu.rename, () => (renaming = true))}
+      {#if folders.length > 0}{@render line('folder', t.conversationMenu.keepIn, () => (moving = true))}{/if}
       {@render line('trash', t.conversationMenu.remove, () => (removing = true), 'text-red-ink')}
     {/if}
   </ul>
@@ -96,6 +101,11 @@
 {#if renaming}
   {#await renameDialog() then { default: RenameDialog }}
     <RenameDialog {conversation} onclose={() => (renaming = false)} />
+  {/await}
+{/if}
+{#if moving}
+  {#await moveDialog() then { default: MoveDialog }}
+    <MoveDialog conversationId={conversation.id} {folders} onclose={() => (moving = false)} />
   {/await}
 {/if}
 {#if removing}

@@ -1,8 +1,19 @@
+<script module lang="ts">
+  import { later } from './lib/lazy'
+
+  // Only for who keeps folders.
+  const folderList = later(() => import('./folders/FolderList.svelte'))
+</script>
+
 <script lang="ts">
+  import ConversationLink from './folders/ConversationLink.svelte'
+  import { takesConversation } from './folders/drag'
+  import { foldersOf, keptIn } from './folders/folders'
+  import NewFolderButton from './folders/NewFolderButton.svelte'
   import { useApp } from './lib/app.svelte'
   import { parentFolder } from './lib/folders'
   import type { Workspace } from './lib/protocol'
-  import { AGENTS, conversationHref, REQUESTS, sectionOf, type Route } from './lib/route'
+  import { AGENTS, REQUESTS, sectionOf, type Route } from './lib/route'
   import { sections } from './lib/sections'
   import { t } from './lib/texts'
   import ProjectMenu from './projects/ProjectMenu.svelte'
@@ -19,6 +30,7 @@
 
   const app = useApp()
   const PROJECTS = 'projects'
+  const folders = $derived(foldersOf(workspace))
 </script>
 
 {#snippet section(icon: IconName, label: string, page: Route['page'], href: string, count = 0)}
@@ -67,25 +79,22 @@
   </nav>
 
   <nav class="flex min-h-0 flex-1 flex-col" aria-labelledby="conversations">
-    <h2 class="flex h-7.5 flex-none items-center px-3 text-13 text-muted" id="conversations">{t.conversations}</h2>
-    <ul class="-m-1 flex flex-col gap-0.5 overflow-y-auto p-1 [scrollbar-width:thin]">
-      {#each workspace.conversations as conversation (conversation.id)}
-        {const current = $derived(conversation.id === app.currentId)}
-        <li>
-          <a
-            href={conversationHref(conversation.id)}
-            class={[
-              'flex h-10.5 items-center gap-2.5 rounded-[14px] px-3',
-              current ? 'bg-card font-medium shadow-[0_1px_3px_#0000001a]' : 'text-muted hover:text-ink',
-            ]}
-            aria-current={current ? 'page' : undefined}
-          >
-            <span class="min-w-0 flex-1 truncate">{conversation.title}</span>
-            {#if conversation.waiting}
-              <span class="size-2 flex-none rounded-full bg-orange"><span class="sr-only">{t.waitingForYou}</span></span>
-            {/if}
-          </a>
-        </li>
+    <div class="flex h-7.5 flex-none items-center justify-between px-3">
+      <h2 class="text-13 text-muted" id="conversations">{t.conversations}</h2>
+      {#if app.participates && workspace.project}
+        <span class="-mr-1.5 flex text-muted"><NewFolderButton projectId={workspace.project.id} size={30} iconSize={16} /></span>
+      {/if}
+    </div>
+    <!-- Letting a conversation go outside every folder takes it out of the one it was in. -->
+    <ul
+      class="-m-1 flex flex-1 flex-col gap-0.5 overflow-y-auto p-1 [scrollbar-width:thin]"
+      {@attach takesConversation((id) => app.moveConversation(id))}
+    >
+      {#if folders.length > 0}
+        {#await folderList() then { default: FolderList }}<FolderList {workspace} {folders} />{/await}
+      {/if}
+      {#each keptIn(workspace) as conversation (conversation.id)}
+        <li><ConversationLink {conversation} /></li>
       {/each}
     </ul>
   </nav>

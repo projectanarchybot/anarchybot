@@ -5,7 +5,8 @@ use std::{collections::HashMap, sync::Arc, time::Duration};
 
 use anarchy_core::{CoreError, Models};
 use anarchy_store::{
-    Agent, AgentId, Asked, ConversationSummary, Group, ProjectId, ProjectUse, Spending, StoreError,
+    Agent, AgentId, Asked, ConversationSummary, Folder, Group, ProjectId, ProjectUse, Spending,
+    StoreError,
 };
 use axum::extract::ws::Utf8Bytes;
 use tokio::{sync::watch, time::sleep};
@@ -32,12 +33,23 @@ struct Common {
     providers: Vec<ProviderModels>,
     requests: Vec<Asked>,
     groups: Vec<Group>,
+    folders: Vec<Folder>,
     spending: Spending,
     skill_proposals: u32,
 }
 
 async fn common(app: &App) -> Result<Common, CoreError> {
-    let (projects, agents, free_since, requests, spending, providers, skill_proposals, groups) = tokio::try_join!(
+    let (
+        projects,
+        agents,
+        free_since,
+        requests,
+        spending,
+        providers,
+        skill_proposals,
+        groups,
+        folders,
+    ) = tokio::try_join!(
         app.core.project_uses(),
         app.core.agents(),
         app.core.last_turn_ends(),
@@ -46,6 +58,7 @@ async fn common(app: &App) -> Result<Common, CoreError> {
         app.core.providers(),
         app.core.skill_proposals_waiting(),
         app.core.groups(),
+        app.core.folders(),
     )?;
     Ok(Common {
         projects,
@@ -62,6 +75,7 @@ async fn common(app: &App) -> Result<Common, CoreError> {
             .collect(),
         requests,
         groups,
+        folders,
         spending,
         skill_proposals,
     })
@@ -84,6 +98,7 @@ async fn read(app: &App, common: &Common, shown: &ProjectUse) -> Result<Utf8Byte
                 conversation,
                 latest,
                 waiting,
+                folder_id,
                 ..
             } = summary;
             let latest = match latest {
@@ -101,6 +116,7 @@ async fn read(app: &App, common: &Common, shown: &ProjectUse) -> Result<Utf8Byte
                 agent_ids: conversation.agent_ids,
                 latest,
                 waiting,
+                folder_id,
             }
         })
         .collect();
@@ -143,6 +159,7 @@ async fn read(app: &App, common: &Common, shown: &ProjectUse) -> Result<Utf8Byte
         },
         conversations,
         groups: &common.groups,
+        folders: &common.folders,
         live,
         requests: &common.requests,
         routines_rev: app.hub.routines_rev(),

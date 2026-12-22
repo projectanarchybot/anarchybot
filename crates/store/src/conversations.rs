@@ -172,7 +172,8 @@ impl Store {
         self.read(move |connection| {
             let sql = "SELECT c.id, c.title, c.updated_at, m.agent_id, substr(m.text, 1, ?2),
                     (SELECT count(*) FROM approvals a
-                        WHERE a.answer IS NULL AND a.conversation_id = c.id)
+                        WHERE a.answer IS NULL AND a.conversation_id = c.id),
+                    c.folder_id
                 FROM conversations c LEFT JOIN messages m
                     ON m.seq = (SELECT seq FROM messages WHERE conversation_id = c.id
                         AND text <> '' ORDER BY seq DESC LIMIT 1)
@@ -188,6 +189,7 @@ impl Store {
                     waiting: row.get(5)?,
                     latest: row.get::<_, Option<String>>(4)?.map(|text| (author, text)),
                     updated_at: row.get(2)?,
+                    folder_id: row.get(6)?,
                     conversation: Conversation {
                         agent_ids: participants(connection, &id)?,
                         project_id: project_id.clone(),

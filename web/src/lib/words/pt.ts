@@ -22,6 +22,7 @@ const pt = {
   settingsNote: 'Contas, limite e acesso',
   conversations: 'Conversas',
   newConversation: 'Nova conversa',
+  newFolder: 'Nova pasta',
   openSearch: 'Buscar',
   sections: 'Seções',
   project: 'Projeto',
@@ -152,6 +153,7 @@ const pt = {
   seeCode: 'Ver código',
   attachments: 'Anexos',
   conversationMenu: {
+    keepIn: 'Guardar em',
     more: 'Mais opções',
     attachments: (n: number) => (n === 0 ? 'Anexos' : `Anexos, ${n}`),
     addAttachment: 'Anexar',

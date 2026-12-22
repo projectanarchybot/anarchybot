@@ -21,6 +21,7 @@ const en: Words = {
   settingsNote: 'Accounts, limit and access',
   conversations: 'Conversations',
   newConversation: 'New conversation',
+  newFolder: 'New folder',
   openSearch: 'Search',
   sections: 'Sections',
   project: 'Project',
@@ -151,6 +152,7 @@ const en: Words = {
   seeCode: 'See the code',
   attachments: 'Attachments',
   conversationMenu: {
+    keepIn: 'Keep in',
     more: 'More options',
     attachments: (n) => (n === 0 ? 'Attachments' : `Attachments, ${n}`),
     addAttachment: 'Attach',

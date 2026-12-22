@@ -41,6 +41,7 @@
   const morePage = later(() => import('./MorePage.svelte'))
   const browserPage = later(() => import('./browser/BrowserPage.svelte'))
   const search = later(() => import('./search/Search.svelte'))
+  const openFolder = later(() => import('./folders/FolderPage.svelte'))
   const newConversation = later(() => import('./NewConversation.svelte'))
   const folderDialog = later(() => import('./projects/FolderDialog.svelte'))
   const assembleDialog = later(() => import('./team/AssembleDialog.svelte'))
@@ -156,6 +157,8 @@
         {@render routines(workspace)}
       {:else if app.route.page === 'memory'}
         {@render memory(workspace)}
+      {:else if app.route.page === 'folder' && narrow.current}
+        {#await openFolder() then { default: FolderPage }}<FolderPage {workspace} id={app.route.id} />{/await}
       {:else if app.route.page === 'requests'}
         {@render requests(workspace)}
       {:else if app.route.page === 'settings'}

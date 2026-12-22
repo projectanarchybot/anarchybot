@@ -26,6 +26,17 @@ const pt = {
     removeText: 'As conversas começadas com ele continuam como estão.',
     none: 'Nenhum grupo neste projeto.',
   },
+  folders: {
+    create: 'Nova pasta',
+    keepIn: 'Guardar em',
+    none: 'Nenhuma pasta',
+    more: (name: string) => `Opções da pasta ${name}`,
+    rename: 'Mudar o nome',
+    remove: 'Apagar pasta',
+    removeTitle: (name: string) => `Apagar a pasta “${name}”?`,
+    removeText: 'As conversas dentro dela ficam soltas. Nenhuma é apagada.',
+    empty: 'Nenhuma conversa nesta pasta.',
+  },
   routinesPage: {
     add: 'Nova rotina',
     none: 'Nenhuma rotina ainda.',

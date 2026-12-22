@@ -1,6 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte'
   import MentionField from './conversation/MentionField.svelte'
+  import { foldersOf } from './folders/folders'
   import GroupChips from './groups/GroupChips.svelte'
   import GroupsDialog from './groups/GroupsDialog.svelte'
   import { narrow, useApp } from './lib/app.svelte'
@@ -20,6 +21,7 @@
   import type { IconName } from './ui/icons'
   import { more } from './ui/moreIcons'
   import NameDialog from './ui/NameDialog.svelte'
+  import Select from './ui/Select.svelte'
 
   type Props = { workspace: Workspace }
   let { workspace }: Props = $props()
@@ -52,6 +54,13 @@
     keep({ id: newId(), projectId, name, agentIds: team.map((agent) => agent.id) })
   }
 
+  const folders = $derived(foldersOf(workspace, projectId))
+  /** A folder is of one project: changing the project leaves the conversation loose. */
+  let folderId = $derived.by(() => {
+    void projectId
+    return ''
+  })
+
   function bring(id: string) {
     if (!chosen.includes(id)) chosen = [...chosen, id]
   }
@@ -66,7 +75,7 @@
 
   function start() {
     const ids = team.map((agent) => agent.id)
-    if (!projectId || !app.startConversation(ids, { projectId, files })) field?.focus()
+    if (!projectId || !app.startConversation(ids, { projectId, files, folderId: folderId || undefined })) field?.focus()
   }
 </script>
 
@@ -167,6 +176,18 @@
         {@render row('folder', t.folder)}
         <ProjectSelect {workspace} bind:value={projectId} />
       </div>
+
+      {#if folders.length > 0}
+        <div class="flex min-h-11 items-center max-mid:min-h-13 max-mid:gap-2">
+          {@render row('folderPlus', t.folders.keepIn)}
+          <Select look="chip" aria-label={t.folders.keepIn} value={folderId} onchoose={(chosen) => (folderId = chosen)}>
+            <option value="">{t.folders.none}</option>
+            {#each folders as folder (folder.id)}
+              <option value={folder.id}>{folder.name}</option>
+            {/each}
+          </Select>
+        </div>
+      {/if}
 
       {#if app.canAttach}
         <div class="flex min-h-11 items-center max-mid:min-h-13 max-mid:gap-2">

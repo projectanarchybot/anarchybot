@@ -13,6 +13,7 @@ mod conversations;
 mod engines;
 mod error;
 mod event;
+mod folders;
 mod gate;
 mod groups;
 mod history;

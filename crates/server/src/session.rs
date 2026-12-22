@@ -323,6 +323,7 @@ impl Session {
                 conversation_id,
                 agent_ids,
                 message,
+                folder_id,
             } => {
                 core.create_conversation(
                     conversation_id.clone(),
@@ -331,6 +332,10 @@ impl Session {
                     self.said(message),
                 )
                 .await?;
+                if folder_id.is_some() {
+                    core.move_conversation(conversation_id.clone(), folder_id)
+                        .await?;
+                }
                 // A message that had already arrived makes no conversation to show.
                 match self.show(&[conversation_id]).await {
                     Err(error) if is_missing(&error) => {}
@@ -460,6 +465,16 @@ impl Session {
                 core.save_group(project_id, id, &name, agent_ids).await?;
             }
             Command::RemoveGroup { id } => core.remove_group(id).await?,
+            Command::PutFolder {
+                project_id,
+                id,
+                name,
+            } => core.save_folder(project_id, id, &name).await?,
+            Command::RemoveFolder { id } => core.remove_folder(id).await?,
+            Command::MoveConversation {
+                conversation_id,
+                folder_id,
+            } => core.move_conversation(conversation_id, folder_id).await?,
             Command::Routines => return self.routines().await,
             Command::PutRoutine { routine } => {
                 core.save_routine(self.project()?, routine).await?;

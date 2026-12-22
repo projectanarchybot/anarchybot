@@ -79,7 +79,7 @@ export class App {
   /** On a wide screen, home is already the latest conversation. */
   currentId = $derived.by(() => {
     if (this.route.page === 'conversation' || this.route.page === 'browser') return this.route.id
-    if (this.route.page === 'home' && !narrow.current) return this.workspace?.conversations[0]?.id
+    if ((this.route.page === 'home' || this.route.page === 'folder') && !narrow.current) return this.workspace?.conversations[0]?.id
     return undefined
   })
   current = $derived(this.currentId === undefined ? undefined : this.#conversations.get(this.currentId))
@@ -238,7 +238,10 @@ export class App {
   }
 
   /** Begins a conversation with what was typed, if there is a request and someone to do it. */
-  startConversation(agentIds: string[], { projectId, files = [] }: { projectId?: string; files?: File[] } = {}): boolean {
+  startConversation(
+    agentIds: string[],
+    { projectId, files = [], folderId }: { projectId?: string; files?: File[]; folderId?: string } = {},
+  ): boolean {
     const text = this.newRequest.trim()
     if (text === '' || agentIds.length === 0) return false
     // Sent before the conversation, so that it is created there. A refusal is already logged.
@@ -247,12 +250,18 @@ export class App {
     const message = this.#written(text)
     this.createRefused = undefined
     this.#conversations.set(id, new ConversationView(begin(id, agentIds, message)))
-    this.#connection.create(id, agentIds, message, files)
+    this.#connection.create(id, agentIds, message, files, folderId)
     this.newRequest = ''
     // Over the dialog, so that going back does not open it again.
     if (this.composing) location.replace(conversationHref(id))
     else location.hash = conversationHref(id)
     return true
+  }
+
+  /** Keeps a conversation in a folder, or without one leaves it loose. */
+  moveConversation(conversationId: string, folderId?: string): void {
+    // A refusal is already logged by the connection, and the conversation stays where it was.
+    void this.ask({ type: 'moveConversation', conversationId, folderId }).catch(() => {})
   }
 
   /** `to` is who is answering now and is to be told at once; without it the message waits its turn. */

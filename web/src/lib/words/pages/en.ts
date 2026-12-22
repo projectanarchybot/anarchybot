@@ -26,6 +26,17 @@ const en: PageWords = {
     removeText: 'The conversations started with it stay as they are.',
     none: 'No group in this project.',
   },
+  folders: {
+    create: 'New folder',
+    keepIn: 'Keep in',
+    none: 'No folder',
+    more: (name: string) => `Options of the folder ${name}`,
+    rename: 'Rename',
+    remove: 'Delete folder',
+    removeTitle: (name: string) => `Delete the folder “${name}”?`,
+    removeText: 'The conversations in it are left loose. None is deleted.',
+    empty: 'No conversation in this folder.',
+  },
   routinesPage: {
     add: 'New routine',
     none: 'No routines yet.',

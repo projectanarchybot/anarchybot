@@ -90,6 +90,8 @@ export type ConversationSummary = {
   latest: string
   /** Requests in this conversation waiting for the person. */
   waiting?: number
+  /** Absent for a loose one. */
+  folderId?: string
 }
 
 /** This month, of everyone. */
@@ -126,6 +128,9 @@ export type People = {
 /** Saved agents to start a conversation with. Changing it changes no conversation. */
 export type Group = { id: string; projectId: string; name: string; agentIds: string[] }
 
+/** A folder of conversations. */
+export type Folder = { id: string; projectId: string; name: string }
+
 export type Workspace = {
   /** Who is at this tab. Absent for the owner. */
   me?: Me
@@ -143,6 +148,8 @@ export type Workspace = {
   conversations: ConversationSummary[]
   /** Of every project. Absent while there is none. */
   groups?: Group[]
+  /** Of every project, by name. */
+  folders?: Folder[]
   spend?: Spend
   /** Every request waiting for the person, of all projects. */
   requests: Request[]
@@ -757,6 +764,10 @@ export type RoutineQuestion =
   /** Creates or changes a saved group of a project. */
   | ({ type: 'putGroup' } & Group)
   | { type: 'removeGroup'; id: string }
+  | ({ type: 'putFolder' } & Folder)
+  | { type: 'removeFolder'; id: string }
+  /** Without a folder, the conversation is left loose. */
+  | { type: 'moveConversation'; conversationId: string; folderId?: string }
   | { type: 'putRoutine'; routine: RoutinePlan }
   | { type: 'removeRoutine'; id: string }
   | { type: 'runRoutine'; id: string }
@@ -823,7 +834,7 @@ export type SettingsQuestion =
 /** A command the screen does not wait for: what happened comes back as events. */
 export type Order =
   | { type: 'open'; conversationId: string }
-  | { type: 'create'; conversationId: string; agentIds: string[]; message: NewMessage }
+  | { type: 'create'; conversationId: string; agentIds: string[]; message: NewMessage; folderId?: string }
   | { type: 'send'; conversationId: string; message: NewMessage }
   /** Said to an agent without stopping it. */
   | { type: 'steer'; conversationId: string; agentId: string; message: NewMessage }
@@ -961,7 +972,7 @@ export interface Connection {
   ask<Q extends Question>(question: Q): Promise<ReplyTo<Q['type']>>
   open(conversationId: string): void
   /** The files go along: the agents find them when they answer. */
-  create(conversationId: string, agentIds: string[], message: Message, files?: File[]): void
+  create(conversationId: string, agentIds: string[], message: Message, files?: File[], folderId?: string): void
   send(conversationId: string, message: Message): void
   steer(conversationId: string, message: Message, agentId: string): void
   reassign(conversationId: string, messageId: string, agentId: string): void

@@ -7,11 +7,11 @@ use anarchy_core::{
 use anarchy_store::{
     AccountId, Agent, AgentId, AgentSpending, Answer, Approval, ApprovalId, Asked, Attachment,
     AttachmentId, BrowserId, Chosen, Color, ConnectorError, ConnectorId, ConversationId, Engine,
-    FailureKind, Found, Group, GroupId, Handoff, InvitationId, Language, MemoryOverview,
-    MemoryPage, Message, MessageId, MonthUsage, Note, NoteId, NoticeKinds, NoticePreferences,
-    NoticeWay, PageDraft, PageFound, PageId, PageVersion, PersonId, PersonName, Profile, ProjectId,
-    ProposalId, ProviderId, Role, Routine, RoutineId, RoutinePlan, SecretId, Shape, Skill,
-    SkillDraft, SkillId, SkillVersion, SkillsOverview, Step, StepKind, Teamwork,
+    FailureKind, Folder, FolderId, Found, Group, GroupId, Handoff, InvitationId, Language,
+    MemoryOverview, MemoryPage, Message, MessageId, MonthUsage, Note, NoteId, NoticeKinds,
+    NoticePreferences, NoticeWay, PageDraft, PageFound, PageId, PageVersion, PersonId, PersonName,
+    Profile, ProjectId, ProposalId, ProviderId, Role, Routine, RoutineId, RoutinePlan, SecretId,
+    Shape, Skill, SkillDraft, SkillId, SkillVersion, SkillsOverview, Step, StepKind, Teamwork,
 };
 use axum::extract::ws::Utf8Bytes;
 use serde::{Deserialize, Serialize};
@@ -45,6 +45,8 @@ pub(crate) enum Command {
         conversation_id: ConversationId,
         agent_ids: Vec<AgentId>,
         message: Written,
+        /// Where to keep it from the start.
+        folder_id: Option<FolderId>,
     },
     Send {
         conversation_id: ConversationId,
@@ -288,6 +290,20 @@ pub(crate) enum Command {
     },
     RemoveGroup {
         id: GroupId,
+    },
+    /// Creates or renames a folder of conversations of a project.
+    PutFolder {
+        project_id: ProjectId,
+        id: FolderId,
+        name: String,
+    },
+    RemoveFolder {
+        id: FolderId,
+    },
+    /// Without a folder, the conversation is left loose.
+    MoveConversation {
+        conversation_id: ConversationId,
+        folder_id: Option<FolderId>,
     },
     PutRoutine {
         routine: RoutinePlan,
@@ -818,6 +834,9 @@ pub(crate) struct Workspace<'a> {
     /// The saved groups of every project: a new conversation may be in another one.
     #[serde(skip_serializing_if = "<[_]>::is_empty")]
     pub(crate) groups: &'a [Group],
+    /// The folders of every project, by name.
+    #[serde(skip_serializing_if = "<[_]>::is_empty")]
+    pub(crate) folders: &'a [Folder],
     pub(crate) live: Vec<Live>,
     /// Waiting for the person, in all projects.
     pub(crate) requests: &'a [Asked],
@@ -956,6 +975,8 @@ pub(crate) struct Summary {
     /// Requests of it waiting for the person.
     #[serde(skip_serializing_if = "is_zero")]
     pub(crate) waiting: u32,
+    #[serde(rename = "folderId", skip_serializing_if = "Option::is_none")]
+    pub(crate) folder_id: Option<FolderId>,
 }
 
 #[expect(

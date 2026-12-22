@@ -75,6 +75,13 @@ const savingGroup = async (page: Page) => {
   await expect(page.getByRole('button', { name: 'Time do site' })).toBeVisible()
 }
 
+const keepingFolders = async (page: Page) => {
+  await press(page, 'Nova pasta')
+  await page.getByRole('dialog', { name: 'Nova pasta' }).getByRole('textbox', { name: 'Nome' }).fill('Site')
+  await page.getByRole('dialog', { name: 'Nova pasta' }).getByRole('button', { name: 'Salvar' }).click()
+  await expect(page.getByText('Site', { exact: true })).toBeVisible()
+}
+
 const searching = async (page: Page) => {
   await press(page, 'Buscar')
   await page.getByRole('combobox', { name: 'Buscar nas conversas' }).fill('cobranca')
@@ -254,6 +261,8 @@ const screens: Screen[] = [
   { name: 'nova', path: '/?scene=still#/nova', prepare: newConversation },
   { name: 'nova-grupos', path: '/?scene=still#/nova', prepare: savingGroup },
   { name: 'celular-nova-grupos', path: '/?scene=still#/nova', size: phone, prepare: savingGroup },
+  { name: 'pastas', path: '/?scene=still', prepare: keepingFolders },
+  { name: 'celular-pastas', path: '/?scene=still', size: phone, prepare: keepingFolders },
   { name: 'nova-chamar', path: '/?scene=still#/nova', prepare: callInDialog },
   { name: 'agente', path: '/?scene=still#/agentes/nina', prepare: form },
   { name: 'agente-novo', path: '/?scene=still#/agentes/novo', prepare: form },

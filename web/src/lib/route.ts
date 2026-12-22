@@ -17,6 +17,8 @@ export type Route =
    */
   | { page: 'skills'; id?: string; mode?: 'open' | 'change' }
   | { page: 'requests' }
+  /** A folder of conversations, a screen of its own on a phone. */
+  | { page: 'folder'; id: string }
   | { page: 'usage' }
   /** A screen of its own on a phone; elsewhere it is beside the conversation. */
   | { page: 'panel'; name: PanelName }
@@ -44,13 +46,14 @@ export const SETTINGS = '#/configuracoes'
 export const USAGE = '#/uso'
 export const MORE = '#/mais'
 /** The section a page is reached from, which the menus mark. */
-export const sectionOf = (page: Route['page']): Route['page'] => (page === 'skills' ? 'agents' : page)
+export const sectionOf = (page: Route['page']): Route['page'] => (page === 'skills' ? 'agents' : page === 'folder' ? 'home' : page)
 export type PanelName = 'terminal' | 'preview'
 export const panelHref = (name: PanelName) => `#/painel/${name}`
 
 export const settingsHref = (group: SettingsGroup): string => `${SETTINGS}/${group}`
 export const conversationHref = (id: string): string => `#/conversa/${encodeURIComponent(id)}`
 export const browserHref = (id: string): string => `#/navegador/${encodeURIComponent(id)}`
+export const folderHref = (id: string): string => `#/pasta/${encodeURIComponent(id)}`
 export const routineHref = (id: string): string => `${ROUTINES}/${encodeURIComponent(id)}`
 export const pageHref = (id: string): string => `${MEMORY}/${encodeURIComponent(id)}`
 export const notesHref = (agentId: string): string => `${MEMORY}/notas/${encodeURIComponent(agentId)}`
@@ -69,6 +72,8 @@ export function readRoute(hash: string): Route {
   if (conversation) return { page: 'conversation', id: decodeURIComponent(conversation) }
   const browser = /^#\/navegador\/(.+)$/.exec(hash)?.[1]
   if (browser) return { page: 'browser', id: decodeURIComponent(browser) }
+  const folder = /^#\/pasta\/(.+)$/.exec(hash)?.[1]
+  if (folder) return { page: 'folder', id: decodeURIComponent(folder) }
   if (hash === REQUESTS) return { page: 'requests' }
   if (hash === USAGE) return { page: 'usage' }
   if (hash === MORE) return { page: 'more' }

@@ -94,7 +94,8 @@ text_ids!(
     SkillId,
     PersonId,
     InvitationId,
-    GroupId
+    GroupId,
+    FolderId
 );
 
 impl PersonId {
@@ -457,6 +458,8 @@ pub struct ConversationSummary {
     pub updated_at: i64,
     /// Who wrote the last message, and how it begins.
     pub latest: Option<(Option<AgentId>, String)>,
+    /// Absent for a loose one.
+    pub folder_id: Option<FolderId>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
