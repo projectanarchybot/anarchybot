@@ -2,8 +2,6 @@
 //! becomes a conversation and a run of its steps, as a flow runs, so that the queue, the
 //! permissions, the limits and stopping work as they always do.
 
-pub(crate) mod tools;
-
 use std::sync::{Arc, atomic::Ordering};
 
 use anarchy_store::{

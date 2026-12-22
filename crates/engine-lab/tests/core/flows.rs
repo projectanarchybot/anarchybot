@@ -1,11 +1,11 @@
 //! Flows of work: agents one after the other.
 
-use anarchy_store::{Answer, Choices, FlowId, FlowRun, FlowStep, RunState};
+use anarchy_store::{Answer, Choices, FlowId, FlowRun, FlowStep, PathStep, RunState};
 use anyhow::Context;
 
 use super::*;
 
-fn step(agent: &AgentId, task: &str) -> FlowStep {
+pub(super) fn step(agent: &AgentId, task: &str) -> FlowStep {
     FlowStep {
         agent_id: agent.clone(),
         task: task.to_owned(),
@@ -13,7 +13,7 @@ fn step(agent: &AgentId, task: &str) -> FlowStep {
     }
 }
 
-fn waiting_step(agent: &AgentId, task: &str) -> FlowStep {
+pub(super) fn waiting_step(agent: &AgentId, task: &str) -> FlowStep {
     FlowStep {
         wait: true,
         ..step(agent, task)
@@ -21,7 +21,7 @@ fn waiting_step(agent: &AgentId, task: &str) -> FlowStep {
 }
 
 /// Saves a flow of these steps and runs it in a conversation of its own.
-async fn run(team: &Team, steps: Vec<FlowStep>) -> Result<ConversationId> {
+pub(super) async fn run(team: &Team, steps: Vec<impl Into<PathStep>>) -> Result<ConversationId> {
     let flow = FlowId::random();
     let project = team.project_id.clone();
     team.core
@@ -34,7 +34,7 @@ async fn run(team: &Team, steps: Vec<FlowStep>) -> Result<ConversationId> {
     Ok(id)
 }
 
-async fn kept_run(team: &Team) -> Result<FlowRun> {
+pub(super) async fn kept_run(team: &Team) -> Result<FlowRun> {
     let mut runs = team.core.flow_runs(team.project_id.clone()).await?;
     runs.pop().context("no run")
 }

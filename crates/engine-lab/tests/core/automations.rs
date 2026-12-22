@@ -25,7 +25,7 @@ fn step(agent: &AgentId, task: &str) -> FlowStep {
     }
 }
 
-fn plan(event: &str, steps: Vec<FlowStep>) -> AutomationPlan {
+pub(super) fn plan(event: &str, steps: Vec<FlowStep>) -> AutomationPlan {
     AutomationPlan {
         id: AutomationId::random(),
         name: "Aviso".to_owned(),
@@ -43,7 +43,7 @@ fn with(mut plan: AutomationPlan, name: &str, value: &str) -> AutomationPlan {
     plan
 }
 
-async fn save(team: &Team, plan: &AutomationPlan) -> Result<()> {
+pub(super) async fn save(team: &Team, plan: &AutomationPlan) -> Result<()> {
     let project = team.project_id.clone();
     let core = &team.core;
     Ok(core
@@ -83,7 +83,7 @@ fn ran(automation: &Automation, state: AutomationState) -> bool {
 }
 
 /// Waits for the latest run to be done, and returns where it was.
-async fn done(
+pub(super) async fn done(
     team: &Team,
     events: &mut Receiver<Event>,
     id: &AutomationId,
@@ -95,12 +95,12 @@ async fn done(
         .context("no conversation")
 }
 
-async fn note(team: &Team, input: Value) -> Result<anarchy_store::Item> {
+pub(super) async fn note(team: &Team, input: Value) -> Result<anarchy_store::Item> {
     let input: ItemInput = serde_json::from_value(input)?;
     Ok(team.core.save_item(PersonId::owner(), input).await?)
 }
 
-fn task(title: &str) -> Value {
+pub(super) fn task(title: &str) -> Value {
     json!({"kind": "task", "title": title})
 }
 

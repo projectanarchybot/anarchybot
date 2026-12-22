@@ -9,7 +9,7 @@ use std::{
 
 use anarchy_store::{
     Answer, ApprovalId, Asked, ConnectorError, ConversationId, ItemId, Language, MessageId,
-    PersonId, StoreError, TELEGRAM, TelegramLink, TelegramMessage,
+    PersonId, StoreError, TELEGRAM, TelegramLink, TelegramMessage, Way,
 };
 use anarchy_tools::{
     Bot, Button, Incoming, Press, TelegramError, Update, fits, text::is_hidden, within_limit,
@@ -127,15 +127,36 @@ fn request_text(who: &str, about: &str, language: Language) -> (String, bool) {
 /// The data of a button says which request and which way, and nothing more.
 fn button(label: &'static str, approval_id: &ApprovalId, answer: char) -> Button {
     Button {
-        label,
+        label: label.into(),
         data: format!("{answer}:{approval_id}"),
     }
 }
 
+/// The buttons of a request: yes and no, or, where the person has to say which way the flow
+/// goes, one for each way and no.
+fn request_buttons(approval_id: &ApprovalId, ways: &[Way], words: &words::Words) -> Vec<Button> {
+    let way = |way: &Way| Button {
+        label: way.when.clone().unwrap_or_default().into(),
+        data: format!("{}:{approval_id}", way.to),
+    };
+    let mut buttons = match ways {
+        [] => vec![button(words.allow, approval_id, 'a')],
+        ways => ways.iter().map(way).collect(),
+    };
+    buttons.push(button(words.refuse, approval_id, 'r'));
+    buttons
+}
+
+/// The button of a way, which says where it leads.
+fn pressed_way(data: &str) -> Option<(ApprovalId, u32)> {
+    let (to, id) = data.split_once(':')?;
+    Some((id.parse().ok()?, to.parse().ok()?))
+}
+
 /// The buttons of a reminder say which thing, of which time, and what to do with it.
 fn item_buttons(item: &ItemId, stamp: &str, words: &words::Words) -> Vec<Button> {
-    let button = |label, answer| Button {
-        label,
+    let button = |label: &'static str, answer| Button {
+        label: label.into(),
         data: format!("{answer}:{item}:{stamp}"),
     };
     vec![
@@ -297,12 +318,22 @@ impl Inner {
                 .press_reminder(bot, link, &press, id, stamp, answer)
                 .await;
         }
-        let Some((approval_id, answer)) = press.data.as_deref().and_then(pressed) else {
+        let data = press.data.as_deref();
+        let answered = data
+            .and_then(pressed)
+            .map(|(id, answer)| (id, answer, None));
+        let chosen = data
+            .and_then(pressed_way)
+            .map(|(id, to)| (id, Answer::Once, Some(to)));
+        let Some((approval_id, answer, way)) = answered.or(chosen) else {
             return Ok(());
         };
         let open = open_requests(self).await?.contains(&approval_id);
         let said = (!open).then(|| words::of(link.language).already_answered);
         if open {
+            if let Some(to) = way {
+                self.store.choose_way(approval_id.clone(), to).await?;
+            }
             self.answer_request(approval_id, answer, None).await?;
         }
         // Failing only leaves the button turning for a while.
@@ -420,10 +451,8 @@ impl Inner {
                 let (text, whole) = request_text(&notice.who, &notice.about, language);
                 let words = words::of(language);
                 let buttons = if whole {
-                    vec![
-                        button(words.allow, approval_id, 'a'),
-                        button(words.refuse, approval_id, 'r'),
-                    ]
+                    let ways = self.store.ways_asked(approval_id.clone()).await?;
+                    request_buttons(approval_id, &ways, words)
                 } else {
                     Vec::new()
                 };
@@ -660,7 +689,18 @@ mod tests {
 
         assert!(data.len() <= 64, "{data}");
         assert_eq!(pressed(&data), Some((id.clone(), Answer::Once)));
-        assert_eq!(pressed(&format!("r:{id}")), Some((id, Answer::Refuse)));
+        assert_eq!(
+            pressed(&format!("r:{id}")),
+            Some((id.clone(), Answer::Refuse))
+        );
+        let way = Way {
+            to: 11,
+            when: Some("Se couber".to_owned()),
+        };
+        let buttons = request_buttons(&id, &[way], words::of(Language::En));
+        assert!(buttons[0].data.len() <= 64, "{}", buttons[0].data);
+        assert_eq!(pressed_way(&buttons[0].data), Some((id, 11)));
+        assert_eq!(pressed(&buttons[0].data), None);
         for wrong in ["", "a", "x:abc", "always:abc", "a:not valid"] {
             assert_eq!(pressed(wrong), None, "{wrong}");
         }

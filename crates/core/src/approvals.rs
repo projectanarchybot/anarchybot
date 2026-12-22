@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use anarchy_store::{Answer, ApprovalId, Asked, PersonId, Spending};
+use anarchy_store::{Answer, ApprovalId, Asked, PersonId, Spending, StepKind};
 
 use crate::{Core, CoreError, Event, Inner, amount, log, notices::Happened, now};
 
@@ -98,6 +98,13 @@ impl Inner {
         }
         // The agent may be back in the queue.
         self.wake.notify_one();
+        // The answer to a step of the person takes the flow on, which may ask them again.
+        if settled.asked.approval.kind == StepKind::Step {
+            let conversation_id = &settled.asked.conversation_id;
+            self.after_step(conversation_id).await;
+            self.tell_activities(conversation_id, None).await;
+            self.tell(Event::Workspace);
+        }
         Ok(())
     }
 

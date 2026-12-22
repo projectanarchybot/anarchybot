@@ -31,6 +31,7 @@ mod policy;
 mod prices;
 mod projects;
 mod prompt;
+mod proposing;
 mod providers;
 mod routines;
 mod secrets;

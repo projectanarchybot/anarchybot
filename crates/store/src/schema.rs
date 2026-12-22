@@ -27,6 +27,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/021_casa.sql"),
     include_str!("../migrations/022_items.sql"),
     include_str!("../migrations/023_automations.sql"),
+    include_str!("../migrations/025_paths.sql"),
 ];
 
 /// The version this program writes, which is how many steps there are.
@@ -48,6 +49,17 @@ pub(crate) fn migrate_to(connection: &mut Connection, steps: usize) -> Result<()
         transaction.commit()?;
     }
     Ok(())
+}
+
+/// A database of an older program, one that went through `steps`, with its `rows`, brought up to
+/// date.
+#[cfg(test)]
+pub(crate) fn upgraded(steps: usize, rows: &str) -> Result<Connection, StoreError> {
+    let mut connection = Connection::open_in_memory()?;
+    migrate_to(&mut connection, steps)?;
+    connection.execute_batch(rows)?;
+    migrate(&mut connection)?;
+    Ok(connection)
 }
 
 /// How many steps a database went through.

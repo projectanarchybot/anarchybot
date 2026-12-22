@@ -9,7 +9,7 @@
   import FlowForm from './FlowForm.svelte'
   import FlowList from './FlowList.svelte'
   import RunDialog from './RunDialog.svelte'
-  import { newFlow } from './flow'
+  import { accepted, newFlow } from './flow'
   import Views from './Views.svelte'
 
   type Props = { workspace: Workspace }
@@ -30,7 +30,7 @@
   $effect(() => {
     void workspace
     app.ask({ type: 'flows' }).then(
-      (latest) => (flows = latest),
+      (latest) => (flows = accepted(latest)),
       () => {},
     )
     app.ask({ type: 'routines' }).then(
@@ -64,7 +64,7 @@
 {/if}
 {#if flows && open}
   {#key id}
-    <FlowForm {workspace} flow={selected} initial={selected ?? newFlow(workspace, newId())} onchange={(latest) => (flows = latest)} onrun={(flowId) => (starting = flowId)} />
+    <FlowForm {workspace} flow={selected} initial={selected ?? newFlow(workspace, newId())} onchange={(latest) => (flows = accepted(latest))} onrun={(flowId) => (starting = flowId)} />
   {/key}
 {/if}
 {#if starting}

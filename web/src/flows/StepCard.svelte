@@ -1,7 +1,7 @@
 <script lang="ts">
   import { useApp } from '../lib/app.svelte'
   import { choosable } from '../lib/agents'
-  import type { FlowStep, Workspace } from '../lib/protocol'
+  import type { PathStep, Workspace } from '../lib/protocol'
   import { t } from '../lib/page-texts'
   import AgentBadge from '../ui/AgentBadge.svelte'
   import Icon from '../ui/Icon.svelte'
@@ -11,7 +11,7 @@
 
   type Props = {
     workspace: Workspace
-    step: FlowStep
+    step: PathStep
     number: number
     /** Absent where there is nowhere to go, or nothing may be taken. */
     onup?: () => void
@@ -21,7 +21,7 @@
   let { workspace, step = $bindable(), number, onup, ondown, onremove }: Props = $props()
 
   const app = useApp()
-  const agent = $derived(app.agent(step.agentId))
+  const agent = $derived(app.agent(step.agentId ?? ''))
   const items = $derived([
     ...(onup ? [{ name: t.flows.up, chosen: onup }] : []),
     ...(ondown ? [{ name: t.flows.down, chosen: ondown }] : []),
@@ -33,11 +33,11 @@
   <div class="flex items-center gap-2.5">
     <span class="flex size-6 flex-none items-center justify-center rounded-full bg-card text-12 font-semibold tabular-nums" aria-hidden="true">{number}</span>
     <AgentBadge {agent} size={28} />
-    <Select look="bare" class="min-w-0 flex-1" aria-label={t.flows.agent(number)} value={step.agentId} onchoose={(id) => (step.agentId = id)}>
+    <Select look="bare" class="min-w-0 flex-1" aria-label={t.flows.agent(number)} value={step.agentId ?? ''} onchoose={(id) => (step.agentId = id)}>
       {#each choosable(workspace.agents) as one (one.id)}
         <option value={one.id}>{one.name}</option>
       {/each}
-      {#if agent.removed}<option value={step.agentId}>{agent.name}</option>{/if}
+      {#if agent.removed}<option value={step.agentId ?? ''}>{agent.name}</option>{/if}
     </Select>
     {#if items.length > 0}<RowMenu label={t.flows.moveOrRemove(number)} size={44} {items} />{/if}
   </div>

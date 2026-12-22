@@ -4,7 +4,7 @@ use rusqlite::{Connection, OptionalExtension, Params, Row, params};
 
 use crate::{
     AgentId, Answer, Answered, Approval, ApprovalId, Asked, ConversationId, Exact, FlowRunId,
-    MessageId, PersonId, StepKind, Store, StoreError, TurnId, board, team,
+    MessageId, PersonId, StepKind, Store, StoreError, TurnId, board, flows, team,
 };
 
 const SELECT_ASKED: &str = "SELECT c.project_id, c.title, a.conversation_id, m.id, a.agent_id,
@@ -144,6 +144,10 @@ impl Store {
         at: i64,
     ) -> Result<Settled, StoreError> {
         let change = move |connection: &Connection| {
+            if matches!(answer, Answer::Once | Answer::Always) && flows::undecided(connection, &id)?
+            {
+                return Err(StoreError::Refused("choose which way to go".to_owned()));
+            }
             // One whose time had passed was answered by nobody.
             let sql = "UPDATE approvals SET answered_at = ?3,
                     answer = CASE WHEN expires_at > ?3 THEN ?2 ELSE 'expired' END,
@@ -358,6 +362,9 @@ fn release(connection: &Connection, asked: &Asked, at: i64) -> rusqlite::Result<
     // A step the person did not let begin ends there, without a word from the agent.
     let dropped = asked.approval.kind == StepKind::Step && answer == Some(Answer::Refuse);
     if answer != Some(Answer::Expired) && !dropped {
+        if flows::settled_by_answer(connection, &asked.approval.id, at)? {
+            return Ok(());
+        }
         let sql = "SELECT turn FROM approvals WHERE id = ?1";
         let turn = connection
             .prepare_cached(sql)?

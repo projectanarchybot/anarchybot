@@ -41,7 +41,8 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::Watching { .. }
         | Command::WholeFile { .. } => Role::Viewer,
         // Giving orders to the team.
-        Command::Answer { .. }
+        Command::AcceptFlow { .. }
+        | Command::Answer { .. }
         | Command::AnswerProposal { .. }
         | Command::Assemble { .. }
         | Command::Create { .. }
@@ -182,7 +183,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 126);
+        assert_eq!(kinds.len(), 127);
         Ok(())
     }
 }

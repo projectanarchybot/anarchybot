@@ -15,7 +15,7 @@ use crate::{
     FlowRunId, FlowStep, Guard, Item, NewMessage, OffReason, PersonId, ProjectId, Sealed, Store,
     StoreError, TurnId, TurnState, attachments,
     conversations::{author, insert, receive},
-    flows::{Opening, open_run},
+    flows::{Opening, PathStep, open_run},
     items::{json, written},
     proposals::MOST_WAITING,
     routines::sealed_address,
@@ -742,7 +742,7 @@ pub(crate) fn note_end(
         JOIN agents g ON g.id = t.agent_id WHERE t.id = ?1 AND t.asked = 0
             AND NOT EXISTS (SELECT 1 FROM flow_runs f WHERE f.id = t.run AND (f.guard = 'test'
                 OR ?2 = 'done' AND EXISTS (SELECT 1 FROM flow_run_steps s
-                    WHERE s.run_id = f.id AND s.position > t.run_step)))
+                    WHERE s.run_id = f.id AND s.position = t.run_step AND s.ways <> '[]')))
             AND NOT EXISTS (SELECT 1 FROM automation_runs r
                 WHERE r.run = t.run AND r.state = 'skipped')";
     // Only read when some automation listens.
@@ -935,7 +935,12 @@ fn open(
             conversation_id,
             request: message,
             routine_id: None,
-            steps: &plan.steps,
+            steps: &plan
+                .steps
+                .iter()
+                .cloned()
+                .map(PathStep::from)
+                .collect::<Vec<_>>(),
             guard: Some(guard),
             condition,
         },

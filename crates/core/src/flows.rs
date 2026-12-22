@@ -1,16 +1,22 @@
-//! Flows of work: who does what, in order. The database decides what comes next, in the
-//! transaction that ends each turn; here the requests of the person come in and the news go out.
+//! Flows of work: who does what, and which way it goes. The database decides what comes next, in
+//! the transaction that ends each turn; here the requests of the person come in and the news go
+//! out.
+
+pub(crate) mod tools;
 
 use anarchy_store::{
-    ApprovalId, Asked, Askers, ConversationId, Flow, FlowId, FlowRun, FlowRunId, FlowStep, Message,
-    ProjectId, Starting,
+    Agent, AgentId, ApprovalId, Asked, Askers, ConversationId, Flow, FlowId, FlowRun, FlowRunId,
+    FlowStep, Message, PathStep, ProjectId, Starting, next_in_line,
 };
 
 use crate::{
-    Core, CoreError, Event, Inner, LONGEST_TASK, Request, accepted, log, named, now, title,
+    Core, CoreError, Event, Inner, LONGEST_TASK, Request, accepted, log, named, now,
+    prompt::one_line, title,
 };
 
 const MOST_STEPS: usize = 12;
+const MOST_WAYS: usize = 3;
+const LONGEST_IF: usize = 120;
 
 impl Core {
     /// The flows of a project, by name.
@@ -35,23 +41,37 @@ impl Core {
     ///
     /// # Errors
     ///
-    /// Fails when the name or a step is not valid, or there is no such agent.
+    /// Fails when the name, a step or the path is not valid, or there is no such agent.
     pub async fn save_flow(
         &self,
         project_id: ProjectId,
         id: FlowId,
         name: &str,
-        mut steps: Vec<FlowStep>,
+        steps: impl IntoIterator<Item = impl Into<PathStep>>,
     ) -> Result<(), CoreError> {
+        let mut steps: Vec<PathStep> = steps.into_iter().map(Into::into).collect();
         let name = named(name)?;
-        self.inner.check_steps(&mut steps).await?;
+        self.inner.check_path(&mut steps).await?;
+        // Whoever saves it accepts it, if a bot proposed it.
         let flow = Flow {
             id,
             project_id,
             name,
             steps,
+            proposed: false,
         };
         self.inner.store.put_flow(flow).await?;
+        self.inner.tell(Event::Flows);
+        Ok(())
+    }
+
+    /// Accepts a flow a bot proposed, which may then run.
+    ///
+    /// # Errors
+    ///
+    /// Fails when there is no such flow.
+    pub async fn accept_flow(&self, id: FlowId) -> Result<(), CoreError> {
+        self.inner.store.accept_flow(id).await?;
         self.inner.tell(Event::Flows);
         Ok(())
     }
@@ -80,6 +100,16 @@ impl Core {
             self.inner.store.add_to_step(id, added.to_owned()).await?;
         }
         Ok(())
+    }
+
+    /// Keeps the way the person chooses with the answer to a step of theirs, or to which way a
+    /// bot did not say.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the step does not lead there.
+    pub async fn choose_way(&self, id: ApprovalId, to: u32) -> Result<(), CoreError> {
+        Ok(self.inner.store.choose_way(id, to).await?)
     }
 
     /// Runs a flow with what the person asks, in the conversation of that id, made when there is
@@ -134,25 +164,37 @@ impl Core {
 }
 
 impl Inner {
-    /// The steps of a flow or of an automation, as they are kept.
+    /// The steps of an automation, as they are kept.
     pub(crate) async fn check_steps(&self, steps: &mut [FlowStep]) -> Result<(), CoreError> {
-        if !(1..=MOST_STEPS).contains(&steps.len()) {
-            return Err(CoreError::Invalid("there are 1 to 12 steps"));
-        }
+        counted(steps.len())?;
         let agents = self.store.agents().await?;
         for step in steps {
-            step.task = step.task.trim().to_owned();
-            if step.task.is_empty() || step.task.len() > LONGEST_TASK {
-                return Err(CoreError::Invalid("say what each step does"));
-            }
-            if !agents
-                .iter()
-                .any(|agent| agent.id == step.agent_id && !agent.removed)
-            {
-                return Err(CoreError::Invalid("choose an agent for each step"));
-            }
+            checked_task(&mut step.task)?;
+            check_bot(&agents, &step.agent_id)?;
         }
         Ok(())
+    }
+
+    /// The steps of a flow and the ways between them, as they are kept.
+    pub(crate) async fn check_path(&self, steps: &mut [PathStep]) -> Result<(), CoreError> {
+        counted(steps.len())?;
+        if steps.first().is_some_and(|step| step.agent_id.is_none()) {
+            return Err(CoreError::Invalid("the first step is done by a bot"));
+        }
+        let agents = self.store.agents().await?;
+        for step in &mut *steps {
+            checked_task(&mut step.task)?;
+            match &step.agent_id {
+                Some(agent_id) => check_bot(&agents, agent_id)?,
+                // Doing it is the person's yes.
+                None => step.wait = false,
+            }
+            step.title = match step.title.as_deref().map(str::trim) {
+                Some("") | None => None,
+                Some(title) => Some(named(title)?),
+            };
+        }
+        lay_out(steps)
     }
 
     /// Tells what a step brought along: who joined the conversation, and what a flow now asks
@@ -197,5 +239,146 @@ impl Inner {
             }),
         });
         self.tell_approval(asked).await;
+    }
+}
+
+fn counted(steps: usize) -> Result<(), CoreError> {
+    if !(1..=MOST_STEPS).contains(&steps) {
+        return Err(CoreError::Invalid("there are 1 to 12 steps"));
+    }
+    Ok(())
+}
+
+fn checked_task(task: &mut String) -> Result<(), CoreError> {
+    *task = task.trim().to_owned();
+    if task.is_empty() || task.len() > LONGEST_TASK {
+        return Err(CoreError::Invalid("say what each step does"));
+    }
+    Ok(())
+}
+
+fn check_bot(agents: &[Agent], id: &AgentId) -> Result<(), CoreError> {
+    if !agents.iter().any(|agent| agent.id == *id && !agent.removed) {
+        return Err(CoreError::Invalid("choose an agent for each step"));
+    }
+    Ok(())
+}
+
+/// Checks the ways of each step. One only leads to a later step, so there is no going round; and
+/// every step is on some way from the first.
+fn lay_out(steps: &mut [PathStep]) -> Result<(), CoreError> {
+    let count = steps.len();
+    let mut reached = vec![0];
+    for (position, step) in (0_u32..).zip(steps) {
+        if !reached.contains(&position) {
+            return Err(CoreError::Invalid(
+                "every step has to be on a way from the first",
+            ));
+        }
+        let mut ways = step
+            .ways
+            .take()
+            .unwrap_or_else(|| next_in_line(position, count));
+        if ways.len() > MOST_WAYS {
+            return Err(CoreError::Invalid("a step has at most 3 ways"));
+        }
+        let choice = ways.len() > 1;
+        let mut ifs = Vec::new();
+        for way in &mut ways {
+            if way.to <= position || way.to as usize >= count {
+                return Err(CoreError::Invalid("a way leads to a later step"));
+            }
+            way.when = way
+                .when
+                .as_deref()
+                .map(one_line)
+                .filter(|text| choice && !text.is_empty());
+            if choice {
+                let when = way.when.as_deref().unwrap_or_default().to_lowercase();
+                if when.is_empty() || when.chars().count() > LONGEST_IF || ifs.contains(&when) {
+                    return Err(CoreError::Invalid(
+                        "say in a few words when each way is taken, each differently",
+                    ));
+                }
+                ifs.push(when);
+            }
+        }
+        let mut targets: Vec<_> = ways.iter().map(|way| way.to).collect();
+        targets.sort_unstable();
+        targets.dedup();
+        if targets.len() < ways.len() {
+            return Err(CoreError::Invalid("two ways lead to the same step"));
+        }
+        reached.extend(targets);
+        step.ways = (ways != next_in_line(position, count)).then_some(ways);
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use anarchy_store::Way;
+
+    use super::*;
+
+    fn step(ways: Option<&[(u32, &str)]>) -> PathStep {
+        PathStep {
+            agent_id: None,
+            task: "Fazer".to_owned(),
+            wait: false,
+            title: None,
+            ways: ways.map(|ways| ways.iter().map(|&(to, when)| Way::new(to, when)).collect()),
+        }
+    }
+
+    #[test]
+    fn ways_meet_again_and_a_line_says_none() {
+        let mut steps = [
+            step(Some(&[(1, "Se couber"), (2, "Se passar")])),
+            step(Some(&[(3, "")])),
+            step(None),
+            step(Some(&[])),
+        ];
+
+        assert!(lay_out(&mut steps).is_ok());
+        assert!(steps[0].ways.is_some() && steps[1].ways.is_some());
+        assert_eq!((&steps[2].ways, &steps[3].ways), (&None, &None));
+    }
+
+    #[test]
+    fn a_path_that_cannot_be_walked_is_refused() {
+        let back = [step(None), step(Some(&[(0, "")]))];
+        let outside = [step(Some(&[(1, "")]))];
+        let unreached = [step(Some(&[])), step(None)];
+        let unsaid = [
+            step(Some(&[(1, "Se sim"), (2, "")])),
+            step(None),
+            step(None),
+        ];
+        let alike = [
+            step(Some(&[(1, "Se sim"), (2, "se SIM")])),
+            step(None),
+            step(None),
+        ];
+        let same_place = [step(Some(&[(1, "a"), (1, "b")])), step(None)];
+        let too_many = [
+            step(Some(&[(1, "a"), (2, "b"), (3, "c"), (4, "d")])),
+            step(None),
+            step(None),
+            step(None),
+            step(None),
+        ];
+
+        for mut steps in [
+            back.to_vec(),
+            outside.to_vec(),
+            unreached.to_vec(),
+            unsaid.to_vec(),
+            alike.to_vec(),
+            same_place.to_vec(),
+            too_many.to_vec(),
+        ] {
+            assert!(lay_out(&mut steps).is_err(), "{steps:?}");
+        }
     }
 }

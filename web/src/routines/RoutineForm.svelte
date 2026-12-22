@@ -2,6 +2,7 @@
   import { useApp } from '../lib/app.svelte'
   import { choosable } from '../lib/agents'
   import { Asking } from '../lib/asking.svelte'
+  import { accepted } from '../flows/flow'
   import type { CallAddress, Flow, Routine, RoutinePlan, Routines, Workspace } from '../lib/protocol'
   import { newId, routineHref, ROUTINES } from '../lib/route'
   import { t } from '../lib/page-texts'
@@ -43,7 +44,7 @@
   $effect(() => {
     void workspace.flowsRev
     app.ask({ type: 'flows' }).then(
-      (latest) => (flows = latest),
+      (latest) => (flows = accepted(latest)),
       () => {},
     )
   })
