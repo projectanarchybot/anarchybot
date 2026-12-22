@@ -58,15 +58,17 @@ impl Running {
     }
 }
 
-/// A server with a connector that asks to be signed in to, and a tab of it.
-struct Connected {
-    server: FakeSignIn,
+/// A connector the person allowed, on the way back to the server it was asked from.
+struct Allowed {
+    /// Listens while the test goes on.
+    _server: FakeSignIn,
     running: Running,
     tab: Tab,
     id: String,
+    way: Way,
 }
 
-impl Connected {
+impl Allowed {
     async fn start() -> Result<Self> {
         let server = FakeSignIn::start().await?;
         let running = Running::start().await?;
@@ -78,25 +80,25 @@ impl Connected {
         });
         let settings = tab.settings(put).await?;
         ensure!(settings["connectors"][0]["error"] == "signIn", "{settings}");
+        let way = running.go_and_allow(&mut tab, &id).await?;
         Ok(Self {
-            server,
+            _server: server,
             running,
             tab,
             id,
+            way,
         })
     }
 }
 
 #[tokio::test]
 async fn signs_in_over_http_and_refuses_a_return_without_the_cookie_or_twice() -> Result<()> {
-    let Connected {
-        server: _server,
+    let Allowed {
         running,
         mut tab,
-        id,
-    } = Connected::start().await?;
-
-    let way = running.go_and_allow(&mut tab, &id).await?;
+        way,
+        ..
+    } = Allowed::start().await?;
     let (_, path) = split(&way.back)?;
     let stranger = exchange(&running.host, "GET", path, &[], b"").await?;
     assert_eq!(stranger.status, 400);
@@ -132,13 +134,13 @@ async fn signs_in_over_http_and_refuses_a_return_without_the_cookie_or_twice() -
 
 #[tokio::test]
 async fn the_address_a_browser_stopped_at_finishes_the_sign_in() -> Result<()> {
-    let Connected {
-        server: _server,
+    let Allowed {
         running,
         mut tab,
         id,
-    } = Connected::start().await?;
-    let way = running.go_and_allow(&mut tab, &id).await?;
+        way,
+        ..
+    } = Allowed::start().await?;
 
     let wrong = json!({"type": "finishSignIn", "address": "http://example.com/"});
     let (_, reason) = tab.refusal(wrong).await?;
