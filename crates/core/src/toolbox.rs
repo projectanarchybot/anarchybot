@@ -217,7 +217,7 @@ impl Toolbox {
     fn browsing(
         &self,
         tool: &str,
-        input: &serde_json::Value,
+        input: &Value,
     ) -> Option<(&Arc<Browsers>, Result<Browsed, String>)> {
         let (browsers, of) = self.browsing.as_ref()?;
         let using = agent_browser::parse(tool, input)?.map(|request| Browsed {
