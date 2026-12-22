@@ -10,8 +10,8 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde_json::{Map, Value};
 
 use crate::{
-    CalendarError, CalendarId, CalendarKind, ConversationId, EVENT_CHANGED, Happening, PersonId,
-    Sealed, Store, StoreError, automations,
+    CalendarId, CalendarKind, ConversationId, EVENT_CHANGED, Happening, PersonId, Sealed,
+    SourceError, Store, StoreError, automations,
 };
 
 /// A calendar a person linked.
@@ -28,7 +28,7 @@ pub struct CalendarSource {
     pub password: Option<Sealed>,
     pub mark: Option<String>,
     pub through: Option<i64>,
-    pub error: Option<CalendarError>,
+    pub error: Option<SourceError>,
 }
 
 /// One event of a calendar with its exceptions, as iCalendar text.
@@ -274,7 +274,7 @@ impl Store {
     pub async fn fail_calendar(
         &self,
         source: &CalendarSource,
-        error: CalendarError,
+        error: SourceError,
     ) -> Result<bool, StoreError> {
         if source.error == Some(error) {
             return Ok(false);

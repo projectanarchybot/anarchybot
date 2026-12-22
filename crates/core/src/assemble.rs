@@ -286,6 +286,7 @@ impl Proposal {
                     web: proposed.web,
                     browser: false,
                     calendar: false,
+                    mail: false,
                     connectors: Vec::new(),
                     skills: Vec::new(),
                 },

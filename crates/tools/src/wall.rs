@@ -127,6 +127,17 @@ pub(crate) enum Resolver {
     Public,
 }
 
+impl Resolver {
+    /// Whether a name may stand for this address.
+    pub(crate) fn may(self, name: &str, ip: IpAddr) -> bool {
+        match self {
+            Self::Any => true,
+            Self::Guarded => may_resolve_to(name, ip),
+            Self::Public => is_public(ip),
+        }
+    }
+}
+
 type Found = Pin<Box<dyn Future<Output = io::Result<std::vec::IntoIter<SocketAddr>>> + Send>>;
 
 impl Service<Name> for Resolver {
@@ -142,11 +153,7 @@ impl Service<Name> for Resolver {
         let resolver = *self;
         Box::pin(async move {
             let found: Vec<_> = tokio::net::lookup_host((name.as_str(), 0)).await?.collect();
-            let may = |ip| match resolver {
-                Self::Any => true,
-                Self::Guarded => may_resolve_to(name.as_str(), ip),
-                Self::Public => is_public(ip),
-            };
+            let may = |ip| resolver.may(name.as_str(), ip);
             // One that may not is enough: which of them is used is not ours to choose.
             if !found.iter().all(|one| may(one.ip())) {
                 return Err(io::ErrorKind::PermissionDenied.into());

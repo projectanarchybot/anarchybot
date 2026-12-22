@@ -33,6 +33,10 @@ pub const BOT_WAITS: &str = "bot_waits";
 pub const CALLED: &str = "call";
 pub const TELEGRAM: &str = "telegram";
 pub const EVENT_SOON: &str = "event_soon";
+pub const MAIL_ARRIVED: &str = "mail_arrived";
+/// Of an e-mail: what an automation asks for is a part of these, not the whole.
+pub const MAIL_FROM: &str = "from";
+pub const MAIL_SUBJECT: &str = "subject";
 pub const EVENT_CHANGED: &str = "event_changed";
 
 /// The field that says how long after, which no event carries.
@@ -899,7 +903,11 @@ fn chain_of(
 fn carries(data: &Map<String, Value>, with: &BTreeMap<String, String>) -> bool {
     with.iter()
         .filter(|(name, _)| *name != AFTER && *name != BEFORE)
-        .all(|(name, wanted)| compare(data, name, Compared::Is, wanted))
+        .all(|(name, wanted)| {
+            let part = [MAIL_FROM, MAIL_SUBJECT].contains(&name.as_str());
+            let op = if part { Compared::Has } else { Compared::Is };
+            compare(data, name, op, wanted)
+        })
 }
 
 fn holds(data: &Map<String, Value>, condition: Option<&Condition>) -> bool {

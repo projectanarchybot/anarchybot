@@ -1,19 +1,21 @@
 //! What goes through the socket. The other side of it is `web/src/lib/protocol.ts`.
 
 use anarchy_core::{
-    Activity, ActivityState, Agenda, CalendarSummary, Changes, DiffLine, Event, FoundSkill,
-    ItemInput, NewCalendar, ProviderProblem, ReadyBot, Secret, ServiceProblem,
+    Activity, ActivityState, Agenda, CalendarSummary, Changes, DiffLine, DraftInput, Event,
+    FoundSkill, ItemInput, MailAccountSummary, MailList, MailMessage, NewCalendar, NewMailAccount,
+    ProviderProblem, ReadyBot, Secret, ServiceProblem,
 };
 use anarchy_store::{
     AccountId, Agent, AgentId, AgentSpending, Answer, Approval, ApprovalId, Asked, Attachment,
     AttachmentId, Automation, AutomationId, AutomationPlan, BrowserId, CalendarId, Chosen, Color,
     ConnectorError, ConnectorId, ConversationFolder, ConversationId, Engine, FailureKind, Flow,
     FlowId, FlowRun, FlowRunId, FolderId, Found, Group, GroupId, Handoff, Home, InvitationId, Item,
-    ItemChange, ItemId, Language, MemoryOverview, MemoryPage, Message, MessageId, Mode, MonthUsage,
-    Note, NoteId, NoticeKinds, NoticePreferences, NoticeWay, PageDraft, PageFound, PageId,
-    PageVersion, PathStep, PersonId, PersonName, Persona, Profile, ProjectId, ProposalId,
-    ProviderId, Quiet, Role, Routine, RoutineId, RoutinePlan, SecretId, Shape, Skill, SkillDraft,
-    SkillId, SkillVersion, SkillsOverview, Stage, Step, StepKind, Teamwork,
+    ItemChange, ItemId, Language, MailAccountId, MailAwaited, MailDraft, MailDraftId,
+    MemoryOverview, MemoryPage, Message, MessageId, Mode, MonthUsage, Note, NoteId, NoticeKinds,
+    NoticePreferences, NoticeWay, PageDraft, PageFound, PageId, PageVersion, PathStep, PersonId,
+    PersonName, Persona, Profile, ProjectId, ProposalId, ProviderId, Quiet, Role, Routine,
+    RoutineId, RoutinePlan, SecretId, Shape, Skill, SkillDraft, SkillId, SkillVersion,
+    SkillsOverview, Stage, Step, StepKind, Teamwork,
 };
 use axum::extract::ws::Utf8Bytes;
 use serde::{Deserialize, Serialize};
@@ -452,6 +454,55 @@ pub(crate) enum Command {
         id: CalendarId,
     },
     RefreshCalendars,
+    /// The e-mail accounts of the person. Each command that changes them answers with the list.
+    MailAccounts,
+    AddMailAccount {
+        account: NewMailAccount,
+    },
+    RemoveMailAccount {
+        id: MailAccountId,
+    },
+    RefreshMail,
+    /// The latest of the inbox, or of the sent ones, of one account or all.
+    MailList {
+        account: Option<String>,
+        #[serde(default)]
+        sent: bool,
+        #[serde(default)]
+        unread: bool,
+    },
+    MailMessage {
+        id: String,
+    },
+    /// The drafts. Each command that changes them answers with the list.
+    MailDrafts,
+    PutMailDraft {
+        draft: DraftInput,
+    },
+    RemoveMailDraft {
+        id: MailDraftId,
+    },
+    /// `changed_at` is of the draft the person saw.
+    SendMailDraft {
+        id: MailDraftId,
+        changed_at: i64,
+        chase_days: Option<u32>,
+    },
+    /// Moves messages of the inbox to the `archive` or to a folder.
+    SortMail {
+        ids: Vec<String>,
+        to: String,
+    },
+    UndoMailSort,
+    UnsubscribeMail {
+        id: String,
+    },
+    /// What still waits for an answer.
+    MailAwaited,
+    StopAwaitingMail {
+        account_id: MailAccountId,
+        message_id: String,
+    },
     /// The things with a date and the events of the days from `from` to `to`, `YYYY-MM-DD`.
     Agenda {
         from: String,
@@ -691,6 +742,12 @@ pub(crate) enum Payload {
     Routines(Listed<Routine>),
     Automations(Listed<Automation>),
     Calendars(Vec<CalendarSummary>),
+    MailAccounts(Vec<MailAccountSummary>),
+    Mail(MailList),
+    MailMessage(Box<MailMessage>),
+    MailDrafts(Vec<MailDraft>),
+    MailDraft(Box<MailDraft>),
+    MailAwaited(Vec<MailAwaited>),
     Agenda(Box<Agenda>),
     /// Told once: only what proves it is kept.
     CalendarAddress(String),
@@ -1034,6 +1091,9 @@ pub(crate) struct Workspace<'a> {
     /// Another one means the events are to be asked for again.
     #[serde(rename = "calendarRev", skip_serializing_if = "is_zero")]
     pub(crate) calendar_rev: u32,
+    /// Another one means the mail, the drafts and what waits are to be asked for again.
+    #[serde(rename = "mailRev", skip_serializing_if = "is_zero")]
+    pub(crate) mail_rev: u32,
     /// Another one means the routines are to be asked for again.
     #[serde(rename = "routinesRev", skip_serializing_if = "is_zero")]
     pub(crate) routines_rev: u32,
@@ -1428,6 +1488,7 @@ impl Change {
             | Event::Routines
             | Event::Items
             | Event::Calendar
+            | Event::Mail
             | Event::Flows
             | Event::Automations
             | Event::Memory

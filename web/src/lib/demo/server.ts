@@ -347,7 +347,7 @@ export class DemoServer implements Connection {
         return this.#people.answer(question)
       case 'items':
         return dueToday
-      // No screen of the board or of the calendar yet, so the demonstration changes neither.
+      // No screen of the board, of the calendar or of the e-mail yet: none of them changes here.
       case 'calendars':
       case 'addCalendar':
       case 'removeCalendar':
@@ -355,6 +355,21 @@ export class DemoServer implements Connection {
       case 'agenda':
       case 'newCalendarFeed':
       case 'endCalendarFeed':
+      case 'mailAccounts':
+      case 'addMailAccount':
+      case 'removeMailAccount':
+      case 'refreshMail':
+      case 'mailList':
+      case 'mailMessage':
+      case 'mailDrafts':
+      case 'putMailDraft':
+      case 'removeMailDraft':
+      case 'sendMailDraft':
+      case 'sortMail':
+      case 'undoMailSort':
+      case 'unsubscribeMail':
+      case 'mailAwaited':
+      case 'stopAwaitingMail':
       case 'saveItem':
       case 'moveItem':
       case 'startItem':

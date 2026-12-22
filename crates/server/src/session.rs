@@ -661,6 +661,67 @@ impl Session {
                 core.refresh_calendars(self.who.person.clone()).await?;
                 return self.calendars().await;
             }
+            Command::MailAccounts => return self.mail_accounts().await,
+            Command::AddMailAccount { account } => {
+                core.add_mail_account(self.who.person.clone(), account)
+                    .await?;
+                return self.mail_accounts().await;
+            }
+            Command::RemoveMailAccount { id } => {
+                core.remove_mail_account(self.who.person.clone(), id)
+                    .await?;
+                return self.mail_accounts().await;
+            }
+            Command::RefreshMail => {
+                core.refresh_mail(self.who.person.clone()).await?;
+                return self.mail_accounts().await;
+            }
+            Command::MailList {
+                account,
+                sent,
+                unread,
+            } => {
+                let list = core.mail_list(self.who.person.clone(), account, sent, unread);
+                return Ok(Some(Payload::Mail(list.await?)));
+            }
+            Command::MailMessage { id } => {
+                let message = core.mail_message(self.who.person.clone(), &id).await?;
+                return Ok(Some(Payload::MailMessage(Box::new(message))));
+            }
+            Command::MailDrafts => return self.mail_drafts().await,
+            Command::PutMailDraft { draft } => {
+                let draft = core.put_mail_draft(self.who.person.clone(), draft).await?;
+                return Ok(Some(Payload::MailDraft(Box::new(draft))));
+            }
+            Command::RemoveMailDraft { id } => {
+                core.remove_mail_draft(self.who.person.clone(), id).await?;
+                return self.mail_drafts().await;
+            }
+            Command::SendMailDraft {
+                id,
+                changed_at,
+                chase_days,
+            } => {
+                core.send_mail_draft(self.who.person.clone(), id, changed_at, chase_days)
+                    .await?;
+                return self.mail_drafts().await;
+            }
+            Command::SortMail { ids, to } => {
+                core.sort_mail(self.who.person.clone(), &ids, &to).await?;
+            }
+            Command::UndoMailSort => core.undo_mail_sort(self.who.person.clone()).await?,
+            Command::UnsubscribeMail { id } => {
+                core.unsubscribe_mail(self.who.person.clone(), &id).await?;
+            }
+            Command::MailAwaited => return self.mail_awaited().await,
+            Command::StopAwaitingMail {
+                account_id,
+                message_id,
+            } => {
+                core.stop_awaiting_mail(self.who.person.clone(), account_id, message_id)
+                    .await?;
+                return self.mail_awaited().await;
+            }
             Command::Agenda { from, to } => {
                 let agenda = core.agenda(self.sight(), &from, &to).await?;
                 return Ok(Some(Payload::Agenda(Box::new(agenda))));
@@ -870,6 +931,21 @@ impl Session {
     async fn calendars(&self) -> Result<Option<Payload>, CoreError> {
         let calendars = self.app.core.calendars(self.who.person.clone()).await?;
         Ok(Some(Payload::Calendars(calendars)))
+    }
+
+    async fn mail_accounts(&self) -> Result<Option<Payload>, CoreError> {
+        let accounts = self.app.core.mail_accounts(self.who.person.clone()).await?;
+        Ok(Some(Payload::MailAccounts(accounts)))
+    }
+
+    async fn mail_drafts(&self) -> Result<Option<Payload>, CoreError> {
+        let drafts = self.app.core.mail_drafts(self.who.person.clone()).await?;
+        Ok(Some(Payload::MailDrafts(drafts)))
+    }
+
+    async fn mail_awaited(&self) -> Result<Option<Payload>, CoreError> {
+        let awaited = self.app.core.mail_awaited(self.who.person.clone()).await?;
+        Ok(Some(Payload::MailAwaited(awaited)))
     }
 
     async fn routines(&self) -> Result<Option<Payload>, CoreError> {

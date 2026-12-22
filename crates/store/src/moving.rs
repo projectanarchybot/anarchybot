@@ -49,6 +49,8 @@ pub struct TypedAgain {
     pub bot: Option<String>,
     /// Calendars of the person who moves it: their address and password were sealed.
     pub calendars: Vec<String>,
+    /// E-mail accounts of the person who moves it: their password was sealed.
+    pub mail: Vec<String>,
     /// Things with a sealed field, of the person who moves it and of everybody: the titles of
     /// what is another person's are not for this one to read.
     pub items: Vec<String>,
@@ -74,6 +76,7 @@ const LEFT_HERE: &str = "
     UPDATE calendar_sources SET address_nonce = x'', address = x'',
         password_nonce = NULL, password = NULL;
     DELETE FROM calendar_feeds;
+    UPDATE mail_accounts SET password_nonce = x'', password = x'';
     DELETE FROM accounts WHERE id NOT IN ('claude', 'codex');
     UPDATE accounts SET nonce = NULL, value = NULL, tail = '', chosen = 1,
         limited_at = NULL, resets_at = NULL;
@@ -121,6 +124,7 @@ pub fn to_move(database: &Path, forget: Forget) -> Result<ToMove, StoreError> {
             calendars: names(
                 "SELECT name FROM calendar_sources WHERE person_id = 'owner' ORDER BY name",
             )?,
+            mail: names("SELECT name FROM mail_accounts WHERE person_id = 'owner' ORDER BY name")?,
             items: sealed_things(&connection, forget)?,
         },
     })
@@ -275,7 +279,7 @@ mod tests {
     use crate::schema::migrate;
 
     /// Sealed values and hashes of tokens, which `LEFT_HERE` empties or takes with their rows.
-    const LEFT: [&str; 25] = [
+    const LEFT: [&str; 27] = [
         "accounts.nonce",
         "accounts.value",
         "automations.secret",
@@ -291,6 +295,8 @@ mod tests {
         "connectors.nonce",
         "connectors.value",
         "invitations.token_hash",
+        "mail_accounts.password",
+        "mail_accounts.password_nonce",
         "providers.nonce",
         "providers.value",
         "routines.secret",

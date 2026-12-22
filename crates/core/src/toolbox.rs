@@ -1,6 +1,6 @@
 //! The tools of our own that one turn offers its engine: those of the memory of the team, of the
-//! skills, of the things and of the calendar, those of the connectors of the agent, and the web request with its secrets. Their use
-//! is judged like any other, and done here.
+//! skills, of the things, of the calendar and of the e-mail, those of the connectors of the agent,
+//! and the web request with its secrets. Their use is judged like any other, and done here.
 
 use std::{
     collections::{HashMap, HashSet},
@@ -11,7 +11,7 @@ use std::{
 
 use anarchy_browser::{Browsers, Request, Use as Browsed, browser_tools};
 use anarchy_engine::{Action, OfferedTool, ToolCall, ToolReply, tool_use};
-use anarchy_store::{Agent, Autonomy, ConversationId, StartedTurn, StoreError};
+use anarchy_store::{Agent, Autonomy, ConversationId, PersonId, StartedTurn, StoreError, TurnId};
 use anarchy_tools::{Http, REQUEST_TOOL, SecretRequest, request_tool, text::slug};
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -24,6 +24,7 @@ use crate::{
     flows::tools::{ChoiceRequest, Chooser, choose_tool},
     items::tools::{Counter, ThingsRequest, thing_tools},
     log,
+    mail::tools::{MailRequest, PostOffice, mail_tools},
     memory::tools::{Desk, MemoryRequest, memory_tools},
     proposing::{ProposeRequest, Proposer, proposing_tools},
     skills::tools::{SkillDesk, SkillRequest, skill_tools},
@@ -35,8 +36,22 @@ use crate::{
 const LONGEST_NAME: usize = 48;
 const MOST_TOOLS: usize = 128;
 
+/// Whose own things, such as their calendar, a turn reaches: of whoever wrote what it is
+/// answering. `nothing` says why when it reaches nobody's.
+pub(crate) async fn asker_of(
+    inner: &Inner,
+    turn: Option<TurnId>,
+    nothing: &str,
+) -> Result<PersonId, CoreError> {
+    let asker = match turn {
+        Some(turn) => inner.store.turn_asker(turn).await?,
+        None => None,
+    };
+    Ok(asker.ok_or_else(|| StoreError::Refused(nothing.to_owned()))?)
+}
+
 /// Our tools that change nothing of what the team keeps.
-const ONLY_READ: [&str; 7] = [
+const ONLY_READ: [&str; 9] = [
     "search_memory",
     "read_memory",
     "read_skill",
@@ -44,6 +59,8 @@ const ONLY_READ: [&str; 7] = [
     "flow_choose",
     "calendar_find",
     "calendar_free",
+    "mail_find",
+    "mail_read",
 ];
 
 pub(crate) fn only_reads(tool: &str) -> bool {
@@ -89,6 +106,8 @@ pub(crate) struct Toolbox {
     things: Arc<Counter>,
     /// Of the main assistant and of whoever the person allowed.
     diary: Option<Arc<Diary>>,
+    /// The same of the e-mail.
+    post: Option<Arc<PostOffice>>,
     /// Only the main assistant proposes automations and flows.
     proposer: Option<Arc<Proposer>>,
     /// Only in the turn of a step of a flow with more than one way.
@@ -137,6 +156,12 @@ pub(crate) enum Use {
         /// What the person was shown, and said yes to.
         agreed: Option<String>,
     },
+    Mail {
+        request: MailRequest,
+        post: Arc<PostOffice>,
+        /// What the person was shown, and said yes to.
+        agreed: Option<String>,
+    },
     Proposal {
         request: ProposeRequest,
         proposer: Arc<Proposer>,
@@ -170,6 +195,11 @@ impl Use {
                 diary,
                 agreed,
             } => diary.run(request, agreed.as_deref()).await,
+            Self::Mail {
+                request,
+                post,
+                agreed,
+            } => post.run(request, agreed.as_deref()).await,
             Self::Proposal { request, proposer } => proposer.run(request).await,
             Self::Choice { request, chooser } => chooser.run(request).await,
             Self::Connector {
@@ -249,17 +279,16 @@ impl Toolbox {
         } else if let Some(diary) = &self.diary
             && let Some(request) = CalendarRequest::parse(&call.tool, &call.input)
         {
-            // What cannot be done at all asks nothing, and says why when it is run.
             call.action = match request {
-                Ok(request) => match diary.would_write(&request).await {
-                    Some(shown) => Action::Outside { shown },
-                    None => Action::Own {
-                        about: request.about(),
-                    },
-                },
-                Err(_) => Action::Own {
-                    about: String::new(),
-                },
+                Ok(request) => judged(diary.would_write(&request).await, request.about()),
+                Err(_) => judged(None, String::new()),
+            };
+        } else if let Some(post) = &self.post
+            && let Some(request) = MailRequest::parse(&call.tool, &call.input)
+        {
+            call.action = match request {
+                Ok(request) => judged(post.would_send(&request).await, request.about()),
+                Err(_) => judged(None, String::new()),
             };
         } else if let Some(about) = MemoryRequest::parse(&call.tool, &call.input)
             .map(|request| request.map(|request| request.about()))
@@ -365,10 +394,16 @@ impl Toolbox {
             return Ok(Use::Calendar {
                 request: request.map_err(ToolReply::failed)?,
                 diary: Arc::clone(diary),
-                agreed: match &call.action {
-                    Action::Outside { shown } => Some(shown.clone()),
-                    _ => None,
-                },
+                agreed: agreed_in(&call.action),
+            });
+        }
+        if let Some(post) = &self.post
+            && let Some(request) = MailRequest::parse(&call.tool, &call.input)
+        {
+            return Ok(Use::Mail {
+                request: request.map_err(ToolReply::failed)?,
+                post: Arc::clone(post),
+                agreed: agreed_in(&call.action),
             });
         }
         if let Some(proposer) = &self.proposer
@@ -403,6 +438,23 @@ impl Toolbox {
             request,
             toolbox: Arc::clone(self),
         })
+    }
+}
+
+/// What a use of a tool that may write outside is judged as: it asks when there is something to
+/// show, and what cannot be done at all asks nothing, and says why when it is run.
+fn judged(shown: Option<String>, about: String) -> Action {
+    match shown {
+        Some(shown) => Action::Outside { shown },
+        None => Action::Own { about },
+    }
+}
+
+/// What the person was shown when they were asked.
+fn agreed_in(action: &Action) -> Option<String> {
+    match action {
+        Action::Outside { shown } => Some(shown.clone()),
+        _ => None,
     }
 }
 
@@ -489,6 +541,12 @@ impl Inner {
             let turn = turn.map(|turn| turn.id);
             Arc::new(Diary::new(Arc::clone(self), turn, conversation_id.clone()))
         });
+        let allowed = agent.persona.is_some() || agent.profile.tools.mail;
+        let post = allowed.then(|| {
+            offered.extend(mail_tools());
+            let turn = turn.map(|turn| turn.id);
+            Arc::new(PostOffice::new(Arc::clone(self), turn))
+        });
         let proposer = agent.persona.is_some().then(|| {
             offered.extend(proposing_tools());
             let turn = turn.map(|turn| turn.id);
@@ -558,6 +616,7 @@ impl Inner {
             skills: Arc::new(skills),
             things: Arc::new(things),
             diary,
+            post,
             proposer,
             chooser,
             brief,

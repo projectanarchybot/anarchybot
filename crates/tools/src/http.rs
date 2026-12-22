@@ -182,12 +182,8 @@ impl Http {
         plain.set_connect_timeout(Some(CONNECT));
         plain.set_nodelay(true);
         plain.enforce_http(false);
-        // Deprecated for lacking post-quantum key exchange; the one that has it builds a whole C
-        // library, too much for what connectors need today.
-        #[expect(deprecated)]
-        let provider = rustls::crypto::ring::default_provider();
         let encrypted = HttpsConnectorBuilder::new()
-            .with_provider_and_webpki_roots(provider)?
+            .with_provider_and_webpki_roots(provider())?
             .https_or_http()
             .enable_http1()
             .wrap_connector(plain);
@@ -206,6 +202,15 @@ impl Http {
             .await
             .map_err(|_| Unanswered::Unreachable)
     }
+}
+
+/// The encryption of every connection that leaves this program.
+pub(crate) fn provider() -> rustls::crypto::CryptoProvider {
+    // Deprecated for lacking post-quantum key exchange; the one that has it builds a whole C
+    // library, too much for what connectors need today.
+    #[expect(deprecated)]
+    let provider = rustls::crypto::ring::default_provider();
+    provider
 }
 
 /// Reads at most `limit` bytes of a body. The flag says whether there was more.

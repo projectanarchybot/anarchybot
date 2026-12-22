@@ -69,7 +69,7 @@ export type Profile = {
   shape: AgentShape
   color: AgentColor
   autonomy: Autonomy
-  tools: { files: boolean; commands: boolean; web: boolean; browser: boolean; connectors: string[]; skills: string[]; calendar?: boolean }
+  tools: { files: boolean; commands: boolean; web: boolean; browser: boolean; connectors: string[]; skills: string[]; calendar?: boolean; mail?: boolean }
   limitUsd?: number
   team: Teamwork
 }
@@ -234,6 +234,8 @@ export type Workspace = {
   itemsRev?: number
   /** Another one means the events are to be asked for again. */
   calendarRev?: number
+  /** Another one means the mail, the drafts and what waits are to be asked for again. */
+  mailRev?: number
   /** Another one means the routines are to be asked for again. */
   routinesRev?: number
   /** The same for the automations. */
@@ -496,6 +498,7 @@ export type AutomationEvent =
   | 'bot_waits'
   | 'event_soon'
   | 'event_changed'
+  | 'mail_arrived'
   | 'call'
   | 'telegram'
 
@@ -506,10 +509,10 @@ export type AutomationPlan = {
   event: AutomationEvent
   /**
    * What the event must carry: `kind` and `list` of a thing, `type` of a file, `bot` by id,
-   * `calendar` by name, `after`, in hours for a late thing and in minutes for a bot that waits,
+   * `calendar` by name, `account` of e-mail by name, a part of `from` and of `subject`, `after`, in hours for a late thing and in minutes for a bot that waits,
    * and `before`, in minutes for an event about to start.
    */
-  with?: Partial<Record<'kind' | 'list' | 'type' | 'bot' | 'calendar' | 'after' | 'before', string>>
+  with?: Partial<Record<'kind' | 'list' | 'type' | 'bot' | 'calendar' | 'account' | 'from' | 'subject' | 'after' | 'before', string>>
   onlyIf?: Condition
   steps: FlowStep[]
   /** `always` asks before any change, `outside` only before what leaves. */
@@ -675,6 +678,82 @@ export type CalendarQuestion =
   /** Another address for a phone to subscribe to the things with a date. Told once. */
   | { type: 'newCalendarFeed' }
   | { type: 'endCalendarFeed' }
+
+/** An e-mail account a person linked. */
+export type MailAccount = { id: string; name: string; address: string; error?: 'offline' | 'refused' | 'unreadable' }
+
+export type MailServer = { host: string; port: number }
+
+/** The password is the one of an app. The servers of the common providers are known. */
+export type NewMailAccount = { address: string; password: string; name?: string; user?: string; imap?: MailServer; smtp?: MailServer }
+
+export type MailContact = { name: string; address: string }
+
+/** One message of a list. `unsubscribe`: its list can be left with one press. */
+export type MailHead = {
+  id: string
+  accountId: string
+  account: string
+  from: MailContact
+  subject: string
+  at: number
+  seen: boolean
+  newsletter: boolean
+  unsubscribe: boolean
+}
+
+/** `failed` names the accounts that did not answer. */
+export type MailList = { messages: MailHead[]; failed: string[] }
+
+/** The text is plain; nothing it links to is ever fetched. `cut`: it goes on. */
+export type MailMessage = MailHead & { to: string[]; cc: string[]; text: string; cut: boolean; attachments: string[] }
+
+/** A message being written. It goes to no server before the person sends it. */
+export type MailDraft = {
+  id: string
+  accountId: string
+  to: string[]
+  cc: string[]
+  bcc: string[]
+  subject: string
+  text: string
+  inReplyTo?: string
+  changedAt: number
+}
+
+/** What is left out stays as it was. `replyTo` is the id of the message answered. */
+export type MailDraftInput = {
+  id?: string
+  account?: string
+  to?: string[]
+  cc?: string[]
+  bcc?: string[]
+  subject?: string
+  text?: string
+  replyTo?: string
+}
+
+/** A message sent that nobody answered yet. */
+export type MailAwaited = { accountId: string; messageId: string; recipient: string; subject: string; sentAt: number; chaseAt: number }
+
+export type MailQuestion =
+  | { type: 'mailAccounts' }
+  | { type: 'addMailAccount'; account: NewMailAccount }
+  | { type: 'removeMailAccount'; id: string }
+  | { type: 'refreshMail' }
+  | { type: 'mailList'; account?: string; sent?: boolean; unread?: boolean }
+  | { type: 'mailMessage'; id: string }
+  | { type: 'mailDrafts' }
+  | { type: 'putMailDraft'; draft: MailDraftInput }
+  | { type: 'removeMailDraft'; id: string }
+  /** `changedAt` of the draft as seen: one changed since is not sent. */
+  | { type: 'sendMailDraft'; id: string; changedAt: number; chaseDays?: number }
+  /** `to` is `archive` or the name of a folder. */
+  | { type: 'sortMail'; ids: string[]; to: string }
+  | { type: 'undoMailSort' }
+  | { type: 'unsubscribeMail'; id: string }
+  | { type: 'mailAwaited' }
+  | { type: 'stopAwaitingMail'; accountId: string; messageId: string }
 
 /** Told once. */
 export type CallAddress = { url: string; secret: string }
@@ -858,7 +937,7 @@ export type MovePlan = {
   links: number
   unreadable: number
   /** The names of what was sealed with the key that stays. */
-  typedAgain: { secrets: string[]; services: string[]; connectors: string[]; routines: string[]; bot?: string | null; items: string[]; calendars: string[] }
+  typedAgain: { secrets: string[]; services: string[]; connectors: string[]; routines: string[]; bot?: string | null; items: string[]; calendars: string[]; mail: string[] }
   needsCode: boolean
 }
 
@@ -968,6 +1047,7 @@ export type Question =
   | AutomationQuestion
   | ItemQuestion
   | CalendarQuestion
+  | MailQuestion
   | OrganizeQuestion
   | FlowQuestion
   | RunQuestion
@@ -1244,6 +1324,12 @@ type ReplyData = {
   calendars: Calendar[]
   agenda: Agenda
   calendarAddress: string
+  mailAccounts: MailAccount[]
+  mail: MailList
+  mailMessage: MailMessage
+  mailDrafts: MailDraft[]
+  mailDraft: MailDraft
+  mailAwaited: MailAwaited[]
   items: Item[]
   item: Item
   itemHistory: ItemChange[]
@@ -1328,6 +1414,18 @@ export const ANSWERED_IN = {
   refreshCalendars: 'calendars',
   agenda: 'agenda',
   newCalendarFeed: 'calendarAddress',
+  mailAccounts: 'mailAccounts',
+  addMailAccount: 'mailAccounts',
+  removeMailAccount: 'mailAccounts',
+  refreshMail: 'mailAccounts',
+  mailList: 'mail',
+  mailMessage: 'mailMessage',
+  mailDrafts: 'mailDrafts',
+  putMailDraft: 'mailDraft',
+  removeMailDraft: 'mailDrafts',
+  sendMailDraft: 'mailDrafts',
+  mailAwaited: 'mailAwaited',
+  stopAwaitingMail: 'mailAwaited',
   automations: 'automations',
   putAutomation: 'automations',
   setAutomation: 'automations',

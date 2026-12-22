@@ -3,6 +3,7 @@
 mod away;
 mod browser;
 mod calendar;
+mod mail;
 mod mcp;
 mod oauth;
 mod serving;
@@ -26,6 +27,7 @@ use uuid::Uuid;
 pub use away::{FakeAway, Pushed};
 pub use browser::Browser;
 pub use calendar::FakeCalendar;
+pub use mail::FakeMail;
 pub use mcp::FakeMcp;
 pub use oauth::{Deeds, FakeSignIn, Ways};
 pub use team::{Team, events_until, request};

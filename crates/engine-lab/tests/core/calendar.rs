@@ -3,7 +3,7 @@
 
 use anarchy_core::{Agenda, ItemInput, NewCalendar, Secret};
 use anarchy_store::{
-    Answer, AutomationId, AutomationPlan, AutomationState, CalendarError, CalendarKind, FlowStep,
+    Answer, AutomationId, AutomationPlan, AutomationState, CalendarKind, FlowStep, SourceError,
     Tools,
 };
 use anyhow::Context;
@@ -163,7 +163,7 @@ async fn nothing_new_writes_nothing_and_one_that_fails_comes_back() -> Result<()
     server.break_down(true);
     team.core.refresh_calendars(owner()).await?;
     let failed = team.core.calendars(owner()).await?;
-    assert_eq!(failed[0].error, Some(CalendarError::Offline));
+    assert_eq!(failed[0].error, Some(SourceError::Offline));
     assert_eq!(titles(&team).await?, ["Dentista"]);
     assert!(told(&mut events));
 
@@ -335,7 +335,12 @@ async fn a_test_of_an_automation_writes_no_event() -> Result<()> {
     Ok(())
 }
 
-fn automation(event: &str, agent: &AgentId, task: &str, with: &[(&str, &str)]) -> AutomationPlan {
+pub(super) fn automation(
+    event: &str,
+    agent: &AgentId,
+    task: &str,
+    with: &[(&str, &str)],
+) -> AutomationPlan {
     AutomationPlan {
         id: AutomationId::random(),
         name: "Aviso".to_owned(),
@@ -356,7 +361,11 @@ fn automation(event: &str, agent: &AgentId, task: &str, with: &[(&str, &str)]) -
 }
 
 /// Waits until the automation ran to its end, and returns how many times it was set off.
-async fn ran(team: &Team, events: &mut Receiver<Event>, id: &AutomationId) -> Result<usize> {
+pub(super) async fn ran(
+    team: &Team,
+    events: &mut Receiver<Event>,
+    id: &AutomationId,
+) -> Result<usize> {
     loop {
         let automations = team.core.automations(Some(PersonId::owner())).await?;
         let found = automations.iter().find(|one| one.plan.id == *id);

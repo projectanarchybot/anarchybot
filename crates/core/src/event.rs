@@ -22,6 +22,8 @@ pub enum Event {
     Items,
     /// A calendar was linked or removed, or what it holds changed.
     Calendar,
+    /// An e-mail account, a draft or what waits for an answer changed, or mail arrived.
+    Mail,
     /// A skill, its users or a suggestion was made, changed, read or removed.
     Skills,
     /// What a connector says of itself changed.

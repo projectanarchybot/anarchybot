@@ -19,6 +19,7 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::Handoffs { .. }
         | Command::ItemHistory { .. }
         | Command::Items { .. }
+        | Command::MailAccounts
         | Command::Memory
         | Command::MemoryNotes { .. }
         | Command::MemoryPage { .. }
@@ -47,6 +48,7 @@ pub(crate) fn least(command: &Command) -> Role {
         // Giving orders to the team.
         Command::AcceptFlow { .. }
         | Command::AddCalendar { .. }
+        | Command::AddMailAccount { .. }
         | Command::Answer { .. }
         | Command::AnswerProposal { .. }
         | Command::Assemble { .. }
@@ -55,6 +57,10 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::EndCalendarFeed
         | Command::FinishItem { .. }
         | Command::MoveConversation { .. }
+        | Command::MailAwaited
+        | Command::MailDrafts
+        | Command::MailList { .. }
+        | Command::MailMessage { .. }
         | Command::MoveItem { .. }
         | Command::NewCalendarFeed
         | Command::NewCallAddress { .. }
@@ -64,11 +70,13 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::PutFlow { .. }
         | Command::PutFolder { .. }
         | Command::PutGroup { .. }
+        | Command::PutMailDraft { .. }
         | Command::PutMemoryPage { .. }
         | Command::PutRoutine { .. }
         | Command::PutSkill { .. }
         | Command::Reassign { .. }
         | Command::RefreshCalendars
+        | Command::RefreshMail
         | Command::RefuseSkillProposal { .. }
         | Command::RemoveAgent { .. }
         | Command::RemoveAttachment { .. }
@@ -78,6 +86,8 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::RemoveFlow { .. }
         | Command::RemoveFolder { .. }
         | Command::RemoveGroup { .. }
+        | Command::RemoveMailAccount { .. }
+        | Command::RemoveMailDraft { .. }
         | Command::RemoveItem { .. }
         | Command::RemoveMemoryNote { .. }
         | Command::RemoveMemoryPage { .. }
@@ -91,6 +101,9 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::RunFlow { .. }
         | Command::RunRoutine { .. }
         | Command::SaveItem { .. }
+        | Command::SendMailDraft { .. }
+        | Command::SortMail { .. }
+        | Command::StopAwaitingMail { .. }
         | Command::SetAutomation { .. }
         | Command::Send { .. }
         | Command::StartItem { .. }
@@ -101,6 +114,8 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::TestAutomation { .. }
         | Command::Typing { .. }
         | Command::UndoItem { .. }
+        | Command::UndoMailSort
+        | Command::UnsubscribeMail { .. }
         | Command::UpdateAgent { .. }
         | Command::WaitReset { .. } => Role::Member,
         // The accounts, the keys, the money, the computer and the people.
@@ -193,7 +208,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 137);
+        assert_eq!(kinds.len(), 152);
         Ok(())
     }
 }

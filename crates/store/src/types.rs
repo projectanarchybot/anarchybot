@@ -100,7 +100,9 @@ text_ids!(
     FlowId,
     FlowRunId,
     ItemId,
-    CalendarId
+    CalendarId,
+    MailAccountId,
+    MailDraftId
 );
 
 impl PersonId {
@@ -181,8 +183,8 @@ text_enums! {
         /// An account of a calendar server, read and written.
         Caldav = "caldav",
     }
-    /// Why the last look at a calendar failed.
-    CalendarError {
+    /// Why the last look at a calendar or an e-mail account failed.
+    SourceError {
         Offline = "offline",
         Refused = "refused",
         Unreadable = "unreadable",
@@ -505,6 +507,9 @@ pub struct Tools {
     /// The calendar of whoever asks. The main assistant has it without this.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub calendar: bool,
+    /// The same of their e-mail.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub mail: bool,
     /// The connectors it may use.
     #[serde(default)]
     pub connectors: Vec<ConnectorId>,
@@ -521,6 +526,7 @@ impl Default for Tools {
             web: false,
             browser: false,
             calendar: false,
+            mail: false,
             connectors: Vec::new(),
             skills: Vec::new(),
         }

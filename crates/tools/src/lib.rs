@@ -5,6 +5,7 @@
 mod caldav;
 mod fetch;
 mod http;
+mod mail;
 mod mcp;
 mod oauth;
 mod pass;
@@ -22,6 +23,10 @@ pub use anarchy_engine::{OfferedTool, ToolReply};
 pub use caldav::{Dav, DavCollection, DavResource};
 pub use fetch::{FetchError, Fetched, Fetcher, Login};
 pub use http::{Address, BadAddress, Http};
+pub use mail::{
+    Criterion, Endpoint, Folder, Imap, MailError, Message as MailBytes, Password, Selected, SignIn,
+    keeps_sent, known_servers, submit,
+};
 pub use mcp::{McpError, McpServer, McpTool};
 pub use oauth::{
     AuthServer, Challenge, Client, Granted, Oauth, OauthError, Pkce, Protected, authorize_url,

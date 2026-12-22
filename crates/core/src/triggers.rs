@@ -3,9 +3,19 @@
 
 use anarchy_store::{
     AFTER, BEFORE, BOT_DONE, BOT_FAILED, BOT_WAITS, CALLED, EVENT_CHANGED, EVENT_SOON,
-    FILE_ARRIVED, ITEM_DONE, ITEM_DUE, ITEM_LATE, ITEM_MADE, TELEGRAM,
+    FILE_ARRIVED, ITEM_DONE, ITEM_DUE, ITEM_LATE, ITEM_MADE, MAIL_ARRIVED, MAIL_FROM, MAIL_SUBJECT,
+    TELEGRAM,
 };
 use serde_json::{Map, Value};
+
+/// What an automation is told of something: the fields of it that say anything.
+pub(crate) fn told<const N: usize>(fields: [(&str, String); N]) -> Map<String, Value> {
+    fields
+        .into_iter()
+        .filter(|(_, value)| !value.is_empty())
+        .map(|(name, value)| (name.to_owned(), Value::String(value)))
+        .collect()
+}
 
 pub(crate) struct Trigger {
     pub(crate) name: &'static str,
@@ -81,6 +91,15 @@ pub(crate) const TRIGGERS: &[Trigger] = &[
         name: EVENT_CHANGED,
         fields: &["calendar"],
         example: AN_EVENT,
+    },
+    Trigger {
+        name: MAIL_ARRIVED,
+        fields: &[MAIL_FROM, MAIL_SUBJECT, "account"],
+        example: &[
+            (MAIL_FROM, "Nina <nina@example.com>"),
+            (MAIL_SUBJECT, "Orçamento"),
+            ("account", "Trabalho"),
+        ],
     },
     Trigger {
         name: CALLED,

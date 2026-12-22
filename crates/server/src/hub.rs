@@ -102,6 +102,8 @@ struct State {
     items_rev: u32,
     /// Grows whenever a calendar or what it holds changes.
     calendar_rev: u32,
+    /// Grows whenever mail arrives, or an account, a draft or what waits changes.
+    mail_rev: u32,
     /// Grows whenever a routine changes.
     routines_rev: u32,
     automations_rev: u32,
@@ -209,6 +211,10 @@ impl Hub {
             Event::Workspace => workspace_changed = true,
             Event::Items => {
                 state.items_rev += 1;
+                workspace_changed = true;
+            }
+            Event::Mail => {
+                state.mail_rev += 1;
                 workspace_changed = true;
             }
             Event::Calendar => {
@@ -421,6 +427,10 @@ impl Hub {
 
     pub(crate) fn memory_rev(&self) -> u32 {
         self.lock().memory_rev
+    }
+
+    pub(crate) fn mail_rev(&self) -> u32 {
+        self.lock().mail_rev
     }
 
     pub(crate) fn calendar_rev(&self) -> u32 {
