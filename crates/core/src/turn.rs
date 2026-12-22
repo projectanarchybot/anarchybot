@@ -209,7 +209,7 @@ impl Inner {
     }
 
     /// Ends the requests nobody answered and goes on with what waited for a limit.
-    async fn attend(&self) {
+    async fn attend(self: &Arc<Self>) {
         self.expire().await;
         match self.store.resume_due(now()).await {
             Ok(resumed) => {

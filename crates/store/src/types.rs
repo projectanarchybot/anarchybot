@@ -26,6 +26,11 @@ macro_rules! text_ids {
             pub fn random() -> Self {
                 Self(uuid::Uuid::new_v4().simple().to_string().into())
             }
+
+            #[must_use]
+            pub fn as_str(&self) -> &str {
+                &self.0
+            }
         }
 
         impl FromStr for $name {
