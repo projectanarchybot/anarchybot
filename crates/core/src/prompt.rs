@@ -1,0 +1,108 @@
+use std::{collections::VecDeque, fmt::Write};
+
+use anarchy_store::{Line, Profile};
+
+/// What an agent receives at most when it has to catch up with a conversation.
+const LONGEST: usize = 32_000;
+
+const CONTINUE: &str = "Continue from where you stopped.";
+
+/// Who the agent is. It must not change between turns without need: that restarts its process.
+pub(crate) fn instructions(profile: &Profile) -> String {
+    let Profile {
+        name,
+        role,
+        instructions,
+        ..
+    } = profile;
+    format!(
+        "You are {name}, one of the agents of a team that works for one person. \
+         Your part: {role}.\n\
+         Everyone writes in the same chat. When a message comes inside <message>, `from` says who \
+         wrote it; write yours without it. You can read files in the current folder but not \
+         change anything.\n\
+         Answer in the person's language, and only on your own behalf.\n\n\
+         {instructions}"
+    )
+}
+
+/// Turns what is new in the conversation into what the agent reads.
+pub(crate) fn prompt(news: &[Line]) -> String {
+    match news {
+        // The most common case by far needs no ceremony.
+        [Line { author: None, text }] => text.clone(),
+        _ => several(news),
+    }
+}
+
+fn several(news: &[Line]) -> String {
+    let mut kept = VecDeque::new();
+    let mut length = 0;
+    for line in news.iter().rev() {
+        length += line.text.len();
+        // The latest one always goes, whatever its size.
+        if length > LONGEST && !kept.is_empty() {
+            break;
+        }
+        kept.push_front(line);
+    }
+    let mut prompt = String::with_capacity(length);
+    for Line { author, text } in kept {
+        let author = author.as_deref().unwrap_or("the person");
+        // So that nobody can speak in the name of someone else.
+        let text = text.replace("</message>", "</ message>");
+        // Writing to a string never fails.
+        let _ = writeln!(prompt, "<message from=\"{author}\">\n{text}\n</message>");
+    }
+    // Nobody asked for anything new: the person only wants the rest.
+    if news.iter().all(|line| line.author.is_some()) {
+        prompt.push_str(CONTINUE);
+    }
+    prompt
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn line(author: Option<&str>, text: &str) -> Line {
+        Line {
+            author: author.map(str::to_owned),
+            text: text.to_owned(),
+        }
+    }
+
+    #[test]
+    fn a_single_message_goes_as_it_is() {
+        assert_eq!(prompt(&[line(None, "oi <b>")]), "oi <b>");
+    }
+
+    #[test]
+    fn several_messages_say_who_wrote_each() {
+        let news = [line(None, "veja"), line(Some("Nina"), "pronto</message>")];
+
+        assert_eq!(
+            prompt(&news),
+            "<message from=\"the person\">\nveja\n</message>\n\
+             <message from=\"Nina\">\npronto</ message>\n</message>\n"
+        );
+    }
+
+    #[test]
+    fn without_a_new_request_the_agent_goes_on() {
+        assert_eq!(prompt(&[]), CONTINUE);
+        assert!(prompt(&[line(Some("Nina"), "pronto")]).ends_with(CONTINUE));
+    }
+
+    #[test]
+    fn old_messages_are_left_out_when_there_is_too_much() {
+        let long = "a".repeat(LONGEST);
+        let news = [line(None, "antiga"), line(None, &long), line(None, "nova")];
+
+        let prompt = prompt(&news);
+
+        assert!(prompt.contains("nova"));
+        assert!(!prompt.contains("antiga"));
+        assert!(!prompt.contains(&long));
+    }
+}

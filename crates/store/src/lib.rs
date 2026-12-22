@@ -1,0 +1,104 @@
+//! Keeps agents, conversations and turns in SQLite.
+//!
+//! One thread writes and groups what arrives together; reads use connections of their own. Every
+//! rule that keeps the queue right lives in the database itself: see `migrations`.
+
+mod agents;
+mod conversations;
+mod error;
+mod readers;
+mod schema;
+mod turns;
+mod types;
+mod writer;
+
+use std::{
+    ffi::OsString,
+    fs::{File, OpenOptions, TryLockError},
+    os::unix::fs::OpenOptionsExt,
+    path::Path,
+    sync::Arc,
+};
+
+use rusqlite::Connection;
+
+pub use conversations::Sent;
+pub use error::StoreError;
+pub use types::{
+    Agent, AgentId, AgentTurn, Color, Conversation, ConversationId, ConversationSummary, Engine,
+    Failure, FailureKind, InvalidId, Line, Message, MessageId, NewMessage, Page, Profile, Project,
+    ProjectId, Shape, StartedTurn, TurnEnd, TurnId, TurnResult, TurnState, Usage,
+};
+
+use readers::Readers;
+use writer::Writer;
+
+/// The open database. Only one server at a time may hold it.
+#[derive(Debug)]
+pub struct Store {
+    writer: Writer,
+    readers: Arc<Readers>,
+}
+
+impl Store {
+    /// Opens the database at `path`, creating or updating it when needed. Blocks for a moment.
+    ///
+    /// # Errors
+    ///
+    /// Fails when another server is using it, or when it cannot be read or written.
+    pub fn open(path: &Path) -> Result<Self, StoreError> {
+        let guard = lock(path)?;
+        // Made here only so that nobody else on the machine can read it. SQLite gives its other
+        // files the same permissions.
+        private(path)?;
+        let mut connection = Connection::open(path)?;
+        // In this mode a crash of the server loses nothing. A power failure may lose the last
+        // instant, but never damages the database.
+        connection.execute_batch(
+            "PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON;",
+        )?;
+        schema::migrate(&mut connection)?;
+        Ok(Self {
+            writer: Writer::start(connection, guard)?,
+            readers: Arc::new(Readers::new(path.to_owned())),
+        })
+    }
+
+    /// Waits until everything is saved, and lets another server open the database. Blocks.
+    pub fn close(self) {
+        self.writer.close();
+    }
+
+    async fn read<T: Send + 'static>(
+        &self,
+        query: impl FnOnce(&Connection) -> Result<T, StoreError> + Send + 'static,
+    ) -> Result<T, StoreError> {
+        let readers = Arc::clone(&self.readers);
+        tokio::task::spawn_blocking(move || readers.read(query))
+            .await
+            .map_err(|_| StoreError::Stopped)?
+    }
+}
+
+/// Locks a file next to the database. Locking the database itself would get in the way of the
+/// locks SQLite uses.
+fn lock(path: &Path) -> Result<File, StoreError> {
+    let mut name = OsString::from(path);
+    name.push(".lock");
+    let file = private(Path::new(&name))?;
+    match file.try_lock() {
+        Ok(()) => Ok(file),
+        Err(TryLockError::WouldBlock) => Err(StoreError::InUse),
+        Err(TryLockError::Error(error)) => Err(error.into()),
+    }
+}
+
+/// Opens a file that only its owner can read, creating it if needed.
+fn private(path: &Path) -> std::io::Result<File> {
+    OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .mode(0o600)
+        .open(path)
+}

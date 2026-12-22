@@ -1,0 +1,19 @@
+[package]
+name = "anarchy-core"
+description = "Decides who answers, runs the turns and tells what happens"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+anarchy-engine.workspace = true
+anarchy-store.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+tracing.workspace = true
+uuid.workspace = true
+
+[lints]
+workspace = true

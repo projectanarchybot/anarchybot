@@ -281,7 +281,10 @@ impl Parser {
         } else if interrupted || aborted {
             TurnStatus::Interrupted
         } else {
-            let code = failure.as_deref().unwrap_or(&result.subtype);
+            let code = failure
+                .as_deref()
+                .or(result.startup_failure_reason.as_deref())
+                .unwrap_or(&result.subtype);
             TurnStatus::Failed(TurnFailure {
                 kind: failure_kind(code, result.api_error_status),
                 message: result
@@ -302,6 +305,7 @@ fn failure_kind(code: &str, http_status: Option<u16>) -> FailureKind {
     match (code, http_status) {
         ("authentication_failed", _) | (_, Some(401 | 403)) => FailureKind::SignedOut,
         ("rate_limit" | "billing_error", _) | (_, Some(402 | 429)) => FailureKind::QuotaExceeded,
+        ("resume_target_not_found", _) => FailureKind::SessionLost,
         ("server_error" | "overloaded", _) | (_, Some(500..)) => FailureKind::Overloaded,
         _ => FailureKind::Other,
     }
@@ -422,6 +426,7 @@ struct ResultLine {
     result: Option<String>,
     terminal_reason: Option<String>,
     api_error_status: Option<u16>,
+    startup_failure_reason: Option<String>,
     total_cost_usd: Option<f64>,
     usage: ClaudeUsage,
 }
@@ -539,6 +544,21 @@ mod tests {
                 message: "error_during_execution".into(),
             }))
         );
+    }
+
+    #[test]
+    fn recognizes_a_session_that_no_longer_exists() {
+        let line = r#"{"type":"result","subtype":"error_during_execution","is_error":true,"startup_failure_reason":"resume_target_not_found"}"#;
+
+        let status = outcome(&mut Parser::default(), line, false).map(|outcome| outcome.status);
+
+        assert!(matches!(
+            status,
+            Some(TurnStatus::Failed(TurnFailure {
+                kind: FailureKind::SessionLost,
+                ..
+            }))
+        ));
     }
 
     #[test]

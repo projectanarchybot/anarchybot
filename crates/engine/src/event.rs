@@ -46,6 +46,8 @@ pub enum FailureKind {
     Overloaded,
     /// The conversation no longer fits in the model's context.
     ContextFull,
+    /// The session to continue no longer exists.
+    SessionLost,
     Other,
 }
 

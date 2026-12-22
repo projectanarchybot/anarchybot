@@ -1,0 +1,35 @@
+use std::{io, sync::Arc};
+
+use rusqlite::ffi;
+
+#[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
+pub enum StoreError {
+    #[error("the database is already open in another server")]
+    InUse,
+    #[error("the database was written by a newer version ({found}, this one knows {known})")]
+    Newer { found: usize, known: usize },
+    #[error("could not open the database files")]
+    Files(#[from] io::Error),
+    #[error("the database refused an operation")]
+    Sqlite(#[source] rusqlite::Error),
+    /// Everything written together failed together, so several callers receive the same cause.
+    #[error("could not save to the database")]
+    NotSaved(#[source] Arc<rusqlite::Error>),
+    #[error("the database stopped answering")]
+    Stopped,
+    #[error("there is no such {0}")]
+    NotFound(&'static str),
+    #[error("this name or folder is already taken")]
+    Taken,
+}
+
+impl From<rusqlite::Error> for StoreError {
+    fn from(error: rusqlite::Error) -> Self {
+        match error.sqlite_extended_error_code() {
+            Some(ffi::SQLITE_CONSTRAINT_UNIQUE) => Self::Taken,
+            Some(ffi::SQLITE_CONSTRAINT_FOREIGNKEY) => Self::NotFound("record"),
+            _ => Self::Sqlite(error),
+        }
+    }
+}

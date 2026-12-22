@@ -9,14 +9,18 @@ rust-version = "1.100"
 publish = false
 
 [workspace.dependencies]
+anarchy-core = { path = "crates/core" }
 anarchy-engine = { path = "crates/engine" }
+anarchy-store = { path = "crates/store" }
 anyhow = "1"
 memchr = "2"
 nix = { version = "0.31", default-features = false, features = ["signal"] }
+rusqlite = { version = "0.44", features = ["bundled"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value"] }
+tempfile = "3"
 thiserror = "2"
-tokio = { version = "1", features = ["io-util", "macros", "process", "rt-multi-thread", "sync", "time"] }
+tokio = { version = "1", features = ["fs", "io-util", "macros", "process", "rt-multi-thread", "sync", "time"] }
 tokio-util = "0.7"
 tracing = "0.1"
 uuid = { version = "1", features = ["v4"] }

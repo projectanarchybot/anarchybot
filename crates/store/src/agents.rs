@@ -1,0 +1,166 @@
+use rusqlite::{Connection, Row, Statement, params};
+
+use crate::{Agent, AgentId, Profile, Project, Store, StoreError, TurnId};
+
+/// Every agent, or only one.
+const SELECT_AGENTS: &str = "SELECT id, name, role, instructions, engine, model, folder, shape,
+    color, removed_at IS NOT NULL FROM agents WHERE ?1 IS NULL OR id = ?1 ORDER BY created_at, id";
+
+impl Store {
+    /// # Errors
+    ///
+    /// Fails with [`StoreError::Taken`] when the folder already is a project.
+    pub async fn add_project(&self, project: Project, at: i64) -> Result<(), StoreError> {
+        let change = move |connection: &Connection| {
+            let sql = "INSERT INTO projects (id, name, path, created_at) VALUES (?1, ?2, ?3, ?4)";
+            connection.execute(sql, params![project.id, project.name, project.path, at])?;
+            Ok(())
+        };
+        self.writer.write(change).await
+    }
+
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn projects(&self) -> Result<Vec<Project>, StoreError> {
+        self.read(|connection| {
+            let sql = "SELECT id, name, path FROM projects ORDER BY name COLLATE NOCASE";
+            let mut query = connection.prepare_cached(sql)?;
+            let projects = query.query_map([], |row| {
+                Ok(Project {
+                    id: row.get(0)?,
+                    name: row.get(1)?,
+                    path: row.get(2)?,
+                })
+            })?;
+            Ok(projects.collect::<Result<_, _>>()?)
+        })
+        .await
+    }
+
+    /// # Errors
+    ///
+    /// Fails with [`StoreError::Taken`] when another agent has this name.
+    pub async fn create_agent(
+        &self,
+        id: AgentId,
+        profile: Profile,
+        at: i64,
+    ) -> Result<(), StoreError> {
+        let change = move |connection: &Connection| {
+            let sql = "INSERT INTO agents
+                (name, role, instructions, engine, model, folder, shape, color, id, created_at)
+                VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)";
+            let mut insert = connection.prepare(sql)?;
+            bind_profile(&mut insert, &profile)?;
+            insert.raw_bind_parameter(9, &id)?;
+            insert.raw_bind_parameter(10, at)?;
+            insert.raw_execute()?;
+            Ok(())
+        };
+        self.writer.write(change).await
+    }
+
+    /// Takes effect in the agent's next turn.
+    ///
+    /// # Errors
+    ///
+    /// Fails when there is no such agent, or when another one has this name.
+    pub async fn update_agent(&self, id: AgentId, profile: Profile) -> Result<(), StoreError> {
+        let change = move |connection: &Connection| {
+            let sql = "UPDATE agents SET name = ?1, role = ?2, instructions = ?3, engine = ?4,
+                model = ?5, folder = ?6, shape = ?7, color = ?8
+                WHERE id = ?9 AND removed_at IS NULL";
+            let mut update = connection.prepare(sql)?;
+            bind_profile(&mut update, &profile)?;
+            update.raw_bind_parameter(9, &id)?;
+            match update.raw_execute()? {
+                0 => Err(StoreError::NotFound("agent")),
+                _ => Ok(()),
+            }
+        };
+        self.writer.write(change).await
+    }
+
+    /// Takes the agent out of every conversation and of the queue. Its messages stay.
+    ///
+    /// Returns its running turns, which only the engine can stop.
+    ///
+    /// # Errors
+    ///
+    /// Fails when there is no such agent.
+    pub async fn remove_agent(&self, id: AgentId, at: i64) -> Result<Vec<TurnId>, StoreError> {
+        let change = move |connection: &Connection| {
+            let sql = "UPDATE agents SET removed_at = ?2 WHERE id = ?1 AND removed_at IS NULL";
+            if connection.execute(sql, params![id, at])? == 0 {
+                return Err(StoreError::NotFound("agent"));
+            }
+            for sql in [
+                "DELETE FROM participants WHERE agent_id = ?1",
+                "DELETE FROM sessions WHERE agent_id = ?1",
+                "DELETE FROM turns WHERE agent_id = ?1 AND state = 'queued'",
+            ] {
+                connection.execute(sql, [&id])?;
+            }
+            let sql = "SELECT id FROM turns WHERE agent_id = ?1 AND state = 'running'";
+            let mut query = connection.prepare(sql)?;
+            let running = query.query_map([&id], |row| row.get(0).map(TurnId))?;
+            Ok(running.collect::<Result<_, _>>()?)
+        };
+        self.writer.write(change).await
+    }
+
+    /// Every agent, removed ones included, oldest first.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn agents(&self) -> Result<Vec<Agent>, StoreError> {
+        self.read(|connection| {
+            let mut query = connection.prepare_cached(SELECT_AGENTS)?;
+            let agents = query.query_map([None::<&AgentId>], read_agent)?;
+            Ok(agents.collect::<Result<_, _>>()?)
+        })
+        .await
+    }
+}
+
+/// Fills the first eight values of a statement, in the order of the fields.
+fn bind_profile(statement: &mut Statement<'_>, profile: &Profile) -> rusqlite::Result<()> {
+    let values = params![
+        profile.name,
+        profile.role,
+        profile.instructions,
+        profile.engine,
+        profile.model,
+        profile.folder,
+        profile.shape,
+        profile.color,
+    ];
+    (1_usize..)
+        .zip(values)
+        .try_for_each(|(index, value)| statement.raw_bind_parameter(index, value))
+}
+
+pub(crate) fn agent(connection: &Connection, id: &AgentId) -> rusqlite::Result<Agent> {
+    connection
+        .prepare_cached(SELECT_AGENTS)?
+        .query_row([Some(id)], read_agent)
+}
+
+fn read_agent(row: &Row<'_>) -> rusqlite::Result<Agent> {
+    Ok(Agent {
+        id: row.get(0)?,
+        profile: Profile {
+            name: row.get(1)?,
+            role: row.get(2)?,
+            instructions: row.get(3)?,
+            engine: row.get(4)?,
+            model: row.get(5)?,
+            folder: row.get(6)?,
+            shape: row.get(7)?,
+            color: row.get(8)?,
+        },
+        removed: row.get(9)?,
+    })
+}

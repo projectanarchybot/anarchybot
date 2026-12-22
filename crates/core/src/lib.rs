@@ -1,0 +1,522 @@
+//! Decides who answers, runs the turns and tells what happens. It knows nothing about HTTP.
+
+mod engines;
+mod error;
+mod event;
+mod mention;
+mod prompt;
+mod turn;
+
+use std::{
+    collections::HashMap,
+    path::Path,
+    sync::Arc,
+    time::{SystemTime, UNIX_EPOCH},
+};
+
+use anarchy_store::{
+    Agent, AgentId, Conversation, ConversationId, ConversationSummary, MessageId, NewMessage, Page,
+    Profile, Project, ProjectId, Sent, Store, StoreError, TurnId,
+};
+use tokio::{
+    sync::{Mutex, Notify, broadcast},
+    task::JoinHandle,
+};
+use tokio_util::sync::{CancellationToken, DropGuard};
+
+pub use engines::Programs;
+pub use error::CoreError;
+pub use event::{Activity, ActivityState, Event};
+
+use engines::Engines;
+
+/// Events a watcher may leave unread before it loses the oldest and has to read everything again.
+const EVENT_QUEUE: usize = 4096;
+
+const LONGEST_NAME: usize = 40;
+const LONGEST_ROLE: usize = 80;
+const LONGEST_INSTRUCTIONS: usize = 20_000;
+const LONGEST_MODEL: usize = 100;
+const LONGEST_TITLE: usize = 120;
+const LONGEST_MESSAGE: usize = 200_000;
+
+#[derive(Debug, Clone)]
+pub struct Settings {
+    pub programs: Programs,
+    /// Turns running together, in all conversations. Each one may hold a process of its own.
+    pub turns_at_once: usize,
+}
+
+/// Something the person sends to a conversation. The browser makes the id, so that sending it
+/// again never repeats it.
+#[derive(Debug, Clone)]
+pub struct Request {
+    pub id: MessageId,
+    pub text: String,
+}
+
+/// What is needed to show a conversation.
+#[derive(Debug, Clone, PartialEq)]
+pub struct OpenConversation {
+    pub conversation: Conversation,
+    pub latest: Page,
+    pub activities: Vec<Activity>,
+}
+
+/// The team at work. Dropping it cuts whatever is running; [`Core::shutdown`] also waits.
+#[derive(Debug)]
+pub struct Core {
+    inner: Arc<Inner>,
+    stop: DropGuard,
+    scheduler: JoinHandle<()>,
+}
+
+#[derive(Debug)]
+struct Inner {
+    store: Store,
+    engines: Engines,
+    events: broadcast::Sender<Event>,
+    /// Held from a change until it is told, so that events come in the order things happened.
+    order: Mutex<()>,
+    /// Something new may be waiting in the queue.
+    wake: Notify,
+    /// How to stop each running turn. Whoever comes first, the turn or the one who wants to stop
+    /// it, creates the entry.
+    stops: Mutex<HashMap<TurnId, CancellationToken>>,
+    turns_at_once: usize,
+}
+
+impl Core {
+    /// Sorts out what was running when the server last stopped, and starts to work.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn start(store: Store, settings: Settings) -> Result<Self, CoreError> {
+        store.recover(now()).await?;
+        let inner = Arc::new(Inner {
+            store,
+            engines: Engines::new(settings.programs),
+            events: broadcast::Sender::new(EVENT_QUEUE),
+            order: Mutex::default(),
+            wake: Notify::new(),
+            stops: Mutex::default(),
+            turns_at_once: settings.turns_at_once.max(1),
+        });
+        let stop = CancellationToken::new();
+        let scheduler = tokio::spawn(turn::schedule(Arc::clone(&inner), stop.clone()));
+        Ok(Self {
+            inner,
+            stop: stop.drop_guard(),
+            scheduler,
+        })
+    }
+
+    /// Cuts the running turns, which the next start sorts out, and closes the database.
+    pub async fn shutdown(self) {
+        drop(self.stop);
+        // Failing means it panicked, and then it holds nothing anymore.
+        let _ = self.scheduler.await;
+        if let Some(inner) = Arc::into_inner(self.inner) {
+            let _ = tokio::task::spawn_blocking(move || inner.store.close()).await;
+        }
+    }
+
+    /// Everything that happens from now on.
+    #[must_use]
+    pub fn watch(&self) -> broadcast::Receiver<Event> {
+        self.inner.events.subscribe()
+    }
+
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn projects(&self) -> Result<Vec<Project>, CoreError> {
+        Ok(self.inner.store.projects().await?)
+    }
+
+    /// Adds a folder for the agents to work in.
+    ///
+    /// # Errors
+    ///
+    /// Fails when it is not a folder, or already is a project.
+    pub async fn add_project(&self, folder: &str) -> Result<Project, CoreError> {
+        let path = existing_folder(folder).await?;
+        let name = Path::new(&path).file_name();
+        let project = Project {
+            id: ProjectId::random(),
+            name: name.map_or_else(|| path.clone(), |name| name.to_string_lossy().into_owned()),
+            path,
+        };
+        self.inner.store.add_project(project.clone(), now()).await?;
+        self.inner.tell(Event::Workspace);
+        Ok(project)
+    }
+
+    /// Every agent, removed ones included: old messages still carry their names.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn agents(&self) -> Result<Vec<Agent>, CoreError> {
+        Ok(self.inner.store.agents().await?)
+    }
+
+    /// # Errors
+    ///
+    /// Fails when the profile is not valid, or the name is taken.
+    pub async fn create_agent(&self, profile: Profile) -> Result<AgentId, CoreError> {
+        let profile = checked(profile).await?;
+        let id = AgentId::random();
+        self.inner
+            .store
+            .create_agent(id.clone(), profile, now())
+            .await?;
+        self.inner.tell(Event::Workspace);
+        Ok(id)
+    }
+
+    /// Takes effect in the agent's next turn.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the profile is not valid, the name is taken or there is no such agent.
+    pub async fn update_agent(&self, id: AgentId, profile: Profile) -> Result<(), CoreError> {
+        let profile = checked(profile).await?;
+        self.inner.store.update_agent(id, profile).await?;
+        self.inner.tell(Event::Workspace);
+        Ok(())
+    }
+
+    /// Stops the agent and takes it out of every conversation.
+    ///
+    /// # Errors
+    ///
+    /// Fails when there is no such agent.
+    pub async fn remove_agent(&self, id: AgentId) -> Result<(), CoreError> {
+        for turn in self.inner.store.remove_agent(id, now()).await? {
+            self.inner.stop_signal(turn).await.cancel();
+        }
+        self.inner.tell(Event::Workspace);
+        Ok(())
+    }
+
+    /// The conversations of a project, the most recently used first.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn conversations(
+        &self,
+        project_id: ProjectId,
+    ) -> Result<Vec<ConversationSummary>, CoreError> {
+        Ok(self.inner.store.conversations(project_id).await?)
+    }
+
+    /// A conversation with its latest messages.
+    ///
+    /// # Errors
+    ///
+    /// Fails when there is no such conversation.
+    pub async fn open(
+        &self,
+        id: ConversationId,
+        messages: u32,
+    ) -> Result<OpenConversation, CoreError> {
+        let store = &self.inner.store;
+        let (conversation, latest, activities) = tokio::try_join!(
+            store.conversation(id.clone()),
+            store.messages(id.clone(), None, messages),
+            self.inner.activities(&id),
+        )?;
+        Ok(OpenConversation {
+            conversation,
+            latest,
+            activities,
+        })
+    }
+
+    /// The messages right before one that is already known.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn older(
+        &self,
+        id: ConversationId,
+        before: MessageId,
+        messages: u32,
+    ) -> Result<Page, CoreError> {
+        Ok(self
+            .inner
+            .store
+            .messages(id, Some(before), messages)
+            .await?)
+    }
+
+    /// Starts a conversation with the chosen agents, and with whoever the message calls.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the message is not valid, or nobody would answer it.
+    pub async fn create_conversation(
+        &self,
+        id: ConversationId,
+        project_id: ProjectId,
+        mut agent_ids: Vec<AgentId>,
+        request: Request,
+    ) -> Result<(), CoreError> {
+        let message = accepted(request)?;
+        let agents = self.inner.store.agents().await?;
+        agent_ids.retain(|id| agents.iter().any(|agent| agent.id == *id && !agent.removed));
+        let answering = answering(&message.text, &agents, &agent_ids);
+        if answering.is_empty() {
+            return Err(CoreError::Invalid("choose at least one agent"));
+        }
+        let conversation = Conversation {
+            id: id.clone(),
+            project_id,
+            title: title(&message.text),
+            agent_ids,
+        };
+        self.inner
+            .store
+            .create_conversation(conversation, message, answering)
+            .await?;
+        self.inner.tell(Event::Workspace);
+        self.inner.wake.notify_one();
+        Ok(())
+    }
+
+    /// Adds a message to a conversation. Whoever it calls answers, in turn; when it calls nobody,
+    /// the first agent of the conversation does.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the message is not valid, or there is no such conversation.
+    pub async fn send(&self, id: ConversationId, request: Request) -> Result<(), CoreError> {
+        let message = accepted(request)?;
+        let store = &self.inner.store;
+        let (conversation, agents) =
+            tokio::try_join!(store.conversation(id.clone()), store.agents())?;
+        let answering = answering(&message.text, &agents, &conversation.agent_ids);
+
+        let order = self.inner.order.lock().await;
+        let sent = store.send(id.clone(), message.clone(), answering).await?;
+        let Sent::New { joined } = sent else {
+            return Ok(());
+        };
+        self.inner.tell(Event::Message {
+            conversation_id: id.clone(),
+            message: anarchy_store::Message {
+                id: message.id,
+                agent_id: None,
+                at: message.at,
+                text: message.text,
+                open: false,
+            },
+        });
+        if !joined.is_empty() {
+            self.inner.tell(Event::Team {
+                conversation_id: id.clone(),
+                agent_ids: [conversation.agent_ids, joined].concat(),
+            });
+        }
+        drop(order);
+        self.inner.wake.notify_one();
+        self.inner.tell_activities(&id, None).await;
+        self.inner.tell(Event::Workspace);
+        Ok(())
+    }
+
+    /// Stops what an agent is doing in a conversation, and what it was going to do.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn stop(
+        &self,
+        conversation_id: ConversationId,
+        agent_id: AgentId,
+    ) -> Result<(), CoreError> {
+        let running = self
+            .inner
+            .store
+            .stop(conversation_id.clone(), agent_id, now())
+            .await?;
+        match running {
+            // Its end will be told as any other.
+            Some(turn) => self.inner.stop_signal(turn).await.cancel(),
+            None => self.inner.tell_activities(&conversation_id, None).await,
+        }
+        Ok(())
+    }
+
+    /// Puts an agent back to work after it was stopped or failed.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn resume(
+        &self,
+        conversation_id: ConversationId,
+        agent_id: AgentId,
+    ) -> Result<(), CoreError> {
+        let store = &self.inner.store;
+        if store
+            .take_up_again(conversation_id.clone(), agent_id)
+            .await?
+        {
+            self.inner.wake.notify_one();
+            self.inner.tell_activities(&conversation_id, None).await;
+        }
+        Ok(())
+    }
+}
+
+impl Inner {
+    fn tell(&self, event: Event) {
+        // Failing only means that nobody is watching.
+        let _ = self.events.send(event);
+    }
+
+    async fn activities(&self, id: &ConversationId) -> Result<Vec<Activity>, StoreError> {
+        Ok(event::activities(self.store.agent_turns(id.clone()).await?))
+    }
+
+    async fn stop_signal(&self, turn: TurnId) -> CancellationToken {
+        self.stops.lock().await.entry(turn).or_default().clone()
+    }
+}
+
+/// Unix time in milliseconds.
+fn now() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .ok()
+        .and_then(|elapsed| i64::try_from(elapsed.as_millis()).ok())
+        .unwrap_or_default()
+}
+
+fn answering(text: &str, agents: &[Agent], present: &[AgentId]) -> Vec<AgentId> {
+    let called = mention::called(text, agents);
+    if called.is_empty() {
+        present.first().cloned().into_iter().collect()
+    } else {
+        called
+    }
+}
+
+fn accepted(Request { id, text }: Request) -> Result<NewMessage, CoreError> {
+    if text.trim().is_empty() {
+        return Err(CoreError::Invalid("the message is empty"));
+    }
+    if text.len() > LONGEST_MESSAGE {
+        return Err(CoreError::Invalid("the message is too long"));
+    }
+    Ok(NewMessage {
+        id,
+        at: now(),
+        text,
+    })
+}
+
+/// The first line with something in it.
+fn title(text: &str) -> String {
+    let line = text.trim().lines().next().unwrap_or_default();
+    line.chars().take(LONGEST_TITLE).collect()
+}
+
+async fn checked(mut profile: Profile) -> Result<Profile, CoreError> {
+    profile.name = profile.name.trim().to_owned();
+    let is_name = (1..=LONGEST_NAME).contains(&profile.name.chars().count())
+        && !profile.name.contains(['@', '<', '>', '"'])
+        && !profile.name.contains(char::is_control);
+    if !is_name {
+        return Err(CoreError::Invalid("this name cannot be used"));
+    }
+    // One that begins with a hyphen would be read as an option of the command line tool.
+    if profile.model.is_empty()
+        || profile.model.len() > LONGEST_MODEL
+        || profile.model.starts_with('-')
+    {
+        return Err(CoreError::Invalid("this model cannot be used"));
+    }
+    if profile.role.chars().count() > LONGEST_ROLE
+        || profile.instructions.chars().count() > LONGEST_INSTRUCTIONS
+    {
+        return Err(CoreError::Invalid("the description is too long"));
+    }
+    if let Some(folder) = &profile.folder {
+        profile.folder = Some(existing_folder(folder).await?);
+    }
+    Ok(profile)
+}
+
+/// The real path of a folder, so that the same one is never known by two names.
+async fn existing_folder(folder: &str) -> Result<String, CoreError> {
+    const INVALID: CoreError = CoreError::Invalid("this folder cannot be used");
+
+    if !Path::new(folder).is_absolute() {
+        return Err(INVALID);
+    }
+    let path = tokio::fs::canonicalize(folder).await.map_err(|_| INVALID)?;
+    let metadata = tokio::fs::metadata(&path).await.map_err(|_| INVALID)?;
+    if !metadata.is_dir() {
+        return Err(INVALID);
+    }
+    path.into_os_string().into_string().map_err(|_| INVALID)
+}
+
+#[cfg(test)]
+mod tests {
+    use anarchy_store::{Color, Engine, Shape};
+
+    use super::*;
+
+    fn profile(name: &str, model: &str, folder: Option<&str>) -> Profile {
+        Profile {
+            name: name.to_owned(),
+            role: String::new(),
+            instructions: String::new(),
+            engine: Engine::Claude,
+            model: model.to_owned(),
+            folder: folder.map(str::to_owned),
+            shape: Shape::Domes,
+            color: Color::Orange,
+        }
+    }
+
+    #[tokio::test]
+    async fn refuses_a_profile_that_would_cause_trouble() {
+        let long = "a".repeat(LONGEST_NAME + 1);
+        for (name, model, folder) in [
+            ("  ", "haiku", None),
+            ("ni@na", "haiku", None),
+            (&long, "haiku", None),
+            ("Nina", "", None),
+            ("Nina", "--dangerous", None),
+            ("Nina", "haiku", Some("relativa")),
+            ("Nina", "haiku", Some("/does/not/exist")),
+        ] {
+            let result = checked(profile(name, model, folder)).await;
+            assert!(
+                matches!(result, Err(CoreError::Invalid(_))),
+                "{name} {model} {folder:?}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn accepts_a_good_profile_and_cleans_the_name() {
+        let result = checked(profile(" Nina ", "haiku", Some("/"))).await;
+
+        assert_eq!(result.ok().map(|profile| profile.name), Some("Nina".into()));
+    }
+
+    #[test]
+    fn a_title_is_one_short_line() {
+        assert_eq!(title("\n  Pix em dobro\nveja"), "Pix em dobro");
+        assert_eq!(title(&"é".repeat(300)).chars().count(), LONGEST_TITLE);
+    }
+}

@@ -1,0 +1,49 @@
+use std::{path::PathBuf, sync::Mutex};
+
+use rusqlite::{Connection, OpenFlags};
+
+use crate::StoreError;
+
+/// Connections kept open while nobody reads.
+const IDLE: usize = 4;
+
+/// Connections that only read. They never wait for the writer, nor make it wait.
+#[derive(Debug)]
+pub(crate) struct Readers {
+    path: PathBuf,
+    idle: Mutex<Vec<Connection>>,
+}
+
+impl Readers {
+    pub(crate) fn new(path: PathBuf) -> Self {
+        Self {
+            path,
+            idle: Mutex::default(),
+        }
+    }
+
+    /// Runs `query`, which sees one single moment of the database however many steps it takes.
+    pub(crate) fn read<T>(
+        &self,
+        query: impl FnOnce(&Connection) -> Result<T, StoreError>,
+    ) -> Result<T, StoreError> {
+        // If the lock is poisoned, the idle connections are simply not used anymore.
+        let idle = self.idle.lock().ok().and_then(|mut idle| idle.pop());
+        let connection = match idle {
+            Some(connection) => connection,
+            None => Connection::open_with_flags(
+                &self.path,
+                OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+            )?,
+        };
+        let moment = connection.unchecked_transaction()?;
+        let result = query(&moment);
+        moment.finish()?;
+        if let Ok(mut idle) = self.idle.lock()
+            && idle.len() < IDLE
+        {
+            idle.push(connection);
+        }
+        result
+    }
+}

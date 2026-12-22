@@ -1,0 +1,131 @@
+use anarchy_store::{AgentId, AgentTurn, ConversationId, Failure, Message, MessageId, TurnState};
+
+/// Something that happened, for whoever is watching.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Event {
+    /// The projects, the agents or the list of conversations changed.
+    Workspace,
+    Message {
+        conversation_id: ConversationId,
+        message: Message,
+    },
+    /// A piece of an open message.
+    Text {
+        conversation_id: ConversationId,
+        message_id: MessageId,
+        text: String,
+    },
+    /// The message is whole. One that ended without text no longer exists.
+    Closed {
+        conversation_id: ConversationId,
+        message_id: MessageId,
+    },
+    /// The agents that are now in the conversation.
+    Team {
+        conversation_id: ConversationId,
+        agent_ids: Vec<AgentId>,
+    },
+    /// What the agents of the conversation are doing now. An agent left out is doing nothing.
+    Activities {
+        conversation_id: ConversationId,
+        activities: Vec<Activity>,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Activity {
+    pub agent_id: AgentId,
+    pub state: ActivityState,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ActivityState {
+    Working {
+        since: i64,
+    },
+    Queued {
+        /// 1 is whoever works now, or the next one when nobody does.
+        position: usize,
+        after: Option<AgentId>,
+    },
+    /// Only told once, when it happens.
+    Done {
+        took_ms: i64,
+    },
+    Stopped,
+    Failed(Failure),
+}
+
+/// Expects the turns as the store gives them: who works first, then the queue in order.
+pub(crate) fn activities(turns: Vec<AgentTurn>) -> Vec<Activity> {
+    let mut before = None;
+    let mut activities = Vec::with_capacity(turns.len());
+    for (index, turn) in turns.into_iter().enumerate() {
+        let state = match turn.state {
+            TurnState::Running => ActivityState::Working {
+                since: turn.started_at.unwrap_or_default(),
+            },
+            TurnState::Queued => ActivityState::Queued {
+                position: index + 1,
+                after: before,
+            },
+            TurnState::Stopped => ActivityState::Stopped,
+            TurnState::Failed => match turn.failure {
+                Some(failure) => ActivityState::Failed(failure),
+                None => continue,
+            },
+            TurnState::Done => continue,
+        };
+        before = Some(turn.agent_id.clone());
+        activities.push(Activity {
+            agent_id: turn.agent_id,
+            state,
+        });
+    }
+    activities
+}
+
+#[cfg(test)]
+mod tests {
+    use anarchy_store::FailureKind;
+
+    use super::*;
+
+    #[test]
+    fn tells_each_agent_in_line_whom_it_waits_for() {
+        let [ivo, nina, dora, tobias] = [(); 4].map(|()| AgentId::random());
+        let turn = |agent_id: &AgentId, state| AgentTurn {
+            agent_id: agent_id.clone(),
+            state,
+            started_at: Some(7),
+            failure: None,
+        };
+        let failure = Failure {
+            kind: FailureKind::Overloaded,
+            message: String::new(),
+        };
+
+        let told = activities(vec![
+            turn(&ivo, TurnState::Running),
+            turn(&nina, TurnState::Queued),
+            turn(&dora, TurnState::Done),
+            AgentTurn {
+                failure: Some(failure.clone()),
+                ..turn(&tobias, TurnState::Failed)
+            },
+        ]);
+
+        let states: Vec<_> = told.into_iter().map(|one| one.state).collect();
+        assert_eq!(
+            states,
+            [
+                ActivityState::Working { since: 7 },
+                ActivityState::Queued {
+                    position: 2,
+                    after: Some(ivo)
+                },
+                ActivityState::Failed(failure),
+            ]
+        );
+    }
+}
