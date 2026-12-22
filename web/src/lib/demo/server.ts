@@ -1,4 +1,4 @@
-import { choosable } from '../agents'
+import { choosable, newProfile } from '../agents'
 import { begin } from '../begin'
 import { parentFolder } from '../folders'
 import {
@@ -29,6 +29,7 @@ import {
   type Workspace,
   type NewMessage,
   type Persona,
+  type ReadyBot,
 } from '../protocol'
 import {
   answeredBefore,
@@ -71,6 +72,16 @@ import {
 } from './settings'
 import { changeFlows, demoFlows, startedRun } from './flows'
 import { usageOf } from './usage'
+
+const READY_BOTS: ReadyBot[] = [
+  { key: 'agenda', shape: 'arch', color: 'orange' },
+  { key: 'money', shape: 'clover', color: 'blue' },
+  { key: 'mail', shape: 'leaf', color: 'green' },
+  { key: 'home', shape: 'shield', color: 'pink' },
+  { key: 'research', shape: 'burst', color: 'yellow' },
+]
+
+type Started = Extract<Question, { type: 'startAssistant' }>
 
 /** `live` keeps going by itself. The others stand still, to be looked at and measured. `first` is before any choice, `keys` the same where only API keys are taken, and `viewer` is someone who only reads. */
 export type Scene = 'live' | 'still' | 'states' | 'limits' | 'offline' | 'hostile' | 'first' | 'keys' | 'team' | 'viewer'
@@ -182,6 +193,14 @@ export class DemoServer implements Connection {
       case 'setPersona':
         this.#persona = question.persona
         return
+      case 'readyBots':
+        return READY_BOTS
+      case 'addBot': {
+        const { agentId, name, role, instructions, shape, color } = question
+        return this.#keepAgent(agentId, { ...newProfile(this.#workspace, name), role, instructions, shape, color })
+      }
+      case 'startAssistant':
+        return this.#startAssistant(question)
       case 'setMode': {
         const personId = this.#workspace.me?.id ?? 'owner'
         return this.#setWorkspace({ modes: [{ personId, advanced: question.advanced }] })
@@ -403,6 +422,28 @@ export class DemoServer implements Connection {
         clearTimeout(timer)
         resolve([])
       }
+    })
+  }
+
+  /** A new computer also gets a folder to keep the assistant's things in. */
+  #startAssistant({ agentId, conversationId, messageId, name, shape, color, persona, greeting }: Started): void {
+    this.#persona = persona
+    const project = this.#workspace.project ?? { id: 'assistant', name: 'assistant', path: '~/assistant' }
+    this.#setWorkspace({ project, projects: [{ ...project, conversations: 1 }] })
+    this.#keepAgent(agentId, { ...newProfile(this.#workspace, name), shape, color })
+    const message = { id: messageId, agentId, at: Date.now(), text: greeting }
+    this.#conversations.set(conversationId, {
+      id: conversationId,
+      title: greeting,
+      agentIds: [agentId],
+      messages: [message],
+      hasOlder: false,
+      activities: [],
+    })
+    const personId = this.#workspace.me?.id ?? 'owner'
+    this.#setWorkspace({
+      modes: [{ personId, advanced: false, assistantId: agentId }],
+      conversations: [{ id: conversationId, title: greeting, agentIds: [agentId], latest: greeting, waiting: 0 }],
     })
   }
 

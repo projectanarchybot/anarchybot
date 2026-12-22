@@ -27,8 +27,8 @@
   // Only for who is not in yet, so it weighs nothing on who is.
   const entering = lazy(() => import('./entering/Entering.svelte'))
   const join = lazy(() => import('./entering/Join.svelte'))
-  // Only until the three choices are made.
-  const firstSteps = lazy(() => import('./first/FirstSteps.svelte'))
+  // Only until there is a bot.
+  const firstUse = lazy(() => import('./first/FirstUse.svelte'))
 
   // Not needed to show the first screen.
   const agentsPage = later(() => import('./agents/AgentsPage.svelte'))
@@ -49,20 +49,12 @@
 
   onMount(fetchRest)
 
-  // Which programs have an account is only told when asked.
-  const arrived = $derived(app.workspace !== undefined)
-  $effect(() => {
-    if (arrived) untrack(() => void app.change({ type: 'settings' }).catch(() => {}))
-  })
-
-  /** Home is where the choices still to be made are asked for. The other pages stay reachable. */
+  /** Home and the conversations ask who the person talks to first. The other pages stay reachable. */
   const starting = $derived(
     (app.route.page === 'home' || app.route.page === 'chats') &&
       workspace !== undefined &&
       app.owns &&
-      (!workspace.project ||
-        choosable(workspace.agents).length === 0 ||
-        app.settings?.engines.every((engine) => !engine.account) === true),
+      choosable(workspace.agents).length === 0,
   )
 
   $effect(() => {
@@ -147,7 +139,7 @@
   {/if}
 {:else if workspace}
   {#if starting}
-    {#await firstSteps() then { default: FirstSteps }}<FirstSteps {workspace} />{/await}
+    {#await firstUse() then { default: FirstUse }}<FirstUse {workspace} />{/await}
   {:else if listing}
     <Contacts {workspace} />
   {:else}

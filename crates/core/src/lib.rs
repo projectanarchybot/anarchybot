@@ -30,6 +30,7 @@ mod prices;
 mod projects;
 mod prompt;
 mod providers;
+mod ready_bots;
 mod routines;
 mod secrets;
 mod signin;
@@ -68,7 +69,7 @@ use tokio_util::{
 pub use accounts::{AccountStatus, Models};
 pub use agent_browser::Browsing;
 pub use anarchy_tools::ServiceProblem;
-pub use assistant::NewAssistant;
+pub use assistant::{NewAssistant, NewBot};
 pub use attachments::{LARGEST_FILE, Upload};
 pub use browsers::Who;
 pub use changes::{Changes, DiffLine, FileChange, LineKind};
@@ -78,6 +79,7 @@ pub use error::CoreError;
 pub use event::{Activity, ActivityState, Event};
 pub use notices::{NoticeStatus, TelegramStatus};
 pub use providers::ProviderProblem;
+pub use ready_bots::{READY_BOTS, ReadyBot};
 pub use routines::Proof;
 pub use signin::{
     CLIENT_PATH, Holder, RETURN_PATH, Returned, SignInStep, TypedClient, client_document,

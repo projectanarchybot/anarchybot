@@ -165,6 +165,9 @@ export type Persona = {
   subjects: string[]
 }
 
+/** A bot offered ready on the first use. Its name and job are words of the screen. */
+export type ReadyBot = { key: 'agenda' | 'money' | 'mail' | 'home' | 'research'; shape: AgentShape; color: AgentColor }
+
 /** How one person has the program. Whoever is not listed has the simple screens. */
 export type Mode = {
   personId: string
@@ -783,6 +786,21 @@ export type Question =
   | { type: 'answered' }
   | { type: 'home' }
   | { type: 'persona' }
+  | { type: 'readyBots' }
+  /** Makes a bot without asking about engines: a ready one, or one the person described. */
+  | { type: 'addBot'; agentId: string; ready?: string; name: string; role: string; instructions: string; shape: AgentShape; color: AgentColor }
+  /** The end of the first use: the assistant, and the conversation where it greets. */
+  | {
+      type: 'startAssistant'
+      agentId: string
+      conversationId: string
+      messageId: string
+      name: string
+      shape: AgentShape
+      color: AgentColor
+      persona: Persona
+      greeting: string
+    }
   | { type: 'setPersona'; persona: Persona }
   /** Tries a service of models without keeping anything. */
   | { type: 'testProvider'; id?: string; address: string; key?: string }
@@ -942,6 +960,7 @@ type ReplyData = {
   answered: AnsweredRequest[]
   home: Home
   persona: Persona
+  readyBots: ReadyBot[]
   settings: Settings
   service: ServiceReport
   code: string
@@ -981,6 +1000,7 @@ export const ANSWERED_IN = {
   answered: 'answered',
   home: 'home',
   persona: 'persona',
+  readyBots: 'readyBots',
   settings: 'settings',
   setKey: 'settings',
   connect: 'settings',

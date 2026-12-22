@@ -114,7 +114,12 @@ const signingIn = async (page: Page) => {
   await expect(page.getByRole('dialog')).toContainText('contas.example.com')
 }
 
-const stepsLoaded = async (page: Page) => expect(page.getByRole('button', { name: 'Conectar Claude Code' })).toBeVisible()
+const stepsLoaded = async (page: Page) => expect(page.getByRole('heading', { name: 'Quem vai estar com você?' })).toBeVisible()
+
+const choosingHelpers = async (page: Page) => {
+  await press(page, 'Continuar')
+  await page.getByRole('checkbox', { name: 'Nina' }).check()
+}
 
 const callInDialog = async (page: Page) => {
   await page.getByRole('textbox', { name: 'O que você precisa' }).fill('Avisar o cliente um dia antes da consulta, @')
@@ -253,6 +258,8 @@ const screens: Screen[] = [
   ...browsing('tablet-', tablet),
   ...browsing('celular-', phone),
   { name: 'passos', path: '/?scene=first', prepare: stepsLoaded },
+  { name: 'ajudantes', path: '/?scene=first', prepare: choosingHelpers },
+  { name: 'celular-ajudantes', path: '/?scene=first', size: phone, prepare: choosingHelpers },
   { name: 'celular-passos', path: '/?scene=first', size: phone, prepare: stepsLoaded },
   { name: 'entrar', path: '/', setup: signedOut, prepare: typeCode, expected: REFUSED_SESSION },
   { name: 'celular-entrar', path: '/', size: phone, setup: signedOut, prepare: typeCode, expected: REFUSED_SESSION },

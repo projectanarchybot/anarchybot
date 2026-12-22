@@ -1,8 +1,8 @@
 //! What goes through the socket. The other side of it is `web/src/lib/protocol.ts`.
 
 use anarchy_core::{
-    Activity, ActivityState, Changes, DiffLine, Event, FoundSkill, ProviderProblem, Secret,
-    ServiceProblem,
+    Activity, ActivityState, Changes, DiffLine, Event, FoundSkill, ProviderProblem, ReadyBot,
+    Secret, ServiceProblem,
 };
 use anarchy_store::{
     AccountId, Agent, AgentId, AgentSpending, Answer, Approval, ApprovalId, Asked, Attachment,
@@ -126,6 +126,18 @@ pub(crate) enum Command {
     Persona,
     SetPersona {
         persona: Persona,
+    },
+    /// The bots offered ready.
+    ReadyBots,
+    /// Makes a bot without asking about engines: a ready one, or one the person described.
+    AddBot {
+        agent_id: AgentId,
+        ready: Option<String>,
+        name: String,
+        role: String,
+        instructions: String,
+        shape: Shape,
+        color: Color,
     },
     /// The end of the first use: the assistant, and the conversation where it greets.
     StartAssistant {
@@ -568,6 +580,7 @@ pub(crate) enum Payload {
     Lines(Vec<DiffLine>),
     Answered(Vec<Asked>),
     Home(Home),
+    ReadyBots(&'static [ReadyBot]),
     Found(Vec<Found>),
     Usage(MonthUsage),
     Routines(Routines),
