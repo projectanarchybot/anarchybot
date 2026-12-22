@@ -407,7 +407,7 @@ const en: Words = {
     missingPage: (title) => `Create the page ${title}`,
     name: 'Title',
     folder: 'Folder',
-    folderHint: 'Empty: at the root of the project',
+    folderHint: 'Project root',
     text: 'Text',
     textHint: 'Markdown. [[Title]] links to another page.',
     write: 'Write',

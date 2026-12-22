@@ -67,11 +67,16 @@
       <header class="flex flex-none items-start gap-2 pt-6 pb-4 max-mid:pt-2 mid:px-7">
         {#if narrow.current}<IconButton icon="chevronLeft" label={t.back} size={44} iconSize={22} href={MEMORY} />{/if}
         <div class="min-w-0 flex-1">
-          <h1 class="text-22 font-semibold [overflow-wrap:anywhere]">{page.title}</h1>
+          <h1 class="text-22 font-semibold [overflow-wrap:anywhere] max-mid:text-18">{page.title}</h1>
           <p class="text-13 text-muted">{t.memory.changedBy(...changedBy(app, page.agentId, page.at, now()))}</p>
         </div>
         <IconButton icon="history" label={t.memory.history} look="outline" onclick={() => (listing = true)} />
-        <Button onclick={() => (editing = true)}>{t.memory.edit}</Button>
+        <!-- A phone has no room for the word beside the title. -->
+        {#if narrow.current}
+          <IconButton icon="squarePen" label={t.memory.edit} look="outline" onclick={() => (editing = true)} />
+        {:else}
+          <Button onclick={() => (editing = true)}>{t.memory.edit}</Button>
+        {/if}
       </header>
     {/if}
     <div class="flex min-h-0 flex-1 flex-col gap-6 pb-6 mid:px-7 wide:overflow-y-auto">
@@ -81,7 +86,7 @@
           <PageEditor page={isNew ? undefined : page} {suggestedTitle} {titles} {folders} onsaved={saved} oncancel={cancel} />
         </div>
       {:else if page}
-        <Markdown {blocks} {wiki} />
+        <div class="page"><Markdown {blocks} {wiki} /></div>
         {#if page.conversation}
           <p class="mt-auto flex flex-none items-center gap-3 rounded-2xl bg-field px-4 py-3">
             <Icon name="messages" size={18} class="text-muted" />
@@ -112,3 +117,12 @@
 </div>
 
 {#if listing && page}<Versions {page} onclose={() => (listing = false)} />{/if}
+
+<style>
+  /* A page is read as a document: its sections are drawn larger than those of an answer. */
+  .page :global(:is(h3, h4)) {
+    margin-top: 8px;
+    font-size: 18px;
+    line-height: 24px;
+  }
+</style>

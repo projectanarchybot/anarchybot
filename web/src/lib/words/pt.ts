@@ -408,7 +408,7 @@ const pt = {
     missingPage: (title: string) => `Criar a página ${title}`,
     name: 'Título',
     folder: 'Pasta',
-    folderHint: 'Vazia: na raiz do projeto',
+    folderHint: 'Raiz do projeto',
     text: 'Texto',
     textHint: 'Markdown. [[Título]] liga a outra página.',
     write: 'Escrever',
