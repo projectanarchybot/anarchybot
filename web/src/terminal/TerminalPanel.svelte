@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { tick } from 'svelte'
+  import { tick, untrack } from 'svelte'
   import { narrow, useApp } from '../lib/app.svelte'
   import { Asking } from '../lib/asking.svelte'
   import type { Terminals } from '../lib/protocol'
@@ -37,9 +37,12 @@
 
   $effect(() => {
     if (projectId === undefined) return
-    current = undefined
-    terminals = undefined
-    void arrive()
+    // Only another project starts over: what arriving reads and writes is not to run this again.
+    untrack(() => {
+      current = undefined
+      terminals = undefined
+      void arrive()
+    })
   })
 
   const nameOf = (index: number) => (index === 0 ? t.terminal.yours : t.terminal.another(index + 1))

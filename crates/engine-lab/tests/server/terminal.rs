@@ -120,14 +120,12 @@ impl Line {
     /// Reads, saying it showed it all, until `text` is in the output.
     async fn until_shown(&mut self, text: &str) -> Result<String> {
         loop {
-            let seen = String::from_utf8_lossy(&self.came);
+            let seen = String::from_utf8_lossy(&self.came).into_owned();
             if seen.contains(text) {
-                return Ok(seen.into_owned());
+                return Ok(seen);
             }
-            let piece = self
-                .piece()
-                .await?
-                .with_context(|| format!("closed: {seen}"))?;
+            let piece = self.piece().await?;
+            let piece = piece.with_context(|| format!("closed: {seen}"))?;
             self.showed(piece.len()).await?;
             self.came.extend(piece);
         }

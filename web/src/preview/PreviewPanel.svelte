@@ -11,6 +11,8 @@
 
   const app = useApp()
   const asking = new Asking()
+  // Apart, so that an address typed while the ports are looked for is not dropped.
+  const looking = new Asking()
 
   let on = $state(true)
   let ports = $state.raw<number[]>([])
@@ -35,13 +37,13 @@
   }
 
   async function arrive() {
-    await asking.run(async () => {
+    await looking.run(async () => {
       const found = await app.ask({ type: 'previewPorts' })
       on = found.on
       ports = found.ports
     })
     const kept = readAddress(remembered.read(keptKey) ?? '')
-    if (on && kept) await show(kept)
+    if (on && kept && !written) await show(kept)
   }
 
   $effect(() => {
@@ -106,7 +108,7 @@
 
   <div class="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 overflow-auto bg-field">
     {#if wrong}<Alert class="mx-4">{t.preview.wrong}</Alert>{/if}
-    {#if asking.failure}<Alert class="mx-4">{asking.failure}</Alert>{/if}
+    {#if asking.failure ?? looking.failure}<Alert class="mx-4">{asking.failure ?? looking.failure}</Alert>{/if}
     {#if !on}
       <p class="max-w-80 px-6 text-center text-muted">{t.preview.off}</p>
     {:else if shown}
@@ -121,7 +123,7 @@
         sandbox="allow-scripts allow-same-origin allow-forms"
         referrerpolicy="no-referrer"
       ></iframe>
-    {:else if !asking.busy}
+    {:else if !asking.busy && !looking.busy}
       {#if ports.length > 0}
         <p class="font-medium">{t.preview.pick}</p>
         <ul class="flex flex-wrap justify-center gap-2 px-6">

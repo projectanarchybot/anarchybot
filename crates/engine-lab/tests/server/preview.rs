@@ -10,7 +10,7 @@ use axum::{
     Router,
     extract::ws::{WebSocket, WebSocketUpgrade},
     http::{HeaderMap, StatusCode, header},
-    response::{AppendHeaders, IntoResponse},
+    response::{AppendHeaders, IntoResponse, Response},
     routing::get,
 };
 use tokio::{
@@ -44,12 +44,12 @@ impl App {
 }
 
 /// Sends the browser wherever the header `x-to` says.
-async fn moves(headers: HeaderMap) -> impl IntoResponse {
-    let to = headers.get("x-to").cloned();
-    (
-        StatusCode::FOUND,
-        to.map(|to| AppendHeaders([(header::LOCATION, to)])),
-    )
+async fn moves(headers: HeaderMap) -> Response {
+    let mut answer = StatusCode::FOUND.into_response();
+    if let Some(to) = headers.get("x-to") {
+        answer.headers_mut().insert(header::LOCATION, to.clone());
+    }
+    answer
 }
 
 async fn sets() -> impl IntoResponse {
