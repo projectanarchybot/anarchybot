@@ -16,6 +16,7 @@
   import { takesFiles } from '../lib/files'
   import { newAgentHref } from '../lib/route'
   import { t } from '../lib/texts'
+  import { panelPart } from '../panels/load'
   import BadgeStack from '../ui/BadgeStack.svelte'
   import Button from '../ui/Button.svelte'
   import IconButton from '../ui/IconButton.svelte'
@@ -35,6 +36,9 @@
   let { conversation }: Props = $props()
 
   const app = useApp()
+  // A phone gives each panel a screen of its own, and the preview takes the place of what is beside.
+  const previewing = $derived(app.docked.preview && !narrow.current)
+  const beside = $derived(wide.current && !previewing)
   const agents = $derived(app.agentsOf(conversation.agentIds))
   const names = $derived(list(agents.map((agent) => agent.name)))
   const totals = $derived.by(() => {
@@ -117,77 +121,86 @@
   }
 </script>
 
-{#snippet pills()}<Pills {conversation} brief={!wide.current} onsee={see} />{/snippet}
+{#snippet pills()}<Pills {conversation} brief={!beside} onsee={see} />{/snippet}
 
-<main
-  {@attach takesFiles(add)}
-  class="flex h-full min-w-0 flex-1 flex-col mid:overflow-hidden mid:rounded-[24px] mid:surface"
->
-  <header class="flex h-[72px] flex-none items-center gap-3.5 px-6 max-mid:h-15 max-mid:gap-2.5 max-mid:px-3 mid:border-b mid:border-line">
-    {#if narrow.current}
-      <IconButton icon="chevronLeft" label={t.back} size={44} iconSize={22} href="#/" />
-    {/if}
-    <div class="min-w-0 flex-1">
-      <h1 class="truncate text-18 font-semibold max-mid:text-16">{conversation.title}</h1>
-      <p class="truncate text-13 text-muted">
-        {narrow.current ? names : t.teamIn(names, app.workspace?.project?.name ?? '')}
-      </p>
-    </div>
-    {#if !narrow.current}<BadgeStack {agents} />{/if}
-    {#if !wide.current && conversation.changes}
-      <Button class="h-11 px-3.5" onclick={() => (reviewing = true)}>
-        <span class="sr-only">{t.changes}:</span>
-        <LineCount {...totals} class="gap-1.5 font-semibold" />
-      </Button>
-    {/if}
-    {#if !narrow.current}
-      <IconButton icon="userPlus" label={t.callAgent} look="outline" onclick={callSomeone} />
-    {/if}
-    <MoreMenu {conversation} onattachments={wide.current ? undefined : () => (listing = true)} />
-  </header>
-
-  <div class="relative flex min-h-0 flex-1 flex-col">
-    {#key conversation}
-      <div class="scroller" data-scroller {@attach follower.attach}>
-        <div class="mx-auto flex min-h-full w-full max-w-[860px] flex-col justify-end gap-6 px-11 py-6 max-mid:gap-4 max-mid:px-4 max-mid:py-2">
-          {#if conversation.hasOlder}
-            {#key conversation.messages[0]}
-              <p class="text-center text-13 text-muted" {@attach whenNear(() => void app.loadOlder(conversation))}>{t.loadingOlder}</p>
-            {/key}
-          {/if}
-          {#each conversation.messages as message (message.id)}
-            <MessageRow {conversation} {message} newest={message.id === newest} />
-          {/each}
-        </div>
-      </div>
-    {/key}
-    {#if follower.away}<ToEnd {conversation} onend={goToEnd} onsee={see} />{/if}
-  </div>
-
-  <footer
-    class="mx-auto flex w-full max-w-[908px] flex-none flex-col gap-2.5 px-6 pb-5 max-mid:px-3 max-mid:pt-2.5 max-mid:pb-[max(12px,env(safe-area-inset-bottom))]"
+<div class="flex h-full min-w-0 flex-1 flex-col gap-3">
+  <main
+    {@attach takesFiles(add)}
+    class="flex min-h-0 flex-1 flex-col mid:overflow-hidden mid:rounded-[24px] mid:surface"
   >
-    {#if !wide.current}{@render pills()}{/if}
-    {#if conversation.uploads.length > 0}
-      {#await uploads() then { default: Uploads }}<Uploads {conversation} />{/await}
-    {/if}
-    {#if answering}
-      <div class="self-center">
-        <Segmented
-          label={t.sayWhen}
-          options={[
-            { value: 'now', label: t.sayNow },
-            { value: 'after', label: t.sayAfter },
-          ]}
-          bind:value={when}
-        />
+    <header class="flex h-[72px] flex-none items-center gap-3.5 px-6 max-mid:h-15 max-mid:gap-2.5 max-mid:px-3 mid:border-b mid:border-line">
+      {#if narrow.current}
+        <IconButton icon="chevronLeft" label={t.back} size={44} iconSize={22} href="#/" />
+      {/if}
+      <div class="min-w-0 flex-1">
+        <h1 class="truncate text-18 font-semibold max-mid:text-16">{conversation.title}</h1>
+        <p class="truncate text-13 text-muted">
+          {narrow.current ? names : t.teamIn(names, app.workspace?.project?.name ?? '')}
+        </p>
       </div>
-    {/if}
-    <Composer {conversation} bind:field onsend={send} onattach={attach} />
-  </footer>
-</main>
+      {#if !narrow.current}<BadgeStack {agents} />{/if}
+      {#if !beside && conversation.changes}
+        <Button class="h-11 px-3.5" onclick={() => (reviewing = true)}>
+          <span class="sr-only">{t.changes}:</span>
+          <LineCount {...totals} class="gap-1.5 font-semibold" />
+        </Button>
+      {/if}
+      {#if !narrow.current}
+        <IconButton icon="userPlus" label={t.callAgent} look="outline" onclick={callSomeone} />
+      {/if}
+      <MoreMenu {conversation} onattachments={beside ? undefined : () => (listing = true)} />
+    </header>
 
-{#if wide.current}
+    <div class="relative flex min-h-0 flex-1 flex-col">
+      {#key conversation}
+        <div class="scroller" data-scroller {@attach follower.attach}>
+          <div class="mx-auto flex min-h-full w-full max-w-[860px] flex-col justify-end gap-6 px-11 py-6 max-mid:gap-4 max-mid:px-4 max-mid:py-2">
+            {#if conversation.hasOlder}
+              {#key conversation.messages[0]}
+                <p class="text-center text-13 text-muted" {@attach whenNear(() => void app.loadOlder(conversation))}>{t.loadingOlder}</p>
+              {/key}
+            {/if}
+            {#each conversation.messages as message (message.id)}
+              <MessageRow {conversation} {message} newest={message.id === newest} />
+            {/each}
+          </div>
+        </div>
+      {/key}
+      {#if follower.away}<ToEnd {conversation} onend={goToEnd} onsee={see} />{/if}
+    </div>
+
+    <footer
+      class="mx-auto flex w-full max-w-[908px] flex-none flex-col gap-2.5 px-6 pb-5 max-mid:px-3 max-mid:pt-2.5 max-mid:pb-[max(12px,env(safe-area-inset-bottom))]"
+    >
+      {#if !beside}{@render pills()}{/if}
+      {#if conversation.uploads.length > 0}
+        {#await uploads() then { default: Uploads }}<Uploads {conversation} />{/await}
+      {/if}
+      {#if answering}
+        <div class="self-center">
+          <Segmented
+            label={t.sayWhen}
+            options={[
+              { value: 'now', label: t.sayNow },
+              { value: 'after', label: t.sayAfter },
+            ]}
+            bind:value={when}
+          />
+        </div>
+      {/if}
+      <Composer {conversation} bind:field onsend={send} onattach={attach} />
+    </footer>
+  </main>
+  {#if app.docked.terminal && !narrow.current}
+    <div class="flex h-[330px] max-h-1/2 flex-none flex-col">
+      {#await panelPart() then { default: Panel }}<Panel name="terminal" />{/await}
+    </div>
+  {/if}
+</div>
+
+{#if previewing}
+  {#await panelPart() then { default: Panel }}<Panel name="preview" />{/await}
+{:else if beside}
   <aside class="flex w-[300px] flex-none flex-col gap-3" aria-label={t.live}>
     {@render pills()}
     {#if conversation.changes}
@@ -208,7 +221,7 @@
   }}
 />
 
-{#if listing && !wide.current}
+{#if listing && !beside}
   {#await attachmentsSheet() then { default: AttachmentsSheet }}
     <AttachmentsSheet {conversation} onadd={attach} onremove={takeOut} onclose={() => (listing = false)} />
   {/await}

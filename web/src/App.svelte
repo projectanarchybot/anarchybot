@@ -7,6 +7,7 @@
   import { narrow, provideApp, type App } from './lib/app.svelte'
   import { refuseStrayFiles } from './lib/files'
   import { fetchRest, later, lazy } from './lib/lazy'
+  import { panelPart } from './panels/load'
   import type { Route } from './lib/route'
   import { t } from './lib/texts'
   import MobileHome from './MobileHome.svelte'
@@ -140,6 +141,10 @@
         {@render usage(workspace)}
       {:else if app.route.page === 'more'}
         {@render more(workspace)}
+      {:else if app.route.page === 'panel'}
+        <main class="flex min-h-0 min-w-0 flex-1 flex-col">
+          {#await panelPart() then { default: Panel }}<Panel name={app.route.name} />{/await}
+        </main>
       {:else if app.current}
         <Conversation conversation={app.current} />
       {:else if workspace.project && workspace.conversations.length === 0}

@@ -5,7 +5,9 @@ use anarchy_store::{BrowserId, Connector, SecretSummary};
 
 use crate::{
     App,
-    wire::{Account, BrowserSession, ConnectorInfo, EngineInfo, SecretInfo, Settings},
+    wire::{
+        Account, BrowserSession, ConnectorInfo, EngineInfo, SecretInfo, Settings, TerminalSwitch,
+    },
 };
 
 /// The tools are asked again how they stand when `ask_again`.
@@ -33,6 +35,10 @@ pub(crate) async fn read(
         secrets: secrets.into_iter().map(secret).collect(),
         backup: app.backups.report(&app.home).await?,
         sessions: sessions.collect(),
+        terminal: TerminalSwitch {
+            on: app.terminals.is_on(),
+            needs_code: app.access.is_public(),
+        },
         limit_usd: spending.limit_usd,
     })
 }

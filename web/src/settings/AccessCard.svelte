@@ -3,7 +3,7 @@
   import { Asking } from '../lib/asking.svelte'
   import { now } from '../lib/clock.svelte'
   import { dayOf, timeOfDay } from '../lib/format'
-  import type { Session } from '../lib/protocol'
+  import type { Session, Settings } from '../lib/protocol'
   import { t } from '../lib/page-texts'
   import Alert from '../ui/Alert.svelte'
   import Button from '../ui/Button.svelte'
@@ -12,9 +12,10 @@
   import Tag from '../ui/Tag.svelte'
   import ItemRow from './ItemRow.svelte'
   import SettingsCard from './SettingsCard.svelte'
+  import TerminalSwitch from './TerminalSwitch.svelte'
 
-  type Props = { sessions: Session[]; wanted: boolean }
-  let { sessions, wanted }: Props = $props()
+  type Props = { sessions: Session[]; terminal: Settings['terminal']; wanted: boolean }
+  let { sessions, terminal, wanted }: Props = $props()
 
   const app = useApp()
   const asking = new Asking()
@@ -55,6 +56,7 @@
       <p class="text-28 font-semibold tracking-widest tabular-nums">{code}</p>
     {/if}
   </div>
+  <TerminalSwitch {terminal} />
   <Button class="h-10 w-full px-4.5 max-mid:h-11" onclick={() => (confirming = true)}>{t.access.changeCode}</Button>
 </SettingsCard>
 

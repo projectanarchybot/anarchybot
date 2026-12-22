@@ -57,6 +57,13 @@ const INHERITED_ENV: &[&str] = &[
     "SSL_CERT_FILE",
 ];
 
+/// What anything started on behalf of the person inherits from the server, and nothing else.
+pub fn inherited_env() -> impl Iterator<Item = (&'static str, OsString)> {
+    INHERITED_ENV
+        .iter()
+        .filter_map(|name| Some((*name, std::env::var_os(name)?)))
+}
+
 /// Where and how to run an engine program.
 #[derive(Clone, PartialEq, Eq)]
 pub struct Launch {
@@ -123,14 +130,11 @@ impl CliProcess {
             program: launch.program.display().to_string(),
             source,
         };
-        let inherited = INHERITED_ENV
-            .iter()
-            .filter_map(|name| Some((name, std::env::var_os(name)?)));
         let mut child = Command::new(&launch.program)
             .args(args)
             .current_dir(&launch.cwd)
             .env_clear()
-            .envs(inherited)
+            .envs(inherited_env())
             .envs(launch.env.iter().map(|(name, value)| (name, value)))
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())

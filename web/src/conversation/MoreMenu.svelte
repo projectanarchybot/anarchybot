@@ -78,6 +78,8 @@
     {#if onattachments}
       {@render line('paperclip', t.conversationMenu.attachments(conversation.attachments.length), onattachments)}
     {/if}
+    {@render line('squareTerminal', t.panelNames.terminal, () => app.showPanel('terminal'))}
+    {@render line('appWindow', t.panelNames.preview, () => app.showPanel('preview'))}
     {@render line('pencil', t.conversationMenu.rename, () => (renaming = true))}
     {@render line('trash', t.conversationMenu.remove, () => (removing = true), 'text-red-ink')}
   </ul>

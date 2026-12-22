@@ -16,9 +16,11 @@ import type {
   ServerEvent,
   Settings,
   SettingsQuestion,
+  TerminalEvents,
+  TerminalLine,
   Workspace,
 } from './protocol'
-import { conversationHref, NEW_CONVERSATION, newId, readRoute, type Route } from './route'
+import { conversationHref, NEW_CONVERSATION, newId, panelHref, readRoute, type PanelName, type Route } from './route'
 
 const BACK_STAYS_MS = 4000
 const MARK_STAYS_MS = 2500
@@ -43,6 +45,8 @@ export class App {
   openingFolder = $state(false)
   /** The dialog where a coordinator proposes a team. */
   assembling = $state(false)
+  /** The panels beside the conversation. A phone gives each a screen of its own instead. */
+  docked = $state<Record<PanelName, boolean>>({ terminal: false, preview: false })
   searching = $state(false)
   /** A message to go to, once its conversation is on screen. */
   sought = $state.raw<Pick<Found, 'conversationId' | 'messageId'> | undefined>()
@@ -136,6 +140,21 @@ export class App {
   /** Asks for the settings, or changes one, and keeps how they stand after it. */
   async change(question: SettingsQuestion): Promise<void> {
     this.settings = await this.ask(question)
+  }
+
+  showPanel(panel: PanelName): void {
+    if (narrow.current) location.hash = panelHref(panel)
+    else this.docked[panel] = true
+  }
+
+  /** Away from a panel: it closes, or on a phone the way back is taken. */
+  leavePanel(panel: PanelName): void {
+    if (narrow.current) history.back()
+    else this.docked[panel] = false
+  }
+
+  terminalLine(id: string, events: TerminalEvents): Promise<TerminalLine> {
+    return this.#connection.terminal(id, events)
   }
 
   /** After the person entered. */

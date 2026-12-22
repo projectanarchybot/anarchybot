@@ -1,6 +1,6 @@
 import { daysBetween, list, timeOfDay } from '../lib/format'
 import type { Routine, When } from '../lib/protocol'
-import { t } from '../lib/texts'
+import { t } from '../lib/page-texts'
 
 const HOUR = 60
 
@@ -30,26 +30,26 @@ export function moment(at: number, now: number): string {
 const clockTime = (at: string): string => at.replace(/^0/, '')
 
 export const intervalName = (minutes: number): string =>
-  minutes % HOUR === 0 ? t.routines.everyHours(minutes / HOUR) : t.routines.everyMinutes(minutes)
+  minutes % HOUR === 0 ? t.routinesPage.everyHours(minutes / HOUR) : t.routinesPage.everyMinutes(minutes)
 
 export function describeWhen(when: When): string {
-  if (when.kind === 'call') return t.routines.onCall
+  if (when.kind === 'call') return t.routinesPage.onCall
   if (when.kind === 'every') return intervalName(when.minutes)
   const { days, monthDay } = when
   const time = clockTime(when.at)
-  if (monthDay !== undefined) return t.routines.monthly(monthDay, time)
-  if (days.length === 7) return t.routines.everyDay(time)
-  if (days.join() === '1,2,3,4,5') return t.routines.weekdays(time)
+  if (monthDay !== undefined) return t.routinesPage.monthly(monthDay, time)
+  if (days.length === 7) return t.routinesPage.everyDay(time)
+  if (days.join() === '1,2,3,4,5') return t.routinesPage.weekdays(time)
   const [only] = days
-  if (days.length === 1 && only !== undefined) return t.routines.oneDay(dayName(only), only > 5, time)
-  return t.routines.someDays(capitalized(list(days.map(shortName))), time)
+  if (days.length === 1 && only !== undefined) return t.routinesPage.oneDay(dayName(only), only > 5, time)
+  return t.routinesPage.someDays(capitalized(list(days.map(shortName))), time)
 }
 
 /** What the list says at the end of a row. */
 export function standing(routine: Routine, now: number): string {
-  if (routine.off) return t.routines.offReasons[routine.off]
+  if (routine.off) return t.routinesPage.offReasons[routine.off]
   const status = routine.runs[0]?.status
-  if (status === 'queued' || status === 'running' || status === 'waiting') return t.routines.status[status]
-  if (!routine.on) return t.routines.off
-  return routine.next === undefined ? t.routines.waiting : moment(routine.next, now)
+  if (status === 'queued' || status === 'running' || status === 'waiting') return t.routinesPage.status[status]
+  if (!routine.on) return t.routinesPage.off
+  return routine.next === undefined ? t.routinesPage.waiting : moment(routine.next, now)
 }

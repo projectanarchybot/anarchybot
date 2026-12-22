@@ -38,6 +38,8 @@ struct Codes {
     link: String,
     /// Six digits, to be typed.
     typed: String,
+    /// The code in use was shown to a browser, not in the window of the program.
+    shown: bool,
     lockout: Lockout,
 }
 
@@ -45,6 +47,8 @@ struct Codes {
 pub(crate) enum Attempt {
     Accepted,
     Wrong,
+    /// The code in use came from a browser, so typing it proves nothing about the computer.
+    Shown,
     /// Too many wrong ones: nothing is looked at for this long.
     Locked(Duration),
 }
@@ -57,6 +61,7 @@ impl Access {
             codes: Mutex::new(Codes {
                 link: random_hex::<LINK_BYTES>()?,
                 typed: random_code()?,
+                shown: false,
                 lockout: Lockout::default(),
             }),
             public: address.is_some(),
@@ -88,7 +93,13 @@ impl Access {
         let mut codes = self.codes();
         codes.link = link;
         codes.typed.clone_from(&typed);
+        codes.shown = true;
         Ok(typed)
+    }
+
+    /// The addresses the server answers to.
+    pub(crate) fn origins(&self) -> &[String] {
+        &self.origins
     }
 
     /// The address asked for, when it is one of the server's.
@@ -121,6 +132,15 @@ impl Access {
         }
     }
 
+    /// Proves that whoever asks reads the window of the program: more than being in, which a
+    /// stolen session is too. Wrong tries count with those of entering.
+    pub(crate) fn prove(&self, code: &str, now: Instant) -> Attempt {
+        if self.codes().shown {
+            return Attempt::Shown;
+        }
+        self.try_code(code, now)
+    }
+
     fn codes(&self) -> MutexGuard<'_, Codes> {
         // Nothing done under this lock can panic halfway.
         self.codes.lock().unwrap_or_else(PoisonError::into_inner)
@@ -133,18 +153,22 @@ pub(crate) async fn browser(
     headers: &HeaderMap,
 ) -> Result<Option<BrowserId>, CoreError> {
     let cookie = cookie_name(core);
-    let tokens = headers
-        .get_all(header::COOKIE)
-        .iter()
-        .filter_map(|value| value.to_str().ok())
-        .flat_map(|value| value.split(';'))
-        .filter_map(|pair| pair.trim().strip_prefix(&cookie)?.strip_prefix('='));
-    for token in tokens {
+    for token in cookies(headers, &cookie) {
         if let Some(id) = core.browser(hash(token)).await? {
             return Ok(Some(id));
         }
     }
     Ok(None)
+}
+
+/// The values of the cookies with this name.
+pub(crate) fn cookies<'a>(headers: &'a HeaderMap, name: &'a str) -> impl Iterator<Item = &'a str> {
+    headers
+        .get_all(header::COOKIE)
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .flat_map(|value| value.split(';'))
+        .filter_map(move |pair| pair.trim().strip_prefix(name)?.strip_prefix('='))
 }
 
 /// An address as people write it, turned into what browsers send as `Origin`.
@@ -160,7 +184,7 @@ pub(crate) fn address(written: &str) -> Result<String> {
     Ok(origin)
 }
 
-fn host_of(origin: &str) -> Option<&str> {
+pub(crate) fn host_of(origin: &str) -> Option<&str> {
     let after = |scheme| origin.strip_prefix(scheme);
     after("https://").or_else(|| after("http://"))
 }
@@ -227,7 +251,7 @@ fn name(agent: &str) -> String {
 }
 
 /// Takes the same time wherever the two differ.
-fn same(given: &str, known: &str) -> bool {
+pub(crate) fn same(given: &str, known: &str) -> bool {
     let differences = given
         .bytes()
         .zip(known.bytes())
@@ -241,7 +265,7 @@ fn random<const BYTES: usize>() -> Result<[u8; BYTES]> {
     Ok(bytes)
 }
 
-fn random_hex<const BYTES: usize>() -> Result<String> {
+pub(crate) fn random_hex<const BYTES: usize>() -> Result<String> {
     Ok(random::<BYTES>()?
         .iter()
         .map(|byte| format!("{byte:02x}"))
@@ -292,6 +316,19 @@ mod tests {
         if new != old {
             assert_eq!(access.try_code(&old, Instant::now()), Attempt::Wrong);
         }
+        Ok(())
+    }
+
+    #[test]
+    fn a_code_shown_to_a_browser_proves_nothing() -> Result<()> {
+        let access = Access::new(1, None)?;
+        let now = Instant::now();
+        assert_eq!(access.prove(&access.code(), now), Attempt::Accepted);
+
+        let shown = access.new_code()?;
+
+        assert_eq!(access.prove(&shown, now), Attempt::Shown);
+        assert_eq!(access.try_code(&shown, now), Attempt::Accepted);
         Ok(())
     }
 

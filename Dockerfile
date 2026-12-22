@@ -32,10 +32,12 @@ RUN apt-get update \
 COPY docker/start docker/as-agent /usr/local/bin/
 RUN mkdir /usr/local/agent \
     && ln -s /usr/local/bin/as-agent /usr/local/agent/claude \
-    && ln -s /usr/local/bin/as-agent /usr/local/agent/codex
+    && ln -s /usr/local/bin/as-agent /usr/local/agent/codex \
+    && ln -s /usr/local/bin/as-agent /usr/local/agent/bash \
+    && ln -s /usr/local/bin/as-agent /usr/local/agent/find
 COPY --from=program /source/target/release/anarchy-bot /usr/local/bin/
 WORKDIR /projects
 VOLUME ["/data", "/projects", "/home/node"]
-EXPOSE 4317
+EXPOSE 4317 4318
 HEALTHCHECK --interval=30s --timeout=6s --start-period=10s CMD ["anarchy-bot", "health"]
 ENTRYPOINT ["tini", "--", "start"]

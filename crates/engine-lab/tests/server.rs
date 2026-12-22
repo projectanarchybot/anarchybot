@@ -14,6 +14,8 @@ mod history;
 mod memory;
 #[path = "server/permissions.rs"]
 mod permissions;
+#[path = "server/preview.rs"]
+mod preview;
 #[path = "server/projects.rs"]
 mod projects;
 #[path = "server/refusals.rs"]
@@ -22,6 +24,8 @@ mod refusals;
 mod routines;
 #[path = "server/settings.rs"]
 mod settings;
+#[path = "server/terminal.rs"]
+mod terminal;
 
 use std::{collections::HashMap, net::Ipv4Addr, time::Duration};
 
@@ -78,6 +82,10 @@ impl Folders {
             port: 0,
             listen: Ipv4Addr::LOCALHOST.into(),
             address: None,
+            preview_port: None,
+            preview_address: None,
+            shell: "/bin/sh".into(),
+            find: "find".into(),
             data: path("data"),
             files: None,
             project: path("project"),
@@ -90,6 +98,41 @@ impl Folders {
             ping_every,
         }
     }
+}
+
+/// A request to whatever listens at `host`, named as such unless a header says otherwise.
+async fn exchange(
+    host: &str,
+    method: &str,
+    path: &str,
+    headers: &[(&str, &str)],
+    body: &[u8],
+) -> Result<Answer> {
+    let mut request = format!("{method} {path} HTTP/1.1\r\nConnection: close\r\n");
+    if !headers.iter().any(|(name, _)| *name == "Host") {
+        request.push_str(&format!("Host: {host}\r\n"));
+    }
+    for (name, value) in headers {
+        request.push_str(&format!("{name}: {value}\r\n"));
+    }
+    if !body.is_empty() {
+        request.push_str(&format!("Content-Length: {}\r\n", body.len()));
+    }
+    request.push_str("\r\n");
+    let mut socket = TcpStream::connect(host).await?;
+    socket.write_all(request.as_bytes()).await?;
+    socket.write_all(body).await?;
+    let mut answer = Vec::new();
+    timeout(PATIENCE, socket.read_to_end(&mut answer)).await??;
+    let answer = String::from_utf8_lossy(&answer);
+    let (head, body) = answer.split_once("\r\n\r\n").context("not an answer")?;
+    let status = head.split(' ').nth(1).context("no status")?.parse()?;
+    Ok(Answer {
+        status,
+        raw_head: head.to_owned(),
+        head: head.to_lowercase(),
+        body: body.to_owned(),
+    })
 }
 
 struct Running {
@@ -130,15 +173,28 @@ impl Running {
     }
 
     async fn over(folders: Folders, ping_every: Duration) -> Result<Self> {
-        let server = Server::start(folders.config(ping_every)).await?;
+        let config = folders.config(ping_every);
+        Self::configured(folders, config).await
+    }
+
+    async fn configured(folders: Folders, config: Config) -> Result<Self> {
+        let port = config.port;
+        let server = Server::start(config).await?;
         let link = server.link();
-        let (host, path) = link
-            .strip_prefix("http://")
-            .and_then(|link| link.split_once('/'))
-            .context("the link is not an address")?;
+        let (address, path) = link
+            .split_once("/enter")
+            .context("the link does not enter")?;
+        // With an address of the web, the link does not say where this machine answers.
+        let host = match port {
+            0 => address
+                .strip_prefix("http://")
+                .context("not local")?
+                .to_owned(),
+            port => format!("127.0.0.1:{port}"),
+        };
         let mut running = Self {
-            host: host.to_owned(),
-            enter: format!("/{path}"),
+            host,
+            enter: format!("/enter{path}"),
             cookie: String::new(),
             server,
             folders,
@@ -157,32 +213,7 @@ impl Running {
         headers: &[(&str, &str)],
         body: impl AsRef<[u8]>,
     ) -> Result<Answer> {
-        let body = body.as_ref();
-        let mut request = format!("{method} {path} HTTP/1.1\r\nConnection: close\r\n");
-        if !headers.iter().any(|(name, _)| *name == "Host") {
-            request.push_str(&format!("Host: {}\r\n", self.host));
-        }
-        for (name, value) in headers {
-            request.push_str(&format!("{name}: {value}\r\n"));
-        }
-        if !body.is_empty() {
-            request.push_str(&format!("Content-Length: {}\r\n", body.len()));
-        }
-        request.push_str("\r\n");
-        let mut socket = TcpStream::connect(&self.host).await?;
-        socket.write_all(request.as_bytes()).await?;
-        socket.write_all(body).await?;
-        let mut answer = Vec::new();
-        timeout(PATIENCE, socket.read_to_end(&mut answer)).await??;
-        let answer = String::from_utf8_lossy(&answer);
-        let (head, body) = answer.split_once("\r\n\r\n").context("not an answer")?;
-        let status = head.split(' ').nth(1).context("no status")?.parse()?;
-        Ok(Answer {
-            status,
-            raw_head: head.to_owned(),
-            head: head.to_lowercase(),
-            body: body.to_owned(),
-        })
+        exchange(&self.host, method, path, headers, body.as_ref()).await
     }
 
     async fn get(&self, path: &str, headers: &[(&str, &str)]) -> Result<Answer> {
