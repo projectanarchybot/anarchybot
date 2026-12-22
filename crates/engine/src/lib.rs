@@ -20,7 +20,7 @@ pub use error::{EngineError, ExitInfo};
 pub use event::{
     EngineEvent, FailureKind, QuotaWindow, TokenUsage, TurnFailure, TurnOutcome, TurnStatus,
 };
-pub use offered::{OfferedTool, ToolReply};
+pub use offered::{OfferedTool, ToolReply, text_property, tool_use};
 pub use pool::{ClaudePool, PoolLimits};
 pub use process::{Launch, StderrTail, inherited_env};
 pub use tool::{ToolOutput, run_tool};

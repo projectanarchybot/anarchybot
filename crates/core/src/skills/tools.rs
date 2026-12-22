@@ -10,7 +10,7 @@ use std::{
     sync::{Arc, Mutex, PoisonError},
 };
 
-use anarchy_engine::{OfferedTool, ToolReply};
+use anarchy_engine::{OfferedTool, ToolReply, text_property};
 use anarchy_store::{AgentId, AgentSkill, ProposedSkill, SkillId, StoreError};
 use serde::Deserialize;
 use serde_json::Value;
@@ -19,7 +19,7 @@ use super::{LONGEST_ABOUT, LONGEST_SKILL_NAME, line, text_of};
 use crate::{
     CoreError, Event, Inner, log, now,
     prompt::{fitting, one_line},
-    toolbox::{WAITS, own_reply, own_tool, own_use, text_property},
+    toolbox::{WAITS, own_reply, own_use},
 };
 
 const READ: &str = "read_skill";
@@ -39,13 +39,13 @@ const FAILED: &str = "The skills could not be reached.";
 /// them.
 pub(crate) fn skill_tools() -> Vec<OfferedTool> {
     vec![
-        own_tool(
+        OfferedTool::new(
             READ,
             "Reads the text of one of your skills.",
             &[("name", text_property("The name of the skill"))],
             &["name"],
         ),
-        own_tool(
+        OfferedTool::new(
             PROPOSE,
             "Suggests a new skill of the team, or a change to one of yours: how to do a kind of \
              task, worth following again. It always waits for the person, who also says who uses \

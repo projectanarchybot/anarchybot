@@ -10,11 +10,11 @@ use std::{
 };
 
 use anarchy_browser::{Browsers, Use as Browsed, browser_tools};
-use anarchy_engine::{Action, OfferedTool, ToolCall, ToolReply};
+use anarchy_engine::{Action, OfferedTool, ToolCall, ToolReply, tool_use};
 use anarchy_store::{Agent, Autonomy, ConversationId, StartedTurn, StoreError};
 use anarchy_tools::{Http, REQUEST_TOOL, SecretRequest, request_tool, text::slug};
 use serde::de::DeserializeOwned;
-use serde_json::{Value, json};
+use serde_json::Value;
 
 use crate::{
     CoreError, Inner,
@@ -35,24 +35,6 @@ const MOST_TOOLS: usize = 128;
 pub(crate) const WAITS: &str = "It waits for the person to accept it. Do not propose it again.";
 const FULL: &str = "Nothing was kept: there is no room. The person has to answer or delete some.";
 
-/// One of our own tools, whose input is an object.
-pub(crate) fn own_tool(
-    name: &str,
-    description: &str,
-    properties: &[(&str, Value)],
-    required: &[&str],
-) -> OfferedTool {
-    let properties: serde_json::Map<_, _> = properties
-        .iter()
-        .map(|(name, property)| ((*name).to_owned(), property.clone()))
-        .collect();
-    OfferedTool {
-        name: name.to_owned(),
-        description: description.to_owned(),
-        input_schema: json!({"type": "object", "properties": properties, "required": required}),
-    }
-}
-
 /// What one of these tools answers, however it went. `what` is for the log.
 pub(crate) fn own_reply(done: Result<String, CoreError>, what: &str, failed: &str) -> ToolReply {
     match done {
@@ -66,21 +48,13 @@ pub(crate) fn own_reply(done: Result<String, CoreError>, what: &str, failed: &st
     }
 }
 
-pub(crate) fn text_property(description: &str) -> Value {
-    json!({"type": "string", "description": description})
-}
-
 /// Reads a use of one of the tools `names`, which `T` tells apart by name. `None` for another.
 pub(crate) fn own_use<T: DeserializeOwned>(
     names: &[&str],
     tool: &str,
     input: &Value,
 ) -> Option<Result<T, String>> {
-    if !names.contains(&tool) {
-        return None;
-    }
-    let tagged = Value::Object([(tool.to_owned(), input.clone())].into_iter().collect());
-    Some(serde_json::from_value(tagged).map_err(|error| error.to_string()))
+    names.contains(&tool).then(|| tool_use(tool, input.clone()))
 }
 
 /// The tools of the memory and of the skills are always there, so that a session never restarts over
