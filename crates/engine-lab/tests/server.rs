@@ -313,10 +313,15 @@ impl Tab {
         }
     }
 
+    /// Sends a command and reads up to its reply.
+    async fn answered(&mut self, command: Value) -> Result<Vec<Value>> {
+        let request = self.ask(command).await?;
+        self.until(|frame| frame["request"] == request).await
+    }
+
     /// Sends a command and waits for its reply, which must not be an error.
     async fn done(&mut self, command: Value) -> Result<Vec<Value>> {
-        let request = self.ask(command).await?;
-        let frames = self.until(|frame| frame["request"] == request).await?;
+        let frames = self.answered(command).await?;
         let reply = frames.last().context("no reply")?;
         ensure!(reply["error"].is_null(), "refused: {reply}");
         Ok(frames)
@@ -328,8 +333,7 @@ impl Tab {
 
     /// The text and the reason of a command that must be refused.
     async fn refusal(&mut self, command: Value) -> Result<(String, String)> {
-        let request = self.ask(command).await?;
-        let frames = self.until(|frame| frame["request"] == request).await?;
+        let frames = self.answered(command).await?;
         let reply = frames.last().context("no reply")?;
         let text = |name: &str| reply[name].as_str().map(str::to_owned);
         let error = text("error").context("it was accepted")?;
