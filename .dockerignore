@@ -1,0 +1,10 @@
+*
+!Cargo.toml
+!Cargo.lock
+!crates
+!docker
+!web
+web/node_modules
+web/dist
+web/shots
+web/test-results

@@ -1,0 +1,160 @@
+name: Package
+
+# What people install. Only a tag of a version is published; the rest is built, tried and thrown away.
+on:
+  push:
+    branches: [main, empacotar]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  screen:
+    name: Screen
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm run build
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: screen
+          path: web/dist
+          retention-days: 1
+
+  program:
+    name: Program for ${{ matrix.name }}
+    needs: screen
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: linux-x64, os: ubuntu-22.04 }
+          - { name: linux-arm64, os: ubuntu-22.04-arm }
+          - { name: macos-arm64, os: macos-15 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - *checkout
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: screen
+          path: screen
+      - run: cargo build --release --locked --bin anarchy-bot
+        env:
+          ANARCHY_WEB: ${{ github.workspace }}/screen
+      - name: It starts alone, shows the screen and says it is well
+        run: |
+          mkdir try && cd try
+          ../target/release/anarchy-bot --data data > said &
+          for _ in $(seq 50); do ../target/release/anarchy-bot health && break; sleep 0.2; done
+          ../target/release/anarchy-bot health
+          curl --fail --silent http://127.0.0.1:4317/ | grep --quiet '<title>'
+          grep --quiet '^Open http://127.0.0.1:4317/enter' said
+          kill %1 && wait %1
+      - run: tar --create --gzip --file anarchy-bot-${{ matrix.name }}.tar.gz --directory target/release anarchy-bot
+      - run: ls -l target/release/anarchy-bot *.tar.gz
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: anarchy-bot-${{ matrix.name }}
+          path: anarchy-bot-${{ matrix.name }}.tar.gz
+          retention-days: 7
+
+  image:
+    name: Docker image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - *checkout
+      - run: docker build --tag anarchy-bot .
+      - name: It gets well, keeps its data and ends in order
+        run: |
+          docker run --detach --name team --publish 127.0.0.1:4317:4317 --volume team-data:/data anarchy-bot
+          for _ in $(seq 60); do
+            [ "$(docker inspect --format '{{.State.Health.Status}}' team)" = healthy ] && break
+            sleep 1
+          done
+          docker logs team
+          [ "$(docker inspect --format '{{.State.Health.Status}}' team)" = healthy ]
+          curl --fail --silent http://127.0.0.1:4317/ | grep --quiet '<title>'
+          docker exec --user node team claude --version
+          docker exec --user node team codex --version
+          docker exec team test -f /data/anarchy.db
+          docker stop team
+          [ "$(docker inspect --format '{{.State.ExitCode}}' team)" = 0 ]
+      - name: The agents are not the server
+        run: |
+          docker start team
+          # At the start the server asks Codex for its models, and leaves it running.
+          for _ in $(seq 30); do
+            docker top team -eo pid,uid,args > running
+            grep --quiet 'codex.*app-server' running && break
+            sleep 1
+          done
+          cat running
+          awk '/codex.*app-server/ { found = 1; if ($2 != 1000) exit 1 } END { if (!found) exit 1 }' running
+          awk '$3 == "anarchy-bot" { found = 1; if ($2 != 10001) exit 1 } END { if (!found) exit 1 }' running
+          docker exec --user node team sh -c '! ls /data'
+          codex=$(awk '/codex.*app-server/ { print $1; exit }' running)
+          grep 'Cap\(Prm\|Eff\|Amb\)\|NoNewPrivs' "/proc/$codex/status" | tee powers
+          [ "$(grep --count '0000000000000000' powers)" = 3 ] && grep --quiet 'NoNewPrivs:.*1' powers
+          docker stop team
+          [ "$(docker inspect --format '{{.State.ExitCode}}' team)" = 0 ]
+      - name: On a server of one's own, closed to what is near
+        run: |
+          export ADDRESS=localhost
+          # Something of the machine, that the agents must not reach.
+          python3 -m http.server 8099 --bind 0.0.0.0 > /dev/null 2>&1 &
+          compose() { docker compose --file docker/compose.yaml "$@"; }
+          compose up --detach --wait --no-build
+          here=$(docker network inspect anarchy_team --format '{{(index .IPAM.Config 0).Gateway}}')
+          far=$(ip -4 route get 1.1.1.1 | awk '{ for (i = 1; i < NF; i++) if ($i == "src") print $(i + 1) }')
+          reach() { compose exec --user node team node -e 'fetch(process.argv[1], { signal: AbortSignal.timeout(5000) }).then(() => {}, () => process.exit(1))' "$1"; }
+          reach "http://$here:8099"
+          sudo docker/guard-network && sudo docker/guard-network
+          for near in "$here" "$far" 169.254.169.254; do
+            if reach "http://$near:8099" || reach "http://$near"; then echo "reached $near" && exit 1; fi
+          done
+          reach https://example.com
+          curl --fail --silent --insecure --retry 10 --retry-all-errors --retry-delay 1 https://localhost/ | grep --quiet '<title>'
+          compose exec --user node team sh -c '! touch /usr/local/x'
+          compose logs team | grep --quiet 'Open https://localhost/enter'
+          compose down --volumes
+      - run: docker image ls anarchy-bot
+
+  publish:
+    name: Publish
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [program, image]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: anarchy-bot-*
+          merge-multiple: true
+      - run: sha256sum *.tar.gz > SHA256SUMS
+      - run: gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --generate-notes *.tar.gz SHA256SUMS
+        env:
+          GH_TOKEN: ${{ github.token }}

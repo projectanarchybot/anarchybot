@@ -124,6 +124,7 @@ test('theme and language are kept by the browser, the theme already at the first
   await page.route('**/assets/*.js', (route) => route.abort())
   await page.reload()
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  await expect(page.locator('meta[name="theme-color"][media="all"]')).toHaveAttribute('data-scheme', 'dark')
   await page.unroute('**/assets/*.js')
   await page.reload()
 

@@ -25,6 +25,8 @@ use std::{
     os::unix::fs::OpenOptionsExt,
     path::Path,
     sync::Arc,
+    thread,
+    time::{Duration, Instant},
 };
 
 use rusqlite::Connection;
@@ -48,6 +50,8 @@ pub use types::{
 
 use readers::Readers;
 use writer::Writer;
+
+const LOCK_WAIT: Duration = Duration::from_secs(1);
 
 /// The open database. Only one server at a time may hold it.
 #[derive(Debug)]
@@ -97,15 +101,22 @@ impl Store {
 }
 
 /// Locks a file next to the database. Locking the database itself would get in the way of the
-/// locks SQLite uses.
+/// locks SQLite uses. One still held is waited for: a server that just stopped takes a moment to
+/// let go, and so does a process being started, which holds every file until it becomes another.
 fn lock(path: &Path) -> Result<File, StoreError> {
     let mut name = OsString::from(path);
     name.push(".lock");
     let file = private(Path::new(&name))?;
-    match file.try_lock() {
-        Ok(()) => Ok(file),
-        Err(TryLockError::WouldBlock) => Err(StoreError::InUse),
-        Err(TryLockError::Error(error)) => Err(error.into()),
+    let started = Instant::now();
+    loop {
+        match file.try_lock() {
+            Ok(()) => return Ok(file),
+            Err(TryLockError::WouldBlock) if started.elapsed() < LOCK_WAIT => {
+                thread::sleep(LOCK_WAIT / 50);
+            }
+            Err(TryLockError::WouldBlock) => return Err(StoreError::InUse),
+            Err(TryLockError::Error(error)) => return Err(error.into()),
+        }
     }
 }
 

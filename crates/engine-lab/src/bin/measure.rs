@@ -10,6 +10,7 @@
 //! ```
 
 use std::{
+    net::Ipv4Addr,
     path::{Path, PathBuf},
     time::{Duration, Instant},
 };
@@ -263,10 +264,12 @@ async fn server(limit: Option<Duration>) -> Result<()> {
     let folder = tempfile::tempdir()?;
     let server = Server::start(Config {
         port: 0,
+        listen: Ipv4Addr::LOCALHOST.into(),
+        address: None,
         data: folder.path().join("data"),
         project: folder.path().to_owned(),
         home: None,
-        web: folder.path().to_owned(),
+        web: Some(folder.path().to_owned()),
         programs: Programs {
             claude: fake.clone(),
             codex: fake,

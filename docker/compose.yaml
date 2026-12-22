@@ -1,0 +1,45 @@
+# For a server of your own, reached from anywhere through HTTPS:
+#   ADDRESS=team.example.com docker compose --file docker/compose.yaml up --detach
+#   sudo docker/guard-network
+name: anarchy
+
+services:
+  team:
+    build: ..
+    image: anarchy-bot
+    command: ["--address", "https://${ADDRESS:?the name of this server on the internet}"]
+    restart: unless-stopped
+    volumes: ["data:/data", "projects:/projects", "home:/home/node"]
+    networks: [team]
+    # What it takes to become the two users of the image, and nothing else.
+    cap_drop: [ALL]
+    cap_add: [SETUID, SETGID, KILL]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    tmpfs: ["/tmp:size=1g,mode=1777"]
+    cpus: ${CPUS:-2}
+    mem_limit: ${MEMORY:-4g}
+    memswap_limit: ${MEMORY:-4g}
+    pids_limit: 512
+    logging: &short
+      options: { max-size: 10m, max-file: "3" }
+
+  https:
+    image: caddy:2-alpine
+    command: ["caddy", "reverse-proxy", "--from", "${ADDRESS}", "--to", "team:4317"]
+    restart: unless-stopped
+    ports: ["80:80", "443:443", "443:443/udp"]
+    volumes: ["certificates:/data"]
+    networks: [team]
+    logging: *short
+
+networks:
+  team:
+    driver_opts:
+      com.docker.network.bridge.name: anarchy0
+
+volumes:
+  data:
+  projects:
+  home:
+  certificates:
