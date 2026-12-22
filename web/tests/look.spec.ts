@@ -65,9 +65,14 @@ const searching = async (page: Page) => {
   await expect(page.getByRole('option').first()).toBeVisible()
 }
 
-const opening = (button: string) => async (page: Page) => {
+const opening = (button: string | RegExp) => async (page: Page) => {
   await press(page, button)
   await expect(page.getByRole('dialog')).toBeVisible()
+}
+
+const signingIn = async (page: Page) => {
+  await press(page, 'Entrar: Agenda')
+  await expect(page.getByRole('dialog')).toContainText('contas.example.com')
 }
 
 const stepsLoaded = async (page: Page) => expect(page.getByRole('button', { name: 'Conectar Claude Code' })).toBeVisible()
@@ -275,6 +280,12 @@ const screens: Screen[] = [
   { name: 'limites', path: '/?scene=limits' },
   { name: 'celular-limites', path: '/?scene=limits#/conversa/pix', size: phone },
   { name: 'config-conector', path: '/?scene=still#/configuracoes', prepare: opening('Novo conector') },
+  ...[
+    { name: 'config-entrar', size: undefined },
+    { name: 'tablet-config-entrar', size: tablet },
+    { name: 'celular-config-entrar', size: phone },
+  ].map((screen): Screen => ({ ...screen, path: '/?scene=still#/configuracoes/conectores', prepare: signingIn })),
+  { name: 'config-conector-conta', path: '/?scene=still#/configuracoes', prepare: opening(/^GitHub/) },
   { name: 'config-segredo', path: '/?scene=still#/configuracoes', prepare: opening('Guardar chave') },
   { name: 'config-limite', path: '/?scene=still#/configuracoes', prepare: opening('Mudar limite') },
   ...[

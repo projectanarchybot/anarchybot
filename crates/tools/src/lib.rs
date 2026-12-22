@@ -4,6 +4,7 @@
 
 mod http;
 mod mcp;
+mod oauth;
 mod push;
 mod scrub;
 mod secret_request;
@@ -11,10 +12,15 @@ mod service;
 mod sse;
 mod telegram;
 pub mod text;
+mod wall;
 
 pub use anarchy_engine::{OfferedTool, ToolReply};
 pub use http::{Address, BadAddress, Http};
 pub use mcp::{McpError, McpServer, McpTool};
+pub use oauth::{
+    AuthServer, Challenge, Client, Granted, Oauth, OauthError, Pkce, Protected, authorize_url,
+    decode_query, random_token,
+};
 pub use push::{BadSubscription, Delivery, PushError, PushMessage, Subscription, VapidKey};
 pub use scrub::Scrubber;
 pub use secret_request::{REQUEST_TOOL, SecretRequest, request_tool};
@@ -23,3 +29,4 @@ pub use telegram::{
     Bot, Button, Incoming, MESSAGE_LIMIT, Press, TELEGRAM_API, TelegramError, Update, fits,
     within_limit,
 };
+pub use wall::Reach;

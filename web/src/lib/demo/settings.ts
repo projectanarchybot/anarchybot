@@ -44,9 +44,9 @@ export const demoSettings: Settings = {
   choices: { autoSwitch: false, autoWait: false },
   limitUsd: 50,
   connectors: [
-    { id: 'github', name: 'GitHub', address: 'https://mcp.example.com/github', on: true, tools: 14 },
+    { id: 'github', name: 'GitHub', address: 'https://mcp.example.com/github', on: true, tools: 14, signedIn: true },
+    { id: 'agenda', name: 'Agenda', address: 'https://mcp.example.com/calendar', on: true, error: 'signInAgain' },
     { id: 'banco', name: 'Banco de teste', address: 'http://localhost:4000', on: true, tools: 3 },
-    { id: 'agenda', name: 'Agenda Google', address: 'https://mcp.example.com/calendar', on: false, error: 'refused' },
   ],
   secrets: [
     { id: 'pix', name: 'Chave do Pix de teste', end: '91c0', agentIds: ['nina'] },
@@ -83,6 +83,16 @@ export const emptySettings: Settings = {
 
 /** The address of a connector that never answers, to see how that is told. */
 export const SILENT_ADDRESS = 'http://localhost:9'
+/** One that refuses whatever it is sent. */
+const REFUSED_ADDRESS = 'https://mcp.example.com/refused'
+/** One that registers nobody by itself, so that a client has to be typed. */
+export const TYPED_CLIENT_ADDRESS = 'https://mcp.example.com/typed'
+
+/** The settings with what `id` waited for done, or undone. */
+export function signedTo(settings: Settings, id: string | undefined, signedIn: boolean): Settings {
+  const change = signedIn ? { signedIn: true as const, error: undefined, tools: 5 } : { signedIn: undefined, error: 'signIn' as const, tools: undefined }
+  return { ...settings, connectors: settings.connectors.map((one) => (one.id === id ? { ...one, ...change } : one)) }
+}
 
 /** The way the account in use of an engine answers, which the engine tells as its own. */
 function signedIn(settings: Settings, engine: Engine, change: Pick<AccountInfo, 'account' | 'keyEnd'>): Settings {
@@ -164,9 +174,16 @@ export function changeSettings(settings: Settings, question: SettingsQuestion): 
     case 'putConnector': {
       const { id, name, address, on } = question
       if (address === SILENT_ADDRESS) throw new Refusal('offline')
-      const tools = settings.connectors.find((one) => one.id === id)?.tools ?? 2
-      return { ...settings, connectors: replaced(settings.connectors, { id, name, address, on, tools }) }
+      const before = settings.connectors.find((one) => one.id === id)
+      const error = address === REFUSED_ADDRESS ? ('refused' as const) : address === TYPED_CLIENT_ADDRESS ? ('signIn' as const) : before?.error
+      const tools = error ? undefined : (before?.tools ?? 2)
+      return { ...settings, connectors: replaced(settings.connectors, { id, name, address, on, tools, error, signedIn: before?.signedIn }) }
     }
+    // The demo server knows which one is being signed in.
+    case 'finishSignIn':
+      return settings
+    case 'signOut':
+      return signedTo(settings, question.id, false)
     case 'removeConnector':
       return { ...settings, connectors: without(settings.connectors, question.id) }
     case 'putSecret': {

@@ -131,6 +131,7 @@ fn connector(connector: Connector) -> ConnectorInfo {
         on: connector.on,
         tools: connector.tools,
         error: connector.error,
+        signed_in: connector.signed_in,
     }
 }
 

@@ -68,6 +68,14 @@ Um agente pode sugerir uma skill nova ou uma mudança, e a sugestão sempre espe
 
 **Importar** traz skills de uma pasta deste computador com `SKILL.md` (nome e descrição no cabeçalho, depois o texto), ou com várias. Só o texto entra: scripts e outros arquivos ficam de fora e nada é executado. Uma skill importada não é de ninguém até você dizer quem usa.
 
+## Conectores
+
+Um conector é um servidor MCP por HTTP que dá ferramentas aos agentes, em **Configurações › Conectores**: nome, endereço e, se ele pedir, uma chave, guardada no cofre.
+
+Quando o servidor pede que se entre numa conta (OAuth), o conector mostra **Entrar**. A tela diz para onde você vai, abre em outra aba a página do próprio serviço e ele devolve a resposta ao anarchy. Se o programa está em outra máquina, sem `--address`, a volta não chega: cole na tela o endereço em que o navegador parou. Se o serviço não registra aplicativos sozinho, registre um lá com o endereço de volta que a tela mostra e informe o identificador e o segredo.
+
+Os tokens ficam no cofre, são renovados sozinhos e só são enviados ao endereço para o qual foram dados; mudar o endereço do conector pede uma nova entrada. Os agentes nunca os veem. Quando a renovação é recusada, o conector diz **Entrar de novo** e os agentes ficam sabendo que as ferramentas dele não estão disponíveis. **Sair**, no próprio conector, esquece os tokens aqui e os cancela no serviço, quando ele permite.
+
 ## Docker
 
 ```sh

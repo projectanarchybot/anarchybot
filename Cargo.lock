@@ -127,6 +127,7 @@ dependencies = [
  "serde_json",
  "thiserror 2.0.21",
  "tokio",
+ "tower-service",
  "zeroize",
 ]
 
@@ -416,6 +417,7 @@ dependencies = [
  "anarchy-store",
  "anyhow",
  "axum",
+ "base64",
  "futures-util",
  "hmac",
  "rusqlite",

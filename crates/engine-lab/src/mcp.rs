@@ -120,19 +120,16 @@ async fn serve(
         "slow" => tokio::time::sleep(Duration::from_secs(3600)).await,
         _ => {}
     }
-    let Ok(message) = serde_json::from_slice::<Value>(&body) else {
-        return StatusCode::BAD_REQUEST.into_response();
-    };
-    let Some(id) = message.get("id") else {
-        return StatusCode::ACCEPTED.into_response();
+    let message = match request(&body) {
+        Ok(message) => message,
+        Err(status) => return status.into_response(),
     };
     let method = message["method"].as_str().unwrap_or_default();
     let session = headers.get("mcp-session-id");
     if method != "initialize" && session.is_none_or(|session| session != SESSION) {
         return StatusCode::BAD_REQUEST.into_response();
     }
-    let result = answer(&way, method, &message["params"]);
-    let answer = json!({"jsonrpc": "2.0", "id": id, "result": result}).to_string();
+    let answer = reply(&way, &message);
     let session = [("mcp-session-id", SESSION)];
     if way == "sse" {
         let notice = json!({"jsonrpc": "2.0", "method": "notifications/progress"});
@@ -143,6 +140,22 @@ async fn serve(
         let kind = [(header::CONTENT_TYPE, "application/json")];
         (session, kind, answer).into_response()
     }
+}
+
+/// A request of JSON-RPC, or how to take what is not one: a notice is only accepted.
+pub(crate) fn request(body: &[u8]) -> Result<Value, StatusCode> {
+    let message: Value = serde_json::from_slice(body).map_err(|_| StatusCode::BAD_REQUEST)?;
+    match message.get("id") {
+        Some(_) => Ok(message),
+        None => Err(StatusCode::ACCEPTED),
+    }
+}
+
+/// What an MCP server answers to a request, as JSON.
+pub(crate) fn reply(way: &str, message: &Value) -> String {
+    let method = message["method"].as_str().unwrap_or_default();
+    let result = answer(way, method, &message["params"]);
+    json!({"jsonrpc": "2.0", "id": message["id"], "result": result}).to_string()
 }
 
 /// Two tools, listed one to a page: `say` answers with its text and `fail` with an error.

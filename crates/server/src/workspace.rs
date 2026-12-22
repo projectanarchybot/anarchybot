@@ -143,6 +143,7 @@ async fn read(app: &App, common: &Common, shown: &ProjectUse) -> Result<Utf8Byte
         proposals,
         skills_rev: app.hub.skills_rev(),
         skill_proposals: common.skill_proposals,
+        connectors_rev: app.hub.connectors_rev(),
         spend: Spend {
             used_usd: common.spending.used_usd,
             estimated: common.spending.agents.iter().any(|one| one.estimated),

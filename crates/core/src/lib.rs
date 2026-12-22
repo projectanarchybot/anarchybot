@@ -15,6 +15,7 @@ mod event;
 mod gate;
 mod history;
 mod limits;
+mod logins;
 mod memory;
 mod mention;
 mod notices;
@@ -25,6 +26,7 @@ mod prompt;
 mod providers;
 mod routines;
 mod secrets;
+mod signin;
 mod skills;
 mod steering;
 mod steps;
@@ -69,6 +71,9 @@ pub use event::{Activity, ActivityState, Event};
 pub use notices::{NoticeStatus, TelegramStatus};
 pub use providers::ProviderProblem;
 pub use routines::Proof;
+pub use signin::{
+    CLIENT_PATH, Holder, RETURN_PATH, Returned, SignInStep, TypedClient, client_document,
+};
 pub use skills::import::{FoundSkill, ImportProblem};
 pub use vault::{Secret, Vault};
 
@@ -110,6 +115,8 @@ pub struct Settings {
     pub approval_wait: Duration,
     /// How long a request can be answered.
     pub approval_lifetime: Duration,
+    /// How long the person has to come back from signing in to a connector.
+    pub sign_in_lasts: Duration,
     /// A list of the tools of a connector older than this is asked for again.
     pub connector_stale_after: Duration,
     /// How long the last list of a connector that stopped answering goes on being offered.
@@ -143,6 +150,7 @@ impl Settings {
             data,
             approval_wait: Duration::from_secs(10 * 60),
             approval_lifetime: Duration::from_secs(60 * 60),
+            sign_in_lasts: Duration::from_secs(10 * 60),
             connector_stale_after: Duration::from_secs(5 * 60),
             connector_kept_for: Duration::from_secs(10 * 60),
             telegram_api: TELEGRAM_API.to_owned(),
@@ -267,8 +275,10 @@ impl Core {
             accounts: Accounts::new(vault, settings.sign_in_with),
             connectors: Connectors::new(
                 http,
+                Http::guarded().map_err(|_| CoreError::Crypto)?,
                 settings.connector_stale_after,
                 settings.connector_kept_for,
+                settings.sign_in_lasts,
             ),
             events: broadcast::Sender::new(EVENT_QUEUE),
             order: Mutex::default(),

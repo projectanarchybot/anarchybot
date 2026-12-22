@@ -45,7 +45,8 @@ test('changes conversation without a wait', async ({ page }) => {
   await page.goto('/?scene=still')
   await expect(page.locator('article').first()).toBeVisible()
   const firsts: number[] = []
-  for (let i = 0; i < 5; i++) {
+  // One of these may take three times another on the same machine: a few say nothing.
+  for (let i = 0; i < 15; i++) {
     // Leaves and comes back: a reload would return straight to the conversation being measured.
     await page.goto('about:blank')
     await page.goto('/?scene=still')
