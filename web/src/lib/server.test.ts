@@ -228,6 +228,6 @@ describe('replies', () => {
     fall()
     vi.advanceTimersByTime(300)
     socket().accept()
-    expect(socket().sent).toEqual([{ type: 'start', open: [] }])
+    expect(socket().sent).toEqual([{ type: 'start', run: 'a', open: [] }])
   })
 })
