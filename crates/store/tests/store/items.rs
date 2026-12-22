@@ -26,7 +26,7 @@ fn things() -> Result<Things> {
     })
 }
 
-fn item(id: &ItemId, owner: Option<&PersonId>, title: &str) -> Item {
+pub(super) fn item(id: &ItemId, owner: Option<&PersonId>, title: &str) -> Item {
     Item {
         id: id.clone(),
         kind: "task".to_owned(),
@@ -55,7 +55,7 @@ fn item(id: &ItemId, owner: Option<&PersonId>, title: &str) -> Item {
     }
 }
 
-fn author() -> Author {
+pub(super) fn author() -> Author {
     Author {
         by: "Nina".to_owned(),
         conversation_id: None,

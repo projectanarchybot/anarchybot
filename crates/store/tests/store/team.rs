@@ -1,8 +1,13 @@
 //! Who has the place in a conversation while agents ask one another.
 
-use anarchy_store::{Autonomy, Ceiling, Handing, Tools, TurnId};
+use anarchy_store::{
+    Autonomy, Ceiling, Handing, Item, ItemId, PersonId, Stage, Start, Tools, TurnId,
+};
 
-use super::*;
+use super::{
+    items::{author, item},
+    *,
+};
 
 impl Fixture {
     /// `from` asks a new agent for something.
@@ -64,5 +69,45 @@ async fn whoever_has_its_answer_waits_for_the_one_speaking() -> Result<()> {
     assert!(!store.came_back(dora.id, of_dora).await?);
     fixture.finish(&lia, done("pronto")).await?;
     assert!(store.came_back(dora.id, of_dora).await?);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_card_is_not_done_while_a_teammate_works_on_it() -> Result<()> {
+    let mut fixture = Fixture::new().await?;
+    let id = ItemId::random();
+    let owner = Some(PersonId::owner());
+    let card = Item {
+        stage: Some(Stage::Todo),
+        agent_id: Some(fixture.nina.clone()),
+        ..item(&id, None, "Conferir")
+    };
+    let conversation_id = ConversationId::random();
+    let start = Start {
+        id: id.clone(),
+        project_id: fixture.conversation.project_id.clone(),
+        conversation_id: conversation_id.clone(),
+        title: "Conferir".to_owned(),
+        message: message("Conferir"),
+    };
+    fixture
+        .store
+        .change_items(owner.clone(), vec![id.clone()], author(), 5, move |_, _| {
+            Ok(Some(card.clone()))
+        })
+        .await?;
+    fixture.store.start_item(owner.clone(), start).await?;
+    fixture.conversation.id = conversation_id;
+
+    let nina = fixture.started().await?;
+    fixture.asks(&nina, "Lia").await?;
+    fixture.finish(&nina, done("pedi")).await?;
+    let stage = fixture.store.item(owner.clone(), id.clone()).await?.stage;
+    assert_eq!(stage, Some(Stage::Doing));
+
+    let lia = fixture.started().await?;
+    fixture.finish(&lia, done("pronto")).await?;
+    let stage = fixture.store.item(owner, id).await?.stage;
+    assert_eq!(stage, Some(Stage::Done));
     Ok(())
 }

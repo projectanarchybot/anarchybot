@@ -182,7 +182,9 @@ pub(crate) fn settle(connection: &Connection, at: i64) -> Result<(), StoreError>
     flows::settle(connection, at)?;
     let sql = "SELECT i.id, i.stage, t.state, t.failure,
             EXISTS (SELECT 1 FROM approvals a
-                WHERE a.conversation_id = i.conversation_id AND a.answer IS NULL)
+                WHERE a.conversation_id = i.conversation_id AND a.answer IS NULL),
+            EXISTS (SELECT 1 FROM turns WHERE conversation_id = i.conversation_id
+                AND state IN ('queued', 'running', 'paused'))
         FROM items i LEFT JOIN turns t ON t.id = (SELECT max(id) FROM turns
             WHERE conversation_id = i.conversation_id AND agent_id = i.agent_id AND asked = 0)
         WHERE i.working";
@@ -195,16 +197,19 @@ pub(crate) fn settle(connection: &Connection, at: i64) -> Result<(), StoreError>
                 row.get::<_, Option<TurnState>>(2)?,
                 row.get::<_, Option<String>>(3)?,
                 row.get::<_, bool>(4)?,
+                row.get::<_, bool>(5)?,
             ))
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
-    for (id, stage, turn, failure, asks) in cards {
+    for (id, stage, turn, failure, asks, busy) in cards {
         let (next, reason) = match turn {
             _ if asks => (Stage::Waiting, None),
             Some(TurnState::Queued | TurnState::Running | TurnState::Paused) => {
                 (Stage::Doing, None)
             }
             Some(TurnState::Waiting | TurnState::Limit) => (Stage::Waiting, None),
+            // A teammate it asked still works on its part.
+            Some(TurnState::Done) if busy => (Stage::Doing, None),
             Some(TurnState::Done) => (Stage::Done, None),
             Some(TurnState::Failed) => (Stage::Todo, Some(failure.as_deref().unwrap_or(STOPPED))),
             Some(TurnState::Stopped) | None => (Stage::Todo, Some(STOPPED)),
