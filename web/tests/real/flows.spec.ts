@@ -41,7 +41,8 @@ test('a group, a folder and a flow of three steps that waits', async ({ page, se
   await page.getByRole('textbox', { name: 'Acrescentar algo (opcional)' }).fill('sem pressa')
   await page.getByRole('button', { name: 'Seguir' }).click()
 
-  await expect(page.locator('article').last()).toContainText('The person added: sem pressa')
+  // A line break of the answer has no space in the text of the page.
+  await expect(page.locator('article').last()).toContainText(/The person added:\s*sem pressa/)
   await expect(card).toHaveCount(0)
   expect(problems).toEqual([])
 })

@@ -1,6 +1,6 @@
 //! Flows of work: agents one after the other.
 
-use anarchy_store::{Answer, FlowId, FlowRun, FlowStep, RunState};
+use anarchy_store::{Answer, Choices, FlowId, FlowRun, FlowStep, RunState};
 use anyhow::Context;
 
 use super::*;
@@ -44,6 +44,26 @@ async fn state_of_run(team: &Team) -> Result<(RunState, u32)> {
     Ok((run.state, run.step))
 }
 
+/// A run that got to its end is shown no more.
+async fn assert_over(team: &Team) -> Result<()> {
+    let runs = team.core.flow_runs(team.project_id.clone()).await?;
+    assert_eq!(runs, []);
+    Ok(())
+}
+
+/// Waits for a flow to ask to go on, while the steps before it end.
+async fn asked_to_go_on(events: &mut Receiver<Event>) -> Result<Approval> {
+    let told = events_until(
+        events,
+        |event| matches!(event, Event::Approval { approval, .. } if approval.answer.is_none()),
+    )
+    .await?;
+    match told.last() {
+        Some(Event::Approval { approval, .. }) => Ok(approval.clone()),
+        _ => bail!("{told:?}"),
+    }
+}
+
 /// Who wrote each message after the request.
 async fn authors(team: &Team, id: &ConversationId) -> Result<Vec<Option<AgentId>>> {
     let messages = messages(team, id).await?;
@@ -85,7 +105,7 @@ async fn waiting_to_go_on() -> Result<(Team, AgentId, AgentId, ConversationId, A
         mut events,
         id,
     } = running(|nina, ivo| vec![step(nina, "echo um"), waiting_step(ivo, "recite")]).await?;
-    let asked = next_request(&mut events).await?.context("no request")?;
+    let asked = asked_to_go_on(&mut events).await?;
     Ok((team, nina, ivo, id, asked))
 }
 
@@ -117,7 +137,7 @@ async fn each_step_receives_the_request_and_what_was_delivered() -> Result<()> {
         assert!(told.contains(part), "{part}: {told}");
     }
     assert_eq!(authors(&team, &id).await?, [Some(nina), Some(ivo)]);
-    assert_eq!(state_of_run(&team).await?, (RunState::Done, 1));
+    assert_over(&team).await?;
     Ok(())
 }
 
@@ -158,7 +178,7 @@ async fn a_step_goes_on_with_what_the_person_adds() -> Result<()> {
 
     let told = last_text(&team, &id).await?;
     assert!(told.contains("The person added:\nsem pressa"), "{told}");
-    assert_eq!(state_of_run(&team).await?, (RunState::Done, 1));
+    assert_over(&team).await?;
     Ok(())
 }
 
@@ -206,7 +226,7 @@ async fn a_flow_goes_on_after_a_restart_without_repeating_a_step() -> Result<()>
         1
     );
     assert_eq!(told.last(), Some(&Some(ivo)));
-    assert_eq!(state_of_run(&team).await?, (RunState::Done, 1));
+    assert_over(&team).await?;
     Ok(())
 }
 
@@ -222,13 +242,15 @@ async fn removing_the_agent_of_a_step_ends_the_flow() -> Result<()> {
 
 #[tokio::test]
 async fn a_limit_leaves_the_step_waiting_as_any_turn() -> Result<()> {
-    let Running {
-        team,
-        nina,
-        ivo: _,
-        mut events,
-        id,
-    } = running(|nina, ivo| vec![step(nina, "quota 3600 true"), step(ivo, "echo nunca")]).await?;
+    let (team, nina, ivo) = team_of_two(4).await?;
+    let choices = Choices {
+        auto_switch: false,
+        auto_wait: true,
+    };
+    team.core.set_choices(choices).await?;
+    let mut events = team.core.watch();
+    let steps = vec![step(&nina, "quota 3600 true"), step(&ivo, "echo nunca")];
+    let id = run(&team, steps).await?;
 
     let limited = |state: &ActivityState| matches!(state, ActivityState::Paused { .. });
     until_state(&mut events, &id, &nina, limited).await?;
