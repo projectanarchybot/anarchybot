@@ -1,0 +1,92 @@
+<script lang="ts">
+  import type { Snippet } from 'svelte'
+  import { modal } from './modal'
+
+  type Props = {
+    /** The id of the title inside. */
+    labelledby: string
+    onclose: () => void
+    /** Width of the card on a screen with room. On a phone it is a sheet from below, as wide as the screen. */
+    width?: number
+    children: Snippet
+  }
+  let { labelledby, onclose, width = 600, children }: Props = $props()
+
+  /** A press that began inside and ended outside, as when selecting text, is not a press outside. */
+  let pressed: EventTarget | null = null
+</script>
+
+<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions (Escape does the same, through oncancel) -->
+<dialog
+  style:--width="{width}px"
+  aria-labelledby={labelledby}
+  {@attach modal}
+  oncancel={(event) => {
+    event.preventDefault()
+    onclose()
+  }}
+  onpointerdown={(event) => (pressed = event.target)}
+  onclick={(event) => event.target === event.currentTarget && pressed === event.currentTarget && onclose()}
+>
+  <div class="flex min-h-0 flex-col">{@render children()}</div>
+</dialog>
+
+<style>
+  dialog {
+    position: fixed;
+    inset: max(16px, calc(50% - 254px)) 0 auto;
+    flex-direction: column;
+    width: min(var(--width), calc(100% - 32px));
+    max-height: calc(100% - 32px);
+    margin: 0 auto;
+    overflow: hidden;
+    padding: 0;
+    border: 1px solid var(--line);
+    border-radius: 28px;
+    background: var(--panel);
+    color: var(--ink);
+    box-shadow: 0 32px 80px #00000059;
+  }
+
+  dialog[open] {
+    display: flex;
+    animation: rise 240ms ease-out;
+  }
+
+  dialog::backdrop {
+    background: var(--veil);
+    animation: darken 240ms ease-out;
+  }
+
+  @keyframes rise {
+    from {
+      opacity: 0;
+      translate: 0 8px;
+    }
+  }
+
+  @keyframes darken {
+    from {
+      opacity: 0;
+    }
+  }
+
+  @media (width < 820px) {
+    dialog {
+      inset: auto 0 8px;
+      width: calc(100% - 16px);
+      max-height: calc(100% - 56px);
+      border-radius: 40px;
+    }
+
+    dialog[open] {
+      animation-name: sheet;
+    }
+
+    @keyframes sheet {
+      from {
+        translate: 0 100%;
+      }
+    }
+  }
+</style>

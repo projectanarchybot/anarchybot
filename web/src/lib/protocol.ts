@@ -2,17 +2,51 @@
 
 export type AgentShape = 'domes' | 'pinwheel' | 'leaf' | 'ring'
 export type AgentColor = 'orange' | 'blue' | 'green' | 'violet'
+export type Engine = 'claude' | 'codex'
 
 export type Agent = {
   id: string
   name: string
   role: string
-  engine: 'claude' | 'codex'
+  engine: Engine
+  model: string
   shape: AgentShape
   color: AgentColor
+  /** This month. */
+  spentUsd?: number
+  limitUsd?: number
+  /** When its last turn ended. */
+  freeSince?: number
   /** Still signs its old messages, but can no longer be chosen or called. */
   removed?: true
 }
+
+/** `read` changes nothing, `ask` asks before what cannot be taken back, `act` never asks. */
+export type Autonomy = 'read' | 'ask' | 'act'
+
+/** Everything the person decides about an agent. */
+export type Profile = {
+  name: string
+  role: string
+  instructions: string
+  engine: Engine
+  model: string
+  /** Absent: the folder of the project. */
+  folder?: string
+  shape: AgentShape
+  color: AgentColor
+  autonomy: Autonomy
+  tools: { files: boolean; commands: boolean; web: boolean; connectors: string[] }
+  limitUsd?: number
+}
+
+/** Paths under the home folder come shortened with `~`. */
+export type Project = { id: string; name: string; path: string }
+
+export type Folder = { name: string; path: string; git?: true; projectId?: string }
+
+/** The folders inside `path` whose name begins with what follows its last `/`. */
+export type Folders = { path: string; folders: Folder[] }
 
 export type ConversationSummary = {
   id: string
@@ -27,7 +61,11 @@ export type ConversationSummary = {
 export type Spend = { usedUsd: number; limitUsd: number }
 
 export type Workspace = {
-  project: { name: string; path: string }
+  /** Absent while there is none. */
+  project?: Project
+  projects: (Project & { conversations: number })[]
+  /** What can be chosen for an agent. */
+  models: Record<Engine, string[]>
   agents: Agent[]
   conversations: ConversationSummary[]
   spend?: Spend
@@ -135,30 +173,52 @@ export type ServerEvent = { type: 'link'; link: Link } | WorkspaceEvent | Conver
 /** A frame from the server. `seq` grows by one numbering for the whole run of the server. */
 export type ServerFrame =
   | { type: 'welcome'; run: string }
-  | { type: 'reply'; request: number; error?: string; older?: Older }
+  | ({ type: 'reply'; request: number; error?: string } & Partial<ReplyData>)
   | WorkspaceEvent
   | (ConversationEvent & { seq: number })
 
 type NewMessage = Pick<Message, 'id' | 'text'>
 
-export type Command =
-  | { type: 'open'; conversationId: string }
+/** A command whose answer, or whose refusal, the screen waits for, because the person can do something about it. */
+export type Question =
   | { type: 'older'; conversationId: string; before: string }
+  | { type: 'folders'; path: string }
+  | { type: 'addProject'; path: string }
+  /** Changes the project of this tab. */
+  | { type: 'project'; projectId: string }
+  | { type: 'profile'; agentId: string }
+  | { type: 'createAgent'; agentId: string; profile: Profile }
+  | { type: 'updateAgent'; agentId: string; profile: Profile }
+  | { type: 'removeAgent'; agentId: string }
+
+/** A command the screen does not wait for: what happened comes back as events. */
+export type Order =
+  | { type: 'open'; conversationId: string }
   | { type: 'create'; conversationId: string; agentIds: string[]; message: NewMessage }
   | { type: 'send'; conversationId: string; message: NewMessage }
   | { type: 'stop' | 'resume'; conversationId: string; agentId: string }
 
+export type Command = Order | Question
+
+type ReplyData = { older: Older; folders: Folders; projectId: string; profile: Profile }
+
+/** Where in its `reply` the answer to a question comes. The questions not listed here are only done or refused. */
+export const ANSWERED_IN = { older: 'older', folders: 'folders', addProject: 'projectId', profile: 'profile' } as const
+
+export type ReplyTo<T extends Question['type']> = T extends keyof typeof ANSWERED_IN ? ReplyData[(typeof ANSWERED_IN)[T]] : undefined
+
 /** A frame from the tab. The server answers each command with a `reply` of the same `request`. */
 export type TabFrame =
   /** `seq` is the last event seen of each conversation, counted in that `run` of the server. */
-  | { type: 'start'; run?: string; open: { id: string; seq?: number }[] }
+  | { type: 'start'; run?: string; projectId?: string; open: { id: string; seq?: number }[] }
   | (Command & { request: number })
 
-/** The way to the server. The screen never waits on a command: what happened comes back as events. */
+/** The way to the server. */
 export interface Connection {
   start(onEvent: (event: ServerEvent) => void): void
+  /** Rejects with the reason the server gave. */
+  ask<Q extends Question>(question: Q): Promise<ReplyTo<Q['type']>>
   open(conversationId: string): void
-  older(conversationId: string, beforeMessageId: string): Promise<Older>
   create(conversationId: string, agentIds: string[], message: Message): void
   send(conversationId: string, message: Message): void
   stop(conversationId: string, agentId: string): void

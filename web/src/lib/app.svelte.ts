@@ -2,9 +2,8 @@ import { createContext } from 'svelte'
 import { MediaQuery, SvelteMap } from 'svelte/reactivity'
 import { begin } from './begin'
 import { ConversationView } from './conversation.svelte'
-import type { Agent, Answer, Connection, DiffLine, Link, Message, ServerEvent, Workspace } from './protocol'
-
-export type Route = { page: 'home' } | { page: 'new' } | { page: 'conversation'; id: string }
+import type { Agent, Answer, Connection, DiffLine, Link, Message, Question, ReplyTo, ServerEvent, Workspace } from './protocol'
+import { conversationHref, NEW_CONVERSATION, newId, readRoute, type Route } from './route'
 
 const BACK_STAYS_MS = 4000
 
@@ -20,12 +19,23 @@ export class App {
   link = $state.raw<Link>({ state: 'online' })
   /** True for a moment after the connection comes back. */
   justBack = $state(false)
+  /** The page on screen. The new conversation is a dialog over it, not a page. */
   route = $state.raw<Route>(readRoute(location.hash))
+  composing = $state(location.hash === NEW_CONVERSATION)
+  /** What was typed for a new conversation, kept when the dialog closes. */
+  newRequest = $state('')
+  openingFolder = $state(false)
   readonly canAttach: boolean
 
   #connection: Connection
   #conversations = new SvelteMap<string, ConversationView>()
   #agents = $derived(new Map(this.workspace?.agents.map((agent) => [agent.id, agent])))
+  /** The address of the page on screen. */
+  #address = location.hash === NEW_CONVERSATION ? '' : location.hash
+  /** The dialog was opened from inside the app, so there is a page to go back to. */
+  #openedHere = false
+  /** Set by a screen with unsaved work. It asks the person, and calls `leave` if they give the work up. */
+  #ask: ((leave: () => void) => void) | undefined
 
   /** On a wide screen, home is already the latest conversation. */
   currentId = $derived.by(() => {
@@ -44,7 +54,9 @@ export class App {
 
   /** An id the workspace does not know yet gets a stand-in, so the rest of the page still shows. */
   agent(id: string): Agent {
-    return this.#agents.get(id) ?? { id, name: '?', role: '', engine: 'claude', shape: 'ring', color: 'violet', removed: true }
+    return (
+      this.#agents.get(id) ?? { id, name: '?', role: '', engine: 'claude', model: '', shape: 'ring', color: 'violet', removed: true }
+    )
   }
 
   agentsOf(ids: string[]): Agent[] {
@@ -52,7 +64,51 @@ export class App {
   }
 
   followRoute(): void {
-    this.route = readRoute(location.hash)
+    const address = location.hash
+    if (address === NEW_CONVERSATION) {
+      this.#openedHere = true
+      this.composing = true
+      return
+    }
+    this.composing = false
+    if (this.#ask && address !== this.#address) {
+      // The change of address already happened: it is undone, and done again if the person agrees.
+      history.replaceState(null, '', this.#address || '#/')
+      this.#ask(() => {
+        this.#ask = undefined
+        location.hash = address
+      })
+      return
+    }
+    this.#address = address
+    this.route = readRoute(address)
+  }
+
+  /** Until released, leaving the page asks the person first. */
+  holdLeaving(ask: (leave: () => void) => void): () => void {
+    this.#ask = ask
+    return () => {
+      if (this.#ask === ask) this.#ask = undefined
+    }
+  }
+
+  closeComposer(): void {
+    if (this.#openedHere) history.back()
+    else location.replace('#/')
+  }
+
+  ask<Q extends Question>(question: Q): Promise<ReplyTo<Q['type']>> {
+    return this.#connection.ask(question)
+  }
+
+  /** A conversation belongs to its project, so it does not stay on screen under another one. */
+  async changeProject(projectId: string): Promise<void> {
+    if (projectId === this.workspace?.project?.id) return
+    await this.ask({ type: 'project', projectId })
+    if (this.route.page !== 'conversation') return
+    // Changing the address would close the dialog, which stays open over the new project.
+    if (this.composing) this.route = { page: 'home' }
+    else location.replace('#/')
   }
 
   /** Shows what is already here at once; asks the server only the first time. */
@@ -61,12 +117,22 @@ export class App {
     return () => this.#conversations.get(id)?.trim()
   }
 
-  create(agentIds: string[], text: string): void {
+  /** Begins a conversation with what was typed, if there is a request and someone to do it. */
+  startConversation(agentIds: string[], { projectId, files = [] }: { projectId?: string; files?: File[] } = {}): boolean {
+    const text = this.newRequest.trim()
+    if (text === '' || agentIds.length === 0) return false
+    // Sent before the conversation, so that it is created there. A refusal is already logged.
+    if (projectId && projectId !== this.workspace?.project?.id) void this.ask({ type: 'project', projectId }).catch(() => {})
     const id = newId()
     const message = personMessage(text)
     this.#conversations.set(id, new ConversationView(begin(id, agentIds, message)))
     this.#connection.create(id, agentIds, message)
-    location.hash = conversationHref(id)
+    if (files.length > 0) this.#connection.attach?.(id, files)
+    this.newRequest = ''
+    // Over the dialog, so that going back does not open it again.
+    if (this.composing) location.replace(conversationHref(id))
+    else location.hash = conversationHref(id)
+    return true
   }
 
   send(conversation: ConversationView, text: string): void {
@@ -79,7 +145,7 @@ export class App {
     const first = conversation.messages[0]
     if (!first || !conversation.hasOlder) return
     // A refusal is already logged by the connection, and there is nothing to add.
-    const older = await this.#connection.older(conversation.id, first.id).catch(() => undefined)
+    const older = await this.ask({ type: 'older', conversationId: conversation.id, before: first.id }).catch(() => undefined)
     // The conversation may have been trimmed or replaced while waiting.
     if (older && conversation.messages[0]?.id === first.id) conversation.addOlder(older.messages, older.hasOlder)
   }
@@ -170,19 +236,6 @@ export class App {
 
 export const [useApp, provideApp] = createContext<App>()
 
-export const conversationHref = (id: string): string => `#/conversa/${encodeURIComponent(id)}`
-
-function readRoute(hash: string): Route {
-  if (hash === '#/nova') return { page: 'new' }
-  const id = /^#\/conversa\/(.+)$/.exec(hash)?.[1]
-  return id ? { page: 'conversation', id: decodeURIComponent(id) } : { page: 'home' }
-}
-
 function personMessage(text: string): Message {
   return { id: newId(), at: Date.now(), text }
-}
-
-/** `crypto.randomUUID` only exists on HTTPS and localhost. */
-function newId(): string {
-  return Array.from(crypto.getRandomValues(new Uint8Array(12)), (byte) => byte.toString(16).padStart(2, '0')).join('')
 }

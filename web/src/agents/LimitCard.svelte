@@ -1,0 +1,46 @@
+<script lang="ts">
+  import { usd } from '../lib/format'
+  import { t } from '../lib/texts'
+  import IconButton from '../ui/IconButton.svelte'
+  import Meter from '../ui/Meter.svelte'
+
+  type Props = { limit: number | undefined; spent: number }
+  let { limit = $bindable(), spent }: Props = $props()
+
+  const STEP_USD = 5
+
+  /** An empty field means no limit. */
+  function type(value: number) {
+    limit = value >= 0 ? value : undefined
+  }
+
+  /** Stepping down past the last step takes the limit away. */
+  function step(by: number) {
+    const next = (limit ?? 0) + by
+    limit = next > 0 ? next : undefined
+  }
+</script>
+
+<section class="card">
+  <div class="flex items-center justify-between">
+    <h3 class="text-15 font-semibold" id="month-limit">{t.form.limit}</h3>
+    <span class="text-13 text-muted tabular-nums">{t.form.used(usd(spent))}</span>
+  </div>
+  <div class="flex items-center gap-2">
+    <span class="text-28 font-semibold" aria-hidden="true">{limit === undefined ? '' : 'US$'}</span>
+    <input
+      class="min-w-0 flex-1 rounded-lg bg-transparent text-28 font-semibold tabular-nums placeholder:text-muted"
+      type="number"
+      min="0"
+      step="any"
+      inputmode="decimal"
+      aria-labelledby="month-limit"
+      placeholder={t.form.noLimit}
+      value={limit ?? ''}
+      oninput={(event) => type(event.currentTarget.valueAsNumber)}
+    />
+    <IconButton icon="minus" label={t.form.lessLimit} look="field" disabled={limit === undefined} onclick={() => step(-STEP_USD)} />
+    <IconButton icon="plus" label={t.form.moreLimit} look="field" onclick={() => step(STEP_USD)} />
+  </div>
+  {#if limit !== undefined}<Meter value={spent / limit} bars={40} />{/if}
+</section>

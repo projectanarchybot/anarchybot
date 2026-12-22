@@ -1,0 +1,31 @@
+<script lang="ts">
+  import { narrow, useApp } from '../lib/app.svelte'
+  import { choosable } from '../lib/agents'
+  import type { Workspace } from '../lib/protocol'
+  import { agentHref, newAgentHref } from '../lib/route'
+  import AgentForm from './AgentForm.svelte'
+  import AgentList from './AgentList.svelte'
+
+  type Props = { workspace: Workspace }
+  let { workspace }: Props = $props()
+
+  const app = useApp()
+  const agents = $derived(choosable(workspace.agents))
+  const route = $derived(app.route.page === 'agents' ? app.route : undefined)
+
+  // With room for both, the list never stands alone.
+  $effect(() => {
+    if (narrow.current || !route || route.id !== undefined) return
+    const first = agents[0]
+    location.replace(first ? agentHref(first.id) : newAgentHref())
+  })
+</script>
+
+{#if !narrow.current || route?.id === undefined}
+  <AgentList {workspace} {agents} selected={route?.id} />
+{/if}
+{#if route?.id !== undefined}
+  {#key route.id}
+    <AgentForm {workspace} agentId={route.id} suggestedName={route.suggestedName} />
+  {/key}
+{/if}

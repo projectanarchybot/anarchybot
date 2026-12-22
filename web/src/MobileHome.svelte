@@ -1,13 +1,15 @@
 <script lang="ts">
   import ActivityPill from './conversation/ActivityPill.svelte'
   import LinkPill from './conversation/LinkPill.svelte'
-  import { conversationHref, useApp } from './lib/app.svelte'
+  import { useApp } from './lib/app.svelte'
   import type { Workspace } from './lib/protocol'
+  import { conversationHref } from './lib/route'
   import { t } from './lib/texts'
+  import ProjectMenu from './projects/ProjectMenu.svelte'
+  import Tabs from './Tabs.svelte'
   import BadgeStack from './ui/BadgeStack.svelte'
   import Icon from './ui/Icon.svelte'
   import IconButton from './ui/IconButton.svelte'
-  import type { IconName } from './ui/icons'
   import Logo from './ui/Logo.svelte'
   import SpendCard from './ui/SpendCard.svelte'
   import Tag from './ui/Tag.svelte'
@@ -16,21 +18,20 @@
   let { workspace }: Props = $props()
 
   const app = useApp()
-  const tabs: { icon: IconName; label: string }[] = [
-    { icon: 'inbox', label: t.requests },
-    { icon: 'users', label: t.agents },
-    { icon: 'settings', label: t.settings },
-  ]
+  const PROJECTS = 'projects'
 </script>
 
 <div class="flex h-full w-full flex-col">
   <main class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 pt-2 pb-2">
     <header class="flex h-13 flex-none items-center gap-2.5">
       <Logo />
-      <h1 class="flex min-w-0 flex-1 items-center gap-2.5 text-20 font-semibold">
-        <span class="truncate">{workspace.project.name}</span>
-        <Icon name="chevronDown" class="text-muted" />
+      <h1 class="flex min-w-0 flex-1">
+        <button type="button" class="flex h-11 min-w-0 items-center gap-2.5 text-20 font-semibold" popovertarget={PROJECTS}>
+          <span class="truncate">{workspace.project?.name ?? t.projects.open}</span>
+          <Icon name="chevronDown" class="text-muted" />
+        </button>
       </h1>
+      <ProjectMenu {workspace} id={PROJECTS} top={60} />
       <IconButton icon="squarePen" label={t.newConversation} look="strong" size={44} href="#/nova" />
     </header>
 
@@ -59,31 +60,5 @@
     {#if workspace.spend}<SpendCard spend={workspace.spend} brief />{/if}
   </main>
 
-  <nav class="flex-none px-4 pt-2 pb-[max(12px,env(safe-area-inset-bottom))]" aria-label={t.sections}>
-    <ul class="flex h-16 items-center rounded-full surface px-1.5">
-      <li class="flex-1">
-        <a href="#/" class="tab bg-field" aria-current="page"><Icon name="messages" size={20} />{t.conversations}</a>
-      </li>
-      {#each tabs as tab (tab.icon)}
-        <li class="flex-1">
-          <button type="button" class="tab w-full text-muted" disabled><Icon name={tab.icon} size={20} />{tab.label}</button>
-        </li>
-      {/each}
-    </ul>
-  </nav>
+  <Tabs current="home" />
 </div>
-
-<style>
-  .tab {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 1px;
-    height: 50px;
-    border-radius: 25px;
-    font-size: 12px;
-    font-weight: 500;
-    line-height: 16px;
-  }
-</style>

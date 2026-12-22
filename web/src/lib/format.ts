@@ -1,5 +1,6 @@
 import { t } from './texts'
 
+const day = new Intl.DateTimeFormat(t.language, { day: 'numeric', month: 'short' })
 const clock = new Intl.DateTimeFormat(t.language, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
 const month = new Intl.DateTimeFormat(t.language, { month: 'long' })
 const money = new Intl.NumberFormat(t.language, { style: 'currency', currency: 'USD' })
@@ -9,6 +10,13 @@ const whole = new Intl.NumberFormat(t.language, { maximumFractionDigits: 0 })
 const names = new Intl.ListFormat(t.language, { type: 'conjunction' })
 
 export const timeOfDay = (at: number): string => clock.format(at)
+/** When something happened, as said after "since": a time today, "yesterday", or a date. */
+export function since(at: number, now: number): string {
+  const days = Math.round((new Date(now).setHours(0, 0, 0, 0) - new Date(at).setHours(0, 0, 0, 0)) / 86_400_000)
+  if (days === 0) return clock.format(at)
+  return days === 1 ? t.yesterday : day.format(at)
+}
+
 export const monthName = (at: number): string => month.format(at)
 export const list = (items: string[]): string => names.format(items)
 export const plain = (value: number): string => whole.format(value)

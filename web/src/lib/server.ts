@@ -1,4 +1,15 @@
-import type { Command, Connection, Message, Older, ServerEvent, ServerFrame, TabFrame } from './protocol'
+import {
+  ANSWERED_IN,
+  type Command,
+  type Connection,
+  type Message,
+  type Order,
+  type Question,
+  type ReplyTo,
+  type ServerEvent,
+  type ServerFrame,
+  type TabFrame,
+} from './protocol'
 
 const FIRST_WAIT_MS = 300
 const LONGEST_WAIT_MS = 10_000
@@ -6,10 +17,31 @@ const LONGEST_WAIT_MS = 10_000
 const SPREAD = 0.3
 /** Only a connection that stayed this long counts as the server being back. */
 const STEADY_MS = 5000
+/** Under which the tab keeps the project the person chose. */
+const PROJECT_KEY = 'project'
 
 type Waiting = {
   frame: Command & { request: number }
-  older?: { resolve: (older: Older) => void; reject: (reason: Error) => void }
+  /** Only for questions. */
+  asker?: { resolve: (value: unknown) => void; reject: (reason: Error) => void }
+}
+
+/** A browser that keeps nothing still shows the page: it only forgets the choice. */
+const remembered = {
+  read(): string | undefined {
+    try {
+      return globalThis.localStorage?.getItem(PROJECT_KEY) ?? undefined
+    } catch {
+      return undefined
+    }
+  },
+  write(projectId: string): void {
+    try {
+      globalThis.localStorage?.setItem(PROJECT_KEY, projectId)
+    } catch {
+      // Full or forbidden: the choice then lasts while the tab does.
+    }
+  },
 }
 
 export const liveAddress = (page: { protocol: string; host: string }): string =>
@@ -26,6 +58,8 @@ export class LiveServer implements Connection {
   #waiting = new Map<number, Waiting>()
   #requests = 0
   #run: string | undefined
+  /** The project this tab shows, asked for again on every new connection. */
+  #projectId = remembered.read()
   #failures = 0
   #welcomedAt: number | undefined
   #retry: ReturnType<typeof setTimeout> | undefined
@@ -47,8 +81,10 @@ export class LiveServer implements Connection {
     this.#command({ type: 'open', conversationId })
   }
 
-  older(conversationId: string, before: string): Promise<Older> {
-    return new Promise((resolve, reject) => this.#command({ type: 'older', conversationId, before }, { resolve, reject }))
+  ask<Q extends Question>(question: Q): Promise<ReplyTo<Q['type']>> {
+    return new Promise((resolve, reject) => {
+      this.#command(question, { resolve: resolve as (value: unknown) => void, reject })
+    })
   }
 
   create(conversationId: string, agentIds: string[], { id, text }: Message): void {
@@ -73,7 +109,7 @@ export class LiveServer implements Connection {
     const socket = new WebSocket(this.#address)
     this.#socket = socket
     socket.onopen = () => {
-      this.#write({ type: 'start', run: this.#run, open: [...this.#shown].map(([id, seq]) => ({ id, seq })) })
+      this.#write({ type: 'start', run: this.#run, projectId: this.#projectId, open: [...this.#shown].map(([id, seq]) => ({ id, seq })) })
       for (const { frame } of this.#waiting.values()) this.#write(frame)
     }
     socket.onmessage = ({ data }) => this.#receive(JSON.parse(data as string) as ServerFrame)
@@ -96,9 +132,9 @@ export class LiveServer implements Connection {
     this.#connect()
   }
 
-  #command(command: Command, older?: Waiting['older']): void {
+  #command(command: Command, asker?: Waiting['asker']): void {
     const frame = { ...command, request: ++this.#requests }
-    this.#waiting.set(frame.request, { frame, older })
+    this.#waiting.set(frame.request, { frame, asker })
     this.#write(frame)
   }
 
@@ -118,27 +154,37 @@ export class LiveServer implements Connection {
       this.#settle(frame)
     } else {
       if (frame.type === 'conversation') this.#shown.set(frame.conversation.id, frame.seq)
-      else if (frame.type !== 'workspace') this.#shown.set(frame.conversationId, frame.seq)
+      else if (frame.type === 'workspace') this.#projectId = frame.workspace.project?.id
+      else this.#shown.set(frame.conversationId, frame.seq)
       this.#emit(frame)
     }
   }
 
-  #settle({ request, error, older }: Extract<ServerFrame, { type: 'reply' }>): void {
-    const waiting = this.#waiting.get(request)
+  #settle(reply: Extract<ServerFrame, { type: 'reply' }>): void {
+    const waiting = this.#waiting.get(reply.request)
     if (!waiting) return
-    this.#waiting.delete(request)
-    if (error !== undefined) console.warn(`the server refused to ${waiting.frame.type}: ${error}`)
+    this.#waiting.delete(reply.request)
+    const { frame, asker } = waiting
+    const { error } = reply
+    if (error !== undefined) console.warn(`the server refused to ${frame.type}: ${error}`)
 
-    if (waiting.older) {
-      if (older) waiting.older.resolve(older)
-      else waiting.older.reject(new Error(error ?? 'the reply came without the older messages'))
-    } else if (error !== undefined) {
-      this.#takeBack(waiting.frame)
+    if (!asker) {
+      if (error !== undefined) this.#takeBack(frame as Order)
+      return
+    }
+    const field = (ANSWERED_IN as Partial<Record<Command['type'], keyof typeof reply>>)[frame.type]
+    const value = field && reply[field]
+    if (error !== undefined) asker.reject(new Error(error))
+    else if (field && value === undefined) asker.reject(new Error(`the reply came without ${field}`))
+    else {
+      // Only a choice is remembered between visits, not whatever each tab happens to show.
+      if (frame.type === 'project') remembered.write(frame.projectId)
+      asker.resolve(value)
     }
   }
 
   /** The screen already showed what was asked for, so the server is asked how things really are. */
-  #takeBack({ type, conversationId }: Command): void {
+  #takeBack({ type, conversationId }: Order): void {
     if (type === 'create') this.#shown.delete(conversationId)
     // Asking again for what could not be opened would go on forever.
     else if (type !== 'open') this.open(conversationId)

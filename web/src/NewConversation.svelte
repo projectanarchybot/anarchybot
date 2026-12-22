@@ -1,153 +1,164 @@
 <script lang="ts">
+  import { untrack } from 'svelte'
+  import MentionField from './conversation/MentionField.svelte'
   import { narrow, useApp } from './lib/app.svelte'
+  import { choosable, latestTeam } from './lib/agents'
   import type { Workspace } from './lib/protocol'
+  import { NEW_AGENT_ID, newAgentHref } from './lib/route'
   import { t } from './lib/texts'
+  import ProjectSelect from './projects/ProjectSelect.svelte'
   import AgentBadge from './ui/AgentBadge.svelte'
+  import Button from './ui/Button.svelte'
+  import Dialog from './ui/Dialog.svelte'
   import Icon from './ui/Icon.svelte'
-  import IconButton from './ui/IconButton.svelte'
-  import MessageField from './ui/MessageField.svelte'
+  import type { IconName } from './ui/icons'
 
   type Props = { workspace: Workspace }
   let { workspace }: Props = $props()
 
   const app = useApp()
 
-  let text = $state('')
   let field = $state<HTMLTextAreaElement>()
-  const choosable = $derived(workspace.agents.filter((agent) => !agent.removed))
-  let chosen = $state<string[]>(latestTeam())
+  let picker = $state<HTMLInputElement>()
+  let files = $state.raw<File[]>([])
+  let chosen = $state.raw<string[]>(untrack(() => latestTeam(workspace)))
+  const agents = $derived(choosable(workspace.agents))
+  const team = $derived(app.agentsOf(chosen).filter((agent) => !agent.removed))
+  const others = $derived(agents.filter((agent) => !chosen.includes(agent.id)))
+  /** Follows the project of the tab, until another one is chosen here for this conversation. */
+  let projectId = $derived(workspace.project?.id ?? '')
 
-  /** Most of the time it is the same people again. */
-  function latestTeam(): string[] {
-    const again = stillHere(workspace.conversations[0]?.agentIds ?? [])
-    return again.length > 0 ? again : choosable.slice(0, 1).map((agent) => agent.id)
+  function bring(id: string) {
+    if (!chosen.includes(id)) chosen = [...chosen, id]
   }
 
-  function stillHere(ids: string[]): string[] {
-    return ids.filter((id) => choosable.some((agent) => agent.id === id))
+  function takeOut(id: string) {
+    chosen = chosen.filter((other) => other !== id)
+  }
+
+  function add(more: FileList | null | undefined) {
+    files = [...files, ...(more ?? [])]
   }
 
   function start() {
-    const request = text.trim()
-    const team = stillHere(chosen)
-    if (request === '' || team.length === 0) {
-      field?.focus()
-      return
-    }
-    app.create(team, request)
+    const ids = team.map((agent) => agent.id)
+    if (!projectId || !app.startConversation(ids, { projectId, files })) field?.focus()
   }
 </script>
 
-<main class="flex h-full min-w-0 flex-1 flex-col overflow-y-auto mid:rounded-[24px] mid:surface">
-  {#if narrow.current}
-    <div class="flex-none px-3 py-2"><IconButton icon="chevronLeft" label={t.back} size={44} iconSize={22} href="#/" /></div>
-  {/if}
+{#snippet row(icon: IconName, label: string)}
+  <span class="flex w-[130px] flex-none items-center gap-2.5 text-muted max-mid:w-[104px] max-mid:gap-2">
+    <Icon name={icon} />{label}
+  </span>
+{/snippet}
 
-  <form
-    class="m-auto flex w-full max-w-[808px] flex-col gap-7 p-6 max-mid:m-0 max-mid:gap-5 max-mid:p-4"
-    onsubmit={(event) => {
-      event.preventDefault()
-      start()
-    }}
-  >
-    <h1 class="text-center text-34 font-semibold text-balance max-mid:text-left max-mid:text-22">{t.emptyTitle(workspace.project.name)}</h1>
+<Dialog title={t.newConversation} submitLabel={t.start} onclose={() => app.closeComposer()} onsubmit={start}>
+  <div class="flex flex-col gap-4">
+    <MentionField
+      class="control h-29 flex-none py-3.5 text-15 max-mid:h-30 max-mid:text-16"
+      aria-label={t.request}
+      placeholder={t.emptyPlaceholder}
+      data-autofocus
+      inline
+      presentIds={chosen}
+      onpick={(agent) => bring(agent.id)}
+      bind:value={app.newRequest}
+      bind:element={field}
+      onsend={start}
+    />
 
-    <div class="box">
-      <MessageField
-        class="max-h-[40vh] min-h-16 w-full px-2.5 pt-2 text-16 leading-[26px] mid:text-[17px]"
-        rows={2}
-        aria-label={t.newConversation}
-        placeholder={t.emptyPlaceholder}
-        autofocus
-        bind:value={text}
-        bind:element={field}
-        onsend={start}
-      />
-      <div class="flex items-center gap-2">
-        <IconButton icon="paperclip" label={t.attach} look="field" disabled />
-        <button type="button" class="flex h-10 min-w-0 items-center gap-2 rounded-full bg-field px-3.5 font-medium" disabled>
-          <Icon name="folder" size={16} />
-          <span class="truncate">{workspace.project.name}</span>
-          <Icon name="chevronDown" size={15} class="text-muted" />
-        </button>
-        <span class="flex-1"></span>
-        <IconButton icon="arrowUp" label={t.send} look="strong" type="submit" />
+    <div class="flex flex-col gap-1 max-mid:gap-0">
+      <div class="flex min-h-11 items-center max-mid:min-h-13 max-mid:gap-2">
+        {@render row('users', t.agents)}
+        <div class="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 max-mid:gap-2">
+          <ul class="contents" aria-label={t.whoJoins}>
+            {#each team as agent (agent.id)}
+              <li>
+                <!-- On a phone there is room for the badge only, and a tap takes the agent out. -->
+                {#if narrow.current}
+                  <button type="button" class="finger flex rounded-xl" aria-label={t.takeOut(agent.name)} onclick={() => takeOut(agent.id)}>
+                    <AgentBadge {agent} />
+                  </button>
+                {:else}
+                  <span class="flex h-9 items-center gap-2 rounded-full bg-field pr-1.5 pl-1.5 font-medium">
+                    <AgentBadge {agent} size={24} />{agent.name}
+                    <button type="button" class="flex size-6 items-center justify-center rounded-full text-muted" aria-label={t.takeOut(agent.name)} onclick={() => takeOut(agent.id)}>
+                      <Icon name="x" size={14} />
+                    </button>
+                  </span>
+                {/if}
+              </li>
+            {/each}
+          </ul>
+          {#if agents.length === 0}
+            <Button class="h-9 px-3.5" onclick={() => (location.hash = newAgentHref())}>{t.createAgent}</Button>
+          {:else}
+            <span class="relative flex size-9 items-center justify-center rounded-full border border-line max-mid:size-11">
+              <Icon name="plus" size={16} />
+              <!-- The system's own list, unseen over the round button. -->
+              <select
+                class="absolute inset-0 cursor-pointer appearance-none rounded-full opacity-0"
+                aria-label={t.addAgent}
+                onchange={(event) => {
+                  const id = event.currentTarget.value
+                  event.currentTarget.value = ''
+                  if (id === NEW_AGENT_ID) location.hash = newAgentHref()
+                  else bring(id)
+                }}
+              >
+                <option value="" disabled hidden></option>
+                {#each others as agent (agent.id)}
+                  <option value={agent.id}>{agent.name}</option>
+                {/each}
+                <option value={NEW_AGENT_ID}>{t.createAgent}…</option>
+              </select>
+            </span>
+          {/if}
+        </div>
       </div>
+
+      <div class="flex min-h-11 items-center max-mid:min-h-13 max-mid:gap-2">
+        {@render row('folder', t.folder)}
+        <ProjectSelect {workspace} bind:value={projectId} />
+      </div>
+
+      {#if app.canAttach}
+        <div class="flex min-h-11 items-center max-mid:min-h-13 max-mid:gap-2">
+          {@render row('paperclip', t.attachments)}
+          <div class="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
+            {#each files as file, index (index)}
+              <span class="flex h-9 min-w-0 items-center gap-1.5 rounded-full bg-field pr-1.5 pl-3.5">
+                <span class="truncate">{file.name}</span>
+                <button type="button" class="flex size-6 items-center justify-center rounded-full text-muted" aria-label={t.takeOut(file.name)} onclick={() => (files = files.filter((other) => other !== file))}>
+                  <Icon name="x" size={14} />
+                </button>
+              </span>
+            {/each}
+            <button
+              type="button"
+              class="h-9 rounded-full border border-dashed border-outline px-3.5 text-muted max-mid:h-11 max-mid:border-solid max-mid:border-line max-mid:text-ink"
+              onclick={() => picker?.click()}
+              ondragover={(event) => event.preventDefault()}
+              ondrop={(event) => {
+                event.preventDefault()
+                add(event.dataTransfer?.files)
+              }}
+            >
+              {narrow.current ? t.choose : t.chooseFiles}
+            </button>
+          </div>
+        </div>
+        <input
+          type="file"
+          multiple
+          hidden
+          bind:this={picker}
+          onchange={(event) => {
+            add(event.currentTarget.files)
+            event.currentTarget.value = ''
+          }}
+        />
+      {/if}
     </div>
-
-    <fieldset>
-      <legend class="sr-only">{t.whoJoins}</legend>
-      <div class="grid grid-cols-4 gap-3 max-mid:grid-cols-2">
-        {#each choosable as agent (agent.id)}
-          <label class="agent">
-            <input type="checkbox" class="sr-only" value={agent.id} bind:group={chosen} />
-            <span class="flex items-start justify-between">
-              <AgentBadge {agent} size={44} />
-              <span class="tick"><Icon name="check" size={15} /></span>
-            </span>
-            <span class="flex flex-col gap-0.5">
-              <span class="text-16 font-semibold">{agent.name}</span>
-              <span class="text-13 text-muted">{agent.role}</span>
-            </span>
-          </label>
-        {/each}
-      </div>
-    </fieldset>
-  </form>
-</main>
-
-<style>
-  .box {
-    display: flex;
-    flex-direction: column;
-    gap: 18px;
-    padding: 14px;
-    border: 1px solid var(--outline);
-    border-radius: 30px;
-    background: var(--card);
-  }
-
-  .box:focus-within {
-    border-color: var(--blue);
-    outline: 1px solid var(--blue);
-    box-shadow: 0 14px 40px #1f6feb1f;
-  }
-
-  .agent {
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-    padding: 18px;
-    border: 1px solid var(--line);
-    border-radius: 22px;
-    background: var(--card);
-    cursor: pointer;
-  }
-
-  .agent:has(:checked) {
-    border-color: var(--blue);
-    outline: 1px solid var(--blue);
-  }
-
-  .agent:has(:focus-visible) {
-    outline: 2px solid var(--blue);
-    outline-offset: 2px;
-  }
-
-  .tick {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 24px;
-    height: 24px;
-    border: 1.5px solid var(--outline);
-    border-radius: 50%;
-    color: transparent;
-  }
-
-  .agent:has(:checked) .tick {
-    border-color: var(--blue);
-    background: var(--blue);
-    color: #fff;
-  }
-</style>
+  </div>
+</Dialog>
