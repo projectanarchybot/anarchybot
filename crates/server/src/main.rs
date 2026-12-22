@@ -8,7 +8,7 @@ use std::{
     process::ExitCode,
 };
 
-use anarchy_server::{Config, PING_EVERY, Programs, Server, check, link, restore};
+use anarchy_server::{Config, PING_EVERY, Programs, Server, back_up, check, link, restore};
 use anyhow::{Context, Result, bail};
 use tokio::signal::unix::{SignalKind, signal};
 
@@ -21,6 +21,7 @@ const USAGE: &str = "usage: anarchy-bot [--port 4317] [--data <folder>] [--proje
                    [--browser <program>] [--browser-data <folder>] [--no-browser-sandbox]
        anarchy-bot health [--port 4317]
        anarchy-bot link [--data <folder>] [--address http://127.0.0.1:4317]
+       anarchy-bot backup [--data <folder>] [--files <folder>]
        anarchy-bot restore <backup> [--data <folder>] [--files <folder>]";
 const PORT: u16 = 4317;
 
@@ -41,6 +42,10 @@ async fn main() -> ExitCode {
 
 async fn run() -> Result<()> {
     let mut args = env::args_os().skip(1).peekable();
+    if args.next_if(|first| first == "backup").is_some() {
+        let (data, files) = folders(args)?;
+        return back_up(&data, files.as_deref());
+    }
     if args.next_if(|first| first == "restore").is_some() {
         return put_back(args);
     }
@@ -86,21 +91,27 @@ fn make_link(mut args: impl Iterator<Item = OsString>) -> Result<()> {
 /// `restore <backup> [--data <folder>] [--files <folder>]`, with the server stopped.
 fn put_back(mut args: impl Iterator<Item = OsString>) -> Result<()> {
     let file = PathBuf::from(args.next().context(USAGE)?);
-    let mut data = None;
-    let mut files: Option<PathBuf> = None;
-    while let Some(option) = args.next() {
-        let value = args.next().context(USAGE)?;
-        match option.to_str() {
-            Some("--data") => data = Some(PathBuf::from(value)),
-            Some("--files") => files = Some(value.into()),
-            _ => bail!("{USAGE}"),
-        }
-    }
-    match restore(&or_default(data)?, files.as_deref(), &file)? {
+    let (data, files) = folders(args)?;
+    match restore(&data, files.as_deref(), &file)? {
         Some(aside) => println!("Restored. What was there is at {}", aside.display()),
         None => println!("Restored."),
     }
     Ok(())
+}
+
+/// `[--data <folder>] [--files <folder>]`
+fn folders(mut args: impl Iterator<Item = OsString>) -> Result<(PathBuf, Option<PathBuf>)> {
+    let mut data = None;
+    let mut files = None;
+    while let Some(option) = args.next() {
+        let value = args.next().context(USAGE)?;
+        match option.to_str() {
+            Some("--data") => data = Some(value.into()),
+            Some("--files") => files = Some(value.into()),
+            _ => bail!("{USAGE}"),
+        }
+    }
+    Ok((or_default(data)?, files))
 }
 
 fn config(mut args: impl Iterator<Item = OsString>) -> Result<Config> {

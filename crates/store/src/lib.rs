@@ -52,7 +52,7 @@ use rusqlite::Connection;
 
 pub use accounts::{Account, Choices, Provider, Via, model_of};
 pub use approvals::{Ask, Settled};
-pub use backup::{Backup, backups, restore};
+pub use backup::{Backup, back_up, backups, restore};
 pub use browsers::Browser;
 pub use connectors::Connector;
 pub use conversations::{Removed, Sent};

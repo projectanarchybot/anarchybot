@@ -42,7 +42,7 @@ pub struct Backup {
 
 impl Store {
     /// Writes a copy of the database into `folder`, checked before it takes its name, with the
-    /// attachments kept in `files`, and drops the oldest ones. Call one at a time.
+    /// attachments kept in `files`, and drops the oldest ones.
     ///
     /// # Errors
     ///
@@ -54,7 +54,7 @@ impl Store {
         at: i64,
     ) -> Result<(), StoreError> {
         let database = self.readers.path().to_owned();
-        tokio::task::spawn_blocking(move || copy(&database, &files, &folder, at))
+        tokio::task::spawn_blocking(move || back_up(&database, &files, &folder, at))
             .await
             .map_err(|_| StoreError::Stopped)?
     }
@@ -174,11 +174,19 @@ fn take_in(file: &Path, incoming: &Path) -> Result<(), StoreError> {
     check(incoming)
 }
 
-fn copy(database: &Path, files: &Path, folder: &Path, at: i64) -> Result<(), StoreError> {
+/// What [`Store::back_up`] does, which a server using the database does not have to be asked for.
+///
+/// # Errors
+///
+/// Fails when the folder cannot be written, or the copy does not pass the check.
+pub fn back_up(database: &Path, files: &Path, folder: &Path, at: i64) -> Result<(), StoreError> {
     DirBuilder::new()
         .recursive(true)
         .mode(0o700)
         .create(folder)?;
+    // One at a time, whoever makes it: another waits for its turn.
+    let turn = File::open(folder)?;
+    turn.lock()?;
     let unfinished = folder.join(UNFINISHED);
     let unfinished_files = folder.join(format!("{UNFINISHED}{FILES}"));
     remove(&unfinished)?;
