@@ -112,7 +112,7 @@ pub use types::{
     Page, PageId, PersonId, Persona, Place, Profile, Project, ProjectId, ProposalId, ProviderId,
     ReadyToStart, Removal, Role, RoutineId, RunState, SecretId, Shape, SkillIcon, SkillId, Stage,
     StartedTurn, Step, StepKind, StepStatus, Subject, SwitchWhy, Switched, Teamwork, Tools,
-    TurnEnd, TurnId, TurnResult, TurnState, Usage, Why,
+    TurnEnd, TurnId, TurnResult, TurnState, Usage, WaitId, Why,
 };
 pub use usage::{AgentUsage, Month, MonthUsage};
 pub use waits::{NewWait, Wait, Woken};

@@ -52,10 +52,8 @@ async fn what_an_agent_notes_belongs_to_who_asked_and_is_undone_at_once() -> Res
     Ok(())
 }
 
-#[tokio::test]
-async fn a_routine_of_another_person_reaches_their_things_and_not_the_owners() -> Result<()> {
-    let (team, nina) = team_of_one(Engine::Claude, 4).await?;
-    converse_and_wait(&team, &nina, &put("segredo do dono")).await?;
+/// A second person of the team, invited and in.
+pub(super) async fn invite_bia(team: &Team) -> Result<PersonId> {
     let (invited, browser) = ([1; 32], [2; 32]);
     team.core.invite("Bia", Role::Member, invited).await?;
     let entered = team
@@ -63,9 +61,19 @@ async fn a_routine_of_another_person_reaches_their_things_and_not_the_owners() -
         .accept_invitation(invited, "Bia", browser, "browser".to_owned())
         .await?;
     assert!(entered);
-    let bia = team.core.person_names();
-    let bia = bia.iter().find(|one| one.name == "Bia").context("no Bia")?;
-    let bia = bia.id.clone();
+    let people = team.core.person_names();
+    let bia = people
+        .iter()
+        .find(|one| one.name == "Bia")
+        .context("no Bia")?;
+    Ok(bia.id.clone())
+}
+
+#[tokio::test]
+async fn a_routine_of_another_person_reaches_their_things_and_not_the_owners() -> Result<()> {
+    let (team, nina) = team_of_one(Engine::Claude, 4).await?;
+    converse_and_wait(&team, &nina, &put("segredo do dono")).await?;
+    let bia = invite_bia(&team).await?;
 
     for task in [put("da Bia"), tool("things_find", &json!({}))] {
         let plan = RoutinePlan {

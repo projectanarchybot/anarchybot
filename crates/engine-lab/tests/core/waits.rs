@@ -1,9 +1,7 @@
 //! What a bot leaves for later, and what a routine does besides running. The clock of the test is
 //! the time it gives: nothing here waits for a time to come.
 
-use anarchy_store::{
-    Check, Item, PersonId, Role, Routine, RoutinePlan, Rules, TurnState, Wait, When,
-};
+use anarchy_store::{Check, Item, PersonId, Routine, RoutinePlan, Rules, TurnState, Wait, When};
 use anyhow::Context;
 use engine_lab::FakePage;
 use jiff::{SignedDuration, Zoned};
@@ -12,7 +10,8 @@ use tokio::time::timeout;
 
 use super::{
     assistant::started,
-    items::tool,
+    automations::propose,
+    items::{invite_bia, tool},
     routines::{kept, plan, save},
     *,
 };
@@ -113,19 +112,11 @@ async fn a_busy_conversation_waits_and_a_cancelled_return_never_comes() -> Resul
 #[tokio::test]
 async fn what_one_left_is_not_of_another_and_goes_with_the_conversation() -> Result<()> {
     let (team, _, id) = left(&come_back("echo voltei")).await?;
-    let (invited, browser) = ([1; 32], [2; 32]);
-    team.core.invite("Bia", Role::Member, invited).await?;
-    let entered = team
-        .core
-        .accept_invitation(invited, "Bia", browser, "browser".to_owned())
-        .await?;
-    assert!(entered);
-    let bia = team.core.person_names();
-    let bia = bia.iter().find(|one| one.name == "Bia").context("no Bia")?;
+    let bia = invite_bia(&team).await?;
     let wait = only_wait(&team).await?;
 
-    assert_eq!(team.core.waits(Some(bia.id.clone())).await?, []);
-    team.core.cancel_wait(bia.id.clone(), wait.id).await?;
+    assert_eq!(team.core.waits(Some(bia.clone())).await?, []);
+    team.core.cancel_wait(bia, wait.id).await?;
     only_wait(&team).await?;
     team.core.remove_conversation(id).await?;
 
@@ -450,10 +441,7 @@ async fn an_automation_takes_the_place_of_a_routine_only_with_a_yes() -> Result<
     let proposal: Value = json!({"name": "Guardar recibo", "when": "file_arrived",
         "then": [{"bot": "lia", "do": "Anote"}], "replaces": "Avisos"});
 
-    let asked = tool("automation_propose", &proposal);
-    let conversation = converse_and_wait(&team, &new.agent_id, &asked).await?;
-    let said = last_text(&team, &conversation).await?;
-    assert!(said.starts_with("ok: "), "{said}");
+    propose(&team, &new.agent_id, &proposal).await?;
     assert!(kept(&team).await?.plan.on);
 
     let automations = team.core.automations(Some(PersonId::owner())).await?;

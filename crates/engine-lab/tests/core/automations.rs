@@ -360,18 +360,27 @@ async fn a_thing_of_another_person_never_sets_it_off() -> Result<()> {
     Ok(())
 }
 
+/// The bot proposes an automation, in a conversation of its own: the fake tool does what the
+/// whole of what it reads begins with.
+pub(super) async fn propose(
+    team: &Team,
+    agent: &AgentId,
+    proposal: &Value,
+) -> Result<ConversationId> {
+    let asked = tool("automation_propose", proposal);
+    let conversation = converse_and_wait(team, agent, &asked).await?;
+    let said = last_text(team, &conversation).await?;
+    assert!(said.starts_with("ok: "), "{said}");
+    Ok(conversation)
+}
+
 #[tokio::test]
 async fn the_assistant_proposes_and_the_person_turns_it_on() -> Result<()> {
     let (team, new) = started().await?;
     let proposal = json!({"name": "Guardar recibo", "when": "file_arrived",
         "with": {"type": "image"}, "then": [{"bot": "lia", "do": "Anote o valor"}]});
 
-    // A conversation of its own: the fake tool does what the whole of what it reads begins with.
-    let asked = tool("automation_propose", &proposal);
-    let conversation = converse_and_wait(&team, &new.agent_id, &asked).await?;
-    let said = last_text(&team, &conversation).await?;
-
-    assert!(said.starts_with("ok: "), "{said}");
+    let conversation = propose(&team, &new.agent_id, &proposal).await?;
     let owner = Some(PersonId::owner());
     let automations = team.core.automations(owner).await?;
     let [proposed] = automations.as_slice() else {
