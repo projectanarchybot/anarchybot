@@ -29,7 +29,7 @@
           aria-current={current === key ? 'page' : undefined}
         >
           <Icon name={one.icon} size={20} />{t.apps[key]}
-          {#if key === 'apps' && app.requestsWaiting > 0}
+          {#if key === 'inicio' && app.requestsWaiting > 0}
             <Count value={app.requestsWaiting} class="absolute top-0 left-1/2 ml-1" />
           {/if}
         </a>

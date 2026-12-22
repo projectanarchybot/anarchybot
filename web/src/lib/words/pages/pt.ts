@@ -405,22 +405,10 @@ const pt = {
     count: (n: number) => (n === 1 ? '1 aparelho' : `${n} aparelhos`),
   },
   minutes: (n: number) => `${n} min`,
-  requestsPage: {
-    title: (n: number) =>
-      n === 0 ? 'Nenhum pedido esperando' : n === 1 ? 'Um pedido espera você' : `${n === 2 ? 'Dois' : n} pedidos esperam você`,
-    stopped: 'Os agentes ficam parados até a sua resposta.',
-    emptyText: 'Quando um agente precisar da sua autorização, o pedido aparece aqui e no celular.',
-    filter: 'Quais pedidos',
-    everywhere: 'Todas as conversas',
-    here: 'Só esta pasta',
+  requests: {
     by: (agent: string, conversation: string) => `${agent} em ${conversation}`,
     expiresIn: (minutes: number) => (minutes > 0 ? `Vence em ${minutes} min` : 'Vencendo'),
     open: 'Abrir conversa',
-    waitingFor: 'Esperando há',
-    answered: 'Já respondidos',
-    byYou: 'Por você',
-    byPerson: (name: string) => `Por ${name}`,
-    unanswered: 'Sem resposta',
   },
   search: {
     field: 'Buscar nas conversas',
@@ -511,6 +499,14 @@ const pt = {
     ready: 'Ficou pronto',
     coming: 'Próximas rotinas',
     canDo: 'Seus bots podem ajudar',
+  },
+  sideCards: {
+    present: 'Quem está aqui',
+    call: 'Chamar um bot',
+    results: 'Resultados',
+    happened: 'O que aconteceu',
+    replied: 'Respondeu',
+    asked: (name: string) => `Fez o pedido de ${name}`,
   },
   appNotes: {
     inicio: '',

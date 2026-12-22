@@ -16,8 +16,9 @@ test('someone invited takes part, then only reads, and then is out', async ({ pa
   await bia.goto(link ?? '')
   await bia.getByRole('textbox', { name: 'Nome' }).fill('Bia')
   await bia.getByRole('button', { name: 'Entrar' }).click()
-  await expect(composer(bia)).toBeVisible()
   await expect(bia).not.toHaveURL(/invite/)
+  await bia.evaluate(() => (location.hash = '#/conversas'))
+  await expect(composer(bia)).toBeVisible()
   await say(bia, 'echo Tudo.')
 
   await page.evaluate(() => (location.hash = '#/conversas'))

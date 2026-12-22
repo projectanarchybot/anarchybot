@@ -3,8 +3,9 @@
 
   const attachmentsSheet = later(() => import('./AttachmentsSheet.svelte'))
   const changesDrawer = later(() => import('./ChangesDrawer.svelte'))
+  const sideCards = later(() => import('./SideCards.svelte'))
   // Only where a flow runs.
-  const runCard = later(() => import('../flows/RunCard.svelte'))
+  const runStrip = later(() => import('./RunStrip.svelte'))
   const runSheet = later(() => import('../flows/RunSheet.svelte'))
   // Only while a file is being sent.
   const uploads = later(() => import('./Uploads.svelte'))
@@ -17,7 +18,7 @@
   import { choosable } from '../lib/agents'
   import { list } from '../lib/format'
   import { takesFiles } from '../lib/files'
-  import { newAgentHref } from '../lib/route'
+  import { newAgentHref, newConversationHref } from '../lib/route'
   import { t } from '../lib/texts'
   import { panelPart } from '../panels/load'
   import BotStack from '../ui/BotStack.svelte'
@@ -160,8 +161,14 @@
       {#if !narrow.current && app.participates}
         <IconButton icon="userPlus" label={t.callAgent} look="outline" onclick={callSomeone} />
       {/if}
+      {#if app.participates && agents.length === 1}
+        <IconButton icon="squarePen" label={t.newSubject} look="outline" href={newConversationHref(agents[0].id)} />
+      {/if}
       <MoreMenu {conversation} onattachments={beside ? undefined : () => (listing = true)} />
     </header>
+    {#if run && beside}
+      {#await runStrip() then { default: RunStrip }}<RunStrip {run} />{/await}
+    {/if}
 
     <div class="relative flex min-h-0 flex-1 flex-col">
       {#key conversation}
@@ -184,7 +191,8 @@
     <footer
       class="mx-auto flex w-full max-w-[908px] flex-none flex-col gap-2.5 px-6 pb-5 max-mid:px-3 max-mid:pt-2.5 max-mid:pb-[max(12px,env(safe-area-inset-bottom))]"
     >
-      {#if !beside}{@render pills()}{/if}
+      <!-- Who is at work now is said right above where one writes. -->
+      {@render pills()}
       {#if conversation.uploads.length > 0}
         {#await uploads() then { default: Uploads }}<Uploads {conversation} />{/await}
       {/if}
@@ -217,11 +225,8 @@
 {#if previewing}
   {#await panelPart() then { default: Panel }}<Panel name="preview" />{/await}
 {:else if beside}
-  <aside class="flex w-[300px] flex-none flex-col gap-3" aria-label={t.live}>
-    {@render pills()}
-    {#if run}
-      {#await runCard() then { default: RunCard }}<RunCard {run} />{/await}
-    {/if}
+  <aside class="flex w-[300px] flex-none flex-col gap-3 overflow-y-auto" aria-label={t.live}>
+    {#await sideCards() then { default: SideCards }}<SideCards {conversation} oncall={callSomeone} />{/await}
     {#if conversation.changes}
       <ChangesCard changes={conversation.changes} {...totals} onopen={() => (reviewing = true)} />
     {/if}

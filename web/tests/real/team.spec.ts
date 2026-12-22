@@ -6,7 +6,7 @@ test('from the link to a conversation that is still there after a reload', async
   const problems = problemsOf(page)
 
   await enter(page, server)
-  await expect(page).toHaveURL(/^http:\/\/127\.0\.0\.1:\d+\/$/)
+  await expect(page).toHaveURL(/^http:\/\/127\.0\.0\.1:\d+\/#\/conversas$/)
   await expect(page.getByRole('heading', { level: 1, name: 'Três escolhas e você já conversa' })).toBeVisible()
   await page.getByRole('textbox', { name: 'Nome' }).fill('Nina')
   await page.getByRole('button', { name: 'Criar e conversar' }).click()

@@ -4,7 +4,7 @@
  */
 import type { IconName } from '../ui/icons'
 import type { AgentColor } from './protocol'
-import { APPS, AGENTS, CHATS, FLOWS, MEMORY, panelHref, REQUESTS, ROUTINES, settingsHref, SKILLS, USAGE, type Route } from './route'
+import { APPS, AGENTS, CHATS, FLOWS, MEMORY, panelHref, ROUTINES, settingsHref, SKILLS, USAGE, type Route } from './route'
 
 export type AppKey =
   | 'inicio'
@@ -13,7 +13,6 @@ export type AppKey =
   | 'fluxos'
   | 'apps'
   | 'sobre'
-  | 'pedidos'
   | 'agentes'
   | 'skills'
   | 'uso'
@@ -40,7 +39,6 @@ export type AppEntry = {
 export const apps: readonly AppEntry[] = [
   { key: 'inicio', icon: 'house', group: 'fixed', href: '#/', pages: ['home'] },
   { key: 'conversas', icon: 'messageCircle', color: 'green', group: 'fixed', href: CHATS, pages: ['chats', 'conversation', 'browser', 'folder'] },
-  { key: 'pedidos', icon: 'inbox', color: 'orange', group: 'work', href: REQUESTS, pages: ['requests'], starts: true },
   { key: 'rotinas', icon: 'alarmClock', color: 'blue', group: 'work', href: ROUTINES, pages: ['routines'], starts: true },
   { key: 'fluxos', icon: 'waypoints', color: 'pink', group: 'work', href: FLOWS, pages: ['flows'], starts: true },
   { key: 'sobre', icon: 'bookHeart', color: 'pink', group: 'life', href: MEMORY, pages: ['memory'] },

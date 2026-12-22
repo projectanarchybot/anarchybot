@@ -33,7 +33,6 @@
   // Not needed to show the first screen.
   const agentsPage = later(() => import('./agents/AgentsPage.svelte'))
   const skillsPage = later(() => import('./skills/SkillsPage.svelte'))
-  const requestsPage = later(() => import('./requests/RequestsPage.svelte'))
   const routinesPage = later(() => import('./routines/RoutinesPage.svelte'))
   const flowsPage = later(() => import('./flows/FlowsPage.svelte'))
   const memoryPage = later(() => import('./memory/MemoryPage.svelte'))
@@ -101,10 +100,6 @@
 />
 <svelte:document onvisibilitychange={() => (visible = document.visibilityState === 'visible')} />
 <svelte:head><title>{title ? `${title} | anarchy` : 'anarchy'}</title></svelte:head>
-
-{#snippet requests(shown: NonNullable<typeof workspace>)}
-  {#await requestsPage() then { default: RequestsPage }}<RequestsPage workspace={shown} />{/await}
-{/snippet}
 
 {#snippet routines(shown: NonNullable<typeof workspace>)}
   {#await routinesPage() then { default: RoutinesPage }}<RoutinesPage workspace={shown} />{/await}
@@ -175,8 +170,6 @@
         {@render memory(workspace)}
       {:else if app.route.page === 'folder' && narrow.current}
         {#await openFolder() then { default: FolderPage }}<FolderPage {workspace} id={app.route.id} />{/await}
-      {:else if app.route.page === 'requests'}
-        {@render requests(workspace)}
       {:else if app.route.page === 'settings'}
         {@render settings(workspace)}
       {:else if app.route.page === 'usage'}

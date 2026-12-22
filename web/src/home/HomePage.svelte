@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick } from 'svelte'
   import { stripOf } from '../flows/flow'
   import { narrow, useApp, wide } from '../lib/app.svelte'
   import { choosable } from '../lib/agents'
@@ -24,6 +25,8 @@
 
   let home = $state.raw<Home | undefined>(kept())
   let field = $state<HTMLTextAreaElement>()
+  let heading = $state<HTMLElement>()
+  let asking = $state<HTMLElement>()
 
   // Anything that happens may have changed it.
   $effect(() => {
@@ -57,6 +60,20 @@
   const hour = $derived(new Date(roughNow()).getHours())
   const greeting = $derived(t.homePage.greeting(hour, home?.callsMe || workspace.me?.name || ''))
 
+  // A request that leaves with the focus on it hands the focus to what took its place.
+  $effect.pre(() => {
+    void workspace.requests
+    const cards = [...(asking?.querySelectorAll('article') ?? [])]
+    const at = cards.findIndex((card) => card.contains(document.activeElement))
+    if (at < 0) return
+    void tick().then(() => {
+      if (asking?.contains(document.activeElement)) return
+      const left = asking?.querySelectorAll('article') ?? []
+      const next = left[Math.min(at, left.length - 1)]?.querySelector('button')
+      ;(next ?? heading)?.focus()
+    })
+  })
+
   function suggest(text: string) {
     app.newRequest = text
     field?.focus()
@@ -64,9 +81,11 @@
 </script>
 
 {#snippet beside()}
-  {#each workspace.requests as request, index (request.approval.id)}
-    <RequestCard {request} first={index === 0} stacked />
-  {/each}
+  <div class="flex flex-none flex-col gap-3 empty:hidden" bind:this={asking}>
+    {#each workspace.requests as request, index (request.approval.id)}
+      <RequestCard {request} first={index === 0} stacked />
+    {/each}
+  </div>
   {#if home && home.ready.length > 0}
     <section class="flex flex-col gap-1 rounded-3xl surface p-4" aria-labelledby="ready">
       <h2 class="text-13 font-medium text-muted" id="ready">{t.homePage.ready}</h2>
@@ -102,7 +121,7 @@
       <header class="flex items-center gap-4">
         {#if main}<Bot agent={main} size={narrow.current ? 60 : 84} state={app.stateOf(main.id)} />{/if}
         <div class="min-w-0">
-          <h1 class="text-28 font-semibold text-balance max-mid:text-22">{greeting}</h1>
+          <h1 class="text-28 font-semibold text-balance max-mid:text-22" tabindex="-1" bind:this={heading}>{greeting}</h1>
           <p class="text-16 text-muted" role="status">{t.homePage.summary(busy.length - waiting, waiting)}</p>
         </div>
       </header>

@@ -16,6 +16,8 @@ test('a group, a folder and a flow of three steps that waits', async ({ page, se
   await page.keyboard.press('Escape')
 
   await begin(page, 'echo Oi.')
+  // Touching the bot opens its latest subject; the one before it is in the list, and can be kept.
+  await begin(page, 'echo Outra.')
   const list = page.getByRole('navigation', { name: 'Conversas' })
   await makeFolder(page, 'Site', list)
   // The folder pushes the conversation down as it arrives.

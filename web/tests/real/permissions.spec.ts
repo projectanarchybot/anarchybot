@@ -21,12 +21,12 @@ test('the person allows in the conversation and the turn goes on', async ({ page
   await expect(card).toHaveCount(0)
 })
 
-test('the person refuses from the requests screen', async ({ page, server }) => {
+test('the person refuses from the first screen', async ({ page, server }) => {
   await asking(page, server)
   const conversation = page.url()
-  await page.evaluate(() => (location.hash = '#/pedidos'))
+  await page.evaluate(() => (location.hash = '#/'))
   await page.getByRole('article', { name: 'Rodar um comando' }).getByRole('button', { name: 'Recusar' }).click()
-  await expect(page.getByRole('heading', { level: 1, name: 'Nenhum pedido esperando' })).toBeVisible()
+  await expect(page.getByRole('article', { name: 'Rodar um comando' })).toHaveCount(0)
   await page.goto(conversation)
   await expect(said(page, 'no')).toBeVisible()
 })

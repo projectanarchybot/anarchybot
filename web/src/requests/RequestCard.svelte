@@ -21,7 +21,7 @@
   const id = $props.id()
   const agent = $derived(app.agent(request.agentId))
   const approval = $derived(request.approval)
-  const left = $derived(t.requestsPage.expiresIn(minutesUntil(approval.expiresAt, now())))
+  const left = $derived(t.requests.expiresIn(minutesUntil(approval.expiresAt, now())))
 
   async function openConversation() {
     // A conversation is shown under its own project.
@@ -31,7 +31,7 @@
 </script>
 
 {#snippet open()}
-  <Button look="quiet" class="h-10 px-4.5 max-mid:h-11" onclick={() => void openConversation()}>{t.requestsPage.open}</Button>
+  <Button look="quiet" class="h-10 px-4.5 max-mid:h-11" onclick={() => void openConversation()}>{t.requests.open}</Button>
 {/snippet}
 
 <article class={['card', first && 'first']} aria-labelledby={id}>
@@ -40,8 +40,9 @@
     <div class="min-w-0 flex-1">
       <h2 class="text-18 font-semibold max-mid:text-16" {id}>{t.requestNames[approval.kind]}</h2>
       <p class="truncate text-13 text-muted">
-        {tight ? `${agent.name}, ${left.toLowerCase()}` : t.requestsPage.by(agent.name, request.title)}
+        {narrow.current ? `${agent.name}, ${left.toLowerCase()}` : t.requests.by(agent.name, request.title)}
       </p>
+      {#if stacked && !narrow.current}<p class="text-13 text-muted">{left}</p>{/if}
     </div>
     {#if !tight}
       <Tag tone={first ? 'orange' : 'field'}><Icon name="clock" size={14} />{left}</Tag>

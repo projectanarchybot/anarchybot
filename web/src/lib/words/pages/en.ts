@@ -400,21 +400,10 @@ const en: PageWords = {
     count: (n) => (n === 1 ? '1 device' : `${n} devices`),
   },
   minutes: (n) => `${n} min`,
-  requestsPage: {
-    title: (n) => (n === 0 ? 'No request waiting' : n === 1 ? 'One request is waiting for you' : `${n === 2 ? 'Two' : n} requests are waiting for you`),
-    stopped: 'The agents stay still until you answer.',
-    emptyText: 'When an agent needs your permission, the request shows up here and on your phone.',
-    filter: 'Which requests',
-    everywhere: 'All conversations',
-    here: 'This folder only',
+  requests: {
     by: (agent, conversation) => `${agent} in ${conversation}`,
     expiresIn: (minutes) => (minutes > 0 ? `Expires in ${minutes} min` : 'Expiring'),
     open: 'Open conversation',
-    waitingFor: 'Waiting for',
-    answered: 'Already answered',
-    byYou: 'By you',
-    byPerson: (name) => `By ${name}`,
-    unanswered: 'No answer',
   },
   search: {
     field: 'Search the conversations',
@@ -505,6 +494,14 @@ const en: PageWords = {
     ready: 'Ready',
     coming: 'Next routines',
     canDo: 'Your bots can help',
+  },
+  sideCards: {
+    present: 'Who is here',
+    call: 'Call a bot',
+    results: 'Results',
+    happened: 'What happened',
+    replied: 'Replied',
+    asked: (name: string) => `Did what ${name} asked`,
   },
   appNotes: {
     inicio: '',

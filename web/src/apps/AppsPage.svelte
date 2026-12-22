@@ -45,7 +45,7 @@
 
   /** What the app has going on, said at the corner of its card. */
   function now(key: AppKey): { text: string; tone: 'field' | 'orange' | 'green' } | undefined {
-    if (key === 'conversas' || key === 'pedidos') {
+    if (key === 'conversas') {
       const waiting = app.requestsWaiting
       return waiting > 0 ? { text: t.appsPage.waiting(waiting), tone: 'orange' } : undefined
     }

@@ -27,7 +27,7 @@
           aria-current={one.key === current ? 'page' : undefined}
         >
           <Icon name={one.icon} size={22} />{t.apps[one.key]}
-          {#if one.key === 'pedidos' && app.requestsWaiting > 0}
+          {#if one.key === 'inicio' && app.requestsWaiting > 0}
             <span class="absolute top-1 right-2 flex h-5 min-w-5 items-center justify-center rounded-full bg-orange-soft px-1 text-12 font-semibold text-orange-ink">{app.requestsWaiting}</span>
           {/if}
         </a>

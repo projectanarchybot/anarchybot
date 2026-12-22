@@ -18,7 +18,6 @@ export type Route =
    * `mode` shows the whole text: `change` with the suggestion written in it.
    */
   | { page: 'skills'; id?: string; mode?: 'open' | 'change' }
-  | { page: 'requests' }
   /** A folder of conversations, a screen of its own on a phone. */
   | { page: 'folder'; id: string }
   | { page: 'usage' }
@@ -47,7 +46,6 @@ export const MEMORY = '#/memoria'
 export const NEW_PAGE_ID = 'nova'
 export const SKILLS = '#/skills'
 export const NEW_SKILL_ID = 'nova'
-export const REQUESTS = '#/pedidos'
 export const SETTINGS = '#/configuracoes'
 export const USAGE = '#/uso'
 export const CHATS = '#/conversas'
@@ -88,7 +86,6 @@ export function readRoute(hash: string): Route {
   if (browser) return { page: 'browser', id: decodeURIComponent(browser) }
   const folder = /^#\/pasta\/(.+)$/.exec(hash)?.[1]
   if (folder) return { page: 'folder', id: decodeURIComponent(folder) }
-  if (hash === REQUESTS) return { page: 'requests' }
   if (hash === USAGE) return { page: 'usage' }
   if (hash === CHATS) return { page: 'chats' }
   if (hash === APPS) return { page: 'apps' }
