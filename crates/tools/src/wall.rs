@@ -62,7 +62,7 @@ pub(crate) fn is_metadata_ip(ip: IpAddr) -> bool {
 
 /// Where no address of a document may lead, whoever wrote it: what cloud machines keep their keys
 /// behind, and what is not one machine.
-pub(crate) fn is_never(ip: IpAddr) -> bool {
+fn is_never(ip: IpAddr) -> bool {
     is_metadata_ip(ip)
         || match ip.to_canonical() {
             IpAddr::V4(ip) => ip.is_unspecified() || ip.is_multicast() || ip.is_broadcast(),
@@ -96,8 +96,9 @@ fn is_public(ip: IpAddr) -> bool {
     }
 }
 
-/// Whether a name may stand for this address in a document of somebody else.
-fn may_resolve_to(name: &str, ip: IpAddr) -> bool {
+/// Whether a name, or the address itself as written, may stand for this one in a document of
+/// somebody else.
+pub(crate) fn may_resolve_to(name: &str, ip: IpAddr) -> bool {
     match reach(name) {
         Reach::World => is_public(ip),
         Reach::Machine | Reach::Network => !is_never(ip),

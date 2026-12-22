@@ -323,7 +323,8 @@ impl Oauth {
     }
 
     /// An address of a document, refused when it reaches nearer than the connector, or goes in the
-    /// open anywhere but to this machine.
+    /// open anywhere but to this machine. All are when the connector itself is spoken to in the
+    /// open: whoever stands in the way could name a server it trusts and take the token.
     fn permitted(&self, text: &str) -> Result<Address, OauthError> {
         let address = Address::parse(text).map_err(|_| OauthError::Forbidden)?;
         let encrypted = text.starts_with("https://");
@@ -332,9 +333,12 @@ impl Oauth {
         let open = !encrypted
             && !(reach == crate::Reach::Machine && self.connector.reach() == crate::Reach::Machine);
         // IP literals skip the resolver, so they are judged here.
-        let bare = address.host().trim_start_matches('[').trim_end_matches(']');
-        let never = bare.parse().is_ok_and(crate::wall::is_never);
-        if inward || open || never {
+        let host = address.host();
+        let bare = host.trim_start_matches('[').trim_end_matches(']');
+        let hidden = bare
+            .parse()
+            .is_ok_and(|ip| !crate::wall::may_resolve_to(host, ip));
+        if inward || open || hidden || !self.connector.may_carry_a_key() {
             return Err(OauthError::Forbidden);
         }
         Ok(address)
@@ -736,6 +740,7 @@ mod tests {
         let public = "https://mcp.example.com/mcp";
         let inside = "https://192.168.1.4/mcp";
         let here = "http://127.0.0.1:4000/mcp";
+        let in_the_open = "http://mcp.example.com/mcp";
         for (connector, address, may) in [
             (public, "https://auth.example.com", true),
             (public, "http://auth.example.com", false),
@@ -744,6 +749,9 @@ mod tests {
             (public, "https://192.168.1.4", false),
             (public, "https://printer.local", false),
             (public, "https://metadata", false),
+            (public, "https://100.64.0.1", false),
+            (public, "https://[64:ff9b::a00:1]", false),
+            (public, "https://203.0.113.9", true),
             (public, "https://169.254.169.254", false),
             (public, "file:///etc/passwd", false),
             (public, "https://user@auth.example.com", false),
@@ -758,6 +766,7 @@ mod tests {
             (here, "http://192.168.1.5", false),
             (here, "http://169.254.169.254", false),
             (here, "https://auth.example.com", true),
+            (in_the_open, "https://auth.example.com", false),
         ] {
             let permitted = oauth(connector)?.permitted(address).is_ok();
             assert_eq!(permitted, may, "{connector} -> {address}");
