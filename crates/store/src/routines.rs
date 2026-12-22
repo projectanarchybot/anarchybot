@@ -7,9 +7,10 @@ use rusqlite::{
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    AgentId, ConversationId, MessageId, NewMessage, OffReason, Place, ProjectId, RoutineId, Sealed,
-    Sent, Store, StoreError, TurnState,
+    AgentId, ConversationId, FlowId, FlowRunId, MessageId, NewMessage, OffReason, Place, ProjectId,
+    RoutineId, Sealed, Sent, Store, StoreError, TurnState,
     conversations::{insert, receive},
+    flows,
 };
 
 /// Runs shown of each routine.
@@ -54,7 +55,11 @@ impl FromSql for When {
 pub struct RoutinePlan {
     pub id: RoutineId,
     pub name: String,
+    /// With a flow, the agent of its first step, whatever is sent.
     pub agent_id: AgentId,
+    /// The flow it runs, with the task as what is asked of it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub flow_id: Option<FlowId>,
     pub task: String,
     pub on: bool,
     pub when: When,
@@ -193,16 +198,26 @@ impl Store {
         at: i64,
     ) -> Result<(), StoreError> {
         let change = move |connection: &Connection| {
+            let mut plan = plan;
+            if let Some(flow_id) = &plan.flow_id {
+                let sql = "SELECT s.agent_id FROM flow_steps s JOIN flows f ON f.id = s.flow_id
+                    WHERE f.id = ?1 AND f.project_id = ?2 AND s.position = 0";
+                plan.agent_id = connection
+                    .query_row(sql, params![flow_id, project_id], |row| row.get(0))
+                    .optional()?
+                    .ok_or(StoreError::NotFound("flow"))?;
+            }
             let sql = "SELECT EXISTS (SELECT 1 FROM agents WHERE id = ?1 AND removed_at IS NULL)";
             if !connection.query_row(sql, [&plan.agent_id], |row| row.get::<_, bool>(0))? {
                 return Err(StoreError::NotFound("agent"));
             }
             let schedule = serde_json::to_string(&plan.when).unwrap_or_default();
             let sql = "INSERT INTO routines (id, project_id, agent_id, name, task, enabled,
-                    schedule, zone, place, next_at, created_at)
-                VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
+                    schedule, zone, place, next_at, created_at, flow_id)
+                VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)
                 ON CONFLICT (id) DO UPDATE SET agent_id = ?3, name = ?4, task = ?5, enabled = ?6,
-                    off_reason = NULL, schedule = ?7, zone = ?8, place = ?9, next_at = ?10";
+                    off_reason = NULL, schedule = ?7, zone = ?8, place = ?9, next_at = ?10,
+                    flow_id = ?12";
             connection.execute(
                 sql,
                 params![
@@ -216,7 +231,8 @@ impl Store {
                     plan.zone,
                     plan.place,
                     next,
-                    at
+                    at,
+                    plan.flow_id
                 ],
             )?;
             Ok(())
@@ -334,7 +350,11 @@ fn fire(connection: &Connection, firing: &Firing) -> Result<Fired, StoreError> {
             return Ok(Fired::Repeated);
         }
     }
-    if routine.is_busy() {
+    let flow_id = routine.plan.flow_id.as_ref();
+    // One run of a flow at a time by a routine, whichever routine it is.
+    let sql = "SELECT EXISTS (SELECT 1 FROM flow_runs
+        WHERE flow_id = ?1 AND state = 'running' AND routine_id IS NOT NULL)";
+    if routine.is_busy() || connection.query_row(sql, [flow_id], |row| row.get(0))? {
         return Ok(Fired::Busy);
     }
     let plan = &routine.plan;
@@ -356,20 +376,42 @@ fn fire(connection: &Connection, firing: &Firing) -> Result<Fired, StoreError> {
             conversation_id.clone()
         }
     };
-    let answering = std::slice::from_ref(&plan.agent_id);
-    let joined = match receive(connection, &conversation_id, message, answering)? {
+    // A flow puts its own first step in line.
+    let answering = match flow_id {
+        Some(_) => &[],
+        None => std::slice::from_ref(&plan.agent_id),
+    };
+    let mut joined = match receive(connection, &conversation_id, message, answering)? {
         Sent::New { joined } => joined,
         Sent::Repeated => return Ok(Fired::Repeated),
     };
     let sql = "UPDATE messages SET routine = ?2 WHERE id = ?1";
     connection.execute(sql, params![message.id, plan.name])?;
-    let sql = "INSERT INTO routine_runs (routine_id, at, agent_id, message, turn)
-        SELECT ?1, ?2, ?3, m.seq, t.id FROM messages m JOIN turns t
-            ON t.conversation_id = m.conversation_id AND t.agent_id = ?3 AND t.state = 'queued'
+    let run_id = match flow_id {
+        Some(flow_id) => {
+            let run_id = FlowRunId::random();
+            flows::begin_run(
+                connection,
+                &run_id,
+                flow_id,
+                &conversation_id,
+                message,
+                Some(routine_id),
+            )?;
+            joined.push(plan.agent_id.clone());
+            Some(run_id)
+        }
+        None => None,
+    };
+    // The first step of a flow may begin by waiting for the person, on a message of its own.
+    let sql = "INSERT INTO routine_runs (routine_id, at, agent_id, message, turn, run)
+        SELECT ?1, ?2, ?3, m.seq, t.id, ?5 FROM messages m JOIN turns t
+            ON t.conversation_id = m.conversation_id AND t.agent_id = ?3
+                AND t.state IN ('queued', 'waiting') AND t.run IS ?5
         WHERE m.id = ?4";
     connection.execute(
         sql,
-        params![routine_id, message.at, plan.agent_id, message.id],
+        params![routine_id, message.at, plan.agent_id, message.id, run_id],
     )?;
     if let Some(delivery) = delivery {
         let sql = "INSERT INTO routine_deliveries (routine_id, delivery, at) VALUES (?1, ?2, ?3)";
@@ -417,7 +459,7 @@ fn select(
 ) -> rusqlite::Result<Vec<Routine>> {
     let sql = format!(
         "SELECT id, name, agent_id, task, enabled, schedule, zone, place, project_id,
-            conversation_id, next_at, off_reason
+            conversation_id, next_at, off_reason, flow_id
         FROM routines WHERE {filter}"
     );
     connection
@@ -430,6 +472,7 @@ fn select(
                     id,
                     name: row.get(1)?,
                     agent_id: row.get(2)?,
+                    flow_id: row.get(12)?,
                     task: row.get(3)?,
                     on: row.get(4)?,
                     when: row.get(5)?,
@@ -449,12 +492,21 @@ fn select(
 /// for it, or a later try of it, before the person or the routine said anything else.
 fn runs(connection: &Connection, id: &RoutineId) -> rusqlite::Result<Vec<RoutineRun>> {
     let sql = "SELECT r.at,
-            CASE WHEN t.id IS NULL THEN 'stopped'
+            CASE WHEN f.state = 'running' AND EXISTS (
+                    SELECT 1 FROM turns s JOIN approvals a ON a.turn = s.id
+                    WHERE s.run = f.id AND a.answer IS NULL) THEN 'waiting'
+                WHEN f.id IS NOT NULL THEN f.state
+                WHEN t.id IS NULL THEN 'stopped'
                 WHEN t.state = 'running' AND EXISTS (
                     SELECT 1 FROM approvals WHERE turn = t.id AND answer IS NULL) THEN 'waiting'
                 ELSE t.state END,
-            t.ended_at - t.started_at, t.cost_usd, m.conversation_id, m.id
+            CASE WHEN f.id IS NULL THEN t.ended_at - t.started_at
+                ELSE f.ended_at - f.started_at END,
+            CASE WHEN f.id IS NULL THEN t.cost_usd
+                ELSE (SELECT sum(cost_usd) FROM turns WHERE run = f.id) END,
+            m.conversation_id, m.id
         FROM routine_runs r JOIN messages m ON m.seq = r.message
+        LEFT JOIN flow_runs f ON f.id = r.run
         LEFT JOIN turns t ON t.id = (
             SELECT max(x.id) FROM turns x
             WHERE x.conversation_id = m.conversation_id AND x.agent_id = r.agent_id

@@ -13,6 +13,7 @@ mod conversations;
 mod engines;
 mod error;
 mod event;
+mod flows;
 mod folders;
 mod gate;
 mod groups;
@@ -94,6 +95,8 @@ use notices::Notices;
 const EVENT_QUEUE: usize = 4096;
 
 const LONGEST_NAME: usize = 40;
+/// What a routine or a step of a flow says to do.
+const LONGEST_TASK: usize = 20_000;
 const LONGEST_ROLE: usize = 80;
 const LONGEST_INSTRUCTIONS: usize = 20_000;
 /// A model of a service is named with the service before it.

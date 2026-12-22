@@ -299,14 +299,18 @@ impl Inner {
             },
         });
         // What it was asked stays out of the session its own answers go on from.
-        if turn.errand.is_some() {
+        if turn.errand.is_some() || turn.step.is_some() {
             end.session = None;
         }
         // One the person stopped, that waits for them or that goes on with another account is not
         // worth a notice of its own, and neither is one a teammate asked for: who asked goes on
         // with it.
         let ends = matches!(end.result, TurnResult::Done | TurnResult::Failed(_));
-        let worth = ends && switch_to.is_none() && turn.errand.is_none();
+        end.retried = switch_to.is_some();
+        // Of a flow, the person hears of the end and of what goes wrong, not of each step.
+        let between =
+            end.result == TurnResult::Done && turn.step.as_ref().is_some_and(|step| !step.last);
+        let worth = ends && !between && switch_to.is_none() && turn.errand.is_none();
         let ended = worth.then(|| Happened::Ended {
             conversation_id: conversation_id.clone(),
             agent_id: turn.agent.id.clone(),
@@ -343,6 +347,9 @@ impl Inner {
         });
         drop(order);
         self.end_watch(watch);
+        if turn.step.is_some() {
+            self.after_step(conversation_id).await;
+        }
         if let Some(account) = switch_to {
             self.go_on_with(account, conversation_id, &turn.agent.id)
                 .await;
@@ -363,9 +370,10 @@ impl Inner {
         let session = turn.session.as_deref();
         let files = self.files.of(&turn.conversation_id);
         let interrupted = turn.interrupted.as_deref();
-        let told = match &turn.errand {
-            Some(errand) => prompt::errand(&turn.news, &errand.from, &errand.task),
-            None => prompt::prompt(&turn.news),
+        let told = match (&turn.step, &turn.errand) {
+            (Some(step), _) => prompt::step(step),
+            (None, Some(errand)) => prompt::errand(&turn.news, &errand.from, &errand.task),
+            (None, None) => prompt::prompt(&turn.news),
         };
         let news = with_interruption(with_answers(told, &turn.answered), interrupted)
             + &self.files.told(&turn.conversation_id, &turn.files, false);
@@ -491,6 +499,7 @@ fn conclude(
                 result: TurnResult::Failed(failure),
                 session: None,
                 usage: Usage::default(),
+                retried: false,
             };
         }
     };
@@ -511,6 +520,7 @@ fn conclude(
         result,
         session,
         usage,
+        retried: false,
     }
 }
 

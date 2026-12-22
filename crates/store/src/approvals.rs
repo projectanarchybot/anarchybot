@@ -3,8 +3,8 @@
 use rusqlite::{Connection, OptionalExtension, Params, Row, params};
 
 use crate::{
-    AgentId, Answer, Answered, Approval, ApprovalId, Asked, ConversationId, Exact, MessageId,
-    PersonId, Store, StoreError, TurnId, team,
+    AgentId, Answer, Answered, Approval, ApprovalId, Asked, ConversationId, Exact, FlowRunId,
+    MessageId, PersonId, StepKind, Store, StoreError, TurnId, flows, team,
 };
 
 const SELECT_ASKED: &str = "SELECT c.project_id, c.title, a.conversation_id, m.id, a.agent_id,
@@ -161,6 +161,7 @@ impl Store {
                     spend(connection, &id)?;
                 } else {
                     release(connection, &asked, at)?;
+                    flows::settle(connection, at)?;
                 }
             }
             Ok(Settled { asked, counted })
@@ -186,10 +187,11 @@ impl Store {
                 connection
                     .prepare_cached(sql)?
                     .execute(params![asked.approval.id, at])?;
-                give_up(connection, &asked.conversation_id, &asked.agent_id, at)?;
+                give_up(connection, &asked.approval.id, at)?;
                 asked.approval.answer = Some(Answer::Expired);
                 asked.answered_at = Some(at);
             }
+            flows::settle(connection, at)?;
             Ok(expired)
         };
         self.writer.write(change).await
@@ -250,6 +252,14 @@ pub(crate) fn latest_of(
     Ok(found.into_iter().next().map(|asked| asked.approval))
 }
 
+/// The waiting requests nobody was told of, which now count as told.
+pub(crate) fn take_unannounced(connection: &Connection) -> rusqlite::Result<Vec<Asked>> {
+    let waiting = many(connection, "a.announced = 0 AND a.answer IS NULL", [])?;
+    let sql = "UPDATE approvals SET announced = 1 WHERE announced = 0";
+    connection.prepare_cached(sql)?.execute([])?;
+    Ok(waiting)
+}
+
 /// Ends the requests an agent is waiting on in a conversation, or everywhere.
 pub(crate) fn cancel(
     connection: &Connection,
@@ -258,13 +268,32 @@ pub(crate) fn cancel(
     at: i64,
 ) -> rusqlite::Result<Vec<Asked>> {
     let which = "a.answer IS NULL AND a.agent_id = ?1 AND ifnull(a.conversation_id = ?2, 1)";
-    let mut cancelled = many(connection, which, params![agent_id, conversation_id])?;
-    let sql = "UPDATE approvals SET answer = 'expired', answered_at = ?3
-        WHERE answer IS NULL AND agent_id = ?1 AND ifnull(conversation_id = ?2, 1)";
-    connection
-        .prepare_cached(sql)?
-        .execute(params![agent_id, conversation_id, at])?;
+    let cancelled = many(connection, which, params![agent_id, conversation_id])?;
+    expire_now(connection, cancelled, at)
+}
+
+/// Ends the requests of the turns of a run of a flow.
+pub(crate) fn cancel_run(
+    connection: &Connection,
+    run_id: &FlowRunId,
+    at: i64,
+) -> rusqlite::Result<Vec<Asked>> {
+    let which = "a.answer IS NULL AND a.turn IN (SELECT id FROM turns WHERE run = ?1)";
+    let cancelled = many(connection, which, [run_id])?;
+    expire_now(connection, cancelled, at)
+}
+
+/// Ends requests that no answer can reach any more.
+fn expire_now(
+    connection: &Connection,
+    mut cancelled: Vec<Asked>,
+    at: i64,
+) -> rusqlite::Result<Vec<Asked>> {
+    let sql = "UPDATE approvals SET answer = 'expired', answered_at = ?2 WHERE id = ?1";
     for asked in &mut cancelled {
+        connection
+            .prepare_cached(sql)?
+            .execute(params![asked.approval.id, at])?;
         asked.approval.answer = Some(Answer::Expired);
         asked.answered_at = Some(at);
     }
@@ -279,7 +308,7 @@ pub(crate) fn tell(
 ) -> rusqlite::Result<Vec<Answered>> {
     let sql = "SELECT tool, ifnull(command, target), answer <> 'refuse' FROM approvals
         WHERE conversation_id = ?1 AND agent_id = ?2 AND told = 0
-            AND answer IN ('once', 'always', 'refuse')
+            AND answer IN ('once', 'always', 'refuse') AND kind <> 'step'
         ORDER BY answered_at";
     let answered = connection
         .prepare_cached(sql)?
@@ -323,8 +352,11 @@ fn spend(connection: &Connection, id: &ApprovalId) -> rusqlite::Result<()> {
 
 /// Sends the agent of an answered request back to work, or ends its waiting.
 fn release(connection: &Connection, asked: &Asked, at: i64) -> rusqlite::Result<()> {
-    give_up(connection, &asked.conversation_id, &asked.agent_id, at)?;
-    if asked.approval.answer != Some(Answer::Expired) {
+    give_up(connection, &asked.approval.id, at)?;
+    let answer = asked.approval.answer;
+    // A step the person did not let begin ends there, without a word from the agent.
+    let dropped = asked.approval.kind == StepKind::Step && answer == Some(Answer::Refuse);
+    if answer != Some(Answer::Expired) && !dropped {
         let sql = "SELECT turn FROM approvals WHERE id = ?1";
         let turn = connection
             .prepare_cached(sql)?
@@ -334,18 +366,15 @@ fn release(connection: &Connection, asked: &Asked, at: i64) -> rusqlite::Result<
     Ok(())
 }
 
-/// Ends the turns that were waiting for an answer.
-fn give_up(
-    connection: &Connection,
-    conversation_id: &ConversationId,
-    agent_id: &AgentId,
-    at: i64,
-) -> rusqlite::Result<()> {
-    let sql = "UPDATE turns SET state = 'stopped', ended_at = ?3
-        WHERE conversation_id = ?1 AND agent_id = ?2 AND state = 'waiting'";
-    connection
-        .prepare_cached(sql)?
-        .execute(params![conversation_id, agent_id, at])?;
+/// Ends the turns that were waiting with a request: those of its agent in its conversation, but
+/// not a step of a flow when the request is of something else, nor the other way round.
+fn give_up(connection: &Connection, id: &ApprovalId, at: i64) -> rusqlite::Result<()> {
+    let sql = "UPDATE turns SET state = 'stopped', ended_at = ?2
+        FROM (SELECT a.conversation_id, a.agent_id, t.run FROM approvals a
+            LEFT JOIN turns t ON t.id = a.turn WHERE a.id = ?1) AS asked
+        WHERE turns.conversation_id = asked.conversation_id AND turns.agent_id = asked.agent_id
+            AND turns.state = 'waiting' AND turns.run IS asked.run";
+    connection.prepare_cached(sql)?.execute(params![id, at])?;
     Ok(())
 }
 

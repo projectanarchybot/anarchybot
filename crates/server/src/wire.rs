@@ -7,12 +7,12 @@ use anarchy_core::{
 use anarchy_store::{
     AccountId, Agent, AgentId, AgentSpending, Answer, Approval, ApprovalId, Asked, Attachment,
     AttachmentId, BrowserId, Chosen, Color, ConnectorError, ConnectorId, ConversationFolder,
-    ConversationId, Engine, FailureKind, FolderId, Found, Group, GroupId, Handoff, InvitationId,
-    Language, MemoryOverview, MemoryPage, Message, MessageId, MonthUsage, Note, NoteId,
-    NoticeKinds, NoticePreferences, NoticeWay, PageDraft, PageFound, PageId, PageVersion, PersonId,
-    PersonName, Profile, ProjectId, ProposalId, ProviderId, Role, Routine, RoutineId, RoutinePlan,
-    SecretId, Shape, Skill, SkillDraft, SkillId, SkillVersion, SkillsOverview, Step, StepKind,
-    Teamwork,
+    ConversationId, Engine, FailureKind, Flow, FlowId, FlowRun, FlowRunId, FlowStep, FolderId,
+    Found, Group, GroupId, Handoff, InvitationId, Language, MemoryOverview, MemoryPage, Message,
+    MessageId, MonthUsage, Note, NoteId, NoticeKinds, NoticePreferences, NoticeWay, PageDraft,
+    PageFound, PageId, PageVersion, PersonId, PersonName, Profile, ProjectId, ProposalId,
+    ProviderId, Role, Routine, RoutineId, RoutinePlan, SecretId, Shape, Skill, SkillDraft, SkillId,
+    SkillVersion, SkillsOverview, Step, StepKind, Teamwork,
 };
 use axum::extract::ws::Utf8Bytes;
 use serde::{Deserialize, Serialize};
@@ -88,6 +88,8 @@ pub(crate) enum Command {
     Answer {
         approval_id: ApprovalId,
         answer: Answer,
+        /// What the person adds to the step of a flow they let go on.
+        text: Option<String>,
     },
     /// The requests already answered or expired.
     Answered,
@@ -305,6 +307,25 @@ pub(crate) enum Command {
     MoveConversation {
         conversation_id: ConversationId,
         folder_id: Option<FolderId>,
+    },
+    /// The flows of the project of the tab. Each command about them answers with the list.
+    Flows,
+    PutFlow {
+        id: FlowId,
+        name: String,
+        steps: Vec<FlowStep>,
+    },
+    RemoveFlow {
+        id: FlowId,
+    },
+    /// Runs a flow with what is asked, in a conversation made for it.
+    RunFlow {
+        id: FlowId,
+        conversation_id: ConversationId,
+        message: Written,
+    },
+    StopFlow {
+        run_id: FlowRunId,
     },
     PutRoutine {
         routine: RoutinePlan,
@@ -526,6 +547,7 @@ pub(crate) enum Payload {
     Found(Vec<Found>),
     Usage(MonthUsage),
     Routines(Routines),
+    Flows(Vec<Flow>),
     CallAddress(CallAddress),
     Memory(MemoryOverview),
     MemoryPage(MemoryPage),
@@ -838,6 +860,9 @@ pub(crate) struct Workspace<'a> {
     /// The folders of every project, by name.
     #[serde(skip_serializing_if = "<[_]>::is_empty")]
     pub(crate) folders: &'a [ConversationFolder],
+    /// The runs of flows the conversations of this project show.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) runs: Vec<FlowRun>,
     pub(crate) live: Vec<Live>,
     /// Waiting for the person, in all projects.
     pub(crate) requests: &'a [Asked],
@@ -849,6 +874,9 @@ pub(crate) struct Workspace<'a> {
     /// Another one means the routines are to be asked for again.
     #[serde(rename = "routinesRev", skip_serializing_if = "is_zero")]
     pub(crate) routines_rev: u32,
+    /// The same for the flows.
+    #[serde(rename = "flowsRev", skip_serializing_if = "is_zero")]
+    pub(crate) flows_rev: u32,
     /// The same for the memory.
     #[serde(rename = "memoryRev", skip_serializing_if = "is_zero")]
     pub(crate) memory_rev: u32,
@@ -1202,6 +1230,7 @@ impl Change {
         let change = match event {
             Event::Workspace
             | Event::Routines
+            | Event::Flows
             | Event::Memory
             | Event::Skills
             | Event::Connectors => return None,

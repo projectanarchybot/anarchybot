@@ -53,6 +53,7 @@ fn end(text: &str, result: TurnResult) -> TurnEnd {
         result,
         session: None,
         usage: Usage::default(),
+        retried: false,
     }
 }
 

@@ -4,7 +4,7 @@ use rusqlite::{Connection, OptionalExtension, Row, Statement, params, types::Typ
 
 use crate::{
     Agent, AgentId, InvalidId, Profile, Project, Removal, Store, StoreError, Teamwork, Tools,
-    TurnId, approvals,
+    TurnId, approvals, flows,
 };
 
 /// Every agent, or only one.
@@ -145,6 +145,7 @@ impl Store {
                 connection.execute(sql, [&id])?;
             }
             approvals::cancel(connection, None, &id, at)?;
+            flows::settle(connection, at)?;
             let sql = "SELECT id FROM turns WHERE agent_id = ?1 AND state = 'running'";
             let mut query = connection.prepare(sql)?;
             let running = query.query_map([&id], |row| row.get(0).map(TurnId))?;

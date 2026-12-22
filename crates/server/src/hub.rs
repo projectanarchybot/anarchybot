@@ -100,6 +100,8 @@ struct State {
     closed: bool,
     /// Grows whenever a routine changes.
     routines_rev: u32,
+    /// Grows whenever a flow changes.
+    flows_rev: u32,
     /// Grows whenever the memory changes.
     memory_rev: u32,
     /// Grows whenever the skills change.
@@ -202,6 +204,10 @@ impl Hub {
             Event::Workspace => workspace_changed = true,
             Event::Routines => {
                 state.routines_rev += 1;
+                workspace_changed = true;
+            }
+            Event::Flows => {
+                state.flows_rev += 1;
                 workspace_changed = true;
             }
             Event::Memory => {
@@ -371,6 +377,10 @@ impl Hub {
 
     pub(crate) fn routines_rev(&self) -> u32 {
         self.lock().routines_rev
+    }
+
+    pub(crate) fn flows_rev(&self) -> u32 {
+        self.lock().flows_rev
     }
 
     pub(crate) fn memory_rev(&self) -> u32 {

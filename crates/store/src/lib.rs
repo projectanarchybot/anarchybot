@@ -14,6 +14,7 @@ mod connectors;
 mod conversations;
 mod error;
 mod files;
+mod flows;
 mod folders;
 mod groups;
 mod logins;
@@ -57,6 +58,7 @@ pub use connectors::Connector;
 pub use conversations::{Removed, Sent};
 pub use error::StoreError;
 pub use files::{make_folder, open_to_agents};
+pub use flows::{Flow, FlowRun, FlowStep, RunStep, Starting, StepBrief};
 pub use folders::ConversationFolder;
 pub use groups::Group;
 pub use memory::{MemoryPage, Origin, PageDraft, PageFound, PageName, PageVersion, Source};
@@ -80,12 +82,12 @@ pub use types::{
     AccountId, Agent, AgentId, AgentTurn, Answer, Answered, Approval, ApprovalId, Asked, AskedBy,
     Attached, Attachment, AttachmentId, AttachmentKind, Autonomy, Before, BrowserId, Ceiling,
     Changed, Chosen, Color, ConnectorError, ConnectorId, Conversation, ConversationId,
-    ConversationSummary, DEEPEST, Engine, Errand, Exact, Failure, FailureKind, FolderId, GroupId,
-    InvalidId, InvitationId, Language, Line, Message, MessageId, NewMessage, NoteId, NoticeWay,
-    OffReason, Page, PageId, PersonId, Place, Profile, Project, ProjectId, ProposalId, ProviderId,
-    ReadyToStart, Removal, Role, RoutineId, SecretId, Shape, SkillIcon, SkillId, StartedTurn, Step,
-    StepKind, StepStatus, SwitchWhy, Switched, Teamwork, Tools, TurnEnd, TurnId, TurnResult,
-    TurnState, Usage, Why,
+    ConversationSummary, DEEPEST, Engine, Errand, Exact, Failure, FailureKind, FlowId, FlowRunId,
+    FolderId, GroupId, InvalidId, InvitationId, Language, Line, Message, MessageId, NewMessage,
+    NoteId, NoticeWay, OffReason, Page, PageId, PersonId, Place, Profile, Project, ProjectId,
+    ProposalId, ProviderId, ReadyToStart, Removal, Role, RoutineId, RunState, SecretId, Shape,
+    SkillIcon, SkillId, StartedTurn, Step, StepKind, StepStatus, SwitchWhy, Switched, Teamwork,
+    Tools, TurnEnd, TurnId, TurnResult, TurnState, Usage, Why,
 };
 pub use usage::{AgentUsage, Month, MonthUsage};
 

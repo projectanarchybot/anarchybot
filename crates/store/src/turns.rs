@@ -8,7 +8,7 @@ use crate::{
     agents::agent,
     approvals, attachments,
     conversations::{is_removed, touch},
-    spending, steering, team,
+    flows, spending, steering, team,
 };
 
 /// Messages an agent receives at most when it has to catch up.
@@ -165,6 +165,7 @@ impl Store {
                 .query_row(sql, params![conversation_id, agent_id], |row| row.get(0))
                 .optional()?
                 .map(TurnId);
+            flows::settle(connection, at)?;
             Ok((running, cancelled))
         };
         self.writer.write(change).await
@@ -247,10 +248,11 @@ impl Store {
                     .prepare_cached(sql)?
                     .query_row(params![conversation_id, agent_id, id], |row| row.get(0))?;
                 if is_latest {
-                    enqueue(connection, &conversation_id, &agent_id)?;
+                    team::again(connection, TurnId(id), &conversation_id, &agent_id)?;
                 }
                 changed.push(conversation_id);
             }
+            flows::settle(connection, at)?;
             Ok(changed)
         };
         self.writer.write(change).await
@@ -367,7 +369,8 @@ impl Store {
             connection.execute(
                 "DELETE FROM turns WHERE state = 'running' AND answer IS NULL AND EXISTS (
                     SELECT 1 FROM turns q WHERE q.conversation_id = turns.conversation_id
-                    AND q.agent_id = turns.agent_id AND q.state = 'queued' AND q.asked = 0)",
+                    AND q.agent_id = turns.agent_id AND q.state = 'queued' AND q.asked = 0
+                    AND q.run IS NULL) AND run IS NULL",
                 [],
             )?;
             connection.execute(
@@ -381,6 +384,7 @@ impl Store {
                 [at],
             )?;
             steering::settle_all(connection)?;
+            flows::settle(connection, at)?;
             Ok(())
         };
         self.writer.write(change).await
@@ -431,12 +435,16 @@ fn begin(
         .execute(params![id.0, at, latest, answer_seq, account, unpriced])?;
 
     let errand = team::errand(connection, id)?;
+    let step = flows::brief(connection, id)?;
+    // What someone else asked for: it is given what it needs, and none of the conversation.
+    let apart = errand.is_some() || step.is_some();
     team::answers(connection, id, answer_seq)?;
     // One a teammate asked for starts anew: what it was asked, and what it may do, stay out of
     // the session of the agent's own answers.
-    let before = match errand {
-        Some(_) => None,
-        None => before(connection, &conversation_id, &agent_id, id)?,
+    let before = if apart {
+        None
+    } else {
+        before(connection, &conversation_id, &agent_id, id)?
     };
     let switched = switched(connection, before.as_ref(), &via)?;
     if let Some(switched) = &switched {
@@ -455,9 +463,10 @@ fn begin(
         }) => Some(done(connection, answer)?),
         _ => None,
     };
-    let kept = match errand {
-        Some(_) => None,
-        None => session(connection, &conversation_id, &agent, &via)?,
+    let kept = if apart {
+        None
+    } else {
+        session(connection, &conversation_id, &agent, &via)?
     };
     let (session, seen) = kept.unzip();
     let folder = folder(connection, &conversation_id, &agent)?;
@@ -496,6 +505,7 @@ fn begin(
             asked: team::asked_by(connection, answer_seq)?,
         },
         errand,
+        step,
         answered: approvals::tell(connection, &conversation_id, &agent_id)?,
         conversation_id,
         agent,
@@ -744,6 +754,9 @@ fn finish(
         ])?;
     }
     touch(connection, &conversation_id, end.at)?;
+    if !end.retried {
+        flows::settle(connection, end.at)?;
+    }
     Ok(false)
 }
 

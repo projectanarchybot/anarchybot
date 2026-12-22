@@ -6,7 +6,7 @@ use rusqlite::{
 };
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de::Error};
 
-use crate::{Over, Via};
+use crate::{Over, StepBrief, Via};
 
 const LONGEST_ID: usize = 64;
 
@@ -95,7 +95,9 @@ text_ids!(
     PersonId,
     InvitationId,
     GroupId,
-    FolderId
+    FolderId,
+    FlowId,
+    FlowRunId
 );
 
 impl PersonId {
@@ -184,6 +186,13 @@ text_enums! {
     }
     /// How the server picked who answers a message that names nobody.
     Why { Last = "last", Role = "role", Only = "only" }
+    /// Where a run of a flow stands.
+    RunState {
+        Running = "running",
+        Done = "done",
+        Stopped = "stopped",
+        Failed = "failed",
+    }
     TurnState {
         Queued = "queued",
         Running = "running",
@@ -232,6 +241,8 @@ text_enums! {
         Fill = "fill",
         /// What only the person does in the browser.
         Handover = "handover",
+        /// A flow that asks before its next step.
+        Step = "step",
     }
     StepStatus {
         Running = "running",
@@ -266,7 +277,12 @@ text_enums! {
     /// Where a routine writes: always in one conversation, or in a new one each time.
     Place { Same = "same", New = "new" }
     /// Why a routine turned itself off.
-    OffReason { Agent = "agent", Folder = "folder" }
+    OffReason {
+        Agent = "agent",
+        Folder = "folder",
+        /// Its flow was removed.
+        Flow = "flow",
+    }
     /// The language of who reads what the server writes by itself.
     Language { Pt = "pt", En = "en" }
     /// How the person is told of things while away.
@@ -643,6 +659,8 @@ pub struct StartedTurn {
     pub answered: Vec<Answered>,
     /// Present when a teammate asked for this turn.
     pub errand: Option<Errand>,
+    /// Present when the turn is a step of a flow.
+    pub step: Option<StepBrief>,
 }
 
 /// What a turn would start with, known ahead of it.
@@ -729,6 +747,9 @@ pub struct TurnEnd {
     /// starts from what was known before.
     pub session: Option<String>,
     pub usage: Usage,
+    /// The turn is put back in line right away, with another account: a flow it is a step of
+    /// does not stop for it.
+    pub retried: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

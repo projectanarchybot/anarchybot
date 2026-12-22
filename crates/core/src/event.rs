@@ -12,6 +12,8 @@ pub enum Event {
     Workspace,
     /// A routine was made, changed, removed or run.
     Routines,
+    /// A flow was made, changed or removed.
+    Flows,
     /// A page, a note or a proposal was made, changed or removed.
     Memory,
     /// A skill, its users or a suggestion was made, changed, read or removed.

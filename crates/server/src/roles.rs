@@ -11,6 +11,7 @@ pub(crate) fn least(command: &Command) -> Role {
         // Reading, and what is of the asking browser alone.
         Command::Answered
         | Command::EndSession { .. }
+        | Command::Flows
         | Command::Handoffs { .. }
         | Command::Memory
         | Command::MemoryNotes { .. }
@@ -43,6 +44,7 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::NewCallAddress { .. }
         | Command::OpenPreview { .. }
         | Command::PreviewPorts
+        | Command::PutFlow { .. }
         | Command::PutFolder { .. }
         | Command::PutGroup { .. }
         | Command::PutMemoryPage { .. }
@@ -53,6 +55,7 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::RemoveAgent { .. }
         | Command::RemoveAttachment { .. }
         | Command::RemoveConversation { .. }
+        | Command::RemoveFlow { .. }
         | Command::RemoveFolder { .. }
         | Command::RemoveGroup { .. }
         | Command::RemoveMemoryNote { .. }
@@ -63,11 +66,13 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::RestoreMemoryVersion { .. }
         | Command::RestoreSkillVersion { .. }
         | Command::Resume { .. }
+        | Command::RunFlow { .. }
         | Command::RunRoutine { .. }
         | Command::Send { .. }
         | Command::Steer { .. }
         | Command::Stop { .. }
         | Command::StopAssembly
+        | Command::StopFlow { .. }
         | Command::Typing { .. }
         | Command::UpdateAgent { .. }
         | Command::WaitReset { .. } => Role::Member,
@@ -156,7 +161,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 100);
+        assert_eq!(kinds.len(), 105);
         Ok(())
     }
 }

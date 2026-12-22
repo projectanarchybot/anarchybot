@@ -387,7 +387,11 @@ impl Session {
             Command::Answer {
                 approval_id,
                 answer,
+                text,
             } => {
+                if let Some(text) = text {
+                    core.add_to_step(approval_id.clone(), &text).await?;
+                }
                 let by = self.who.other_than_owner();
                 core.answer_by(approval_id, answer, by).await?;
             }
@@ -475,6 +479,25 @@ impl Session {
                 conversation_id,
                 folder_id,
             } => core.move_conversation(conversation_id, folder_id).await?,
+            Command::Flows => return self.flows().await,
+            Command::PutFlow { id, name, steps } => {
+                core.save_flow(self.project()?, id, &name, steps).await?;
+                return self.flows().await;
+            }
+            Command::RemoveFlow { id } => {
+                core.remove_flow(id).await?;
+                return self.flows().await;
+            }
+            Command::RunFlow {
+                id,
+                conversation_id,
+                message,
+            } => {
+                core.run_flow(id, conversation_id.clone(), self.said(message))
+                    .await?;
+                self.show(&[conversation_id]).await?;
+            }
+            Command::StopFlow { run_id } => core.stop_flow(run_id).await?,
             Command::Routines => return self.routines().await,
             Command::PutRoutine { routine } => {
                 core.save_routine(self.project()?, routine).await?;
@@ -637,6 +660,11 @@ impl Session {
     pub(crate) fn project(&self) -> Result<ProjectId, CoreError> {
         let project = self.project.clone();
         Ok(project.ok_or(StoreError::NotFound("project"))?)
+    }
+
+    async fn flows(&self) -> Result<Option<Payload>, CoreError> {
+        let flows = self.app.core.flows(self.project()?).await?;
+        Ok(Some(Payload::Flows(flows)))
     }
 
     async fn routines(&self) -> Result<Option<Payload>, CoreError> {

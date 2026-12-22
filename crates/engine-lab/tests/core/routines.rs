@@ -13,6 +13,7 @@ fn plan(agent: &AgentId, task: &str, when: When) -> RoutinePlan {
         id: RoutineId::random(),
         name: "Avisos".to_owned(),
         agent_id: agent.clone(),
+        flow_id: None,
         task: task.to_owned(),
         on: true,
         when,

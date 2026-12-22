@@ -15,12 +15,11 @@ use sha2::Sha256;
 use tokio::time::sleep;
 
 use crate::{
-    Core, CoreError, Event, Inner, existing_folder, log, notices::Happened, now,
+    Core, CoreError, Event, Inner, LONGEST_TASK, existing_folder, log, notices::Happened, now,
     prompt::outside_data, vault::Secret,
 };
 
 const LONGEST_NAME: usize = 80;
-const LONGEST_TASK: usize = 20_000;
 /// Shorter intervals would spend without anyone noticing.
 const SHORTEST_INTERVAL: u32 = 5;
 const LONGEST_INTERVAL: u32 = 31 * 24 * 60;
@@ -249,6 +248,9 @@ impl Inner {
             team.clone(),
         );
         drop(order);
+        if plan.flow_id.is_some() {
+            self.after_step(conversation_id).await;
+        }
         self.follow_up(conversation_id).await;
         self.tell(Event::Routines);
         Ok(fired)
