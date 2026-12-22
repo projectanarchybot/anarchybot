@@ -12,8 +12,9 @@ use crate::{
     wire::{Change, Command, Conversation, Doing, Notice, Older, Shown, Stamped, Written, frame},
 };
 
-/// Messages sent at once when a conversation is opened, and in each older page.
-const PAGE: u32 = 50;
+/// Messages sent at once when a conversation is opened, and in each older page. The same as `PAGE`
+/// in the screen: enough to fill a tall window, few enough to open at once.
+const PAGE: u32 = 15;
 
 pub(crate) struct Session {
     app: Arc<App>,
