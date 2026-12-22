@@ -34,6 +34,9 @@ pub struct ClaudeOptions {
     pub launch: Launch,
     pub model: String,
     pub system_prompt: String,
+    /// Added to the system prompt of a new process. It grows while the team works, so one already
+    /// running keeps what it started with.
+    pub memory: String,
     /// Built-in tools the model may use. Empty means none.
     pub tools: Vec<String>,
     /// Tools of our own, which the process asks us to use. They cost nothing when there are none.
@@ -48,7 +51,8 @@ pub struct ClaudeOptions {
 impl ClaudeOptions {
     /// Whether a process started with `other` can serve these options.
     ///
-    /// `resume` is left out on purpose: a live process already holds its session.
+    /// `resume` is left out on purpose, as a live process already holds its session, and so is
+    /// `memory`, which is not worth a restart.
     pub(crate) fn same_process(&self, other: &Self) -> bool {
         self.session_id == other.session_id
             && self.launch == other.launch
@@ -107,6 +111,7 @@ impl ClaudeConversation {
         } else {
             "--session-id"
         };
+        let system_prompt = format!("{}{}", options.system_prompt, options.memory);
         let args = [
             "-p",
             "--input-format",
@@ -131,7 +136,7 @@ impl ClaudeConversation {
             "--model",
             &options.model,
             "--system-prompt",
-            &options.system_prompt,
+            &system_prompt,
             session_flag,
             &session_id,
         ];

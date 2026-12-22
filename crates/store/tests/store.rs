@@ -2,6 +2,8 @@
 
 #[path = "store/history.rs"]
 mod history;
+#[path = "store/memory.rs"]
+mod memory;
 
 use anarchy_store::{
     AgentId, AgentTurn, Answer, Approval, ApprovalId, Ask, Autonomy, Color, Conversation,

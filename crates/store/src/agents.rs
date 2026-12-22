@@ -125,6 +125,7 @@ impl Store {
                 "DELETE FROM participants WHERE agent_id = ?1",
                 "DELETE FROM sessions WHERE agent_id = ?1",
                 "DELETE FROM turns WHERE agent_id = ?1 AND state = 'queued'",
+                "DELETE FROM memory_proposals WHERE agent_id = ?1",
                 "UPDATE routines SET enabled = 0, off_reason = 'agent', next_at = NULL
                     WHERE agent_id = ?1 AND enabled",
             ] {

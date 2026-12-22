@@ -72,3 +72,24 @@ export function decodeEntities(text: string): string {
     return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : whole
   })
 }
+
+const PAGE_LINK = /^\[\[([^[\]\n]+)\]\]/
+
+/** A page of the memory, where `[[Title]]` is a link to the page of that title. */
+export function parsePage(text: string): Token[] {
+  return new Lexer({
+    gfm: true,
+    breaks: true,
+    extensions: {
+      renderers: {},
+      childTokens: {},
+      startInline: [(source) => source.indexOf('[[')],
+      inline: [
+        (source) => {
+          const link = PAGE_LINK.exec(source)
+          return link ? { type: 'wiki', raw: link[0], title: link[1]?.trim() ?? '' } : undefined
+        },
+      ],
+    },
+  }).lex(text)
+}

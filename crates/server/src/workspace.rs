@@ -49,7 +49,10 @@ async fn common(app: &App) -> Result<Common, CoreError> {
 }
 
 async fn read(app: &App, common: &Common, shown: &ProjectUse) -> Result<Utf8Bytes, CoreError> {
-    let conversations = app.core.conversations(shown.project.id.clone()).await?;
+    let (conversations, proposals) = tokio::try_join!(
+        app.core.conversations(shown.project.id.clone()),
+        app.core.proposals_waiting(shown.project.id.clone()),
+    )?;
     let names: HashMap<_, _> = common
         .agents
         .iter()
@@ -119,6 +122,8 @@ async fn read(app: &App, common: &Common, shown: &ProjectUse) -> Result<Utf8Byte
         live,
         requests: &common.requests,
         routines_rev: app.hub.routines_rev(),
+        memory_rev: app.hub.memory_rev(),
+        proposals,
         spend: Spend {
             used_usd: common.spending.used_usd,
             estimated: common.spending.agents.iter().any(|one| one.estimated),

@@ -11,6 +11,7 @@ mod error;
 mod event;
 mod gate;
 mod history;
+mod memory;
 mod mention;
 mod policy;
 mod prices;

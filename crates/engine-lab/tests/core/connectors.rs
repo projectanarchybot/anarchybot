@@ -16,6 +16,10 @@ use super::{ENGINES, ask, converse_and_wait, fake, last_text, messages, next_req
 
 const KEY: &str = "chave-do-conector";
 const VALUE: &str = "v4lue-muito-secreto";
+/// What every agent is offered, before what is given to it.
+const MEMORY: &str = "tools: search_memory read_memory propose_memory";
+/// And with the two tools of the connector.
+const WITH_CRM: &str = "tools: search_memory read_memory propose_memory crm_say crm_fail";
 
 async fn connect(team: &Team, mcp: &FakeMcp, way: &str, name: &str) -> Result<ConnectorId> {
     let id = ConnectorId::random();
@@ -72,7 +76,7 @@ async fn an_agent_is_offered_the_tools_of_its_connectors_and_each_use_is_judged(
             let what = format!("{engine:?} {way} {autonomy:?}");
 
             let (_, listed, _) = allowing_all(&team, &nina, "tools").await?;
-            assert_eq!(listed, "tools: crm_say crm_fail", "{what}");
+            assert_eq!(listed, WITH_CRM, "{what}");
 
             let text = r#"tool crm_say {"text":"oi"}"#;
             let (asked, answered, id) = allowing_all(&team, &nina, text).await?;
@@ -190,7 +194,7 @@ async fn a_connector_that_fails_for_a_moment_keeps_its_tools_for_a_while() -> Re
     let id = connect(&team, &mcp, "json", "Crm").await?;
     let nina = agent_using(&team, Engine::Codex, Autonomy::Act, &id).await?;
     let (_, listed, conversation) = allowing_all(&team, &nina, "tools").await?;
-    assert_eq!(listed, "tools: crm_say crm_fail");
+    assert_eq!(listed, WITH_CRM);
 
     mcp.set_down(true);
     // This turn finds the list old and asks again behind its back.
@@ -205,14 +209,14 @@ async fn a_connector_that_fails_for_a_moment_keeps_its_tools_for_a_while() -> Re
 
     // The same thread, which would otherwise have been told the whole story.
     let said = ask(&team, &conversation, &nina, "tools").await?;
-    assert_eq!(said, "tools: crm_say crm_fail");
+    assert_eq!(said, WITH_CRM);
     let said = ask(&team, &conversation, &nina, "tool crm_say {}").await?;
     assert_eq!(said, "error: Crm: the connector did not answer.");
 
     sleep(KEPT).await;
     let said = ask(&team, &conversation, &nina, "tools").await?;
     assert!(said.starts_with("<message"), "{said}");
-    assert_eq!(ask(&team, &conversation, &nina, "tools").await?, "tools: ");
+    assert_eq!(ask(&team, &conversation, &nina, "tools").await?, MEMORY);
     Ok(())
 }
 
@@ -299,14 +303,14 @@ async fn a_secret_is_used_without_being_seen_and_always_asks() -> Result<()> {
 }
 
 #[tokio::test]
-async fn an_agent_with_nothing_is_offered_nothing() -> Result<()> {
+async fn an_agent_with_nothing_is_offered_only_the_memory() -> Result<()> {
     for engine in ENGINES {
         let team = Team::start(fake(), 4).await?;
         let nina = team.agent("Nina", engine).await?;
 
         let id = converse_and_wait(&team, &nina, "tools").await?;
 
-        assert_eq!(last_text(&team, &id).await?, "tools: ", "{engine:?}");
+        assert_eq!(last_text(&team, &id).await?, MEMORY, "{engine:?}");
     }
     Ok(())
 }

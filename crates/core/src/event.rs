@@ -12,6 +12,8 @@ pub enum Event {
     Workspace,
     /// A routine was made, changed, removed or run.
     Routines,
+    /// A page, a note or a proposal was made, changed or removed.
+    Memory,
     Message {
         conversation_id: ConversationId,
         message: Message,

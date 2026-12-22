@@ -12,7 +12,9 @@ mod changes;
 mod connectors;
 mod conversations;
 mod error;
+mod memory;
 mod overview;
+mod proposals;
 mod readers;
 mod routines;
 mod schema;
@@ -43,7 +45,9 @@ pub use browsers::Browser;
 pub use connectors::Connector;
 pub use conversations::Sent;
 pub use error::StoreError;
+pub use memory::{MemoryPage, Origin, PageDraft, PageFound, PageName, PageVersion, Source};
 pub use overview::ProjectUse;
+pub use proposals::{Kept, MemoryOverview, Note, NoteCount, PageListing, Proposal, ProposedPage};
 pub use routines::{Fired, Firing, Routine, RoutinePlan, RoutineRun, When};
 pub use search::Found;
 pub use secrets::{Sealed, SecretSummary};
@@ -53,9 +57,10 @@ pub use types::{
     Agent, AgentId, AgentTurn, Answer, Answered, Approval, ApprovalId, Asked, Attached, Attachment,
     AttachmentId, AttachmentKind, Autonomy, Before, BrowserId, Changed, Color, ConnectorError,
     ConnectorId, Conversation, ConversationId, ConversationSummary, Engine, Exact, Failure,
-    FailureKind, InvalidId, Line, Message, MessageId, NewMessage, OffReason, Page, Place, Profile,
-    Project, ProjectId, ReadyToStart, Removal, RoutineId, SecretId, Shape, StartedTurn, Step,
-    StepKind, StepStatus, Tools, TurnEnd, TurnId, TurnResult, TurnState, Usage,
+    FailureKind, InvalidId, Line, Message, MessageId, NewMessage, NoteId, OffReason, Page, PageId,
+    Place, Profile, Project, ProjectId, ProposalId, ReadyToStart, Removal, RoutineId, SecretId,
+    Shape, StartedTurn, Step, StepKind, StepStatus, Tools, TurnEnd, TurnId, TurnResult, TurnState,
+    Usage,
 };
 pub use usage::{AgentUsage, Month, MonthUsage};
 

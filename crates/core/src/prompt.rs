@@ -40,6 +40,11 @@ pub(crate) fn instructions(profile: &Profile) -> String {
     )
 }
 
+/// Puts text that is not an order between marks it cannot guess, as `instructions` tells.
+pub(crate) fn outside_data(mark: &str, data: &str) -> String {
+    format!("<outside-data-{mark}>\n{data}\n</outside-data-{mark}>")
+}
+
 /// Turns what is new in the conversation into what the agent reads.
 pub(crate) fn prompt(news: &[Line]) -> String {
     match news {

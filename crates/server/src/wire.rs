@@ -4,7 +4,8 @@ use anarchy_core::{Activity, ActivityState, Changes, DiffLine, Event, Secret};
 use anarchy_store::{
     Agent, AgentId, AgentSpending, Answer, Approval, ApprovalId, Asked, Attachment, AttachmentId,
     BrowserId, Color, ConnectorError, ConnectorId, ConversationId, Engine, FailureKind, Found,
-    Message, MessageId, MonthUsage, Profile, ProjectId, Routine, RoutineId, RoutinePlan, SecretId,
+    MemoryOverview, MemoryPage, Message, MessageId, MonthUsage, Note, NoteId, PageDraft, PageFound,
+    PageId, PageVersion, Profile, ProjectId, ProposalId, Routine, RoutineId, RoutinePlan, SecretId,
     Shape, Step, StepKind,
 };
 use axum::extract::ws::Utf8Bytes;
@@ -154,6 +155,39 @@ pub(crate) enum Command {
     NewCallAddress {
         id: RoutineId,
     },
+    /// The memory of the project of the tab: its pages, the notes and what waits.
+    Memory,
+    MemoryPage {
+        id: PageId,
+    },
+    PutMemoryPage {
+        page: PageDraft,
+    },
+    RemoveMemoryPage {
+        id: PageId,
+    },
+    MemoryVersions {
+        id: PageId,
+    },
+    RestoreMemoryVersion {
+        id: PageId,
+        version: u32,
+    },
+    SearchMemory {
+        text: String,
+    },
+    MemoryNotes {
+        agent_id: AgentId,
+    },
+    RemoveMemoryNote {
+        id: NoteId,
+    },
+    AnswerProposal {
+        id: ProposalId,
+        keep: bool,
+        /// What the person chose instead of what was proposed.
+        text: Option<String>,
+    },
 }
 
 #[derive(Debug, Deserialize)]
@@ -220,6 +254,8 @@ pub(crate) enum Reason {
     Offline,
     Invalid,
     Busy,
+    Changed,
+    NoRoom,
     Server,
 }
 
@@ -239,6 +275,11 @@ pub(crate) enum Payload {
     Usage(MonthUsage),
     Routines(Routines),
     CallAddress(CallAddress),
+    Memory(MemoryOverview),
+    MemoryPage(MemoryPage),
+    Versions(Vec<PageVersion>),
+    MemoryFound(Vec<PageFound>),
+    Notes(Vec<Note>),
 }
 
 #[derive(Debug, Serialize)]
@@ -377,6 +418,12 @@ pub(crate) struct Workspace<'a> {
     /// Another one means the routines are to be asked for again.
     #[serde(rename = "routinesRev", skip_serializing_if = "is_zero")]
     pub(crate) routines_rev: u32,
+    /// The same for the memory.
+    #[serde(rename = "memoryRev", skip_serializing_if = "is_zero")]
+    pub(crate) memory_rev: u32,
+    /// What the agents of this project want to keep and the person has not answered.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub(crate) proposals: u32,
 }
 
 /// What was spent this month.
@@ -670,7 +717,7 @@ impl Change {
     /// The change an event makes to one conversation, and to which.
     pub(crate) fn of(event: Event) -> Option<(ConversationId, Self)> {
         let change = match event {
-            Event::Workspace | Event::Routines => return None,
+            Event::Workspace | Event::Routines | Event::Memory => return None,
             Event::Team {
                 conversation_id,
                 agent_ids,

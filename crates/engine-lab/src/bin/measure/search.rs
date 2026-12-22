@@ -1,5 +1,5 @@
-//! How long a search takes with a hundred thousand messages, and filling the index of a database
-//! that had none.
+//! How long a search takes with a hundred thousand messages and with five thousand pages of
+//! memory, and filling the index of a database that had none.
 
 use std::{
     path::Path,
@@ -7,7 +7,8 @@ use std::{
 };
 
 use anarchy_store::{
-    Conversation, ConversationId, MessageId, NewMessage, Project, ProjectId, Store,
+    Conversation, ConversationId, MessageId, NewMessage, Origin, PageDraft, PageId, Project,
+    ProjectId, Store,
 };
 use anyhow::{Result, ensure};
 use futures_util::future::try_join_all;
@@ -23,6 +24,8 @@ const PER_MESSAGE: u64 = 40;
 /// Sent at once, so that the writer saves them together.
 const AT_ONCE: u64 = 1000;
 const TIMES: usize = 40;
+const PAGES: u64 = 5000;
+const PER_PAGE: u64 = 200;
 
 /// Numbers that look random and are the same in every run.
 struct Dice(u64);
@@ -40,6 +43,10 @@ impl Dice {
     fn word(&mut self) -> String {
         let among = 1 + self.under(WORDS);
         spelled(self.under(among))
+    }
+
+    fn words(&mut self, many: u64) -> String {
+        (0..many).map(|_| self.word()).collect::<Vec<_>>().join(" ")
     }
 }
 
@@ -118,8 +125,43 @@ pub(crate) async fn run(limit: Option<Duration>) -> Result<()> {
         let what = format!("search: {name}");
         slowest = slowest.max(report_percentiles(&what, &times, &[50, 95])?);
     }
+    slowest = slowest.max(memory(&store, &large).await?);
     store.close();
     within(slowest, limit)
+}
+
+/// Searches the pages of a project, and returns the slowest 95th percentile.
+async fn memory(store: &Store, project: &Project) -> Result<Duration> {
+    let mut dice = Dice(2);
+    let saving = (0..PAGES).map(|number| {
+        let draft = PageDraft {
+            id: PageId::random(),
+            folder: String::new(),
+            title: format!("{} {number}", dice.word()),
+            text: dice.words(PER_PAGE),
+            version: 0,
+        };
+        store.save_page(project.id.clone(), draft, Origin::default(), number as i64)
+    });
+    try_join_all(saving).await?;
+    let mut slowest = Duration::ZERO;
+    for (name, text) in [
+        ("the most used word", spelled(0)),
+        ("a rare word", spelled(WORDS - 7)),
+        ("one letter", "b".to_owned()),
+    ] {
+        let mut times = Vec::with_capacity(TIMES);
+        for _ in 0..TIMES {
+            let started = Instant::now();
+            let found = store.search_pages(project.id.clone(), &text).await?;
+            times.push(started.elapsed());
+            ensure!(!found.is_empty(), "{name}: nothing found");
+        }
+        times.sort_unstable();
+        let what = format!("memory: {name}");
+        slowest = slowest.max(report_percentiles(&what, &times, &[50, 95])?);
+    }
+    Ok(slowest)
 }
 
 async fn write(store: &Store, large: &Project, small: &Project) -> Result<()> {
@@ -127,10 +169,7 @@ async fn write(store: &Store, large: &Project, small: &Project) -> Result<()> {
     let mut message = |at: u64| NewMessage {
         id: MessageId::random(),
         at: at as i64,
-        text: (0..PER_MESSAGE)
-            .map(|_| dice.word())
-            .collect::<Vec<_>>()
-            .join(" "),
+        text: dice.words(PER_MESSAGE),
     };
     let mut conversations = Vec::new();
     for number in 0..CONVERSATIONS {

@@ -24,6 +24,11 @@ pub enum StoreError {
     Taken,
     #[error("the conversation cannot hold more files")]
     Full,
+    #[error("there is no room for more {0}")]
+    NoRoom(&'static str),
+    /// Another change arrived first, and nothing was overwritten.
+    #[error("it was changed meanwhile")]
+    Changed,
     #[error("the file is damaged, or is not a database of this program")]
     Damaged,
 }

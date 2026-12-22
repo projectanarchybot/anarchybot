@@ -56,6 +56,11 @@ pub enum Action {
         /// The whole request, with no value in it.
         written: String,
     },
+    /// A tool of ours that reads or proposes what the team keeps.
+    Memory {
+        /// What it was asked about: the words, the title or the note.
+        about: String,
+    },
     /// Anything not known here.
     Other,
 }

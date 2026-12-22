@@ -1,4 +1,4 @@
-//! Finds messages by their words.
+//! Finds messages by their words, and keeps what the other searches share with it.
 
 use rusqlite::{Connection, params};
 use serde::Serialize;
@@ -6,19 +6,19 @@ use serde::Serialize;
 use crate::{AgentId, ConversationId, MessageId, ProjectId, Store, StoreError};
 
 /// Results sent at most.
-const MOST: u32 = 30;
+pub(crate) const MOST: u32 = 30;
 /// The newest matches, among which the best are chosen. Ranking all of them would take longer the
 /// more that was ever said, and an old match seldom is the one looked for.
-const RANKED: u32 = 500;
+pub(crate) const RANKED: u32 = 500;
 /// Words around what was found.
-const AROUND: u32 = 24;
+pub(crate) const AROUND: u32 = 24;
 /// Words of a search that count.
 const WORDS: usize = 12;
 /// Messages put in the index at a time, so that other changes never wait long.
 const PIECE: u32 = 200;
 /// What the index puts around a word it found. Taken out again before anything is sent.
-const START: char = '\u{1}';
-const END: char = '\u{2}';
+pub(crate) const START: char = '\u{1}';
+pub(crate) const END: char = '\u{2}';
 
 /// A message that has the words, with the piece of it where they are.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -127,7 +127,7 @@ fn index_piece(connection: &Connection) -> Result<bool, StoreError> {
 
 /// What is asked of the index for what the person typed. Each word is quoted, so that nothing typed
 /// is read as an instruction to it.
-fn query(text: &str) -> Option<String> {
+pub(crate) fn query(text: &str) -> Option<String> {
     let words: Vec<String> = text
         .split_whitespace()
         .filter(|word| word.chars().any(char::is_alphanumeric))
@@ -138,7 +138,7 @@ fn query(text: &str) -> Option<String> {
 }
 
 /// A piece of a message around the first word found in it.
-fn parts(piece: &str) -> (String, String, String) {
+pub(crate) fn parts(piece: &str) -> (String, String, String) {
     let (before, rest) = piece.split_once(START).unwrap_or((piece, ""));
     let (matched, after) = rest.split_once(END).unwrap_or((rest, ""));
     let after = after.replace([START, END], "");

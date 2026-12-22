@@ -117,6 +117,7 @@ pub fn plain_claude(program: &Path, cwd: &Path, model: &str) -> ClaudeOptions {
         launch: Launch::new(program, cwd),
         model: model.to_owned(),
         system_prompt: "Answer in one short sentence.".to_owned(),
+        memory: String::new(),
         tools: Vec::new(),
         offered: Arc::default(),
         read_also: Vec::new(),

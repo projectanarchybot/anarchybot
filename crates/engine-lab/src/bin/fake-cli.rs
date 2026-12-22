@@ -105,6 +105,8 @@ struct Turn<'a> {
     key: Option<&'a str>,
     /// The folders besides the working one that may be read. Empty when anything may.
     read_also: &'a [String],
+    /// What it was told beside the prompt: who it is.
+    told: &'a str,
     /// Sends one piece of the answer.
     say: &'a dyn Fn(&str),
     /// Uses a tool on something, asking first. Returns whether it was allowed.
@@ -224,6 +226,7 @@ impl Turn<'_> {
                 }
             }
             "session" => (self.say)(self.session),
+            "told" => (self.say)(self.told),
             // Writes, deletes and commits as an agent with commands would.
             "sh" => {
                 let done = Command::new("sh")
@@ -300,6 +303,11 @@ fn claude() -> io::Result<()> {
         let mut record = fs::OpenOptions::new().append(true).open(RECORD_STARTS)?;
         writeln!(record, "{}", std::process::id())?;
     }
+    let told = args
+        .windows(2)
+        .find(|pair| pair[0] == "--system-prompt")
+        .map(|pair| pair[1].clone())
+        .unwrap_or_default();
     let stop = Arc::new(AtomicBool::new(false));
     let answers = Answers::default();
     let mut turns = 0_u32;
@@ -343,14 +351,19 @@ fn claude() -> io::Result<()> {
         let stop = Arc::clone(&stop);
         let session = session.clone();
         let read_also = read_also.clone();
+        let told = told.clone();
         let answers = answers.clone();
         running = Some(thread::spawn(move || {
             let prompt = message["message"]["content"][0]["text"]
                 .as_str()
                 .unwrap_or_default();
-            claude_turn(
-                prompt, &session, &read_also, turns, has_tools, &stop, &answers,
-            );
+            let start = Start {
+                session: &session,
+                read_also: &read_also,
+                told: &told,
+                has_tools,
+            };
+            claude_turn(prompt, &start, turns, &stop, &answers);
         }));
     }
     Ok(())
@@ -443,15 +456,15 @@ fn claude_call(answers: &Answers, name: &str, input: &Value) -> (String, bool) {
     (text.to_owned(), ok)
 }
 
-fn claude_turn(
-    prompt: &str,
-    session: &str,
-    read_also: &[String],
-    number: u32,
+/// What a Claude Code process was started with.
+struct Start<'a> {
+    session: &'a str,
+    read_also: &'a [String],
+    told: &'a str,
     has_tools: bool,
-    stop: &AtomicBool,
-    answers: &Answers,
-) {
+}
+
+fn claude_turn(prompt: &str, start: &Start, number: u32, stop: &AtomicBool, answers: &Answers) {
     emit(&json!({"type": "system", "subtype": "init", "session_id": "fake"}).to_string());
     let say = |text: &str| {
         let delta = json!({"type": "text_delta", "text": text});
@@ -464,15 +477,16 @@ fn claude_turn(
     let key = std::env::var("ANTHROPIC_API_KEY").ok();
     let end = Turn {
         prompt,
-        session,
+        session: start.session,
         stop,
         folder: Path::new("."),
         key: key.as_deref(),
-        read_also,
+        read_also: start.read_also,
+        told: start.told,
         say: &say,
         act: &|kind, target| claude_use(answers, kind, target),
         offered: &|| {
-            if has_tools {
+            if start.has_tools {
                 claude_offered(answers)
             } else {
                 Vec::new()
@@ -516,6 +530,12 @@ fn codex() -> io::Result<()> {
     let mut folders = HashMap::new();
     // The tools a thread began with, which resuming it does not change.
     let mut offered: HashMap<String, Vec<String>> = HashMap::new();
+    // Who the agent of each thread was last said to be.
+    let mut told: HashMap<String, String> = HashMap::new();
+    let instructions = |params: &Value| {
+        let text = params["developerInstructions"].as_str();
+        text.unwrap_or_default().to_owned()
+    };
     for line in io::stdin().lock().lines() {
         let message: Value = serde_json::from_str(&line?)?;
         let params = &message["params"];
@@ -540,6 +560,7 @@ fn codex() -> io::Result<()> {
                     .filter_map(|tool| tool["name"].as_str().map(str::to_owned))
                     .collect();
                 offered.insert(thread.clone(), names);
+                told.insert(thread.clone(), instructions(params));
                 json!({"thread": {"id": thread}})
             }
             Some("thread/resume")
@@ -555,6 +576,7 @@ fn codex() -> io::Result<()> {
             Some("thread/resume") => {
                 let thread = params["threadId"].as_str().unwrap_or_default();
                 folders.insert(thread.to_owned(), params["cwd"].clone());
+                told.insert(thread.to_owned(), instructions(params));
                 json!({"thread": {"id": thread}})
             }
             Some("turn/interrupt") => {
@@ -581,12 +603,14 @@ fn codex() -> io::Result<()> {
                 let folder = folders.get(thread).and_then(Value::as_str);
                 let folder = folder.unwrap_or_default().to_owned();
                 let offered = offered.get(thread).cloned().unwrap_or_default();
+                let told = told.get(thread).cloned().unwrap_or_default();
                 thread::spawn(move || {
                     let params = &message["params"];
                     let given = Given {
                         folder: &folder,
                         key: key.as_deref(),
                         offered: &offered,
+                        told: &told,
                     };
                     codex_turn(params, &turn, &given, &stop, &answers);
                 });
@@ -684,6 +708,7 @@ struct Given<'a> {
     folder: &'a str,
     key: Option<&'a str>,
     offered: &'a [String],
+    told: &'a str,
 }
 
 fn codex_turn(params: &Value, turn: &str, given: &Given, stop: &AtomicBool, answers: &Answers) {
@@ -699,6 +724,7 @@ fn codex_turn(params: &Value, turn: &str, given: &Given, stop: &AtomicBool, answ
         folder: Path::new(given.folder),
         key: given.key,
         read_also: &[],
+        told: given.told,
         say: &|text| {
             notify(
                 "item/agentMessage/delta",

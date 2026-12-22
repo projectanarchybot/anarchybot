@@ -30,6 +30,7 @@
   const agentsPage = lazy(() => import('./agents/AgentsPage.svelte'))
   const requestsPage = lazy(() => import('./requests/RequestsPage.svelte'))
   const routinesPage = lazy(() => import('./routines/RoutinesPage.svelte'))
+  const memoryPage = lazy(() => import('./memory/MemoryPage.svelte'))
   const settingsPage = lazy(() => import('./settings/SettingsPage.svelte'))
   const usagePage = lazy(() => import('./usage/UsagePage.svelte'))
   const morePage = lazy(() => import('./MorePage.svelte'))
@@ -39,7 +40,7 @@
 
   onMount(() => {
     const prefetch = () =>
-      void Promise.all([agentsPage(), requestsPage(), routinesPage(), settingsPage(), usagePage(), morePage(), search(), newConversation(), folderDialog()])
+      void Promise.all([agentsPage(), requestsPage(), routinesPage(), memoryPage(), settingsPage(), usagePage(), morePage(), search(), newConversation(), folderDialog()])
     // Safari has no idle callback.
     if ('requestIdleCallback' in window) requestIdleCallback(prefetch)
     else setTimeout(prefetch, 1000)
@@ -93,6 +94,10 @@
   {#await routinesPage() then { default: RoutinesPage }}<RoutinesPage workspace={shown} />{/await}
 {/snippet}
 
+{#snippet memory(shown: NonNullable<typeof workspace>)}
+  {#await memoryPage() then { default: MemoryPage }}<MemoryPage workspace={shown} />{/await}
+{/snippet}
+
 {#snippet settings(shown: NonNullable<typeof workspace>)}
   {#await settingsPage() then { default: SettingsPage }}<SettingsPage workspace={shown} />{/await}
 {/snippet}
@@ -124,6 +129,8 @@
         {@render agents(workspace)}
       {:else if app.route.page === 'routines'}
         {@render routines(workspace)}
+      {:else if app.route.page === 'memory'}
+        {@render memory(workspace)}
       {:else if app.route.page === 'requests'}
         {@render requests(workspace)}
       {:else if app.route.page === 'settings'}
