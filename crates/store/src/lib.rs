@@ -25,6 +25,7 @@ mod memory;
 mod notices;
 mod overview;
 mod people;
+mod preferences;
 mod proposals;
 mod readers;
 mod routines;
@@ -75,6 +76,7 @@ pub use notices::{
 };
 pub use overview::ProjectUse;
 pub use people::{Invitation, Person, PersonName, PersonTime, Quiet};
+pub use preferences::Mode;
 pub use proposals::{Kept, MemoryOverview, Note, NoteCount, PageListing, Proposal, ProposedPage};
 pub use routines::{Fired, Firing, Routine, RoutinePlan, RoutineRun, When};
 pub use search::Found;
@@ -87,15 +89,16 @@ pub use spending::{AgentSpending, Over, Spending};
 pub use team::{Askers, HandedOff, Handing, Handoff, NoHandoff, Outcome, Withdrawn};
 pub use turns::Next;
 pub use types::{
-    AccountId, Agent, AgentId, AgentTurn, Answer, Answered, Approval, ApprovalId, Asked, AskedBy,
-    Attached, Attachment, AttachmentId, AttachmentKind, Autonomy, Before, BrowserId, Ceiling,
-    Changed, Chosen, Color, ConnectorError, ConnectorId, Conversation, ConversationId,
-    ConversationSummary, DEEPEST, Engine, Errand, Exact, Failure, FailureKind, FlowId, FlowRunId,
-    FolderId, GroupId, InvalidId, InvitationId, ItemId, Language, Line, Message, MessageId,
-    NewMessage, NoteId, NoticeWay, OffReason, Page, PageId, PersonId, Place, Profile, Project,
-    ProjectId, ProposalId, ProviderId, ReadyToStart, Removal, Role, RoutineId, RunState, SecretId,
-    Shape, SkillIcon, SkillId, Stage, StartedTurn, Step, StepKind, StepStatus, SwitchWhy, Switched,
-    Teamwork, Tools, TurnEnd, TurnId, TurnResult, TurnState, Usage, Why,
+    AccountId, Agent, AgentId, AgentTurn, Answer, AnswerLength, Answered, Approval, ApprovalId,
+    Asked, AskedBy, Attached, Attachment, AttachmentId, AttachmentKind, Autonomy, Before,
+    BrowserId, Ceiling, Changed, Chosen, Color, ConnectorError, ConnectorId, Conversation,
+    ConversationId, ConversationSummary, DEEPEST, Engine, Errand, Exact, Failure, FailureKind,
+    FlowId, FlowRunId, FolderId, GroupId, InvalidId, InvitationId, ItemId, Language, Line, Manner,
+    Message, MessageId, NewMessage, NoteId, NoticeWay, OffReason, Page, PageId, PersonId, Persona,
+    Place, Profile, Project, ProjectId, ProposalId, ProviderId, ReadyToStart, Removal, Role,
+    RoutineId, RunState, SecretId, Shape, SkillIcon, SkillId, Stage, StartedTurn, Step, StepKind,
+    StepStatus, Subject, SwitchWhy, Switched, Teamwork, Tools, TurnEnd, TurnId, TurnResult,
+    TurnState, Usage, Why,
 };
 pub use usage::{AgentUsage, Month, MonthUsage};
 

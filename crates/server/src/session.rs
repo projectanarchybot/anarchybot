@@ -7,7 +7,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use anarchy_core::{CoreError, OpenConversation, Request, Secret, Who};
+use anarchy_core::{CoreError, NewAssistant, OpenConversation, Request, Secret, Who};
 use anarchy_store::{
     AgentId, BrowserId, Choices, ConnectorId, ConversationId, Engine, ItemFilter, MessageId, Month,
     Profile, ProjectId, ProviderId, PushSubscription, Role, RoutineId, Sight, StoreError,
@@ -441,6 +441,40 @@ impl Session {
                 core.update_agent(agent_id, self.typed(profile)).await?;
             }
             Command::RemoveAgent { agent_id } => core.remove_agent(agent_id).await?,
+            Command::SetMode { advanced } => {
+                core.set_advanced(self.who.person.clone(), advanced).await?;
+            }
+            Command::Persona => {
+                let persona = core.persona(self.who.person.clone()).await?;
+                return Ok(Some(Payload::Persona(persona)));
+            }
+            Command::SetPersona { persona } => {
+                core.set_persona(self.who.person.clone(), persona).await?;
+            }
+            Command::StartAssistant {
+                agent_id,
+                conversation_id,
+                message_id,
+                name,
+                shape,
+                color,
+                persona,
+                greeting,
+            } => {
+                let new = NewAssistant {
+                    agent_id,
+                    conversation_id: conversation_id.clone(),
+                    message_id,
+                    project_id: self.project()?,
+                    name,
+                    shape,
+                    color,
+                    persona,
+                    greeting,
+                };
+                core.start_assistant(self.who.person.clone(), new).await?;
+                self.show(&[conversation_id]).await?;
+            }
             Command::RemoveAttachment {
                 conversation_id,
                 id,

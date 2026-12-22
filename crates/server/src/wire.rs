@@ -9,11 +9,11 @@ use anarchy_store::{
     AttachmentId, BrowserId, Chosen, Color, ConnectorError, ConnectorId, ConversationFolder,
     ConversationId, Engine, FailureKind, Flow, FlowId, FlowRun, FlowRunId, FlowStep, FolderId,
     Found, Group, GroupId, Handoff, InvitationId, Item, ItemChange, ItemId, Language,
-    MemoryOverview, MemoryPage, Message, MessageId, MonthUsage, Note, NoteId, NoticeKinds,
+    MemoryOverview, MemoryPage, Message, MessageId, Mode, MonthUsage, Note, NoteId, NoticeKinds,
     NoticePreferences, NoticeWay, PageDraft, PageFound, PageId, PageVersion, PersonId, PersonName,
-    Profile, ProjectId, ProposalId, ProviderId, Quiet, Role, Routine, RoutineId, RoutinePlan,
-    SecretId, Shape, Skill, SkillDraft, SkillId, SkillVersion, SkillsOverview, Stage, Step,
-    StepKind, Teamwork,
+    Persona, Profile, ProjectId, ProposalId, ProviderId, Quiet, Role, Routine, RoutineId,
+    RoutinePlan, SecretId, Shape, Skill, SkillDraft, SkillId, SkillVersion, SkillsOverview, Stage,
+    Step, StepKind, Teamwork,
 };
 use axum::extract::ws::Utf8Bytes;
 use serde::{Deserialize, Serialize};
@@ -118,6 +118,26 @@ pub(crate) enum Command {
     },
     Profile {
         agent_id: AgentId,
+    },
+    /// Everything the program has, or the simple screens: for whoever asks, on every device.
+    SetMode {
+        advanced: bool,
+    },
+    /// What the assistant of whoever asks was told about them.
+    Persona,
+    SetPersona {
+        persona: Persona,
+    },
+    /// The end of the first use: the assistant, and the conversation where it greets.
+    StartAssistant {
+        agent_id: AgentId,
+        conversation_id: ConversationId,
+        message_id: MessageId,
+        name: String,
+        shape: Shape,
+        color: Color,
+        persona: Persona,
+        greeting: String,
     },
     /// The requests of one agent to another since a moment.
     Handoffs {
@@ -593,6 +613,7 @@ pub(crate) enum Payload {
     Folders(Folders),
     ProjectId(ProjectId),
     Profile(Profile),
+    Persona(Persona),
     Handoffs(Vec<Handoff>),
     Proposals(Vec<Profile>),
     Settings(Settings),
@@ -910,6 +931,9 @@ pub(crate) struct Workspace<'a> {
     pub(crate) project: Project,
     pub(crate) projects: Vec<ProjectListing>,
     pub(crate) agents: Vec<Member<'a>>,
+    /// How each person who chose something has the program.
+    #[serde(skip_serializing_if = "<[_]>::is_empty")]
+    pub(crate) modes: &'a [Mode],
     pub(crate) models: Choices<'a>,
     /// Whether this machine has a browser to give to agents.
     #[serde(skip_serializing_if = "std::ops::Not::not")]

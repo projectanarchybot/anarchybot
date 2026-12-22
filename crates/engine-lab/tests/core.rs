@@ -2,6 +2,8 @@
 
 #[path = "core/accounts.rs"]
 mod accounts;
+#[path = "core/assistant.rs"]
+mod assistant;
 #[path = "core/connectors.rs"]
 mod connectors;
 #[path = "core/conversations.rs"]

@@ -24,7 +24,8 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/018_oauth.sql"),
     include_str!("../migrations/019_people.sql"),
     include_str!("../migrations/020_flows.sql"),
-    include_str!("../migrations/021_items.sql"),
+    include_str!("../migrations/021_casa.sql"),
+    include_str!("../migrations/022_items.sql"),
 ];
 
 /// Brings the database to the current version, one whole step at a time.

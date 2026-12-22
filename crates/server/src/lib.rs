@@ -93,6 +93,8 @@ pub struct Config {
     pub files: Option<PathBuf>,
     /// The folder the agents work in, the first one shown.
     pub project: PathBuf,
+    /// The folder of the assistant of the person, when not inside `data`.
+    pub assistant: Option<PathBuf>,
     /// Shown and typed as `~`.
     pub home: Option<PathBuf>,
     /// The built files of the screen. Those inside the program when absent.
@@ -201,6 +203,9 @@ impl Server {
         settings.push_service = config.push_service;
         if let Some(files) = config.files {
             settings.files = files;
+        }
+        if let Some(assistant) = config.assistant {
+            settings.assistant = assistant;
         }
         if let Some(path) = config.accounts {
             settings.accounts = AccountFolders { path, owned: false };

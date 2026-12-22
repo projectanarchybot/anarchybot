@@ -31,6 +31,8 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::Skill { .. }
         | Command::SkillVersions { .. }
         | Command::Skills
+        | Command::Persona
+        | Command::SetMode { .. }
         | Command::Start { .. }
         | Command::Subscribe { .. }
         | Command::Unsubscribe
@@ -89,6 +91,8 @@ pub(crate) fn least(command: &Command) -> Role {
         // The accounts, the keys, the money, the computer and the people.
         Command::AddProject { .. }
         | Command::BackUp
+        | Command::SetPersona { .. }
+        | Command::StartAssistant { .. }
         | Command::CloseTerminal { .. }
         | Command::Connect { .. }
         | Command::ConnectTelegram { .. }
@@ -171,7 +175,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 115);
+        assert_eq!(kinds.len(), 119);
         Ok(())
     }
 }
