@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { brotliCompressSync } from 'node:zlib'
 import { svelte } from '@sveltejs/vite-plugin-svelte'
 import tailwindcss from '@tailwindcss/vite'
@@ -78,9 +79,39 @@ const together: Plugin = {
   },
 }
 
+type Modules = { getModuleInfo: (id: string) => { importedIds: string[] } | null }
+
+/** Everything a file of ours brings along without `import()`, itself included. */
+function broughtBy(file: string, modules: Modules): Set<string> {
+  const found = new Set([fileURLToPath(new URL(`./src/${file}`, import.meta.url))])
+  // A set keeps taking what is added while it is walked.
+  for (const id of found) for (const next of modules.getModuleInfo(id)?.importedIds ?? []) found.add(next)
+  return found
+}
+
+/**
+ * What the program needs before showing anything goes in one file, since each file of its own costs bytes. `start.ts`
+ * stays apart, for `together` to find it, and so does what `main.ts` needs before the words are there.
+ */
+function firstScreen(): (id: string, modules: Modules) => string | null {
+  let chosen: Set<string> | undefined
+  return (id, modules) => {
+    if (!chosen) {
+      const before = broughtBy('main.ts', modules)
+      const [start, ...after] = broughtBy('start.ts', modules)
+      chosen = new Set(after.filter((one) => one !== start && !before.has(one)))
+    }
+    return chosen.has(id) ? 'first' : null
+  }
+}
+
 export default defineConfig({
   plugins: [svelte(), tailwindcss(), together, worker, compressed],
-  build: { target: 'baseline-widely-available', reportCompressedSize: false },
+  build: {
+    target: 'baseline-widely-available',
+    reportCompressedSize: false,
+    rolldownOptions: { output: { codeSplitting: { includeDependenciesRecursively: false, groups: [{ name: firstScreen() }] } } },
+  },
   // The address of the app of the demo, added as the server adds the one of its preview.
   preview: { headers: { 'Content-Security-Policy': `${contentSecurityPolicy}; frame-src http://127.0.0.1:4174` } },
   test: { include: ['src/**/*.test.ts'], environment: 'node', setupFiles: './src/lib/words/for-tests.ts' },

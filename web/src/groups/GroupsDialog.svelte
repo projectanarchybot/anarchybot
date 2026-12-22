@@ -50,7 +50,7 @@
   />
 {/if}
 {#if removing}
-  {const group = removing}
+  {const group = $derived(removing)}
   <Confirm
     icon="trash"
     title={t.groups.remove(group.name)}

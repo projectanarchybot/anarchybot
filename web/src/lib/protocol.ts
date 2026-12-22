@@ -724,7 +724,7 @@ export type ServerFrame =
   | WorkspaceEvent
   | (ConversationEvent & { seq: number })
 
-type NewMessage = Pick<Message, 'id' | 'text'>
+export type NewMessage = Pick<Message, 'id' | 'text'>
 
 /** A command whose answer, or whose refusal, the screen waits for, because the person can do something about it. */
 export type Question =

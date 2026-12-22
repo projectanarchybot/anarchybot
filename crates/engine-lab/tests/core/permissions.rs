@@ -48,15 +48,7 @@ impl Asking {
     }
 
     async fn request(&mut self) -> Result<Approval> {
-        let told = events_until(
-            &mut self.events,
-            |event| matches!(event, Event::Approval { approval, .. } if approval.answer.is_none()),
-        )
-        .await?;
-        match told.last() {
-            Some(Event::Approval { approval, .. }) => Ok(approval.clone()),
-            _ => bail!("no request"),
-        }
+        asked_of_person(&mut self.events).await
     }
 
     async fn done(&mut self) -> Result<String> {

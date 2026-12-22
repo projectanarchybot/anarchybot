@@ -9,8 +9,8 @@ use std::{
 
 use anarchy_core::{CoreError, OpenConversation, Request, Secret, Who};
 use anarchy_store::{
-    AgentId, BrowserId, Choices, ConnectorId, ConversationId, Engine, GroupId, MessageId, Month,
-    Profile, ProjectId, ProviderId, PushSubscription, Role, RoutineId, StoreError,
+    AgentId, BrowserId, Choices, ConnectorId, ConversationId, Engine, MessageId, Month, Profile,
+    ProjectId, ProviderId, PushSubscription, Role, RoutineId, StoreError,
 };
 use axum::extract::ws::{Utf8Bytes, close_code};
 

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { useApp } from '../lib/app.svelte'
   import { duration } from '../lib/format'
-  import type { FlowRun } from '../lib/protocol'
+  import type { FlowRun, RunStep } from '../lib/protocol'
   import { t } from '../lib/page-texts'
   import AgentBadge from '../ui/AgentBadge.svelte'
   import Button from '../ui/Button.svelte'
@@ -18,8 +18,7 @@
     return index === run.step ? 'now' : 'later'
   }
 
-  function about(index: number): { text: string; tone: string } {
-    const step = run.steps[index]
+  function about(step: RunStep, index: number): { text: string; tone: string } {
     switch (mark(index)) {
       case 'done':
         return { text: step.tookMs === undefined ? t.flows.done : duration(step.tookMs), tone: 'text-muted' }
@@ -48,7 +47,7 @@
   <ol class="flex flex-col gap-2.5">
     {#each run.steps as step, index (index)}
       {const agent = $derived(app.agent(step.agentId))}
-      {const said = $derived(about(index))}
+      {const said = $derived(about(step, index))}
       <li class="flex items-center gap-2.5">
         <span
           class={[

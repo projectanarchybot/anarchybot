@@ -103,6 +103,19 @@ async fn until_state(
     Ok(state.cloned().unwrap_or(ActivityState::Stopped))
 }
 
+/// The next request that waits for the person, whatever ends before it.
+async fn asked_of_person(events: &mut Receiver<Event>) -> Result<Approval> {
+    let told = events_until(
+        events,
+        |event| matches!(event, Event::Approval { approval, .. } if approval.answer.is_none()),
+    )
+    .await?;
+    match told.last() {
+        Some(Event::Approval { approval, .. }) => Ok(approval.clone()),
+        _ => bail!("no request"),
+    }
+}
+
 /// The next request that waits for the person, or `None` once the answer ends.
 async fn next_request(events: &mut Receiver<Event>) -> Result<Option<Approval>> {
     let told = events_until(events, |event| {

@@ -32,10 +32,8 @@
 
   const dirty = $derived(JSON.stringify(draft) !== JSON.stringify(saved))
 
-  function swap(from: number, to: number) {
-    const moved = draft.steps[from]
-    draft.steps[from] = draft.steps[to]
-    draft.steps[to] = moved
+  function move(from: number, to: number) {
+    draft.steps.splice(to, 0, ...draft.steps.splice(from, 1))
   }
 
   async function save(): Promise<boolean> {
@@ -77,13 +75,13 @@
   removal={flow && { name: saved.name, text: t.flows.removeText, confirmed: () => void remove() }}
 >
   <ol class="flex flex-col gap-2.5">
-    {#each draft.steps as _, index (index)}
+    {#each draft.steps as step, index (index)}
       <StepCard
         {workspace}
-        bind:step={draft.steps[index]}
+        bind:step={() => step, (changed) => (draft.steps[index] = changed)}
         number={index + 1}
-        onup={index > 0 ? () => swap(index, index - 1) : undefined}
-        ondown={index < draft.steps.length - 1 ? () => swap(index, index + 1) : undefined}
+        onup={index > 0 ? () => move(index, index - 1) : undefined}
+        ondown={index < draft.steps.length - 1 ? () => move(index, index + 1) : undefined}
         onremove={draft.steps.length > 1 ? () => draft.steps.splice(index, 1) : undefined}
       />
     {/each}

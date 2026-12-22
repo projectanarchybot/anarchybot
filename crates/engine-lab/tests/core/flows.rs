@@ -51,19 +51,6 @@ async fn assert_over(team: &Team) -> Result<()> {
     Ok(())
 }
 
-/// Waits for a flow to ask to go on, while the steps before it end.
-async fn asked_to_go_on(events: &mut Receiver<Event>) -> Result<Approval> {
-    let told = events_until(
-        events,
-        |event| matches!(event, Event::Approval { approval, .. } if approval.answer.is_none()),
-    )
-    .await?;
-    match told.last() {
-        Some(Event::Approval { approval, .. }) => Ok(approval.clone()),
-        _ => bail!("{told:?}"),
-    }
-}
-
 /// Who wrote each message after the request.
 async fn authors(team: &Team, id: &ConversationId) -> Result<Vec<Option<AgentId>>> {
     let messages = messages(team, id).await?;
@@ -105,7 +92,7 @@ async fn waiting_to_go_on() -> Result<(Team, AgentId, AgentId, ConversationId, A
         mut events,
         id,
     } = running(|nina, ivo| vec![step(nina, "echo um"), waiting_step(ivo, "recite")]).await?;
-    let asked = asked_to_go_on(&mut events).await?;
+    let asked = asked_of_person(&mut events).await?;
     Ok((team, nina, ivo, id, asked))
 }
 
