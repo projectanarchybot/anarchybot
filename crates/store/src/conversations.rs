@@ -2,7 +2,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::{
     AgentId, Conversation, ConversationId, ConversationSummary, Message, MessageId, NewMessage,
-    Page, ProjectId, Store, StoreError, turns::enqueue,
+    Page, ProjectId, Store, StoreError, approvals, steps, turns::enqueue,
 };
 
 /// How much of the last message a summary carries.
@@ -80,9 +80,12 @@ impl Store {
         project_id: ProjectId,
     ) -> Result<Vec<ConversationSummary>, StoreError> {
         self.read(move |connection| {
-            let sql = "SELECT c.id, c.title, c.updated_at, m.agent_id, substr(m.text, 1, ?2)
+            let sql = "SELECT c.id, c.title, c.updated_at, m.agent_id, substr(m.text, 1, ?2),
+                    (SELECT count(*) FROM approvals a
+                        WHERE a.answer IS NULL AND a.conversation_id = c.id)
                 FROM conversations c LEFT JOIN messages m
-                    ON m.seq = (SELECT max(seq) FROM messages WHERE conversation_id = c.id)
+                    ON m.seq = (SELECT seq FROM messages WHERE conversation_id = c.id
+                        AND text <> '' ORDER BY seq DESC LIMIT 1)
                 WHERE c.project_id = ?1 ORDER BY c.updated_at DESC, c.rowid DESC";
             let mut query = connection.prepare_cached(sql)?;
             let mut rows = query.query(params![project_id, PREVIEW_CHARS])?;
@@ -91,6 +94,7 @@ impl Store {
                 let id = row.get(0)?;
                 let author = row.get(3)?;
                 summaries.push(ConversationSummary {
+                    waiting: row.get(5)?,
                     latest: row.get::<_, Option<String>>(4)?.map(|text| (author, text)),
                     updated_at: row.get(2)?,
                     conversation: Conversation {
@@ -139,7 +143,7 @@ impl Store {
         limit: u32,
     ) -> Result<Page, StoreError> {
         self.read(move |connection| {
-            let sql = "SELECT m.id, m.agent_id, m.at, m.text, t.id IS NOT NULL
+            let sql = "SELECT m.id, m.agent_id, m.at, m.text, t.id IS NOT NULL, m.seq
                 FROM messages m LEFT JOIN turns t
                     ON t.conversation_id = m.conversation_id AND t.state = 'running'
                     AND t.answer = m.seq
@@ -149,12 +153,15 @@ impl Store {
             let mut query = connection.prepare_cached(sql)?;
             // One more than asked for, only to know whether there are others.
             let found = query.query_map(params![conversation_id, before, limit + 1], |row| {
+                let seq: i64 = row.get(5)?;
                 Ok(Message {
                     id: row.get(0)?,
                     agent_id: row.get(1)?,
                     at: row.get(2)?,
                     text: row.get(3)?,
                     open: row.get(4)?,
+                    steps: steps::steps(connection, seq)?,
+                    approval: approvals::latest_of(connection, seq)?,
                 })
             })?;
             let mut messages = found.collect::<Result<Vec<_>, _>>()?;

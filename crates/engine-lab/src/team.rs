@@ -7,7 +7,8 @@ use std::{
 
 use anarchy_core::{Core, Event, Programs, Request, Settings};
 use anarchy_store::{
-    AgentId, Color, ConversationId, Engine, MessageId, Profile, ProjectId, Shape, Store,
+    AgentId, Autonomy, Color, ConversationId, Engine, MessageId, Profile, ProjectId, Shape, Store,
+    Tools,
 };
 use anyhow::{Context, Result};
 use tempfile::TempDir;
@@ -31,15 +32,28 @@ impl Team {
     ///
     /// Fails when the folders or the database cannot be made.
     pub async fn start(program: &Path, turns_at_once: usize) -> Result<Self> {
+        Self::start_with(program, turns_at_once, |_| {}).await
+    }
+
+    /// [`Team::start`] with other times than the product works with.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the folders or the database cannot be made.
+    pub async fn start_with(
+        program: &Path,
+        turns_at_once: usize,
+        adjust: impl FnOnce(&mut Settings),
+    ) -> Result<Self> {
         let folder = tempfile::tempdir()?;
         std::fs::create_dir(project_folder(&folder))?;
-        let settings = Settings {
-            programs: Programs {
-                claude: program.to_owned(),
-                codex: program.to_owned(),
-            },
-            turns_at_once,
+        let programs = Programs {
+            claude: program.to_owned(),
+            codex: program.to_owned(),
         };
+        let codex_home = folder.path().join("codex");
+        let mut settings = Settings::new(programs, codex_home, turns_at_once);
+        adjust(&mut settings);
         let core = core(&folder, settings.clone()).await?;
         let path = project_folder(&folder);
         let path = path.to_str().context("the folder has no name in UTF-8")?;
@@ -73,7 +87,21 @@ impl Team {
     ///
     /// Fails when the core refuses the agent.
     pub async fn agent(&self, name: &str, engine: Engine) -> Result<AgentId> {
-        let profile = Profile {
+        self.agent_with(name, engine, |_| {}).await
+    }
+
+    /// [`Team::agent`] with another profile.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the core refuses the agent.
+    pub async fn agent_with(
+        &self,
+        name: &str,
+        engine: Engine,
+        adjust: impl FnOnce(&mut Profile),
+    ) -> Result<AgentId> {
+        let mut profile = Profile {
             name: name.to_owned(),
             role: "Revisa".to_owned(),
             instructions: String::new(),
@@ -82,7 +110,11 @@ impl Team {
             folder: None,
             shape: Shape::Leaf,
             color: Color::Green,
+            autonomy: Autonomy::Ask,
+            tools: Tools::default(),
+            limit_usd: None,
         };
+        adjust(&mut profile);
         let id = AgentId::random();
         self.core.create_agent(id.clone(), profile).await?;
         Ok(id)

@@ -1,14 +1,23 @@
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
 use crate::{
-    AgentId, AgentTurn, ConversationId, Engine, Failure, Line, Message, MessageId, StartedTurn,
-    Store, StoreError, TurnEnd, TurnId, TurnResult, TurnState, agents::agent, conversations::touch,
+    Agent, AgentId, AgentTurn, Asked, ConversationId, Engine, Failure, Line, Message, MessageId,
+    StartedTurn, Store, StoreError, TurnEnd, TurnId, TurnResult, TurnState, agents::agent,
+    approvals, conversations::touch, spending,
 };
 
 /// Messages an agent receives at most when it has to catch up.
 const CATCH_UP: u32 = 40;
 /// Times a turn may begin before a server that keeps going down is no longer an excuse.
 const ATTEMPTS: u32 = 2;
+
+/// What came out of the queue.
+#[derive(Debug)]
+pub enum Next {
+    Started(Box<StartedTurn>),
+    /// A limit keeps the agent from starting.
+    OverLimit(ConversationId),
+}
 
 impl Store {
     /// Takes the next turn out of the queue: the oldest one whose conversation is free.
@@ -20,7 +29,7 @@ impl Store {
         &self,
         answer_id: MessageId,
         at: i64,
-    ) -> Result<Option<StartedTurn>, StoreError> {
+    ) -> Result<Option<Next>, StoreError> {
         let change = move |connection: &Connection| {
             let sql = "SELECT id, conversation_id, agent_id FROM turns t
                 WHERE state = 'queued' AND NOT EXISTS (
@@ -34,6 +43,11 @@ impl Store {
             let Some((id, conversation_id, agent_id)) = next else {
                 return Ok(None);
             };
+            if spending::over(connection, &agent_id, at)?.is_some() {
+                let sql = "UPDATE turns SET state = 'limit' WHERE id = ?1";
+                connection.prepare_cached(sql)?.execute([TurnId(id).0])?;
+                return Ok(Some(Next::OverLimit(conversation_id)));
+            }
             begin(
                 connection,
                 TurnId(id),
@@ -42,9 +56,42 @@ impl Store {
                 answer_id,
                 at,
             )
-            .map(Some)
+            .map(|turn| Some(Next::Started(Box::new(turn))))
         };
         self.writer.write(change).await
+    }
+
+    /// What the next turn of an agent in a conversation would start with. Absent when one is
+    /// running or waiting in line there, or a limit would keep it from starting.
+    ///
+    /// # Errors
+    ///
+    /// Fails when there is no such agent or conversation.
+    pub async fn ready_to_start(
+        &self,
+        conversation_id: ConversationId,
+        agent_id: AgentId,
+        at: i64,
+    ) -> Result<Option<ReadyToStart>, StoreError> {
+        self.read(move |connection| {
+            let sql = "SELECT EXISTS (SELECT 1 FROM turns
+                WHERE conversation_id = ?1 AND state IN ('queued', 'running'))";
+            let busy: bool = connection
+                .prepare_cached(sql)?
+                .query_row([&conversation_id], |row| row.get(0))?;
+            if busy || spending::over(connection, &agent_id, at)?.is_some() {
+                return Ok(None);
+            }
+            let agent = agent(connection, &agent_id)?;
+            let session =
+                session(connection, &conversation_id, &agent)?.map(|(session, _)| session);
+            Ok(Some(ReadyToStart {
+                folder: folder(connection, &conversation_id, &agent)?,
+                agent,
+                session,
+            }))
+        })
+        .await
     }
 
     /// The conversation from the start, for a turn whose session was lost.
@@ -80,8 +127,8 @@ impl Store {
         self.writer.write(change).await
     }
 
-    /// Takes an agent out of the queue of a conversation. Returns its running turn, which only
-    /// the engine can stop.
+    /// Takes an agent out of the queue of a conversation, and ends what it waited for. Returns
+    /// its running turn, which only the engine can stop, and the requests that ended.
     ///
     /// # Errors
     ///
@@ -91,22 +138,25 @@ impl Store {
         conversation_id: ConversationId,
         agent_id: AgentId,
         at: i64,
-    ) -> Result<Option<TurnId>, StoreError> {
+    ) -> Result<(Option<TurnId>, Vec<Asked>), StoreError> {
         let change = move |connection: &Connection| {
             let sql = "UPDATE turns SET state = 'stopped', ended_at = ?3
-                WHERE conversation_id = ?1 AND agent_id = ?2 AND state = 'queued'";
+                WHERE conversation_id = ?1 AND agent_id = ?2
+                    AND state IN ('queued', 'waiting', 'limit')";
             connection.execute(sql, params![conversation_id, agent_id, at])?;
+            let cancelled = approvals::cancel(connection, Some(&conversation_id), &agent_id, at)?;
             let sql = "SELECT id FROM turns INDEXED BY turns_running
                 WHERE conversation_id = ?1 AND agent_id = ?2 AND state = 'running'";
-            Ok(connection
+            let running = connection
                 .query_row(sql, params![conversation_id, agent_id], |row| row.get(0))
                 .optional()?
-                .map(TurnId))
+                .map(TurnId);
+            Ok((running, cancelled))
         };
         self.writer.write(change).await
     }
 
-    /// Puts an agent back in the queue after a turn that was stopped or failed.
+    /// Puts an agent back in the queue after a turn that was stopped, failed or over the limit.
     ///
     /// Returns `false` when there was nothing to take up again.
     ///
@@ -119,7 +169,7 @@ impl Store {
         agent_id: AgentId,
     ) -> Result<bool, StoreError> {
         let change = move |connection: &Connection| {
-            let sql = "SELECT t.state IN ('stopped', 'failed')
+            let sql = "SELECT t.state IN ('stopped', 'failed', 'limit')
                 FROM turns t JOIN participants p USING (conversation_id, agent_id)
                 WHERE t.conversation_id = ?1 AND t.agent_id = ?2 ORDER BY t.id DESC LIMIT 1";
             let is_unfinished = connection
@@ -142,24 +192,50 @@ impl Store {
     pub async fn agent_turns(
         &self,
         conversation_id: ConversationId,
+        at: i64,
     ) -> Result<Vec<AgentTurn>, StoreError> {
         self.read(move |connection| {
-            let sql = "SELECT t.agent_id, t.state, t.started_at, t.failure, t.failure_message
+            let sql = "SELECT t.agent_id, t.state, t.started_at, t.failure, t.failure_message,
+                    m.id, a.asked_at, a.kind, a.target, s.kind, s.target
                 FROM participants p JOIN turns t ON t.id = ifnull(
                     (SELECT id FROM turns INDEXED BY turns_running
                         WHERE conversation_id = p.conversation_id AND agent_id = p.agent_id
                         AND state = 'running'),
                     (SELECT max(id) FROM turns WHERE conversation_id = p.conversation_id
                         AND agent_id = p.agent_id))
+                LEFT JOIN approvals a ON t.state IN ('running', 'waiting') AND a.rowid =
+                    (SELECT max(rowid) FROM approvals WHERE conversation_id = p.conversation_id
+                        AND agent_id = p.agent_id AND answer IS NULL)
+                LEFT JOIN messages m ON m.seq = a.message
+                LEFT JOIN steps s ON t.state = 'running' AND s.rowid =
+                    (SELECT max(rowid) FROM steps WHERE message = t.answer AND status = 'running')
                 WHERE p.conversation_id = ?1
                 ORDER BY CASE t.state WHEN 'running' THEN 0 WHEN 'queued' THEN 1 ELSE 2 END, t.id";
             let mut query = connection.prepare_cached(sql)?;
             let turns = query.query_map([&conversation_id], |row| {
+                let agent_id = row.get(0)?;
+                let state = row.get(1)?;
+                let waiting = match row.get(5)? {
+                    Some(message_id) => Some((message_id, row.get(6)?, row.get(7)?, row.get(8)?)),
+                    None => None,
+                };
+                let step: Option<_> = row.get(9)?;
+                let step = match step {
+                    Some(kind) => Some((kind, row.get(10)?)),
+                    None => None,
+                };
+                let over = match state {
+                    TurnState::Limit => spending::over(connection, &agent_id, at)?,
+                    _ => None,
+                };
                 Ok(AgentTurn {
-                    agent_id: row.get(0)?,
-                    state: row.get(1)?,
+                    agent_id,
+                    state,
                     started_at: row.get(2)?,
                     failure: read_failure(row, 3)?,
+                    waiting,
+                    step,
+                    over,
                 })
             })?;
             Ok(turns.collect::<Result<_, _>>()?)
@@ -178,8 +254,20 @@ impl Store {
     pub async fn recover(&self, at: i64) -> Result<(), StoreError> {
         let change = move |connection: &Connection| {
             connection.execute(
+                "UPDATE steps SET status = 'failed' WHERE status = 'running'",
+                [],
+            )?;
+            // What waits for the person still waits.
+            connection.execute(
+                "UPDATE turns SET state = 'waiting', ended_at = ?1 WHERE state = 'running'
+                    AND id IN (SELECT turn FROM approvals WHERE answer IS NULL)",
+                [at],
+            )?;
+            connection.execute(
                 "DELETE FROM messages WHERE text = '' AND seq IN (
-                    SELECT answer FROM turns WHERE state = 'running')",
+                    SELECT answer FROM turns WHERE state = 'running')
+                    AND seq NOT IN (SELECT message FROM steps)
+                    AND seq NOT IN (SELECT message FROM approvals)",
                 [],
             )?;
             // The one already waiting will answer for both.
@@ -245,27 +333,8 @@ fn begin(
         .prepare_cached(sql)?
         .execute(params![id.0, at, latest, answer_seq])?;
 
-    // A session of another engine means nothing to this one.
-    let sql = "SELECT session, seen FROM sessions
-        WHERE conversation_id = ?1 AND agent_id = ?2 AND engine = ?3";
-    let (session, seen) = connection
-        .prepare_cached(sql)?
-        .query_row(
-            params![conversation_id, agent_id, agent.profile.engine],
-            |row| Ok((row.get(0)?, row.get(1)?)),
-        )
-        .optional()?
-        .unzip();
-    let folder = match &agent.profile.folder {
-        Some(folder) => folder.clone(),
-        None => {
-            let sql = "SELECT p.path FROM conversations c JOIN projects p ON p.id = c.project_id
-                WHERE c.id = ?1";
-            connection
-                .prepare_cached(sql)?
-                .query_row([&conversation_id], |row| row.get(0))?
-        }
-    };
+    let (session, seen) = session(connection, &conversation_id, &agent)?.unzip();
+    let folder = folder(connection, &conversation_id, &agent)?;
     Ok(StartedTurn {
         id,
         news: news(connection, &conversation_id, &agent_id, seen, latest)?,
@@ -275,12 +344,49 @@ fn begin(
             at,
             text: String::new(),
             open: true,
+            steps: Vec::new(),
+            approval: None,
         },
+        answered: approvals::tell(connection, &conversation_id, &agent_id)?,
         conversation_id,
         agent,
         folder,
         session,
     })
+}
+
+/// The session to continue, and the last message it knows. One of another engine means nothing to
+/// this one.
+fn session(
+    connection: &Connection,
+    conversation_id: &ConversationId,
+    agent: &Agent,
+) -> rusqlite::Result<Option<(String, i64)>> {
+    let sql = "SELECT session, seen FROM sessions
+        WHERE conversation_id = ?1 AND agent_id = ?2 AND engine = ?3";
+    connection
+        .prepare_cached(sql)?
+        .query_row(
+            params![conversation_id, agent.id, agent.profile.engine],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .optional()
+}
+
+/// Where the agent works in a conversation.
+fn folder(
+    connection: &Connection,
+    conversation_id: &ConversationId,
+    agent: &Agent,
+) -> rusqlite::Result<String> {
+    if let Some(folder) = &agent.profile.folder {
+        return Ok(folder.clone());
+    }
+    let sql = "SELECT p.path FROM conversations c JOIN projects p ON p.id = c.project_id
+        WHERE c.id = ?1";
+    connection
+        .prepare_cached(sql)?
+        .query_row([conversation_id], |row| row.get(0))
 }
 
 /// The latest messages up to `until`. After `seen`, the agent does not need its own.
@@ -327,9 +433,16 @@ fn finish(
         .optional()?
         .ok_or(StoreError::NotFound("running turn"))?;
 
+    let sql = "SELECT EXISTS (SELECT 1 FROM approvals WHERE turn = ?1 AND answer IS NULL)";
+    let still_asking: bool = connection
+        .prepare_cached(sql)?
+        .query_row([turn.0], |row| row.get(0))?;
     let (state, failure) = match &end.result {
         TurnResult::Done => (TurnState::Done, None),
         TurnResult::Stopped => (TurnState::Stopped, None),
+        // Answered while the turn was ending.
+        TurnResult::Waiting if !still_asking => (TurnState::Done, None),
+        TurnResult::Waiting => (TurnState::Waiting, None),
         TurnResult::Failed(failure) => (TurnState::Failed, Some(failure)),
     };
     let sql = "UPDATE turns SET state = ?2, ended_at = ?3, failure = ?4, failure_message = ?5,
@@ -347,8 +460,15 @@ fn finish(
         end.usage.cost_usd,
     ])?;
 
+    let sql = "UPDATE steps SET status = 'failed' WHERE message = ?1 AND status = 'running'";
+    connection.prepare_cached(sql)?.execute([answer])?;
+    approvals::forget_unused(connection, &conversation_id, &agent_id)?;
     if end.text.is_empty() {
-        connection.execute("DELETE FROM messages WHERE seq = ?1", [answer])?;
+        // One that did something or asks something stays.
+        let sql = "DELETE FROM messages WHERE seq = ?1
+            AND seq NOT IN (SELECT message FROM steps WHERE message = ?1)
+            AND seq NOT IN (SELECT message FROM approvals WHERE message = ?1)";
+        connection.prepare_cached(sql)?.execute([answer])?;
     } else {
         let sql = "UPDATE messages SET text = ?2 WHERE seq = ?1";
         connection

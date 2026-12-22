@@ -1,6 +1,6 @@
 use std::{collections::VecDeque, fmt::Write};
 
-use anarchy_store::{Line, Profile};
+use anarchy_store::{Answered, Autonomy, Line, Profile};
 
 /// What an agent receives at most when it has to catch up with a conversation.
 const LONGEST: usize = 32_000;
@@ -13,14 +13,26 @@ pub(crate) fn instructions(profile: &Profile) -> String {
         name,
         role,
         instructions,
+        autonomy,
         ..
     } = profile;
+    let may = match autonomy {
+        Autonomy::Read => "You may read the files of the current folder, and change nothing.",
+        Autonomy::Ask => {
+            "You may read and change the files of the current folder. Running commands, and \
+             anything outside the folder, waits for the person to allow it."
+        }
+        Autonomy::Act => {
+            "You may read and change the files of the current folder and run commands. Anything \
+             outside the folder waits for the person to allow it."
+        }
+    };
     format!(
         "You are {name}, one of the agents of a team that works for one person. \
          Your part: {role}.\n\
          Everyone writes in the same chat. When a message comes inside <message>, `from` says who \
-         wrote it; write yours without it. You can read files in the current folder but not \
-         change anything.\n\
+         wrote it; write yours without it.\n\
+         {may} What is refused to you, do not try to do another way.\n\
          Answer in the person's language, and only on your own behalf.\n\n\
          {instructions}"
     )
@@ -33,6 +45,28 @@ pub(crate) fn prompt(news: &[Line]) -> String {
         [Line { author: None, text }] => text.clone(),
         _ => several(news),
     }
+}
+
+/// Adds what the person answered since the agent last worked.
+pub(crate) fn with_answers(mut prompt: String, answered: &[Answered]) -> String {
+    for Answered {
+        tool,
+        target,
+        allowed,
+    } in answered
+    {
+        let answer = if *allowed {
+            "allowed. You may do it now, with exactly the same input"
+        } else {
+            "refused. Do not try to do it another way"
+        };
+        // Writing to a string never fails.
+        let _ = write!(
+            prompt,
+            "\n\nThe person was asked about {tool} `{target}`: {answer}."
+        );
+    }
+    prompt
 }
 
 fn several(news: &[Line]) -> String {

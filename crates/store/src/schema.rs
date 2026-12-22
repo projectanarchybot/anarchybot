@@ -5,6 +5,7 @@ use crate::StoreError;
 /// Never change one that was released: add another.
 const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/001_start.sql"),
+    include_str!("../migrations/002_permissions.sql"),
     include_str!("../migrations/003_accounts.sql"),
 ];
 

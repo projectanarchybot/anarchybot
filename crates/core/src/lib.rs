@@ -1,30 +1,35 @@
 //! Decides who answers, runs the turns and tells what happens. It knows nothing about HTTP.
 
 mod accounts;
+mod approvals;
 mod browsers;
 mod engines;
 mod error;
 mod event;
+mod gate;
 mod mention;
+mod policy;
 mod projects;
 mod prompt;
 mod secrets;
+mod steps;
 mod turn;
 mod vault;
+mod warm;
 
 use std::{
     collections::HashMap,
-    path::Path,
-    sync::Arc,
-    time::{SystemTime, UNIX_EPOCH},
+    path::{Path, PathBuf},
+    sync::{self, Arc, atomic::AtomicUsize},
+    time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
 use anarchy_store::{
-    Agent, AgentId, Conversation, ConversationId, ConversationSummary, MessageId, NewMessage, Page,
-    Profile, Project, ProjectId, Sent, Store, StoreError, TurnId,
+    Agent, AgentId, Answer, ApprovalId, Conversation, ConversationId, ConversationSummary,
+    MessageId, NewMessage, Page, Profile, Project, ProjectId, Sent, Store, StoreError, TurnId,
 };
 use tokio::{
-    sync::{Mutex, Notify, broadcast},
+    sync::{Mutex, Notify, broadcast, oneshot},
     task::JoinHandle,
 };
 use tokio_util::sync::{CancellationToken, DropGuard};
@@ -47,12 +52,33 @@ const LONGEST_INSTRUCTIONS: usize = 20_000;
 const LONGEST_MODEL: usize = 100;
 const LONGEST_TITLE: usize = 120;
 const LONGEST_MESSAGE: usize = 200_000;
+const MOST_USD: f64 = 1e9;
 
 #[derive(Debug, Clone)]
 pub struct Settings {
     pub programs: Programs,
     /// Turns running together, in all conversations. Each one may hold a process of its own.
     pub turns_at_once: usize,
+    /// A folder of its own for Codex, so that the settings of the person do not apply.
+    pub codex_home: PathBuf,
+    /// How long a turn waits, with its process alive, for the person to answer a request.
+    pub approval_wait: Duration,
+    /// How long a request can be answered.
+    pub approval_lifetime: Duration,
+}
+
+impl Settings {
+    /// With the times the product works with.
+    #[must_use]
+    pub fn new(programs: Programs, codex_home: PathBuf, turns_at_once: usize) -> Self {
+        Self {
+            programs,
+            turns_at_once,
+            codex_home,
+            approval_wait: Duration::from_secs(10 * 60),
+            approval_lifetime: Duration::from_secs(60 * 60),
+        }
+    }
 }
 
 /// Something the person sends to a conversation. The browser makes the id, so that sending it
@@ -93,6 +119,12 @@ struct Inner {
     /// it, creates the entry.
     stops: Mutex<HashMap<TurnId, CancellationToken>>,
     turns_at_once: usize,
+    /// Who listens for each request still open in a running turn.
+    listeners: sync::Mutex<HashMap<ApprovalId, oneshot::Sender<Answer>>>,
+    /// Running turns that wait for the person.
+    waiting: AtomicUsize,
+    approval_wait: Duration,
+    approval_lifetime: Duration,
 }
 
 impl Core {
@@ -120,13 +152,17 @@ impl Core {
         store.recover(now()).await?;
         let inner = Arc::new(Inner {
             store,
-            engines: Engines::new(settings.programs),
+            engines: Engines::new(settings.programs, settings.codex_home),
             accounts: Accounts::new(vault),
             events: broadcast::Sender::new(EVENT_QUEUE),
             order: Mutex::default(),
             wake: Notify::new(),
             stops: Mutex::default(),
             turns_at_once: settings.turns_at_once.max(1),
+            listeners: sync::Mutex::default(),
+            waiting: AtomicUsize::new(0),
+            approval_wait: settings.approval_wait,
+            approval_lifetime: settings.approval_lifetime,
         });
         // Before the first turn, which may need them.
         inner.load_keys().await?;
@@ -371,11 +407,14 @@ impl Core {
         conversation_id: ConversationId,
         agent_id: AgentId,
     ) -> Result<(), CoreError> {
-        let running = self
+        let (running, cancelled) = self
             .inner
             .store
             .stop(conversation_id.clone(), agent_id, now())
             .await?;
+        for asked in cancelled {
+            self.inner.tell_approval(asked).await;
+        }
         match running {
             // Its end will be told as any other.
             Some(turn) => self.inner.stop_signal(turn).await.cancel(),
@@ -413,12 +452,17 @@ impl Inner {
     }
 
     async fn activities(&self, id: &ConversationId) -> Result<Vec<Activity>, StoreError> {
-        Ok(event::activities(self.store.agent_turns(id.clone()).await?))
+        let turns = self.store.agent_turns(id.clone(), now()).await?;
+        Ok(event::activities(turns))
     }
 
     async fn stop_signal(&self, turn: TurnId) -> CancellationToken {
         self.stops.lock().await.entry(turn).or_default().clone()
     }
+}
+
+fn log(what: &str, error: &(dyn std::error::Error + 'static)) {
+    tracing::error!(error, "{what}");
 }
 
 /// Unix time in milliseconds.
@@ -479,10 +523,21 @@ async fn checked(mut profile: Profile) -> Result<Profile, CoreError> {
     {
         return Err(CoreError::Invalid("the description is too long"));
     }
+    amount(profile.limit_usd)?;
     if let Some(folder) = &profile.folder {
         profile.folder = Some(existing_folder(folder).await?);
     }
     Ok(profile)
+}
+
+/// What may be spent has to be an amount.
+fn amount(usd: Option<f64>) -> Result<(), CoreError> {
+    match usd {
+        Some(usd) if !(0.0..=MOST_USD).contains(&usd) => {
+            Err(CoreError::Invalid("this limit cannot be used"))
+        }
+        _ => Ok(()),
+    }
 }
 
 /// The real path of a folder, so that the same one is never known by two names.
@@ -503,7 +558,7 @@ async fn existing_folder(folder: &str) -> Result<String, CoreError> {
 
 #[cfg(test)]
 mod tests {
-    use anarchy_store::{Color, Engine, Shape};
+    use anarchy_store::{Autonomy, Color, Engine, Shape, Tools};
 
     use super::*;
 
@@ -517,6 +572,9 @@ mod tests {
             folder: folder.map(str::to_owned),
             shape: Shape::Domes,
             color: Color::Orange,
+            autonomy: Autonomy::Ask,
+            tools: Tools::default(),
+            limit_usd: None,
         }
     }
 

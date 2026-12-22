@@ -1,0 +1,377 @@
+//! What the agents asked the person to allow, and what was answered. The first answer counts.
+
+use rusqlite::{Connection, OptionalExtension, Params, Row, params};
+
+use crate::{
+    AgentId, Answer, Answered, Approval, ApprovalId, Asked, ConversationId, Exact, MessageId,
+    Store, StoreError, TurnId, turns::enqueue,
+};
+
+const SELECT_ASKED: &str = "SELECT c.project_id, c.title, a.conversation_id, m.id, a.agent_id,
+    a.asked_at, a.id, a.kind, a.target, a.command, a.reason, a.expires_at, a.answer, a.answered_at
+    FROM approvals a JOIN conversations c ON c.id = a.conversation_id
+    JOIN messages m ON m.seq = a.message";
+
+/// A request being made.
+#[derive(Debug, Clone)]
+pub struct Ask {
+    pub message_id: MessageId,
+    pub conversation_id: ConversationId,
+    pub agent_id: AgentId,
+    pub turn: TurnId,
+    pub exact: Exact,
+    /// Still without an answer.
+    pub approval: Approval,
+    pub at: i64,
+}
+
+/// What came of an answer.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Settled {
+    /// How the request stands now.
+    pub asked: Asked,
+    /// Whether this answer is the one that counted.
+    pub counted: bool,
+}
+
+impl Store {
+    /// Keeps a request. An identical one still unanswered gives way to it.
+    ///
+    /// # Errors
+    ///
+    /// Fails when there is no such message.
+    pub async fn ask(&self, ask: Ask) -> Result<Asked, StoreError> {
+        let change = move |connection: &Connection| {
+            let Ask {
+                message_id,
+                conversation_id,
+                agent_id,
+                turn,
+                exact,
+                approval,
+                at,
+            } = ask;
+            let sql = "UPDATE approvals SET answer = 'expired', answered_at = ?6
+                WHERE conversation_id = ?1 AND agent_id = ?2 AND folder = ?3 AND tool = ?4
+                    AND input = ?5 AND answer IS NULL";
+            connection.prepare_cached(sql)?.execute(params![
+                conversation_id,
+                agent_id,
+                exact.folder,
+                exact.tool,
+                exact.input,
+                at
+            ])?;
+            let sql = "INSERT INTO approvals (id, message, conversation_id, agent_id, turn, folder,
+                    tool, input, kind, target, command, reason, asked_at, expires_at)
+                SELECT ?1, seq, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14
+                FROM messages WHERE id = ?2";
+            connection.prepare_cached(sql)?.execute(params![
+                approval.id,
+                message_id,
+                conversation_id,
+                agent_id,
+                turn.0,
+                exact.folder,
+                exact.tool,
+                exact.input,
+                approval.kind,
+                approval.target,
+                approval.command,
+                approval.reason,
+                at,
+                approval.expires_at,
+            ])?;
+            one(connection, &approval.id)
+        };
+        self.writer.write(change).await
+    }
+
+    /// Whether the person already allowed exactly this. A "yes, once" is spent by asking.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn allowed(
+        &self,
+        conversation_id: ConversationId,
+        agent_id: AgentId,
+        exact: Exact,
+    ) -> Result<bool, StoreError> {
+        let change = move |connection: &Connection| {
+            let sql = "SELECT id, answer FROM approvals
+                WHERE conversation_id = ?1 AND agent_id = ?2 AND tool = ?4 AND folder = ?3
+                    AND input = ?5 AND (answer = 'always' OR (answer = 'once' AND used = 0))
+                ORDER BY answer LIMIT 1";
+            let grant: Option<(ApprovalId, Answer)> = connection
+                .prepare_cached(sql)?
+                .query_row(
+                    params![
+                        conversation_id,
+                        agent_id,
+                        exact.folder,
+                        exact.tool,
+                        exact.input
+                    ],
+                    |row| Ok((row.get(0)?, row.get(1)?)),
+                )
+                .optional()?;
+            if let Some((id, Answer::Once)) = &grant {
+                spend(connection, id)?;
+            }
+            Ok(grant.is_some())
+        };
+        self.writer.write(change).await
+    }
+
+    /// Answers a request. One whose time has passed stands as expired.
+    ///
+    /// `live` says that the turn that asked is still there and will hear it. Otherwise the agent
+    /// goes back to the queue to be told.
+    ///
+    /// # Errors
+    ///
+    /// Fails when there is no such request.
+    pub async fn answer(
+        &self,
+        id: ApprovalId,
+        answer: Answer,
+        live: bool,
+        at: i64,
+    ) -> Result<Settled, StoreError> {
+        let change = move |connection: &Connection| {
+            let sql = "UPDATE approvals SET answered_at = ?3,
+                    answer = CASE WHEN expires_at > ?3 THEN ?2 ELSE 'expired' END
+                WHERE id = ?1 AND answer IS NULL";
+            let counted = connection
+                .prepare_cached(sql)?
+                .execute(params![id, answer, at])?
+                > 0;
+            let asked = one(connection, &id)?;
+            if counted {
+                if live {
+                    // It hears the answer now, and what it may do it does now.
+                    let sql = "UPDATE approvals SET told = 1 WHERE id = ?1";
+                    connection.prepare_cached(sql)?.execute([&id])?;
+                    spend(connection, &id)?;
+                } else {
+                    release(connection, &asked, at)?;
+                }
+            }
+            Ok(Settled { asked, counted })
+        };
+        self.writer.write(change).await
+    }
+
+    /// Ends the requests whose time has passed. Returns them.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn expire(&self, at: i64) -> Result<Vec<Asked>, StoreError> {
+        let change = move |connection: &Connection| {
+            let mut expired = many(
+                connection,
+                "a.answer IS NULL AND a.expires_at <= ?1 ORDER BY a.asked_at",
+                [at],
+            )?;
+            for asked in &mut expired {
+                let sql = "UPDATE approvals SET answer = 'expired', answered_at = ?2
+                    WHERE id = ?1";
+                connection
+                    .prepare_cached(sql)?
+                    .execute(params![asked.approval.id, at])?;
+                give_up(connection, &asked.conversation_id, &asked.agent_id, at)?;
+                asked.approval.answer = Some(Answer::Expired);
+                asked.answered_at = Some(at);
+            }
+            Ok(expired)
+        };
+        self.writer.write(change).await
+    }
+
+    /// When the next request expires.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn next_expiry(&self) -> Result<Option<i64>, StoreError> {
+        self.read(|connection| {
+            let sql = "SELECT min(expires_at) FROM approvals WHERE answer IS NULL";
+            Ok(connection
+                .prepare_cached(sql)?
+                .query_row([], |row| row.get(0))?)
+        })
+        .await
+    }
+
+    /// Every request waiting for the person, the oldest first.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn waiting_requests(&self) -> Result<Vec<Asked>, StoreError> {
+        self.read(|connection| {
+            Ok(many(
+                connection,
+                "a.answer IS NULL ORDER BY a.asked_at",
+                [],
+            )?)
+        })
+        .await
+    }
+
+    /// The latest requests no longer waiting, the newest first.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn settled_requests(&self, most: u32) -> Result<Vec<Asked>, StoreError> {
+        self.read(move |connection| {
+            let which = "a.answer IS NOT NULL ORDER BY a.answered_at DESC, a.rowid DESC LIMIT ?1";
+            Ok(many(connection, which, [most])?)
+        })
+        .await
+    }
+}
+
+/// The latest request of a message.
+pub(crate) fn latest_of(
+    connection: &Connection,
+    message: i64,
+) -> rusqlite::Result<Option<Approval>> {
+    let which = "a.message = ?1 ORDER BY a.rowid DESC LIMIT 1";
+    let found = many(connection, which, [message])?;
+    Ok(found.into_iter().next().map(|asked| asked.approval))
+}
+
+/// Ends the requests an agent is waiting on in a conversation, or everywhere.
+pub(crate) fn cancel(
+    connection: &Connection,
+    conversation_id: Option<&ConversationId>,
+    agent_id: &AgentId,
+    at: i64,
+) -> rusqlite::Result<Vec<Asked>> {
+    let which = "a.answer IS NULL AND a.agent_id = ?1 AND ifnull(a.conversation_id = ?2, 1)";
+    let mut cancelled = many(connection, which, params![agent_id, conversation_id])?;
+    let sql = "UPDATE approvals SET answer = 'expired', answered_at = ?3
+        WHERE answer IS NULL AND agent_id = ?1 AND ifnull(conversation_id = ?2, 1)";
+    connection
+        .prepare_cached(sql)?
+        .execute(params![agent_id, conversation_id, at])?;
+    for asked in &mut cancelled {
+        asked.approval.answer = Some(Answer::Expired);
+        asked.answered_at = Some(at);
+    }
+    Ok(cancelled)
+}
+
+/// What the person answered and the agent has not heard, which it now has.
+pub(crate) fn tell(
+    connection: &Connection,
+    conversation_id: &ConversationId,
+    agent_id: &AgentId,
+) -> rusqlite::Result<Vec<Answered>> {
+    let sql = "SELECT tool, ifnull(command, target), answer <> 'refuse' FROM approvals
+        WHERE conversation_id = ?1 AND agent_id = ?2 AND told = 0
+            AND answer IN ('once', 'always', 'refuse')
+        ORDER BY answered_at";
+    let answered = connection
+        .prepare_cached(sql)?
+        .query_map(params![conversation_id, agent_id], |row| {
+            Ok(Answered {
+                tool: row.get(0)?,
+                target: row.get(1)?,
+                allowed: row.get(2)?,
+            })
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    if !answered.is_empty() {
+        let sql = "UPDATE approvals SET told = 1
+            WHERE conversation_id = ?1 AND agent_id = ?2 AND answer IS NOT NULL";
+        connection
+            .prepare_cached(sql)?
+            .execute(params![conversation_id, agent_id])?;
+    }
+    Ok(answered)
+}
+
+/// A "yes, once" holds only for the turn that was told of it.
+pub(crate) fn forget_unused(
+    connection: &Connection,
+    conversation_id: &ConversationId,
+    agent_id: &AgentId,
+) -> rusqlite::Result<()> {
+    let sql = "UPDATE approvals SET used = 1
+        WHERE conversation_id = ?1 AND agent_id = ?2 AND answer = 'once' AND told = 1";
+    connection
+        .prepare_cached(sql)?
+        .execute(params![conversation_id, agent_id])?;
+    Ok(())
+}
+
+fn spend(connection: &Connection, id: &ApprovalId) -> rusqlite::Result<()> {
+    let sql = "UPDATE approvals SET used = 1 WHERE id = ?1";
+    connection.prepare_cached(sql)?.execute([id])?;
+    Ok(())
+}
+
+/// Sends the agent of an answered request back to work, or ends its waiting.
+fn release(connection: &Connection, asked: &Asked, at: i64) -> rusqlite::Result<()> {
+    give_up(connection, &asked.conversation_id, &asked.agent_id, at)?;
+    if asked.approval.answer != Some(Answer::Expired) {
+        enqueue(connection, &asked.conversation_id, &asked.agent_id)?;
+    }
+    Ok(())
+}
+
+/// Ends the turns that were waiting for an answer.
+fn give_up(
+    connection: &Connection,
+    conversation_id: &ConversationId,
+    agent_id: &AgentId,
+    at: i64,
+) -> rusqlite::Result<()> {
+    let sql = "UPDATE turns SET state = 'stopped', ended_at = ?3
+        WHERE conversation_id = ?1 AND agent_id = ?2 AND state = 'waiting'";
+    connection
+        .prepare_cached(sql)?
+        .execute(params![conversation_id, agent_id, at])?;
+    Ok(())
+}
+
+fn one(connection: &Connection, id: &ApprovalId) -> Result<Asked, StoreError> {
+    let found = many(connection, "a.id = ?1", [id])?;
+    found
+        .into_iter()
+        .next()
+        .ok_or(StoreError::NotFound("request"))
+}
+
+fn many(connection: &Connection, which: &str, params: impl Params) -> rusqlite::Result<Vec<Asked>> {
+    connection
+        .prepare_cached(&format!("{SELECT_ASKED} WHERE {which}"))?
+        .query_map(params, read_asked)?
+        .collect()
+}
+
+fn read_asked(row: &Row<'_>) -> rusqlite::Result<Asked> {
+    Ok(Asked {
+        project_id: row.get(0)?,
+        title: row.get(1)?,
+        conversation_id: row.get(2)?,
+        message_id: row.get(3)?,
+        agent_id: row.get(4)?,
+        at: row.get(5)?,
+        approval: Approval {
+            id: row.get(6)?,
+            kind: row.get(7)?,
+            target: row.get(8)?,
+            command: row.get(9)?,
+            reason: row.get(10)?,
+            expires_at: row.get(11)?,
+            answer: row.get(12)?,
+        },
+        answered_at: row.get(13)?,
+    })
+}

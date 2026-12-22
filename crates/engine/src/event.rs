@@ -1,3 +1,5 @@
+use crate::{LineChanges, ToolCall};
+
 /// Something that happened during a turn, in the order the engine reported it.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
@@ -6,6 +8,20 @@ pub enum EngineEvent {
     Text(String),
     /// A piece of the model's reasoning.
     Thinking(String),
+    /// A tool is being used.
+    StepStarted(ToolCall),
+    /// The use of the tool with this id is over.
+    StepEnded {
+        id: String,
+        ok: bool,
+        changes: Option<LineChanges>,
+    },
+    /// The engine waits to be told whether the tool may be used.
+    Permission {
+        /// What [`Conversation::answer`](crate::Conversation::answer) takes.
+        request: String,
+        call: ToolCall,
+    },
     /// The provider's current usage limits.
     Quota(Vec<QuotaWindow>),
     /// The engine hit a temporary failure and is trying again by itself.

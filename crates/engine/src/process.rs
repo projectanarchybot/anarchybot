@@ -67,6 +67,24 @@ pub struct Launch {
 }
 
 impl Launch {
+    /// Keeps what an engine runs from starting other programs by the way: no pager that could take
+    /// commands, no program named by the settings of a repository, and no folder taken for a
+    /// repository only because it looks like one.
+    pub(crate) fn harden(&mut self) {
+        const SETTINGS: [(&str, &str); 2] = [
+            ("safe.bareRepository", "explicit"),
+            ("core.fsmonitor", "false"),
+        ];
+        let mut set = |name: String, value: &str| self.env.push((name.into(), value.into()));
+        set("PAGER".into(), "cat");
+        set("GIT_PAGER".into(), "cat");
+        set("GIT_CONFIG_COUNT".into(), &SETTINGS.len().to_string());
+        for (number, (key, value)) in SETTINGS.into_iter().enumerate() {
+            set(format!("GIT_CONFIG_KEY_{number}"), key);
+            set(format!("GIT_CONFIG_VALUE_{number}"), value);
+        }
+    }
+
     #[must_use]
     pub fn new(program: impl Into<PathBuf>, cwd: impl Into<PathBuf>) -> Self {
         Self {

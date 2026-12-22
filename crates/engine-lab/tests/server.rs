@@ -396,7 +396,8 @@ impl Tab {
 fn profile(name: &str, engine: &str) -> Value {
     json!({
         "name": name, "role": "Tests", "instructions": "", "engine": engine,
-        "model": "fake", "shape": "ring", "color": "blue",
+        "model": "fake", "shape": "ring", "color": "blue", "autonomy": "ask",
+        "tools": {"files": true, "commands": true, "web": false, "connectors": []},
     })
 }
 

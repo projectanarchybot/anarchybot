@@ -1,11 +1,12 @@
 //! The rules of the queue and of what is kept, on a real database file.
 
 use anarchy_store::{
-    AgentId, AgentTurn, Color, Conversation, ConversationId, Engine, Failure, FailureKind, Line,
-    MessageId, NewMessage, Profile, Project, ProjectId, Sent, Shape, StartedTurn, Store,
-    StoreError, TurnEnd, TurnResult, TurnState, Usage,
+    AgentId, AgentTurn, Answer, Approval, ApprovalId, Ask, Autonomy, Color, Conversation,
+    ConversationId, Engine, Exact, Failure, FailureKind, Line, MessageId, NewMessage, Next,
+    Profile, Project, ProjectId, Sent, Shape, StartedTurn, Step, StepKind, StepStatus, Store,
+    StoreError, Tools, TurnEnd, TurnResult, TurnState, Usage,
 };
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, bail};
 use tempfile::TempDir;
 
 struct Fixture {
@@ -26,6 +27,9 @@ fn profile(name: &str) -> Profile {
         folder: None,
         shape: Shape::Leaf,
         color: Color::Green,
+        autonomy: Autonomy::Ask,
+        tools: Tools::default(),
+        limit_usd: None,
     }
 }
 
@@ -104,7 +108,11 @@ impl Fixture {
     }
 
     async fn next(&self) -> Result<Option<StartedTurn>> {
-        Ok(self.store.next_turn(MessageId::random(), 15).await?)
+        match self.store.next_turn(MessageId::random(), 15).await? {
+            Some(Next::Started(turn)) => Ok(Some(*turn)),
+            Some(Next::OverLimit(_)) => bail!("over the limit"),
+            None => Ok(None),
+        }
     }
 
     async fn started(&self) -> Result<StartedTurn> {
@@ -116,7 +124,10 @@ impl Fixture {
     }
 
     async fn turns(&self) -> Result<Vec<AgentTurn>> {
-        Ok(self.store.agent_turns(self.conversation.id.clone()).await?)
+        Ok(self
+            .store
+            .agent_turns(self.conversation.id.clone(), 25)
+            .await?)
     }
 
     async fn states(&self) -> Result<Vec<TurnState>> {
@@ -281,7 +292,7 @@ async fn stopping_takes_the_agent_out_of_the_queue() -> Result<()> {
     let id = fixture.conversation.id.clone();
     let stop = |agent: &AgentId| fixture.store.stop(id.clone(), agent.clone(), 16);
 
-    assert_eq!(stop(&fixture.nina).await?, None);
+    assert_eq!(stop(&fixture.nina).await?.0, None);
     assert_eq!(fixture.states().await?, [TurnState::Stopped]);
     assert_eq!(fixture.next().await?, None);
 
@@ -292,7 +303,7 @@ async fn stopping_takes_the_agent_out_of_the_queue() -> Result<()> {
     assert!(again);
     let turn = fixture.started().await?;
     assert_eq!(turn.news, [line(None, "primeiro")]);
-    assert_eq!(stop(&fixture.nina).await?, Some(turn.id));
+    assert_eq!(stop(&fixture.nina).await?.0, Some(turn.id));
     Ok(())
 }
 
@@ -490,5 +501,179 @@ async fn only_one_server_and_only_its_owner_can_open_it() -> Result<()> {
             .mode();
         assert_eq!(mode & 0o077, 0, "{name} can be read by others");
     }
+    Ok(())
+}
+
+fn exact(input: &str) -> Exact {
+    Exact {
+        folder: "/projetos/agenda".to_owned(),
+        tool: "Bash".to_owned(),
+        input: input.to_owned(),
+    }
+}
+
+impl Fixture {
+    /// A turn that asked to run something, and ended without the answer.
+    async fn asked(&self, expires_at: i64) -> Result<ApprovalId> {
+        let turn = self.started().await?;
+        let approval = Approval {
+            id: ApprovalId::random(),
+            kind: StepKind::Command,
+            target: "make".to_owned(),
+            command: Some("make".to_owned()),
+            reason: None,
+            expires_at,
+            answer: None,
+        };
+        let asked = self
+            .store
+            .ask(Ask {
+                message_id: turn.answer.id.clone(),
+                conversation_id: turn.conversation_id.clone(),
+                agent_id: turn.agent.id.clone(),
+                turn: turn.id,
+                exact: exact("make"),
+                approval,
+                at: 16,
+            })
+            .await?;
+        self.finish(&turn, end("", TurnResult::Waiting)).await?;
+        Ok(asked.approval.id)
+    }
+
+    async fn allowed(&self, input: &str) -> Result<bool> {
+        let id = self.conversation.id.clone();
+        Ok(self
+            .store
+            .allowed(id, self.nina.clone(), exact(input))
+            .await?)
+    }
+}
+
+#[tokio::test]
+async fn a_yes_after_a_restart_lets_only_that_pass_and_once() -> Result<()> {
+    let fixture = Fixture::new().await?;
+    let request = fixture.asked(1000).await?;
+    let fixture = fixture.restart().await?;
+    assert_eq!(fixture.states().await?, [TurnState::Waiting]);
+    assert_eq!(fixture.store.waiting_requests().await?.len(), 1);
+
+    let settled = fixture
+        .store
+        .answer(request.clone(), Answer::Once, false, 40)
+        .await?;
+    let again = fixture
+        .store
+        .answer(request, Answer::Refuse, false, 41)
+        .await?;
+
+    assert!(settled.counted && !again.counted);
+    assert_eq!(again.asked.approval.answer, Some(Answer::Once));
+    let turn = fixture.started().await?;
+    assert_eq!(turn.answered.len(), 1);
+    assert!(turn.answered[0].allowed);
+    assert!(!fixture.allowed("make install").await?);
+    assert!(fixture.allowed("make").await?);
+    assert!(!fixture.allowed("make").await?);
+    Ok(())
+}
+
+#[tokio::test]
+async fn always_is_remembered_and_an_unused_yes_is_not() -> Result<()> {
+    for (answer, later) in [(Answer::Always, true), (Answer::Once, false)] {
+        let fixture = Fixture::new().await?;
+        let request = fixture.asked(1000).await?;
+        fixture.store.answer(request, answer, false, 17).await?;
+        let turn = fixture.started().await?;
+        fixture.finish(&turn, done("pronto")).await?;
+
+        assert_eq!(fixture.allowed("make").await?, later, "{answer:?}");
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_request_nobody_answered_expires() -> Result<()> {
+    let fixture = Fixture::new().await?;
+    let request = fixture.asked(20).await?;
+    assert_eq!(fixture.store.next_expiry().await?, Some(20));
+
+    let expired = fixture.store.expire(20).await?;
+    let late = fixture
+        .store
+        .answer(request, Answer::Once, false, 21)
+        .await?;
+
+    assert_eq!(expired.len(), 1);
+    assert!(!late.counted);
+    assert_eq!(late.asked.approval.answer, Some(Answer::Expired));
+    assert_eq!(fixture.states().await?, [TurnState::Stopped]);
+    assert_eq!(fixture.next().await?, None);
+    assert!(!fixture.allowed("make").await?);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_message_that_only_did_things_is_kept() -> Result<()> {
+    let fixture = Fixture::new().await?;
+    let turn = fixture.started().await?;
+    let step = Step {
+        id: "one".to_owned(),
+        kind: StepKind::Edit,
+        target: "a.txt".to_owned(),
+        status: StepStatus::Running,
+        took_ms: None,
+        added: None,
+        removed: None,
+    };
+    fixture
+        .store
+        .save_step(turn.answer.id.clone(), step)
+        .await?;
+
+    fixture.finish(&turn, done("")).await?;
+
+    let id = fixture.conversation.id.clone();
+    let page = fixture.store.messages(id, None, 5).await?;
+    let steps = &page.messages.last().context("no messages")?.steps;
+    assert_eq!(steps.len(), 1);
+    assert_eq!(steps[0].status, StepStatus::Failed);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_spent_limit_keeps_a_turn_from_starting_until_raised() -> Result<()> {
+    let fixture = Fixture::new().await?;
+    let turn = fixture.started().await?;
+    let spent = TurnEnd {
+        usage: Usage {
+            cost_usd: Some(2.0),
+            ..Usage::default()
+        },
+        ..done("pronto")
+    };
+    fixture.finish(&turn, spent).await?;
+    fixture.store.set_limit(Some(1.5)).await?;
+    fixture.send("outra", &fixture.nina).await?;
+
+    let held = fixture.store.next_turn(MessageId::random(), 25).await?;
+
+    assert!(matches!(held, Some(Next::OverLimit(_))));
+    let over = fixture.turns().await?.remove(0).over.context("no limit")?;
+    assert!(over.of_all);
+    assert_eq!(fixture.store.spending(25).await?.used_usd, 2.0);
+    // Another month starts from nothing.
+    let next_month = 40 * 24 * 60 * 60 * 1000;
+    assert_eq!(fixture.store.spending(next_month).await?.used_usd, 0.0);
+
+    fixture.store.set_limit(Some(5.0)).await?;
+    let id = fixture.conversation.id.clone();
+    assert!(
+        fixture
+            .store
+            .take_up_again(id, fixture.nina.clone())
+            .await?
+    );
+    assert_eq!(fixture.started().await?.agent.id, fixture.nina);
     Ok(())
 }

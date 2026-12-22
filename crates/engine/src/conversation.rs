@@ -1,6 +1,6 @@
 use std::future::Future;
 
-use crate::{EngineError, EngineEvent, claude::ClaudeInterrupt, codex::CodexInterrupt};
+use crate::{Decision, EngineError, EngineEvent, claude::ClaudeInterrupt, codex::CodexInterrupt};
 
 /// One conversation with an engine, kept open across turns.
 ///
@@ -13,6 +13,13 @@ pub trait Conversation: Send {
 
     /// Waits for the next event of the running turn. Safe to cancel: no event is lost.
     fn next_event(&mut self) -> impl Future<Output = Result<EngineEvent, EngineError>> + Send;
+
+    /// Answers a [`EngineEvent::Permission`]. A request that no longer waits is ignored.
+    fn answer(
+        &mut self,
+        request: &str,
+        decision: Decision,
+    ) -> impl Future<Output = Result<(), EngineError>> + Send;
 
     /// A handle that can stop the running turn while another task reads its events.
     fn interrupt_handle(&self) -> InterruptHandle;

@@ -2,8 +2,8 @@
 
 use anarchy_core::{Activity, ActivityState, Event, Secret};
 use anarchy_store::{
-    Agent, AgentId, BrowserId, Color, ConversationId, Engine, FailureKind, Message, MessageId,
-    Profile, ProjectId, SecretId, Shape,
+    Agent, AgentId, Answer, Approval, ApprovalId, Asked, BrowserId, Color, ConversationId, Engine,
+    FailureKind, Message, MessageId, Profile, ProjectId, SecretId, Shape, Step, StepKind,
 };
 use axum::extract::ws::Utf8Bytes;
 use serde::{Deserialize, Serialize};
@@ -47,6 +47,21 @@ pub(crate) enum Command {
     Resume {
         conversation_id: ConversationId,
         agent_id: AgentId,
+    },
+    Answer {
+        approval_id: ApprovalId,
+        answer: Answer,
+    },
+    /// The requests already answered or expired.
+    Answered,
+    /// The person began to write in a conversation.
+    Typing {
+        conversation_id: ConversationId,
+        #[serde(default)]
+        text: String,
+    },
+    SetLimit {
+        limit_usd: Option<f64>,
     },
     CreateAgent {
         agent_id: AgentId,
@@ -164,6 +179,7 @@ pub(crate) enum Payload {
     Profile(Profile),
     Settings(Settings),
     Code(String),
+    Answered(Vec<Asked>),
 }
 
 #[derive(Debug, Serialize)]
@@ -191,6 +207,9 @@ pub(crate) struct Settings {
     pub(crate) secrets: Vec<SecretInfo>,
     pub(crate) backup: BackupReport,
     pub(crate) sessions: Vec<BrowserSession>,
+    /// What the whole workspace may spend in a month.
+    #[serde(rename = "limitUsd", skip_serializing_if = "Option::is_none")]
+    pub(crate) limit_usd: Option<f64>,
 }
 
 #[derive(Debug, Serialize)]
@@ -268,6 +287,18 @@ pub(crate) struct Workspace<'a> {
     pub(crate) models: Choices<'a>,
     pub(crate) conversations: Vec<Summary>,
     pub(crate) live: Vec<Live>,
+    /// Waiting for the person, in all projects.
+    pub(crate) requests: &'a [Asked],
+    pub(crate) spend: Spend,
+}
+
+/// What was spent this month.
+#[derive(Debug, Clone, Copy, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Spend {
+    pub(crate) used_usd: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) limit_usd: Option<f64>,
 }
 
 #[derive(Debug, Serialize)]
@@ -307,10 +338,15 @@ pub(crate) struct Member<'a> {
     /// When its last turn ended.
     #[serde(skip_serializing_if = "Option::is_none")]
     free_since: Option<i64>,
+    /// This month.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    spent_usd: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    limit_usd: Option<f64>,
 }
 
 impl<'a> Member<'a> {
-    pub(crate) fn new(agent: &'a Agent, free_since: Option<i64>) -> Self {
+    pub(crate) fn new(agent: &'a Agent, free_since: Option<i64>, spent_usd: Option<f64>) -> Self {
         let profile = &agent.profile;
         Self {
             id: &agent.id,
@@ -322,6 +358,8 @@ impl<'a> Member<'a> {
             color: profile.color,
             removed: agent.removed,
             free_since,
+            spent_usd,
+            limit_usd: profile.limit_usd,
         }
     }
 }
@@ -333,6 +371,17 @@ pub(crate) struct Summary {
     pub(crate) title: String,
     pub(crate) agent_ids: Vec<AgentId>,
     pub(crate) latest: String,
+    /// Requests of it waiting for the person.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub(crate) waiting: u32,
+}
+
+#[expect(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde passes a reference"
+)]
+fn is_zero(count: &u32) -> bool {
+    *count == 0
 }
 
 #[derive(Debug, Serialize)]
@@ -354,7 +403,7 @@ pub(crate) struct Conversation {
 }
 
 /// What an agent is doing.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Doing {
     agent_id: AgentId,
@@ -362,7 +411,7 @@ pub(crate) struct Doing {
     state: State,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(
     tag = "state",
     rename_all = "camelCase",
@@ -371,6 +420,18 @@ pub(crate) struct Doing {
 enum State {
     Working {
         since: i64,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        step: Option<Use>,
+    },
+    Waiting {
+        since: i64,
+        message_id: MessageId,
+        approval: Use,
+    },
+    Limit {
+        used_usd: f64,
+        limit_usd: f64,
+        of: &'static str,
     },
     Queued {
         position: usize,
@@ -387,6 +448,13 @@ enum State {
     },
 }
 
+/// A use of a tool, in a few words.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+struct Use {
+    kind: StepKind,
+    target: String,
+}
+
 impl Doing {
     pub(crate) fn is_working(&self) -> bool {
         matches!(self.state, State::Working { .. })
@@ -396,7 +464,29 @@ impl Doing {
 impl From<Activity> for Doing {
     fn from(Activity { agent_id, state }: Activity) -> Self {
         let state = match state {
-            ActivityState::Working { since } => State::Working { since },
+            ActivityState::Working { since, step } => State::Working {
+                since,
+                step: step.map(|(kind, target)| Use { kind, target }),
+            },
+            ActivityState::Waiting {
+                since,
+                message_id,
+                kind,
+                target,
+            } => State::Waiting {
+                since,
+                message_id,
+                approval: Use { kind, target },
+            },
+            ActivityState::Limit {
+                used_usd,
+                limit_usd,
+                of_all,
+            } => State::Limit {
+                used_usd,
+                limit_usd,
+                of: if of_all { "all" } else { "agent" },
+            },
             ActivityState::Queued { position, after } => State::Queued {
                 position,
                 after_agent_id: after,
@@ -446,6 +536,16 @@ pub(crate) enum Change {
     Closed {
         conversation_id: ConversationId,
         message_id: MessageId,
+    },
+    Step {
+        conversation_id: ConversationId,
+        message_id: MessageId,
+        step: Step,
+    },
+    Approval {
+        conversation_id: ConversationId,
+        message_id: MessageId,
+        approval: Approval,
     },
     Activities {
         conversation_id: ConversationId,
@@ -498,6 +598,30 @@ impl Change {
                 Self::Closed {
                     conversation_id,
                     message_id,
+                },
+            ),
+            Event::Step {
+                conversation_id,
+                message_id,
+                step,
+            } => (
+                conversation_id.clone(),
+                Self::Step {
+                    conversation_id,
+                    message_id,
+                    step,
+                },
+            ),
+            Event::Approval {
+                conversation_id,
+                message_id,
+                approval,
+            } => (
+                conversation_id.clone(),
+                Self::Approval {
+                    conversation_id,
+                    message_id,
+                    approval,
                 },
             ),
             Event::Activities {

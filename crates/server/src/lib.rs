@@ -42,6 +42,8 @@ use hub::Hub;
 pub const PING_EVERY: Duration = Duration::from_secs(20);
 const DATABASE: &str = "anarchy.db";
 const VAULT_KEY: &str = "vault.key";
+/// Where Codex keeps its own things, apart from the person's.
+const CODEX_HOME: &str = "codex";
 const BACKUPS: &str = "backups";
 /// Turns running together. Each one may hold a process of its own.
 const TURNS_AT_ONCE: usize = 4;
@@ -111,10 +113,9 @@ impl Server {
             .await
             .with_context(|| format!("could not listen on port {}", config.port))?;
         let access = Access::new(listener.local_addr()?.port())?;
-        let settings = Settings {
-            programs: config.programs,
-            turns_at_once: TURNS_AT_ONCE,
-        };
+        // Absolute, because the tools run from other folders.
+        let data = path::absolute(&config.data)?;
+        let settings = Settings::new(config.programs, data.join(CODEX_HOME), TURNS_AT_ONCE);
         let vault = Vault::open(&config.data.join(VAULT_KEY))
             .context("could not open the key of the vault")?;
         let (core, events) = Core::start_watched(store, settings, Some(vault)).await?;
@@ -132,7 +133,7 @@ impl Server {
             hub,
             access,
             // Absolute, because it is shown to whoever restores from another folder.
-            backups: Backups::new(path::absolute(&config.data)?.join(BACKUPS)),
+            backups: Backups::new(data.join(BACKUPS)),
             home: Home::new(config.home),
             web: config.web,
             run: uuid::Uuid::new_v4().simple().to_string(),

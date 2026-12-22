@@ -39,7 +39,7 @@ fn is_name_char(c: char) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use anarchy_store::{Color, Engine, Profile, Shape};
+    use anarchy_store::{Autonomy, Color, Engine, Profile, Shape, Tools};
 
     use super::*;
 
@@ -56,6 +56,9 @@ mod tests {
                     folder: None,
                     shape: Shape::Ring,
                     color: Color::Blue,
+                    autonomy: Autonomy::Ask,
+                    tools: Tools::default(),
+                    limit_usd: None,
                 },
                 removed: name == "Dora",
             })

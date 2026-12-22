@@ -1,5 +1,8 @@
 //! The core from end to end: a real database, and the fake command line tool.
 
+#[path = "core/permissions.rs"]
+mod permissions;
+
 use std::path::Path;
 
 use anarchy_core::{ActivityState, CoreError, Event, OpenConversation};

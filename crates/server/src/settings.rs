@@ -14,10 +14,11 @@ pub(crate) async fn read(
     asking: &BrowserId,
     ask_again: bool,
 ) -> Result<Settings, CoreError> {
-    let (engines, secrets, browsers) = tokio::try_join!(
+    let (engines, secrets, browsers, spending) = tokio::try_join!(
         app.core.engine_statuses(ask_again),
         app.core.secrets(),
         app.core.browsers(),
+        app.core.spending(),
     )?;
     let sessions = browsers.into_iter().map(|browser| BrowserSession {
         current: browser.id == *asking,
@@ -31,6 +32,7 @@ pub(crate) async fn read(
         secrets: secrets.into_iter().map(secret).collect(),
         backup: app.backups.report(&app.home).await?,
         sessions: sessions.collect(),
+        limit_usd: spending.limit_usd,
     })
 }
 

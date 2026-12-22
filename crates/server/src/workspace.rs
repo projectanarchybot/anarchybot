@@ -4,7 +4,9 @@
 use std::{collections::HashMap, sync::Arc, time::Duration};
 
 use anarchy_core::{CoreError, Models};
-use anarchy_store::{Agent, AgentId, ConversationSummary, ProjectId, ProjectUse, StoreError};
+use anarchy_store::{
+    Agent, AgentId, Asked, ConversationSummary, ProjectId, ProjectUse, Spending, StoreError,
+};
 use axum::extract::ws::Utf8Bytes;
 use tokio::{sync::watch, time::sleep};
 use tokio_util::sync::CancellationToken;
@@ -12,7 +14,7 @@ use tokio_util::sync::CancellationToken;
 use crate::{
     App,
     hub::Tab,
-    wire::{Choices, Member, Notice, Project, ProjectListing, Summary, Workspace, frame},
+    wire::{Choices, Member, Notice, Project, ProjectListing, Spend, Summary, Workspace, frame},
 };
 
 /// Changes this close together are read once.
@@ -24,19 +26,25 @@ struct Common {
     agents: Vec<Agent>,
     free_since: HashMap<AgentId, i64>,
     models: Models,
+    requests: Vec<Asked>,
+    spending: Spending,
 }
 
 async fn common(app: &App) -> Result<Common, CoreError> {
-    let (projects, agents, free_since) = tokio::try_join!(
+    let (projects, agents, free_since, requests, spending) = tokio::try_join!(
         app.core.project_uses(),
         app.core.agents(),
         app.core.last_turn_ends(),
+        app.core.requests(),
+        app.core.spending(),
     )?;
     Ok(Common {
         projects,
         agents,
         free_since,
         models: app.core.models(),
+        requests,
+        spending,
     })
 }
 
@@ -53,6 +61,7 @@ async fn read(app: &App, common: &Common, shown: &ProjectUse) -> Result<Utf8Byte
             let ConversationSummary {
                 conversation,
                 latest,
+                waiting,
                 ..
             } = summary;
             let latest = match latest {
@@ -69,6 +78,7 @@ async fn read(app: &App, common: &Common, shown: &ProjectUse) -> Result<Utf8Byte
                 title: conversation.title,
                 agent_ids: conversation.agent_ids,
                 latest,
+                waiting,
             }
         })
         .collect();
@@ -92,7 +102,15 @@ async fn read(app: &App, common: &Common, shown: &ProjectUse) -> Result<Utf8Byte
         agents: common
             .agents
             .iter()
-            .map(|agent| Member::new(agent, common.free_since.get(&agent.id).copied()))
+            .map(|agent| {
+                let spent = common
+                    .spending
+                    .agents
+                    .iter()
+                    .find(|(id, _)| *id == agent.id)
+                    .map(|(_, spent)| *spent);
+                Member::new(agent, common.free_since.get(&agent.id).copied(), spent)
+            })
             .collect(),
         models: Choices {
             claude: common.models.claude,
@@ -100,6 +118,11 @@ async fn read(app: &App, common: &Common, shown: &ProjectUse) -> Result<Utf8Byte
         },
         conversations,
         live,
+        requests: &common.requests,
+        spend: Spend {
+            used_usd: common.spending.used_usd,
+            limit_usd: common.spending.limit_usd,
+        },
     };
     Ok(frame(&Notice::Workspace { workspace }))
 }

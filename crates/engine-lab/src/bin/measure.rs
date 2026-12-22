@@ -236,13 +236,11 @@ async fn open_a_long_conversation() -> Result<()> {
     store.close();
 
     let program = fake_cli()?;
-    let settings = Settings {
-        programs: Programs {
-            claude: program.clone(),
-            codex: program,
-        },
-        turns_at_once: 1,
+    let programs = Programs {
+        claude: program.clone(),
+        codex: program,
     };
+    let settings = Settings::new(programs, folder.path().join("codex"), 1);
     let core = Core::start(Store::open(&path)?, settings).await?;
     let mut times = Vec::with_capacity(OPENS);
     for _ in 0..OPENS {

@@ -9,7 +9,7 @@ use std::{
 
 use anarchy_core::{CoreError, OpenConversation, Request};
 use anarchy_store::{
-    AgentId, BrowserId, ConversationId, MessageId, Profile, ProjectId, StoreError,
+    AgentId, Asked, BrowserId, ConversationId, MessageId, Profile, ProjectId, StoreError,
 };
 use axum::extract::ws::{Utf8Bytes, close_code};
 
@@ -138,6 +138,10 @@ impl Session {
                 return self.settings_later(request, false, made);
             }
             Command::EndSession { id } => return self.end_session(request, id).await,
+            Command::SetLimit { limit_usd } => {
+                let done = core.set_limit(limit_usd).await;
+                return self.settings_later(request, false, ready(done));
+            }
             command => self.act(command).await,
         };
         self.tab.send(reply(request, done));
@@ -177,6 +181,25 @@ impl Session {
                 conversation_id,
                 agent_id,
             } => core.resume(conversation_id, agent_id).await?,
+            Command::Answer {
+                approval_id,
+                answer,
+            } => core.answer(approval_id, answer).await?,
+            Command::Answered => {
+                return Ok(Some(Payload::Answered(self.answered().await?)));
+            }
+            Command::Typing {
+                conversation_id,
+                text,
+            } => {
+                // Starting a tool takes a while, and nothing waits for it.
+                let warming = Arc::clone(&app);
+                app.spawn(async move {
+                    if let Err(error) = warming.core.warm(conversation_id, &text).await {
+                        explain(&error);
+                    }
+                });
+            }
             Command::CreateAgent { agent_id, profile } => {
                 core.create_agent(agent_id, self.typed(profile)).await?;
             }
@@ -212,7 +235,8 @@ impl Session {
             | Command::PutSecret { .. }
             | Command::RemoveSecret { .. }
             | Command::BackUp
-            | Command::EndSession { .. } => {}
+            | Command::EndSession { .. }
+            | Command::SetLimit { .. } => {}
         }
         Ok(None)
     }
@@ -238,6 +262,14 @@ impl Session {
         let mut profile = agent.profile;
         profile.folder = profile.folder.map(|folder| self.app.home.shorten(&folder));
         Ok(profile)
+    }
+
+    async fn answered(&self) -> Result<Vec<Asked>, CoreError> {
+        let mut answered = self.app.core.answered().await?;
+        for asked in &mut answered {
+            asked.approval.target = self.app.home.shorten(&asked.approval.target);
+        }
+        Ok(answered)
     }
 
     async fn folders(&self, path: String) -> Result<Option<Payload>, CoreError> {
