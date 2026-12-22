@@ -94,6 +94,31 @@ fn has_extension(path: &Path, any: &[&str]) -> bool {
         .is_some_and(|extension| any.iter().any(|one| extension.eq_ignore_ascii_case(one)))
 }
 
+/// Where the Chromiums of Windows install themselves, in the order they are preferred.
+const BROWSERS: [(&str, &str); 6] = [
+    ("ProgramFiles", r"Google\Chrome\Application\chrome.exe"),
+    ("ProgramFiles(x86)", r"Google\Chrome\Application\chrome.exe"),
+    ("LOCALAPPDATA", r"Google\Chrome\Application\chrome.exe"),
+    (
+        "ProgramFiles(x86)",
+        r"Microsoft\Edge\Application\msedge.exe",
+    ),
+    ("ProgramFiles", r"Microsoft\Edge\Application\msedge.exe"),
+    ("LOCALAPPDATA", r"Chromium\Application\chrome.exe"),
+];
+
+/// The Chromium asked for, or the first of the machine: nothing is ever downloaded.
+#[must_use]
+pub fn browser(asked: Option<&Path>) -> Option<PathBuf> {
+    if let Some(asked) = asked {
+        return find(asked);
+    }
+    BROWSERS.iter().find_map(|(folder, program)| {
+        let program = Path::new(&env::var_os(folder)?).join(program);
+        Some(program).filter(|program| program.is_file())
+    })
+}
+
 /// PowerShell, the newer one when installed.
 #[must_use]
 pub fn default_shell() -> PathBuf {

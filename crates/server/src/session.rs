@@ -678,6 +678,7 @@ impl Session {
             self.app.core.remove_browser(id.clone()).await?;
             self.app.hub.cut(&id, &self.tab);
             self.app.terminals.end_browser(&id);
+            self.app.viewers.end_browser(&id);
             self.app.preview.end_browser(&id);
             settings::read(&self.app, &self.browser, false).await
         };

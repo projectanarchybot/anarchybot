@@ -6,8 +6,37 @@ use std::{
     io,
     os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt},
     path::{Path, PathBuf},
+    process::Stdio,
     time::{Duration, SystemTime},
 };
+
+use tokio::process::Command;
+
+use crate::env::inherited;
+
+/// Removes `folder/name` with all in it. It is done by `find`, which in a container runs as whom
+/// the folder belongs to.
+///
+/// # Errors
+///
+/// Fails when `folder` is there and it cannot be removed.
+pub async fn erase(find: &Path, folder: &Path, name: &str) -> io::Result<()> {
+    let erased = Command::new(find)
+        .arg(folder)
+        .args(["-mindepth", "1", "-maxdepth", "1", "-name", name])
+        .args(["-exec", "rm", "-rf", "{}", "+"])
+        .env_clear()
+        .envs(inherited())
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .await?;
+    // With no folder there is nothing to erase.
+    if !erased.success() && tokio::fs::try_exists(folder).await? {
+        return Err(io::Error::other("it could not be erased"));
+    }
+    Ok(())
+}
 
 /// The real path, with every link followed.
 ///

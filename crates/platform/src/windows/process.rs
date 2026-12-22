@@ -38,6 +38,11 @@ impl Tree {
         ))
     }
 
+    /// What it says went wrong, once, of one that has no other pipe.
+    pub fn take_errors(&mut self) -> Option<ChildStderr> {
+        self.child.stderr().take()
+    }
+
     /// How the program itself ended, if it did.
     ///
     /// # Errors

@@ -7,7 +7,7 @@ use anarchy_platform::files;
 use anarchy_store::{MessageId, Step, StepKind, StepStatus};
 use anarchy_tools::text::clean;
 
-use crate::{Event, log, policy::resolve, turn::Draft};
+use crate::{Event, agent_browser, log, policy::resolve, turn::Draft};
 
 /// Characters kept of what a step was about.
 const LONGEST_TARGET: usize = 500;
@@ -104,6 +104,7 @@ pub(crate) fn kind_of(action: &Action) -> StepKind {
         }
         Action::Connector { .. } | Action::Own { .. } | Action::Other => StepKind::Tool,
         Action::Ask { .. } => StepKind::Ask,
+        Action::Browser { deed, needs, .. } => agent_browser::step_kind(*deed, *needs),
     }
 }
 
@@ -127,6 +128,7 @@ pub(crate) fn target_of(call: &ToolCall, folder: &Path) -> String {
         Action::SecretRequest { line, .. } => line.clone(),
         Action::Own { about } => format!("{} · {about}", call.tool),
         Action::Ask { name } => name.clone(),
+        Action::Browser { on, .. } => on.clone(),
         Action::Other => call.tool.clone(),
     }
 }
@@ -136,6 +138,10 @@ pub(crate) fn command_of(call: &ToolCall, folder: &Path) -> Option<String> {
     match &call.action {
         Action::Command { .. } => Some(target_of(call, folder)),
         Action::SecretRequest { written, .. } => Some(written.clone()),
+        // Where it is done, and what would be sent there.
+        Action::Browser { at, .. } => {
+            Some(format!("{at}\n{}", clean(&format!("{:#}", call.input))))
+        }
         // What would be sent to the connector.
         Action::Connector { .. } => {
             let input = format!("{:#}", call.input);

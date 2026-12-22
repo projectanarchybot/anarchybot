@@ -15,7 +15,7 @@ use super::said_by;
 
 /// Empty where processes cannot be looked at: the port is then typed. The `find` of Unix is not
 /// used here.
-pub(crate) async fn listening(_find: &Path, folder: &Path) -> Vec<u16> {
+pub async fn listening(_find: &Path, folder: &Path) -> Vec<u16> {
     let Some(system) = env::var_os("SystemRoot") else {
         return Vec::new();
     };

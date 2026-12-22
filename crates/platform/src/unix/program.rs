@@ -27,6 +27,39 @@ pub fn find(program: &Path) -> Option<PathBuf> {
         .find(|path| path.is_file())
 }
 
+/// In the order they are preferred. A packaged Chromium may be kept from the folder of its
+/// profile, so the others come first.
+const BROWSERS: [&str; 6] = [
+    "google-chrome",
+    "google-chrome-stable",
+    "microsoft-edge",
+    "microsoft-edge-stable",
+    "chromium",
+    "chromium-browser",
+];
+
+#[cfg(target_os = "macos")]
+const APPLICATIONS: [&str; 3] = [
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+    "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+    "/Applications/Chromium.app/Contents/MacOS/Chromium",
+];
+#[cfg(not(target_os = "macos"))]
+const APPLICATIONS: [&str; 0] = [];
+
+/// The Chromium asked for, or the first of the machine: nothing is ever downloaded.
+#[must_use]
+pub fn browser(asked: Option<&Path>) -> Option<PathBuf> {
+    let there = |program: PathBuf| Some(program).filter(|program| program.is_file());
+    match asked {
+        Some(asked) => find(asked).and_then(there),
+        None => BROWSERS
+            .iter()
+            .find_map(|name| find(Path::new(name)))
+            .or_else(|| APPLICATIONS.iter().map(PathBuf::from).find_map(there)),
+    }
+}
+
 #[must_use]
 pub fn default_shell() -> PathBuf {
     env::var_os("SHELL").map_or_else(|| "/bin/sh".into(), PathBuf::from)

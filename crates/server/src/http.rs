@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use anarchy_core::{CLIENT_PATH, RETURN_PATH};
-use anarchy_store::BrowserId;
+use anarchy_store::{BrowserId, ConversationId};
 use axum::{
     Extension, Router,
     extract::{DefaultBodyLimit, Path, Request, State, WebSocketUpgrade},
@@ -14,7 +14,7 @@ use axum::{
 };
 
 use crate::{
-    App, access, attachments, calls, connection, entry, files, oauth,
+    App, access, attachments, browsing, calls, connection, entry, files, oauth,
     preview::Preview,
     terminal,
     wire::{Notice, frame},
@@ -36,6 +36,7 @@ const LIVE: &str = "/live";
 const SESSION: &str = "/session";
 const FILES: &str = "/files";
 const TERMINAL: &str = "/terminal/";
+const BROWSER: &str = "/browser/";
 pub(crate) const HEALTH: &str = "/health";
 /// Where outside services call the routines.
 pub(crate) const CALL: &str = "/call";
@@ -57,6 +58,7 @@ pub(crate) fn router(app: Arc<App>) -> Router {
         .route(ENTER, get(entry::enter))
         .route(LIVE, get(live))
         .route("/terminal/{id}", get(terminal))
+        .route("/browser/{id}", get(browser_of))
         .route(HEALTH, get(entry::health))
         .route(SESSION, sign_in.get(entry::session))
         // Read as it arrives and held to its own limit.
@@ -124,7 +126,7 @@ async fn admit(app: &App, request: &mut Request) -> Result<(), Response> {
         return refuse(StatusCode::METHOD_NOT_ALLOWED, "Only reading is allowed.");
     }
     // What changes or follows something must come from the page of the server.
-    let socket = path == LIVE || path.starts_with(TERMINAL);
+    let socket = path == LIVE || path.starts_with(TERMINAL) || path.starts_with(BROWSER);
     let from_page_only = socket || entering || uploading;
     // Leaving for the sign-in of a connector is only for who entered. Coming back shows what only
     // that browser has, which is judged where it is read: the session is not sent from another site.
@@ -189,6 +191,25 @@ async fn terminal(
         .max_frame_size(LARGEST_TYPED)
         .on_upgrade(move |socket| async move {
             terminal::socket::serve(socket, terminal, ping_every).await;
+            drop(tracked);
+        })
+}
+
+async fn browser_of(
+    State(app): State<Arc<App>>,
+    Extension(browser): Extension<BrowserId>,
+    Path(conversation): Path<ConversationId>,
+    upgrade: WebSocketUpgrade,
+) -> Response {
+    let Ok(viewer) = app.core.watch_browser(conversation.clone()).await else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    let tracked = app.tasks.token();
+    upgrade
+        .max_message_size(LARGEST_FRAME)
+        .max_frame_size(LARGEST_FRAME)
+        .on_upgrade(move |socket| async move {
+            browsing::serve(app, socket, viewer, conversation, browser).await;
             drop(tracked);
         })
 }

@@ -146,13 +146,13 @@ impl CliProcess {
 
 /// Drains the error output so the process never blocks on it, keeping only the end.
 #[derive(Debug)]
-struct StderrTail {
+pub struct StderrTail {
     tail: Arc<Mutex<Vec<u8>>>,
     task: Option<JoinHandle<()>>,
 }
 
 impl StderrTail {
-    fn start(mut stderr: ChildStderr) -> Self {
+    pub fn start(mut stderr: ChildStderr) -> Self {
         let tail = Arc::new(Mutex::new(Vec::new()));
         let shared = Arc::clone(&tail);
         let task = tokio::spawn(async move {
@@ -170,7 +170,8 @@ impl StderrTail {
         }
     }
 
-    async fn finish(&mut self) -> String {
+    /// What is left of it, waiting a moment for the last words.
+    pub async fn finish(&mut self) -> String {
         if let Some(task) = self.task.take() {
             // Running out of time only means a shorter tail.
             let _ = timeout(STDERR_GRACE, task).await;

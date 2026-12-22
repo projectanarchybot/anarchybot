@@ -13,9 +13,13 @@ use tokio_tungstenite::{
     tungstenite::{Message, client::IntoClientRequest, http::header},
 };
 
+use crate::Watching;
+
 #[derive(Debug)]
 pub struct Browser {
     socket: WebSocketStream<MaybeTlsStream<TcpStream>>,
+    host: String,
+    cookie: String,
 }
 
 impl Browser {
@@ -30,14 +34,25 @@ impl Browser {
         let (host, path) = address.split_once('/').context("a strange link")?;
         let cookie = enter(host, path).await?;
 
-        let mut request = format!("ws://{host}/live").into_client_request()?;
-        let headers = request.headers_mut();
-        headers.insert(header::COOKIE, cookie.parse()?);
-        headers.insert(header::ORIGIN, format!("http://{host}").parse()?);
-        let (socket, _) = connect_async(request).await?;
-        let mut browser = Self { socket };
+        let socket = connect(host, "live", &cookie).await?;
+        let mut browser = Self {
+            socket,
+            host: host.to_owned(),
+            cookie,
+        };
         browser.say(&json!({"type": "start", "open": []})).await?;
         Ok(browser)
+    }
+
+    /// The socket of the browser the agents have in a conversation.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the server does not let it in.
+    pub async fn watch(&self, conversation_id: &str) -> Result<Watching> {
+        let path = format!("browser/{conversation_id}");
+        let socket = connect(&self.host, &path, &self.cookie).await?;
+        Ok(Watching { socket })
     }
 
     /// # Errors
@@ -64,6 +79,18 @@ impl Browser {
             }
         }
     }
+}
+
+async fn connect(
+    host: &str,
+    path: &str,
+    cookie: &str,
+) -> Result<WebSocketStream<MaybeTlsStream<TcpStream>>> {
+    let mut request = format!("ws://{host}/{path}").into_client_request()?;
+    let headers = request.headers_mut();
+    headers.insert(header::COOKIE, cookie.parse()?);
+    headers.insert(header::ORIGIN, format!("http://{host}").parse()?);
+    Ok(connect_async(request).await?.0)
 }
 
 /// Follows the link and returns the cookie it gives.

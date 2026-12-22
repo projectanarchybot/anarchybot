@@ -11,8 +11,29 @@ use std::{
     io,
     path::{Path, PathBuf},
     process::{Command, Stdio},
-    time::SystemTime,
+    time::{Duration, SystemTime},
 };
+
+/// Times a folder is tried: the system holds one for a moment after the processes in it end.
+const TRIES: u32 = 20;
+
+/// Removes `folder/name` with all in it. The `find` of Unix is not used here.
+///
+/// # Errors
+///
+/// Fails when it is there and cannot be removed.
+pub async fn erase(_find: &Path, folder: &Path, name: &str) -> io::Result<()> {
+    let folder = folder.join(name);
+    let mut left = TRIES;
+    loop {
+        match tokio::fs::remove_dir_all(&folder).await {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+            Err(_) if left > 0 => left -= 1,
+            done => return done,
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+}
 
 /// The real path, with every link and junction followed, in the form `C:\…` when that says the
 /// same as the long one.

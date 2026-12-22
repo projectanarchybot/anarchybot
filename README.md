@@ -33,12 +33,14 @@ Abra o link que ele mostra. Só este computador consegue acessar.
 | `--preview-address` | Endereço público da prévia, outro que não o de `--address` | sem prévia fora deste computador |
 | `--shell` | Programa do terminal | `$SHELL`, ou `/bin/sh`; no Windows, o PowerShell |
 | `--find` | GNU `find`, para listar as portas do projeto (só no Linux) | `find` |
+| `--browser` | Chrome, Chromium ou Edge que os agentes usam | o primeiro que achar |
+| `--browser-data` | Onde ficam os perfis do navegador dos agentes | `browser`, dentro de `--data` |
 
 `anarchy-bot health` diz se o servidor está bem. `anarchy-bot restore <arquivo>` volta um backup, com o servidor parado. Os anexos de cada cópia ficam na pasta `.files` ao lado dela e voltam junto; guarde as duas. O arquivo `vault.key`, na pasta de dados, não entra nos backups: sem ele, as chaves guardadas no cofre não abrem.
 
 ## No Windows
 
-Para Windows x64, o programa vem num `.zip`: extraia e rode `anarchy-bot.exe` no PowerShell. Instale antes o Claude Code ou o Codex, e o [Git para Windows](https://git-scm.com/download/win) para ver as mudanças. Fechar a janela encerra o servidor e tudo o que ele abriu.
+Para Windows x64, o programa vem num `.zip`: extraia e rode `anarchy-bot.exe` no PowerShell. Instale antes o Claude Code ou o Codex, e o [Git para Windows](https://git-scm.com/download/win) para ver as mudanças. O navegador dos agentes usa o Chrome ou o Edge instalados. Fechar a janela encerra o servidor e tudo o que ele abriu.
 
 O programa **não é assinado**, então o SmartScreen avisa na primeira vez: confira de onde veio o arquivo antes de escolher **Mais informações › Executar assim mesmo**.
 
@@ -86,6 +88,17 @@ Quando o servidor pede que se entre numa conta (OAuth), o conector mostra **Entr
 
 Os tokens ficam no cofre, são renovados sozinhos e só são enviados ao endereço para o qual foram dados; mudar o endereço do conector pede uma nova entrada. Os agentes nunca os veem. Quando a renovação é recusada, o conector diz **Entrar de novo** e os agentes ficam sabendo que as ferramentas dele não estão disponíveis. **Sair**, no próprio conector, esquece os tokens aqui e os cancela no serviço, quando ele permite.
 
+## Navegador dos agentes
+
+Com o Chrome, o Chromium ou o Edge instalado no computador do servidor, um agente pode ter um navegador próprio: ligue **Navegador próprio** nas ferramentas dele (vem desligado). Ele abre sites, lê, clica e escreve; você acompanha ao vivo pelo menu da conversa, em **Navegador**, e pode **Assumir** a qualquer momento. Nada é baixado pelo anarchy.
+
+- Senhas, códigos por mensagem e cartões são sempre seus, em qualquer nível de autonomia: o agente não escreve nesses campos nem lê o que há neles. Ele pede que você assuma; ao devolver, ele só fica sabendo que você mexeu e em que endereço a página está.
+- O primeiro acesso a cada site numa conversa, e o que envia alguma coisa, pedem a sua autorização, a não ser que o agente tenha autonomia para agir sozinho.
+- Cada agente tem o próprio perfil, separado do seu navegador; o que ele entrou fica lá até o agente ser apagado.
+- As páginas passam por um filtro do anarchy: não alcançam o próprio anarchy, outras portas do computador (só as dos apps do projeto, no Linux), a rede local nem os endereços de metadados da nuvem.
+- No máximo 2 navegadores ao mesmo tempo; cada um usa algumas centenas de MB e fecha depois de 5 minutos sem uso.
+- Conteúdo de outro site dentro de um quadro da página não é lido pelo agente. O envio de arquivos para sites não existe; o que ele baixa vai para `downloads`, na pasta dele.
+
 ## Docker
 
 ```sh
@@ -104,6 +117,14 @@ A segunda porta é a da prévia, e tem que ter o mesmo número dos dois lados. O
 O servidor e os agentes usam usuários diferentes dentro do contêiner: um agente não consegue ler as conversas, os backups nem o cofre, só os anexos.
 
 Para outra conta, a tela mostra o comando dela, já com o nome do contêiner usado acima (`time`); com outro nome, passe `--sign-in-with 'docker exec -it -u node <nome>'` depois de `anarchy-bot` no `docker run`.
+
+A imagem comum não tem navegador. Para dar um aos agentes, construa a variante, que ocupa cerca de 1,8 GB em vez de 1,1 GB:
+
+```sh
+docker build -t anarchy-bot --build-arg BROWSER="chromium fonts-liberation" .
+```
+
+No contêiner o Chromium roda sem o isolamento (sandbox) dele, que o Docker não permite criar: quem o contém é o próprio contêiner, e ele roda como o usuário dos agentes, sem acesso aos dados do servidor.
 
 Para voltar um backup, pare o contêiner e rode o mesmo comando sobre os mesmos volumes:
 

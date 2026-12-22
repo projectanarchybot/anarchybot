@@ -5,11 +5,14 @@
 //! measure core [max p95 in microseconds]        what the core adds, with the fake tool
 //! measure server [max p95 in microseconds]      what everything adds, up to the browser
 //! measure search [max p95 in microseconds]      searching a hundred thousand messages
+//! measure browser [max p95 in microseconds]     from a press on a page to its picture
 //! measure claude <program> <model>              real turns: cold, live and prewarmed
 //! measure codex <program>                       real turns: first and following
 //! measure signed-out claude|codex <program>     checks the protocol of a real tool, signed out
 //! ```
 
+#[path = "measure/browser.rs"]
+mod browser;
 #[path = "measure/search.rs"]
 mod search;
 
@@ -54,6 +57,8 @@ async fn main() -> Result<()> {
         ["server", limit] => server(Some(Duration::from_micros(limit.parse()?))).await,
         ["search"] => search::run(None).await,
         ["search", limit] => search::run(Some(Duration::from_micros(limit.parse()?))).await,
+        ["browser"] => browser::run(None).await,
+        ["browser", limit] => browser::run(Some(Duration::from_micros(limit.parse()?))).await,
         ["claude", program, model] => claude(Path::new(program), model).await,
         ["codex", program] => codex(Path::new(program)).await,
         ["signed-out", "claude", program] => signed_out_claude(Path::new(program)).await,
@@ -308,32 +313,8 @@ async fn project(store: &Store, name: &str) -> Result<Project> {
 async fn server(limit: Option<Duration>) -> Result<()> {
     const PIECES: usize = 2000;
 
-    let fake = fake_cli()?;
     let folder = tempfile::tempdir()?;
-    let server = Server::start(Config {
-        port: 0,
-        listen: Ipv4Addr::LOCALHOST.into(),
-        address: None,
-        preview_port: None,
-        preview_address: None,
-        shell: "/bin/sh".into(),
-        find: "find".into(),
-        data: folder.path().join("data"),
-        files: None,
-        project: folder.path().to_owned(),
-        home: None,
-        web: Some(folder.path().to_owned()),
-        programs: Programs {
-            claude: fake.clone(),
-            codex: fake,
-        },
-        accounts: None,
-        sign_in_with: None,
-        ping_every: PING_EVERY,
-        telegram_api: None,
-        push_service: None,
-    })
-    .await?;
+    let server = Server::start(config(folder.path())?).await?;
     let mut browser = Browser::open(&server).await?;
     browser.next("workspace").await?;
     let create = json!({
@@ -356,6 +337,37 @@ async fn server(limit: Option<Duration>) -> Result<()> {
     let p95 = report_percentiles("server: added to each piece", &delays, &[50, 95, 99])?;
     server.shutdown().await;
     within(p95, limit)
+}
+
+/// A server on a folder of its own, with the fake tool for both engines.
+fn config(folder: &Path) -> Result<Config> {
+    let fake = fake_cli()?;
+    Ok(Config {
+        port: 0,
+        listen: Ipv4Addr::LOCALHOST.into(),
+        address: None,
+        preview_port: None,
+        preview_address: None,
+        shell: "/bin/sh".into(),
+        find: "find".into(),
+        data: folder.join("data"),
+        files: None,
+        project: folder.to_owned(),
+        home: None,
+        web: Some(folder.to_owned()),
+        programs: Programs {
+            claude: fake.clone(),
+            codex: fake,
+        },
+        accounts: None,
+        sign_in_with: None,
+        ping_every: PING_EVERY,
+        telegram_api: None,
+        push_service: None,
+        browser: None,
+        browser_data: None,
+        browser_sandbox: true,
+    })
 }
 
 fn fake_cli() -> Result<PathBuf> {

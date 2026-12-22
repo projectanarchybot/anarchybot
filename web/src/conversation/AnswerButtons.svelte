@@ -3,6 +3,7 @@
   import { narrow, useApp } from '../lib/app.svelte'
   import type { Answer, Approval } from '../lib/protocol'
   import { why } from '../lib/refusal'
+  import { browserHref } from '../lib/route'
   import { t } from '../lib/texts'
   import ActionButton from '../ui/ActionButton.svelte'
   import Alert from '../ui/Alert.svelte'
@@ -10,14 +11,17 @@
 
   type Props = {
     approval: Approval
+    /** Where the browser to take over is. The open conversation, when not said. */
+    conversationId?: string
     /** Refusing stands out where there are many requests. */
     refuseLook?: 'quiet' | 'danger'
     /** Something else to do with the request, beside the answers. */
     more?: Snippet
   }
-  let { approval, refuseLook = 'quiet', more }: Props = $props()
+  let { approval, conversationId, refuseLook = 'quiet', more }: Props = $props()
 
   const app = useApp()
+  const handover = $derived(approval.kind === 'handover')
 
   let sent = $state<Answer | undefined>()
   let failure = $state<string | undefined>()
@@ -37,8 +41,13 @@
   }
 </script>
 
+<!-- What only the person does is not authorized: they go and do it, and giving the browser back answers. -->
 {#snippet authorize(size: string)}
-  <ActionButton label={t.authorize} busyLabel={t.sendingAnswer} doneLabel={t.answers.once} {phase} class={size} onclick={() => reply('once')} />
+  {#if handover && !approval.answer}
+    <Button look="strong" class={size} onclick={() => (location.hash = browserHref(conversationId ?? app.currentId ?? ''))}>{t.panelNames.browser}</Button>
+  {:else}
+    <ActionButton label={t.authorize} busyLabel={t.sendingAnswer} doneLabel={t.answers.once} {phase} class={size} onclick={() => reply('once')} />
+  {/if}
 {/snippet}
 
 {#if failure}<Alert>{failure}</Alert>{/if}
@@ -52,12 +61,14 @@
     {@render authorize('h-12 flex-1 [--half:24px]')}
   </div>
   <!-- Reaches further than the other two, so it stands apart from them. -->
-  <Button look="quiet" class="h-11" inert={answer !== undefined} onclick={() => reply('always')}>{t.authorizeAlways}</Button>
+  {#if !handover}
+    <Button look="quiet" class="h-11" inert={answer !== undefined} onclick={() => reply('always')}>{t.authorizeAlways}</Button>
+  {/if}
   {@render more?.()}
 {:else}
   <div class="flex items-center gap-2">
     {@render authorize('h-10 px-4.5')}
-    <Button inert={answer !== undefined} onclick={() => reply('always')}>{t.authorizeAlways}</Button>
+    {#if !handover}<Button inert={answer !== undefined} onclick={() => reply('always')}>{t.authorizeAlways}</Button>{/if}
     {@render more?.()}
     <span class="flex-1"></span>
     <Button look={refuseLook} inert={answer !== undefined} onclick={() => reply('refuse')}>{t.refuse}</Button>

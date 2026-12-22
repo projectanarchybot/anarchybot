@@ -2,6 +2,8 @@
 
 #[path = "server/backups.rs"]
 mod backups;
+#[path = "server/browser.rs"]
+mod browser;
 #[path = "server/conversations.rs"]
 mod conversations;
 #[path = "server/entering.rs"]
@@ -37,6 +39,7 @@ mod terminal;
 
 use std::{
     collections::HashMap,
+    fs,
     net::Ipv4Addr,
     path::{Path, PathBuf},
     time::Duration,
@@ -87,11 +90,11 @@ impl Folders {
     fn new() -> Result<Self> {
         let root = tempfile::tempdir()?;
         for folder in ["project", "web/assets"] {
-            std::fs::create_dir_all(root.path().join(folder))?;
+            fs::create_dir_all(root.path().join(folder))?;
         }
-        std::fs::write(root.path().join("web/index.html"), PAGE)?;
-        std::fs::write(root.path().join("web/assets/app-1a2b.js"), "let a")?;
-        std::fs::write(root.path().join("secret.txt"), "not for the browser")?;
+        fs::write(root.path().join("web/index.html"), PAGE)?;
+        fs::write(root.path().join("web/assets/app-1a2b.js"), "let a")?;
+        fs::write(root.path().join("secret.txt"), "not for the browser")?;
         symlink(
             &root.path().join("secret.txt"),
             &root.path().join("web/leak.txt"),
@@ -137,6 +140,9 @@ impl Folders {
             ping_every,
             telegram_api: self.away.clone(),
             push_service: self.away.clone(),
+            browser: None,
+            browser_data: None,
+            browser_sandbox: true,
         }
     }
 }

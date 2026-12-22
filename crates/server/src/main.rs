@@ -18,6 +18,7 @@ const USAGE: &str = "usage: anarchy-bot [--port 4317] [--data <folder>] [--proje
                    [--preview-port 4318] [--preview-address https://preview.example.com]
                    [--shell <program>] [--find <program>]
                    [--accounts <folder>] [--sign-in-with <command>]
+                   [--browser <program>] [--browser-data <folder>] [--no-browser-sandbox]
        anarchy-bot health [--port 4317]
        anarchy-bot restore <backup> [--data <folder>] [--files <folder>]";
 const PORT: u16 = 4317;
@@ -104,11 +105,23 @@ fn config(mut args: impl Iterator<Item = OsString>) -> Result<Config> {
     let mut codex = PathBuf::from("codex");
     let mut accounts = None;
     let mut sign_in_with = None;
+    let mut browser = None;
+    let mut browser_data = None;
+    let mut browser_sandbox = true;
     while let Some(option) = args.next() {
+        if option == "--no-browser-sandbox" {
+            if !in_a_container() {
+                bail!("--no-browser-sandbox is only for inside a container");
+            }
+            browser_sandbox = false;
+            continue;
+        }
         let Some(value) = args.next() else {
             bail!("{USAGE}");
         };
         match option.to_str() {
+            Some("--browser") => browser = Some(named(value)?),
+            Some("--browser-data") => browser_data = Some(path::absolute(value)?),
             Some("--port") => at = port(&value)?,
             Some("--listen") => {
                 let given = value.to_str().and_then(|value| value.parse().ok());
@@ -133,7 +146,14 @@ fn config(mut args: impl Iterator<Item = OsString>) -> Result<Config> {
             _ => bail!("{USAGE}"),
         }
     }
+    let found = anarchy_browser::find(browser.as_deref());
+    if browser.is_some() && found.is_none() {
+        bail!("there is no program at what --browser names");
+    }
     Ok(Config {
+        browser: found,
+        browser_data,
+        browser_sandbox,
         port: at,
         listen,
         address,
@@ -156,6 +176,13 @@ fn config(mut args: impl Iterator<Item = OsString>) -> Result<Config> {
         telegram_api: None,
         push_service: None,
     })
+}
+
+/// Docker and Podman leave one of these.
+fn in_a_container() -> bool {
+    ["/.dockerenv", "/run/.containerenv"]
+        .iter()
+        .any(|mark| Path::new(mark).exists())
 }
 
 fn port(value: &OsStr) -> Result<u16> {

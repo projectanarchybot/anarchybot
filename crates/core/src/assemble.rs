@@ -284,6 +284,7 @@ impl Proposal {
                     files: true,
                     commands: proposed.commands,
                     web: proposed.web,
+                    browser: false,
                     connectors: Vec::new(),
                     skills: Vec::new(),
                 },
@@ -312,11 +313,7 @@ impl Proposal {
         if self.agents.is_empty() {
             return ToolReply::failed(format!("Nothing could be used. {}", refused.join("; ")));
         }
-        ToolReply {
-            text: "The person is looking at your proposal. Say in one line that it is ready."
-                .to_owned(),
-            ok: true,
-        }
+        ToolReply::done("The person is looking at your proposal. Say in one line that it is ready.")
     }
 }
 

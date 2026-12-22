@@ -4,6 +4,8 @@
 export type Route =
   | { page: 'home' }
   | { page: 'conversation'; id: string }
+  /** The browser of a conversation. */
+  | { page: 'browser'; id: string }
   | { page: 'agents'; id?: string; suggestedName?: string }
   /** `id` is absent on the list alone and `NEW_ROUTINE_ID` on the form of a new one. */
   | { page: 'routines'; id?: string }
@@ -48,6 +50,7 @@ export const panelHref = (name: PanelName) => `#/painel/${name}`
 
 export const settingsHref = (group: SettingsGroup): string => `${SETTINGS}/${group}`
 export const conversationHref = (id: string): string => `#/conversa/${encodeURIComponent(id)}`
+export const browserHref = (id: string): string => `#/navegador/${encodeURIComponent(id)}`
 export const routineHref = (id: string): string => `${ROUTINES}/${encodeURIComponent(id)}`
 export const pageHref = (id: string): string => `${MEMORY}/${encodeURIComponent(id)}`
 export const notesHref = (agentId: string): string => `${MEMORY}/notas/${encodeURIComponent(agentId)}`
@@ -64,6 +67,8 @@ export const newAgentHref = (name = ''): string => agentHref(NEW_AGENT_ID) + (na
 export function readRoute(hash: string): Route {
   const conversation = /^#\/conversa\/(.+)$/.exec(hash)?.[1]
   if (conversation) return { page: 'conversation', id: decodeURIComponent(conversation) }
+  const browser = /^#\/navegador\/(.+)$/.exec(hash)?.[1]
+  if (browser) return { page: 'browser', id: decodeURIComponent(browser) }
   if (hash === REQUESTS) return { page: 'requests' }
   if (hash === USAGE) return { page: 'usage' }
   if (hash === MORE) return { page: 'more' }

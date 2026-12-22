@@ -13,9 +13,33 @@ dependencies = [
 ]
 
 [[package]]
+name = "anarchy-browser"
+version = "0.0.0"
+dependencies = [
+ "anarchy-engine",
+ "anarchy-platform",
+ "anarchy-tools",
+ "anyhow",
+ "axum",
+ "base64",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "serde",
+ "serde_json",
+ "sysinfo",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-util",
+ "tracing",
+]
+
+[[package]]
 name = "anarchy-core"
 version = "0.0.0"
 dependencies = [
+ "anarchy-browser",
  "anarchy-engine",
  "anarchy-platform",
  "anarchy-store",
@@ -58,6 +82,7 @@ version = "0.0.0"
 dependencies = [
  "anyhow",
  "dunce",
+ "interprocess",
  "nix 0.31.4",
  "process-wrap",
  "tempfile",
@@ -68,10 +93,12 @@ dependencies = [
 name = "anarchy-server"
 version = "0.0.0"
 dependencies = [
+ "anarchy-browser",
  "anarchy-core",
  "anarchy-engine",
  "anarchy-platform",
  "anarchy-store",
+ "anarchy-tools",
  "anyhow",
  "axum",
  "futures-util",
@@ -84,7 +111,6 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
- "sysinfo",
  "tokio",
  "tokio-util",
  "tracing",
@@ -115,6 +141,7 @@ name = "anarchy-tools"
 version = "0.0.0"
 dependencies = [
  "anarchy-engine",
+ "anarchy-platform",
  "anyhow",
  "base64",
  "http-body-util",
@@ -125,6 +152,7 @@ dependencies = [
  "rustls",
  "serde",
  "serde_json",
+ "sysinfo",
  "thiserror 2.0.21",
  "tokio",
  "tower-service",
@@ -395,6 +423,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "doctest-file"
+version = "1.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c2db04e74f0a9a93103b50e90b96024c9b2bdca8bce6a632ec71b88736d3d359"
+
+[[package]]
 name = "downcast-rs"
 version = "1.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -410,6 +444,7 @@ checksum = "92773504d58c093f6de2459af4af33faa518c13451eb8f2b5698ed3d36e7c813"
 name = "engine-lab"
 version = "0.0.0"
 dependencies = [
+ "anarchy-browser",
  "anarchy-core",
  "anarchy-engine",
  "anarchy-platform",
@@ -788,6 +823,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "interprocess"
+version = "2.4.11"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3224ab05fe77e9d2dc7bb73963d0f6fdcac2df6cbc2f40d4fae55920193a7e3b"
+dependencies = [
+ "doctest-file",
+ "libc",
+ "recvmsg",
+ "widestring",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "itoa"
 version = "1.0.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1159,6 +1207,12 @@ name = "rand_core"
 version = "0.10.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "63b8176103e19a2643978565ca18b50549f6101881c443590420e4dc998a3c69"
+
+[[package]]
+name = "recvmsg"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d3edd4d5d42c92f0a659926464d4cce56b562761267ecf0f469d85b7de384175"
 
 [[package]]
 name = "ring"
@@ -1848,6 +1902,12 @@ checksum = "7265c9301c16a8711c992c2d8da90ee77ef54b1ed51482d6dfeb00dc756b1297"
 dependencies = [
  "rustls-pki-types",
 ]
+
+[[package]]
+name = "widestring"
+version = "1.2.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "72069c3113ab32ab29e5584db3c6ec55d416895e60715417b5b883a357c3e471"
 
 [[package]]
 name = "win32job"

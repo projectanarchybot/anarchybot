@@ -152,6 +152,27 @@ jobs:
           compose exec --user node team sh -c '! touch /usr/local/x'
           compose logs team | grep --quiet 'Open https://localhost/enter'
           compose down --volumes
+      - name: The variant with a browser, apart from the ordinary image
+        run: |
+          docker build --tag anarchy-bot:browser --build-arg BROWSER="chromium fonts-liberation" .
+          docker run --rm --user node --entrypoint chromium anarchy-bot:browser \
+            --headless --no-sandbox --disable-dev-shm-usage --dump-dom about:blank | grep --quiet '<body>'
+          docker run --detach --name browsing anarchy-bot:browser
+          for _ in $(seq 60); do
+            [ "$(docker inspect --format '{{.State.Health.Status}}' browsing)" = healthy ] && break
+            sleep 1
+          done
+          docker logs browsing
+          [ "$(docker inspect --format '{{.State.Health.Status}}' browsing)" = healthy ]
+          # As the server starts it: the user of the server, through the link that makes it the
+          # agents', driven by its descriptors 3 and 4.
+          (printf '{"id":1,"method":"Browser.getVersion"}\0'; sleep 10) \
+            | docker exec --interactive browsing setpriv --reuid anarchy --regid anarchy --clear-groups \
+              --inh-caps -all,+setuid,+setgid,+kill --ambient-caps -all,+setuid,+setgid,+kill -- \
+              sh -c 'exec /usr/local/agent/chromium --headless=new --remote-debugging-pipe --no-sandbox \
+                --disable-dev-shm-usage --user-data-dir=/home/node/browser/check 3<&0 4>&1 </dev/null >/dev/null' \
+            | tr '\0' '\n' | grep '"product"'
+          docker stop browsing
       - run: docker image ls anarchy-bot
 
   publish:

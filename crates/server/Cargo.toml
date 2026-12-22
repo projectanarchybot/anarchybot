@@ -11,10 +11,12 @@ name = "anarchy-bot"
 path = "src/main.rs"
 
 [dependencies]
+anarchy-browser.workspace = true
 anarchy-core.workspace = true
 anarchy-engine.workspace = true
 anarchy-platform.workspace = true
 anarchy-store.workspace = true
+anarchy-tools.workspace = true
 anyhow.workspace = true
 axum = { workspace = true, features = ["query"] }
 futures-util.workspace = true
@@ -39,8 +41,6 @@ pty-process.workspace = true
 portable-pty = "0.9"
 # Ends a shell with everything it started.
 win32job = "2"
-# Which folder a process works in, for the ports of the preview.
-sysinfo = { version = "0.40", default-features = false, features = ["system"] }
 
 [lints]
 workspace = true

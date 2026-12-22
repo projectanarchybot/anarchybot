@@ -8,6 +8,7 @@
 <script lang="ts">
   import { narrow, useApp } from '../lib/app.svelte'
   import type { ConversationView } from '../lib/conversation.svelte'
+  import { browserHref } from '../lib/route'
   import { t } from '../lib/texts'
   import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
@@ -22,6 +23,7 @@
   let { conversation, onattachments }: Props = $props()
 
   const app = useApp()
+  const browses = $derived(app.workspace?.browser && app.agentsOf(conversation.agentIds).some((agent) => agent.browses))
   const id = $props.id()
 
   let menu = $state<HTMLElement>()
@@ -80,6 +82,9 @@
     {/if}
     {@render line('squareTerminal', t.panelNames.terminal, () => app.showPanel('terminal'))}
     {@render line('appWindow', t.panelNames.preview, () => app.showPanel('preview'))}
+    {#if browses}
+      {@render line('globe', t.panelNames.browser, () => (location.hash = browserHref(conversation.id)))}
+    {/if}
     {@render line('pencil', t.conversationMenu.rename, () => (renaming = true))}
     {@render line('trash', t.conversationMenu.remove, () => (removing = true), 'text-red-ink')}
   </ul>

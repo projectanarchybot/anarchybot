@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
+import { pictureFillsRoom } from './browserPicture'
 import { openPanel } from './conversationMenu'
 import { demoApp } from './demoApp'
 import { signedOut } from './signedOut'
@@ -181,6 +182,24 @@ const panels = (prefix: string, size?: Screen['size']): Screen[] =>
       : [{ name: 'terminal-previa', setup: demoApp, prepare: (page: Page) => terminal(page).then(() => preview(page)) }]),
   ].map((screen) => ({ ...screen, name: `${prefix}${screen.name}`, path: '/?scene=still#/conversa/pix', size }))
 
+const takeOver = async (page: Page) => {
+  await press(page, 'Assumir')
+  await expect(page.getByRole('status').filter({ hasText: 'Você está no controle' })).toBeVisible()
+  // The banner takes some of the room, so another picture comes.
+  await pictureFillsRoom(page)
+}
+
+const watched = async (page: Page) => {
+  await appears('heading', 'O que Nina fez')(page)
+  await pictureFillsRoom(page)
+}
+
+const browsing = (prefix: string, size?: Screen['size']): Screen[] =>
+  [
+    { name: 'navegador', prepare: watched },
+    { name: 'navegador-assumido', prepare: takeOver },
+  ].map((screen) => ({ ...screen, name: `${prefix}${screen.name}`, path: '/?scene=still#/navegador/pix', size }))
+
 /** The browser logs the answer that asks for the code. */
 const REFUSED_SESSION = /status of 401/
 
@@ -192,6 +211,9 @@ const screens: Screen[] = [
   ...panels(''),
   ...panels('tablet-', tablet),
   ...panels('celular-', phone),
+  ...browsing(''),
+  ...browsing('tablet-', tablet),
+  ...browsing('celular-', phone),
   { name: 'passos', path: '/?scene=first', prepare: stepsLoaded },
   { name: 'celular-passos', path: '/?scene=first', size: phone, prepare: stepsLoaded },
   { name: 'entrar', path: '/', setup: signedOut, prepare: typeCode, expected: REFUSED_SESSION },

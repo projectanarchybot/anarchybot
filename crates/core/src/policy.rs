@@ -9,7 +9,7 @@ mod system;
 
 use std::path::{Component, Path, PathBuf};
 
-use anarchy_engine::Action;
+use anarchy_engine::{Action, Deed, Needs};
 use anarchy_store::{Autonomy, Tools};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -79,6 +79,7 @@ pub(crate) fn judge(
         Action::Read { .. } | Action::Search { .. } | Action::Write { .. } => tools.files,
         Action::Command { .. } => tools.commands,
         Action::Fetch { .. } | Action::WebSearch { .. } => tools.web,
+        Action::Browser { .. } => tools.browser,
         // Giving an agent a connector or a secret is what turns these on.
         Action::Connector { .. }
         | Action::SecretRequest { .. }
@@ -98,6 +99,7 @@ pub(crate) fn judge(
         Action::Search { path, pattern } => {
             reading(autonomy, folder, attached, path, pattern.as_deref())
         }
+        Action::Browser { deed, needs, .. } => browsing(autonomy, *deed, *needs),
         _ if autonomy == Autonomy::Read => Verdict::Refuse(READS_ONLY),
         Action::Write { paths } => {
             let open = !paths.is_empty()
@@ -129,6 +131,17 @@ pub(crate) fn judge(
         Action::Connector { .. } => allow_if(autonomy == Autonomy::Act),
         // An address can carry what was read to someone else, and a secret goes with it.
         Action::Fetch { .. } | Action::SecretRequest { .. } | Action::Other => Verdict::Ask,
+    }
+}
+
+/// Looking goes by itself where the person let the agent be. A first visit and what is sent wait
+/// for them below `act`, and what only they do waits at every level.
+fn browsing(autonomy: Autonomy, deed: Deed, needs: Needs) -> Verdict {
+    match needs {
+        _ if autonomy == Autonomy::Read && deed.changes() => Verdict::Refuse(READS_ONLY),
+        Needs::Nothing => Verdict::Allow,
+        Needs::NewSite | Needs::Sends => allow_if(autonomy == Autonomy::Act),
+        Needs::Person => Verdict::Ask,
     }
 }
 
@@ -340,6 +353,7 @@ mod tests {
         files: true,
         commands: true,
         web: true,
+        browser: true,
         connectors: Vec::new(),
         skills: Vec::new(),
     };
@@ -699,6 +713,7 @@ mod tests {
             files: false,
             commands: false,
             web: false,
+            browser: false,
             connectors: Vec::new(),
             skills: Vec::new(),
         };
@@ -715,5 +730,41 @@ mod tests {
             assert_eq!(verdicts(&folder, &off, &action), [NO; 3], "{action:?}");
         }
         Ok(())
+    }
+
+    #[test]
+    fn the_browser_asks_for_a_new_site_and_for_what_is_sent() {
+        let judged = |autonomy, deed, needs| {
+            let action = Action::Browser {
+                deed,
+                on: String::new(),
+                at: String::new(),
+                needs,
+            };
+            judge(autonomy, &ALL, Path::new("/"), Path::new("/none"), &action)
+        };
+        for (autonomy, first_visit) in [
+            (Autonomy::Read, Verdict::Ask),
+            (Autonomy::Ask, Verdict::Ask),
+            (Autonomy::Act, Verdict::Allow),
+        ] {
+            assert_eq!(judged(autonomy, Deed::Open, Needs::NewSite), first_visit);
+            assert_eq!(judged(autonomy, Deed::Look, Needs::Nothing), Verdict::Allow);
+            // A password, a code and a payment wait for the person at every level.
+            let secret = judged(autonomy, Deed::Look, Needs::Person);
+            assert_eq!(secret, Verdict::Ask);
+        }
+        assert_eq!(
+            judged(Autonomy::Ask, Deed::Click, Needs::Sends),
+            Verdict::Ask
+        );
+        assert_eq!(
+            judged(Autonomy::Act, Deed::Click, Needs::Sends),
+            Verdict::Allow
+        );
+        assert_eq!(
+            judged(Autonomy::Read, Deed::Click, Needs::Nothing),
+            Verdict::Refuse(READS_ONLY)
+        );
     }
 }
