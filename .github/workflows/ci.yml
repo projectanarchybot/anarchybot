@@ -55,6 +55,11 @@ jobs:
       - run: cargo build --release --locked --package engine-lab
       - name: What the engine adds
         run: target/release/measure overhead 5000
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: measure
+          path: target/release/measure
+          retention-days: 7
       - name: Install the real tools
         run: npm install --global "$CLAUDE_CODE" "$CODEX"
       # No account and no key here: this checks the start, the handshake and the refusal.
