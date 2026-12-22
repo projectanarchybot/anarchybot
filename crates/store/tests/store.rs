@@ -4,6 +4,8 @@
 mod history;
 #[path = "store/memory.rs"]
 mod memory;
+#[path = "store/team.rs"]
+mod team;
 
 use std::os::unix::fs::MetadataExt;
 
