@@ -93,6 +93,19 @@ impl Core {
     ///
     /// Fails when the database cannot be written.
     pub async fn start(store: Store, settings: Settings) -> Result<Self, CoreError> {
+        let (core, _) = Self::start_watched(store, settings).await?;
+        Ok(core)
+    }
+
+    /// [`Core::start`], watched from before the first turn runs, so that nothing is ever missed.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn start_watched(
+        store: Store,
+        settings: Settings,
+    ) -> Result<(Self, broadcast::Receiver<Event>), CoreError> {
         store.recover(now()).await?;
         let inner = Arc::new(Inner {
             store,
@@ -103,13 +116,15 @@ impl Core {
             stops: Mutex::default(),
             turns_at_once: settings.turns_at_once.max(1),
         });
+        let watched = inner.events.subscribe();
         let stop = CancellationToken::new();
         let scheduler = tokio::spawn(turn::schedule(Arc::clone(&inner), stop.clone()));
-        Ok(Self {
+        let core = Self {
             inner,
             stop: stop.drop_guard(),
             scheduler,
-        })
+        };
+        Ok((core, watched))
     }
 
     /// Cuts the running turns, which the next start sorts out, and closes the database.
