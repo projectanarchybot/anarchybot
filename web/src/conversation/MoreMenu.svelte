@@ -1,13 +1,18 @@
+<script module lang="ts">
+  import { later } from '../lib/lazy'
+
+  const confirm = later(() => import('../ui/Confirm.svelte'))
+  const renameDialog = later(() => import('./RenameDialog.svelte'))
+</script>
+
 <script lang="ts">
   import { narrow, useApp } from '../lib/app.svelte'
   import type { ConversationView } from '../lib/conversation.svelte'
   import { t } from '../lib/texts'
-  import Confirm from '../ui/Confirm.svelte'
   import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
   import type { IconName } from '../ui/icons'
   import Popover from '../ui/Popover.svelte'
-  import RenameDialog from './RenameDialog.svelte'
 
   type Props = {
     conversation: ConversationView
@@ -79,18 +84,22 @@
 </Popover>
 
 {#if renaming}
-  <RenameDialog {conversation} onclose={() => (renaming = false)} />
+  {#await renameDialog() then { default: RenameDialog }}
+    <RenameDialog {conversation} onclose={() => (renaming = false)} />
+  {/await}
 {/if}
 {#if removing}
-  <Confirm
-    icon="trash"
-    title={t.conversationMenu.removeTitle(conversation.title)}
-    text={t.conversationMenu.removeText}
-    confirmLabel={t.form.remove}
-    onconfirm={() => {
-      removing = false
-      app.remove(conversation)
-    }}
-    oncancel={() => (removing = false)}
-  />
+  {#await confirm() then { default: Confirm }}
+    <Confirm
+      icon="trash"
+      title={t.conversationMenu.removeTitle(conversation.title)}
+      text={t.conversationMenu.removeText}
+      confirmLabel={t.form.remove}
+      onconfirm={() => {
+        removing = false
+        app.remove(conversation)
+      }}
+      oncancel={() => (removing = false)}
+    />
+  {/await}
 {/if}

@@ -1,4 +1,3 @@
-import type { Connector } from '../protocol'
 import type { Words } from './pt'
 
 const en: Words = {

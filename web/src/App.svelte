@@ -6,7 +6,7 @@
   import { choosable } from './lib/agents'
   import { narrow, provideApp, type App } from './lib/app.svelte'
   import { refuseStrayFiles } from './lib/files'
-  import { lazy } from './lib/lazy'
+  import { fetchRest, later, lazy } from './lib/lazy'
   import type { Route } from './lib/route'
   import { t } from './lib/texts'
   import MobileHome from './MobileHome.svelte'
@@ -27,24 +27,18 @@
   // Only until the three choices are made.
   const firstSteps = lazy(() => import('./first/FirstSteps.svelte'))
 
-  // Not needed to show the first screen, so downloaded apart, once the page has nothing else to do.
-  const agentsPage = lazy(() => import('./agents/AgentsPage.svelte'))
-  const requestsPage = lazy(() => import('./requests/RequestsPage.svelte'))
-  const routinesPage = lazy(() => import('./routines/RoutinesPage.svelte'))
-  const settingsPage = lazy(() => import('./settings/SettingsPage.svelte'))
-  const usagePage = lazy(() => import('./usage/UsagePage.svelte'))
-  const morePage = lazy(() => import('./MorePage.svelte'))
-  const search = lazy(() => import('./search/Search.svelte'))
-  const newConversation = lazy(() => import('./NewConversation.svelte'))
-  const folderDialog = lazy(() => import('./projects/FolderDialog.svelte'))
+  // Not needed to show the first screen.
+  const agentsPage = later(() => import('./agents/AgentsPage.svelte'))
+  const requestsPage = later(() => import('./requests/RequestsPage.svelte'))
+  const routinesPage = later(() => import('./routines/RoutinesPage.svelte'))
+  const settingsPage = later(() => import('./settings/SettingsPage.svelte'))
+  const usagePage = later(() => import('./usage/UsagePage.svelte'))
+  const morePage = later(() => import('./MorePage.svelte'))
+  const search = later(() => import('./search/Search.svelte'))
+  const newConversation = later(() => import('./NewConversation.svelte'))
+  const folderDialog = later(() => import('./projects/FolderDialog.svelte'))
 
-  onMount(() => {
-    const prefetch = () =>
-      void Promise.all([agentsPage(), requestsPage(), routinesPage(), settingsPage(), usagePage(), morePage(), search(), newConversation(), folderDialog()])
-    // Safari has no idle callback.
-    if ('requestIdleCallback' in window) requestIdleCallback(prefetch)
-    else setTimeout(prefetch, 1000)
-  })
+  onMount(fetchRest)
 
   // Which programs have an account is only told when asked.
   const arrived = $derived(app.workspace !== undefined)
