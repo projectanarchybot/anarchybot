@@ -14,7 +14,10 @@ use tokio_util::sync::CancellationToken;
 use crate::{
     App,
     hub::Tab,
-    wire::{Choices, Member, Notice, Project, ProjectListing, Spend, Summary, Workspace, frame},
+    wire::{
+        Choices, Member, Notice, Project, ProjectListing, ProviderModels, Spend, Summary,
+        Workspace, frame,
+    },
 };
 
 /// Changes this close together are read once.
@@ -26,23 +29,33 @@ struct Common {
     agents: Vec<Agent>,
     free_since: HashMap<AgentId, i64>,
     models: Models,
+    providers: Vec<ProviderModels>,
     requests: Vec<Asked>,
     spending: Spending,
 }
 
 async fn common(app: &App) -> Result<Common, CoreError> {
-    let (projects, agents, free_since, requests, spending) = tokio::try_join!(
+    let (projects, agents, free_since, requests, spending, providers) = tokio::try_join!(
         app.core.project_uses(),
         app.core.agents(),
         app.core.last_turn_ends(),
         app.core.requests(),
         app.core.spending(),
+        app.core.providers(),
     )?;
     Ok(Common {
         projects,
         agents,
         free_since,
         models: app.core.models(),
+        providers: providers
+            .into_iter()
+            .map(|provider| ProviderModels {
+                id: provider.id,
+                name: provider.name,
+                models: provider.models,
+            })
+            .collect(),
         requests,
         spending,
     })
@@ -117,6 +130,7 @@ async fn read(app: &App, common: &Common, shown: &ProjectUse) -> Result<Utf8Byte
         models: Choices {
             claude: common.models.claude,
             codex: &common.models.codex,
+            providers: &common.providers,
         },
         conversations,
         live,

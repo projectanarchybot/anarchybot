@@ -1,11 +1,14 @@
 use std::{collections::VecDeque, fmt::Write};
 
-use anarchy_store::{Answered, Autonomy, Line, Profile};
+use anarchy_store::{Answered, Autonomy, Line, Profile, StepKind};
 
 /// What an agent receives at most when it has to catch up with a conversation.
 const LONGEST: usize = 32_000;
 
 const CONTINUE: &str = "Continue from where you stopped.";
+/// Told when a usage limit cut the last answer, so that nothing is done twice.
+const INTERRUPTED: &str = "Your last answer was cut by a usage limit before it ended. Go on from \
+    where it stopped, without doing again what you already did.";
 
 /// Who the agent is. It must not change between turns without need: that restarts its process.
 pub(crate) fn instructions(profile: &Profile) -> String {
@@ -76,6 +79,34 @@ pub(crate) fn with_answers(mut prompt: String, answered: &[Answered]) -> String 
     prompt
 }
 
+/// Adds that the last answer was cut, with what it had already done.
+pub(crate) fn with_interruption(
+    mut prompt: String,
+    interrupted: Option<&[(StepKind, String)]>,
+) -> String {
+    let Some(done) = interrupted else {
+        return prompt;
+    };
+    prompt.push_str("\n\n");
+    prompt.push_str(INTERRUPTED);
+    if !done.is_empty() {
+        prompt.push_str("\nAlready done:");
+    }
+    for (kind, target) in done {
+        let did = match kind {
+            StepKind::Read => "read",
+            StepKind::Search => "searched",
+            StepKind::Edit => "changed",
+            StepKind::Command => "ran",
+            StepKind::Web => "looked up",
+            StepKind::Tool => "used",
+        };
+        // Writing to a string never fails.
+        let _ = write!(prompt, "\n- {did} `{target}`");
+    }
+    prompt
+}
+
 fn several(news: &[Line]) -> String {
     let mut kept = VecDeque::new();
     let mut length = 0;
@@ -133,6 +164,16 @@ mod tests {
     fn without_a_new_request_the_agent_goes_on() {
         assert_eq!(prompt(&[]), CONTINUE);
         assert!(prompt(&[line(Some("Nina"), "pronto")]).ends_with(CONTINUE));
+    }
+
+    #[test]
+    fn a_cut_answer_says_what_was_done() {
+        let done = [(StepKind::Command, "cargo fmt".to_owned())];
+
+        let told = with_interruption(CONTINUE.to_owned(), Some(&done));
+
+        assert!(told.ends_with("Already done:\n- ran `cargo fmt`"));
+        assert_eq!(with_interruption("oi".to_owned(), None), "oi");
     }
 
     #[test]

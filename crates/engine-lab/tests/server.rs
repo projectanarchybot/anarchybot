@@ -95,6 +95,8 @@ impl Folders {
                 claude: path("claude"),
                 codex: path("codex"),
             },
+            accounts: None,
+            sign_in_with: None,
             ping_every,
         }
     }

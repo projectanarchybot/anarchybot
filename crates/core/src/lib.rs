@@ -13,12 +13,14 @@ mod error;
 mod event;
 mod gate;
 mod history;
+mod limits;
 mod memory;
 mod mention;
 mod policy;
 mod prices;
 mod projects;
 mod prompt;
+mod providers;
 mod routines;
 mod secrets;
 mod steering;
@@ -38,8 +40,8 @@ use std::{
 
 use anarchy_store::{
     Agent, AgentId, Answer, ApprovalId, Attachment, Chosen, Conversation, ConversationId,
-    ConversationSummary, MessageId, NewMessage, Page, Profile, Project, ProjectId, Sent, Store,
-    StoreError, TurnId,
+    ConversationSummary, Engine, MessageId, NewMessage, Page, Profile, Project, ProjectId, Sent,
+    Store, StoreError, TurnId, model_of,
 };
 use anarchy_tools::Http;
 use tokio::{
@@ -51,13 +53,15 @@ use tokio_util::{
     task::TaskTracker,
 };
 
-pub use accounts::{EngineStatus, Models};
+pub use accounts::{AccountStatus, Models};
+pub use anarchy_tools::ServiceProblem;
 pub use attachments::{LARGEST_FILE, Upload};
 pub use changes::{Changes, DiffLine, FileChange, LineKind};
 pub use choose::choose;
-pub use engines::Programs;
+pub use engines::{AccountFolders, Programs};
 pub use error::CoreError;
 pub use event::{Activity, ActivityState, Event};
+pub use providers::ProviderProblem;
 pub use routines::Proof;
 pub use vault::{Secret, Vault};
 
@@ -73,7 +77,8 @@ const EVENT_QUEUE: usize = 4096;
 const LONGEST_NAME: usize = 40;
 const LONGEST_ROLE: usize = 80;
 const LONGEST_INSTRUCTIONS: usize = 20_000;
-const LONGEST_MODEL: usize = 100;
+/// A model of a service is named with the service before it.
+const LONGEST_MODEL: usize = 150;
 const LONGEST_TITLE: usize = 120;
 const LONGEST_MESSAGE: usize = 200_000;
 const MOST_USD: f64 = 1e9;
@@ -89,6 +94,10 @@ pub struct Settings {
     pub turns_at_once: usize,
     /// A folder of its own for Codex, so that the settings of the person do not apply.
     pub codex_home: PathBuf,
+    /// Where the accounts added by the person keep their things.
+    pub accounts: AccountFolders,
+    /// What the command shown for signing in begins with, when the tools run somewhere else.
+    pub sign_in_with: Option<String>,
     /// How long a turn waits, with its process alive, for the person to answer a request.
     pub approval_wait: Duration,
     /// How long a request can be answered.
@@ -113,6 +122,11 @@ impl Settings {
             programs,
             turns_at_once,
             codex_home: data.join("codex"),
+            accounts: AccountFolders {
+                path: data.join("accounts"),
+                owned: true,
+            },
+            sign_in_with: None,
             files: files_in(&data),
             data,
             approval_wait: Duration::from_secs(10 * 60),
@@ -218,8 +232,15 @@ impl Core {
         let inner = Arc::new(Inner {
             server_id,
             store,
-            engines: Engines::new(settings.programs, settings.codex_home),
-            accounts: Accounts::new(vault),
+            engines: Engines::new(
+                settings.programs,
+                settings.codex_home,
+                AccountFolders {
+                    path: std::path::absolute(&settings.accounts.path)?,
+                    ..settings.accounts
+                },
+            ),
+            accounts: Accounts::new(vault, settings.sign_in_with),
             connectors: Connectors::new(
                 http,
                 settings.connector_stale_after,
@@ -242,7 +263,6 @@ impl Core {
         });
         inner.sweep_files().await?;
         // Before the first turn, which may need them.
-        inner.load_keys().await?;
         inner.load_connectors().await?;
         let watched = inner.events.subscribe();
         let scheduler = tokio::spawn(turn::schedule(Arc::clone(&inner), stop.clone()));
@@ -573,6 +593,7 @@ impl Inner {
                 approval: None,
                 answered: message.answered,
                 read_by: None,
+                switched: None,
             },
         });
         if let Some(agent_ids) = team {
@@ -610,7 +631,8 @@ fn log(what: &str, error: &(dyn std::error::Error + 'static)) {
 }
 
 /// Unix time in milliseconds.
-fn now() -> i64 {
+#[must_use]
+pub fn now() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .ok()
@@ -676,6 +698,11 @@ async fn checked(mut profile: Profile) -> Result<Profile, CoreError> {
     {
         return Err(CoreError::Invalid("this model cannot be used"));
     }
+    if model_of(&profile.model).0.is_some() && profile.engine != Engine::Codex {
+        return Err(CoreError::Invalid(
+            "the models of a service run through Codex",
+        ));
+    }
     if profile.role.chars().count() > LONGEST_ROLE
         || profile.instructions.chars().count() > LONGEST_INSTRUCTIONS
     {
@@ -719,7 +746,7 @@ async fn existing_folder(folder: &str) -> Result<String, CoreError> {
 
 #[cfg(test)]
 mod tests {
-    use anarchy_store::{Autonomy, Color, Engine, Shape, Tools};
+    use anarchy_store::{Autonomy, Color, Shape, Tools};
 
     use super::*;
 

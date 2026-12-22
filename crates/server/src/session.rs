@@ -7,9 +7,10 @@ use std::{
     time::{Duration, Instant},
 };
 
-use anarchy_core::{CoreError, OpenConversation, Request};
+use anarchy_core::{CoreError, OpenConversation, Request, Secret};
 use anarchy_store::{
-    AgentId, BrowserId, ConversationId, MessageId, Month, Profile, ProjectId, RoutineId, StoreError,
+    AgentId, BrowserId, Choices, ConversationId, MessageId, Month, Profile, ProjectId, ProviderId,
+    RoutineId, StoreError,
 };
 use axum::extract::ws::{Utf8Bytes, close_code};
 
@@ -137,7 +138,58 @@ impl Session {
                 let done = core.remove_connector(id).await;
                 return self.settings_later(request, false, ready(done));
             }
+            Command::UseAccount { id } => {
+                let done = core.use_account(id).await;
+                return self.settings_later(request, false, ready(done));
+            }
+            Command::SetAccountChoices {
+                auto_switch,
+                auto_wait,
+            } => {
+                let choices = Choices {
+                    auto_switch,
+                    auto_wait,
+                };
+                let done = core.set_choices(choices).await;
+                return self.settings_later(request, false, ready(done));
+            }
+            Command::PutAccount {
+                id,
+                engine,
+                name,
+                key,
+            } => {
+                let done = core.put_account(id, engine, &name, key).await;
+                return self.settings_later(request, false, ready(done));
+            }
             // These take long, and the tab goes on meanwhile.
+            Command::RemoveAccount { id } => {
+                let app = Arc::clone(&self.app);
+                let removed = async move { app.core.remove_account(id).await };
+                return self.settings_later(request, false, removed);
+            }
+            Command::PutProvider {
+                id,
+                name,
+                address,
+                key,
+                models,
+            } => {
+                let app = Arc::clone(&self.app);
+                let put = async move {
+                    app.core
+                        .put_provider(id, &name, &address, key, models)
+                        .await
+                };
+                return self.settings_later(request, false, put);
+            }
+            Command::RemoveProvider { id } => {
+                let done = core.remove_provider(id).await;
+                return self.settings_later(request, false, ready(done));
+            }
+            Command::TestProvider { id, address, key } => {
+                return self.test_provider(request, id, address, key);
+            }
             Command::PutConnector {
                 id,
                 name,
@@ -241,6 +293,10 @@ impl Session {
                 conversation_id,
                 agent_id,
             } => core.resume(conversation_id, agent_id).await?,
+            Command::WaitReset {
+                conversation_id,
+                agent_id,
+            } => core.wait_reset(conversation_id, agent_id).await?,
             Command::Answer {
                 approval_id,
                 answer,
@@ -356,6 +412,13 @@ impl Session {
             | Command::Settings
             | Command::SetKey { .. }
             | Command::Connect { .. }
+            | Command::PutAccount { .. }
+            | Command::UseAccount { .. }
+            | Command::RemoveAccount { .. }
+            | Command::SetAccountChoices { .. }
+            | Command::PutProvider { .. }
+            | Command::RemoveProvider { .. }
+            | Command::TestProvider { .. }
             | Command::PutSecret { .. }
             | Command::RemoveSecret { .. }
             | Command::PutConnector { .. }
@@ -460,6 +523,25 @@ impl Session {
             sender.send(reply(
                 request,
                 lines.map(|lines| Some(Payload::Lines(lines))),
+            ));
+        });
+    }
+
+    /// A service may take a while to answer, and the tab goes on meanwhile.
+    fn test_provider(
+        &self,
+        request: u64,
+        id: Option<ProviderId>,
+        address: String,
+        key: Option<Secret>,
+    ) {
+        let app = Arc::clone(&self.app);
+        let sender = self.tab.sender();
+        self.app.spawn(async move {
+            let tried = app.core.test_provider(id, &address, key).await;
+            sender.send(reply(
+                request,
+                tried.map(|tried| Some(Payload::Service(tried.into()))),
             ));
         });
     }

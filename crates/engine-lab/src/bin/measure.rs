@@ -327,6 +327,8 @@ async fn server(limit: Option<Duration>) -> Result<()> {
             claude: fake.clone(),
             codex: fake,
         },
+        accounts: None,
+        sign_in_with: None,
         ping_every: PING_EVERY,
     })
     .await?;

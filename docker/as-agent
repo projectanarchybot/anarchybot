@@ -4,9 +4,18 @@
 export HOME=/home/node USER=node LOGNAME=node
 tool=$(basename "$0")
 become="setpriv --reuid node --regid node --clear-groups --inh-caps -all --ambient-caps -all --no-new-privs --"
+# The folder of an account added by the person, which only this user can read.
+for folder in "$CLAUDE_CONFIG_DIR" "$CODEX_HOME"; do
+    case $folder in
+        "$HOME"/.anarchy-accounts/*) $become mkdir -p -m 700 "$folder" ;;
+    esac
+done
 if [ "$tool" = codex ]; then
-    # The server points to a folder of its own, which this user cannot open.
-    export CODEX_HOME=$HOME/.codex
+    # Otherwise the server points to a folder of its own, which this user cannot open.
+    case $CODEX_HOME in
+        "$HOME"/.anarchy-accounts/*) ;;
+        *) export CODEX_HOME=$HOME/.codex ;;
+    esac
     # With these, an agent could leave word for the next one to do things without asking.
     $become rm -rf "$CODEX_HOME/config.toml" "$CODEX_HOME/hooks.json" "$CODEX_HOME/rules"
 fi

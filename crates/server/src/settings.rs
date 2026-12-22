@@ -1,12 +1,13 @@
 //! What the settings screen shows.
 
-use anarchy_core::{CoreError, EngineStatus};
-use anarchy_store::{BrowserId, Connector, SecretSummary};
+use anarchy_core::{AccountStatus, CoreError, now};
+use anarchy_store::{BrowserId, Connector, Provider, SecretSummary};
 
 use crate::{
     App,
     wire::{
-        Account, BrowserSession, ConnectorInfo, EngineInfo, SecretInfo, Settings, TerminalSwitch,
+        Account, AccountChoices, AccountInfo, BrowserSession, ConnectorInfo, EngineInfo,
+        ProviderInfo, SecretInfo, Settings, TerminalSwitch,
     },
 };
 
@@ -16,8 +17,10 @@ pub(crate) async fn read(
     asking: &BrowserId,
     ask_again: bool,
 ) -> Result<Settings, CoreError> {
-    let (engines, connectors, secrets, browsers, spending) = tokio::try_join!(
-        app.core.engine_statuses(ask_again),
+    let (accounts, providers, choices, connectors, secrets, browsers, spending) = tokio::try_join!(
+        app.core.account_statuses(ask_again),
+        app.core.providers(),
+        app.core.choices(),
         app.core.connectors(),
         app.core.secrets(),
         app.core.browsers(),
@@ -29,8 +32,19 @@ pub(crate) async fn read(
         name: browser.name,
         at: browser.seen_at,
     });
+    let engines = accounts.iter().filter(|status| status.account.chosen);
+    let at = now();
     Ok(Settings {
-        engines: engines.into_iter().map(engine).collect(),
+        engines: engines.map(engine).collect(),
+        accounts: accounts
+            .into_iter()
+            .map(|status| account(status, at))
+            .collect(),
+        providers: providers.into_iter().map(provider).collect(),
+        choices: AccountChoices {
+            auto_switch: choices.auto_switch,
+            auto_wait: choices.auto_wait,
+        },
         connectors: connectors.into_iter().map(connector).collect(),
         secrets: secrets.into_iter().map(secret).collect(),
         backup: app.backups.report(&app.home).await?,
@@ -43,18 +57,52 @@ pub(crate) async fn read(
     })
 }
 
-fn engine(status: EngineStatus) -> EngineInfo {
-    let account = if status.key_end.is_some() {
+/// What an account answers with: a key kept here goes before the sign-in of the tool.
+fn way_in(status: &AccountStatus) -> Option<Account> {
+    if status.account.key.is_some() {
         Some(Account::Key)
     } else {
         status.signed_in.then_some(Account::Login)
-    };
+    }
+}
+
+/// The end of a key that is long enough to show some of it.
+fn key_end(status: &AccountStatus) -> Option<String> {
+    let key = status.account.key.as_ref()?;
+    Some(key.tail.clone()).filter(|end| !end.is_empty())
+}
+
+/// How an engine stands, with the account it has in use.
+fn engine(status: &AccountStatus) -> EngineInfo {
     EngineInfo {
-        engine: status.engine,
+        engine: status.account.engine,
         installed: status.installed,
-        version: status.version,
-        account,
-        key_end: status.key_end.filter(|end| !end.is_empty()),
+        version: status.version.clone(),
+        account: way_in(status),
+        key_end: key_end(status),
+    }
+}
+
+fn account(status: AccountStatus, at: i64) -> AccountInfo {
+    AccountInfo {
+        account: way_in(&status),
+        key_end: key_end(&status),
+        resets_at: status.account.resets_at.filter(|resets_at| *resets_at > at),
+        id: status.account.id,
+        engine: status.account.engine,
+        name: status.account.name,
+        chosen: status.account.chosen,
+        command: status.command,
+    }
+}
+
+fn provider(provider: Provider) -> ProviderInfo {
+    ProviderInfo {
+        id: provider.id,
+        name: provider.name,
+        address: provider.address,
+        key_end: provider.key.map(|key| key.tail),
+        models: provider.models,
     }
 }
 

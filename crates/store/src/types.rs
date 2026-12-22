@@ -6,7 +6,7 @@ use rusqlite::{
 };
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de::Error};
 
-use crate::Over;
+use crate::{Over, Via};
 
 const LONGEST_ID: usize = 64;
 
@@ -83,8 +83,18 @@ text_ids!(
     RoutineId,
     PageId,
     NoteId,
-    ProposalId
+    ProposalId,
+    AccountId,
+    ProviderId
 );
+
+impl AccountId {
+    /// The account every tool had before there could be several.
+    #[must_use]
+    pub fn first(engine: Engine) -> Self {
+        Self(engine.name().into())
+    }
+}
 
 /// Enums kept as readable text.
 macro_rules! text_enums {
@@ -115,6 +125,16 @@ macro_rules! text_enums {
     )+};
 }
 
+impl Engine {
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Claude => "claude",
+            Self::Codex => "codex",
+        }
+    }
+}
+
 text_enums! {
     Engine { Claude = "claude", Codex = "codex" }
     Shape { Domes = "domes", Pinwheel = "pinwheel", Leaf = "leaf", Ring = "ring" }
@@ -130,6 +150,8 @@ text_enums! {
         Waiting = "waiting",
         /// Did not start: what may be spent in the month was spent.
         Limit = "limit",
+        /// Cut by a usage limit, and goes on by itself when that comes back.
+        Paused = "paused",
         Failed = "failed",
     }
     /// Why a connector gives no tools.
@@ -183,6 +205,8 @@ text_enums! {
         ServerStopped = "server_stopped",
         Other = "other",
     }
+    /// Why the session an answer works in is not the one of the answer before it.
+    SwitchWhy { Limit = "limit", Changed = "changed" }
     /// Where a routine writes: always in one conversation, or in a new one each time.
     Place { Same = "same", New = "new" }
     /// Why a routine turned itself off.
@@ -307,6 +331,16 @@ pub struct Message {
     /// Who took it in while answering.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub read_by: Option<AgentId>,
+    /// The session of this answer is new, because the account is.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub switched: Option<Switched>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Switched {
+    /// The name of the account it goes on with, empty when the person gave it none.
+    pub account: String,
+    pub why: SwitchWhy,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -412,6 +446,8 @@ pub struct Failure {
     pub kind: FailureKind,
     /// What the engine said, for whoever investigates.
     pub message: String,
+    /// When the usage limit that caused it comes back, when the engine told.
+    pub resets_at: Option<i64>,
 }
 
 /// Everything needed to run a turn that has just left the queue.
@@ -423,8 +459,12 @@ pub struct StartedTurn {
     /// The empty message the answer goes into.
     pub answer: Message,
     pub folder: String,
-    /// The session of the agent's engine to continue.
+    /// The account or service that runs it.
+    pub via: Via,
+    /// The session to continue, when it was made with that account.
     pub session: Option<String>,
+    /// The answer before this one was cut by a usage limit, with what it had already done.
+    pub interrupted: Option<Vec<(StepKind, String)>>,
     /// What the session does not know yet, oldest first.
     pub news: Vec<Line>,
     /// Every file attached to the conversation, oldest first.
@@ -437,6 +477,7 @@ pub struct StartedTurn {
 #[derive(Debug, Clone, PartialEq)]
 pub struct ReadyToStart {
     pub agent: Agent,
+    pub via: Via,
     pub folder: String,
     pub session: Option<String>,
 }
@@ -523,6 +564,8 @@ pub enum TurnResult {
     /// The answer of the person is still to come.
     Waiting,
     Failed(Failure),
+    /// Cut by a usage limit, to go on when it comes back.
+    Paused(Failure),
 }
 
 /// Signed because SQLite has no unsigned numbers.

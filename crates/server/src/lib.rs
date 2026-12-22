@@ -31,7 +31,7 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
-use anarchy_core::{Core, Settings, Vault, files_in};
+use anarchy_core::{AccountFolders, Core, Settings, Vault, files_in};
 use anarchy_store::Store;
 use anyhow::{Context, Result, ensure};
 use axum::{http::HeaderValue, serve::ListenerExt};
@@ -89,6 +89,12 @@ pub struct Config {
     /// The built files of the screen. Those inside the program when absent.
     pub web: Option<PathBuf>,
     pub programs: Programs,
+    /// Where the accounts added by the person keep their things, when the tools run as another
+    /// user, who then makes that folder. Inside `data` when absent.
+    pub accounts: Option<PathBuf>,
+    /// What the command shown for signing an account in begins with, when the person cannot just
+    /// run the tool.
+    pub sign_in_with: Option<String>,
     /// How often an open tab is asked for a sign of life. [`PING_EVERY`] unless testing.
     pub ping_every: Duration,
 }
@@ -163,6 +169,10 @@ impl Server {
         if let Some(files) = config.files {
             settings.files = files;
         }
+        if let Some(path) = config.accounts {
+            settings.accounts = AccountFolders { path, owned: false };
+        }
+        settings.sign_in_with = config.sign_in_with;
         let vault = Vault::open(&config.data.join(VAULT_KEY))
             .context("could not open the key of the vault")?;
         let (core, events) = Core::start_watched(store, settings, Some(vault)).await?;

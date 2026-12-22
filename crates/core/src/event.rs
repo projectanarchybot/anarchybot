@@ -115,6 +115,10 @@ pub enum ActivityState {
         took_ms: i64,
     },
     Stopped,
+    /// Waiting for a usage limit to come back, to go on by itself.
+    Paused {
+        until: i64,
+    },
     Failed(Failure),
 }
 
@@ -155,6 +159,10 @@ pub(crate) fn activities(turns: Vec<AgentTurn>) -> Vec<Activity> {
                 after: before,
             },
             TurnState::Stopped => ActivityState::Stopped,
+            TurnState::Paused => match turn.failure.and_then(|failure| failure.resets_at) {
+                Some(until) => ActivityState::Paused { until },
+                None => continue,
+            },
             TurnState::Failed => match turn.failure {
                 Some(failure) => ActivityState::Failed(failure),
                 None => continue,
@@ -191,6 +199,7 @@ mod tests {
         let failure = Failure {
             kind: FailureKind::Overloaded,
             message: String::new(),
+            resets_at: None,
         };
 
         let told = activities(vec![

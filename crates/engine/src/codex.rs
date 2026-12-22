@@ -36,7 +36,7 @@ use crate::{
     process::CliProcess,
 };
 
-pub use access::{CodexAccess, private_home};
+pub use access::{CodexAccess, CodexProvider, PROVIDER_KEY, clean_home, private_home};
 
 const COMMAND_APPROVAL: &str = "item/commandExecution/requestApproval";
 const CHANGE_APPROVAL: &str = "item/fileChange/requestApproval";
@@ -72,6 +72,8 @@ pub struct CodexOptions {
     /// Tools of our own, which the thread asks us to use. It keeps the ones it began with:
     /// resuming it cannot change them.
     pub offered: Arc<[OfferedTool]>,
+    /// The service that answers, when it is not the tool's own.
+    pub provider: Option<CodexProvider>,
 }
 
 #[derive(Debug)]
@@ -225,6 +227,7 @@ impl CodexServer {
             thread_id: options.resume.as_deref(),
             cwd,
             model: options.model.as_deref(),
+            model_provider: options.provider.as_ref().map(|_| access::PROVIDER),
             developer_instructions: options.instructions.as_deref(),
             approval_policy: options.access.approval_policy(),
             approvals_reviewer: "user",
@@ -236,6 +239,7 @@ impl CodexServer {
                 options.web,
                 self.package.as_deref(),
                 &options.read_also,
+                options.provider.as_ref(),
             ),
         };
         let opened: ThreadOpened = self.shared.call(method, &params).await?;
@@ -879,6 +883,8 @@ struct ThreadParams<'a> {
     cwd: &'a Path,
     #[serde(skip_serializing_if = "Option::is_none")]
     model: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    model_provider: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     developer_instructions: Option<&'a str>,
     approval_policy: &'static str,

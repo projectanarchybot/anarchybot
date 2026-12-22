@@ -5,6 +5,7 @@ mod http;
 mod mcp;
 mod scrub;
 mod secret_request;
+mod service;
 mod sse;
 pub mod text;
 
@@ -13,3 +14,4 @@ pub use http::{Address, BadAddress, Http};
 pub use mcp::{McpError, McpServer, McpTool};
 pub use scrub::Scrubber;
 pub use secret_request::{REQUEST_TOOL, SecretRequest, request_tool};
+pub use service::{ServiceProblem, check_service, usable_model};

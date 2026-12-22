@@ -43,6 +43,9 @@ pub struct AgentUsage {
     pub spent_usd: f64,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub estimated: bool,
+    /// Some of it ran on a model whose cost is not known.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub unpriced: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub limit_usd: Option<f64>,
 }
@@ -100,7 +103,7 @@ fn agents(connection: &Connection, first: &str, offset: i32) -> rusqlite::Result
     let sql = format!(
         "SELECT agent_id, count(*), sum(max(ended_at - started_at, 0)), total(cost_usd),
                 ifnull(max(cost_estimated AND cost_usd > 0), 0),
-                (SELECT limit_usd FROM agents WHERE id = turns.agent_id)
+                (SELECT limit_usd FROM agents WHERE id = turns.agent_id), max(unpriced)
             FROM turns WHERE {IN_MONTH} GROUP BY agent_id ORDER BY 4 DESC, 2 DESC, agent_id"
     );
     connection
@@ -113,6 +116,7 @@ fn agents(connection: &Connection, first: &str, offset: i32) -> rusqlite::Result
                 spent_usd: row.get(3)?,
                 estimated: row.get(4)?,
                 limit_usd: row.get(5)?,
+                unpriced: row.get(6)?,
             })
         })?
         .collect()

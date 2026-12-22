@@ -43,6 +43,14 @@ Quem usa o terminal pode fazer no computador tudo o que você pode. Ele vem liga
 
 A prévia mostra um app que está ouvindo neste computador, por uma porta própria, para que as páginas dele não possam agir como você no anarchy. Ela nunca alcança outra máquina nem as portas do próprio anarchy. Com `--address`, precisa de um endereço só dela em `--preview-address`, apontado para `--preview-port`. A lista de portas do projeto usa `/proc` e GNU `find`, então só aparece no Linux; a porta sempre pode ser digitada.
 
+## Contas e outros modelos
+
+Em Configurações, cada ferramenta pode ter **várias contas** suas, com um nome para cada uma, e uma em uso por vez. A que já existia continua como está. Cada conta nova entra de um jeito próprio: com o login da própria ferramenta, numa pasta só dela (`CLAUDE_CONFIG_DIR` ou `CODEX_HOME`), ou com uma chave guardada no cofre. O login é você que faz, num terminal, com o comando que a tela mostra; o anarchy só confere se deu certo e nunca lê, copia nem mostra senha ou token. Uma sessão da ferramenta é da conta que a criou: trocando de conta, a conversa começa uma sessão nova com o histórico guardado aqui.
+
+Quando um limite de uso acaba, o agente para. Em cada caso você pode pedir que ele **continue quando o limite voltar**; ele continua na mesma sessão, avisado de que foi interrompido. Esperar sozinho e trocar de conta sozinho vêm desligados. Use só contas suas, e veja nos termos de cada provedor se a troca automática é permitida.
+
+**Outros modelos**, de um serviço compatível com a OpenAI ou do seu computador, rodam pelo Codex. A versão atual dele só fala a API **Responses** da OpenAI: serviços que só têm Chat Completions não funcionam. O endereço precisa ser `https`, ou `http` neste computador ou numa rede privada. A chave fica cifrada no cofre e chega à ferramenta só pelo ambiente do processo. O custo desses modelos não é conhecido, então o limite de gasto não os conta.
+
 ## Docker
 
 ```sh
@@ -59,6 +67,8 @@ docker exec -it -u node time codex login --device-auth
 A segunda porta é a da prévia, e tem que ter o mesmo número dos dois lados. O terminal roda como o usuário dos agentes, e a prévia mostra os apps que rodam dentro do contêiner.
 
 O servidor e os agentes usam usuários diferentes dentro do contêiner: um agente não consegue ler as conversas, os backups nem o cofre, só os anexos.
+
+Para outra conta, a tela mostra o comando dela, já com o nome do contêiner usado acima (`time`); com outro nome, passe `--sign-in-with 'docker exec -it -u node <nome>'` depois de `anarchy-bot` no `docker run`.
 
 Para voltar um backup, pare o contêiner e rode o mesmo comando sobre os mesmos volumes:
 

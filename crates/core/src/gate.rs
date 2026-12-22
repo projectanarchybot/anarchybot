@@ -217,6 +217,7 @@ pub(crate) async fn converse(
                 running.requests.retain(|waiting| *waiting != request);
                 conversation.reply(&request, reply).await?;
             }
+            Next::Event(Ok(EngineEvent::Quota(windows))) => draft.quota = windows,
             Next::Event(Ok(EngineEvent::Text(text))) => {
                 draft.turn_the_page().await;
                 draft.add(text);

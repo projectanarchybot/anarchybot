@@ -1,6 +1,8 @@
-mod keys;
+mod access;
 
 use std::{
+    collections::HashMap,
+    io,
     path::{Path, PathBuf},
     sync::{self, Arc, MutexGuard, PoisonError},
     time::Instant,
@@ -13,6 +15,7 @@ use anarchy_engine::{
 };
 use anarchy_store::{
     AgentId, Autonomy, ConversationId, Engine, Profile, ReadyToStart, StartedTurn, make_folder,
+    model_of,
 };
 use tokio::sync::Mutex;
 use tokio_util::sync::CancellationToken;
@@ -25,6 +28,9 @@ use crate::{
     turn::Draft,
     warm::{Warm, has_room},
 };
+
+pub(crate) use access::Access;
+pub use access::AccountFolders;
 
 /// Where the command line tools are.
 #[derive(Debug, Clone)]
@@ -39,10 +45,11 @@ pub(crate) struct Engines {
     pub(crate) programs: Programs,
     /// Where Codex keeps its own things, apart from the person's.
     codex_home: PathBuf,
+    accounts: AccountFolders,
     warm: sync::Mutex<Vec<Warm>>,
-    keys: sync::Mutex<keys::Keys>,
     claude: ClaudePool,
-    codex: Mutex<Option<Arc<CodexServer>>>,
+    /// One process for each account or service in use.
+    codex: Mutex<HashMap<String, Arc<CodexServer>>>,
 }
 
 pub(crate) struct Answer {
@@ -52,12 +59,12 @@ pub(crate) struct Answer {
 }
 
 impl Engines {
-    pub(crate) fn new(programs: Programs, codex_home: PathBuf) -> Self {
+    pub(crate) fn new(programs: Programs, codex_home: PathBuf, accounts: AccountFolders) -> Self {
         Self {
             programs,
             codex_home,
+            accounts,
             warm: sync::Mutex::default(),
-            keys: sync::Mutex::default(),
             claude: ClaudePool::default(),
             codex: Mutex::default(),
         }
@@ -85,6 +92,7 @@ impl Engines {
     pub(crate) async fn answer(
         &self,
         turn: &StartedTurn,
+        access: &Access,
         session: Option<&str>,
         files: &Path,
         prompt: &str,
@@ -101,13 +109,22 @@ impl Engines {
         self.make_files_folder(files, profile.engine)?;
         match profile.engine {
             Engine::Claude => {
+                self.prepare(access)
+                    .map_err(|error| self.not_started(access.engine, error))?;
                 let warmed = self.take_warm(&turn.conversation_id, &turn.agent.id);
                 let known = session.and_then(|session| Uuid::parse_str(session).ok());
                 let session_id = known.or(warmed).unwrap_or_else(Uuid::new_v4);
                 let options = ClaudeOptions {
                     offered: draft.toolbox.offered(),
                     memory: draft.toolbox.brief().to_owned(),
-                    ..self.claude_options(profile, &turn.folder, files, session_id, known.is_some())
+                    ..self.claude_options(
+                        access,
+                        profile,
+                        &turn.folder,
+                        files,
+                        session_id,
+                        known.is_some(),
+                    )
                 };
                 let mut conversation = self.claude.checkout(options)?;
                 let outcome = converse(&mut conversation, prompt, stop, draft).await?;
@@ -133,6 +150,7 @@ impl Engines {
                 }
                 let options = CodexOptions {
                     offered: draft.toolbox.offered(),
+                    provider: access.provider.clone(),
                     ..codex_options(
                         profile,
                         draft.toolbox.brief(),
@@ -140,9 +158,12 @@ impl Engines {
                         files,
                     )
                 };
-                let server = self.codex().await?;
+                let server = self.codex(access).await?;
                 let mut conversation = server.open(turn.folder.as_ref(), &options).await?;
                 let outcome = converse(&mut conversation, prompt, stop, draft).await?;
+                if draft.quota.is_empty() {
+                    draft.quota.clone_from(&server.quota().borrow());
+                }
                 let thread = conversation.thread_id();
                 let session = if tools.is_empty() {
                     thread.to_owned()
@@ -162,6 +183,7 @@ impl Engines {
         &self,
         conversation_id: ConversationId,
         ready: ReadyToStart,
+        access: &Access,
         files: &Path,
         toolbox: &Toolbox,
     ) -> Result<(), EngineError> {
@@ -169,6 +191,7 @@ impl Engines {
             agent,
             folder,
             session,
+            ..
         } = ready;
         if !has_room(&mut self.warmed(), &conversation_id, &agent.id) {
             return Ok(());
@@ -177,11 +200,14 @@ impl Engines {
         let reserved = match agent.profile.engine {
             Engine::Claude => {
                 self.make_files_folder(files, Engine::Claude)?;
+                self.prepare(access)
+                    .map_err(|error| self.not_started(access.engine, error))?;
                 let session_id = session.unwrap_or_else(Uuid::new_v4);
                 let options = ClaudeOptions {
                     offered: toolbox.offered(),
                     memory: toolbox.brief().to_owned(),
                     ..self.claude_options(
+                        access,
                         &agent.profile,
                         &folder,
                         files,
@@ -194,7 +220,7 @@ impl Engines {
             }
             // One process serves every thread.
             Engine::Codex => {
-                self.codex().await?;
+                self.codex(access).await?;
                 None
             }
         };
@@ -223,6 +249,7 @@ impl Engines {
 
     fn claude_options(
         &self,
+        access: &Access,
         profile: &Profile,
         folder: &str,
         files: &Path,
@@ -230,7 +257,7 @@ impl Engines {
         resume: bool,
     ) -> ClaudeOptions {
         ClaudeOptions {
-            launch: self.claude_launch(folder),
+            launch: self.claude_launch(access, folder),
             model: profile.model.clone(),
             system_prompt: prompt::instructions(profile),
             memory: String::new(),
@@ -246,30 +273,19 @@ impl Engines {
     /// Made right here: handing one system call to another thread costs more than it does, and
     /// the first word waits for it.
     fn make_files_folder(&self, files: &Path, engine: Engine) -> Result<(), EngineError> {
-        make_folder(files).map_err(|source| {
-            let program = match engine {
-                Engine::Claude => &self.programs.claude,
-                Engine::Codex => &self.programs.codex,
-            };
-            EngineError::Spawn {
-                program: program.display().to_string(),
-                source,
-            }
-        })
+        make_folder(files).map_err(|source| self.not_started(engine, source))
     }
 
-    /// The Codex process, started when first needed and again if it ended.
-    pub(crate) async fn codex(&self) -> Result<Arc<CodexServer>, EngineError> {
-        // Held while it starts, so that two turns never start two of them.
-        let mut current = self.codex.lock().await;
-        if let Some(server) = current.as_ref()
-            && server.is_running()
-        {
-            return Ok(Arc::clone(server));
+    /// What kept a folder a tool needs from being made keeps the tool from starting.
+    pub(crate) fn not_started(&self, engine: Engine, source: io::Error) -> EngineError {
+        let program = match engine {
+            Engine::Claude => &self.programs.claude,
+            Engine::Codex => &self.programs.codex,
+        };
+        EngineError::Spawn {
+            program: program.display().to_string(),
+            source,
         }
-        let server = Arc::new(self.start_codex().await?);
-        *current = Some(Arc::clone(&server));
-        Ok(server)
     }
 }
 
@@ -307,13 +323,14 @@ fn codex_options(
         CodexAccess::AskToChange
     };
     CodexOptions {
-        model: Some(profile.model.clone()),
+        model: Some(model_of(&profile.model).1.to_owned()),
         instructions: Some(prompt::instructions(profile) + memory),
         resume: session.map(str::to_owned),
         access,
         shell: tools.files || (tools.commands && changes),
         web: tools.web && changes,
         offered: Arc::default(),
+        provider: None,
         read_also: tools.files.then(|| files.to_owned()).into_iter().collect(),
     }
 }

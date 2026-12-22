@@ -3,6 +3,7 @@
 //! One thread writes and groups what arrives together; reads use connections of their own. Every
 //! rule that keeps the queue right lives in the database itself: see `migrations`.
 
+mod accounts;
 mod agents;
 mod approvals;
 mod attachments;
@@ -41,6 +42,7 @@ use std::{
 
 use rusqlite::Connection;
 
+pub use accounts::{Account, Choices, Provider, Via, model_of};
 pub use approvals::{Ask, Settled};
 pub use backup::{Backup, backups, restore};
 pub use browsers::Browser;
@@ -57,13 +59,13 @@ pub use secrets::{Sealed, SecretSummary};
 pub use spending::{AgentSpending, Over, Spending};
 pub use turns::Next;
 pub use types::{
-    Agent, AgentId, AgentTurn, Answer, Answered, Approval, ApprovalId, Asked, Attached, Attachment,
-    AttachmentId, AttachmentKind, Autonomy, Before, BrowserId, Changed, Chosen, Color,
+    AccountId, Agent, AgentId, AgentTurn, Answer, Answered, Approval, ApprovalId, Asked, Attached,
+    Attachment, AttachmentId, AttachmentKind, Autonomy, Before, BrowserId, Changed, Chosen, Color,
     ConnectorError, ConnectorId, Conversation, ConversationId, ConversationSummary, Engine, Exact,
     Failure, FailureKind, InvalidId, Line, Message, MessageId, NewMessage, NoteId, OffReason, Page,
-    PageId, Place, Profile, Project, ProjectId, ProposalId, ReadyToStart, Removal, RoutineId,
-    SecretId, Shape, StartedTurn, Step, StepKind, StepStatus, Tools, TurnEnd, TurnId, TurnResult,
-    TurnState, Usage, Why,
+    PageId, Place, Profile, Project, ProjectId, ProposalId, ProviderId, ReadyToStart, Removal,
+    RoutineId, SecretId, Shape, StartedTurn, Step, StepKind, StepStatus, SwitchWhy, Switched,
+    Tools, TurnEnd, TurnId, TurnResult, TurnState, Usage, Why,
 };
 pub use usage::{AgentUsage, Month, MonthUsage};
 

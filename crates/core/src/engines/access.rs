@@ -1,0 +1,201 @@
+//! What an engine is started with: the folder of an account, its key, or a service of models.
+//! A key is given only to the process that uses it, never in its command line or in a file.
+
+use std::{
+    fs, io,
+    os::unix::fs::DirBuilderExt,
+    path::{Path, PathBuf},
+    sync::Arc,
+};
+
+use anarchy_engine::{
+    EngineError, Launch,
+    codex::{CodexProvider, CodexServer, PROVIDER_KEY, clean_home, private_home},
+};
+use anarchy_store::{AccountId, Engine};
+
+use super::Engines;
+use crate::vault::Secret;
+
+/// The variable Claude Code takes a key from.
+const CLAUDE_KEY: &str = "ANTHROPIC_API_KEY";
+
+/// Where the accounts added by the person keep what their tool keeps.
+#[derive(Debug, Clone)]
+pub struct AccountFolders {
+    pub path: PathBuf,
+    /// Whether the server makes and removes them. It does not when the tools run as another user,
+    /// who is then the one to do it.
+    pub owned: bool,
+}
+
+/// What one account, or one service, works with.
+#[derive(Debug, Clone)]
+pub(crate) struct Access {
+    /// The account or service, which its processes and sessions belong to.
+    pub(crate) id: String,
+    pub(crate) engine: Engine,
+    home: Home,
+    pub(crate) key: Option<Secret>,
+    pub(crate) provider: Option<CodexProvider>,
+}
+
+#[derive(Debug, Clone)]
+enum Home {
+    /// Where the tool keeps things by itself: the first account of Claude Code.
+    Inherited,
+    /// A folder of our own that shares the sign-in of the person: the first account of Codex.
+    Shared,
+    /// A folder of its own.
+    Own(PathBuf),
+}
+
+impl Engines {
+    pub(crate) fn account_access(
+        &self,
+        id: &AccountId,
+        engine: Engine,
+        key: Option<Secret>,
+    ) -> Access {
+        let home = if *id != AccountId::first(engine) {
+            Home::Own(self.folder_of(id.as_str()))
+        } else if engine == Engine::Codex {
+            Home::Shared
+        } else {
+            Home::Inherited
+        };
+        Access {
+            id: id.to_string(),
+            engine,
+            home,
+            key,
+            provider: None,
+        }
+    }
+
+    /// A service of models runs through Codex, in a folder that holds nobody's sign-in: none may
+    /// ever be sent to a third party.
+    pub(crate) fn service_access(
+        &self,
+        id: &str,
+        name: &str,
+        address: &str,
+        key: Option<Secret>,
+    ) -> Access {
+        Access {
+            id: id.to_owned(),
+            engine: Engine::Codex,
+            home: Home::Own(self.folder_of(id)),
+            provider: Some(CodexProvider {
+                name: name.to_owned(),
+                base_url: address.to_owned(),
+                has_key: key.is_some(),
+            }),
+            key,
+        }
+    }
+
+    pub(crate) fn folder_of(&self, id: &str) -> PathBuf {
+        self.accounts.path.join(id)
+    }
+
+    /// Makes the folder of an account ready, when that is for the server to do.
+    pub(crate) fn prepare(&self, access: &Access) -> io::Result<()> {
+        match &access.home {
+            Home::Shared => private_home(&self.codex_home),
+            Home::Own(folder) if self.accounts.owned => {
+                let mut builder = fs::DirBuilder::new();
+                builder.recursive(true).mode(0o700).create(folder)?;
+                match access.engine {
+                    Engine::Codex => clean_home(folder),
+                    Engine::Claude => Ok(()),
+                }
+            }
+            Home::Own(_) | Home::Inherited => Ok(()),
+        }
+    }
+
+    /// The tool of an account, pointed at its folder.
+    pub(crate) fn launch(&self, access: &Access, cwd: impl Into<PathBuf>) -> Launch {
+        let (program, variable) = match access.engine {
+            Engine::Claude => (&self.programs.claude, "CLAUDE_CONFIG_DIR"),
+            Engine::Codex => (&self.programs.codex, "CODEX_HOME"),
+        };
+        let mut launch = Launch::new(program, cwd);
+        if let Home::Own(folder) = &access.home {
+            launch.env.push((variable.into(), folder.clone().into()));
+        }
+        launch
+    }
+
+    /// Where a Claude Code turn starts, with the key when there is one.
+    pub(super) fn claude_launch(&self, access: &Access, folder: &str) -> Launch {
+        let mut launch = self.launch(access, folder);
+        if let Some(key) = &access.key {
+            launch
+                .env
+                .push((CLAUDE_KEY.into(), key.expose().to_owned().into()));
+        }
+        launch
+    }
+
+    /// The Codex process of an account, started when first needed and again if it ended.
+    pub(crate) async fn codex(&self, access: &Access) -> Result<Arc<CodexServer>, EngineError> {
+        // Held while it starts, so that two turns never start two of them.
+        let mut servers = self.codex.lock().await;
+        if let Some(server) = servers.get(&access.id)
+            && server.is_running()
+        {
+            return Ok(Arc::clone(server));
+        }
+        let server = Arc::new(self.start_codex(access).await?);
+        servers.insert(access.id.clone(), Arc::clone(&server));
+        Ok(server)
+    }
+
+    /// Codex does not read a key of its own service from its environment here: it is told over
+    /// its own protocol, and keeps it in memory only. That of another service it reads there.
+    async fn start_codex(&self, access: &Access) -> Result<CodexServer, EngineError> {
+        self.prepare(access)
+            .map_err(|error| self.not_started(access.engine, error))?;
+        let mut launch = self.launch(access, std::env::temp_dir());
+        if matches!(access.home, Home::Shared) {
+            let home = self.codex_home.clone();
+            launch.env.push(("CODEX_HOME".into(), home.into()));
+        }
+        match &access.key {
+            Some(key) if access.provider.is_some() => {
+                let value = key.expose().to_owned();
+                launch.env.push((PROVIDER_KEY.into(), value.into()));
+                CodexServer::start(&launch).await
+            }
+            Some(key) => CodexServer::start_with_key(&launch, key.expose()).await,
+            None => CodexServer::start(&launch).await,
+        }
+    }
+
+    /// Ends the processes of an account that are waiting, so that the next turn starts with what
+    /// there is now. The ones in a turn end with it.
+    pub(crate) async fn discard(&self, engine: Engine, id: &str) {
+        match engine {
+            Engine::Claude => self.claude.clear(),
+            Engine::Codex => drop(self.codex.lock().await.remove(id)),
+        }
+    }
+
+    /// Ends the process of a service that was changed or removed.
+    pub(crate) async fn discard_service(&self, id: &str) {
+        self.discard(Engine::Codex, id).await;
+    }
+
+    /// Removes the folder of an account, when that is for the server to do.
+    pub(crate) fn remove_folder(&self, folder: &Path) -> io::Result<()> {
+        if !self.accounts.owned {
+            return Ok(());
+        }
+        match fs::remove_dir_all(folder) {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+            _ => Ok(()),
+        }
+    }
+}

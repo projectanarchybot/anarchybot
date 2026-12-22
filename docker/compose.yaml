@@ -7,7 +7,11 @@ services:
   team:
     build: ..
     image: anarchy-bot
-    command: ["--address", "https://${ADDRESS:?the name of this server on the internet}"]
+    command:
+      - --address
+      - https://${ADDRESS:?the name of this server on the internet}
+      - --sign-in-with
+      - docker compose --file docker/compose.yaml exec --user node team
     restart: unless-stopped
     volumes: ["data:/data", "projects:/projects", "home:/home/node"]
     networks: [team]
