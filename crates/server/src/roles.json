@@ -77,7 +77,7 @@
     {"type": "openTerminal", "cols": 80, "rows": 24},
     {"type": "resizeTerminal", "id": "a", "cols": 80, "rows": 24},
     {"type": "setTerminal", "on": true},
-    {"type": "setNotices", "way": "push", "kinds": {"requests": true, "answers": true, "routines": true, "spending": true}},
+    {"type": "setNotices", "way": "push", "kinds": {"requests": true, "answers": true, "routines": true, "spending": true, "limit": true}},
     {"type": "setNoticeText", "on": true},
     {"type": "connectTelegram", "token": "t", "language": "en"},
     {"type": "invite", "label": "l", "role": "member"},

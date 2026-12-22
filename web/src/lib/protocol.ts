@@ -245,6 +245,8 @@ export type Message = {
   /** Unix time in milliseconds. */
   at: number
   text: string
+  /** Who wrote it, when it was one of the people and not the owner. */
+  by?: string
   steps?: Step[]
   approval?: Approval
   /** Still being written. */

@@ -131,7 +131,7 @@
 {/snippet}
 
 {#if app.invitation !== undefined && (app.link.state === 'signedOut' || workspace)}
-  {@const token = app.invitation}
+  {const token = $derived(app.invitation)}
   {#await join() then { default: Join }}<Join {token} inside={app.link.state !== 'signedOut'} />{/await}
 {/if}
 
