@@ -228,7 +228,7 @@ test('the way back to the end says who waits, then who writes, and then nothing'
   await expect(composer(page)).toBeFocused()
 
   await page.goto('/?scene=still#/conversa/agenda')
-  await expect(page.getByText('Pedido 200')).toBeInViewport()
+  await expect(page.locator('article').last()).toBeInViewport()
   await page.locator('[data-scroller]').hover()
   await page.mouse.wheel(0, -600)
   const toEnd = page.getByRole('button', { name: 'Ir para o fim' })
