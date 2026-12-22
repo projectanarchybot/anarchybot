@@ -376,26 +376,35 @@ impl<'a> UserLine<'a> {
                 role: "user",
                 content: [TextBlock {
                     kind: "text",
-                    text: without_attachments(text),
+                    text: only_words(text),
                 }],
             },
         }
     }
 }
 
+/// Shows nothing, and joins no words.
+const APART: char = '\u{2060}';
+
 /// The tool reads any file named after an `@` and hands it to the model, without asking anyone,
-/// and the text may come from another agent. A character that shows nothing keeps the two apart.
-fn without_attachments(text: &str) -> Cow<'_, str> {
-    if !text.contains('@') {
+/// and takes a message that begins with a `/` for a command of its own, such as the one that
+/// forgets the conversation. The text may come from another agent. A character that shows nothing
+/// keeps them apart.
+fn only_words(text: &str) -> Cow<'_, str> {
+    let command = text.starts_with('/');
+    if !command && !text.contains('@') {
         return Cow::Borrowed(text);
     }
     let mut kept = String::with_capacity(text.len() + 16);
+    if command {
+        kept.push(APART);
+    }
     let mut before = None;
     for c in text.chars() {
         kept.push(c);
         // An e-mail address is not a path.
         if c == '@' && !before.is_some_and(|before: char| before.is_ascii_alphanumeric()) {
-            kept.push('\u{2060}');
+            kept.push(APART);
         }
         before = Some(c);
     }
@@ -1176,12 +1185,13 @@ mod tests {
     }
 
     #[test]
-    fn no_path_in_a_message_is_attached_by_itself() {
+    fn no_path_in_a_message_is_attached_nor_command_obeyed() {
         assert_eq!(
-            without_attachments("veja @/etc/passwd e (@~/x), de ana@casa.com"),
+            only_words("veja @/etc/passwd e (@~/x), de ana@casa.com"),
             "veja @\u{2060}/etc/passwd e (@\u{2060}~/x), de ana@casa.com"
         );
-        assert!(matches!(without_attachments("oi"), Cow::Borrowed(_)));
+        assert_eq!(only_words("/clear"), "\u{2060}/clear");
+        assert!(matches!(only_words("oi, 1/2"), Cow::Borrowed(_)));
     }
 
     #[test]
