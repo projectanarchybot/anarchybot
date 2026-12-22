@@ -86,7 +86,9 @@ export function changeSettings(settings: Settings, question: SettingsQuestion): 
     case 'removeSecret':
       return { ...settings, secrets: without(settings.secrets, question.id) }
     case 'backUp': {
-      const made = { ...copy(0), at: Date.now() }
+      const at = Date.now()
+      // A name of its own: two copies of a day are two files.
+      const made = { ...copy(0), name: `anarchy-${at}.db`, at }
       const { backup } = settings
       return {
         ...settings,

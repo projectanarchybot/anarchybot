@@ -267,7 +267,8 @@ export class App {
     this.#conversations.delete(conversationId)
     this.newRequest = message.text
     this.createRefused = reason
-    if (this.route.page !== 'conversation' || this.route.id !== conversationId) return
+    // The address, and not the route: the refusal may arrive before the change of address is handled.
+    if (location.hash !== conversationHref(conversationId)) return
     // The conversation on screen never existed: the dialog opens again over home, with what was typed.
     history.replaceState(VISITED, '', NEW_CONVERSATION)
     this.#openedHere = false

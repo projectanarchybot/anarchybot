@@ -341,7 +341,7 @@ describe('the project of the tab', () => {
 })
 
 describe('a session that is not there', () => {
-  const kept = keptByTheBrowser()
+  keptByTheBrowser()
 
   const last = () => events.at(-1)
 

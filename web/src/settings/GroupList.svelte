@@ -3,7 +3,7 @@
   import { dayOf, list, timeOfDay, usd } from '../lib/format'
   import type { Settings } from '../lib/protocol'
   import { settingsHref, type SettingsGroup } from '../lib/route'
-  import { engineNames, t } from '../lib/texts'
+  import { toolNames, t } from '../lib/texts'
   import Icon from '../ui/Icon.svelte'
   import IconTile from '../ui/IconTile.svelte'
   import Count from '../ui/Count.svelte'
@@ -14,7 +14,7 @@
   type Props = { settings: Settings; used: number }
   let { settings, used }: Props = $props()
 
-  const connected = $derived(settings.engines.filter((one) => one.account).map((one) => engineNames[one.engine]))
+  const connected = $derived(settings.engines.filter((one) => one.account).map((one) => toolNames[one.engine]))
   const broken = $derived(settings.connectors.filter((one) => one.error).length)
 
   /** What each group says of how it stands, without opening it. */

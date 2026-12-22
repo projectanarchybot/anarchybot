@@ -6,7 +6,7 @@
   import type { Profile, Workspace } from '../lib/protocol'
   import { why } from '../lib/refusal'
   import { agentHref, AGENTS, NEW_AGENT_ID, newId } from '../lib/route'
-  import { engineNames, t } from '../lib/texts'
+  import { engineOptions, t } from '../lib/texts'
   import AgentBadge from '../ui/AgentBadge.svelte'
   import Alert from '../ui/Alert.svelte'
   import Button from '../ui/Button.svelte'
@@ -171,10 +171,7 @@
               <Segmented
                 label={t.form.engine}
                 fill
-                options={[
-                  { value: 'claude', label: engineNames.claude },
-                  { value: 'codex', label: engineNames.codex },
-                ]}
+                options={engineOptions}
                 bind:value={
                   () => draft!.engine,
                   (engine) => {

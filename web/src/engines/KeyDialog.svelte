@@ -3,7 +3,7 @@
   import { useApp } from '../lib/app.svelte'
   import { Asking } from '../lib/asking.svelte'
   import type { Engine, EngineInfo } from '../lib/protocol'
-  import { engineNames, t } from '../lib/texts'
+  import { toolNames, t } from '../lib/texts'
   import Alert from '../ui/Alert.svelte'
   import Dialog from '../ui/Dialog.svelte'
   import Field from '../ui/Field.svelte'
@@ -39,10 +39,10 @@
     <Segmented
       label={t.form.engine}
       fill
-      options={engines.map((one) => ({ value: one.engine, label: engineNames[one.engine] }))}
+      options={engines.map((one) => ({ value: one.engine, label: toolNames[one.engine] }))}
       bind:value={engine}
     />
-    <Field label={t.models.keyOf(engineNames[engine])}>
+    <Field label={t.models.keyOf(toolNames[engine])}>
       {#snippet children(field)}
         <SecretInput {field} bind:value={key} />
       {/snippet}

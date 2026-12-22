@@ -4,7 +4,7 @@
   import { Asking } from '../lib/asking.svelte'
   import type { Engine, Workspace } from '../lib/protocol'
   import { NEW_CONVERSATION, newId } from '../lib/route'
-  import { engineNames, t } from '../lib/texts'
+  import { engineOptions, t } from '../lib/texts'
   import AgentBadge from '../ui/AgentBadge.svelte'
   import Alert from '../ui/Alert.svelte'
   import Button from '../ui/Button.svelte'
@@ -52,8 +52,14 @@
     <legend class="sr-only">{t.form.shape}</legend>
     {#each looks as one, index (one.shape)}
       <label class="look">
-        <input type="radio" class="sr-only" name={group} value={index} bind:group={look} />
-        <span class="sr-only">{t.form.shapes[one.shape]}, {t.form.colors[one.color]}</span>
+        <input
+          type="radio"
+          class="absolute inset-0 z-10 cursor-pointer appearance-none rounded-[22px]"
+          name={group}
+          value={index}
+          aria-label="{t.form.shapes[one.shape]}, {t.form.colors[one.color]}"
+          bind:group={look}
+        />
         <AgentBadge agent={one} size={52} />
       </label>
     {/each}
@@ -68,10 +74,7 @@
     <Segmented
       label={t.form.engine}
       fill
-      options={[
-        { value: 'claude', label: engineNames.claude },
-        { value: 'codex', label: engineNames.codex },
-      ]}
+      options={engineOptions}
       bind:value={() => engine, (chosen) => (picked = chosen)}
     />
   </div>
@@ -84,11 +87,11 @@
 
 <style>
   .look {
+    position: relative;
     display: flex;
     padding: 5px;
     border: 2px solid transparent;
     border-radius: 22px;
-    cursor: pointer;
   }
 
   .look:has(:checked) {

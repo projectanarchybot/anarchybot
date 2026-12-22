@@ -4,6 +4,7 @@ import { remembered } from './storage'
 
 /** Product names, the same in every language. */
 export const engineNames: Record<Engine, string> = { claude: 'Claude', codex: 'Codex' }
+export const engineOptions = (['claude', 'codex'] as const).map((value) => ({ value, label: engineNames[value] }))
 /** The programs that run the models. */
 export const toolNames: Record<Engine, string> = { claude: 'Claude Code', codex: 'Codex' }
 export const installCommands: Record<Engine, string> = {
