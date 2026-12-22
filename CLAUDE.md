@@ -1,6 +1,6 @@
 # anarchy-bot
 
-Time de agentes de IA que usa Claude Code e Codex, acessado pelo navegador.
+Assistente pessoal feito de bots, que usa Claude Code e Codex, acessado pelo navegador.
 
 ## Regras
 

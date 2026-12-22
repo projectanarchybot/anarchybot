@@ -1,10 +1,10 @@
 # anarchy-bot
 
-Um time de agentes de IA no navegador, usando o Claude Code e o Codex instalados no seu computador.
+Um assistente pessoal no navegador, feito de bots que trabalham juntos, usando o Claude Code e o Codex instalados no seu computador.
 
-*A team of AI agents in the browser, on top of the Claude Code and Codex you already have.*
+*A personal assistant in the browser, made of bots that work together, on top of the Claude Code and Codex you already have.*
 
-- Vários agentes na mesma conversa, chamados com `@`.
+- Vários bots na mesma conversa, chamados com `@`.
 - Você vê cada passo e autoriza o que não pode ser desfeito.
 - Avisos quando alguém espera você: no navegador (Web Push) ou no Telegram.
 - Um programa só, em Rust, com a interface dentro. Os dados ficam no seu computador.
