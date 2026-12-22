@@ -3,6 +3,9 @@
 
   const attachmentsSheet = later(() => import('./AttachmentsSheet.svelte'))
   const changesDrawer = later(() => import('./ChangesDrawer.svelte'))
+  // Only where a flow runs.
+  const runCard = later(() => import('../flows/RunCard.svelte'))
+  const runSheet = later(() => import('../flows/RunSheet.svelte'))
   // Only while a file is being sent.
   const uploads = later(() => import('./Uploads.svelte'))
 </script>
@@ -58,6 +61,8 @@
 
   const follower = new Follower(() => untrack(() => conversation.messages[0]?.id))
 
+  const run = $derived(app.workspace?.runs?.find((one) => one.conversationId === conversation.id))
+  let following = $state(false)
   let reviewing = $state(false)
   let listing = $state(false)
   /** The agent the person wants to ask for a change, once the drawer is out of the way. */
@@ -140,6 +145,12 @@
         </p>
       </div>
       {#if !narrow.current}<BadgeStack {agents} />{/if}
+      {#if !beside && run}
+        <Button class="h-11 px-3.5 tabular-nums" onclick={() => (following = true)}>
+          <span class="sr-only">{t.showFlow}:</span>
+          {run.step + 1}/{run.steps.length}
+        </Button>
+      {/if}
       {#if !beside && conversation.changes}
         <Button class="h-11 px-3.5" onclick={() => (reviewing = true)}>
           <span class="sr-only">{t.changes}:</span>
@@ -208,6 +219,9 @@
 {:else if beside}
   <aside class="flex w-[300px] flex-none flex-col gap-3" aria-label={t.live}>
     {@render pills()}
+    {#if run}
+      {#await runCard() then { default: RunCard }}<RunCard {run} />{/await}
+    {/if}
     {#if conversation.changes}
       <ChangesCard changes={conversation.changes} {...totals} onopen={() => (reviewing = true)} />
     {/if}
@@ -230,6 +244,10 @@
   {#await attachmentsSheet() then { default: AttachmentsSheet }}
     <AttachmentsSheet {conversation} onadd={attach} onremove={takeOut} onclose={() => (listing = false)} />
   {/await}
+{/if}
+
+{#if following && run && !beside}
+  {#await runSheet() then { default: RunSheet }}<RunSheet {run} onclose={() => (following = false)} />{/await}
 {/if}
 
 {#if reviewing && conversation.changes}

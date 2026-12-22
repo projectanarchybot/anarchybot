@@ -2,7 +2,7 @@
   import { narrow, useApp } from '../lib/app.svelte'
   import { choosable } from '../lib/agents'
   import { Asking } from '../lib/asking.svelte'
-  import type { CallAddress, Routine, RoutinePlan, Routines, Workspace } from '../lib/protocol'
+  import type { CallAddress, Flow, Routine, RoutinePlan, Routines, Workspace } from '../lib/protocol'
   import { newId, routineHref, ROUTINES } from '../lib/route'
   import { t } from '../lib/page-texts'
   import AgentBadge from '../ui/AgentBadge.svelte'
@@ -10,6 +10,7 @@
   import Button from '../ui/Button.svelte'
   import Confirm from '../ui/Confirm.svelte'
   import IconButton from '../ui/IconButton.svelte'
+  import Segmented from '../ui/Segmented.svelte'
   import Select from '../ui/Select.svelte'
   import Unsaved from '../ui/Unsaved.svelte'
   import CallSecret from './CallSecret.svelte'
@@ -39,6 +40,21 @@
   let draft = $state<RoutinePlan>(structuredClone(saved))
   let removing = $state(false)
   let replacing = $state(false)
+  let flows = $state.raw<Flow[]>([])
+
+  const runsFlow = $derived(draft.flowId !== undefined)
+  $effect(() => {
+    void workspace.flowsRev
+    app.ask({ type: 'flows' }).then(
+      (latest) => (flows = latest),
+      () => {},
+    )
+  })
+
+  function choose(target: 'agent' | 'flow') {
+    if (target === 'flow') draft.flowId = flows[0]?.id ?? ''
+    else delete draft.flowId
+  }
 
   const agents = $derived(choosable(workspace.agents))
   const agent = $derived(app.agent(draft.agentId))
@@ -110,6 +126,30 @@
       {#if saving.failure}<Alert>{saving.failure}</Alert>{/if}
       <fieldset class="contents" disabled={!app.participates}>
       <div class="flex flex-col gap-2">
+        <span class="font-medium" aria-hidden="true">{t.routinesPage.target}</span>
+        <Segmented
+          label={t.routinesPage.target}
+          options={[
+            { value: 'agent', label: t.routinesPage.targets.agent },
+            { value: 'flow', label: t.routinesPage.targets.flow },
+          ]}
+          fill
+          bind:value={() => (runsFlow ? 'flow' : 'agent'), choose}
+        />
+      </div>
+      {#if runsFlow}
+        <label class="flex flex-col gap-2 font-medium">
+          {t.routinesPage.flow}
+          <Select class="font-normal" value={draft.flowId ?? ''} onchoose={(id) => (draft.flowId = id)}>
+            {#each flows as one (one.id)}
+              <option value={one.id}>{one.name}</option>
+            {:else}
+              <option value="">{t.routinesPage.noFlows}</option>
+            {/each}
+          </Select>
+        </label>
+      {:else}
+      <div class="flex flex-col gap-2">
         <span class="font-medium" aria-hidden="true">{t.routinesPage.who}</span>
         <span class="relative">
           <span class="pointer-events-none absolute top-2.5 left-3 z-10"><AgentBadge {agent} size={28} /></span>
@@ -121,8 +161,9 @@
           </Select>
         </span>
       </div>
+      {/if}
       <label class="flex flex-col gap-2 font-medium">
-        {t.routinesPage.task}
+        {runsFlow ? t.routinesPage.request : t.routinesPage.task}
         <textarea
           class="control min-h-24 resize-none py-3 font-normal max-mid:text-16"
           placeholder={t.routinesPage.taskPlaceholder}

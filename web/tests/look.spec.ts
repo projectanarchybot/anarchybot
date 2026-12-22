@@ -82,6 +82,25 @@ const keepingFolders = async (page: Page) => {
   await expect(page.getByText('Site', { exact: true })).toBeVisible()
 }
 
+const runningFlow = async (page: Page) => {
+  await press(page, 'Fazer agora')
+  const asking = page.getByRole('dialog', { name: 'Fazer agora' })
+  await asking.getByRole('textbox', { name: 'O que você quer pedir' }).fill('Publicar a correção do Pix')
+  await asking.getByRole('button', { name: 'Começar' }).click()
+  await expect(asking).toHaveCount(0)
+}
+
+const followingFlow = async (page: Page) => {
+  await runningFlow(page)
+  await expect(page.getByRole('button', { name: 'Parar o fluxo' })).toBeVisible()
+}
+
+const followingFlowOnPhone = async (page: Page) => {
+  await runningFlow(page)
+  await press(page, '3/3')
+  await expect(page.getByRole('button', { name: 'Parar o fluxo' })).toBeVisible()
+}
+
 const searching = async (page: Page) => {
   await press(page, 'Buscar')
   await page.getByRole('combobox', { name: 'Buscar nas conversas' }).fill('cobranca')
@@ -300,6 +319,11 @@ const screens: Screen[] = [
   { name: 'tablet-rotinas', path: '/?scene=still#/rotinas/testes', size: tablet, prepare: form },
   { name: 'celular-rotinas', path: '/?scene=still#/rotinas', size: phone },
   { name: 'celular-rotina', path: '/?scene=still#/rotinas/testes', size: phone, prepare: form },
+  { name: 'fluxos', path: '/?scene=still#/fluxos/publicar', prepare: appears('textbox', 'Nome do fluxo') },
+  { name: 'celular-fluxos', path: '/?scene=still#/fluxos', size: phone, prepare: appears('heading', 'Fluxos') },
+  { name: 'celular-fluxo', path: '/?scene=still#/fluxos/publicar', size: phone, prepare: appears('textbox', 'Nome do fluxo') },
+  { name: 'fluxo-correndo', path: '/?scene=still#/fluxos/publicar', prepare: followingFlow },
+  { name: 'celular-fluxo-correndo', path: '/?scene=still#/fluxos/publicar', size: phone, prepare: followingFlowOnPhone },
   { name: 'memoria', path: '/?scene=still#/memoria', prepare: pageLoaded },
   { name: 'tablet-memoria', path: '/?scene=still#/memoria', size: tablet, prepare: pageLoaded },
   { name: 'celular-memoria', path: '/?scene=still#/memoria', size: phone, prepare: appears('heading', 'Nina quer guardar') },

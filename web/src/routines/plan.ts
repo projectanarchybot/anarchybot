@@ -2,8 +2,8 @@ import { choosable } from '../lib/agents'
 import type { Routine, RoutinePlan, When, Workspace } from '../lib/protocol'
 
 /** What of a routine the person decides, as it is sent back. */
-export function planOf({ id, name, agentId, task, on, when, zone, where }: Routine): RoutinePlan {
-  return { id, name, agentId, task, on, when, zone, where }
+export function planOf({ id, name, agentId, flowId, task, on, when, zone, where }: Routine): RoutinePlan {
+  return { id, name, agentId, ...(flowId && { flowId }), task, on, when, zone, where }
 }
 
 const WEEKDAYS = [1, 2, 3, 4, 5]

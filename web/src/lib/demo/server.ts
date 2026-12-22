@@ -27,6 +27,7 @@ import {
   type TerminalEvents,
   type TerminalLine,
   type Workspace,
+  type NewMessage,
 } from '../protocol'
 import {
   answeredBefore,
@@ -56,6 +57,7 @@ import { DemoSkills } from './skills'
 import { changeRoutines, demoRoutines } from './routines'
 import { searchIn } from './search'
 import { changeSettings, demoSettings, emptySettings, signedTo, triedService, TYPED_CLIENT_ADDRESS, replaced, without } from './settings'
+import { changeFlows, demoFlows, startedRun } from './flows'
 import { usageOf } from './usage'
 
 /** `live` keeps going by itself. The others stand still, to be looked at and measured. `first` is before any choice and `viewer` is someone who only reads. */
@@ -71,6 +73,7 @@ const COORDINATOR_MS = 800
 export class DemoServer implements Connection {
   #scene: Scene
   #emit: (event: ServerEvent) => void = () => {}
+  #flows = demoFlows
   #workspace: Workspace = workspace
   #settings: Settings = demoSettings
   #signingIn: string | undefined
@@ -202,6 +205,19 @@ export class DemoServer implements Connection {
         return this.#desk.respond(question, this.#settings.terminal.on)
       case 'newCode':
         return '482913'
+      case 'flows':
+        return this.#flows
+      case 'putFlow':
+      case 'removeFlow':
+        this.#flows = changeFlows(this.#flows, question)
+        this.#setWorkspace({ flowsRev: (this.#workspace.flowsRev ?? 0) + 1 })
+        return this.#flows
+      case 'runFlow':
+        return this.#runFlow(question.id, question.conversationId, question.message)
+      case 'stopFlow':
+        return this.#setWorkspace({
+          runs: (this.#workspace.runs ?? []).map((run) => (run.id === question.runId ? { ...run, state: 'stopped', waiting: false } : run)),
+        })
       case 'routines':
       case 'putRoutine':
       case 'removeRoutine':
@@ -261,6 +277,13 @@ export class DemoServer implements Connection {
         }
         return this.#settings
     }
+  }
+
+  #runFlow(flowId: string, conversationId: string, message: NewMessage): void {
+    const flow = this.#flows.find((one) => one.id === flowId)
+    if (!flow) throw new Refusal('invalid')
+    this.create(conversationId, [...new Set(flow.steps.map((step) => step.agentId))], { ...message, at: Date.now() })
+    this.#setWorkspace({ runs: [...(this.#workspace.runs ?? []), startedRun(flow, conversationId)] })
   }
 
   #signIn(id: string, typed: boolean): SignInNext {

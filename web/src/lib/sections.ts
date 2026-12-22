@@ -5,7 +5,7 @@
 import type { IconName } from '../ui/icons'
 import { monthName, usd } from './format'
 import type { Workspace } from './protocol'
-import { MEMORY, ROUTINES, SETTINGS, USAGE, type Route } from './route'
+import { MEMORY, ROUTINES, sectionOf, SETTINGS, USAGE, type Route } from './route'
 import { t } from './texts'
 
 export type Section = {
@@ -40,4 +40,5 @@ export const sections: readonly Section[] = [
 ]
 
 /** Whether a page is one of those behind "More". */
-export const underMore = (page: Route['page']): boolean => page === 'more' || sections.some((one) => one.page === page)
+export const underMore = (page: Route['page']): boolean =>
+  page === 'more' || sections.some((one) => one.page === sectionOf(page))

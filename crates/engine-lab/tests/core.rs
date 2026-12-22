@@ -6,6 +6,8 @@ mod accounts;
 mod connectors;
 #[path = "core/conversations.rs"]
 mod conversations;
+#[path = "core/flows.rs"]
+mod flows;
 #[path = "core/memory.rs"]
 mod memory;
 #[path = "core/oauth.rs"]

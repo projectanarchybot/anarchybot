@@ -12,6 +12,7 @@
   import { planOf } from './plan'
   import RoutineForm from './RoutineForm.svelte'
   import RoutineList from './RoutineList.svelte'
+  import Views from '../flows/Views.svelte'
 
   type Props = { workspace: Workspace }
   let { workspace }: Props = $props()
@@ -50,6 +51,7 @@
 </script>
 
 {#snippet add()}
+  {#if !narrow.current}<Views page="routines" />{/if}
   {#if !app.participates}
     <!-- Whoever only reads adds nothing. -->
   {:else if narrow.current}
@@ -66,6 +68,7 @@
 
 {#if !narrow.current || !open}
   <SectionPage title={t.routines} note={t.routinesNote} back={narrow.current ? MORE : undefined} aside={add}>
+    {#if narrow.current}<div class="pb-3"><Views page="routines" /></div>{/if}
     <!-- The rows have room of their own around them. -->
     <div class="mid:-mx-3">
       {#if changing.failure}<Alert>{changing.failure}</Alert>{/if}

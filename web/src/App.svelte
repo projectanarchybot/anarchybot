@@ -35,6 +35,7 @@
   const skillsPage = later(() => import('./skills/SkillsPage.svelte'))
   const requestsPage = later(() => import('./requests/RequestsPage.svelte'))
   const routinesPage = later(() => import('./routines/RoutinesPage.svelte'))
+  const flowsPage = later(() => import('./flows/FlowsPage.svelte'))
   const memoryPage = later(() => import('./memory/MemoryPage.svelte'))
   const settingsPage = later(() => import('./settings/SettingsPage.svelte'))
   const usagePage = later(() => import('./usage/UsagePage.svelte'))
@@ -73,6 +74,7 @@
   $effect(() => app.watching(visible ? app.currentId : undefined))
 
   const PAGE_NAMES: Partial<Record<Route['page'], string>> = {
+    flows: t.flowsTitle,
     agents: t.agents,
     skills: 'Skills',
     requests: t.requests,
@@ -105,6 +107,10 @@
 
 {#snippet routines(shown: NonNullable<typeof workspace>)}
   {#await routinesPage() then { default: RoutinesPage }}<RoutinesPage workspace={shown} />{/await}
+{/snippet}
+
+{#snippet flows(shown: NonNullable<typeof workspace>)}
+  {#await flowsPage() then { default: FlowsPage }}<FlowsPage workspace={shown} />{/await}
 {/snippet}
 
 {#snippet memory(shown: NonNullable<typeof workspace>)}
@@ -155,6 +161,8 @@
         {@render skills(workspace)}
       {:else if app.route.page === 'routines'}
         {@render routines(workspace)}
+      {:else if app.route.page === 'flows'}
+        {@render flows(workspace)}
       {:else if app.route.page === 'memory'}
         {@render memory(workspace)}
       {:else if app.route.page === 'folder' && narrow.current}

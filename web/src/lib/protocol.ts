@@ -131,6 +131,29 @@ export type Group = { id: string; projectId: string; name: string; agentIds: str
 /** A folder of conversations. */
 export type ConversationFolder = { id: string; projectId: string; name: string }
 
+export type FlowStep = {
+  agentId: string
+  task: string
+  /** The person is asked before it begins. */
+  wait: boolean
+}
+
+export type Flow = { id: string; projectId: string; name: string; steps: FlowStep[] }
+
+/** A run of a flow as its conversation shows it. */
+export type FlowRun = {
+  id: string
+  flowId: string
+  conversationId: string
+  name: string
+  state: 'running' | 'done' | 'stopped' | 'failed'
+  /** Where it is, or where it stopped, from 0. */
+  step: number
+  /** Its step waits for the person. */
+  waiting: boolean
+  steps: (FlowStep & { tookMs?: number })[]
+}
+
 export type Workspace = {
   /** Who is at this tab. Absent for the owner. */
   me?: Me
@@ -155,6 +178,10 @@ export type Workspace = {
   requests: Request[]
   /** Another one means the routines are to be asked for again. */
   routinesRev?: number
+  /** The same for the flows. */
+  flowsRev?: number
+  /** The runs the conversations of the project show. */
+  runs?: FlowRun[]
   /** Another one means the memory is to be asked for again. */
   memoryRev?: number
   /** Another one means the settings are to be asked for again. */
@@ -168,7 +195,7 @@ export type Workspace = {
   live: { conversationId: string; activity: Activity }[]
 }
 
-export type StepKind = 'read' | 'search' | 'edit' | 'command' | 'web' | 'tool' | 'ask' | 'press' | 'fill' | 'handover'
+export type StepKind = 'read' | 'search' | 'edit' | 'command' | 'web' | 'tool' | 'ask' | 'press' | 'fill' | 'handover' | 'step'
 
 /** What is being done, or asked to be done, to what: a file, a command, an address or a tool. The words are the screen's. */
 export type Doing = { kind: StepKind; target: string }
@@ -354,6 +381,8 @@ export type RoutinePlan = {
   id: string
   name: string
   agentId: string
+  /** The flow it runs, with the task as what is asked of it. */
+  flowId?: string
   task: string
   on: boolean
   when: When
@@ -372,7 +401,7 @@ export type Routine = RoutinePlan & {
   conversationId?: string
   next?: number
   /** Why it turned itself off. */
-  off?: 'agent' | 'folder'
+  off?: 'agent' | 'folder' | 'flow'
   /** The latest first. */
   runs: Run[]
 }
@@ -715,7 +744,7 @@ export type Question =
   | { type: 'updateAgent'; agentId: string; profile: Profile }
   | { type: 'removeAgent'; agentId: string }
   | { type: 'wholeFile'; conversationId: string; path: string }
-  | { type: 'answer'; approvalId: string; answer: Answer }
+  | { type: 'answer'; approvalId: string; answer: Answer; text?: string }
   /** The latest requests already answered or expired, newest first. */
   | { type: 'answered' }
   /** Tries a service of models without keeping anything. */
@@ -727,6 +756,9 @@ export type Question =
   | { type: 'stopAssembly' }
   | SettingsQuestion
   | RoutineQuestion
+  | OrganizeQuestion
+  | FlowQuestion
+  | RunQuestion
   | MemoryQuestion
   | SkillQuestion
   /** Ends the secret the address had. */
@@ -758,9 +790,8 @@ export type DeskQuestion =
   /** Answered with an address that shows that path of the app, good once. */
   | { type: 'openPreview'; port: number; path: string }
 
-/** Each of these is answered with the routines of the project as they stand after it. */
-export type RoutineQuestion =
-  | { type: 'routines' }
+/** About the saved groups and the folders of conversations. The workspace tells what came of it. */
+export type OrganizeQuestion =
   /** Creates or changes a saved group of a project. */
   | ({ type: 'putGroup' } & Group)
   | { type: 'removeGroup'; id: string }
@@ -768,6 +799,22 @@ export type RoutineQuestion =
   | { type: 'removeFolder'; id: string }
   /** Without a folder, the conversation is left loose. */
   | { type: 'moveConversation'; conversationId: string; folderId?: string }
+
+/** Each of these is answered with the flows of the project as they stand after it. */
+export type FlowQuestion =
+  | { type: 'flows' }
+  | { type: 'putFlow'; id: string; name: string; steps: FlowStep[] }
+  | { type: 'removeFlow'; id: string }
+
+/** About a run of a flow, which the workspace tells. */
+export type RunQuestion =
+  /** Runs it with what is asked, in a conversation made for it. */
+  | { type: 'runFlow'; id: string; conversationId: string; message: NewMessage }
+  | { type: 'stopFlow'; runId: string }
+
+/** Each of these is answered with the routines of the project as they stand after it. */
+export type RoutineQuestion =
+  | { type: 'routines' }
   | { type: 'putRoutine'; routine: RoutinePlan }
   | { type: 'removeRoutine'; id: string }
   | { type: 'runRoutine'; id: string }
@@ -861,6 +908,7 @@ type ReplyData = {
   code: string
   found: Found[]
   usage: MonthUsage
+  flows: Flow[]
   routines: Routines
   callAddress: CallAddress
   terminals: Terminals
@@ -921,6 +969,9 @@ export const ANSWERED_IN = {
   disconnectTelegram: 'settings',
   newCode: 'code',
   routines: 'routines',
+  flows: 'flows',
+  putFlow: 'flows',
+  removeFlow: 'flows',
   putRoutine: 'routines',
   removeRoutine: 'routines',
   runRoutine: 'routines',

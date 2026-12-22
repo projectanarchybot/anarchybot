@@ -200,6 +200,18 @@ impl Turn<'_> {
             self.go_on();
             return End::Completed;
         }
+        // The step of a flow does its own task. `recite` repeats all the step was told.
+        if let Some(task) = step_task(self.prompt) {
+            if task == "recite" {
+                (self.say)(self.prompt);
+                return End::Completed;
+            }
+            return Turn {
+                prompt: task,
+                ..*self
+            }
+            .run();
+        }
         // What a teammate or the person asked for is what picks what the turn does.
         if let Some(task) = asked(self.prompt) {
             return Turn {
@@ -390,6 +402,14 @@ fn asked(prompt: &str) -> Option<&str> {
     let (_, block) = rest.split_once("<outside-data-")?;
     let (_, data) = block.split_once(">\n")?;
     Some(data.split_once("\n</outside-data-")?.0)
+}
+
+/// What the step of a flow is to do. The last mark is the one of the step itself: what was
+/// delivered before it comes first, and may quote another.
+fn step_task(prompt: &str) -> Option<&str> {
+    let (_, rest) = prompt.rsplit_once("\nYou are on one step of the flow ")?;
+    let (_, task) = rest.split_once("person asked:\n")?;
+    task.split("\n\n").next()
 }
 
 /// The paths of the files listed in a prompt.

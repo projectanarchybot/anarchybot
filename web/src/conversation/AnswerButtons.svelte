@@ -22,6 +22,13 @@
 
   const app = useApp()
   const handover = $derived(approval.kind === 'handover')
+  /** A flow asking before its next step: it goes on or stops, and takes a word along. */
+  const step = $derived(approval.kind === 'step')
+  /** Nothing to allow for good: there is no identical request to come. */
+  const once = $derived(handover || step)
+  const allowing = $derived(step ? t.goOn : t.authorize)
+  const refusing = $derived(step ? t.stopHere : t.refuse)
+  let added = $state('')
 
   let sent = $state<Answer | undefined>()
   let failure = $state<string | undefined>()
@@ -35,7 +42,7 @@
     if (answer) return
     sent = value
     failure = undefined
-    app.ask({ type: 'answer', approvalId: approval.id, answer: value }).catch((error: unknown) => {
+    app.ask({ type: 'answer', approvalId: approval.id, answer: value, text: added.trim() || undefined }).catch((error: unknown) => {
       sent = undefined
       failure = why(error)
     })
@@ -47,7 +54,13 @@
   {#if handover && !approval.answer}
     <Button look="strong" class={size} onclick={() => (location.hash = browserHref(conversationId ?? app.currentId ?? ''))}>{t.panelNames.browser}</Button>
   {:else}
-    <ActionButton label={t.authorize} busyLabel={t.sendingAnswer} doneLabel={other ? t.allowedBy(other) : t.answers.once} {phase} class={size} onclick={() => reply('once')} />
+    <ActionButton label={allowing} busyLabel={t.sendingAnswer} doneLabel={other ? t.allowedBy(other) : step ? t.wentOn : t.answers.once} {phase} class={size} onclick={() => reply('once')} />
+  {/if}
+{/snippet}
+
+{#snippet word()}
+  {#if step && !approval.answer}
+    <input class="control h-11 max-mid:text-16" aria-label={t.addForStep} placeholder={t.addForStep} autocomplete="off" bind:value={added} />
   {/if}
 {/snippet}
 
@@ -57,23 +70,25 @@
 {:else if !app.participates}
   {@render more?.()}
 {:else if narrow.current}
+  {@render word()}
   <div class="flex gap-2">
     <Button look={refuseLook === 'danger' ? 'danger' : 'outline'} class="h-12 flex-1" inert={answer !== undefined} onclick={() => reply('refuse')}>
-      {t.refuse}
+      {refusing}
     </Button>
     {@render authorize('h-12 flex-1 [--half:24px]')}
   </div>
   <!-- Reaches further than the other two, so it stands apart from them. -->
-  {#if !handover}
+  {#if !once}
     <Button look="quiet" class="h-11" inert={answer !== undefined} onclick={() => reply('always')}>{t.authorizeAlways}</Button>
   {/if}
   {@render more?.()}
 {:else}
+  {@render word()}
   <div class="flex items-center gap-2">
     {@render authorize('h-10 px-4.5')}
-    {#if !handover}<Button inert={answer !== undefined} onclick={() => reply('always')}>{t.authorizeAlways}</Button>{/if}
+    {#if !once}<Button inert={answer !== undefined} onclick={() => reply('always')}>{t.authorizeAlways}</Button>{/if}
     {@render more?.()}
     <span class="flex-1"></span>
-    <Button look={refuseLook} inert={answer !== undefined} onclick={() => reply('refuse')}>{t.refuse}</Button>
+    <Button look={refuseLook} inert={answer !== undefined} onclick={() => reply('refuse')}>{refusing}</Button>
   </div>
 {/if}
