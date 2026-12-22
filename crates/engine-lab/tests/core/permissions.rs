@@ -59,11 +59,6 @@ impl Asking {
         }
     }
 
-    async fn answer(&mut self, answer: Answer) -> Result<()> {
-        let request = self.request().await?;
-        Ok(self.team.core.answer(request.id, answer).await?)
-    }
-
     async fn done(&mut self) -> Result<String> {
         until_done(&mut self.events, &self.id, &self.nina).await?;
         last_text(&self.team, &self.id).await
@@ -108,7 +103,7 @@ impl Asking {
 }
 
 fn autonomy(level: Autonomy) -> impl FnOnce(&mut Profile) {
-    move |profile: &mut Profile| profile.autonomy = level;
+    move |profile: &mut Profile| profile.autonomy = level
 }
 
 fn short_wait(settings: &mut Settings) {
