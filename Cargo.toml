@@ -18,6 +18,9 @@ axum = { version = "0.8", default-features = false, features = ["http1", "tokio"
 chacha20poly1305 = "0.11"
 futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
 getrandom = "0.4"
+hmac = "0.13"
+# Time zones read from the system, and nothing else: no database of its own inside the program.
+jiff = { version = "1", default-features = false, features = ["std", "tzdb-zoneinfo"] }
 memchr = "2"
 nix = { version = "0.31", default-features = false, features = ["signal"] }
 rusqlite = { version = "0.44", features = ["bundled"] }

@@ -45,9 +45,7 @@ impl Store {
             if connection.query_row(sql, [&message.id], |row| row.get(0))? {
                 return Ok(false);
             }
-            let sql = "INSERT INTO conversations (id, project_id, title, updated_at)
-                VALUES (?1, ?2, ?3, ?4) ON CONFLICT (id) DO NOTHING";
-            if connection.execute(sql, params![id, project_id, title, message.at])? == 0 {
+            if !insert(connection, &id, &project_id, &title, message.at)? {
                 return Ok(false);
             }
             for agent_id in &agent_ids {
@@ -153,7 +151,7 @@ impl Store {
         limit: u32,
     ) -> Result<Page, StoreError> {
         self.read(move |connection| {
-            let sql = "SELECT m.id, m.agent_id, m.at, m.text, t.id IS NOT NULL, m.seq
+            let sql = "SELECT m.id, m.agent_id, m.at, m.text, t.id IS NOT NULL, m.seq, m.routine
                 FROM messages m LEFT JOIN turns t
                     ON t.conversation_id = m.conversation_id AND t.state = 'running'
                     AND t.answer = m.seq
@@ -177,6 +175,7 @@ impl Store {
                 messages.push(Message {
                     id: row.get(0)?,
                     agent_id: row.get(1)?,
+                    routine: row.get(6)?,
                     at: row.get(2)?,
                     text: row.get(3)?,
                     open: row.get(4)?,
@@ -203,6 +202,19 @@ impl Store {
             Ok(())
         });
     }
+}
+
+/// Returns `false` when there already was one with this id.
+pub(crate) fn insert(
+    connection: &Connection,
+    id: &ConversationId,
+    project_id: &ProjectId,
+    title: &str,
+    at: i64,
+) -> rusqlite::Result<bool> {
+    let sql = "INSERT INTO conversations (id, project_id, title, updated_at)
+        VALUES (?1, ?2, ?3, ?4) ON CONFLICT (id) DO NOTHING";
+    Ok(connection.execute(sql, params![id, project_id, title, at])? > 0)
 }
 
 /// Where the answer being written in a conversation is, when there is one.
@@ -234,7 +246,7 @@ fn conversation(connection: &Connection, id: ConversationId) -> Result<Conversat
     })
 }
 
-fn receive(
+pub(crate) fn receive(
     connection: &Connection,
     conversation_id: &ConversationId,
     message: &NewMessage,

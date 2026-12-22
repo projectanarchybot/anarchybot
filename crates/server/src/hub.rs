@@ -96,6 +96,8 @@ struct State {
     /// Browsers that may not come back in.
     ended: HashSet<BrowserId>,
     closed: bool,
+    /// Grows whenever a routine changes.
+    routines_rev: u32,
 }
 
 #[derive(Debug)]
@@ -188,6 +190,10 @@ impl Hub {
         let mut workspace_changed = false;
         match &event {
             Event::Workspace => workspace_changed = true,
+            Event::Routines => {
+                state.routines_rev += 1;
+                workspace_changed = true;
+            }
             Event::Message {
                 conversation_id,
                 message,
@@ -322,6 +328,10 @@ impl Hub {
     /// Marked whenever the workspace may have changed.
     pub(crate) fn changes(&self) -> watch::Receiver<()> {
         self.changed.subscribe()
+    }
+
+    pub(crate) fn routines_rev(&self) -> u32 {
+        self.lock().routines_rev
     }
 
     /// Who is working, in which conversation.
@@ -614,6 +624,7 @@ mod tests {
         Message {
             id: id.clone(),
             agent_id: Some(AgentId::random()),
+            routine: None,
             at: 1,
             text: text.to_owned(),
             open,

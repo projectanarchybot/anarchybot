@@ -78,7 +78,8 @@ text_ids!(
     BrowserId,
     SecretId,
     AttachmentId,
-    ApprovalId
+    ApprovalId,
+    RoutineId
 );
 
 /// Enums kept as readable text.
@@ -169,6 +170,10 @@ text_enums! {
         ServerStopped = "server_stopped",
         Other = "other",
     }
+    /// Where a routine writes: always in one conversation, or in a new one each time.
+    Place { Same = "same", New = "new" }
+    /// Why a routine turned itself off.
+    OffReason { Agent = "agent", Folder = "folder" }
     /// Told from the content of a file, never from its name.
     AttachmentKind { Image = "image", Text = "text", Other = "other" }
 }
@@ -270,6 +275,9 @@ pub struct Message {
     /// Absent when the person wrote it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub agent_id: Option<AgentId>,
+    /// The name of the routine that wrote it in the place of the person.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub routine: Option<String>,
     pub at: i64,
     pub text: String,
     /// Still being written.

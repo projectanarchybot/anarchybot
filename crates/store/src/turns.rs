@@ -349,6 +349,7 @@ fn begin(
         answer: Message {
             id: answer_id,
             agent_id: Some(agent_id.clone()),
+            routine: None,
             at,
             text: String::new(),
             open: true,
