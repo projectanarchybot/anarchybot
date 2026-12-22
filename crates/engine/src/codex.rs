@@ -424,7 +424,11 @@ impl CodexConversation {
                 if let Err(error) = self.shared.request_interrupt(&self.thread_id, turn_id) {
                     tracing::debug!(%error, "could not stop a signed-out turn");
                 }
-                Some(self.end_turn(TurnStatus::Failed(error.into())))
+                Some(self.end_turn(TurnStatus::Failed(TurnFailure {
+                    kind: FailureKind::SignedOut,
+                    // The original only says that it is reconnecting.
+                    message: "the provider refused this account's credential".to_owned(),
+                })))
             }
             NoteKind::Error { error, .. } => Some(EngineEvent::Retrying {
                 message: error.message,

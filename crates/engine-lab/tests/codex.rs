@@ -69,6 +69,7 @@ async fn a_signed_out_account_fails_without_waiting_for_retries() -> Result<()> 
         bail!("the turn did not fail");
     };
     assert_eq!(failure.kind, FailureKind::SignedOut);
+    assert!(failure.message.contains("credential"), "{failure:?}");
 
     // What the abandoned turn still says must not reach the next one.
     let next = run_turn(&mut conversation, "echo de volta").await?;
