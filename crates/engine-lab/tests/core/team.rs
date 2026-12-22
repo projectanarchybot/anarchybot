@@ -418,7 +418,7 @@ async fn stopping_only_the_one_asked_lets_the_first_go_on() -> Result<()> {
 
 #[tokio::test]
 async fn a_chain_cut_by_the_server_is_told_and_left() -> Result<()> {
-    let (team, nina, ivo, mut events, id) = busy_teammate().await?;
+    let (team, nina, ivo, _events, id) = busy_teammate().await?;
 
     let team = team.restart().await?;
 
