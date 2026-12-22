@@ -12,7 +12,7 @@ use engine_lab::{FakeMcp, Team};
 use serde_json::json;
 use tokio::time::{sleep, timeout};
 
-use super::{ENGINES, converse_and_wait, fake, last_text, messages, next_request, until_done};
+use super::{ENGINES, ask, converse_and_wait, fake, last_text, messages, next_request};
 
 const KEY: &str = "chave-do-conector";
 const VALUE: &str = "v4lue-muito-secreto";
@@ -55,14 +55,6 @@ async fn allowing_all(
     }
     let said = last_text(team, &id).await?;
     Ok((asked, said, id))
-}
-
-/// Goes on with a conversation and returns the answer.
-async fn say(team: &Team, agent: &AgentId, id: &ConversationId, text: &str) -> Result<String> {
-    let mut events = team.core.watch();
-    team.send(id, text).await?;
-    until_done(&mut events, id, agent).await?;
-    last_text(team, id).await
 }
 
 #[tokio::test]
@@ -180,7 +172,7 @@ async fn a_key_never_goes_to_another_address_and_removing_takes_it_from_the_agen
     // The thread began with the tool, so another one takes its place and is told the whole
     // story, which the fake tool repeats.
     for told in ["<message", "tools: "] {
-        let said = say(&team, &nina, &conversation, "tools").await?;
+        let said = ask(&team, &conversation, &nina, "tools").await?;
         assert!(said.starts_with(told), "{said}");
     }
     Ok(())
@@ -202,7 +194,7 @@ async fn a_connector_that_fails_for_a_moment_keeps_its_tools_for_a_while() -> Re
 
     mcp.set_down(true);
     // This turn finds the list old and asks again behind its back.
-    say(&team, &nina, &conversation, "tools").await?;
+    ask(&team, &conversation, &nina, "tools").await?;
     timeout(KEPT, async {
         while team.core.connectors().await?[0].error.is_none() {
             sleep(Duration::from_millis(10)).await;
@@ -212,15 +204,15 @@ async fn a_connector_that_fails_for_a_moment_keeps_its_tools_for_a_while() -> Re
     .await??;
 
     // The same thread, which would otherwise have been told the whole story.
-    let said = say(&team, &nina, &conversation, "tools").await?;
+    let said = ask(&team, &conversation, &nina, "tools").await?;
     assert_eq!(said, "tools: crm_say crm_fail");
-    let said = say(&team, &nina, &conversation, "tool crm_say {}").await?;
+    let said = ask(&team, &conversation, &nina, "tool crm_say {}").await?;
     assert_eq!(said, "error: Crm: the connector did not answer.");
 
     sleep(KEPT).await;
-    let said = say(&team, &nina, &conversation, "tools").await?;
+    let said = ask(&team, &conversation, &nina, "tools").await?;
     assert!(said.starts_with("<message"), "{said}");
-    assert_eq!(say(&team, &nina, &conversation, "tools").await?, "tools: ");
+    assert_eq!(ask(&team, &conversation, &nina, "tools").await?, "tools: ");
     Ok(())
 }
 
