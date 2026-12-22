@@ -104,7 +104,6 @@ pub(crate) async fn run(limit: Option<Duration>) -> Result<()> {
             None,
         ),
         ("one letter", "b".to_owned(), None),
-        ("five letters", "dibob".to_owned(), None),
         ("a used word, small project", spelled(0), Some(small.id)),
         ("a used word, large project", spelled(0), Some(large.id)),
     ] {
