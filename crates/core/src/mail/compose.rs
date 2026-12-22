@@ -46,8 +46,9 @@ pub(super) fn mailbox(typed: &str) -> Result<Mailbox, CoreError> {
         Some((name, address)) => (name.trim().trim_matches('"'), address),
         None => ("", typed),
     };
-    // A line break would begin another header.
-    if name.len() > LONGEST_NAME || name.contains(char::is_control) {
+    // A line break would begin another header, and a bracket is where another address was typed.
+    let breaks = |one: char| one.is_control() || "<>".contains(one);
+    if name.len() > LONGEST_NAME || name.contains(breaks) {
         return Err(wrong());
     }
     Ok(Mailbox {
