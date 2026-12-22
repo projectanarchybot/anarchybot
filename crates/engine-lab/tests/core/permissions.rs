@@ -59,11 +59,6 @@ impl Asking {
         }
     }
 
-    async fn answer(&mut self, answer: Answer) -> Result<()> {
-        let request = self.request().await?;
-        Ok(self.team.core.answer(request.id, answer).await?)
-    }
-
     async fn done(&mut self) -> Result<String> {
         until_done(&mut self.events, &self.id, &self.nina).await?;
         last_text(&self.team, &self.id).await
