@@ -151,13 +151,7 @@
 
   <aside class="flex w-[320px] flex-none flex-col gap-3 overflow-y-auto max-wide:w-full max-wide:overflow-visible max-mid:px-3 max-mid:pb-3">
     {#if activity}
-      <Pill
-        {activity}
-        onstop={() => app.stop(conversation.id, activity.agentId)}
-        onresume={() => app.resume(conversation.id, activity.agentId)}
-        onwait={() => app.waitReset(conversation.id, activity.agentId)}
-        onsee={leave}
-      />
+      <Pill conversationId={conversation.id} {activity} />
     {/if}
 
     <section class="card flex-none" aria-labelledby="did">
