@@ -72,7 +72,8 @@ pub(crate) async fn sign_in(
             Ok(cookie) => (StatusCode::NO_CONTENT, [(header::SET_COOKIE, cookie)]).into_response(),
             Err(error) => failed(error.as_ref()),
         },
-        Attempt::Wrong => StatusCode::UNAUTHORIZED.into_response(),
+        // Only asked for the terminal: entering takes whichever code there is.
+        Attempt::Wrong | Attempt::Shown => StatusCode::UNAUTHORIZED.into_response(),
         Attempt::Locked(wait) => {
             let seconds = wait.as_secs() + u64::from(wait.subsec_nanos() > 0);
             let headers = [(header::RETRY_AFTER, seconds.to_string())];

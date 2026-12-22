@@ -5,8 +5,8 @@ use std::sync::Arc;
 use anarchy_store::BrowserId;
 use axum::{
     Extension, Router,
-    extract::{DefaultBodyLimit, Request, State, WebSocketUpgrade},
-    http::{HeaderValue, Method, StatusCode, header},
+    extract::{DefaultBodyLimit, Path, Request, State, WebSocketUpgrade},
+    http::{HeaderMap, HeaderValue, Method, StatusCode, header},
     middleware::{self, Next},
     response::{IntoResponse, Response},
     routing::{get, post},
@@ -14,11 +14,15 @@ use axum::{
 
 use crate::{
     App, access, attachments, calls, connection, entry, files,
+    preview::Preview,
+    terminal,
     wire::{Notice, frame},
 };
 
 /// The biggest frame a tab may send.
 const LARGEST_FRAME: usize = 1024 * 1024;
+/// The biggest piece of what is typed in a terminal.
+const LARGEST_TYPED: usize = 64 * 1024;
 /// The biggest body of a request besides a file: only a code is ever sent.
 const LARGEST_BODY: usize = 1024;
 
@@ -30,15 +34,28 @@ const ENTER: &str = "/enter";
 const LIVE: &str = "/live";
 const SESSION: &str = "/session";
 const FILES: &str = "/files";
+const TERMINAL: &str = "/terminal/";
 pub(crate) const HEALTH: &str = "/health";
 /// Where outside services call the routines.
 pub(crate) const CALL: &str = "/call";
+
+/// What the page of the server may do, for someone at each of its addresses: the preview they
+/// see is the only other origin it may show.
+pub(crate) fn policies(origins: &[String], preview: &Preview) -> Vec<(String, HeaderValue)> {
+    let policy = |origin: &String| {
+        let frames = preview.origin_for(origin)?;
+        let policy = format!("{CONTENT_SECURITY_POLICY}; frame-src {frames}");
+        Some((origin.clone(), HeaderValue::from_str(&policy).ok()?))
+    };
+    origins.iter().filter_map(policy).collect()
+}
 
 pub(crate) fn router(app: Arc<App>) -> Router {
     let sign_in = post(entry::sign_in).layer(DefaultBodyLimit::max(LARGEST_BODY));
     Router::new()
         .route(ENTER, get(entry::enter))
         .route(LIVE, get(live))
+        .route("/terminal/{id}", get(terminal))
         .route(HEALTH, get(entry::health))
         .route(SESSION, sign_in.get(entry::session))
         // Read as it arrives and held to its own limit.
@@ -51,6 +68,14 @@ pub(crate) fn router(app: Arc<App>) -> Router {
 }
 
 async fn guard(State(app): State<Arc<App>>, mut request: Request, next: Next) -> Response {
+    let policy = app
+        .access
+        .origin(request.headers())
+        .and_then(|origin| app.policies.iter().find(|(known, _)| known == origin))
+        .map_or(
+            HeaderValue::from_static(CONTENT_SECURITY_POLICY),
+            |(_, policy)| policy.clone(),
+        );
     let mut response = match admit(&app, &mut request).await {
         Ok(()) => next.run(request).await,
         Err(refusal) => refusal,
@@ -59,7 +84,7 @@ async fn guard(State(app): State<Arc<App>>, mut request: Request, next: Next) ->
     // A file of the person has a stricter one of its own.
     headers
         .entry(header::CONTENT_SECURITY_POLICY)
-        .or_insert(HeaderValue::from_static(CONTENT_SECURITY_POLICY));
+        .or_insert(policy);
     headers.insert(
         header::X_CONTENT_TYPE_OPTIONS,
         HeaderValue::from_static("nosniff"),
@@ -95,8 +120,9 @@ async fn admit(app: &App, request: &mut Request) -> Result<(), Response> {
         return refuse(StatusCode::METHOD_NOT_ALLOWED, "Only reading is allowed.");
     }
     // What changes or follows something must come from the page of the server.
-    let from_page_only = path == LIVE || entering || uploading;
-    let private = path == LIVE || path.starts_with(FILES);
+    let socket = path == LIVE || path.starts_with(TERMINAL);
+    let from_page_only = socket || entering || uploading;
+    let private = socket || path.starts_with(FILES);
     let headers = request.headers();
     let Some(here) = app.access.origin(headers) else {
         return refuse(StatusCode::FORBIDDEN, "Unknown host.");
@@ -123,8 +149,10 @@ async fn admit(app: &App, request: &mut Request) -> Result<(), Response> {
 async fn live(
     State(app): State<Arc<App>>,
     Extension(browser): Extension<BrowserId>,
+    headers: HeaderMap,
     upgrade: WebSocketUpgrade,
 ) -> Response {
+    let origin = app.access.origin(&headers).unwrap_or_default().to_owned();
     let welcome = frame(&Notice::Welcome { run: &app.run });
     let Some((tab, inbox)) = app.hub.join(welcome, browser.clone()) else {
         return (StatusCode::SERVICE_UNAVAILABLE, "Too many tabs are open.").into_response();
@@ -134,7 +162,27 @@ async fn live(
         .max_message_size(LARGEST_FRAME)
         .max_frame_size(LARGEST_FRAME)
         .on_upgrade(move |socket| async move {
-            connection::serve(app, socket, tab, inbox, browser).await;
+            connection::serve(app, socket, tab, inbox, browser, origin).await;
+            drop(tracked);
+        })
+}
+
+async fn terminal(
+    State(app): State<Arc<App>>,
+    Extension(browser): Extension<BrowserId>,
+    Path(id): Path<String>,
+    upgrade: WebSocketUpgrade,
+) -> Response {
+    let Some(terminal) = app.terminals.find(&browser, &id) else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    let ping_every = app.ping_every;
+    let tracked = app.tasks.token();
+    upgrade
+        .max_message_size(LARGEST_TYPED)
+        .max_frame_size(LARGEST_TYPED)
+        .on_upgrade(move |socket| async move {
+            terminal::socket::serve(socket, terminal, ping_every).await;
             drop(tracked);
         })
 }
