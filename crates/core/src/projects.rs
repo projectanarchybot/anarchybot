@@ -2,7 +2,7 @@
 
 use std::{collections::HashMap, path::Path};
 
-use anarchy_store::{AgentId, Project, ProjectId, ProjectUse};
+use anarchy_store::{AgentId, ProjectId, ProjectUse};
 
 use crate::{Core, CoreError, existing_folder, now};
 
