@@ -186,7 +186,7 @@ const en: Words = {
   onDay: (day) => `on ${day}`,
   switched: {
     limit: (account: string) => `Went on in ${account}: the account before reached its limit`,
-    changed: (account: string) => `Account changed: a new session in ${account}, with the history kept here`,
+    changed: (account: string) => `Account changed: the conversation goes on in ${account}, with the history kept here`,
   },
   pill: {
     working: (name) => `${name} working`,

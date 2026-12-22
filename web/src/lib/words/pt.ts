@@ -188,7 +188,7 @@ const pt = {
   /** Said on an answer that another account gave, whose session is a new one. */
   switched: {
     limit: (account: string) => `Continuou em ${account}: a conta anterior chegou no limite`,
-    changed: (account: string) => `Conta trocada: sessão nova em ${account}, com o histórico daqui`,
+    changed: (account: string) => `Conta trocada: a conversa continua em ${account}, com o histórico daqui`,
   },
   pill: {
     working: (name: string) => `${name} trabalhando`,
