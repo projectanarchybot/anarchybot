@@ -17,7 +17,7 @@ impl Core {
     ///
     /// Fails when there is no such request.
     pub async fn answer(&self, id: ApprovalId, answer: Answer) -> Result<(), CoreError> {
-        self.inner.answer(id, answer).await
+        self.inner.answer_request(id, answer).await
     }
 
     /// Every request waiting for the person, in all projects, the oldest first.
@@ -61,7 +61,11 @@ impl Core {
 }
 
 impl Inner {
-    pub(crate) async fn answer(&self, id: ApprovalId, answer: Answer) -> Result<(), CoreError> {
+    pub(crate) async fn answer_request(
+        &self,
+        id: ApprovalId,
+        answer: Answer,
+    ) -> Result<(), CoreError> {
         if answer == Answer::Expired {
             return Err(CoreError::Invalid("this is not an answer"));
         }

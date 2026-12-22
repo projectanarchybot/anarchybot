@@ -264,7 +264,7 @@ impl Inner {
         let open = open_requests(self).await?.contains(&approval_id);
         let said = (!open).then(|| words::of(link.language).already_answered);
         if open {
-            self.answer(approval_id, answer).await?;
+            self.answer_request(approval_id, answer).await?;
         }
         // Failing only leaves the button turning for a while.
         let _ = bot.acknowledge(&press.id, said).await;
