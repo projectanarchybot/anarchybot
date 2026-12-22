@@ -1,0 +1,673 @@
+//! What happens now, for the open tabs: numbers each change, writes it once and hands it to the
+//! tabs that follow its conversation. Nothing here waits for anything.
+
+use std::{
+    collections::{HashMap, HashSet, VecDeque},
+    sync::{
+        Arc, Mutex, MutexGuard, PoisonError,
+        atomic::{AtomicUsize, Ordering},
+    },
+};
+
+use anarchy_core::Event;
+use anarchy_store::{ConversationId, Message, MessageId};
+use axum::extract::ws::{Utf8Bytes, close_code};
+use tokio::sync::{broadcast, mpsc, watch};
+use tokio_util::sync::CancellationToken;
+
+use crate::wire::{Change, Doing, Live, Stamped, frame};
+
+/// Tabs open at the same time.
+const MOST_TABS: usize = 64;
+/// Changes kept for a tab that reconnects, at most so many and so big.
+const KEPT_CHANGES: usize = 8192;
+const KEPT_BYTES: usize = 4 * 1024 * 1024;
+/// A tab that leaves this much unread is cut, and catches up when it comes back.
+const UNREAD_BYTES: usize = 8 * 1024 * 1024;
+
+/// What the hub asks of the writer of a tab.
+#[derive(Debug)]
+pub(crate) enum Out {
+    Frame(Utf8Bytes),
+    /// The last thing: says goodbye, with a reason when there is one.
+    Close(Option<u16>),
+}
+
+/// The receiving end of a tab.
+#[derive(Debug)]
+pub(crate) struct Inbox {
+    pub(crate) out: mpsc::UnboundedReceiver<Out>,
+    /// Bytes handed over and not yet written.
+    pub(crate) unread: Arc<AtomicUsize>,
+    /// Cancelled when the connection has to end.
+    pub(crate) gone: CancellationToken,
+    /// Conversations whose whole state has to be sent again.
+    pub(crate) stale: mpsc::UnboundedReceiver<ConversationId>,
+}
+
+/// The moment a tab's view of some conversations is read at.
+#[derive(Debug)]
+pub(crate) struct Moment {
+    pub(crate) seq: u64,
+    /// The text so far of the messages being written.
+    open: HashMap<MessageId, String>,
+}
+
+impl Moment {
+    /// Makes messages read from the database agree with this moment, so that the changes after it
+    /// apply to them exactly.
+    ///
+    /// One that was being written and is not known here started after the moment: all of its text
+    /// is still to come.
+    pub(crate) fn settle(&self, messages: &mut [Message]) {
+        for message in messages {
+            if let Some(text) = self.open.get(&message.id) {
+                message.text.clone_from(text);
+                message.open = true;
+            } else if message.open {
+                message.text.clear();
+            }
+        }
+    }
+}
+
+#[derive(Debug)]
+pub(crate) struct Hub {
+    state: Mutex<State>,
+    /// Marked when what the workspace shows may have changed.
+    changed: watch::Sender<()>,
+}
+
+#[derive(Debug, Default)]
+struct State {
+    seq: u64,
+    kept: VecDeque<Kept>,
+    kept_bytes: usize,
+    /// Changes up to this one were lost, of any conversation.
+    lost: u64,
+    /// The latest change of each conversation that is no longer kept.
+    forgotten: HashMap<ConversationId, u64>,
+    open: HashMap<MessageId, (ConversationId, String)>,
+    working: HashMap<ConversationId, Doing>,
+    tabs: HashMap<u64, Follower>,
+    last_tab: u64,
+    workspace: Utf8Bytes,
+    closed: bool,
+}
+
+#[derive(Debug)]
+struct Kept {
+    seq: u64,
+    conversation_id: ConversationId,
+    frame: Utf8Bytes,
+}
+
+#[derive(Debug)]
+struct Follower {
+    out: mpsc::UnboundedSender<Out>,
+    stale: mpsc::UnboundedSender<ConversationId>,
+    unread: Arc<AtomicUsize>,
+    gone: CancellationToken,
+    following: HashSet<ConversationId>,
+    /// Receives no change while the state of a conversation is being read for it, so that what it
+    /// gets is always in order.
+    held: bool,
+}
+
+impl Follower {
+    fn push(&self, frame: Utf8Bytes) {
+        self.unread.fetch_add(frame.len(), Ordering::Relaxed);
+        // Failing means the connection is ending.
+        let _ = self.out.send(Out::Frame(frame));
+    }
+
+    fn is_behind(&self) -> bool {
+        self.unread.load(Ordering::Relaxed) > UNREAD_BYTES
+    }
+}
+
+/// One open tab, followed until dropped.
+#[derive(Debug)]
+pub(crate) struct Tab {
+    hub: Arc<Hub>,
+    id: u64,
+}
+
+impl Drop for Tab {
+    fn drop(&mut self) {
+        self.hub.lock().tabs.remove(&self.id);
+    }
+}
+
+impl Hub {
+    pub(crate) fn new() -> Arc<Self> {
+        Arc::new(Self {
+            state: Mutex::default(),
+            changed: watch::Sender::new(()),
+        })
+    }
+
+    fn lock(&self) -> MutexGuard<'_, State> {
+        // Nothing done under this lock can panic halfway.
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Takes in what the core tells, until told to stop.
+    pub(crate) async fn follow(
+        &self,
+        mut events: broadcast::Receiver<Event>,
+        stop: CancellationToken,
+    ) {
+        loop {
+            let event = tokio::select! {
+                () = stop.cancelled() => break,
+                event = events.recv() => event,
+            };
+            match event {
+                Ok(event) => self.apply(event),
+                Err(broadcast::error::RecvError::Lagged(lost)) => {
+                    tracing::warn!(lost, "fell behind what happens");
+                    self.start_over();
+                }
+                Err(broadcast::error::RecvError::Closed) => break,
+            }
+        }
+    }
+
+    fn apply(&self, event: Event) {
+        let mut state = self.lock();
+        let mut outdated = None;
+        let mut workspace_changed = false;
+        match &event {
+            Event::Workspace => workspace_changed = true,
+            Event::Message {
+                conversation_id,
+                message,
+            } if message.open => {
+                state.open.insert(
+                    message.id.clone(),
+                    (conversation_id.clone(), message.text.clone()),
+                );
+            }
+            Event::Text {
+                message_id, text, ..
+            } => {
+                if let Some((_, so_far)) = state.open.get_mut(message_id) {
+                    so_far.push_str(text);
+                }
+            }
+            Event::Closed {
+                conversation_id,
+                message_id,
+            } => {
+                // One never seen started while changes were being lost.
+                if state.open.remove(message_id).is_none() {
+                    outdated = Some(conversation_id.clone());
+                }
+            }
+            Event::Activities {
+                conversation_id,
+                activities,
+            } => {
+                let working = activities
+                    .iter()
+                    .cloned()
+                    .map(Doing::from)
+                    .find(Doing::is_working);
+                let before = match &working {
+                    Some(doing) => state.working.insert(conversation_id.clone(), doing.clone()),
+                    None => state.working.remove(conversation_id),
+                };
+                workspace_changed = before != working;
+            }
+            Event::Message { .. } | Event::Team { .. } => {}
+        }
+        if let Some((conversation_id, change)) = Change::of(event) {
+            state.publish(conversation_id, &change);
+        }
+        if let Some(conversation_id) = outdated {
+            for tab in state.tabs.values() {
+                if tab.following.contains(&conversation_id) {
+                    // Failing means the connection is ending.
+                    let _ = tab.stale.send(conversation_id.clone());
+                }
+            }
+        }
+        drop(state);
+        if workspace_changed {
+            self.changed.send_replace(());
+        }
+    }
+
+    /// Changes were lost: forgets what can no longer be trusted, and has every tab read again.
+    fn start_over(&self) {
+        let mut state = self.lock();
+        state.seq += 1;
+        state.lost = state.seq;
+        state.kept.clear();
+        state.kept_bytes = 0;
+        state.open.clear();
+        state.working.clear();
+        for tab in state.tabs.values() {
+            for conversation_id in &tab.following {
+                let _ = tab.stale.send(conversation_id.clone());
+            }
+        }
+        drop(state);
+        self.changed.send_replace(());
+    }
+
+    /// Follows a new tab, which is greeted with `welcome` and the workspace. `None` when there is
+    /// no room for it.
+    pub(crate) fn join(self: &Arc<Self>, welcome: Utf8Bytes) -> Option<(Tab, Inbox)> {
+        let mut state = self.lock();
+        if state.closed || state.tabs.len() >= MOST_TABS {
+            return None;
+        }
+        let (out, out_receiver) = mpsc::unbounded_channel();
+        let (stale, stale_receiver) = mpsc::unbounded_channel();
+        let follower = Follower {
+            out,
+            stale,
+            unread: Arc::default(),
+            gone: CancellationToken::new(),
+            following: HashSet::new(),
+            held: false,
+        };
+        let inbox = Inbox {
+            out: out_receiver,
+            unread: Arc::clone(&follower.unread),
+            gone: follower.gone.clone(),
+            stale: stale_receiver,
+        };
+        follower.push(welcome);
+        follower.push(state.workspace.clone());
+        state.last_tab += 1;
+        let id = state.last_tab;
+        state.tabs.insert(id, follower);
+        let tab = Tab {
+            hub: Arc::clone(self),
+            id,
+        };
+        Some((tab, inbox))
+    }
+
+    /// Says goodbye to every tab, and takes no new one.
+    pub(crate) fn close(&self) {
+        let mut state = self.lock();
+        state.closed = true;
+        for tab in state.tabs.values() {
+            let _ = tab.out.send(Out::Close(Some(close_code::AWAY)));
+        }
+    }
+
+    /// Marked whenever the workspace may have changed.
+    pub(crate) fn changes(&self) -> watch::Receiver<()> {
+        self.changed.subscribe()
+    }
+
+    /// Who is working, in which conversation.
+    pub(crate) fn working(&self) -> Vec<Live> {
+        self.lock()
+            .working
+            .iter()
+            .map(|(conversation_id, activity)| Live {
+                conversation_id: conversation_id.clone(),
+                activity: activity.clone(),
+            })
+            .collect()
+    }
+
+    /// Tells every tab about the workspace, when it is not what they have.
+    pub(crate) fn show_workspace(&self, workspace: Utf8Bytes) {
+        let mut state = self.lock();
+        if state.workspace != workspace {
+            state.send_where(&workspace, |_| true);
+            state.workspace = workspace;
+        }
+    }
+}
+
+impl State {
+    fn publish(&mut self, conversation_id: ConversationId, change: &Change) {
+        self.seq += 1;
+        let seq = self.seq;
+        let frame = frame(&Stamped { seq, change });
+        self.send_where(&frame, |tab| {
+            !tab.held && tab.following.contains(&conversation_id)
+        });
+        self.kept_bytes += frame.len();
+        self.kept.push_back(Kept {
+            seq,
+            conversation_id,
+            frame,
+        });
+        while self.kept.len() > KEPT_CHANGES || self.kept_bytes > KEPT_BYTES {
+            let Some(oldest) = self.kept.pop_front() else {
+                break;
+            };
+            self.kept_bytes -= oldest.frame.len();
+            self.forgotten.insert(oldest.conversation_id, oldest.seq);
+        }
+    }
+
+    /// Whether every change of a conversation after `seq` is still kept.
+    fn keeps_since(&self, conversation_id: &ConversationId, seq: u64) -> bool {
+        let forgotten = self.forgotten.get(conversation_id);
+        seq >= self.lost && forgotten.is_none_or(|latest| seq >= *latest)
+    }
+
+    /// Sends a frame to the tabs that want it, and cuts the ones too far behind.
+    fn send_where(&mut self, frame: &Utf8Bytes, wants: impl Fn(&Follower) -> bool) {
+        self.tabs.retain(|_, tab| {
+            if !wants(tab) {
+                return true;
+            }
+            if tab.is_behind() {
+                tab.gone.cancel();
+                return false;
+            }
+            tab.push(frame.clone());
+            true
+        });
+    }
+}
+
+impl Tab {
+    pub(crate) fn send(&self, frame: Utf8Bytes) {
+        if let Some(tab) = self.hub.lock().tabs.get(&self.id) {
+            tab.push(frame);
+        }
+    }
+
+    /// Ends the connection after everything already on its way.
+    pub(crate) fn close(&self, code: Option<u16>) {
+        if let Some(tab) = self.hub.lock().tabs.get(&self.id) {
+            let _ = tab.out.send(Out::Close(code));
+        }
+    }
+
+    /// Stops the changes while something is read for this tab. [`Tab::release`] lets them flow.
+    pub(crate) fn hold(&self, conversation_ids: &[ConversationId]) -> Moment {
+        let mut state = self.hub.lock();
+        let open = state
+            .open
+            .iter()
+            .filter(|(_, (conversation_id, _))| conversation_ids.contains(conversation_id))
+            .map(|(message_id, (_, text))| (message_id.clone(), text.clone()))
+            .collect();
+        if let Some(tab) = state.tabs.get_mut(&self.id) {
+            tab.held = true;
+        }
+        Moment {
+            seq: state.seq,
+            open,
+        }
+    }
+
+    /// Sends what was read at the moment `seq`, then every change since it, and from now on
+    /// follows the conversations in `follow` too.
+    ///
+    /// Returns `false`, doing nothing, when changes since then are already forgotten: it has to be
+    /// held and read again.
+    pub(crate) fn release(
+        &self,
+        seq: u64,
+        follow: &[ConversationId],
+        frames: &[Utf8Bytes],
+    ) -> bool {
+        let mut guard = self.hub.lock();
+        let state = &mut *guard;
+        let Some(tab) = state.tabs.get(&self.id) else {
+            return true;
+        };
+        let mut followed = tab.following.iter().chain(follow);
+        if !followed.all(|conversation_id| state.keeps_since(conversation_id, seq)) {
+            return false;
+        }
+        let Some(tab) = state.tabs.get_mut(&self.id) else {
+            return true;
+        };
+        if tab.is_behind() {
+            tab.gone.cancel();
+            return true;
+        }
+        tab.held = false;
+        tab.following.extend(follow.iter().cloned());
+        for frame in frames {
+            tab.push(frame.clone());
+        }
+        replay(&state.kept, tab, |conversation_id| {
+            tab.following.contains(conversation_id).then_some(seq)
+        });
+        true
+    }
+
+    /// Takes conversations up again where the tab left them: sends the changes of each after its
+    /// number, and follows it. Returns the ones for which not all of them are kept.
+    pub(crate) fn resume(&self, seen: &HashMap<ConversationId, u64>) -> HashSet<ConversationId> {
+        let mut guard = self.hub.lock();
+        let state = &mut *guard;
+        let (kept, lost): (HashSet<_>, HashSet<_>) =
+            seen.keys().cloned().partition(|conversation_id| {
+                let seq = seen.get(conversation_id).copied().unwrap_or_default();
+                seq <= state.seq && state.keeps_since(conversation_id, seq)
+            });
+        if let Some(tab) = state.tabs.get_mut(&self.id) {
+            replay(&state.kept, tab, |conversation_id| {
+                kept.contains(conversation_id)
+                    .then(|| seen.get(conversation_id).copied())
+                    .flatten()
+            });
+            tab.following.extend(kept);
+        }
+        lost
+    }
+}
+
+/// Sends the kept changes that come after the number `after` gives for their conversation.
+fn replay(kept: &VecDeque<Kept>, tab: &Follower, after: impl Fn(&ConversationId) -> Option<u64>) {
+    for change in kept {
+        if after(&change.conversation_id).is_some_and(|seq| change.seq > seq) {
+            tab.push(change.frame.clone());
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use anarchy_store::AgentId;
+    use anyhow::{Context, Result};
+    use serde_json::Value;
+
+    use super::*;
+
+    struct Watcher {
+        tab: Tab,
+        inbox: Inbox,
+    }
+
+    impl Watcher {
+        fn join(hub: &Arc<Hub>) -> Result<Self> {
+            let (tab, inbox) = hub.join("{}".into()).context("no room")?;
+            let mut watcher = Self { tab, inbox };
+            watcher.read()?;
+            Ok(watcher)
+        }
+
+        /// Everything received and not yet looked at.
+        fn read(&mut self) -> Result<Vec<Value>> {
+            let mut frames = Vec::new();
+            while let Ok(out) = self.inbox.out.try_recv() {
+                if let Out::Frame(frame) = out
+                    && !frame.is_empty()
+                {
+                    frames.push(serde_json::from_str(&frame)?);
+                }
+            }
+            Ok(frames)
+        }
+
+        fn follow(&self, conversation_id: &ConversationId) {
+            let moment = self.tab.hold(std::slice::from_ref(conversation_id));
+            self.tab
+                .release(moment.seq, std::slice::from_ref(conversation_id), &[]);
+        }
+    }
+
+    /// A hub with one tab, and the ids of an answer in a conversation.
+    fn watched() -> Result<(Arc<Hub>, Watcher, ConversationId, MessageId)> {
+        let hub = Hub::new();
+        let watcher = Watcher::join(&hub)?;
+        Ok((hub, watcher, ConversationId::random(), MessageId::random()))
+    }
+
+    fn message(id: &MessageId, text: &str, open: bool) -> Message {
+        Message {
+            id: id.clone(),
+            agent_id: Some(AgentId::random()),
+            at: 1,
+            text: text.to_owned(),
+            open,
+        }
+    }
+
+    fn start(hub: &Hub, conversation_id: &ConversationId, message_id: &MessageId) {
+        hub.apply(Event::Message {
+            conversation_id: conversation_id.clone(),
+            message: message(message_id, "", true),
+        });
+    }
+
+    fn say(hub: &Hub, conversation_id: &ConversationId, message_id: &MessageId, text: &str) {
+        hub.apply(Event::Text {
+            conversation_id: conversation_id.clone(),
+            message_id: message_id.clone(),
+            text: text.to_owned(),
+        });
+    }
+
+    fn texts(frames: &[Value]) -> String {
+        frames
+            .iter()
+            .filter(|frame| frame["type"] == "text")
+            .filter_map(|frame| frame["text"].as_str())
+            .collect()
+    }
+
+    #[test]
+    fn a_held_tab_gets_what_was_read_and_then_every_change_since() -> Result<()> {
+        let (hub, mut watcher, conversation_id, message_id) = watched()?;
+        start(&hub, &conversation_id, &message_id);
+        say(&hub, &conversation_id, &message_id, "um ");
+
+        let moment = watcher.tab.hold(std::slice::from_ref(&conversation_id));
+        say(&hub, &conversation_id, &message_id, "dois");
+        assert!(watcher.read()?.is_empty());
+        let mut read = [message(&message_id, "stale draft", true)];
+        moment.settle(&mut read);
+        watcher.tab.release(
+            moment.seq,
+            std::slice::from_ref(&conversation_id),
+            &["{}".into()],
+        );
+
+        assert_eq!(read[0].text, "um ");
+        let frames = watcher.read()?;
+        assert_eq!(frames.len(), 2);
+        assert_eq!(texts(&frames), "dois");
+        Ok(())
+    }
+
+    #[test]
+    fn what_started_after_the_moment_is_read_empty() {
+        let moment = Moment {
+            seq: 0,
+            open: HashMap::new(),
+        };
+        let mut read = [message(&MessageId::random(), "draft", true)];
+
+        moment.settle(&mut read);
+
+        assert_eq!((read[0].text.as_str(), read[0].open), ("", true));
+    }
+
+    #[test]
+    fn each_conversation_resumes_by_what_was_forgotten_of_it() -> Result<()> {
+        let hub = Hub::new();
+        let (busy, quiet) = (ConversationId::random(), ConversationId::random());
+        let message_id = MessageId::random();
+        start(&hub, &quiet, &message_id);
+        let seen = hub.lock().seq;
+        say(&hub, &quiet, &message_id, "resto");
+        let left_quiet = hub.lock().seq;
+        let mut watcher = Watcher::join(&hub)?;
+
+        let lost = watcher.tab.resume(&HashMap::from([(quiet.clone(), seen)]));
+        assert!(lost.is_empty());
+        assert_eq!(texts(&watcher.read()?), "resto");
+
+        for _ in 0..=KEPT_CHANGES {
+            say(&hub, &busy, &MessageId::random(), ".");
+        }
+        watcher.read()?;
+        let mut back = Watcher::join(&hub)?;
+        let ahead = hub.lock().seq + 1;
+        let lost = back.tab.resume(&HashMap::from([
+            (quiet.clone(), left_quiet),
+            (busy.clone(), seen),
+            (ConversationId::random(), ahead),
+        ]));
+
+        assert_eq!(lost.len(), 2);
+        assert!(lost.contains(&busy) && !lost.contains(&quiet));
+        assert!(back.read()?.is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn what_was_forgotten_is_read_again() -> Result<()> {
+        let (hub, mut watcher, conversation_id, message_id) = watched()?;
+        watcher.follow(&conversation_id);
+        let moment = watcher.tab.hold(std::slice::from_ref(&conversation_id));
+
+        hub.start_over();
+
+        assert!(!watcher.tab.release(moment.seq, &[], &[]));
+        assert_eq!(watcher.inbox.stale.try_recv()?, conversation_id);
+        hub.apply(Event::Closed {
+            conversation_id: conversation_id.clone(),
+            message_id,
+        });
+        assert_eq!(watcher.inbox.stale.try_recv()?, conversation_id);
+        Ok(())
+    }
+
+    #[test]
+    fn a_tab_too_far_behind_is_cut() -> Result<()> {
+        let (hub, watcher, conversation_id, message_id) = watched()?;
+        watcher.follow(&conversation_id);
+
+        let piece = "a".repeat(1024 * 1024);
+        for _ in 0..=UNREAD_BYTES / piece.len() + 1 {
+            say(&hub, &conversation_id, &message_id, &piece);
+        }
+
+        assert!(watcher.inbox.gone.is_cancelled());
+        assert!(hub.lock().tabs.is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn there_is_a_limit_of_tabs() -> Result<()> {
+        let hub = Hub::new();
+        let tabs = (0..MOST_TABS)
+            .map(|_| Watcher::join(&hub))
+            .collect::<Result<Vec<_>>>()?;
+
+        assert!(hub.join("{}".into()).is_none());
+        drop(tabs);
+        assert!(hub.join("{}".into()).is_some());
+        Ok(())
+    }
+}

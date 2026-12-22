@@ -1,0 +1,188 @@
+//! One tab on the socket: a task writes what the hub hands over, and another reads what the tab
+//! asks and does it, one thing at a time.
+
+use std::{
+    sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    },
+    time::Duration,
+};
+
+use axum::{
+    body::Bytes,
+    extract::ws::{CloseFrame, Message, Utf8Bytes, WebSocket, close_code},
+};
+use futures_util::{
+    SinkExt, StreamExt,
+    stream::{SplitSink, SplitStream},
+};
+use tokio::{
+    sync::mpsc,
+    time::{Instant, interval_at, timeout},
+};
+use tokio_util::sync::CancellationToken;
+
+use crate::{
+    App,
+    hub::{Inbox, Out, Tab},
+    session::Session,
+    wire::{Command, Request},
+};
+
+/// Frames written together before the socket is flushed.
+const BATCH: usize = 64;
+/// How long a new connection has to say where it stands.
+const START_WITHIN: Duration = Duration::from_secs(10);
+/// How long the last frames have to leave.
+const GOODBYE: Duration = Duration::from_secs(1);
+
+pub(crate) async fn serve(app: Arc<App>, socket: WebSocket, tab: Tab, inbox: Inbox) {
+    let (sink, stream) = socket.split();
+    let Inbox {
+        out,
+        unread,
+        gone,
+        stale,
+    } = inbox;
+    let ping_every = app.ping_every;
+    // Time for two pings to be answered, and a little more.
+    let tab_is_gone_after = ping_every * 5 / 2;
+    let writer = tokio::spawn(write(sink, out, unread, gone.clone(), ping_every));
+    let stream = Incoming {
+        stream,
+        silence: tab_is_gone_after,
+    };
+    let session = Session::new(app, tab);
+    let code = read(&session, stream, stale, &gone).await;
+    session.close(code);
+    drop(session);
+    let _ = timeout(GOODBYE, writer).await;
+    gone.cancel();
+}
+
+async fn write(
+    mut sink: SplitSink<WebSocket, Message>,
+    mut out: mpsc::UnboundedReceiver<Out>,
+    unread: Arc<AtomicUsize>,
+    gone: CancellationToken,
+    ping_every: Duration,
+) {
+    let writing = async {
+        let mut ping = interval_at(Instant::now() + ping_every, ping_every);
+        let mut batch = Vec::with_capacity(BATCH);
+        loop {
+            tokio::select! {
+                count = out.recv_many(&mut batch, BATCH) => if count == 0 {
+                    break;
+                },
+                _ = ping.tick() => {
+                    sink.send(Message::Ping(Bytes::new())).await?;
+                    continue;
+                }
+            }
+            for next in batch.drain(..) {
+                match next {
+                    Out::Frame(frame) => {
+                        unread.fetch_sub(frame.len(), Ordering::Relaxed);
+                        sink.feed(Message::Text(frame)).await?;
+                    }
+                    Out::Close(code) => {
+                        let reason = Utf8Bytes::default();
+                        let goodbye = code.map(|code| CloseFrame { code, reason });
+                        return sink.send(Message::Close(goodbye)).await;
+                    }
+                }
+            }
+            sink.flush().await?;
+        }
+        sink.close().await
+    };
+    tokio::select! {
+        () = gone.cancelled() => {}
+        // Failing means the connection fell, which the reader learns below.
+        _ = writing => {}
+    }
+    gone.cancel();
+}
+
+/// Does what the tab asks until the connection ends. Returns why the server ends it.
+///
+/// Only waiting for the tab is ever cut short: what was asked is done to the end, even when the
+/// connection falls meanwhile.
+async fn read(
+    session: &Session,
+    mut incoming: Incoming,
+    mut stale: mpsc::UnboundedReceiver<anarchy_store::ConversationId>,
+    gone: &CancellationToken,
+) -> Option<u16> {
+    let first = tokio::select! {
+        () = gone.cancelled() => return None,
+        first = timeout(START_WITHIN, incoming.next_text()) => first,
+    };
+    let Ok(first) = first else {
+        return Some(close_code::POLICY);
+    };
+    let text = match first {
+        Ok(text) => text,
+        Err(code) => return code,
+    };
+    let Ok(Command::Start { run, open }) = serde_json::from_str(&text) else {
+        return Some(close_code::POLICY);
+    };
+    if !session.start(run, open).await {
+        return Some(close_code::ERROR);
+    }
+    loop {
+        let next = tokio::select! {
+            () = gone.cancelled() => return None,
+            Some(first) = stale.recv() => {
+                let mut outdated = vec![first];
+                while let Ok(another) = stale.try_recv() {
+                    if !outdated.contains(&another) {
+                        outdated.push(another);
+                    }
+                }
+                if !session.refresh(&outdated).await {
+                    return Some(close_code::ERROR);
+                }
+                continue;
+            }
+            next = incoming.next_text() => next,
+        };
+        let text = match next {
+            Ok(text) => text,
+            Err(code) => return code,
+        };
+        let Ok(Request { request, command }) = serde_json::from_str(&text) else {
+            return Some(close_code::POLICY);
+        };
+        if matches!(command, Command::Start { .. }) {
+            return Some(close_code::POLICY);
+        }
+        session.handle(request, command).await;
+    }
+}
+
+struct Incoming {
+    stream: SplitStream<WebSocket>,
+    /// A tab that says nothing for this long, not even to answer a ping, is gone.
+    silence: Duration,
+}
+
+impl Incoming {
+    /// The next frame with something in it, or why there will be none.
+    async fn next_text(&mut self) -> Result<Utf8Bytes, Option<u16>> {
+        loop {
+            // Pings and pongs count as signs of life.
+            match timeout(self.silence, self.stream.next()).await {
+                Ok(Some(Ok(Message::Text(text)))) => return Ok(text),
+                Ok(Some(Ok(Message::Ping(_) | Message::Pong(_)))) => {}
+                Ok(Some(Ok(Message::Close(_))) | None) => return Err(None),
+                // A frame too big or out of the protocol.
+                Ok(Some(Ok(Message::Binary(_)) | Err(_))) => return Err(Some(close_code::POLICY)),
+                Err(_) => return Err(None),
+            }
+        }
+    }
+}
