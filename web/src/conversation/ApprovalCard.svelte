@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { useApp } from '../lib/app.svelte'
   import type { Approval } from '../lib/protocol'
   import { t } from '../lib/texts'
   import IconTile from '../ui/IconTile.svelte'
@@ -13,7 +12,6 @@
   }
   let { approval, agentName, onleave }: Props = $props()
 
-  const app = useApp()
   const title = $derived(t.wants(agentName, t.requestNames[approval.kind]))
 </script>
 
@@ -33,7 +31,7 @@
   <!-- Always whole, however long: the person answers for exactly this. -->
   <code class="command max-h-50">{approval.command ?? approval.target}</code>
 
-  <AnswerButtons {approval} conversationId={app.currentId ?? ''} />
+  <AnswerButtons {approval} />
 </section>
 
 <style>

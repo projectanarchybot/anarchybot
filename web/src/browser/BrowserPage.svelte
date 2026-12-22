@@ -4,6 +4,7 @@
   import { narrow, useApp } from '../lib/app.svelte'
   import type { ConversationView } from '../lib/conversation.svelte'
   import { stopwatch } from '../lib/format'
+  import { connectBrowser } from '../lib/browserLine'
   import type { BrowserCommand, BrowserLine, BrowserState, BrowserTold } from '../lib/protocol'
   import { conversationHref } from '../lib/route'
   import { t } from '../lib/page-texts'
@@ -72,17 +73,10 @@
 
   $effect(() => {
     const id = conversation.id
-    let left = false
-    let opened: BrowserLine | undefined
     const events = { told, picture: (jpeg: Blob, shown: () => void) => void draw(jpeg, shown), connected: (now: boolean) => (there = now) }
-    void untrack(() => app.browserLine(id, events)).then((it) => {
-      if (left) it.close()
-      else line = opened = it
-    })
-    return () => {
-      left = true
-      opened?.close()
-    }
+    const opened = untrack(() => app.browserLine(id, events, connectBrowser))
+    line = opened
+    return () => opened.close()
   })
 
   const send = (command: BrowserCommand) => line?.send(command)

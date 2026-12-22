@@ -483,6 +483,7 @@ export type BrowserEvents = {
 
 /** The way to the browser of one conversation, apart from the conversations, as the terminals are. */
 export type BrowserLine = { send(command: BrowserCommand): void; close(): void }
+export type OpenBrowser = (server: string, conversationId: string, events: BrowserEvents) => BrowserLine
 
 /** What a terminal says. `replay` is what was shown before this connection, which comes first. */
 export type TerminalEvents = {
@@ -749,7 +750,8 @@ export interface Connection {
   rename(conversationId: string, title: string): void
   remove(conversationId: string): void
   terminal(id: string, events: TerminalEvents): Promise<TerminalLine>
-  browser(conversationId: string, events: BrowserEvents): Promise<BrowserLine>
+  /** `open` comes with the screen of the browser, so that the first load holds nothing of it. */
+  browser(conversationId: string, events: BrowserEvents, open: OpenBrowser): BrowserLine
   /** Opens the way again, after the person entered. */
   reconnect?(): void
   // Absent while the server cannot do it: the screen then does not offer it.

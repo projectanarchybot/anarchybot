@@ -11,7 +11,8 @@
 
   type Props = {
     approval: Approval
-    conversationId: string
+    /** Where the browser to take over is. The open conversation, when not said. */
+    conversationId?: string
     /** Refusing stands out where there are many requests. */
     refuseLook?: 'quiet' | 'danger'
     /** Something else to do with the request, beside the answers. */
@@ -43,7 +44,7 @@
 <!-- What only the person does is not authorized: they go and do it, and giving the browser back answers. -->
 {#snippet authorize(size: string)}
   {#if handover && !approval.answer}
-    <Button look="strong" class={size} onclick={() => (location.hash = browserHref(conversationId))}>{t.panelNames.browser}</Button>
+    <Button look="strong" class={size} onclick={() => (location.hash = browserHref(conversationId ?? app.currentId ?? ''))}>{t.panelNames.browser}</Button>
   {:else}
     <ActionButton label={t.authorize} busyLabel={t.sendingAnswer} doneLabel={t.answers.once} {phase} class={size} onclick={() => reply('once')} />
   {/if}

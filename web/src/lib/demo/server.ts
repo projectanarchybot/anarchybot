@@ -334,7 +334,7 @@ export class DemoServer implements Connection {
     this.#queue({ conversationId, agentId, text: replies[agentId] ?? 'Certo.' })
   }
 
-  async browser(_: string, events: BrowserEvents): Promise<BrowserLine> {
+  browser(_: string, events: BrowserEvents): BrowserLine {
     return this.#browser.line(events)
   }
 

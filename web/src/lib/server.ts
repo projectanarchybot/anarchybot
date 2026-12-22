@@ -15,6 +15,7 @@ import {
   type TabFrame,
   type BrowserEvents,
   type BrowserLine,
+  type OpenBrowser,
   type TerminalEvents,
   type TerminalLine,
   type Upload,
@@ -156,9 +157,8 @@ export class LiveServer implements Connection {
     this.#command({ type: 'removeConversation', conversationId })
   }
 
-  async browser(conversationId: string, events: BrowserEvents): Promise<BrowserLine> {
-    const { connectBrowser } = await import('./browserLine')
-    return connectBrowser(this.#address, conversationId, events)
+  browser(conversationId: string, events: BrowserEvents, open: OpenBrowser): BrowserLine {
+    return open(this.#address, conversationId, events)
   }
 
   async terminal(id: string, events: TerminalEvents): Promise<TerminalLine> {

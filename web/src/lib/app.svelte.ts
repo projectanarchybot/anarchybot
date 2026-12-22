@@ -16,7 +16,10 @@ import type {
   ServerEvent,
   Settings,
   SettingsQuestion,
-  BrowserEvents, BrowserLine, TerminalEvents,
+  BrowserEvents,
+  BrowserLine,
+  OpenBrowser,
+  TerminalEvents,
   TerminalLine,
   Workspace,
 } from './protocol'
@@ -158,8 +161,8 @@ export class App {
     else this.docked[panel] = false
   }
 
-  browserLine(conversationId: string, events: BrowserEvents): Promise<BrowserLine> {
-    return this.#connection.browser(conversationId, events)
+  browserLine(conversationId: string, events: BrowserEvents, open: OpenBrowser): BrowserLine {
+    return this.#connection.browser(conversationId, events, open)
   }
 
   terminalLine(id: string, events: TerminalEvents): Promise<TerminalLine> {
