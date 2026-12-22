@@ -365,13 +365,7 @@ async fn a_slow_teammate_is_waited_for() -> Result<()> {
 }
 
 /// Nina waits for Ivo, who is in the middle of a slow answer.
-async fn busy_teammate() -> Result<(
-    Team,
-    AgentId,
-    AgentId,
-    broadcast::Receiver<Event>,
-    ConversationId,
-)> {
+async fn busy_teammate() -> Result<(Team, AgentId, AgentId, Receiver<Event>, ConversationId)> {
     let (team, nina, ivo) = pair(Engine::Claude, 4).await?;
     let mut events = team.core.watch();
     let id = team.converse(&[&nina], &asking("Ivo", "slow")).await?;
