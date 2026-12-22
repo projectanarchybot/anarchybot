@@ -13,7 +13,7 @@ use anarchy_store::{
 };
 use std::sync::PoisonError;
 
-use jiff::{Zoned, tz::TimeZone};
+use jiff::tz::TimeZone;
 use serde_json::{Map, Value, json};
 
 use crate::{
@@ -56,10 +56,7 @@ impl Core {
     ///
     /// Fails when what is written cannot be, or the thing changed since it was read.
     pub async fn save_item(&self, by: PersonId, input: ItemInput) -> Result<Item, CoreError> {
-        let writing = self
-            .inner
-            .writing(Some(by.clone()), self.inner.name_of(&by), None)
-            .await?;
+        let writing = self.inner.writing_of(by).await?;
         let saved = self.inner.put_items(writing, vec![input]).await?;
         let item = saved
             .into_iter()
@@ -74,10 +71,7 @@ impl Core {
     ///
     /// Fails when there is no such thing.
     pub async fn finish_item(&self, by: PersonId, id: ItemId, done: bool) -> Result<(), CoreError> {
-        let writing = self
-            .inner
-            .writing(Some(by.clone()), self.inner.name_of(&by), None)
-            .await?;
+        let writing = self.inner.writing_of(by).await?;
         self.inner.finish_items(writing, vec![id], done).await?;
         Ok(())
     }
@@ -86,10 +80,7 @@ impl Core {
     ///
     /// Fails when there is no such thing.
     pub async fn remove_item(&self, by: PersonId, id: ItemId) -> Result<(), CoreError> {
-        let writing = self
-            .inner
-            .writing(Some(by.clone()), self.inner.name_of(&by), None)
-            .await?;
+        let writing = self.inner.writing_of(by).await?;
         self.inner.remove_items(writing, vec![id]).await
     }
 
@@ -99,10 +90,7 @@ impl Core {
     ///
     /// Fails when there is nothing of the person to take back.
     pub async fn undo_item(&self, by: PersonId, id: ItemId) -> Result<(), CoreError> {
-        let writing = self
-            .inner
-            .writing(Some(by.clone()), self.inner.name_of(&by), None)
-            .await?;
+        let writing = self.inner.writing_of(by).await?;
         self.inner.undo(writing, Undo::Item(id)).await?;
         Ok(())
     }
@@ -206,8 +194,7 @@ impl Inner {
         stamp: String,
         answer: Pressed,
     ) -> Result<(), CoreError> {
-        let name = self.name_of(&by);
-        let writing = self.writing(Some(by), name, None).await?;
+        let writing = self.writing_of(by).await?;
         let (sight, author, at) = (writing.sight.clone(), writing.author(), writing.now);
         self.store
             .change_items(sight, vec![id], author, at, move |_, before| {
@@ -247,8 +234,9 @@ impl Inner {
         };
         match zone.await {
             Ok((zone, name)) => {
-                let time = Zoned::now().with_time_zone(zone);
-                let time = time.strftime("%A %Y-%m-%d %H:%M");
+                let time = schedule::local(&zone, now())
+                    .map(|time| time.strftime("%A %Y-%m-%d %H:%M").to_string())
+                    .unwrap_or_default();
                 format!("\n\n[Now for the person: {time}, {name}]")
             }
             Err(error) => {
@@ -256,6 +244,12 @@ impl Inner {
                 String::new()
             }
         }
+    }
+
+    /// What a person writes from the screen or the chat.
+    async fn writing_of(&self, person: PersonId) -> Result<Writing, StoreError> {
+        let name = self.name_of(&person);
+        self.writing(Some(person), name, None).await
     }
 
     async fn writing(

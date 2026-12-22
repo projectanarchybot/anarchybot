@@ -373,19 +373,7 @@ impl Writing {
                         != (&item.day, item.due_at, &item.repeat)
                 });
                 if moved {
-                    item.remind_at =
-                        item.day
-                            .as_deref()
-                            .zip(kind.warns)
-                            .and_then(|(day, warns)| {
-                                schedule::first_reminder(
-                                    &self.zone,
-                                    day,
-                                    item.due_at,
-                                    warns,
-                                    self.now,
-                                )
-                            });
+                    item.remind_at = self.planned(kind, item);
                 }
             }
         }
@@ -393,6 +381,12 @@ impl Writing {
             item.remind_at = None;
         }
         Ok(())
+    }
+
+    /// When a thing is told because of its date, as its kind warns.
+    fn planned(&self, kind: &Kind, item: &Item) -> Option<i64> {
+        let (day, warns) = item.day.as_deref().zip(kind.warns)?;
+        schedule::first_reminder(&self.zone, day, item.due_at, warns, self.now)
     }
 
     /// Marks a thing done or not. One that repeats goes on to its next time.
@@ -427,13 +421,7 @@ impl Writing {
             item.done_at = item.done_at.or(Some(self.now));
             item.remind_at = None;
         } else if item.done_at.take().is_some() {
-            item.remind_at = item
-                .day
-                .as_deref()
-                .zip(kind.warns)
-                .and_then(|(day, warns)| {
-                    schedule::first_reminder(&self.zone, day, item.due_at, warns, self.now)
-                });
+            item.remind_at = self.planned(kind, &item);
         }
         Ok(item)
     }

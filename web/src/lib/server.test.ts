@@ -108,13 +108,16 @@ it('follows the page in being secure or not', () => {
   expect(liveAddress({ protocol: 'https:', host: 'there' })).toBe('wss://there/live')
 })
 
+/** The time zone the tab says it is in. */
+const zone: unknown = expect.any(String)
+
 describe('every connection', () => {
   it('begins with start, then the commands given before it was open', () => {
     const server = started()
     server.open('c1')
     socket().accept()
     expect(socket().sent).toEqual([
-      { type: 'start', zone: expect.any(String), open: [] },
+      { type: 'start', zone, open: [] },
       { type: 'open', request: 1, conversationId: 'c1' },
     ])
   })
@@ -128,7 +131,7 @@ describe('every connection', () => {
     await fall()
     vi.advanceTimersByTime(300)
     socket().accept()
-    expect(socket().sent[0]).toEqual({ type: 'start', run: 'a', zone: expect.any(String), open: [{ id: 'c1', seq: 7 }, { id: 'c2' }] })
+    expect(socket().sent[0]).toEqual({ type: 'start', run: 'a', zone, open: [{ id: 'c1', seq: 7 }, { id: 'c2' }] })
   })
 
   it('forgets how far it was when the server is another run', async () => {
@@ -141,7 +144,7 @@ describe('every connection', () => {
     await fall()
     vi.advanceTimersByTime(600)
     socket().accept('b')
-    expect(socket().sent[0]).toEqual({ type: 'start', run: 'b', zone: expect.any(String), open: [{ id: 'c1' }] })
+    expect(socket().sent[0]).toEqual({ type: 'start', run: 'b', zone, open: [{ id: 'c1' }] })
   })
 
   it('sends again, in order, only what had no reply', async () => {
@@ -285,7 +288,7 @@ describe('replies', () => {
     await fall()
     vi.advanceTimersByTime(300)
     socket().accept()
-    expect(socket().sent).toEqual([{ type: 'start', run: 'a', zone: expect.any(String), open: [] }])
+    expect(socket().sent).toEqual([{ type: 'start', run: 'a', zone, open: [] }])
   })
 })
 
@@ -327,7 +330,7 @@ describe('the project of the tab', () => {
     await changed
     started()
     socket().accept()
-    expect(socket().sent[0]).toEqual({ type: 'start', projectId: 'loja', zone: expect.any(String), open: [] })
+    expect(socket().sent[0]).toEqual({ type: 'start', projectId: 'loja', zone, open: [] })
   })
 
   it('stays the one on screen after the connection falls, without being a choice', async () => {
@@ -337,7 +340,7 @@ describe('the project of the tab', () => {
     await fall()
     vi.advanceTimersByTime(300)
     socket().accept()
-    expect(socket().sent[0]).toEqual({ type: 'start', run: 'a', projectId: 'site', zone: expect.any(String), open: [] })
+    expect(socket().sent[0]).toEqual({ type: 'start', run: 'a', projectId: 'site', zone, open: [] })
     expect(kept.has('project')).toBe(false)
   })
 })
@@ -385,7 +388,7 @@ describe('a session that is not there', () => {
     server.reconnect()
     socket().accept()
     expect(socket().sent).toEqual([
-      { type: 'start', zone: expect.any(String), open: [] },
+      { type: 'start', zone, open: [] },
       { type: 'open', request: 1, conversationId: 'c1' },
     ])
   })
