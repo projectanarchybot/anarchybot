@@ -1,5 +1,5 @@
-//! The tools of our own that one turn offers its engine: those of the memory of the team and of
-//! the skills, those of the connectors of the agent, and the web request with its secrets. Their use
+//! The tools of our own that one turn offers its engine: those of the memory of the team, of the
+//! skills and of the things, those of the connectors of the agent, and the web request with its secrets. Their use
 //! is judged like any other, and done here.
 
 use std::{
@@ -20,6 +20,7 @@ use crate::{
     CoreError, Inner,
     agent_browser::{self, Browse},
     connectors::Link,
+    items::tools::{Counter, ThingsRequest, thing_tools},
     log,
     memory::tools::{Desk, MemoryRequest, memory_tools},
     skills::tools::{SkillDesk, SkillRequest, skill_tools},
@@ -41,6 +42,9 @@ pub(crate) fn own_reply(done: Result<String, CoreError>, what: &str, failed: &st
         Ok(text) => ToolReply::done(text),
         Err(CoreError::Store(StoreError::NoRoom(_))) => ToolReply::failed(FULL),
         Err(CoreError::Invalid(why)) => ToolReply::failed(format!("Nothing was kept: {why}.")),
+        Err(CoreError::Store(StoreError::Refused(why))) => {
+            ToolReply::failed(format!("Nothing was kept: {why}."))
+        }
         Err(error) => {
             log(what, &error);
             ToolReply::failed(failed)
@@ -57,13 +61,14 @@ pub(crate) fn own_use<T: DeserializeOwned>(
     names.contains(&tool).then(|| tool_use(tool, input.clone()))
 }
 
-/// The tools of the memory and of the skills are always there, so that a session never restarts over
+/// The tools of the memory, of the skills and of the things are always there, so that a session never restarts over
 /// them. An agent without connectors or secrets pays for nothing else.
 #[derive(Debug)]
 pub(crate) struct Toolbox {
     offered: Arc<[OfferedTool]>,
     desk: Arc<Desk>,
     skills: Arc<SkillDesk>,
+    things: Arc<Counter>,
     /// What the agent is told is kept in memory, and the skills it has. Empty when there is none.
     brief: String,
     connected: HashMap<String, (Arc<Link>, String)>,
@@ -98,6 +103,10 @@ pub(crate) enum Use {
         request: SkillRequest,
         desk: Arc<SkillDesk>,
     },
+    Things {
+        request: ThingsRequest,
+        counter: Arc<Counter>,
+    },
     Connector {
         inner: Arc<Inner>,
         link: Arc<Link>,
@@ -117,6 +126,7 @@ impl Use {
             Self::Ask { envoy, request } => envoy.ask(request).await,
             Self::Memory { request, desk } => desk.run(request).await,
             Self::Skill { request, desk } => desk.run(request).await,
+            Self::Things { request, counter } => counter.run(request).await,
             Self::Connector {
                 inner,
                 link,
@@ -197,6 +207,10 @@ impl Toolbox {
                 SkillRequest::parse(&call.tool, &call.input)
                     .map(|request| request.map(|request| request.about()))
             })
+            .or_else(|| {
+                ThingsRequest::parse(&call.tool, &call.input)
+                    .map(|request| request.map(|request| request.about()))
+            })
         {
             call.action = Action::Own {
                 about: about.unwrap_or_default(),
@@ -269,6 +283,12 @@ impl Toolbox {
             return Ok(Use::Skill {
                 request: request.map_err(ToolReply::failed)?,
                 desk: Arc::clone(&self.skills),
+            });
+        }
+        if let Some(request) = ThingsRequest::parse(&call.tool, &call.input) {
+            return Ok(Use::Things {
+                request: request.map_err(ToolReply::failed)?,
+                counter: Arc::clone(&self.things),
             });
         }
         if let Some((link, tool)) = self.connected.get(&call.tool) {
@@ -345,6 +365,13 @@ impl Inner {
         let mut brief = desk.brief().await + &skills.brief().await;
         let mut offered = memory_tools();
         offered.extend(skill_tools());
+        offered.extend(thing_tools());
+        let things = Counter::new(
+            Arc::clone(self),
+            turn.map(|turn| turn.id),
+            conversation_id.clone(),
+            agent.profile.name.clone(),
+        );
         // Nothing is read for an agent that asks nobody.
         let mates = match agent.profile.team.delegates {
             true => match self.store.agents().await {
@@ -403,6 +430,7 @@ impl Inner {
             offered: offered.into(),
             desk: Arc::new(desk),
             skills: Arc::new(skills),
+            things: Arc::new(things),
             brief,
             connected,
             secrets,

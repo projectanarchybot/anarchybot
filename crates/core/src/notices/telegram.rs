@@ -8,8 +8,8 @@ use std::{
 };
 
 use anarchy_store::{
-    Answer, ApprovalId, Asked, ConnectorError, ConversationId, Language, MessageId, TelegramLink,
-    TelegramMessage,
+    Answer, ApprovalId, Asked, ConnectorError, ConversationId, ItemId, Language, MessageId,
+    PersonId, StoreError, TelegramLink, TelegramMessage,
 };
 use anarchy_tools::{
     Bot, Button, Incoming, Press, TelegramError, Update, fits, text::is_hidden, within_limit,
@@ -18,8 +18,8 @@ use tokio::time::sleep;
 
 use super::{Kind, Notice, TelegramStatus, body, open_requests, words};
 use crate::{
-    ActivityState, Core, CoreError, Inner, Request, accepted, event::activities, log, now,
-    vault::Secret,
+    ActivityState, Core, CoreError, Inner, Request, accepted, event::activities, items::Pressed,
+    log, now, vault::Secret,
 };
 
 /// What the token of the bot is sealed under. No secret nor engine key can have it.
@@ -129,6 +129,31 @@ fn button(label: &'static str, approval_id: &ApprovalId, answer: char) -> Button
         label,
         data: format!("{answer}:{approval_id}"),
     }
+}
+
+/// The buttons of a reminder say which thing, of which time, and what to do with it.
+fn item_buttons(item: &ItemId, stamp: &str, words: &words::Words) -> Vec<Button> {
+    let button = |label, answer| Button {
+        label,
+        data: format!("{answer}:{item}:{stamp}"),
+    };
+    vec![
+        button(words.done, 'd'),
+        button(words.in_an_hour, 'h'),
+        button(words.tomorrow, 't'),
+    ]
+}
+
+fn pressed_item(data: &str) -> Option<(Pressed, ItemId, &str)> {
+    let (answer, rest) = data.split_once(':')?;
+    let answer = match answer {
+        "d" => Pressed::Done,
+        "h" => Pressed::InAnHour,
+        "t" => Pressed::Tomorrow,
+        _ => return None,
+    };
+    let (id, stamp) = rest.split_once(':')?;
+    Some((answer, id.parse().ok()?, stamp))
 }
 
 fn pressed(data: &str) -> Option<(ApprovalId, Answer)> {
@@ -266,6 +291,11 @@ impl Inner {
         if link.tied.is_none() || link.tied != press.by() {
             return Ok(());
         }
+        if let Some((answer, id, stamp)) = press.data.as_deref().and_then(pressed_item) {
+            return self
+                .press_reminder(bot, link, &press, id, stamp, answer)
+                .await;
+        }
         let Some((approval_id, answer)) = press.data.as_deref().and_then(pressed) else {
             return Ok(());
         };
@@ -277,6 +307,34 @@ impl Inner {
         // Failing only leaves the button turning for a while.
         let _ = bot.acknowledge(&press.id, said).await;
         if let (false, Some((chat, _)), Some(message_id)) = (open, link.tied, press.message_id()) {
+            let _ = bot.remove_buttons(chat, message_id).await;
+        }
+        Ok(())
+    }
+
+    /// A button of a reminder, which the person who tied the chat pressed.
+    async fn press_reminder(
+        &self,
+        bot: &Bot,
+        link: &TelegramLink,
+        press: &Press,
+        id: ItemId,
+        stamp: &str,
+        answer: Pressed,
+    ) -> Result<(), CoreError> {
+        let words = words::of(link.language);
+        let done = self.press_item(PersonId::owner(), id, stamp.to_owned(), answer);
+        let said = match done.await {
+            Ok(()) => words.noted,
+            // Gone or moved since: the buttons no longer mean anything.
+            Err(CoreError::Store(StoreError::Changed | StoreError::NotFound(_))) => {
+                words.already_moved
+            }
+            Err(error) => return Err(error),
+        };
+        // Failing only leaves the button turning for a while.
+        let _ = bot.acknowledge(&press.id, Some(said)).await;
+        if let (Some((chat, _)), Some(message_id)) = (link.tied, press.message_id()) {
             let _ = bot.remove_buttons(chat, message_id).await;
         }
         Ok(())
@@ -344,6 +402,12 @@ impl Inner {
         let Some((bot, chat, language)) = self.chat().await? else {
             return Ok(());
         };
+        let reminder = notice.item.as_ref().map(|item| {
+            let words = words::of(language);
+            let said = body(notice, with_text, words);
+            let buttons = item_buttons(&item.id, &item.stamp, words);
+            (format!("{}: {said}", notice.who), buttons)
+        });
         let (text, buttons) = match (&notice.approval_id, notice.kind) {
             (Some(approval_id), Kind::Request) => {
                 let (text, whole) = request_text(&notice.who, &notice.about, language);
@@ -358,10 +422,10 @@ impl Inner {
                 };
                 (text, buttons)
             }
-            _ => {
+            _ => reminder.unwrap_or_else(|| {
                 let said = body(notice, with_text, words::of(language));
                 (format!("{}: {said}", notice.who), Vec::new())
-            }
+            }),
         };
         let replaceable = notice.approval_id.is_none();
         if let Some(conversation_id) = &notice.conversation_id {
@@ -592,6 +656,13 @@ mod tests {
         assert_eq!(pressed(&format!("r:{id}")), Some((id, Answer::Refuse)));
         for wrong in ["", "a", "x:abc", "always:abc", "a:not valid"] {
             assert_eq!(pressed(wrong), None, "{wrong}");
+        }
+        let item = ItemId::random();
+        for button in item_buttons(&item, "2027-01-01", words::of(Language::En)) {
+            assert!(button.data.len() <= 64, "{}", button.data);
+            assert_eq!(pressed(&button.data), None);
+            let read = pressed_item(&button.data).map(|(_, id, stamp)| (id, stamp));
+            assert_eq!(read, Some((item.clone(), "2027-01-01")));
         }
         Ok(())
     }

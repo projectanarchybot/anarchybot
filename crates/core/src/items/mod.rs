@@ -1,0 +1,439 @@
+//! The things of the assistant: tasks, bills, medicines and the rest. One table holds them all,
+//! and everyone sees their own and everybody's, on the page and through the tools alike.
+
+mod change;
+mod clock;
+mod kinds;
+mod schedule;
+pub(crate) mod tools;
+
+use anarchy_store::{
+    ConversationId, Item, ItemChange, ItemFilter, ItemId, PersonId, Quiet, Sealed, Sight,
+    StoreError, TurnId, Undo, Undone,
+};
+use std::sync::PoisonError;
+
+use jiff::{Zoned, tz::TimeZone};
+use serde_json::{Map, Value, json};
+
+use crate::{
+    Core, CoreError, Event, Inner,
+    items::{
+        change::Writing,
+        kinds::{Kind, Type},
+    },
+    log, now,
+    vault::{Secret, from_hex, hex},
+};
+
+pub use change::ItemInput;
+pub(crate) use clock::keep_time;
+
+/// Things in a page of the screen.
+const PAGE: u32 = 100;
+
+impl Core {
+    /// The things the sight reaches that pass the filter, a page at a time.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn items(
+        &self,
+        sight: Sight,
+        mut filter: ItemFilter,
+        page: u32,
+    ) -> Result<Vec<Item>, CoreError> {
+        filter.limit = PAGE;
+        filter.offset = page.saturating_mul(PAGE);
+        let items = self.inner.store.items(sight, filter).await?;
+        Ok(items.into_iter().map(masked).collect())
+    }
+
+    /// Makes a thing of the person, or changes one they reach.
+    ///
+    /// # Errors
+    ///
+    /// Fails when what is written cannot be, or the thing changed since it was read.
+    pub async fn save_item(&self, by: PersonId, input: ItemInput) -> Result<Item, CoreError> {
+        let writing = self
+            .inner
+            .writing(Some(by.clone()), self.inner.name_of(&by), None)
+            .await?;
+        let saved = self.inner.put_items(writing, vec![input]).await?;
+        let item = saved
+            .into_iter()
+            .next()
+            .ok_or(StoreError::NotFound("item"))?;
+        Ok(masked(item))
+    }
+
+    /// Marks a thing done, or not done.
+    ///
+    /// # Errors
+    ///
+    /// Fails when there is no such thing.
+    pub async fn finish_item(&self, by: PersonId, id: ItemId, done: bool) -> Result<(), CoreError> {
+        let writing = self
+            .inner
+            .writing(Some(by.clone()), self.inner.name_of(&by), None)
+            .await?;
+        self.inner.finish_items(writing, vec![id], done).await?;
+        Ok(())
+    }
+
+    /// # Errors
+    ///
+    /// Fails when there is no such thing.
+    pub async fn remove_item(&self, by: PersonId, id: ItemId) -> Result<(), CoreError> {
+        let writing = self
+            .inner
+            .writing(Some(by.clone()), self.inner.name_of(&by), None)
+            .await?;
+        self.inner.remove_items(writing, vec![id]).await
+    }
+
+    /// Takes back the latest change of a thing.
+    ///
+    /// # Errors
+    ///
+    /// Fails when there is nothing of the person to take back.
+    pub async fn undo_item(&self, by: PersonId, id: ItemId) -> Result<(), CoreError> {
+        let writing = self
+            .inner
+            .writing(Some(by.clone()), self.inner.name_of(&by), None)
+            .await?;
+        self.inner.undo(writing, Undo::Item(id)).await?;
+        Ok(())
+    }
+
+    /// The changes of a thing, the latest first.
+    ///
+    /// # Errors
+    ///
+    /// Fails when there is no such thing.
+    pub async fn item_history(
+        &self,
+        sight: Sight,
+        id: ItemId,
+    ) -> Result<Vec<ItemChange>, CoreError> {
+        let mut changes = self.inner.store.item_history(sight, id).await?;
+        for change in &mut changes {
+            change.before = change.before.take().map(masked);
+        }
+        Ok(changes)
+    }
+
+    /// What a sealed field of a thing holds, asked for on purpose.
+    ///
+    /// # Errors
+    ///
+    /// Fails when there is no such thing or field, or there is no vault.
+    pub async fn reveal_item_field(
+        &self,
+        sight: Sight,
+        id: ItemId,
+        field: &str,
+    ) -> Result<Secret, CoreError> {
+        let item = self.inner.store.item(sight, id.clone()).await?;
+        let sealed = item
+            .data
+            .get(field)
+            .and_then(sealed)
+            .ok_or(StoreError::NotFound("field"))?;
+        let vault = self.inner.accounts.vault()?;
+        vault.unseal(&vault_id(&id, field), &sealed)
+    }
+
+    /// When the person does not want to be disturbed.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn quiet(&self, person: PersonId) -> Result<Option<Quiet>, CoreError> {
+        Ok(self.inner.store.person_time(person).await?.quiet)
+    }
+
+    /// Sets the quiet hours of the person, or ends them when no day is left.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the hours, the days or the time zone cannot be used.
+    pub async fn set_quiet(&self, person: PersonId, mut quiet: Quiet) -> Result<(), CoreError> {
+        quiet.days.sort_unstable();
+        quiet.days.dedup();
+        let possible = schedule::is_time(&quiet.from)
+            && schedule::is_time(&quiet.to)
+            && quiet.from != quiet.to
+            && quiet.days.iter().all(|day| (1..=7).contains(day))
+            && TimeZone::get(&quiet.zone).is_ok();
+        if !possible {
+            return Err(CoreError::Invalid("these quiet hours cannot be used"));
+        }
+        let quiet = Some(quiet).filter(|quiet| !quiet.days.is_empty());
+        self.inner.store.set_quiet(person, quiet).await?;
+        self.inner.rescheduled.notify_one();
+        Ok(())
+    }
+
+    /// Notes the time zone the person is in, as their browser says it.
+    ///
+    /// # Errors
+    ///
+    /// Fails when there is no such zone, or the database cannot be written.
+    pub async fn set_zone(&self, person: PersonId, zone: String) -> Result<(), CoreError> {
+        if TimeZone::get(&zone).is_err() {
+            return Err(CoreError::Invalid("there is no such time zone"));
+        }
+        Ok(self.inner.store.set_zone(person, zone).await?)
+    }
+}
+
+impl Inner {
+    /// What the history of a thing calls a person.
+    fn name_of(&self, person: &PersonId) -> String {
+        let names = self.people.read().unwrap_or_else(PoisonError::into_inner);
+        let found = names.iter().find(|one| one.id == *person);
+        found.map_or_else(|| person.to_string(), |one| one.name.clone())
+    }
+
+    /// A button of a reminder, pressed by the person: it holds only while the thing still is at the
+    /// time it told of.
+    pub(crate) async fn press_item(
+        &self,
+        by: PersonId,
+        id: ItemId,
+        stamp: String,
+        answer: Pressed,
+    ) -> Result<(), CoreError> {
+        let name = self.name_of(&by);
+        let writing = self.writing(Some(by), name, None).await?;
+        let (sight, author, at) = (writing.sight.clone(), writing.author(), writing.now);
+        self.store
+            .change_items(sight, vec![id], author, at, move |_, before| {
+                let Some(item) = before.filter(|item| stamp_of(item) == stamp) else {
+                    return Err(StoreError::Changed);
+                };
+                match answer {
+                    Pressed::Done => writing.done(item, true),
+                    Pressed::InAnHour => Ok(writing.put_off(item, false)),
+                    Pressed::Tomorrow => Ok(writing.put_off(item, true)),
+                }
+                .map(Some)
+            })
+            .await?;
+        self.items_changed();
+        Ok(())
+    }
+
+    /// The zone a person reads times in, or the one of this computer.
+    pub(crate) async fn zone_of(&self, sight: Sight) -> Result<(TimeZone, String), StoreError> {
+        let person = sight.unwrap_or_else(PersonId::owner);
+        let kept = self.store.person_time(person).await?.zone;
+        let known = kept.and_then(|name| Some((TimeZone::get(&name).ok()?, name)));
+        Ok(known.unwrap_or_else(|| {
+            let zone = TimeZone::system();
+            let name = zone.iana_name().unwrap_or("UTC").to_owned();
+            (zone, name)
+        }))
+    }
+
+    /// What a turn is told of the time, which the model cannot know: as whoever it answers reads
+    /// it. It goes after all else, so that what comes before stays cached.
+    pub(crate) async fn time_line(&self, turn: TurnId) -> String {
+        let zone = async {
+            let asker = self.store.turn_asker(turn).await?;
+            self.zone_of(asker).await
+        };
+        match zone.await {
+            Ok((zone, name)) => {
+                let time = Zoned::now().with_time_zone(zone);
+                let time = time.strftime("%A %Y-%m-%d %H:%M");
+                format!("\n\n[Now for the person: {time}, {name}]")
+            }
+            Err(error) => {
+                log("could not read the time zone of the person", &error);
+                String::new()
+            }
+        }
+    }
+
+    async fn writing(
+        &self,
+        sight: Sight,
+        by: String,
+        conversation_id: Option<ConversationId>,
+    ) -> Result<Writing, StoreError> {
+        let (zone, zone_name) = self.zone_of(sight.clone()).await?;
+        Ok(Writing {
+            sight,
+            zone,
+            zone_name,
+            now: now(),
+            by,
+            conversation_id,
+        })
+    }
+
+    /// Writes several things, all or none.
+    async fn put_items(
+        &self,
+        writing: Writing,
+        mut inputs: Vec<ItemInput>,
+    ) -> Result<Vec<Item>, CoreError> {
+        let mut ids = Vec::with_capacity(inputs.len());
+        for input in &mut inputs {
+            let id = input.id.clone().unwrap_or_else(ItemId::random);
+            self.seal(&writing.sight, &id, input).await?;
+            ids.push(id);
+        }
+        let (sight, author, at) = (writing.sight.clone(), writing.author(), writing.now);
+        let saved = self
+            .store
+            .change_items(sight, ids.clone(), author, at, move |index, before| {
+                let (Some(input), Some(id)) = (inputs.get(index), ids.get(index)) else {
+                    return Err(StoreError::NotFound("item"));
+                };
+                writing.apply(input, id, before).map(Some)
+            })
+            .await?;
+        self.items_changed();
+        Ok(saved.into_iter().flatten().collect())
+    }
+
+    /// Seals the secrets written, so that they reach the database no other way.
+    async fn seal(
+        &self,
+        sight: &Sight,
+        id: &ItemId,
+        input: &mut ItemInput,
+    ) -> Result<(), CoreError> {
+        let Some(data) = &mut input.data else {
+            return Ok(());
+        };
+        let kind: Option<&Kind> = match &input.kind {
+            Some(kind) => kinds::of(kind).ok(),
+            None => match &input.id {
+                Some(id) => {
+                    let item = self.store.item(sight.clone(), id.clone()).await?;
+                    kinds::of(&item.kind).ok()
+                }
+                None => None,
+            },
+        };
+        let secrets = kind
+            .into_iter()
+            .flat_map(|kind| kind.fields)
+            .filter(|field| field.holds == Type::Secret);
+        for field in secrets {
+            match data.get(field.name) {
+                Some(Value::String(typed)) if field.holds.takes(&json!(typed)) => {
+                    let secret = Secret::new(typed.clone());
+                    let vault = self.accounts.vault()?;
+                    let sealed = vault.seal(&vault_id(id, field.name), &secret)?;
+                    let kept = json!({
+                        "nonce": hex(&sealed.nonce),
+                        "value": hex(&sealed.value),
+                        "ends": sealed.tail,
+                    });
+                    data.insert(field.name.to_owned(), kept);
+                }
+                // What was shown of it, written back: it stays as it is.
+                Some(Value::Object(shown)) if shown.len() == 1 && shown.contains_key("ends") => {
+                    data.remove(field.name);
+                }
+                None | Some(Value::Null) => {}
+                Some(_) => {
+                    let why = format!("{} takes a text", field.name);
+                    return Err(StoreError::Refused(why).into());
+                }
+            }
+        }
+        Ok(())
+    }
+
+    async fn finish_items(
+        &self,
+        writing: Writing,
+        ids: Vec<ItemId>,
+        done: bool,
+    ) -> Result<Vec<Item>, CoreError> {
+        let (sight, author, at) = (writing.sight.clone(), writing.author(), writing.now);
+        let saved = self
+            .store
+            .change_items(sight, ids, author, at, move |_, before| {
+                before.map(|item| writing.done(item, done)).transpose()
+            })
+            .await?;
+        self.items_changed();
+        Ok(saved.into_iter().flatten().collect())
+    }
+
+    async fn remove_items(&self, writing: Writing, ids: Vec<ItemId>) -> Result<(), CoreError> {
+        let (sight, author, at) = (writing.sight.clone(), writing.author(), writing.now);
+        self.store
+            .change_items(sight, ids, author, at, |_, _| Ok(None))
+            .await?;
+        self.items_changed();
+        Ok(())
+    }
+
+    async fn undo(&self, writing: Writing, what: Undo) -> Result<Undone, CoreError> {
+        let sight = writing.sight.clone();
+        let undone = self
+            .store
+            .undo_items(sight, what, move |item| writing.restored(item))
+            .await?;
+        self.items_changed();
+        Ok(undone)
+    }
+
+    /// Tells the pages, and lets the clock see whether the next reminder is another.
+    pub(crate) fn items_changed(&self) {
+        self.rescheduled.notify_one();
+        self.tell(Event::Items);
+    }
+}
+
+/// What a reminder was about: the time of the thing it told of.
+pub(crate) fn stamp_of(item: &Item) -> String {
+    match item.due_at {
+        Some(due_at) => (due_at / 1000).to_string(),
+        None => item.day.clone().unwrap_or_default(),
+    }
+}
+
+/// What the buttons of a reminder do.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Pressed {
+    Done,
+    InAnHour,
+    Tomorrow,
+}
+
+fn vault_id(id: &ItemId, field: &str) -> String {
+    format!("item:{id}:{field}")
+}
+
+fn sealed(value: &Value) -> Option<Sealed> {
+    let part = |name: &str| value.get(name)?.as_str();
+    Some(Sealed {
+        nonce: from_hex(part("nonce")?)?,
+        value: from_hex(part("value")?)?,
+        tail: part("ends")?.to_owned(),
+    })
+}
+
+/// A thing as it is shown: of a sealed field only its end.
+fn masked(mut item: Item) -> Item {
+    mask(&mut item.data);
+    item
+}
+
+fn mask(data: &mut Map<String, Value>) {
+    for value in data.values_mut() {
+        if let Some(sealed) = sealed(value) {
+            *value = json!({ "ends": sealed.tail });
+        }
+    }
+}

@@ -109,6 +109,12 @@ fn told(said: &mpsc::Receiver<Told>, stop: &AtomicBool) -> Option<Told> {
     None
 }
 
+/// What it was asked, without the line of the time that ends every turn, which no test can know.
+fn without_the_time(prompt: &str) -> &str {
+    let time = prompt.rsplit_once("\n\n[Now for the person: ");
+    time.map_or(prompt, |(asked, _)| asked)
+}
+
 /// Tells one use of a tool from another, in the whole process.
 fn next_use() -> u64 {
     static LAST: AtomicU64 = AtomicU64::new(1000);
@@ -503,7 +509,7 @@ fn claude() -> io::Result<()> {
         running = Some(thread::spawn(move || {
             let prompt = message["message"]["content"][0]["text"]
                 .as_str()
-                .unwrap_or_default();
+                .map_or("", without_the_time);
             let given = ClaudeGiven {
                 session: &session,
                 read_also: &read_also,
@@ -950,7 +956,9 @@ fn codex_turn(params: &Value, turn: &str, given: &Given, stop: &AtomicBool, answ
     let notify = |method: &str, params: Value| {
         emit(&json!({"method": method, "params": params}).to_string());
     };
-    let prompt = params["input"][0]["text"].as_str().unwrap_or_default();
+    let prompt = params["input"][0]["text"]
+        .as_str()
+        .map_or("", without_the_time);
     let end = Turn {
         prompt,
         session: thread.as_str().unwrap_or_default(),

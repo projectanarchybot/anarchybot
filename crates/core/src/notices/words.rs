@@ -19,6 +19,16 @@ pub(super) struct Words {
     pub(super) too_long: &'static str,
     pub(super) tied: &'static str,
     pub(super) no_conversation: &'static str,
+    pub(super) reminder: &'static str,
+    /// Before the time of one that went by.
+    pub(super) was_due: &'static str,
+    /// How a day and an hour are written.
+    pub(super) time: &'static str,
+    pub(super) done: &'static str,
+    pub(super) in_an_hour: &'static str,
+    pub(super) tomorrow: &'static str,
+    pub(super) noted: &'static str,
+    pub(super) already_moved: &'static str,
 }
 
 const PT: Words = Words {
@@ -37,6 +47,14 @@ const PT: Words = Words {
     too_long: "O pedido é grande demais para mostrar aqui. Responda pela tela.",
     tied: "Conectado. Os avisos chegam aqui.",
     no_conversation: "Ainda não há uma conversa para receber esta mensagem.",
+    reminder: "Lembrete",
+    was_due: "Era para ",
+    time: "%d/%m %H:%M",
+    done: "Feito",
+    in_an_hour: "Em 1 hora",
+    tomorrow: "Amanhã",
+    noted: "Anotado",
+    already_moved: "Isto já mudou",
 };
 
 const EN: Words = Words {
@@ -55,6 +73,14 @@ const EN: Words = Words {
     too_long: "The request is too long to show here. Answer it on the screen.",
     tied: "Connected. Notices arrive here.",
     no_conversation: "There is no conversation to take this message yet.",
+    reminder: "Reminder",
+    was_due: "It was due ",
+    time: "%b %-d, %H:%M",
+    done: "Done",
+    in_an_hour: "In 1 hour",
+    tomorrow: "Tomorrow",
+    noted: "Noted",
+    already_moved: "This already changed",
 };
 
 pub(super) const fn of(language: Language) -> &'static Words {

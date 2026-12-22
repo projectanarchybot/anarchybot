@@ -8,8 +8,8 @@ use jiff::{Timestamp, ToSpan, civil::Time, tz::TimeZone};
 /// A time missed by this much or more, because the server was not running, is let go.
 const TOO_LATE: i64 = 6 * 60 * 60 * 1000;
 const MINUTE: i64 = 60_000;
-/// Days looked ahead: more than the longest wait, which is for a day of the next month.
-const AHEAD: i32 = 62;
+/// Days looked ahead: more than the longest wait, which is for a day of the next year.
+const AHEAD: i32 = 400;
 
 /// The first time after `after` a routine runs by the clock. Absent when it runs otherwise.
 ///
@@ -23,6 +23,7 @@ pub(crate) fn next(when: &When, zone: &TimeZone, after: i64) -> Option<i64> {
             days,
             at,
             month_day,
+            month,
         } => {
             let at = time_of_day(at)?;
             let today = Timestamp::from_millisecond(after)
@@ -35,6 +36,7 @@ pub(crate) fn next(when: &When, zone: &TimeZone, after: i64) -> Option<i64> {
                     // Past the end of the month means its last day.
                     Some(day) => {
                         i16::from(date.day()) == i16::from(*day).min(date.days_in_month().into())
+                            && month.is_none_or(|month| i16::from(month) == i16::from(date.month()))
                     }
                     None => days.iter().any(|day| {
                         i16::from(*day) == i16::from(date.weekday().to_monday_one_offset())
@@ -130,6 +132,7 @@ mod tests {
             days: days.to_vec(),
             at: time.to_owned(),
             month_day,
+            month: None,
         }
     }
 
@@ -176,6 +179,36 @@ mod tests {
         let leap = at(&zone, "2028-02-01T00:00")?;
         let found = next(&clock(&[], "08:00", Some(30)), &zone, leap);
         assert_eq!(shown(&zone, found)?, "2028-02-29 08:00");
+        Ok(())
+    }
+
+    /// Ten years of anniversaries from every day of the month, in every zone.
+    #[test]
+    fn once_a_year_on_its_day_or_on_the_last_of_the_month() -> Result<()> {
+        for name in ZONES {
+            let zone = zone(name)?;
+            for (month, day) in [(1, 1), (2, 28), (2, 29), (4, 30), (10, 4), (12, 31)] {
+                let yearly = When::Clock {
+                    days: Vec::new(),
+                    at: "00:00".to_owned(),
+                    month_day: Some(day),
+                    month: Some(month),
+                };
+                let from = at(&zone, "2027-01-01T12:00")?;
+                let to = at(&zone, "2037-01-01T12:00")?;
+                let found = runs(&yearly, &zone, from, to);
+
+                // The first of January 2027 had begun when it was asked.
+                let expected = if (month, day) == (1, 1) { 9 } else { 10 };
+                assert_eq!(found.len(), expected, "{name} {month}-{day}");
+                for one in found {
+                    let date = local(&zone, one)?.date();
+                    assert_eq!(date.month(), i8::try_from(month)?);
+                    let last = i8::try_from(day)?.min(date.days_in_month());
+                    assert_eq!(date.day(), last, "{name} {date}");
+                }
+            }
+        }
         Ok(())
     }
 

@@ -1,6 +1,6 @@
 //! What is worth telling a person who is away, decided in one place for every way of telling: a
 //! request waiting for them, an answer that ended or failed, a routine that failed, the limit of
-//! the month near its end. Nothing is sent about a conversation a visible tab is showing, and no notice carries text of one unless
+//! the month near its end, a thing whose time came. Nothing is sent about a conversation a visible tab is showing, and no notice carries text of one unless
 //! the person turned that on.
 
 mod telegram;
@@ -8,22 +8,28 @@ mod words;
 
 use std::{
     collections::{HashMap, HashSet},
-    fmt::Write,
     sync::{Arc, Mutex, MutexGuard, PoisonError},
     time::Duration,
 };
 
 use anarchy_store::{
-    AgentId, ApprovalId, Asked, BrowserId, ConnectorError, ConversationId, Language, NoticeKinds,
-    NoticePreferences, NoticeWay, PushSubscription, Sealed,
+    AgentId, ApprovalId, Asked, BrowserId, ConnectorError, ConversationId, Item, ItemId, Language,
+    NoticeKinds, NoticePreferences, NoticeWay, PersonId, PushSubscription, Sealed,
 };
 use anarchy_tools::{Delivery, Http, PushMessage, Subscription, VapidKey, text::clean};
+use jiff::{Timestamp, civil::DateTime};
 use sha2::{Digest, Sha256};
 use tokio::sync::{Notify, mpsc};
 
 pub(crate) use telegram::listen;
 
-use crate::{Core, CoreError, Inner, browsers::IDLE_END, log, now, vault::Secret};
+use crate::{
+    Core, CoreError, Inner,
+    browsers::IDLE_END,
+    items::stamp_of,
+    log, now,
+    vault::{Secret, hex},
+};
 
 /// What the key of the push services is sealed under. No secret nor engine key can have it.
 const PUSH_KEY_ID: &str = "notices:push";
@@ -34,6 +40,8 @@ const SNIPPET: usize = 120;
 const LASTING: Duration = Duration::from_secs(24 * 60 * 60);
 /// The part of the limit of the month from which the person is told.
 const NEAR_LIMIT: f64 = 0.8;
+/// A reminder this long after its time says when it was.
+const LATE: i64 = 5 * 60 * 1000;
 /// Who tells what no agent or routine does.
 const PROGRAM: &str = "anarchy";
 
@@ -67,6 +75,7 @@ enum Kind {
     RoutineFailed,
     NearLimit,
     LimitReached,
+    Reminder,
 }
 
 impl Kind {
@@ -76,6 +85,7 @@ impl Kind {
             Self::Answered | Self::Failed => kinds.answers,
             Self::RoutineFailed => kinds.routines,
             Self::NearLimit | Self::LimitReached => kinds.limit,
+            Self::Reminder => kinds.reminders,
         }
     }
 }
@@ -88,11 +98,28 @@ struct Notice {
     /// What was said or asked.
     about: String,
     approval_id: Option<ApprovalId>,
+    /// The thing a reminder is about.
+    item: Option<Reminded>,
+}
+
+/// What a reminder says of its thing, besides the title.
+struct Reminded {
+    id: ItemId,
+    /// Absent: everybody is told.
+    owner: Option<PersonId>,
+    /// When it was for, as its person reads it.
+    when: Option<DateTime>,
+    /// That time went by before it could be told.
+    late: bool,
+    stamp: String,
 }
 
 impl Notice {
     /// What tells it from the others, and where it leads.
     fn place(&self) -> (String, String) {
+        if let Some(item) = &self.item {
+            return (item.id.to_string(), "#/".to_owned());
+        }
         match (&self.conversation_id, self.kind) {
             (Some(id), _) => (id.to_string(), format!("#/conversa/{id}")),
             (None, Kind::NearLimit | Kind::LimitReached) => {
@@ -203,6 +230,7 @@ impl Inner {
                 about: telegram::asked_for(&asked),
                 conversation_id: Some(asked.conversation_id),
                 approval_id: Some(asked.approval.id),
+                item: None,
             },
             Happened::Ended {
                 conversation_id,
@@ -225,6 +253,7 @@ impl Inner {
                     who,
                     about: text,
                     approval_id: None,
+                    item: None,
                 }
             }
             Happened::RoutineOff {
@@ -236,6 +265,7 @@ impl Inner {
                 who: name,
                 about: String::new(),
                 approval_id: None,
+                item: None,
             },
             Happened::Spent(cost) => {
                 let spending = self.store.spending(now()).await?;
@@ -249,6 +279,7 @@ impl Inner {
                     who: PROGRAM.to_owned(),
                     about: String::new(),
                     approval_id: None,
+                    item: None,
                 }
             }
         };
@@ -259,12 +290,53 @@ impl Inner {
         if watched {
             return Ok(());
         }
+        self.send_notice(&notice, answered_on_telegram).await
+    }
+
+    /// Tells of a thing whose time came: the browsers of its person, and the chat, which is the
+    /// owner's, unless it is somebody else's. `time` is when it was to be told.
+    pub(crate) async fn remind(
+        self: &Arc<Self>,
+        item: &Item,
+        time: i64,
+        now: i64,
+    ) -> Result<(), CoreError> {
+        let zone = self.zone_of(item.owner.clone()).await?.0;
+        let was_for = item.due_at.unwrap_or(time);
+        let when = Timestamp::from_millisecond(was_for).ok();
+        let notice = Notice {
+            kind: Kind::Reminder,
+            conversation_id: None,
+            who: clean(&item.title).into_owned(),
+            about: item.text.clone(),
+            approval_id: None,
+            item: Some(Reminded {
+                id: item.id.clone(),
+                owner: item.owner.clone(),
+                when: when.map(|at| at.to_zoned_datetime(zone).datetime()),
+                late: now - was_for.min(time) > LATE,
+                stamp: stamp_of(item),
+            }),
+        };
+        self.send_notice(&notice, false).await
+    }
+
+    async fn send_notice(
+        self: &Arc<Self>,
+        notice: &Notice,
+        answered_on_telegram: bool,
+    ) -> Result<(), CoreError> {
         let preferences = self.store.notice_preferences().await?;
         if notice.kind.wanted(preferences.push) {
-            self.push(&notice, preferences.with_text).await?;
+            self.push(notice, preferences.with_text).await?;
         }
-        if notice.kind.wanted(preferences.telegram) && !answered_on_telegram {
-            self.notify_on_telegram(&notice, preferences.with_text)
+        let of_another = notice
+            .item
+            .as_ref()
+            .and_then(|item| item.owner.as_ref())
+            .is_some_and(|owner| *owner != PersonId::owner());
+        if notice.kind.wanted(preferences.telegram) && !answered_on_telegram && !of_another {
+            self.notify_on_telegram(notice, preferences.with_text)
                 .await?;
         }
         Ok(())
@@ -278,7 +350,8 @@ impl Inner {
 
     /// Sends to every browser that subscribed, without waiting for the services.
     async fn push(self: &Arc<Self>, notice: &Notice, with_text: bool) -> Result<(), CoreError> {
-        let subscriptions = self.store.subscriptions(now() - IDLE_END).await?;
+        let of = notice.item.as_ref().and_then(|item| item.owner.clone());
+        let subscriptions = self.store.subscriptions(now() - IDLE_END, of).await?;
         if subscriptions.is_empty() {
             return Ok(());
         }
@@ -376,12 +449,25 @@ fn body(notice: &Notice, with_text: bool, words: &words::Words) -> String {
         Kind::RoutineFailed => words.routine_failed,
         Kind::NearLimit => words.near_limit,
         Kind::LimitReached => words.limit_reached,
+        Kind::Reminder => words.reminder,
+    };
+    let happened = match notice
+        .item
+        .as_ref()
+        .and_then(|item| Some((item.when?, item.late)))
+    {
+        Some((when, late)) => {
+            let joined = if late { words.was_due } else { "" };
+            let at = when.strftime(words.time);
+            format!("{happened}\n{joined}{at}")
+        }
+        None => happened.to_owned(),
     };
     let snippet = snippet(&notice.about);
     if with_text && !snippet.is_empty() {
         format!("{happened}\n{snippet}")
     } else {
-        happened.to_owned()
+        happened
     }
 }
 
@@ -406,14 +492,7 @@ fn reached(before: f64, after: f64, limit: f64) -> Option<Kind> {
 /// The same for every notice with the tag, so that a later one replaces an earlier that is still
 /// on its way.
 fn topic(tag: &str) -> String {
-    Sha256::digest(tag.as_bytes())
-        .iter()
-        .take(16)
-        .fold(String::new(), |mut hex, byte| {
-            // Writing to a string cannot fail.
-            let _ = write!(hex, "{byte:02x}");
-            hex
-        })
+    hex(&Sha256::digest(tag.as_bytes())[..16])
 }
 
 impl Core {
@@ -435,7 +514,7 @@ impl Core {
     pub async fn notices(&self, browser: &BrowserId) -> Result<NoticeStatus, CoreError> {
         let inner = &self.inner;
         let key = inner.push_identity().await?;
-        let subscriptions = inner.store.subscriptions(now() - IDLE_END);
+        let subscriptions = inner.store.subscriptions(now() - IDLE_END, None);
         let (preferences, subscriptions, telegram) = tokio::try_join!(
             inner.store.notice_preferences(),
             subscriptions,
@@ -511,6 +590,7 @@ mod tests {
             who: "Nina".to_owned(),
             about: about.to_owned(),
             approval_id: None,
+            item: None,
         }
     }
 

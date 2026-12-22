@@ -6,7 +6,7 @@
 //! environment of the processes of that user.
 
 use std::{
-    fmt,
+    fmt::{self, Write as _},
     fs::{self, OpenOptions},
     io::{self, Write},
     os::unix::fs::OpenOptionsExt,
@@ -117,6 +117,25 @@ impl Vault {
             .map(Secret::new)
             .map_err(|_| CoreError::Crypto)
     }
+}
+
+/// Bytes as hexadecimal, two digits each.
+pub(crate) fn hex(bytes: &[u8]) -> String {
+    bytes.iter().fold(String::new(), |mut hex, byte| {
+        // Writing to a string cannot fail.
+        let _ = write!(hex, "{byte:02x}");
+        hex
+    })
+}
+
+pub(crate) fn from_hex(text: &str) -> Option<Vec<u8>> {
+    let (pairs, rest) = text.as_bytes().as_chunks::<2>();
+    let digit = |byte: u8| char::from(byte).to_digit(16);
+    pairs
+        .iter()
+        .map(|[high, low]| u8::try_from(digit(*high)? * 16 + digit(*low)?).ok())
+        .collect::<Option<_>>()
+        .filter(|_| rest.is_empty())
 }
 
 fn payload<'a>(id: &'a str, msg: &'a [u8]) -> Payload<'a, 'a> {

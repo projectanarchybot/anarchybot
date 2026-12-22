@@ -1,22 +1,24 @@
 //! What the team does without being asked. A run is a message like any other, written in place of
 //! the person, so that the queue, the permissions, the limits and stopping work as they always do.
 
-mod calendar;
+pub(crate) mod calendar;
 
-use std::{path::Path, sync::Arc, time::Duration};
+use std::path::Path;
 
 use anarchy_store::{
-    ConversationId, Fired, Firing, MessageId, NewMessage, OffReason, ProjectId, Routine, RoutineId,
-    RoutinePlan, StoreError, When,
+    ConversationId, Fired, Firing, MessageId, NewMessage, OffReason, PersonId, ProjectId, Routine,
+    RoutineId, RoutinePlan, StoreError, When,
 };
 use hmac::{Hmac, KeyInit, Mac};
 use jiff::tz::TimeZone;
 use sha2::Sha256;
-use tokio::time::sleep;
 
 use crate::{
-    Core, CoreError, Event, Inner, LONGEST_TASK, existing_folder, log, notices::Happened, now,
-    prompt::outside_data, vault::Secret,
+    Core, CoreError, Event, Inner, LONGEST_TASK, existing_folder, log,
+    notices::Happened,
+    now,
+    prompt::outside_data,
+    vault::{Secret, from_hex, hex},
 };
 
 const LONGEST_NAME: usize = 80;
@@ -24,11 +26,6 @@ const LONGEST_NAME: usize = 80;
 const SHORTEST_INTERVAL: u32 = 5;
 const LONGEST_INTERVAL: u32 = 31 * 24 * 60;
 const LONGEST_DELIVERY: usize = 200;
-/// The clock of a computer that slept is not the one that counts while waiting, so the wait is cut
-/// in pieces and the time of day looked at again.
-const LONGEST_NAP: Duration = Duration::from_secs(60);
-/// So that one that cannot be moved forward is not tried without rest.
-const SHORTEST_NAP: Duration = Duration::from_secs(1);
 const SECRET_BYTES: usize = 32;
 /// Stands in for the secret of a routine that does not exist, so that the answer takes as long.
 const NOBODY: &str = "0000000000000000000000000000000000000000000000000000000000000000";
@@ -61,6 +58,7 @@ impl Core {
         &self,
         project_id: ProjectId,
         plan: RoutinePlan,
+        by: PersonId,
     ) -> Result<(), CoreError> {
         let (plan, zone) = checked(plan)?;
         let store = &self.inner.store;
@@ -76,7 +74,7 @@ impl Core {
             None if plan.on => calendar::next(&plan.when, &zone, at),
             None => None,
         };
-        store.save_routine(plan, project_id, next, at).await?;
+        store.save_routine(plan, project_id, next, by, at).await?;
         self.inner.rescheduled.notify_one();
         self.inner.tell(Event::Routines);
         Ok(())
@@ -97,10 +95,14 @@ impl Core {
     ///
     /// Fails when there is no such routine or agent, the folder is gone or the last run has not
     /// ended.
-    pub async fn run_routine(&self, id: RoutineId) -> Result<(), CoreError> {
+    pub async fn run_routine(&self, id: RoutineId, by: PersonId) -> Result<(), CoreError> {
         let routine = self.inner.store.routine(id).await?;
         let task = routine.plan.task.clone();
-        match self.inner.fire(&routine, task, None, None).await? {
+        match self
+            .inner
+            .fire(&routine, task, None, None, Some(by))
+            .await?
+        {
             Fired::Started { .. } => Ok(()),
             Fired::Busy | Fired::Repeated => Err(CoreError::Busy),
         }
@@ -114,7 +116,7 @@ impl Core {
     pub async fn new_call_secret(&self, id: RoutineId) -> Result<Secret, CoreError> {
         let mut bytes = [0; SECRET_BYTES];
         getrandom::fill(&mut bytes).map_err(|_| CoreError::Crypto)?;
-        let secret = Secret::new(bytes.iter().map(|byte| format!("{byte:02x}")).collect());
+        let secret = Secret::new(hex(&bytes));
         let sealed = self
             .inner
             .accounts
@@ -161,7 +163,11 @@ impl Core {
         }
         let task = with_data(&routine.plan.task, body);
         let delivery = delivery.map(|id| id.chars().take(LONGEST_DELIVERY).collect());
-        match self.inner.fire(&routine, task, None, delivery).await? {
+        match self
+            .inner
+            .fire(&routine, task, None, delivery, None)
+            .await?
+        {
             Fired::Started { .. } | Fired::Repeated => Ok(()),
             Fired::Busy => Err(CoreError::Busy),
         }
@@ -178,7 +184,7 @@ impl Core {
 }
 
 impl Inner {
-    async fn run_due(&self, at: i64) -> Result<(), CoreError> {
+    pub(crate) async fn run_due(&self, at: i64) -> Result<(), CoreError> {
         for routine in self.store.due_routines(at).await? {
             let id = routine.plan.id.clone();
             let (Some(scheduled), Ok(zone)) = (routine.next, TimeZone::get(&routine.plan.zone))
@@ -193,7 +199,7 @@ impl Inner {
                 continue;
             }
             let task = routine.plan.task.clone();
-            match self.fire(&routine, task, Some(next), None).await {
+            match self.fire(&routine, task, Some(next), None, None).await {
                 // Or it turned itself off, which the list tells.
                 Ok(_) | Err(CoreError::Folder | CoreError::Store(StoreError::NotFound(_))) => {}
                 Err(error) => {
@@ -213,6 +219,7 @@ impl Inner {
         task: String,
         next: Option<Option<i64>>,
         delivery: Option<String>,
+        runner: Option<PersonId>,
     ) -> Result<Fired, CoreError> {
         let plan = &routine.plan;
         self.check_still_possible(routine).await?;
@@ -232,6 +239,7 @@ impl Inner {
                 conversation_id: ConversationId::random(),
                 next,
                 delivery,
+                runner,
             })
             .await?;
         let Fired::Started {
@@ -297,37 +305,6 @@ impl Inner {
     }
 }
 
-/// Sleeps until the next time of a routine, and runs what is due. Never ends by itself.
-pub(crate) async fn keep_time(inner: Arc<Inner>) {
-    loop {
-        let next = inner.store.next_routine_at().await.unwrap_or_else(|error| {
-            log("could not read when a routine runs", &error);
-            None
-        });
-        let changed = inner.rescheduled.notified();
-        let waiting = async {
-            let Some(next) = next else {
-                return std::future::pending().await;
-            };
-            loop {
-                let left = u64::try_from(next.saturating_sub(now())).unwrap_or_default();
-                if left == 0 {
-                    return;
-                }
-                sleep(Duration::from_millis(left).min(LONGEST_NAP)).await;
-            }
-        };
-        tokio::select! {
-            () = changed => continue,
-            () = waiting => {}
-        }
-        if let Err(error) = inner.run_due(now()).await {
-            log("could not run the routines that were due", &error);
-        }
-        sleep(SHORTEST_NAP).await;
-    }
-}
-
 /// The plan as it is kept, with its time zone.
 fn checked(mut plan: RoutinePlan) -> Result<(RoutinePlan, TimeZone), CoreError> {
     plan.name = plan.name.trim().to_owned();
@@ -346,6 +323,7 @@ fn checked(mut plan: RoutinePlan) -> Result<(RoutinePlan, TimeZone), CoreError> 
             days,
             at,
             month_day,
+            month,
         } => {
             days.sort_unstable();
             days.dedup();
@@ -353,7 +331,8 @@ fn checked(mut plan: RoutinePlan) -> Result<(RoutinePlan, TimeZone), CoreError> 
                 Some(day) => (1..=31).contains(day),
                 None => !days.is_empty() && days.iter().all(|day| (1..=7).contains(day)),
             };
-            on_some_day && calendar::time_of_day(at).is_some()
+            // A year between runs is for the things, not for a routine.
+            month.is_none() && on_some_day && calendar::time_of_day(at).is_some()
         }
     };
     match TimeZone::get(&plan.zone) {
@@ -379,16 +358,6 @@ fn proves(proof: Proof<'_>, secret: &str, body: &[u8]) -> Result<bool, CoreError
             mac(secret, body)?.verify_slice(&signature).is_ok()
         }
     })
-}
-
-fn from_hex(text: &str) -> Option<Vec<u8>> {
-    let (pairs, rest) = text.as_bytes().as_chunks::<2>();
-    let digit = |byte: u8| char::from(byte).to_digit(16);
-    pairs
-        .iter()
-        .map(|[high, low]| u8::try_from(digit(*high)? * 16 + digit(*low)?).ok())
-        .collect::<Option<_>>()
-        .filter(|_| rest.is_empty())
 }
 
 /// The task followed by what a call brought, between marks the data cannot guess.
