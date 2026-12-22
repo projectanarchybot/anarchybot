@@ -17,7 +17,7 @@
   {#if attachments.length > 0}
     <ul class="flex flex-col gap-3 overflow-y-auto">
       {#each attachments as attachment (attachment.id)}
-        {@const picture = attachment.kind === 'image'}
+        {const picture = $derived(attachment.kind === 'image')}
         <li class="flex items-center gap-2.5">
           <IconTile icon={picture ? 'image' : 'fileText'} tone={picture ? 'blue' : 'violet'} />
           <span class="min-w-0 flex-1 truncate" title={attachment.name}>{attachment.name}</span>

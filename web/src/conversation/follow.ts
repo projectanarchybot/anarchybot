@@ -68,7 +68,7 @@ export function whenNear(callback: () => void): Attachment<HTMLElement> {
         observer.disconnect()
         callback()
       },
-      { root: element.closest('[data-scroller]'), rootMargin: '600px 0px 0px' },
+      { root: element.closest('[data-scroller]'), rootMargin: '1200px 0px 0px' },
     )
     observer.observe(element)
     return () => observer.disconnect()

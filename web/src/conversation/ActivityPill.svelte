@@ -30,7 +30,7 @@
   <button
     type="button"
     class={[
-      'flex h-10 flex-none items-center justify-center rounded-full bg-white font-semibold text-[#101214] disabled:opacity-60 @max-[359px]:w-10 @min-[360px]:px-4',
+      'finger flex h-10 flex-none items-center justify-center rounded-full bg-white font-semibold text-[#101214] disabled:opacity-60 @max-[359px]:w-10 @min-[360px]:px-4',
       narrow,
     ]}
     aria-label={label}
@@ -50,7 +50,7 @@
       <span class="text-20 font-medium text-pill-green tabular-nums">{stopwatch(now() - activity.since)}</span>
       <button
         type="button"
-        class="flex size-10 flex-none items-center justify-center rounded-full border-2 border-pill-red"
+        class="finger flex size-10 flex-none items-center justify-center rounded-full border-2 border-pill-red"
         aria-label={t.pill.stop(agent.name)}
         title={t.pill.stop(agent.name)}
         onclick={onstop}

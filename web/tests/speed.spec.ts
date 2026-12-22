@@ -43,13 +43,18 @@ const switchTo = (page: Page, title: string) =>
 test('changes conversation without a wait', async ({ page }) => {
   await page.goto('/?scene=still')
   await expect(page.locator('article').first()).toBeVisible()
-  const first = await switchTo(page, 'Tela de agenda no celular')
+  const firsts: number[] = []
+  for (let i = 0; i < 5; i++) {
+    await page.reload()
+    await expect(page.locator('article').first()).toBeVisible()
+    firsts.push(await switchTo(page, 'Tela de agenda no celular'))
+  }
   const times: number[] = []
   for (let i = 0; i < 8; i++) {
     times.push(await switchTo(page, i % 2 ? 'Tela de agenda no celular' : 'Pix cobrado em dobro'))
   }
-  console.log(`switch: first ${first.toFixed(1)} ms, then median ${median(times).toFixed(1)} ms (${show(times)})`)
-  expect(first).toBeLessThan(SWITCH_MS * 2)
+  console.log(`switch: first time median ${median(firsts).toFixed(1)} ms (${show(firsts)}), then median ${median(times).toFixed(1)} ms (${show(times)})`)
+  expect(median(firsts)).toBeLessThan(SWITCH_MS)
   expect(median(times)).toBeLessThan(SWITCH_MS)
 })
 

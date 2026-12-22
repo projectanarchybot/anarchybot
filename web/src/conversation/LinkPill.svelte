@@ -9,7 +9,7 @@
 </script>
 
 {#if app.link.state === 'offline'}
-  {@const seconds = Math.max(0, Math.ceil((app.link.retryAt - now()) / 1000))}
+  {const seconds = $derived(Math.max(0, Math.ceil((app.link.retryAt - now()) / 1000)))}
   <Pill top={t.pill.retryIn(seconds)} bottom={t.pill.offline}>
     {#snippet lead()}<IconTile icon="wifiOff" tone="pillOrange" size={40} round />{/snippet}
   </Pill>

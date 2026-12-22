@@ -145,7 +145,7 @@
       {/each}
 
       {#each changes.reviews as review, index (index)}
-        {@const reviewer = app.agent(review.agentId)}
+        {const reviewer = $derived(app.agent(review.agentId))}
         <div class="flex items-start gap-3">
           <AgentBadge agent={reviewer} size={32} />
           <div class="min-w-0 flex-1 rounded-[18px] bg-field px-4 py-3 max-mid:bg-panel">

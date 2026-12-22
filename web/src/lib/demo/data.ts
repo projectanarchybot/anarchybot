@@ -1,4 +1,5 @@
 /** Made-up project used while the server does not exist. Same content as the approved drawing. */
+import { PAGE } from '../conversation.svelte'
 import type { Activity, Agent, Conversation, DiffLine, Message, Workspace } from '../protocol'
 
 export const agents: Agent[] = [
@@ -208,7 +209,7 @@ const agenda: Conversation = {
   title: 'Tela de agenda no celular',
   agentIds: ['dora', 'ivo'],
   hasOlder: true,
-  messages: history.slice(-30),
+  messages: history.slice(-PAGE),
   activities: [],
   attachments: [],
 }
@@ -217,7 +218,7 @@ export const conversations: Conversation[] = [pix, whatsapp, agenda, dependencia
 
 export function olderThan(messageId: string): { messages: Message[]; hasOlder: boolean } {
   const end = history.findIndex((message) => message.id === messageId)
-  const start = Math.max(0, end - 30)
+  const start = Math.max(0, end - PAGE)
   return { messages: history.slice(start, Math.max(0, end)), hasOlder: start > 0 }
 }
 

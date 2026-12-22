@@ -32,16 +32,16 @@
     {:else if token.type === 'br'}
       <br />
     {:else if token.type === 'link'}
-      {@const link = token as Tokens.Link}
-      {@const href = safeHref(link.href)}
+      {const link = $derived(token as Tokens.Link)}
+      {const href = $derived(safeHref(link.href))}
       {#if href}
         <a {href} target="_blank" rel="noopener noreferrer">{@render inline(link.tokens)}</a>
       {:else}
         {@render inline(link.tokens)}
       {/if}
     {:else if token.type === 'image'}
-      {@const image = token as Tokens.Image}
-      {@const href = safeHref(image.href)}
+      {const image = $derived(token as Tokens.Image)}
+      {const href = $derived(safeHref(image.href))}
       {#if href}
         <a {href} target="_blank" rel="noopener noreferrer">{image.text || image.href}</a>
       {:else}
@@ -61,10 +61,10 @@
   {#if token.type === 'paragraph'}
     <p>{@render inline((token as Tokens.Paragraph).tokens)}{#if withCaret}{@render caretMark()}{/if}</p>
   {:else if token.type === 'text'}
-    {@const text = token as Tokens.Text}
+    {const text = $derived(token as Tokens.Text)}
     {#if text.tokens}{@render inline(text.tokens)}{:else}{decodeEntities(text.text)}{/if}{#if withCaret}{@render caretMark()}{/if}
   {:else if token.type === 'heading'}
-    {@const heading = token as Tokens.Heading}
+    {const heading = $derived(token as Tokens.Heading)}
     <!-- The page already has its titles, so the answer starts below them. -->
     <svelte:element this={`h${Math.min(6, heading.depth + 2)}`}>
       {@render inline(heading.tokens)}{#if withCaret}{@render caretMark()}{/if}
@@ -73,8 +73,8 @@
     <!-- svelte-ignore a11y_no_noninteractive_tabindex (reachable by keyboard so it can be scrolled) -->
     <pre tabindex="0"><code>{(token as Tokens.Code).text}</code></pre>
   {:else if token.type === 'list'}
-    {@const list = token as Tokens.List}
-    <svelte:element this={list.ordered ? 'ol' : 'ul'} start={list.ordered && list.start !== 1 ? list.start : undefined}>
+    {const list = $derived(token as Tokens.List)}
+    <svelte:element this={list.ordered ? 'ol' : 'ul'} start={typeof list.start === 'number' && list.start !== 1 ? list.start : undefined}>
       {#each list.items as item, index (index)}
         <li>
           {#if item.task}<input type="checkbox" checked={item.checked} disabled aria-label={item.text} />{/if}
@@ -89,7 +89,7 @@
       {#each (token as Tokens.Blockquote).tokens as child, index (index)}{@render block(child, false)}{/each}
     </blockquote>
   {:else if token.type === 'table'}
-    {@const table = token as Tokens.Table}
+    {const table = $derived(token as Tokens.Table)}
     <!-- svelte-ignore a11y_no_noninteractive_tabindex (reachable by keyboard so it can be scrolled) -->
     <div class="table" tabindex="0">
       <table>

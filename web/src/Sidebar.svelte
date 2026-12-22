@@ -55,7 +55,7 @@
     <h2 class="flex h-7.5 flex-none items-center px-3 text-13 text-muted" id="conversations">{t.conversations}</h2>
     <ul class="-m-1 flex flex-col gap-0.5 overflow-y-auto p-1 [scrollbar-width:thin]">
       {#each workspace.conversations as conversation (conversation.id)}
-        {@const current = conversation.id === app.currentId}
+        {const current = $derived(conversation.id === app.currentId)}
         <li>
           <a
             href={conversationHref(conversation.id)}

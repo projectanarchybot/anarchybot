@@ -161,6 +161,17 @@
   background-color: var(--panel);
 }
 
+/* Drawn at 40 pixels, pressed at 44: fingers need more room than the drawing shows. */
+@utility finger {
+  position: relative;
+
+  &::after {
+    position: absolute;
+    inset: -4px;
+    content: '';
+  }
+}
+
 @layer base {
   html,
   body,

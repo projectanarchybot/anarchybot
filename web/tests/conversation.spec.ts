@@ -95,19 +95,34 @@ test('stays at the end while text arrives, but not when the person is reading ab
 
 test('older messages come in above without moving what is being read', async ({ page }) => {
   await page.goto('/?scene=still#/conversa/agenda')
-  await expect(page.locator('article')).toHaveCount(30)
-  const scroller = page.locator('[data-scroller]')
-  // Stops close to the top, where older messages are asked for, with a known message in view.
-  const before = await scroller.evaluate((element) => {
-    element.scrollTop = 300
-    return document.getElementById('message-agenda-571')?.getBoundingClientRect().top
+  const messages = page.locator('article')
+  await expect(messages.first()).toBeAttached()
+  // Goes close to the top, where older messages are asked for, and keeps an eye on the first one there.
+  const before = await page.locator('[data-scroller]').evaluate((scroller) => {
+    scroller.scrollTop = 300
+    const first = scroller.querySelector('article')
+    return { id: first?.id ?? '', top: first?.getBoundingClientRect().top ?? 0, count: scroller.querySelectorAll('article').length }
   })
-  await expect(page.locator('article')).toHaveCount(60)
-  const after = await scroller.evaluate(async () => {
+  await expect.poll(() => messages.count()).toBeGreaterThan(before.count)
+  const after = await page.locator('[data-scroller]').evaluate(async (_, id) => {
     await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
-    return document.getElementById('message-agenda-571')?.getBoundingClientRect().top
-  })
-  expect(Math.abs((after ?? 0) - (before ?? 1e9))).toBeLessThan(2)
+    return document.getElementById(id)?.getBoundingClientRect().top ?? 1e9
+  }, before.id)
+  expect(Math.abs(after - before.top)).toBeLessThan(2)
+})
+
+test('coming back to a long conversation shows only its end again', async ({ page }) => {
+  await page.goto('/?scene=still#/conversa/agenda')
+  const messages = page.locator('article')
+  for (let i = 0; i < 3; i++) {
+    const count = await messages.count()
+    await page.locator('[data-scroller]').evaluate((scroller) => (scroller.scrollTop = 0))
+    await expect.poll(() => messages.count()).toBeGreaterThan(count)
+  }
+  await page.getByRole('link', { name: 'Atualizar dependências' }).click()
+  await page.getByRole('link', { name: 'Tela de agenda no celular' }).click()
+  await expect(page.getByText('Pedido 200')).toBeInViewport()
+  expect(await messages.count()).toBeLessThanOrEqual(45)
 })
 
 test('a new conversation starts with the chosen agents', async ({ page }) => {

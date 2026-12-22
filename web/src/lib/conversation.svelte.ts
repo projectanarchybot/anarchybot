@@ -3,8 +3,8 @@ import { onNextFrame } from './frames'
 import { MarkdownStream } from './markdown'
 import type { Activity, Answer, Approval, Attachment, Changes, Conversation, Message, Step } from './protocol'
 
-/** How many messages a conversation keeps on screen when the person comes back to it. */
-export const PAGE = 30
+/** Messages loaded at a time: enough to fill a tall screen, few enough to open at once. */
+export const PAGE = 15
 
 const DONE_STAYS_MS = 4000
 
