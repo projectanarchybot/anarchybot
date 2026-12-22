@@ -8,20 +8,26 @@
   type Props = { spend: Spend; brief?: boolean }
   let { spend, brief = false }: Props = $props()
 
-  const share = $derived(spend.limitUsd > 0 ? spend.usedUsd / spend.limitUsd : 0)
+  const limit = $derived(spend.limitUsd)
+  const share = $derived(limit ? spend.usedUsd / limit : 0)
 </script>
 
 <section class={['flex flex-none flex-col gap-2.5 surface p-4', brief ? 'rounded-[22px]' : 'rounded-[20px]']}>
   <div class="flex items-center justify-between text-13">
     <h2 class="text-muted">{t.spendOf(monthName(now()))}</h2>
     <span class="font-medium tabular-nums">
-      {brief ? `${usd(spend.usedUsd)} ${t.outOf(plain(spend.limitUsd))}` : `${Math.round(share * 100)}%`}
+      {#if brief}
+        {usd(spend.usedUsd)} {limit === undefined ? '' : t.outOf(plain(limit))}
+      {:else if limit !== undefined}
+        {Math.round(share * 100)}%
+      {/if}
     </span>
   </div>
   {#if !brief}
     <p class="flex items-baseline gap-2 text-22 font-semibold tabular-nums">
-      {usd(spend.usedUsd)} <span class="text-13 font-normal tracking-normal text-muted">{t.outOf(plain(spend.limitUsd))}</span>
+      {usd(spend.usedUsd)}
+      {#if limit !== undefined}<span class="text-13 font-normal tracking-normal text-muted">{t.outOf(plain(limit))}</span>{/if}
     </p>
   {/if}
-  <Meter value={share} bars={brief ? 40 : 30} />
+  {#if limit !== undefined}<Meter value={share} bars={brief ? 40 : 30} />{/if}
 </section>

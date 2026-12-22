@@ -60,5 +60,5 @@
     {#if workspace.spend}<SpendCard spend={workspace.spend} brief />{/if}
   </main>
 
-  <Tabs current="home" />
+  <Tabs />
 </div>

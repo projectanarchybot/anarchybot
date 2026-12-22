@@ -6,7 +6,7 @@ const distanceFromEnd = (page: Page) =>
 
 test('an answer arrives, ends and leaves no pill behind', async ({ page }) => {
   await page.goto('/?scene=live')
-  await expect(page.getByText('Ivo revisando')).toBeVisible()
+  await expect(page.getByText('Ivo trabalhando')).toBeVisible()
   await expect(page.getByText('Pode enviar.')).toBeVisible()
   await expect(page.getByText('Ivo terminou', { exact: true }).last()).toBeVisible()
   await expect(page.locator('.caret')).toHaveCount(0)
@@ -29,7 +29,7 @@ test('Enter sends, Shift+Enter breaks the line, and the called agents answer in 
 
 test('authorizing shows the result, records the step and clears the request', async ({ page }) => {
   await page.goto('/?scene=still')
-  const card = page.getByRole('region', { name: 'Nina quer enviar o código' })
+  const card = page.getByRole('region', { name: 'Nina quer rodar um comando' })
   await card.getByRole('button', { name: 'Autorizar' }).click()
   await expect(card.getByRole('button', { name: 'Enviando sua resposta' })).toBeVisible()
   await expect(card.getByRole('button', { name: 'Autorizado' })).toBeVisible()
@@ -42,7 +42,7 @@ test('refusing marks the step as not done', async ({ page }) => {
   await page.goto('/?scene=still')
   await page.getByRole('button', { name: 'Recusar' }).click()
   const step = page.getByRole('listitem').filter({ hasText: 'git push origin corrige-pix' })
-  await expect(step.getByRole('img', { name: 'Não feito' })).toBeVisible()
+  await expect(step.getByRole('img', { name: 'Recusado' })).toBeVisible()
 })
 
 test('stopping keeps what was written and offers to continue', async ({ page }) => {
@@ -261,7 +261,7 @@ test('the way back to the end says who waits, then who writes, and then nothing'
     await page.locator('[data-scroller]').hover()
     await page.mouse.wheel(0, -2000)
   }
-  const card = page.getByRole('region', { name: 'Nina quer enviar o código' })
+  const card = page.getByRole('region', { name: 'Nina quer rodar um comando' })
   await expect(page.getByRole('button', { name: 'Ir para o fim' })).toHaveCount(0)
   await goUp()
   await page.getByRole('main').getByRole('button', { name: 'Nina espera você' }).click()
@@ -289,8 +289,8 @@ test('the way back to the end says who waits, then who writes, and then nothing'
 test('with fingers, a tap calls someone and the request can be allowed for the whole conversation', async ({ browser }) => {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
   await page.goto('/?scene=still#/conversa/pix')
-  const card = page.getByRole('region', { name: 'Nina quer enviar o código' })
-  await expect(card.getByText('Nada é publicado ainda.')).toBeVisible()
+  const card = page.getByRole('region', { name: 'Nina quer rodar um comando' })
+  await expect(card.getByText('A correção passou nos 38 testes.')).toBeVisible()
 
   await composer(page).tap()
   await composer(page).pressSequentially('@')

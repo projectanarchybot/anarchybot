@@ -4,9 +4,11 @@
   import { now } from '../lib/clock.svelte'
   import { since } from '../lib/format'
   import type { Profile, Workspace } from '../lib/protocol'
+  import { why } from '../lib/refusal'
   import { agentHref, AGENTS, NEW_AGENT_ID, newId } from '../lib/route'
-  import { engineNames, t } from '../lib/texts'
+  import { engineOptions, t } from '../lib/texts'
   import AgentBadge from '../ui/AgentBadge.svelte'
+  import Alert from '../ui/Alert.svelte'
   import Button from '../ui/Button.svelte'
   import Confirm from '../ui/Confirm.svelte'
   import Field from '../ui/Field.svelte'
@@ -50,13 +52,13 @@
     draft = structuredClone(profile)
   }
 
-  const reason = (error: unknown): string => (error instanceof Error ? error.message : String(error))
-
   function load() {
     if (isNew) start(newProfile(workspace, suggestedName))
-    else app.ask({ type: 'profile', agentId }).then(start, (error: unknown) => (loadFailure = reason(error)))
+    else app.ask({ type: 'profile', agentId }).then(start, (error: unknown) => (loadFailure = why(error)))
   }
   load()
+  // The connectors to choose among. Without them the form still works.
+  app.change({ type: 'settings' }).catch(() => {})
 
   $effect(() => {
     if (dirty) return app.holdLeaving((go) => (leave = go))
@@ -77,7 +79,7 @@
       justSaved = true
       if (isNew) location.replace(agentHref(id))
     } catch (error) {
-      saveFailure = reason(error)
+      saveFailure = why(error)
     }
     busy = false
   }
@@ -90,7 +92,7 @@
       saved = draft && $state.snapshot(draft)
       location.replace(AGENTS)
     } catch (error) {
-      saveFailure = reason(error)
+      saveFailure = why(error)
     }
   }
 </script>
@@ -133,7 +135,7 @@
           <div class="flex flex-none items-center gap-4 py-2">{@render identity(draft, 64)}</div>
         {/if}
         {#if saveFailure !== undefined}
-          <p class="flex-none rounded-[14px] bg-red-soft px-4 py-3 text-red-ink" role="alert">{t.form.notSaved} ({saveFailure})</p>
+          <Alert>{t.form.notSaved} {saveFailure}</Alert>
         {/if}
 
         <div class="flex flex-none flex-col gap-3.5 @min-[640px]:flex-1 @min-[640px]:flex-row">
@@ -169,10 +171,7 @@
               <Segmented
                 label={t.form.engine}
                 fill
-                options={[
-                  { value: 'claude', label: engineNames.claude },
-                  { value: 'codex', label: engineNames.codex },
-                ]}
+                options={engineOptions}
                 bind:value={
                   () => draft!.engine,
                   (engine) => {
@@ -204,7 +203,7 @@
               />
               <p class="text-13 text-muted">{t.form.autonomyHelp[draft.autonomy]}</p>
             </section>
-            <ToolList bind:tools={draft.tools} />
+            <ToolList bind:tools={draft.tools} connectors={app.settings?.connectors ?? []} />
             {#if narrow.current && !isNew}
               <Button look="danger" class="h-12 px-4.5" onclick={() => (removing = true)}>{t.form.removeConfirm(agent.name)}</Button>
             {/if}
@@ -215,7 +214,7 @@
   {:else if loadFailure !== undefined}
     <div class="flex flex-col items-start gap-3 p-7">
       {#if narrow.current}<IconButton icon="chevronLeft" label={t.back} size={44} iconSize={22} href={AGENTS} />{/if}
-      <p role="alert">{t.form.notLoaded} ({loadFailure})</p>
+      <Alert>{t.form.notLoaded} {loadFailure}</Alert>
     </div>
   {/if}
 </main>

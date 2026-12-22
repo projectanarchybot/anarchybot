@@ -1,0 +1,26 @@
+/** What each browser chooses for itself. `public/theme.js` reads the theme before the first paint. */
+import { remembered } from './storage'
+
+export type Theme = 'light' | 'dark' | 'system'
+export type Language = 'pt' | 'en'
+
+export const THEME_KEY = 'theme'
+export const LANGUAGE_KEY = 'language'
+
+export function readTheme(): Theme {
+  const kept = remembered.read(THEME_KEY)
+  return kept === 'light' || kept === 'dark' ? kept : 'system'
+}
+
+export function chooseTheme(theme: Theme): void {
+  const forced = theme === 'system' ? undefined : theme
+  remembered.write(THEME_KEY, forced)
+  if (forced) document.documentElement.dataset.theme = forced
+  else delete document.documentElement.dataset.theme
+}
+
+/** The words are read once, so a change of language opens the page again. */
+export function chooseLanguage(language: Language): void {
+  remembered.write(LANGUAGE_KEY, language)
+  location.reload()
+}

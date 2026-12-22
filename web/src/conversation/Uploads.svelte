@@ -15,7 +15,7 @@
         <Icon name="paperclip" size={16} class="text-muted" />
         <span class="min-w-0 flex-1 truncate" title={upload.name}>{upload.name}</span>
         {#if upload.refusal}
-          <span class="text-red-ink" role="alert">{t.uploadRefused[upload.refusal]}</span>
+          <span class="text-red-ink" role="alert">{t.refusal[upload.refusal]}</span>
           <IconButton icon="x" label={t.takeOut(upload.name)} size={28} iconSize={14} onclick={() => conversation.dropUpload(upload.id)} />
         {:else}
           <progress class="h-1.5 w-24 accent-blue" max={upload.bytes || 1} value={upload.sent} aria-label={upload.name}></progress>

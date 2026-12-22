@@ -1,7 +1,7 @@
 import type { Token } from 'marked'
 import { onNextFrame } from './frames'
 import { MarkdownStream } from './markdown'
-import type { Activity, Answer, Approval, Attachment, Changes, Conversation, Message, Step, Upload } from './protocol'
+import type { Activity, Approval, Attachment, Changes, Conversation, Message, Reason, Step, Upload } from './protocol'
 
 /** Messages loaded at a time: enough to fill a tall screen, few enough to open at once. */
 export const PAGE = 15
@@ -16,9 +16,9 @@ export class MessageView {
   readonly plainText: string
   blocks = $state.raw<Token[]>([])
   steps = $state.raw<Step[]>([])
+  /** The request on screen. One answered before it was ever shown is only told by its step. */
   approval = $state.raw<Approval | undefined>()
-  /** Set once the request was answered, here or in another tab. */
-  answer = $state<Answer | undefined>()
+  #asked: boolean
   open = $state(false)
   #markdown = new MarkdownStream()
   #arrived = ''
@@ -30,7 +30,8 @@ export class MessageView {
     this.at = message.at
     this.plainText = message.text
     this.steps = message.steps ?? []
-    this.approval = message.approval
+    this.approval = message.approval?.answer ? undefined : message.approval
+    this.#asked = message.approval !== undefined
     this.open = message.open ?? false
     this.#hasText = message.text !== ''
     if (message.agentId) {
@@ -42,7 +43,7 @@ export class MessageView {
 
   /** Nothing to show: the answer ended before saying or doing anything. */
   get isEmpty(): boolean {
-    return !this.#hasText && this.steps.length === 0 && !this.approval
+    return !this.#hasText && this.steps.length === 0 && !this.#asked
   }
 
   write(piece: string): void {
@@ -71,6 +72,12 @@ export class MessageView {
     this.steps = known ? this.steps.map((other) => (other.id === step.id ? step : other)) : [...this.steps, step]
   }
 
+  /** A request answered while on screen stays for a moment, to show what was decided. */
+  putApproval(approval: Approval): void {
+    this.#asked = true
+    if (!approval.answer || this.approval?.id === approval.id) this.approval = approval
+  }
+
   #show(): void {
     this.blocks = [...this.#markdown.settled, ...this.#markdown.tail]
   }
@@ -89,6 +96,8 @@ export class ConversationView {
   uploads = $state.raw<Upload[]>([])
   /** What the person was writing, kept while they look at another conversation. */
   draft = $state('')
+  /** Why the server did not take the last message, until the next one is sent. */
+  refused = $state<Reason | undefined>()
 
   constructor(conversation: Conversation) {
     this.id = conversation.id
@@ -131,7 +140,18 @@ export class ConversationView {
     const message = this.message(messageId)
     if (!message) return
     message.close()
-    if (message.isEmpty) this.messages = this.messages.filter((other) => other !== message)
+    if (message.isEmpty) this.remove(messageId)
+  }
+
+  remove(messageId: string): void {
+    this.messages = this.messages.filter((message) => message.id !== messageId)
+  }
+
+  /** A message that did not go goes back to where it was typed, with the reason. */
+  giveBack({ id, text }: Pick<Message, 'id' | 'text'>, reason: Reason): void {
+    this.remove(id)
+    this.draft = this.draft === '' ? text : `${this.draft}\n${text}`
+    this.refused = reason
   }
 
   addOlder(messages: Message[], hasOlder: boolean): void {

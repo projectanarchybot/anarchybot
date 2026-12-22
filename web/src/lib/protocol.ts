@@ -58,7 +58,8 @@ export type ConversationSummary = {
   waiting?: number
 }
 
-export type Spend = { usedUsd: number; limitUsd: number }
+/** This month, of everyone. */
+export type Spend = { usedUsd: number; limitUsd?: number }
 
 export type Workspace = {
   /** Absent while there is none. */
@@ -69,14 +70,20 @@ export type Workspace = {
   agents: Agent[]
   conversations: ConversationSummary[]
   spend?: Spend
+  /** Every request waiting for the person, of all projects. */
+  requests: Request[]
   /** Agents working right now, in any conversation. */
   live: { conversationId: string; activity: Activity }[]
 }
 
-export type Step = {
+export type StepKind = 'read' | 'search' | 'edit' | 'command' | 'web' | 'tool'
+
+/** What is being done, or asked to be done, to what: a file, a command, an address or a tool. The words are the screen's. */
+export type Doing = { kind: StepKind; target: string }
+
+export type Step = Doing & {
   id: string
-  label: string
-  status: 'running' | 'done' | 'failed'
+  status: 'running' | 'done' | 'failed' | 'refused'
   tookMs?: number
   added?: number
   removed?: number
@@ -84,12 +91,29 @@ export type Step = {
 
 export type Answer = 'once' | 'always' | 'refuse'
 
-export type Approval = {
+/** A request for permission. */
+export type Approval = Doing & {
   id: string
-  title: string
-  consequence: string
-  command: string
+  command?: string
+  /** Why, in the words of the agent. */
+  reason?: string
+  expiresAt: number
+  /** Absent while it waits. */
+  answer?: Answer | 'expired'
 }
+
+/** A request, with where it was made. */
+export type Request = {
+  conversationId: string
+  projectId: string
+  title: string
+  messageId: string
+  agentId: string
+  at: number
+  approval: Approval
+}
+
+export type AnsweredRequest = Request & { answeredAt: number }
 
 export type Message = {
   id: string
@@ -108,14 +132,14 @@ export type FailureKind = 'signedOut' | 'quotaExceeded' | 'overloaded' | 'contex
 
 /** What one agent is doing in a conversation. An agent with nothing to show has no activity. */
 export type Activity = { agentId: string } & (
-  | { state: 'working'; since: number; detail?: string; task?: string }
+  | { state: 'working'; since: number; step?: Doing }
   | { state: 'queued'; position: number; afterAgentId?: string }
-  | { state: 'waiting'; detail: string; messageId: string }
+  | { state: 'waiting'; since: number; messageId: string; approval: Doing }
   | { state: 'done'; tookMs: number }
   | { state: 'stopped' }
   /** `message` is technical, shown only when the kind says nothing. */
   | { state: 'failed'; kind: FailureKind; message: string }
-  | { state: 'limit'; usedUsd: number; limitUsd: number }
+  | { state: 'limit'; usedUsd: number; limitUsd: number; of: 'agent' | 'all' }
 )
 
 export type DiffLine = { number: number; kind: 'same' | 'added' | 'removed'; text: string }
@@ -147,10 +171,8 @@ export type Attachment = { id: string; name: string; bytes: number; kind: 'image
 /** What one file may weigh. The server holds to the same. */
 export const LARGEST_FILE = 25 * 1024 * 1024
 
-export type UploadRefusal = 'tooBig' | 'full' | 'noSession' | 'noSpace' | 'failed'
-
 /** A file on its way to the server, as this tab sees it. */
-export type Upload = { id: number; name: string; bytes: number; sent: number; refusal?: UploadRefusal; done?: true }
+export type Upload = { id: number; name: string; bytes: number; sent: number; refusal?: Reason; done?: true }
 
 export type Conversation = {
   id: string
@@ -167,7 +189,66 @@ export type Conversation = {
 /** The messages right before the ones the screen has. */
 export type Older = { messages: Message[]; hasOlder: boolean }
 
-export type Link = { state: 'online' } | { state: 'offline'; retryAt: number }
+/** `signedOut` asks for the code of the program. `expired` says this browser was in before. */
+export type Link = { state: 'online' } | { state: 'offline'; retryAt: number } | { state: 'signedOut'; expired: boolean }
+
+/** Why the server refused. The screen writes the words. */
+export type Reason = 'missing' | 'taken' | 'folder' | 'notInstalled' | 'notSignedIn' | 'offline' | 'invalid' | 'server' | 'tooBig' | 'full' | 'noSession' | 'noSpace'
+
+export class Refusal extends Error {
+  readonly reason: Reason
+
+  constructor(reason: Reason, message: string = reason) {
+    super(message)
+    this.reason = reason
+  }
+}
+
+/** A message the server did not take, given back so that nothing typed is lost. */
+export type Refused = { type: 'refused'; command: 'create' | 'send'; conversationId: string; message: NewMessage; reason: Reason }
+
+export type EngineInfo = {
+  engine: Engine
+  installed: boolean
+  version?: string
+  account?: 'login' | 'key'
+  /** The last characters of the key in use. */
+  keyEnd?: string
+}
+
+export type Connector = {
+  id: string
+  name: string
+  address: string
+  on: boolean
+  tools?: number
+  error?: 'offline' | 'refused'
+}
+
+/** A key kept for the agents. Its value is never sent back. */
+export type Secret = { id: string; name: string; end: string; agentIds: string[] }
+
+export type Backup = {
+  at?: number
+  bytes?: number
+  /** The times of the copies of the last 14 days. */
+  days: number[]
+  failed?: true
+  /** Where the copies are, on the computer of the server. */
+  folder: string
+  copies: { name: string; at: number; bytes: number }[]
+}
+
+export type Session = { id: string; name: string; at: number; current?: true }
+
+export type Settings = {
+  engines: EngineInfo[]
+  limitUsd?: number
+  connectors: Connector[]
+  secrets: Secret[]
+  backup: Backup
+  sessions: Session[]
+}
 
 /** What changes inside one conversation. */
 export type ConversationEvent =
@@ -177,7 +258,6 @@ export type ConversationEvent =
   | { type: 'text'; conversationId: string; messageId: string; text: string }
   | { type: 'step'; conversationId: string; messageId: string; step: Step }
   | { type: 'approval'; conversationId: string; messageId: string; approval: Approval }
-  | { type: 'answered'; conversationId: string; messageId: string; answer: Answer }
   | { type: 'closed'; conversationId: string; messageId: string }
   /** The whole list: it replaces the one before. */
   | { type: 'activities'; conversationId: string; activities: Activity[] }
@@ -189,13 +269,14 @@ type WorkspaceEvent = { type: 'workspace'; workspace: Workspace }
 export type ServerEvent =
   | { type: 'link'; link: Link }
   | { type: 'upload'; conversationId: string; upload: Upload }
+  | Refused
   | WorkspaceEvent
   | ConversationEvent
 
 /** A frame from the server. `seq` grows by one numbering for the whole run of the server. */
 export type ServerFrame =
   | { type: 'welcome'; run: string }
-  | ({ type: 'reply'; request: number; error?: string } & Partial<ReplyData>)
+  | ({ type: 'reply'; request: number; error?: string; reason?: Reason } & Partial<ReplyData>)
   | WorkspaceEvent
   | (ConversationEvent & { seq: number })
 
@@ -213,6 +294,27 @@ export type Question =
   | { type: 'updateAgent'; agentId: string; profile: Profile }
   | { type: 'removeAgent'; agentId: string }
   | { type: 'wholeFile'; conversationId: string; path: string }
+  | { type: 'answer'; approvalId: string; answer: Answer }
+  /** The latest requests already answered or expired, newest first. */
+  | { type: 'answered' }
+  | SettingsQuestion
+  /** A new code to enter with. */
+  | { type: 'newCode' }
+
+/** Each of these is answered with how the settings stand after it. */
+export type SettingsQuestion =
+  | { type: 'settings' }
+  /** Without a key, removes the one there is. */
+  | { type: 'setKey'; engine: Engine; key?: string }
+  /** Opens the login of the tool on the computer of the server; answered when it ends. */
+  | { type: 'connect'; engine: Engine }
+  | { type: 'setLimit'; limitUsd?: number }
+  | { type: 'putConnector'; id: string; name: string; address: string; key?: string; on: boolean }
+  | { type: 'removeConnector'; id: string }
+  | { type: 'putSecret'; id: string; name: string; value?: string; agentIds: string[] }
+  | { type: 'removeSecret'; id: string }
+  | { type: 'backUp' }
+  | { type: 'endSession'; id: string }
 
 /** A command the screen does not wait for: what happened comes back as events. */
 export type Order =
@@ -224,7 +326,16 @@ export type Order =
 
 export type Command = Order | Question
 
-type ReplyData = { older: Older; folders: Folders; projectId: string; profile: Profile; lines: DiffLine[] }
+type ReplyData = {
+  older: Older
+  folders: Folders
+  projectId: string
+  profile: Profile
+  lines: DiffLine[]
+  answered: AnsweredRequest[]
+  settings: Settings
+  code: string
+}
 
 /** Where in its `reply` the answer to a question comes. The questions not listed here are only done or refused. */
 export const ANSWERED_IN = {
@@ -233,6 +344,18 @@ export const ANSWERED_IN = {
   addProject: 'projectId',
   profile: 'profile',
   wholeFile: 'lines',
+  answered: 'answered',
+  settings: 'settings',
+  setKey: 'settings',
+  connect: 'settings',
+  setLimit: 'settings',
+  putConnector: 'settings',
+  removeConnector: 'settings',
+  putSecret: 'settings',
+  removeSecret: 'settings',
+  backUp: 'settings',
+  endSession: 'settings',
+  newCode: 'code',
 } as const
 
 export type ReplyTo<T extends Question['type']> = T extends keyof typeof ANSWERED_IN ? ReplyData[(typeof ANSWERED_IN)[T]] : undefined
@@ -254,8 +377,9 @@ export interface Connection {
   send(conversationId: string, message: Message): void
   stop(conversationId: string, agentId: string): void
   resume(conversationId: string, agentId: string): void
+  /** Opens the way again, after the person entered. */
+  reconnect?(): void
   // Absent while the server cannot do it: the screen then does not offer it.
-  answer?(conversationId: string, messageId: string, answer: Answer): void
   attach?(conversationId: string, files: File[]): void
   removeAttachment?(conversationId: string, id: string): void
   wholeFile?(conversationId: string, path: string): Promise<DiffLine[]>

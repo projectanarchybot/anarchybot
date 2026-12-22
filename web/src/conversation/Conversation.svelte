@@ -116,7 +116,7 @@
             {/key}
           {/if}
           {#each conversation.messages as message (message.id)}
-            <MessageRow {message} onanswer={(answer) => app.answer(conversation, message.id, answer)} />
+            <MessageRow {message} />
           {/each}
         </div>
       </div>

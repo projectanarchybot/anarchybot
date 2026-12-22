@@ -1,0 +1,70 @@
+<script lang="ts">
+  import { useApp } from '../lib/app.svelte'
+  import { Asking } from '../lib/asking.svelte'
+  import { usd } from '../lib/format'
+  import { t } from '../lib/texts'
+  import Alert from '../ui/Alert.svelte'
+  import Button from '../ui/Button.svelte'
+  import Dialog from '../ui/Dialog.svelte'
+  import Field from '../ui/Field.svelte'
+  import SettingsCard from './SettingsCard.svelte'
+
+  type Props = { limit: number | undefined; used: number; wanted: boolean }
+  let { limit, used, wanted }: Props = $props()
+
+  const app = useApp()
+  const asking = new Asking()
+  const share = $derived(limit ? Math.min(1, used / limit) : 0)
+
+  let changing = $state(false)
+  /** An empty field means no limit, which the browser gives as null. */
+  let typed = $state<number | null>(null)
+
+  async function save() {
+    const limitUsd = typed === null || typed < 0 ? undefined : typed
+    if (await asking.run(() => app.change({ type: 'setLimit', limitUsd }))) changing = false
+  }
+</script>
+
+<SettingsCard group="limite" {wanted}>
+  <div class="relative mx-auto w-55">
+    <svg viewBox="0 0 220 116" fill="none" stroke-width="22" aria-hidden="true">
+      <path d="M11 110a99 99 0 0 1 198 0" stroke="var(--field)" />
+      <path d="M11 110a99 99 0 0 1 198 0" stroke="var(--blue)" pathLength="100" stroke-dasharray="{share * 100} 100" />
+    </svg>
+    <p class="absolute inset-x-0 bottom-0 flex flex-col items-center">
+      <span class="text-28 font-semibold tabular-nums">{usd(used)}</span>
+      <span class="text-13 text-muted">{limit === undefined ? t.form.noLimit : t.outOf(usd(limit))}</span>
+    </p>
+  </div>
+  <p class="text-center text-13 text-muted">{t.settingsPage.atLimit}</p>
+  <Button
+    class="h-10 w-full px-4.5 max-mid:h-11"
+    onclick={() => {
+      typed = limit ?? null
+      changing = true
+    }}
+  >
+    {t.settingsPage.changeLimit}
+  </Button>
+</SettingsCard>
+
+{#if changing}
+  <Dialog
+    title={t.settingsPage.groups.limite}
+    submitLabel={t.form.save}
+    busy={asking.busy}
+    onclose={() => (changing = false)}
+    onsubmit={save}
+  >
+    <div class="flex flex-col gap-4">
+      {#if asking.failure}<Alert>{asking.failure}</Alert>{/if}
+      <Field label={t.settingsPage.limitInDollars}>
+        {#snippet children(field)}
+          <input class="control h-12 max-mid:text-16" type="number" min="0" step="any" inputmode="decimal" data-autofocus {...field} bind:value={typed} />
+        {/snippet}
+      </Field>
+      <p class="text-13 text-muted">{t.settingsPage.emptyIsNoLimit}</p>
+    </div>
+  </Dialog>
+{/if}

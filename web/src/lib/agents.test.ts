@@ -4,7 +4,7 @@ import type { Agent, Workspace } from './protocol'
 
 const nina: Agent = { id: 'n', name: 'Nina', role: '', engine: 'claude', model: 'a', shape: 'domes', color: 'orange' }
 const gone: Agent = { ...nina, id: 'g', name: 'Ivo', removed: true }
-const workspace: Workspace = { projects: [], models: { claude: ['a'], codex: ['b'] }, agents: [nina, gone], conversations: [], live: [] }
+const workspace: Workspace = { projects: [], models: { claude: ['a'], codex: ['b'] }, agents: [nina, gone], conversations: [], requests: [], live: [] }
 
 describe('the name of an agent', () => {
   it.each([
