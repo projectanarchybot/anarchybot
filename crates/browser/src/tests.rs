@@ -409,7 +409,7 @@ async fn taken_over_the_tools_wait_and_then_are_told() -> Result<()> {
         r#ref: mark(&page, "\"Greet\"")?,
     };
 
-    let viewer = ground.browsers.watch("with-nina");
+    let viewer = ground.browsers.watch("with-nina", true);
     viewer.take_over();
     let using = ground.using("nina", greet);
     let intent = ground.browsers.inspect(&using).await;
@@ -431,6 +431,23 @@ async fn taken_over_the_tools_wait_and_then_are_told() -> Result<()> {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn taken_over_and_left_it_is_given_back_whoever_only_looks() -> Result<()> {
+    let ground = Ground::new().await?;
+    let window = ground.browsers.window("with-nina");
+    let _looking = ground.browsers.watch("with-nina", false);
+    let acting = ground.browsers.watch("with-nina", true);
+    acting.take_over();
+    window.give_back_if_left(Duration::ZERO);
+    assert!(window.is_held());
+
+    drop(acting);
+    window.give_back_if_left(Duration::ZERO);
+    assert!(!window.is_held());
+    ground.browsers.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn pictures_are_taken_only_while_somebody_looks() -> Result<()> {
     let ground = Ground::new().await?;
     ground.open("nina", "/").await?;
@@ -438,7 +455,7 @@ async fn pictures_are_taken_only_while_somebody_looks() -> Result<()> {
     let page = window.shown().context("no page")?.page;
     assert!(page.frames.borrow().is_none());
 
-    let mut viewer = ground.browsers.watch("with-nina");
+    let mut viewer = ground.browsers.watch("with-nina", true);
     let frame = timeout(Duration::from_secs(10), async {
         loop {
             if let Seen::Frame(frame) = viewer.next().await {

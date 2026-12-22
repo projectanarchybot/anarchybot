@@ -68,8 +68,10 @@ struct State {
     taken: u64,
     told: u64,
     watchers: usize,
-    /// When the last watcher left.
-    unwatched: Option<Instant>,
+    /// How many of them may act in it: the others cannot give it back either.
+    able: usize,
+    /// When the last one who may act left.
+    unattended: Option<Instant>,
 }
 
 pub(crate) struct Window {
@@ -204,7 +206,7 @@ impl Window {
         }
         state.taken += 1;
         state.mark = None;
-        state.unwatched = (state.watchers == 0).then(Instant::now);
+        state.unattended = (state.able == 0).then(Instant::now);
         drop(state);
         self.tell();
     }
@@ -223,14 +225,23 @@ impl Window {
         self.state().watchers > 0
     }
 
-    /// How many watch, after one came or left.
-    pub(crate) fn watched(&self, came: bool) -> usize {
+    pub(crate) fn come(&self, acts: bool) {
         let mut state = self.state();
-        state.watchers = match came {
-            true => state.watchers + 1,
-            false => state.watchers.saturating_sub(1),
-        };
-        state.unwatched = (state.watchers == 0).then(Instant::now);
+        state.watchers += 1;
+        if acts {
+            state.able += 1;
+            state.unattended = None;
+        }
+    }
+
+    /// How many still watch once this one left.
+    pub(crate) fn leave(&self, acts: bool) -> usize {
+        let mut state = self.state();
+        state.watchers = state.watchers.saturating_sub(1);
+        if acts {
+            state.able = state.able.saturating_sub(1);
+            state.unattended = (state.able == 0).then(Instant::now);
+        }
         state.watchers
     }
 
@@ -238,7 +249,7 @@ impl Window {
     pub(crate) fn give_back_if_left(&self, after: Duration) {
         let left = self
             .state()
-            .unwatched
+            .unattended
             .is_some_and(|at| at.elapsed() >= after);
         if left {
             self.give_back();
