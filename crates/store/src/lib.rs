@@ -9,6 +9,7 @@ mod approvals;
 mod asker;
 mod attachments;
 mod backup;
+mod board;
 mod browsers;
 mod changes;
 mod connectors;
@@ -55,6 +56,7 @@ use rusqlite::Connection;
 pub use accounts::{Account, Choices, Provider, Via, model_of};
 pub use approvals::{Ask, Settled};
 pub use backup::{Backup, back_up, backups, restore};
+pub use board::Start;
 pub use browsers::Browser;
 pub use connectors::Connector;
 pub use conversations::{Removed, Sent};
@@ -64,7 +66,8 @@ pub use flows::{Flow, FlowRun, FlowStep, RunStep, Starting, StepBrief};
 pub use folders::ConversationFolder;
 pub use groups::Group;
 pub use items::{
-    Advance, Author, DueItem, Item, ItemChange, ItemFilter, Period, Repeat, Sight, Undo, Undone,
+    Advance, Author, DueItem, Item, ItemChange, ItemFilter, Period, Progress, Repeat, Sight, Undo,
+    Undone,
 };
 pub use memory::{MemoryPage, Origin, PageDraft, PageFound, PageName, PageVersion, Source};
 pub use notices::{

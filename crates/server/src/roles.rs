@@ -45,6 +45,7 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::CreateAgent { .. }
         | Command::FinishItem { .. }
         | Command::MoveConversation { .. }
+        | Command::MoveItem { .. }
         | Command::NewCallAddress { .. }
         | Command::OpenPreview { .. }
         | Command::PreviewPorts
@@ -76,6 +77,7 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::RunRoutine { .. }
         | Command::SaveItem { .. }
         | Command::Send { .. }
+        | Command::StartItem { .. }
         | Command::Steer { .. }
         | Command::Stop { .. }
         | Command::StopAssembly
@@ -169,7 +171,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 113);
+        assert_eq!(kinds.len(), 115);
         Ok(())
     }
 }

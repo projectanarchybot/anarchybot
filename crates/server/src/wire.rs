@@ -12,8 +12,8 @@ use anarchy_store::{
     MemoryOverview, MemoryPage, Message, MessageId, MonthUsage, Note, NoteId, NoticeKinds,
     NoticePreferences, NoticeWay, PageDraft, PageFound, PageId, PageVersion, PersonId, PersonName,
     Profile, ProjectId, ProposalId, ProviderId, Quiet, Role, Routine, RoutineId, RoutinePlan,
-    SecretId, Shape, Skill, SkillDraft, SkillId, SkillVersion, SkillsOverview, Step, StepKind,
-    Teamwork,
+    SecretId, Shape, Skill, SkillDraft, SkillId, SkillVersion, SkillsOverview, Stage, Step,
+    StepKind, Teamwork,
 };
 use axum::extract::ws::Utf8Bytes;
 use serde::{Deserialize, Serialize};
@@ -270,8 +270,21 @@ pub(crate) enum Command {
         from: Option<String>,
         to: Option<String>,
         done: Option<bool>,
+        /// Cards of a stage come in the order they were placed.
+        stage: Option<Stage>,
+        agent_id: Option<AgentId>,
         #[serde(default)]
         page: u32,
+    },
+    /// Puts a card of the board in a stage, above `before` or at the end.
+    MoveItem {
+        id: ItemId,
+        stage: Stage,
+        before: Option<ItemId>,
+    },
+    /// Gives a task to its agent, in a conversation of the project of the tab.
+    StartItem {
+        id: ItemId,
     },
     SaveItem {
         item: ItemInput,

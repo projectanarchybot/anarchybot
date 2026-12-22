@@ -30,6 +30,8 @@
     {"type": "endSession", "id": "a"}
   ],
   "member": [
+    {"type": "moveItem", "id": "a", "stage": "doing"},
+    {"type": "startItem", "id": "a"},
     {"type": "saveItem", "item": {"kind": "task", "title": "x"}},
     {"type": "finishItem", "id": "a", "done": true},
     {"type": "removeItem", "id": "a"},

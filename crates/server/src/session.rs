@@ -512,6 +512,8 @@ impl Session {
                 from,
                 to,
                 done,
+                stage,
+                agent_id,
                 page,
             } => {
                 let filter = ItemFilter {
@@ -521,6 +523,8 @@ impl Session {
                     from,
                     to,
                     done,
+                    stage,
+                    agent_id,
                     ..ItemFilter::default()
                 };
                 let items = core.items(self.sight(), filter, page).await?;
@@ -532,6 +536,14 @@ impl Session {
             }
             Command::FinishItem { id, done } => {
                 core.finish_item(self.who.person.clone(), id, done).await?;
+            }
+            Command::MoveItem { id, stage, before } => {
+                core.move_item(self.who.person.clone(), id, stage, before)
+                    .await?;
+            }
+            Command::StartItem { id } => {
+                core.start_item(self.project()?, self.who.person.clone(), id)
+                    .await?;
             }
             Command::RemoveItem { id } => core.remove_item(self.who.person.clone(), id).await?,
             Command::UndoItem { id } => core.undo_item(self.who.person.clone(), id).await?,

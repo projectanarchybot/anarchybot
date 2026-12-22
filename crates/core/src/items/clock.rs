@@ -192,6 +192,11 @@ mod tests {
             conversation_id: None,
             created_at: 0,
             changed_at: 0,
+            stage: None,
+            agent_id: None,
+            position: None,
+            progress: None,
+            reason: None,
         })
     }
 

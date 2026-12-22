@@ -854,7 +854,18 @@ export type Item = {
   conversationId?: string
   createdAt: number
   changedAt: number
+  /** Of a task: where it stands on the board, and in which order there. */
+  stage?: Stage
+  agentId?: string
+  position?: string
+  progress?: Progress
+  /** Why the agent's work did not finish it. */
+  reason?: string
 }
+
+export type Stage = 'todo' | 'doing' | 'waiting' | 'done'
+
+export type Progress = { done: number; total: number }
 
 /** A thing as it is written: what is left out stays as it was. */
 export type ItemInput = {
@@ -872,6 +883,10 @@ export type ItemInput = {
   weekdays?: number[]
   insist?: boolean
   everybody?: boolean
+  stage?: Stage
+  /** The name of who does it, or `none`. */
+  agent?: string
+  progress?: Progress
   /** A null field is removed. */
   data?: Record<string, unknown>
   /** The one it was written from, 0 for a new one with an id of the tab. */
@@ -885,8 +900,12 @@ export type ItemChange = { version: number; before?: Item; at: number; by: strin
 export type Quiet = { from: string; to: string; zone: string; days: number[] }
 
 export type ItemQuestion =
-  | { type: 'items'; kind?: string; list?: string; text?: string; from?: string; to?: string; done?: boolean; page?: number }
+  | { type: 'items'; kind?: string; list?: string; text?: string; from?: string; to?: string; done?: boolean; stage?: Stage; agentId?: string; page?: number }
   | { type: 'saveItem'; item: ItemInput }
+  /** Puts a card in a stage, above `before` or at the end. */
+  | { type: 'moveItem'; id: string; stage: Stage; before?: string }
+  /** Gives a task to its agent, in a new conversation. */
+  | { type: 'startItem'; id: string }
   | { type: 'finishItem'; id: string; done: boolean }
   | { type: 'removeItem'; id: string }
   /** Takes back the latest change of it. */

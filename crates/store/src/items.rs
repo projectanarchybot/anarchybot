@@ -7,7 +7,9 @@ use rusqlite::{Connection, OptionalExtension, Row, params, params_from_iter, typ
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-use crate::{ConversationId, ItemId, PersonId, Store, StoreError, search::query};
+use crate::{
+    AgentId, ConversationId, ItemId, PersonId, Stage, Store, StoreError, board, search::query,
+};
 
 /// Who is looking: a person reaches their own things and everybody's, `None` only everybody's.
 pub type Sight = Option<PersonId>;
@@ -20,7 +22,8 @@ const HISTORY_SHOWN: u32 = 100;
 const DUE_AT_ONCE: u32 = 100;
 
 const COLUMNS: &str = "id, kind, owner, list, title, text, data, day, due_at, zone, repeat,
-    remind_at, insist, done_at, version, made_by, conversation_id, created_at, changed_at";
+    remind_at, insist, done_at, version, made_by, conversation_id, created_at, changed_at, stage,
+    agent_id, position, steps_done, steps_total, reason";
 
 /// The condition that keeps a row from whoever may not see it, `?1` being the person.
 const SEEN: &str = "(owner IS NULL OR owner = ?1)";
@@ -59,6 +62,28 @@ pub struct Item {
     pub conversation_id: Option<ConversationId>,
     pub created_at: i64,
     pub changed_at: i64,
+    /// Only of a task, as are the ones below.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stage: Option<Stage>,
+    /// Who does it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub agent_id: Option<AgentId>,
+    /// Sorts the cards of a stage.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub position: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub progress: Option<Progress>,
+    /// Why the agent left it undone: a kind of failure, or `stopped`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+}
+
+/// Steps of a task.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Progress {
+    pub done: u32,
+    pub total: u32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -102,6 +127,8 @@ pub struct ItemFilter {
     pub from: Option<String>,
     pub to: Option<String>,
     pub done: Option<bool>,
+    pub stage: Option<Stage>,
+    pub agent_id: Option<AgentId>,
     pub limit: u32,
     pub offset: u32,
 }
@@ -167,6 +194,41 @@ pub struct Advance {
 }
 
 impl Store {
+    /// Puts a card where it was dragged to: `change` says what the item becomes, and it goes right
+    /// above `before`, or to the end of its stage.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the person sees no item with one of the ids, `before` is in another stage, or
+    /// `change` refuses.
+    pub async fn move_item(
+        &self,
+        sight: Sight,
+        id: ItemId,
+        before: Option<ItemId>,
+        author: Author,
+        at: i64,
+        change: impl FnOnce(Item) -> Result<Item, StoreError> + Send + 'static,
+    ) -> Result<(), StoreError> {
+        let write = move |connection: &Connection| {
+            let current = seen(connection, sight.as_ref(), &id)?;
+            let current = current.ok_or(StoreError::NotFound("item"))?;
+            let mut after = change(current.clone())?;
+            let next = match &before {
+                Some(before) => {
+                    let next = seen(connection, sight.as_ref(), before)?;
+                    let next = next.filter(|next| next.stage == after.stage);
+                    Some(next.ok_or(StoreError::NotFound("item"))?)
+                }
+                None => None,
+            };
+            after.position = board::place(connection, &after, next.as_ref())?;
+            apply(connection, &id, Some(current), Some(after), &author, at)?;
+            Ok(())
+        };
+        self.writer.write(write).await
+    }
+
     /// The items that match, the dated ones first and by their dates.
     ///
     /// # Errors
@@ -343,8 +405,8 @@ impl Store {
                 .query_map(params![at, DUE_AT_ONCE], |row| {
                     Ok(DueItem {
                         item: item_of(row)?,
-                        told: row.get(19)?,
-                        first_told: row.get(20)?,
+                        told: row.get(25)?,
+                        first_told: row.get(26)?,
                     })
                 })?
                 .collect::<rusqlite::Result<_>>()?;
@@ -397,7 +459,7 @@ impl Store {
             );
             let waiting = connection
                 .prepare_cached(&sql)?
-                .query_map([], |row| Ok((item_of(row)?, row.get(19)?)))?
+                .query_map([], |row| Ok((item_of(row)?, row.get(25)?)))?
                 .collect::<rusqlite::Result<_>>()?;
             Ok(waiting)
         })
@@ -458,11 +520,22 @@ fn find(
     if let Some(done) = filter.done {
         and("(done_at IS NOT NULL) = ?", Sql::Integer(done.into()));
     }
+    if let Some(stage) = filter.stage {
+        and("stage = ?", Sql::Text(stage.as_str().to_owned()));
+    }
+    if let Some(agent) = &filter.agent_id {
+        and("agent_id = ?", Sql::Text(agent.to_string()));
+    }
+    // The cards of a stage go as they were placed.
+    let order = match filter.stage {
+        Some(_) => "position, seq",
+        None => "day IS NULL, day, due_at, seq DESC",
+    };
     let limit = values.len() + 1;
     values.push(Sql::Integer(filter.limit.into()));
     values.push(Sql::Integer(filter.offset.into()));
     sql.push_str(&format!(
-        " ORDER BY day IS NULL, day, due_at, seq DESC LIMIT ?{limit} OFFSET ?{}",
+        " ORDER BY {order} LIMIT ?{limit} OFFSET ?{}",
         limit + 1
     ));
     connection
@@ -498,6 +571,13 @@ fn apply(
     author: &Author,
     at: i64,
 ) -> Result<Option<Item>, StoreError> {
+    let after = match after {
+        Some(mut after) => {
+            board::follow(connection, id, before.as_ref(), &mut after, at)?;
+            Some(after)
+        }
+        None => None,
+    };
     let after = after.map(|mut after| {
         after.id = id.clone();
         after.version = before.as_ref().map_or(1, |before| before.version + 1);
@@ -602,11 +682,12 @@ fn write_item(connection: &Connection, item: &Item) -> rusqlite::Result<()> {
     let sql = format!(
         "INSERT INTO items ({COLUMNS})
         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18,
-            ?19)
+            ?19, ?20, ?21, ?22, ?23, ?24, ?25)
         ON CONFLICT (id) DO UPDATE SET kind = ?2, owner = ?3, list = ?4, title = ?5, text = ?6,
             data = ?7, day = ?8, due_at = ?9, zone = ?10, repeat = ?11, remind_at = ?12,
             insist = ?13, done_at = ?14, version = ?15, made_by = ?16, conversation_id = ?17,
-            created_at = ?18, changed_at = ?19"
+            created_at = ?18, changed_at = ?19, stage = ?20, agent_id = ?21, position = ?22,
+            steps_done = ?23, steps_total = ?24, reason = ?25"
     );
     connection.prepare_cached(&sql)?.execute(params![
         item.id,
@@ -627,7 +708,13 @@ fn write_item(connection: &Connection, item: &Item) -> rusqlite::Result<()> {
         item.made_by,
         item.conversation_id,
         item.created_at,
-        item.changed_at
+        item.changed_at,
+        item.stage,
+        item.agent_id,
+        item.position,
+        item.progress.map(|progress| progress.done),
+        item.progress.map(|progress| progress.total),
+        item.reason
     ])?;
     Ok(())
 }
@@ -666,6 +753,14 @@ fn item_of(row: &Row<'_>) -> rusqlite::Result<Item> {
         conversation_id: row.get(16)?,
         created_at: row.get(17)?,
         changed_at: row.get(18)?,
+        stage: row.get(19)?,
+        agent_id: row.get(20)?,
+        position: row.get(21)?,
+        progress: row
+            .get::<_, Option<u32>>(22)?
+            .zip(row.get(23)?)
+            .map(|(done, total)| Progress { done, total }),
+        reason: row.get(24)?,
     })
 }
 

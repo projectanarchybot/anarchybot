@@ -8,8 +8,8 @@ mod schedule;
 pub(crate) mod tools;
 
 use anarchy_store::{
-    ConversationId, Item, ItemChange, ItemFilter, ItemId, PersonId, Quiet, Sealed, Sight,
-    StoreError, TurnId, Undo, Undone,
+    ConversationId, Item, ItemChange, ItemFilter, ItemId, MessageId, NewMessage, PersonId,
+    ProjectId, Quiet, Sealed, Sight, Stage, Start, StoreError, TurnId, Undo, Undone,
 };
 use std::sync::PoisonError;
 
@@ -22,7 +22,7 @@ use crate::{
         change::Writing,
         kinds::{Kind, Type},
     },
-    log, now,
+    log, now, title,
     vault::{Secret, from_hex, hex},
 };
 
@@ -84,6 +84,78 @@ impl Core {
         self.inner.remove_items(writing, vec![id]).await
     }
 
+    /// Puts a card in a stage, above `before` or at the end. Done is done as anywhere else.
+    ///
+    /// # Errors
+    ///
+    /// Fails when there is no such task, or `before` is not in that stage.
+    pub async fn move_item(
+        &self,
+        by: PersonId,
+        id: ItemId,
+        stage: Stage,
+        before: Option<ItemId>,
+    ) -> Result<(), CoreError> {
+        let writing = self.inner.writing_of(by).await?;
+        let (sight, author, at) = (writing.sight.clone(), writing.author(), writing.now);
+        self.inner
+            .store
+            .move_item(sight, id, before, author, at, move |mut item| {
+                if item.stage.is_none() {
+                    return Err(StoreError::Refused("only a task is moved".to_owned()));
+                }
+                if stage == Stage::Done && item.stage != Some(Stage::Done) {
+                    return writing.done(item, true);
+                }
+                item.stage = Some(stage);
+                Ok(item)
+            })
+            .await?;
+        self.inner.items_changed();
+        Ok(())
+    }
+
+    /// Gives a task to its agent, in a conversation of the project made for it, as a routine
+    /// runs one.
+    ///
+    /// # Errors
+    ///
+    /// Fails when there is no such task, it has no agent or it is already being done.
+    pub async fn start_item(
+        &self,
+        project_id: ProjectId,
+        by: PersonId,
+        id: ItemId,
+    ) -> Result<(), CoreError> {
+        let inner = &self.inner;
+        let sight = Some(by.clone());
+        let item = inner.store.item(sight.clone(), id.clone()).await?;
+        let message = NewMessage {
+            id: MessageId::random(),
+            at: now(),
+            text: format!("{}\n\n{}", item.title, item.text)
+                .trim_end()
+                .to_owned(),
+            answered: None,
+            by: (!by.is_owner()).then_some(by),
+        };
+        let conversation_id = ConversationId::random();
+        let start = Start {
+            id,
+            project_id,
+            conversation_id: conversation_id.clone(),
+            title: title(&message.text),
+            message: message.clone(),
+        };
+        let order = inner.order.lock().await;
+        let agent = inner.store.start_item(sight, start).await?;
+        inner.tell_message(&conversation_id, message, None, Some(vec![agent]));
+        drop(order);
+        inner.follow_up(&conversation_id).await;
+        inner.items_changed();
+        Ok(())
+    }
+
     /// Takes back the latest change of a thing.
     ///
     /// # Errors
@@ -131,6 +203,15 @@ impl Core {
             .ok_or(StoreError::NotFound("field"))?;
         let vault = self.inner.accounts.vault()?;
         vault.unseal(&vault_id(&id, field), &sealed)
+    }
+
+    /// Another number whenever a card changed stage, whatever moved it.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn board_rev(&self) -> Result<u32, CoreError> {
+        Ok(self.inner.store.board_rev().await?)
     }
 
     /// When the person does not want to be disturbed.
@@ -279,6 +360,7 @@ impl Inner {
         for input in &mut inputs {
             let id = input.id.clone().unwrap_or_else(ItemId::random);
             self.seal(&writing.sight, &id, input).await?;
+            self.find_agent(input).await?;
             ids.push(id);
         }
         let (sight, author, at) = (writing.sight.clone(), writing.author(), writing.now);
@@ -293,6 +375,28 @@ impl Inner {
             .await?;
         self.items_changed();
         Ok(saved.into_iter().flatten().collect())
+    }
+
+    /// Finds the agent a task is given to by its name.
+    async fn find_agent(&self, input: &mut ItemInput) -> Result<(), CoreError> {
+        let Some(name) = input.agent.as_deref() else {
+            return Ok(());
+        };
+        input.agent_id = Some(match name {
+            "none" => None,
+            name => {
+                let agents = self.store.agents().await?;
+                let found = agents
+                    .into_iter()
+                    .find(|agent| !agent.removed && same_name(&agent.profile.name, name));
+                let Some(agent) = found else {
+                    let why = format!("there is no agent called {name}");
+                    return Err(StoreError::Refused(why).into());
+                };
+                Some(agent.id)
+            }
+        });
+        Ok(())
     }
 
     /// Seals the secrets written, so that they reach the database no other way.
@@ -403,6 +507,10 @@ pub(crate) enum Pressed {
     Done,
     InAnHour,
     Tomorrow,
+}
+
+fn same_name(one: &str, other: &str) -> bool {
+    one.to_lowercase() == other.trim().to_lowercase()
 }
 
 fn vault_id(id: &ItemId, field: &str) -> String {

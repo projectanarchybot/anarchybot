@@ -3,7 +3,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 use crate::{
     AgentId, Attachment, Chosen, Conversation, ConversationId, ConversationSummary, Engine,
     Message, MessageId, NewMessage, Page, PersonId, ProjectId, Store, StoreError, SwitchWhy,
-    Switched, TurnId, Why, approvals, attachments, steps, team, turns::enqueue,
+    Switched, TurnId, Why, approvals, attachments, board, steps, team, turns::enqueue,
 };
 
 /// How much of the last message a summary carries.
@@ -164,6 +164,8 @@ impl Store {
             let sql = "UPDATE turns SET state = 'stopped', ended_at = ifnull(ended_at, ?2)
                 WHERE conversation_id = ?1 AND state IN ('running', 'waiting')";
             connection.execute(sql, params![id, at])?;
+            // What was being done in it comes back undone.
+            board::settle(connection, at)?;
             Ok(Some(Removed { running, sessions }))
         };
         self.writer.write(change).await

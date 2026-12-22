@@ -103,6 +103,8 @@ pub(crate) struct Kind {
     /// Everybody's unless said otherwise.
     pub(crate) shared: bool,
     pub(crate) dated: Dated,
+    /// A card of the board, with a stage and who does it.
+    pub(crate) staged: bool,
 }
 
 impl Kind {
@@ -186,12 +188,14 @@ const fn kind(name: &'static str, fields: &'static [Field]) -> Kind {
         warns: None,
         shared: false,
         dated: Dated::No,
+        staged: false,
     }
 }
 
 pub(crate) const KINDS: [Kind; 17] = [
     Kind {
         warns: Some(0),
+        staged: true,
         ..kind("task", &[])
     },
     Kind {

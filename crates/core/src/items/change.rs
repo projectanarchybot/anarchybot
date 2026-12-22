@@ -2,7 +2,8 @@
 //! each takes the thing as it is and says what it is to be.
 
 use anarchy_store::{
-    Author, ConversationId, Item, ItemId, Period, PersonId, Repeat, Sight, StoreError,
+    AgentId, Author, ConversationId, Item, ItemId, Period, PersonId, Progress, Repeat, Sight,
+    Stage, StoreError,
 };
 use jiff::{ToSpan, civil::Date, tz::TimeZone};
 use serde::Deserialize;
@@ -40,6 +41,15 @@ pub struct ItemInput {
     pub everybody: Option<bool>,
     /// The fields of its kind. A null one is removed.
     pub data: Option<Map<String, Value>>,
+    /// Of a task: where it stands on the board.
+    pub stage: Option<Stage>,
+    /// Of a task: the name of the agent who does it, or `none`.
+    pub agent: Option<String>,
+    /// Of a task: its steps.
+    pub progress: Option<Progress>,
+    /// The agent of that name, found before writing.
+    #[serde(skip)]
+    pub(crate) agent_id: Option<Option<AgentId>>,
     /// The one it was written from, 0 for a new thing. Absent: whatever it is.
     pub version: Option<u32>,
 }
@@ -118,6 +128,7 @@ impl Writing {
             None => item.owner,
         };
         item.insist = input.insist.unwrap_or(item.insist);
+        card(kind, input, &mut item)?;
         self.date(kind, input, before.as_ref(), &mut item)?;
         self.repeat(kind, input, before.as_ref(), &mut item)?;
         self.reminder(kind, input, before.as_ref(), &mut item)?;
@@ -172,6 +183,11 @@ impl Writing {
             conversation_id: self.conversation_id.clone(),
             created_at: self.now,
             changed_at: self.now,
+            stage: kind.staged.then_some(Stage::Todo),
+            agent_id: None,
+            position: None,
+            progress: None,
+            reason: None,
         }
     }
 
@@ -485,6 +501,22 @@ impl Writing {
             .map(|(.., at)| at)
             .filter(|at| *at > self.now);
     }
+}
+
+/// What is written of a task as a card of the board.
+fn card(kind: &Kind, input: &ItemInput, item: &mut Item) -> Result<(), StoreError> {
+    if input.stage.is_none() && input.agent.is_none() && input.progress.is_none() {
+        return Ok(());
+    }
+    if !kind.staged {
+        return Err(refused("only a task has a stage, an agent and steps"));
+    }
+    item.stage = input.stage.or(item.stage);
+    if let Some(agent) = &input.agent_id {
+        item.agent_id.clone_from(agent);
+    }
+    item.progress = input.progress.or(item.progress);
+    Ok(())
 }
 
 /// Puts the fields written over the ones there are, and checks the result.

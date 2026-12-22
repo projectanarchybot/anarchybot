@@ -284,6 +284,8 @@ export class DemoServer implements Connection {
       // No screen of the things yet, so the demonstration keeps none.
       case 'items':
       case 'saveItem':
+      case 'moveItem':
+      case 'startItem':
       case 'finishItem':
       case 'removeItem':
       case 'undoItem':

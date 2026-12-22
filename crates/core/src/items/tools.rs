@@ -48,6 +48,9 @@ pub(crate) fn thing_tools() -> Vec<OfferedTool> {
         "insist": flag("Remind again until done"),
         "everybody": flag("For all people"),
         "data": {"type": "object", "description": "Fields of the kind"},
+        "stage": text_property("Of a task: todo, doing, waiting or done"),
+        "agent": text_property("Of a task: name of who does it, or none"),
+        "progress": {"type": "object", "description": "Of a task: {done, total} steps"},
     }});
     vec![
         OfferedTool::new(
@@ -192,7 +195,7 @@ impl Counter {
                     to,
                     done,
                     limit: MOST_FOUND,
-                    offset: 0,
+                    ..ItemFilter::default()
                 };
                 let found = self.inner.store.items(sight, filter).await?;
                 let mut told = told("Nothing was found.", found);
@@ -265,8 +268,13 @@ fn line(item: Item) -> String {
     if !item.list.is_empty() {
         let _ = write!(line, " [{}]", item.list);
     }
-    if item.done_at.is_some() {
+    if let Some(stage) = item.stage {
+        let _ = write!(line, " ({})", stage.as_str());
+    } else if item.done_at.is_some() {
         line.push_str(" (done)");
+    }
+    if let Some(progress) = item.progress {
+        let _ = write!(line, " {}/{} steps", progress.done, progress.total);
     }
     if item.repeat.is_some() {
         line.push_str(" (repeats)");

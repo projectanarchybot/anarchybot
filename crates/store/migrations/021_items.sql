@@ -34,6 +34,16 @@ CREATE TABLE items (
     told INTEGER NOT NULL DEFAULT 0,
     first_told INTEGER,
     telling INTEGER,
+    -- Of a task, on the board: its stage, who does it, its place inside the stage (a key that
+    -- sorts, so that moving one never rewrites the others) and the steps done. `working` while the
+    -- stage follows the turn of its conversation, and `reason` why that last came back undone.
+    stage TEXT CHECK (stage IN ('todo', 'doing', 'waiting', 'done')),
+    agent_id TEXT REFERENCES agents (id),
+    position TEXT,
+    steps_done INTEGER,
+    steps_total INTEGER,
+    working INTEGER NOT NULL DEFAULT 0,
+    reason TEXT,
     CHECK (due_at IS NULL OR day IS NOT NULL)
 ) STRICT;
 
@@ -41,6 +51,17 @@ CREATE INDEX items_by_day ON items (day, due_at);
 CREATE INDEX items_by_reminder ON items (remind_at) WHERE remind_at IS NOT NULL;
 CREATE INDEX items_to_tell ON items (telling) WHERE telling IS NOT NULL;
 CREATE INDEX items_by_conversation ON items (conversation_id) WHERE conversation_id IS NOT NULL;
+
+CREATE INDEX items_by_stage ON items (stage, position) WHERE stage IS NOT NULL;
+CREATE INDEX items_working ON items (working) WHERE working;
+
+-- Grows whenever a card changes stage, so that the pages know to look again, whatever moved it.
+CREATE TABLE board (rev INTEGER NOT NULL) STRICT;
+INSERT INTO board (rev) VALUES (0);
+
+CREATE TRIGGER items_moved AFTER UPDATE OF stage ON items WHEN old.stage IS NOT new.stage BEGIN
+    UPDATE board SET rev = rev + 1;
+END;
 
 -- Words of the titles and texts, without case or accents, as those of the messages.
 CREATE VIRTUAL TABLE item_words USING fts5(

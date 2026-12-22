@@ -84,6 +84,8 @@ async fn what_is_of_one_person_is_not_there_for_another() -> Result<()> {
     for command in [
         json!({"type": "itemHistory", "id": id}),
         json!({"type": "removeItem", "id": id}),
+        json!({"type": "moveItem", "id": id, "stage": "done"}),
+        json!({"type": "startItem", "id": id}),
         json!({"type": "undoItem", "id": id}),
         json!({"type": "finishItem", "id": id, "done": true}),
         json!({"type": "revealItemField", "id": id, "field": "number"}),

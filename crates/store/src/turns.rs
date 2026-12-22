@@ -6,7 +6,7 @@ use crate::{
     TurnEnd, TurnId, TurnResult, TurnState, Via,
     accounts::{self, model_of},
     agents::agent,
-    approvals, asker, attachments,
+    approvals, asker, attachments, board,
     conversations::{is_removed, touch},
     flows, spending, steering, team,
 };
@@ -165,7 +165,7 @@ impl Store {
                 .query_row(sql, params![conversation_id, agent_id], |row| row.get(0))
                 .optional()?
                 .map(TurnId);
-            flows::settle(connection, at)?;
+            board::settle(connection, at)?;
             Ok((running, cancelled))
         };
         self.writer.write(change).await
@@ -252,7 +252,7 @@ impl Store {
                 }
                 changed.push(conversation_id);
             }
-            flows::settle(connection, at)?;
+            board::settle(connection, at)?;
             Ok(changed)
         };
         self.writer.write(change).await
@@ -384,7 +384,7 @@ impl Store {
                 [at],
             )?;
             steering::settle_all(connection)?;
-            flows::settle(connection, at)?;
+            board::settle(connection, at)?;
             Ok(())
         };
         self.writer.write(change).await
@@ -772,7 +772,7 @@ fn finish(
     }
     touch(connection, &conversation_id, end.at)?;
     if !end.retried {
-        flows::settle(connection, end.at)?;
+        board::settle(connection, end.at)?;
     }
     Ok(false)
 }

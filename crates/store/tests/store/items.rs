@@ -47,6 +47,11 @@ fn item(id: &ItemId, owner: Option<&PersonId>, title: &str) -> Item {
         conversation_id: None,
         created_at: AT,
         changed_at: AT,
+        stage: None,
+        agent_id: None,
+        position: None,
+        progress: None,
+        reason: None,
     }
 }
 
