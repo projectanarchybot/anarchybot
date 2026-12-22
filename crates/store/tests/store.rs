@@ -2,6 +2,8 @@
 
 #[path = "store/history.rs"]
 mod history;
+#[path = "store/items.rs"]
+mod items;
 #[path = "store/memory.rs"]
 mod memory;
 #[path = "store/team.rs"]

@@ -4,7 +4,7 @@ use rusqlite::{Connection, OptionalExtension, Params, Row, params};
 
 use crate::{
     AgentId, Answer, Answered, Approval, ApprovalId, Asked, ConversationId, Exact, FlowRunId,
-    MessageId, PersonId, StepKind, Store, StoreError, TurnId, flows, team,
+    MessageId, PersonId, StepKind, Store, StoreError, TurnId, board, team,
 };
 
 const SELECT_ASKED: &str = "SELECT c.project_id, c.title, a.conversation_id, m.id, a.agent_id,
@@ -83,6 +83,7 @@ impl Store {
                 at,
                 approval.expires_at,
             ])?;
+            board::settle(connection, at)?;
             one(connection, &approval.id)
         };
         self.writer.write(change).await
@@ -161,8 +162,8 @@ impl Store {
                     spend(connection, &id)?;
                 } else {
                     release(connection, &asked, at)?;
-                    flows::settle(connection, at)?;
                 }
+                board::settle(connection, at)?;
             }
             Ok(Settled { asked, counted })
         };
@@ -191,7 +192,7 @@ impl Store {
                 asked.approval.answer = Some(Answer::Expired);
                 asked.answered_at = Some(at);
             }
-            flows::settle(connection, at)?;
+            board::settle(connection, at)?;
             Ok(expired)
         };
         self.writer.write(change).await

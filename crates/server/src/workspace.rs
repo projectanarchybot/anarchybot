@@ -37,6 +37,7 @@ struct Common {
     folders: Vec<ConversationFolder>,
     spending: Spending,
     skill_proposals: u32,
+    board_rev: u32,
 }
 
 async fn common(app: &App) -> Result<Common, CoreError> {
@@ -50,6 +51,7 @@ async fn common(app: &App) -> Result<Common, CoreError> {
         skill_proposals,
         groups,
         folders,
+        board_rev,
         modes,
     ) = tokio::try_join!(
         app.core.project_uses(),
@@ -61,6 +63,7 @@ async fn common(app: &App) -> Result<Common, CoreError> {
         app.core.skill_proposals_waiting(),
         app.core.groups(),
         app.core.folders(),
+        app.core.board_rev(),
         app.core.modes(),
     )?;
     Ok(Common {
@@ -82,6 +85,7 @@ async fn common(app: &App) -> Result<Common, CoreError> {
         folders,
         spending,
         skill_proposals,
+        board_rev,
     })
 }
 
@@ -169,6 +173,8 @@ async fn read(app: &App, common: &Common, shown: &ProjectUse) -> Result<Utf8Byte
         runs,
         live,
         requests: &common.requests,
+        // What was written, and what an agent's work moved.
+        items_rev: app.hub.items_rev().wrapping_add(common.board_rev),
         routines_rev: app.hub.routines_rev(),
         flows_rev: app.hub.flows_rev(),
         memory_rev: app.hub.memory_rev(),

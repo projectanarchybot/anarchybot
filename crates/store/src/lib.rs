@@ -6,8 +6,10 @@
 mod accounts;
 mod agents;
 mod approvals;
+mod asker;
 mod attachments;
 mod backup;
+mod board;
 mod browsers;
 mod changes;
 mod connectors;
@@ -17,6 +19,7 @@ mod files;
 mod flows;
 mod folders;
 mod groups;
+mod items;
 mod logins;
 mod memory;
 mod moving;
@@ -55,6 +58,7 @@ use rusqlite::Connection;
 pub use accounts::{Account, Choices, Provider, Via, model_of};
 pub use approvals::{Ask, Settled};
 pub use backup::{Backup, back_up, backups, restore};
+pub use board::Start;
 pub use browsers::Browser;
 pub use connectors::Connector;
 pub use conversations::{Removed, Sent};
@@ -63,13 +67,17 @@ pub use files::{make_folder, open_to_agents};
 pub use flows::{Flow, FlowRun, FlowStep, RunStep, Starting, StepBrief};
 pub use folders::ConversationFolder;
 pub use groups::Group;
+pub use items::{
+    Advance, Author, DueItem, Item, ItemChange, ItemFilter, Period, Progress, Repeat, Sight, Undo,
+    Undone,
+};
 pub use memory::{MemoryPage, Origin, PageDraft, PageFound, PageName, PageVersion, Source};
 pub use moving::{ToMove, TypedAgain, copy_to_move, to_move};
 pub use notices::{
     NoticeKinds, NoticePreferences, PushSubscription, TelegramLink, TelegramMessage,
 };
 pub use overview::ProjectUse;
-pub use people::{Invitation, Person, PersonName};
+pub use people::{Invitation, Person, PersonName, PersonTime, Quiet};
 pub use preferences::Mode;
 pub use proposals::{Kept, MemoryOverview, Note, NoteCount, PageListing, Proposal, ProposedPage};
 pub use routines::{Fired, Firing, Routine, RoutinePlan, RoutineRun, When};
@@ -88,12 +96,12 @@ pub use types::{
     Asked, AskedBy, Attached, Attachment, AttachmentId, AttachmentKind, Autonomy, Before,
     BrowserId, Ceiling, Changed, Chosen, Color, ConnectorError, ConnectorId, Conversation,
     ConversationId, ConversationSummary, DEEPEST, Engine, Errand, Exact, Failure, FailureKind,
-    FlowId, FlowRunId, FolderId, GroupId, InvalidId, InvitationId, Language, Line, Manner, Message,
-    MessageId, NewMessage, NoteId, NoticeWay, OffReason, Page, PageId, PersonId, Persona, Place,
-    Profile, Project, ProjectId, ProposalId, ProviderId, ReadyToStart, Removal, Role, RoutineId,
-    RunState, SecretId, Shape, SkillIcon, SkillId, StartedTurn, Step, StepKind, StepStatus,
-    Subject, SwitchWhy, Switched, Teamwork, Tools, TurnEnd, TurnId, TurnResult, TurnState, Usage,
-    Why,
+    FlowId, FlowRunId, FolderId, GroupId, InvalidId, InvitationId, ItemId, Language, Line, Manner,
+    Message, MessageId, NewMessage, NoteId, NoticeWay, OffReason, Page, PageId, PersonId, Persona,
+    Place, Profile, Project, ProjectId, ProposalId, ProviderId, ReadyToStart, Removal, Role,
+    RoutineId, RunState, SecretId, Shape, SkillIcon, SkillId, Stage, StartedTurn, Step, StepKind,
+    StepStatus, Subject, SwitchWhy, Switched, Teamwork, Tools, TurnEnd, TurnId, TurnResult,
+    TurnState, Usage, Why,
 };
 pub use usage::{AgentUsage, Month, MonthUsage};
 

@@ -375,8 +375,10 @@ impl Inner {
             (None, Some(errand)) => prompt::errand(&turn.news, &errand.from, &errand.task),
             (None, None) => prompt::prompt(&turn.news),
         };
+        let time = self.time_line(turn.id).await;
         let news = with_interruption(with_answers(told, &turn.answered), interrupted)
-            + &self.files.told(&turn.conversation_id, &turn.files, false);
+            + &self.files.told(&turn.conversation_id, &turn.files, false)
+            + &time;
         let answer = self
             .engines
             .answer(
@@ -401,6 +403,7 @@ impl Inner {
                     with_answers(prompt::prompt(&story), &turn.answered),
                     interrupted,
                 ) + &self.files.told(&turn.conversation_id, &turn.files, true)
+                    + &time
             }
             Err(error) => {
                 log("could not read the conversation again", &error);

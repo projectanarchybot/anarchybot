@@ -10,6 +10,8 @@ mod connectors;
 mod conversations;
 #[path = "core/flows.rs"]
 mod flows;
+#[path = "core/items.rs"]
+mod items;
 #[path = "core/memory.rs"]
 mod memory;
 #[path = "core/oauth.rs"]

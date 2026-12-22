@@ -14,6 +14,8 @@ mod entering;
 mod files;
 #[path = "server/history.rs"]
 mod history;
+#[path = "server/items.rs"]
+mod items;
 #[path = "server/memory.rs"]
 mod memory;
 #[path = "server/moving.rs"]

@@ -5,7 +5,7 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    ApprovalId, BrowserId, ConversationId, Language, NoticeWay, Sealed, Store, StoreError,
+    ApprovalId, BrowserId, ConversationId, Language, NoticeWay, PersonId, Sealed, Store, StoreError,
 };
 
 /// Browsers told at once. The oldest gives way to a new one.
@@ -22,6 +22,8 @@ pub struct NoticeKinds {
     pub routines: bool,
     /// The limit of the whole team for the month, near its end and at it.
     pub limit: bool,
+    /// The reminders of the things.
+    pub reminders: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -68,14 +70,15 @@ impl Store {
     pub async fn notice_preferences(&self) -> Result<NoticePreferences, StoreError> {
         self.read(|connection| {
             let kinds = |way: NoticeWay| {
-                let sql =
-                    "SELECT requests, answers, routines, spending FROM notice_ways WHERE way = ?1";
+                let sql = "SELECT requests, answers, routines, spending, reminders
+                    FROM notice_ways WHERE way = ?1";
                 connection.prepare_cached(sql)?.query_row([way], |row| {
                     Ok(NoticeKinds {
                         requests: row.get(0)?,
                         answers: row.get(1)?,
                         routines: row.get(2)?,
                         limit: row.get(3)?,
+                        reminders: row.get(4)?,
                     })
                 })
             };
@@ -99,14 +102,17 @@ impl Store {
     ) -> Result<(), StoreError> {
         let change = move |connection: &Connection| {
             let sql = "UPDATE notice_ways
-                SET requests = ?2, answers = ?3, routines = ?4, spending = ?5 WHERE way = ?1";
+                SET requests = ?2, answers = ?3, routines = ?4, spending = ?5, reminders = ?6
+                WHERE way = ?1";
             let NoticeKinds {
                 requests,
                 answers,
                 routines,
                 limit,
+                reminders,
             } = kinds;
-            connection.execute(sql, params![way, requests, answers, routines, limit])?;
+            let values = params![way, requests, answers, routines, limit, reminders];
+            connection.execute(sql, values)?;
             Ok(())
         };
         self.writer.write(change).await
@@ -214,18 +220,22 @@ impl Store {
         self.writer.write(change).await
     }
 
-    /// Those of the browser sessions seen after `expired`.
+    /// Those of the browser sessions seen after `expired`, of everybody or of one person.
     ///
     /// # Errors
     ///
     /// Fails when the database cannot be read.
-    pub async fn subscriptions(&self, expired: i64) -> Result<Vec<PushSubscription>, StoreError> {
+    pub async fn subscriptions(
+        &self,
+        expired: i64,
+        of: Option<PersonId>,
+    ) -> Result<Vec<PushSubscription>, StoreError> {
         self.read(move |connection| {
             let sql = "SELECT s.browser_id, s.endpoint, s.p256dh, s.auth, s.language
                 FROM push_subscriptions s JOIN browsers b ON b.id = s.browser_id
-                WHERE b.seen_at > ?1";
+                WHERE b.seen_at > ?1 AND (?2 IS NULL OR b.person_id = ?2)";
             let mut query = connection.prepare_cached(sql)?;
-            let subscriptions = query.query_map([expired], |row| {
+            let subscriptions = query.query_map(params![expired, of], |row| {
                 Ok(PushSubscription {
                     browser_id: row.get(0)?,
                     endpoint: row.get(1)?,

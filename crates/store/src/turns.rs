@@ -6,7 +6,7 @@ use crate::{
     TurnEnd, TurnId, TurnResult, TurnState, Via,
     accounts::{self, model_of},
     agents::agent,
-    approvals, attachments,
+    approvals, asker, attachments, board,
     conversations::{is_removed, touch},
     flows, spending, steering, team,
 };
@@ -94,8 +94,8 @@ impl Store {
             }
             let agent = agent(connection, &agent_id)?;
             let via = via(connection, &agent)?;
-            let session =
-                session(connection, &conversation_id, &agent, &via)?.map(|(session, _)| session);
+            let session = session(connection, &conversation_id, &agent, &via, None)?
+                .map(|(session, _)| session);
             Ok(Some(ReadyToStart {
                 folder: folder(connection, &conversation_id, &agent)?,
                 agent,
@@ -165,7 +165,7 @@ impl Store {
                 .query_row(sql, params![conversation_id, agent_id], |row| row.get(0))
                 .optional()?
                 .map(TurnId);
-            flows::settle(connection, at)?;
+            board::settle(connection, at)?;
             Ok((running, cancelled))
         };
         self.writer.write(change).await
@@ -252,7 +252,7 @@ impl Store {
                 }
                 changed.push(conversation_id);
             }
-            flows::settle(connection, at)?;
+            board::settle(connection, at)?;
             Ok(changed)
         };
         self.writer.write(change).await
@@ -384,7 +384,7 @@ impl Store {
                 [at],
             )?;
             steering::settle_all(connection)?;
-            flows::settle(connection, at)?;
+            board::settle(connection, at)?;
             Ok(())
         };
         self.writer.write(change).await
@@ -396,12 +396,15 @@ pub(crate) fn enqueue(
     connection: &Connection,
     conversation_id: &ConversationId,
     agent_id: &AgentId,
+    asker: &str,
 ) -> rusqlite::Result<()> {
-    let sql = "INSERT INTO turns (conversation_id, agent_id, state) VALUES (?1, ?2, 'queued')
-        ON CONFLICT DO NOTHING";
+    // One already in line that now answers more than one person acts for none.
+    let sql = "INSERT INTO turns (conversation_id, agent_id, state, asker)
+        VALUES (?1, ?2, 'queued', ?3)
+        ON CONFLICT DO UPDATE SET asker = iif(asker = excluded.asker, asker, '')";
     connection
         .prepare_cached(sql)?
-        .execute(params![conversation_id, agent_id])?;
+        .execute(params![conversation_id, agent_id, asker])?;
     Ok(())
 }
 
@@ -439,6 +442,7 @@ fn begin(
     // What someone else asked for: it is given what it needs, and none of the conversation.
     let apart = errand.is_some() || step.is_some();
     team::answers(connection, id, answer_seq)?;
+    let asker = asker::begin(connection, id, &conversation_id, latest)?;
     // One a teammate asked for starts anew: what it was asked, and what it may do, stay out of
     // the session of the agent's own answers.
     let before = if apart {
@@ -466,7 +470,7 @@ fn begin(
     let kept = if apart {
         None
     } else {
-        session(connection, &conversation_id, &agent, &via)?
+        session(connection, &conversation_id, &agent, &via, Some(&asker))?
     };
     let (session, seen) = kept.unzip();
     let folder = folder(connection, &conversation_id, &agent)?;
@@ -597,13 +601,22 @@ fn session(
     conversation_id: &ConversationId,
     agent: &Agent,
     via: &Via,
+    asker: Option<&str>,
 ) -> rusqlite::Result<Option<(String, i64)>> {
+    // One that read the things of one person is not continued for another.
     let sql = "SELECT session, seen FROM sessions
-        WHERE conversation_id = ?1 AND agent_id = ?2 AND engine = ?3 AND account = ?4";
+        WHERE conversation_id = ?1 AND agent_id = ?2 AND engine = ?3 AND account = ?4
+            AND (?5 IS NULL OR asker = ?5)";
     connection
         .prepare_cached(sql)?
         .query_row(
-            params![conversation_id, agent.id, agent.profile.engine, via.id()],
+            params![
+                conversation_id,
+                agent.id,
+                agent.profile.engine,
+                via.id(),
+                asker
+            ],
             |row| Ok((row.get(0)?, row.get(1)?)),
         )
         .optional()
@@ -732,6 +745,8 @@ fn finish(
     let sql = "UPDATE steps SET status = 'failed' WHERE message = ?1 AND status = 'running'";
     connection.prepare_cached(sql)?.execute([answer])?;
     approvals::forget_unused(connection, &conversation_id, &agent_id)?;
+    // Before what was said to it is forgotten.
+    let asker = asker::now(connection, turn)?;
     close_answer(connection, answer, &end.text)?;
     steering::settle(
         connection,
@@ -740,22 +755,24 @@ fn finish(
         end.session.is_some(),
     )?;
     if let (Some(session), Some(account)) = (&end.session, &account) {
-        let sql = "INSERT INTO sessions (conversation_id, agent_id, engine, session, seen, account)
-            VALUES (?1, ?2, ?3, ?4, ?5, ?6) ON CONFLICT DO UPDATE
+        let sql = "INSERT INTO sessions
+                (conversation_id, agent_id, engine, session, seen, account, asker)
+            VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7) ON CONFLICT DO UPDATE
             SET engine = excluded.engine, session = excluded.session, seen = excluded.seen,
-                account = excluded.account";
+                account = excluded.account, asker = excluded.asker";
         connection.prepare_cached(sql)?.execute(params![
             conversation_id,
             agent_id,
             engine,
             session,
             seen,
-            account
+            account,
+            asker
         ])?;
     }
     touch(connection, &conversation_id, end.at)?;
     if !end.retried {
-        flows::settle(connection, end.at)?;
+        board::settle(connection, end.at)?;
     }
     Ok(false)
 }

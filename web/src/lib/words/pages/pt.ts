@@ -254,6 +254,8 @@ const pt = {
     answersNote: 'Quando ninguém olha a conversa',
     routines: 'Rotina falhou',
     routinesNote: 'Na hora em que acontece',
+    reminders: 'Lembretes',
+    remindersNote: 'Na hora marcada',
     limit: 'Limite de gasto',
     limitNote: 'Em 80% e no fim',
     withText: 'Mostrar o começo',

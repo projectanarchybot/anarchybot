@@ -1,7 +1,7 @@
 //! What the team does without being asked.
 
 use anarchy_core::Proof;
-use anarchy_store::{OffReason, Place, Routine, RoutineId, RoutinePlan, TurnState, When};
+use anarchy_store::{OffReason, PersonId, Place, Routine, RoutineId, RoutinePlan, TurnState, When};
 use anyhow::Context;
 
 use super::*;
@@ -24,7 +24,10 @@ fn plan(agent: &AgentId, task: &str, when: When) -> RoutinePlan {
 
 async fn save(team: &Team, plan: &RoutinePlan) -> Result<()> {
     let project = team.project_id.clone();
-    Ok(team.core.save_routine(project, plan.clone()).await?)
+    let core = &team.core;
+    Ok(core
+        .save_routine(project, plan.clone(), PersonId::owner())
+        .await?)
 }
 
 async fn kept(team: &Team) -> Result<Routine> {
@@ -43,7 +46,9 @@ async fn with_routine(task: &str, when: When) -> Result<(Team, AgentId, RoutineP
 /// Runs the routine by hand, waits for the answer and returns where it was written.
 async fn run_and_wait(team: &Team, plan: &RoutinePlan) -> Result<ConversationId> {
     let mut events = team.core.watch();
-    team.core.run_routine(plan.id.clone()).await?;
+    team.core
+        .run_routine(plan.id.clone(), PersonId::owner())
+        .await?;
     let id = kept(team)
         .await?
         .conversation_id
@@ -90,9 +95,14 @@ async fn a_deleted_conversation_gives_way_to_another() -> Result<()> {
 #[tokio::test]
 async fn never_two_of_the_same_at_once() -> Result<()> {
     let (team, _, plan) = with_routine("slow", When::Call).await?;
-    team.core.run_routine(plan.id.clone()).await?;
+    team.core
+        .run_routine(plan.id.clone(), PersonId::owner())
+        .await?;
 
-    let second = team.core.run_routine(plan.id.clone()).await;
+    let second = team
+        .core
+        .run_routine(plan.id.clone(), PersonId::owner())
+        .await;
 
     assert!(matches!(second, Err(CoreError::Busy)), "{second:?}");
     assert_eq!(kept(&team).await?.runs.len(), 1);
@@ -103,7 +113,9 @@ async fn never_two_of_the_same_at_once() -> Result<()> {
 async fn a_run_that_needs_permission_waits_for_the_person() -> Result<()> {
     let (team, nina, plan) = with_routine("use bash make", When::Call).await?;
     let mut events = team.core.watch();
-    team.core.run_routine(plan.id.clone()).await?;
+    team.core
+        .run_routine(plan.id.clone(), PersonId::owner())
+        .await?;
     let id = kept(&team)
         .await?
         .conversation_id
@@ -133,6 +145,7 @@ async fn the_clock_runs_what_is_due_and_lets_go_of_what_is_old() -> Result<()> {
         days: vec![1, 2, 3, 4, 5, 6, 7],
         at: "07:00".to_owned(),
         month_day: None,
+        month: None,
     };
     save(
         &team,
@@ -166,7 +179,10 @@ async fn a_routine_whose_agent_or_folder_is_gone_turns_itself_off() -> Result<()
     save(&team, &plan).await?;
 
     fs::remove_dir(&own)?;
-    let run = team.core.run_routine(plan.id.clone()).await;
+    let run = team
+        .core
+        .run_routine(plan.id.clone(), PersonId::owner())
+        .await;
 
     assert!(matches!(run, Err(CoreError::Folder)), "{run:?}");
     let routine = kept(&team).await?;

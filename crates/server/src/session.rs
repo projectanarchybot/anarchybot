@@ -9,8 +9,8 @@ use std::{
 
 use anarchy_core::{CoreError, NewAssistant, OpenConversation, Request, Secret, Who};
 use anarchy_store::{
-    AgentId, BrowserId, Choices, ConnectorId, ConversationId, Engine, MessageId, Month, Profile,
-    ProjectId, ProviderId, PushSubscription, Role, RoutineId, StoreError,
+    AgentId, BrowserId, Choices, ConnectorId, ConversationId, Engine, ItemFilter, MessageId, Month,
+    Profile, ProjectId, ProviderId, PushSubscription, Role, RoutineId, Sight, StoreError,
 };
 use axum::extract::ws::{Utf8Bytes, close_code};
 
@@ -74,7 +74,14 @@ impl Session {
         run: Option<String>,
         open: Vec<Shown>,
         project_id: Option<ProjectId>,
+        zone: Option<String>,
     ) -> bool {
+        // A zone this computer does not know changes nothing: the one kept stays.
+        if let Some(zone) = zone
+            && let Err(error) = self.app.core.set_zone(self.who.person.clone(), zone).await
+        {
+            explain(&error);
+        }
         if let Err(error) = self.switch(project_id.as_ref()).await {
             explain(&error);
             return false;
@@ -534,9 +541,67 @@ impl Session {
                 self.show(&[conversation_id]).await?;
             }
             Command::StopFlow { run_id } => core.stop_flow(run_id).await?,
+            Command::Items {
+                kind,
+                list,
+                text,
+                from,
+                to,
+                done,
+                stage,
+                agent_id,
+                page,
+            } => {
+                let filter = ItemFilter {
+                    kind,
+                    list,
+                    text,
+                    from,
+                    to,
+                    done,
+                    stage,
+                    agent_id,
+                    ..ItemFilter::default()
+                };
+                let items = core.items(self.sight(), filter, page).await?;
+                return Ok(Some(Payload::Items(items)));
+            }
+            Command::SaveItem { item } => {
+                let saved = core.save_item(self.who.person.clone(), item).await?;
+                return Ok(Some(Payload::Item(Box::new(saved))));
+            }
+            Command::FinishItem { id, done } => {
+                core.finish_item(self.who.person.clone(), id, done).await?;
+            }
+            Command::MoveItem { id, stage, before } => {
+                core.move_item(self.who.person.clone(), id, stage, before)
+                    .await?;
+            }
+            Command::StartItem { id } => {
+                core.start_item(self.project()?, self.who.person.clone(), id)
+                    .await?;
+            }
+            Command::RemoveItem { id } => core.remove_item(self.who.person.clone(), id).await?,
+            Command::UndoItem { id } => core.undo_item(self.who.person.clone(), id).await?,
+            Command::ItemHistory { id } => {
+                let changes = core.item_history(self.sight(), id).await?;
+                return Ok(Some(Payload::ItemHistory(changes)));
+            }
+            Command::RevealItemField { id, field } => {
+                let value = core.reveal_item_field(self.sight(), id, &field).await?;
+                return Ok(Some(Payload::Revealed(value.expose().to_owned())));
+            }
+            Command::Quiet { set } => {
+                let person = self.who.person.clone();
+                if let Some(quiet) = set {
+                    core.set_quiet(person.clone(), quiet).await?;
+                }
+                return Ok(Some(Payload::Quiet(core.quiet(person).await?)));
+            }
             Command::Routines => return self.routines().await,
             Command::PutRoutine { routine } => {
-                core.save_routine(self.project()?, routine).await?;
+                let by = self.who.person.clone();
+                core.save_routine(self.project()?, routine, by).await?;
                 return self.routines().await;
             }
             Command::RemoveRoutine { id } => {
@@ -544,7 +609,7 @@ impl Session {
                 return self.routines().await;
             }
             Command::RunRoutine { id } => {
-                core.run_routine(id).await?;
+                core.run_routine(id, self.who.person.clone()).await?;
                 return self.routines().await;
             }
             Command::NewCallAddress { id } => return self.new_call_address(id).await,
@@ -698,6 +763,11 @@ impl Session {
     pub(crate) fn project(&self) -> Result<ProjectId, CoreError> {
         let project = self.project.clone();
         Ok(project.ok_or(StoreError::NotFound("project"))?)
+    }
+
+    /// What the person sees of the things: whoever only reads has none of their own.
+    fn sight(&self) -> Sight {
+        (self.who.role != Role::Viewer).then(|| self.who.person.clone())
     }
 
     async fn flows(&self) -> Result<Option<Payload>, CoreError> {

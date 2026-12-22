@@ -97,7 +97,8 @@ text_ids!(
     GroupId,
     FolderId,
     FlowId,
-    FlowRunId
+    FlowRunId,
+    ItemId
 );
 
 impl PersonId {
@@ -130,12 +131,18 @@ macro_rules! text_enums {
             $($(#[$note])* #[serde(rename = $text)] $variant,)+
         }
 
+        impl $name {
+            #[must_use]
+            pub fn as_str(self) -> &'static str {
+                match self {
+                    $(Self::$variant => $text,)+
+                }
+            }
+        }
+
         impl ToSql for $name {
             fn to_sql(&self, assign: Assign<'_>) -> rusqlite::Result<()> {
-                let text = match self {
-                    $(Self::$variant => $text,)+
-                };
-                text.to_sql(assign)
+                self.as_str().to_sql(assign)
             }
         }
 
@@ -161,6 +168,9 @@ impl Engine {
 }
 
 text_enums! {
+    /// Where a task stands on the board.
+    Stage { Todo = "todo", Doing = "doing", Waiting = "waiting", Done = "done" }
+
     Engine { Claude = "claude", Codex = "codex" }
     /// From the one that may do least to the one that may do most.
     Role {

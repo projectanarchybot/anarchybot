@@ -16,6 +16,8 @@ pub enum Event {
     Flows,
     /// A page, a note or a proposal was made, changed or removed.
     Memory,
+    /// A thing of the assistant was made, changed or removed.
+    Items,
     /// A skill, its users or a suggestion was made, changed, read or removed.
     Skills,
     /// What a connector says of itself changed.

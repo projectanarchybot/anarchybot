@@ -32,6 +32,9 @@ pub enum StoreError {
     /// Another change arrived first, and nothing was overwritten.
     #[error("it was changed meanwhile")]
     Changed,
+    /// A change that does not make sense, said in words whoever asked can act on.
+    #[error("{0}")]
+    Refused(String),
     #[error("the file is damaged, or is not a database of this program")]
     Damaged,
 }

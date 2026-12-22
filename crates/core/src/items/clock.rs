@@ -1,0 +1,287 @@
+//! The one clock of the server: it sleeps until the nearest time a routine runs or a thing is
+//! told, and does what is due.
+
+use std::{sync::Arc, time::Duration};
+
+use anarchy_store::{Advance, DueItem, PersonId, Quiet};
+use jiff::tz::TimeZone;
+use tokio::time::sleep;
+
+use super::{
+    kinds,
+    schedule::{self, HOUR, MINUTE},
+};
+use crate::{Core, CoreError, Event, Inner, log, now};
+
+/// The clock of a computer that slept is not the one that counts while waiting, so the wait is cut
+/// in pieces and the time of day looked at again.
+const LONGEST_NAP: Duration = Duration::from_secs(60);
+/// So that one that cannot be moved forward is not tried without rest.
+const SHORTEST_NAP: Duration = Duration::from_secs(1);
+/// Minutes until one that insists is told again: the last one goes on repeating.
+const AGAIN: [i64; 3] = [10, 30, 60];
+/// How long one insists.
+const INSISTS_FOR: i64 = 12 * HOUR;
+/// The kind whose insisting no quiet hours hold.
+const MEDICINE: &str = "medicine";
+
+/// Never ends by itself.
+pub(crate) async fn keep_time(inner: Arc<Inner>) {
+    loop {
+        let next = next_time(&inner).await.unwrap_or_else(|error| {
+            log("could not read when the clock has something to do", &error);
+            None
+        });
+        let changed = inner.rescheduled.notified();
+        let waiting = async {
+            let Some(next) = next else {
+                return std::future::pending().await;
+            };
+            loop {
+                let left = u64::try_from(next.saturating_sub(now())).unwrap_or_default();
+                if left == 0 {
+                    return;
+                }
+                sleep(Duration::from_millis(left).min(LONGEST_NAP)).await;
+            }
+        };
+        tokio::select! {
+            () = changed => continue,
+            () = waiting => {}
+        }
+        if let Err(error) = inner.run_due(now()).await {
+            log("could not run the routines that were due", &error);
+        }
+        if let Err(error) = inner.remind_due(now()).await {
+            log("could not tell the things that were due", &error);
+        }
+        sleep(SHORTEST_NAP).await;
+    }
+}
+
+async fn next_time(inner: &Inner) -> Result<Option<i64>, CoreError> {
+    let (routine, item) =
+        tokio::try_join!(inner.store.next_routine_at(), inner.store.next_item_at())?;
+    Ok(routine.into_iter().chain(item).min())
+}
+
+impl Core {
+    /// Tells what is due at a time. The server does it by itself.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read or written.
+    pub async fn remind_due(&self, at: i64) -> Result<(), CoreError> {
+        self.inner.remind_due(at).await
+    }
+}
+
+impl Inner {
+    /// Moves each thing that is due in the same change that notes its notice as to be sent, then
+    /// sends what is noted: a server stopped in between sends it when back, and only then.
+    async fn remind_due(self: &Arc<Self>, at: i64) -> Result<(), CoreError> {
+        let due = self.store.due_items(at).await?;
+        let moved = !due.is_empty();
+        for due in due {
+            let Some(expected) = due.item.remind_at else {
+                continue;
+            };
+            let person = due.item.owner.clone().unwrap_or_else(PersonId::owner);
+            let quiet = self.store.person_time(person).await?.quiet;
+            let id = due.item.id.clone();
+            let to = advance(due, expected, quiet.as_ref(), at);
+            self.store.advance_item(id, expected, to).await?;
+        }
+        for (item, time) in self.store.items_to_tell().await? {
+            if let Err(error) = self.remind(&item, time, at).await {
+                log("could not send a reminder", &error);
+            }
+            self.store.item_told(item.id, time).await?;
+        }
+        if moved {
+            self.tell(Event::Items);
+        }
+        Ok(())
+    }
+}
+
+/// Where a thing stands once its time came at `at`.
+fn advance(due: DueItem, expected: i64, quiet: Option<&Quiet>, at: i64) -> Advance {
+    let DueItem {
+        item,
+        mut told,
+        mut first_told,
+    } = due;
+    let zone = TimeZone::get(&item.zone).unwrap_or_else(|_| TimeZone::system());
+    let warns = schedule::lead(kinds::of(&item.kind).ok().and_then(|kind| kind.warns));
+    let (mut day, mut due_at) = (item.day.clone(), item.due_at);
+    let next_of = |day: &Option<String>, due_at| {
+        schedule::next_of(&zone, &item, day.as_deref()?, due_at, warns)
+    };
+    // The times that went by while nobody could be told are one.
+    while let Some((next_day, next_due, when)) = next_of(&day, due_at) {
+        if when > at {
+            break;
+        }
+        (day, due_at, told, first_told) = (Some(next_day), next_due, 0, None);
+    }
+    let following = next_of(&day, due_at).map(|(.., when)| when);
+    let insisting_medicine = item.insist && item.kind == MEDICINE;
+    let held = quiet
+        .filter(|_| !insisting_medicine)
+        .and_then(|quiet| schedule::quiet_until(quiet, at));
+    let (remind_at, telling) = if held.is_some() {
+        (held, None)
+    } else if item.insist && first_told.is_some_and(|first| at - first >= INSISTS_FOR) {
+        (told, first_told) = (0, None);
+        (following, None)
+    } else {
+        told += 1;
+        first_told = first_told.or(Some(at));
+        let index = usize::try_from(told - 1).unwrap_or(usize::MAX);
+        let again = item
+            .insist
+            .then(|| at + AGAIN[index.min(AGAIN.len() - 1)] * MINUTE);
+        (again.into_iter().chain(following).min(), Some(expected))
+    };
+    Advance {
+        day,
+        due_at,
+        remind_at,
+        told,
+        first_told,
+        telling,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use anarchy_store::{Item, ItemId, Period, Repeat};
+    use anyhow::{Context, Result};
+    use serde_json::Map;
+
+    use super::*;
+
+    fn at(text: &str) -> Result<i64> {
+        let zone = TimeZone::get("America/Sao_Paulo")?;
+        schedule::typed(&zone, text)
+            .and_then(|(_, at)| at)
+            .context("no hour")
+    }
+
+    /// Something due at this hour, and told at it.
+    fn thing(kind: &str, when: &str) -> Result<Item> {
+        let due_at = at(when)?;
+        Ok(Item {
+            id: ItemId::random(),
+            kind: kind.to_owned(),
+            owner: None,
+            list: String::new(),
+            title: "Remédio".to_owned(),
+            text: String::new(),
+            data: Map::new(),
+            day: when.get(..10).map(str::to_owned),
+            due_at: Some(due_at),
+            zone: "America/Sao_Paulo".to_owned(),
+            repeat: None,
+            remind_at: Some(due_at),
+            insist: false,
+            done_at: None,
+            version: 1,
+            made_by: "Nina".to_owned(),
+            conversation_id: None,
+            created_at: 0,
+            changed_at: 0,
+            stage: None,
+            agent_id: None,
+            position: None,
+            progress: None,
+            reason: None,
+        })
+    }
+
+    /// Goes on from each telling to the next, and returns the minutes after the first at which each
+    /// one happens.
+    fn tellings(mut item: Item, quiet: Option<&Quiet>) -> Vec<i64> {
+        let first = item.remind_at.unwrap_or_default();
+        let (mut told, mut first_told) = (0, None);
+        let mut minutes = Vec::new();
+        while let Some(expected) = item.remind_at {
+            let due = DueItem {
+                item: item.clone(),
+                told,
+                first_told,
+            };
+            let to = advance(due, expected, quiet, expected);
+            if to.telling.is_some() {
+                minutes.push((expected - first) / MINUTE);
+            }
+            (told, first_told) = (to.told, to.first_told);
+            (item.day, item.due_at, item.remind_at) = (to.day, to.due_at, to.remind_at);
+        }
+        minutes
+    }
+
+    #[test]
+    fn one_is_told_once_and_one_that_insists_again_until_half_a_day_passed() -> Result<()> {
+        let once = thing("reminder", "2027-03-01T08:00")?;
+        let insisting = Item {
+            insist: true,
+            ..once.clone()
+        };
+
+        assert_eq!(tellings(once, None), [0]);
+        let mut expected = vec![0, 10, 40];
+        expected.extend((100..=700).step_by(60));
+        assert_eq!(tellings(insisting, None), expected);
+        Ok(())
+    }
+
+    #[test]
+    fn quiet_hours_hold_all_but_a_medicine_that_insists() -> Result<()> {
+        let quiet = Quiet {
+            from: "22:00".to_owned(),
+            to: "07:00".to_owned(),
+            zone: "America/Sao_Paulo".to_owned(),
+            days: vec![1, 2, 3, 4, 5, 6, 7],
+        };
+        let late = thing("medicine", "2027-03-01T23:00")?;
+        let insisting = Item {
+            insist: true,
+            ..late.clone()
+        };
+
+        assert_eq!(tellings(late, Some(&quiet)), [8 * 60]);
+        assert_eq!(tellings(insisting, Some(&quiet)).first(), Some(&0));
+        Ok(())
+    }
+
+    #[test]
+    fn what_repeats_goes_on_and_times_that_went_by_are_told_once() -> Result<()> {
+        let item = Item {
+            repeat: Some(Repeat {
+                every: Period::Day,
+                weekdays: Vec::new(),
+                month_day: None,
+                month: None,
+                times: vec!["08:00".to_owned()],
+                until: None,
+            }),
+            ..thing("reminder", "2027-03-01T08:00")?
+        };
+        let expected = item.remind_at.context("no time")?;
+        let due = DueItem {
+            item,
+            told: 0,
+            first_told: None,
+        };
+
+        // The server was off for days.
+        let to = advance(due, expected, None, at("2027-03-04T12:00")?);
+
+        assert_eq!(to.day.as_deref(), Some("2027-03-04"));
+        assert_eq!(to.remind_at, Some(at("2027-03-05T08:00")?));
+        assert_eq!(to.telling, Some(expected));
+        Ok(())
+    }
+}

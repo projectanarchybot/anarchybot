@@ -2,8 +2,8 @@ use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::{
     AgentId, Attachment, Chosen, Conversation, ConversationId, ConversationSummary, Engine,
-    Message, MessageId, NewMessage, Page, ProjectId, Store, StoreError, SwitchWhy, Switched,
-    TurnId, Why, approvals, attachments, steps, team, turns::enqueue,
+    Message, MessageId, NewMessage, Page, PersonId, ProjectId, Store, StoreError, SwitchWhy,
+    Switched, TurnId, Why, approvals, attachments, board, steps, team, turns::enqueue,
 };
 
 /// How much of the last message a summary carries.
@@ -61,7 +61,7 @@ impl Store {
             for agent_id in &agent_ids {
                 join(connection, &id, agent_id)?;
             }
-            receive(connection, &id, &message, &answering)?;
+            receive(connection, &id, &message, &answering, author(&message))?;
             Ok(true)
         };
         self.writer.write(change).await
@@ -79,7 +79,13 @@ impl Store {
         answering: Vec<AgentId>,
     ) -> Result<Sent, StoreError> {
         let change = move |connection: &Connection| {
-            receive(connection, &conversation_id, &message, &answering)
+            receive(
+                connection,
+                &conversation_id,
+                &message,
+                &answering,
+                author(&message),
+            )
         };
         self.writer.write(change).await
     }
@@ -150,12 +156,16 @@ impl Store {
                 "UPDATE memory_pages SET conversation_id = NULL WHERE conversation_id = ?1",
                 "UPDATE memory_notes SET conversation_id = NULL WHERE conversation_id = ?1",
                 "UPDATE memory_proposals SET conversation_id = NULL WHERE conversation_id = ?1",
+                "UPDATE items SET conversation_id = NULL WHERE conversation_id = ?1",
+                "UPDATE item_changes SET conversation = NULL WHERE conversation = ?1",
             ] {
                 connection.execute(sql, [&id])?;
             }
             let sql = "UPDATE turns SET state = 'stopped', ended_at = ifnull(ended_at, ?2)
                 WHERE conversation_id = ?1 AND state IN ('running', 'waiting')";
             connection.execute(sql, params![id, at])?;
+            // What was being done in it comes back undone.
+            board::settle(connection, at)?;
             Ok(Some(Removed { running, sessions }))
         };
         self.writer.write(change).await
@@ -427,11 +437,17 @@ fn missing(connection: &Connection, id: &ConversationId) -> rusqlite::Result<Sto
     })
 }
 
+/// Whom the answers to a message of a person act for.
+pub(crate) fn author(message: &NewMessage) -> &str {
+    message.by.as_ref().map_or("owner", PersonId::as_str)
+}
+
 pub(crate) fn receive(
     connection: &Connection,
     conversation_id: &ConversationId,
     message: &NewMessage,
     answering: &[AgentId],
+    asker: &str,
 ) -> Result<Sent, StoreError> {
     if is_removed(connection, conversation_id)? {
         return Err(StoreError::Removed);
@@ -458,7 +474,7 @@ pub(crate) fn receive(
         if join(connection, conversation_id, agent_id)? {
             joined.push(agent_id.clone());
         }
-        enqueue(connection, conversation_id, agent_id)?;
+        enqueue(connection, conversation_id, agent_id, asker)?;
     }
     Ok(Sent::New { joined })
 }
