@@ -17,7 +17,7 @@
         <Icon name={more.arrowRight} size={16} />
       </li>
     {/if}
-    <li class="flex min-w-24 flex-1 flex-col items-center gap-1 text-center" aria-current={item.state === 'now' ? 'step' : undefined}>
+    <li class="relative flex min-w-24 flex-1 flex-col items-center gap-1 text-center" aria-current={item.state === 'now' ? 'step' : undefined}>
       <span class={['flex size-15 items-center justify-center rounded-full', item.state === 'now' && 'ring-2 ring-green', item.state === 'later' && 'opacity-60']}>
         {#if item.agent}
           <Bot agent={item.agent} size={52} />
