@@ -4,7 +4,7 @@
 
 pub(crate) mod tools;
 
-use std::sync::atomic::Ordering;
+use std::sync::{Arc, atomic::Ordering};
 
 use anarchy_store::{
     AFTER, Attachment, AttachmentId, Automation, AutomationId, AutomationPlan, Condition,
@@ -153,7 +153,7 @@ impl Inner {
         Ok(request.into_iter().chain(item).min())
     }
 
-    pub(crate) async fn run_automations(&self, at: i64) -> Result<(), CoreError> {
+    pub(crate) async fn run_automations(self: &Arc<Self>, at: i64) -> Result<(), CoreError> {
         let (_, timed) = self.store.automation_clock().await?;
         if timed {
             self.note_times(at).await?;

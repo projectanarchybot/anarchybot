@@ -4,7 +4,7 @@
 mod change;
 mod clock;
 mod kinds;
-mod schedule;
+pub(crate) mod schedule;
 pub(crate) mod tools;
 
 use anarchy_store::{
