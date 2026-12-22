@@ -28,8 +28,8 @@ use anarchy_engine::{
 };
 use anarchy_server::{Config, PING_EVERY, Server};
 use anarchy_store::{
-    Agent, AgentId, Autonomy, Color, Conversation as Stored, ConversationId, Engine, MessageId,
-    NewMessage, Profile, Project, ProjectId, Shape, Store, Tools,
+    Agent, AgentId, Conversation as Stored, ConversationId, Engine, MessageId, NewMessage, Profile,
+    Project, ProjectId, Store,
 };
 use anyhow::{Context, Result, bail, ensure};
 use engine_lab::{
@@ -266,25 +266,19 @@ fn choose_who_answers() -> Result<()> {
     const RUNS: usize = 200;
 
     let words = "revisa o servidor, as integracoes, as telas e o banco de dados ";
-    let agents: Vec<Agent> = (0..20)
-        .map(|number| Agent {
-            id: AgentId::random(),
-            profile: Profile {
-                name: format!("Agent{number}"),
-                role: "Escreve o servidor".to_owned(),
-                instructions: words.repeat(300),
-                engine: Engine::Claude,
-                model: "haiku".to_owned(),
-                folder: None,
-                shape: Shape::Leaf,
-                color: Color::Green,
-                autonomy: Autonomy::Ask,
-                tools: Tools::default(),
-                limit_usd: None,
-            },
-            removed: false,
+    let agents = (0..20)
+        .map(|number| {
+            let mut profile: Profile =
+                serde_json::from_value(wire_profile(&format!("Agent{number}"), "claude"))?;
+            "Escreve o servidor".clone_into(&mut profile.role);
+            profile.instructions = words.repeat(300);
+            Ok(Agent {
+                id: AgentId::random(),
+                profile,
+                removed: false,
+            })
         })
-        .collect();
+        .collect::<Result<Vec<_>>>()?;
     let present: Vec<&Agent> = agents.iter().collect();
     let text = words.repeat(1000);
     let mut times = Vec::with_capacity(RUNS);

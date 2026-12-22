@@ -135,9 +135,11 @@ export class ConversationView {
     return this.messages.findLast((message) => message.id === id)
   }
 
-  /** Adds a message unless it is already here: the person's own message appears before the server confirms it. */
+  /** Adds a message unless it is already here: the person's own message appears before the server confirms it, with who it chose to answer. */
   add(message: Message): void {
-    if (!this.message(message.id)) this.messages = [...this.messages, new MessageView(message)]
+    const known = this.message(message.id)
+    if (!known) this.messages = [...this.messages, new MessageView(message)]
+    else if (message.answered) known.answered = message.answered
   }
 
   mark(messageId: string, { answered, readBy }: Pick<Message, 'answered' | 'readBy'>): void {

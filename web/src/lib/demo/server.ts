@@ -245,7 +245,7 @@ export class DemoServer implements Connection {
   }
 
   send(id: string, message: Message): void {
-    this.#reply(id, message, () => this.#emit({ type: 'message', conversationId: id, message }))
+    this.#reply(id, message, (answered) => this.#emit({ type: 'message', conversationId: id, message: { ...message, answered } }))
   }
 
   steer(conversationId: string, message: Message, agentId: string): void {

@@ -13,8 +13,9 @@ const INSTRUCTIONS_LOOKED_AT: usize = 1500;
 const NAME: u32 = 10;
 const ROLE: u32 = 3;
 const INSTRUCTIONS: u32 = 1;
-/// How far ahead of the last one another agent has to be to take its place: a word of its role.
-const MARGIN: u32 = ROLE;
+/// How far ahead of the last one another has to be to take its place: more than a stray word of
+/// the instructions.
+const MARGIN: u32 = 2 * INSTRUCTIONS;
 
 /// Letters two words have to share to be taken as forms of one.
 const SHARED: usize = 4;
@@ -164,7 +165,7 @@ fn is_common(word: &str) -> bool {
         | "aos" | "como" | "mais" | "mas" | "seu" | "sua" | "seus" | "suas" | "meu" | "minha"
         | "esse" | "essa" | "esses" | "essas" | "este" | "esta" | "isso" | "isto" | "aquilo"
         | "ele" | "ela" | "eles" | "elas" | "voce" | "nao" | "sim" | "tem" | "ter" | "ser"
-        | "esta" | "estao" | "sao" | "foi" | "vai" | "vou" | "pode" | "poder" | "faz" | "fazer"
+        | "estao" | "sao" | "foi" | "vai" | "vou" | "pode" | "poder" | "faz" | "fazer"
         | "faca" | "feito" | "olha" | "olhe" | "veja" | "ver" | "agora" | "depois" | "antes"
         | "aqui" | "ali" | "tambem" | "tudo" | "todo" | "toda" | "todos" | "todas" | "nada"
         | "algo" | "algum" | "alguma" | "mesmo" | "mesma" | "outro" | "outra" | "sobre" | "entre"
@@ -186,30 +187,10 @@ fn is_common(word: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use anarchy_store::{Autonomy, Color, Engine, Profile, Shape, Tools};
     use anyhow::{Context, Result};
 
     use super::*;
-
-    fn agent(name: &str, role: &str, instructions: &str) -> Agent {
-        Agent {
-            id: AgentId::random(),
-            profile: Profile {
-                name: name.to_owned(),
-                role: role.to_owned(),
-                instructions: instructions.to_owned(),
-                engine: Engine::Claude,
-                model: String::new(),
-                folder: None,
-                shape: Shape::Ring,
-                color: Color::Blue,
-                autonomy: Autonomy::Ask,
-                tools: Tools::default(),
-                limit_usd: None,
-            },
-            removed: false,
-        }
-    }
+    use crate::mention::tests::agent;
 
     fn team() -> [Agent; 4] {
         [

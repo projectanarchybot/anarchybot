@@ -4,7 +4,7 @@
 use anarchy_engine::{Conversation, EngineError};
 use anarchy_store::{AgentId, ConversationId, MessageId, Sent};
 
-use crate::{Core, CoreError, Event, Inner, Request, accepted, log, mention, turn::Draft};
+use crate::{Core, CoreError, Event, Request, accepted, log, mention, turn::Draft};
 
 impl Core {
     /// Says something to an agent without stopping it. When it is not answering, or the text
