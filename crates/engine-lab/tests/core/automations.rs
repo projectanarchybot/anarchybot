@@ -365,10 +365,7 @@ async fn the_assistant_proposes_and_the_person_turns_it_on() -> Result<()> {
         bail!("{automations:?}");
     };
     assert!(proposed.proposed && !proposed.plan.on);
-    assert_eq!(
-        proposed.conversation_id.as_ref(),
-        Some(&new.conversation_id)
-    );
+    assert_eq!(proposed.conversation_id.as_ref(), Some(&conversation));
     let id = proposed.plan.id.clone();
     team.core
         .set_automation(PersonId::owner(), id.clone(), true)
