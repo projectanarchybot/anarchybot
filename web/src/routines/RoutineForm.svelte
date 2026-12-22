@@ -3,7 +3,7 @@
   import { choosable } from '../lib/agents'
   import { Asking } from '../lib/asking.svelte'
   import type { CallAddress, Routine, RoutinePlan, Routines, Workspace } from '../lib/protocol'
-  import { NEW_ROUTINE_ID, newId, routineHref, ROUTINES } from '../lib/route'
+  import { newId, routineHref, ROUTINES } from '../lib/route'
   import { t } from '../lib/texts'
   import AgentBadge from '../ui/AgentBadge.svelte'
   import Alert from '../ui/Alert.svelte'
@@ -22,9 +22,12 @@
     /** Absent for a new one. */
     routine?: Routine
     public: boolean
+    /** The address just made, which the page keeps while this routine is the one open. */
+    address?: CallAddress
+    onaddress: (id: string, address: CallAddress) => void
     onchange: (routines: Routines) => void
   }
-  let { workspace, routine, public: reachable, onchange }: Props = $props()
+  let { workspace, routine, public: reachable, address, onaddress, onchange }: Props = $props()
 
   const app = useApp()
   const saving = new Asking()
@@ -34,7 +37,6 @@
   let saved = $state.raw<RoutinePlan>(routine ? planOf(routine) : newPlan(workspace, newId()))
   // svelte-ignore state_referenced_locally
   let draft = $state<RoutinePlan>(structuredClone(saved))
-  let address = $state.raw<CallAddress>()
   let removing = $state(false)
   let replacing = $state(false)
 
@@ -45,7 +47,8 @@
 
   async function makeAddress() {
     replacing = false
-    await saving.run(async () => (address = await app.ask({ type: 'newCallAddress', id: draft.id })))
+    const id = draft.id
+    await saving.run(async () => onaddress(id, await app.ask({ type: 'newCallAddress', id })))
   }
 
   async function save(): Promise<boolean> {
@@ -59,8 +62,7 @@
     saved = structuredClone(plan)
     draft = plan
     if (needsAddress) await makeAddress()
-    // Not while the secret is on screen, which a new form would lose.
-    if (routine === undefined && !address) location.replace(routineHref(plan.id))
+    if (routine === undefined) location.replace(routineHref(plan.id))
     return true
   }
 
@@ -79,7 +81,11 @@
   }
 </script>
 
-<main class="flex h-full min-w-0 flex-col max-mid:w-full mid:w-88 mid:flex-none mid:overflow-hidden mid:rounded-[24px] mid:surface wide:w-105">
+<!-- Beside the list it completes it; on a phone it is the whole screen. -->
+<svelte:element
+  this={narrow.current ? 'main' : 'aside'}
+  aria-label={saved.name || t.routines.add}
+  class="flex h-full min-w-0 flex-col max-mid:w-full mid:w-88 mid:flex-none mid:overflow-hidden mid:rounded-[24px] mid:surface wide:w-105">
   <form
     class="flex min-h-0 flex-1 flex-col"
     onsubmit={(event) => {
@@ -124,7 +130,7 @@
         ></textarea>
       </label>
       <section class="flex flex-col gap-3">
-        <h3 class="font-medium">{t.routines.when}</h3>
+        <h2 class="font-medium">{t.routines.when}</h2>
         <WhenPicker bind:when={draft.when} />
         {#if draft.when.kind === 'call'}
           {#if address}
@@ -147,7 +153,7 @@
       </label>
       {#if routine && routine.runs.length > 0}
         <section class="flex flex-col gap-1">
-          <h3 class="font-medium">{t.routines.latest}</h3>
+          <h2 class="font-medium">{t.routines.latest}</h2>
           <RunList runs={routine.runs} />
         </section>
       {/if}
@@ -162,7 +168,7 @@
       <Button look="strong" class="h-10 px-4.5 max-mid:h-11" type="submit" aria-busy={saving.busy}>{t.form.save}</Button>
     </footer>
   </form>
-</main>
+</svelte:element>
 
 <Unsaved {dirty} />
 {#if removing}

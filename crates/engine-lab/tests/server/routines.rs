@@ -47,9 +47,11 @@ fn signature(secret: &str, body: &str) -> Result<String> {
 
 #[tokio::test]
 async fn an_outside_service_runs_a_routine_by_its_address() -> Result<()> {
-    let running = Running::start().await?;
-    let mut tab = running.tab().await?;
-    let nina = tab.new_agent("Nina").await?;
+    let Team {
+        running,
+        mut tab,
+        nina,
+    } = Team::start().await?;
     let id = new_id();
     tab.done(put(&id, &nina, true)).await?;
     let frames = tab

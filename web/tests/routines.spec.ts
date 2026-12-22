@@ -2,7 +2,8 @@ import { expect, test, type Page } from '@playwright/test'
 
 const name = (page: Page) => page.getByRole('textbox', { name: 'Nome da rotina' })
 const task = (page: Page) => page.getByRole('textbox', { name: 'O que fazer' })
-const inList = (page: Page, routine: string) => page.getByRole('link', { name: new RegExp(routine) })
+// The sidebar has conversations of the same names.
+const inList = (page: Page, routine: string) => page.getByRole('main').getByRole('link', { name: new RegExp(routine) })
 const save = (page: Page) => page.getByRole('button', { name: 'Salvar' }).click()
 
 async function open(page: Page) {

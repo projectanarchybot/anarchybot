@@ -1,7 +1,8 @@
 <script lang="ts">
+  import { untrack } from 'svelte'
   import { narrow, useApp } from '../lib/app.svelte'
   import { Asking } from '../lib/asking.svelte'
-  import type { Routine, Routines, Workspace } from '../lib/protocol'
+  import type { CallAddress, Routine, Routines, Workspace } from '../lib/protocol'
   import { NEW_ROUTINE_ID, routineHref } from '../lib/route'
   import { t } from '../lib/texts'
   import Tabs from '../Tabs.svelte'
@@ -19,10 +20,20 @@
   const changing = new Asking()
 
   let routines = $state.raw<Routines>()
+  /** Told once by the server: here so that the form of a new routine can give way to its own. */
+  let told = $state.raw<{ id: string; address: CallAddress }>()
 
   const id = $derived(app.route.page === 'routines' ? app.route.id : undefined)
   const selected = $derived(routines?.list.find((one) => one.id === id))
   const open = $derived(id !== undefined && (id === NEW_ROUTINE_ID || selected !== undefined))
+
+  // Shown only until the person goes elsewhere.
+  $effect(() => {
+    const current = id
+    untrack(() => {
+      if (told?.id !== current) told = undefined
+    })
+  })
 
   // Anything that happens may have changed them: a run that ended, another tab, another project.
   $effect(() => {
@@ -68,6 +79,13 @@
 {/if}
 {#if routines && open}
   {#key id}
-    <RoutineForm {workspace} routine={selected} public={routines.public} onchange={(latest) => (routines = latest)} />
+    <RoutineForm
+      {workspace}
+      routine={selected}
+      public={routines.public}
+      address={told?.id === id ? told?.address : undefined}
+      onaddress={(of, address) => (told = { id: of, address })}
+      onchange={(latest) => (routines = latest)}
+    />
   {/key}
 {/if}
