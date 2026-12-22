@@ -18,7 +18,8 @@ use tokio::time::sleep;
 
 use super::{Kind, Notice, TelegramStatus, body, open_requests, words};
 use crate::{
-    ActivityState, Core, CoreError, Inner, Request, event::activities, log, now, vault::Secret,
+    ActivityState, Core, CoreError, Inner, Request, accepted, event::activities, log, now,
+    vault::Secret,
 };
 
 /// What the token of the bot is sealed under. No secret nor engine key can have it.
@@ -316,7 +317,7 @@ impl Inner {
                     id,
                     text: text.to_owned(),
                 };
-                self.send(conversation_id, request).await.is_ok()
+                self.send(conversation_id, accepted(request)?).await.is_ok()
             }
             None => false,
         };

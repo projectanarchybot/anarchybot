@@ -471,7 +471,7 @@ impl Core {
     ///
     /// Fails when the message is not valid, or there is no such conversation.
     pub async fn send(&self, id: ConversationId, request: Request) -> Result<(), CoreError> {
-        self.inner.send(id, request).await
+        self.inner.send(id, accepted(request)?).await
     }
 
     /// Stops what an agent is doing in a conversation, and what it was going to do.
@@ -529,8 +529,7 @@ impl Inner {
             .spawn(self.stop.clone().run_until_cancelled_owned(work));
     }
 
-    async fn send(&self, id: ConversationId, request: Request) -> Result<(), CoreError> {
-        let message = accepted(request)?;
+    async fn send(&self, id: ConversationId, message: NewMessage) -> Result<(), CoreError> {
         let store = &self.store;
         let (conversation, agents, last) = tokio::try_join!(
             store.conversation(id.clone()),
