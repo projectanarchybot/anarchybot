@@ -1,6 +1,6 @@
 use rusqlite::{Connection, Row, Statement, params};
 
-use crate::{Agent, AgentId, Profile, Project, Store, StoreError, TurnId};
+use crate::{Agent, AgentId, Profile, Project, Removal, Store, StoreError, TurnId};
 
 /// Every agent, or only one.
 const SELECT_AGENTS: &str = "SELECT id, name, role, instructions, engine, model, folder, shape,
@@ -84,17 +84,20 @@ impl Store {
 
     /// Takes the agent out of every conversation and of the queue. Its messages stay.
     ///
-    /// Returns its running turns, which only the engine can stop.
     ///
     /// # Errors
     ///
     /// Fails when there is no such agent.
-    pub async fn remove_agent(&self, id: AgentId, at: i64) -> Result<Vec<TurnId>, StoreError> {
+    pub async fn remove_agent(&self, id: AgentId, at: i64) -> Result<Removal, StoreError> {
         let change = move |connection: &Connection| {
             let sql = "UPDATE agents SET removed_at = ?2 WHERE id = ?1 AND removed_at IS NULL";
             if connection.execute(sql, params![id, at])? == 0 {
                 return Err(StoreError::NotFound("agent"));
             }
+            let sql = "SELECT conversation_id FROM turns WHERE agent_id = ?1 AND state = 'queued'";
+            let mut query = connection.prepare(sql)?;
+            let waiting = query.query_map([&id], |row| row.get(0))?;
+            let left_line = waiting.collect::<Result<_, _>>()?;
             for sql in [
                 "DELETE FROM participants WHERE agent_id = ?1",
                 "DELETE FROM sessions WHERE agent_id = ?1",
@@ -105,7 +108,10 @@ impl Store {
             let sql = "SELECT id FROM turns WHERE agent_id = ?1 AND state = 'running'";
             let mut query = connection.prepare(sql)?;
             let running = query.query_map([&id], |row| row.get(0).map(TurnId))?;
-            Ok(running.collect::<Result<_, _>>()?)
+            Ok(Removal {
+                running: running.collect::<Result<_, _>>()?,
+                left_line,
+            })
         };
         self.writer.write(change).await
     }

@@ -27,7 +27,7 @@ pub use error::StoreError;
 pub use types::{
     Agent, AgentId, AgentTurn, Color, Conversation, ConversationId, ConversationSummary, Engine,
     Failure, FailureKind, InvalidId, Line, Message, MessageId, NewMessage, Page, Profile, Project,
-    ProjectId, Shape, StartedTurn, TurnEnd, TurnId, TurnResult, TurnState, Usage,
+    ProjectId, Removal, Shape, StartedTurn, TurnEnd, TurnId, TurnResult, TurnState, Usage,
 };
 
 use readers::Readers;
