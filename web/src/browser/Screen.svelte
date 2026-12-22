@@ -100,19 +100,18 @@
     ontouchmove={dragged}
   ></canvas>
 
-  <!-- Drawn over a site, not over our screen: the same in both themes. -->
   {#if page.mark}
     <div
-      class="pointer-events-none absolute scheme-light rounded-xl border-2 border-orange"
+      class="pointer-events-none absolute rounded-xl border-2 border-mark"
       style:left="{left + page.mark.x * scale - 4}px"
       style:top="{top + page.mark.y * scale - 4}px"
       style:width="{page.mark.width * scale + 8}px"
       style:height="{page.mark.height * scale + 8}px"
       aria-hidden="true"
     >
-      <span class="absolute top-full right-0 mt-1 flex items-start gap-1.5 text-orange">
+      <span class="absolute top-full right-0 mt-1 flex items-start gap-1.5 text-mark">
         <Icon name={more.mousePointer} size={18} />
-        <span class="mt-2 rounded-full bg-orange-ink px-2.5 py-0.5 text-12 font-semibold whitespace-nowrap text-panel">{agentName}</span>
+        <span class="mt-2 rounded-full bg-mark-ink px-2.5 py-0.5 text-12 font-semibold whitespace-nowrap text-white">{agentName}</span>
       </span>
     </div>
   {/if}

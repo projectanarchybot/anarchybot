@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { pictureFillsRoom } from './browserPicture'
 import { problemsOf } from './problems'
 
 test('the browser of an agent is watched, taken over and given back', async ({ page }) => {
@@ -12,8 +13,8 @@ test('the browser of an agent is watched, taken over and given back', async ({ p
   await expect(page.getByRole('listitem').filter({ hasText: 'Lendo o pedido 1043' })).toContainText('1:12')
   await expect(page.getByText('Senha, código por mensagem e pagamento ficam com você.')).toBeVisible()
   const picture = page.getByRole('img', { name: 'Página aberta: Pedidos' })
-  // The frame that came was drawn, at the size the server was told.
-  await expect.poll(() => picture.evaluate((canvas: HTMLCanvasElement) => canvas.width === Math.round(canvas.clientWidth))).toBe(true)
+  await expect(picture).toBeVisible()
+  await pictureFillsRoom(page)
 
   await page.getByRole('button', { name: 'Assumir' }).click()
   await expect(page.getByRole('textbox', { name: 'Teclado da página' })).toBeVisible()
