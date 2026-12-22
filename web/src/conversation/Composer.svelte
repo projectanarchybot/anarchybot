@@ -1,6 +1,6 @@
 <script lang="ts">
   import { untrack } from 'svelte'
-  import { narrow, useApp } from '../lib/app.svelte'
+  import { useApp } from '../lib/app.svelte'
   import type { ConversationView } from '../lib/conversation.svelte'
   import { callsIn } from '../lib/mention'
   import { t } from '../lib/texts'

@@ -43,7 +43,7 @@
         <li>
           <a href={agentHref(agent.id)} class={['block rounded-full', current && 'outline-2 -outline-offset-2 outline-ink']} aria-current={current ? 'page' : undefined}>
             {#if working}
-              <Pill lit top={working.step ? doing(working.step) : (working.title ?? t.agentState.working)} bottom={agent.name}>
+              <Pill lit title={agent.name} detail={working.step ? doing(working.step) : (working.title ?? t.agentState.working)}>
                 {#snippet lead()}<Bot {agent} size={40} state={app.stateOf(agent.id)} />{/snippet}
                 {#snippet end()}
                   <span class="pr-1 text-[17px] font-medium text-pill-green tabular-nums">{stopwatch(now() - working.since)}</span>

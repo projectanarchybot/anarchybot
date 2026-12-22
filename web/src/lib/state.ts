@@ -22,7 +22,7 @@ type Around = {
 export function botState(
   { requests, live, agents }: Pick<Workspace, 'requests' | 'live' | 'agents'>,
   agentId: string,
-  { listening, seenAt, now }: Around,
+  { listening, main, seenAt, now }: Around,
 ): BotState {
   if (requests.some((one) => one.agentId === agentId)) return 'waiting'
   for (const { activity } of live) {
