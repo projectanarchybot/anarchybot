@@ -101,12 +101,10 @@ async fn an_answer_is_found_as_it_is_written_and_as_it_ends() -> Result<()> {
 async fn a_message_found_long_ago_comes_with_everything_after_it() -> Result<()> {
     let fixture = Fixture::new().await?;
     let latest = fixture.two_latest_after_five().await?;
-    let id = fixture.conversation.id.clone();
-    let before = Some(latest.messages[0].id.clone());
     let found = fixture.store.search("primeiro", None).await?;
     let through = found.first().map(|one| one.message_id.clone());
 
-    let older = fixture.store.messages(id, before, through, 1).await?;
+    let older = fixture.before(&latest, through, 1).await?;
 
     assert_eq!(older.messages.len(), 3);
     assert_eq!(older.messages[0].text, "primeiro");

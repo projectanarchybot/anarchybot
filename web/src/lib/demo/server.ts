@@ -26,6 +26,7 @@ import {
   conversations,
   elsewhere,
   folders,
+  history,
   hostile,
   LOCKED_FOLDER,
   olderThan,
@@ -36,7 +37,9 @@ import {
   wholeFile,
   workspace,
 } from './data'
+import { searchIn } from './search'
 import { changeSettings, demoSettings, emptySettings } from './settings'
+import { usageOf } from './usage'
 
 /** `live` keeps going by itself. The others stand still, to be looked at and measured. `first` is before any choice. */
 export type Scene = 'live' | 'still' | 'states' | 'offline' | 'hostile' | 'first'
@@ -92,7 +95,11 @@ export class DemoServer implements Connection {
   #respond(question: Question): unknown {
     switch (question.type) {
       case 'older':
-        return olderThan(question.before)
+        return olderThan(question.before, question.until)
+      case 'search':
+        return this.#search(question.text, question.projectId)
+      case 'usage':
+        return usageOf(question.month, new Date())
       case 'folders':
         return { path: question.path, folders: this.#folders(question.path) }
       case 'addProject':
@@ -154,6 +161,18 @@ export class DemoServer implements Connection {
         text: refused ? 'Certo, não fiz. O que você quer mudar antes?' : 'Pronto. Deu certo e nada mais mudou no projeto.',
       })
     }, 700)
+  }
+
+  #search(text: string, projectId?: string) {
+    const here = this.#workspace.project?.id ?? ''
+    const projectOf = (id: string) => [...this.#elsewhere].find(([, list]) => list.some((one) => one.id === id))?.[0] ?? here
+    const all = [...this.#conversations.values()].map((conversation) => ({
+      ...conversation,
+      // The long one is all there to be found, however much of it was sent.
+      messages: conversation.id === 'agenda' ? history : conversation.messages,
+      projectId: projectOf(conversation.id),
+    }))
+    return searchIn(projectId ? all.filter((one) => one.projectId === projectId) : all, text)
   }
 
   #folders(path: string): Folder[] {

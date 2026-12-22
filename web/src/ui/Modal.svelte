@@ -8,9 +8,11 @@
     onclose: () => void
     /** Width of the card on a screen with room. On a phone it is a sheet from below, as wide as the screen. */
     width?: number
+    /** A search sits higher, and on a phone takes the whole screen. */
+    placement?: 'search'
     children: Snippet
   }
-  let { labelledby, onclose, width = 600, children }: Props = $props()
+  let { labelledby, onclose, width = 600, placement, children }: Props = $props()
 
   /** A press that began inside and ended outside, as when selecting text, is not a press outside. */
   let pressed: EventTarget | null = null
@@ -18,6 +20,7 @@
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions (Escape does the same, through oncancel) -->
 <dialog
+  class={placement}
   style:--width="{width}px"
   aria-labelledby={labelledby}
   {@attach modal}
@@ -28,7 +31,7 @@
   onpointerdown={(event) => (pressed = event.target)}
   onclick={(event) => event.target === event.currentTarget && pressed === event.currentTarget && onclose()}
 >
-  <div class="flex min-h-0 flex-col">{@render children()}</div>
+  <div class="flex min-h-0 grow flex-col">{@render children()}</div>
 </dialog>
 
 <style>
@@ -51,6 +54,10 @@
   dialog[open] {
     display: flex;
     animation: rise 240ms ease-out;
+  }
+
+  dialog.search {
+    top: min(110px, 8%);
   }
 
   dialog::backdrop {
@@ -81,6 +88,21 @@
 
     dialog[open] {
       animation-name: sheet;
+    }
+
+    dialog.search {
+      inset: 0;
+      width: 100%;
+      max-width: 100%;
+      height: 100%;
+      max-height: 100%;
+      border: 0;
+      border-radius: 0;
+      background: var(--window);
+    }
+
+    dialog.search[open] {
+      animation-name: rise;
     }
 
     @keyframes sheet {

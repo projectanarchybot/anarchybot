@@ -2,7 +2,7 @@
   import { narrow, useApp } from '../lib/app.svelte'
   import { Asking } from '../lib/asking.svelte'
   import type { Workspace } from '../lib/protocol'
-  import { SETTINGS, type SettingsGroup } from '../lib/route'
+  import { MORE, SETTINGS, type SettingsGroup } from '../lib/route'
   import { t } from '../lib/texts'
   import Tabs from '../Tabs.svelte'
   import Alert from '../ui/Alert.svelte'
@@ -54,7 +54,7 @@
 <div class="flex min-h-0 min-w-0 flex-1 flex-col max-mid:h-full">
   <main class="flex min-h-0 flex-1 flex-col mid:overflow-hidden mid:rounded-[24px] mid:surface">
     <header class="flex flex-none items-center gap-2 px-7 py-6 max-mid:px-4 max-mid:py-3">
-      {#if alone}<IconButton icon="chevronLeft" label={t.back} size={44} iconSize={22} href={SETTINGS} />{/if}
+      {#if narrow.current}<IconButton icon="chevronLeft" label={t.back} size={44} iconSize={22} href={alone ? SETTINGS : MORE} />{/if}
       <h1 class="min-w-0 flex-1 text-28 font-semibold max-mid:text-22">{alone ? t.settingsPage.groups[alone] : t.settings}</h1>
       {#if !narrow.current}<p class="text-13 text-muted">{t.settingsPage.keptHere}</p>{/if}
     </header>

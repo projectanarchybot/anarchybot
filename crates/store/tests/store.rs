@@ -119,6 +119,13 @@ impl Fixture {
         Ok(self.store.messages(id, None, None, 2).await?)
     }
 
+    /// The page before the first message of another, reaching back to `through`.
+    async fn before(&self, page: &Page, through: Option<MessageId>, limit: u32) -> Result<Page> {
+        let id = self.conversation.id.clone();
+        let before = page.messages.first().map(|one| one.id.clone());
+        Ok(self.store.messages(id, before, through, limit).await?)
+    }
+
     async fn next(&self) -> Result<Option<StartedTurn>> {
         match self.store.next_turn(MessageId::random(), 15).await? {
             Some(Next::Started(turn)) => Ok(Some(*turn)),
@@ -376,9 +383,7 @@ async fn a_restart_keeps_what_was_written_and_asks_the_person() -> Result<()> {
 async fn pages_go_back_in_order() -> Result<()> {
     let fixture = Fixture::new().await?;
     let latest = fixture.two_latest_after_five().await?;
-    let id = fixture.conversation.id.clone();
-    let before = Some(latest.messages[0].id.clone());
-    let older = fixture.store.messages(id, before, None, 5).await?;
+    let older = fixture.before(&latest, None, 5).await?;
 
     let texts =
         |page: &Page| -> Vec<String> { page.messages.iter().map(|one| one.text.clone()).collect() };
@@ -400,8 +405,7 @@ async fn the_answer_being_written_stays_in_the_latest_page() -> Result<()> {
     assert_eq!(ids.len(), 5);
     assert!(ids[0] == &turn.answer.id && latest.messages[0].open);
     assert!(latest.has_older);
-    let before = Some(turn.answer.id.clone());
-    let older = fixture.store.messages(id.clone(), before, None, 2).await?;
+    let older = fixture.before(&latest, None, 2).await?;
     assert_eq!(older.messages.len(), 1);
     assert_eq!(older.messages[0].text, "primeiro");
     assert!(!older.has_older);

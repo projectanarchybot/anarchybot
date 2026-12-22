@@ -1,6 +1,7 @@
 import archive from 'lucide-static/icons/archive.svg?raw'
 import arrowDown from 'lucide-static/icons/arrow-down.svg?raw'
 import arrowUp from 'lucide-static/icons/arrow-up.svg?raw'
+import chartColumn from 'lucide-static/icons/chart-column.svg?raw'
 import check from 'lucide-static/icons/check.svg?raw'
 import chevronDown from 'lucide-static/icons/chevron-down.svg?raw'
 import chevronLeft from 'lucide-static/icons/chevron-left.svg?raw'
@@ -26,6 +27,7 @@ import key from 'lucide-static/icons/key-round.svg?raw'
 import languages from 'lucide-static/icons/languages.svg?raw'
 import lock from 'lucide-static/icons/lock-keyhole.svg?raw'
 import logIn from 'lucide-static/icons/log-in.svg?raw'
+import menu from 'lucide-static/icons/menu.svg?raw'
 import messages from 'lucide-static/icons/messages-square.svg?raw'
 import minus from 'lucide-static/icons/minus.svg?raw'
 import paperclip from 'lucide-static/icons/paperclip.svg?raw'
@@ -33,6 +35,7 @@ import play from 'lucide-static/icons/play.svg?raw'
 import plug from 'lucide-static/icons/plug.svg?raw'
 import plus from 'lucide-static/icons/plus.svg?raw'
 import retry from 'lucide-static/icons/rotate-ccw.svg?raw'
+import search from 'lucide-static/icons/search.svg?raw'
 import settings from 'lucide-static/icons/settings-2.svg?raw'
 import shield from 'lucide-static/icons/shield-check.svg?raw'
 import squarePen from 'lucide-static/icons/square-pen.svg?raw'
@@ -40,6 +43,7 @@ import squareTerminal from 'lucide-static/icons/square-terminal.svg?raw'
 import sunMoon from 'lucide-static/icons/sun-moon.svg?raw'
 import trash from 'lucide-static/icons/trash-2.svg?raw'
 import trendingUp from 'lucide-static/icons/trending-up.svg?raw'
+import user from 'lucide-static/icons/user-round.svg?raw'
 import userPlus from 'lucide-static/icons/user-plus.svg?raw'
 import users from 'lucide-static/icons/users-round.svg?raw'
 import wallet from 'lucide-static/icons/wallet.svg?raw'
@@ -52,6 +56,7 @@ export const icons = {
   archive,
   arrowDown,
   arrowUp,
+  chartColumn,
   check,
   chevronDown,
   chevronLeft,
@@ -77,6 +82,7 @@ export const icons = {
   languages,
   lock,
   logIn,
+  menu,
   messages,
   minus,
   paperclip,
@@ -84,6 +90,7 @@ export const icons = {
   plug,
   plus,
   retry,
+  search,
   settings,
   shield,
   squarePen,
@@ -91,6 +98,7 @@ export const icons = {
   sunMoon,
   trash,
   trendingUp,
+  user,
   userPlus,
   users,
   wallet,

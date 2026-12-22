@@ -66,12 +66,12 @@ impl Store {
                     FROM turns WHERE {IN_MONTH} GROUP BY 1"
             );
             let sql_days = "SELECT CAST(strftime('%d', ?1, '+1 month', '-1 day') AS INTEGER)";
-            let length: usize = connection.query_row(sql_days, [&first], |row| row.get(0))?;
-            let mut days = vec![0.0; length];
+            let length: u32 = connection.query_row(sql_days, [&first], |row| row.get(0))?;
+            let mut days = vec![0.0; length as usize];
             let mut statement = connection.prepare_cached(&sql)?;
             let mut rows = statement.query(params![first, offset])?;
             while let Some(row) = rows.next()? {
-                if let Some(day) = days.get_mut(row.get::<_, usize>(0)?) {
+                if let Some(day) = days.get_mut(row.get::<_, u32>(0)? as usize) {
                     *day = row.get(1)?;
                 }
             }

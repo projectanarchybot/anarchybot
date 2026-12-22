@@ -29,6 +29,17 @@ export class Follower {
     if (this.#scroller) this.#scroller.scrollTop = this.#scroller.scrollHeight
   }
 
+  /** Brings a message to the middle of what is seen, and stays there. */
+  show(message: HTMLElement): void {
+    this.#pinned = false
+    message.scrollIntoView({ block: 'center' })
+    if (!this.#scroller) return
+    // What is above it is already in place: nothing is left to make up for.
+    this.#first = this.#firstNow()
+    this.#height = this.#scroller.scrollHeight
+    this.#top = this.#scroller.scrollTop
+  }
+
   attach: Attachment<HTMLElement> = (scroller) => {
     this.#scroller = scroller
     this.#pinned = true

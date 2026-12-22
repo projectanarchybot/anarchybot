@@ -293,7 +293,7 @@ export const LOCKED_FOLDER = '~/loja-antiga'
 const LONG = 600
 
 /** A conversation long enough to notice anything that grows with its size. */
-const history: Message[] = Array.from({ length: LONG }, (_, index): Message => {
+export const history: Message[] = Array.from({ length: LONG }, (_, index): Message => {
   const base = { id: `agenda-${index}`, at: at(8, 0) + index * 60_000 }
   if (index % 3 === 0) return { ...base, text: `Pedido ${index / 3 + 1}: ajusta a tela de agenda para caber no celular.` }
   if (index % 3 === 1) {
@@ -329,9 +329,10 @@ const vitrine: Conversation = {
 
 export const conversations: Conversation[] = [pix, whatsapp, agenda, dependencias, vitrine]
 
-export function olderThan(messageId: string): { messages: Message[]; hasOlder: boolean } {
+export function olderThan(messageId: string, until?: string): { messages: Message[]; hasOlder: boolean } {
   const end = history.findIndex((message) => message.id === messageId)
-  const start = Math.max(0, end - PAGE)
+  const through = history.findIndex((message) => message.id === until)
+  const start = Math.max(0, through < 0 ? end - PAGE : Math.min(through, end - PAGE))
   return { messages: history.slice(start, Math.max(0, end)), hasOlder: start > 0 }
 }
 

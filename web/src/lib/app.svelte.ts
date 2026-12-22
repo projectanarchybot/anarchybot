@@ -6,6 +6,7 @@ import type {
   Agent,
   Connection,
   DiffLine,
+  Found,
   Link,
   Message,
   Question,
@@ -20,6 +21,7 @@ import type {
 import { conversationHref, NEW_CONVERSATION, newId, readRoute, type Route } from './route'
 
 const BACK_STAYS_MS = 4000
+const MARK_STAYS_MS = 2500
 
 /** Below this, one screen at a time. */
 export const narrow = new MediaQuery('width < 820px')
@@ -39,6 +41,11 @@ export class App {
   /** What was typed for a new conversation, kept when the dialog closes. */
   newRequest = $state('')
   openingFolder = $state(false)
+  searching = $state(false)
+  /** A message to go to, once its conversation is on screen. */
+  sought = $state.raw<Pick<Found, 'conversationId' | 'messageId'> | undefined>()
+  /** The message just gone to, marked for a moment. */
+  marked = $state<string>()
   /** Why the server did not take the new conversation, until another one is started. */
   createRefused = $state<Reason | undefined>()
   /** As the server last told them: asked for by the screens that need them. */
@@ -144,6 +151,26 @@ export class App {
     else location.replace('#/')
   }
 
+  /** Closes the search and goes to what was found, in whichever project it is. */
+  async goTo({ conversationId, projectId, messageId }: Found): Promise<void> {
+    this.searching = false
+    // A refusal is already logged by the connection, and there is nowhere to go.
+    const there = await this.changeProject(projectId).then(
+      () => true,
+      () => false,
+    )
+    if (!there) return
+    this.sought = { conversationId, messageId }
+    location.hash = conversationHref(conversationId)
+  }
+
+  mark(messageId: string): void {
+    this.marked = messageId
+    setTimeout(() => {
+      if (this.marked === messageId) this.marked = undefined
+    }, MARK_STAYS_MS)
+  }
+
   /** Shows what is already here at once; asks the server only the first time. */
   open(id: string): () => void {
     if (!this.#conversations.has(id)) this.#connection.open(id)
@@ -175,11 +202,13 @@ export class App {
     this.#connection.send(conversation.id, message)
   }
 
-  async loadOlder(conversation: ConversationView): Promise<void> {
+  /** `until` is an older message that has to come along. */
+  async loadOlder(conversation: ConversationView, until?: string): Promise<void> {
     const first = conversation.messages[0]
     if (!first || !conversation.hasOlder) return
     // A refusal is already logged by the connection, and there is nothing to add.
-    const older = await this.ask({ type: 'older', conversationId: conversation.id, before: first.id }).catch(() => undefined)
+    const question = { type: 'older' as const, conversationId: conversation.id, before: first.id, until }
+    const older = await this.ask(question).catch(() => undefined)
     // The conversation may have been trimmed or replaced while waiting.
     if (older && conversation.messages[0]?.id === first.id) conversation.addOlder(older.messages, older.hasOlder)
   }

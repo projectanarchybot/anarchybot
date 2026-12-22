@@ -94,6 +94,43 @@ export type Step = Doing & {
 
 export type Answer = 'once' | 'always' | 'refuse'
 
+/** A message with the words searched for, and the piece of it around them. */
+export type Found = {
+  conversationId: string
+  projectId: string
+  title: string
+  messageId: string
+  /** Absent when the person wrote it. */
+  agentId?: string
+  at: number
+  before: string
+  match: string
+  after: string
+}
+
+/** What one agent did and spent in a month. */
+export type AgentUsage = {
+  agentId: string
+  turns: number
+  tookMs: number
+  spentUsd: number
+  /** Part of `spentUsd` was worked out from tokens. */
+  estimated?: true
+  limitUsd?: number
+}
+
+/** A month where the person is. */
+export type MonthUsage = {
+  spentUsd: number
+  estimated?: true
+  limitUsd?: number
+  /** What was spent in each day. */
+  days: number[]
+  /** The part of all input that had been sent before. Absent when no engine told it. */
+  cachedShare?: number
+  agents: AgentUsage[]
+}
+
 /** A request for permission. */
 export type Approval = Doing & {
   id: string
@@ -287,7 +324,11 @@ type NewMessage = Pick<Message, 'id' | 'text'>
 
 /** A command whose answer, or whose refusal, the screen waits for, because the person can do something about it. */
 export type Question =
-  | { type: 'older'; conversationId: string; before: string }
+  /** `until` is an older message that has to come, with everything in between. */
+  | { type: 'older'; conversationId: string; before: string; until?: string }
+  | { type: 'search'; text: string; projectId?: string }
+  /** `offset` is how far the clock here is ahead of UTC, in minutes. */
+  | { type: 'usage'; month: string; offset: number }
   | { type: 'folders'; path: string }
   | { type: 'addProject'; path: string }
   /** Changes the project of this tab. */
@@ -338,11 +379,15 @@ type ReplyData = {
   answered: AnsweredRequest[]
   settings: Settings
   code: string
+  found: Found[]
+  usage: MonthUsage
 }
 
 /** Where in its `reply` the answer to a question comes. The questions not listed here are only done or refused. */
 export const ANSWERED_IN = {
   older: 'older',
+  search: 'found',
+  usage: 'usage',
   folders: 'folders',
   addProject: 'projectId',
   profile: 'profile',

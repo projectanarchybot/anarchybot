@@ -46,6 +46,25 @@
   const attach = app.canAttach ? () => files?.click() : undefined
   const add = app.canAttach ? (more: File[]) => app.attach(conversation, more) : undefined
 
+  // A message found by a search may be older than what was loaded: it is asked for first.
+  $effect(() => {
+    const sought = app.sought
+    if (sought?.conversationId !== conversation.id) return
+    const here = conversation.message(sought.messageId)
+    if (!here && conversation.hasOlder) return untrack(() => void app.loadOlder(conversation, sought.messageId))
+    app.sought = undefined
+    if (here) void show(sought.messageId)
+  })
+
+  async function show(messageId: string) {
+    await tick()
+    const row = document.getElementById(`message-${messageId}`)
+    if (!row) return
+    follower.show(row)
+    row.focus({ preventScroll: true })
+    app.mark(messageId)
+  }
+
   function send(text: string) {
     app.send(conversation, text)
     follower.toEnd()

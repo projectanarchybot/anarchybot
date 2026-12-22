@@ -4,9 +4,7 @@
   import type { Settings } from '../lib/protocol'
   import { settingsHref, type SettingsGroup } from '../lib/route'
   import { toolNames, t } from '../lib/texts'
-  import Icon from '../ui/Icon.svelte'
-  import IconTile from '../ui/IconTile.svelte'
-  import Count from '../ui/Count.svelte'
+  import LinkRow from '../ui/LinkRow.svelte'
   import { groupLooks } from './groups'
   import LanguageCard from './LanguageCard.svelte'
   import ThemeCard from './ThemeCard.svelte'
@@ -32,14 +30,13 @@
   <ul class="flex flex-none flex-col rounded-3xl surface">
     {#each groups as name (name)}
       <li>
-        <a href={settingsHref(name)} class="flex h-17 items-center gap-3 rounded-3xl px-3.5">
-          <IconTile {...groupLooks[name]} size={38} />
-          <span class="flex min-w-0 flex-1 flex-col">
-            <span class="text-15 font-medium">{t.settingsPage.groups[name]}</span>
-            <span class="truncate text-13 text-muted">{summaries[name]}</span>
-          </span>
-          {#if name === 'conectores' && broken > 0}<Count value={broken} />{:else}<Icon name="chevronRight" class="text-muted" />{/if}
-        </a>
+        <LinkRow
+          href={settingsHref(name)}
+          {...groupLooks[name]}
+          title={t.settingsPage.groups[name]}
+          note={summaries[name]}
+          count={name === 'conectores' ? broken : 0}
+        />
       </li>
     {/each}
   </ul>

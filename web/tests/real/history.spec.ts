@@ -1,0 +1,18 @@
+import { expect } from '@playwright/test'
+import { begin, createAgent, test } from './server'
+
+test('what was said is found again, and the month tells who answered', async ({ page, server }) => {
+  await page.goto(server.link)
+  await createAgent(page, 'Nina')
+  await begin(page, 'echo A cobrança saiu uma vez só.')
+  await expect(page.locator('article')).toHaveCount(2)
+
+  await page.keyboard.press('Control+k')
+  await page.getByRole('combobox', { name: 'Buscar nas conversas' }).fill('cobranca sai')
+  await expect(page.getByRole('option')).toHaveCount(2)
+  await page.keyboard.press('Enter')
+  await expect(page.locator('article[data-found]')).toContainText('A cobrança saiu uma vez só.')
+
+  await page.getByRole('link', { name: 'Uso', exact: true }).click()
+  await expect(page.getByRole('row', { name: /Nina/ }).getByRole('cell').first()).toHaveText('1')
+})
