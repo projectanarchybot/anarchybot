@@ -114,6 +114,8 @@ impl Inner {
             },
         });
         let engine = turn.agent.profile.engine;
+        // So that the next answer of this conversation is never told before the end of this one.
+        let order = self.order.lock().await;
         if let Err(error) = self.store.finish_turn(turn.id, engine, end).await {
             log("could not save the end of a turn", &error);
         }
@@ -122,6 +124,7 @@ impl Inner {
             conversation_id: conversation_id.clone(),
             message_id: turn.answer.id.clone(),
         });
+        drop(order);
         self.tell_activities(conversation_id, done).await;
         self.tell(Event::Workspace);
     }
