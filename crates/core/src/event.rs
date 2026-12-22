@@ -16,6 +16,8 @@ pub enum Event {
     Memory,
     /// A skill, its users or a suggestion was made, changed, read or removed.
     Skills,
+    /// What a connector says of itself changed.
+    Connectors,
     Message {
         conversation_id: ConversationId,
         /// Boxed: it is much larger than what any other event carries.

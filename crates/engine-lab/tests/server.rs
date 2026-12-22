@@ -16,6 +16,8 @@ mod history;
 mod memory;
 #[path = "server/notices.rs"]
 mod notices;
+#[path = "server/oauth.rs"]
+mod oauth;
 #[path = "server/permissions.rs"]
 mod permissions;
 #[path = "server/preview.rs"]

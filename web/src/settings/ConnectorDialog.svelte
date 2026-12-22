@@ -39,6 +39,12 @@
     text: t.connectors.removeText,
     question: { type: 'removeConnector', id: connector.id },
   }}
+  leaving={connector?.signedIn && {
+    label: t.connectors.leave,
+    title: t.connectors.leaveTitle(connector.name),
+    text: t.connectors.leaveText,
+    question: { type: 'signOut', id: connector.id },
+  }}
   {onclose}
 >
   <Field label={t.connectors.address}>

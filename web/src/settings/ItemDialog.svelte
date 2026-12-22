@@ -9,18 +9,21 @@
   import NameField from '../ui/NameField.svelte'
   import RemoveButton from '../ui/RemoveButton.svelte'
 
+  type Way = { label: string; title: string; text: string; question: SettingsQuestion }
   type Props = {
     title: string
     name: string
     /** What saving asks, or nothing while something is still missing. */
     save: () => SettingsQuestion | undefined
     /** For what already exists: the way out of it, confirmed first. */
-    removal: { label: string; title: string; text: string; question: SettingsQuestion } | undefined
+    removal: Way | undefined
+    /** A way out that keeps the item. */
+    leaving?: Way
     onclose: () => void
     /** What the item has besides its name. */
     children: Snippet
   }
-  let { title, name = $bindable(), save, removal, onclose, children }: Props = $props()
+  let { title, name = $bindable(), save, removal, leaving, onclose, children }: Props = $props()
 
   const app = useApp()
   const asking = new Asking()
@@ -41,14 +44,16 @@
     {#if asking.failure}<Alert>{asking.failure}</Alert>{/if}
     <NameField bind:value={name} />
     {@render children()}
-    {#if removal}
-      <RemoveButton
-        class="h-10 self-start px-4.5 max-mid:h-11"
-        label={removal.label}
-        title={removal.title}
-        text={removal.text}
-        onremove={() => void change(removal.question)}
-      />
-    {/if}
+    {#each [leaving, removal] as way}
+      {#if way}
+        <RemoveButton
+          class="h-10 self-start px-4.5 max-mid:h-11"
+          label={way.label}
+          title={way.title}
+          text={way.text}
+          onremove={() => void change(way.question)}
+        />
+      {/if}
+    {/each}
   </div>
 </Dialog>

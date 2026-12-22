@@ -9,18 +9,18 @@ use std::{
 
 use anarchy_core::{CoreError, OpenConversation, Request, Secret};
 use anarchy_store::{
-    AgentId, BrowserId, Choices, ConversationId, Engine, MessageId, Month, Profile, ProjectId,
-    ProviderId, PushSubscription, RoutineId, StoreError,
+    AgentId, BrowserId, Choices, ConnectorId, ConversationId, Engine, MessageId, Month, Profile,
+    ProjectId, ProviderId, PushSubscription, RoutineId, StoreError,
 };
 use axum::extract::ws::{Utf8Bytes, close_code};
 
 use crate::{
     App, folders, http,
     hub::{Moment, Tab},
-    settings,
+    oauth, settings,
     wire::{
-        CallAddress, Change, Command, Conversation, Doing, Notice, Older, Payload, Reason, Refusal,
-        Routines, Shown, Stamped, Written, frame,
+        CallAddress, Change, ClientTyped, Command, Conversation, Doing, Notice, Older, Payload,
+        Reason, Refusal, Routines, Shown, Stamped, Written, frame,
     },
     workspace,
 };
@@ -145,6 +145,18 @@ impl Session {
                 let done = core.remove_connector(id).await;
                 return self.settings_later(request, false, ready(done));
             }
+            Command::SignOut { id } => {
+                let app = Arc::clone(&self.app);
+                let left = async move { app.core.sign_out(id).await };
+                return self.settings_later(request, false, left);
+            }
+            Command::FinishSignIn { address } => {
+                let app = Arc::clone(&self.app);
+                let browser = self.browser.clone();
+                let finished = async move { oauth::paste(&app, &browser, &address).await };
+                return self.settings_later(request, false, finished);
+            }
+            Command::SignIn { id, client } => return self.sign_in(request, id, client),
             Command::UseAccount { id } => {
                 let done = core.use_account(id).await;
                 return self.settings_later(request, false, ready(done));
@@ -505,6 +517,9 @@ impl Session {
             | Command::RemoveSecret { .. }
             | Command::PutConnector { .. }
             | Command::RemoveConnector { .. }
+            | Command::SignIn { .. }
+            | Command::FinishSignIn { .. }
+            | Command::SignOut { .. }
             | Command::BackUp
             | Command::EndSession { .. }
             | Command::WholeFile { .. }
@@ -645,6 +660,16 @@ impl Session {
                 request,
                 proposed.map(|team| Some(Payload::Proposals(team))),
             ));
+        });
+    }
+
+    /// Asks servers far away, so the tab goes on meanwhile.
+    fn sign_in(&self, request: u64, id: ConnectorId, client: Option<ClientTyped>) {
+        let (app, sender) = (Arc::clone(&self.app), self.tab.sender());
+        let (browser, origin) = (self.browser.clone(), self.origin.clone());
+        self.app.spawn(async move {
+            let next = oauth::begin(&app, id, browser, &origin, client).await;
+            sender.send(reply(request, next.map(|next| Some(Payload::SignIn(next)))));
         });
     }
 

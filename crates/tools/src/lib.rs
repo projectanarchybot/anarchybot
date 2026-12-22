@@ -4,6 +4,7 @@
 
 mod http;
 mod mcp;
+mod oauth;
 mod pass;
 mod ports;
 mod push;
@@ -13,10 +14,15 @@ mod service;
 mod sse;
 mod telegram;
 pub mod text;
+mod wall;
 
 pub use anarchy_engine::{OfferedTool, ToolReply};
 pub use http::{Address, BadAddress, Http};
 pub use mcp::{McpError, McpServer, McpTool};
+pub use oauth::{
+    AuthServer, Challenge, Client, Granted, Oauth, OauthError, Pkce, Protected, authorize_url,
+    decode_query, random_token,
+};
 pub use pass::{bridge, drop_hop_by_hop, send_over};
 pub use ports::listening;
 pub use push::{BadSubscription, Delivery, PushError, PushMessage, Subscription, VapidKey};
@@ -27,3 +33,5 @@ pub use telegram::{
     Bot, Button, Incoming, MESSAGE_LIMIT, Press, TELEGRAM_API, TelegramError, Update, fits,
     within_limit,
 };
+pub use wall::Reach;
+pub use wall::is_public;

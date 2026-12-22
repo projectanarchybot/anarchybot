@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 
+use anarchy_core::{CLIENT_PATH, RETURN_PATH};
 use anarchy_store::{BrowserId, ConversationId};
 use axum::{
     Extension, Router,
@@ -13,7 +14,7 @@ use axum::{
 };
 
 use crate::{
-    App, access, attachments, browsing, calls, connection, entry, files,
+    App, access, attachments, browsing, calls, connection, entry, files, oauth,
     preview::Preview,
     terminal,
     wire::{Notice, frame},
@@ -64,6 +65,9 @@ pub(crate) fn router(app: Arc<App>) -> Router {
         .route(FILES, post(attachments::upload))
         .route("/files/{id}", get(attachments::download))
         .route("/call/{id}", post(calls::call))
+        .route(oauth::GO, get(oauth::go))
+        .route(RETURN_PATH, get(oauth::returned))
+        .route(CLIENT_PATH, get(oauth::client))
         .fallback(files::file)
         .layer(middleware::from_fn_with_state(Arc::clone(&app), guard))
         .with_state(app)
@@ -124,7 +128,9 @@ async fn admit(app: &App, request: &mut Request) -> Result<(), Response> {
     // What changes or follows something must come from the page of the server.
     let socket = path == LIVE || path.starts_with(TERMINAL) || path.starts_with(BROWSER);
     let from_page_only = socket || entering || uploading;
-    let private = socket || path.starts_with(FILES);
+    // Leaving for the sign-in of a connector is only for who entered. Coming back shows what only
+    // that browser has, which is judged where it is read: the session is not sent from another site.
+    let private = socket || path.starts_with(FILES) || path == oauth::GO;
     let headers = request.headers();
     let Some(here) = app.access.origin(headers) else {
         return refuse(StatusCode::FORBIDDEN, "Unknown host.");

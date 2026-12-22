@@ -3,6 +3,7 @@
 mod away;
 mod browser;
 mod mcp;
+mod oauth;
 mod serving;
 mod team;
 mod watching;
@@ -24,6 +25,7 @@ use uuid::Uuid;
 pub use away::{FakeAway, Pushed};
 pub use browser::Browser;
 pub use mcp::FakeMcp;
+pub use oauth::{Deeds, FakeSignIn, Ways};
 pub use team::{Team, events_until, request};
 pub use watching::{Came, Watching, serve_folder};
 

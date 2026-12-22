@@ -5,20 +5,23 @@ use std::{
     collections::HashMap,
     sync::{
         Arc, Mutex, MutexGuard, PoisonError,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
     },
     time::Duration,
 };
 
 use anarchy_store::{Connector, ConnectorError, ConnectorId, StoreError};
-use anarchy_tools::{Address, Http, McpError, McpServer, McpTool};
+use anarchy_tools::{Address, Http, McpError, McpServer, McpTool, Oauth, ToolReply};
+use serde_json::Value;
 use tokio::{
     task::JoinSet,
     time::{Instant, timeout},
 };
 use zeroize::Zeroizing;
 
-use crate::{Core, CoreError, Inner, log, named, vault::Secret};
+use crate::{
+    Core, CoreError, Event, Inner, log, logins::Held, named, signin::Flows, vault::Secret,
+};
 
 /// A connector that did not answer is tried again after this.
 const RETRY_AFTER: Duration = Duration::from_secs(30);
@@ -28,8 +31,15 @@ pub(crate) const LONGEST_KEY: usize = 4_000;
 
 /// A connector that is on.
 pub(crate) struct Link {
+    pub(crate) id: ConnectorId,
     pub(crate) name: String,
+    pub(crate) address: Address,
     pub(crate) server: McpServer,
+    /// The person gave it a key, so it never signs in.
+    pub(crate) typed_key: bool,
+    pub(crate) held: Arc<Held>,
+    /// Which tokens of `held` the server has.
+    installed: AtomicU64,
     seen: Mutex<Seen>,
     asking: AtomicBool,
 }
@@ -61,48 +71,35 @@ impl Seen {
 }
 
 impl Link {
-    fn new(name: String, server: McpServer) -> Self {
-        Self {
-            name,
-            server,
-            seen: Mutex::default(),
-            asking: AtomicBool::new(false),
-        }
-    }
-
     fn seen(&self) -> MutexGuard<'_, Seen> {
         // Nothing done under this lock can panic.
         self.seen.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Asks for the list and keeps what came of it.
-    async fn ask(&self) -> Result<(), McpError> {
-        let listed = self.server.tools().await;
-        let mut seen = self.seen();
-        seen.at = Some(Instant::now());
-        match listed {
-            Ok(tools) => {
-                seen.tools = Some(tools.into());
-                seen.error = None;
-                seen.failing_since = None;
-                Ok(())
-            }
-            Err(error) => {
-                // Refusing the key is not a moment that passes.
-                if error == McpError::Refused {
-                    seen.tools = None;
-                }
-                seen.failing_since.get_or_insert_with(Instant::now);
-                seen.error = Some(kind(error));
-                Err(error)
-            }
+    /// Gives the server the token in use, when it has an older one. Returns which it is.
+    pub(crate) async fn install(&self) -> u64 {
+        let login = self.held.login.lock().await;
+        let renewals = self.held.renewals();
+        if self.installed.swap(renewals, Ordering::AcqRel) != renewals {
+            let tokens = login.as_ref().and_then(|login| login.tokens.as_ref());
+            let token = tokens.map(|tokens| Zeroizing::new(tokens.access.clone()));
+            self.server.set_key(token);
         }
+        renewals
+    }
+
+    /// Whether it asks the person to sign in.
+    pub(crate) fn needs_sign_in(&self) -> bool {
+        matches!(
+            self.seen().error,
+            Some(ConnectorError::SignIn | ConnectorError::SignInAgain)
+        )
     }
 }
 
 fn kind(error: McpError) -> ConnectorError {
     match error {
-        McpError::Refused => ConnectorError::Refused,
+        McpError::Unauthorized | McpError::Refused => ConnectorError::Refused,
         McpError::Offline | McpError::Unreadable => ConnectorError::Offline,
     }
 }
@@ -112,6 +109,11 @@ fn kind(error: McpError) -> ConnectorError {
 pub(crate) struct Connectors {
     pub(crate) http: Http,
     links: Mutex<HashMap<ConnectorId, Arc<Link>>>,
+    /// For the addresses of documents of others, when signing in.
+    pub(crate) guarded: Http,
+    logins: Mutex<HashMap<ConnectorId, Arc<Held>>>,
+    pub(crate) flows: Mutex<Flows>,
+    pub(crate) sign_in_lasts: Duration,
     asking: Mutex<JoinSet<()>>,
     /// Held from reading which link is current to having written what it or a new one said.
     saving: tokio::sync::Mutex<()>,
@@ -120,9 +122,19 @@ pub(crate) struct Connectors {
 }
 
 impl Connectors {
-    pub(crate) fn new(http: Http, stale_after: Duration, kept_for: Duration) -> Self {
+    pub(crate) fn new(
+        http: Http,
+        guarded: Http,
+        stale_after: Duration,
+        kept_for: Duration,
+        sign_in_lasts: Duration,
+    ) -> Self {
         Self {
             http,
+            guarded,
+            logins: Mutex::default(),
+            flows: Mutex::default(),
+            sign_in_lasts,
             links: Mutex::default(),
             asking: Mutex::default(),
             saving: tokio::sync::Mutex::default(),
@@ -144,6 +156,33 @@ impl Connectors {
         };
     }
 
+    fn logins(&self) -> MutexGuard<'_, HashMap<ConnectorId, Arc<Held>>> {
+        // Nothing done under this lock can panic.
+        self.logins.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The login in use for this connector, unless it is one of another address.
+    pub(crate) fn held(&self, id: &ConnectorId, address: &str) -> Option<Arc<Held>> {
+        let held = self.logins().get(id).cloned();
+        held.filter(|held| held.address == address)
+    }
+
+    /// Takes `held` for the login of the connector, unless another did meanwhile.
+    pub(crate) fn hold(&self, id: &ConnectorId, held: Arc<Held>) -> Arc<Held> {
+        let mut logins = self.logins();
+        let kept = logins
+            .entry(id.clone())
+            .or_insert_with(|| Arc::clone(&held));
+        if kept.address != held.address {
+            *kept = held;
+        }
+        Arc::clone(kept)
+    }
+
+    pub(crate) fn let_go(&self, id: &ConnectorId) -> Option<Arc<Held>> {
+        self.logins().remove(id)
+    }
+
     /// Gives up what is being asked.
     pub(crate) async fn stop(&self) {
         let mut asking = {
@@ -162,7 +201,7 @@ impl Inner {
             if !connector.on {
                 continue;
             }
-            match self.link(&connector) {
+            match self.link_of(&connector).await {
                 Ok(link) => {
                     self.connectors
                         .set(connector.id.clone(), Some(Arc::clone(&link)));
@@ -174,7 +213,17 @@ impl Inner {
         Ok(())
     }
 
-    fn link(&self, connector: &Connector) -> Result<Arc<Link>, CoreError> {
+    /// The link to a connector that is on, or a new one.
+    pub(crate) async fn link_of(&self, connector: &Connector) -> Result<Arc<Link>, CoreError> {
+        let current = self.connectors.links().get(&connector.id).cloned();
+        if let Some(current) = current {
+            return Ok(current);
+        }
+        let held = self.held(&connector.id, &connector.address).await;
+        self.link(connector, held).await
+    }
+
+    async fn link(&self, connector: &Connector, held: Arc<Held>) -> Result<Arc<Link>, CoreError> {
         let key = match &connector.key {
             Some(sealed) => {
                 let vault = self.accounts.vault()?;
@@ -182,10 +231,179 @@ impl Inner {
             }
             None => None,
         };
+        let typed_key = key.is_some();
         let address = address(&connector.address)?;
         let key = key.map(|key| Zeroizing::new(key.expose().to_owned()));
-        let server = McpServer::new(self.connectors.http.clone(), address, key);
-        Ok(Arc::new(Link::new(connector.name.clone(), server)))
+        let server = McpServer::new(self.connectors.http.clone(), address.clone(), key);
+        let link = Arc::new(Link {
+            id: connector.id.clone(),
+            name: connector.name.clone(),
+            address,
+            server,
+            typed_key,
+            held,
+            // None of the tokens yet.
+            installed: AtomicU64::new(u64::MAX),
+            seen: Mutex::default(),
+            asking: AtomicBool::new(false),
+        });
+        if !typed_key {
+            link.install().await;
+        }
+        Ok(link)
+    }
+
+    /// Asks for the list and keeps what came of it.
+    async fn ask(self: &Arc<Self>, link: &Arc<Link>) -> Result<(), McpError> {
+        let seen_token = self.authorize(link, None).await;
+        let mut listed = link.server.tools().await;
+        if listed == Err(McpError::Unauthorized) && link.held.has_token().await {
+            self.authorize(link, Some(seen_token)).await;
+            listed = link.server.tools().await;
+        }
+        let error = match listed {
+            Err(McpError::Unauthorized) => Some(self.unauthorized(link).await),
+            Err(error) => Some(kind(error)),
+            Ok(_) => None,
+        };
+        let (changed, answer) = {
+            let mut seen = link.seen();
+            seen.at = Some(Instant::now());
+            let changed = seen.error != error;
+            seen.error = error;
+            let answer = match listed {
+                Ok(tools) => {
+                    seen.tools = Some(tools.into());
+                    seen.failing_since = None;
+                    Ok(())
+                }
+                Err(failed) => {
+                    // Refusing is not a moment that passes.
+                    if error != Some(ConnectorError::Offline) {
+                        seen.tools = None;
+                    }
+                    seen.failing_since.get_or_insert_with(Instant::now);
+                    Err(failed)
+                }
+            };
+            (changed, answer)
+        };
+        if changed {
+            self.tell(Event::Connectors);
+        }
+        answer
+    }
+
+    /// What it means that a connector asks who is calling.
+    async fn unauthorized(&self, link: &Link) -> ConnectorError {
+        if link.typed_key {
+            return ConnectorError::Refused;
+        }
+        match link.held.login.lock().await.as_ref() {
+            Some(login) if login.lost || login.tokens.is_some() => {
+                return ConnectorError::SignInAgain;
+            }
+            // The person left it.
+            Some(_) => return ConnectorError::SignIn,
+            None => {}
+        }
+        let challenge = link.server.challenge();
+        let oauth = Oauth::new(self.connectors.guarded.clone(), link.address.clone());
+        match oauth.discover(challenge.as_ref()).await {
+            Ok(_) => ConnectorError::SignIn,
+            Err(_) => ConnectorError::Refused,
+        }
+    }
+
+    /// Uses a tool of a connector. What goes wrong is told as the answer of the tool.
+    pub(crate) async fn use_tool(
+        self: &Arc<Self>,
+        link: &Arc<Link>,
+        tool: &str,
+        arguments: &Value,
+    ) -> ToolReply {
+        let seen_token = self.authorize(link, None).await;
+        let mut done = link.server.call(tool, arguments).await;
+        // Nothing was done, so it is safe to ask again.
+        if done == Err(McpError::Unauthorized) && link.held.has_token().await {
+            self.authorize(link, Some(seen_token)).await;
+            done = link.server.call(tool, arguments).await;
+        }
+        let failed = match done {
+            Ok(reply) => return reply,
+            Err(error) => error,
+        };
+        if failed == McpError::Unauthorized {
+            let error = self.unauthorized(link).await;
+            if matches!(error, ConnectorError::SignIn | ConnectorError::SignInAgain) {
+                if let Err(error) = self.lost(link, error).await {
+                    log("could not note what a connector said", &error);
+                }
+                return ToolReply::failed(signed_out_note(&link.name));
+            }
+        }
+        ToolReply::failed(format!("{}: {failed}.", link.name))
+    }
+
+    /// Takes the tools away from a link that has to be signed in again.
+    async fn lost(&self, link: &Arc<Link>, error: ConnectorError) -> Result<(), CoreError> {
+        {
+            let mut seen = link.seen();
+            seen.error = Some(error);
+            seen.tools = None;
+            seen.at = Some(Instant::now());
+            seen.failing_since.get_or_insert_with(Instant::now);
+        }
+        self.note(link.id.clone(), link).await;
+        self.tell(Event::Connectors);
+        Ok(())
+    }
+
+    /// Notes that the person left, or was never in.
+    pub(crate) async fn signed_out(
+        self: &Arc<Self>,
+        id: &ConnectorId,
+        error: ConnectorError,
+    ) -> Result<(), CoreError> {
+        let link = self.connectors.links().get(id).cloned();
+        match link {
+            Some(link) => {
+                link.install().await;
+                self.lost(&link, error).await
+            }
+            None => Ok(self
+                .store
+                .note_connector(id.clone(), None, Some(error))
+                .await?),
+        }
+    }
+
+    /// Asks a connector the person just signed in to for its tools.
+    pub(crate) async fn signed_in(
+        self: &Arc<Self>,
+        connector: &Connector,
+    ) -> Result<(), CoreError> {
+        if !connector.on {
+            self.store
+                .note_connector(connector.id.clone(), None, None)
+                .await?;
+            return Ok(());
+        }
+        let link = self.link_of(connector).await?;
+        self.connectors
+            .set(connector.id.clone(), Some(Arc::clone(&link)));
+        link.install().await;
+        // What went wrong is kept with the link, and shown.
+        let _ = self.ask(&link).await;
+        self.note(connector.id.clone(), &link).await;
+        Ok(())
+    }
+
+    /// What the agents are told of a connector they have that needs the person to sign in.
+    pub(crate) fn signed_out_brief(&self, id: &ConnectorId) -> Option<String> {
+        let link = self.connectors.links().get(id).cloned()?;
+        link.needs_sign_in()
+            .then(|| format!("\n\n{}", signed_out_note(&link.name)))
     }
 
     /// Asks a connector for its tools in the background, unless that is being done.
@@ -202,14 +420,14 @@ impl Inner {
         while asking.try_join_next().is_some() {}
         asking.spawn(async move {
             // What went wrong is kept with the link.
-            let _ = link.ask().await;
+            let _ = inner.ask(&link).await;
             link.asking.store(false, Ordering::Release);
             inner.note(id, &link).await;
         });
     }
 
     /// Writes what a link saw, unless the connector was changed or removed meanwhile.
-    async fn note(&self, id: ConnectorId, link: &Arc<Link>) {
+    pub(crate) async fn note(&self, id: ConnectorId, link: &Arc<Link>) {
         let _saving = self.connectors.saving.lock().await;
         let current = self.connectors.links().get(&id).cloned();
         if !current.is_some_and(|current| Arc::ptr_eq(&current, link)) {
@@ -266,6 +484,13 @@ impl Inner {
     }
 }
 
+fn signed_out_note(name: &str) -> String {
+    format!(
+        "The connector {name} is not signed in, so its tools are not available. Only the person \
+         can sign in, in the settings."
+    )
+}
+
 fn count(tools: &[McpTool]) -> u32 {
     u32::try_from(tools.len()).unwrap_or(u32::MAX)
 }
@@ -275,7 +500,7 @@ fn key_id(id: &ConnectorId) -> String {
     format!("connector:{id}")
 }
 
-fn address(text: &str) -> Result<Address, CoreError> {
+pub(crate) fn address(text: &str) -> Result<Address, CoreError> {
     Address::parse(text).map_err(|_| CoreError::Invalid("this address cannot be used"))
 }
 
@@ -313,9 +538,8 @@ impl Core {
         if connectors.iter().any(|one| taken(&one)) {
             return Err(StoreError::Taken.into());
         }
-        let kept = connectors
-            .into_iter()
-            .find(|one| one.id == id && one.address == address);
+        let before = connectors.into_iter().find(|one| one.id == id);
+        let kept = before.clone().filter(|one| one.address == address);
         let typed = inner
             .accounts
             .seal_typed(&key_id(&id), key.as_ref(), LONGEST_KEY)?;
@@ -328,6 +552,13 @@ impl Core {
                 "a key only goes over https, or to this machine or a private network",
             ));
         }
+        // A token is only good at the address it was made for, and a key takes its place.
+        let keeps_login = kept.is_some() && key.is_none();
+        let held = if keeps_login {
+            inner.held(&id, &address).await
+        } else {
+            Arc::new(Held::new(address.clone(), None))
+        };
         let mut connector = Connector {
             id: id.clone(),
             name,
@@ -335,12 +566,13 @@ impl Core {
             key,
             on,
             tools: kept.as_ref().and_then(|kept| kept.tools),
-            error: kept.and_then(|kept| kept.error),
+            error: kept.as_ref().and_then(|kept| kept.error),
+            signed_in: false,
         };
         let link = if on {
-            let link = inner.link(&connector)?;
-            // Refusing the key is an answer, kept to be shown. Silence is not one.
-            if link.ask().await.map_err(kind) == Err(ConnectorError::Offline) {
+            let link = inner.link(&connector, Arc::clone(&held)).await?;
+            // Refusing is an answer, kept to be shown. Silence is not one.
+            if inner.ask(&link).await.map_err(kind) == Err(ConnectorError::Offline) {
                 return Err(CoreError::Offline);
             }
             let seen = link.seen();
@@ -351,6 +583,10 @@ impl Core {
         } else {
             None
         };
+        if before.is_some() && !keeps_login {
+            inner.forget_login(&id).await?;
+        }
+        inner.connectors.hold(&id, held);
         let _saving = inner.connectors.saving.lock().await;
         inner.store.put_connector(connector).await?;
         inner.connectors.set(id, link);
@@ -363,6 +599,7 @@ impl Core {
     ///
     /// Fails when the database cannot be written.
     pub async fn remove_connector(&self, id: ConnectorId) -> Result<(), CoreError> {
+        self.inner.forget_login(&id).await?;
         let _saving = self.inner.connectors.saving.lock().await;
         self.inner.store.remove_connector(id.clone()).await?;
         self.inner.connectors.set(id, None);

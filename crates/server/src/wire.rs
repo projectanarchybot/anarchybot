@@ -202,6 +202,18 @@ pub(crate) enum Command {
     RemoveConnector {
         id: ConnectorId,
     },
+    /// Begins to sign in to a connector. `client` is typed when the server registers nobody.
+    SignIn {
+        id: ConnectorId,
+        client: Option<ClientTyped>,
+    },
+    /// The address the browser stopped at, when it could not reach the server.
+    FinishSignIn {
+        address: String,
+    },
+    SignOut {
+        id: ConnectorId,
+    },
     BackUp,
     EndSession {
         id: BrowserId,
@@ -342,6 +354,22 @@ pub(crate) enum Command {
 }
 
 #[derive(Debug, Deserialize)]
+pub(crate) struct ClientTyped {
+    pub(crate) id: String,
+    pub(crate) secret: Option<Secret>,
+}
+
+/// What the person does next to sign in.
+#[derive(Debug, Serialize)]
+#[serde(untagged)]
+pub(crate) enum SignInNext {
+    /// Follows `path`, of this server, which leads to `host`.
+    Visit { path: String, host: String },
+    /// Types the id of a client registered with this address to come back to.
+    Client { redirect: String },
+}
+
+#[derive(Debug, Deserialize)]
 pub(crate) struct Request {
     pub(crate) request: u64,
     #[serde(flatten)]
@@ -449,6 +477,7 @@ pub(crate) enum Payload {
     Terminals(TerminalList),
     Preview(PreviewPorts),
     PreviewUrl(String),
+    SignIn(SignInNext),
     Service(ServiceReport),
 }
 
@@ -652,6 +681,8 @@ pub(crate) struct ConnectorInfo {
     pub(crate) tools: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) error: Option<ConnectorError>,
+    #[serde(rename = "signedIn", skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) signed_in: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -721,6 +752,9 @@ pub(crate) struct Workspace<'a> {
     /// Suggestions of skills the person has not answered.
     #[serde(rename = "skillProposals", skip_serializing_if = "is_zero")]
     pub(crate) skill_proposals: u32,
+    /// Another one means the settings are to be asked for again.
+    #[serde(rename = "connectorsRev", skip_serializing_if = "is_zero")]
+    pub(crate) connectors_rev: u32,
 }
 
 /// What was spent this month.
@@ -1055,7 +1089,11 @@ impl Change {
     /// The change an event makes to one conversation, and to which.
     pub(crate) fn of(event: Event) -> Option<(ConversationId, Self)> {
         let change = match event {
-            Event::Workspace | Event::Routines | Event::Memory | Event::Skills => return None,
+            Event::Workspace
+            | Event::Routines
+            | Event::Memory
+            | Event::Skills
+            | Event::Connectors => return None,
             Event::Team {
                 conversation_id,
                 agent_ids,

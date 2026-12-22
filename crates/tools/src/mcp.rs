@@ -3,7 +3,7 @@
 
 use std::{
     sync::{
-        Mutex, MutexGuard, PoisonError,
+        Arc, Mutex, MutexGuard, PoisonError,
         atomic::{AtomicU64, Ordering},
     },
     time::Duration,
@@ -21,7 +21,7 @@ use tokio::time::timeout;
 use zeroize::Zeroizing;
 
 use crate::{
-    Address, Http, Scrubber, ToolReply,
+    Address, Challenge, Http, Scrubber, ToolReply,
     http::{Unanswered, read_body},
     sse,
     text::{clean, clean_value, cut},
@@ -49,6 +49,9 @@ const LARGEST_SCHEMA: usize = 16 * 1024;
 pub enum McpError {
     #[error("the connector did not answer")]
     Offline,
+    /// Nothing was taken as proof of who asks: a key, or a token, may be what is missing.
+    #[error("the connector asked to know who is calling")]
+    Unauthorized,
     #[error("the connector refused the access")]
     Refused,
     #[error("the connector answered something that is not understood")]
@@ -73,9 +76,9 @@ pub struct McpTool {
 pub struct McpServer {
     http: Http,
     address: Address,
-    key: Option<Zeroizing<String>>,
-    /// Takes the key out of what the server says, should it repeat it.
-    scrubber: Scrubber,
+    bearer: Mutex<Arc<Bearer>>,
+    /// What the server said of who is calling, the last time it asked to know.
+    challenge: Mutex<Option<Challenge>>,
     session: Mutex<Option<Session>>,
     requests: AtomicU64,
 }
@@ -83,6 +86,19 @@ pub struct McpServer {
 impl std::fmt::Debug for McpServer {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str("McpServer(..)")
+    }
+}
+
+/// What goes in every request, and what takes it out of what the server says, should it repeat it.
+struct Bearer {
+    key: Option<Zeroizing<String>>,
+    scrubber: Scrubber,
+}
+
+impl Bearer {
+    fn new(key: Option<Zeroizing<String>>) -> Arc<Self> {
+        let scrubber = Scrubber::new(key.iter().map(|key| key.as_str()));
+        Arc::new(Self { key, scrubber })
     }
 }
 
@@ -96,15 +112,34 @@ struct Session {
 impl McpServer {
     #[must_use]
     pub fn new(http: Http, address: Address, key: Option<Zeroizing<String>>) -> Self {
-        let scrubber = Scrubber::new(key.iter().map(|key| key.as_str()));
         Self {
             http,
             address,
-            key,
-            scrubber,
+            bearer: Mutex::new(Bearer::new(key)),
+            challenge: Mutex::default(),
             session: Mutex::default(),
             requests: AtomicU64::new(1),
         }
+    }
+
+    /// Changes what proves who is calling, for the requests that follow.
+    pub fn set_key(&self, key: Option<Zeroizing<String>>) {
+        // Nothing done under this lock can panic.
+        *self.bearer.lock().unwrap_or_else(PoisonError::into_inner) = Bearer::new(key);
+    }
+
+    #[must_use]
+    pub fn challenge(&self) -> Option<Challenge> {
+        // Nothing done under this lock can panic.
+        self.challenge
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    fn bearer(&self) -> Arc<Bearer> {
+        // Nothing done under this lock can panic.
+        Arc::clone(&self.bearer.lock().unwrap_or_else(PoisonError::into_inner))
     }
 
     /// Every tool, up to a limit.
@@ -114,6 +149,7 @@ impl McpServer {
     /// Fails when the server does not answer in time, refuses the key or cannot be understood.
     pub async fn tools(&self) -> Result<Vec<McpTool>, McpError> {
         let listed = async {
+            let bearer = self.bearer();
             let mut tools = Vec::new();
             let mut cursor = None;
             for _ in 0..MOST_PAGES {
@@ -123,7 +159,7 @@ impl McpServer {
                     serde_json::from_value(result).map_err(|_| McpError::Unreadable)?;
                 let listed = page.tools.into_iter().filter_map(Listed::into_tool);
                 tools.extend(listed.map(|mut tool| {
-                    tool.description = self.scrubber.scrub(&tool.description);
+                    tool.description = bearer.scrubber.scrub(&tool.description);
                     tool
                 }));
                 cursor = page.next_cursor;
@@ -144,13 +180,14 @@ impl McpServer {
     /// Fails when the server does not answer in time, refuses the key or cannot be understood.
     pub async fn call(&self, tool: &str, arguments: &Value) -> Result<ToolReply, McpError> {
         let params = json!({"name": tool, "arguments": arguments});
+        let bearer = self.bearer();
         let result = timeout(USE, self.request("tools/call", &params))
             .await
             .map_err(|_| McpError::Offline)??;
         let ToolReply { text, ok, .. } = reply_of(&result);
         Ok(ToolReply {
             picture: None,
-            text: cut(self.scrubber.scrub(&text), MODEL_READS),
+            text: cut(bearer.scrubber.scrub(&text), MODEL_READS),
             ok,
         })
     }
@@ -223,7 +260,7 @@ impl McpServer {
             .uri(self.address.uri())
             .header(CONTENT_TYPE, "application/json")
             .header(ACCEPT, "application/json, text/event-stream");
-        if let Some(key) = &self.key {
+        if let Some(key) = &self.bearer().key {
             let bearer = Zeroizing::new(format!("Bearer {}", key.as_str()));
             let mut value = HeaderValue::from_str(&bearer).map_err(|_| McpError::Refused)?;
             value.set_sensitive(true);
@@ -239,7 +276,16 @@ impl McpServer {
         let request = request
             .body(Full::new(Bytes::from(body)))
             .map_err(|_| McpError::Unreadable)?;
-        Ok(self.http.send(request).await?)
+        let response = self.http.send(request).await?;
+        if response.status() == StatusCode::UNAUTHORIZED {
+            let challenge = Challenge::read(response.headers());
+            // Nothing done under this lock can panic.
+            *self
+                .challenge
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner) = Some(challenge);
+        }
+        Ok(response)
     }
 
     fn next_id(&self) -> u64 {
@@ -276,7 +322,10 @@ impl From<McpError> for Failed {
 /// The result of the request `id`, out of a JSON answer or a stream of events.
 async fn answer(response: Response<Incoming>, id: u64) -> Result<Value, Failed> {
     let status = response.status();
-    if matches!(status, StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN) {
+    if status == StatusCode::UNAUTHORIZED {
+        return Err(McpError::Unauthorized.into());
+    }
+    if status == StatusCode::FORBIDDEN {
         return Err(McpError::Refused.into());
     }
     // What stands before a server that is down answers for it.
