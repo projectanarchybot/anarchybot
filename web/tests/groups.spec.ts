@@ -10,6 +10,8 @@ test('a group is saved, chosen, changed and removed', async ({ page }) => {
   const chips = dialog.getByRole('group', { name: 'Grupos' })
   await expect(chips).toHaveCount(0)
 
+  // The dialog comes after the page, and the list is read as it is.
+  await expect(joining.first()).toBeVisible()
   const saved = await joining.allInnerTexts()
   await saveGroup(page, 'Time do site')
   const chip = chips.getByRole('button', { name: 'Time do site' })

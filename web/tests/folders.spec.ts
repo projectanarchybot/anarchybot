@@ -37,6 +37,8 @@ test('a folder is made, filled, renamed and removed', async ({ page }) => {
 test('a conversation is dragged into a folder, which is then removed', async ({ page }) => {
   const problems = problemsOf(page)
   const { list, folder } = await withFolder(page)
+  // The folder pushes the conversation down as it arrives.
+  await expect(folder).toBeVisible()
   await list.getByRole('link', { name: PIX }).dragTo(folder)
   await expect(folder).toContainText('1')
 

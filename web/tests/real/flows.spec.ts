@@ -18,6 +18,8 @@ test('a group, a folder and a flow of three steps that waits', async ({ page, se
   await begin(page, 'echo Oi.')
   const list = page.getByRole('navigation', { name: 'Conversas' })
   await makeFolder(page, 'Site', list)
+  // The folder pushes the conversation down as it arrives.
+  await expect(list.getByRole('button', { name: /^Site/ })).toBeVisible()
   await list.getByRole('link', { name: 'echo Oi.' }).dragTo(list.getByRole('button', { name: /^Site/ }))
   await expect(list.getByRole('button', { name: /^Site/ })).toContainText('1')
 
