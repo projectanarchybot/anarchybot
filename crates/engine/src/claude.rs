@@ -88,6 +88,8 @@ impl ClaudeConversation {
             "--verbose",
             "--include-partial-messages",
             "--strict-mcp-config",
+            // The browser of the person is never offered, even when their own setup turns it on.
+            "--no-chrome",
             "--setting-sources",
             "",
             "--tools",

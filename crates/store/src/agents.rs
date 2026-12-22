@@ -84,7 +84,6 @@ impl Store {
 
     /// Takes the agent out of every conversation and of the queue. Its messages stay.
     ///
-    ///
     /// # Errors
     ///
     /// Fails when there is no such agent.
