@@ -22,6 +22,7 @@ mod routines;
 mod schema;
 mod search;
 mod secrets;
+mod skills;
 mod spending;
 mod steering;
 mod steps;
@@ -58,6 +59,10 @@ pub use proposals::{Kept, MemoryOverview, Note, NoteCount, PageListing, Proposal
 pub use routines::{Fired, Firing, Routine, RoutinePlan, RoutineRun, When};
 pub use search::Found;
 pub use secrets::{Sealed, SecretSummary};
+pub use skills::{
+    AgentSkill, ProposedSkill, Skill, SkillCard, SkillDraft, SkillProposal, SkillVersion,
+    SkillsOverview,
+};
 pub use spending::{AgentSpending, Over, Spending};
 pub use turns::Next;
 pub use types::{
@@ -66,8 +71,8 @@ pub use types::{
     ConnectorError, ConnectorId, Conversation, ConversationId, ConversationSummary, Engine, Exact,
     Failure, FailureKind, InvalidId, Language, Line, Message, MessageId, NewMessage, NoteId,
     NoticeWay, OffReason, Page, PageId, Place, Profile, Project, ProjectId, ProposalId,
-    ReadyToStart, Removal, RoutineId, SecretId, Shape, StartedTurn, Step, StepKind, StepStatus,
-    Tools, TurnEnd, TurnId, TurnResult, TurnState, Usage, Why,
+    ReadyToStart, Removal, RoutineId, SecretId, Shape, SkillIcon, SkillId, StartedTurn, Step,
+    StepKind, StepStatus, Tools, TurnEnd, TurnId, TurnResult, TurnState, Usage, Why,
 };
 pub use usage::{AgentUsage, Month, MonthUsage};
 

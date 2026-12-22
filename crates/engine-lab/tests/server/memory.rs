@@ -8,14 +8,6 @@ fn put(id: &str, text: &str, version: u32) -> Value {
     }})
 }
 
-impl Tab {
-    /// What the reply to a command carries under a name.
-    async fn reply_to(&mut self, command: Value, field: &str) -> Result<Value> {
-        let frames = self.done(command).await?;
-        Ok(frames.last().context("no reply")?[field].clone())
-    }
-}
-
 #[tokio::test]
 async fn a_page_is_kept_found_and_never_overwritten_unseen() -> Result<()> {
     let Team {

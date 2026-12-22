@@ -22,6 +22,7 @@ mod projects;
 mod prompt;
 mod routines;
 mod secrets;
+mod skills;
 mod steering;
 mod steps;
 mod toolbox;
@@ -61,6 +62,7 @@ pub use error::CoreError;
 pub use event::{Activity, ActivityState, Event};
 pub use notices::{NoticeStatus, TelegramStatus};
 pub use routines::Proof;
+pub use skills::import::{FoundSkill, ImportProblem};
 pub use vault::{Secret, Vault};
 
 use accounts::Accounts;

@@ -192,7 +192,7 @@ fn foldered(folder: &str) -> Result<String, CoreError> {
     Ok(folder.to_owned())
 }
 
-fn fits(text: &str, longest: usize) -> Result<(), CoreError> {
+pub(crate) fn fits(text: &str, longest: usize) -> Result<(), CoreError> {
     if text.len() > longest {
         return Err(CoreError::Invalid("the text is too long"));
     }

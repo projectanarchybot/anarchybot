@@ -85,7 +85,7 @@ pub(crate) fn judge(
         // Giving an agent a connector or a secret is what turns these on.
         Action::Connector { .. }
         | Action::SecretRequest { .. }
-        | Action::Memory { .. }
+        | Action::Own { .. }
         | Action::Other => true,
     };
     if !has_tool {
@@ -94,7 +94,7 @@ pub(crate) fn judge(
     match action {
         // Reading what the team keeps changes nothing, and what is proposed waits for the person
         // in the memory itself.
-        Action::Memory { .. } => Verdict::Allow,
+        Action::Own { .. } => Verdict::Allow,
         Action::Read { path } => reading(autonomy, folder, attached, path, None),
         Action::Search { path, pattern } => {
             reading(autonomy, folder, attached, path, pattern.as_deref())
@@ -369,6 +369,7 @@ mod tests {
         commands: true,
         web: true,
         connectors: Vec::new(),
+        skills: Vec::new(),
     };
     const LEVELS: [Autonomy; 3] = [Autonomy::Read, Autonomy::Ask, Autonomy::Act];
     const NO: Verdict = Verdict::Refuse("");
@@ -687,7 +688,7 @@ mod tests {
             verdicts(&folder, &ALL, &Action::Other),
             [NO, Verdict::Ask, Verdict::Ask]
         );
-        let memory = Action::Memory {
+        let memory = Action::Own {
             about: "Pix".to_owned(),
         };
         assert_eq!(verdicts(&folder, &ALL, &memory), [Verdict::Allow; 3]);
@@ -725,6 +726,7 @@ mod tests {
             commands: false,
             web: false,
             connectors: Vec::new(),
+            skills: Vec::new(),
         };
         for action in [
             read("src/a.rs"),

@@ -1,12 +1,13 @@
 //! What goes through the socket. The other side of it is `web/src/lib/protocol.ts`.
 
-use anarchy_core::{Activity, ActivityState, Changes, DiffLine, Event, Secret};
+use anarchy_core::{Activity, ActivityState, Changes, DiffLine, Event, FoundSkill, Secret};
 use anarchy_store::{
     Agent, AgentId, AgentSpending, Answer, Approval, ApprovalId, Asked, Attachment, AttachmentId,
     BrowserId, Chosen, Color, ConnectorError, ConnectorId, ConversationId, Engine, FailureKind,
     Found, Language, MemoryOverview, MemoryPage, Message, MessageId, MonthUsage, Note, NoteId,
     NoticeKinds, NoticePreferences, NoticeWay, PageDraft, PageFound, PageId, PageVersion, Profile,
-    ProjectId, ProposalId, Routine, RoutineId, RoutinePlan, SecretId, Shape, Step, StepKind,
+    ProjectId, ProposalId, Routine, RoutineId, RoutinePlan, SecretId, Shape, Skill, SkillDraft,
+    SkillId, SkillVersion, SkillsOverview, Step, StepKind,
 };
 use axum::extract::ws::Utf8Bytes;
 use serde::{Deserialize, Serialize};
@@ -257,6 +258,33 @@ pub(crate) enum Command {
         /// What the person chose instead of what was proposed.
         text: Option<String>,
     },
+    /// The skills of the team and what waits. The other commands about them follow.
+    Skills,
+    Skill {
+        id: SkillId,
+    },
+    PutSkill {
+        skill: SkillDraft,
+        /// The suggestion of an agent this accepts.
+        answers: Option<ProposalId>,
+    },
+    RemoveSkill {
+        id: SkillId,
+    },
+    SkillVersions {
+        id: SkillId,
+    },
+    RestoreSkillVersion {
+        id: SkillId,
+        version: u32,
+    },
+    RefuseSkillProposal {
+        id: ProposalId,
+    },
+    /// The skills a folder of the computer of the server has.
+    SkillFolder {
+        path: String,
+    },
 }
 
 #[derive(Debug, Deserialize)]
@@ -357,6 +385,10 @@ pub(crate) enum Payload {
     Versions(Vec<PageVersion>),
     MemoryFound(Vec<PageFound>),
     Notes(Vec<Note>),
+    Skills(SkillsOverview),
+    Skill(Skill),
+    SkillVersions(Vec<SkillVersion>),
+    SkillFolder(Vec<FoundSkill>),
     Terminals(TerminalList),
     Preview(PreviewPorts),
     PreviewUrl(String),
@@ -552,6 +584,12 @@ pub(crate) struct Workspace<'a> {
     /// What the agents of this project want to keep and the person has not answered.
     #[serde(skip_serializing_if = "is_zero")]
     pub(crate) proposals: u32,
+    /// Another one means the skills are to be asked for again.
+    #[serde(rename = "skillsRev", skip_serializing_if = "is_zero")]
+    pub(crate) skills_rev: u32,
+    /// Suggestions of skills the person has not answered.
+    #[serde(rename = "skillProposals", skip_serializing_if = "is_zero")]
+    pub(crate) skill_proposals: u32,
 }
 
 /// What was spent this month.
@@ -861,7 +899,7 @@ impl Change {
     /// The change an event makes to one conversation, and to which.
     pub(crate) fn of(event: Event) -> Option<(ConversationId, Self)> {
         let change = match event {
-            Event::Workspace | Event::Routines | Event::Memory => return None,
+            Event::Workspace | Event::Routines | Event::Memory | Event::Skills => return None,
             Event::Team {
                 conversation_id,
                 agent_ids,

@@ -101,7 +101,7 @@ pub(crate) fn kind_of(action: &Action) -> StepKind {
         Action::Fetch { .. } | Action::WebSearch { .. } | Action::SecretRequest { .. } => {
             StepKind::Web
         }
-        Action::Connector { .. } | Action::Memory { .. } | Action::Other => StepKind::Tool,
+        Action::Connector { .. } | Action::Own { .. } | Action::Other => StepKind::Tool,
     }
 }
 
@@ -123,7 +123,7 @@ pub(crate) fn target_of(call: &ToolCall, folder: &Path) -> String {
         Action::WebSearch { query } => query.clone(),
         Action::Connector { connector, tool } => format!("{connector} · {tool}"),
         Action::SecretRequest { line, .. } => line.clone(),
-        Action::Memory { about } => format!("{} · {about}", call.tool),
+        Action::Own { about } => format!("{} · {about}", call.tool),
         Action::Other => call.tool.clone(),
     }
 }

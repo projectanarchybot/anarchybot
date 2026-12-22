@@ -14,6 +14,8 @@ pub enum Event {
     Routines,
     /// A page, a note or a proposal was made, changed or removed.
     Memory,
+    /// A skill, its users or a suggestion was made, changed, read or removed.
+    Skills,
     Message {
         conversation_id: ConversationId,
         message: Message,

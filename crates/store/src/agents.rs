@@ -1,7 +1,9 @@
+use std::str::FromStr;
+
 use rusqlite::{Connection, OptionalExtension, Row, Statement, params, types::Type};
 
 use crate::{
-    Agent, AgentId, ConnectorId, Profile, Project, Removal, Store, StoreError, Tools, TurnId,
+    Agent, AgentId, InvalidId, Profile, Project, Removal, Store, StoreError, Tools, TurnId,
     approvals,
 };
 
@@ -9,6 +11,8 @@ use crate::{
 const SELECT_AGENTS: &str = "SELECT id, name, role, instructions, engine, model, folder, shape,
     color, autonomy, tool_files, tool_commands, tool_web, limit_usd, removed_at IS NOT NULL,
     (SELECT group_concat(connector_id ORDER BY connector_id) FROM agent_connectors
+        WHERE agent_id = agents.id),
+    (SELECT group_concat(skill_id ORDER BY skill_id) FROM skill_agents
         WHERE agent_id = agents.id)
     FROM agents WHERE ?1 IS NULL OR id = ?1 ORDER BY created_at, id";
 
@@ -66,7 +70,7 @@ impl Store {
             insert.raw_bind_parameter(14, &id)?;
             insert.raw_bind_parameter(15, at)?;
             if insert.raw_execute()? > 0 {
-                connect(connection, &id, &profile.tools.connectors)?;
+                equip(connection, &id, &profile.tools)?;
             }
             Ok(())
         };
@@ -100,7 +104,7 @@ impl Store {
             update.raw_bind_parameter(14, &id)?;
             match update.raw_execute()? {
                 0 => Err(StoreError::NotFound("agent")),
-                _ => Ok(connect(connection, &id, &profile.tools.connectors)?),
+                _ => Ok(equip(connection, &id, &profile.tools)?),
             }
         };
         self.writer.write(change).await
@@ -126,6 +130,8 @@ impl Store {
                 "DELETE FROM sessions WHERE agent_id = ?1",
                 "DELETE FROM turns WHERE agent_id = ?1 AND state = 'queued'",
                 "DELETE FROM memory_proposals WHERE agent_id = ?1",
+                "DELETE FROM skill_agents WHERE agent_id = ?1",
+                "DELETE FROM skill_proposals WHERE agent_id = ?1",
                 "UPDATE routines SET enabled = 0, off_reason = 'agent', next_at = NULL
                     WHERE agent_id = ?1 AND enabled",
             ] {
@@ -158,18 +164,23 @@ impl Store {
     }
 }
 
-/// Sets which connectors an agent uses. One that does not exist is refused.
-fn connect(
-    connection: &Connection,
-    agent_id: &AgentId,
-    connectors: &[ConnectorId],
-) -> rusqlite::Result<()> {
+/// Sets which connectors and skills an agent uses. A connector that does not exist is refused; a
+/// skill the person removed meanwhile is left out.
+fn equip(connection: &Connection, agent_id: &AgentId, tools: &Tools) -> rusqlite::Result<()> {
     let sql = "DELETE FROM agent_connectors WHERE agent_id = ?1";
     connection.execute(sql, [agent_id])?;
     let sql = "INSERT OR IGNORE INTO agent_connectors (agent_id, connector_id) VALUES (?1, ?2)";
     let mut insert = connection.prepare_cached(sql)?;
-    for connector_id in connectors {
+    for connector_id in &tools.connectors {
         insert.execute(params![agent_id, connector_id])?;
+    }
+    let sql = "DELETE FROM skill_agents WHERE agent_id = ?1";
+    connection.execute(sql, [agent_id])?;
+    let sql = "INSERT OR IGNORE INTO skill_agents (skill_id, agent_id)
+        SELECT id, ?1 FROM skills WHERE id = ?2";
+    let mut insert = connection.prepare_cached(sql)?;
+    for skill_id in &tools.skills {
+        insert.execute(params![agent_id, skill_id])?;
     }
     Ok(())
 }
@@ -202,8 +213,12 @@ pub(crate) fn agent(connection: &Connection, id: &AgentId) -> rusqlite::Result<A
         .query_row([Some(id)], read_agent)
 }
 
-/// The ids as `group_concat` joins them.
-fn connector_ids(joined: Option<String>) -> rusqlite::Result<Vec<ConnectorId>> {
+/// The ids a column of `group_concat` joins.
+pub(crate) fn joined_ids<T: FromStr<Err = InvalidId>>(
+    row: &Row<'_>,
+    column: usize,
+) -> rusqlite::Result<Vec<T>> {
+    let joined: Option<String> = row.get(column)?;
     let Some(joined) = joined else {
         return Ok(Vec::new());
     };
@@ -211,7 +226,7 @@ fn connector_ids(joined: Option<String>) -> rusqlite::Result<Vec<ConnectorId>> {
         .split(',')
         .map(|id| {
             id.parse().map_err(|error| {
-                rusqlite::Error::FromSqlConversionFailure(15, Type::Text, Box::new(error))
+                rusqlite::Error::FromSqlConversionFailure(column, Type::Text, Box::new(error))
             })
         })
         .collect()
@@ -234,7 +249,8 @@ fn read_agent(row: &Row<'_>) -> rusqlite::Result<Agent> {
                 files: row.get(10)?,
                 commands: row.get(11)?,
                 web: row.get(12)?,
-                connectors: connector_ids(row.get(15)?)?,
+                connectors: joined_ids(row, 15)?,
+                skills: joined_ids(row, 16)?,
             },
             limit_usd: row.get(13)?,
         },

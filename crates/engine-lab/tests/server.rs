@@ -26,6 +26,8 @@ mod refusals;
 mod routines;
 #[path = "server/settings.rs"]
 mod settings;
+#[path = "server/skills.rs"]
+mod skills;
 #[path = "server/terminal.rs"]
 mod terminal;
 
@@ -382,6 +384,12 @@ impl Tab {
 
     async fn refused(&mut self, command: Value) -> Result<String> {
         Ok(self.refusal(command).await?.0)
+    }
+
+    /// What the reply to a command carries under a name.
+    async fn reply_to(&mut self, command: Value, field: &str) -> Result<Value> {
+        let frames = self.done(command).await?;
+        Ok(frames.last().context("no reply")?[field].clone())
     }
 
     /// The text and the reason of a command that must be refused.

@@ -28,15 +28,17 @@ struct Common {
     models: Models,
     requests: Vec<Asked>,
     spending: Spending,
+    skill_proposals: u32,
 }
 
 async fn common(app: &App) -> Result<Common, CoreError> {
-    let (projects, agents, free_since, requests, spending) = tokio::try_join!(
+    let (projects, agents, free_since, requests, spending, skill_proposals) = tokio::try_join!(
         app.core.project_uses(),
         app.core.agents(),
         app.core.last_turn_ends(),
         app.core.requests(),
         app.core.spending(),
+        app.core.skill_proposals_waiting(),
     )?;
     Ok(Common {
         projects,
@@ -45,6 +47,7 @@ async fn common(app: &App) -> Result<Common, CoreError> {
         models: app.core.models(),
         requests,
         spending,
+        skill_proposals,
     })
 }
 
@@ -124,6 +127,8 @@ async fn read(app: &App, common: &Common, shown: &ProjectUse) -> Result<Utf8Byte
         routines_rev: app.hub.routines_rev(),
         memory_rev: app.hub.memory_rev(),
         proposals,
+        skills_rev: app.hub.skills_rev(),
+        skill_proposals: common.skill_proposals,
         spend: Spend {
             used_usd: common.spending.used_usd,
             estimated: common.spending.agents.iter().any(|one| one.estimated),
