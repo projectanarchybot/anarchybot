@@ -1,4 +1,4 @@
-<script lang="ts">
+<script module lang="ts">
   import type { Role } from '../lib/protocol'
   import { t } from '../lib/page-texts'
   import Icon from '../ui/Icon.svelte'
@@ -15,7 +15,11 @@
   ] as const
 </script>
 
-<section class="card flex-none gap-3! rounded-3xl! p-5!">
+<script lang="ts">
+  let { class: extra }: { class?: string } = $props()
+</script>
+
+<section class={['card flex-none gap-3! rounded-3xl! p-5!', extra]}>
   <h2 class="text-16 font-semibold" id="abilities">{t.people.can}</h2>
   <table class="w-full text-13" aria-labelledby="abilities">
     <thead>
@@ -26,8 +30,8 @@
     </thead>
     <tbody>
       {#each ABILITIES as [ability, least] (ability)}
-        <tr class="border-t border-line">
-          <th scope="row" class="py-2.5 pr-2 text-left font-normal">{t.people.abilities[ability]}</th>
+        <tr>
+          <th scope="row" class="py-3 pr-2 text-left font-normal">{t.people.abilities[ability]}</th>
           {#each ROLES as role (role)}
             {const may = ROLES.indexOf(role) >= ROLES.indexOf(least)}
             <td class="text-center">

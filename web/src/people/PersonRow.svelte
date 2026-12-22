@@ -6,7 +6,7 @@
 
 <script lang="ts">
   import { now } from '../lib/clock.svelte'
-  import { dayOf, timeOfDay } from '../lib/format'
+  import { writtenAt } from '../lib/format'
   import type { Person, PeopleQuestion, Role } from '../lib/protocol'
   import { t } from '../lib/page-texts'
   import { t as first } from '../lib/texts'
@@ -32,7 +32,7 @@
   const id = $props.id()
   const name = $derived(person.name || (you ? first.you : first.owner))
   const detail = $derived.by(() => {
-    if (person.seenAt !== undefined) return `${dayOf(person.seenAt, now())}, ${timeOfDay(person.seenAt)}`
+    if (person.seenAt !== undefined) return writtenAt(person.seenAt, now(), false)
     return person.at === undefined ? t.people.here : t.people.hereAt(person.at)
   })
 
@@ -41,17 +41,17 @@
   let removing = $state(false)
 </script>
 
-<li class="flex min-h-14 flex-wrap items-center gap-x-3 gap-y-2">
+<li class="flex min-h-18 items-center gap-3 py-3.5 max-mid:gap-2">
   <Initial {name} {tone} />
-  <span class="flex min-w-32 flex-1 flex-col">
+  <span class="flex min-w-0 flex-1 flex-col">
     <span class="truncate leading-5 font-medium">{name}</span>
-    <span class="truncate text-13 text-muted">{detail}</span>
+    <span class="text-13 text-muted mid:truncate">{detail}</span>
   </span>
   {#if person.role === 'owner'}
-    <Tag tone="blue">{t.people.roles.owner}</Tag>
+    <Tag>{t.people.roles.owner}</Tag>
     {#if you}<IconButton icon="pencil" label={t.people.rename} onclick={onrename} />{/if}
   {:else}
-    <Select look="chip" aria-label={t.people.roleOf(name)} value={person.role} onchoose={(role) => ask({ type: 'setRole', id: person.id, role: role as Role })}>
+    <Select class="w-37.5 flex-none max-mid:w-28 [&>select]:h-10 [&>select]:w-full max-mid:[&>select]:h-11" aria-label={t.people.roleOf(name)} value={person.role} onchoose={(role) => ask({ type: 'setRole', id: person.id, role: role as Role })}>
       <RoleOptions />
     </Select>
     <span class="flex flex-none" bind:this={opener}>
