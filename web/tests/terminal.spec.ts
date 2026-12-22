@@ -10,7 +10,7 @@ test('a terminal shows colours under the policy of the page, takes keys and lets
   const problems = problemsOf(page)
   // Where colours that change in no time once were all read as the first.
   await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' })
-  await page.goto('/?scene=still')
+  await page.goto('/?scene=still#/conversas')
   await openPanel(page, 'Terminal')
   await expect(written(page)).toContainText('test result: ok. 38 passed')
   // Dark in the light theme too, the panel and what the emulator paints.
@@ -45,7 +45,7 @@ test('the terminal can be turned off in the settings', async ({ page }) => {
   await setting.click()
   await expect(setting).not.toBeChecked()
 
-  await page.getByRole('link', { name: 'Pix cobrado em dobro' }).click()
+  await page.evaluate(() => (location.hash = '#/conversa/pix'))
   await openPanel(page, 'Terminal')
   await expect(panel(page)).toContainText('O terminal está desligado')
   await expect(panel(page).getByRole('link', { name: 'Ligar nas configurações' })).toBeVisible()
@@ -57,5 +57,5 @@ test('on a phone the terminal is a screen of its own', async ({ page }) => {
   await openPanel(page, 'Terminal')
   await expect(written(page)).toContainText('cargo test')
   await panel(page).getByRole('button', { name: 'Voltar' }).click()
-  await expect(page.getByRole('textbox', { name: 'Escreva para o time' })).toBeVisible()
+  await expect(page.getByRole('textbox', { name: 'Peça, anote ou pergunte' })).toBeVisible()
 })

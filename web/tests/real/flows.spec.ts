@@ -1,21 +1,23 @@
 import { expect } from '@playwright/test'
 import { makeFolder, saveGroup } from '../organize'
 import { problemsOf } from '../problems'
-import { begin, createAgent, test } from './server'
+import { begin, createAgent, test, enter, startNew } from './server'
 
 test('a group, a folder and a flow of three steps that waits', async ({ page, server }) => {
   const problems = problemsOf(page)
-  await page.goto(server.link)
+  await enter(page, server)
   await createAgent(page, 'Nina')
   await createAgent(page, 'Ivo')
 
-  await page.getByRole('link', { name: 'Nova conversa' }).click()
+  await startNew(page)
   const starting = page.getByRole('dialog', { name: 'Nova conversa' })
   await saveGroup(page, 'Time do site')
   await expect(starting.getByRole('button', { name: 'Time do site' })).toBeVisible()
   await page.keyboard.press('Escape')
 
   await begin(page, 'echo Oi.')
+  // Touching the bot opens its latest subject; the one before it is in the list, and can be kept.
+  await begin(page, 'echo Outra.')
   const list = page.getByRole('navigation', { name: 'Conversas' })
   await makeFolder(page, 'Site', list)
   // The folder pushes the conversation down as it arrives.
@@ -38,7 +40,7 @@ test('a group, a folder and a flow of three steps that waits', async ({ page, se
   await asking.getByRole('button', { name: 'Começar' }).click()
 
   const card = page.getByRole('region', { name: 'Publicar' })
-  await expect(card).toContainText('3 de 3')
+  await expect(card.locator('[aria-current="step"]')).toContainText('Aprovar')
   await expect(card).toContainText('Espera você')
   await page.getByRole('textbox', { name: 'Acrescentar algo (opcional)' }).fill('sem pressa')
   await page.getByRole('button', { name: 'Seguir' }).click()

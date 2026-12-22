@@ -26,7 +26,7 @@ const openChanges = async (page: Page) => {
   await expect(page.getByRole('dialog')).toBeVisible()
 }
 
-const write = (text: string) => (page: Page) => page.getByRole('textbox', { name: 'Escreva para o time' }).fill(text)
+const write = (text: string) => (page: Page) => page.getByRole('textbox', { name: 'Peça, anote ou pergunte' }).fill(text)
 
 const goUp = async (page: Page) => {
   await page.locator('article').first().waitFor()
@@ -92,12 +92,6 @@ const followingFlow = async (page: Page) => {
   await expect(page.getByRole('button', { name: 'Parar o fluxo' })).toBeVisible()
 }
 
-const followingFlowOnPhone = async (page: Page) => {
-  await runningFlow(page)
-  await press(page, '3/3')
-  await expect(page.getByRole('button', { name: 'Parar o fluxo' })).toBeVisible()
-}
-
 const searching = async (page: Page) => {
   await press(page, 'Buscar')
   await page.getByRole('combobox', { name: 'Buscar nas conversas' }).fill('cobranca')
@@ -114,7 +108,24 @@ const signingIn = async (page: Page) => {
   await expect(page.getByRole('dialog')).toContainText('contas.example.com')
 }
 
-const stepsLoaded = async (page: Page) => expect(page.getByRole('button', { name: 'Conectar Claude Code' })).toBeVisible()
+const stepsLoaded = async (page: Page) => expect(page.getByRole('heading', { name: 'Quem vai estar com você?' })).toBeVisible()
+
+const choosingHelpers = async (page: Page) => {
+  await press(page, 'Continuar')
+  for (const name of ['Nina', 'Tobias', 'Rui']) await page.getByRole('checkbox', { name }).check()
+}
+
+const connecting = async (page: Page) => {
+  await choosingHelpers(page)
+  await press(page, 'Continuar com 4 bots')
+  await expect(page.getByRole('heading', { name: 'Conecte a conta da IA' })).toBeVisible()
+}
+
+/** The hour of the drawings, on a device that has not yet seen what the bots ended. */
+const drawingDay = async (page: Page) => {
+  await page.clock.setFixedTime(new Date('2026-12-22T09:41:00-03:00'))
+  await page.addInitScript(() => localStorage.setItem('anarchy.seen', JSON.stringify({ since: 0, agents: [] })))
+}
 
 const callInDialog = async (page: Page) => {
   await page.getByRole('textbox', { name: 'O que você precisa' }).fill('Avisar o cliente um dia antes da consulta, @')
@@ -175,7 +186,7 @@ const proposing = async (page: Page) => {
   await opening('Montar um time')(page)
   await page.getByRole('textbox', { name: 'O que o time precisa fazer' }).fill('Cuidar do pagamento')
   await press(page, 'Propor time')
-  await expect(page.getByRole('button', { name: 'Criar 2 agentes' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Criar 2 bots' })).toBeVisible()
 }
 
 const moreMenu = async (page: Page) => {
@@ -242,7 +253,22 @@ const browsing = (prefix: string, size?: Screen['size']): Screen[] =>
 const REFUSED_SESSION = /status of 401/
 
 const screens: Screen[] = [
-  { name: 'conversa', path: '/?scene=still' },
+  // The day of the drawings, to be compared with them.
+  ...[
+    { name: 'dia-inicio', path: '/?scene=day' },
+    {
+      name: 'dia-conversa',
+      path: '/?scene=day#/conversa/viagem',
+      // The button of the flow arrives after the strip does.
+      prepare: (page: Page) => expect(page.getByRole('button', { name: 'Parar o fluxo' })).toBeVisible(),
+    },
+    { name: 'dia-bot', path: '/?scene=day#/agentes/ivo' },
+    { name: 'dia-apps', path: '/?scene=day#/apps' },
+  ].flatMap((screen): Screen[] => [
+    { ...screen, setup: drawingDay },
+    { ...screen, name: `celular-${screen.name}`, size: phone, setup: drawingDay },
+  ]),
+  { name: 'conversa', path: '/?scene=still#/conversas' },
   ...conversationMenu(''),
   ...conversationMenu('tablet-', tablet),
   ...conversationMenu('celular-', phone),
@@ -253,62 +279,65 @@ const screens: Screen[] = [
   ...browsing('tablet-', tablet),
   ...browsing('celular-', phone),
   { name: 'passos', path: '/?scene=first', prepare: stepsLoaded },
+  { name: 'ajudantes', path: '/?scene=first', prepare: choosingHelpers },
+  { name: 'celular-ajudantes', path: '/?scene=first', size: phone, prepare: choosingHelpers },
   { name: 'celular-passos', path: '/?scene=first', size: phone, prepare: stepsLoaded },
+  { name: 'conta', path: '/?scene=first', prepare: connecting },
+  { name: 'celular-conta', path: '/?scene=first', size: phone, prepare: connecting },
   { name: 'entrar', path: '/', setup: signedOut, prepare: typeCode, expected: REFUSED_SESSION },
   { name: 'celular-entrar', path: '/', size: phone, setup: signedOut, prepare: typeCode, expected: REFUSED_SESSION },
   { name: 'pessoas', path: people, prepare: peopleLoaded },
   { name: 'tablet-pessoas', path: people, size: tablet, prepare: peopleLoaded },
   { name: 'celular-pessoas', path: people, size: phone, prepare: peopleLoaded },
   { name: 'pessoas-convite', path: people, prepare: inviting },
-  { name: 'so-ve', path: '/?scene=viewer' },
+  { name: 'so-ve', path: '/?scene=viewer#/conversas' },
   { name: 'celular-so-ve', path: '/?scene=viewer', size: phone },
   { name: 'convite', path: '/#invite=demo', setup: signedOut, prepare: joining, expected: REFUSED_SESSION },
   { name: 'celular-convite', path: '/#invite=demo', size: phone, setup: signedOut, prepare: joining, expected: REFUSED_SESSION },
-  { name: 'estados', path: '/?scene=states' },
-  { name: 'sem-conexao', path: '/?scene=offline' },
-  { name: 'mudancas', path: '/?scene=still', prepare: openChanges },
-  { name: 'chamar', path: '/?scene=still', prepare: write('Ficou bom. Agora avisa o cliente, @') },
-  { name: 'chamar-ninguem', path: '/?scene=still', prepare: write('@zeca') },
+  { name: 'estados', path: '/?scene=states#/conversas' },
+  { name: 'sem-conexao', path: '/?scene=offline#/conversas' },
+  { name: 'mudancas', path: '/?scene=still#/conversas', prepare: openChanges },
+  { name: 'chamar', path: '/?scene=still#/conversas', prepare: write('Ficou bom. Agora avisa o cliente, @') },
+  { name: 'chamar-ninguem', path: '/?scene=still#/conversas', prepare: write('@zeca') },
   { name: 'orientar', path: QUIET, prepare: steering },
   { name: 'tablet-orientar', path: QUIET, size: tablet, prepare: steering },
   { name: 'celular-orientar', path: QUIET, size: phone, prepare: steering },
   { name: 'fim', path: '/?scene=still#/conversa/agenda', prepare: goUp },
-  { name: 'fim-pedido', path: '/?scene=still', size: { width: 1440, height: 560 }, prepare: goUp },
+  { name: 'fim-pedido', path: '/?scene=still#/conversas', size: { width: 1440, height: 560 }, prepare: goUp },
   { name: 'nova', path: '/?scene=still#/nova', prepare: newConversation },
   { name: 'nova-grupos', path: '/?scene=still#/nova', prepare: savingGroup },
   { name: 'celular-nova-grupos', path: '/?scene=still#/nova', size: phone, prepare: savingGroup },
-  { name: 'pastas', path: '/?scene=still', prepare: keepingFolders },
-  { name: 'celular-pastas', path: '/?scene=still', size: phone, prepare: keepingFolders },
+  { name: 'pastas', path: '/?scene=still#/conversas', prepare: keepingFolders },
+  { name: 'celular-pastas', path: '/?scene=still#/conversas', size: phone, prepare: keepingFolders },
   { name: 'nova-chamar', path: '/?scene=still#/nova', prepare: callInDialog },
-  { name: 'agente', path: '/?scene=still#/agentes/nina', prepare: form },
-  { name: 'agente-novo', path: '/?scene=still#/agentes/novo', prepare: form },
-  { name: 'agente-apagar', path: '/?scene=still#/agentes/nina', prepare: removing },
+  { name: 'bot', path: '/?scene=still#/agentes/nina', prepare: form },
+  { name: 'bot-novo', path: '/?scene=still#/agentes/novo', prepare: form },
+  { name: 'bot-apagar', path: '/?scene=still#/agentes/nina', prepare: removing },
   { name: 'organograma', path: '/?scene=still#/agentes/organograma', prepare: chartLoaded },
   { name: 'tablet-organograma', path: '/?scene=still#/agentes/organograma', size: tablet, prepare: chartLoaded },
   { name: 'celular-organograma', path: '/?scene=still#/agentes/organograma', size: phone, prepare: handoffsListed },
   { name: 'montar', path: '/?scene=still#/agentes/organograma', prepare: opening('Montar um time') },
   { name: 'montar-proposta', path: '/?scene=still#/agentes/organograma', prepare: proposing },
   { name: 'celular-montar', path: '/?scene=still#/agentes', size: phone, prepare: proposing },
-  { name: 'repassado', path: '/?scene=team' },
+  { name: 'repassado', path: '/?scene=team#/conversas' },
   { name: 'celular-repassado', path: '/?scene=team#/conversa/pix', size: phone },
-  { name: 'trocar', path: '/?scene=still', prepare: projects },
-  { name: 'pasta', path: '/?scene=still', prepare: folder },
-  { name: 'vazia', path: '/?scene=still', prepare: emptyProject },
+  { name: 'trocar', path: '/?scene=still#/conversas', prepare: projects },
+  { name: 'pasta', path: '/?scene=still#/conversas', prepare: folder },
+  { name: 'vazia', path: '/?scene=still#/conversas', prepare: emptyProject },
   { name: 'resposta-longa', path: '/?scene=still#/conversa/agenda' },
-  { name: 'pedidos', path: '/?scene=still#/pedidos' },
-  { name: 'tablet-pedidos', path: '/?scene=still#/pedidos', size: tablet },
-  { name: 'tablet-conversa', path: '/?scene=still', size: tablet },
+  { name: 'tablet-conversa', path: '/?scene=still#/conversas', size: tablet },
+  { name: 'inicio', path: '/?scene=still' },
+  { name: 'tablet-inicio', path: '/?scene=still', size: tablet },
   { name: 'celular-inicio', path: '/?scene=still', size: phone },
   { name: 'celular-conversa', path: '/?scene=still#/conversa/pix', size: phone },
   { name: 'celular-mudancas', path: '/?scene=still#/conversa/pix', size: phone, prepare: openChanges },
   { name: 'celular-chamar', path: '/?scene=still#/conversa/pix', size: phone, prepare: write('Agora avisa o cliente, @') },
   { name: 'celular-fim', path: '/?scene=still#/conversa/agenda', size: phone, prepare: goUp },
   { name: 'celular-nova', path: '/?scene=still#/nova', size: phone, prepare: newConversation },
-  { name: 'celular-agentes', path: '/?scene=still#/agentes', size: phone },
-  { name: 'celular-agente', path: '/?scene=still#/agentes/nina', size: phone, prepare: form },
-  { name: 'celular-trocar', path: '/?scene=still', size: phone, prepare: projects },
-  { name: 'celular-pasta', path: '/?scene=still', size: phone, prepare: folder },
-  { name: 'celular-pedidos', path: '/?scene=still#/pedidos', size: phone },
+  { name: 'celular-bots', path: '/?scene=still#/agentes', size: phone },
+  { name: 'celular-bot', path: '/?scene=still#/agentes/nina', size: phone, prepare: form },
+  { name: 'celular-trocar', path: '/?scene=still#/conversas', size: phone, prepare: projects },
+  { name: 'celular-pasta', path: '/?scene=still#/conversas', size: phone, prepare: folder },
   { name: 'rotinas', path: '/?scene=still#/rotinas/testes', prepare: form },
   { name: 'rotina-nova', path: '/?scene=still#/rotinas/nova', prepare: form },
   { name: 'rotina-endereco', path: '/?scene=still#/rotinas/site', prepare: opening('Criar novo endereço') },
@@ -320,7 +349,7 @@ const screens: Screen[] = [
   { name: 'celular-fluxos', path: '/?scene=still#/fluxos', size: phone, prepare: appears('heading', 'Fluxos') },
   { name: 'celular-fluxo', path: '/?scene=still#/fluxos/publicar', size: phone, prepare: appears('textbox', 'Nome do fluxo') },
   { name: 'fluxo-correndo', path: '/?scene=still#/fluxos/publicar', prepare: followingFlow },
-  { name: 'celular-fluxo-correndo', path: '/?scene=still#/fluxos/publicar', size: phone, prepare: followingFlowOnPhone },
+  { name: 'celular-fluxo-correndo', path: '/?scene=still#/fluxos/publicar', size: phone, prepare: followingFlow },
   { name: 'memoria', path: '/?scene=still#/memoria', prepare: pageLoaded },
   { name: 'tablet-memoria', path: '/?scene=still#/memoria', size: tablet, prepare: pageLoaded },
   { name: 'celular-memoria', path: '/?scene=still#/memoria', size: phone, prepare: appears('heading', 'Nina quer guardar') },
@@ -345,16 +374,19 @@ const screens: Screen[] = [
   ...(['modelos', 'servicos', 'limite', 'avisos', 'conectores', 'cofre', 'backup', 'acesso'] as const).map(
     (group): Screen => ({ name: `celular-config-${group}`, path: `/?scene=still#/configuracoes/${group}`, size: phone }),
   ),
-  { name: 'busca', path: '/?scene=still', prepare: searching },
-  { name: 'tablet-busca', path: '/?scene=still', size: tablet, prepare: searching },
-  { name: 'celular-busca', path: '/?scene=still', size: phone, prepare: searching },
+  { name: 'busca', path: '/?scene=still#/conversas', prepare: searching },
+  { name: 'tablet-busca', path: '/?scene=still#/conversas', size: tablet, prepare: searching },
+  { name: 'celular-busca', path: '/?scene=still#/conversas', size: phone, prepare: searching },
   { name: 'uso', path: '/?scene=still#/uso', prepare: usageLoaded },
   { name: 'tablet-uso', path: '/?scene=still#/uso', size: tablet, prepare: usageLoaded },
   { name: 'celular-uso', path: '/?scene=still#/uso', size: phone, prepare: usageListed },
-  { name: 'celular-secoes', path: '/?scene=still#/mais', size: phone },
+  { name: 'apps', path: '/?scene=still#/apps' },
+  { name: 'tablet-apps', path: '/?scene=still#/apps', size: tablet },
+  { name: 'celular-apps', path: '/?scene=still#/apps', size: phone },
+  { name: 'celular-conversas', path: '/?scene=still#/conversas', size: phone },
   { name: 'config-conta', path: '/?scene=still#/configuracoes', prepare: opening('Adicionar conta') },
   { name: 'config-servico', path: '/?scene=still#/configuracoes', prepare: opening('Novo serviço') },
-  { name: 'limites', path: '/?scene=limits' },
+  { name: 'limites', path: '/?scene=limits#/conversas' },
   { name: 'celular-limites', path: '/?scene=limits#/conversa/pix', size: phone },
   { name: 'config-conector', path: '/?scene=still#/configuracoes', prepare: opening('Novo conector') },
   ...[

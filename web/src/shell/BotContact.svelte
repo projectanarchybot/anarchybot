@@ -1,0 +1,50 @@
+<script lang="ts">
+  import { lineOf } from '../conversation/describe'
+  import { useApp } from '../lib/app.svelte'
+  import { atWork } from '../lib/agents'
+  import { since } from '../lib/format'
+  import { roughNow } from '../lib/clock.svelte'
+  import type { Agent, Workspace } from '../lib/protocol'
+  import { conversationHref, newConversationHref } from '../lib/route'
+  import { STATE_TINTS } from '../lib/state'
+  import { t } from '../lib/texts'
+  import Bot from '../ui/Bot.svelte'
+  import Count from '../ui/Count.svelte'
+  import ContactRow from './ContactRow.svelte'
+
+  type Props = { workspace: Workspace; agent: Agent }
+  let { workspace, agent }: Props = $props()
+
+  const app = useApp()
+  const state = $derived(app.stateOf(agent.id))
+  const conversation = $derived(workspace.conversations.find((one) => one.agentIds.length === 1 && one.agentIds[0] === agent.id))
+  const waiting = $derived(workspace.requests.filter((one) => one.agentId === agent.id))
+  const working = $derived(atWork(workspace, agent.id))
+
+  /** What it does now, or what it last finished. Its role only where there is nothing to say. */
+  const line = $derived.by(() => {
+    const idle = state === 'listening' && agent.id === app.assistantId
+    return lineOf(workspace, agent.id, state, idle ? t.askMe : conversation?.title) ?? (agent.role || t.botState[state])
+  })
+  const when = $derived.by(() => {
+    if (working) return t.now
+    const at = waiting[0]?.at ?? agent.freeSince
+    return at === undefined ? undefined : since(at, roughNow())
+  })
+</script>
+
+<ContactRow
+  href={conversation ? conversationHref(conversation.id) : newConversationHref(agent.id)}
+  current={conversation !== undefined && conversation.id === app.currentId}
+  name={agent.name}
+  {when}
+>
+  {#snippet lead()}<Bot {agent} size={44} {state} />{/snippet}
+  <span class={['min-w-0 flex-1 truncate text-13', STATE_TINTS[state]]}>
+    <span class="sr-only">{t.botState[state]}.</span>
+    {line}
+  </span>
+  {#if waiting.length > 0}
+    <Count value={waiting.length} solid /><span class="sr-only">{t.waitingForYou}</span>
+  {/if}
+</ContactRow>

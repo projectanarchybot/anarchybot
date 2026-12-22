@@ -1,0 +1,237 @@
+<script lang="ts">
+  import { tick } from 'svelte'
+  import { stripOf } from '../flows/flow'
+  import { narrow, useApp, wide } from '../lib/app.svelte'
+  import { choosable } from '../lib/agents'
+  import { roughNow } from '../lib/clock.svelte'
+  import { comingIn, dateOf, since } from '../lib/format'
+  import type { Home, Item, Workspace } from '../lib/protocol'
+  import { conversationHref, newConversationHref, ROUTINES } from '../lib/route'
+  import { remembered } from '../lib/storage'
+  import { t } from '../lib/page-texts'
+  import RequestCard from '../requests/RequestCard.svelte'
+  import Tabs from '../shell/Tabs.svelte'
+  import Bot from '../ui/Bot.svelte'
+  import IconButton from '../ui/IconButton.svelte'
+  import IconTile from '../ui/IconTile.svelte'
+  import Strip from '../ui/Strip.svelte'
+  import Icon from '../ui/Icon.svelte'
+  import { more } from '../ui/moreIcons'
+  import AskBox from './AskBox.svelte'
+  import Today from './Today.svelte'
+  import WorkCard from './WorkCard.svelte'
+
+  type Props = { workspace: Workspace }
+  let { workspace }: Props = $props()
+
+  const app = useApp()
+  /** What was last seen here, shown at once while the server is asked. */
+  const KEPT = 'anarchy.home'
+  /** Beside each suggestion, in the order of the words. */
+  const SUGGESTED = [more.plane, more.mail, more.receipt]
+
+  const today = $derived(dateOf(roughNow()))
+  const last = kept()
+  let home = $state.raw<Home | undefined>(last.home)
+  let due = $state.raw<Item[]>(last.due)
+  let field = $state<HTMLTextAreaElement>()
+  let heading = $state<HTMLElement>()
+  let asking = $state<HTMLElement>()
+
+  // Anything that happens may have changed it, and so may midnight.
+  $effect(() => {
+    const project = workspace.project?.id
+    const day = today
+    Promise.all([app.ask({ type: 'home' }), app.ask({ type: 'items', from: day, to: day, done: false })]).then(
+      ([latest, things]) => {
+        home = latest
+        due = things
+        remembered.write(KEPT, JSON.stringify([project, latest, day, things]))
+      },
+      () => {},
+    )
+  })
+
+  function kept(): { home?: Home; due: Item[] } {
+    try {
+      const [project, latest, day, things] = JSON.parse(remembered.read(KEPT) ?? '[]') as [string?, Home?, string?, Item[]?]
+      if (project !== workspace.project?.id) return { due: [] }
+      return { home: latest, due: (day === dateOf(Date.now()) && things) || [] }
+    } catch {
+      return { due: [] }
+    }
+  }
+
+  const bots = $derived(
+    choosable(workspace.agents).toSorted((a, b) => Number(b.id === app.assistantId) - Number(a.id === app.assistantId)),
+  )
+  const main = $derived(bots[0])
+  // On a phone the main bot is already at the top: the row is of the others, whoever waits first.
+  const others = $derived(bots.slice(1).toSorted((a, b) => Number(app.stateOf(b.id) === 'waiting') - Number(app.stateOf(a.id) === 'waiting')))
+  const busy = $derived(bots.filter((bot) => ['waiting', 'working', 'thinking'].includes(app.stateOf(bot.id))))
+  const waiting = $derived(busy.filter((bot) => app.stateOf(bot.id) === 'waiting').length)
+  const going = $derived((workspace.runs ?? []).filter((run) => run.state === 'running'))
+  // Who works on a flow shown whole does not get a card of its own as well.
+  const inFlows = $derived(new Set(going.map((run) => run.steps[run.step]?.agentId)))
+  const apart = $derived(busy.filter((bot) => !inFlows.has(bot.id) || app.stateOf(bot.id) === 'waiting'))
+  const quiet = $derived(busy.length === 0 && workspace.requests.length === 0 && going.length === 0)
+  const hour = $derived(new Date(roughNow()).getHours())
+  const greeting = $derived(t.homePage.greeting(hour, home?.callsMe || workspace.people?.find((one) => one.id === workspace.me?.id)?.name || ''))
+
+  // A request that leaves with the focus on it hands the focus to what took its place.
+  $effect.pre(() => {
+    void workspace.requests
+    const cards = [...(asking?.querySelectorAll('article') ?? [])]
+    const at = cards.findIndex((card) => card.contains(document.activeElement))
+    if (at < 0) return
+    void tick().then(() => {
+      if (asking?.contains(document.activeElement)) return
+      const left = asking?.querySelectorAll('article') ?? []
+      const card = left[Math.min(at, left.length - 1)]
+      // Never on the button that allows: the next Enter would say yes to what was not read.
+      const next = card?.querySelector<HTMLElement>('[data-safe]') ?? card?.querySelector('button')
+      ;(next ?? heading)?.focus()
+    })
+  })
+
+  function suggest(text: string) {
+    app.newRequest = text
+    field?.focus()
+  }
+</script>
+
+{#snippet waits()}
+  <div class="flex flex-none flex-col gap-3 empty:hidden" bind:this={asking}>
+    {#each workspace.requests as request, index (request.approval.id)}
+      <RequestCard {request} first={index === 0} />
+    {/each}
+  </div>
+{/snippet}
+
+<!-- What is over and what comes by itself. -->
+{#snippet around()}
+  {#if home && home.ready.length > 0}
+    <section class="flex flex-col gap-1 rounded-3xl surface p-4" aria-labelledby="ready">
+      <h2 class="text-16 font-semibold" id="ready">{t.homePage.ready}</h2>
+      {#each home.ready as one (one.conversationId)}
+        {const agent = $derived(app.agent(one.agentId))}
+        <a class="flex min-h-14 items-center gap-3" href={conversationHref(one.conversationId)}>
+          {#if one.files}<IconTile icon={more.fileText} tone="yellow" size={40} />{:else}<Bot {agent} size={40} />{/if}
+          <span class="flex min-w-0 flex-1 flex-col">
+            <span class="truncate leading-5 font-semibold">{one.title}</span>
+            <span class="truncate text-13 text-muted">{agent.name}, {since(one.at, roughNow())}</span>
+          </span>
+        </a>
+      {/each}
+    </section>
+  {/if}
+  {#if home && home.coming.length > 0}
+    <section class="flex flex-col gap-1 rounded-3xl surface p-4" aria-labelledby="coming">
+      <h2 class="text-16 font-semibold" id="coming">{t.homePage.coming}</h2>
+      {#each home.coming as one (`${one.agentId}${one.name}`)}
+        <a class="flex min-h-11 items-center gap-2.5 py-1" href={ROUTINES}>
+          <Bot agent={app.agent(one.agentId)} size={32} />
+          <span class="min-w-0 flex-1 truncate font-medium">{one.name}</span>
+          <span class="flex-none text-13 text-muted tabular-nums">{comingIn(one.at, roughNow())}</span>
+        </a>
+      {/each}
+    </section>
+  {/if}
+{/snippet}
+
+<div class="flex min-h-0 min-w-0 flex-1 flex-col max-mid:h-full">
+  <main class="flex min-h-0 flex-1 flex-col mid:overflow-hidden mid:rounded-[24px] mid:surface">
+    <div class="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-8 py-7 max-mid:gap-4 max-mid:px-4 max-mid:py-3">
+      <header class="flex items-center gap-4.5 max-mid:gap-3">
+        {#if main}<Bot agent={main} size={narrow.current ? 60 : 84} state={app.stateOf(main.id)} />{/if}
+        <div class="min-w-0">
+          <h1 class="text-[32px] leading-10 font-semibold text-balance max-mid:text-[24px] max-mid:leading-[30px]" tabindex="-1" bind:this={heading}>{greeting}</h1>
+          <p class="text-16 text-muted max-mid:text-15" role="status">{t.homePage.summary(narrow.current && waiting > 0 ? 0 : busy.length - waiting, waiting)}</p>
+        </div>
+      </header>
+
+      {#if narrow.current}
+        <ul class="flex flex-none gap-3 overflow-x-auto" aria-label={t.yourBots}>
+          {#each others as bot (bot.id)}
+            <li>
+              <a class="flex w-15 flex-col items-center gap-1 text-13" href={newConversationHref(bot.id)}>
+                <Bot agent={bot} size={52} state={app.stateOf(bot.id)} />
+                <span class="w-full truncate text-center">{bot.name}</span>
+              </a>
+            </li>
+          {/each}
+        </ul>
+      {:else if app.participates && main}
+        <AskBox who={main.id} bind:field />
+      {/if}
+
+      <!-- A phone has no room for them over what waits and what goes on. -->
+      {#if app.participates && main && (!narrow.current || quiet)}
+        <ul class="flex flex-none flex-wrap gap-2">
+          {#each t.homePage.suggestions as one, index (one)}
+            <li>
+              <button type="button" class="flex h-11 items-center gap-2 rounded-full surface px-4 font-medium" onclick={() => suggest(one)}>
+                <Icon name={SUGGESTED[index] ?? 'sparkle'} size={16} class="text-muted" />{one}
+              </button>
+            </li>
+          {/each}
+        </ul>
+      {/if}
+
+      {#if !wide.current}{@render waits()}{/if}
+      <!-- On a phone, what is going on comes before what is over. -->
+      {#if !wide.current && !narrow.current}{@render around()}{/if}
+
+      {#each going as run (run.id)}
+        <section class="flex flex-none flex-col gap-4 rounded-[26px] surface p-5 max-mid:gap-3 max-mid:rounded-[22px] max-mid:p-4" aria-label={run.name}>
+          <header class="flex items-center gap-2">
+            <h2 class="min-w-0 flex-1 truncate text-[17px] font-semibold max-mid:text-16">{run.name}</h2>
+            {#if narrow.current}
+              <IconButton icon={more.chevronRight} label={t.homePage.open} size={44} href={conversationHref(run.conversationId)} />
+            {:else}
+              <a class="finger flex h-10 items-center rounded-full surface px-4 font-medium" href={conversationHref(run.conversationId)}>{t.homePage.open}</a>
+            {/if}
+          </header>
+          <Strip items={stripOf(run, (id) => app.agent(id), t.strip, workspace.live)} label={run.name} small={narrow.current} />
+        </section>
+      {/each}
+
+      {#if apart.length > 0}
+        <ul class="grid flex-none gap-3 mid:grid-cols-2">
+          {#each apart as agent (agent.id)}
+            <li class="min-w-0"><WorkCard {workspace} {agent} /></li>
+          {/each}
+        </ul>
+      {/if}
+
+      {#if due.length > 0}<Today {due} />{/if}
+      {#if narrow.current}{@render around()}{/if}
+
+      {#if quiet && bots.length > 0}
+        <section class="flex flex-col gap-1" aria-labelledby="can">
+          <h2 class="text-16 font-semibold" id="can">{t.homePage.canDo}</h2>
+          {#each bots as bot (bot.id)}
+            <a class="flex min-h-14 items-center gap-3" href={newConversationHref(bot.id)}>
+              <Bot agent={bot} size={40} />
+              <span class="flex min-w-0 flex-1 flex-col">
+                <span class="leading-5 font-semibold">{bot.name}</span>
+                <span class="truncate text-13 text-muted">{bot.role}</span>
+              </span>
+            </a>
+          {/each}
+        </section>
+      {/if}
+    </div>
+    {#if narrow.current && app.participates && main}
+      <div class="flex-none px-4 pt-2"><AskBox who={main.id} bind:field /></div>
+    {/if}
+  </main>
+  {#if narrow.current}<Tabs />{/if}
+</div>
+
+{#if wide.current}
+  <aside class="flex min-h-0 w-81 flex-none flex-col gap-3 overflow-y-auto">
+    {@render waits()}
+    {@render around()}
+  </aside>
+{/if}

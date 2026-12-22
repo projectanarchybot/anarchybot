@@ -1,4 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process'
+import { openNewConversation } from '../organize'
 import { once } from 'node:events'
 import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -93,7 +94,16 @@ export const test = base.extend<{ server: RealServer }>({
   },
 })
 
-export const composer = (page: Page) => page.getByRole('textbox', { name: 'Escreva para o time' })
+/** Follows the link and turns the advanced mode on: a new server begins with the simple screens. */
+export async function enter(page: Page, server: RealServer): Promise<void> {
+  await page.goto(server.link)
+  await page.evaluate(() => (location.hash = '#/configuracoes'))
+  await page.getByRole('switch', { name: 'Modo avançado' }).check()
+  await expect(page.getByRole('link', { name: 'Bots' })).toBeVisible()
+  await page.goto(`${new URL(server.link).origin}/#/conversas`)
+}
+
+export const composer = (page: Page) => page.getByRole('textbox', { name: 'Peça, anote ou pergunte' })
 
 export async function createAgent(page: Page, name: string): Promise<void> {
   await page.evaluate(() => (location.hash = '#/agentes/novo'))
@@ -102,8 +112,14 @@ export async function createAgent(page: Page, name: string): Promise<void> {
   await expect(page.getByRole('link', { name })).toHaveAttribute('aria-current', 'page')
 }
 
+/** Opens the dialog of a new conversation, which is offered beside the contacts. */
+export async function startNew(page: Page): Promise<void> {
+  await page.evaluate(() => (location.hash = '#/conversas'))
+  await openNewConversation(page)
+}
+
 export async function begin(page: Page, request: string): Promise<void> {
-  await page.getByRole('link', { name: 'Nova conversa' }).click()
+  await startNew(page)
   const dialog = page.getByRole('dialog', { name: 'Nova conversa' })
   await dialog.getByRole('textbox', { name: 'O que você precisa' }).fill(request)
   await page.keyboard.press('Enter')
@@ -117,7 +133,7 @@ export async function say(page: Page, text: string): Promise<void> {
 
 /** Nina is in the middle of an answer that only ends when it is stopped. */
 export async function slowly(page: Page, server: RealServer): Promise<void> {
-  await page.goto(server.link)
+  await enter(page, server)
   await createAgent(page, 'Nina')
   await begin(page, 'slow')
   await expect(page.locator('article').last()).toContainText('...')

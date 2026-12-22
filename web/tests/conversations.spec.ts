@@ -12,7 +12,7 @@ async function choose(page: Page, item: string | RegExp): Promise<void> {
 
 test('the name of a conversation changes where it is written', async ({ page }) => {
   const problems = problemsOf(page)
-  await page.goto('/?scene=still')
+  await page.goto('/?scene=still#/conversas')
   await choose(page, 'Mudar o nome')
   const dialog = page.getByRole('dialog', { name: 'Mudar o nome' })
   await expect(dialog.getByRole('textbox', { name: 'Nome' })).toHaveValue(PIX)
@@ -32,7 +32,7 @@ test('a conversation is deleted only after asking', async ({ page }) => {
   await page.goto('/?scene=still#/conversa/pix')
   await choose(page, 'Apagar conversa')
   const dialog = page.getByRole('dialog', { name: `Apagar “${PIX}”?` })
-  await expect(dialog).toContainText('O que os agentes mudaram no projeto continua lá.')
+  await expect(dialog).toContainText('O que os bots mudaram no projeto continua lá.')
   await page.keyboard.press('Enter')
   await expect(dialog).toHaveCount(0)
   await expect(title(page, PIX)).toBeVisible()
@@ -66,7 +66,7 @@ for (const [device, viewport] of [
 }
 
 test('a file dropped outside the conversation does not take the page away', async ({ page }) => {
-  await page.goto('/?scene=still')
+  await page.goto('/?scene=still#/conversas')
   await expect(title(page, PIX)).toBeVisible()
   const refused = await page.evaluate(() => {
     const dataTransfer = new DataTransfer()

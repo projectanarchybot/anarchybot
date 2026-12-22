@@ -9,11 +9,10 @@
   import { refuseStrayFiles } from './lib/files'
   import { fetchRest, later, lazy } from './lib/lazy'
   import { panelPart } from './panels/load'
-  import type { Route } from './lib/route'
   import { t } from './lib/texts'
-  import MobileHome from './MobileHome.svelte'
-  import { sections } from './lib/sections'
-  import Sidebar from './Sidebar.svelte'
+  import { appOfPage } from './lib/apps'
+  import AppBar from './shell/AppBar.svelte'
+  import Contacts from './shell/Contacts.svelte'
   import Logo from './ui/Logo.svelte'
 
   type Props = { app: App }
@@ -27,19 +26,19 @@
   // Only for who is not in yet, so it weighs nothing on who is.
   const entering = lazy(() => import('./entering/Entering.svelte'))
   const join = lazy(() => import('./entering/Join.svelte'))
-  // Only until the three choices are made.
-  const firstSteps = lazy(() => import('./first/FirstSteps.svelte'))
+  // Only until there is a bot.
+  const firstUse = lazy(() => import('./first/FirstUse.svelte'))
 
   // Not needed to show the first screen.
   const agentsPage = later(() => import('./agents/AgentsPage.svelte'))
   const skillsPage = later(() => import('./skills/SkillsPage.svelte'))
-  const requestsPage = later(() => import('./requests/RequestsPage.svelte'))
   const routinesPage = later(() => import('./routines/RoutinesPage.svelte'))
   const flowsPage = later(() => import('./flows/FlowsPage.svelte'))
   const memoryPage = later(() => import('./memory/MemoryPage.svelte'))
   const settingsPage = later(() => import('./settings/SettingsPage.svelte'))
   const usagePage = later(() => import('./usage/UsagePage.svelte'))
-  const morePage = later(() => import('./MorePage.svelte'))
+  const appsPage = later(() => import('./apps/AppsPage.svelte'))
+  const homePage = later(() => import('./home/HomePage.svelte'))
   const browserPage = later(() => import('./browser/BrowserPage.svelte'))
   const search = later(() => import('./search/Search.svelte'))
   const openFolder = later(() => import('./folders/FolderPage.svelte'))
@@ -49,20 +48,12 @@
 
   onMount(fetchRest)
 
-  // Which programs have an account is only told when asked.
-  const arrived = $derived(app.workspace !== undefined)
-  $effect(() => {
-    if (arrived) untrack(() => void app.change({ type: 'settings' }).catch(() => {}))
-  })
-
-  /** Home is where the choices still to be made are asked for. The other pages stay reachable. */
+  /** Home and the conversations ask who the person talks to first. The other pages stay reachable. */
   const starting = $derived(
-    app.route.page === 'home' &&
+    (app.route.page === 'home' || app.route.page === 'chats') &&
       workspace !== undefined &&
       app.owns &&
-      (!workspace.project ||
-        choosable(workspace.agents).length === 0 ||
-        app.settings?.engines.every((engine) => !engine.account) === true),
+      choosable(workspace.agents).length === 0,
   )
 
   $effect(() => {
@@ -73,15 +64,17 @@
   let visible = $state(document.visibilityState === 'visible')
   $effect(() => app.watching(visible ? app.currentId : undefined))
 
-  const PAGE_NAMES: Partial<Record<Route['page'], string>> = {
-    flows: t.flowsTitle,
-    agents: t.agents,
-    skills: 'Skills',
-    requests: t.requests,
-    more: t.more,
-    ...Object.fromEntries(sections.map((section) => [section.page, section.label])),
-  }
-  const title = $derived(PAGE_NAMES[app.route.page] ?? app.current?.title)
+  /** The pages that show whom to talk to beside them. */
+  const talking = $derived(
+    ['home', 'chats', 'conversation', 'browser', 'folder'].includes(app.route.page) || (app.route.page === 'agents' && !app.advanced),
+  )
+  /** On a phone the contacts are a screen of their own. */
+  const listing = $derived(narrow.current && app.route.page === 'chats')
+  const title = $derived.by(() => {
+    if (app.route.page === 'settings') return t.settings
+    const named = appOfPage(app.route.page)
+    return named && !talking ? t.apps[named.key] : app.current?.title
+  })
 
   function shortcut(event: KeyboardEvent) {
     if (event.key.toLowerCase() !== 'k' || !(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return
@@ -100,10 +93,6 @@
 />
 <svelte:document onvisibilitychange={() => (visible = document.visibilityState === 'visible')} />
 <svelte:head><title>{title ? `${title} | anarchy` : 'anarchy'}</title></svelte:head>
-
-{#snippet requests(shown: NonNullable<typeof workspace>)}
-  {#await requestsPage() then { default: RequestsPage }}<RequestsPage workspace={shown} />{/await}
-{/snippet}
 
 {#snippet routines(shown: NonNullable<typeof workspace>)}
   {#await routinesPage() then { default: RoutinesPage }}<RoutinesPage workspace={shown} />{/await}
@@ -125,8 +114,8 @@
   {#await usagePage() then { default: UsagePage }}<UsagePage workspace={shown} />{/await}
 {/snippet}
 
-{#snippet more(shown: NonNullable<typeof workspace>)}
-  {#await morePage() then { default: MorePage }}<MorePage workspace={shown} />{/await}
+{#snippet appList(shown: NonNullable<typeof workspace>)}
+  {#await appsPage() then { default: AppsPage }}<AppsPage workspace={shown} />{/await}
 {/snippet}
 
 {#snippet skills(shown: NonNullable<typeof workspace>)}
@@ -149,13 +138,20 @@
   {/if}
 {:else if workspace}
   {#if starting}
-    {#await firstSteps() then { default: FirstSteps }}<FirstSteps {workspace} />{/await}
-  {:else if narrow.current && app.route.page === 'home'}
-    <MobileHome {workspace} />
+    {#await firstUse() then { default: FirstUse }}<FirstUse />{/await}
+  {:else if listing}
+    <Contacts {workspace} />
   {:else}
     <div class="flex h-full gap-3 mid:p-3">
-      {#if !narrow.current}<Sidebar {workspace} />{/if}
-      {#if app.route.page === 'agents'}
+      {#if !narrow.current}
+        <AppBar />
+        {#if talking}<Contacts {workspace} />{/if}
+      {/if}
+      {#if app.route.page === 'home'}
+        {#await homePage() then { default: HomePage }}<HomePage {workspace} />{/await}
+      {:else if app.route.page === 'apps'}
+        {@render appList(workspace)}
+      {:else if app.route.page === 'agents'}
         {@render agents(workspace)}
       {:else if app.route.page === 'skills'}
         {@render skills(workspace)}
@@ -167,14 +163,10 @@
         {@render memory(workspace)}
       {:else if app.route.page === 'folder' && narrow.current}
         {#await openFolder() then { default: FolderPage }}<FolderPage {workspace} id={app.route.id} />{/await}
-      {:else if app.route.page === 'requests'}
-        {@render requests(workspace)}
       {:else if app.route.page === 'settings'}
         {@render settings(workspace)}
       {:else if app.route.page === 'usage'}
         {@render usage(workspace)}
-      {:else if app.route.page === 'more'}
-        {@render more(workspace)}
       {:else if app.route.page === 'panel'}
         <main class="flex min-h-0 min-w-0 flex-1 flex-col">
           {#await panelPart() then { default: Panel }}<Panel name={app.route.name} />{/await}

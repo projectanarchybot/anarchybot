@@ -5,8 +5,8 @@ const inList = (page: Page, agent: string) => page.getByRole('link', { name: new
 const save = (page: Page) => page.getByRole('button', { name: 'Salvar' }).click()
 
 async function openNina(page: Page) {
-  await page.goto('/?scene=still')
-  await page.getByRole('link', { name: 'Agentes' }).click()
+  await page.goto('/?scene=still#/conversas')
+  await page.getByRole('link', { name: 'Bots' }).click()
   await expect(name(page)).toHaveValue('Nina')
 }
 
@@ -14,7 +14,7 @@ test('an agent is changed and saved', async ({ page }) => {
   await openNina(page)
   await name(page).fill('Ivo')
   await save(page)
-  await expect(page.getByRole('alert')).toHaveText('Outro agente já usa este nome.')
+  await expect(page.getByRole('alert')).toHaveText('Outro bot já usa este nome.')
   await name(page).fill('Nina Maria')
   await save(page)
   await expect(page.getByRole('alert')).toHaveText('Use só letras, números, - e _, sem espaços.')
@@ -22,7 +22,7 @@ test('an agent is changed and saved', async ({ page }) => {
   await name(page).fill('Bia')
   await page.getByRole('radio', { name: 'Codex' }).check()
   await expect(page.getByRole('combobox', { name: 'Modelo' })).toHaveValue('GPT-5.6')
-  await page.getByRole('radio', { name: 'Anel' }).check()
+  await page.getByRole('radio', { name: 'Escudo' }).check()
   await page.getByRole('radio', { name: 'Azul' }).check()
   await page.getByRole('radio', { name: 'Só lê' }).check()
   await page.getByRole('button', { name: 'Aumentar' }).click()
@@ -34,7 +34,7 @@ test('an agent is changed and saved', async ({ page }) => {
 
 test('a new agent is made with the keyboard and appears in the list', async ({ page }) => {
   await openNina(page)
-  await page.getByRole('link', { name: 'Novo agente' }).press('Enter')
+  await page.getByRole('link', { name: 'Novo bot' }).press('Enter')
   await expect(name(page)).toHaveValue('')
   await name(page).fill('Zeca')
   await name(page).press('Enter')
@@ -73,17 +73,17 @@ test('removing asks first', async ({ page }) => {
 })
 
 test('a name nobody has leads to a new agent with it', async ({ page }) => {
-  await page.goto('/?scene=still')
-  await page.getByRole('textbox', { name: 'Escreva para o time' }).pressSequentially('@zeca')
+  await page.goto('/?scene=still#/conversas')
+  await page.getByRole('textbox', { name: 'Peça, anote ou pergunte' }).pressSequentially('@zeca')
   await page.keyboard.press('Tab')
-  await page.getByRole('button', { name: 'Criar agente' }).press('Enter')
+  await page.getByRole('button', { name: 'Criar bot' }).press('Enter')
   await expect(name(page)).toHaveValue('zeca')
 })
 
 test('on the phone, the list and the form are one screen each', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
-  await page.goto('/?scene=still')
-  await page.getByRole('link', { name: 'Agentes' }).click()
+  await page.goto('/?scene=still#/apps')
+  await page.getByRole('link', { name: 'Bots' }).click()
   await expect(name(page)).toHaveCount(0)
   await inList(page, 'Nina').click()
   await expect(name(page)).toHaveValue('Nina')

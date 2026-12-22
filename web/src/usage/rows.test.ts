@@ -8,7 +8,7 @@ const agent = (id: string): Agent => ({
   role: '',
   engine: 'claude',
   model: '',
-  shape: 'ring',
+  shape: 'shield',
   color: 'blue',
   ...(id.startsWith('gone') ? { removed: true } : {}),
 })

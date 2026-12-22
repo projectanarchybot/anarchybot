@@ -3,7 +3,7 @@
   import { choosable } from '../lib/agents'
   import type { PathStep, Workspace } from '../lib/protocol'
   import { t } from '../lib/page-texts'
-  import AgentBadge from '../ui/AgentBadge.svelte'
+  import Bot from '../ui/Bot.svelte'
   import Icon from '../ui/Icon.svelte'
   import RowMenu from '../ui/RowMenu.svelte'
   import Select from '../ui/Select.svelte'
@@ -32,7 +32,7 @@
 <li class="flex flex-col gap-2.5 rounded-[20px] bg-field p-3.5">
   <div class="flex items-center gap-2.5">
     <span class="flex size-6 flex-none items-center justify-center rounded-full bg-card text-12 font-semibold tabular-nums" aria-hidden="true">{number}</span>
-    <AgentBadge {agent} size={28} />
+    <Bot {agent} size={28} />
     <Select look="bare" class="min-w-0 flex-1" aria-label={t.flows.agent(number)} value={step.agentId ?? ''} onchoose={(id) => (step.agentId = id)}>
       {#each choosable(workspace.agents) as one (one.id)}
         <option value={one.id}>{one.name}</option>

@@ -12,7 +12,7 @@
   import { NEW_AGENT_ID, newAgentHref, newId } from './lib/route'
   import { t } from './lib/page-texts'
   import ProjectSelect from './projects/ProjectSelect.svelte'
-  import AgentBadge from './ui/AgentBadge.svelte'
+  import Bot from './ui/Bot.svelte'
   import Alert from './ui/Alert.svelte'
   import Button from './ui/Button.svelte'
   import Dialog from './ui/Dialog.svelte'
@@ -31,7 +31,7 @@
   let field = $state<HTMLTextAreaElement>()
   let picker = $state<HTMLInputElement>()
   let files = $state.raw<File[]>([])
-  let chosen = $state.raw<string[]>(untrack(() => latestTeam(workspace)))
+  let chosen = $state.raw<string[]>(untrack(() => (app.composingWith ? [app.composingWith] : latestTeam(workspace))))
   const agents = $derived(choosable(workspace.agents))
   const team = $derived(app.agentsOf(chosen).filter((agent) => !agent.removed))
   const others = $derived(agents.filter((agent) => !chosen.includes(agent.id)))
@@ -132,11 +132,11 @@
                 <!-- On a phone there is room for the badge only, and a tap takes the agent out. -->
                 {#if narrow.current}
                   <button type="button" class="finger flex rounded-xl" aria-label={t.takeOut(agent.name)} onclick={() => takeOut(agent.id)}>
-                    <AgentBadge {agent} />
+                    <Bot {agent} />
                   </button>
                 {:else}
                   <span class="flex h-9 items-center gap-2 rounded-full bg-field pr-1.5 pl-1.5 font-medium">
-                    <AgentBadge {agent} size={24} />{agent.name}
+                    <Bot {agent} size={24} />{agent.name}
                     <button type="button" class="flex size-6 items-center justify-center rounded-full text-muted" aria-label={t.takeOut(agent.name)} onclick={() => takeOut(agent.id)}>
                       <Icon name="x" size={14} />
                     </button>
@@ -146,7 +146,7 @@
             {/each}
           </ul>
           {#if agents.length === 0}
-            <Button class="h-9 px-3.5" onclick={() => (location.hash = newAgentHref())}>{t.createAgent}</Button>
+            <Button class="h-9 px-3.5" onclick={() => (location.hash = newAgentHref())}>{t.createBot}</Button>
           {:else}
             <span class="relative flex size-9 items-center justify-center rounded-full border border-line max-mid:size-11">
               <Icon name="plus" size={16} />
@@ -165,7 +165,7 @@
                 {#each others as agent (agent.id)}
                   <option value={agent.id}>{agent.name}</option>
                 {/each}
-                <option value={NEW_AGENT_ID}>{t.createAgent}…</option>
+                <option value={NEW_AGENT_ID}>{t.createBot}…</option>
               </select>
             </span>
           {/if}

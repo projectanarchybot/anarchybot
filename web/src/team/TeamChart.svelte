@@ -8,7 +8,7 @@
   import { agentHref, conversationHref, newAgentHref } from '../lib/route'
   import { t } from '../lib/page-texts'
   import SectionPage from '../SectionPage.svelte'
-  import AgentBadge from '../ui/AgentBadge.svelte'
+  import Bot from '../ui/Bot.svelte'
   import Alert from '../ui/Alert.svelte'
   import Button from '../ui/Button.svelte'
   import Icon from '../ui/Icon.svelte'
@@ -93,7 +93,7 @@
 {#snippet inside(agent: Agent)}
   {const state = $derived(stateOf(agent.id))}
   {const reach = $derived(calledBy(agent))}
-  <AgentBadge {agent} size={44} />
+  <Bot {agent} size={44} />
   <span class="flex min-w-0 flex-1 flex-col text-left">
     <span class="truncate font-semibold">{agent.name}</span>
     <span class="truncate text-12 text-muted">{agent.role}</span>
@@ -108,7 +108,7 @@
 {#snippet details(agent: Agent)}
   {const callers = $derived(agents.filter((other) => other.id !== agent.id && calls(other, agent.id)))}
   <div class="flex items-center gap-3">
-    <AgentBadge {agent} size={44} />
+    <Bot {agent} size={44} />
     <div class="min-w-0">
       <h2 class="truncate text-18 font-semibold">{agent.name}</h2>
       <p class="text-13 text-muted">
@@ -196,9 +196,9 @@
             <li>
               <button type="button" class="flex min-h-11 w-full items-center gap-2.5 rounded-xl text-left" onclick={() => openHandoff(handoff)}>
                 <span class="sr-only">{t.team.fromTo(from.name, to.name)}</span>
-                <AgentBadge agent={from} size={28} />
+                <Bot agent={from} size={28} />
                 <Icon name={more.arrowRight} class="flex-none text-muted" />
-                <AgentBadge agent={to} size={28} />
+                <Bot agent={to} size={28} />
                 <span class="min-w-0 flex-1 truncate">{handoff.task}</span>
                 <Tag tone={TONES[handoff.status]}>{statusWords[handoff.status]}</Tag>
               </button>

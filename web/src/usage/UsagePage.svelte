@@ -4,7 +4,7 @@
   import { monthTitle, plain, usd } from '../lib/format'
   import { latest } from '../lib/latest.svelte'
   import type { Workspace } from '../lib/protocol'
-  import { MORE } from '../lib/route'
+  import { APPS } from '../lib/route'
   import { t } from '../lib/page-texts'
   import SectionPage from '../SectionPage.svelte'
   import Alert from '../ui/Alert.svelte'
@@ -70,7 +70,7 @@
   {/if}
 {/snippet}
 
-<SectionPage title={t.usage} back={narrow.current ? MORE : undefined} aside={chooser}>
+<SectionPage title={t.usage} back={narrow.current ? APPS : undefined} aside={chooser}>
   <div class="flex flex-col gap-3.5 max-mid:gap-3">
     {#if asked.failure}<Alert>{asked.failure}</Alert>{/if}
     {#if !usage}

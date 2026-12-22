@@ -1,17 +1,31 @@
 //! The assistant of a person, and how each one has the program.
 
 use anarchy_store::{
-    AgentId, Autonomy, Color, Conversation, ConversationId, DEEPEST, Engine, MessageId, Mode,
+    AgentId, Autonomy, Color, Conversation, ConversationId, DEEPEST, Engine, Home, MessageId, Mode,
     PersonId, Persona, Profile, ProjectId, Shape, Teamwork, Tools, make_folder,
 };
 use anarchy_tools::text::is_hidden;
 
 use crate::{
-    Core, CoreError, Event, LONGEST_NAME, accounts::CLAUDE_MODELS, checked, forges, now, title,
+    Core, CoreError, Event, LONGEST_NAME, READY_BOTS, accounts::CLAUDE_MODELS, checked, forges,
+    now, title,
 };
 
 const LONGEST_REMEMBER: usize = 4_000;
 const LONGEST_GREETING: usize = 2_000;
+
+/// A bot made without asking about engines, models or folders.
+#[derive(Debug, Clone)]
+pub struct NewBot {
+    pub agent_id: AgentId,
+    /// Which of the ready ones it is. Absent for one the person described.
+    pub ready: Option<String>,
+    pub name: String,
+    pub role: String,
+    pub instructions: String,
+    pub shape: Shape,
+    pub color: Color,
+}
 
 /// What the first use asks for. Nothing about engines, models or folders is asked.
 #[derive(Debug, Clone)]
@@ -20,7 +34,8 @@ pub struct NewAssistant {
     pub conversation_id: ConversationId,
     pub message_id: MessageId,
     /// Where the first conversation is.
-    pub project_id: ProjectId,
+    /// Absent on a new server, which gets one in the folder of the assistant.
+    pub project_id: Option<ProjectId>,
     pub name: String,
     pub shape: Shape,
     pub color: Color,
@@ -46,6 +61,19 @@ impl Core {
     /// Fails when the database cannot be read.
     pub async fn persona(&self, person_id: PersonId) -> Result<Persona, CoreError> {
         Ok(self.inner.store.persona(person_id).await?)
+    }
+
+    /// The first screen of a person in a project.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn home(
+        &self,
+        project_id: ProjectId,
+        person_id: PersonId,
+    ) -> Result<Home, CoreError> {
+        Ok(self.inner.store.home(project_id, person_id).await?)
     }
 
     /// Shows a person everything the program has, or the simple screens.
@@ -112,9 +140,13 @@ impl Core {
         store
             .set_persona(person_id, Some(new.agent_id.clone()), persona)
             .await?;
+        let project_id = match new.project_id {
+            Some(id) => id,
+            None => self.open_project(&self.own_folder()?).await?,
+        };
         let conversation = Conversation {
             id: new.conversation_id,
-            project_id: new.project_id,
+            project_id,
             title: title(&new.greeting),
             agent_ids: vec![new.agent_id],
         };
@@ -123,6 +155,39 @@ impl Core {
             .await?;
         self.inner.tell(Event::Workspace);
         Ok(())
+    }
+
+    /// Makes a bot that helps. Asking again for the same one is harmless.
+    ///
+    /// # Errors
+    ///
+    /// Fails when no account is connected or what was chosen is not valid.
+    pub async fn add_bot(&self, new: NewBot) -> Result<(), CoreError> {
+        let mut profile = self
+            .assistant_profile(new.name, new.shape, new.color)
+            .await?;
+        profile.role = new.role;
+        profile.instructions = new.instructions;
+        profile.team = Teamwork::default();
+        let ready = new
+            .ready
+            .and_then(|key| READY_BOTS.iter().find(|one| one.key == key));
+        profile.tools.browser = ready.is_some_and(|one| one.browser);
+        profile.tools.web = ready.is_none_or(|one| one.web);
+        let profile = checked(profile).await?;
+        self.inner
+            .store
+            .create_agent(new.agent_id, profile, now())
+            .await?;
+        self.inner.tell(Event::Workspace);
+        Ok(())
+    }
+
+    /// The folder of the assistant, made when it is not there yet.
+    fn own_folder(&self) -> Result<String, CoreError> {
+        let folder = &self.inner.assistant_folder;
+        make_folder(folder)?;
+        Ok(folder.to_str().ok_or(CoreError::Folder)?.to_owned())
     }
 
     /// The engine with an account, its usual model, a folder of its own, and the person asked
@@ -144,9 +209,7 @@ impl Core {
                 models.into_iter().next().ok_or(CoreError::Unanswered)?
             }
         };
-        let folder = &self.inner.assistant_folder;
-        make_folder(folder)?;
-        let folder = folder.to_str().ok_or(CoreError::Folder)?.to_owned();
+        let folder = self.own_folder()?;
         checked(Profile {
             name,
             role: String::new(),

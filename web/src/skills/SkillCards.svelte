@@ -4,7 +4,7 @@
   import type { AgentColor, Skills } from '../lib/protocol'
   import { skillHref } from '../lib/route'
   import { t } from '../lib/page-texts'
-  import BadgeStack from '../ui/BadgeStack.svelte'
+  import BotStack from '../ui/BotStack.svelte'
   import IconTile from '../ui/IconTile.svelte'
   import type { IconSource } from '../ui/icons'
   import { SKILL_ICONS } from './drafts'
@@ -60,7 +60,7 @@
         <span class="text-muted [overflow-wrap:anywhere]">{card.about}</span>
         <span class="mt-auto flex items-center justify-between gap-2">
           <span>
-            <BadgeStack {agents} size={26} />
+            <BotStack {agents} size={26} />
             <span class="sr-only">{list(agents.map((agent) => agent.name))}</span>
           </span>
           <span class="text-13 text-muted">{card.note}</span>

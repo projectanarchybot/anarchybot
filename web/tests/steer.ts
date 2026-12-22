@@ -1,6 +1,6 @@
 import { type Page } from '@playwright/test'
 
-export const composer = (page: Page) => page.getByRole('textbox', { name: 'Escreva para o time' })
+export const composer = (page: Page) => page.getByRole('textbox', { name: 'Peça, anote ou pergunte' })
 
 export async function say(page: Page, text: string) {
   await composer(page).fill(text)

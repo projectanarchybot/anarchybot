@@ -10,11 +10,11 @@
 
 {#if app.link.state === 'offline'}
   {const seconds = $derived(Math.max(0, Math.ceil((app.link.retryAt - now()) / 1000)))}
-  <Pill top={t.pill.retryIn(seconds)} bottom={t.pill.offline}>
+  <Pill title={t.pill.offline} detail={t.pill.retryIn(seconds)}>
     {#snippet lead()}<IconTile icon="wifiOff" tone="pillOrange" size={40} round />{/snippet}
   </Pill>
 {:else if app.justBack}
-  <Pill top={t.pill.nothingLost} bottom={t.pill.online}>
+  <Pill title={t.pill.online} detail={t.pill.nothingLost}>
     {#snippet lead()}<IconTile icon="wifi" tone="pillGreen" size={40} round />{/snippet}
   </Pill>
 {/if}

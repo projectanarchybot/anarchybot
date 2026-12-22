@@ -10,12 +10,13 @@
   import type { ConversationView, MessageView } from '../lib/conversation.svelte'
   import { timeOfDay } from '../lib/format'
   import { engineNames, t } from '../lib/texts'
-  import AgentBadge from '../ui/AgentBadge.svelte'
+  import Bot from '../ui/Bot.svelte'
   import Icon from '../ui/Icon.svelte'
   import Markdown from '../ui/Markdown.svelte'
   import Tag from '../ui/Tag.svelte'
   import Aside from './Aside.svelte'
   import ChosenLine from './ChosenLine.svelte'
+  import Plan from './Plan.svelte'
   import Steps from './Steps.svelte'
 
   /** `newest`: the last thing the person said. */
@@ -27,6 +28,9 @@
   const at = $derived(timeOfDay(message.at))
   const found = $derived(app.marked === message.id || undefined)
   const writer = $derived(agent || message.routine !== undefined ? undefined : app.otherPerson(message.by))
+  // Who it asked is shown in the box of the parts, which says more than the step of asking.
+  const shares = $derived(message.steps.some((step) => step.kind === 'ask'))
+  const steps = $derived(shares ? message.steps.filter((step) => step.kind !== 'ask' || step.status !== 'done') : message.steps)
 
   let row = $state<HTMLElement>()
 
@@ -46,10 +50,10 @@
     tabindex="-1"
     bind:this={row}
   >
-    <div class="flex items-start mid:row-span-2"><AgentBadge {agent} size={narrow.current ? 30 : 36} /></div>
+    <div class="flex items-start mid:row-span-2"><Bot {agent} size={narrow.current ? 30 : 40} /></div>
     <header class="flex min-h-[30px] items-center gap-2 mid:min-h-6">
       <h2 class="font-semibold">{agent.name}</h2>
-      <span class="text-13 text-muted max-mid:hidden">{engineNames[agent.engine]}</span>
+      {#if app.advanced}<span class="text-13 text-muted max-mid:hidden">{engineNames[agent.engine]}</span>{/if}
       <time class="text-13 text-muted tabular-nums">{at}</time>
     </header>
     <div class="flex min-w-0 flex-col gap-2.5 pt-2.5 max-mid:col-span-2">
@@ -65,7 +69,8 @@
         </Aside>
       {/if}
       {#if message.blocks.length > 0 || message.open}<Markdown blocks={message.blocks} caret={message.open} />{/if}
-      {#if message.steps.length > 0}<Steps steps={message.steps} />{/if}
+      {#if steps.length > 0}<Steps {steps} />{/if}
+      {#if shares}<Plan {conversation} {message} />{/if}
       {#if message.approval}
         {#key message.approval.id}
           {#await approvalCard() then { default: ApprovalCard }}
@@ -85,7 +90,7 @@
       <p
         class={[
           'max-w-[500px] rounded-[22px] rounded-br-lg px-4.5 py-[13px] text-15 [overflow-wrap:anywhere] whitespace-pre-wrap max-mid:max-w-[84%] max-mid:px-4 max-mid:py-3',
-          message.readBy ? 'bg-blue-soft' : 'bg-field max-mid:border max-mid:border-line max-mid:bg-panel',
+          message.readBy ? 'bg-blue-soft' : 'bg-field max-mid:bg-strong max-mid:text-on-strong',
         ]}
       >{message.plainText}</p>
     </div>

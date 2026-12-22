@@ -2,13 +2,13 @@
 
 use anarchy_core::{
     Activity, ActivityState, Agenda, CalendarSummary, Changes, DiffLine, Event, FoundSkill,
-    ItemInput, NewCalendar, ProviderProblem, Secret, ServiceProblem,
+    ItemInput, NewCalendar, ProviderProblem, ReadyBot, Secret, ServiceProblem,
 };
 use anarchy_store::{
     AccountId, Agent, AgentId, AgentSpending, Answer, Approval, ApprovalId, Asked, Attachment,
     AttachmentId, Automation, AutomationId, AutomationPlan, BrowserId, CalendarId, Chosen, Color,
     ConnectorError, ConnectorId, ConversationFolder, ConversationId, Engine, FailureKind, Flow,
-    FlowId, FlowRun, FlowRunId, FolderId, Found, Group, GroupId, Handoff, InvitationId, Item,
+    FlowId, FlowRun, FlowRunId, FolderId, Found, Group, GroupId, Handoff, Home, InvitationId, Item,
     ItemChange, ItemId, Language, MemoryOverview, MemoryPage, Message, MessageId, Mode, MonthUsage,
     Note, NoteId, NoticeKinds, NoticePreferences, NoticeWay, PageDraft, PageFound, PageId,
     PageVersion, PathStep, PersonId, PersonName, Persona, Profile, ProjectId, ProposalId,
@@ -100,6 +100,8 @@ pub(crate) enum Command {
     },
     /// The requests already answered or expired.
     Answered,
+    /// What the first screen shows beyond the workspace, of the project of the tab.
+    Home,
     /// The person began to write in a conversation.
     Typing {
         conversation_id: ConversationId,
@@ -131,6 +133,18 @@ pub(crate) enum Command {
     Persona,
     SetPersona {
         persona: Persona,
+    },
+    /// The bots offered ready.
+    ReadyBots,
+    /// Makes a bot without asking about engines: a ready one, or one the person described.
+    AddBot {
+        agent_id: AgentId,
+        ready: Option<String>,
+        name: String,
+        role: String,
+        instructions: String,
+        shape: Shape,
+        color: Color,
     },
     /// The end of the first use: the assistant, and the conversation where it greets.
     StartAssistant {
@@ -670,6 +684,8 @@ pub(crate) enum Payload {
     Code(String),
     Lines(Vec<DiffLine>),
     Answered(Vec<Asked>),
+    Home(Home),
+    ReadyBots(&'static [ReadyBot]),
     Found(Vec<Found>),
     Usage(MonthUsage),
     Routines(Listed<Routine>),
@@ -1207,6 +1223,9 @@ enum State {
         since: i64,
         #[serde(skip_serializing_if = "Option::is_none")]
         step: Option<Use>,
+        /// Some of its answer was already written.
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        writing: bool,
     },
     Waiting {
         since: i64,
@@ -1251,6 +1270,31 @@ impl Doing {
     pub(crate) fn is_working(&self) -> bool {
         matches!(self.state, State::Working { .. })
     }
+
+    /// Carries over what was already known of the same turn.
+    pub(crate) fn keep_writing(&mut self, before: &Self) {
+        if let (
+            State::Working { since, writing, .. },
+            State::Working {
+                since: earlier,
+                writing: true,
+                ..
+            },
+        ) = (&mut self.state, &before.state)
+            && since == earlier
+            && self.agent_id == before.agent_id
+        {
+            *writing = true;
+        }
+    }
+
+    /// Whether this is news: the first words of the answer of whoever works.
+    pub(crate) fn start_writing(&mut self) -> bool {
+        let State::Working { writing, .. } = &mut self.state else {
+            return false;
+        };
+        !std::mem::replace(writing, true)
+    }
 }
 
 impl From<Activity> for Doing {
@@ -1259,6 +1303,7 @@ impl From<Activity> for Doing {
             ActivityState::Working { since, step } => State::Working {
                 since,
                 step: step.map(|(kind, target)| Use { kind, target }),
+                writing: false,
             },
             ActivityState::Waiting {
                 since,

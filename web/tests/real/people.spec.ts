@@ -1,8 +1,8 @@
 import { expect } from '@playwright/test'
-import { begin, composer, createAgent, say, test } from './server'
+import { begin, composer, createAgent, say, test, enter } from './server'
 
 test('someone invited takes part, then only reads, and then is out', async ({ page, server, browser }) => {
-  await page.goto(server.link)
+  await enter(page, server)
   await createAgent(page, 'Nina')
   await begin(page, 'echo Oi.')
   const people = () => page.evaluate(() => (location.hash = '#/configuracoes/pessoas'))
@@ -16,11 +16,12 @@ test('someone invited takes part, then only reads, and then is out', async ({ pa
   await bia.goto(link ?? '')
   await bia.getByRole('textbox', { name: 'Nome' }).fill('Bia')
   await bia.getByRole('button', { name: 'Entrar' }).click()
-  await expect(composer(bia)).toBeVisible()
   await expect(bia).not.toHaveURL(/invite/)
+  await bia.evaluate(() => (location.hash = '#/conversas'))
+  await expect(composer(bia)).toBeVisible()
   await say(bia, 'echo Tudo.')
 
-  await page.evaluate(() => (location.hash = '#/'))
+  await page.evaluate(() => (location.hash = '#/conversas'))
   await expect(page.getByRole('heading', { name: /^Bia,/ })).toBeAttached()
 
   await people()

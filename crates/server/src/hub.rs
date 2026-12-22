@@ -249,8 +249,13 @@ impl Hub {
                 );
             }
             Event::Text {
-                message_id, text, ..
+                conversation_id,
+                message_id,
+                text,
             } => {
+                if let Some(doing) = state.working.get_mut(conversation_id) {
+                    workspace_changed = doing.start_writing();
+                }
                 if let Some((_, so_far)) = state.open.get_mut(message_id) {
                     so_far.push_str(text);
                 }
@@ -268,11 +273,17 @@ impl Hub {
                 conversation_id,
                 activities,
             } => {
-                let working = activities
+                let mut working = activities
                     .iter()
                     .cloned()
                     .map(Doing::from)
                     .find(Doing::is_working);
+                // The same agent going on with the same turn keeps what it already wrote.
+                if let (Some(doing), Some(before)) =
+                    (&mut working, state.working.get(conversation_id))
+                {
+                    doing.keep_writing(before);
+                }
                 let before = match &working {
                     Some(doing) => state.working.insert(conversation_id.clone(), doing.clone()),
                     None => state.working.remove(conversation_id),

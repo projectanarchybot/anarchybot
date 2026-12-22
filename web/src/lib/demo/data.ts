@@ -1,6 +1,7 @@
 /** Made-up project used while the server does not exist. Same content as the approved drawing. */
 import { ALONE } from '../agents'
 import { PAGE } from '../conversation.svelte'
+import { dateOf } from '../format'
 import type {
   Activity,
   Agent,
@@ -17,6 +18,8 @@ import type {
   Request,
   Step,
   Workspace,
+  Home,
+  Item,
 } from '../protocol'
 
 export const DAY = 86_400_000
@@ -24,13 +27,13 @@ export const at = (hour: number, minute: number): number => new Date().setHours(
 export const yesterday = (hour: number): number => at(hour, 0) - DAY
 
 export const agents: Agent[] = [
-  { id: 'nina', name: 'Nina', role: 'Escreve o servidor', team: { delegates: true, calls: [], depth: 3 }, engine: 'claude', model: 'Opus 5.6', shape: 'domes', color: 'orange', spentUsd: 9.1, limitUsd: 20, freeSince: at(14, 32), browses: true },
+  { id: 'nina', name: 'Nina', role: 'Escreve o servidor', team: { delegates: true, calls: [], depth: 3 }, engine: 'claude', model: 'Opus 5.6', shape: 'arch', color: 'orange', spentUsd: 9.1, limitUsd: 20, freeSince: at(14, 32), browses: true },
   { id: 'ivo', name: 'Ivo', role: 'Revisa e testa', engine: 'claude', model: 'Sonnet 5.6', shape: 'leaf', color: 'green', freeSince: at(13, 52) },
-  { id: 'tobias', name: 'Tobias', role: 'Cuida das integrações', engine: 'codex', model: 'GPT-5.6', shape: 'pinwheel', color: 'blue', freeSince: at(14, 10) },
-  { id: 'dora', name: 'Dora', role: 'Desenha as telas', engine: 'codex', model: 'GPT-5.6', shape: 'ring', color: 'violet', freeSince: yesterday(17) },
+  { id: 'tobias', name: 'Tobias', role: 'Cuida das integrações', engine: 'codex', model: 'GPT-5.6', shape: 'clover', color: 'blue', freeSince: at(14, 10) },
+  { id: 'dora', name: 'Dora', role: 'Desenha as telas', engine: 'codex', model: 'GPT-5.6', shape: 'shield', color: 'pink', freeSince: yesterday(17) },
 ]
 
-const models: Workspace['models'] = { claude: ['Opus 5.6', 'Sonnet 5.6', 'Haiku 5.5'], codex: ['GPT-5.6', 'GPT-5.6 mini'] }
+export const models: Workspace['models'] = { claude: ['Opus 5.6', 'Sonnet 5.6', 'Haiku 5.5'], codex: ['GPT-5.6', 'GPT-5.6 mini'] }
 
 const instructions: Record<string, string> = {
   nina: 'Você cuida do servidor do agenda-facil, em Rust.\n\nAntes de mudar um arquivo, leia os testes que passam por ele. Depois de mudar, rode os testes e conte o resultado.\n\nExplique em português simples, em até cinco linhas.',
@@ -111,6 +114,35 @@ const step = (id: string, kind: Step['kind'], target: string, more: Partial<Step
   ...more,
 })
 
+const thing = (id: string, kind: string, title: string, hour: number, more: Partial<Item> = {}): Item => ({
+  id,
+  kind,
+  title,
+  list: '',
+  text: '',
+  data: {},
+  day: dateOf(Date.now()),
+  dueAt: at(hour, 0),
+  zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+  insist: false,
+  version: 1,
+  madeBy: 'owner',
+  createdAt: at(8, 0),
+  changedAt: at(8, 0),
+  ...more,
+})
+
+export const dueToday: Item[] = [
+  thing('dentist', 'appointment', 'Dentista', 14, { data: { where: 'Rua das Flores, 120' } }),
+  thing('present', 'reminder', 'Buscar o presente', 18, { text: 'A loja fecha às 19:00' }),
+  thing('light', 'bill', 'Conta de luz', 20, { data: { amount: { cents: 21490, currency: 'BRL' }, pay_code: '00020126demo' } }),
+]
+
+export const readyAtHome: Home['ready'] = [
+  { conversationId: 'agenda', title: 'Tela de agenda no celular', agentId: 'dora', at: yesterday(17) },
+  { conversationId: 'dependencias', title: 'Atualizar dependências', agentId: 'tobias', at: yesterday(11) - 3 * DAY },
+]
+
 /** The other projects, each with what was talked about in it. */
 export const elsewhere: Record<string, ConversationSummary[]> = {
   loja: [{ id: 'vitrine', title: 'Vitrine nova', agentIds: ['dora'], latest: 'Dora terminou ontem' }],
@@ -127,6 +159,8 @@ export const workspace: Workspace = {
   models,
   browser: true,
   agents,
+  // The made-up project is one of who works with code, who has everything on.
+  modes: [{ personId: 'owner', advanced: true }],
   conversations: [
     { id: 'pix', title: 'Pix cobrado em dobro', agentIds: ['nina', 'ivo'], latest: 'Nina espera você', waiting: 1 },
     { id: 'whatsapp', title: 'Lembrete por WhatsApp', agentIds: ['tobias'], latest: 'Tobias quer instalar algo', waiting: 1 },
@@ -431,7 +465,7 @@ export const teamwork: Conversation = {
 /** What the coordinator of the demo proposes, whatever the goal. */
 export function proposedFor(engine: Engine, model: string): Profile[] {
   const one = (name: string, role: string, more: Partial<Profile>): Profile => ({
-    ...profileOf({ id: '', name, role, engine, model, shape: 'domes', color: 'orange' }),
+    ...profileOf({ id: '', name, role, engine, model, shape: 'arch', color: 'orange' }),
     instructions: `Você ${role.toLocaleLowerCase()}.`,
     ...more,
   })

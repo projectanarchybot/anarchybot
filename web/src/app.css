@@ -38,6 +38,8 @@
   --green: light-dark(#13935a, #2bbf80);
   --violet: light-dark(#7353ee, #8b72ff);
   --red: light-dark(#db3226, #f2554a);
+  --pink: light-dark(#d93a86, #f0609f);
+  --yellow: light-dark(#e0a100, #f2bc33);
   --blue-ink: light-dark(#1558c0, #84b6ff);
   --orange-ink: light-dark(#a33e08, #ffab75);
   --green-ink: light-dark(#0b6b40, #5fe0a8);
@@ -45,11 +47,15 @@
   /* The other days of a chart, beside the one being looked at. */
   --blue-faded: color-mix(in srgb, var(--blue) 56%, var(--card));
   --red-ink: light-dark(#b3261b, #ff9a91);
+  --pink-ink: light-dark(#a61f60, #ff9cc6);
+  --yellow-ink: light-dark(#765300, #ffd86b);
   --blue-soft: light-dark(#e5effe, #14294a);
   --orange-soft: light-dark(#ffece0, #3d2010);
   --green-soft: light-dark(#ddf5e9, #0f3325);
   --violet-soft: light-dark(#ece8fe, #28204f);
   --red-soft: light-dark(#fde6e4, #421916);
+  --pink-soft: light-dark(#fde4ef, #431a2e);
+  --yellow-soft: light-dark(#fcf0cc, #392b08);
 
   /* The live pill is black in both themes. */
   --pill: #000000;
@@ -101,17 +107,23 @@
   --color-green: var(--green);
   --color-violet: var(--violet);
   --color-red: var(--red);
+  --color-pink: var(--pink);
+  --color-yellow: var(--yellow);
   --color-blue-ink: var(--blue-ink);
   --color-blue-faded: var(--blue-faded);
   --color-orange-ink: var(--orange-ink);
   --color-green-ink: var(--green-ink);
   --color-violet-ink: var(--violet-ink);
   --color-red-ink: var(--red-ink);
+  --color-pink-ink: var(--pink-ink);
+  --color-yellow-ink: var(--yellow-ink);
   --color-blue-soft: var(--blue-soft);
   --color-orange-soft: var(--orange-soft);
   --color-green-soft: var(--green-soft);
   --color-violet-soft: var(--violet-soft);
   --color-red-soft: var(--red-soft);
+  --color-pink-soft: var(--pink-soft);
+  --color-yellow-soft: var(--yellow-soft);
   --color-pill: var(--pill);
   --color-pill-line: var(--pill-line);
   --color-pill-muted: var(--pill-muted);

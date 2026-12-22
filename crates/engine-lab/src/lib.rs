@@ -72,7 +72,7 @@ pub const TRIES_MORE: &str = "tries-more";
 pub fn wire_profile(name: &str, engine: &str) -> Value {
     json!({
         "name": name, "role": "Tests", "instructions": "", "engine": engine,
-        "model": "fake", "shape": "ring", "color": "blue", "autonomy": "ask",
+        "model": "fake", "shape": "shield", "color": "blue", "autonomy": "ask",
         "tools": {"files": true, "commands": true, "web": false, "browser": false, "connectors": [], "skills": []},
         "team": {"delegates": false, "calls": [], "depth": 3},
     })

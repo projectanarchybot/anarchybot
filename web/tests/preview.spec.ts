@@ -9,7 +9,7 @@ const frame = (page: Page) => panel(page).locator('iframe')
 test('the app of the project is shown beside the conversation', async ({ page }) => {
   const problems = problemsOf(page)
   await demoApp(page)
-  await page.goto('/?scene=still')
+  await page.goto('/?scene=still#/conversas')
   await openPanel(page, 'Prévia do app')
   await panel(page).getByRole('button', { name: 'localhost:5173' }).click()
   await expect(frame(page).contentFrame().getByRole('heading', { name: 'Pagar consulta' })).toBeVisible()

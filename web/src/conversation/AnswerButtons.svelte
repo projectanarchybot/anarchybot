@@ -17,8 +17,10 @@
     refuseLook?: 'quiet' | 'danger'
     /** Something else to do with the request, beside the answers. */
     more?: Snippet
+    /** On the first screen: the verbs of what is asked, and what else to do beside allowing it. */
+    home?: { allow: string; refuse: string; other: Snippet }
   }
-  let { approval, conversationId, refuseLook = 'quiet', more }: Props = $props()
+  let { approval, conversationId, refuseLook = 'quiet', more, home }: Props = $props()
 
   const app = useApp()
   const handover = $derived(approval.kind === 'handover')
@@ -26,8 +28,8 @@
   const step = $derived(approval.kind === 'step')
   /** Nothing to allow for good: there is no identical request to come. */
   const once = $derived(handover || step)
-  const allowing = $derived(step ? t.goOn : t.authorize)
-  const refusing = $derived(step ? t.stopHere : t.refuse)
+  const allowing = $derived(home?.allow ?? (step ? t.goOn : t.authorize))
+  const refusing = $derived(home?.refuse ?? (step ? t.stopHere : t.refuse))
   let added = $state('')
 
   let sent = $state<Answer | undefined>()
@@ -64,11 +66,28 @@
   {/if}
 {/snippet}
 
+<!-- Reaches further than the other two, so it stands apart from them. -->
+{#snippet forGood()}
+  <Button look="quiet" class="h-11" inert={answer !== undefined} onclick={() => reply('always')}>{t.authorizeAlways}</Button>
+{/snippet}
+
 {#if failure}<Alert>{failure}</Alert>{/if}
 {#if approval.answer === 'expired'}
   <p class="text-muted" role="status">{t.answers.expired}</p>
 {:else if !app.participates}
   {@render more?.()}
+{:else if home}
+  {@render word()}
+  <div class="flex gap-2">
+    {#if narrow.current}{@render home.other()}{/if}
+    {@render authorize('h-11 flex-1 max-mid:h-12 [--half:22px]')}
+    {#if !narrow.current}{@render home.other()}{/if}
+  </div>
+  {#if app.advanced && !once}{@render forGood()}{/if}
+  <!-- A phone reads before it refuses: the answer is in the conversation. -->
+  {#if !narrow.current}
+    <Button look="quiet" class="h-10" data-safe inert={answer !== undefined} onclick={() => reply('refuse')}>{refusing}</Button>
+  {/if}
 {:else if narrow.current}
   {@render word()}
   <div class="flex gap-2">
@@ -77,10 +96,7 @@
     </Button>
     {@render authorize('h-12 flex-1 [--half:24px]')}
   </div>
-  <!-- Reaches further than the other two, so it stands apart from them. -->
-  {#if !once}
-    <Button look="quiet" class="h-11" inert={answer !== undefined} onclick={() => reply('always')}>{t.authorizeAlways}</Button>
-  {/if}
+  {#if !once}{@render forGood()}{/if}
   {@render more?.()}
 {:else}
   {@render word()}

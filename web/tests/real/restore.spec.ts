@@ -1,12 +1,12 @@
 import { readdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect } from '@playwright/test'
-import { begin, createAgent, test } from './server'
+import { begin, createAgent, test, enter } from './server'
 
 const oneLine = (about: string) => new RegExp(`^[^\\n]*${about}[^\\n]*\\n$`)
 
 test('a backup brings back what there was, from the command line', async ({ page, server }) => {
-  await page.goto(server.link)
+  await enter(page, server)
   await createAgent(page, 'Nina')
   await begin(page, 'echo Antes')
   const answer = page.locator('article').last()

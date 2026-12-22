@@ -88,7 +88,7 @@ pub use moving::{Forget, ToMove, TypedAgain, copy_to_move, to_move};
 pub use notices::{
     NoticeKinds, NoticePreferences, PushSubscription, TelegramLink, TelegramMessage,
 };
-pub use overview::ProjectUse;
+pub use overview::{Coming, Home, ProjectUse, Ready};
 pub use people::{Invitation, Person, PersonName, PersonTime, Quiet};
 pub use preferences::Mode;
 pub use proposals::{Kept, MemoryOverview, Note, NoteCount, PageListing, Proposal, ProposedPage};

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { agentHref, newAgentHref, readRoute, REQUESTS, routineHref, ROUTINES, SETTINGS, settingsHref, skillHref, SKILLS } from './route'
+import { agentHref, newAgentHref, readRoute, routineHref, ROUTINES, SETTINGS, settingsHref, skillHref, SKILLS } from './route'
 
 describe('addresses', () => {
   it.each([
@@ -14,7 +14,6 @@ describe('addresses', () => {
     [skillHref('a b'), { page: 'skills', id: 'a b' }],
     [skillHref('pix', 'open'), { page: 'skills', id: 'pix', mode: 'open' }],
     [skillHref('pix', 'change'), { page: 'skills', id: 'pix', mode: 'change' }],
-    [REQUESTS, { page: 'requests' }],
     [ROUTINES, { page: 'routines' }],
     [routineHref('a b'), { page: 'routines', id: 'a b' }],
     [SETTINGS, { page: 'settings' }],

@@ -2,7 +2,7 @@
   import { narrow, useApp } from '../lib/app.svelte'
   import { latest } from '../lib/latest.svelte'
   import type { Workspace } from '../lib/protocol'
-  import { MORE, newPageHref } from '../lib/route'
+  import { APPS, newPageHref } from '../lib/route'
   import { t } from '../lib/page-texts'
   import SectionPage from '../SectionPage.svelte'
   import Alert from '../ui/Alert.svelte'
@@ -72,7 +72,7 @@
   {#if open}
     <div class="flex h-full w-full flex-col">{@render shown()}</div>
   {:else}
-    <SectionPage title={t.memory} back={MORE} aside={add}>
+    <SectionPage app="sobre" back={APPS} aside={add}>
       <div class="flex flex-col gap-3">{@render tree()}</div>
     </SectionPage>
   {/if}

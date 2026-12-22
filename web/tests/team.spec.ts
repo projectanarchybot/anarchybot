@@ -39,18 +39,18 @@ test('a proposed team is edited and only exists once accepted', async ({ page })
 
   await dialog.getByRole('button', { name: 'Propor time' }).click()
   await dialog.getByRole('textbox', { name: 'Nome' }).first().fill('Nina')
-  await dialog.getByRole('button', { name: 'Criar 2 agentes' }).click()
-  await expect(dialog.getByText('Outro agente já usa este nome.')).toBeVisible()
+  await dialog.getByRole('button', { name: 'Criar 2 bots' }).click()
+  await expect(dialog.getByText('Outro bot já usa este nome.')).toBeVisible()
   await expect(page.getByRole('button', { name: /^Beto/ })).toHaveCount(0)
 
   await dialog.getByRole('textbox', { name: 'Nome' }).first().fill('Lia')
-  await dialog.getByRole('button', { name: 'Criar 2 agentes' }).click()
+  await dialog.getByRole('button', { name: 'Criar 2 bots' }).click()
   await expect(dialog).toBeHidden()
   await expect(page.getByRole('button', { name: /^Beto/ })).toBeVisible()
 })
 
 test('a conversation says who asked whom', async ({ page }) => {
-  await page.goto('/?scene=team')
+  await page.goto('/?scene=team#/conversas')
   await expect(page.getByText('A pedido de Nina: Conferir se o valor muda antes de pagar')).toBeVisible()
   await expect(page.getByText('No lugar de Tobias, que não pôde responder')).toBeVisible()
   await expect(page.getByText('Esperando Ivo').first()).toBeVisible()

@@ -25,7 +25,8 @@
 {#if route?.id === CHART_ID}
   <TeamChart {workspace} {agents} />
 {:else}
-  {#if !narrow.current || route?.id === undefined}
+  <!-- With everything shown there is the list of them; else a bot is reached from where it talks. -->
+  {#if app.advanced && (!narrow.current || route?.id === undefined)}
     <AgentList {workspace} {agents} selected={route?.id} />
   {/if}
   {#if route?.id !== undefined}

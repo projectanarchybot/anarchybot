@@ -1,34 +1,49 @@
 import { t } from './texts'
 
 const day = new Intl.DateTimeFormat(t.language, { day: 'numeric', month: 'short' })
-const clock = new Intl.DateTimeFormat(t.language, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+
 const month = new Intl.DateTimeFormat(t.language, { month: 'long' })
 const monthAndYear = new Intl.DateTimeFormat(t.language, { month: 'long', year: 'numeric' })
+// Canada writes dates the way ISO does.
+const isoDay = new Intl.DateTimeFormat('en-CA')
 const money = new Intl.NumberFormat(t.language, { style: 'currency', currency: 'USD' })
 const roundMoney = new Intl.NumberFormat(t.language, { style: 'currency', currency: 'USD', maximumFractionDigits: 0 })
 const oneDecimal = new Intl.NumberFormat(t.language, { maximumFractionDigits: 1 })
 const whole = new Intl.NumberFormat(t.language, { maximumFractionDigits: 0 })
 const names = new Intl.ListFormat(t.language, { type: 'conjunction' })
 
-export const timeOfDay = (at: number): string => clock.format(at)
+/** As a clock is read, "9:05": the formats of the languages pad the hour with a zero. */
+export function timeOfDay(at: number): string {
+  const moment = new Date(at)
+  return `${moment.getHours()}:${String(moment.getMinutes()).padStart(2, '0')}`
+}
 /** When something happened, as said after "since": a time today, "yesterday", or a date. */
 export function since(at: number, now: number): string {
   const days = daysBetween(at, now)
-  if (days === 0) return clock.format(at)
+  if (days === 0) return timeOfDay(at)
   return days === 1 ? t.yesterday : day.format(at)
 }
 
+/** When something comes, where it stands in a list: only its time today, with its day otherwise. */
+export const comingIn = (at: number, now: number): string => (daysBetween(at, now) === 0 ? timeOfDay(at) : comingAt(at, now))
+
 /** When something comes: at a time today, on a date and time otherwise. */
 export function comingAt(at: number, now: number): string {
-  const time = clock.format(at)
+  const time = timeOfDay(at)
   return daysBetween(at, now) === 0 ? t.atTime(time) : t.onDay(`${day.format(at)}, ${time}`)
 }
 
 /** The day something happened: "today", "yesterday", or a date. */
 export const dayOf = (at: number, now: number): string => (daysBetween(at, now) === 0 ? t.today : since(at, now))
 
+/** `YYYY-MM-DD` here, as the dates of the things are written. */
+export const dateOf = (at: number): string => isoDay.format(at)
+
 export const startOfDay = (at: number): number => new Date(at).setHours(0, 0, 0, 0)
 export const daysBetween = (at: number, now: number): number => Math.round((startOfDay(now) - startOfDay(at)) / 86_400_000)
+
+export const amountIn = (cents: number, currency: string): string =>
+  new Intl.NumberFormat(t.language, { style: 'currency', currency }).format(cents / 100)
 
 export const monthName = (at: number): string => month.format(at)
 
@@ -45,8 +60,8 @@ export function writtenAt(at: number, now: number, brief: boolean): string {
   const days = daysBetween(at, now)
   if (days > 1) return day.format(at)
   const name = capitalized(days === 0 ? t.today : t.yesterday)
-  if (brief) return days === 0 ? clock.format(at) : name
-  return `${name}, ${clock.format(at)}`
+  if (brief) return days === 0 ? timeOfDay(at) : name
+  return `${name}, ${timeOfDay(at)}`
 }
 
 /** The time spent on many answers: 40 s, 52 min, 3 h 12. */

@@ -5,7 +5,7 @@
   import type { Activity } from '../lib/protocol'
   import { agentHref, conversationHref, settingsHref } from '../lib/route'
   import { t } from '../lib/texts'
-  import AgentBadge from '../ui/AgentBadge.svelte'
+  import Bot from '../ui/Bot.svelte'
   import Icon from '../ui/Icon.svelte'
   import IconTile from '../ui/IconTile.svelte'
   import type { IconName } from '../ui/icons'
@@ -22,7 +22,7 @@
 
   const app = useApp()
   const agent = $derived(app.agent(activity.agentId))
-  const text = $derived(describe(activity, (id) => app.agent(id)))
+  const text = $derived(describe(activity, (id) => app.agent(id), app.workspace))
 
   const stop = () => app.stop(conversationId, activity.agentId)
   const resume = () => app.resume(conversationId, activity.agentId)
@@ -48,8 +48,8 @@
   {/if}
 {/snippet}
 
-<Pill lit={activity.state === 'working'} top={text.top} bottom={text.bottom}>
-  {#snippet lead()}<AgentBadge {agent} size={40} />{/snippet}
+<Pill lit={activity.state === 'working'} {...text}>
+  {#snippet lead()}<Bot {agent} size={40} state={app.stateOf(agent.id)} />{/snippet}
   {#snippet end()}
     {#if activity.state === 'working'}
       <span class="text-20 font-medium text-pill-green tabular-nums">{stopwatch(now() - activity.since)}</span>

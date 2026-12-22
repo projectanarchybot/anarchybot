@@ -17,7 +17,7 @@ test('a group is saved, chosen, changed and removed', async ({ page }) => {
   const chip = chips.getByRole('button', { name: 'Time do site' })
   await expect(chip).toHaveAttribute('aria-pressed', 'true')
 
-  await dialog.getByRole('combobox', { name: 'Adicionar agente' }).selectOption({ index: 1 })
+  await dialog.getByRole('combobox', { name: 'Adicionar bot' }).selectOption({ index: 1 })
   await expect(chip).toHaveAttribute('aria-pressed', 'false')
   await chip.click()
   await expect(joining).toHaveText(saved)

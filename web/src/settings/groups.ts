@@ -7,6 +7,9 @@ export type CardName = SettingsGroup | 'tema' | 'idioma' | 'onde' | 'instalar'
 
 type Look = { icon: IconSource; tone: 'blue' | 'violet' | 'green' | 'orange' }
 
+/** Only of who has everything shown: the simple screens neither name nor offer them. */
+export const ADVANCED_GROUPS: SettingsGroup[] = ['servicos', 'conectores', 'cofre']
+
 /** The ones with something for who is not the owner. */
 export const SHARED_GROUPS: SettingsGroup[] = ['avisos', 'acesso']
 
@@ -17,7 +20,7 @@ export const groupLooks: Record<CardName, Look> = {
   avisos: { icon: more.bell, tone: 'orange' },
   onde: { icon: 'send', tone: 'blue' },
   instalar: { icon: more.smartphone, tone: 'green' },
-  conectores: { icon: more.plug, tone: 'violet' },
+  conectores: { icon: 'plug', tone: 'violet' },
   cofre: { icon: more.lock, tone: 'orange' },
   backup: { icon: more.archive, tone: 'green' },
   pessoas: { icon: 'users', tone: 'violet' },

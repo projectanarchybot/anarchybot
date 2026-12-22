@@ -223,7 +223,7 @@ test('theme and language are kept by the browser, the theme already at the first
 })
 
 test('the notices of a conversation lead to the right place', async ({ page }) => {
-  await page.goto('/?scene=states')
+  await page.goto('/?scene=states#/conversas')
   await page.getByRole('button', { name: 'Conectar' }).click()
   await expect(card(page, 'Contas')).toBeFocused()
   await page.goBack()

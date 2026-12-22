@@ -4,7 +4,7 @@
   import { latest } from '../lib/latest.svelte'
   import type { Proposal } from '../lib/protocol'
   import { t } from '../lib/page-texts'
-  import AgentBadge from '../ui/AgentBadge.svelte'
+  import Bot from '../ui/Bot.svelte'
   import Alert from '../ui/Alert.svelte'
   import Button from '../ui/Button.svelte'
   import Difference from '../ui/Difference.svelte'
@@ -31,7 +31,7 @@
 
 <article class="card flex-none gap-3! p-4!">
   <div class="flex items-center gap-2.5">
-    <AgentBadge {agent} size={32} />
+    <Bot {agent} size={32} />
     <h2 class="font-semibold">{t.memoryPage.wantsToKeep(agent.name)}</h2>
   </div>
   <div class="flex flex-col gap-1">

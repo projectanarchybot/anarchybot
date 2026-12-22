@@ -1,6 +1,7 @@
-import { createContext } from 'svelte'
+import { createContext, untrack } from 'svelte'
 import { MediaQuery, SvelteMap } from 'svelte/reactivity'
 import { begin } from './begin'
+import { roughNow } from './clock.svelte'
 import { ConversationView, type MessageView } from './conversation.svelte'
 import type {
   Agent,
@@ -23,13 +24,19 @@ import type {
   TerminalLine,
   Workspace,
 } from './protocol'
-import { conversationHref, NEW_CONVERSATION, newId, panelHref, readRoute, type PanelName, type Route } from './route'
+import { CHATS, composingIn, conversationHref, NEW_CONVERSATION, newId, panelHref, readRoute, type PanelName, type Route } from './route'
+import { botState, type BotState } from './state'
+import { remembered } from './storage'
 import { t } from './texts'
 
 const BACK_STAYS_MS = 4000
 const MARK_STAYS_MS = 2500
 /** The id of whoever enters with the code of the server. */
 const OWNER = 'owner'
+/** When the person last looked at each bot, and when this device started to keep it. */
+const SEEN = 'anarchy.seen'
+/** The apps the person chose to keep in the bar, on this device. */
+const BAR = 'anarchy.bar'
 
 /** Below this, one screen at a time. */
 export const narrow = new MediaQuery('width < 820px')
@@ -37,6 +44,8 @@ export const narrow = new MediaQuery('width < 820px')
 export const wide = new MediaQuery('width >= 1180px')
 /** Fingers instead of a mouse, so most likely a keyboard on the screen. */
 export const touch = new MediaQuery('(pointer: coarse)')
+/** Too low for everything said above the box, as on a small window or a page zoomed in. */
+export const short = new MediaQuery('height < 600px')
 
 export class App {
   workspace = $state.raw<Workspace | undefined>()
@@ -45,7 +54,9 @@ export class App {
   justBack = $state(false)
   /** The page on screen. The new conversation is a dialog over it, not a page. */
   route = $state.raw<Route>(readRoute(location.hash))
-  composing = $state(location.hash === NEW_CONVERSATION)
+  composing = $state(composingIn(location.hash) !== undefined)
+  /** Who the dialog was opened to talk to. */
+  composingWith = $state.raw(composingIn(location.hash)?.agentId)
   /** What was typed for a new conversation, kept when the dialog closes. */
   newRequest = $state('')
   openingFolder = $state(false)
@@ -56,6 +67,8 @@ export class App {
   searching = $state(false)
   /** The token of the invitation this address brought, until it is used or put away. */
   invitation = $state<string>()
+  /** The next field to be drawn takes the focus: the person was sent there to write. */
+  wantsToWrite = false
   /** A message to go to, once its conversation is on screen. */
   sought = $state.raw<Pick<Found, 'conversationId' | 'messageId'> | undefined>()
   /** The message just gone to, marked for a moment. */
@@ -67,19 +80,23 @@ export class App {
   readonly canAttach: boolean
 
   #connection: Connection
+  #seen = readSeen()
+  /** The conversation on screen in a visible tab. */
+  #watched: string | undefined
   #conversations = new SvelteMap<string, ConversationView>()
   #agents = $derived(new Map(this.workspace?.agents.map((agent) => [agent.id, agent])))
   /** The address of the page on screen. */
-  #address = location.hash === NEW_CONVERSATION ? '' : location.hash
+  #address = composingIn(location.hash) ? '' : location.hash
   /** The dialog was opened from inside the app, so there is a page to go back to. */
   #openedHere = false
   /** Set by a screen with unsaved work. It asks the person, and calls `leave` if they give the work up. */
   #ask: ((leave: () => void) => void) | undefined
 
-  /** On a wide screen, home is already the latest conversation. */
+  /** On a wide screen, the page of conversations is already the latest one. */
   currentId = $derived.by(() => {
     if (this.route.page === 'conversation' || this.route.page === 'browser') return this.route.id
-    if ((this.route.page === 'home' || this.route.page === 'folder') && !narrow.current) return this.workspace?.conversations[0]?.id
+    const latest = this.route.page === 'chats' || this.route.page === 'folder'
+    if (latest && !narrow.current) return this.workspace?.conversations[0]?.id
     return undefined
   })
   current = $derived(this.currentId === undefined ? undefined : this.#conversations.get(this.currentId))
@@ -87,6 +104,14 @@ export class App {
   /** What the role lets show. The server is what refuses. */
   participates = $derived(this.workspace?.me?.role !== 'viewer')
   owns = $derived(this.workspace?.me === undefined)
+  #mode = $derived(this.workspace?.modes?.find((one) => one.personId === (this.workspace?.me?.id ?? OWNER)))
+  /** This person asked to see everything the program has. */
+  advanced = $derived(this.#mode?.advanced ?? false)
+  /** Who the person talks to first. */
+  assistantId = $derived(this.#mode?.assistantId)
+  /** What the person likes to be called, or else the name they entered with. */
+  myName = $derived(this.#mode?.callsMe || this.workspace?.people?.find((one) => one.id === (this.workspace?.me?.id ?? OWNER))?.name || '')
+  bar = $state.raw<string[] | undefined>(readBar())
 
   constructor(connection: Connection) {
     markVisited()
@@ -99,7 +124,7 @@ export class App {
   /** An id the workspace does not know yet gets a stand-in, so the rest of the page still shows. */
   agent(id: string): Agent {
     return (
-      this.#agents.get(id) ?? { id, name: '?', role: '', engine: 'claude', model: '', shape: 'ring', color: 'violet', removed: true }
+      this.#agents.get(id) ?? { id, name: '?', role: '', engine: 'claude', model: '', shape: 'shield', color: 'violet', removed: true }
     )
   }
 
@@ -127,9 +152,11 @@ export class App {
   followRoute(): void {
     if (this.#takeInvitation()) return
     const address = location.hash
-    if (address === NEW_CONVERSATION) {
+    const composing = composingIn(address)
+    if (composing) {
       markVisited()
       this.#openedHere = true
+      this.composingWith = composing.agentId
       this.composing = true
       return
     }
@@ -148,6 +175,11 @@ export class App {
     markVisited()
     this.#address = address
     this.route = readRoute(address)
+  }
+
+  chooseBar(keys: string[]): void {
+    this.bar = keys
+    remembered.write(BAR, JSON.stringify(keys))
   }
 
   /** Until released, leaving the page asks the person first. */
@@ -172,8 +204,39 @@ export class App {
     this.settings = await this.ask(question)
   }
 
+  /** Whom the person is writing to: who is called, or who answered last, or the first there. */
+  listeningTo = $derived.by(() => {
+    const conversation = this.current
+    if (!conversation?.draft.trim()) return
+    const called = conversation.agentIds.find((id) => conversation.draft.includes(`@${this.agent(id).name}`))
+    return called ?? conversation.messages.findLast((message) => message.agentId)?.agentId ?? conversation.agentIds[0]
+  })
+
+  stateOf(agentId: string): BotState {
+    if (!this.workspace) return 'resting'
+    return botState(this.workspace, agentId, {
+      listening: this.listeningTo === agentId,
+      main: this.assistantId === agentId,
+      seenAt: this.#seen.agents.get(agentId) ?? this.#seen.since,
+      now: roughNow(),
+    })
+  }
+
+  /** What was on screen until now, and what is from now on, was seen. */
+  #see(conversationId?: string): void {
+    const conversation = this.workspace?.conversations.find((one) => one.id === conversationId)
+    if (!conversation) return
+    for (const agentId of conversation.agentIds) this.#seen.agents.set(agentId, Date.now())
+    remembered.write(SEEN, JSON.stringify({ since: this.#seen.since, agents: [...this.#seen.agents] }))
+  }
+
   /** What a visible tab shows, so that no notice is sent about it. */
   watching(conversationId?: string): void {
+    untrack(() => {
+      this.#see(this.#watched)
+      this.#see(conversationId)
+    })
+    this.#watched = conversationId
     this.#connection.watching?.(conversationId)
   }
 
@@ -208,7 +271,7 @@ export class App {
     if (this.route.page !== 'conversation') return
     // Changing the address would close the dialog, which stays open over the new project.
     if (this.composing) this.route = { page: 'home' }
-    else location.replace('#/')
+    else location.replace(CHATS)
   }
 
   /** Closes the search and goes to what was found, in whichever project it is. */
@@ -226,9 +289,11 @@ export class App {
 
   mark(messageId: string): void {
     this.marked = messageId
-    setTimeout(() => {
+    const clear = () => {
       if (this.marked === messageId) this.marked = undefined
-    }, MARK_STAYS_MS)
+    }
+    // The time counts from the frame that shows it: putting a long conversation on screen may take a while.
+    requestAnimationFrame(() => setTimeout(clear, MARK_STAYS_MS))
   }
 
   /** Shows what is already here at once; asks the server only the first time. */
@@ -405,7 +470,7 @@ export class App {
 
   #leave(conversationId: string): void {
     this.#conversations.delete(conversationId)
-    if (location.hash === conversationHref(conversationId)) location.replace('#/')
+    if (location.hash === conversationHref(conversationId)) location.replace(CHATS)
   }
 
   /** What was typed is never lost: it goes back to where it was typed. */
@@ -426,6 +491,28 @@ export class App {
     this.route = { page: 'home' }
     this.composing = true
   }
+}
+
+function readBar(): string[] | undefined {
+  try {
+    const kept = JSON.parse(remembered.read(BAR) ?? 'null') as unknown
+    return Array.isArray(kept) ? kept.filter((one) => typeof one === 'string') : undefined
+  } catch {
+    return undefined
+  }
+}
+
+function readSeen() {
+  let since = Date.now()
+  let agents: [string, number][] = []
+  try {
+    const kept = JSON.parse(remembered.read(SEEN) ?? 'null') as { since: number; agents: [string, number][] } | null
+    if (kept) ({ since, agents } = kept)
+  } catch {
+    // What was kept cannot be read: it starts again.
+  }
+  remembered.write(SEEN, JSON.stringify({ since, agents }))
+  return { since, agents: new SvelteMap(agents) }
 }
 
 export const [useApp, provideApp] = createContext<App>()

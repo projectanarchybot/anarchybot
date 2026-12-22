@@ -3,16 +3,14 @@
   import { narrow, useApp } from '../lib/app.svelte'
   import { Asking } from '../lib/asking.svelte'
   import type { CallAddress, Routine, Routines, Workspace } from '../lib/protocol'
-  import { MORE, NEW_ROUTINE_ID, routineHref } from '../lib/route'
+  import { APPS, NEW_ROUTINE_ID, routineHref } from '../lib/route'
   import { t } from '../lib/page-texts'
   import SectionPage from '../SectionPage.svelte'
+  import AddLink from '../ui/AddLink.svelte'
   import Alert from '../ui/Alert.svelte'
-  import IconButton from '../ui/IconButton.svelte'
-  import Icon from '../ui/Icon.svelte'
   import { planOf } from './plan'
   import RoutineForm from './RoutineForm.svelte'
   import RoutineList from './RoutineList.svelte'
-  import Views from '../flows/Views.svelte'
 
   type Props = { workspace: Workspace }
   let { workspace }: Props = $props()
@@ -51,24 +49,12 @@
 </script>
 
 {#snippet add()}
-  {#if !narrow.current}<Views page="routines" />{/if}
-  {#if !app.participates}
-    <!-- Whoever only reads adds nothing. -->
-  {:else if narrow.current}
-    <IconButton icon="plus" label={t.routinesPage.add} look="strong" size={44} href={routineHref(NEW_ROUTINE_ID)} />
-  {:else}
-    <a
-      class="flex h-10 flex-none items-center gap-2 rounded-full bg-strong px-4.5 font-medium text-on-strong"
-      href={routineHref(NEW_ROUTINE_ID)}
-    >
-      <Icon name="plus" size={16} />{t.routinesPage.add}
-    </a>
-  {/if}
+  <!-- Whoever only reads adds nothing. -->
+  {#if app.participates}<AddLink label={t.routinesPage.add} href={routineHref(NEW_ROUTINE_ID)} />{/if}
 {/snippet}
 
 {#if !narrow.current || !open}
-  <SectionPage title={t.routines} note={t.routinesNote} back={narrow.current ? MORE : undefined} aside={add}>
-    {#if narrow.current}<div class="pb-3"><Views page="routines" /></div>{/if}
+  <SectionPage app="rotinas" back={narrow.current ? APPS : undefined} aside={add}>
     <!-- The rows have room of their own around them. -->
     <div class="mid:-mx-3">
       {#if changing.failure}<Alert>{changing.failure}</Alert>{/if}

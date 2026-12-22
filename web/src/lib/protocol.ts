@@ -2,8 +2,8 @@
 
 import type { Language } from './preferences'
 
-export type AgentShape = 'domes' | 'pinwheel' | 'leaf' | 'ring'
-export type AgentColor = 'orange' | 'blue' | 'green' | 'violet'
+export type AgentShape = 'petals' | 'arch' | 'clover' | 'leaf' | 'shield' | 'burst'
+export type AgentColor = 'orange' | 'blue' | 'green' | 'violet' | 'pink' | 'yellow'
 export type Engine = 'claude' | 'codex'
 
 export type Agent = {
@@ -182,6 +182,30 @@ export type FlowRun = {
   steps: RunStep[]
 }
 
+/** How the assistant of a person behaves with them, as they chose it. */
+export type Persona = {
+  /** What it calls the person. Empty for no name. */
+  callsMe: string
+  manner: 'direct' | 'close' | 'formal'
+  length: 'short' | 'medium' | 'complete'
+  /** What it must always have in mind. */
+  remember: string
+  subjects: string[]
+}
+
+/** A bot offered ready on the first use. Its name and job are words of the screen. */
+export type ReadyBot = { key: 'agenda' | 'money' | 'mail' | 'home' | 'research'; shape: AgentShape; color: AgentColor }
+
+/** How one person has the program. Whoever is not listed has the simple screens. */
+export type Mode = {
+  personId: string
+  advanced: boolean
+  /** The one of the team that is their assistant. */
+  assistantId?: string
+  /** What their assistant calls them. */
+  callsMe?: string
+}
+
 export type Workspace = {
   /** Who is at this tab. Absent for the owner. */
   me?: Me
@@ -196,6 +220,8 @@ export type Workspace = {
   /** The machine of the server has a browser to give to agents. */
   browser?: true
   agents: Agent[]
+  /** Of everyone who chose something. Absent while nobody did. */
+  modes?: Mode[]
   conversations: ConversationSummary[]
   /** Of every project. Absent while there is none. */
   groups?: Group[]
@@ -311,6 +337,17 @@ export type Request = {
 
 export type AnsweredRequest = Request & { answeredAt: number }
 
+/** What the first screen shows beyond the workspace, of the project of the tab. */
+export type Home = {
+  /** What the person's assistant calls them. Empty for no name. */
+  callsMe: string
+  /** The conversations where a bot last finished, the latest first. */
+  /** `files` where that bot changed files in it. */
+  ready: { conversationId: string; title: string; agentId: string; at: number; files?: true }[]
+  /** The routines next in line, the soonest first. */
+  coming: { agentId: string; name: string; at: number }[]
+}
+
 export type Message = {
   id: string
   /** Absent when the person wrote it. */
@@ -347,7 +384,8 @@ export type FailureKind = 'signedOut' | 'quotaExceeded' | 'overloaded' | 'contex
 
 /** What one agent is doing in a conversation. An agent with nothing to show has no activity. */
 export type Activity = { agentId: string } & (
-  | { state: 'working'; since: number; step?: Doing }
+  /** `writing`: some of the answer was already written. */
+  | { state: 'working'; since: number; step?: Doing; writing?: true }
   | { state: 'queued'; position: number; afterAgentId?: string }
   | { state: 'waiting'; since: number; messageId: string; approval: Doing }
   | { state: 'done'; tookMs: number }
@@ -893,11 +931,31 @@ export type Question =
   | { type: 'createAgent'; agentId: string; profile: Profile }
   | { type: 'updateAgent'; agentId: string; profile: Profile }
   | { type: 'removeAgent'; agentId: string }
+  /** Everything the program has, or the simple screens, for whoever asks. */
+  | { type: 'setMode'; advanced: boolean }
   | { type: 'wholeFile'; conversationId: string; path: string }
   /** `way` is the step of a flow to go to, where the person has to choose. */
   | { type: 'answer'; approvalId: string; answer: Answer; text?: string; way?: number }
   /** The latest requests already answered or expired, newest first. */
   | { type: 'answered' }
+  | { type: 'home' }
+  | { type: 'persona' }
+  | { type: 'readyBots' }
+  /** Makes a bot without asking about engines: a ready one, or one the person described. */
+  | { type: 'addBot'; agentId: string; ready?: string; name: string; role: string; instructions: string; shape: AgentShape; color: AgentColor }
+  /** The end of the first use: the assistant, and the conversation where it greets. */
+  | {
+      type: 'startAssistant'
+      agentId: string
+      conversationId: string
+      messageId: string
+      name: string
+      shape: AgentShape
+      color: AgentColor
+      persona: Persona
+      greeting: string
+    }
+  | { type: 'setPersona'; persona: Persona }
   /** Tries a service of models without keeping anything. */
   | { type: 'testProvider'; id?: string; address: string; key?: string }
   /** What agents asked of one another since `since`, newest first. */
@@ -1172,6 +1230,9 @@ type ReplyData = {
   profile: Profile
   lines: DiffLine[]
   answered: AnsweredRequest[]
+  home: Home
+  persona: Persona
+  readyBots: ReadyBot[]
   settings: Settings
   service: ServiceReport
   code: string
@@ -1220,6 +1281,9 @@ export const ANSWERED_IN = {
   profile: 'profile',
   wholeFile: 'lines',
   answered: 'answered',
+  home: 'home',
+  persona: 'persona',
+  readyBots: 'readyBots',
   settings: 'settings',
   setKey: 'settings',
   connect: 'settings',

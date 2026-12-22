@@ -7,7 +7,9 @@ use std::{
     time::{Duration, Instant},
 };
 
-use anarchy_core::{CoreError, NewAssistant, OpenConversation, Request, Secret, Who};
+use anarchy_core::{
+    CoreError, NewAssistant, NewBot, OpenConversation, READY_BOTS, Request, Secret, Who,
+};
 use anarchy_store::{
     AgentId, BrowserId, Choices, ConnectorId, ConversationId, Engine, ItemFilter, MessageId, Month,
     Profile, ProjectId, ProviderId, PushSubscription, Role, RoutineId, Sight, StoreError,
@@ -415,6 +417,10 @@ impl Session {
                     core.watching(self.tab.id(), conversation_id);
                 }
             }
+            Command::Home => {
+                let home = core.home(self.project()?, self.who.person.clone()).await?;
+                return Ok(Some(Payload::Home(home)));
+            }
             Command::Answered => {
                 return Ok(Some(Payload::Answered(core.answered().await?)));
             }
@@ -457,6 +463,27 @@ impl Session {
             Command::SetPersona { persona } => {
                 core.set_persona(self.who.person.clone(), persona).await?;
             }
+            Command::ReadyBots => return Ok(Some(Payload::ReadyBots(&READY_BOTS))),
+            Command::AddBot {
+                agent_id,
+                ready,
+                name,
+                role,
+                instructions,
+                shape,
+                color,
+            } => {
+                let new = NewBot {
+                    agent_id,
+                    ready,
+                    name,
+                    role,
+                    instructions,
+                    shape,
+                    color,
+                };
+                core.add_bot(new).await?;
+            }
             Command::StartAssistant {
                 agent_id,
                 conversation_id,
@@ -471,7 +498,7 @@ impl Session {
                     agent_id,
                     conversation_id: conversation_id.clone(),
                     message_id,
-                    project_id: self.project()?,
+                    project_id: self.project.clone(),
                     name,
                     shape,
                     color,

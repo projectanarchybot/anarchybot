@@ -7,7 +7,7 @@
   import type { Note } from '../lib/protocol'
   import { MEMORY } from '../lib/route'
   import { t } from '../lib/page-texts'
-  import AgentBadge from '../ui/AgentBadge.svelte'
+  import Bot from '../ui/Bot.svelte'
   import Alert from '../ui/Alert.svelte'
   import Confirm from '../ui/Confirm.svelte'
   import IconButton from '../ui/IconButton.svelte'
@@ -38,7 +38,7 @@
 <main class="flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-y-auto p-6 max-mid:px-4 max-mid:py-2 mid:rounded-[24px] mid:surface">
   <header class="flex flex-none items-center gap-3">
     {#if narrow.current}<IconButton icon="chevronLeft" label={t.back} size={44} iconSize={22} href={MEMORY} />{/if}
-    <AgentBadge {agent} />
+    <Bot {agent} />
     <h1 class="text-22 font-semibold">{t.memoryPage.notesFrom(agent.name)}</h1>
   </header>
   {#if notes.failure}<Alert>{notes.failure}</Alert>{/if}

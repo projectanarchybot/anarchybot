@@ -34,7 +34,7 @@ describe('since', () => {
   const now = new Date(2026, 11, 22, 15, 0).getTime()
 
   it('says the time today, then yesterday, then the date', () => {
-    expect(since(new Date(2026, 11, 22, 9, 5).getTime(), now)).toBe('09:05')
+    expect(since(new Date(2026, 11, 22, 9, 5).getTime(), now)).toBe('9:05')
     expect(since(new Date(2026, 11, 21, 23, 59).getTime(), now)).toBe(t.yesterday)
     expect(since(new Date(2026, 11, 18, 12, 0).getTime(), now)).toMatch(/18/)
   })

@@ -1,4 +1,5 @@
 import { expect, test, type Page, type WebSocketRoute } from '@playwright/test'
+import { openNewConversation } from './organize'
 import { emptySettings } from '../src/lib/demo/settings'
 import type { Activity, ConversationEvent, FailureKind, Profile, ServerFrame, TabFrame, Workspace } from '../src/lib/protocol'
 import { problemsOf } from './problems'
@@ -8,9 +9,9 @@ const workspace: Workspace = {
   projects: [{ id: 'loja', name: 'loja', path: '~/loja', conversations: 1 }],
   models: { claude: ['opus'], codex: ['gpt'] },
   agents: [
-    { id: 'nina', name: 'Nina', role: 'Escreve', engine: 'claude', model: 'opus', shape: 'domes', color: 'orange' },
+    { id: 'nina', name: 'Nina', role: 'Escreve', engine: 'claude', model: 'opus', shape: 'arch', color: 'orange' },
     { id: 'ivo', name: 'Ivo', role: 'Revisa', engine: 'codex', model: 'gpt', shape: 'leaf', color: 'green' },
-    { id: 'tobias', name: 'Tobias', role: 'Integra', engine: 'codex', model: 'gpt', shape: 'pinwheel', color: 'blue', removed: true },
+    { id: 'tobias', name: 'Tobias', role: 'Integra', engine: 'codex', model: 'gpt', shape: 'clover', color: 'blue', removed: true },
   ],
   conversations: [{ id: 'c1', title: 'Carrinho vazio', agentIds: ['nina', 'tobias'], latest: 'Ontem' }],
   requests: [],
@@ -81,11 +82,11 @@ class Server {
   }
 }
 
-const composer = (page: Page) => page.getByRole('textbox', { name: 'Escreva para o time' })
+const composer = (page: Page) => page.getByRole('textbox', { name: 'Peça, anote ou pergunte' })
 
 async function openConversation(page: Page): Promise<Server> {
   const server = await Server.on(page)
-  await page.goto('/')
+  await page.goto('/#/conversas')
   expect(await server.welcome()).toEqual({ type: 'start', zone: expect.any(String), open: [] })
   await server.next('open')
   server.tell({
@@ -172,11 +173,11 @@ test('a removed agent cannot be chosen nor called', async ({ page }) => {
   await openConversation(page)
   await composer(page).pressSequentially('@')
   await expect(page.getByRole('option')).toHaveText([/Nina/, /Ivo/])
-  await page.getByRole('link', { name: 'Nova conversa' }).click()
+  await openNewConversation(page)
   const dialog = page.getByRole('dialog', { name: 'Nova conversa' })
   await expect(dialog.getByRole('list', { name: 'Quem participa' }).getByRole('listitem')).toHaveText(['Nina'])
-  const others = dialog.getByRole('combobox', { name: 'Adicionar agente' }).locator('option:not([hidden])')
-  await expect(others).toHaveText(['Ivo', 'Criar agente…'])
+  const others = dialog.getByRole('combobox', { name: 'Adicionar bot' }).locator('option:not([hidden])')
+  await expect(others).toHaveText(['Ivo', 'Criar bot…'])
 })
 
 test('a project with no agents shows the first steps, and the dialog can still make one', async ({ page }) => {
@@ -184,27 +185,28 @@ test('a project with no agents shows the first steps, and the dialog can still m
   const server = await Server.on(page)
   await page.goto('/')
   await server.welcome({ ...workspace, agents: [], conversations: [] })
-  await expect(page.getByRole('heading', { level: 1, name: 'Três escolhas e você já conversa' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Quem vai estar com você?' })).toBeVisible()
   await page.evaluate(() => (location.hash = '#/nova'))
   const dialog = page.getByRole('dialog', { name: 'Nova conversa' })
   await dialog.getByRole('textbox', { name: 'O que você precisa' }).fill('@')
   await page.keyboard.press('Enter')
   await expect(dialog).toBeVisible()
-  await dialog.getByRole('button', { name: 'Criar agente' }).click()
+  await dialog.getByRole('button', { name: 'Criar bot' }).click()
   await expect(page.getByRole('textbox', { name: 'Nome' })).toBeVisible()
   expect(problems).toEqual([])
 })
 
 test('an agent is loaded from the server, saved, and a refusal is shown', async ({ page }) => {
   const server = await openConversation(page)
-  await page.getByRole('link', { name: 'Agentes' }).click()
+  server.send({ type: 'workspace', workspace: { ...workspace, modes: [{ personId: 'owner', advanced: true }] } })
+  await page.evaluate(() => (location.hash = '#/agentes'))
   const profile: Profile = {
     name: 'Nina',
     role: 'Escreve',
     instructions: 'Leia antes.',
     engine: 'claude',
     model: 'opus',
-    shape: 'domes',
+    shape: 'arch',
     color: 'orange',
     autonomy: 'ask',
     team: { delegates: false, calls: [], depth: 3 },
@@ -226,6 +228,19 @@ test('an agent is loaded from the server, saved, and a refusal is shown', async 
   await server.reply('updateAgent')
   await expect(page.getByText('Salvo', { exact: true })).toBeVisible()
   await expect(page.getByRole('alert')).toHaveCount(0)
+})
+
+test('the page of a bot asks nothing about engines until everything is shown', async ({ page }) => {
+  const server = await openConversation(page)
+  await page.evaluate(() => (location.hash = '#/agentes/nina'))
+  const bot = workspace.agents[0]
+  await server.reply('profile', {
+    profile: { ...bot, instructions: 'Leia antes.', autonomy: 'ask', team: { delegates: false, calls: [], depth: 3 }, tools: { files: true, commands: true, web: false, browser: false, connectors: [], skills: [] } } as Profile,
+  })
+  await expect(page.getByRole('textbox', { name: 'O que faz' })).toHaveValue('Leia antes.')
+  await expect(page.getByRole('switch', { name: /Abrir páginas/ })).toBeVisible()
+  await expect(page.getByRole('switch', { name: /Rodar comandos/ })).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'Modelo' })).toHaveCount(0)
 })
 
 /** Drops or pastes a small file on an element, as the system would. */
@@ -298,7 +313,8 @@ test('changes show what was renamed, deleted and not opened, and the whole file 
       ],
     },
   })
-  await page.getByRole('button', { name: 'Ver código' }).click()
+  // In the simple mode, what was changed is among the results, and opens the same drawer.
+  await page.getByRole('region', { name: 'Resultados' }).getByRole('button').first().click()
   const drawer = page.getByRole('dialog', { name: 'Mudanças de Nina' })
   await expect(drawer.getByText('(antes velho.rs)')).toBeVisible()
   await expect(drawer.getByText('apagado')).toBeVisible()
@@ -348,7 +364,7 @@ test('a message the server refuses comes back to the field with the reason', asy
 
 test('a conversation the server refuses to start reopens what was typed', async ({ page }) => {
   const server = await openConversation(page)
-  await page.getByRole('link', { name: 'Nova conversa' }).click()
+  await openNewConversation(page)
   const dialog = page.getByRole('dialog', { name: 'Nova conversa' })
   await dialog.getByRole('textbox', { name: 'O que você precisa' }).fill('Desenha o login')
   await page.keyboard.press('Enter')
@@ -357,19 +373,19 @@ test('a conversation the server refuses to start reopens what was typed', async 
   await expect(dialog.getByRole('textbox', { name: 'O que você precisa' })).toHaveValue('Desenha o login')
 })
 
-test('a request answered in another tab leaves the list, without taking the focus away', async ({ page }) => {
+test('a request answered in another tab leaves the first screen, without taking the focus away', async ({ page }) => {
   const approval = { id: 'a1', kind: 'edit' as const, target: 'a.rs', expiresAt: Date.now() + 600_000 }
   const at = { conversationId: 'c1', projectId: 'loja', title: 'Carrinho vazio', messageId: 'r1', agentId: 'nina', at: Date.now() }
   const server = await Server.on(page)
-  await page.goto('/#/pedidos')
+  await page.goto('/')
   await server.welcome({ ...workspace, requests: [{ ...at, approval }, { ...at, approval: { ...approval, id: 'a2', target: 'b.rs' } }] })
-  await server.reply('answered', { answered: [] })
+  await server.reply('home', { home: { callsMe: '', ready: [], coming: [] } })
   const cards = page.getByRole('article', { name: 'Mudar um arquivo' })
   await expect(cards).toHaveCount(2)
-  await cards.first().getByRole('button', { name: 'Autorizar' }).focus()
+  await cards.first().getByRole('button', { name: 'Não autorizar' }).focus()
   server.send({ type: 'workspace', workspace: { ...workspace, requests: [{ ...at, approval: { ...approval, id: 'a2', target: 'b.rs' } }] } })
-  await server.reply('answered', { answered: [{ ...at, approval: { ...approval, answer: 'once' }, answeredAt: Date.now() }] })
+  await server.reply('home', { home: { callsMe: '', ready: [], coming: [] } })
   await expect(cards).toHaveCount(1)
-  await expect(cards.getByRole('button', { name: 'Autorizar' })).toBeFocused()
-  await expect(page.getByRole('heading', { level: 1, name: 'Um pedido espera você' })).toBeVisible()
+  await expect(cards.getByRole('button', { name: 'Não autorizar' })).toBeFocused()
+  await expect(page.getByRole('status').filter({ hasText: 'Um espera você' })).toBeAttached()
 })

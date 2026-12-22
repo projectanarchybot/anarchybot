@@ -5,7 +5,7 @@
   import { latest } from '../lib/latest.svelte'
   import type { Found } from '../lib/protocol'
   import { t } from '../lib/page-texts'
-  import AgentBadge from '../ui/AgentBadge.svelte'
+  import Bot from '../ui/Bot.svelte'
   import Alert from '../ui/Alert.svelte'
   import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
@@ -141,7 +141,7 @@
           }}
         >
           {#if agent}
-            <AgentBadge {agent} />
+            <Bot {agent} />
           {:else}
             <IconTile icon={more.user} tone="field" />
           {/if}

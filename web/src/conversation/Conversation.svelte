@@ -3,24 +3,25 @@
 
   const attachmentsSheet = later(() => import('./AttachmentsSheet.svelte'))
   const changesDrawer = later(() => import('./ChangesDrawer.svelte'))
+  const sideCards = later(() => import('./SideCards.svelte'))
   // Only where a flow runs.
-  const runCard = later(() => import('../flows/RunCard.svelte'))
-  const runSheet = later(() => import('../flows/RunSheet.svelte'))
+  const runStrip = later(() => import('./RunStrip.svelte'))
+  const stopRun = later(() => import('../flows/StopRun.svelte'))
   // Only while a file is being sent.
   const uploads = later(() => import('./Uploads.svelte'))
 </script>
 
 <script lang="ts">
   import { tick, untrack } from 'svelte'
-  import { narrow, touch, useApp, wide } from '../lib/app.svelte'
+  import { narrow, short, touch, useApp, wide } from '../lib/app.svelte'
   import type { ConversationView } from '../lib/conversation.svelte'
   import { choosable } from '../lib/agents'
   import { list } from '../lib/format'
   import { takesFiles } from '../lib/files'
-  import { newAgentHref } from '../lib/route'
+  import { CHATS, newAgentHref, newConversationHref } from '../lib/route'
   import { t } from '../lib/texts'
   import { panelPart } from '../panels/load'
-  import BadgeStack from '../ui/BadgeStack.svelte'
+
   import Button from '../ui/Button.svelte'
   import IconButton from '../ui/IconButton.svelte'
   import Segmented from '../ui/Segmented.svelte'
@@ -62,7 +63,7 @@
   const follower = new Follower(() => untrack(() => conversation.messages[0]?.id))
 
   const run = $derived(app.workspace?.runs?.find((one) => one.conversationId === conversation.id))
-  let following = $state(false)
+
   let reviewing = $state(false)
   let listing = $state(false)
   /** The agent the person wants to ask for a change, once the drawer is out of the way. */
@@ -127,29 +128,26 @@
   }
 </script>
 
-{#snippet pills()}<Pills {conversation} brief={!beside} onsee={see} />{/snippet}
+{#snippet pills()}<Pills {conversation} brief={!beside || short.current} onsee={see} />{/snippet}
 
 <div class="flex h-full min-w-0 flex-1 flex-col gap-3">
   <main
     {@attach takesFiles(add)}
     class="flex min-h-0 flex-1 flex-col mid:overflow-hidden mid:rounded-[24px] mid:surface"
   >
-    <header class="flex h-[72px] flex-none items-center gap-3.5 px-6 max-mid:h-15 max-mid:gap-2.5 max-mid:px-3 mid:border-b mid:border-line">
+    <header class={['flex-none mid:border-b mid:border-line', run && 'border-b border-line']}>
+      <div class={['flex items-center gap-2 px-6 max-mid:gap-2.5 max-mid:px-3', run ? 'pt-4.5 pb-4 max-mid:py-2' : 'h-[72px] max-mid:h-15']}>
       {#if narrow.current}
-        <IconButton icon="chevronLeft" label={t.back} size={44} iconSize={22} href="#/" />
+        <IconButton icon="chevronLeft" label={t.back} size={44} iconSize={22} href={CHATS} />
       {/if}
       <div class="min-w-0 flex-1">
         <h1 class="truncate text-18 font-semibold max-mid:text-16">{conversation.title}</h1>
         <p class="truncate text-13 text-muted">
-          {narrow.current ? names : t.teamIn(names, app.workspace?.project?.name ?? '')}
+          {narrow.current || !app.advanced ? names : t.teamIn(names, app.workspace?.project?.name ?? '')}
         </p>
       </div>
-      {#if !narrow.current}<BadgeStack {agents} />{/if}
-      {#if !beside && run}
-        <Button class="h-11 px-3.5 tabular-nums" onclick={() => (following = true)}>
-          <span class="sr-only">{t.showFlow}:</span>
-          {run.step + 1}/{run.steps.length}
-        </Button>
+      {#if run}
+        {#await stopRun() then { default: StopRun }}<StopRun {run} short class="h-11 px-4 mid:h-10" />{/await}
       {/if}
       {#if !beside && conversation.changes}
         <Button class="h-11 px-3.5" onclick={() => (reviewing = true)}>
@@ -160,7 +158,14 @@
       {#if !narrow.current && app.participates}
         <IconButton icon="userPlus" label={t.callAgent} look="outline" onclick={callSomeone} />
       {/if}
+      {#if app.participates && agents.length === 1 && agents[0]}
+        <IconButton icon="squarePen" label={t.newSubject} look="outline" href={newConversationHref(agents[0].id)} />
+      {/if}
       <MoreMenu {conversation} onattachments={beside ? undefined : () => (listing = true)} />
+      </div>
+      {#if run}
+        {#await runStrip() then { default: RunStrip }}<RunStrip {run} />{/await}
+      {/if}
     </header>
 
     <div class="relative flex min-h-0 flex-1 flex-col">
@@ -184,11 +189,12 @@
     <footer
       class="mx-auto flex w-full max-w-[908px] flex-none flex-col gap-2.5 px-6 pb-5 max-mid:px-3 max-mid:pt-2.5 max-mid:pb-[max(12px,env(safe-area-inset-bottom))]"
     >
-      {#if !beside}{@render pills()}{/if}
+      <!-- Who is at work now is said right above where one writes. -->
+      {@render pills()}
       {#if conversation.uploads.length > 0}
         {#await uploads() then { default: Uploads }}<Uploads {conversation} />{/await}
       {/if}
-      {#if answering && app.participates}
+      {#if answering && app.participates && conversation.draft.trim() !== ''}
         <div class="self-center">
           <Segmented
             label={t.sayWhen}
@@ -217,15 +223,17 @@
 {#if previewing}
   {#await panelPart() then { default: Panel }}<Panel name="preview" />{/await}
 {:else if beside}
-  <aside class="flex w-[300px] flex-none flex-col gap-3" aria-label={t.live}>
-    {@render pills()}
-    {#if run}
-      {#await runCard() then { default: RunCard }}<RunCard {run} />{/await}
+  <aside class="flex w-74 flex-none flex-col gap-3 overflow-y-auto" aria-label={t.live}>
+    {#await sideCards() then { default: SideCards }}
+      <SideCards {conversation} oncall={callSomeone} onreview={() => (reviewing = true)} onremove={takeOut} />
+    {/await}
+    <!-- With everything shown, the changed lines and the files sent each have a card. -->
+    {#if app.advanced}
+      {#if conversation.changes}
+        <ChangesCard changes={conversation.changes} {...totals} onopen={() => (reviewing = true)} />
+      {/if}
+      <AttachmentsCard attachments={conversation.attachments} onadd={attach} onremove={takeOut} />
     {/if}
-    {#if conversation.changes}
-      <ChangesCard changes={conversation.changes} {...totals} onopen={() => (reviewing = true)} />
-    {/if}
-    <AttachmentsCard attachments={conversation.attachments} onadd={attach} onremove={takeOut} />
   </aside>
 {/if}
 
@@ -246,9 +254,6 @@
   {/await}
 {/if}
 
-{#if following && run && !beside}
-  {#await runSheet() then { default: RunSheet }}<RunSheet {run} onclose={() => (following = false)} />{/await}
-{/if}
 
 {#if reviewing && conversation.changes}
   {#await changesDrawer() then { default: ChangesDrawer }}

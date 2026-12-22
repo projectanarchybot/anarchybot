@@ -1,12 +1,13 @@
 import { expect, test, type Page } from '@playwright/test'
+import { addButton, openNewConversation } from './organize'
 
-const composer = (page: Page) => page.getByRole('textbox', { name: 'Escreva para o time' })
+const composer = (page: Page) => page.getByRole('textbox', { name: 'Peça, anote ou pergunte' })
 const distanceFromEnd = (page: Page) =>
   page.locator('[data-scroller]').evaluate((scroller) => scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight)
 
 test('an answer arrives, ends and leaves no pill behind', async ({ page }) => {
-  await page.goto('/?scene=live')
-  await expect(page.getByText('Ivo trabalhando')).toBeVisible()
+  await page.goto('/?scene=live#/conversas')
+  await expect(page.getByText(/^Ivo (trabalhando|está )/)).toBeVisible()
   await expect(page.getByText('Pode enviar.')).toBeVisible()
   await expect(page.getByText('Ivo terminou', { exact: true }).last()).toBeVisible()
   await expect(page.locator('.caret')).toHaveCount(0)
@@ -14,7 +15,7 @@ test('an answer arrives, ends and leaves no pill behind', async ({ page }) => {
 })
 
 test('Enter sends, Shift+Enter breaks the line, and the called agents answer in turn', async ({ page }) => {
-  await page.goto('/?scene=still')
+  await page.goto('/?scene=still#/conversas')
   await composer(page).fill('@Nina, veja isto')
   await composer(page).press('Shift+Enter')
   await composer(page).pressSequentially('@Ivo, revise')
@@ -28,25 +29,25 @@ test('Enter sends, Shift+Enter breaks the line, and the called agents answer in 
 })
 
 test('authorizing shows the result, records the step and clears the request', async ({ page }) => {
-  await page.goto('/?scene=still')
+  await page.goto('/?scene=still#/conversas')
   const card = page.getByRole('region', { name: 'Nina quer rodar um comando' })
   await card.getByRole('button', { name: 'Autorizar' }).click()
   await expect(card.getByRole('button', { name: 'Enviando sua resposta' })).toBeVisible()
   await expect(card.getByRole('button', { name: 'Autorizado' })).toBeVisible()
   await expect(card).toHaveCount(0)
-  await expect(page.getByRole('listitem').filter({ hasText: 'git push origin corrige-pix' })).toBeVisible()
-  await expect(page.getByRole('link', { name: 'Pix cobrado em dobro' })).not.toContainText('espera você')
+  await expect(page.locator('article').getByRole('listitem').filter({ hasText: 'git push origin corrige-pix' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Pix cobrado em dobro' }).getByText('espera você', { exact: true })).toHaveCount(0)
 })
 
 test('refusing marks the step as not done', async ({ page }) => {
-  await page.goto('/?scene=still')
+  await page.goto('/?scene=still#/conversas')
   await page.getByRole('button', { name: 'Recusar' }).click()
-  const step = page.getByRole('listitem').filter({ hasText: 'git push origin corrige-pix' })
+  const step = page.locator('article').getByRole('listitem').filter({ hasText: 'git push origin corrige-pix' })
   await expect(step.getByRole('img', { name: 'Recusado' })).toBeVisible()
 })
 
 test('stopping keeps what was written and offers to continue', async ({ page }) => {
-  await page.goto('/?scene=still')
+  await page.goto('/?scene=still#/conversas')
   await composer(page).fill('@Nina, explica')
   await composer(page).press('Enter')
   await expect(page.getByText('Vou olhar isso agora')).toBeVisible()
@@ -58,7 +59,7 @@ test('stopping keeps what was written and offers to continue', async ({ page }) 
 })
 
 test('the drawer opens, shows the whole file, closes with Escape and gives the focus back', async ({ page }) => {
-  await page.goto('/?scene=still')
+  await page.goto('/?scene=still#/conversas')
   const open = page.getByRole('button', { name: 'Ver código' })
   await open.click()
   const drawer = page.getByRole('dialog', { name: 'Mudanças de Nina' })
@@ -76,7 +77,7 @@ test('the drawer opens, shows the whole file, closes with Escape and gives the f
 
 test('stays at the end while text arrives, but not when the person is reading above', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 480 })
-  await page.goto('/?scene=still')
+  await page.goto('/?scene=still#/conversas')
   await composer(page).fill('@Nina, explica')
   await composer(page).press('Enter')
   await expect(page.getByText('Depois rodo os testes')).toBeVisible()
@@ -126,12 +127,12 @@ test('coming back to a long conversation shows only its end again', async ({ pag
 })
 
 test('a new conversation starts with the chosen agents', async ({ page }) => {
-  await page.goto('/?scene=still')
-  await page.getByRole('link', { name: 'Nova conversa' }).click()
+  await page.goto('/?scene=still#/conversas')
+  await openNewConversation(page)
   const dialog = page.getByRole('dialog', { name: 'Nova conversa' })
   // The latest team comes chosen.
   for (const name of ['Nina', 'Ivo']) await dialog.getByRole('button', { name: `Tirar ${name}` }).click()
-  await dialog.getByRole('combobox', { name: 'Adicionar agente' }).selectOption({ label: 'Dora' })
+  await dialog.getByRole('combobox', { name: 'Adicionar bot' }).selectOption({ label: 'Dora' })
   await dialog.getByRole('textbox', { name: 'O que você precisa' }).fill('Desenha a tela de login')
   await page.keyboard.press('Enter')
   await expect(dialog).toHaveCount(0)
@@ -143,9 +144,9 @@ test('a new conversation starts with the chosen agents', async ({ page }) => {
 })
 
 test('the dialog keeps what was typed, calls with @ and gives the focus back', async ({ page }) => {
-  await page.goto('/?scene=still')
-  const open = page.getByRole('link', { name: 'Nova conversa' })
-  await open.click()
+  await page.goto('/?scene=still#/conversas')
+  const open = addButton(page)
+  await openNewConversation(page)
   const dialog = page.getByRole('dialog', { name: 'Nova conversa' })
   const request = dialog.getByRole('textbox', { name: 'O que você precisa' })
   await expect(request).toBeFocused()
@@ -164,7 +165,7 @@ test('the dialog keeps what was typed, calls with @ and gives the focus back', a
   await expect(page).not.toHaveURL(/nova/)
   await expect(open).toBeFocused()
 
-  await open.click()
+  await openNewConversation(page)
   await expect(request).toHaveValue('Avisa o cliente, @Tobias @')
 })
 
@@ -174,7 +175,7 @@ test('the address of a new conversation opens the dialog, and closing it goes ho
   await dialog.getByRole('button', { name: 'Cancelar' }).click()
   await expect(dialog).toHaveCount(0)
   await expect(page).toHaveURL(/#\/$/)
-  await expect(page.getByRole('heading', { level: 1, name: 'Pix cobrado em dobro' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(/^(Bom dia|Boa tarde|Boa noite)/)
 })
 
 test('a file chosen for a new conversation goes with it', async ({ page }) => {
@@ -188,7 +189,7 @@ test('a file chosen for a new conversation goes with it', async ({ page }) => {
 })
 
 test('a draft waits in its own conversation', async ({ page }) => {
-  await page.goto('/?scene=still')
+  await page.goto('/?scene=still#/conversas')
   await composer(page).fill('rascunho')
   await page.getByRole('link', { name: 'Atualizar dependências' }).click()
   await expect(composer(page)).toHaveValue('')
@@ -197,31 +198,31 @@ test('a draft waits in its own conversation', async ({ page }) => {
 })
 
 test('attached files show up in the list', async ({ page }) => {
-  await page.goto('/?scene=still')
+  await page.goto('/?scene=still#/conversas')
   await page.locator('input[type=file]').setInputFiles({ name: 'nota.txt', mimeType: 'text/plain', buffer: Buffer.alloc(3000) })
   await expect(page.getByRole('listitem').filter({ hasText: 'nota.txt' })).toContainText('3 KB')
 })
 
 test('on the phone, one screen at a time', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
-  await page.goto('/?scene=still')
+  await page.goto('/?scene=still#/conversas')
   await page.getByRole('link', { name: /Pix cobrado em dobro/ }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Pix cobrado em dobro' })).toBeVisible()
   await page.getByRole('link', { name: 'Voltar' }).click()
-  await expect(page.getByRole('heading', { level: 1, name: 'agenda-facil' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Conversas' })).toBeVisible()
 })
 
 test('speaks English to who does', async ({ browser }) => {
   const page = await browser.newPage({ locale: 'en-US' })
-  await page.goto('/?scene=still')
+  await page.goto('/?scene=still#/conversas')
   await expect(page.getByRole('button', { name: 'Authorize', exact: true })).toBeVisible()
   await page.close()
 })
 
 test('typing @ lists who can be called, and the arrows and Enter bring someone in', async ({ page }) => {
-  await page.goto('/?scene=still')
+  await page.goto('/?scene=still#/conversas')
   await composer(page).pressSequentially('Avisa o cliente, @')
-  const options = page.getByRole('listbox', { name: 'Chamar agente' }).getByRole('option')
+  const options = page.getByRole('listbox', { name: 'Chamar bot' }).getByRole('option')
   await expect(options).toHaveText([/Nina.*Espera você/s, /Ivo.*Trabalhando/s, /Tobias.*Entra na conversa/s, /Dora.*Entra na conversa/s])
   await page.keyboard.press('ArrowUp')
   await expect(options.nth(3)).toHaveAttribute('aria-selected', 'true')
@@ -236,9 +237,9 @@ test('typing @ lists who can be called, and the arrows and Enter bring someone i
 })
 
 test('the list narrows, says when nobody has that name, and Escape puts it away', async ({ page }) => {
-  await page.goto('/?scene=still')
+  await page.goto('/?scene=still#/conversas')
   const options = page.getByRole('option')
-  await page.getByRole('button', { name: 'Chamar agente' }).click()
+  await page.getByRole('button', { name: 'Chamar bot' }).click()
   await expect(options).toHaveCount(4)
   await composer(page).pressSequentially('do')
   await expect(options).toHaveText([/Dora/])
@@ -256,7 +257,7 @@ test('the list narrows, says when nobody has that name, and Escape puts it away'
 
 test('the way back to the end says who waits, then who writes, and then nothing', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 480 })
-  await page.goto('/?scene=still')
+  await page.goto('/?scene=still#/conversas')
   const goUp = async () => {
     await page.locator('[data-scroller]').hover()
     await page.mouse.wheel(0, -2000)

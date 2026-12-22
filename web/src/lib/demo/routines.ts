@@ -1,5 +1,5 @@
 /** The routines of the approved drawing, and what asking about them does in the demo. */
-import type { Routine, RoutineQuestion, Run } from '../protocol'
+import type { Home, Routine, RoutineQuestion, Run } from '../protocol'
 import { at, DAY, yesterday } from './data'
 import { replaced, without } from './settings'
 
@@ -28,6 +28,26 @@ export const demoRoutines: Routine[] = [
   routine('site', 'Erro novo no site', 'dora', { kind: 'call' }),
   routine('resumo', 'Resumo do mês', 'ivo', { kind: 'clock', days: [], at: '08:00', monthDay: 1 }, { on: false }),
 ]
+
+/** The ones of the day of the drawings, all on. */
+export const dayRoutines: Routine[] = (
+  [
+    ['contas', 'Contas que vencem', 'tobias', '12:00'],
+    ['noite', 'Resumo da noite', 'nina', '21:00'],
+    ['emails', 'Resumo do e-mail', 'ivo', '08:40'],
+    ['mercado', 'Lista do mercado', 'dora', '18:00'],
+    ['noticias', 'Notícias da manhã', 'lia', '07:30'],
+  ] as const
+).map(([id, name, agentId, time]) =>
+  routine(id, name, agentId, { kind: 'clock', days: [1, 2, 3, 4, 5], at: time }, { projectId: 'casa', task: name }),
+)
+
+/** The next routines in line, as the first screen lists them. */
+export const comingAfter = (list: Routine[]): Home['coming'] =>
+  list
+    .flatMap(({ on, next, agentId, name }) => (on && next !== undefined ? [{ agentId, name, at: next }] : []))
+    .toSorted((a, b) => a.at - b.at)
+    .slice(0, 3)
 
 export function changeRoutines(list: Routine[], question: RoutineQuestion): Routine[] {
   if (question.type === 'routines') return list

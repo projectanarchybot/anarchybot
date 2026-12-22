@@ -26,7 +26,7 @@
   const spoken = $derived(
     conversation.activities
       .filter((activity) => activity.state !== 'working' && activity.state !== 'queued')
-      .map((activity) => describe(activity, (id) => app.agent(id)).bottom)
+      .map((activity) => describe(activity, (id) => app.agent(id)).title)
       .join('. '),
   )
 </script>

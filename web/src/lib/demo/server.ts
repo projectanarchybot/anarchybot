@@ -1,4 +1,4 @@
-import { choosable } from '../agents'
+import { choosable, newProfile } from '../agents'
 import { begin } from '../begin'
 import { parentFolder } from '../folders'
 import {
@@ -28,9 +28,13 @@ import {
   type TerminalLine,
   type Workspace,
   type NewMessage,
+  type Persona,
+  type ReadyBot,
 } from '../protocol'
 import {
   answeredBefore,
+  dueToday,
+  readyAtHome,
   conversations,
   elsewhere,
   folders,
@@ -49,13 +53,14 @@ import {
   wholeFile,
   workspace,
 } from './data'
+import { dayConversations, dayHome, dayWorkspace } from './day'
 import { DemoBrowser } from './browser'
 import { DemoDesk } from './desk'
 import { DemoMemory } from './memory'
 import { asViewer, DemoPeople } from './people'
 import { DemoSkills } from './skills'
 import { changeAutomations, demoAutomations } from './automations'
-import { changeRoutines, demoRoutines } from './routines'
+import { changeRoutines, comingAfter, dayRoutines, demoRoutines } from './routines'
 import { searchIn } from './search'
 import {
   changeSettings,
@@ -72,8 +77,18 @@ import {
 import { changeFlows, demoFlows, startedRun } from './flows'
 import { usageOf } from './usage'
 
-/** `live` keeps going by itself. The others stand still, to be looked at and measured. `first` is before any choice, `keys` the same where only API keys are taken, and `viewer` is someone who only reads. */
-export type Scene = 'live' | 'still' | 'states' | 'limits' | 'offline' | 'hostile' | 'first' | 'keys' | 'team' | 'viewer'
+const READY_BOTS: ReadyBot[] = [
+  { key: 'agenda', shape: 'arch', color: 'orange' },
+  { key: 'money', shape: 'clover', color: 'blue' },
+  { key: 'mail', shape: 'leaf', color: 'green' },
+  { key: 'home', shape: 'shield', color: 'pink' },
+  { key: 'research', shape: 'burst', color: 'yellow' },
+]
+
+type Started = Extract<Question, { type: 'startAssistant' }>
+
+/** `live` keeps going by itself. The others stand still, to be looked at and measured. `first` is before any choice, `keys` the same where only API keys are taken, `viewer` is someone who only reads, and `day` a day of the simple screens. */
+export type Scene = 'live' | 'still' | 'states' | 'limits' | 'offline' | 'hostile' | 'first' | 'keys' | 'team' | 'viewer' | 'day'
 
 type Turn = { conversationId: string; agentId: string; text: string }
 
@@ -92,6 +107,7 @@ export class DemoServer implements Connection {
   #answered: AnsweredRequest[] = answeredBefore
   #people = new DemoPeople()
   #routines = demoRoutines
+  #persona: Persona = { callsMe: 'Marina', manner: 'close', length: 'medium', remember: '', subjects: [] }
   #automations = demoAutomations
   #desk = new DemoDesk()
   #browser = new DemoBrowser()
@@ -117,17 +133,25 @@ export class DemoServer implements Connection {
         ? [{ ...hostile, id: pix.id }]
         : scene === 'team'
           ? [teamwork]
-          : conversations
+          : scene === 'day'
+            ? dayConversations
+            : conversations
     this.#conversations = new Map(list.map((conversation) => [conversation.id, conversation]))
     const isNew = scene === 'first' || scene === 'keys'
     this.#memory = new DemoMemory(isNew)
     this.#skills = new DemoSkills(isNew)
+    if (scene === 'day') {
+      this.#workspace = dayWorkspace
+      this.#flows = []
+      this.#routines = dayRoutines
+      return
+    }
     if (!isNew) {
       this.#workspace = { ...workspace, proposals: this.#memory.waiting, skillProposals: this.#skills.waiting, ...(scene === 'viewer' && asViewer) }
       return
     }
-    const { models } = workspace
-    this.#workspace = { projects: [], models, agents: [], conversations: [], requests: [], live: [] }
+    const { models, modes } = workspace
+    this.#workspace = { projects: [], models, modes, agents: [], conversations: [], requests: [], live: [] }
     this.#settings = scene === 'keys' ? keysOnlySettings : emptySettings
     this.#routines = []
     this.#automations = []
@@ -178,6 +202,23 @@ export class DemoServer implements Connection {
       case 'createAgent':
       case 'updateAgent':
         return this.#keepAgent(question.agentId, question.profile)
+      case 'persona':
+        return this.#persona
+      case 'setPersona':
+        this.#persona = question.persona
+        return
+      case 'readyBots':
+        return READY_BOTS
+      case 'addBot': {
+        const { agentId, name, role, instructions, shape, color } = question
+        return this.#keepAgent(agentId, { ...newProfile(this.#workspace, name), role, instructions, shape, color })
+      }
+      case 'startAssistant':
+        return this.#startAssistant(question)
+      case 'setMode': {
+        const personId = this.#workspace.me?.id ?? 'owner'
+        return this.#setWorkspace({ modes: [{ personId, advanced: question.advanced }] })
+      }
       case 'removeAgent':
         return this.#setWorkspace({
           agents: this.#workspace.agents.map((agent) => (agent.id === question.agentId ? { ...agent, removed: true } : agent)),
@@ -209,6 +250,11 @@ export class DemoServer implements Connection {
         return this.#answer(question.approvalId, question.answer)
       case 'answered':
         return this.#answered
+      case 'home':
+        return {
+          callsMe: this.#persona.callsMe,
+          ...(this.#scene === 'day' ? dayHome : { ready: readyAtHome, coming: comingAfter(this.#routines) }),
+        }
       case 'wholeFile':
         return wholeFile
       case 'terminals':
@@ -299,7 +345,9 @@ export class DemoServer implements Connection {
       case 'removePerson':
       case 'rename':
         return this.#people.answer(question)
-      // No screen of the things or of the calendar yet, so the demonstration keeps none.
+      case 'items':
+        return dueToday
+      // No screen of the board or of the calendar yet, so the demonstration changes neither.
       case 'calendars':
       case 'addCalendar':
       case 'removeCalendar':
@@ -307,7 +355,6 @@ export class DemoServer implements Connection {
       case 'agenda':
       case 'newCalendarFeed':
       case 'endCalendarFeed':
-      case 'items':
       case 'saveItem':
       case 'moveItem':
       case 'startItem':
@@ -426,6 +473,28 @@ export class DemoServer implements Connection {
         clearTimeout(timer)
         resolve([])
       }
+    })
+  }
+
+  /** A new computer also gets a folder to keep the assistant's things in. */
+  #startAssistant({ agentId, conversationId, messageId, name, shape, color, persona, greeting }: Started): void {
+    this.#persona = persona
+    const project = this.#workspace.project ?? { id: 'assistant', name: 'assistant', path: '~/assistant' }
+    this.#setWorkspace({ project, projects: [{ ...project, conversations: 1 }] })
+    this.#keepAgent(agentId, { ...newProfile(this.#workspace, name), shape, color })
+    const message = { id: messageId, agentId, at: Date.now(), text: greeting }
+    this.#conversations.set(conversationId, {
+      id: conversationId,
+      title: greeting,
+      agentIds: [agentId],
+      messages: [message],
+      hasOlder: false,
+      activities: [],
+    })
+    const personId = this.#workspace.me?.id ?? 'owner'
+    this.#setWorkspace({
+      modes: [{ personId, advanced: false, assistantId: agentId }],
+      conversations: [{ id: conversationId, title: greeting, agentIds: [agentId], latest: greeting, waiting: 0 }],
     })
   }
 
@@ -706,7 +775,7 @@ export class DemoServer implements Connection {
   }
 }
 
-const SCENES: readonly Scene[] = ['live', 'still', 'states', 'limits', 'offline', 'hostile', 'first', 'keys', 'team', 'viewer']
+const SCENES: readonly Scene[] = ['live', 'still', 'states', 'limits', 'offline', 'hostile', 'first', 'keys', 'team', 'viewer', 'day']
 
 export function readScene(wanted: string): Scene {
   return SCENES.find((scene) => scene === wanted) ?? 'live'

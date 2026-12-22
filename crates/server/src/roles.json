@@ -16,6 +16,8 @@
     {"type": "searchMemory", "text": "x"},
     {"type": "subscribe", "endpoint": "e", "p256dh": "p", "auth": "a", "language": "en"},
     {"type": "answered"},
+    {"type": "home"},
+    {"type": "readyBots"},
     {"type": "routines"},
     {"type": "automations"},
     {"type": "calendars"},
@@ -95,8 +97,9 @@
     {"type": "refuseSkillProposal", "id": "a"}
   ],
   "owner": [
+    {"type": "addBot", "agentId": "a", "ready": null, "name": "a", "role": "a", "instructions": "a", "shape": "arch", "color": "blue"},
     {"type": "setPersona", "persona": {"callsMe": "", "manner": "close", "length": "medium", "remember": "", "subjects": []}},
-    {"type": "startAssistant", "agentId": "a", "conversationId": "a", "messageId": "a", "name": "a", "shape": "domes", "color": "blue", "persona": {"callsMe": "", "manner": "close", "length": "medium", "remember": "", "subjects": []}, "greeting": "x"},
+    {"type": "startAssistant", "agentId": "a", "conversationId": "a", "messageId": "a", "name": "a", "shape": "arch", "color": "blue", "persona": {"callsMe": "", "manner": "close", "length": "medium", "remember": "", "subjects": []}, "greeting": "x"},
     {"type": "setLimit", "limitUsd": null},
     {"type": "setKey", "engine": "claude"},
     {"type": "connect", "engine": "claude"},

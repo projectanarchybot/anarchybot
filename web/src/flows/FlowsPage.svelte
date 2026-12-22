@@ -1,16 +1,14 @@
 <script lang="ts">
   import { narrow, useApp } from '../lib/app.svelte'
   import type { Flow, Routine, Workspace } from '../lib/protocol'
-  import { flowHref, MORE, NEW_FLOW_ID, newId } from '../lib/route'
+  import { flowHref, APPS, NEW_FLOW_ID, newId } from '../lib/route'
   import { t } from '../lib/page-texts'
   import SectionPage from '../SectionPage.svelte'
-  import Icon from '../ui/Icon.svelte'
-  import IconButton from '../ui/IconButton.svelte'
+  import AddLink from '../ui/AddLink.svelte'
   import FlowForm from './FlowForm.svelte'
   import FlowList from './FlowList.svelte'
   import RunDialog from './RunDialog.svelte'
   import { accepted, newFlow } from './flow'
-  import Views from './Views.svelte'
 
   type Props = { workspace: Workspace }
   let { workspace }: Props = $props()
@@ -41,21 +39,12 @@
 </script>
 
 {#snippet add()}
-  {#if !narrow.current}<Views page="flows" />{/if}
-  {#if !app.participates}
-    <!-- Whoever only reads adds nothing. -->
-  {:else if narrow.current}
-    <IconButton icon="plus" label={t.flows.add} look="strong" size={44} href={flowHref(NEW_FLOW_ID)} />
-  {:else}
-    <a class="flex h-10 flex-none items-center gap-2 rounded-full bg-strong px-4.5 font-medium text-on-strong" href={flowHref(NEW_FLOW_ID)}>
-      <Icon name="plus" size={16} />{t.flows.add}
-    </a>
-  {/if}
+  <!-- Whoever only reads adds nothing. -->
+  {#if app.participates}<AddLink label={t.flows.add} href={flowHref(NEW_FLOW_ID)} />{/if}
 {/snippet}
 
 {#if !narrow.current || !open}
-  <SectionPage title={t.flows.title} note={t.flows.note} back={narrow.current ? MORE : undefined} aside={add}>
-    {#if narrow.current}<div class="pb-3"><Views page="flows" /></div>{/if}
+  <SectionPage app="fluxos" back={narrow.current ? APPS : undefined} aside={add}>
     <!-- The rows have room of their own around them. -->
     <div class="mid:-mx-3">
       {#if flows}<FlowList {workspace} {flows} {routines} selected={id} />{/if}

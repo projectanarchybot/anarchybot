@@ -1,11 +1,12 @@
 <script lang="ts">
   import { hangUnder } from './hang'
   import IconButton from './IconButton.svelte'
+  import type { IconSource } from './icons'
   import Popover from './Popover.svelte'
 
   type Item = { name: string; danger?: boolean; chosen: () => void }
-  type Props = { label: string; size?: number; items: Item[] }
-  let { label, size = 40, items }: Props = $props()
+  type Props = { label: string; size?: number; icon?: IconSource; iconSize?: number; items: Item[] }
+  let { label, size = 40, icon = 'ellipsis', iconSize, items }: Props = $props()
 
   const id = $props.id()
 
@@ -19,9 +20,9 @@
   }
 </script>
 
-<!-- What can be done with one line of a list, behind its button of more options. -->
+<!-- What can be done with one line of a list, or added under a title, behind one button. -->
 <span class="flex flex-none" bind:this={opener}>
-  <IconButton icon="ellipsis" {label} {size} popovertarget={id} />
+  <IconButton {icon} {label} {size} {iconSize} popovertarget={id} />
 </span>
 <Popover
   {id}

@@ -11,6 +11,7 @@ pub(crate) fn least(command: &Command) -> Role {
         // Reading, and what is of the asking browser alone.
         Command::Agenda { .. }
         | Command::Answered
+        | Command::Home
         | Command::Automations
         | Command::Calendars
         | Command::EndSession { .. }
@@ -35,6 +36,7 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::SkillVersions { .. }
         | Command::Skills
         | Command::Persona
+        | Command::ReadyBots
         | Command::SetMode { .. }
         | Command::Start { .. }
         | Command::Subscribe { .. }
@@ -107,6 +109,7 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::ExportPlan
         | Command::Export { .. }
         | Command::SetPersona { .. }
+        | Command::AddBot { .. }
         | Command::StartAssistant { .. }
         | Command::CloseTerminal { .. }
         | Command::Connect { .. }
@@ -190,7 +193,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 134);
+        assert_eq!(kinds.len(), 137);
         Ok(())
     }
 }

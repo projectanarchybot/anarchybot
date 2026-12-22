@@ -8,7 +8,7 @@ const median = (values: number[]) => values.toSorted((a, b) => a - b)[Math.floor
 const show = (values: number[]) => values.map((value) => value.toFixed(1)).join(', ')
 
 test('opens fast with everything cached', async ({ page }) => {
-  await page.goto('/?scene=still')
+  await page.goto('/?scene=still#/conversas')
   const times: number[] = []
   for (let i = 0; i < 7; i++) {
     await page.reload()
@@ -42,14 +42,14 @@ const switchTo = (page: Page, title: string) =>
   }, title)
 
 test('changes conversation without a wait', async ({ page }) => {
-  await page.goto('/?scene=still')
+  await page.goto('/?scene=still#/conversas')
   await expect(page.locator('article').first()).toBeVisible()
   const firsts: number[] = []
   // One of these may take three times another on the same machine: a few say nothing.
   for (let i = 0; i < 15; i++) {
     // Leaves and comes back: a reload would return straight to the conversation being measured.
     await page.goto('about:blank')
-    await page.goto('/?scene=still')
+    await page.goto('/?scene=still#/conversas')
     await expect(page.getByRole('heading', { level: 1, name: 'Pix cobrado em dobro' })).toBeVisible()
     firsts.push(await switchTo(page, 'Tela de agenda no celular'))
   }
@@ -63,14 +63,14 @@ test('changes conversation without a wait', async ({ page }) => {
 })
 
 test('text arriving never holds the page', async ({ page }) => {
-  await page.goto('/?scene=still')
+  await page.goto('/?scene=still#/conversas')
   await expect(page.locator('article').first()).toBeVisible()
   await page.evaluate(() => {
     const holds: number[] = []
     Object.assign(window, { holds })
     new PerformanceObserver((list) => holds.push(...list.getEntries().map((entry) => entry.duration))).observe({ type: 'longtask' })
   })
-  await page.getByRole('textbox', { name: 'Escreva para o time' }).fill('@Nina, explica')
+  await page.getByRole('textbox', { name: 'Peça, anote ou pergunte' }).fill('@Nina, explica')
   await page.keyboard.press('Enter')
   await expect(page.getByText('volto com o resultado')).toBeVisible()
   const holds = await page.evaluate(() => (window as unknown as { holds: number[] }).holds)

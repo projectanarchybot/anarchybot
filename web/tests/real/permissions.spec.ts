@@ -1,9 +1,9 @@
 import { expect, type Page } from '@playwright/test'
-import { begin, createAgent, test, type RealServer } from './server'
+import { begin, createAgent, test, type RealServer, enter } from './server'
 
 /** Nina wants to run `make` and waits for the person. */
 async function asking(page: Page, server: RealServer) {
-  await page.goto(server.link)
+  await enter(page, server)
   await createAgent(page, 'Nina')
   await begin(page, 'use bash make')
   const card = page.getByRole('region', { name: 'Nina quer rodar um comando' })
@@ -21,12 +21,12 @@ test('the person allows in the conversation and the turn goes on', async ({ page
   await expect(card).toHaveCount(0)
 })
 
-test('the person refuses from the requests screen', async ({ page, server }) => {
+test('the person refuses from the first screen', async ({ page, server }) => {
   await asking(page, server)
   const conversation = page.url()
-  await page.evaluate(() => (location.hash = '#/pedidos'))
-  await page.getByRole('article', { name: 'Rodar um comando' }).getByRole('button', { name: 'Recusar' }).click()
-  await expect(page.getByRole('heading', { level: 1, name: 'Nenhum pedido esperando' })).toBeVisible()
+  await page.evaluate(() => (location.hash = '#/'))
+  await page.getByRole('article', { name: 'Rodar um comando' }).getByRole('button', { name: 'Não autorizar' }).click()
+  await expect(page.getByRole('article', { name: 'Rodar um comando' })).toHaveCount(0)
   await page.goto(conversation)
   await expect(said(page, 'no')).toBeVisible()
 })
