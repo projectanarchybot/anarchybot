@@ -203,6 +203,12 @@ async fn taking_up_what_a_teammate_asked_never_gives_it_more() -> Result<()> {
         .context("no second request")?;
     assert_eq!(again.target, "make --other");
     team.core.answer(again.id, Answer::Refuse).await?;
+    // The "yes, once" was spent by the first use.
+    let once_more = next_request(&mut events)
+        .await?
+        .context("no third request")?;
+    assert_eq!(once_more.target, "make");
+    team.core.answer(once_more.id, Answer::Refuse).await?;
     until_done(&mut events, &id, &ivo).await?;
     Ok(())
 }

@@ -160,6 +160,8 @@ pub(crate) async fn converse(
             }
         }
         let next = tokio::select! {
+            // In the order written: a stop is heard before what a use it stopped had to say.
+            biased;
             () = stop.cancelled(), if deadline.is_none() => Next::Stop,
             () = said.notified(), if deadline.is_none() => Next::Said,
             () = sleep_until(deadline.unwrap_or_else(Instant::now)), if deadline.is_some() => {

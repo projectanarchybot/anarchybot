@@ -482,9 +482,7 @@ impl Core {
         conversation_id: ConversationId,
         agent_id: AgentId,
     ) -> Result<(), CoreError> {
-        // What it asked of others ends with it.
         let asked = Askers::Agent(conversation_id.clone(), agent_id.clone());
-        self.inner.withdraw(asked).await;
         let (running, cancelled) = self
             .inner
             .store
@@ -499,6 +497,9 @@ impl Core {
             Some(turn) => self.inner.signals(turn).await.stop.cancel(),
             None => self.inner.tell_activities(&conversation_id, None).await,
         }
+        // What it asked of others ends with it. Only after it was told to stop, so that it never
+        // takes their end for an answer and goes on.
+        self.inner.withdraw(asked).await;
         Ok(())
     }
 

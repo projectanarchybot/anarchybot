@@ -120,8 +120,11 @@ impl Toolbox {
             return;
         }
         if let Some(request) = AskRequest::parse(&call.tool, &call.input) {
+            let name = request.map_or_else(|_| String::new(), |request| request.name);
+            // Shown as the person wrote it, however the model did.
+            let known = self.envoy.as_ref().and_then(|envoy| envoy.name_of(&name));
             call.action = Action::Ask {
-                name: request.map_or_else(|_| String::new(), |request| request.name),
+                name: known.unwrap_or(name),
             };
         } else if let Some(request) = MemoryRequest::parse(&call.tool, &call.input) {
             call.action = Action::Memory {

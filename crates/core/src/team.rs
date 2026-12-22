@@ -274,6 +274,11 @@ impl Envoy {
         self.answered.swap(false, Ordering::Relaxed)
     }
 
+    /// The name of a teammate that can be asked, as written in its profile.
+    pub(crate) fn name_of(&self, name: &str) -> Option<String> {
+        self.mates.named(name).map(|mate| mate.name.clone())
+    }
+
     pub(crate) async fn ask(self: Arc<Self>, request: AskRequest) -> ToolReply {
         let AskRequest { name, task } = request;
         let Some(mate) = self.mates.named(&name) else {
