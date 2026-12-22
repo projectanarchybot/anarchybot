@@ -252,13 +252,15 @@ impl Tab {
         Ok(self.socket.send(Message::Text(text)).await?)
     }
 
-    /// How the server ended the connection: `None` when it broke before a reason arrived.
+    /// How the server ended the connection: `None` when it gave no reason.
     async fn closing_code(&mut self) -> Result<Option<u16>> {
         loop {
             match timeout(PATIENCE, self.socket.next()).await? {
                 Some(Ok(Message::Ping(_))) => {}
                 Some(Ok(Message::Text(text))) if text.contains(r#""type":"workspace""#) => {}
-                Some(Ok(Message::Close(Some(close)))) => return Ok(Some(close.code.into())),
+                Some(Ok(Message::Close(close))) => {
+                    return Ok(close.map(|close| close.code.into()));
+                }
                 Some(Ok(message)) => bail!("not closed: {message}"),
                 Some(Err(_)) | None => return Ok(None),
             }
