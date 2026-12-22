@@ -1,10 +1,10 @@
 //! What a bot leaves for later, and what a routine does besides running. The clock of the test is
 //! the time it gives: nothing here waits for a time to come.
 
-use anarchy_store::{Check, Item, PersonId, Routine, RoutinePlan, Rules, TurnState, Wait, When};
+use anarchy_store::{Check, Item, PersonId, Routine, RoutinePlan, TurnState, Wait, When};
 use anyhow::Context;
 use engine_lab::FakePage;
-use jiff::{SignedDuration, Zoned};
+use jiff::{Timestamp, tz::TimeZone};
 use serde_json::{Value, json};
 use tokio::time::timeout;
 
@@ -20,13 +20,14 @@ const MINUTE: i64 = 60 * 1000;
 const DAY: i64 = 24 * 60 * MINUTE;
 
 fn now() -> i64 {
-    Zoned::now().timestamp().as_millisecond()
+    Timestamp::now().as_millisecond()
 }
 
 /// The local date and hour some hours from now, as a bot writes it.
 fn ahead(hours: i64) -> String {
-    let then = Zoned::now().saturating_add(SignedDuration::from_hours(hours));
-    then.strftime("%Y-%m-%dT%H:%M").to_string()
+    let then = Timestamp::from_millisecond(now() + hours * 60 * MINUTE).unwrap_or_default();
+    let local = then.to_zoned_datetime(TimeZone::system()).datetime();
+    local.strftime("%Y-%m-%dT%H:%M").to_string()
 }
 
 fn come_back(note: &str) -> String {
