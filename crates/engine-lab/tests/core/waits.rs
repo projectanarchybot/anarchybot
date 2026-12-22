@@ -1,7 +1,7 @@
 //! What a bot leaves for later, and what a routine does besides running. The clock of the test is
 //! the time it gives: nothing here waits for a time to come.
 
-use anarchy_store::{Check, Item, PersonId, Routine, RoutinePlan, TurnState, Wait, When};
+use anarchy_store::{Check, Item, PersonId, Place, Routine, RoutinePlan, TurnState, Wait, When};
 use anyhow::Context;
 use engine_lab::FakePage;
 use jiff::{Timestamp, tz::TimeZone};
@@ -315,7 +315,8 @@ async fn run_to_the_end(team: &Team, plan: &RoutinePlan) -> Result<()> {
 
 #[tokio::test]
 async fn a_third_failure_in_a_row_turns_the_routine_off() -> Result<()> {
-    let (team, plan) = with_plan("signed-out", When::Call, |_| {}).await?;
+    // Each in its own conversation: the fake tool would read an earlier failed task with the new.
+    let (team, plan) = with_plan("signed-out", When::Call, |plan| plan.place = Place::New).await?;
 
     for _ in 0..2 {
         run_to_the_end(&team, &plan).await?;
