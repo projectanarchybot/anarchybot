@@ -132,8 +132,9 @@ async fn a_thing_made_or_done_is_told_to_the_bot() -> Result<()> {
 
 #[tokio::test]
 async fn a_thing_that_is_due_or_late_is_told_once() -> Result<()> {
-    let (team, nina) = team_of_one(Engine::Claude, 4).await?;
     for event in ["item_due", "item_late"] {
+        // A team for each, so that the thing of one is not also the other's.
+        let (team, nina) = team_of_one(Engine::Claude, 4).await?;
         let plan = plan(event, vec![step(&nina, "echo venceu")]);
         save(&team, &plan).await?;
         let mut events = team.core.watch();
@@ -148,8 +149,7 @@ async fn a_thing_that_is_due_or_late_is_told_once() -> Result<()> {
         done(&team, &mut events, &plan.id).await?;
 
         let automation = kept(&team, &plan.id).await?;
-        assert!(automation.times >= 1, "{event}");
-        assert_eq!(automation.runs.len(), automation.times as usize);
+        assert_eq!((automation.times, automation.runs.len()), (1, 1), "{event}");
     }
     Ok(())
 }
