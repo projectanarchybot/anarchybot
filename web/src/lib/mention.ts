@@ -8,6 +8,15 @@ export function mentionAt(text: string, caret: number): Mention | undefined {
   return query === undefined ? undefined : { start: caret - query.length - 1, query }
 }
 
+/**
+ * The calls already whole in what is being written. Undefined while it is too early to know who is meant, because nothing
+ * was written yet or the first call is still being chosen.
+ */
+export function callsIn(text: string): string | undefined {
+  if (/^\s*(?:@\S*)?$/.test(text)) return undefined
+  return (text.match(/(?<![\p{L}\p{N}_.-])@[\p{L}\p{N}_-]+(?![\p{L}\p{N}_-]|$)/gu) ?? []).join(' ')
+}
+
 /** Who can still be meant, those already in the conversation first. Nobody is left to choose once the name is whole. */
 export function choices(agents: Agent[], presentIds: string[], query: string): Agent[] | 'whole' {
   const wanted = plain(query)

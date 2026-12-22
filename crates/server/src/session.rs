@@ -9,17 +9,17 @@ use std::{
 
 use anarchy_core::{CoreError, OpenConversation, Request};
 use anarchy_store::{
-    AgentId, BrowserId, ConversationId, MessageId, Month, Profile, ProjectId, StoreError,
+    AgentId, BrowserId, ConversationId, MessageId, Month, Profile, ProjectId, RoutineId, StoreError,
 };
 use axum::extract::ws::{Utf8Bytes, close_code};
 
 use crate::{
-    App, folders,
+    App, folders, http,
     hub::{Moment, Tab},
     settings,
     wire::{
-        Change, Command, Conversation, Doing, Notice, Older, Payload, Reason, Refusal, Shown,
-        Stamped, Written, frame,
+        CallAddress, Change, Command, Conversation, Doing, Notice, Older, Payload, Reason, Refusal,
+        Routines, Shown, Stamped, Written, frame,
     },
     workspace,
 };
@@ -184,11 +184,9 @@ impl Session {
                 agent_ids,
                 message,
             } => {
-                let project_id = self.project.clone();
-                let project_id = project_id.ok_or(StoreError::NotFound("project"))?;
                 core.create_conversation(
                     conversation_id.clone(),
-                    project_id,
+                    self.project()?,
                     agent_ids,
                     message.into(),
                 )
@@ -270,6 +268,20 @@ impl Session {
                 })?;
                 return Ok(Some(Payload::Code(code)));
             }
+            Command::Routines => return self.routines().await,
+            Command::PutRoutine { routine } => {
+                core.save_routine(self.project()?, routine).await?;
+                return self.routines().await;
+            }
+            Command::RemoveRoutine { id } => {
+                core.remove_routine(id).await?;
+                return self.routines().await;
+            }
+            Command::RunRoutine { id } => {
+                core.run_routine(id).await?;
+                return self.routines().await;
+            }
+            Command::NewCallAddress { id } => return self.new_call_address(id).await,
             // Dealt with before: they answer in their own way.
             Command::Start { .. }
             | Command::Older { .. }
@@ -286,6 +298,27 @@ impl Session {
             | Command::SetLimit { .. } => {}
         }
         Ok(None)
+    }
+
+    fn project(&self) -> Result<ProjectId, CoreError> {
+        let project = self.project.clone();
+        Ok(project.ok_or(StoreError::NotFound("project"))?)
+    }
+
+    async fn routines(&self) -> Result<Option<Payload>, CoreError> {
+        let routines = Routines {
+            list: self.app.core.routines(self.project()?).await?,
+            public: self.app.access.is_public(),
+        };
+        Ok(Some(Payload::Routines(routines)))
+    }
+
+    async fn new_call_address(&self, id: RoutineId) -> Result<Option<Payload>, CoreError> {
+        let secret = self.app.core.new_call_secret(id.clone()).await?;
+        Ok(Some(Payload::CallAddress(CallAddress {
+            url: format!("{}{}/{id}", self.app.access.address(), http::CALL),
+            secret: secret.expose().to_owned(),
+        })))
     }
 
     async fn switch(&mut self, project_id: Option<&ProjectId>) -> Result<ProjectId, CoreError> {
@@ -500,6 +533,7 @@ fn refusal(error: &CoreError) -> Refusal {
         CoreError::NotSignedIn => Reason::NotSignedIn,
         CoreError::Offline => Reason::Offline,
         CoreError::Invalid(_) => Reason::Invalid,
+        CoreError::Busy => Reason::Busy,
         _ => Reason::Server,
     };
     Refusal {
@@ -516,6 +550,7 @@ fn explain(error: &CoreError) -> String {
         | CoreError::NotInstalled
         | CoreError::NotSignedIn
         | CoreError::Offline
+        | CoreError::Busy
         | CoreError::Store(StoreError::NotFound(_) | StoreError::Taken) => error.to_string(),
         _ => {
             tracing::error!(error = error as &dyn std::error::Error, "a request failed");

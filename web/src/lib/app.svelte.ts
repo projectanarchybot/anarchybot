@@ -202,6 +202,11 @@ export class App {
     this.#connection.send(conversation.id, message)
   }
 
+  /** Lets the server prepare whoever `text` is going to be answered by. */
+  typing(conversation: ConversationView, text: string): void {
+    this.#connection.typing?.(conversation.id, text)
+  }
+
   /** `until` is an older message that has to come along. */
   async loadOlder(conversation: ConversationView, until?: string): Promise<void> {
     const first = conversation.messages[0]

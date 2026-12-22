@@ -3,6 +3,7 @@
 mod access;
 mod attachments;
 mod backups;
+mod calls;
 mod connection;
 mod entry;
 mod files;
@@ -83,6 +84,7 @@ pub(crate) struct App {
     hub: Arc<Hub>,
     access: Access,
     backups: Backups,
+    calls: calls::Limit,
     home: Home,
     screen: Screen,
     /// Tells this run of the server from any other.
@@ -149,6 +151,7 @@ impl Server {
             access,
             // Absolute, because it is shown to whoever restores from another folder.
             backups: Backups::new(data.join(BACKUPS)),
+            calls: calls::Limit::default(),
             home: Home::new(config.home),
             screen,
             run: uuid::Uuid::new_v4().simple().to_string(),

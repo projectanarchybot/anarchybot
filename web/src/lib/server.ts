@@ -108,6 +108,11 @@ export class LiveServer implements Connection {
     return this.ask({ type: 'wholeFile', conversationId, path })
   }
 
+  /** Only worth something now: it is not kept for when the connection comes back. */
+  typing(conversationId: string, text: string): void {
+    this.#write({ type: 'typing', conversationId, text, request: ++this.#requests })
+  }
+
   send(conversationId: string, { id, text }: Message): void {
     this.#command({ type: 'send', conversationId, message: { id, text } })
   }

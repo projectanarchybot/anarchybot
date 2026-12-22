@@ -1,6 +1,8 @@
 <script lang="ts">
-  import { narrow } from '../lib/app.svelte'
+  import { untrack } from 'svelte'
+  import { narrow, useApp } from '../lib/app.svelte'
   import type { ConversationView } from '../lib/conversation.svelte'
+  import { callsIn } from '../lib/mention'
   import { t } from '../lib/texts'
   import Alert from '../ui/Alert.svelte'
   import IconButton from '../ui/IconButton.svelte'
@@ -14,6 +16,14 @@
     onattach?: () => void
   }
   let { conversation, field = $bindable(), onsend, onattach }: Props = $props()
+
+  const app = useApp()
+
+  // Told once, and again when someone else is called, not at each letter.
+  const calls = $derived(callsIn(conversation.draft))
+  $effect(() => {
+    if (calls !== undefined) untrack(() => app.typing(conversation, conversation.draft))
+  })
 
   const size = $derived(narrow.current ? 44 : 40)
 

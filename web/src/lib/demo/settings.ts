@@ -50,11 +50,11 @@ const withEngine = (settings: Settings, engine: Engine, change: Partial<Settings
   engines: settings.engines.map((one) => (one.engine === engine ? { ...one, ...change } : one)),
 })
 
-function replaced<T extends { id: string }>(list: T[], next: T): T[] {
+export function replaced<T extends { id: string }>(list: T[], next: T): T[] {
   return list.some((one) => one.id === next.id) ? list.map((one) => (one.id === next.id ? next : one)) : [...list, next]
 }
 
-const without = <T extends { id: string }>(list: T[], id: string): T[] => list.filter((one) => one.id !== id)
+export const without = <T extends { id: string }>(list: T[], id: string): T[] => list.filter((one) => one.id !== id)
 
 /** The settings after the change asked for. */
 export function changeSettings(settings: Settings, question: SettingsQuestion): Settings {

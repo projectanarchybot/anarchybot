@@ -13,7 +13,7 @@ use axum::{
 };
 
 use crate::{
-    App, access, attachments, connection, entry, files,
+    App, access, attachments, calls, connection, entry, files,
     wire::{Notice, frame},
 };
 
@@ -31,6 +31,8 @@ const LIVE: &str = "/live";
 const SESSION: &str = "/session";
 const FILES: &str = "/files";
 pub(crate) const HEALTH: &str = "/health";
+/// Where outside services call the routines.
+pub(crate) const CALL: &str = "/call";
 
 pub(crate) fn router(app: Arc<App>) -> Router {
     let sign_in = post(entry::sign_in).layer(DefaultBodyLimit::max(LARGEST_BODY));
@@ -42,6 +44,7 @@ pub(crate) fn router(app: Arc<App>) -> Router {
         // Read as it arrives and held to its own limit.
         .route(FILES, post(attachments::upload))
         .route("/files/{id}", get(attachments::download))
+        .route("/call/{id}", post(calls::call))
         .fallback(files::file)
         .layer(middleware::from_fn_with_state(Arc::clone(&app), guard))
         .with_state(app)
@@ -72,13 +75,22 @@ async fn guard(State(app): State<Arc<App>>, mut request: Request, next: Next) ->
 }
 
 /// The page and its files are for anyone on this machine; the socket and the files of the person
-/// are only for who entered.
+/// are only for who entered; a routine is called with its own secret.
 async fn admit(app: &App, request: &mut Request) -> Result<(), Response> {
     let refuse = |status: StatusCode, why: &'static str| Err((status, why).into_response());
     let path = request.uri().path();
     let posting = *request.method() == Method::POST;
     let entering = path == SESSION && posting;
     let uploading = path == FILES && posting;
+    // A call comes from an outside service, with no cookie and by whatever name it knows the server.
+    // It proves itself with the secret of its address.
+    if posting
+        && path
+            .strip_prefix(CALL)
+            .is_some_and(|id| id.starts_with('/'))
+    {
+        return Ok(());
+    }
     if !(entering || uploading || matches!(*request.method(), Method::GET | Method::HEAD)) {
         return refuse(StatusCode::METHOD_NOT_ALLOWED, "Only reading is allowed.");
     }

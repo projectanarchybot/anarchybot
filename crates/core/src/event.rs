@@ -10,6 +10,8 @@ use crate::Changes;
 pub enum Event {
     /// The projects, the agents or the list of conversations changed.
     Workspace,
+    /// A routine was made, changed, removed or run.
+    Routines,
     Message {
         conversation_id: ConversationId,
         message: Message,

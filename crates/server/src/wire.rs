@@ -4,7 +4,8 @@ use anarchy_core::{Activity, ActivityState, Changes, DiffLine, Event, Secret};
 use anarchy_store::{
     Agent, AgentId, AgentSpending, Answer, Approval, ApprovalId, Asked, Attachment, AttachmentId,
     BrowserId, Color, ConnectorError, ConnectorId, ConversationId, Engine, FailureKind, Found,
-    Message, MessageId, MonthUsage, Profile, ProjectId, SecretId, Shape, Step, StepKind,
+    Message, MessageId, MonthUsage, Profile, ProjectId, Routine, RoutineId, RoutinePlan, SecretId,
+    Shape, Step, StepKind,
 };
 use axum::extract::ws::Utf8Bytes;
 use serde::{Deserialize, Serialize};
@@ -139,6 +140,20 @@ pub(crate) enum Command {
         conversation_id: ConversationId,
         path: String,
     },
+    /// The routines of the project of the tab. Each command about them answers with the list.
+    Routines,
+    PutRoutine {
+        routine: RoutinePlan,
+    },
+    RemoveRoutine {
+        id: RoutineId,
+    },
+    RunRoutine {
+        id: RoutineId,
+    },
+    NewCallAddress {
+        id: RoutineId,
+    },
 }
 
 #[derive(Debug, Deserialize)]
@@ -204,6 +219,7 @@ pub(crate) enum Reason {
     NotSignedIn,
     Offline,
     Invalid,
+    Busy,
     Server,
 }
 
@@ -221,6 +237,22 @@ pub(crate) enum Payload {
     Answered(Vec<Asked>),
     Found(Vec<Found>),
     Usage(MonthUsage),
+    Routines(Routines),
+    CallAddress(CallAddress),
+}
+
+#[derive(Debug, Serialize)]
+pub(crate) struct Routines {
+    pub(crate) list: Vec<Routine>,
+    /// Services outside this machine can reach the server.
+    pub(crate) public: bool,
+}
+
+/// Told once: only the server keeps it, encrypted.
+#[derive(Debug, Serialize)]
+pub(crate) struct CallAddress {
+    pub(crate) url: String,
+    pub(crate) secret: String,
 }
 
 #[derive(Debug, Serialize)]
@@ -342,6 +374,9 @@ pub(crate) struct Workspace<'a> {
     /// Waiting for the person, in all projects.
     pub(crate) requests: &'a [Asked],
     pub(crate) spend: Spend,
+    /// Another one means the routines are to be asked for again.
+    #[serde(rename = "routinesRev", skip_serializing_if = "is_zero")]
+    pub(crate) routines_rev: u32,
 }
 
 /// What was spent this month.
@@ -635,7 +670,7 @@ impl Change {
     /// The change an event makes to one conversation, and to which.
     pub(crate) fn of(event: Event) -> Option<(ConversationId, Self)> {
         let change = match event {
-            Event::Workspace => return None,
+            Event::Workspace | Event::Routines => return None,
             Event::Team {
                 conversation_id,
                 agent_ids,

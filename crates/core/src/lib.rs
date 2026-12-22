@@ -16,6 +16,7 @@ mod policy;
 mod prices;
 mod projects;
 mod prompt;
+mod routines;
 mod secrets;
 mod steps;
 mod toolbox;
@@ -52,6 +53,7 @@ pub use changes::{Changes, DiffLine, FileChange, LineKind};
 pub use engines::Programs;
 pub use error::CoreError;
 pub use event::{Activity, ActivityState, Event};
+pub use routines::Proof;
 pub use vault::{Secret, Vault};
 
 use accounts::Accounts;
@@ -149,6 +151,8 @@ struct Inner {
     order: Mutex<()>,
     /// Something new may be waiting in the queue.
     wake: Notify,
+    /// The next time a routine runs by the clock may be another.
+    rescheduled: Notify,
     /// How to stop each running turn. Whoever comes first, the turn or the one who wants to stop
     /// it, creates the entry.
     stops: Mutex<HashMap<TurnId, CancellationToken>>,
@@ -205,6 +209,7 @@ impl Core {
             events: broadcast::Sender::new(EVENT_QUEUE),
             order: Mutex::default(),
             wake: Notify::new(),
+            rescheduled: Notify::new(),
             stops: Mutex::default(),
             turns_at_once: settings.turns_at_once.max(1),
             files: Files::new(std::path::absolute(&settings.files)?),
@@ -222,10 +227,8 @@ impl Core {
         inner.load_connectors().await?;
         let watched = inner.events.subscribe();
         let scheduler = tokio::spawn(turn::schedule(Arc::clone(&inner), stop.clone()));
-        let indexing = history::index_older(Arc::clone(&inner));
-        inner
-            .tasks
-            .spawn(stop.clone().run_until_cancelled_owned(indexing));
+        inner.spawn(history::index_older(Arc::clone(&inner)));
+        inner.spawn(routines::keep_time(Arc::clone(&inner)));
         let core = Self {
             inner,
             stop: stop.drop_guard(),
@@ -318,6 +321,8 @@ impl Core {
     /// Fails when there is no such agent.
     pub async fn remove_agent(&self, id: AgentId) -> Result<(), CoreError> {
         let removal = self.inner.store.remove_agent(id, now()).await?;
+        // Its routines turned themselves off.
+        self.inner.tell(Event::Routines);
         for turn in removal.running {
             self.inner.stop_signal(turn).await.cancel();
         }
@@ -440,28 +445,10 @@ impl Core {
         let Sent::New { joined } = sent else {
             return Ok(());
         };
-        self.inner.tell(Event::Message {
-            conversation_id: id.clone(),
-            message: anarchy_store::Message {
-                id: message.id,
-                agent_id: None,
-                at: message.at,
-                text: message.text,
-                open: false,
-                steps: Vec::new(),
-                approval: None,
-            },
-        });
-        if !joined.is_empty() {
-            self.inner.tell(Event::Team {
-                conversation_id: id.clone(),
-                agent_ids: [conversation.agent_ids, joined].concat(),
-            });
-        }
+        let team = (!joined.is_empty()).then(|| [conversation.agent_ids, joined].concat());
+        self.inner.tell_message(&id, message, None, team);
         drop(order);
-        self.inner.wake.notify_one();
-        self.inner.tell_activities(&id, None).await;
-        self.inner.tell(Event::Workspace);
+        self.inner.follow_up(&id).await;
         Ok(())
     }
 
@@ -518,6 +505,43 @@ impl Inner {
     fn spawn(&self, work: impl Future<Output = ()> + Send + 'static) {
         self.tasks
             .spawn(self.stop.clone().run_until_cancelled_owned(work));
+    }
+
+    /// Tells of a message that was just saved, from the person or in their place. The caller
+    /// holds the order, and then calls [`Inner::follow_up`].
+    fn tell_message(
+        &self,
+        conversation_id: &ConversationId,
+        message: NewMessage,
+        routine: Option<String>,
+        team: Option<Vec<AgentId>>,
+    ) {
+        self.tell(Event::Message {
+            conversation_id: conversation_id.clone(),
+            message: anarchy_store::Message {
+                id: message.id,
+                agent_id: None,
+                routine,
+                at: message.at,
+                text: message.text,
+                open: false,
+                steps: Vec::new(),
+                approval: None,
+            },
+        });
+        if let Some(agent_ids) = team {
+            self.tell(Event::Team {
+                conversation_id: conversation_id.clone(),
+                agent_ids,
+            });
+        }
+    }
+
+    /// Puts who is in line to work after a new message.
+    async fn follow_up(&self, conversation_id: &ConversationId) {
+        self.wake.notify_one();
+        self.tell_activities(conversation_id, None).await;
+        self.tell(Event::Workspace);
     }
 
     fn tell(&self, event: Event) {

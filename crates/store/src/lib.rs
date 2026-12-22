@@ -14,6 +14,7 @@ mod conversations;
 mod error;
 mod overview;
 mod readers;
+mod routines;
 mod schema;
 mod search;
 mod secrets;
@@ -43,6 +44,7 @@ pub use connectors::Connector;
 pub use conversations::Sent;
 pub use error::StoreError;
 pub use overview::ProjectUse;
+pub use routines::{Fired, Firing, Routine, RoutinePlan, RoutineRun, When};
 pub use search::Found;
 pub use secrets::{Sealed, SecretSummary};
 pub use spending::{AgentSpending, Over, Spending};
@@ -51,9 +53,9 @@ pub use types::{
     Agent, AgentId, AgentTurn, Answer, Answered, Approval, ApprovalId, Asked, Attached, Attachment,
     AttachmentId, AttachmentKind, Autonomy, Before, BrowserId, Changed, Color, ConnectorError,
     ConnectorId, Conversation, ConversationId, ConversationSummary, Engine, Exact, Failure,
-    FailureKind, InvalidId, Line, Message, MessageId, NewMessage, Page, Profile, Project,
-    ProjectId, ReadyToStart, Removal, SecretId, Shape, StartedTurn, Step, StepKind, StepStatus,
-    Tools, TurnEnd, TurnId, TurnResult, TurnState, Usage,
+    FailureKind, InvalidId, Line, Message, MessageId, NewMessage, OffReason, Page, Place, Profile,
+    Project, ProjectId, ReadyToStart, Removal, RoutineId, SecretId, Shape, StartedTurn, Step,
+    StepKind, StepStatus, Tools, TurnEnd, TurnId, TurnResult, TurnState, Usage,
 };
 pub use usage::{AgentUsage, Month, MonthUsage};
 
