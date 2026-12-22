@@ -3,6 +3,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { pictureFillsRoom } from './browserPicture'
 import { openPanel } from './conversationMenu'
 import { demoApp } from './demoApp'
+import { makeFolder, saveGroup } from './organize'
 import { signedOut } from './signedOut'
 import { composer, QUIET, say } from './steer'
 
@@ -69,16 +70,12 @@ const importing = async (page: Page) => {
 }
 
 const savingGroup = async (page: Page) => {
-  await press(page, 'Salvar como grupo')
-  await page.getByRole('dialog', { name: 'Salvar como grupo' }).getByRole('textbox', { name: 'Nome' }).fill('Time do site')
-  await page.getByRole('dialog', { name: 'Salvar como grupo' }).getByRole('button', { name: 'Salvar' }).click()
+  await saveGroup(page, 'Time do site')
   await expect(page.getByRole('button', { name: 'Time do site' })).toBeVisible()
 }
 
 const keepingFolders = async (page: Page) => {
-  await press(page, 'Nova pasta')
-  await page.getByRole('dialog', { name: 'Nova pasta' }).getByRole('textbox', { name: 'Nome' }).fill('Site')
-  await page.getByRole('dialog', { name: 'Nova pasta' }).getByRole('button', { name: 'Salvar' }).click()
+  await makeFolder(page, 'Site')
   await expect(page.getByText('Site', { exact: true })).toBeVisible()
 }
 

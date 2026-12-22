@@ -100,6 +100,7 @@ const pt = {
     press: ['Clicando em', 'Clicou em', 'Clicar em'],
     fill: ['Escrevendo em', 'Escreveu em', 'Escrever em'],
     handover: ['Esperando você em', 'Passou para você', 'Passar para você'],
+    step: ['Começando', 'Começou', 'Começar'],
   } as Record<StepKind, [string, string, string]>,
   requestNames: {
     step: 'Começar o passo',

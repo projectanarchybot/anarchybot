@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { saveGroup } from './organize'
 import { problemsOf } from './problems'
 
 test('a group is saved, chosen, changed and removed', async ({ page }) => {
@@ -10,10 +11,7 @@ test('a group is saved, chosen, changed and removed', async ({ page }) => {
   await expect(chips).toHaveCount(0)
 
   const saved = await joining.allInnerTexts()
-  await dialog.getByRole('button', { name: 'Salvar como grupo' }).click()
-  const naming = page.getByRole('dialog', { name: 'Salvar como grupo' })
-  await naming.getByRole('textbox', { name: 'Nome' }).fill('Time do site')
-  await naming.getByRole('button', { name: 'Salvar' }).click()
+  await saveGroup(page, 'Time do site')
   const chip = chips.getByRole('button', { name: 'Time do site' })
   await expect(chip).toHaveAttribute('aria-pressed', 'true')
 

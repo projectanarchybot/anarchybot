@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { makeFolder } from './organize'
 import { problemsOf } from './problems'
 
 const PIX = 'Pix cobrado em dobro'
@@ -6,10 +7,7 @@ const PIX = 'Pix cobrado em dobro'
 async function withFolder(page: Page) {
   await page.goto('/?scene=still')
   const list = page.getByRole('navigation', { name: 'Conversas' })
-  await list.getByRole('button', { name: 'Nova pasta' }).click()
-  const naming = page.getByRole('dialog', { name: 'Nova pasta' })
-  await naming.getByRole('textbox', { name: 'Nome' }).fill('Site')
-  await naming.getByRole('button', { name: 'Salvar' }).click()
+  await makeFolder(page, 'Site', list)
   const folder = list.getByRole('button', { name: /^Site/ })
   return { list, folder }
 }

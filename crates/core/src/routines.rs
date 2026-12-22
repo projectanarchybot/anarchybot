@@ -292,6 +292,7 @@ impl Inner {
         Err(match reason {
             OffReason::Agent => StoreError::NotFound("agent").into(),
             OffReason::Folder => CoreError::Folder,
+            OffReason::Flow => StoreError::NotFound("flow").into(),
         })
     }
 }

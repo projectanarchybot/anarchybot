@@ -54,12 +54,37 @@ async fn authors(team: &Team, id: &ConversationId) -> Result<Vec<Option<AgentId>
         .collect())
 }
 
+/// A team of two at work on a flow, with what is told since before it began.
+struct Running {
+    team: Team,
+    nina: AgentId,
+    ivo: AgentId,
+    events: Receiver<Event>,
+    id: ConversationId,
+}
+
+async fn running(steps: impl FnOnce(&AgentId, &AgentId) -> Vec<FlowStep>) -> Result<Running> {
+    let (team, nina, ivo) = team_of_two(4).await?;
+    let events = team.core.watch();
+    let id = run(&team, steps(&nina, &ivo)).await?;
+    Ok(Running {
+        team,
+        nina,
+        ivo,
+        events,
+        id,
+    })
+}
+
 /// A flow whose second step waits for the person, once it asks to go on.
 async fn waiting_to_go_on() -> Result<(Team, AgentId, AgentId, ConversationId, Approval)> {
-    let (team, nina, ivo) = team_of_two(4).await?;
-    let mut events = team.core.watch();
-    let steps = vec![step(&nina, "echo um"), waiting_step(&ivo, "recite")];
-    let id = run(&team, steps).await?;
+    let Running {
+        team,
+        nina,
+        ivo,
+        mut events,
+        id,
+    } = running(|nina, ivo| vec![step(nina, "echo um"), waiting_step(ivo, "recite")]).await?;
     let asked = next_request(&mut events).await?.context("no request")?;
     Ok((team, nina, ivo, id, asked))
 }
@@ -73,10 +98,14 @@ async fn go_on(team: &Team, id: &ConversationId, ivo: &AgentId, asked: Approval)
 
 #[tokio::test]
 async fn each_step_receives_the_request_and_what_was_delivered() -> Result<()> {
-    let (team, nina, ivo) = team_of_two(4).await?;
-    let mut events = team.core.watch();
+    let Running {
+        team,
+        nina,
+        ivo,
+        mut events,
+        id,
+    } = running(|nina, ivo| vec![step(nina, "echo um"), step(ivo, "recite")]).await?;
 
-    let id = run(&team, vec![step(&nina, "echo um"), step(&ivo, "recite")]).await?;
     until_done(&mut events, &id, &ivo).await?;
 
     let told = last_text(&team, &id).await?;
@@ -94,15 +123,21 @@ async fn each_step_receives_the_request_and_what_was_delivered() -> Result<()> {
 
 #[tokio::test]
 async fn a_step_that_fails_stops_the_flow() -> Result<()> {
-    let (team, nina, ivo) = team_of_two(4).await?;
-    let mut events = team.core.watch();
-    let steps = vec![
-        step(&nina, "echo um"),
-        step(&ivo, "crash"),
-        step(&nina, "echo três"),
-    ];
+    let Running {
+        team,
+        nina,
+        ivo,
+        mut events,
+        id,
+    } = running(|nina, ivo| {
+        vec![
+            step(nina, "echo um"),
+            step(ivo, "crash"),
+            step(nina, "echo três"),
+        ]
+    })
+    .await?;
 
-    let id = run(&team, steps).await?;
     let failed = |state: &ActivityState| matches!(state, ActivityState::Failed(_));
     until_state(&mut events, &id, &ivo, failed).await?;
 
@@ -139,9 +174,13 @@ async fn a_refused_step_stops_the_flow() -> Result<()> {
 
 #[tokio::test]
 async fn stopping_the_flow_stops_whoever_is_on_its_step() -> Result<()> {
-    let (team, nina, ivo) = team_of_two(4).await?;
-    let mut events = team.core.watch();
-    let id = run(&team, vec![step(&nina, "slow"), step(&ivo, "echo nunca")]).await?;
+    let Running {
+        team,
+        nina,
+        ivo: _,
+        mut events,
+        id,
+    } = running(|nina, ivo| vec![step(nina, "slow"), step(ivo, "echo nunca")]).await?;
     until_text(&mut events, &id).await?;
 
     team.core.stop_flow(kept_run(&team).await?.id).await?;
@@ -183,11 +222,14 @@ async fn removing_the_agent_of_a_step_ends_the_flow() -> Result<()> {
 
 #[tokio::test]
 async fn a_limit_leaves_the_step_waiting_as_any_turn() -> Result<()> {
-    let (team, nina, ivo) = team_of_two(4).await?;
-    let mut events = team.core.watch();
-    let steps = vec![step(&nina, "quota 3600 true"), step(&ivo, "echo nunca")];
+    let Running {
+        team,
+        nina,
+        ivo: _,
+        mut events,
+        id,
+    } = running(|nina, ivo| vec![step(nina, "quota 3600 true"), step(ivo, "echo nunca")]).await?;
 
-    let id = run(&team, steps).await?;
     let limited = |state: &ActivityState| matches!(state, ActivityState::Paused { .. });
     until_state(&mut events, &id, &nina, limited).await?;
 

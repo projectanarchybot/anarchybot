@@ -1,4 +1,5 @@
 import { expect } from '@playwright/test'
+import { makeFolder, saveGroup } from '../organize'
 import { problemsOf } from '../problems'
 import { begin, createAgent, test } from './server'
 
@@ -10,19 +11,13 @@ test('a group, a folder and a flow of three steps that waits', async ({ page, se
 
   await page.getByRole('link', { name: 'Nova conversa' }).click()
   const starting = page.getByRole('dialog', { name: 'Nova conversa' })
-  await starting.getByRole('button', { name: 'Salvar como grupo' }).click()
-  const naming = page.getByRole('dialog', { name: 'Salvar como grupo' })
-  await naming.getByRole('textbox', { name: 'Nome' }).fill('Time do site')
-  await naming.getByRole('button', { name: 'Salvar' }).click()
+  await saveGroup(page, 'Time do site')
   await expect(starting.getByRole('button', { name: 'Time do site' })).toBeVisible()
   await page.keyboard.press('Escape')
 
   await begin(page, 'echo Oi.')
   const list = page.getByRole('navigation', { name: 'Conversas' })
-  await list.getByRole('button', { name: 'Nova pasta' }).click()
-  const folderName = page.getByRole('dialog', { name: 'Nova pasta' })
-  await folderName.getByRole('textbox', { name: 'Nome' }).fill('Site')
-  await folderName.getByRole('button', { name: 'Salvar' }).click()
+  await makeFolder(page, 'Site', list)
   await list.getByRole('link', { name: 'echo Oi.' }).dragTo(list.getByRole('button', { name: /^Site/ }))
   await expect(list.getByRole('button', { name: /^Site/ })).toContainText('1')
 

@@ -99,6 +99,7 @@ const en: Words = {
     press: ['Clicking', 'Clicked', 'Click'],
     fill: ['Writing in', 'Wrote in', 'Write in'],
     handover: ['Waiting for you at', 'Handed to you', 'Hand to you'],
+    step: ['Beginning', 'Began', 'Begin'],
   },
   requestNames: {
     step: 'Begin the step',
