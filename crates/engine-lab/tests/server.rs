@@ -388,12 +388,6 @@ impl Tab {
         Ok(self.refusal(command).await?.0)
     }
 
-    /// What the reply to a command carries under a name.
-    async fn reply_to(&mut self, command: Value, field: &str) -> Result<Value> {
-        let frames = self.done(command).await?;
-        Ok(frames.last().context("no reply")?[field].clone())
-    }
-
     /// The text and the reason of a command that must be refused.
     async fn refusal(&mut self, command: Value) -> Result<(String, String)> {
         let frames = self.answered(command).await?;
