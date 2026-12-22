@@ -110,16 +110,17 @@ it('follows the page in being secure or not', () => {
 
 /** The time zone the tab says it is in. */
 const zone: unknown = expect.any(String)
+const greetedThenOpened = [
+  { type: 'start', zone, open: [] },
+  { type: 'open', request: 1, conversationId: 'c1' },
+]
 
 describe('every connection', () => {
   it('begins with start, then the commands given before it was open', () => {
     const server = started()
     server.open('c1')
     socket().accept()
-    expect(socket().sent).toEqual([
-      { type: 'start', zone, open: [] },
-      { type: 'open', request: 1, conversationId: 'c1' },
-    ])
+    expect(socket().sent).toEqual(greetedThenOpened)
   })
 
   it('tells what is shown and the last thing seen of each one', async () => {
@@ -387,10 +388,7 @@ describe('a session that is not there', () => {
     await drop()
     server.reconnect()
     socket().accept()
-    expect(socket().sent).toEqual([
-      { type: 'start', zone, open: [] },
-      { type: 'open', request: 1, conversationId: 'c1' },
-    ])
+    expect(socket().sent).toEqual(greetedThenOpened)
   })
 })
 

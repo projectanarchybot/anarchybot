@@ -1,8 +1,6 @@
 //! The things of the assistant through the socket: whose they are, what comes back sealed and what
 //! reaches the person when a time comes.
 
-use engine_lab::FakeAway;
-
 use super::{
     notices::{PERSON, away_and_tied, pressed},
     people::Joined,

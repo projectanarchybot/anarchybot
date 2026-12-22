@@ -198,9 +198,8 @@ mod tests {
                 let to = at(&zone, "2037-01-01T12:00")?;
                 let found = runs(&yearly, &zone, from, to);
 
-                // The first of January 2027 had begun when it was asked.
-                let expected = if (month, day) == (1, 1) { 9 } else { 10 };
-                assert_eq!(found.len(), expected, "{name} {month}-{day}");
+                // One a year, the first of January 2027 having passed and that of 2037 not.
+                assert_eq!(found.len(), 10, "{name} {month}-{day}");
                 for one in found {
                     let date = local(&zone, one)?.date();
                     assert_eq!(date.month(), i8::try_from(month)?);
