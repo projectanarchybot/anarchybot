@@ -47,7 +47,7 @@
     />
   {/if}
   <ul class="flex flex-col gap-2">
-    {#each ['requests', 'answers', 'routines', 'limit'] as const as kind (kind)}
+    {#each ['requests', 'answers', 'routines', 'reminders', 'limit'] as const as kind (kind)}
       {@render row(t.notices[kind], t.notices[`${kind}Note`], kinds[kind], (on) => turn(kind, on))}
     {/each}
     {@render row(t.notices.withText, t.notices.withTextNote, notices.withText, turnText)}

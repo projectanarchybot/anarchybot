@@ -184,7 +184,7 @@ export class LiveServer implements Connection {
     const socket = new WebSocket(this.#address)
     this.#socket = socket
     socket.onopen = () => {
-      this.#write({ type: 'start', run: this.#run, projectId: this.#projectId, open: [...this.#shown].map(([id, seq]) => ({ id, seq })) })
+      this.#write({ type: 'start', run: this.#run, projectId: this.#projectId, zone: Intl.DateTimeFormat().resolvedOptions().timeZone, open: [...this.#shown].map(([id, seq]) => ({ id, seq })) })
       if (this.#watched !== undefined) this.#writeWatched()
       for (const { frame } of this.#waiting.values()) this.#write(frame)
     }

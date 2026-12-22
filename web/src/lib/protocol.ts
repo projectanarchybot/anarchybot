@@ -176,6 +176,8 @@ export type Workspace = {
   spend?: Spend
   /** Every request waiting for the person, of all projects. */
   requests: Request[]
+  /** Another one means the things are to be asked for again. */
+  itemsRev?: number
   /** Another one means the routines are to be asked for again. */
   routinesRev?: number
   /** The same for the flows. */
@@ -594,7 +596,7 @@ export type Session = { id: string; name: string; at: number; current?: true; by
 export type NoticeWay = 'push' | 'telegram'
 
 /** What is worth a notice. */
-export type NoticeKinds = { requests: boolean; answers: boolean; routines: boolean; limit: boolean }
+export type NoticeKinds = { requests: boolean; answers: boolean; routines: boolean; limit: boolean; reminders: boolean }
 
 export type Notices = {
   push: NoticeKinds
@@ -756,6 +758,7 @@ export type Question =
   | { type: 'stopAssembly' }
   | SettingsQuestion
   | RoutineQuestion
+  | ItemQuestion
   | OrganizeQuestion
   | FlowQuestion
   | RunQuestion
@@ -811,6 +814,88 @@ export type RunQuestion =
   /** Runs it with what is asked, in a conversation made for it. */
   | { type: 'runFlow'; id: string; conversationId: string; message: NewMessage }
   | { type: 'stopFlow'; runId: string }
+
+/** How a thing comes again. Weekdays go from 1, Monday, and `monthDay` past the end of a month is its last. */
+export type Repeat = {
+  every: 'day' | 'week' | 'month' | 'year'
+  weekdays?: number[]
+  monthDay?: number
+  month?: number
+  /** `HH:MM`, more than one a day. */
+  times?: string[]
+  /** The last day, `YYYY-MM-DD`. */
+  until?: string
+}
+
+/** A thing of the assistant: a task, a bill, a medicine and the rest, one `kind` each. */
+export type Item = {
+  id: string
+  kind: string
+  /** Absent: everybody's. */
+  owner?: string
+  /** Empty when in none. */
+  list: string
+  title: string
+  text: string
+  /** The fields of its kind. A sealed one shows only `{ ends }`. */
+  data: Record<string, unknown>
+  /** `YYYY-MM-DD` in its `zone`. */
+  day?: string
+  /** Only when it has an hour. */
+  dueAt?: number
+  zone: string
+  repeat?: Repeat
+  remindAt?: number
+  insist: boolean
+  doneAt?: number
+  version: number
+  /** A person, or the name of an agent. */
+  madeBy: string
+  conversationId?: string
+  createdAt: number
+  changedAt: number
+}
+
+/** A thing as it is written: what is left out stays as it was. */
+export type ItemInput = {
+  id?: string
+  /** Needed for a new one. */
+  kind?: string
+  list?: string
+  title?: string
+  text?: string
+  /** `YYYY-MM-DD` or `YYYY-MM-DDTHH:MM`, empty for none. */
+  date?: string
+  /** `YYYY-MM-DDTHH:MM` or `none`. */
+  remind?: string
+  repeat?: 'daily' | 'weekly' | 'monthly' | 'yearly' | 'none'
+  weekdays?: number[]
+  insist?: boolean
+  everybody?: boolean
+  /** A null field is removed. */
+  data?: Record<string, unknown>
+  /** The one it was written from, 0 for a new one with an id of the tab. */
+  version?: number
+}
+
+/** One change of a thing. `before` is absent when it made the thing. */
+export type ItemChange = { version: number; before?: Item; at: number; by: string; conversationId?: string }
+
+/** When a person is not to be disturbed: from an hour to another, on the days it begins (1 is Monday). No day: never. */
+export type Quiet = { from: string; to: string; zone: string; days: number[] }
+
+export type ItemQuestion =
+  | { type: 'items'; kind?: string; list?: string; text?: string; from?: string; to?: string; done?: boolean; page?: number }
+  | { type: 'saveItem'; item: ItemInput }
+  | { type: 'finishItem'; id: string; done: boolean }
+  | { type: 'removeItem'; id: string }
+  /** Takes back the latest change of it. */
+  | { type: 'undoItem'; id: string }
+  | { type: 'itemHistory'; id: string }
+  /** What a sealed field holds, asked for on purpose. */
+  | { type: 'revealItemField'; id: string; field: string }
+  /** Reads the quiet hours of the person, or sets them when `set` is given. */
+  | { type: 'quiet'; set?: Quiet }
 
 /** Each of these is answered with the routines of the project as they stand after it. */
 export type RoutineQuestion =
@@ -910,6 +995,12 @@ type ReplyData = {
   usage: MonthUsage
   flows: Flow[]
   routines: Routines
+  items: Item[]
+  item: Item
+  itemHistory: ItemChange[]
+  revealed: string
+  /** Null when the person has none. */
+  quiet: Quiet | null
   callAddress: CallAddress
   terminals: Terminals
   preview: PreviewPorts
@@ -975,6 +1066,11 @@ export const ANSWERED_IN = {
   putRoutine: 'routines',
   removeRoutine: 'routines',
   runRoutine: 'routines',
+  items: 'items',
+  saveItem: 'item',
+  itemHistory: 'itemHistory',
+  revealItemField: 'revealed',
+  quiet: 'quiet',
   newCallAddress: 'callAddress',
   setTerminal: 'settings',
   terminals: 'terminals',
@@ -1011,7 +1107,7 @@ export type ReplyTo<T extends Question['type']> = T extends keyof typeof ANSWERE
 /** A frame from the tab. The server answers each command with a `reply` of the same `request`. */
 export type TabFrame =
   /** `seq` is the last event seen of each conversation, counted in that `run` of the server. */
-  | { type: 'start'; run?: string; projectId?: string; open: { id: string; seq?: number }[] }
+  | { type: 'start'; run?: string; projectId?: string; zone?: string; open: { id: string; seq?: number }[] }
   | (Command & { request: number })
   /** The conversation a visible tab shows. Nothing is sent about it meanwhile. */
   | { type: 'watching'; request: number; conversationId?: string }
