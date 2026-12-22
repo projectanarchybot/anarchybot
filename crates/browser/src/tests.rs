@@ -313,6 +313,19 @@ async fn passwords_codes_and_cards_stay_with_the_person() -> Result<()> {
             done.text
         );
     }
+    let hand = Request::HandOver {
+        task: "Sign in".into(),
+    };
+    let elsewhere = ground.using("bruno", hand.clone());
+    assert_eq!(
+        ground.browsers.inspect(&elsewhere).await.needs,
+        Needs::Nothing
+    );
+    let using = ground.using("nina", hand.clone());
+    assert_eq!(ground.browsers.inspect(&using).await.needs, Needs::Person);
+    let back = ground.run("nina", hand).await;
+    assert!(back.ok && back.text.contains("gave the browser back"));
+    assert!(back.page.is_some_and(|page| page.contains("\"Password\"")));
     let pay = Request::Click {
         r#ref: mark(&page, "\"Pay now\"")?,
     };

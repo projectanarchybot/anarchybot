@@ -493,6 +493,7 @@ const pt = {
       wait: ['Esperando', 'Esperou'],
       picture: ['Olhando', 'Olhou'],
       download: ['Baixando', 'Baixou'],
+      handOver: ['Passando para você', 'Passou para você'],
     },
   },
   preview: {

@@ -537,7 +537,7 @@ export type Terminals = { on: boolean; list: string[]; opened?: string }
 export type PreviewPorts = { on: boolean; ports: number[] }
 
 /** What the agent did in the browser. */
-export type BrowserDeed = 'open' | 'look' | 'click' | 'type' | 'choose' | 'key' | 'scroll' | 'back' | 'wait' | 'picture' | 'download'
+export type BrowserDeed = 'open' | 'look' | 'click' | 'type' | 'choose' | 'key' | 'scroll' | 'back' | 'wait' | 'picture' | 'download' | 'handOver'
 
 /** The browser of a conversation, as it is now. Sizes and places are in the pixels of the page. */
 export type BrowserState = {

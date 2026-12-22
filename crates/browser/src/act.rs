@@ -23,7 +23,7 @@ const LARGEST_DOWNLOAD: f64 = 100.0 * 1024.0 * 1024.0;
 const DOWNLOADS: &str = "downloads";
 const NO_MARK: &str = "There is no such mark on the page now. Read it again.";
 pub(crate) const PERSONS: &str = "Nothing was done: passwords, codes and payments are typed by the \
-    person, never by you. Ask them to take over the browser and do it, and wait.";
+    person, never by you. Hand the browser over to them.";
 const COVERED: &str = "Nothing was pressed: something else is over it. Read the page again.";
 const NOT_A_FIELD: &str = "Nothing was written: this is not a field of text.";
 
@@ -188,6 +188,13 @@ pub(crate) async fn intend(
             intent.at.clone_from(url);
             intent.site = site_of(url);
         }
+        Request::HandOver { .. } => {
+            intent.on = shown(here);
+            // Without a page there is nothing to hand over, and nobody is asked.
+            if page.is_some() {
+                intent.needs = Needs::Person;
+            }
+        }
         Request::Read { .. } | Request::Picture {} | Request::Back {} => intent.on = shown(here),
         Request::Scroll { direction } => {
             intent.on = match direction {
@@ -259,6 +266,14 @@ pub(crate) async fn perform(
             }
         }
         Request::Read { part } => at_now(page, "The page now:", Some(*part)).await?,
+        Request::HandOver { .. } => {
+            at_now(
+                page,
+                "The person gave the browser back. The page now:",
+                Some(1),
+            )
+            .await?
+        }
         Request::Back {} => {
             if let Some(entry) = page.entry(-1).await? {
                 page.call("Page.navigateToHistoryEntry", json!({"entryId": entry}))

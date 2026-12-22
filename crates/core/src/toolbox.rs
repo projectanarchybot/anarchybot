@@ -9,7 +9,7 @@ use std::{
     sync::Arc,
 };
 
-use anarchy_browser::{Browsers, Use as Browsed, browser_tools};
+use anarchy_browser::{Browsers, Request, Use as Browsed, browser_tools};
 use anarchy_engine::{Action, OfferedTool, ToolCall, ToolReply, tool_use};
 use anarchy_store::{Agent, Autonomy, ConversationId, StartedTurn, StoreError};
 use anarchy_tools::{Http, REQUEST_TOOL, SecretRequest, request_tool, text::slug};
@@ -172,6 +172,9 @@ impl Toolbox {
         if let Some((browsers, using)) = self.browsing(&call.tool, &call.input) {
             if let Ok(using) = using {
                 let intent = browsers.inspect(&using).await;
+                if let Request::HandOver { task } = using.request {
+                    call.reason = Some(task);
+                }
                 call.action = Action::Browser {
                     deed: intent.deed,
                     on: intent.on,
