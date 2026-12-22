@@ -31,7 +31,7 @@ async fn connect(team: &Team, mcp: &FakeMcp, way: &str, name: &str) -> Result<Co
     Ok(id)
 }
 
-async fn agent_using(
+pub(super) async fn agent_using(
     team: &Team,
     engine: Engine,
     autonomy: Autonomy,
