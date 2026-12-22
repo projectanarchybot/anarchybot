@@ -2,19 +2,24 @@
 
 #[path = "core/connectors.rs"]
 mod connectors;
+#[path = "core/conversations.rs"]
+mod conversations;
 #[path = "core/permissions.rs"]
 mod permissions;
 #[path = "core/routines.rs"]
 mod routines;
 
-use std::path::Path;
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
 
 use anarchy_core::{ActivityState, CoreError, Event, OpenConversation};
 use anarchy_store::{
     AgentId, Approval, ConversationId, Engine, FailureKind, Message, MessageId, StoreError,
 };
 use anyhow::{Result, bail};
-use engine_lab::{LOST_SESSIONS, Team, events_until, request};
+use engine_lab::{LOST_SESSIONS, RECORD_STARTS, Team, events_until, request};
 use tokio::sync::broadcast::Receiver;
 
 const ENGINES: [Engine; 2] = [Engine::Claude, Engine::Codex];
@@ -236,6 +241,17 @@ async fn converse_and_wait(team: &Team, agent: &AgentId, text: &str) -> Result<C
     Ok(id)
 }
 
+/// A team whose tool writes down every process it starts, after Nina has answered once.
+async fn recording_starts() -> Result<(Team, PathBuf, AgentId, AgentId, ConversationId)> {
+    let team = Team::start(fake(), 4).await?;
+    let record = team.folder().join(RECORD_STARTS);
+    fs::write(&record, "")?;
+    let nina = team.agent("Nina", Engine::Claude).await?;
+    let ivo = team.agent("Ivo", Engine::Claude).await?;
+    let id = converse_and_wait(&team, &nina, "echo oi").await?;
+    Ok((team, record, nina, ivo, id))
+}
+
 #[tokio::test]
 async fn a_message_is_told_and_answered_piece_by_piece() -> Result<()> {
     let (team, nina) = team_of_one(Engine::Claude, 4).await?;
@@ -435,7 +451,7 @@ async fn a_lost_session_is_recovered_with_the_whole_story() -> Result<()> {
         let id = converse_and_wait(&team, &nina, "echo primeiro").await?;
         // A process that stayed alive would still hold its session.
         let team = team.restart().await?;
-        std::fs::write(team.folder().join(LOST_SESSIONS), "")?;
+        fs::write(team.folder().join(LOST_SESSIONS), "")?;
 
         let answer = ask(&team, &id, &nina, "echo segundo").await?;
 

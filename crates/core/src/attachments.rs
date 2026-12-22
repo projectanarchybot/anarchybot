@@ -4,15 +4,14 @@
 use std::{
     collections::HashSet,
     fmt::Write as _,
-    fs::{self, Permissions},
-    io,
-    os::unix::fs::PermissionsExt,
+    fs, io,
     path::{Path, PathBuf},
     str,
 };
 
 use anarchy_store::{
-    Attached, Attachment, AttachmentId, AttachmentKind, ConversationId, StoreError,
+    Attached, Attachment, AttachmentId, AttachmentKind, ConversationId, StoreError, make_folder,
+    open_to_agents,
 };
 use tokio::{fs::File, io::AsyncWriteExt};
 
@@ -75,14 +74,18 @@ impl Files {
         Self { folder }
     }
 
+    /// Where the files of all conversations are.
+    pub(crate) fn root(&self) -> &Path {
+        &self.folder
+    }
+
     /// Where the files of a conversation are.
     pub(crate) fn of(&self, conversation_id: &ConversationId) -> PathBuf {
         self.folder.join(conversation_id.to_string())
     }
 
     fn path(&self, conversation_id: &ConversationId, attachment: &Attachment) -> PathBuf {
-        let Attachment { id, extension, .. } = attachment;
-        self.of(conversation_id).join(format!("{id}.{extension}"))
+        self.of(conversation_id).join(attachment.file_name())
     }
 
     /// What the person called the file at a path, when it is one of these.
@@ -165,6 +168,8 @@ impl Inner {
         tokio::task::spawn_blocking(move || files.sweep(&kept))
             .await
             .map_err(|_| StoreError::Stopped)??;
+        self.changes
+            .sweep(&self.store.changed_conversations().await?)?;
         Ok(())
     }
 
@@ -273,22 +278,6 @@ impl Core {
         }
         Ok(())
     }
-}
-
-/// Agents may run as another user than the server, as in Docker: what keeps others away from
-/// the files is the folder they are in, so their own mode does not deny anyone, whatever the
-/// `umask`.
-fn open_to_agents(path: &Path, mode: u32) -> io::Result<()> {
-    fs::set_permissions(path, Permissions::from_mode(mode))
-}
-
-/// Makes the folder of a conversation, and those above it that are missing.
-pub(crate) fn make_folder(folder: &Path) -> io::Result<()> {
-    if folder.is_dir() {
-        return Ok(());
-    }
-    fs::create_dir_all(folder)?;
-    open_to_agents(folder, 0o755)
 }
 
 async fn remove_if_there(path: &Path) -> io::Result<()> {

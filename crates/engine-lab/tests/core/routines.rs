@@ -74,6 +74,19 @@ async fn a_run_is_a_message_of_a_conversation() -> Result<()> {
 }
 
 #[tokio::test]
+async fn a_deleted_conversation_gives_way_to_another() -> Result<()> {
+    let (team, _, plan) = with_routine("echo Nada de novo.", When::Call).await?;
+    let first = run_and_wait(&team, &plan).await?;
+
+    team.core.remove_conversation(first.clone()).await?;
+
+    let routine = kept(&team).await?;
+    assert_eq!((routine.conversation_id, routine.runs.len()), (None, 0));
+    assert_ne!(run_and_wait(&team, &plan).await?, first);
+    Ok(())
+}
+
+#[tokio::test]
 async fn never_two_of_the_same_at_once() -> Result<()> {
     let (team, _, plan) = with_routine("slow", When::Call).await?;
     team.core.run_routine(plan.id.clone()).await?;

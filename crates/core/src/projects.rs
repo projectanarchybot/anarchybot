@@ -66,12 +66,17 @@ impl Core {
             .collect())
     }
 
-    /// Writes a copy of everything into `folder`. Call one at a time.
+    /// Writes a copy of the database and of the attached files into `folder`. Call one at a time.
     ///
     /// # Errors
     ///
     /// Fails when the copy cannot be made whole.
     pub async fn back_up(&self, folder: &Path) -> Result<(), CoreError> {
-        Ok(self.inner.store.back_up(folder.to_owned(), now()).await?)
+        let files = self.inner.files.root().to_owned();
+        Ok(self
+            .inner
+            .store
+            .back_up(folder.to_owned(), files, now())
+            .await?)
     }
 }

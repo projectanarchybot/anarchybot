@@ -98,6 +98,40 @@ impl Tracking {
         })
     }
 
+    /// Drops what is kept of conversations other than these, which a crash left behind.
+    pub(crate) fn sweep(&self, known: &[ConversationId]) -> io::Result<()> {
+        let entries = match fs::read_dir(&self.folder) {
+            Ok(entries) => entries,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+            Err(error) => return Err(error),
+        };
+        for entry in entries {
+            let entry = entry?;
+            let name = entry.file_name();
+            if !known.iter().any(|id| name == id.to_string().as_str()) {
+                fs::remove_dir_all(entry.path())?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Forgets a conversation that was deleted.
+    pub(crate) async fn forget(&self, conversation_id: &ConversationId) {
+        // After whatever is being read about it.
+        let queue = self.queue(conversation_id);
+        let _one_at_a_time = queue.lock().await;
+        logged(self.drop_kept(conversation_id).await);
+        lock(&self.latest).remove(conversation_id);
+        lock(&self.queues).remove(conversation_id);
+    }
+
+    async fn drop_kept(&self, conversation_id: &ConversationId) -> Result<(), CoreError> {
+        match tokio::fs::remove_dir_all(self.kept(conversation_id)).await {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error.into()),
+            _ => Ok(()),
+        }
+    }
+
     pub(crate) fn latest(&self, conversation_id: &ConversationId) -> Option<Changes> {
         lock(&self.latest).get(conversation_id).cloned().flatten()
     }
@@ -173,7 +207,7 @@ impl Inner {
         });
     }
 
-    /// Returns whether the folder of the turn is under Git.
+    /// Returns whether the folder of the turn is under Git, and its conversation still there.
     async fn note_changes(&self, watch: Watch) -> Result<bool, CoreError> {
         let Ok(Some(Some(before))) = watch.before.await else {
             return Ok(false);
@@ -206,10 +240,15 @@ impl Inner {
         git.keep(&blobs, &self.changes.kept(&watch.conversation_id))
             .await?;
         let root = git.root().to_string_lossy().into_owned();
-        self.store
-            .add_changes(watch.conversation_id, root, watch.agent_id, files)
+        let conversation_id = watch.conversation_id;
+        let kept = self
+            .store
+            .add_changes(conversation_id.clone(), root, watch.agent_id, files)
             .await?;
-        Ok(true)
+        if !kept {
+            self.changes.drop_kept(&conversation_id).await?;
+        }
+        Ok(kept)
     }
 
     /// The changes of a conversation as they stand, with how much of each file is wanted.
@@ -260,10 +299,7 @@ impl Inner {
             changes = None;
             // Nothing differs any more: nothing has to be remembered.
             self.store.forget_changes(conversation_id.clone()).await?;
-            match tokio::fs::remove_dir_all(self.changes.kept(conversation_id)).await {
-                Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error.into()),
-                _ => {}
-            }
+            self.changes.drop_kept(conversation_id).await?;
         }
         let _order = self.order.lock().await;
         let before = lock(&self.changes.latest)

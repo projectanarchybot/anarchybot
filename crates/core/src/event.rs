@@ -34,6 +34,13 @@ pub enum Event {
         message_id: MessageId,
         approval: Approval,
     },
+    /// The conversation has another name.
+    Title {
+        conversation_id: ConversationId,
+        title: String,
+    },
+    /// The conversation was deleted, with everything in it.
+    Removed { conversation_id: ConversationId },
     /// The message is whole. One that ended without text, steps or requests no longer exists.
     Closed {
         conversation_id: ConversationId,

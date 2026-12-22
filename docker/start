@@ -1,7 +1,12 @@
 #!/bin/sh
 # Starts the server as a user that is not root. All it keeps is what it takes to run the tools as
-# another user and to end them: see `as-agent`.
+# another user and to end them: see `as-agent`. `restore <backup>` puts a backup back instead.
+if [ "$1" = restore ]; then
+    set -- "$@" --data /data/private --files /data/files
+else
+    set -- --listen 0.0.0.0 --data /data/private --files /data/files --project /projects \
+        --claude /usr/local/agent/claude --codex /usr/local/agent/codex "$@"
+fi
 exec setpriv --reuid anarchy --regid anarchy --clear-groups \
     --inh-caps -all,+setuid,+setgid,+kill --ambient-caps -all,+setuid,+setgid,+kill \
-    -- anarchy-bot --listen 0.0.0.0 --data /data/private --files /data/files --project /projects \
-    --claude /usr/local/agent/claude --codex /usr/local/agent/codex "$@"
+    -- anarchy-bot "$@"

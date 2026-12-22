@@ -44,6 +44,13 @@ pub(crate) enum Command {
         conversation_id: ConversationId,
         message: Written,
     },
+    RenameConversation {
+        conversation_id: ConversationId,
+        title: String,
+    },
+    RemoveConversation {
+        conversation_id: ConversationId,
+    },
     Stop {
         conversation_id: ConversationId,
         agent_id: AgentId,
@@ -641,6 +648,13 @@ pub(crate) enum Change {
         conversation_id: ConversationId,
         message_id: MessageId,
     },
+    Title {
+        conversation_id: ConversationId,
+        title: String,
+    },
+    Removed {
+        conversation_id: ConversationId,
+    },
     Step {
         conversation_id: ConversationId,
         message_id: MessageId,
@@ -713,6 +727,19 @@ impl Change {
                     message_id,
                 },
             ),
+            Event::Title {
+                conversation_id,
+                title,
+            } => (
+                conversation_id.clone(),
+                Self::Title {
+                    conversation_id,
+                    title,
+                },
+            ),
+            Event::Removed { conversation_id } => {
+                (conversation_id.clone(), Self::Removed { conversation_id })
+            }
             Event::Step {
                 conversation_id,
                 message_id,

@@ -260,6 +260,27 @@ test('files dropped or pasted are sent, refusals are told, and the list removes'
   expect(await server.reply('removeAttachment')).toMatchObject({ conversationId: 'c1', id: 'a1' })
 })
 
+test('a conversation is renamed and deleted by command, and leaves when the server says', async ({ page }) => {
+  const server = await openConversation(page)
+  const more = page.getByRole('button', { name: 'Mais opções' })
+  await more.click()
+  await page.getByRole('button', { name: 'Mudar o nome' }).click()
+  await page.getByRole('textbox', { name: 'Nome' }).fill('Carrinho cheio')
+  await page.keyboard.press('Enter')
+  expect(await server.next('renameConversation')).toMatchObject({ conversationId: 'c1', title: 'Carrinho cheio' })
+  server.tell({ type: 'title', conversationId: 'c1', title: 'Carrinho cheio' })
+  await expect(page.getByRole('heading', { level: 1, name: 'Carrinho cheio' })).toBeVisible()
+
+  await more.click()
+  await page.getByRole('button', { name: 'Apagar conversa' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Apagar', exact: true }).click()
+  expect(await server.next('removeConversation')).toMatchObject({ conversationId: 'c1' })
+  server.tell({ type: 'removed', conversationId: 'c1' })
+  server.send({ type: 'workspace', workspace: { ...workspace, conversations: [] } })
+  await expect(page.getByRole('heading', { level: 1, name: 'Carrinho cheio' })).toHaveCount(0)
+  await expect(page.getByText('Mensagem antiga.')).toHaveCount(0)
+})
+
 test('changes show what was renamed, deleted and not opened, and the whole file on request', async ({ page }) => {
   const server = await openConversation(page)
   const lines = [{ number: 1, kind: 'added', text: 'linha nova' }] as const

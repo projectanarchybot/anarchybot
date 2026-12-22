@@ -5,6 +5,7 @@
   import LinkPill from './conversation/LinkPill.svelte'
   import { choosable } from './lib/agents'
   import { narrow, provideApp, type App } from './lib/app.svelte'
+  import { refuseStrayFiles } from './lib/files'
   import { lazy } from './lib/lazy'
   import type { Route } from './lib/route'
   import { t } from './lib/texts'
@@ -82,7 +83,12 @@
   }
 </script>
 
-<svelte:window onhashchange={() => app.followRoute()} onkeydown={shortcut} />
+<svelte:window
+  onhashchange={() => app.followRoute()}
+  onkeydown={shortcut}
+  ondragover={refuseStrayFiles}
+  ondrop={refuseStrayFiles}
+/>
 <svelte:head><title>{title ? `${title} | anarchy` : 'anarchy'}</title></svelte:head>
 
 {#snippet requests(shown: NonNullable<typeof workspace>)}

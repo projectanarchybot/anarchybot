@@ -1,22 +1,33 @@
-//! Copies of the whole database, and the way back from one.
+//! Copies of the whole database and of the attached files, and the way back from one.
+//!
+//! A copy is a file and, beside it, a folder with the attachments its database knows of. A file
+//! that did not change since the copy before is shared with it, not written again.
 
 use std::{
-    ffi::OsString,
+    ffi::{OsStr, OsString},
     fs::{self, DirBuilder, File},
     io,
-    os::unix::fs::DirBuilderExt,
+    os::unix::{ffi::OsStrExt, fs::DirBuilderExt},
     path::{Path, PathBuf},
     time::UNIX_EPOCH,
 };
 
 use rusqlite::{Connection, OpenFlags, params};
 
-use crate::{Store, StoreError, lock, private, schema};
+use crate::{
+    Store, StoreError,
+    files::{files_in, link_or_copy},
+    lock, make_folder, open_to_agents, private, schema,
+};
 
 /// Copies kept. The oldest goes when another is made.
 const KEPT: usize = 14;
 const PREFIX: &str = "anarchy-";
 const SUFFIX: &str = ".db";
+/// What the folder of the attachments of a copy is called, in place of [`SUFFIX`].
+const FILES: &str = ".files";
+/// Where a copy is made before it takes its name.
+const UNFINISHED: &str = "unfinished";
 /// The files SQLite may keep next to a database.
 const COMPANIONS: [&str; 3] = ["", "-wal", "-shm"];
 
@@ -25,19 +36,25 @@ const COMPANIONS: [&str; 3] = ["", "-wal", "-shm"];
 pub struct Backup {
     pub path: PathBuf,
     pub at: i64,
+    /// Of the database and of its attachments.
     pub bytes: u64,
 }
 
 impl Store {
-    /// Writes a copy of the database into `folder`, checked before it takes its name, and drops
-    /// the oldest ones. Call one at a time.
+    /// Writes a copy of the database into `folder`, checked before it takes its name, with the
+    /// attachments kept in `files`, and drops the oldest ones. Call one at a time.
     ///
     /// # Errors
     ///
     /// Fails when the folder cannot be written, or the copy does not pass the check.
-    pub async fn back_up(&self, folder: PathBuf, at: i64) -> Result<(), StoreError> {
+    pub async fn back_up(
+        &self,
+        folder: PathBuf,
+        files: PathBuf,
+        at: i64,
+    ) -> Result<(), StoreError> {
         let database = self.readers.path().to_owned();
-        tokio::task::spawn_blocking(move || copy(&database, &folder, at))
+        tokio::task::spawn_blocking(move || copy(&database, &files, &folder, at))
             .await
             .map_err(|_| StoreError::Stopped)?
     }
@@ -69,7 +86,7 @@ pub fn backups(folder: &Path) -> Result<Vec<Backup>, StoreError> {
             at: modified.map_or(0, |since| {
                 i64::try_from(since.as_millis()).unwrap_or(i64::MAX)
             }),
-            bytes: metadata.len(),
+            bytes: metadata.len() + bytes_in(&files_beside(&entry.path()))?,
         });
     }
     // The names carry the time they were made.
@@ -77,24 +94,36 @@ pub fn backups(folder: &Path) -> Result<Vec<Backup>, StoreError> {
     Ok(backups)
 }
 
-/// Puts a copy in the place of the database, which is kept aside. Returns where it went, when
-/// there was one. No server may be using it.
+/// Puts a copy in the place of the database, which is kept aside, and its attachments back in
+/// `files`. Returns where the database went, when there was one. No server may be using it.
 ///
 /// # Errors
 ///
-/// Fails, changing nothing, when a server holds the database, or the file is damaged, is not one
-/// of this program or comes from a newer version.
-pub fn restore(database: &Path, file: &Path, at: i64) -> Result<Option<PathBuf>, StoreError> {
+/// Fails, leaving the database as it was, when a server holds it, or the file is damaged, is not
+/// one of this program or comes from a newer version.
+pub fn restore(
+    database: &Path,
+    files: &Path,
+    file: &Path,
+    at: i64,
+) -> Result<Option<PathBuf>, StoreError> {
     let _guard = lock(database)?;
     let incoming = with_suffix(database, ".restoring");
-    let checked = take_in(file, &incoming);
-    if checked.is_err() {
-        remove(&incoming)?;
-    }
-    checked?;
     let aside = database
         .try_exists()?
         .then(|| with_suffix(database, &format!(".before-restore-{at}")));
+    let ready = take_in(file, &incoming).and_then(|()| {
+        // The next start removes the files the database does not know of: the ones there are now
+        // stay with the database they belong to.
+        if let Some(aside) = &aside {
+            share(files, &files_beside(aside))?;
+        }
+        Ok(bring_back(&files_beside(file), files)?)
+    });
+    if ready.is_err() {
+        remove(&incoming)?;
+    }
+    ready?;
     for companion in COMPANIONS {
         let current = with_suffix(database, companion);
         if let Some(aside) = &aside
@@ -108,6 +137,32 @@ pub fn restore(database: &Path, file: &Path, at: i64) -> Result<Option<PathBuf>,
     Ok(aside)
 }
 
+/// Has in `into` every file of the conversations in `files`.
+fn share(files: &Path, into: &Path) -> io::Result<()> {
+    for file in files_in(files)? {
+        link_or_copy(&files.join(&file), &into.join(&file))?;
+    }
+    Ok(())
+}
+
+/// Copies the attachments of a copy to where the server keeps them, leaving the ones already
+/// there. Never shared: the agents can read these.
+fn bring_back(kept: &Path, files: &Path) -> io::Result<()> {
+    for file in files_in(kept)? {
+        let target = files.join(&file);
+        if target.try_exists()? {
+            continue;
+        }
+        if let Some(conversation) = target.parent() {
+            make_folder(files)?;
+            make_folder(conversation)?;
+        }
+        fs::copy(kept.join(&file), &target)?;
+        open_to_agents(&target, 0o644)?;
+    }
+    Ok(())
+}
+
 /// Copies the file next to the database and checks the copy, so that what is checked is what is
 /// used.
 fn take_in(file: &Path, incoming: &Path) -> Result<(), StoreError> {
@@ -119,31 +174,103 @@ fn take_in(file: &Path, incoming: &Path) -> Result<(), StoreError> {
     check(incoming)
 }
 
-fn copy(database: &Path, folder: &Path, at: i64) -> Result<(), StoreError> {
+fn copy(database: &Path, files: &Path, folder: &Path, at: i64) -> Result<(), StoreError> {
     DirBuilder::new()
         .recursive(true)
         .mode(0o700)
         .create(folder)?;
-    let unfinished = folder.join("unfinished");
+    let unfinished = folder.join(UNFINISHED);
+    let unfinished_files = folder.join(format!("{UNFINISHED}{FILES}"));
     remove(&unfinished)?;
+    remove_folder(&unfinished_files)?;
     // SQLite accepts an empty file, and so it is never readable by others.
     private(&unfinished)?;
+    let previous = backups(folder)?.pop();
+    let previous = previous.map(|backup| files_beside(&backup.path));
     let made = vacuum(database, &unfinished, at).and_then(|stamp| {
         check(&unfinished)?;
+        keep_attachments(&unfinished, files, &unfinished_files, previous.as_deref())?;
         File::open(&unfinished)?.sync_all()?;
         let finished = folder.join(format!("{PREFIX}{stamp}{SUFFIX}"));
+        // The folder first: the file is what says there is a copy.
+        if unfinished_files.try_exists()? {
+            fs::rename(&unfinished_files, files_beside(&finished))?;
+        }
         fs::rename(&unfinished, finished)?;
         Ok(sync_folder(&unfinished)?)
     });
     if made.is_err() {
         remove(&unfinished)?;
+        remove_folder(&unfinished_files)?;
     }
     made?;
     let kept = backups(folder)?;
     for old in kept.iter().take(kept.len().saturating_sub(KEPT)) {
         remove(&old.path)?;
+        remove_folder(&files_beside(&old.path))?;
     }
     Ok(())
+}
+
+/// Puts in `into` the attachments the database at `copy` knows of: shared with the copy before
+/// when it has them, taken from `files` otherwise. One removed meanwhile is left out.
+fn keep_attachments(
+    copy: &Path,
+    files: &Path,
+    into: &Path,
+    previous: Option<&Path>,
+) -> Result<(), StoreError> {
+    let connection = Connection::open_with_flags(copy, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+    let sql = "SELECT conversation_id, id || '.' || extension FROM attachments";
+    let mut query = connection.prepare(sql)?;
+    let mut rows = query.query([])?;
+    while let Some(row) = rows.next()? {
+        let file = Path::new(&row.get::<_, String>(0)?).join(row.get::<_, String>(1)?);
+        let target = into.join(&file);
+        let shared = previous.map(|previous| link_or_copy(&previous.join(&file), &target));
+        if matches!(shared, Some(Ok(()))) {
+            continue;
+        }
+        match copy_live(&files.join(&file), &target) {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error.into()),
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+/// A copy of its own of a file the server still uses, which nothing done to that one changes.
+fn copy_live(live: &Path, target: &Path) -> io::Result<()> {
+    if let Some(folder) = target.parent() {
+        DirBuilder::new()
+            .recursive(true)
+            .mode(0o700)
+            .create(folder)?;
+    }
+    fs::copy(live, target)?;
+    open_to_agents(target, 0o600)
+}
+
+/// The folder of the attachments that goes with a copy.
+fn files_beside(copy: &Path) -> PathBuf {
+    let name = copy.as_os_str().as_bytes();
+    let stem = name.strip_suffix(SUFFIX.as_bytes()).unwrap_or(name);
+    with_suffix(Path::new(OsStr::from_bytes(stem)), FILES)
+}
+
+fn bytes_in(folder: &Path) -> io::Result<u64> {
+    let mut bytes = 0;
+    for file in files_in(folder)? {
+        bytes += fs::metadata(folder.join(file))?.len();
+    }
+    Ok(bytes)
+}
+
+fn remove_folder(folder: &Path) -> io::Result<()> {
+    match fs::remove_dir_all(folder) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+        _ => Ok(()),
+    }
 }
 
 /// Writes the copy and returns the time to name it with, in UTC.
