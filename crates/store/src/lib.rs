@@ -14,6 +14,7 @@ mod conversations;
 mod error;
 mod files;
 mod memory;
+mod notices;
 mod overview;
 mod proposals;
 mod readers;
@@ -50,6 +51,9 @@ pub use conversations::{Removed, Sent};
 pub use error::StoreError;
 pub use files::{make_folder, open_to_agents};
 pub use memory::{MemoryPage, Origin, PageDraft, PageFound, PageName, PageVersion, Source};
+pub use notices::{
+    NoticeKinds, NoticePreferences, PushSubscription, TelegramLink, TelegramMessage,
+};
 pub use overview::ProjectUse;
 pub use proposals::{Kept, MemoryOverview, Note, NoteCount, PageListing, Proposal, ProposedPage};
 pub use routines::{Fired, Firing, Routine, RoutinePlan, RoutineRun, When};
@@ -62,10 +66,10 @@ pub use types::{
     Agent, AgentId, AgentTurn, Answer, Answered, Approval, ApprovalId, Asked, AskedBy, Attached,
     Attachment, AttachmentId, AttachmentKind, Autonomy, Before, BrowserId, Ceiling, Changed,
     Chosen, Color, ConnectorError, ConnectorId, Conversation, ConversationId, ConversationSummary,
-    DEEPEST, Engine, Errand, Exact, Failure, FailureKind, InvalidId, Line, Message, MessageId,
-    NewMessage, NoteId, OffReason, Page, PageId, Place, Profile, Project, ProjectId, ProposalId,
-    ReadyToStart, Removal, RoutineId, SecretId, Shape, StartedTurn, Step, StepKind, StepStatus,
-    Teamwork, Tools, TurnEnd, TurnId, TurnResult, TurnState, Usage, Why,
+    DEEPEST, Engine, Errand, Exact, Failure, FailureKind, InvalidId, Language, Line, Message,
+    MessageId, NewMessage, NoteId, NoticeWay, OffReason, Page, PageId, Place, Profile, Project,
+    ProjectId, ProposalId, ReadyToStart, Removal, RoutineId, SecretId, Shape, StartedTurn, Step,
+    StepKind, StepStatus, Teamwork, Tools, TurnEnd, TurnId, TurnResult, TurnState, Usage, Why,
 };
 pub use usage::{AgentUsage, Month, MonthUsage};
 

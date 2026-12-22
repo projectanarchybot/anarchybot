@@ -5,7 +5,7 @@ use anarchy_store::{Browser, BrowserId};
 use crate::{Core, CoreError, now};
 
 /// A browser not seen for this long has to enter again.
-const IDLE_END: i64 = 60 * 24 * 60 * 60 * 1000;
+pub(crate) const IDLE_END: i64 = 60 * 24 * 60 * 60 * 1000;
 /// How often it is noted that a browser is in use.
 const SEEN_EVERY: i64 = 60 * 60 * 1000;
 

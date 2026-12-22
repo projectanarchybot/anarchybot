@@ -18,7 +18,7 @@ export type Route =
   /** `group` is one screen on the phone, and the card to show on a wide one. */
   | { page: 'settings'; group?: SettingsGroup }
 
-export const SETTINGS_GROUPS = ['modelos', 'limite', 'conectores', 'cofre', 'backup', 'acesso'] as const
+export const SETTINGS_GROUPS = ['modelos', 'limite', 'avisos', 'conectores', 'cofre', 'backup', 'acesso'] as const
 export type SettingsGroup = (typeof SETTINGS_GROUPS)[number]
 
 export const NEW_CONVERSATION = '#/nova'

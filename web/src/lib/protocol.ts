@@ -1,5 +1,7 @@
 /** What the server and the screen say to each other. The Rust side follows the same contract: change both together. */
 
+import type { Language } from './preferences'
+
 export type AgentShape = 'domes' | 'pinwheel' | 'leaf' | 'ring'
 export type AgentColor = 'orange' | 'blue' | 'green' | 'violet'
 export type Engine = 'claude' | 'codex'
@@ -406,6 +408,24 @@ export type Backup = {
 
 export type Session = { id: string; name: string; at: number; current?: true }
 
+export type NoticeWay = 'push' | 'telegram'
+
+/** What is worth a notice. */
+export type NoticeKinds = { requests: boolean; answers: boolean; routines: boolean }
+
+export type Notices = {
+  push: NoticeKinds
+  telegram: NoticeKinds
+  /** Whether a notice carries the beginning of what was said. */
+  withText: boolean
+  /** What a browser subscribes with. */
+  pushKey: string
+  /** Whether this browser is told. */
+  subscribed: boolean
+  /** Absent while no bot is connected. `code` is what to type to it while it is tied to nobody. */
+  bot?: { name: string; tied: boolean; code?: string; error?: 'offline' | 'refused' }
+}
+
 /** The terminals this browser has in the project of the tab, the oldest first. */
 export type Terminals = { on: boolean; list: string[]; opened?: string }
 
@@ -429,6 +449,7 @@ export type Settings = {
   secrets: Secret[]
   backup: Backup
   sessions: Session[]
+  notices: Notices
   /** `needsCode`: turning it on takes the code of the program. */
   terminal: { on: boolean; needsCode: boolean }
 }
@@ -548,6 +569,13 @@ export type SettingsQuestion =
   | { type: 'removeSecret'; id: string }
   | { type: 'backUp' }
   | { type: 'endSession'; id: string }
+  | { type: 'subscribe'; endpoint: string; p256dh: string; auth: string; language: Language }
+  | { type: 'unsubscribe' }
+  | { type: 'setNotices'; way: NoticeWay; kinds: NoticeKinds }
+  | { type: 'setNoticeText'; on: boolean }
+  | { type: 'connectTelegram'; token: string; language: Language }
+  | { type: 'newTelegramCode' }
+  | { type: 'disconnectTelegram' }
   | { type: 'setTerminal'; on: boolean; code?: string }
 
 /** A command the screen does not wait for: what happened comes back as events. */
@@ -613,6 +641,13 @@ export const ANSWERED_IN = {
   removeSecret: 'settings',
   backUp: 'settings',
   endSession: 'settings',
+  subscribe: 'settings',
+  unsubscribe: 'settings',
+  setNotices: 'settings',
+  setNoticeText: 'settings',
+  connectTelegram: 'settings',
+  newTelegramCode: 'settings',
+  disconnectTelegram: 'settings',
   newCode: 'code',
   routines: 'routines',
   putRoutine: 'routines',
@@ -643,6 +678,8 @@ export type TabFrame =
   /** `seq` is the last event seen of each conversation, counted in that `run` of the server. */
   | { type: 'start'; run?: string; projectId?: string; open: { id: string; seq?: number }[] }
   | (Command & { request: number })
+  /** The conversation a visible tab shows. Nothing is sent about it meanwhile. */
+  | { type: 'watching'; request: number; conversationId?: string }
 
 /** The way to the server. */
 export interface Connection {
@@ -664,6 +701,7 @@ export interface Connection {
   reconnect?(): void
   // Absent while the server cannot do it: the screen then does not offer it.
   typing?(conversationId: string, text: string): void
+  watching?(conversationId?: string): void
   attach?(conversationId: string, files: File[]): void
   removeAttachment?(conversationId: string, id: string): void
   wholeFile?(conversationId: string, path: string): Promise<DiffLine[]>

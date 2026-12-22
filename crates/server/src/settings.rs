@@ -1,12 +1,13 @@
 //! What the settings screen shows.
 
-use anarchy_core::{CoreError, EngineStatus};
+use anarchy_core::{CoreError, EngineStatus, NoticeStatus};
 use anarchy_store::{BrowserId, Connector, SecretSummary};
 
 use crate::{
     App,
     wire::{
-        Account, BrowserSession, ConnectorInfo, EngineInfo, SecretInfo, Settings, TerminalSwitch,
+        Account, BotInfo, BrowserSession, ConnectorInfo, EngineInfo, NoticeInfo, SecretInfo,
+        Settings, TerminalSwitch,
     },
 };
 
@@ -16,12 +17,13 @@ pub(crate) async fn read(
     asking: &BrowserId,
     ask_again: bool,
 ) -> Result<Settings, CoreError> {
-    let (engines, connectors, secrets, browsers, spending) = tokio::try_join!(
+    let (engines, connectors, secrets, browsers, spending, notices) = tokio::try_join!(
         app.core.engine_statuses(ask_again),
         app.core.connectors(),
         app.core.secrets(),
         app.core.browsers(),
         app.core.spending(),
+        app.core.notices(asking),
     )?;
     let sessions = browsers.into_iter().map(|browser| BrowserSession {
         current: browser.id == *asking,
@@ -35,12 +37,27 @@ pub(crate) async fn read(
         secrets: secrets.into_iter().map(secret).collect(),
         backup: app.backups.report(&app.home).await?,
         sessions: sessions.collect(),
+        notices: notice_info(notices),
         terminal: TerminalSwitch {
             on: app.terminals.is_on(),
             needs_code: app.access.is_public(),
         },
         limit_usd: spending.limit_usd,
     })
+}
+
+fn notice_info(status: NoticeStatus) -> NoticeInfo {
+    NoticeInfo {
+        preferences: status.preferences,
+        push_key: status.push_key,
+        subscribed: status.subscribed,
+        bot: status.telegram.map(|telegram| BotInfo {
+            name: telegram.bot,
+            tied: telegram.tied,
+            code: telegram.code,
+            error: telegram.error,
+        }),
+    }
 }
 
 fn engine(status: EngineStatus) -> EngineInfo {

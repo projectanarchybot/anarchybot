@@ -142,6 +142,8 @@ fn config(mut args: impl Iterator<Item = OsString>) -> Result<Config> {
         web,
         programs: Programs { claude, codex },
         ping_every: PING_EVERY,
+        telegram_api: None,
+        push_service: None,
     })
 }
 

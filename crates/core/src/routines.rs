@@ -15,7 +15,8 @@ use sha2::Sha256;
 use tokio::time::sleep;
 
 use crate::{
-    Core, CoreError, Event, Inner, existing_folder, log, now, prompt::outside_data, vault::Secret,
+    Core, CoreError, Event, Inner, existing_folder, log, notices::Happened, now,
+    prompt::outside_data, vault::Secret,
 };
 
 const LONGEST_NAME: usize = 80;
@@ -281,6 +282,10 @@ impl Inner {
             .turn_off_routine(routine.plan.id.clone(), reason)
             .await?;
         self.tell(Event::Routines);
+        self.notices.happened(Happened::RoutineOff {
+            name: routine.plan.name.clone(),
+            conversation_id: routine.conversation_id.clone(),
+        });
         Err(match reason {
             OffReason::Agent => StoreError::NotFound("agent").into(),
             OffReason::Folder => CoreError::Folder,

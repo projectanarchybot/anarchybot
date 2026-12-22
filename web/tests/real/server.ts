@@ -18,13 +18,16 @@ export class RealServer {
   code = ''
   #process: ChildProcess | undefined
   #port = '0'
+  /** Where the files of the screen come from, when not from inside the program. */
+  #web: string | undefined
 
   private constructor(home: string) {
     this.home = home
   }
 
-  static async start(): Promise<RealServer> {
+  static async start(web?: string): Promise<RealServer> {
     const server = new RealServer(await mkdtemp(join(tmpdir(), 'anarchy-')))
+    server.#web = web
     await mkdir(join(server.home, 'loja/src'), { recursive: true })
     await mkdir(join(server.home, 'site/.git'), { recursive: true })
     for (const tool of ['claude', 'codex']) {
@@ -39,7 +42,7 @@ export class RealServer {
   /** Starts the program, over what a previous run left and at the same address. */
   async run(): Promise<void> {
     const at = (name: string) => join(this.home, name)
-    const options = { port: this.#port, data: at('data'), project: at('loja'), claude: at('claude'), codex: at('codex') }
+    const options = { port: this.#port, data: at('data'), project: at('loja'), claude: at('claude'), codex: at('codex'), ...(this.#web && { web: this.#web }) }
     const program = spawn(
       join(PROGRAMS, 'anarchy-bot'),
       Object.entries(options).flatMap(([name, value]) => [`--${name}`, value]),

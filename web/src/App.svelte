@@ -63,6 +63,9 @@
     if (id !== undefined) return untrack(() => app.open(id))
   })
 
+  let visible = $state(document.visibilityState === 'visible')
+  $effect(() => app.watching(visible ? app.currentId : undefined))
+
   const PAGE_NAMES: Partial<Record<Route['page'], string>> = {
     agents: t.agents,
     requests: t.requests,
@@ -86,6 +89,7 @@
   ondragover={refuseStrayFiles}
   ondrop={refuseStrayFiles}
 />
+<svelte:document onvisibilitychange={() => (visible = document.visibilityState === 'visible')} />
 <svelte:head><title>{title ? `${title} | anarchy` : 'anarchy'}</title></svelte:head>
 
 {#snippet requests(shown: NonNullable<typeof workspace>)}

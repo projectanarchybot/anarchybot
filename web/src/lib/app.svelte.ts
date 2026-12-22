@@ -142,6 +142,11 @@ export class App {
     this.settings = await this.ask(question)
   }
 
+  /** What a visible tab shows, so that no notice is sent about it. */
+  watching(conversationId?: string): void {
+    this.#connection.watching?.(conversationId)
+  }
+
   showPanel(panel: PanelName): void {
     if (narrow.current) location.hash = panelHref(panel)
     else this.docked[panel] = true

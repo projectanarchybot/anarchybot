@@ -1,5 +1,5 @@
 /** The settings of the made-up computer, changed as the server would change them. */
-import { Refusal, type Engine, type Settings, type SettingsQuestion } from '../protocol'
+import { Refusal, type Engine, type Notices, type Settings, type SettingsQuestion } from '../protocol'
 
 const DAY = 86_400_000
 
@@ -7,6 +7,18 @@ const at = (daysAgo: number, hour: number, minute: number): number => new Date()
 
 const copy = (daysAgo: number) => ({ name: `anarchy-${daysAgo}.db`, at: at(daysAgo, 3, 0), bytes: 84_000_000 - daysAgo * 200_000 })
 const copies = Array.from({ length: 14 }, (_, daysAgo) => copy(daysAgo))
+
+const every = { requests: true, answers: true, routines: true }
+
+/** A key of the right shape, which subscribes nothing. */
+const demoNotices: Notices = {
+  push: every,
+  telegram: every,
+  withText: false,
+  pushKey: 'BP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A8',
+  subscribed: true,
+  bot: { name: 'seu_time_bot', tied: true },
+}
 
 export const demoSettings: Settings = {
   engines: [
@@ -28,6 +40,7 @@ export const demoSettings: Settings = {
     { id: 'this', name: 'Chrome no Linux', at: Date.now(), current: true },
     { id: 'phone', name: 'Celular', at: at(1, 21, 14) },
   ],
+  notices: demoNotices,
   terminal: { on: true, needsCode: false },
 }
 
@@ -41,6 +54,7 @@ export const emptySettings: Settings = {
   secrets: [],
   backup: { days: [], folder: demoSettings.backup.folder, copies: [] },
   sessions: demoSettings.sessions.slice(0, 1),
+  notices: { ...demoNotices, subscribed: false, bot: undefined },
   terminal: demoSettings.terminal,
 }
 
@@ -57,6 +71,13 @@ export function replaced<T extends { id: string }>(list: T[], next: T): T[] {
 }
 
 export const without = <T extends { id: string }>(list: T[], id: string): T[] => list.filter((one) => one.id !== id)
+
+const withNotices = (settings: Settings, change: Partial<Notices>): Settings => ({
+  ...settings,
+  notices: { ...settings.notices, ...change },
+})
+
+const untiedBot = { name: 'seu_time_bot', tied: false, code: 'K7QM4XWP' }
 
 /** The settings after the change asked for. */
 export function changeSettings(settings: Settings, question: SettingsQuestion): Settings {
@@ -101,5 +122,17 @@ export function changeSettings(settings: Settings, question: SettingsQuestion): 
       return { ...settings, terminal: { ...settings.terminal, on: question.on } }
     case 'endSession':
       return { ...settings, sessions: without(settings.sessions, question.id) }
+    case 'subscribe':
+    case 'unsubscribe':
+      return withNotices(settings, { subscribed: question.type === 'subscribe' })
+    case 'setNotices':
+      return withNotices(settings, { [question.way]: question.kinds })
+    case 'setNoticeText':
+      return withNotices(settings, { withText: question.on })
+    case 'connectTelegram':
+    case 'newTelegramCode':
+      return withNotices(settings, { bot: untiedBot })
+    case 'disconnectTelegram':
+      return withNotices(settings, { bot: undefined })
   }
 }

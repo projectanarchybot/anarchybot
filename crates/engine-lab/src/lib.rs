@@ -1,7 +1,9 @@
 //! Helpers shared by the tests and by the `measure` program.
 
+mod away;
 mod browser;
 mod mcp;
+mod serving;
 mod team;
 
 use std::{
@@ -18,6 +20,7 @@ use anyhow::{Result, ensure};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
+pub use away::{FakeAway, Pushed};
 pub use browser::Browser;
 pub use mcp::FakeMcp;
 pub use team::{Team, events_until, request};
