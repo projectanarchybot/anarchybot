@@ -94,7 +94,7 @@ pub use types::{
     FolderId, GroupId, InvalidId, InvitationId, ItemId, Language, Line, Message, MessageId,
     NewMessage, NoteId, NoticeWay, OffReason, Page, PageId, PersonId, Place, Profile, Project,
     ProjectId, ProposalId, ProviderId, ReadyToStart, Removal, Role, RoutineId, RunState, SecretId,
-    Shape, SkillIcon, SkillId, StartedTurn, Step, StepKind, StepStatus, SwitchWhy, Switched,
+    Shape, SkillIcon, SkillId, Stage, StartedTurn, Step, StepKind, StepStatus, SwitchWhy, Switched,
     Teamwork, Tools, TurnEnd, TurnId, TurnResult, TurnState, Usage, Why,
 };
 pub use usage::{AgentUsage, Month, MonthUsage};
