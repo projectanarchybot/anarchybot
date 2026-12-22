@@ -91,7 +91,7 @@ describe('every connection', () => {
     ])
   })
 
-  it('tells what is shown and the last thing seen', () => {
+  it('tells what is shown and the last thing seen of each one', () => {
     const server = started()
     socket().accept()
     socket().receive({ seq: 4, type: 'conversation', conversation: { id: 'c1', title: '', agentIds: [], messages: [], hasOlder: false, activities: [] } })
@@ -100,7 +100,7 @@ describe('every connection', () => {
     fall()
     vi.advanceTimersByTime(300)
     socket().accept()
-    expect(socket().sent[0]).toEqual({ type: 'start', open: ['c1', 'c2'], after: { run: 'a', seq: 7 } })
+    expect(socket().sent[0]).toEqual({ type: 'start', run: 'a', open: [{ id: 'c1', seq: 7 }, { id: 'c2' }] })
   })
 
   it('forgets how far it was when the server is another run', () => {
@@ -113,7 +113,7 @@ describe('every connection', () => {
     fall()
     vi.advanceTimersByTime(600)
     socket().accept('b')
-    expect(socket().sent[0]).toEqual({ type: 'start', open: [] })
+    expect(socket().sent[0]).toEqual({ type: 'start', run: 'b', open: [{ id: 'c1' }] })
   })
 
   it('sends again, in order, only what had no reply', () => {

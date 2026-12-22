@@ -116,7 +116,7 @@ test('sends, receives a streamed answer and gets the rest after losing the conne
   await server.drop()
   await expect(page.getByText('Sem conexão com o servidor').last()).toBeVisible()
   const start = await server.welcome()
-  expect(start).toEqual({ type: 'start', open: ['c1'], after: { run: 'first', seq: seen } })
+  expect(start).toEqual({ type: 'start', run: 'first', open: [{ id: 'c1', seq: seen }] })
   server.tell({ type: 'text', conversationId: 'c1', messageId: 'r1', text: 'segunda parte.' })
   server.tell({ type: 'closed', conversationId: 'c1', messageId: 'r1' })
   server.activities({ agentId: 'nina', state: 'done', tookMs: 2000 })

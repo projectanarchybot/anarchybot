@@ -20,13 +20,12 @@ export class LiveServer implements Connection {
   #address: string
   #emit: (event: ServerEvent) => void = () => {}
   #socket: WebSocket | undefined
-  /** Conversations on this tab, which the server is told about again in every connection. */
-  #shown = new Set<string>()
+  /** Conversations on this tab, each with the last event seen, which is where the next connection goes on. */
+  #shown = new Map<string, number | undefined>()
   /** Commands without a reply yet, in the order they were given. */
   #waiting = new Map<number, Waiting>()
   #requests = 0
   #run: string | undefined
-  #seq: number | undefined
   #failures = 0
   #welcomedAt: number | undefined
   #retry: ReturnType<typeof setTimeout> | undefined
@@ -53,7 +52,7 @@ export class LiveServer implements Connection {
   }
 
   create(conversationId: string, agentIds: string[], { id, text }: Message): void {
-    this.#shown.add(conversationId)
+    this.#shown.set(conversationId, undefined)
     this.#command({ type: 'create', conversationId, agentIds, message: { id, text } })
   }
 
@@ -74,8 +73,7 @@ export class LiveServer implements Connection {
     const socket = new WebSocket(this.#address)
     this.#socket = socket
     socket.onopen = () => {
-      const after = this.#run !== undefined && this.#seq !== undefined ? { run: this.#run, seq: this.#seq } : undefined
-      this.#write({ type: 'start', open: [...this.#shown], after })
+      this.#write({ type: 'start', run: this.#run, open: [...this.#shown].map(([id, seq]) => ({ id, seq })) })
       for (const { frame } of this.#waiting.values()) this.#write(frame)
     }
     socket.onmessage = ({ data }) => this.#receive(JSON.parse(data as string) as ServerFrame)
@@ -112,15 +110,15 @@ export class LiveServer implements Connection {
   #receive(frame: ServerFrame): void {
     if (frame.type === 'welcome') {
       // Another run of the server counts from the start again.
-      if (frame.run !== this.#run) this.#seq = undefined
+      if (frame.run !== this.#run) for (const id of this.#shown.keys()) this.#shown.set(id, undefined)
       this.#run = frame.run
       this.#welcomedAt = Date.now()
       this.#emit({ type: 'link', link: { state: 'online' } })
     } else if (frame.type === 'reply') {
       this.#settle(frame)
     } else {
-      if (frame.type !== 'workspace') this.#seq = frame.seq
-      if (frame.type === 'conversation') this.#shown.add(frame.conversation.id)
+      if (frame.type === 'conversation') this.#shown.set(frame.conversation.id, frame.seq)
+      else if (frame.type !== 'workspace') this.#shown.set(frame.conversationId, frame.seq)
       this.#emit(frame)
     }
   }

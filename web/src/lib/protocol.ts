@@ -150,7 +150,8 @@ export type Command =
 
 /** A frame from the tab. The server answers each command with a `reply` of the same `request`. */
 export type TabFrame =
-  | { type: 'start'; open: string[]; after?: { run: string; seq: number } }
+  /** `seq` is the last event seen of each conversation, counted in that `run` of the server. */
+  | { type: 'start'; run?: string; open: { id: string; seq?: number }[] }
   | (Command & { request: number })
 
 /** The way to the server. The screen never waits on a command: what happened comes back as events. */
