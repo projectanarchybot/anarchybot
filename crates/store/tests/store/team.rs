@@ -75,6 +75,8 @@ async fn whoever_has_its_answer_waits_for_the_one_speaking() -> Result<()> {
 #[tokio::test]
 async fn a_card_is_not_done_while_a_teammate_works_on_it() -> Result<()> {
     let mut fixture = Fixture::new().await?;
+    let first = fixture.started().await?;
+    fixture.finish(&first, done("pronto")).await?;
     let id = ItemId::random();
     let owner = Some(PersonId::owner());
     let card = Item {
@@ -100,12 +102,13 @@ async fn a_card_is_not_done_while_a_teammate_works_on_it() -> Result<()> {
     fixture.conversation.id = conversation_id;
 
     let nina = fixture.started().await?;
-    fixture.asks(&nina, "Lia").await?;
+    let asked = fixture.asks(&nina, "Lia").await?;
     fixture.finish(&nina, done("pedi")).await?;
     let stage = fixture.store.item(owner.clone(), id.clone()).await?.stage;
     assert_eq!(stage, Some(Stage::Doing));
 
     let lia = fixture.started().await?;
+    assert_eq!(lia.id, asked);
     fixture.finish(&lia, done("pronto")).await?;
     let stage = fixture.store.item(owner, id).await?.stage;
     assert_eq!(stage, Some(Stage::Done));
