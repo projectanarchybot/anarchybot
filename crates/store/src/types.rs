@@ -4,6 +4,7 @@ use rusqlite::{
     ToSql,
     types::{Assign, FromSql, FromSqlError, FromSqlResult, ValueRef},
 };
+use serde::{Deserialize, Deserializer, Serialize, Serializer, de::Error};
 
 const LONGEST_ID: usize = 64;
 
@@ -52,6 +53,18 @@ macro_rules! text_ids {
                 value.as_str().map(|text| Self(text.into()))
             }
         }
+
+        impl Serialize for $name {
+            fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+                serializer.serialize_str(&self.0)
+            }
+        }
+
+        impl<'de> Deserialize<'de> for $name {
+            fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+                String::deserialize(deserializer)?.parse().map_err(D::Error::custom)
+            }
+        }
     )+};
 }
 
@@ -61,9 +74,9 @@ text_ids!(ProjectId, AgentId, ConversationId, MessageId);
 macro_rules! text_enums {
     ($($(#[$meta:meta])* $name:ident { $($(#[$note:meta])* $variant:ident = $text:literal),+ $(,)? })+) => {$(
         $(#[$meta])*
-        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
         pub enum $name {
-            $($(#[$note])* $variant,)+
+            $($(#[$note])* #[serde(rename = $text)] $variant,)+
         }
 
         impl ToSql for $name {
@@ -125,7 +138,7 @@ pub struct Project {
 }
 
 /// What the person decides about an agent.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct Profile {
     pub name: String,
     pub role: String,
@@ -162,14 +175,17 @@ pub struct ConversationSummary {
     pub latest: Option<(Option<AgentId>, String)>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Message {
     pub id: MessageId,
     /// Absent when the person wrote it.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub agent_id: Option<AgentId>,
     pub at: i64,
     pub text: String,
     /// Still being written.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub open: bool,
 }
 
