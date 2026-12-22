@@ -21,7 +21,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::{
     Activity, ActivityState, Event, Inner, Signals,
-    engines::Answer,
+    engines::{Answer, Told},
     limits::{AtLimit, reset_of},
     log, now, prices,
     prompt::{prompt, with_answers, with_interruption},
@@ -321,7 +321,17 @@ impl Inner {
         ) + &self.files.told(&turn.conversation_id, &turn.files, false);
         let answer = self
             .engines
-            .answer(turn, &access, session, &files, &news, stop, draft)
+            .answer(
+                turn,
+                &access,
+                Told {
+                    session,
+                    prompt: &news,
+                },
+                &files,
+                stop,
+                draft,
+            )
             .await;
         if session.is_none() || !lost_session(&answer) || draft.did_something() {
             return answer;
@@ -338,7 +348,17 @@ impl Inner {
             }
         };
         self.engines
-            .answer(turn, &access, None, &files, &story, stop, draft)
+            .answer(
+                turn,
+                &access,
+                Told {
+                    session: None,
+                    prompt: &story,
+                },
+                &files,
+                stop,
+                draft,
+            )
             .await
     }
 

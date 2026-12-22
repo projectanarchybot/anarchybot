@@ -23,7 +23,8 @@ test('accounts show their way in, and a key can be set and removed', async ({ pa
   await expect(form).toHaveCount(0)
   await expect(accounts).toContainText('Chave de API com final wxyz')
 
-  await accounts.getByRole('button', { name: /^Claude Code/ }).first().click()
+  // Saved, it goes by the name the dialog gave it.
+  await accounts.getByRole('button', { name: /^Claude, Principal/ }).click()
   await expect(field).toHaveValue('')
   await form.getByRole('button', { name: 'Remover chave' }).click()
   await dialog(page, 'Remover a chave?').getByRole('button', { name: 'Remover chave' }).click()

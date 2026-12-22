@@ -52,6 +52,12 @@ pub(crate) struct Engines {
     codex: Mutex<HashMap<String, Arc<CodexServer>>>,
 }
 
+/// What a tool is given to answer, and the session of the tool that goes on.
+pub(crate) struct Told<'a> {
+    pub(crate) session: Option<&'a str>,
+    pub(crate) prompt: &'a str,
+}
+
 pub(crate) struct Answer {
     pub(crate) outcome: TurnOutcome,
     /// Absent when nothing reached the engine.
@@ -93,12 +99,12 @@ impl Engines {
         &self,
         turn: &StartedTurn,
         access: &Access,
-        session: Option<&str>,
+        told: Told<'_>,
         files: &Path,
-        prompt: &str,
         stop: &CancellationToken,
         draft: &mut Draft<'_>,
     ) -> Result<Answer, EngineError> {
+        let Told { session, prompt } = told;
         if stop.is_cancelled() {
             return Ok(Answer {
                 outcome: stopped(),

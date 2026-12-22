@@ -255,6 +255,9 @@ impl Core {
     ///
     /// Fails when it does not look like a key, or cannot be saved.
     pub async fn set_api_key(&self, engine: Engine, key: Option<Secret>) -> Result<(), CoreError> {
+        if key.as_ref().is_some_and(|key| key.expose().is_empty()) {
+            return Err(CoreError::Invalid("this key cannot be used"));
+        }
         let id = AccountId::first(engine);
         let key = key.unwrap_or_else(|| Secret::new(String::new()));
         self.save_account(id, engine, None, Some(key)).await

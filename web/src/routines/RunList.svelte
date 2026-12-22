@@ -17,6 +17,7 @@
     stopped: 'bg-outline',
     failed: 'bg-red',
     limit: 'bg-orange',
+    paused: 'bg-orange',
   }
 
   function outcome({ status, tookMs, spentUsd }: Run): string {

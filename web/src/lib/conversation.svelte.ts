@@ -203,8 +203,9 @@ const URGENCY: Record<Activity['state'], number> = {
   failed: 2,
   limit: 3,
   stopped: 4,
-  queued: 5,
-  done: 6,
+  paused: 5,
+  queued: 6,
+  done: 7,
 }
 
 function byUrgency(a: Activity, b: Activity): number {

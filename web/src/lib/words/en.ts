@@ -62,6 +62,7 @@ const en: Words = {
     stopped: 'Stopped midway',
     failed: 'Did not answer',
     limit: 'At the monthly limit',
+    paused: 'Waiting for the limit',
   },
   toEnd: 'Go to the end',
   writing: (name) => `${name} is writing`,

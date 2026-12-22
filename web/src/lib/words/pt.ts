@@ -63,6 +63,7 @@ const pt = {
     stopped: 'Parou no meio',
     failed: 'Não respondeu',
     limit: 'No limite do mês',
+    paused: 'Esperando o limite',
   },
   toEnd: 'Ir para o fim',
   writing: (name: string) => `${name} está escrevendo`,
