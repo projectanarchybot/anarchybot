@@ -4,6 +4,7 @@
   import type { FlowStep, Workspace } from '../lib/protocol'
   import { t } from '../lib/page-texts'
   import AgentBadge from '../ui/AgentBadge.svelte'
+  import Icon from '../ui/Icon.svelte'
   import RowMenu from '../ui/RowMenu.svelte'
   import Select from '../ui/Select.svelte'
   import Switch from '../ui/Switch.svelte'
@@ -48,7 +49,9 @@
     bind:value={step.task}
   ></textarea>
   <label class="flex min-h-9 items-center gap-2.5">
-    <span class="flex-1 text-muted">{t.flows.wait}</span>
+    <span class={['flex flex-1 items-center gap-2 text-13', step.wait ? 'text-orange-ink' : 'text-muted']}>
+      <Icon name="hand" size={16} class="max-mid:hidden" />{t.flows.wait}
+    </span>
     <Switch aria-label={t.flows.waitFor(number)} checked={step.wait} onchange={(event) => (step.wait = event.currentTarget.checked)} />
   </label>
 </li>
