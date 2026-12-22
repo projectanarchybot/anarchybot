@@ -24,7 +24,7 @@ use crate::{
     Inner, log, now,
     policy::{Verdict, judge},
     steps::{command_of, cut, kind_of, target_of},
-    toolbox::Use,
+    toolbox::{self, Use},
     turn::Draft,
 };
 

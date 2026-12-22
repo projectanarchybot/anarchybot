@@ -8,15 +8,15 @@ use std::sync::atomic::Ordering;
 
 use anarchy_store::{
     AFTER, Attachment, AttachmentId, Automation, AutomationId, AutomationPlan, Condition,
-    ConversationId, ITEM_DUE, ITEM_LATE, ITEM_MADE, ItemFilter, MessageId, NewMessage, OffReason,
-    Opened, Pending, PersonId, ProjectId, Sight, StoreError, Taken, Timed, item_data,
+    ConversationId, ITEM_DUE, ITEM_LATE, ITEM_MADE, ItemFilter, MessageId, NewMessage, Opened,
+    Pending, PersonId, ProjectId, Sight, StoreError, Taken, Timed, item_data,
 };
 use jiff::{ToSpan, civil::Date, tz::TimeZone};
 use serde_json::{Map, Value};
 
 use crate::{
-    Core, CoreError, Event, Inner, log, named, notices::Happened, now, routines::with_data,
-    triggers::Trigger,
+    Core, CoreError, Event, Inner, items::schedule, log, named, notices::Happened, now,
+    routines::with_data, triggers::Trigger,
 };
 
 const LONGEST_CONDITION: usize = 500;
@@ -384,10 +384,7 @@ fn time_of(timed: &Timed) -> Option<i64> {
     let item = &timed.item;
     let zone = TimeZone::get(&item.zone).unwrap_or_else(|_| TimeZone::system());
     let day: Date = item.day.as_deref()?.parse().ok()?;
-    let at = |date: Date, hour| {
-        let local = date.at(hour, 0, 0, 0).to_zoned(zone.clone()).ok()?;
-        Some(local.timestamp().as_millisecond())
-    };
+    let at = |date: Date, hour| schedule::instant(&zone, date.at(hour, 0, 0, 0));
     if timed.event != ITEM_LATE {
         return item.due_at.or_else(|| at(day, MORNING));
     }

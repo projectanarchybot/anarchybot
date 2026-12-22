@@ -4,7 +4,7 @@ use std::{io, sync::Arc};
 
 use anarchy_store::{ConversationId, StoreError};
 
-use crate::{Core, CoreError, Event, log, now, title};
+use crate::{Core, CoreError, Event, Inner, log, now, title};
 
 impl Core {
     /// What a conversation is called, when it is still there.
