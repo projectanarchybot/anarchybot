@@ -4,6 +4,13 @@ import { remembered } from './storage'
 export type Theme = 'light' | 'dark' | 'system'
 export type Language = 'pt' | 'en'
 
+declare global {
+  interface Window {
+    /** From `public/theme.js`. */
+    showTheme(theme: Theme): void
+  }
+}
+
 export const THEME_KEY = 'theme'
 export const LANGUAGE_KEY = 'language'
 
@@ -13,10 +20,8 @@ export function readTheme(): Theme {
 }
 
 export function chooseTheme(theme: Theme): void {
-  const forced = theme === 'system' ? undefined : theme
-  remembered.write(THEME_KEY, forced)
-  if (forced) document.documentElement.dataset.theme = forced
-  else delete document.documentElement.dataset.theme
+  remembered.write(THEME_KEY, theme === 'system' ? undefined : theme)
+  window.showTheme(theme)
 }
 
 /** The words are read once, so a change of language opens the page again. */
