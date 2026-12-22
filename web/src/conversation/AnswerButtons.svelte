@@ -8,6 +8,7 @@
   import ActionButton from '../ui/ActionButton.svelte'
   import Alert from '../ui/Alert.svelte'
   import Button from '../ui/Button.svelte'
+  import { yesOrNo } from './describe'
 
   type Props = {
     approval: Approval
@@ -27,7 +28,7 @@
   /** A flow asking before its next step: it goes on or stops, and takes a word along. */
   const step = $derived(approval.kind === 'step')
   /** Nothing to allow for good: there is no identical request to come. */
-  const once = $derived(handover || step)
+  const once = $derived(!yesOrNo(approval))
   const allowing = $derived(home?.allow ?? (step ? t.goOn : t.authorize))
   const refusing = $derived(home?.refuse ?? (step ? t.stopHere : t.refuse))
   let added = $state('')

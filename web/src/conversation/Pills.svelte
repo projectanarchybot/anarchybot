@@ -1,6 +1,7 @@
 <script lang="ts">
   import { useApp } from '../lib/app.svelte'
   import type { ConversationView } from '../lib/conversation.svelte'
+  import type { Request } from '../lib/protocol'
   import { t } from '../lib/texts'
   import ActivityPill from './ActivityPill.svelte'
   import { describe } from './describe'
@@ -10,13 +11,17 @@
     conversation: ConversationView
     /** Little room: only who is working, or else the most urgent one. */
     brief?: boolean
+    /** Requests already shown right below: nobody needs to be taken to them. */
+    joined: Request[]
     onsee: (messageId: string) => void
   }
-  let { conversation, brief = false, onsee }: Props = $props()
+  let { conversation, brief = false, joined, onsee }: Props = $props()
 
   const app = useApp()
   const shown = $derived.by(() => {
-    const all = conversation.activities
+    const all = conversation.activities.filter(
+      (activity) => activity.state !== 'waiting' || !joined.some((one) => one.messageId === activity.messageId),
+    )
     if (!brief) return all
     const working = all.filter((activity) => activity.state === 'working')
     return working.length > 0 ? working : all.slice(0, 1)

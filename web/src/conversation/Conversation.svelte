@@ -7,6 +7,8 @@
   // Only where a flow runs.
   const runStrip = later(() => import('./RunStrip.svelte'))
   const stopRun = later(() => import('../flows/StopRun.svelte'))
+  // Only while two or more requests wait.
+  const joinedRequests = later(() => import('./JoinedRequests.svelte'))
   // Only while a file is being sent.
   const uploads = later(() => import('./Uploads.svelte'))
 </script>
@@ -29,6 +31,7 @@
   import AttachmentsCard from './AttachmentsCard.svelte'
   import ChangesCard from './ChangesCard.svelte'
   import Composer from './Composer.svelte'
+  import { yesOrNo } from './describe'
   import { Follower, whenNear } from './follow.svelte'
   import MessageRow from './MessageRow.svelte'
   import MoreMenu from './MoreMenu.svelte'
@@ -63,6 +66,26 @@
   const follower = new Follower(() => untrack(() => conversation.messages[0]?.id))
 
   const run = $derived(app.workspace?.runs?.find((one) => one.conversationId === conversation.id))
+
+  /** Two or more requests are answered together, above the field, instead of each in its message. */
+  const joined = $derived.by(() => {
+    const asked = (app.workspace?.requests ?? []).filter((one) => one.conversationId === conversation.id && yesOrNo(one.approval))
+    return app.participates && asked.length > 1 ? asked : []
+  })
+  let asks = $state<HTMLElement>()
+
+  // Answering takes the pressed button away. The focus goes to what still waits, never to a yes.
+  $effect.pre(() => {
+    void joined
+    if (!asks?.contains(document.activeElement)) return
+    void tick().then(() => {
+      if (asks?.contains(document.activeElement)) return
+      const single = app.workspace?.requests.find((one) => one.conversationId === conversation.id)
+      const next = asks?.querySelector<HTMLElement>('[data-safe]') ?? (single && document.getElementById(`message-${single.messageId}`))
+      if (next) next.focus()
+      else if (!touch.current) field?.focus()
+    })
+  })
 
   let reviewing = $state(false)
   let listing = $state(false)
@@ -128,7 +151,7 @@
   }
 </script>
 
-{#snippet pills()}<Pills {conversation} brief={!beside || short.current} onsee={see} />{/snippet}
+{#snippet pills()}<Pills {conversation} {joined} brief={!beside || short.current} onsee={see} />{/snippet}
 
 <div class="flex h-full min-w-0 flex-1 flex-col gap-3">
   <main
@@ -178,7 +201,7 @@
               {/key}
             {/if}
             {#each conversation.messages as message (message.id)}
-              <MessageRow {conversation} {message} newest={message.id === newest} />
+              <MessageRow {conversation} {message} newest={message.id === newest} joined={joined.some((one) => one.approval.id === message.approval?.id)} />
             {/each}
           </div>
         </div>
@@ -191,6 +214,11 @@
     >
       <!-- Who is at work now is said right above where one writes. -->
       {@render pills()}
+      {#if joined.length > 0}
+        <div bind:this={asks}>
+          {#await joinedRequests() then { default: JoinedRequests }}<JoinedRequests requests={joined} />{/await}
+        </div>
+      {/if}
       {#if conversation.uploads.length > 0}
         {#await uploads() then { default: Uploads }}<Uploads {conversation} />{/await}
       {/if}

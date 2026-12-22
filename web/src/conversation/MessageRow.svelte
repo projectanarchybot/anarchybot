@@ -19,9 +19,9 @@
   import Plan from './Plan.svelte'
   import Steps from './Steps.svelte'
 
-  /** `newest`: the last thing the person said. */
-  type Props = { conversation: ConversationView; message: MessageView; newest: boolean }
-  let { conversation, message, newest }: Props = $props()
+  /** `newest`: the last thing the person said. `joined`: what it asks is with the others, above the field. */
+  type Props = { conversation: ConversationView; message: MessageView; newest: boolean; joined: boolean }
+  let { conversation, message, newest, joined }: Props = $props()
 
   const app = useApp()
   const agent = $derived(message.agentId === undefined ? undefined : app.agent(message.agentId))
@@ -37,7 +37,9 @@
   function forgetApproval() {
     // The button that had the focus is going away with the card.
     const hadFocus = row?.contains(document.activeElement)
-    message.approval = undefined
+    // A bot may ask for two things at once: the other still waits.
+    const answered = message.approval?.id
+    message.approval = app.workspace?.requests.find((one) => one.messageId === message.id && one.approval.id !== answered)?.approval
     if (hadFocus) row?.focus({ preventScroll: true })
   }
 </script>
@@ -71,7 +73,7 @@
       {#if message.blocks.length > 0 || message.open}<Markdown blocks={message.blocks} caret={message.open} />{/if}
       {#if steps.length > 0}<Steps {steps} />{/if}
       {#if shares}<Plan {conversation} {message} />{/if}
-      {#if message.approval}
+      {#if message.approval && !joined}
         {#key message.approval.id}
           {#await approvalCard() then { default: ApprovalCard }}
             {#if message.approval}<ApprovalCard approval={message.approval} agentName={agent.name} onleave={forgetApproval} />{/if}

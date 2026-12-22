@@ -446,6 +446,11 @@ const en: PageWords = {
     change: 'Change',
     dontSend: 'Don\'t send',
     dontAuthorize: 'Don\'t authorize',
+    waiting: (n) => `${n} requests wait for you`,
+    no: 'No',
+    yesToAll: (n) => `Yes to all ${n}`,
+    noToAll: 'No to all',
+    readFirst: 'Read it all first',
   },
   search: {
     field: 'Search the conversations',
