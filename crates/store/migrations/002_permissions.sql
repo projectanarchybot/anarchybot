@@ -58,4 +58,4 @@ CREATE INDEX approvals_waiting ON approvals (expires_at) WHERE answer IS NULL;
 CREATE INDEX approvals_answered ON approvals (answered_at) WHERE answer IS NOT NULL;
 
 -- What was spent in a month is summed from the turns that ended in it.
-CREATE INDEX turns_by_end ON turns (ended_at, agent_id, cost_usd);
+CREATE INDEX turns_by_month ON turns (ended_at, agent_id, cost_usd);

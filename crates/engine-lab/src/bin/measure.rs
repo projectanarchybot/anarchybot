@@ -29,6 +29,7 @@ use anarchy_store::{
 use anyhow::{Context, Result, bail, ensure};
 use engine_lab::{
     Browser, FinishedTurn, Team, events_until, percentile, plain_claude, run_turn, unix_nanos,
+    wire_profile,
 };
 use serde_json::json;
 use tokio::sync::broadcast::Receiver;
@@ -280,12 +281,10 @@ async fn server(limit: Option<Duration>) -> Result<()> {
     .await?;
     let mut browser = Browser::open(&server).await?;
     browser.next("workspace").await?;
-    let profile = json!({
-        "name": "Nina", "role": "", "instructions": "", "engine": "claude", "model": "fake",
-        "shape": "ring", "color": "blue",
+    let create = json!({
+        "type": "createAgent", "request": 1, "agentId": "nina",
+        "profile": wire_profile("Nina", "claude"),
     });
-    let create =
-        json!({"type": "createAgent", "request": 1, "agentId": "nina", "profile": profile});
     browser.say(&create).await?;
     let message = json!({"id": "asked", "text": format!("ticks {PIECES}")});
     let begin = json!({
