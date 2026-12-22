@@ -203,8 +203,9 @@ async fn an_agent_only_receives_what_is_new() -> Result<()> {
         second.news,
         [
             line(None, "primeiro"),
-            line(None, "e você, Ivo?"),
+            // Where the screen shows it: an answer keeps the place it had when it began.
             line(Some("Nina"), "resposta da Nina"),
+            line(None, "e você, Ivo?"),
         ]
     );
     assert_eq!(third.session.as_deref(), Some("session"));
