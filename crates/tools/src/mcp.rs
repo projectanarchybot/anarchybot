@@ -278,6 +278,10 @@ async fn answer(response: Response<Incoming>, id: u64) -> Result<Value, Failed> 
     if matches!(status, StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN) {
         return Err(McpError::Refused.into());
     }
+    // What stands before a server that is down answers for it.
+    if status.is_server_error() {
+        return Err(McpError::Offline.into());
+    }
     // Redirects too: the key goes nowhere it was not given to.
     if !status.is_success() {
         return Err(McpError::Unreadable.into());

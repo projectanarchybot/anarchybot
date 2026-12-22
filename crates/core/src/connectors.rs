@@ -20,8 +20,6 @@ use zeroize::Zeroizing;
 
 use crate::{Core, CoreError, Inner, log, vault::Secret};
 
-/// A list older than this is asked for again, while the old one goes on being used.
-const STALE_AFTER: Duration = Duration::from_secs(5 * 60);
 /// A connector that did not answer is tried again after this.
 const RETRY_AFTER: Duration = Duration::from_secs(30);
 /// How long a turn waits for a list that was never read.
@@ -45,10 +43,22 @@ impl std::fmt::Debug for Link {
 
 #[derive(Default)]
 struct Seen {
-    /// Empty while the connector does not answer.
+    /// The last list read. It outlasts a moment of silence, so that a thread of Codex, which
+    /// cannot change its tools, is not given up for it.
     tools: Option<Arc<[McpTool]>>,
     error: Option<ConnectorError>,
     at: Option<Instant>,
+    failing_since: Option<Instant>,
+}
+
+impl Seen {
+    /// The list to offer: none once the connector has been silent for `kept_for`.
+    fn offered(&self, kept_for: Duration) -> Option<Arc<[McpTool]>> {
+        let gone = self
+            .failing_since
+            .is_some_and(|since| since.elapsed() >= kept_for);
+        self.tools.clone().filter(|_| !gone)
+    }
 }
 
 impl Link {
@@ -75,10 +85,15 @@ impl Link {
             Ok(tools) => {
                 seen.tools = Some(tools.into());
                 seen.error = None;
+                seen.failing_since = None;
                 Ok(())
             }
             Err(error) => {
-                seen.tools = None;
+                // Refusing the key is not a moment that passes.
+                if error == McpError::Refused {
+                    seen.tools = None;
+                }
+                seen.failing_since.get_or_insert_with(Instant::now);
                 seen.error = Some(kind(error));
                 Err(error)
             }
@@ -99,14 +114,21 @@ pub(crate) struct Connectors {
     pub(crate) http: Http,
     links: Mutex<HashMap<ConnectorId, Arc<Link>>>,
     asking: Mutex<JoinSet<()>>,
+    /// Held from reading which link is current to having written what it or a new one said.
+    saving: tokio::sync::Mutex<()>,
+    stale_after: Duration,
+    kept_for: Duration,
 }
 
 impl Connectors {
-    pub(crate) fn new(http: Http) -> Self {
+    pub(crate) fn new(http: Http, stale_after: Duration, kept_for: Duration) -> Self {
         Self {
             http,
             links: Mutex::default(),
             asking: Mutex::default(),
+            saving: tokio::sync::Mutex::default(),
+            stale_after,
+            kept_for,
         }
     }
 
@@ -187,10 +209,17 @@ impl Inner {
         });
     }
 
-    async fn note(&self, id: ConnectorId, link: &Link) {
+    /// Writes what a link saw, unless the connector was changed or removed meanwhile.
+    async fn note(&self, id: ConnectorId, link: &Arc<Link>) {
+        let _saving = self.connectors.saving.lock().await;
+        let current = self.connectors.links().get(&id).cloned();
+        if !current.is_some_and(|current| Arc::ptr_eq(&current, link)) {
+            return;
+        }
         let (tools, error) = {
             let seen = link.seen();
-            let tools = seen.tools.as_ref();
+            // With an error, the settings show that and not a number.
+            let tools = seen.tools.as_ref().filter(|_| seen.error.is_none());
             (tools.map(|tools| count(tools)), seen.error)
         };
         if let Err(error) = self.store.note_connector(id, tools, error).await {
@@ -206,12 +235,16 @@ impl Inner {
         wait: bool,
     ) -> Option<(Arc<Link>, Arc<[McpTool]>)> {
         let link = self.connectors.links().get(id).cloned()?;
+        let kept_for = self.connectors.kept_for;
         let (tools, age, failed) = {
             let seen = link.seen();
             let age = seen.at.map(|at| at.elapsed());
-            (seen.tools.clone(), age, seen.error.is_some())
+            (seen.offered(kept_for), age, seen.error.is_some())
         };
-        let stale_after = if failed { RETRY_AFTER } else { STALE_AFTER };
+        let mut stale_after = self.connectors.stale_after;
+        if failed {
+            stale_after = stale_after.min(RETRY_AFTER);
+        }
         if age.is_some_and(|age| age >= stale_after) {
             self.refresh(id.clone(), Arc::clone(&link));
         }
@@ -229,7 +262,7 @@ impl Inner {
             }
         };
         let _ = timeout(FIRST_LOOK, listed).await;
-        let tools = link.seen().tools.clone()?;
+        let tools = link.seen().offered(kept_for)?;
         Some((link, tools))
     }
 }
@@ -278,7 +311,7 @@ impl Core {
             return Err(CoreError::Invalid("this name cannot be used"));
         }
         let address = address.trim().to_owned();
-        self::address(&address)?;
+        let parsed = self::address(&address)?;
         let connectors = inner.store.connectors().await?;
         let taken = |one: &&Connector| one.id != id && one.name.eq_ignore_ascii_case(&name);
         if connectors.iter().any(|one| taken(&one)) {
@@ -297,6 +330,11 @@ impl Core {
             }
             _ => kept.as_ref().and_then(|kept| kept.key.clone()),
         };
+        if key.is_some() && !parsed.may_carry_a_key() {
+            return Err(CoreError::Invalid(
+                "a key only goes over https, or to this machine or a private network",
+            ));
+        }
         let mut connector = Connector {
             id: id.clone(),
             name,
@@ -320,6 +358,7 @@ impl Core {
         } else {
             None
         };
+        let _saving = inner.connectors.saving.lock().await;
         inner.store.put_connector(connector).await?;
         inner.connectors.set(id, link);
         Ok(())
@@ -331,6 +370,7 @@ impl Core {
     ///
     /// Fails when the database cannot be written.
     pub async fn remove_connector(&self, id: ConnectorId) -> Result<(), CoreError> {
+        let _saving = self.inner.connectors.saving.lock().await;
         self.inner.store.remove_connector(id.clone()).await?;
         self.inner.connectors.set(id, None);
         Ok(())

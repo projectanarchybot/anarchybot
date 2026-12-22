@@ -3,7 +3,10 @@
 
 use std::{
     net::Ipv4Addr,
-    sync::{Arc, Mutex, PoisonError},
+    sync::{
+        Arc, Mutex, PoisonError,
+        atomic::{AtomicBool, Ordering},
+    },
     time::Duration,
 };
 
@@ -22,13 +25,19 @@ use tokio::{net::TcpListener, task::JoinHandle};
 /// What the server received: the path and the `authorization` of each request.
 type Seen = Arc<Mutex<Vec<(String, String)>>>;
 
+#[derive(Debug, Clone, Default)]
+struct Shared {
+    seen: Seen,
+    down: Arc<AtomicBool>,
+}
+
 const SESSION: &str = "session-1";
 
 /// Listening on this machine until dropped.
 #[derive(Debug)]
 pub struct FakeMcp {
     origin: String,
-    seen: Seen,
+    shared: Shared,
     serving: JoinHandle<()>,
 }
 
@@ -45,18 +54,18 @@ impl FakeMcp {
     pub async fn start() -> Result<Self> {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await?;
         let origin = format!("http://{}", listener.local_addr()?);
-        let seen = Seen::default();
+        let shared = Shared::default();
         let router = Router::new()
             .route("/echo", any(echo))
             .route("/{way}", post(serve))
-            .with_state(Arc::clone(&seen));
+            .with_state(shared.clone());
         let serving = tokio::spawn(async move {
             // Ends only when aborted.
             let _ = axum::serve(listener, router).await;
         });
         Ok(Self {
             origin,
-            seen,
+            shared,
             serving,
         })
     }
@@ -68,9 +77,15 @@ impl FakeMcp {
         format!("{}/{way}", self.origin)
     }
 
+    /// While down, every MCP request is answered as by a proxy whose server is gone.
+    pub fn set_down(&self, down: bool) {
+        self.shared.down.store(down, Ordering::Release);
+    }
+
     #[must_use]
     pub fn seen(&self) -> Vec<(String, String)> {
-        self.seen
+        self.shared
+            .seen
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .clone()
@@ -87,7 +102,11 @@ fn note(seen: &Seen, path: &str, headers: &HeaderMap) -> String {
     authorization
 }
 
-async fn echo(State(seen): State<Seen>, headers: HeaderMap, body: Bytes) -> String {
+async fn echo(
+    State(Shared { seen, .. }): State<Shared>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> String {
     let authorization = note(&seen, "echo", &headers);
     format!(
         "authorization={authorization} body={}",
@@ -96,12 +115,15 @@ async fn echo(State(seen): State<Seen>, headers: HeaderMap, body: Bytes) -> Stri
 }
 
 async fn serve(
-    State(seen): State<Seen>,
+    State(Shared { seen, down }): State<Shared>,
     Path(way): Path<String>,
     headers: HeaderMap,
     body: Bytes,
 ) -> Response {
     note(&seen, &way, &headers);
+    if down.load(Ordering::Acquire) {
+        return StatusCode::BAD_GATEWAY.into_response();
+    }
     match way.as_str() {
         "locked" => return StatusCode::UNAUTHORIZED.into_response(),
         "moved" => {

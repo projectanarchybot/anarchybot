@@ -85,6 +85,10 @@ pub struct Settings {
     pub approval_wait: Duration,
     /// How long a request can be answered.
     pub approval_lifetime: Duration,
+    /// A list of the tools of a connector older than this is asked for again.
+    pub connector_stale_after: Duration,
+    /// How long the last list of a connector that stopped answering goes on being offered.
+    pub connector_kept_for: Duration,
 }
 
 impl Settings {
@@ -99,6 +103,8 @@ impl Settings {
             data,
             approval_wait: Duration::from_secs(10 * 60),
             approval_lifetime: Duration::from_secs(60 * 60),
+            connector_stale_after: Duration::from_secs(5 * 60),
+            connector_kept_for: Duration::from_secs(10 * 60),
         }
     }
 }
@@ -190,7 +196,11 @@ impl Core {
             store,
             engines: Engines::new(settings.programs, settings.codex_home),
             accounts: Accounts::new(vault),
-            connectors: Connectors::new(http),
+            connectors: Connectors::new(
+                http,
+                settings.connector_stale_after,
+                settings.connector_kept_for,
+            ),
             events: broadcast::Sender::new(EVENT_QUEUE),
             order: Mutex::default(),
             wake: Notify::new(),

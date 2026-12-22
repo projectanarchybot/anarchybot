@@ -2,7 +2,7 @@
 //! connections kept and reused, and nothing followed by itself, so that a key only ever goes to
 //! the address it was given for.
 
-use std::{str::FromStr, time::Duration};
+use std::{net::IpAddr, str::FromStr, time::Duration};
 
 use http_body_util::{BodyExt, Full};
 use hyper::{Request, Response, Uri, body::Bytes, body::Incoming};
@@ -53,9 +53,40 @@ impl Address {
             || matches!(self.0.host(), Some("localhost" | "127.0.0.1" | "[::1]"))
     }
 
+    /// Whether a key may be sent there: encrypted, or going no further than this machine or a
+    /// private network. A name is judged by what is written, without asking what it stands for.
+    #[must_use]
+    pub fn may_carry_a_key(&self) -> bool {
+        if self.0.scheme_str() == Some("https") {
+            return true;
+        }
+        let host = self.0.host().unwrap_or_default();
+        let bare = host.trim_start_matches('[').trim_end_matches(']');
+        if let Ok(ip) = bare.parse::<IpAddr>() {
+            return match ip.to_canonical() {
+                IpAddr::V4(ip) => ip.is_loopback() || ip.is_private(),
+                IpAddr::V6(ip) => {
+                    ip.is_loopback() || ip.is_unique_local() || ip.is_unicast_link_local()
+                }
+            };
+        }
+        let name = host.to_ascii_lowercase();
+        name.ends_with(".local") || (!name.contains('.') && !is_number(&name))
+    }
+
     pub(crate) fn uri(&self) -> Uri {
         self.0.clone()
     }
+}
+
+/// Whether the system would read the name as an IPv4 address written as one number, which may be
+/// anywhere.
+fn is_number(name: &str) -> bool {
+    let (digits, radix) = match name.strip_prefix("0x") {
+        Some(digits) => (digits, 16),
+        None => (name, 10),
+    };
+    digits.chars().all(|digit| digit.is_digit(radix))
 }
 
 /// Cheap to clone: the clones share the connections.
@@ -151,6 +182,45 @@ mod tests {
         ] {
             assert_eq!(Address::parse(bad), Err(BadAddress), "{bad}");
         }
+    }
+
+    #[test]
+    fn a_key_goes_in_the_open_only_to_this_machine_or_a_private_network() -> Result<(), BadAddress>
+    {
+        for (address, carries) in [
+            ("https://example.com", true),
+            ("http://localhost:1/", true),
+            ("http://127.0.0.1/", true),
+            ("http://[::1]:8/", true),
+            ("http://10.1.2.3/", true),
+            ("http://172.16.0.1/", true),
+            ("http://172.31.255.255/", true),
+            ("http://192.168.0.2/", true),
+            ("http://[fd00::1]/", true),
+            ("http://[fe80::1]/", true),
+            ("http://[::ffff:10.0.0.1]/", true),
+            ("http://printer.local/", true),
+            ("http://NAS.Local:80/", true),
+            ("http://connector:3000/", true),
+            ("http://example.com/", false),
+            ("http://8.8.8.8/", false),
+            ("http://172.32.0.1/", false),
+            ("http://169.254.1.1/", false),
+            ("http://[2001:db8::1]/", false),
+            ("http://[::ffff:8.8.8.8]/", false),
+            ("http://134744072/", false),
+            ("http://0x08080808/", false),
+            ("http://020000000000/", false),
+            ("http://10.0.0.1.example.com/", false),
+            ("http://local.example.com/", false),
+        ] {
+            assert_eq!(
+                Address::parse(address)?.may_carry_a_key(),
+                carries,
+                "{address}"
+            );
+        }
+        Ok(())
     }
 
     #[test]
