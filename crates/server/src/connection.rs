@@ -28,7 +28,7 @@ use crate::{
     App,
     hub::{Inbox, Out, Tab},
     session::Session,
-    wire::{Command, Request},
+    wire::{Command, Numbered, Request},
 };
 
 /// Frames written together before the socket is flushed.
@@ -169,7 +169,12 @@ async fn read(
             Err(code) => return code,
         };
         let Ok(Request { request, command }) = serde_json::from_str(&text) else {
-            return Some(close_code::POLICY);
+            // One with a number is answered: a tab that is cut would only send it again.
+            let Ok(Numbered { request }) = serde_json::from_str(&text) else {
+                return Some(close_code::POLICY);
+            };
+            session.refuse_unknown(request);
+            continue;
         };
         if matches!(command, Command::Start { .. }) {
             return Some(close_code::POLICY);

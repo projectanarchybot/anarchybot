@@ -35,3 +35,22 @@ async fn every_refusal_carries_its_reason() -> Result<()> {
     running.server.shutdown().await;
     Ok(())
 }
+
+#[tokio::test]
+async fn an_unknown_command_is_refused_and_the_tab_goes_on() -> Result<()> {
+    let running = Running::start().await?;
+    let mut tab = running.tab().await?;
+
+    for command in [
+        json!({"type": "removeConnector", "id": "x"}),
+        json!({"type": "stop", "conversationId": 7}),
+        json!({"nothing": true}),
+    ] {
+        let (error, reason) = tab.refusal(command.clone()).await?;
+        assert_eq!(reason, "invalid", "{command}: {error}");
+    }
+
+    tab.new_agent("Nina").await?;
+    running.server.shutdown().await;
+    Ok(())
+}

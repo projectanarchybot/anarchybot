@@ -9,7 +9,7 @@ use std::{
 
 use anarchy_core::{CoreError, OpenConversation, Request};
 use anarchy_store::{
-    AgentId, Asked, BrowserId, ConversationId, MessageId, Profile, ProjectId, StoreError,
+    AgentId, BrowserId, ConversationId, MessageId, Profile, ProjectId, StoreError,
 };
 use axum::extract::ws::{Utf8Bytes, close_code};
 
@@ -92,6 +92,12 @@ impl Session {
                 false
             }
         }
+    }
+
+    /// Refuses a command that is not known or not whole.
+    pub(crate) fn refuse_unknown(&self, request: u64) {
+        let unknown = CoreError::Invalid("this command is not known");
+        self.tab.send(reply(request, Err(unknown)));
     }
 
     pub(crate) async fn handle(&mut self, request: u64, command: Command) {
@@ -186,7 +192,7 @@ impl Session {
                 answer,
             } => core.answer(approval_id, answer).await?,
             Command::Answered => {
-                return Ok(Some(Payload::Answered(self.answered().await?)));
+                return Ok(Some(Payload::Answered(core.answered().await?)));
             }
             Command::Typing {
                 conversation_id,
@@ -262,14 +268,6 @@ impl Session {
         let mut profile = agent.profile;
         profile.folder = profile.folder.map(|folder| self.app.home.shorten(&folder));
         Ok(profile)
-    }
-
-    async fn answered(&self) -> Result<Vec<Asked>, CoreError> {
-        let mut answered = self.app.core.answered().await?;
-        for asked in &mut answered {
-            asked.approval.target = self.app.home.shorten(&asked.approval.target);
-        }
-        Ok(answered)
     }
 
     async fn folders(&self, path: String) -> Result<Option<Payload>, CoreError> {

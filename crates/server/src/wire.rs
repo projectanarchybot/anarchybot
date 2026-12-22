@@ -117,6 +117,12 @@ pub(crate) struct Request {
     pub(crate) command: Command,
 }
 
+/// What is left to read of a frame whose command makes no sense.
+#[derive(Debug, Deserialize)]
+pub(crate) struct Numbered {
+    pub(crate) request: u64,
+}
+
 /// A conversation a tab already shows.
 #[derive(Debug, Deserialize)]
 pub(crate) struct Shown {

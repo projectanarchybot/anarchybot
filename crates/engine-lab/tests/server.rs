@@ -4,6 +4,8 @@
 mod backups;
 #[path = "server/entering.rs"]
 mod entering;
+#[path = "server/permissions.rs"]
+mod permissions;
 #[path = "server/projects.rs"]
 mod projects;
 #[path = "server/refusals.rs"]
