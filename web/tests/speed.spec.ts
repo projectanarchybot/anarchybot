@@ -1,0 +1,70 @@
+import { expect, test, type Page } from '@playwright/test'
+
+// The targets of the product, measured in a real browser on the CI machine.
+const OPEN_MS = 300
+const SWITCH_MS = 50
+
+const median = (values: number[]) => values.toSorted((a, b) => a - b)[Math.floor(values.length / 2)] ?? Number.NaN
+const show = (values: number[]) => values.map((value) => value.toFixed(1)).join(', ')
+
+test('opens fast with everything cached', async ({ page }) => {
+  await page.goto('/?scene=still')
+  const times: number[] = []
+  for (let i = 0; i < 7; i++) {
+    await page.reload()
+    times.push(
+      await page.evaluate(async () => {
+        await document.fonts.ready
+        while (performance.getEntriesByName('first-contentful-paint').length === 0) await new Promise(requestAnimationFrame)
+        return performance.getEntriesByName('first-contentful-paint')[0]?.startTime ?? Number.NaN
+      }),
+    )
+  }
+  console.log(`open, cached: median ${median(times).toFixed(0)} ms (${show(times)})`)
+  expect(median(times)).toBeLessThan(OPEN_MS)
+})
+
+/** From the click to the new conversation painted. */
+const switchTo = (page: Page, title: string) =>
+  page.evaluate(async (title) => {
+    const link = [...document.querySelectorAll('nav a')].find((one) => one.textContent?.includes(title)) as HTMLElement
+    const start = performance.now()
+    link.click()
+    while (document.querySelector('h1')?.textContent !== title) await new Promise((done) => setTimeout(done))
+    await new Promise(requestAnimationFrame)
+    await new Promise<void>((done) => {
+      const { port1, port2 } = new MessageChannel()
+      port1.onmessage = () => done()
+      port2.postMessage(null)
+    })
+    return performance.now() - start
+  }, title)
+
+test('changes conversation without a wait', async ({ page }) => {
+  await page.goto('/?scene=still')
+  await expect(page.locator('article').first()).toBeVisible()
+  const first = await switchTo(page, 'Tela de agenda no celular')
+  const times: number[] = []
+  for (let i = 0; i < 8; i++) {
+    times.push(await switchTo(page, i % 2 ? 'Tela de agenda no celular' : 'Pix cobrado em dobro'))
+  }
+  console.log(`switch: first ${first.toFixed(1)} ms, then median ${median(times).toFixed(1)} ms (${show(times)})`)
+  expect(first).toBeLessThan(SWITCH_MS * 2)
+  expect(median(times)).toBeLessThan(SWITCH_MS)
+})
+
+test('text arriving never holds the page', async ({ page }) => {
+  await page.goto('/?scene=still')
+  await expect(page.locator('article').first()).toBeVisible()
+  await page.evaluate(() => {
+    const holds: number[] = []
+    Object.assign(window, { holds })
+    new PerformanceObserver((list) => holds.push(...list.getEntries().map((entry) => entry.duration))).observe({ type: 'longtask' })
+  })
+  await page.getByRole('textbox', { name: 'Escreva para o time' }).fill('@Nina, explica')
+  await page.keyboard.press('Enter')
+  await expect(page.getByText('volto com o resultado')).toBeVisible()
+  const holds = await page.evaluate(() => (window as unknown as { holds: number[] }).holds)
+  console.log(`tasks over 50 ms while writing: ${holds.length} (${show(holds)})`)
+  expect(holds.filter((hold) => hold > 100)).toEqual([])
+})

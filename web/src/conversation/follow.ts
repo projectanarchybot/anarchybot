@@ -1,0 +1,76 @@
+import type { Attachment } from 'svelte/attachments'
+
+const NEAR_THE_END = 48
+
+/**
+ * Keeps the end of the conversation in view while text arrives, until the person scrolls up to read.
+ * Runs after the browser has measured the page and before it paints, so it never forces a second measure.
+ */
+export class Follower {
+  #pinned = true
+  #height = 0
+  #top = 0
+  #scroller: HTMLElement | undefined
+  /** The first message, watched to know when older ones were put above it. */
+  #first: string | undefined
+  #firstNow: () => string | undefined
+
+  constructor(first: () => string | undefined) {
+    this.#firstNow = first
+  }
+
+  toEnd(): void {
+    this.#pinned = true
+    if (this.#scroller) this.#scroller.scrollTop = this.#scroller.scrollHeight
+  }
+
+  attach: Attachment<HTMLElement> = (scroller) => {
+    this.#scroller = scroller
+    this.#pinned = true
+    this.#first = this.#firstNow()
+    this.toEnd()
+
+    const settle = () => {
+      const height = scroller.scrollHeight
+      const first = this.#firstNow()
+      if (this.#pinned) scroller.scrollTop = height
+      else if (first !== this.#first) scroller.scrollTop += height - this.#height
+      this.#first = first
+      this.#height = height
+    }
+    const sizes = new ResizeObserver(settle)
+    sizes.observe(scroller)
+    if (scroller.firstElementChild) sizes.observe(scroller.firstElementChild)
+
+    const onscroll = () => {
+      const { scrollTop, scrollHeight, clientHeight } = scroller
+      if (scrollHeight - scrollTop - clientHeight < NEAR_THE_END) this.#pinned = true
+      // Text may have arrived since the last frame: being far from the end only counts if the person went up.
+      else if (scrollTop < this.#top) this.#pinned = false
+      this.#top = scrollTop
+    }
+    scroller.addEventListener('scroll', onscroll, { passive: true })
+
+    return () => {
+      sizes.disconnect()
+      scroller.removeEventListener('scroll', onscroll)
+      this.#scroller = undefined
+    }
+  }
+}
+
+/** Calls once when the element gets close to the visible part of the scroller. */
+export function whenNear(callback: () => void): Attachment<HTMLElement> {
+  return (element) => {
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (!entry?.isIntersecting) return
+        observer.disconnect()
+        callback()
+      },
+      { root: element.closest('[data-scroller]'), rootMargin: '600px 0px 0px' },
+    )
+    observer.observe(element)
+    return () => observer.disconnect()
+  }
+}

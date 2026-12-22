@@ -1,0 +1,36 @@
+{
+  "name": "anarchy-web",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "dev": "vite",
+    "check": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
+    "test": "vitest run",
+    "build": "vite build",
+    "size": "node tests/size.js",
+    "browser": "playwright test"
+  },
+  "dependencies": {
+    "marked": "18.4.4"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@fontsource-variable/geist": "5.3.1",
+    "@fontsource-variable/geist-mono": "5.3.1",
+    "@playwright/test": "1.66.1",
+    "@sveltejs/vite-plugin-svelte": "7.4.0",
+    "@tailwindcss/vite": "4.3.5",
+    "@types/node": "^24.0.0",
+    "lucide-static": "1.95.0",
+    "svelte": "5.63.0",
+    "svelte-check": "4.8.2",
+    "tailwindcss": "4.3.5",
+    "typescript": "7.1.2",
+    "vite": "8.4.5",
+    "vitest": "5.1.2"
+  }
+}

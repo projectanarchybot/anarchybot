@@ -1,0 +1,147 @@
+import type { Token } from 'marked'
+import { onNextFrame } from './frames'
+import { MarkdownStream } from './markdown'
+import type { Activity, Answer, Approval, Attachment, Changes, Conversation, Message, Step } from './protocol'
+
+/** How many messages a conversation keeps on screen when the person comes back to it. */
+export const PAGE = 30
+
+const DONE_STAYS_MS = 4000
+
+export class MessageView {
+  readonly id: string
+  readonly agentId: string | undefined
+  readonly at: number
+  /** What the person wrote, shown as it is. Agents write markdown, shown through `blocks`. */
+  readonly plainText: string
+  blocks = $state.raw<Token[]>([])
+  steps = $state.raw<Step[]>([])
+  approval = $state.raw<Approval | undefined>()
+  /** Set once the request was answered, here or in another tab. */
+  answer = $state<Answer | undefined>()
+  open = $state(false)
+  #markdown = new MarkdownStream()
+  #arrived = ''
+
+  constructor(message: Message) {
+    this.id = message.id
+    this.agentId = message.agentId
+    this.at = message.at
+    this.plainText = message.text
+    this.steps = message.steps ?? []
+    this.approval = message.approval
+    this.open = message.open ?? false
+    if (message.agentId) {
+      this.#markdown.push(message.text)
+      if (!this.open) this.#markdown.close()
+      this.#show()
+    }
+  }
+
+  write(piece: string): void {
+    this.#arrived += piece
+    onNextFrame(this)
+  }
+
+  flush(): void {
+    if (this.#arrived === '') return
+    this.#markdown.push(this.#arrived)
+    this.#arrived = ''
+    this.#show()
+  }
+
+  close(): void {
+    this.flush()
+    this.#markdown.close()
+    this.#show()
+    this.open = false
+  }
+
+  putStep(step: Step): void {
+    const known = this.steps.some((other) => other.id === step.id)
+    this.steps = known ? this.steps.map((other) => (other.id === step.id ? step : other)) : [...this.steps, step]
+  }
+
+  #show(): void {
+    this.blocks = [...this.#markdown.settled, ...this.#markdown.tail]
+  }
+}
+
+export class ConversationView {
+  readonly id: string
+  title = $state('')
+  agentIds = $state.raw<string[]>([])
+  messages = $state.raw<MessageView[]>([])
+  hasOlder = $state(false)
+  activities = $state.raw<Activity[]>([])
+  changes = $state.raw<Changes | undefined>()
+  attachments = $state.raw<Attachment[]>([])
+  /** What the person was writing, kept while they look at another conversation. */
+  draft = $state('')
+
+  constructor(conversation: Conversation) {
+    this.id = conversation.id
+    this.replace(conversation)
+  }
+
+  /** The server's version wins: used when opening and after a gap in the connection. */
+  replace(conversation: Conversation): void {
+    this.title = conversation.title
+    this.agentIds = conversation.agentIds
+    this.messages = conversation.messages.map((message) => new MessageView(message))
+    this.hasOlder = conversation.hasOlder
+    this.activities = conversation.activities.toSorted(byUrgency)
+    this.changes = conversation.changes
+    this.attachments = conversation.attachments
+  }
+
+  message(id: string): MessageView | undefined {
+    // Events are nearly always about the latest messages.
+    return this.messages.findLast((message) => message.id === id)
+  }
+
+  /** Adds a message unless it is already here: the person's own message appears before the server confirms it. */
+  add(message: Message): void {
+    if (!this.message(message.id)) this.messages = [...this.messages, new MessageView(message)]
+  }
+
+  addOlder(messages: Message[], hasOlder: boolean): void {
+    this.messages = [...messages.map((message) => new MessageView(message)), ...this.messages]
+    this.hasOlder = hasOlder
+  }
+
+  /** Forgets what was loaded by scrolling back, so returning here is as fast as the first time. */
+  trim(): void {
+    if (this.messages.length <= PAGE) return
+    this.messages = this.messages.slice(-PAGE)
+    this.hasOlder = true
+  }
+
+  setActivity(activity: Activity): void {
+    const others = this.activities.filter((other) => other.agentId !== activity.agentId)
+    this.activities = [...others, activity].toSorted(byUrgency)
+    if (activity.state === 'done') {
+      setTimeout(() => {
+        if (this.activities.includes(activity)) this.clearActivity(activity.agentId)
+      }, DONE_STAYS_MS)
+    }
+  }
+
+  clearActivity(agentId: string): void {
+    this.activities = this.activities.filter((activity) => activity.agentId !== agentId)
+  }
+}
+
+const URGENCY: Record<Activity['state'], number> = {
+  working: 0,
+  waiting: 1,
+  failed: 2,
+  limit: 3,
+  stopped: 4,
+  queued: 5,
+  done: 6,
+}
+
+function byUrgency(a: Activity, b: Activity): number {
+  return URGENCY[a.state] - URGENCY[b.state]
+}

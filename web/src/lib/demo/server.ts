@@ -1,0 +1,217 @@
+import type { Answer, Connection, Conversation, DiffLine, Message, ServerEvent, Workspace } from '../protocol'
+import { agents, conversations, hostile, olderThan, pix, replies, states, wholeFile, workspace } from './data'
+
+/** `live` keeps going by itself. The others stand still, to be looked at and measured. */
+export type Scene = 'live' | 'still' | 'states' | 'offline' | 'hostile'
+
+type Turn = { conversationId: string; agentId: string; text: string }
+
+/** Plays the part of the server inside the page, so the screen can be used before the server exists. */
+export class DemoServer implements Connection {
+  #scene: Scene
+  #emit: (event: ServerEvent) => void = () => {}
+  #workspace: Workspace = workspace
+  #conversations: Map<string, Conversation>
+  /** What each conversation still has to answer. The first turn is the one running. */
+  #turns = new Map<string, Turn[]>()
+  #running = new Map<string, { agentId: string; since: number; end: () => void }>()
+  #ids = 0
+
+  constructor(scene: Scene) {
+    this.#scene = scene
+    const list = scene === 'states' ? [states, ...conversations.slice(1)] : scene === 'hostile' ? [{ ...hostile, id: pix.id }] : conversations
+    this.#conversations = new Map(list.map((conversation) => [conversation.id, conversation]))
+  }
+
+  start(onEvent: (event: ServerEvent) => void): void {
+    this.#emit = onEvent
+    onEvent({ type: 'workspace', workspace: this.#workspace })
+    if (this.#scene === 'offline') onEvent({ type: 'link', link: { state: 'offline', retryAt: Date.now() + 3000 } })
+  }
+
+  open(id: string): void {
+    const conversation = this.#conversations.get(id)
+    if (!conversation) return
+    this.#emit({ type: 'conversation', conversation })
+    if (id === pix.id && this.#scene === 'live') this.#finishReview()
+  }
+
+  async older(_id: string, before: string) {
+    return olderThan(before)
+  }
+
+  create(id: string, agentIds: string[], message: Message): void {
+    const title = message.text.split('\n', 1)[0] ?? message.text
+    this.#conversations.set(id, { id, title, agentIds, messages: [message], hasOlder: false, activities: [], attachments: [] })
+    this.#setWorkspace({
+      conversations: [{ id, title, agentIds, latest: message.text, waiting: 0 }, ...this.#workspace.conversations],
+    })
+    this.#reply(id, message)
+  }
+
+  send(id: string, message: Message): void {
+    this.#emit({ type: 'message', conversationId: id, message })
+    this.#reply(id, message)
+  }
+
+  answer(conversationId: string, messageId: string, answer: Answer): void {
+    const conversation = this.#conversations.get(conversationId)
+    const { approval, agentId } = conversation?.messages.find((message) => message.id === messageId) ?? {}
+    if (!conversation || !approval || !agentId) return
+    setTimeout(() => {
+      const refused = answer === 'refuse'
+      this.#emit({ type: 'answered', conversationId, messageId, answer })
+      this.#emit({
+        type: 'step',
+        conversationId,
+        messageId,
+        step: { id: approval.id, label: approval.command, status: refused ? 'failed' : 'done', ...(refused ? {} : { tookMs: 1400 }) },
+      })
+      this.#emit({ type: 'idle', conversationId, agentId })
+      if (conversation.changes) {
+        const { approvalMessageId: _, ...changes } = conversation.changes
+        this.#emit({ type: 'changes', conversationId, changes })
+      }
+      this.#setWorkspace({
+        conversations: this.#workspace.conversations.map((one) => (one.id === conversationId ? { ...one, waiting: 0 } : one)),
+      })
+      this.#queue({
+        conversationId,
+        agentId,
+        text: refused ? 'Certo, não fiz. O que você quer mudar antes?' : 'Pronto. Deu certo e nada mais mudou no projeto.',
+      })
+    }, 700)
+  }
+
+  stop(conversationId: string, agentId: string): void {
+    this.#running.get(conversationId)?.end()
+    this.#emit({ type: 'activity', conversationId, activity: { agentId, state: 'stopped' } })
+    this.#next(conversationId)
+  }
+
+  resume(conversationId: string, agentId: string): void {
+    this.#queue({ conversationId, agentId, text: 'Continuando de onde parei. Falta só rodar os testes de novo.' })
+  }
+
+  attach(conversationId: string, files: File[]): void {
+    const conversation = this.#conversations.get(conversationId)
+    if (!conversation) return
+    const added = files.map((file) => ({
+      id: this.#newId(),
+      name: file.name,
+      bytes: file.size,
+      kind: file.type.startsWith('image/') ? ('image' as const) : ('text' as const),
+    }))
+    const attachments = [...conversation.attachments, ...added]
+    this.#conversations.set(conversationId, { ...conversation, attachments })
+    this.#emit({ type: 'attachments', conversationId, attachments })
+  }
+
+  async wholeFile(): Promise<DiffLine[]> {
+    return wholeFile
+  }
+
+  #finishReview(): void {
+    this.#write(
+      { conversationId: pix.id, agentId: 'ivo', text: 'o valor novo gera outra chave.\n\nGera, sim: a chave junta o pedido e o valor. Pode enviar.' },
+      'pix-3',
+      46_000,
+    )
+  }
+
+  #reply(conversationId: string, message: Message): void {
+    const conversation = this.#conversations.get(conversationId)
+    if (!conversation) return
+    const called = agents.filter((agent) => message.text.includes(`@${agent.name}`)).map((agent) => agent.id)
+    const answering = called.length > 0 ? called : conversation.agentIds.slice(0, 1)
+    for (const agentId of answering) this.#queue({ conversationId, agentId, text: replies[agentId] ?? 'Certo.' })
+  }
+
+  #queue(turn: Turn): void {
+    const turns = this.#turns.get(turn.conversationId) ?? []
+    this.#turns.set(turn.conversationId, [...turns, turn])
+    if (this.#running.has(turn.conversationId)) this.#showQueue(turn.conversationId)
+    else this.#next(turn.conversationId)
+  }
+
+  #next(conversationId: string): void {
+    const [turn, ...rest] = this.#turns.get(conversationId) ?? []
+    this.#turns.set(conversationId, rest)
+    if (!turn) return
+    const id = this.#newId()
+    this.#emit({
+      type: 'message',
+      conversationId,
+      message: { id, agentId: turn.agentId, at: Date.now(), text: '', open: true },
+    })
+    this.#emit({
+      type: 'activity',
+      conversationId,
+      activity: { agentId: turn.agentId, state: 'working', since: Date.now(), detail: 'Escrevendo' },
+    })
+    this.#write(turn, id, 0)
+    this.#showQueue(conversationId)
+  }
+
+  #showQueue(conversationId: string): void {
+    let before = this.#running.get(conversationId)?.agentId
+    const seen = new Set([before])
+    this.#turns.get(conversationId)?.forEach(({ agentId }, index) => {
+      if (before && !seen.has(agentId)) {
+        const activity = { agentId, state: 'queued' as const, position: index + 2, afterAgentId: before }
+        this.#emit({ type: 'activity', conversationId, activity })
+      }
+      seen.add(agentId)
+      before = agentId
+    })
+  }
+
+  /** Lets the text out in small pieces, at about the pace of a fast model. */
+  #write(turn: Turn, messageId: string, alreadyMs: number): void {
+    const { conversationId, agentId, text } = turn
+    const started = Date.now() - alreadyMs
+    let at = 0
+    const timer = setInterval(() => {
+      if (at >= text.length) {
+        end()
+        this.#emit({ type: 'activity', conversationId, activity: { agentId, state: 'done', tookMs: Date.now() - started } })
+        this.#next(conversationId)
+        return
+      }
+      this.#emit({ type: 'text', conversationId, messageId, text: text.slice(at, at + 4) })
+      at += 4
+    }, 24)
+    const end = () => {
+      clearInterval(timer)
+      this.#running.delete(conversationId)
+      this.#showLive()
+      this.#emit({ type: 'closed', conversationId, messageId })
+    }
+    this.#running.set(conversationId, { agentId, since: started, end })
+    this.#showLive()
+  }
+
+  #showLive(): void {
+    const live = [...this.#running].map(([conversationId, { agentId, since }]) => ({
+      conversationId,
+      activity: { agentId, state: 'working' as const, since, detail: 'Escrevendo' },
+    }))
+    this.#setWorkspace({ live })
+  }
+
+  #setWorkspace(change: Partial<Workspace>): void {
+    this.#workspace = { ...this.#workspace, ...change }
+    this.#emit({ type: 'workspace', workspace: this.#workspace })
+  }
+
+  #newId(): string {
+    return `demo-${++this.#ids}`
+  }
+}
+
+const SCENES: readonly Scene[] = ['live', 'still', 'states', 'offline', 'hostile']
+
+export function readScene(search: string): Scene {
+  const wanted = new URLSearchParams(search).get('scene')
+  return SCENES.find((scene) => scene === wanted) ?? 'live'
+}

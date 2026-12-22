@@ -1,0 +1,43 @@
+import { t } from './texts'
+
+const clock = new Intl.DateTimeFormat(t.language, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+const month = new Intl.DateTimeFormat(t.language, { month: 'long' })
+const money = new Intl.NumberFormat(t.language, { style: 'currency', currency: 'USD' })
+const roundMoney = new Intl.NumberFormat(t.language, { style: 'currency', currency: 'USD', maximumFractionDigits: 0 })
+const oneDecimal = new Intl.NumberFormat(t.language, { maximumFractionDigits: 1 })
+const whole = new Intl.NumberFormat(t.language, { maximumFractionDigits: 0 })
+const names = new Intl.ListFormat(t.language, { type: 'conjunction' })
+
+export const timeOfDay = (at: number): string => clock.format(at)
+export const monthName = (at: number): string => month.format(at)
+export const list = (items: string[]): string => names.format(items)
+export const plain = (value: number): string => whole.format(value)
+
+export function usd(value: number): string {
+  return Number.isInteger(value) ? roundMoney.format(value) : money.format(value)
+}
+
+/** A running clock: 0:46, 12:05, 1:02:03. */
+export function stopwatch(ms: number): string {
+  const total = Math.max(0, Math.floor(ms / 1000))
+  const hours = Math.floor(total / 3600)
+  const minutes = Math.floor(total / 60) % 60
+  const seconds = String(total % 60).padStart(2, '0')
+  return hours > 0 ? `${hours}:${String(minutes).padStart(2, '0')}:${seconds}` : `${minutes}:${seconds}`
+}
+
+/** How long something took: 0,8 s, 12 s, 2 min 14 s. */
+export function duration(ms: number): string {
+  const seconds = ms / 1000
+  if (seconds < 10) return `${oneDecimal.format(seconds)} s`
+  const total = Math.round(seconds)
+  if (total < 60) return `${total} s`
+  const rest = total % 60
+  return rest === 0 ? `${total / 60} min` : `${Math.floor(total / 60)} min ${rest} s`
+}
+
+export function fileSize(bytes: number): string {
+  if (bytes < 1000) return `${bytes} B`
+  if (bytes < 1_000_000) return `${whole.format(bytes / 1000)} KB`
+  return `${oneDecimal.format(bytes / 1_000_000)} MB`
+}

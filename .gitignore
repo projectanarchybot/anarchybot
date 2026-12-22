@@ -11,6 +11,8 @@ CLAUDE.local.md
 /target/
 node_modules/
 dist/
+/web/shots/
+/web/test-results/
 .svelte-kit/
 
 # Bancos locais

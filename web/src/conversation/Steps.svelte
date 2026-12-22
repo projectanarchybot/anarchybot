@@ -1,0 +1,76 @@
+<script lang="ts">
+  import { narrow } from '../lib/app.svelte'
+  import { duration } from '../lib/format'
+  import type { Step } from '../lib/protocol'
+  import { t } from '../lib/texts'
+  import Icon from '../ui/Icon.svelte'
+
+  type Props = { steps: Step[] }
+  let { steps }: Props = $props()
+
+  const last = $derived(steps.at(-1))
+</script>
+
+{#snippet mark(status: Step['status'])}
+  {#if status === 'running'}
+    <span class="spinner" role="img" aria-label={t.stepStatus.running}></span>
+  {:else}
+    <span
+      class={['flex size-5 flex-none items-center justify-center rounded-full text-white', status === 'done' ? 'bg-green' : 'bg-red']}
+      role="img"
+      aria-label={t.stepStatus[status]}
+    >
+      <Icon name={status === 'done' ? 'check' : 'x'} size={13} />
+    </span>
+  {/if}
+{/snippet}
+
+{#snippet list()}
+  <ul class="flex flex-col gap-0.5">
+    {#each steps as step (step.id)}
+      <li class="flex min-h-7 items-center gap-2.5">
+        {@render mark(step.status)}
+        <span class="min-w-0 flex-1 truncate" title={step.label}>{step.label}</span>
+        {#if step.added !== undefined || step.removed !== undefined}
+          <span class="flex gap-1.5 text-13 font-medium tabular-nums">
+            <span class="text-green-ink">+{step.added ?? 0}</span>
+            <span class="text-red-ink">−{step.removed ?? 0}</span>
+          </span>
+        {:else if step.tookMs !== undefined}
+          <span class="text-13 text-muted tabular-nums">{duration(step.tookMs)}</span>
+        {/if}
+      </li>
+    {/each}
+  </ul>
+{/snippet}
+
+{#if narrow.current && steps.length > 1 && last}
+  <details class="group rounded-[18px] border border-line bg-panel px-3.5">
+    <summary class="flex h-12 cursor-pointer list-none items-center gap-2.5 [&::-webkit-details-marker]:hidden">
+      {@render mark(last.status)}
+      <span class="min-w-0 flex-1 truncate">{t.stepsDone(steps.length)}</span>
+      <Icon name="chevronDown" class="text-muted transition-transform duration-200 group-open:rotate-180" />
+    </summary>
+    <div class="pb-2.5">{@render list()}</div>
+  </details>
+{:else}
+  <div class="rounded-[16px] border border-line px-3.5 py-2.5 max-mid:bg-panel">{@render list()}</div>
+{/if}
+
+<style>
+  .spinner {
+    flex: none;
+    width: 20px;
+    height: 20px;
+    border: 2px solid var(--blue);
+    border-right-color: transparent;
+    border-radius: 50%;
+    animation: turn 750ms linear infinite;
+  }
+
+  @keyframes turn {
+    to {
+      transform: rotate(1turn);
+    }
+  }
+</style>

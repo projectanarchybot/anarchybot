@@ -1,0 +1,249 @@
+<script lang="ts">
+  import type { Token, Tokens } from 'marked'
+  import { decodeEntities, safeHref } from '../lib/markdown'
+
+  type Props = {
+    blocks: Token[]
+    /** Shows where the text is being written. */
+    caret?: boolean
+  }
+  let { blocks, caret = false }: Props = $props()
+
+  const lastBlock = $derived(blocks.findLastIndex((block) => block.type !== 'space'))
+</script>
+
+<!--
+  Every piece becomes an element here, one by one. What an agent writes never turns into HTML:
+  a tag in the answer is shown as text, and an image becomes a link instead of a request to a stranger.
+-->
+
+{#snippet inline(tokens: Token[])}
+  {#each tokens as token, index (index)}
+    {#if token.type === 'text'}
+      {#if 'tokens' in token && token.tokens}{@render inline(token.tokens)}{:else}{decodeEntities((token as Tokens.Text).text)}{/if}
+    {:else if token.type === 'strong'}
+      <strong>{@render inline((token as Tokens.Strong).tokens)}</strong>
+    {:else if token.type === 'em'}
+      <em>{@render inline((token as Tokens.Em).tokens)}</em>
+    {:else if token.type === 'del'}
+      <del>{@render inline((token as Tokens.Del).tokens)}</del>
+    {:else if token.type === 'codespan'}
+      <code>{(token as Tokens.Codespan).text}</code>
+    {:else if token.type === 'br'}
+      <br />
+    {:else if token.type === 'link'}
+      {@const link = token as Tokens.Link}
+      {@const href = safeHref(link.href)}
+      {#if href}
+        <a {href} target="_blank" rel="noopener noreferrer">{@render inline(link.tokens)}</a>
+      {:else}
+        {@render inline(link.tokens)}
+      {/if}
+    {:else if token.type === 'image'}
+      {@const image = token as Tokens.Image}
+      {@const href = safeHref(image.href)}
+      {#if href}
+        <a {href} target="_blank" rel="noopener noreferrer">{image.text || image.href}</a>
+      {:else}
+        {image.text}
+      {/if}
+    {:else if token.type === 'escape'}
+      {(token as Tokens.Escape).text}
+    {:else}
+      {token.raw}
+    {/if}
+  {/each}
+{/snippet}
+
+{#snippet caretMark()}<span class="caret" aria-hidden="true"></span>{/snippet}
+
+{#snippet block(token: Token, withCaret: boolean)}
+  {#if token.type === 'paragraph'}
+    <p>{@render inline((token as Tokens.Paragraph).tokens)}{#if withCaret}{@render caretMark()}{/if}</p>
+  {:else if token.type === 'text'}
+    {@const text = token as Tokens.Text}
+    {#if text.tokens}{@render inline(text.tokens)}{:else}{decodeEntities(text.text)}{/if}{#if withCaret}{@render caretMark()}{/if}
+  {:else if token.type === 'heading'}
+    {@const heading = token as Tokens.Heading}
+    <!-- The page already has its titles, so the answer starts below them. -->
+    <svelte:element this={`h${Math.min(6, heading.depth + 2)}`}>
+      {@render inline(heading.tokens)}{#if withCaret}{@render caretMark()}{/if}
+    </svelte:element>
+  {:else if token.type === 'code'}
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex (reachable by keyboard so it can be scrolled) -->
+    <pre tabindex="0"><code>{(token as Tokens.Code).text}</code></pre>
+  {:else if token.type === 'list'}
+    {@const list = token as Tokens.List}
+    <svelte:element this={list.ordered ? 'ol' : 'ul'} start={list.ordered && list.start !== 1 ? list.start : undefined}>
+      {#each list.items as item, index (index)}
+        <li>
+          {#if item.task}<input type="checkbox" checked={item.checked} disabled aria-label={item.text} />{/if}
+          {#each item.tokens as child, position (position)}
+            {@render block(child, withCaret && index === list.items.length - 1 && position === item.tokens.length - 1)}
+          {/each}
+        </li>
+      {/each}
+    </svelte:element>
+  {:else if token.type === 'blockquote'}
+    <blockquote>
+      {#each (token as Tokens.Blockquote).tokens as child, index (index)}{@render block(child, false)}{/each}
+    </blockquote>
+  {:else if token.type === 'table'}
+    {@const table = token as Tokens.Table}
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex (reachable by keyboard so it can be scrolled) -->
+    <div class="table" tabindex="0">
+      <table>
+        <thead>
+          <tr>
+            {#each table.header as cell, index (index)}
+              <th style:text-align={cell.align}>{@render inline(cell.tokens)}</th>
+            {/each}
+          </tr>
+        </thead>
+        <tbody>
+          {#each table.rows as row, index (index)}
+            <tr>
+              {#each row as cell, position (position)}
+                <td style:text-align={cell.align}>{@render inline(cell.tokens)}</td>
+              {/each}
+            </tr>
+          {/each}
+        </tbody>
+      </table>
+    </div>
+  {:else if token.type === 'hr'}
+    <hr />
+  {:else if token.type !== 'space' && token.type !== 'def' && token.type !== 'checkbox'}
+    <p>{token.raw}</p>
+  {/if}
+{/snippet}
+
+<div class="markdown">
+  {#each blocks as token, index (index)}
+    {@render block(token, caret && index === lastBlock)}
+  {/each}
+  {#if caret && lastBlock === -1}<p>{@render caretMark()}</p>{/if}
+</div>
+
+<style>
+  .markdown {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+    font-size: 15px;
+    line-height: 23px;
+    overflow-wrap: anywhere;
+  }
+
+  h3,
+  h4,
+  h5,
+  h6 {
+    font-size: 16px;
+    font-weight: 600;
+  }
+
+  strong {
+    font-weight: 600;
+  }
+
+  em {
+    font-style: italic;
+  }
+
+  a {
+    color: var(--blue-ink);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  code {
+    padding: 2px 5px;
+    border-radius: 6px;
+    background: var(--field);
+    font-family: var(--font-mono);
+    font-size: 13px;
+  }
+
+  pre {
+    overflow-x: auto;
+    padding: 12px 16px;
+    border-radius: 12px;
+    background: var(--field);
+    line-height: 20px;
+  }
+
+  pre code {
+    padding: 0;
+    background: none;
+    overflow-wrap: normal;
+  }
+
+  ul,
+  ol {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding-left: 22px;
+  }
+
+  ul {
+    list-style: disc;
+  }
+
+  ol {
+    list-style: decimal;
+  }
+
+  li::marker {
+    color: var(--muted);
+  }
+
+  blockquote {
+    padding-left: 14px;
+    border-left: 2px solid var(--line);
+    color: var(--muted);
+  }
+
+  .table {
+    overflow-x: auto;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+  }
+
+  table {
+    min-width: 100%;
+    font-size: 14px;
+    line-height: 20px;
+  }
+
+  th,
+  td {
+    padding: 8px 14px;
+    text-align: left;
+    vertical-align: top;
+  }
+
+  th {
+    font-weight: 500;
+    color: var(--muted);
+  }
+
+  td {
+    border-top: 1px solid var(--line);
+  }
+
+  hr {
+    border-color: var(--line);
+  }
+
+  .caret {
+    display: inline-block;
+    width: 2px;
+    height: 1.05em;
+    margin-left: 1px;
+    vertical-align: -0.18em;
+    background: var(--blue);
+  }
+</style>

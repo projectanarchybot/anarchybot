@@ -1,0 +1,189 @@
+@import 'tailwindcss';
+
+@font-face {
+  font-family: 'Geist';
+  src: url('@fontsource-variable/geist/files/geist-latin-wght-normal.woff2') format('woff2-variations');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Geist Mono';
+  src: url('@fontsource-variable/geist-mono/files/geist-mono-latin-wght-normal.woff2') format('woff2-variations');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+/* The colours of the approved design system. Meaning, not decoration:
+   blue is focus, choice and use; orange waits for the person; green went well; red failed or stops. */
+:root {
+  color-scheme: light dark;
+
+  --window: light-dark(#e9ebef, #08090a);
+  --panel: light-dark(#ffffff, #111315);
+  --card: light-dark(#ffffff, #181b1e);
+  --field: light-dark(#f1f3f6, #1f2327);
+  --line: light-dark(#e0e3e8, #292d32);
+  --outline: light-dark(#858b94, #767d86);
+  --ink: light-dark(#101214, #f3f5f7);
+  --muted: light-dark(#5a616b, #9da5af);
+  --strong: light-dark(#101214, #f3f5f7);
+  --on-strong: light-dark(#ffffff, #101214);
+  --thumb: light-dark(#ffffff, #3a4047);
+  --veil: light-dark(#10121466, #000000a6);
+
+  --blue: light-dark(#1f6feb, #3b82f6);
+  --orange: light-dark(#f06010, #ff7a30);
+  --green: light-dark(#13935a, #2bbf80);
+  --violet: light-dark(#7353ee, #8b72ff);
+  --red: light-dark(#db3226, #f2554a);
+  --blue-ink: light-dark(#1558c0, #84b6ff);
+  --orange-ink: light-dark(#a33e08, #ffab75);
+  --green-ink: light-dark(#0b6b40, #5fe0a8);
+  --violet-ink: light-dark(#5438c8, #b5a6ff);
+  --red-ink: light-dark(#b3261b, #ff9a91);
+  --blue-soft: light-dark(#e5effe, #14294a);
+  --orange-soft: light-dark(#ffece0, #3d2010);
+  --green-soft: light-dark(#ddf5e9, #0f3325);
+  --violet-soft: light-dark(#ece8fe, #28204f);
+  --red-soft: light-dark(#fde6e4, #421916);
+
+  /* The live pill is black in both themes. */
+  --pill: #000000;
+  --pill-line: light-dark(#000000, #33383e);
+  --pill-muted: #a3a9b1;
+  --pill-field: #24272b;
+  --pill-green: #2ed68f;
+  --pill-orange: #ff9a52;
+  --pill-blue: #6fa8ff;
+  --pill-red: #ff5a4d;
+  --pill-green-soft: #12402c;
+  --pill-orange-soft: #4a2712;
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-*: initial;
+  --color-window: var(--window);
+  --color-panel: var(--panel);
+  --color-card: var(--card);
+  --color-field: var(--field);
+  --color-line: var(--line);
+  --color-outline: var(--outline);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-strong: var(--strong);
+  --color-on-strong: var(--on-strong);
+  --color-thumb: var(--thumb);
+  --color-veil: var(--veil);
+  --color-white: #ffffff;
+  --color-blue: var(--blue);
+  --color-orange: var(--orange);
+  --color-green: var(--green);
+  --color-violet: var(--violet);
+  --color-red: var(--red);
+  --color-blue-ink: var(--blue-ink);
+  --color-orange-ink: var(--orange-ink);
+  --color-green-ink: var(--green-ink);
+  --color-violet-ink: var(--violet-ink);
+  --color-red-ink: var(--red-ink);
+  --color-blue-soft: var(--blue-soft);
+  --color-orange-soft: var(--orange-soft);
+  --color-green-soft: var(--green-soft);
+  --color-violet-soft: var(--violet-soft);
+  --color-red-soft: var(--red-soft);
+  --color-pill: var(--pill);
+  --color-pill-line: var(--pill-line);
+  --color-pill-muted: var(--pill-muted);
+  --color-pill-field: var(--pill-field);
+  --color-pill-green: var(--pill-green);
+  --color-pill-orange: var(--pill-orange);
+  --color-pill-blue: var(--pill-blue);
+  --color-pill-red: var(--pill-red);
+  --color-pill-green-soft: var(--pill-green-soft);
+  --color-pill-orange-soft: var(--pill-orange-soft);
+}
+
+@theme {
+  --breakpoint-*: initial;
+  --breakpoint-mid: 820px;
+  --breakpoint-wide: 1180px;
+
+  --font-sans: 'Geist', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'Geist Mono', ui-monospace, monospace;
+
+  --text-*: initial;
+  --text-12: 12px;
+  --text-12--line-height: 17px;
+  --text-13: 13px;
+  --text-13--line-height: 19px;
+  --text-14: 14px;
+  --text-14--line-height: 21px;
+  --text-15: 15px;
+  --text-15--line-height: 23px;
+  --text-16: 16px;
+  --text-16--line-height: 22px;
+  --text-18: 18px;
+  --text-18--line-height: 24px;
+  --text-20: 20px;
+  --text-20--line-height: 26px;
+  --text-20--letter-spacing: -0.02em;
+  --text-22: 22px;
+  --text-22--line-height: 28px;
+  --text-22--letter-spacing: -0.02em;
+  --text-28: 28px;
+  --text-28--line-height: 34px;
+  --text-28--letter-spacing: -0.02em;
+  --text-34: 34px;
+  --text-34--line-height: 40px;
+  --text-34--letter-spacing: -0.02em;
+}
+
+@layer base {
+  html,
+  body,
+  #app {
+    height: 100%;
+  }
+
+  body {
+    overflow: hidden;
+    background: var(--window);
+    color: var(--ink);
+    font-size: 14px;
+    line-height: 21px;
+    -webkit-font-smoothing: antialiased;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  button {
+    cursor: pointer;
+  }
+
+  button:disabled {
+    cursor: default;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--blue);
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      animation-duration: 1ms !important;
+      animation-delay: 0ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 1ms !important;
+    }
+  }
+}

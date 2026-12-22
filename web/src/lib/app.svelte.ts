@@ -1,0 +1,187 @@
+import { createContext } from 'svelte'
+import { MediaQuery, SvelteMap } from 'svelte/reactivity'
+import { ConversationView } from './conversation.svelte'
+import type { Agent, Answer, Connection, Link, Message, ServerEvent, Workspace } from './protocol'
+
+export type Route = { page: 'home' } | { page: 'new' } | { page: 'conversation'; id: string }
+
+const BACK_STAYS_MS = 4000
+
+/** Below this, one screen at a time. */
+export const narrow = new MediaQuery('width < 820px')
+/** From here on, there is room for the column with what is happening now. */
+export const wide = new MediaQuery('width >= 1180px')
+
+export class App {
+  workspace = $state.raw<Workspace | undefined>()
+  link = $state.raw<Link>({ state: 'online' })
+  /** True for a moment after the connection comes back. */
+  justBack = $state(false)
+  route = $state.raw<Route>(readRoute(location.hash))
+
+  #connection: Connection
+  #conversations = new SvelteMap<string, ConversationView>()
+  #agents = $derived(new Map(this.workspace?.agents.map((agent) => [agent.id, agent])))
+
+  /** On a wide screen, home is already the latest conversation. */
+  currentId = $derived.by(() => {
+    if (this.route.page === 'conversation') return this.route.id
+    if (this.route.page === 'home' && !narrow.current) return this.workspace?.conversations[0]?.id
+    return undefined
+  })
+  current = $derived(this.currentId === undefined ? undefined : this.#conversations.get(this.currentId))
+  requestsWaiting = $derived(this.workspace?.conversations.reduce((sum, one) => sum + one.waiting, 0) ?? 0)
+
+  constructor(connection: Connection) {
+    this.#connection = connection
+    connection.start((event) => this.#receive(event))
+  }
+
+  agent(id: string): Agent {
+    const agent = this.#agents.get(id)
+    if (!agent) throw new Error(`unknown agent ${id}`)
+    return agent
+  }
+
+  agentsOf(ids: string[]): Agent[] {
+    return ids.map((id) => this.agent(id))
+  }
+
+  followRoute(): void {
+    this.route = readRoute(location.hash)
+  }
+
+  /** Shows what is already here at once; asks the server only the first time. */
+  open(id: string): () => void {
+    if (!this.#conversations.has(id)) this.#connection.open(id)
+    return () => this.#conversations.get(id)?.trim()
+  }
+
+  create(agentIds: string[], text: string): void {
+    const id = newId()
+    const message = personMessage(text)
+    const title = text.split('\n', 1)[0] ?? text
+    this.#conversations.set(
+      id,
+      new ConversationView({ id, title, agentIds, messages: [message], hasOlder: false, activities: [], attachments: [] }),
+    )
+    this.#connection.create(id, agentIds, message)
+    location.hash = conversationHref(id)
+  }
+
+  send(conversation: ConversationView, text: string): void {
+    const message = personMessage(text)
+    conversation.add(message)
+    this.#connection.send(conversation.id, message)
+  }
+
+  async loadOlder(conversation: ConversationView): Promise<void> {
+    const first = conversation.messages[0]
+    if (!first || !conversation.hasOlder) return
+    const { messages, hasOlder } = await this.#connection.older(conversation.id, first.id)
+    // The conversation may have been trimmed or replaced while waiting.
+    if (conversation.messages[0]?.id === first.id) conversation.addOlder(messages, hasOlder)
+  }
+
+  answer(conversation: ConversationView, messageId: string, answer: Answer): void {
+    this.#connection.answer(conversation.id, messageId, answer)
+  }
+
+  stop(conversationId: string, agentId: string): void {
+    this.#connection.stop(conversationId, agentId)
+  }
+
+  resume(conversationId: string, agentId: string): void {
+    this.#connection.resume(conversationId, agentId)
+  }
+
+  attach(conversation: ConversationView, files: File[]): void {
+    this.#connection.attach(conversation.id, files)
+  }
+
+  wholeFile(conversation: ConversationView, path: string) {
+    return this.#connection.wholeFile(conversation.id, path)
+  }
+
+  #receive(event: ServerEvent): void {
+    if (event.type === 'workspace') {
+      this.workspace = event.workspace
+      return
+    }
+    if (event.type === 'link') {
+      const back = event.link.state === 'online' && this.link.state === 'offline'
+      this.link = event.link
+      this.justBack = back
+      if (back) setTimeout(() => (this.justBack = false), BACK_STAYS_MS)
+      return
+    }
+    if (event.type === 'conversation') {
+      const known = this.#conversations.get(event.conversation.id)
+      if (known) known.replace(event.conversation)
+      else this.#conversations.set(event.conversation.id, new ConversationView(event.conversation))
+      return
+    }
+
+    // A conversation never opened here has nothing on screen to update.
+    const conversation = this.#conversations.get(event.conversationId)
+    if (!conversation) return
+    switch (event.type) {
+      case 'message':
+        conversation.add(event.message)
+        break
+      case 'text':
+        conversation.message(event.messageId)?.write(event.text)
+        break
+      case 'step':
+        conversation.message(event.messageId)?.putStep(event.step)
+        break
+      case 'approval': {
+        const message = conversation.message(event.messageId)
+        if (message) {
+          message.approval = event.approval
+          message.answer = undefined
+        }
+        break
+      }
+      case 'answered': {
+        const message = conversation.message(event.messageId)
+        if (message) message.answer = event.answer
+        break
+      }
+      case 'closed':
+        conversation.message(event.messageId)?.close()
+        break
+      case 'activity':
+        conversation.setActivity(event.activity)
+        break
+      case 'idle':
+        conversation.clearActivity(event.agentId)
+        break
+      case 'changes':
+        conversation.changes = event.changes
+        break
+      case 'attachments':
+        conversation.attachments = event.attachments
+        break
+    }
+  }
+}
+
+export const [useApp, provideApp] = createContext<App>()
+
+export const conversationHref = (id: string): string => `#/conversa/${encodeURIComponent(id)}`
+
+function readRoute(hash: string): Route {
+  if (hash === '#/nova') return { page: 'new' }
+  const id = /^#\/conversa\/(.+)$/.exec(hash)?.[1]
+  return id ? { page: 'conversation', id: decodeURIComponent(id) } : { page: 'home' }
+}
+
+function personMessage(text: string): Message {
+  return { id: newId(), at: Date.now(), text }
+}
+
+/** `crypto.randomUUID` only exists on HTTPS and localhost. */
+function newId(): string {
+  return Array.from(crypto.getRandomValues(new Uint8Array(12)), (byte) => byte.toString(16).padStart(2, '0')).join('')
+}
