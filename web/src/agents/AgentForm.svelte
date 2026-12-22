@@ -19,6 +19,7 @@
   import Unsaved from '../ui/Unsaved.svelte'
   import LimitCard from './LimitCard.svelte'
   import LookPicker from './LookPicker.svelte'
+  import SkillList from './SkillList.svelte'
   import ToolList from './ToolList.svelte'
 
   /** The page shows one form per agent, made again for another one. */
@@ -198,6 +199,7 @@
               <p class="text-13 text-muted">{t.form.autonomyHelp[draft.autonomy]}</p>
             </section>
             <ToolList bind:tools={draft.tools} connectors={app.settings?.connectors ?? []} />
+            <SkillList {workspace} bind:chosen={draft.tools.skills} />
             {#if narrow.current && !isNew}
               <Button look="danger" class="h-12 px-4.5" onclick={() => (removing = true)}>{t.form.removeConfirm(agent.name)}</Button>
             {/if}

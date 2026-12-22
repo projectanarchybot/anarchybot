@@ -20,6 +20,7 @@ import externalLink from 'lucide-static/icons/external-link.svg?raw'
 import fileCode from 'lucide-static/icons/file-code.svg?raw'
 import filePen from 'lucide-static/icons/file-pen.svg?raw'
 import fileText from 'lucide-static/icons/file-text.svg?raw'
+import flask from 'lucide-static/icons/flask-conical.svg?raw'
 import folderOpen from 'lucide-static/icons/folder-open.svg?raw'
 import folderPlus from 'lucide-static/icons/folder-plus.svg?raw'
 import folderSearch from 'lucide-static/icons/folder-search.svg?raw'
@@ -40,9 +41,11 @@ import minus from 'lucide-static/icons/minus.svg?raw'
 import paperclip from 'lucide-static/icons/paperclip.svg?raw'
 import pencil from 'lucide-static/icons/pencil.svg?raw'
 import play from 'lucide-static/icons/play.svg?raw'
+import palette from 'lucide-static/icons/palette.svg?raw'
 import plug from 'lucide-static/icons/plug.svg?raw'
 import plus from 'lucide-static/icons/plus.svg?raw'
 import retry from 'lucide-static/icons/rotate-ccw.svg?raw'
+import rocket from 'lucide-static/icons/rocket.svg?raw'
 import search from 'lucide-static/icons/search.svg?raw'
 import send from 'lucide-static/icons/send.svg?raw'
 import settings from 'lucide-static/icons/settings-2.svg?raw'
@@ -86,6 +89,7 @@ export const icons = {
   fileCode,
   filePen,
   fileText,
+  flask,
   folder,
   folderOpen,
   folderPlus,
@@ -103,12 +107,14 @@ export const icons = {
   menu,
   messages,
   minus,
+  palette,
   paperclip,
   pencil,
   play,
   plug,
   plus,
   retry,
+  rocket,
   search,
   send,
   settings,

@@ -52,6 +52,14 @@ Quem usa o terminal pode fazer no computador tudo o que você pode. Ele vem liga
 
 A prévia mostra um app que está ouvindo neste computador, por uma porta própria, para que as páginas dele não possam agir como você no anarchy. Ela nunca alcança outra máquina nem as portas do próprio anarchy. Com `--address`, precisa de um endereço só dela em `--preview-address`, apontado para `--preview-port`. A lista de portas do projeto usa `/proc` e GNU `find`, então só aparece no Linux; a porta sempre pode ser digitada.
 
+## Skills
+
+Skills são os jeitos de trabalhar que os agentes sabem, em **Agentes › Skills**: nome, uma linha que diz para que servem, texto em Markdown e quem usa. O agente recebe só o nome e a linha das suas skills e lê o texto quando precisa. Cada mudança aceita vira uma versão, e voltar para uma antiga cria outra igual a ela.
+
+Um agente pode sugerir uma skill nova ou uma mudança, e a sugestão sempre espera você, mesmo com a autonomia em agir sozinho.
+
+**Importar** traz skills de uma pasta deste computador com `SKILL.md` (nome e descrição no cabeçalho, depois o texto), ou com várias. Só o texto entra: scripts e outros arquivos ficam de fora e nada é executado. Uma skill importada não é de ninguém até você dizer quem usa.
+
 ## Docker
 
 ```sh

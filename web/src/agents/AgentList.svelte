@@ -7,6 +7,7 @@
   import type { Agent, Workspace } from '../lib/protocol'
   import { agentHref, newAgentHref } from '../lib/route'
   import { t } from '../lib/page-texts'
+  import KindSwitch from '../KindSwitch.svelte'
   import Tabs from '../Tabs.svelte'
   import AgentBadge from '../ui/AgentBadge.svelte'
   import IconButton from '../ui/IconButton.svelte'
@@ -25,6 +26,7 @@
       <h1 class="flex-1 text-22 font-semibold">{t.agents}</h1>
       <IconButton icon="plus" label={t.form.newAgent} look="strong" size={narrow.current ? 44 : 40} href={newAgentHref()} />
     </header>
+    <KindSwitch {workspace} fill />
     {#if agents.length === 0}
       <p class="text-muted">{t.form.noAgents}</p>
     {/if}

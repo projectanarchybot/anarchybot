@@ -9,6 +9,11 @@ export type Route =
   | { page: 'routines'; id?: string }
   /** `id` is a page and `NEW_PAGE_ID` the form of a new one; `notes` is the agent whose notes are shown. */
   | { page: 'memory'; id?: string; notes?: string; suggestedTitle?: string }
+  /**
+   * `id` is a skill or the suggestion of a new one, and `NEW_SKILL_ID` the form of a new one.
+   * `mode` shows the whole text: `change` with the suggestion written in it.
+   */
+  | { page: 'skills'; id?: string; mode?: 'open' | 'change' }
   | { page: 'requests' }
   | { page: 'usage' }
   /** A screen of its own on a phone; elsewhere it is beside the conversation. */
@@ -28,10 +33,14 @@ export const ROUTINES = '#/rotinas'
 export const NEW_ROUTINE_ID = 'nova'
 export const MEMORY = '#/memoria'
 export const NEW_PAGE_ID = 'nova'
+export const SKILLS = '#/skills'
+export const NEW_SKILL_ID = 'nova'
 export const REQUESTS = '#/pedidos'
 export const SETTINGS = '#/configuracoes'
 export const USAGE = '#/uso'
 export const MORE = '#/mais'
+/** The section a page is reached from, which the menus mark. */
+export const sectionOf = (page: Route['page']): Route['page'] => (page === 'skills' ? 'agents' : page)
 export type PanelName = 'terminal' | 'preview'
 export const panelHref = (name: PanelName) => `#/painel/${name}`
 
@@ -42,6 +51,9 @@ export const pageHref = (id: string): string => `${MEMORY}/${encodeURIComponent(
 export const notesHref = (agentId: string): string => `${MEMORY}/notas/${encodeURIComponent(agentId)}`
 /** The form of a new page, with the title a link was looking for. */
 export const newPageHref = (title = ''): string => pageHref(NEW_PAGE_ID) + (title && `?titulo=${encodeURIComponent(title)}`)
+const SKILL_MODES = { open: 'abrir', change: 'mudar' } as const
+export const skillHref = (id: string, mode?: keyof typeof SKILL_MODES): string =>
+  `${SKILLS}/${encodeURIComponent(id)}` + (mode ? `/${SKILL_MODES[mode]}` : '')
 export const agentHref = (id: string): string => `${AGENTS}/${encodeURIComponent(id)}`
 /** The form of a new agent, with the name the person was looking for. */
 export const newAgentHref = (name = ''): string => agentHref(NEW_AGENT_ID) + (name && `?nome=${encodeURIComponent(name)}`)
@@ -56,6 +68,11 @@ export function readRoute(hash: string): Route {
   if (hash === panelHref('preview')) return { page: 'panel', name: 'preview' }
   const routines = /^#\/rotinas(?:\/(.+))?$/.exec(hash)
   if (routines) return { page: 'routines', id: routines[1] && decodeURIComponent(routines[1]) }
+  const skills = /^#\/skills(?:\/([^/]+)(?:\/(abrir|mudar))?)?$/.exec(hash)
+  if (skills) {
+    const [, id, mode] = skills
+    return { page: 'skills', id: id && decodeURIComponent(id), mode: mode && (mode === SKILL_MODES.open ? 'open' : 'change') }
+  }
   const notes = /^#\/memoria\/notas\/(.+)$/.exec(hash)?.[1]
   if (notes) return { page: 'memory', notes: decodeURIComponent(notes) }
   const memory = /^#\/memoria(?:\/([^?]+))?(?:\?titulo=(.*))?$/.exec(hash)

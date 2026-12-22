@@ -42,6 +42,7 @@ import {
 } from './data'
 import { DemoDesk } from './desk'
 import { DemoMemory } from './memory'
+import { DemoSkills } from './skills'
 import { changeRoutines, demoRoutines } from './routines'
 import { searchIn } from './search'
 import { changeSettings, demoSettings, emptySettings } from './settings'
@@ -65,6 +66,7 @@ export class DemoServer implements Connection {
   #routines = demoRoutines
   #desk = new DemoDesk()
   #memory: DemoMemory
+  #skills: DemoSkills
   #conversations: Map<string, Conversation>
   /** What each conversation still has to answer. The first turn is the one running. */
   #turns = new Map<string, Turn[]>()
@@ -79,8 +81,9 @@ export class DemoServer implements Connection {
     const list = scene === 'states' ? [states, ...conversations.slice(1)] : scene === 'hostile' ? [{ ...hostile, id: pix.id }] : conversations
     this.#conversations = new Map(list.map((conversation) => [conversation.id, conversation]))
     this.#memory = new DemoMemory(scene === 'first')
+    this.#skills = new DemoSkills(scene === 'first')
     if (scene !== 'first') {
-      this.#workspace = { ...workspace, proposals: this.#memory.waiting }
+      this.#workspace = { ...workspace, proposals: this.#memory.waiting, skillProposals: this.#skills.waiting }
       return
     }
     const { models } = workspace
@@ -166,6 +169,19 @@ export class DemoServer implements Connection {
       case 'answerProposal': {
         const answer = this.#memory.answer(question)
         this.#setWorkspace({ memoryRev: (this.#workspace.memoryRev ?? 0) + 1, proposals: this.#memory.waiting })
+        return answer
+      }
+      case 'skills':
+      case 'skill':
+      case 'skillVersions':
+      case 'skillFolder':
+        return this.#skills.answer(question)
+      case 'putSkill':
+      case 'removeSkill':
+      case 'restoreSkillVersion':
+      case 'refuseSkillProposal': {
+        const answer = this.#skills.answer(question)
+        this.#skillsChanged()
         return answer
       }
       case 'newCallAddress':
@@ -259,7 +275,12 @@ export class DemoServer implements Connection {
   #profile(agentId: string): Profile {
     const agent = this.#workspace.agents.find((one) => one.id === agentId)
     if (!agent) throw new Refusal('missing')
-    return this.#profiles.get(agentId) ?? profileOf(agent)
+    const profile = this.#profiles.get(agentId) ?? profileOf(agent)
+    return { ...profile, tools: { ...profile.tools, skills: this.#skills.of(agentId) } }
+  }
+
+  #skillsChanged(): void {
+    this.#setWorkspace({ skillsRev: (this.#workspace.skillsRev ?? 0) + 1, skillProposals: this.#skills.waiting })
   }
 
   #keepAgent(id: string, profile: Profile): void {
@@ -268,6 +289,8 @@ export class DemoServer implements Connection {
       throw new Refusal('taken')
     }
     this.#profiles.set(id, profile)
+    this.#skills.equip(id, profile.tools.skills)
+    this.#skillsChanged()
     const { name, role, engine, model, shape, color, limitUsd } = profile
     const known = agents.find((agent) => agent.id === id)
     const next: Agent = { ...known, id, name, role, engine, model, shape, color, limitUsd }

@@ -1,8 +1,11 @@
 <script lang="ts" generics="Value extends string">
+  import Count from './Count.svelte'
+
   type Props = {
     /** Said by screen readers as the name of the group. */
     label: string
-    options: { value: Value; label: string }[]
+    /** `count`: how many of an option wait for the person. */
+    options: { value: Value; label: string; count?: number }[]
     value: Value
     /** Shares the width given to it, instead of taking only what the words need. */
     fill?: boolean
@@ -17,13 +20,15 @@
   {#each options as option (option.value)}
     <label class={['relative flex h-9 items-center justify-center px-4 font-medium max-mid:h-10', fill && 'flex-1']}>
       <input type="radio" class="absolute inset-0 cursor-pointer appearance-none rounded-full" {name} value={option.value} bind:group={value} />
-      <span class="pointer-events-none relative whitespace-nowrap">{option.label}</span>
+      <span class="pointer-events-none relative flex items-center gap-1.5 whitespace-nowrap">
+        {option.label}{#if option.count}<Count value={option.count} />{/if}
+      </span>
     </label>
   {/each}
 </div>
 
 <style>
-  span {
+  input + span {
     color: var(--muted);
   }
 

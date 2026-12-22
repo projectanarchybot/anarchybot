@@ -1,8 +1,9 @@
 <script lang="ts">
-  import { COLORS, SHAPES } from '../lib/agents'
+  import { SHAPES } from '../lib/agents'
   import type { AgentColor, AgentShape } from '../lib/protocol'
   import { t } from '../lib/page-texts'
   import AgentBadge from '../ui/AgentBadge.svelte'
+  import ColorPicker from '../ui/ColorPicker.svelte'
 
   type Props = { shape: AgentShape; color: AgentColor }
   let { shape = $bindable(), color = $bindable() }: Props = $props()
@@ -18,12 +19,5 @@
       </label>
     {/each}
   </div>
-  <div class="flex gap-1" role="radiogroup" aria-label={t.form.color}>
-    {#each COLORS as option (option)}
-      <label class="relative flex size-9 items-center justify-center">
-        <input type="radio" class="absolute inset-0 cursor-pointer appearance-none rounded-full checked:border-2 checked:border-ink" name="color" value={option} aria-label={t.form.colors[option]} bind:group={color} />
-        <span class="pointer-events-none size-6.5 rounded-full" style:background="var(--{option})"></span>
-      </label>
-    {/each}
-  </div>
+  <ColorPicker bind:color />
 </div>

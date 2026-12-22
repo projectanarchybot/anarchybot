@@ -12,7 +12,7 @@
   import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
   import Markdown from '../ui/Markdown.svelte'
-  import { changedBy } from './author'
+  import { changedBy } from '../lib/author'
   import PageEditor from './PageEditor.svelte'
   import PageLink from './PageLink.svelte'
   import { pagesByTitle } from './titles'

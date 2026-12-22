@@ -40,7 +40,7 @@ export type Profile = {
   shape: AgentShape
   color: AgentColor
   autonomy: Autonomy
-  tools: { files: boolean; commands: boolean; web: boolean; connectors: string[] }
+  tools: { files: boolean; commands: boolean; web: boolean; connectors: string[]; skills: string[] }
   limitUsd?: number
 }
 
@@ -81,6 +81,9 @@ export type Workspace = {
   routinesRev?: number
   /** Another one means the memory is to be asked for again. */
   memoryRev?: number
+  /** The same for the skills, and how many of their suggestions wait for the person. */
+  skillsRev?: number
+  skillProposals?: number
   /** How many proposals wait for the person. */
   proposals?: number
   /** Agents working right now, in any conversation. */
@@ -278,6 +281,61 @@ export type Routine = RoutinePlan & {
   off?: 'agent' | 'folder'
   /** The latest first. */
   runs: Run[]
+}
+
+export type SkillIcon = 'flask' | 'rocket' | 'palette' | 'book' | 'sparkle' | 'terminal' | 'globe' | 'shield'
+
+/** A skill of the team as the list shows it. */
+export type SkillCard = {
+  id: string
+  name: string
+  /** One line that says what it is for. */
+  about: string
+  icon: SkillIcon
+  color: AgentColor
+  version: number
+  /** How many times an agent read it. */
+  uses: number
+  agentIds: string[]
+}
+
+/** `agentId` is who wrote the version; absent when the person did. */
+export type Skill = SkillCard & { text: string; agentId?: string; at: number }
+
+export type SkillVersion = Pick<Skill, 'version' | 'name' | 'about' | 'text' | 'agentId' | 'at'>
+
+/** A new skill, or a change of one, that an agent suggests. */
+export type SkillProposal = {
+  id: string
+  agentId: string
+  at: number
+  /** The skill it changes; absent for a new one. */
+  skillId?: string
+  name: string
+  about: string
+  text: string
+  reason: string
+  /** The skill changed after this was written. */
+  stale?: true
+}
+
+export type Skills = { skills: SkillCard[]; proposals: SkillProposal[] }
+
+/** `version` is the one it was written from, 0 for a new skill. */
+export type SkillDraft = Pick<Skill, 'id' | 'name' | 'about' | 'text' | 'icon' | 'color' | 'version' | 'agentIds'>
+
+/** Why a skill found in a folder cannot be brought. */
+export type ImportProblem = 'outside' | 'tooBig' | 'notText' | 'incomplete' | 'unreadable'
+
+export type FoundSkill = {
+  /** Its folder, relative to the one asked for; empty for that one. */
+  folder: string
+  name: string
+  about: string
+  text: string
+  /** How many other files and folders it has, which are left out. */
+  ignored: number
+  problem?: ImportProblem
 }
 
 /** A page of the memory of a project, as the tree names it. `folder` is empty at the root. */
@@ -483,6 +541,7 @@ export type Question =
   | SettingsQuestion
   | RoutineQuestion
   | MemoryQuestion
+  | SkillQuestion
   /** Ends the secret the address had. */
   | { type: 'newCallAddress'; id: string }
   /** A new code to enter with. */
@@ -505,6 +564,18 @@ export type RoutineQuestion =
   | { type: 'putRoutine'; routine: RoutinePlan }
   | { type: 'removeRoutine'; id: string }
   | { type: 'runRoutine'; id: string }
+
+/** About the skills of the team. */
+export type SkillQuestion =
+  | { type: 'skills' }
+  | { type: 'skill'; id: string }
+  /** `answers`: the suggestion the person accepts with it. */
+  | { type: 'putSkill'; skill: SkillDraft; answers?: string }
+  | { type: 'removeSkill'; id: string }
+  | { type: 'skillVersions'; id: string }
+  | { type: 'restoreSkillVersion'; id: string; version: number }
+  | { type: 'refuseSkillProposal'; id: string }
+  | { type: 'skillFolder'; path: string }
 
 export type MemoryQuestion =
   | { type: 'memory' }
@@ -582,6 +653,10 @@ type ReplyData = {
   versions: PageVersion[]
   memoryFound: PageFound[]
   notes: Note[]
+  skills: Skills
+  skill: Skill
+  skillVersions: SkillVersion[]
+  skillFolder: FoundSkill[]
 }
 
 /** Where in its `reply` the answer to a question comes. The questions not listed here are only done or refused. */
@@ -630,6 +705,12 @@ export const ANSWERED_IN = {
   memoryVersions: 'versions',
   searchMemory: 'memoryFound',
   memoryNotes: 'notes',
+  skills: 'skills',
+  skill: 'skill',
+  putSkill: 'skill',
+  restoreSkillVersion: 'skill',
+  skillVersions: 'skillVersions',
+  skillFolder: 'skillFolder',
 } as const
 
 export type ReplyTo<T extends Question['type']> = T extends keyof typeof ANSWERED_IN ? ReplyData[(typeof ANSWERED_IN)[T]] : undefined
