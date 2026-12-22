@@ -41,7 +41,7 @@ use anarchy_store::{
     AgentId, Approval, Autonomy, ConversationId, Engine, FailureKind, Message, MessageId, PersonId,
     Role, StoreError,
 };
-use anyhow::{Result, bail};
+use anyhow::{Context, Result, bail};
 use engine_lab::{LOST_SESSIONS, RECORD_STARTS, Team, events_until, request};
 use tokio::sync::broadcast::Receiver;
 

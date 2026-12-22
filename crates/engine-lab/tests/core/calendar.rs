@@ -6,15 +6,16 @@ use anarchy_store::{
     Answer, AutomationId, AutomationPlan, AutomationState, CalendarError, CalendarKind, FlowStep,
     Tools,
 };
+use anyhow::Context;
 use engine_lab::FakeCalendar;
-use jiff::{ToSpan, Zoned, civil::Date, tz::TimeZone};
+use jiff::{ToSpan, ZonedDateTime, civil::Date, tz::TimeZone};
 use serde_json::{Value, json};
 use tokio::sync::broadcast::error::TryRecvError;
 
 use super::{automations::refused_in_a_test, items::tool, *};
 
 fn today() -> Date {
-    Zoned::now().with_time_zone(TimeZone::UTC).date()
+    ZonedDateTime::now().with_time_zone(TimeZone::UTC).date()
 }
 
 /// The day `after` days from today, as `YYYY-MM-DD`.
@@ -221,7 +222,7 @@ async fn with_account(engine: Engine) -> Result<(Team, AgentId, FakeCalendar)> {
                 calendar: true,
                 ..profile.tools.clone()
             };
-            profile.autonomy = Autonomy::Full;
+            profile.autonomy = Autonomy::Act;
         })
         .await?;
     let server = FakeCalendar::start().await?;
@@ -362,7 +363,7 @@ async fn an_event_that_is_new_or_about_to_start_sets_automations_off_once() -> R
             .await?;
     }
     let mut events = team.core.watch();
-    let start = Zoned::now()
+    let start = ZonedDateTime::now()
         .with_time_zone(TimeZone::UTC)
         .checked_add(10.minutes())?
         .strftime("%Y%m%dT%H%M%SZ")
