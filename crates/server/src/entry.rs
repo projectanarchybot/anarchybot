@@ -81,7 +81,7 @@ pub(crate) async fn sign_in(
     }
 }
 
-pub(crate) fn failed(error: &dyn std::error::Error) -> Response {
+pub(crate) fn failed(error: &(dyn std::error::Error + 'static)) -> Response {
     tracing::error!(error, "could not let a browser in");
     StatusCode::INTERNAL_SERVER_ERROR.into_response()
 }
