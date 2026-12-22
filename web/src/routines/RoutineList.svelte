@@ -14,7 +14,7 @@
   const app = useApp()
 </script>
 
-<ul class="flex flex-col gap-2 max-mid:gap-2.5">
+<ul class="@container flex flex-col gap-2 max-mid:gap-2.5">
   {#each routines as routine (routine.id)}
     {const current = $derived(routine.id === selected)}
     <li
@@ -33,8 +33,8 @@
           <span class="truncate text-15 font-semibold">{routine.name}</span>
           <span class="truncate text-13 text-muted">{describeWhen(routine.when)}</span>
         </span>
-        <!-- On a phone only what went wrong is said beside the name. -->
-        <span class={['flex-none text-13 text-muted', !routine.off && 'max-mid:sr-only', routine.off && 'max-w-40 text-right']}>
+        <!-- Where there is little room only what went wrong is said beside the name. -->
+        <span class={['flex-none text-13 text-muted', !routine.off && '@max-[479px]:sr-only', routine.off && 'max-w-40 text-right']}>
           {standing(routine, now())}
         </span>
       </a>
