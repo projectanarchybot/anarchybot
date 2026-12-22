@@ -5,8 +5,8 @@
   import IconButton from '../ui/IconButton.svelte'
   import IconTile from '../ui/IconTile.svelte'
 
-  type Props = { attachments: Attachment[]; onadd?: () => void }
-  let { attachments, onadd }: Props = $props()
+  type Props = { attachments: Attachment[]; onadd?: () => void; onremove: (id: string) => void }
+  let { attachments, onadd, onremove }: Props = $props()
 </script>
 
 <section class="flex min-h-[70px] flex-col gap-3 rounded-[20px] surface p-4.5">
@@ -20,8 +20,17 @@
         {const picture = $derived(attachment.kind === 'image')}
         <li class="flex items-center gap-2.5">
           <IconTile icon={picture ? 'image' : 'fileText'} tone={picture ? 'blue' : 'violet'} />
-          <span class="min-w-0 flex-1 truncate" title={attachment.name}>{attachment.name}</span>
+          <!-- Only a picture is shown by the browser; anything else is downloaded. -->
+          <a
+            class="min-w-0 flex-1 truncate hover:underline"
+            href="/files/{attachment.id}"
+            title={attachment.name}
+            target={picture ? '_blank' : undefined}
+            rel="noopener"
+            download={picture ? undefined : attachment.name}>{attachment.name}</a
+          >
           <span class="text-13 text-muted tabular-nums">{fileSize(attachment.bytes)}</span>
+          <IconButton icon="x" label={t.takeOut(attachment.name)} size={28} iconSize={14} onclick={() => onremove(attachment.id)} />
         </li>
       {/each}
     </ul>

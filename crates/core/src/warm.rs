@@ -46,9 +46,10 @@ impl Core {
         let Some(ready) = ready else {
             return Ok(());
         };
+        let files = inner.files.of(&conversation_id);
         inner
             .engines
-            .warm(conversation_id, ready)
+            .warm(conversation_id, ready, &files)
             .await
             .map_err(|error| {
                 tracing::warn!(

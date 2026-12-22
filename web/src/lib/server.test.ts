@@ -388,3 +388,73 @@ describe('a session that is not there', () => {
     ])
   })
 })
+
+/** An upload that ends when the test says so. */
+class FakeRequest {
+  static made: FakeRequest[] = []
+  status = 0
+  url = ''
+  upload: { onprogress?: (event: { loaded: number }) => void } = {}
+  onloadend: (() => void) | undefined
+
+  constructor() {
+    FakeRequest.made.push(this)
+  }
+
+  open(_method: string, url: string): void {
+    this.url = url
+  }
+
+  send(): void {}
+
+  end(status: number): void {
+    this.status = status
+    this.onloadend?.()
+  }
+}
+
+describe('attached files', () => {
+  beforeEach(() => {
+    FakeRequest.made = []
+    vi.stubGlobal('XMLHttpRequest', FakeRequest)
+  })
+
+  const file = (name: string, size = 3) => ({ name, size }) as File
+  const uploads = () => events.flatMap((event) => (event.type === 'upload' ? [event.upload] : []))
+
+  it('hold back what was said until they are there, in order, even across a lost connection', async () => {
+    const server = started()
+    socket().accept()
+    server.create('c1', ['nina'], message, [file('a b.txt'), file('c')])
+    server.send('c1', { id: 'm2', at: 2, text: 'e isto' })
+    server.send('c2', { id: 'm3', at: 3, text: 'outra' })
+    const types = () => socket().sent.map((frame) => frame.type)
+    expect(types()).toEqual(['start', 'send'])
+    expect(FakeRequest.made[0]!.url).toBe('/files?conversation=c1&name=a+b.txt')
+
+    await fall()
+    FakeRequest.made[0]!.end(201)
+    FakeRequest.made[1]!.end(507)
+    vi.advanceTimersByTime(60_000)
+    socket().accept()
+
+    expect(types()).toEqual(['start', 'send', 'create', 'send'])
+    expect(uploads().map((upload) => [upload.name, upload.done, upload.refusal])).toContainEqual(['c', undefined, 'noSpace'])
+  })
+
+  it('tells how far each one is, and refuses at once what is too big', () => {
+    const server = started()
+    socket().accept()
+    server.attach('c1', [file('a', 10), file('big', 26 * 1024 * 1024)])
+    FakeRequest.made[0]!.upload.onprogress?.({ loaded: 5 })
+    FakeRequest.made[0]!.end(401)
+
+    expect(FakeRequest.made).toHaveLength(1)
+    expect(uploads().map((upload) => [upload.name, upload.sent, upload.refusal])).toEqual([
+      ['a', 0, undefined],
+      ['big', 0, 'tooBig'],
+      ['a', 5, undefined],
+      ['a', 0, 'noSession'],
+    ])
+  })
+})

@@ -1,7 +1,7 @@
 mod keys;
 
 use std::{
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{self, Arc, MutexGuard, PoisonError},
     time::Instant,
 };
@@ -19,6 +19,7 @@ use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 use crate::{
+    attachments::make_folder,
     gate::{converse, stopped},
     prompt,
     turn::Draft,
@@ -72,6 +73,7 @@ impl Engines {
         &self,
         turn: &StartedTurn,
         session: Option<&str>,
+        files: &Path,
         prompt: &str,
         stop: &CancellationToken,
         draft: &mut Draft<'_>,
@@ -83,13 +85,14 @@ impl Engines {
             });
         }
         let profile = &turn.agent.profile;
+        self.make_files_folder(files, profile.engine)?;
         match profile.engine {
             Engine::Claude => {
                 let warmed = self.take_warm(&turn.conversation_id, &turn.agent.id);
                 let known = session.and_then(|session| Uuid::parse_str(session).ok());
                 let session_id = known.or(warmed).unwrap_or_else(Uuid::new_v4);
                 let options =
-                    self.claude_options(profile, &turn.folder, session_id, known.is_some());
+                    self.claude_options(profile, &turn.folder, files, session_id, known.is_some());
                 let mut conversation = self.claude.checkout(options)?;
                 let outcome = converse(&mut conversation, prompt, stop, draft).await?;
                 // After a failure the next turn may not continue this session.
@@ -103,7 +106,7 @@ impl Engines {
             }
             Engine::Codex => {
                 self.take_warm(&turn.conversation_id, &turn.agent.id);
-                let options = codex_options(profile, session);
+                let options = codex_options(profile, session, files);
                 let server = self.codex().await?;
                 let mut conversation = server.open(turn.folder.as_ref(), &options).await?;
                 let outcome = converse(&mut conversation, prompt, stop, draft).await?;
@@ -120,6 +123,7 @@ impl Engines {
         &self,
         conversation_id: ConversationId,
         ready: ReadyToStart,
+        files: &Path,
     ) -> Result<(), EngineError> {
         let ReadyToStart {
             agent,
@@ -132,9 +136,15 @@ impl Engines {
         let session = session.and_then(|session| Uuid::parse_str(&session).ok());
         let reserved = match agent.profile.engine {
             Engine::Claude => {
+                self.make_files_folder(files, Engine::Claude)?;
                 let session_id = session.unwrap_or_else(Uuid::new_v4);
-                let options =
-                    self.claude_options(&agent.profile, &folder, session_id, session.is_some());
+                let options = self.claude_options(
+                    &agent.profile,
+                    &folder,
+                    files,
+                    session_id,
+                    session.is_some(),
+                );
                 self.claude.prewarm(options)?;
                 session.is_none().then_some(session_id)
             }
@@ -171,6 +181,7 @@ impl Engines {
         &self,
         profile: &Profile,
         folder: &str,
+        files: &Path,
         session_id: Uuid,
         resume: bool,
     ) -> ClaudeOptions {
@@ -179,9 +190,26 @@ impl Engines {
             model: profile.model.clone(),
             system_prompt: prompt::instructions(profile),
             tools: claude_tools(profile),
+            // Given from the start, so that a first attachment restarts no process.
+            read_also: vec![files.to_owned()],
             session_id,
             resume,
         }
+    }
+
+    /// Made right here: handing one system call to another thread costs more than it does, and
+    /// the first word waits for it.
+    fn make_files_folder(&self, files: &Path, engine: Engine) -> Result<(), EngineError> {
+        make_folder(files).map_err(|source| {
+            let program = match engine {
+                Engine::Claude => &self.programs.claude,
+                Engine::Codex => &self.programs.codex,
+            };
+            EngineError::Spawn {
+                program: program.display().to_string(),
+                source,
+            }
+        })
     }
 
     /// The Codex process, started when first needed and again if it ended.
@@ -217,7 +245,7 @@ fn claude_tools(profile: &Profile) -> Vec<String> {
 }
 
 /// Codex reads files with commands, so reading needs its shell too.
-fn codex_options(profile: &Profile, session: Option<&str>) -> CodexOptions {
+fn codex_options(profile: &Profile, session: Option<&str>, files: &Path) -> CodexOptions {
     let tools = profile.tools;
     let changes = profile.autonomy != Autonomy::Read;
     let access = if !changes {
@@ -234,5 +262,6 @@ fn codex_options(profile: &Profile, session: Option<&str>) -> CodexOptions {
         access,
         shell: tools.files || (tools.commands && changes),
         web: tools.web && changes,
+        read_also: tools.files.then(|| files.to_owned()).into_iter().collect(),
     }
 }

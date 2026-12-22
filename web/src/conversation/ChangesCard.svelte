@@ -6,6 +6,7 @@
   import Icon from '../ui/Icon.svelte'
   import LineCount from '../ui/LineCount.svelte'
   import Tag from '../ui/Tag.svelte'
+  import FileName from './FileName.svelte'
 
   type Props = { changes: Changes; added: number; removed: number; onopen: () => void }
   let { changes, added, removed, onopen }: Props = $props()
@@ -29,7 +30,7 @@
     {#each changes.files.slice(0, FEW) as file (file.path)}
       <li class="flex items-center gap-2 text-13">
         <Icon name="fileCode" size={16} class="text-muted" />
-        <span class="min-w-0 flex-1 truncate" title={file.path}>{file.path}</span>
+        <FileName {file} />
         <ChangeMeter added={file.added} removed={file.removed} />
       </li>
     {/each}

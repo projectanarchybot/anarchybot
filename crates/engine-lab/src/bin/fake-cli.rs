@@ -103,6 +103,8 @@ struct Turn<'a> {
     folder: &'a Path,
     /// The API key the tool was given.
     key: Option<&'a str>,
+    /// The folders besides the working one that may be read. Empty when anything may.
+    read_also: &'a [String],
     /// Sends one piece of the answer.
     say: &'a dyn Fn(&str),
     /// Uses a tool on something, asking first. Returns whether it was allowed.
@@ -153,7 +155,10 @@ impl Turn<'_> {
             self.go_on();
             return End::Completed;
         }
-        let (command, argument) = self.prompt.split_once(' ').unwrap_or((self.prompt, ""));
+        let (command, argument) = self
+            .prompt
+            .split_once(char::is_whitespace)
+            .unwrap_or((self.prompt, ""));
         let count = argument.parse::<u64>().unwrap_or(0);
         match command {
             // Repeats the argument, one word at a time.
@@ -206,6 +211,32 @@ impl Turn<'_> {
                 }
             }
             "session" => (self.say)(self.session),
+            // Writes, deletes and commits as an agent with commands would.
+            "sh" => {
+                let done = Command::new("sh")
+                    .args(["-c", argument])
+                    .stdin(Stdio::null())
+                    .stdout(Stdio::null())
+                    .status();
+                (self.say)(if done.is_ok_and(|status| status.success()) {
+                    "done"
+                } else {
+                    "failed"
+                });
+            }
+            // Opens each attached file the prompt tells of.
+            "files" => {
+                for path in attached(self.prompt) {
+                    let allowed = self.read_also.is_empty()
+                        || self.read_also.iter().any(|folder| path.starts_with(folder));
+                    let content = fs::read(path).ok().filter(|_| allowed);
+                    let start = content.map(|content| {
+                        String::from_utf8_lossy(&content[..content.len().min(40)]).into_owned()
+                    });
+                    (self.say)(&format!("[{}]", start.as_deref().unwrap_or("denied")));
+                }
+                (self.say)(".");
+            }
             // The end of the key in use.
             "key" => (self.say)(
                 self.key
@@ -230,6 +261,15 @@ impl Turn<'_> {
     }
 }
 
+/// The paths of the files listed in a prompt.
+fn attached(prompt: &str) -> impl Iterator<Item = &Path> {
+    prompt
+        .lines()
+        .filter(|line| line.starts_with("- \""))
+        .filter_map(|line| line.rsplit_once("): "))
+        .map(|(_, path)| Path::new(path))
+}
+
 fn claude() -> io::Result<()> {
     let args: Vec<String> = std::env::args().collect();
     let session = args
@@ -238,6 +278,11 @@ fn claude() -> io::Result<()> {
         .map(|pair| pair.join(" "))
         .unwrap_or_default();
     let lost = session.starts_with("--resume") && Path::new(LOST_SESSIONS).exists();
+    let read_also: Vec<String> = args
+        .windows(2)
+        .filter(|pair| pair[0] == "--add-dir")
+        .map(|pair| pair[1].clone())
+        .collect();
     if Path::new(RECORD_STARTS).exists() {
         let mut record = fs::OpenOptions::new().append(true).open(RECORD_STARTS)?;
         writeln!(record, "{}", std::process::id())?;
@@ -279,12 +324,13 @@ fn claude() -> io::Result<()> {
         stop.store(false, Ordering::Release);
         let stop = Arc::clone(&stop);
         let session = session.clone();
+        let read_also = read_also.clone();
         let answers = answers.clone();
         running = Some(thread::spawn(move || {
             let prompt = message["message"]["content"][0]["text"]
                 .as_str()
                 .unwrap_or_default();
-            claude_turn(prompt, &session, turns, &stop, &answers);
+            claude_turn(prompt, &session, &read_also, turns, &stop, &answers);
         }));
     }
     Ok(())
@@ -322,7 +368,14 @@ fn claude_use(answers: &Answers, kind: &str, target: &str) -> bool {
     allowed
 }
 
-fn claude_turn(prompt: &str, session: &str, number: u32, stop: &AtomicBool, answers: &Answers) {
+fn claude_turn(
+    prompt: &str,
+    session: &str,
+    read_also: &[String],
+    number: u32,
+    stop: &AtomicBool,
+    answers: &Answers,
+) {
     emit(&json!({"type": "system", "subtype": "init", "session_id": "fake"}).to_string());
     let say = |text: &str| {
         let delta = json!({"type": "text_delta", "text": text});
@@ -339,6 +392,7 @@ fn claude_turn(prompt: &str, session: &str, number: u32, stop: &AtomicBool, answ
         stop,
         folder: Path::new("."),
         key: key.as_deref(),
+        read_also,
         say: &say,
         act: &|kind, target| claude_use(answers, kind, target),
     }
@@ -521,6 +575,7 @@ fn codex_turn(
         stop,
         folder: Path::new(folder),
         key,
+        read_also: &[],
         say: &|text| {
             notify(
                 "item/agentMessage/delta",

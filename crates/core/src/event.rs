@@ -1,7 +1,9 @@
 use anarchy_store::{
-    AgentId, AgentTurn, Approval, ConversationId, Failure, Message, MessageId, Step, StepKind,
-    TurnState,
+    AgentId, AgentTurn, Approval, Attachment, ConversationId, Failure, Message, MessageId, Step,
+    StepKind, TurnState,
 };
+
+use crate::Changes;
 
 /// Something that happened, for whoever is watching.
 #[derive(Debug, Clone, PartialEq)]
@@ -44,6 +46,16 @@ pub enum Event {
     Activities {
         conversation_id: ConversationId,
         activities: Vec<Activity>,
+    },
+    /// Every file attached to the conversation.
+    Attachments {
+        conversation_id: ConversationId,
+        attachments: Vec<Attachment>,
+    },
+    /// What the conversation changed in the files. Absent when nothing differs.
+    Changes {
+        conversation_id: ConversationId,
+        changes: Option<Changes>,
     },
 }
 

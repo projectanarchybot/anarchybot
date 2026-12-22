@@ -3,5 +3,5 @@
 # another user and to end them: see `as-agent`.
 exec setpriv --reuid anarchy --regid anarchy --clear-groups \
     --inh-caps -all,+setuid,+setgid,+kill --ambient-caps -all,+setuid,+setgid,+kill \
-    -- anarchy-bot --listen 0.0.0.0 --data /data --project /projects \
+    -- anarchy-bot --listen 0.0.0.0 --data /data/private --files /data/files --project /projects \
     --claude /usr/local/agent/claude --codex /usr/local/agent/codex "$@"

@@ -1,0 +1,178 @@
+//! The one way bytes come in and go out over HTTP. The rest goes through the socket.
+
+use std::{fmt::Write as _, io, sync::Arc};
+
+use anarchy_core::{CoreError, LARGEST_FILE};
+use anarchy_store::{AttachmentId, AttachmentKind, ConversationId, StoreError};
+use axum::{
+    body::Body,
+    extract::{Path, Query, State},
+    http::{HeaderMap, HeaderValue, StatusCode, header},
+    response::{IntoResponse, Response},
+};
+use futures_util::{StreamExt, stream};
+use serde::Deserialize;
+use tokio::{fs::File, io::AsyncReadExt};
+
+use crate::App;
+
+/// How much of a file is read at a time.
+const PIECE: usize = 64 * 1024;
+/// What a file from the person may do when a browser opens it: nothing.
+const NOTHING_RUNS: &str = "default-src 'none'; sandbox";
+
+#[derive(Deserialize)]
+pub(crate) struct Sent {
+    conversation: ConversationId,
+    name: String,
+}
+
+pub(crate) async fn upload(
+    State(app): State<Arc<App>>,
+    Query(sent): Query<Sent>,
+    headers: HeaderMap,
+    body: Body,
+) -> Response {
+    let declared = headers
+        .get(header::CONTENT_LENGTH)
+        .and_then(|length| length.to_str().ok()?.parse::<u64>().ok());
+    if declared.is_some_and(|length| length > LARGEST_FILE) {
+        return StatusCode::PAYLOAD_TOO_LARGE.into_response();
+    }
+    match receive(&app, sent, body).await {
+        Ok(Some(json)) => {
+            let headers = [(header::CONTENT_TYPE, "application/json")];
+            (StatusCode::CREATED, headers, json).into_response()
+        }
+        // The connection fell: there is nobody to answer.
+        Ok(None) => StatusCode::BAD_REQUEST.into_response(),
+        Err(error) => refuse(&error),
+    }
+}
+
+/// The attachment as JSON, or nothing when the upload was cut.
+async fn receive(
+    app: &App,
+    Sent { conversation, name }: Sent,
+    body: Body,
+) -> Result<Option<String>, CoreError> {
+    let mut upload = app.core.upload(conversation, &name).await?;
+    let mut pieces = body.into_data_stream();
+    while let Some(piece) = pieces.next().await {
+        let Ok(piece) = piece else {
+            return Ok(None);
+        };
+        upload.write(&piece).await?;
+    }
+    let attachment = app.core.attach(upload).await?;
+    Ok(Some(
+        serde_json::to_string(&attachment).map_err(io::Error::from)?,
+    ))
+}
+
+pub(crate) async fn download(
+    State(app): State<Arc<App>>,
+    Path(id): Path<AttachmentId>,
+) -> Response {
+    let opened = async {
+        let (attachment, path) = app.core.attachment(id).await?;
+        let file = File::open(path).await?;
+        Ok::<_, CoreError>((attachment, file))
+    };
+    let (attachment, file) = match opened.await {
+        Ok(opened) => opened,
+        Err(error) => return refuse(&error),
+    };
+    // Only what cannot carry a script is shown in place.
+    let (kind, disposition) = match attachment.kind {
+        AttachmentKind::Image => (image_type(&attachment.extension), "inline"),
+        AttachmentKind::Text | AttachmentKind::Other => ("application/octet-stream", "attachment"),
+    };
+    let disposition = format!(
+        "{disposition}; filename*=UTF-8''{}",
+        encoded(&attachment.name)
+    );
+    // Only letters, digits and `%` can be in the name, so the value is always valid.
+    let disposition = HeaderValue::from_str(&disposition)
+        .unwrap_or_else(|_| HeaderValue::from_static("attachment"));
+    let headers = [
+        (header::CONTENT_TYPE, HeaderValue::from_static(kind)),
+        (header::CONTENT_DISPOSITION, disposition),
+        (header::CONTENT_LENGTH, HeaderValue::from(attachment.bytes)),
+        (
+            header::CONTENT_SECURITY_POLICY,
+            HeaderValue::from_static(NOTHING_RUNS),
+        ),
+        (
+            header::HeaderName::from_static("cross-origin-resource-policy"),
+            HeaderValue::from_static("same-origin"),
+        ),
+    ];
+    let pieces = stream::unfold(Some(file), |file| async {
+        let mut file = file?;
+        let mut piece = vec![0; PIECE];
+        match file.read(&mut piece).await {
+            Ok(0) => None,
+            Ok(read) => {
+                piece.truncate(read);
+                Some((Ok(piece), Some(file)))
+            }
+            Err(error) => Some((Err(error), None)),
+        }
+    });
+    (headers, Body::from_stream(pieces)).into_response()
+}
+
+/// The kind of refusal the screen has words for is told by the status.
+fn refuse(error: &CoreError) -> Response {
+    let status = match error {
+        CoreError::TooBig => StatusCode::PAYLOAD_TOO_LARGE,
+        CoreError::Store(StoreError::Full) => StatusCode::CONFLICT,
+        CoreError::Store(StoreError::NotFound(_)) => StatusCode::NOT_FOUND,
+        CoreError::Files(files) if files.kind() == io::ErrorKind::StorageFull => {
+            StatusCode::INSUFFICIENT_STORAGE
+        }
+        _ => {
+            tracing::error!(error = error as &dyn std::error::Error, "a file failed");
+            StatusCode::INTERNAL_SERVER_ERROR
+        }
+    };
+    status.into_response()
+}
+
+fn image_type(extension: &str) -> &'static str {
+    match extension {
+        "png" => "image/png",
+        "jpg" => "image/jpeg",
+        "gif" => "image/gif",
+        "webp" => "image/webp",
+        _ => "application/octet-stream",
+    }
+}
+
+/// A name as a header may carry it: every byte that is not a letter or a digit escaped.
+fn encoded(name: &str) -> String {
+    let mut encoded = String::with_capacity(name.len());
+    for byte in name.bytes() {
+        if byte.is_ascii_alphanumeric() {
+            encoded.push(char::from(byte));
+        } else {
+            // Writing to a string never fails.
+            let _ = write!(encoded, "%{byte:02X}");
+        }
+    }
+    encoded
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_name_cannot_end_the_header_nor_add_to_it() {
+        assert_eq!(
+            encoded("a b\".txt\r\nX:1;é"),
+            "a%20b%22%2Etxt%0D%0AX%3A1%3B%C3%A9"
+        );
+    }
+}

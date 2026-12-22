@@ -142,7 +142,8 @@ impl Inner {
         }
     }
 
-    async fn run(&self, turn: StartedTurn) {
+    async fn run(self: &Arc<Self>, turn: StartedTurn) {
+        let watch = self.watch_changes(&turn);
         let conversation_id = &turn.conversation_id;
         self.tell_activities(conversation_id, None).await;
 
@@ -181,6 +182,7 @@ impl Inner {
             message_id: turn.answer.id.clone(),
         });
         drop(order);
+        self.end_watch(watch);
         self.tell_activities(conversation_id, done).await;
         self.tell(Event::Workspace);
     }
@@ -192,21 +194,31 @@ impl Inner {
         draft: &mut Draft<'_>,
     ) -> Result<Answer, EngineError> {
         let session = turn.session.as_deref();
-        let news = with_answers(prompt(&turn.news), &turn.answered);
-        let answer = self.engines.answer(turn, session, &news, stop, draft).await;
+        let files = self.files.of(&turn.conversation_id);
+        let news = with_answers(prompt(&turn.news), &turn.answered)
+            + &self.files.told(&turn.conversation_id, &turn.files, false);
+        let answer = self
+            .engines
+            .answer(turn, session, &files, &news, stop, draft)
+            .await;
         let did_something = !draft.text.is_empty() || !draft.steps.is_empty();
         if session.is_none() || !lost_session(&answer) || did_something {
             return answer;
         }
         // The tool forgot the conversation, but we did not.
         let story = match self.store.whole_story(turn.id).await {
-            Ok(story) => with_answers(prompt(&story), &turn.answered),
+            Ok(story) => {
+                with_answers(prompt(&story), &turn.answered)
+                    + &self.files.told(&turn.conversation_id, &turn.files, true)
+            }
             Err(error) => {
                 log("could not read the conversation again", &error);
                 return answer;
             }
         };
-        self.engines.answer(turn, None, &story, stop, draft).await
+        self.engines
+            .answer(turn, None, &files, &story, stop, draft)
+            .await
     }
 
     /// Tells what everyone in a conversation is doing, and who has just finished.

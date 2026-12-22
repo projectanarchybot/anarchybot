@@ -202,7 +202,14 @@ enum Decided<'a> {
 impl<'a> Draft<'a> {
     async fn decide(&mut self, request: String, call: ToolCall) -> Decided<'a> {
         let profile = &self.turn.agent.profile;
-        let verdict = judge(profile.autonomy, profile.tools, self.folder(), &call.action);
+        let attached = self.inner.files.of(&self.turn.conversation_id);
+        let verdict = judge(
+            profile.autonomy,
+            profile.tools,
+            self.folder(),
+            &attached,
+            &call.action,
+        );
         let refusal = match verdict {
             Verdict::Allow => return Decided::Now(request, Decision::Allow),
             Verdict::Refuse(why) => why,

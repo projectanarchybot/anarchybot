@@ -252,6 +252,12 @@
     outline-offset: 2px;
   }
 
+  /* Where the files being dragged would go. */
+  [data-dropping] {
+    outline: 2px dashed var(--blue);
+    outline-offset: -6px;
+  }
+
   @media (prefers-reduced-motion: reduce) {
     *,
     ::before,

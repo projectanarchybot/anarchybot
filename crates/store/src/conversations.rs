@@ -1,8 +1,8 @@
 use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::{
-    AgentId, Conversation, ConversationId, ConversationSummary, Message, MessageId, NewMessage,
-    Page, ProjectId, Store, StoreError, approvals, steps, turns::enqueue,
+    AgentId, Attachment, Conversation, ConversationId, ConversationSummary, Message, MessageId,
+    NewMessage, Page, ProjectId, Store, StoreError, approvals, attachments, steps, turns::enqueue,
 };
 
 /// How much of the last message a summary carries.
@@ -120,19 +120,22 @@ impl Store {
     ///
     /// Fails when there is no such conversation.
     pub async fn conversation(&self, id: ConversationId) -> Result<Conversation, StoreError> {
+        self.read(move |connection| conversation(connection, id))
+            .await
+    }
+
+    /// A conversation and its attachments, read together: opening one waits for both.
+    ///
+    /// # Errors
+    ///
+    /// Fails when there is no such conversation.
+    pub async fn conversation_with_files(
+        &self,
+        id: ConversationId,
+    ) -> Result<(Conversation, Vec<Attachment>), StoreError> {
         self.read(move |connection| {
-            let sql = "SELECT project_id, title FROM conversations WHERE id = ?1";
-            let (project_id, title) = connection
-                .prepare_cached(sql)?
-                .query_row([&id], |row| Ok((row.get(0)?, row.get(1)?)))
-                .optional()?
-                .ok_or(StoreError::NotFound("conversation"))?;
-            Ok(Conversation {
-                agent_ids: participants(connection, &id)?,
-                id,
-                project_id,
-                title,
-            })
+            let files = attachments::of(connection, &id)?;
+            Ok((conversation(connection, id)?, files))
         })
         .await
     }
@@ -214,6 +217,21 @@ fn running_answer(
         .query_row([conversation_id], |row| row.get(0))
         .optional()
         .map(Option::flatten)
+}
+
+fn conversation(connection: &Connection, id: ConversationId) -> Result<Conversation, StoreError> {
+    let sql = "SELECT project_id, title FROM conversations WHERE id = ?1";
+    let (project_id, title) = connection
+        .prepare_cached(sql)?
+        .query_row([&id], |row| Ok((row.get(0)?, row.get(1)?)))
+        .optional()?
+        .ok_or(StoreError::NotFound("conversation"))?;
+    Ok(Conversation {
+        agent_ids: participants(connection, &id)?,
+        id,
+        project_id,
+        title,
+    })
 }
 
 fn receive(

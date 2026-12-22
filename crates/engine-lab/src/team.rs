@@ -51,8 +51,8 @@ impl Team {
             claude: program.to_owned(),
             codex: program.to_owned(),
         };
-        let codex_home = folder.path().join("codex");
-        let mut settings = Settings::new(programs, codex_home, turns_at_once);
+        let data = folder.path().to_owned();
+        let mut settings = Settings::new(programs, data, turns_at_once);
         adjust(&mut settings);
         let core = core(&folder, settings.clone()).await?;
         let path = project_folder(&folder);

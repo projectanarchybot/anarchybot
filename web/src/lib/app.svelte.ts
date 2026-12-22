@@ -160,8 +160,7 @@ export class App {
     const message = personMessage(text)
     this.createRefused = undefined
     this.#conversations.set(id, new ConversationView(begin(id, agentIds, message)))
-    this.#connection.create(id, agentIds, message)
-    if (files.length > 0) this.#connection.attach?.(id, files)
+    this.#connection.create(id, agentIds, message, files)
     this.newRequest = ''
     // Over the dialog, so that going back does not open it again.
     if (this.composing) location.replace(conversationHref(id))
@@ -197,8 +196,13 @@ export class App {
     this.#connection.attach?.(conversation.id, files)
   }
 
+  removeAttachment(conversation: ConversationView, id: string): void {
+    this.#connection.removeAttachment?.(conversation.id, id)
+  }
+
   async wholeFile(conversation: ConversationView, path: string): Promise<DiffLine[] | undefined> {
-    return this.#connection.wholeFile?.(conversation.id, path)
+    // A refusal is already logged by the connection: the lines that changed stay.
+    return this.#connection.wholeFile?.(conversation.id, path).catch(() => undefined)
   }
 
   #receive(event: ServerEvent): void {
@@ -254,6 +258,9 @@ export class App {
         break
       case 'attachments':
         conversation.attachments = event.attachments
+        break
+      case 'upload':
+        conversation.putUpload(event.upload)
         break
     }
   }

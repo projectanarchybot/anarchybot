@@ -242,7 +242,7 @@ async fn open_a_long_conversation() -> Result<()> {
         claude: program.clone(),
         codex: program,
     };
-    let settings = Settings::new(programs, folder.path().join("codex"), 1);
+    let settings = Settings::new(programs, folder.path().to_owned(), 1);
     let core = Core::start(Store::open(&path)?, settings).await?;
     let mut times = Vec::with_capacity(OPENS);
     for _ in 0..OPENS {
@@ -268,6 +268,7 @@ async fn server(limit: Option<Duration>) -> Result<()> {
         listen: Ipv4Addr::LOCALHOST.into(),
         address: None,
         data: folder.path().join("data"),
+        files: None,
         project: folder.path().to_owned(),
         home: None,
         web: Some(folder.path().to_owned()),
