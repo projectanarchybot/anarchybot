@@ -245,7 +245,7 @@ fn cookie_name(core: &Core) -> String {
     format!("{COOKIE}-{}", core.server_id())
 }
 
-fn hash(token: &str) -> [u8; 32] {
+pub(crate) fn hash(token: &str) -> [u8; 32] {
     Sha256::digest(token.as_bytes()).into()
 }
 
@@ -296,10 +296,11 @@ fn random<const BYTES: usize>() -> Result<[u8; BYTES]> {
 }
 
 pub(crate) fn random_hex<const BYTES: usize>() -> Result<String> {
-    Ok(random::<BYTES>()?
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect())
+    Ok(hex(&random::<BYTES>()?))
+}
+
+pub(crate) fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
 /// Six digits, each code as likely as any other.

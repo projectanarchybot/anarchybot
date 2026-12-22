@@ -362,6 +362,7 @@ fn config(folder: &Path) -> Result<Config> {
         },
         accounts: None,
         sign_in_with: None,
+        keys_only: false,
         ping_every: PING_EVERY,
         telegram_api: None,
         push_service: None,

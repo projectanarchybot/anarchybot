@@ -1,7 +1,7 @@
 <script lang="ts">
   import { useApp } from '../lib/app.svelte'
   import { Asking } from '../lib/asking.svelte'
-  import type { Engine, EngineInfo } from '../lib/protocol'
+  import type { Engine, EngineInfo, Settings } from '../lib/protocol'
   import { t } from '../lib/page-texts'
   import { installCommands, toolNames } from '../lib/texts'
   import Alert from '../ui/Alert.svelte'
@@ -12,17 +12,20 @@
   import Spinner from '../ui/Spinner.svelte'
   import Tag from '../ui/Tag.svelte'
   import KeyDialog from './KeyDialog.svelte'
+  import { offersSignIn } from './signIn'
 
   /** How often a tool still to be installed is looked for. */
   const LOOK_EVERY_MS = 5000
 
   /** Where connecting a first account is what the screen is for. */
-  type Props = { engines: EngineInfo[] }
-  let { engines }: Props = $props()
+  type Props = { settings: Settings }
+  let { settings }: Props = $props()
 
   const app = useApp()
   const connecting: Record<Engine, Asking> = { claude: new Asking(), codex: new Asking() }
   let choosingKey = $state(false)
+  const engines = $derived(settings.engines)
+  const signsIn = $derived(offersSignIn(settings))
 
   // The screen moves on by itself once a tool is installed.
   const missing = $derived(engines.some((one) => !one.installed))
@@ -37,7 +40,7 @@
   function situation({ installed, account, keyEnd }: EngineInfo): string {
     if (!installed) return t.models.notInstalled
     if (account === 'login') return t.models.login
-    return account === 'key' ? t.models.keyEnding(keyEnd ?? '') : t.models.signedOut
+    return account === 'key' ? t.models.keyEnding(keyEnd ?? '') : signsIn ? t.models.signedOut : t.models.noKey
   }
 </script>
 
@@ -53,7 +56,7 @@
         </div>
         {#if info.account}
           <Tag tone="green"><span class="size-1.5 rounded-full bg-green" aria-hidden="true"></span>{t.models.connected}</Tag>
-        {:else if info.installed && !asking.busy}
+        {:else if signsIn && info.installed && !asking.busy}
           <Button
             class="h-9 px-3.5 max-mid:h-11"
             aria-label={t.models.connectTo(toolNames[info.engine])}

@@ -14,6 +14,7 @@ mod health;
 mod home;
 mod http;
 mod hub;
+mod links;
 mod lockout;
 mod oauth;
 mod people;
@@ -47,6 +48,7 @@ use tokio_util::{sync::CancellationToken, task::TaskTracker};
 
 pub use anarchy_core::Programs;
 pub use health::check;
+pub use links::link;
 
 use access::Access;
 use backups::Backups;
@@ -102,6 +104,8 @@ pub struct Config {
     /// What the command shown for signing an account in begins with, when the person cannot just
     /// run the tool.
     pub sign_in_with: Option<String>,
+    /// The tools work with API keys alone, and signing in to them is not offered.
+    pub keys_only: bool,
     /// How often an open tab is asked for a sign of life. [`PING_EVERY`] unless testing.
     pub ping_every: Duration,
     /// Another address of the Telegram bot API, to test with.
@@ -122,6 +126,8 @@ pub(crate) struct App {
     hub: Arc<Hub>,
     access: Access,
     backups: Backups,
+    /// Where the links made beside the server wait.
+    links: PathBuf,
     calls: calls::Limit,
     home: Home,
     screen: Screen,
@@ -200,6 +206,7 @@ impl Server {
             settings.accounts = AccountFolders { path, owned: false };
         }
         settings.sign_in_with = config.sign_in_with;
+        settings.keys_only = config.keys_only;
         if let Some(profiles) = config.browser_data {
             settings.browsing.profiles = profiles;
         }
@@ -246,6 +253,7 @@ impl Server {
             access,
             // Absolute, because it is shown to whoever restores from another folder.
             backups: Backups::new(data.join(BACKUPS)),
+            links: data.join(links::FOLDER),
             calls: calls::Limit::default(),
             home: Home::new(config.home),
             screen,

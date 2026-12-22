@@ -1,5 +1,6 @@
 /** The settings of the made-up computer, changed as the server would change them. */
 import { Refusal, type AccountInfo, type Engine, type Notices, type ServiceReport, type Settings, type SettingsQuestion } from '../protocol'
+import { offersSignIn } from '../../engines/signIn'
 
 const DAY = 86_400_000
 
@@ -81,6 +82,12 @@ export const emptySettings: Settings = {
   terminal: demoSettings.terminal,
 }
 
+/** The same, on a server that takes only API keys. */
+export const keysOnlySettings: Settings = {
+  ...emptySettings,
+  accounts: emptySettings.accounts.map((one) => ({ ...one, command: undefined })),
+}
+
 /** The address of a connector that never answers, to see how that is told. */
 export const SILENT_ADDRESS = 'http://localhost:9'
 /** One that refuses whatever it is sent. */
@@ -146,7 +153,8 @@ export function changeSettings(settings: Settings, question: SettingsQuestion): 
     case 'putAccount': {
       const { id, engine, name, key } = question
       const before = settings.accounts.find((one) => one.id === id)
-      const command = before?.command ?? `${engine === 'claude' ? 'CLAUDE_CONFIG_DIR' : 'CODEX_HOME'}=/dados/contas/${id} ${engine} login`
+      const own = `${engine === 'claude' ? 'CLAUDE_CONFIG_DIR' : 'CODEX_HOME'}=/dados/contas/${id} ${engine} login`
+      const command = before?.command ?? (offersSignIn(settings) ? own : undefined)
       const next: AccountInfo = { ...before, id, engine, name, command }
       if (key !== undefined) Object.assign(next, { account: key ? 'key' : undefined, keyEnd: key.slice(-4) || undefined })
       return { ...settings, accounts: replaced(settings.accounts, next) }

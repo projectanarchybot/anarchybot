@@ -96,6 +96,9 @@ jobs:
           docker logs team
           [ "$(docker inspect --format '{{.State.Health.Status}}' team)" = healthy ]
           curl --fail --silent http://127.0.0.1:4317/ | grep --quiet '<title>'
+          link=$(docker exec --user anarchy team anarchy-bot link --data /data/private)
+          [ "$(curl --silent --output /dev/null --write-out '%{http_code}' "$link")" = 303 ]
+          [ "$(curl --silent --output /dev/null --write-out '%{http_code}' "$link")" = 401 ]
           docker exec --user node team claude --version
           docker exec --user node team codex --version
           docker exec team test -f /data/private/anarchy.db

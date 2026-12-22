@@ -111,6 +111,7 @@ impl Folders {
             },
             accounts: None,
             sign_in_with: None,
+            keys_only: false,
             ping_every,
             telegram_api: self.away.clone(),
             push_service: self.away.clone(),

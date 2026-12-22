@@ -102,6 +102,10 @@ docker exec -it -u node time claude auth login   # ou use uma chave de API, em C
 docker exec -it -u node time codex login --device-auth
 ```
 
+`docker exec -u anarchy time anarchy-bot link --data /data/private` faz outro link, que entra uma vez e vale por dois minutos. Num endereço seu, junte `--address https://time.exemplo.com`.
+
+Com `--keys-only`, os agentes trabalham só com chaves de API, e a tela não oferece o login do Claude nem do Codex.
+
 A segunda porta é a da prévia, e tem que ter o mesmo número dos dois lados. O terminal roda como o usuário dos agentes, e a prévia mostra os apps que rodam dentro do contêiner.
 
 O servidor e os agentes usam usuários diferentes dentro do contêiner: um agente não consegue ler as conversas, os backups nem o cofre, só os anexos.

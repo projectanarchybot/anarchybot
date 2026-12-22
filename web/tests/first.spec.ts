@@ -50,3 +50,21 @@ test('on the phone, finished steps close to one line', async ({ page }) => {
   await page.getByText('Modelo conectado').click()
   await expect(page.getByRole('button', { name: 'Usar uma chave de API' })).toBeVisible()
 })
+
+test('where only API keys are taken, no login is offered', async ({ page }) => {
+  await page.goto('/?scene=keys')
+  const model = step(page, 'Conecte um modelo')
+  await expect(model).toContainText('Falta a chave de API')
+  await expect(model.getByRole('button', { name: 'Conectar Claude Code' })).toHaveCount(0)
+
+  await page.goto('/?scene=keys#/configuracoes/modelos')
+  const accounts = page.getByRole('region', { name: 'Contas' })
+  await expect(accounts).toContainText('Falta a chave de API')
+  await expect(accounts.getByRole('button', { name: 'Conectar Claude Code' })).toHaveCount(0)
+  await accounts.getByRole('button', { name: /^Claude Code/ }).click()
+  const form = page.getByRole('dialog', { name: 'Conta' })
+  await expect(form).not.toContainText('rode este comando')
+  await form.getByLabel('Chave de API', { exact: true }).fill('sk-test-wxyz')
+  await page.keyboard.press('Enter')
+  await expect(accounts).toContainText('Chave de API com final wxyz')
+})

@@ -120,6 +120,8 @@ pub struct Settings {
     pub accounts: AccountFolders,
     /// What the command shown for signing in begins with, when the tools run somewhere else.
     pub sign_in_with: Option<String>,
+    /// The tools work with API keys alone, and signing in to them is not offered.
+    pub keys_only: bool,
     /// How long a turn waits, with its process alive, for the person to answer a request.
     pub approval_wait: Duration,
     /// How long a request can be answered.
@@ -156,6 +158,7 @@ impl Settings {
                 owned: true,
             },
             sign_in_with: None,
+            keys_only: false,
             files: files_in(&data),
             browsing: Browsing::none(&data),
             data,
@@ -290,7 +293,7 @@ impl Core {
                     ..settings.accounts
                 },
             ),
-            accounts: Accounts::new(vault, settings.sign_in_with),
+            accounts: Accounts::new(vault, settings.sign_in_with, settings.keys_only),
             connectors: Connectors::new(
                 http,
                 Http::guarded().map_err(|_| CoreError::Crypto)?,

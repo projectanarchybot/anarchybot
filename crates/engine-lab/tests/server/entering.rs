@@ -1,5 +1,7 @@
 //! Entering with the code, and the sessions that follow.
 
+use std::time::SystemTime;
+
 use super::*;
 
 const AGENT: &str = "Mozilla/5.0 (X11; Linux x86_64) Gecko/20100101 Firefox/140.0";
@@ -196,5 +198,34 @@ async fn whoever_watches_over_it_knows_it_is_well() -> Result<()> {
     ask().await??;
     running.server.shutdown().await;
     assert!(ask().await?.is_err());
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_link_made_beside_the_server_enters_once_and_not_for_long() -> Result<()> {
+    let running = Running::start().await?;
+    let data = running.folders.root.path().join("data");
+    let address = format!("http://{}", running.host);
+    let made = || -> Result<String> {
+        let link = anarchy_server::link(&data, &address)?;
+        let path = link.strip_prefix(&address).context("another address")?;
+        Ok(path.to_owned())
+    };
+
+    let (first, second) = (made()?, made()?);
+    let entered = running.get(&first, &[]).await?;
+    assert_eq!(entered.status, 303);
+    assert_eq!(running.status(&entered.cookie()?).await?, 204);
+    assert_eq!(running.get(&first, &[]).await?.status, 401);
+
+    // Three minutes go by.
+    for kept in fs::read_dir(data.join("links"))? {
+        let old = SystemTime::now() - Duration::from_secs(180);
+        fs::File::open(kept?.path())?.set_modified(old)?;
+    }
+    assert_eq!(running.get(&second, &[]).await?.status, 401);
+    assert_eq!(running.get("/enter?once=", &[]).await?.status, 401);
+    assert!(anarchy_server::link(&data.join("nothing"), &address).is_err());
+    running.server.shutdown().await;
     Ok(())
 }

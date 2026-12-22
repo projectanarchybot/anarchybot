@@ -15,8 +15,8 @@
   import ItemDialog from './ItemDialog.svelte'
 
   /** Without an account, adds one with `id`. */
-  type Props = { id: string; account: AccountInfo | undefined; installed: boolean; onclose: () => void }
-  let { id, account, installed, onclose }: Props = $props()
+  type Props = { id: string; account: AccountInfo | undefined; installed: boolean; signsIn: boolean; onclose: () => void }
+  let { id, account, installed, signsIn, onclose }: Props = $props()
 
   const app = useApp()
   const asking = new Asking()
@@ -53,13 +53,13 @@
   {#if !account}
     <Segmented label={t.form.engine} fill options={engineOptions} bind:value={engine} />
   {/if}
-  <Field label={t.accounts.key}>
+  <Field label={signsIn ? t.accounts.key : t.models.apiKey}>
     {#snippet children(field)}
       <SecretInput {field} bind:value={key} placeholder={account?.account === 'key' ? t.keepEmpty : undefined} />
     {/snippet}
   </Field>
   {#if !account}
-    <p class="text-13 text-muted">{t.accounts.saveForCommand}</p>
+    {#if signsIn}<p class="text-13 text-muted">{t.accounts.saveForCommand}</p>{/if}
   {:else if account.account === 'key'}
     <div class="flex items-center justify-between gap-3">
       <p class="text-13 text-muted">{t.models.keyEnding(account.keyEnd ?? '')}</p>
@@ -73,7 +73,7 @@
   {:else if !installed}
     <p class="text-13 text-muted">{t.models.install}</p>
     <Command command={installCommands[account.engine]} />
-  {:else}
+  {:else if account.command !== undefined}
     <div class="flex flex-col gap-2">
       <p class="text-13 text-muted">{t.accounts.signIn}</p>
       <Command command={account.command} />
