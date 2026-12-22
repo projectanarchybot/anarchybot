@@ -24,19 +24,19 @@
   type Props = {
     agent: Pick<Agent, 'shape' | 'color'>
     size?: number
-    /** What the eyes say. Without one to say it of, the bot just looks. */
+    /** What the eyes say. Without one to say it of, the bot just looks, and nothing of it moves. */
     state?: BotState
     /** Only the body, to choose among others, in the colour of the text around it. */
     bare?: boolean
   }
-  let { agent, size = 36, state = 'listening', bare = false }: Props = $props()
+  let { agent, size = 36, state, bare = false }: Props = $props()
 
   // Lines never thinner than a pixel and a half on screen.
   const thinnest = $derived(60 / size)
 </script>
 
 <!-- The state is written beside the drawing wherever it matters, so the drawing stays silent. -->
-<span class="bot {state}" style:width="{size}px" style:height="{size}px" aria-hidden="true">
+<span class={['bot', state]} style:width="{size}px" style:height="{size}px" aria-hidden="true">
   <svg viewBox="0 0 40 40" width={size} height={size}>
     <path d={BODIES[agent.shape]} fill={bare ? 'currentColor' : `var(--${agent.color})`} />
     {#if !bare}
@@ -75,7 +75,14 @@
     display: block;
   }
 
-  .eyes {
+  /*
+   * Only a bot with something to say moves: an animation inside a drawing is painted again at
+   * every frame, and a long conversation has one for each message.
+   */
+  .listening .eyes,
+  .waiting .eyes,
+  .thinking .eyes,
+  .done .eyes {
     transform-box: fill-box;
     transform-origin: center;
     animation: blink 6s infinite;
@@ -84,10 +91,6 @@
   /* Eyes that follow a line while working. */
   .working .eyes {
     animation: read 2.4s ease-in-out infinite alternate;
-  }
-
-  .resting .eyes {
-    animation: none;
   }
 
   @keyframes blink {

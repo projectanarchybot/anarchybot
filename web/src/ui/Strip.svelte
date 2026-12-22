@@ -8,8 +8,9 @@
   let { items, label }: Props = $props()
 </script>
 
-<!-- Work step by step, from left to right. It scrolls sideways when it does not fit. -->
-<ol class="flex items-start gap-1 overflow-x-auto py-0.5 [scrollbar-width:thin]" aria-label={label}>
+<!-- Work step by step, from left to right. It scrolls sideways when it does not fit, with the keys too. -->
+<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+<ol class="flex items-start gap-1 overflow-x-auto py-0.5 [scrollbar-width:thin]" aria-label={label} tabindex="0">
   {#each items as item, index (index)}
     {#if index > 0}
       <li class={['mt-3 flex-none', items[index - 1].state === 'done' ? 'text-green-ink' : 'text-muted']} aria-hidden="true">

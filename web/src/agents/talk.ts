@@ -9,4 +9,6 @@ export const TALKS = {
 
 export type Talk = keyof typeof TALKS
 
+export const TALK_NAMES = Object.keys(TALKS) as Talk[]
+
 export const talkOf = ({ length }: Persona): Talk => (length === 'short' ? 'short' : length === 'complete' ? 'explained' : 'warm')

@@ -50,7 +50,8 @@
         missing,
       )}
     {/each}
-    {#each connectors as { id, name, on } (id)}
+    <!-- What is connected is set up with everything shown. A bot keeps what it was given either way. -->
+    {#each app.advanced ? connectors : [] as { id, name, on } (id)}
       {@render line(
         'plug',
         name,
