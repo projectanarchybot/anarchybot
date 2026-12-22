@@ -17,6 +17,7 @@
     {"type": "subscribe", "endpoint": "e", "p256dh": "p", "auth": "a", "language": "en"},
     {"type": "answered"},
     {"type": "routines"},
+    {"type": "waits"},
     {"type": "automations"},
     {"type": "items"},
     {"type": "itemHistory", "id": "a"},
@@ -35,6 +36,8 @@
   "member": [
     {"type": "moveItem", "id": "a", "stage": "doing"},
     {"type": "startItem", "id": "a"},
+    {"type": "cancelWait", "id": "a"},
+    {"type": "keepRoutines", "keep": true},
     {"type": "saveItem", "item": {"kind": "task", "title": "x"}},
     {"type": "finishItem", "id": "a", "done": true},
     {"type": "removeItem", "id": "a"},

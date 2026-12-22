@@ -283,6 +283,7 @@ impl Hub {
             | Event::Team { .. }
             | Event::Attachments { .. }
             | Event::Changes { .. }
+            | Event::Gone { .. }
             | Event::Step { .. }
             | Event::Marked { .. }
             | Event::Approval { .. } => {}

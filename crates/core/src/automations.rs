@@ -73,6 +73,10 @@ impl Core {
     ) -> Result<(), CoreError> {
         self.inner.store.set_automation(by, id, on, now()).await?;
         self.inner.automations_changed();
+        // One turned on may have taken the place of a routine.
+        if on {
+            self.inner.tell(Event::Routines);
+        }
         Ok(())
     }
 

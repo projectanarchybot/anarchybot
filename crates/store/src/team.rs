@@ -436,7 +436,15 @@ pub(crate) fn again(
         let asker: String = connection
             .prepare_cached(sql)?
             .query_row([from.0], |row| row.get(0))?;
-        return crate::turns::enqueue(connection, conversation_id, agent_id, &asker);
+        crate::turns::enqueue(connection, conversation_id, agent_id, &asker)?;
+        let sql = "UPDATE turns SET (wake, wake_marks) = (SELECT wake, wake_marks FROM turns
+                WHERE id = ?3)
+            WHERE conversation_id = ?1 AND agent_id = ?2 AND state = 'queued' AND asked = 0
+                AND wake IS NULL";
+        connection
+            .prepare_cached(sql)?
+            .execute(params![conversation_id, agent_id, from.0])?;
+        return Ok(());
     }
     let sql = "INSERT INTO turns (conversation_id, agent_id, state, asked)
         SELECT ?1, ?2, 'queued', 1 WHERE NOT EXISTS (SELECT 1 FROM turns

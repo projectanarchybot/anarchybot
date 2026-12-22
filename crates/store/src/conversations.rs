@@ -145,6 +145,7 @@ impl Store {
                 "UPDATE turns SET failure = NULL, failure_message = NULL
                     WHERE conversation_id = ?1",
                 "DELETE FROM flow_runs WHERE conversation_id = ?1",
+                "DELETE FROM waits WHERE conversation_id = ?1",
                 "DELETE FROM messages WHERE conversation_id = ?1",
                 "DELETE FROM participants WHERE conversation_id = ?1",
                 "DELETE FROM sessions WHERE conversation_id = ?1",

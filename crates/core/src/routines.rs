@@ -1,18 +1,20 @@
 //! What the team does without being asked. A run is a message like any other, written in place of
 //! the person, so that the queue, the permissions, the limits and stopping work as they always do.
 
+pub(crate) mod away;
 pub(crate) mod calendar;
 
-use std::path::Path;
+use std::{path::Path, sync::Arc};
 
 use anarchy_store::{
     AgentId, AutomationId, ConversationId, Fired, Firing, MessageId, NewMessage, OffReason,
     PersonId, ProjectId, Routine, RoutineId, RoutinePlan, StoreError, When,
 };
 use hmac::{Hmac, KeyInit, Mac};
-use jiff::tz::TimeZone;
+use jiff::{Timestamp, civil::Date, tz::TimeZone};
 use serde_json::Map;
 use sha2::Sha256;
+use tokio::task::JoinSet;
 
 use crate::{
     Core, CoreError, Event, Inner, LONGEST_TASK, existing_folder, log,
@@ -20,6 +22,7 @@ use crate::{
     now,
     prompt::outside_data,
     vault::{Secret, from_hex, hex},
+    waiting::conditions::{self, Condition, Of, Onlooker},
 };
 
 const LONGEST_NAME: usize = 80;
@@ -62,17 +65,24 @@ impl Core {
         by: PersonId,
     ) -> Result<(), CoreError> {
         let (plan, zone) = checked(plan)?;
+        self.inner.check_rules(&plan)?;
         let store = &self.inner.store;
         let at = now();
         let before = store.routine(plan.id.clone()).await.ok();
         // Saving what did not change does not move the time of the next run.
         let kept = before.filter(|before| {
-            (before.plan.on, &before.plan.when, &before.plan.zone)
-                == (plan.on, &plan.when, &plan.zone)
+            (
+                before.plan.on,
+                &before.plan.when,
+                &before.plan.zone,
+                &before.plan.rules.until,
+            ) == (plan.on, &plan.when, &plan.zone, &plan.rules.until)
         });
         let next = match kept.and_then(|before| before.next) {
             Some(next) => Some(next),
-            None if plan.on => calendar::next(&plan.when, &zone, at),
+            None if plan.on => {
+                calendar::next(&plan.when, &zone, at).filter(|next| within(&plan, &zone, *next))
+            }
             None => None,
         };
         store.save_routine(plan, project_id, next, by, at).await?;
@@ -180,17 +190,28 @@ impl Core {
         if owner == "automation" {
             return self.inner.called(&id.to_string(), body, delivery).await;
         }
-        let routine = self.inner.store.routine(id).await?;
+        let routine = self.inner.store.routine(id.clone()).await?;
         if !routine.plan.on {
             return Err(CoreError::Busy);
         }
+        let zone = TimeZone::get(&routine.plan.zone);
+        if zone.is_ok_and(|zone| !within(&routine.plan, &zone, now())) {
+            self.inner.store.end_routine(id).await?;
+            self.inner.tell(Event::Routines);
+            return Err(CoreError::Busy);
+        }
+        // What is checked first may spare the run, which the caller need not know.
+        let Some(seen) = self.inner.check_first(&routine).await? else {
+            return Ok(());
+        };
         let task = with_data(&routine.plan.task, body);
         match self
             .inner
             .fire(&routine, task, None, delivery, None)
             .await?
         {
-            Fired::Started { .. } | Fired::Repeated => Ok(()),
+            Fired::Started { .. } => self.inner.checked(&routine, seen).await,
+            Fired::Repeated => Ok(()),
             Fired::Busy => Err(CoreError::Busy),
         }
     }
@@ -201,12 +222,21 @@ impl Core {
     ///
     /// Fails when the database cannot be read or written.
     pub async fn run_due_routines(&self, at: i64) -> Result<(), CoreError> {
-        self.inner.run_due(at).await
+        let mut looks = JoinSet::new();
+        self.inner.run_due(at, &mut looks).await?;
+        looks.join_all().await;
+        Ok(())
     }
 }
 
 impl Inner {
-    pub(crate) async fn run_due(&self, at: i64) -> Result<(), CoreError> {
+    /// What a routine checks on the web is left to `looks`, so that the clock never waits for it.
+    pub(crate) async fn run_due(
+        self: &Arc<Self>,
+        at: i64,
+        looks: &mut JoinSet<()>,
+    ) -> Result<(), CoreError> {
+        self.run_away(at).await?;
         for routine in self.store.due_routines(at).await? {
             let id = routine.plan.id.clone();
             let (Some(scheduled), Ok(zone)) = (routine.next, TimeZone::get(&routine.plan.zone))
@@ -216,19 +246,129 @@ impl Inner {
                 continue;
             };
             let (run, next) = calendar::overdue(&routine.plan.when, &zone, scheduled, at);
-            if !run {
-                self.store.set_next_run(id, next).await?;
+            let next = next.filter(|next| within(&routine.plan, &zone, *next));
+            let over = routine.plan.rules.until.is_some() && next.is_none();
+            if !run || !within(&routine.plan, &zone, at) {
+                self.store.set_next_run(id.clone(), next).await?;
+                if over {
+                    self.store.end_routine(id).await?;
+                    self.tell(Event::Routines);
+                }
                 continue;
             }
+            // Moved first: a slow look is not started twice.
+            self.store.set_next_run(id.clone(), next).await?;
+            let check = routine.plan.rules.check.as_ref();
+            let web = check.is_some_and(|check| {
+                Condition::named(&check.when).is_ok_and(|one| one.of == Of::Page)
+            });
+            let inner = Arc::clone(self);
+            let running = async move {
+                if let Err(error) = inner.run_by_clock(routine, over).await {
+                    log("could not run a routine", &error);
+                }
+            };
+            if web {
+                looks.spawn(running);
+            } else {
+                running.await;
+            }
+        }
+        Ok(())
+    }
+
+    /// One whose time came, after what it checks first. With `over`, it was its last.
+    async fn run_by_clock(&self, routine: Routine, over: bool) -> Result<(), CoreError> {
+        let id = routine.plan.id.clone();
+        if let Some(seen) = self.check_first(&routine).await? {
             let task = routine.plan.task.clone();
-            match self.fire(&routine, task, Some(next), None, None).await {
+            match self.fire(&routine, task, None, None, None).await {
+                Ok(Fired::Started { .. }) => self.checked(&routine, seen).await?,
                 // Or it turned itself off, which the list tells.
                 Ok(_) | Err(CoreError::Folder | CoreError::Store(StoreError::NotFound(_))) => {}
-                Err(error) => {
-                    log("could not run a routine", &error);
-                    self.store.set_next_run(id, next).await?;
-                }
+                Err(error) => return Err(error),
             }
+        }
+        if over {
+            self.store.end_routine(id).await?;
+            self.tell(Event::Routines);
+        }
+        Ok(())
+    }
+
+    /// Keeps what the check of a routine saw, once it has been acted on.
+    async fn checked(&self, routine: &Routine, seen: Option<String>) -> Result<(), CoreError> {
+        if routine.plan.rules.check.is_some() {
+            self.store.keep_check(routine.plan.id.clone(), seen).await?;
+        }
+        Ok(())
+    }
+
+    /// Whether the routine has a reason to run: `None` when what it checks does not hold, and
+    /// otherwise what was seen. Costs no model.
+    async fn check_first(&self, routine: &Routine) -> Result<Option<Option<String>>, CoreError> {
+        let plan = &routine.plan;
+        let Some(check) = &plan.rules.check else {
+            return Ok(Some(None));
+        };
+        let condition = Condition::named(&check.when)?;
+        let (person, folder) = tokio::try_join!(
+            self.store.routine_owner(plan.id.clone()),
+            self.folder_for(&plan.agent_id, &routine.project_id),
+        )?;
+        let target =
+            conditions::target(self, condition, &check.of, &person, &routine.project_id).await;
+        // What is gone holds nothing.
+        let Ok(target) = target else {
+            return Ok(None);
+        };
+        let onlooker = Onlooker {
+            person,
+            folder: folder.unwrap_or_default(),
+        };
+        let seen = routine.seen.as_deref();
+        let look = self.look(condition, &target, &onlooker, seen, true).await?;
+        if !look.holds {
+            self.store.keep_check(plan.id.clone(), look.seen).await?;
+            return Ok(None);
+        }
+        Ok(Some(look.seen))
+    }
+
+    /// Where an agent works in a project.
+    async fn folder_for(
+        &self,
+        agent_id: &AgentId,
+        project_id: &ProjectId,
+    ) -> Result<Option<String>, StoreError> {
+        let (agents, projects) = tokio::try_join!(self.store.agents(), self.store.projects())?;
+        let agent = agents.into_iter().find(|agent| agent.id == *agent_id);
+        let project = projects.into_iter().find(|one| one.id == *project_id);
+        let own = agent.and_then(|agent| agent.profile.folder);
+        Ok(own.or_else(|| project.map(|project| project.path)))
+    }
+
+    /// When a routine runs next, from now.
+    fn next_of(&self, plan: &RoutinePlan, at: i64) -> Option<i64> {
+        let zone = TimeZone::get(&plan.zone).ok()?;
+        calendar::next(&plan.when, &zone, at).filter(|next| within(plan, &zone, *next))
+    }
+
+    fn check_rules(&self, plan: &RoutinePlan) -> Result<(), CoreError> {
+        let rules = &plan.rules;
+        if rules
+            .until
+            .as_ref()
+            .is_some_and(|until| until.parse::<Date>().is_err())
+        {
+            return Err(CoreError::Invalid("say the last day as YYYY-MM-DD"));
+        }
+        if rules.only_news && plan.flow_id.is_some() {
+            return Err(CoreError::Invalid("a flow always tells how it ended"));
+        }
+        if let Some(check) = &rules.check {
+            let condition = Condition::named(&check.when)?;
+            conditions::check_written(self, condition, &check.of)?;
         }
         Ok(())
     }
@@ -394,6 +534,20 @@ fn checked(mut plan: RoutinePlan) -> Result<(RoutinePlan, TimeZone), CoreError> 
     }
 }
 
+/// Whether an instant is not past the last day of a routine.
+fn within(plan: &RoutinePlan, zone: &TimeZone, at: i64) -> bool {
+    let Some(until) = plan
+        .rules
+        .until
+        .as_ref()
+        .and_then(|until| until.parse::<Date>().ok())
+    else {
+        return true;
+    };
+    Timestamp::from_millisecond(at)
+        .is_ok_and(|at| at.to_zoned_datetime(zone.clone()).date() <= until)
+}
+
 /// Both proofs are compared through a hash of their own, which takes as long wherever they differ.
 fn proves(proof: Proof<'_>, secret: &str, body: &[u8]) -> Result<bool, CoreError> {
     let mac = |key: &str, data: &[u8]| {
@@ -427,6 +581,8 @@ pub(crate) fn with_data(task: &str, body: &[u8]) -> String {
 
 #[cfg(test)]
 mod tests {
+    use anarchy_store::{Place, Rules};
+
     use super::*;
 
     #[test]
@@ -456,5 +612,34 @@ mod tests {
         assert!(task.ends_with(&mark.replace('<', "</")));
         assert!(mark.len() > "<outside-data-1>".len());
         assert_eq!(with_data("veja", b""), "veja");
+    }
+
+    #[test]
+    fn the_last_day_is_the_one_of_the_zone_across_a_change_of_clock() -> anyhow::Result<()> {
+        let zone = TimeZone::get("America/New_York")?;
+        let plan = RoutinePlan {
+            id: RoutineId::random(),
+            name: "Avisos".to_owned(),
+            agent_id: AgentId::random(),
+            flow_id: None,
+            task: "veja".to_owned(),
+            on: true,
+            when: When::Call,
+            zone: "America/New_York".to_owned(),
+            place: Place::Same,
+            rules: Rules {
+                until: Some("2026-03-08".to_owned()),
+                ..Rules::default()
+            },
+        };
+        // The day has 23 hours: the clocks went forward at two.
+        for (at, inside) in [
+            ("2026-03-09T03:59:00Z", true),
+            ("2026-03-09T04:00:00Z", false),
+        ] {
+            let at = at.parse::<Timestamp>()?.as_millisecond();
+            assert_eq!(within(&plan, &zone, at), inside, "{at}");
+        }
+        Ok(())
     }
 }

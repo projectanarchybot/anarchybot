@@ -30,6 +30,8 @@ mod skills;
 mod steering;
 #[path = "core/team.rs"]
 mod team;
+#[path = "core/waits.rs"]
+mod waits;
 
 use std::{
     fs,

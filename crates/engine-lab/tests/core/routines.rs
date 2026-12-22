@@ -1,7 +1,9 @@
 //! What the team does without being asked.
 
 use anarchy_core::Proof;
-use anarchy_store::{OffReason, PersonId, Place, Routine, RoutineId, RoutinePlan, TurnState, When};
+use anarchy_store::{
+    OffReason, PersonId, Place, Routine, RoutineId, RoutinePlan, Rules, TurnState, When,
+};
 use anyhow::Context;
 
 use super::*;
@@ -19,6 +21,7 @@ pub(super) fn plan(agent: &AgentId, task: &str, when: When) -> RoutinePlan {
         when,
         zone: "America/Sao_Paulo".to_owned(),
         place: Place::Same,
+        rules: Rules::default(),
     }
 }
 
@@ -30,7 +33,7 @@ pub(super) async fn save(team: &Team, plan: &RoutinePlan) -> Result<()> {
         .await?)
 }
 
-async fn kept(team: &Team) -> Result<Routine> {
+pub(super) async fn kept(team: &Team) -> Result<Routine> {
     let mut routines = team.core.routines(team.project_id.clone()).await?;
     routines.pop().context("no routine")
 }

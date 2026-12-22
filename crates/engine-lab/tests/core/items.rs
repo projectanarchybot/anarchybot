@@ -4,8 +4,8 @@
 use std::time::Duration;
 
 use anarchy_store::{
-    Answer, Item, ItemFilter, ItemId, PersonId, Place, Role, RoutineId, RoutinePlan, Sight, Stage,
-    When,
+    Answer, Item, ItemFilter, ItemId, PersonId, Place, Role, RoutineId, RoutinePlan, Rules, Sight,
+    Stage, When,
 };
 use anyhow::Context;
 use serde_json::{Value, json};
@@ -78,6 +78,7 @@ async fn a_routine_of_another_person_reaches_their_things_and_not_the_owners() -
             when: When::Call,
             zone: "UTC".to_owned(),
             place: Place::New,
+            rules: Rules::default(),
         };
         let project = team.project_id.clone();
         let mut events = team.core.watch();

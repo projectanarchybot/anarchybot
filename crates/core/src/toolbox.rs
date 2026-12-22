@@ -11,7 +11,7 @@ use std::{
 
 use anarchy_browser::{Browsers, Request, Use as Browsed, browser_tools};
 use anarchy_engine::{Action, OfferedTool, ToolCall, ToolReply, tool_use};
-use anarchy_store::{Agent, Autonomy, ConversationId, StartedTurn, StoreError};
+use anarchy_store::{Agent, Autonomy, ConversationId, MessageId, StartedTurn, StoreError};
 use anarchy_tools::{Http, REQUEST_TOOL, SecretRequest, request_tool, text::slug};
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -28,6 +28,7 @@ use crate::{
     skills::tools::{SkillDesk, SkillRequest, skill_tools},
     team::{AskRequest, Envoy, Mates},
     vault::Secret,
+    waiting::tools::{WaitRequest, Waiter, keep_tool, nothing_new_tool, waiting_tools},
 };
 
 /// The longest name a tool is offered by, leaving room for what the engine puts before it.
@@ -35,7 +36,8 @@ const LONGEST_NAME: usize = 48;
 const MOST_TOOLS: usize = 128;
 
 /// Our tools that change nothing of what the team keeps.
-const ONLY_READ: [&str; 5] = [
+const ONLY_READ: [&str; 6] = [
+    "nothing_new",
     "search_memory",
     "read_memory",
     "read_skill",
@@ -84,6 +86,7 @@ pub(crate) struct Toolbox {
     desk: Arc<Desk>,
     skills: Arc<SkillDesk>,
     things: Arc<Counter>,
+    waiter: Arc<Waiter>,
     /// Only the main assistant proposes automations and flows.
     proposer: Option<Arc<Proposer>>,
     /// Only in the turn of a step of a flow with more than one way.
@@ -126,6 +129,10 @@ pub(crate) enum Use {
         request: ThingsRequest,
         counter: Arc<Counter>,
     },
+    Wait {
+        request: WaitRequest,
+        waiter: Arc<Waiter>,
+    },
     Proposal {
         request: ProposeRequest,
         proposer: Arc<Proposer>,
@@ -154,6 +161,7 @@ impl Use {
             Self::Memory { request, desk } => desk.run(request).await,
             Self::Skill { request, desk } => desk.run(request).await,
             Self::Things { request, counter } => counter.run(request).await,
+            Self::Wait { request, waiter } => waiter.run(request).await,
             Self::Proposal { request, proposer } => proposer.run(request).await,
             Self::Choice { request, chooser } => chooser.run(request).await,
             Self::Connector {
@@ -182,6 +190,11 @@ impl Toolbox {
 
     pub(crate) fn brief(&self) -> &str {
         &self.brief
+    }
+
+    /// The message of a run that found nothing to tell, when this turn said so.
+    pub(crate) fn quiet(&self) -> Option<MessageId> {
+        self.waiter.quiet()
     }
 
     /// Whether a teammate answered since the last time this was asked.
@@ -251,6 +264,11 @@ impl Toolbox {
         {
             call.action = Action::Own {
                 about: about.unwrap_or_default(),
+            };
+        } else if WaitRequest::parse(&call.tool, &call.input).is_some() {
+            // Its note is the person's: the steps of a conversation are seen by all who open it.
+            call.action = Action::Own {
+                about: String::new(),
             };
         } else if let Some((link, tool)) = self.connected.get(&call.tool) {
             call.action = Action::Connector {
@@ -326,6 +344,12 @@ impl Toolbox {
             return Ok(Use::Things {
                 request: request.map_err(ToolReply::failed)?,
                 counter: Arc::clone(&self.things),
+            });
+        }
+        if let Some(request) = WaitRequest::parse(&call.tool, &call.input) {
+            return Ok(Use::Wait {
+                request: request.map_err(ToolReply::failed)?,
+                waiter: Arc::clone(&self.waiter),
             });
         }
         if let Some(proposer) = &self.proposer
@@ -425,6 +449,23 @@ impl Inner {
             conversation_id.clone(),
             agent.profile.name.clone(),
         );
+        offered.extend(waiting_tools());
+        if turn.is_some_and(|turn| turn.only_news) {
+            offered.push(nothing_new_tool());
+        }
+        if agent.persona.is_some() && turn.is_some() {
+            match self.store.asked_in(conversation_id.clone()).await {
+                Ok(Some(_)) => offered.push(keep_tool()),
+                Ok(None) => {}
+                Err(error) => log("could not read what was asked of the person", &error),
+            }
+        }
+        let waiter = Waiter::new(
+            Arc::clone(self),
+            turn.map(|turn| turn.id),
+            agent.id.clone(),
+            conversation_id.clone(),
+        );
         let chooser = turn.and_then(|turn| {
             let step = turn.step.as_ref().filter(|step| !step.ways.is_empty())?;
             offered.push(choose_tool(&step.ways));
@@ -499,6 +540,7 @@ impl Inner {
             desk: Arc::new(desk),
             skills: Arc::new(skills),
             things: Arc::new(things),
+            waiter: Arc::new(waiter),
             proposer,
             chooser,
             brief,

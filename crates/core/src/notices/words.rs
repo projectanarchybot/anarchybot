@@ -1,7 +1,7 @@
 //! What the notices say. A push service and a Telegram chat show text as it comes, so these are
 //! the only words the server writes for a person.
 
-use anarchy_store::Language;
+use anarchy_store::{FailureKind, Language};
 
 pub(super) struct Words {
     pub(super) request: &'static str,
@@ -31,6 +31,32 @@ pub(super) struct Words {
     pub(super) tomorrow: &'static str,
     pub(super) noted: &'static str,
     pub(super) already_moved: &'static str,
+    /// A routine that failed three times in a row, by why: signed out, the limit of the service,
+    /// an overloaded service, a conversation too long, anything else.
+    gave_up: [&'static str; 5],
+    pub(super) away: &'static str,
+    /// The title and the text of the conversation where it is asked.
+    away_title: &'static str,
+    away_question: &'static str,
+}
+
+impl Words {
+    pub(super) fn gave_up_over(&self, failure: FailureKind) -> &'static str {
+        let [signed_out, quota, overloaded, too_long, other] = self.gave_up;
+        match failure {
+            FailureKind::SignedOut => signed_out,
+            FailureKind::QuotaExceeded => quota,
+            FailureKind::Overloaded => overloaded,
+            FailureKind::ContextFull => too_long,
+            _ => other,
+        }
+    }
+}
+
+/// The title and the question asked of who has not come for long.
+pub(crate) fn away_words(language: Language) -> (&'static str, &'static str) {
+    let words = of(language);
+    (words.away_title, words.away_question)
 }
 
 const PT: Words = Words {
@@ -59,6 +85,16 @@ const PT: Words = Words {
     tomorrow: "Amanhã",
     noted: "Anotado",
     already_moved: "Isto já mudou",
+    gave_up: [
+        "A rotina falhou três vezes e foi desligada: a conta saiu. Entre de novo e ligue-a.",
+        "A rotina falhou três vezes e foi desligada: o limite do serviço acabou. Ligue-a quando voltar.",
+        "A rotina falhou três vezes e foi desligada: o serviço estava sobrecarregado. Ligue-a mais tarde.",
+        "A rotina falhou três vezes e foi desligada: a conversa ficou longa demais. Peça uma conversa nova a cada vez.",
+        "A rotina falhou três vezes e foi desligada. O motivo está na conversa.",
+    ],
+    away: "Faz tempo que você não aparece. Manter as rotinas ligadas?",
+    away_title: "Manter as rotinas ligadas?",
+    away_question: "Faz um tempo que você não aparece. Quer que eu mantenha as rotinas ligadas? Sem resposta em 7 dias, eu pauso. Os lembretes continuam.",
 };
 
 const EN: Words = Words {
@@ -87,6 +123,16 @@ const EN: Words = Words {
     tomorrow: "Tomorrow",
     noted: "Noted",
     already_moved: "This already changed",
+    gave_up: [
+        "The routine failed three times and was turned off: the account signed out. Sign in and turn it on.",
+        "The routine failed three times and was turned off: the limit of the service ran out. Turn it on when it is back.",
+        "The routine failed three times and was turned off: the service was overloaded. Turn it on later.",
+        "The routine failed three times and was turned off: the conversation grew too long. Ask for a new one each time.",
+        "The routine failed three times and was turned off. The conversation says why.",
+    ],
+    away: "You have not been around. Keep the routines on?",
+    away_title: "Keep the routines on?",
+    away_question: "You have not been around for a while. Do you want me to keep the routines on? With no answer in 7 days, I pause them. Reminders go on.",
 };
 
 pub(super) const fn of(language: Language) -> &'static Words {

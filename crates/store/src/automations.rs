@@ -12,8 +12,8 @@ use serde_json::{Map, Value};
 
 use crate::{
     AgentId, AskBefore, Attachment, AutomationId, AutomationState, ConversationId, FlowId,
-    FlowRunId, FlowStep, Guard, Item, NewMessage, OffReason, PersonId, ProjectId, Sealed, Store,
-    StoreError, TurnId, TurnState, attachments,
+    FlowRunId, FlowStep, Guard, Item, NewMessage, OffReason, PersonId, ProjectId, RoutineId,
+    Sealed, Store, StoreError, TurnId, TurnState, attachments,
     conversations::{author, insert, receive},
     flows::{Opening, PathStep, open_run},
     items::{json, written},
@@ -301,6 +301,24 @@ impl Store {
             if !on {
                 forget_pending(connection, &id)?;
             }
+            Ok(())
+        };
+        self.writer.write(change).await
+    }
+
+    /// The routine that turns off when the person turns this automation on.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn set_replaced(
+        &self,
+        id: AutomationId,
+        routine: RoutineId,
+    ) -> Result<(), StoreError> {
+        let change = move |connection: &Connection| {
+            let sql = "UPDATE automations SET replaces = ?2 WHERE id = ?1";
+            connection.execute(sql, params![id, routine])?;
             Ok(())
         };
         self.writer.write(change).await

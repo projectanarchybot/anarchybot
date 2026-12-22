@@ -394,6 +394,7 @@ impl Inner {
         if tied != from || text.starts_with('/') {
             return Ok(());
         }
+        self.store.appeared(PersonId::owner(), now()).await?;
         let data = Map::from_iter([("text".to_owned(), text.into())]);
         let key = update_id.to_string();
         self.store

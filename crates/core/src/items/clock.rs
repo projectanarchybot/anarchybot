@@ -5,13 +5,16 @@ use std::{sync::Arc, time::Duration};
 
 use anarchy_store::{Advance, DueItem, PersonId, Quiet};
 use jiff::tz::TimeZone;
-use tokio::time::sleep;
+use tokio::{task::JoinSet, time::sleep};
 
 use super::{
     kinds,
     schedule::{self, HOUR, MINUTE},
 };
-use crate::{Core, CoreError, Event, Inner, log, now};
+use crate::{
+    Core, CoreError, Event, Inner, log, now,
+    routines::away::{AWAY_FOR, PATIENCE},
+};
 
 /// The clock of a computer that slept is not the one that counts while waiting, so the wait is cut
 /// in pieces and the time of day looked at again.
@@ -27,6 +30,8 @@ const MEDICINE: &str = "medicine";
 
 /// Never ends by itself.
 pub(crate) async fn keep_time(inner: Arc<Inner>) {
+    // A conversation that was working may be free for what was left for later.
+    let mut ended = inner.ended.subscribe();
     loop {
         let next = next_time(&inner).await.unwrap_or_else(|error| {
             log("could not read when the clock has something to do", &error);
@@ -47,11 +52,19 @@ pub(crate) async fn keep_time(inner: Arc<Inner>) {
         };
         tokio::select! {
             () = changed => continue,
+            _ = ended.changed() => continue,
             () = waiting => {}
         }
-        if let Err(error) = inner.run_due(now()).await {
+        let mut looks = JoinSet::new();
+        if let Err(error) = inner.run_due(now(), &mut looks).await {
             log("could not run the routines that were due", &error);
         }
+        if let Err(error) = inner.run_waits(now(), &mut looks).await {
+            log("could not keep what was left for later", &error);
+        }
+        inner.spawn(async move {
+            looks.join_all().await;
+        });
         if let Err(error) = inner.remind_due(now()).await {
             log("could not tell the things that were due", &error);
         }
@@ -66,7 +79,12 @@ async fn next_time(inner: &Inner) -> Result<Option<i64>, CoreError> {
     let (routine, item) =
         tokio::try_join!(inner.store.next_routine_at(), inner.store.next_item_at())?;
     let automation = inner.next_automation_at().await?;
-    Ok(routine.into_iter().chain(item).chain(automation).min())
+    let (wait, away) = tokio::try_join!(
+        inner.store.next_wait_at(),
+        inner.store.next_away_at(AWAY_FOR, PATIENCE),
+    )?;
+    let nearest = routine.into_iter().chain(item).chain(automation);
+    Ok(nearest.chain(wait).chain(away).min())
 }
 
 impl Core {

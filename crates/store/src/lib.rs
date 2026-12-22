@@ -9,6 +9,7 @@ mod approvals;
 mod asker;
 mod attachments;
 mod automations;
+mod away;
 mod backup;
 mod board;
 mod browsers;
@@ -42,6 +43,7 @@ mod team;
 mod turns;
 mod types;
 mod usage;
+mod waits;
 mod writer;
 
 use std::{
@@ -89,7 +91,7 @@ pub use overview::ProjectUse;
 pub use people::{Invitation, Person, PersonName, PersonTime, Quiet};
 pub use preferences::Mode;
 pub use proposals::{Kept, MemoryOverview, Note, NoteCount, PageListing, Proposal, ProposedPage};
-pub use routines::{Fired, Firing, Routine, RoutinePlan, RoutineRun, When};
+pub use routines::{Check, Fired, Firing, Routine, RoutinePlan, RoutineRun, Rules, When};
 pub use schema::VERSION as SCHEMA_VERSION;
 pub use search::Found;
 pub use secrets::{Sealed, SecretSummary};
@@ -113,6 +115,7 @@ pub use types::{
     TurnEnd, TurnId, TurnResult, TurnState, Usage, Why,
 };
 pub use usage::{AgentUsage, Month, MonthUsage};
+pub use waits::{NewWait, Wait, Woken};
 
 use readers::Readers;
 use writer::Writer;

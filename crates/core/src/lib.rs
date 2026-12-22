@@ -44,6 +44,7 @@ mod toolbox;
 mod triggers;
 mod turn;
 mod vault;
+mod waiting;
 mod warm;
 
 use std::{
@@ -149,6 +150,8 @@ pub struct Settings {
     /// An origin taken for a push service besides those of the browsers, to test with.
     pub push_service: Option<String>,
     pub browsing: Browsing,
+    /// An origin of this machine taken for a page of the web, to test waiting for one with.
+    pub watched_origin: Option<String>,
 }
 
 /// Where the attached files are kept when no other folder is given, inside the data folder.
@@ -182,6 +185,7 @@ impl Settings {
             connector_kept_for: Duration::from_secs(10 * 60),
             telegram_api: TELEGRAM_API.to_owned(),
             push_service: None,
+            watched_origin: None,
         }
     }
 }
@@ -235,6 +239,8 @@ struct Inner {
     notices: Notices,
     server_id: String,
     events: broadcast::Sender<Event>,
+    /// See [`Settings::watched_origin`].
+    watched_origin: Option<String>,
     /// Held from a change until it is told, so that events come in the order things happened.
     order: Mutex<()>,
     /// Something new may be waiting in the queue.
@@ -299,6 +305,7 @@ impl Core {
         let inner = Arc::new(Inner {
             notices,
             server_id,
+            watched_origin: settings.watched_origin,
             store,
             people,
             engines: Engines::new(

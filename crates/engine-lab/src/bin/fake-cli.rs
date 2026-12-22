@@ -206,6 +206,18 @@ impl Turn<'_> {
             self.go_on();
             return End::Completed;
         }
+        // What a return or a wait brought: its note says what to do, and `recite` repeats all.
+        if let Some(task) = woken_task(self.prompt) {
+            if task == "recite" {
+                (self.say)(self.prompt);
+                return End::Completed;
+            }
+            return Turn {
+                prompt: task,
+                ..*self
+            }
+            .run();
+        }
         // The step of a flow does its own task. `recite` repeats all the step was told.
         if let Some(task) = step_task(self.prompt) {
             // What an automation asked to be so: in a test of one, "never" never is.
@@ -417,6 +429,18 @@ fn asked(prompt: &str) -> Option<&str> {
 
 /// What the step of a flow is to do. The last mark is the one of the step itself: what was
 /// delivered before it comes first, and may quote another.
+fn woken_task(prompt: &str) -> Option<&str> {
+    let (_, told) = prompt.split_once("Nobody wrote:")?;
+    let marks = [
+        "\nYour note: ",
+        "\nWhat you set to do then: ",
+        "\nWhat you set to do: ",
+    ];
+    marks
+        .iter()
+        .find_map(|mark| Some(told.rsplit_once(mark)?.1))
+}
+
 fn step_task(prompt: &str) -> Option<&str> {
     let (_, rest) = prompt.rsplit_once("\nYou are on one step of the flow ")?;
     let (_, task) = rest.split_once("person asked:\n")?;
