@@ -28,13 +28,15 @@
     t.move.accounts,
   ].filter((note) => note !== false))
 
-  const typedAgain = $derived(plan === undefined ? [] : [
-    [t.move.secrets, plan.typedAgain.secrets],
-    [t.move.services, plan.typedAgain.services],
-    [t.move.connectors, plan.typedAgain.connectors],
-    [t.move.routines, plan.typedAgain.routines],
-    [t.move.bot, plan.typedAgain.bot ? [plan.typedAgain.bot] : []],
-  ].filter((entry): entry is [string, string[]] => entry[1].length > 0))
+  type Group = [what: string, names: string[]]
+  const groups = (again: MovePlan['typedAgain']): Group[] => [
+    [t.move.secrets, again.secrets],
+    [t.move.services, again.services],
+    [t.move.connectors, again.connectors],
+    [t.move.routines, again.routines],
+    [t.move.bot, again.bot ? [again.bot] : []],
+  ]
+  const typedAgain = $derived(plan === undefined ? [] : groups(plan.typedAgain).filter(([, names]) => names.length > 0))
 
   async function download() {
     if (plan === undefined || (plan.needsCode && code.length !== CODE_DIGITS)) return

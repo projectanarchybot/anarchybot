@@ -16,7 +16,7 @@ impl Tab {
         Ok(self.reply(command).await?["folders"].take())
     }
 
-    async fn add_project(&mut self, path: &str) -> Result<String> {
+    pub(super) async fn add_project(&mut self, path: &str) -> Result<String> {
         let command = json!({"type": "addProject", "path": path});
         let reply = self.reply(command).await?;
         Ok(reply["projectId"].as_str().context("no id")?.to_owned())
