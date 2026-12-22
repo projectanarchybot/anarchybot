@@ -7,7 +7,7 @@ const distanceFromEnd = (page: Page) =>
 
 test('an answer arrives, ends and leaves no pill behind', async ({ page }) => {
   await page.goto('/?scene=live#/conversas')
-  await expect(page.getByText('Ivo trabalhando')).toBeVisible()
+  await expect(page.getByText(/^Ivo (trabalhando|está )/)).toBeVisible()
   await expect(page.getByText('Pode enviar.')).toBeVisible()
   await expect(page.getByText('Ivo terminou', { exact: true }).last()).toBeVisible()
   await expect(page.locator('.caret')).toHaveCount(0)

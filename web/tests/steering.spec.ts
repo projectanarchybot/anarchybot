@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { QUIET, say } from './steer'
+import { composer, QUIET, say } from './steer'
 
 const choice = (page: Page) => page.getByRole('radiogroup', { name: 'Quando dizer' })
 
@@ -7,6 +7,8 @@ const choice = (page: Page) => page.getByRole('radiogroup', { name: 'Quando dize
 async function whileNinaAnswers(page: Page) {
   await page.goto(QUIET)
   await say(page, '@Nina, explica')
+  // The choice comes with something to say.
+  await composer(page).fill('e')
   await expect(choice(page)).toBeVisible()
 }
 

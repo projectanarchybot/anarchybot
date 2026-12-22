@@ -313,7 +313,8 @@ test('changes show what was renamed, deleted and not opened, and the whole file 
       ],
     },
   })
-  await page.getByRole('button', { name: 'Ver código' }).click()
+  // In the simple mode, what was changed is among the results, and opens the same drawer.
+  await page.getByRole('region', { name: 'Resultados' }).getByRole('button').first().click()
   const drawer = page.getByRole('dialog', { name: 'Mudanças de Nina' })
   await expect(drawer.getByText('(antes velho.rs)')).toBeVisible()
   await expect(drawer.getByText('apagado')).toBeVisible()
@@ -381,10 +382,10 @@ test('a request answered in another tab leaves the first screen, without taking 
   await server.reply('home', { home: { callsMe: '', ready: [], coming: [] } })
   const cards = page.getByRole('article', { name: 'Mudar um arquivo' })
   await expect(cards).toHaveCount(2)
-  await cards.first().getByRole('button', { name: 'Recusar' }).focus()
+  await cards.first().getByRole('button', { name: 'Não autorizar' }).focus()
   server.send({ type: 'workspace', workspace: { ...workspace, requests: [{ ...at, approval: { ...approval, id: 'a2', target: 'b.rs' } }] } })
   await server.reply('home', { home: { callsMe: '', ready: [], coming: [] } })
   await expect(cards).toHaveCount(1)
-  await expect(cards.getByRole('button', { name: 'Recusar' })).toBeFocused()
+  await expect(cards.getByRole('button', { name: 'Não autorizar' })).toBeFocused()
   await expect(page.getByRole('status').filter({ hasText: 'Um espera você' })).toBeAttached()
 })

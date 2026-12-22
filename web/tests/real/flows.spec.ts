@@ -40,7 +40,7 @@ test('a group, a folder and a flow of three steps that waits', async ({ page, se
   await asking.getByRole('button', { name: 'Começar' }).click()
 
   const card = page.getByRole('region', { name: 'Publicar' })
-  await expect(card).toContainText('3 de 3')
+  await expect(card.locator('[aria-current="step"]')).toContainText('Aprovar')
   await expect(card).toContainText('Espera você')
   await page.getByRole('textbox', { name: 'Acrescentar algo (opcional)' }).fill('sem pressa')
   await page.getByRole('button', { name: 'Seguir' }).click()

@@ -15,10 +15,10 @@ test('each request on the first screen says who, where, why and how long it has'
 
 test('answering with the keyboard moves the focus to the next request, and the last one leaves it on the greeting', async ({ page }) => {
   await page.goto('/?scene=still')
-  await push(page).getByRole('button', { name: 'Autorizar' }).press('Enter')
+  await push(page).getByRole('button', { name: 'Autorizar', exact: true }).press('Enter')
   await waiting(page, 'Um espera você')
   const left = card(page, 'Rodar um comando')
-  await expect(left.getByRole('button', { name: 'Autorizar' })).toBeFocused()
+  await expect(left.getByRole('button', { name: 'Autorizar', exact: true })).toBeFocused()
   await left.getByRole('button', { name: 'Não autorizar' }).press('Enter')
   await expect(page.getByRole('article')).toHaveCount(0)
   await expect(greeting(page)).toBeFocused()
