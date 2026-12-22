@@ -75,10 +75,17 @@
 
 {#snippet card(one: AppEntry)}
   {const state = $derived(now(one.key))}
-  <li class="relative flex min-h-39 flex-col gap-3.5 rounded-[26px] border border-line bg-card p-4.5">
-    <div class="flex items-start gap-2">
+  <!-- On a phone an app is its drawing and its name, except where it offers a button. -->
+  {const small = $derived(!arranging && (one.group !== 'more' || shown.has(one.key)))}
+  <li
+    class={[
+      'relative flex flex-col rounded-[26px] border-line bg-card mid:min-h-39 mid:gap-3.5 mid:border mid:p-4.5',
+      small ? 'max-mid:items-center max-mid:gap-1.5 max-mid:bg-transparent max-mid:text-center' : 'col-span-2 gap-3.5 border p-4.5',
+    ]}
+  >
+    <div class={['flex items-start gap-2', small && 'max-mid:justify-center']}>
       <AppIcon app={one} />
-      <span class="flex-1"></span>
+      <span class={['flex-1', small && 'max-mid:hidden']}></span>
       {#if arranging || (one.group === 'more' && !shown.has(one.key))}
         <!-- Above the link that covers the card. -->
         <span class="relative z-10">
@@ -91,12 +98,12 @@
           </Button>
         </span>
       {:else if state}
-        <Tag tone={state.tone}>{state.text}</Tag>
+        <span class="max-mid:hidden"><Tag tone={state.tone}>{state.text}</Tag></span>
       {/if}
     </div>
     <div class="flex flex-col gap-0.5">
-      <a class="text-16 font-semibold after:absolute after:inset-0 after:rounded-[26px]" href={one.href}>{t.apps[one.key]}</a>
-      <p class="text-13 text-muted">{t.appNotes[one.key]}</p>
+      <a class={['font-semibold after:absolute after:inset-0 after:rounded-[26px] mid:text-16', small ? 'max-mid:text-13' : 'text-16']} href={one.href}>{t.apps[one.key]}</a>
+      <p class={['text-13 text-muted', small && 'max-mid:hidden']}>{t.appNotes[one.key]}</p>
     </div>
   </li>
 {/snippet}
@@ -122,7 +129,7 @@
             <h2 class="text-16 font-semibold">{section.title}</h2>
             {#if section.note}<p class="text-muted">{section.note}</p>{/if}
           </div>
-          <ul class="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-3 max-mid:grid-cols-2">
+          <ul class="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-3 max-mid:grid-cols-4">
             {#each section.list as one (one.key)}{@render card(one)}{/each}
           </ul>
         </section>

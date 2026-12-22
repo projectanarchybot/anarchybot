@@ -64,6 +64,8 @@
     choosable(workspace.agents).toSorted((a, b) => Number(b.id === app.assistantId) - Number(a.id === app.assistantId)),
   )
   const main = $derived(bots[0])
+  // On a phone the main bot is already at the top: the row is of the others, whoever waits first.
+  const others = $derived(bots.slice(1).toSorted((a, b) => Number(app.stateOf(b.id) === 'waiting') - Number(app.stateOf(a.id) === 'waiting')))
   const busy = $derived(bots.filter((bot) => ['waiting', 'working', 'thinking'].includes(app.stateOf(bot.id))))
   const waiting = $derived(busy.filter((bot) => app.stateOf(bot.id) === 'waiting').length)
   const going = $derived((workspace.runs ?? []).filter((run) => run.state === 'running'))
@@ -142,7 +144,7 @@
 
       {#if narrow.current}
         <ul class="flex flex-none gap-3 overflow-x-auto" aria-label={t.yourBots}>
-          {#each bots as bot (bot.id)}
+          {#each others as bot (bot.id)}
             <li>
               <a class="flex w-14 flex-col items-center gap-1 text-12" href={newConversationHref(bot.id)}>
                 <Bot agent={bot} size={44} state={app.stateOf(bot.id)} />
@@ -155,7 +157,8 @@
         <AskBox who={main.id} bind:field />
       {/if}
 
-      {#if app.participates && main}
+      <!-- A phone has no room for them over what waits and what goes on. -->
+      {#if app.participates && main && (!narrow.current || quiet)}
         <ul class="flex flex-none flex-wrap gap-2">
           {#each t.homePage.suggestions as one, index (one)}
             <li>
