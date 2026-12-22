@@ -1,9 +1,9 @@
 //! What goes through the socket. The other side of it is `web/src/lib/protocol.ts`.
 
-use anarchy_core::{Activity, ActivityState, Event, Secret};
+use anarchy_core::{Activity, ActivityState, Changes, DiffLine, Event, Secret};
 use anarchy_store::{
-    Agent, AgentId, BrowserId, Color, ConversationId, Engine, FailureKind, Message, MessageId,
-    Profile, ProjectId, SecretId, Shape,
+    Agent, AgentId, Attachment, AttachmentId, BrowserId, Color, ConversationId, Engine,
+    FailureKind, Message, MessageId, Profile, ProjectId, SecretId, Shape,
 };
 use axum::extract::ws::Utf8Bytes;
 use serde::{Deserialize, Serialize};
@@ -93,6 +93,14 @@ pub(crate) enum Command {
         id: BrowserId,
     },
     NewCode,
+    RemoveAttachment {
+        conversation_id: ConversationId,
+        id: AttachmentId,
+    },
+    WholeFile {
+        conversation_id: ConversationId,
+        path: String,
+    },
 }
 
 #[derive(Debug, Deserialize)]
@@ -164,6 +172,7 @@ pub(crate) enum Payload {
     Profile(Profile),
     Settings(Settings),
     Code(String),
+    Lines(Vec<DiffLine>),
 }
 
 #[derive(Debug, Serialize)]
@@ -351,6 +360,9 @@ pub(crate) struct Conversation {
     pub(crate) messages: Vec<Message>,
     pub(crate) has_older: bool,
     pub(crate) activities: Vec<Doing>,
+    pub(crate) attachments: Vec<Attachment>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) changes: Option<Changes>,
 }
 
 /// What an agent is doing.
@@ -451,6 +463,15 @@ pub(crate) enum Change {
         conversation_id: ConversationId,
         activities: Vec<Doing>,
     },
+    Attachments {
+        conversation_id: ConversationId,
+        attachments: Vec<Attachment>,
+    },
+    Changes {
+        conversation_id: ConversationId,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        changes: Option<Changes>,
+    },
 }
 
 impl Change {
@@ -508,6 +529,26 @@ impl Change {
                 Self::Activities {
                     conversation_id,
                     activities: activities.into_iter().map(Doing::from).collect(),
+                },
+            ),
+            Event::Attachments {
+                conversation_id,
+                attachments,
+            } => (
+                conversation_id.clone(),
+                Self::Attachments {
+                    conversation_id,
+                    attachments,
+                },
+            ),
+            Event::Changes {
+                conversation_id,
+                changes,
+            } => (
+                conversation_id.clone(),
+                Self::Changes {
+                    conversation_id,
+                    changes,
                 },
             ),
         };

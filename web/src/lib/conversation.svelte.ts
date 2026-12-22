@@ -1,7 +1,7 @@
 import type { Token } from 'marked'
 import { onNextFrame } from './frames'
 import { MarkdownStream } from './markdown'
-import type { Activity, Answer, Approval, Attachment, Changes, Conversation, Message, Step } from './protocol'
+import type { Activity, Answer, Approval, Attachment, Changes, Conversation, Message, Step, Upload } from './protocol'
 
 /** Messages loaded at a time: enough to fill a tall screen, few enough to open at once. */
 export const PAGE = 15
@@ -85,6 +85,8 @@ export class ConversationView {
   activities = $state.raw<Activity[]>([])
   changes = $state.raw<Changes | undefined>()
   attachments = $state.raw<Attachment[]>([])
+  /** Files being sent from this tab, and the ones refused until the person has seen why. */
+  uploads = $state.raw<Upload[]>([])
   /** What the person was writing, kept while they look at another conversation. */
   draft = $state('')
 
@@ -102,6 +104,17 @@ export class ConversationView {
     this.setActivities(conversation.activities)
     this.changes = conversation.changes
     this.attachments = conversation.attachments ?? []
+  }
+
+  /** One that arrived is listed with the attachments, by the server. */
+  putUpload(upload: Upload): void {
+    const known = this.uploads.some((other) => other.id === upload.id)
+    if (upload.done) this.dropUpload(upload.id)
+    else this.uploads = known ? this.uploads.map((other) => (other.id === upload.id ? upload : other)) : [...this.uploads, upload]
+  }
+
+  dropUpload(id: number): void {
+    this.uploads = this.uploads.filter((upload) => upload.id !== id)
   }
 
   message(id: string): MessageView | undefined {

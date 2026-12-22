@@ -120,19 +120,37 @@ export type Activity = { agentId: string } & (
 
 export type DiffLine = { number: number; kind: 'same' | 'added' | 'removed'; text: string }
 
-export type FileChange = { path: string; added: number; removed: number; lines: DiffLine[] }
+export type FileChange = {
+  path: string
+  /** What it was called before, when it was renamed. */
+  from?: string
+  added: number
+  removed: number
+  deleted?: true
+  /** Binary or too big: named, and not opened. */
+  opaque?: true
+  lines: DiffLine[]
+}
 
 export type Changes = {
   agentId: string
   branch: string
   files: FileChange[]
   testsPassed?: number
-  reviews: { agentId: string; text: string }[]
+  reviews?: { agentId: string; text: string }[]
   /** The message holding the request to send these changes, while it waits. */
   approvalMessageId?: string
 }
 
-export type Attachment = { id: string; name: string; bytes: number; kind: 'image' | 'text' }
+export type Attachment = { id: string; name: string; bytes: number; kind: 'image' | 'text' | 'other' }
+
+/** What one file may weigh. The server holds to the same. */
+export const LARGEST_FILE = 25 * 1024 * 1024
+
+export type UploadRefusal = 'tooBig' | 'full' | 'noSession' | 'noSpace' | 'failed'
+
+/** A file on its way to the server, as this tab sees it. */
+export type Upload = { id: number; name: string; bytes: number; sent: number; refusal?: UploadRefusal; done?: true }
 
 export type Conversation = {
   id: string
@@ -168,7 +186,11 @@ export type ConversationEvent =
 
 type WorkspaceEvent = { type: 'workspace'; workspace: Workspace }
 
-export type ServerEvent = { type: 'link'; link: Link } | WorkspaceEvent | ConversationEvent
+export type ServerEvent =
+  | { type: 'link'; link: Link }
+  | { type: 'upload'; conversationId: string; upload: Upload }
+  | WorkspaceEvent
+  | ConversationEvent
 
 /** A frame from the server. `seq` grows by one numbering for the whole run of the server. */
 export type ServerFrame =
@@ -190,6 +212,7 @@ export type Question =
   | { type: 'createAgent'; agentId: string; profile: Profile }
   | { type: 'updateAgent'; agentId: string; profile: Profile }
   | { type: 'removeAgent'; agentId: string }
+  | { type: 'wholeFile'; conversationId: string; path: string }
 
 /** A command the screen does not wait for: what happened comes back as events. */
 export type Order =
@@ -197,13 +220,20 @@ export type Order =
   | { type: 'create'; conversationId: string; agentIds: string[]; message: NewMessage }
   | { type: 'send'; conversationId: string; message: NewMessage }
   | { type: 'stop' | 'resume'; conversationId: string; agentId: string }
+  | { type: 'removeAttachment'; conversationId: string; id: string }
 
 export type Command = Order | Question
 
-type ReplyData = { older: Older; folders: Folders; projectId: string; profile: Profile }
+type ReplyData = { older: Older; folders: Folders; projectId: string; profile: Profile; lines: DiffLine[] }
 
 /** Where in its `reply` the answer to a question comes. The questions not listed here are only done or refused. */
-export const ANSWERED_IN = { older: 'older', folders: 'folders', addProject: 'projectId', profile: 'profile' } as const
+export const ANSWERED_IN = {
+  older: 'older',
+  folders: 'folders',
+  addProject: 'projectId',
+  profile: 'profile',
+  wholeFile: 'lines',
+} as const
 
 export type ReplyTo<T extends Question['type']> = T extends keyof typeof ANSWERED_IN ? ReplyData[(typeof ANSWERED_IN)[T]] : undefined
 
@@ -219,12 +249,14 @@ export interface Connection {
   /** Rejects with the reason the server gave. */
   ask<Q extends Question>(question: Q): Promise<ReplyTo<Q['type']>>
   open(conversationId: string): void
-  create(conversationId: string, agentIds: string[], message: Message): void
+  /** The files go along: the agents find them when they answer. */
+  create(conversationId: string, agentIds: string[], message: Message, files?: File[]): void
   send(conversationId: string, message: Message): void
   stop(conversationId: string, agentId: string): void
   resume(conversationId: string, agentId: string): void
   // Absent while the server cannot do it: the screen then does not offer it.
   answer?(conversationId: string, messageId: string, answer: Answer): void
   attach?(conversationId: string, files: File[]): void
+  removeAttachment?(conversationId: string, id: string): void
   wholeFile?(conversationId: string, path: string): Promise<DiffLine[]>
 }

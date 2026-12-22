@@ -91,7 +91,8 @@ impl Inner {
         Ok(turn)
     }
 
-    async fn run(&self, turn: StartedTurn) {
+    async fn run(self: &Arc<Self>, turn: StartedTurn) {
+        let watch = self.watch_changes(&turn);
         let conversation_id = &turn.conversation_id;
         self.tell_activities(conversation_id, None).await;
 
@@ -125,6 +126,7 @@ impl Inner {
             message_id: turn.answer.id.clone(),
         });
         drop(order);
+        self.end_watch(watch);
         self.tell_activities(conversation_id, done).await;
         self.tell(Event::Workspace);
     }
@@ -136,24 +138,27 @@ impl Inner {
         draft: &mut Draft<'_>,
     ) -> Result<Answer, EngineError> {
         let session = turn.session.as_deref();
-        let news = prompt(&turn.news);
+        let files = self.files.of(&turn.conversation_id);
+        let news = prompt(&turn.news) + &self.files.told(&turn.conversation_id, &turn.files, false);
         let answer = self
             .engines
-            .answer(turn, session, &news, stop, |text| draft.add(text))
+            .answer(turn, session, &files, &news, stop, |text| draft.add(text))
             .await;
         if session.is_none() || !lost_session(&answer) || !draft.text.is_empty() {
             return answer;
         }
         // The tool forgot the conversation, but we did not.
         let story = match self.store.whole_story(turn.id).await {
-            Ok(story) => prompt(&story),
+            Ok(story) => {
+                prompt(&story) + &self.files.told(&turn.conversation_id, &turn.files, true)
+            }
             Err(error) => {
                 log("could not read the conversation again", &error);
                 return answer;
             }
         };
         self.engines
-            .answer(turn, None, &story, stop, |text| draft.add(text))
+            .answer(turn, None, &files, &story, stop, |text| draft.add(text))
             .await
     }
 

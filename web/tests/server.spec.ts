@@ -221,3 +221,67 @@ test('an agent is loaded from the server, saved, and a refusal is shown', async 
   await expect(page.getByText('Salvo', { exact: true })).toBeVisible()
   await expect(page.getByRole('alert')).toHaveCount(0)
 })
+
+/** Drops or pastes a small file on an element, as the system would. */
+async function give(page: Page, how: 'drop' | 'paste', name: string): Promise<void> {
+  const data = await page.evaluateHandle((name) => {
+    const transfer = new DataTransfer()
+    transfer.items.add(new File(['conteudo'], name, { type: 'text/plain' }))
+    return transfer
+  }, name)
+  if (how === 'drop') await page.locator('main').dispatchEvent('drop', { dataTransfer: data })
+  else await composer(page).dispatchEvent('paste', { clipboardData: data })
+}
+
+test('files dropped or pasted are sent, refusals are told, and the list removes', async ({ page }) => {
+  const sent: string[] = []
+  await page.route('**/files?*', async (route) => {
+    const name = new URL(route.request().url()).searchParams.get('name') ?? ''
+    sent.push(name)
+    await route.fulfill({ status: name === 'cheio.txt' ? 507 : 201, json: {} })
+  })
+  const server = await openConversation(page)
+
+  await give(page, 'drop', 'nota.txt')
+  await give(page, 'paste', 'cheio.txt')
+  await expect(page.getByRole('alert')).toHaveText('Sem espaço no disco')
+  expect(sent).toEqual(['nota.txt', 'cheio.txt'])
+  await page.getByRole('button', { name: 'Tirar cheio.txt' }).click()
+  await expect(page.getByRole('alert')).toHaveCount(0)
+
+  server.tell({ type: 'attachments', conversationId: 'c1', attachments: [{ id: 'a1', name: 'nota.txt', bytes: 8, kind: 'text' }] })
+  await expect(page.getByRole('link', { name: 'nota.txt' })).toHaveAttribute('href', '/files/a1')
+  await page.getByRole('button', { name: 'Tirar nota.txt' }).click()
+  expect(await server.reply('removeAttachment')).toMatchObject({ conversationId: 'c1', id: 'a1' })
+})
+
+test('changes show what was renamed, deleted and not opened, and the whole file on request', async ({ page }) => {
+  const server = await openConversation(page)
+  const lines = [{ number: 1, kind: 'added', text: 'linha nova' }] as const
+  server.tell({
+    type: 'changes',
+    conversationId: 'c1',
+    changes: {
+      agentId: 'nina',
+      branch: 'main',
+      files: [
+        { path: 'novo.rs', from: 'velho.rs', added: 1, removed: 0, lines: [...lines] },
+        { path: 'foto.png', added: 0, removed: 0, deleted: true, opaque: true, lines: [] },
+      ],
+    },
+  })
+  await page.getByRole('button', { name: 'Ver código' }).click()
+  const drawer = page.getByRole('dialog', { name: 'Mudanças de Nina' })
+  await expect(drawer.getByText('(antes velho.rs)')).toBeVisible()
+  await expect(drawer.getByText('apagado')).toBeVisible()
+  await expect(drawer.getByText('Binário ou grande demais: não é aberto')).toBeVisible()
+  await expect(drawer.getByRole('button', { name: 'Autorizar envio' })).toHaveCount(0)
+
+  await drawer.getByRole('radio', { name: 'Arquivo inteiro' }).check()
+  const whole = await server.reply('wholeFile', { lines: [{ number: 1, kind: 'same', text: 'o arquivo todo' }] })
+  expect(whole).toMatchObject({ conversationId: 'c1', path: 'novo.rs' })
+  await expect(drawer.getByText('o arquivo todo')).toBeVisible()
+
+  server.tell({ type: 'changes', conversationId: 'c1' })
+  await expect(drawer).toHaveCount(0)
+})

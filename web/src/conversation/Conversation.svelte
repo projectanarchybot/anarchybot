@@ -4,6 +4,7 @@
   import type { ConversationView } from '../lib/conversation.svelte'
   import { choosable } from '../lib/agents'
   import { list } from '../lib/format'
+  import { takesFiles } from '../lib/files'
   import { newAgentHref } from '../lib/route'
   import { t } from '../lib/texts'
   import BadgeStack from '../ui/BadgeStack.svelte'
@@ -19,6 +20,7 @@
   import Pills from './Pills.svelte'
   import { requestCard } from './request'
   import ToEnd from './ToEnd.svelte'
+  import Uploads from './Uploads.svelte'
 
   type Props = { conversation: ConversationView }
   let { conversation }: Props = $props()
@@ -42,6 +44,7 @@
   let field = $state<HTMLTextAreaElement>()
   let files = $state<HTMLInputElement>()
   const attach = app.canAttach ? () => files?.click() : undefined
+  const add = app.canAttach ? (more: File[]) => app.attach(conversation, more) : undefined
 
   function send(text: string) {
     app.send(conversation, text)
@@ -78,6 +81,7 @@
 {#snippet pills()}<Pills {conversation} brief={!wide.current} onsee={see} />{/snippet}
 
 <main
+  {@attach takesFiles(add)}
   class="flex h-full min-w-0 flex-1 flex-col mid:overflow-hidden mid:rounded-[24px] mid:surface"
 >
   <header class="flex h-[72px] flex-none items-center gap-3.5 px-6 max-mid:h-15 max-mid:gap-2.5 max-mid:px-3 mid:border-b mid:border-line">
@@ -124,6 +128,7 @@
     class="mx-auto flex w-full max-w-[908px] flex-none flex-col gap-2.5 px-6 pb-5 max-mid:px-3 max-mid:pt-2.5 max-mid:pb-[max(12px,env(safe-area-inset-bottom))]"
   >
     {#if !wide.current}{@render pills()}{/if}
+    <Uploads {conversation} />
     <Composer {conversation} bind:field onsend={send} onattach={attach} />
   </footer>
 </main>
@@ -134,7 +139,7 @@
     {#if conversation.changes}
       <ChangesCard changes={conversation.changes} {...totals} onopen={() => (reviewing = true)} />
     {/if}
-    <AttachmentsCard attachments={conversation.attachments} onadd={attach} />
+    <AttachmentsCard attachments={conversation.attachments} onadd={attach} onremove={(id) => app.removeAttachment(conversation, id)} />
   </aside>
 {/if}
 
@@ -144,7 +149,7 @@
   hidden
   bind:this={files}
   onchange={(event) => {
-    app.attach(conversation, [...(event.currentTarget.files ?? [])])
+    add?.([...(event.currentTarget.files ?? [])])
     event.currentTarget.value = ''
   }}
 />

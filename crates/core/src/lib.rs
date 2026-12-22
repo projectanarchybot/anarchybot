@@ -1,7 +1,9 @@
 //! Decides who answers, runs the turns and tells what happens. It knows nothing about HTTP.
 
 mod accounts;
+mod attachments;
 mod browsers;
+mod changes;
 mod engines;
 mod error;
 mod event;
@@ -14,28 +16,36 @@ mod vault;
 
 use std::{
     collections::HashMap,
-    path::Path,
+    future::Future,
+    path::{Path, PathBuf},
     sync::Arc,
     time::{SystemTime, UNIX_EPOCH},
 };
 
 use anarchy_store::{
-    Agent, AgentId, Conversation, ConversationId, ConversationSummary, MessageId, NewMessage, Page,
-    Profile, Project, ProjectId, Sent, Store, StoreError, TurnId,
+    Agent, AgentId, Attachment, Conversation, ConversationId, ConversationSummary, MessageId,
+    NewMessage, Page, Profile, Project, ProjectId, Sent, Store, StoreError, TurnId,
 };
 use tokio::{
     sync::{Mutex, Notify, broadcast},
     task::JoinHandle,
 };
-use tokio_util::sync::{CancellationToken, DropGuard};
+use tokio_util::{
+    sync::{CancellationToken, DropGuard},
+    task::TaskTracker,
+};
 
 pub use accounts::{EngineStatus, Models};
+pub use attachments::{LARGEST_FILE, Upload};
+pub use changes::{Changes, DiffLine, FileChange, LineKind};
 pub use engines::Programs;
 pub use error::CoreError;
 pub use event::{Activity, ActivityState, Event};
 pub use vault::{Secret, Vault};
 
 use accounts::Accounts;
+use attachments::Files;
+use changes::Tracking;
 use engines::Engines;
 
 /// Events a watcher may leave unread before it loses the oldest and has to read everything again.
@@ -51,6 +61,8 @@ const LONGEST_MESSAGE: usize = 200_000;
 #[derive(Debug, Clone)]
 pub struct Settings {
     pub programs: Programs,
+    /// Where the attached files and what is known of the changes are kept. It must exist.
+    pub data: PathBuf,
     /// Turns running together, in all conversations. Each one may hold a process of its own.
     pub turns_at_once: usize,
 }
@@ -69,6 +81,9 @@ pub struct OpenConversation {
     pub conversation: Conversation,
     pub latest: Page,
     pub activities: Vec<Activity>,
+    pub attachments: Vec<Attachment>,
+    /// As last read. Read again after this, and told when it differs.
+    pub changes: Option<Changes>,
 }
 
 /// The team at work. Dropping it cuts whatever is running; [`Core::shutdown`] also waits.
@@ -93,6 +108,11 @@ struct Inner {
     /// it, creates the entry.
     stops: Mutex<HashMap<TurnId, CancellationToken>>,
     turns_at_once: usize,
+    files: Files,
+    changes: Tracking,
+    /// What goes on by itself, and what ends it.
+    tasks: TaskTracker,
+    stop: CancellationToken,
 }
 
 impl Core {
@@ -111,13 +131,14 @@ impl Core {
     ///
     /// # Errors
     ///
-    /// Fails when the database cannot be written.
+    /// Fails when the database or the data folder cannot be written.
     pub async fn start_watched(
         store: Store,
         settings: Settings,
         vault: Option<Vault>,
     ) -> Result<(Self, broadcast::Receiver<Event>), CoreError> {
         store.recover(now()).await?;
+        let stop = CancellationToken::new();
         let inner = Arc::new(Inner {
             store,
             engines: Engines::new(settings.programs),
@@ -127,11 +148,15 @@ impl Core {
             wake: Notify::new(),
             stops: Mutex::default(),
             turns_at_once: settings.turns_at_once.max(1),
+            files: Files::new(std::path::absolute(&settings.data)?.join("files")),
+            changes: Tracking::new(&settings.data)?,
+            tasks: TaskTracker::new(),
+            stop: stop.clone(),
         });
+        inner.sweep_files().await?;
         // Before the first turn, which may need them.
         inner.load_keys().await?;
         let watched = inner.events.subscribe();
-        let stop = CancellationToken::new();
         let scheduler = tokio::spawn(turn::schedule(Arc::clone(&inner), stop.clone()));
         let core = Self {
             inner,
@@ -146,6 +171,8 @@ impl Core {
         drop(self.stop);
         // Failing means it panicked, and then it holds nothing anymore.
         let _ = self.scheduler.await;
+        self.inner.tasks.close();
+        self.inner.tasks.wait().await;
         if let Some(inner) = Arc::into_inner(self.inner) {
             let _ = tokio::task::spawn_blocking(move || inner.store.close()).await;
         }
@@ -256,15 +283,20 @@ impl Core {
         messages: u32,
     ) -> Result<OpenConversation, CoreError> {
         let store = &self.inner.store;
-        let (conversation, latest, activities) = tokio::try_join!(
+        let (conversation, latest, activities, attachments) = tokio::try_join!(
             store.conversation(id.clone()),
             store.messages(id.clone(), None, messages),
             self.inner.activities(&id),
+            store.attachments(id.clone()),
         )?;
+        let changes = self.inner.changes.latest(&id);
+        self.inner.refresh_changes(id);
         Ok(OpenConversation {
             conversation,
             latest,
             activities,
+            attachments,
+            changes,
         })
     }
 
@@ -407,6 +439,12 @@ impl Core {
 }
 
 impl Inner {
+    /// Does something in the background, given up when the team stops.
+    fn spawn(&self, work: impl Future<Output = ()> + Send + 'static) {
+        self.tasks
+            .spawn(self.stop.clone().run_until_cancelled_owned(work));
+    }
+
     fn tell(&self, event: Event) {
         // Failing only means that nobody is watching.
         let _ = self.events.send(event);

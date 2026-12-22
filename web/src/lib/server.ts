@@ -2,6 +2,8 @@ import {
   ANSWERED_IN,
   type Command,
   type Connection,
+  type DiffLine,
+  LARGEST_FILE,
   type Message,
   type Order,
   type Question,
@@ -9,6 +11,8 @@ import {
   type ServerEvent,
   type ServerFrame,
   type TabFrame,
+  type Upload,
+  type UploadRefusal,
 } from './protocol'
 
 const FIRST_WAIT_MS = 300
@@ -24,6 +28,13 @@ type Waiting = {
   frame: Command & { request: number }
   /** Only for questions. */
   asker?: { resolve: (value: unknown) => void; reject: (reason: Error) => void }
+}
+
+const REFUSED_WITH: Partial<Record<number, UploadRefusal>> = {
+  401: 'noSession',
+  409: 'full',
+  413: 'tooBig',
+  507: 'noSpace',
 }
 
 /** A browser that keeps nothing still shows the page: it only forgets the choice. */
@@ -57,6 +68,9 @@ export class LiveServer implements Connection {
   /** Commands without a reply yet, in the order they were given. */
   #waiting = new Map<number, Waiting>()
   #requests = 0
+  #uploads = 0
+  /** Conversations with files on the way, and what waits so that the agents find them there. */
+  #held = new Map<string, { files: number; commands: Order[] }>()
   #run: string | undefined
   /** The project this tab shows, asked for again on every new connection. */
   #projectId = remembered.read()
@@ -87,9 +101,22 @@ export class LiveServer implements Connection {
     })
   }
 
-  create(conversationId: string, agentIds: string[], { id, text }: Message): void {
+  create(conversationId: string, agentIds: string[], { id, text }: Message, files: File[] = []): void {
     this.#shown.set(conversationId, undefined)
+    this.attach(conversationId, files)
     this.#command({ type: 'create', conversationId, agentIds, message: { id, text } })
+  }
+
+  attach(conversationId: string, files: File[]): void {
+    for (const file of files) this.#upload(conversationId, file)
+  }
+
+  removeAttachment(conversationId: string, id: string): void {
+    this.#command({ type: 'removeAttachment', conversationId, id })
+  }
+
+  wholeFile(conversationId: string, path: string): Promise<DiffLine[]> {
+    return this.ask({ type: 'wholeFile', conversationId, path })
   }
 
   send(conversationId: string, { id, text }: Message): void {
@@ -132,7 +159,38 @@ export class LiveServer implements Connection {
     this.#connect()
   }
 
+  /** The bytes are the one thing that does not go through the socket. */
+  #upload(conversationId: string, file: File): void {
+    const upload: Upload = { id: ++this.#uploads, name: file.name, bytes: file.size, sent: 0 }
+    const tell = (change: Partial<Upload>) => this.#emit({ type: 'upload', conversationId, upload: { ...upload, ...change } })
+    if (file.size > LARGEST_FILE) return tell({ refusal: 'tooBig' })
+    tell({})
+    const held = this.#held.get(conversationId) ?? { files: 0, commands: [] }
+    this.#held.set(conversationId, held)
+    held.files++
+
+    const request = new XMLHttpRequest()
+    request.open('POST', `/files?${new URLSearchParams({ conversation: conversationId, name: file.name })}`)
+    request.upload.onprogress = ({ loaded }) => tell({ sent: loaded })
+    // Comes however it ends.
+    request.onloadend = () => {
+      if (request.status === 201) tell({ sent: file.size, done: true })
+      else tell({ refusal: REFUSED_WITH[request.status] ?? 'failed' })
+      if (--held.files > 0) return
+      this.#held.delete(conversationId)
+      for (const command of held.commands) this.#command(command)
+    }
+    request.send(file)
+  }
+
   #command(command: Command, asker?: Waiting['asker']): void {
+    if (command.type === 'create' || command.type === 'send') {
+      const held = this.#held.get(command.conversationId)
+      if (held) {
+        held.commands.push(command)
+        return
+      }
+    }
     const frame = { ...command, request: ++this.#requests }
     this.#waiting.set(frame.request, { frame, asker })
     this.#write(frame)

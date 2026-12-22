@@ -1,0 +1,170 @@
+//! The files the person attached to conversations. The bytes are elsewhere: see `migrations`.
+
+use rusqlite::{Connection, OptionalExtension, Row, params};
+
+use crate::{
+    AgentId, Attached, Attachment, AttachmentId, ConversationId, Store, StoreError, TurnId,
+};
+
+const COLUMNS: &str = "id, name, bytes, kind, extension";
+
+/// What one conversation may hold.
+const MOST_FILES: u32 = 100;
+const MOST_BYTES: i64 = 200 * 1024 * 1024;
+
+impl Store {
+    /// # Errors
+    ///
+    /// Fails when the conversation holds as much as it may.
+    pub async fn add_attachment(
+        &self,
+        conversation_id: ConversationId,
+        attachment: Attachment,
+        at: i64,
+    ) -> Result<(), StoreError> {
+        let change = move |connection: &Connection| {
+            let sql = "SELECT count(*), ifnull(sum(bytes), 0) FROM attachments
+                WHERE conversation_id = ?1";
+            let (files, bytes): (u32, i64) = connection
+                .prepare_cached(sql)?
+                .query_row([&conversation_id], |row| Ok((row.get(0)?, row.get(1)?)))?;
+            if files >= MOST_FILES || bytes + attachment.bytes > MOST_BYTES {
+                return Err(StoreError::Full);
+            }
+            let sql = "INSERT INTO attachments
+                (id, conversation_id, name, extension, kind, bytes, at)
+                VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)";
+            connection.prepare_cached(sql)?.execute(params![
+                attachment.id,
+                conversation_id,
+                attachment.name,
+                attachment.extension,
+                attachment.kind,
+                attachment.bytes,
+                at
+            ])?;
+            Ok(())
+        };
+        self.writer.write(change).await
+    }
+
+    /// The files of a conversation, oldest first.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn attachments(
+        &self,
+        conversation_id: ConversationId,
+    ) -> Result<Vec<Attachment>, StoreError> {
+        self.read(move |connection| {
+            let sql = format!(
+                "SELECT {COLUMNS} FROM attachments WHERE conversation_id = ?1 ORDER BY at, rowid"
+            );
+            let mut query = connection.prepare_cached(&sql)?;
+            let found = query.query_map([&conversation_id], read)?;
+            Ok(found.collect::<Result<_, _>>()?)
+        })
+        .await
+    }
+
+    /// One attachment and the conversation it belongs to.
+    ///
+    /// # Errors
+    ///
+    /// Fails when there is no such attachment.
+    pub async fn attachment(
+        &self,
+        id: AttachmentId,
+    ) -> Result<(ConversationId, Attachment), StoreError> {
+        self.read(move |connection| {
+            let sql = format!("SELECT {COLUMNS}, conversation_id FROM attachments WHERE id = ?1");
+            connection
+                .prepare_cached(&sql)?
+                .query_row([&id], |row| Ok((row.get(5)?, read(row)?)))
+                .optional()?
+                .ok_or(StoreError::NotFound("attachment"))
+        })
+        .await
+    }
+
+    /// Returns what was removed, when it was there.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn remove_attachment(
+        &self,
+        conversation_id: ConversationId,
+        id: AttachmentId,
+    ) -> Result<Option<Attachment>, StoreError> {
+        let change = move |connection: &Connection| {
+            let sql = format!(
+                "DELETE FROM attachments WHERE conversation_id = ?1 AND id = ?2
+                RETURNING {COLUMNS}"
+            );
+            Ok(connection
+                .query_row(&sql, params![conversation_id, id], read)
+                .optional()?)
+        };
+        self.writer.write(change).await
+    }
+
+    /// Forgets the files added before `before` to conversations that were never created, and
+    /// returns the ids of all the ones kept.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn sweep_attachments(&self, before: i64) -> Result<Vec<AttachmentId>, StoreError> {
+        let change = move |connection: &Connection| {
+            let sql = "DELETE FROM attachments WHERE at < ?1
+                AND conversation_id NOT IN (SELECT id FROM conversations)";
+            connection.execute(sql, [before])?;
+            let mut query = connection.prepare("SELECT id FROM attachments")?;
+            let kept = query.query_map([], |row| row.get(0))?;
+            Ok(kept.collect::<Result<_, _>>()?)
+        };
+        self.writer.write(change).await
+    }
+}
+
+/// The files of a conversation as a turn of an agent sees them. Without a session to continue,
+/// all of them are new to it.
+pub(crate) fn for_turn(
+    connection: &Connection,
+    conversation_id: &ConversationId,
+    agent_id: &AgentId,
+    turn: TurnId,
+    has_session: bool,
+) -> rusqlite::Result<Vec<Attached>> {
+    // What the session knows is what was there when its last whole turn began.
+    let sql = format!(
+        "SELECT {COLUMNS}, ?4 = 0 OR at >= ifnull(
+            (SELECT max(started_at) FROM turns WHERE conversation_id = ?1 AND agent_id = ?2
+                AND id < ?3 AND state IN ('done', 'stopped')), 0)
+        FROM attachments WHERE conversation_id = ?1 ORDER BY at, rowid"
+    );
+    connection
+        .prepare_cached(&sql)?
+        .query_map(
+            params![conversation_id, agent_id, turn.0, has_session],
+            |row| {
+                Ok(Attached {
+                    attachment: read(row)?,
+                    is_new: row.get(5)?,
+                })
+            },
+        )?
+        .collect()
+}
+
+fn read(row: &Row<'_>) -> rusqlite::Result<Attachment> {
+    Ok(Attachment {
+        id: row.get(0)?,
+        name: row.get(1)?,
+        bytes: row.get(2)?,
+        kind: row.get(3)?,
+        extension: row.get(4)?,
+    })
+}

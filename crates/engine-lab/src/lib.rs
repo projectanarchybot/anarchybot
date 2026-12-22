@@ -5,16 +5,45 @@ mod team;
 
 use std::{
     path::Path,
+    process::Command,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
 use anarchy_engine::{
     Conversation, EngineError, EngineEvent, Launch, TurnOutcome, claude::ClaudeOptions,
 };
+use anyhow::{Result, ensure};
 use uuid::Uuid;
 
 pub use browser::Browser;
 pub use team::{Team, events_until, request};
+
+/// Makes a folder a Git repository on branch `main`, with what is in it committed.
+///
+/// # Errors
+///
+/// Fails when Git does.
+pub fn repository(folder: &Path) -> Result<()> {
+    git(folder, &["init", "-q", "-b", "main"])?;
+    git(folder, &["add", "-A"])?;
+    git(folder, &["commit", "-q", "--allow-empty", "-m", "start"])?;
+    Ok(())
+}
+
+/// Runs Git in a folder, as some person who has a name, and returns what it wrote.
+///
+/// # Errors
+///
+/// Fails when Git does.
+pub fn git(folder: &Path, args: &[&str]) -> Result<String> {
+    let output = Command::new("git")
+        .args(["-c", "user.name=Test", "-c", "user.email=test@example.com"])
+        .args(args)
+        .current_dir(folder)
+        .output()?;
+    ensure!(output.status.success(), "git {args:?} failed: {output:?}");
+    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+}
 
 /// A file that, in the folder an agent works in, makes the fake tool forget every session.
 pub const LOST_SESSIONS: &str = "lost-sessions";
@@ -69,6 +98,7 @@ pub fn plain_claude(program: &Path, cwd: &Path, model: &str) -> ClaudeOptions {
         model: model.to_owned(),
         system_prompt: "Answer in one short sentence.".to_owned(),
         tools: Vec::new(),
+        read_also: Vec::new(),
         session_id: Uuid::new_v4(),
         resume: false,
     }

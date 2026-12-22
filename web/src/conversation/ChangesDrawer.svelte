@@ -16,6 +16,7 @@
   import Segmented from '../ui/Segmented.svelte'
   import Tag from '../ui/Tag.svelte'
   import CodeLines from './CodeLines.svelte'
+  import FileName from './FileName.svelte'
 
   type Props = {
     conversation: ConversationView
@@ -38,16 +39,18 @@
   let showWhole = $state(false)
   let asked = $state(false)
 
+  /** Whether sending these changes is, or was here, being asked. */
+  const asking = $derived(changes.approvalMessageId !== undefined || asked)
   const phase = $derived(!changes.approvalMessageId ? 'done' : asked ? 'busy' : 'idle')
 
-  async function openWhole() {
-    showWhole = true
-    const missing = changes.files.filter((file) => !whole[file.path])
-    const loaded = await Promise.all(
-      missing.map(async (file) => [file.path, await app.wholeFile(conversation, file.path)] as const),
-    )
-    whole = { ...whole, ...Object.fromEntries(loaded) }
-  }
+  /** Read when asked for, and again when the changes are. */
+  $effect(() => {
+    const files = changes.files
+    if (!showWhole) return
+    void Promise.all(
+      files.filter((file) => !file.opaque).map(async (file) => [file.path, await app.wholeFile(conversation, file.path)] as const),
+    ).then((loaded) => (whole = Object.fromEntries(loaded)))
+  })
 
   function authorize() {
     if (!changes.approvalMessageId) return
@@ -122,7 +125,7 @@
               { value: 'changed', label: t.onlyChanged },
               { value: 'whole', label: t.wholeFile },
             ]}
-            bind:value={() => (showWhole ? 'whole' : 'changed'), (view) => (view === 'whole' ? void openWhole() : (showWhole = false))}
+            bind:value={() => (showWhole ? 'whole' : 'changed'), (view) => (showWhole = view === 'whole')}
           />
           <span class="flex-1 text-right text-13 text-muted">{t.files(changes.files.length)}</span>
         </div>
@@ -132,14 +135,18 @@
         <section class="flex-none overflow-hidden rounded-[18px] surface">
           <h3 class="flex h-13 items-center gap-2.5 px-4 font-medium">
             <Icon name="fileCode" class="text-muted" />
-            <span class="min-w-0 flex-1 truncate" title={file.path}>{file.path}</span>
+            <FileName {file} />
             <ChangeMeter added={file.added} removed={file.removed} />
           </h3>
-          <CodeLines label={file.path} lines={(showWhole ? whole[file.path] : undefined) ?? file.lines} />
+          {#if file.opaque || file.lines.length === 0}
+            <p class="border-t border-line px-4 py-3 text-13 text-muted">{file.opaque ? t.notOpened : t.noLines}</p>
+          {:else}
+            <CodeLines label={file.path} lines={(showWhole ? whole[file.path] : undefined) ?? file.lines} />
+          {/if}
         </section>
       {/each}
 
-      {#each changes.reviews as review, index (index)}
+      {#each changes.reviews ?? [] as review, index (index)}
         {const reviewer = $derived(app.agent(review.agentId))}
         <div class="flex items-start gap-3">
           <AgentBadge agent={reviewer} size={32} />
@@ -154,16 +161,20 @@
     <footer
       class="flex flex-none items-center gap-2 border-t border-line px-6 py-5 max-mid:border-0 max-mid:px-4 max-mid:pt-3 max-mid:pb-[max(16px,env(safe-area-inset-bottom))]"
     >
-      <span class="flex-1 text-13 text-muted max-mid:hidden" role="status">{phase === 'done' ? t.sent : t.notSent}</span>
+      <span class="flex-1 text-13 text-muted max-mid:hidden" role="status">
+        {#if asking}{phase === 'done' ? t.sent : t.notSent}{/if}
+      </span>
       <Button class="h-10 px-4.5 max-mid:h-12 max-mid:flex-1" onclick={() => onaskchange(author.name)}>{t.askChange}</Button>
-      <ActionButton
-        label={t.authorizeSend}
-        busyLabel={t.sendingAnswer}
-        doneLabel={t.authorized}
-        {phase}
-        class="h-10 px-4.5 max-mid:h-12 max-mid:flex-1 max-mid:[--half:24px]"
-        onclick={authorize}
-      />
+      {#if asking}
+        <ActionButton
+          label={t.authorizeSend}
+          busyLabel={t.sendingAnswer}
+          doneLabel={t.authorized}
+          {phase}
+          class="h-10 px-4.5 max-mid:h-12 max-mid:flex-1 max-mid:[--half:24px]"
+          onclick={authorize}
+        />
+      {/if}
     </footer>
   </div>
 </dialog>

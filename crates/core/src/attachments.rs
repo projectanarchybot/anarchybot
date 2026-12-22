@@ -1,0 +1,351 @@
+//! The files the person gives to conversations: received whole or not at all, kept in the data
+//! folder, one folder per conversation, and told to the agents.
+
+use std::{
+    collections::HashSet,
+    fmt::Write as _,
+    fs, io,
+    path::{Path, PathBuf},
+    str,
+};
+
+use anarchy_store::{
+    Attached, Attachment, AttachmentId, AttachmentKind, ConversationId, StoreError,
+};
+use tokio::{fs::File, io::AsyncWriteExt};
+
+use crate::{Core, CoreError, Event, Inner, now};
+
+/// What one file may weigh.
+pub const LARGEST_FILE: u64 = 25 * 1024 * 1024;
+/// Where files are while they arrive. No conversation id has a dot.
+const INCOMING: &str = ".incoming";
+/// How long a file waits for the conversation it was sent ahead of.
+const ORPHANS_WAIT_MS: i64 = 24 * 60 * 60 * 1000;
+/// Enough of a file to tell what it is.
+const HEAD: usize = 8 * 1024;
+const LONGEST_NAME: usize = 200;
+
+#[derive(Debug)]
+pub(crate) struct Files {
+    folder: PathBuf,
+}
+
+/// A file being received. Dropped before it is kept, it leaves nothing behind.
+#[derive(Debug)]
+pub struct Upload {
+    conversation_id: ConversationId,
+    name: String,
+    file: File,
+    temporary: Temporary,
+    bytes: u64,
+    head: Vec<u8>,
+}
+
+#[derive(Debug)]
+struct Temporary(PathBuf);
+
+impl Drop for Temporary {
+    fn drop(&mut self) {
+        // Already elsewhere when the upload was kept.
+        let _ = fs::remove_file(&self.0);
+    }
+}
+
+impl Upload {
+    /// # Errors
+    ///
+    /// Fails when the file grows past [`LARGEST_FILE`] or cannot be written.
+    pub async fn write(&mut self, piece: &[u8]) -> Result<(), CoreError> {
+        self.bytes += piece.len() as u64;
+        if self.bytes > LARGEST_FILE {
+            return Err(CoreError::TooBig);
+        }
+        let wanted = HEAD.saturating_sub(self.head.len()).min(piece.len());
+        self.head.extend_from_slice(&piece[..wanted]);
+        self.file.write_all(piece).await?;
+        Ok(())
+    }
+}
+
+impl Files {
+    pub(crate) fn new(folder: PathBuf) -> Self {
+        Self { folder }
+    }
+
+    /// Where the files of a conversation are.
+    pub(crate) fn of(&self, conversation_id: &ConversationId) -> PathBuf {
+        self.folder.join(conversation_id.to_string())
+    }
+
+    fn path(&self, conversation_id: &ConversationId, attachment: &Attachment) -> PathBuf {
+        let Attachment { id, extension, .. } = attachment;
+        self.of(conversation_id).join(format!("{id}.{extension}"))
+    }
+
+    /// What an agent is told about the files, after what was asked of it. Only the new ones,
+    /// unless it has to hear everything again.
+    pub(crate) fn told(
+        &self,
+        conversation_id: &ConversationId,
+        files: &[Attached],
+        all: bool,
+    ) -> String {
+        let mut told = String::new();
+        for Attached { attachment, .. } in files.iter().filter(|file| all || file.is_new) {
+            if told.is_empty() {
+                told.push_str(
+                    "\n\nFiles the person attached. Open one with your file tool when it matters:\n",
+                );
+            }
+            // The name is the person's: it must not look like anything but a name.
+            let name = attachment.name.replace(['"', '<', '>'], "_");
+            let kind = match attachment.kind {
+                AttachmentKind::Image => "image",
+                AttachmentKind::Text => "text",
+                AttachmentKind::Other => "other",
+            };
+            let path = self.path(conversation_id, attachment);
+            // Writing to a string never fails.
+            let _ = writeln!(told, "- \"{name}\" ({kind}): {}", path.display());
+        }
+        told
+    }
+
+    /// Removes what no attachment accounts for: cut uploads and what was forgotten.
+    fn sweep(&self, kept: &HashSet<String>) -> io::Result<()> {
+        match fs::remove_dir_all(self.folder.join(INCOMING)) {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
+            _ => {}
+        }
+        fs::create_dir_all(self.folder.join(INCOMING))?;
+        for conversation in fs::read_dir(&self.folder)? {
+            let conversation = conversation?.path();
+            if conversation.ends_with(INCOMING) {
+                continue;
+            }
+            for file in fs::read_dir(&conversation)? {
+                let file = file?.path();
+                let id = file.file_stem().and_then(|stem| stem.to_str());
+                if !id.is_some_and(|id| kept.contains(id)) {
+                    fs::remove_file(&file)?;
+                }
+            }
+            // Fails while there is something in it, which is what is wanted.
+            let _ = fs::remove_dir(&conversation);
+        }
+        Ok(())
+    }
+}
+
+impl Inner {
+    /// Sorts out the files folder before anything else uses it.
+    pub(crate) async fn sweep_files(&self) -> Result<(), CoreError> {
+        let kept = self
+            .store
+            .sweep_attachments(now() - ORPHANS_WAIT_MS)
+            .await?;
+        let kept: HashSet<_> = kept.iter().map(AttachmentId::to_string).collect();
+        let files = Files::new(self.files.folder.clone());
+        tokio::task::spawn_blocking(move || files.sweep(&kept))
+            .await
+            .map_err(|_| StoreError::Stopped)??;
+        Ok(())
+    }
+
+    async fn tell_attachments(&self, conversation_id: ConversationId) -> Result<(), CoreError> {
+        let _order = self.order.lock().await;
+        let attachments = self.store.attachments(conversation_id.clone()).await?;
+        self.tell(Event::Attachments {
+            conversation_id,
+            attachments,
+        });
+        Ok(())
+    }
+}
+
+impl Core {
+    /// Begins to receive a file for a conversation, which may not exist yet.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the file cannot be created.
+    pub async fn upload(
+        &self,
+        conversation_id: ConversationId,
+        name: &str,
+    ) -> Result<Upload, CoreError> {
+        let path = self.inner.files.folder.join(INCOMING);
+        let path = path.join(AttachmentId::random().to_string());
+        let file = File::options()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(&path)
+            .await?;
+        Ok(Upload {
+            conversation_id,
+            name: shown(name),
+            file,
+            temporary: Temporary(path),
+            bytes: 0,
+            head: Vec::new(),
+        })
+    }
+
+    /// Keeps a file that arrived whole.
+    ///
+    /// # Errors
+    ///
+    /// Fails when it cannot be saved, or the conversation holds as much as it may.
+    pub async fn attach(&self, mut upload: Upload) -> Result<Attachment, CoreError> {
+        upload.file.flush().await?;
+        let (kind, extension) = detect(&upload.head);
+        let attachment = Attachment {
+            id: AttachmentId::random(),
+            name: upload.name,
+            bytes: i64::try_from(upload.bytes).map_err(|_| CoreError::TooBig)?,
+            kind,
+            extension: extension.to_owned(),
+        };
+        let files = &self.inner.files;
+        tokio::fs::create_dir_all(files.of(&upload.conversation_id)).await?;
+        let path = files.path(&upload.conversation_id, &attachment);
+        tokio::fs::rename(&upload.temporary.0, &path).await?;
+        let added = self
+            .inner
+            .store
+            .add_attachment(upload.conversation_id.clone(), attachment.clone(), now())
+            .await;
+        if let Err(error) = added {
+            tokio::fs::remove_file(&path).await?;
+            return Err(error.into());
+        }
+        self.inner.tell_attachments(upload.conversation_id).await?;
+        Ok(attachment)
+    }
+
+    /// An attachment and where its bytes are.
+    ///
+    /// # Errors
+    ///
+    /// Fails when there is no such attachment.
+    pub async fn attachment(&self, id: AttachmentId) -> Result<(Attachment, PathBuf), CoreError> {
+        let (conversation_id, attachment) = self.inner.store.attachment(id).await?;
+        let path = self.inner.files.path(&conversation_id, &attachment);
+        Ok((attachment, path))
+    }
+
+    /// Removing what is not there is harmless.
+    ///
+    /// # Errors
+    ///
+    /// Fails when it cannot be removed.
+    pub async fn remove_attachment(
+        &self,
+        conversation_id: ConversationId,
+        id: AttachmentId,
+    ) -> Result<(), CoreError> {
+        let removed = self
+            .inner
+            .store
+            .remove_attachment(conversation_id.clone(), id)
+            .await?;
+        if let Some(removed) = removed {
+            let path = self.inner.files.path(&conversation_id, &removed);
+            remove_if_there(&path).await?;
+            self.inner.tell_attachments(conversation_id).await?;
+        }
+        Ok(())
+    }
+}
+
+async fn remove_if_there(path: &Path) -> io::Result<()> {
+    match tokio::fs::remove_file(path).await {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+        _ => Ok(()),
+    }
+}
+
+/// A name as it is shown: what the person typed, without what cannot be seen.
+fn shown(name: &str) -> String {
+    let name: String = name
+        .chars()
+        .filter(|one| !one.is_control())
+        .take(LONGEST_NAME)
+        .collect();
+    if name.trim().is_empty() {
+        "file".to_owned()
+    } else {
+        name
+    }
+}
+
+/// What a file is, from how it begins. Only images that are safe to show count as images.
+fn detect(head: &[u8]) -> (AttachmentKind, &'static str) {
+    use AttachmentKind::{Image, Other, Text};
+    match head {
+        [0x89, b'P', b'N', b'G', b'\r', b'\n', 0x1a, b'\n', ..] => (Image, "png"),
+        [0xff, 0xd8, 0xff, ..] => (Image, "jpg"),
+        [b'G', b'I', b'F', b'8', b'7' | b'9', b'a', ..] => (Image, "gif"),
+        [
+            b'R',
+            b'I',
+            b'F',
+            b'F',
+            _,
+            _,
+            _,
+            _,
+            b'W',
+            b'E',
+            b'B',
+            b'P',
+            ..,
+        ] => (Image, "webp"),
+        [b'%', b'P', b'D', b'F', b'-', ..] => (Other, "pdf"),
+        _ if is_text(head) => (Text, "txt"),
+        _ => (Other, "bin"),
+    }
+}
+
+fn is_text(head: &[u8]) -> bool {
+    let is_utf8 = match str::from_utf8(head) {
+        Ok(_) => true,
+        // A character cut where the head ends.
+        Err(error) => error.error_len().is_none() && head.len() == HEAD,
+    };
+    is_utf8 && !head.contains(&0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_content_says_what_a_file_is() {
+        let cut = [vec![b'a'; HEAD - 1], vec![0xc3]].concat();
+        for (head, kind) in [
+            (&b"\x89PNG\r\n\x1a\nrest"[..], AttachmentKind::Image),
+            (b"\xff\xd8\xff\xe0", AttachmentKind::Image),
+            (b"GIF89a", AttachmentKind::Image),
+            (b"RIFF\0\0\0\0WEBPVP8 ", AttachmentKind::Image),
+            (b"<svg onload=alert(1)>", AttachmentKind::Text),
+            (b"<!doctype html>", AttachmentKind::Text),
+            (&cut, AttachmentKind::Text),
+            (b"%PDF-1.7", AttachmentKind::Other),
+            (b"a\0b", AttachmentKind::Other),
+            (b"\xff\xfe\xfd", AttachmentKind::Other),
+        ] {
+            assert_eq!(detect(head).0, kind, "{:?}", &head[..head.len().min(12)]);
+        }
+    }
+
+    #[test]
+    fn a_name_is_shown_without_what_cannot_be_seen() {
+        assert_eq!(shown("../../etc/passwd"), "../../etc/passwd");
+        assert_eq!(shown("a\n\0b"), "ab");
+        assert_eq!(shown(" \r"), "file");
+        assert_eq!(shown(&"é".repeat(500)).chars().count(), LONGEST_NAME);
+    }
+}

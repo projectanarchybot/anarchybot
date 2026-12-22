@@ -4,6 +4,8 @@
 mod backups;
 #[path = "server/entering.rs"]
 mod entering;
+#[path = "server/files.rs"]
+mod files;
 #[path = "server/projects.rs"]
 mod projects;
 #[path = "server/refusals.rs"]
@@ -139,8 +141,9 @@ impl Running {
         method: &str,
         path: &str,
         headers: &[(&str, &str)],
-        body: &str,
+        body: impl AsRef<[u8]>,
     ) -> Result<Answer> {
+        let body = body.as_ref();
         let mut request = format!("{method} {path} HTTP/1.1\r\nConnection: close\r\n");
         if !headers.iter().any(|(name, _)| *name == "Host") {
             request.push_str(&format!("Host: {}\r\n", self.host));
@@ -152,11 +155,12 @@ impl Running {
             request.push_str(&format!("Content-Length: {}\r\n", body.len()));
         }
         request.push_str("\r\n");
-        request.push_str(body);
         let mut socket = TcpStream::connect(&self.host).await?;
         socket.write_all(request.as_bytes()).await?;
-        let mut answer = String::new();
-        timeout(PATIENCE, socket.read_to_string(&mut answer)).await??;
+        socket.write_all(body).await?;
+        let mut answer = Vec::new();
+        timeout(PATIENCE, socket.read_to_end(&mut answer)).await??;
+        let answer = String::from_utf8_lossy(&answer);
         let (head, body) = answer.split_once("\r\n\r\n").context("not an answer")?;
         let status = head.split(' ').nth(1).context("no status")?.parse()?;
         Ok(Answer {

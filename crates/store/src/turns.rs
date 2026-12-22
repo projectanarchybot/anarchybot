@@ -2,7 +2,8 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 
 use crate::{
     AgentId, AgentTurn, ConversationId, Engine, Failure, Line, Message, MessageId, StartedTurn,
-    Store, StoreError, TurnEnd, TurnId, TurnResult, TurnState, agents::agent, conversations::touch,
+    Store, StoreError, TurnEnd, TurnId, TurnResult, TurnState, agents::agent, attachments,
+    conversations::touch,
 };
 
 /// Messages an agent receives at most when it has to catch up.
@@ -266,8 +267,16 @@ fn begin(
                 .query_row([&conversation_id], |row| row.get(0))?
         }
     };
+    let files = attachments::for_turn(
+        connection,
+        &conversation_id,
+        &agent_id,
+        id,
+        session.is_some(),
+    )?;
     Ok(StartedTurn {
         id,
+        files,
         news: news(connection, &conversation_id, &agent_id, seen, latest)?,
         answer: Message {
             id: answer_id,

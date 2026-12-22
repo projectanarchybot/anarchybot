@@ -242,6 +242,7 @@ async fn open_a_long_conversation() -> Result<()> {
             codex: program,
         },
         turns_at_once: 1,
+        data: path.parent().context("no folder")?.to_owned(),
     };
     let core = Core::start(Store::open(&path)?, settings).await?;
     let mut times = Vec::with_capacity(OPENS);

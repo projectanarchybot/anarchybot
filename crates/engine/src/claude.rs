@@ -3,9 +3,12 @@
 //! The process stays alive between turns, so only the first turn pays for its start. An interrupt
 //! goes through the protocol and leaves the process, and the conversation, ready for the next turn.
 
-use std::sync::{
-    Arc,
-    atomic::{AtomicBool, AtomicU64, Ordering},
+use std::{
+    path::PathBuf,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, AtomicU64, Ordering},
+    },
 };
 
 use serde::{Deserialize, Serialize, de::IgnoredAny};
@@ -26,6 +29,8 @@ pub struct ClaudeOptions {
     pub system_prompt: String,
     /// Built-in tools the model may use. Empty means none.
     pub tools: Vec<String>,
+    /// Folders besides the working one whose files may be read.
+    pub read_also: Vec<PathBuf>,
     pub session_id: Uuid,
     /// Whether `session_id` already exists on disk and must be continued.
     pub resume: bool,
@@ -41,6 +46,7 @@ impl ClaudeOptions {
             && self.model == other.model
             && self.system_prompt == other.system_prompt
             && self.tools == other.tools
+            && self.read_also == other.read_also
     }
 }
 
@@ -101,6 +107,15 @@ impl ClaudeConversation {
             session_flag,
             &session_id,
         ];
+        let read_also: Vec<_> = options
+            .read_also
+            .iter()
+            .map(|folder| folder.to_string_lossy())
+            .collect();
+        let mut args = args.to_vec();
+        for folder in &read_also {
+            args.extend(["--add-dir", folder]);
+        }
         let process = CliProcess::spawn(&launch, &args)?;
         Ok(Self {
             options,

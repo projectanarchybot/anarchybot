@@ -228,7 +228,10 @@ impl Hub {
                 };
                 workspace_changed = before != working;
             }
-            Event::Message { .. } | Event::Team { .. } => {}
+            Event::Message { .. }
+            | Event::Team { .. }
+            | Event::Attachments { .. }
+            | Event::Changes { .. } => {}
         }
         if let Some((conversation_id, change)) = Change::of(event) {
             state.publish(conversation_id, &change);

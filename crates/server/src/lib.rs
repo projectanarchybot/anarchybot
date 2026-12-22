@@ -1,6 +1,7 @@
 //! Puts the team behind HTTP and a WebSocket, only for this machine.
 
 mod access;
+mod attachments;
 mod backups;
 mod connection;
 mod entry;
@@ -114,6 +115,7 @@ impl Server {
         let settings = Settings {
             programs: config.programs,
             turns_at_once: TURNS_AT_ONCE,
+            data: config.data.clone(),
         };
         let vault = Vault::open(&config.data.join(VAULT_KEY))
             .context("could not open the key of the vault")?;

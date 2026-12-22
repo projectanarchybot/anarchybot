@@ -39,6 +39,7 @@ impl Team {
                 codex: program.to_owned(),
             },
             turns_at_once,
+            data: folder.path().to_owned(),
         };
         let core = core(&folder, settings.clone()).await?;
         let path = project_folder(&folder);

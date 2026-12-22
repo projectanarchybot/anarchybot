@@ -1,7 +1,7 @@
 mod keys;
 
 use std::{
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{self, Arc},
     time::Duration,
 };
@@ -69,6 +69,7 @@ impl Engines {
         &self,
         turn: &StartedTurn,
         session: Option<&str>,
+        files: &Path,
         prompt: &str,
         stop: &CancellationToken,
         say: impl FnMut(String) + Send,
@@ -85,11 +86,19 @@ impl Engines {
             Engine::Claude => {
                 let known = session.and_then(|session| Uuid::parse_str(session).ok());
                 let session_id = known.unwrap_or_else(Uuid::new_v4);
+                // Given from the start, so that a first attachment restarts no process.
+                tokio::fs::create_dir_all(files)
+                    .await
+                    .map_err(|source| EngineError::Spawn {
+                        program: self.programs.claude.display().to_string(),
+                        source,
+                    })?;
                 let mut conversation = self.claude.checkout(ClaudeOptions {
                     launch: self.claude_launch(&turn.folder),
                     model: profile.model.clone(),
                     system_prompt: instructions,
                     tools: CLAUDE_TOOLS.map(str::to_owned).into(),
+                    read_also: vec![files.to_owned()],
                     session_id,
                     resume: known.is_some(),
                 })?;
