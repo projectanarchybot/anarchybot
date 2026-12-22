@@ -180,7 +180,7 @@ const proposing = async (page: Page) => {
   await opening('Montar um time')(page)
   await page.getByRole('textbox', { name: 'O que o time precisa fazer' }).fill('Cuidar do pagamento')
   await press(page, 'Propor time')
-  await expect(page.getByRole('button', { name: 'Criar 2 agentes' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Criar 2 bots' })).toBeVisible()
 }
 
 const moreMenu = async (page: Page) => {
@@ -287,9 +287,9 @@ const screens: Screen[] = [
   { name: 'pastas', path: '/?scene=still#/conversas', prepare: keepingFolders },
   { name: 'celular-pastas', path: '/?scene=still#/conversas', size: phone, prepare: keepingFolders },
   { name: 'nova-chamar', path: '/?scene=still#/nova', prepare: callInDialog },
-  { name: 'agente', path: '/?scene=still#/agentes/nina', prepare: form },
-  { name: 'agente-novo', path: '/?scene=still#/agentes/novo', prepare: form },
-  { name: 'agente-apagar', path: '/?scene=still#/agentes/nina', prepare: removing },
+  { name: 'bot', path: '/?scene=still#/agentes/nina', prepare: form },
+  { name: 'bot-novo', path: '/?scene=still#/agentes/novo', prepare: form },
+  { name: 'bot-apagar', path: '/?scene=still#/agentes/nina', prepare: removing },
   { name: 'organograma', path: '/?scene=still#/agentes/organograma', prepare: chartLoaded },
   { name: 'tablet-organograma', path: '/?scene=still#/agentes/organograma', size: tablet, prepare: chartLoaded },
   { name: 'celular-organograma', path: '/?scene=still#/agentes/organograma', size: phone, prepare: handoffsListed },
@@ -311,8 +311,8 @@ const screens: Screen[] = [
   { name: 'celular-chamar', path: '/?scene=still#/conversa/pix', size: phone, prepare: write('Agora avisa o cliente, @') },
   { name: 'celular-fim', path: '/?scene=still#/conversa/agenda', size: phone, prepare: goUp },
   { name: 'celular-nova', path: '/?scene=still#/nova', size: phone, prepare: newConversation },
-  { name: 'celular-agentes', path: '/?scene=still#/agentes', size: phone },
-  { name: 'celular-agente', path: '/?scene=still#/agentes/nina', size: phone, prepare: form },
+  { name: 'celular-bots', path: '/?scene=still#/agentes', size: phone },
+  { name: 'celular-bot', path: '/?scene=still#/agentes/nina', size: phone, prepare: form },
   { name: 'celular-trocar', path: '/?scene=still#/conversas', size: phone, prepare: projects },
   { name: 'celular-pasta', path: '/?scene=still#/conversas', size: phone, prepare: folder },
   { name: 'rotinas', path: '/?scene=still#/rotinas/testes', prepare: form },

@@ -32,7 +32,7 @@ test('a conversation is deleted only after asking', async ({ page }) => {
   await page.goto('/?scene=still#/conversa/pix')
   await choose(page, 'Apagar conversa')
   const dialog = page.getByRole('dialog', { name: `Apagar “${PIX}”?` })
-  await expect(dialog).toContainText('O que os agentes mudaram no projeto continua lá.')
+  await expect(dialog).toContainText('O que os bots mudaram no projeto continua lá.')
   await page.keyboard.press('Enter')
   await expect(dialog).toHaveCount(0)
   await expect(title(page, PIX)).toBeVisible()

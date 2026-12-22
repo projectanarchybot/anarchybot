@@ -20,7 +20,7 @@
   import BackupCard from './BackupCard.svelte'
   import ConnectorsCard from './ConnectorsCard.svelte'
   import GroupList from './GroupList.svelte'
-  import { groupLooks, SHARED_GROUPS } from './groups'
+  import { ADVANCED_GROUPS, groupLooks, SHARED_GROUPS } from './groups'
   import InstallCard from './InstallCard.svelte'
   import LanguageCard from './LanguageCard.svelte'
   import ModeCard from './ModeCard.svelte'
@@ -55,7 +55,7 @@
 </script>
 
 {#snippet card(name: SettingsGroup)}
-  {#if settings && (app.owns || SHARED_GROUPS.includes(name))}
+  {#if settings && (app.owns || SHARED_GROUPS.includes(name)) && (app.advanced || !ADVANCED_GROUPS.includes(name) || group === name)}
     {#if name === 'modelos'}
       <AccountsCard {settings} wanted={group === name} />
     {:else if name === 'servicos'}

@@ -175,8 +175,8 @@ test('a removed agent cannot be chosen nor called', async ({ page }) => {
   await page.getByRole('link', { name: 'Nova conversa' }).click()
   const dialog = page.getByRole('dialog', { name: 'Nova conversa' })
   await expect(dialog.getByRole('list', { name: 'Quem participa' }).getByRole('listitem')).toHaveText(['Nina'])
-  const others = dialog.getByRole('combobox', { name: 'Adicionar agente' }).locator('option:not([hidden])')
-  await expect(others).toHaveText(['Ivo', 'Criar agente…'])
+  const others = dialog.getByRole('combobox', { name: 'Adicionar bot' }).locator('option:not([hidden])')
+  await expect(others).toHaveText(['Ivo', 'Criar bot…'])
 })
 
 test('a project with no agents shows the first steps, and the dialog can still make one', async ({ page }) => {
@@ -190,7 +190,7 @@ test('a project with no agents shows the first steps, and the dialog can still m
   await dialog.getByRole('textbox', { name: 'O que você precisa' }).fill('@')
   await page.keyboard.press('Enter')
   await expect(dialog).toBeVisible()
-  await dialog.getByRole('button', { name: 'Criar agente' }).click()
+  await dialog.getByRole('button', { name: 'Criar bot' }).click()
   await expect(page.getByRole('textbox', { name: 'Nome' })).toBeVisible()
   expect(problems).toEqual([])
 })

@@ -131,7 +131,7 @@ test('a new conversation starts with the chosen agents', async ({ page }) => {
   const dialog = page.getByRole('dialog', { name: 'Nova conversa' })
   // The latest team comes chosen.
   for (const name of ['Nina', 'Ivo']) await dialog.getByRole('button', { name: `Tirar ${name}` }).click()
-  await dialog.getByRole('combobox', { name: 'Adicionar agente' }).selectOption({ label: 'Dora' })
+  await dialog.getByRole('combobox', { name: 'Adicionar bot' }).selectOption({ label: 'Dora' })
   await dialog.getByRole('textbox', { name: 'O que você precisa' }).fill('Desenha a tela de login')
   await page.keyboard.press('Enter')
   await expect(dialog).toHaveCount(0)
@@ -221,7 +221,7 @@ test('speaks English to who does', async ({ browser }) => {
 test('typing @ lists who can be called, and the arrows and Enter bring someone in', async ({ page }) => {
   await page.goto('/?scene=still#/conversas')
   await composer(page).pressSequentially('Avisa o cliente, @')
-  const options = page.getByRole('listbox', { name: 'Chamar agente' }).getByRole('option')
+  const options = page.getByRole('listbox', { name: 'Chamar bot' }).getByRole('option')
   await expect(options).toHaveText([/Nina.*Espera você/s, /Ivo.*Trabalhando/s, /Tobias.*Entra na conversa/s, /Dora.*Entra na conversa/s])
   await page.keyboard.press('ArrowUp')
   await expect(options.nth(3)).toHaveAttribute('aria-selected', 'true')
@@ -238,7 +238,7 @@ test('typing @ lists who can be called, and the arrows and Enter bring someone i
 test('the list narrows, says when nobody has that name, and Escape puts it away', async ({ page }) => {
   await page.goto('/?scene=still#/conversas')
   const options = page.getByRole('option')
-  await page.getByRole('button', { name: 'Chamar agente' }).click()
+  await page.getByRole('button', { name: 'Chamar bot' }).click()
   await expect(options).toHaveCount(4)
   await composer(page).pressSequentially('do')
   await expect(options).toHaveText([/Dora/])

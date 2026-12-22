@@ -30,7 +30,7 @@ test('from the link to a conversation that is still there after a reload', async
 test('two agents answer in turn, and one is stopped and taken up again', async ({ page, server }) => {
   await enter(page, server)
   await createAgent(page, 'Nina')
-  await page.getByRole('link', { name: 'Novo agente' }).click()
+  await page.getByRole('link', { name: 'Novo bot' }).click()
   await createAgent(page, 'Ivo')
   await begin(page, 'Bom dia')
   await expect(page.locator('article')).toHaveCount(2)

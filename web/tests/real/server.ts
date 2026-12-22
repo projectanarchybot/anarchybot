@@ -98,7 +98,7 @@ export async function enter(page: Page, server: RealServer): Promise<void> {
   await page.goto(server.link)
   await page.evaluate(() => (location.hash = '#/configuracoes'))
   await page.getByRole('switch', { name: 'Modo avançado' }).check()
-  await expect(page.getByRole('link', { name: 'Agentes' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Bots' })).toBeVisible()
   await page.goto(`${new URL(server.link).origin}/#/conversas`)
 }
 

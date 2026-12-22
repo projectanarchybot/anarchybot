@@ -146,7 +146,7 @@
             {/each}
           </ul>
           {#if agents.length === 0}
-            <Button class="h-9 px-3.5" onclick={() => (location.hash = newAgentHref())}>{t.createAgent}</Button>
+            <Button class="h-9 px-3.5" onclick={() => (location.hash = newAgentHref())}>{t.createBot}</Button>
           {:else}
             <span class="relative flex size-9 items-center justify-center rounded-full border border-line max-mid:size-11">
               <Icon name="plus" size={16} />
@@ -165,7 +165,7 @@
                 {#each others as agent (agent.id)}
                   <option value={agent.id}>{agent.name}</option>
                 {/each}
-                <option value={NEW_AGENT_ID}>{t.createAgent}…</option>
+                <option value={NEW_AGENT_ID}>{t.createBot}…</option>
               </select>
             </span>
           {/if}

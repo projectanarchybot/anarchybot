@@ -7,7 +7,7 @@
   import { toolNames } from '../lib/texts'
   import { useApp } from '../lib/app.svelte'
   import LinkRow from '../ui/LinkRow.svelte'
-  import { groupLooks, SHARED_GROUPS } from './groups'
+  import { ADVANCED_GROUPS, groupLooks, SHARED_GROUPS } from './groups'
   import LanguageCard from './LanguageCard.svelte'
   import ThemeCard from './ThemeCard.svelte'
 
@@ -34,7 +34,7 @@
 </script>
 
 {#snippet group(all: SettingsGroup[])}
-  {const groups = $derived(app.owns ? all : all.filter((name) => SHARED_GROUPS.includes(name)))}
+  {const groups = $derived(all.filter((name) => (app.owns || SHARED_GROUPS.includes(name)) && (app.advanced || !ADVANCED_GROUPS.includes(name))))}
   <ul class="flex flex-none flex-col rounded-3xl surface empty:hidden">
     {#each groups as name (name)}
       <li>

@@ -74,7 +74,7 @@
   {:else}
     <div class="flex h-14 items-center gap-3 px-2.5">
       <p class="min-w-0 flex-1 truncate text-muted" role="status">{t.nobodyCalled(query)}</p>
-      <Button onclick={oncreate}>{t.createAgent}</Button>
+      <Button onclick={oncreate}>{t.createBot}</Button>
     </div>
   {/if}
 </div>
