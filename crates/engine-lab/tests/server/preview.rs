@@ -98,6 +98,14 @@ impl Frame {
     }
 }
 
+/// An app, a server and a tab of the person.
+async fn shown() -> Result<(App, Running, Tab)> {
+    let app = App::start().await?;
+    let running = Running::start().await?;
+    let tab = running.tab().await?;
+    Ok((app, running, tab))
+}
+
 fn open_preview(port: u16, path: &str) -> Value {
     json!({"type": "openPreview", "port": port, "path": path})
 }
@@ -111,6 +119,12 @@ impl Tab {
         let rest = url.strip_prefix("http://").context("not local")?;
         let (host, path) = rest.split_once('/').context("no path")?;
         Ok((host.to_owned(), format!("/{path}")))
+    }
+
+    async fn preview_ports(&mut self) -> Result<Value> {
+        let mut frames = self.done(json!({"type": "previewPorts"})).await?;
+        let mut reply = frames.pop().context("no reply")?;
+        Ok(reply["preview"].take())
     }
 
     /// Goes through the door of the preview, as the frame of the screen does.
@@ -131,9 +145,7 @@ impl Tab {
 
 #[tokio::test]
 async fn the_app_gets_nothing_of_the_server_and_sets_nothing_of_it() -> Result<()> {
-    let app = App::start().await?;
-    let running = Running::start().await?;
-    let mut tab = running.tab().await?;
+    let (app, running, mut tab) = shown().await?;
     let frame = tab.frame(app.port).await?;
 
     // The browser sends to every port the cookies of the machine.
@@ -170,9 +182,7 @@ async fn the_app_gets_nothing_of_the_server_and_sets_nothing_of_it() -> Result<(
 
 #[tokio::test]
 async fn only_the_screen_of_the_person_opens_it() -> Result<()> {
-    let app = App::start().await?;
-    let running = Running::start().await?;
-    let mut tab = running.tab().await?;
+    let (app, running, mut tab) = shown().await?;
     let (host, path) = tab.preview(app.port).await?;
     assert_eq!(exchange(&host, "GET", &path, &[], b"").await?.status, 303);
     // The ticket is good once.
@@ -208,9 +218,7 @@ async fn only_the_screen_of_the_person_opens_it() -> Result<()> {
 
 #[tokio::test]
 async fn the_pages_of_the_app_cannot_act_as_the_person() -> Result<()> {
-    let app = App::start().await?;
-    let running = Running::start().await?;
-    let mut tab = running.tab().await?;
+    let (app, running, mut tab) = shown().await?;
     let id = tab.open_terminal().await?;
     let frame = tab.frame(app.port).await?;
     let origin = frame.origin();
@@ -242,9 +250,7 @@ async fn the_pages_of_the_app_cannot_act_as_the_person() -> Result<()> {
 
 #[tokio::test]
 async fn it_leads_only_to_an_app_of_this_machine() -> Result<()> {
-    let app = App::start().await?;
-    let running = Running::start().await?;
-    let mut tab = running.tab().await?;
+    let (app, running, mut tab) = shown().await?;
     let frame = tab.frame(app.port).await?;
     let port_of = |host: &str| -> Result<u16> {
         let (_, port) = host.rsplit_once(':').context("no port")?;
@@ -284,15 +290,8 @@ async fn it_leads_only_to_an_app_of_this_machine() -> Result<()> {
 
 #[tokio::test]
 async fn sockets_pass_until_the_session_ends() -> Result<()> {
-    let app = App::start().await?;
-    let running = Running::start().await?;
-    let mut tab = running.tab().await?;
-    let other = running.another_browser().await?;
-    let mut theirs = running
-        .connect_as(&other)
-        .await?
-        .begun(json!({"type": "start", "open": []}))
-        .await?;
+    let (app, running, mut tab) = shown().await?;
+    let (_, mut theirs) = running.second_browser().await?;
     let frame = theirs.frame(app.port).await?;
     let (mut socket, _) = connect_async(frame.socket_request(&frame.origin())?).await?;
     socket.send(Message::Text("oi".into())).await?;
@@ -301,12 +300,7 @@ async fn sockets_pass_until_the_session_ends() -> Result<()> {
         .context("closed")??;
     assert_eq!(echoed, Message::Text("oi".into()));
 
-    let settings = tab.settings(json!({"type": "settings"})).await?;
-    let sessions = settings["sessions"].as_array().context("no sessions")?;
-    let ended = sessions.iter().find(|one| one["current"] != true);
-    let ended = ended.context("no other session")?["id"].clone();
-    tab.settings(json!({"type": "endSession", "id": ended}))
-        .await?;
+    tab.end_the_other_session().await?;
 
     let after = timeout(PATIENCE, socket.next()).await?;
     assert!(!matches!(after, Some(Ok(Message::Text(_)))), "{after:?}");
@@ -331,9 +325,7 @@ async fn the_ports_listed_are_of_the_project() -> Result<()> {
     let mut said = BufReader::new(program.stdout.take().context("no output")?).lines();
     let port: u16 = said.next_line().await?.context("no port")?.parse()?;
 
-    let frames = tab.done(json!({"type": "previewPorts"})).await?;
-
-    let preview = &frames.last().context("no reply")?["preview"];
+    let preview = tab.preview_ports().await?;
     assert_eq!(preview["on"], true);
     // What listens from another folder is not of the project.
     assert_eq!(preview["ports"], json!([port]), "not {}", elsewhere.port);
@@ -347,8 +339,7 @@ async fn away_from_this_machine_it_needs_an_address_of_its_own() -> Result<()> {
     let running = Running::public().await?;
     let mut tab = running.tab().await?;
 
-    let frames = tab.done(json!({"type": "previewPorts"})).await?;
-    let preview = &frames.last().context("no reply")?["preview"];
+    let preview = tab.preview_ports().await?;
     assert_eq!(preview["on"], false);
     let refused = tab.refusal(open_preview(app.port, "/")).await?;
     assert_eq!(refused.1, "previewOff");

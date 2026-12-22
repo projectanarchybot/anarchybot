@@ -1,5 +1,7 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
+import { openPanel } from './conversationMenu'
+import { demoApp } from './demoApp'
 import { signedOut } from './signedOut'
 
 const phone = { width: 390, height: 844 }
@@ -112,6 +114,27 @@ const conversationMenu = (prefix: string, size?: Screen['size']): Screen[] =>
     ...(size ? [{ name: 'mais-anexos', prepare: fromMore(/^Anexos/) }] : []),
   ].map((screen) => ({ ...screen, name: `${prefix}${screen.name}`, path: '/?scene=still#/conversa/pix', size }))
 
+const terminal = async (page: Page) => {
+  await openPanel(page, 'Terminal')
+  await expect(page.locator('.xterm-rows')).toContainText('38 passed')
+}
+
+const preview = async (page: Page) => {
+  await openPanel(page, 'Prévia do app')
+  await page.getByRole('button', { name: 'localhost:5173' }).click()
+  await expect(page.locator('iframe').contentFrame().getByRole('heading')).toBeVisible()
+}
+
+/** The panels of a conversation: beside it on a computer and a tablet, screens of their own on a phone. */
+const panels = (prefix: string, size?: Screen['size']): Screen[] =>
+  [
+    { name: 'terminal', prepare: terminal },
+    { name: 'previa', setup: demoApp, prepare: preview },
+    ...(size?.width === phone.width
+      ? []
+      : [{ name: 'terminal-previa', setup: demoApp, prepare: (page: Page) => terminal(page).then(() => preview(page)) }]),
+  ].map((screen) => ({ ...screen, name: `${prefix}${screen.name}`, path: '/?scene=still#/conversa/pix', size }))
+
 /** The browser logs the answer that asks for the code. */
 const REFUSED_SESSION = /status of 401/
 
@@ -120,6 +143,9 @@ const screens: Screen[] = [
   ...conversationMenu(''),
   ...conversationMenu('tablet-', tablet),
   ...conversationMenu('celular-', phone),
+  ...panels(''),
+  ...panels('tablet-', tablet),
+  ...panels('celular-', phone),
   { name: 'passos', path: '/?scene=first', prepare: stepsLoaded },
   { name: 'celular-passos', path: '/?scene=first', size: phone, prepare: stepsLoaded },
   { name: 'entrar', path: '/', setup: signedOut, prepare: typeCode, expected: REFUSED_SESSION },

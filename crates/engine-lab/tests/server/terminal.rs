@@ -62,6 +62,39 @@ impl Running {
     }
 }
 
+impl Running {
+    /// Another browser, entered with the code, with a tab open.
+    pub(super) async fn second_browser(&self) -> Result<(String, Tab)> {
+        let cookie = self.another_browser().await?;
+        let tab = self.connect_as(&cookie).await?;
+        let tab = tab.begun(json!({"type": "start", "open": []})).await?;
+        Ok((cookie, tab))
+    }
+}
+
+/// A server with one terminal open, and its socket.
+struct Open {
+    running: Running,
+    tab: Tab,
+    id: String,
+    line: Line,
+}
+
+impl Open {
+    async fn start() -> Result<Self> {
+        let running = Running::start().await?;
+        let mut tab = running.tab().await?;
+        let id = tab.open_terminal().await?;
+        let line = running.line(&id).await?;
+        Ok(Self {
+            running,
+            tab,
+            id,
+            line,
+        })
+    }
+}
+
 impl Line {
     /// The next output, or nothing once the server closed.
     async fn piece(&mut self) -> Result<Option<Vec<u8>>> {
@@ -115,6 +148,17 @@ impl Line {
 }
 
 impl Tab {
+    /// Ends, as the settings do, the session of the other browser.
+    pub(super) async fn end_the_other_session(&mut self) -> Result<()> {
+        let settings = self.settings(json!({"type": "settings"})).await?;
+        let sessions = settings["sessions"].as_array().context("no sessions")?;
+        let other = sessions.iter().find(|one| one["current"] != true);
+        let id = other.context("no other session")?["id"].clone();
+        self.settings(json!({"type": "endSession", "id": id}))
+            .await?;
+        Ok(())
+    }
+
     pub(super) async fn open_terminal(&mut self) -> Result<String> {
         let frames = self
             .done(json!({"type": "openTerminal", "cols": 80, "rows": 24}))
@@ -165,10 +209,12 @@ async fn with_a_job(line: &mut Line) -> Result<[u32; 2]> {
 
 #[tokio::test]
 async fn a_shell_of_the_project_with_nothing_of_the_server() -> Result<()> {
-    let running = Running::start().await?;
-    let mut tab = running.tab().await?;
-    let id = tab.open_terminal().await?;
-    let mut line = running.line(&id).await?;
+    let Open {
+        running,
+        mut tab,
+        id,
+        mut line,
+    } = Open::start().await?;
 
     let folder = fs::canonicalize(running.folders.root.path().join("project"))?;
     let written = line.run("pwd -P").await?;
@@ -234,10 +280,12 @@ async fn only_the_browser_that_opened_it_reaches_it() -> Result<()> {
 
 #[tokio::test]
 async fn closing_leaves_nothing_behind() -> Result<()> {
-    let running = Running::start().await?;
-    let mut tab = running.tab().await?;
-    let id = tab.open_terminal().await?;
-    let mut line = running.line(&id).await?;
+    let Open {
+        running,
+        mut tab,
+        id,
+        mut line,
+    } = Open::start().await?;
     let processes = with_a_job(&mut line).await?;
 
     tab.done(json!({"type": "closeTerminal", "id": id})).await?;
@@ -263,22 +311,12 @@ async fn closing_leaves_nothing_behind() -> Result<()> {
 async fn an_ended_session_loses_its_terminals() -> Result<()> {
     let running = Running::start().await?;
     let mut tab = running.tab().await?;
-    let other = running.another_browser().await?;
-    let mut theirs = running
-        .connect_as(&other)
-        .await?
-        .begun(json!({"type": "start", "open": []}))
-        .await?;
+    let (other, mut theirs) = running.second_browser().await?;
     let id = theirs.open_terminal().await?;
     let mut line = running.line_of(&id, &other).await?;
     let processes = with_a_job(&mut line).await?;
 
-    let settings = tab.settings(json!({"type": "settings"})).await?;
-    let sessions = settings["sessions"].as_array().context("no sessions")?;
-    let ended = sessions.iter().find(|one| one["current"] != true);
-    let ended = ended.context("no other session")?["id"].clone();
-    tab.settings(json!({"type": "endSession", "id": ended}))
-        .await?;
+    tab.end_the_other_session().await?;
 
     line.closed().await?;
     all_gone(&processes).await?;
@@ -308,10 +346,12 @@ async fn there_are_at_most_eight() -> Result<()> {
 
 #[tokio::test]
 async fn output_nobody_takes_stops_the_program_that_writes_it() -> Result<()> {
-    let running = Running::start().await?;
-    let mut tab = running.tab().await?;
-    let id = tab.open_terminal().await?;
-    let mut line = running.line(&id).await?;
+    let Open {
+        running,
+        id,
+        mut line,
+        ..
+    } = Open::start().await?;
     let done = running.folders.root.path().join("project/written");
     let flood = "head -c 1000000 /dev/zero | tr '\\0' a; touch written; echo fin''ished";
 
@@ -350,10 +390,12 @@ async fn output_nobody_takes_stops_the_program_that_writes_it() -> Result<()> {
 
 #[tokio::test]
 async fn turned_off_there_is_none() -> Result<()> {
-    let running = Running::start().await?;
-    let mut tab = running.tab().await?;
-    let id = tab.open_terminal().await?;
-    let mut line = running.line(&id).await?;
+    let Open {
+        running,
+        mut tab,
+        mut line,
+        ..
+    } = Open::start().await?;
     let processes = with_a_job(&mut line).await?;
 
     let settings = tab
