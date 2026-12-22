@@ -34,10 +34,11 @@
       const out = sends(approval)
       const line = command ?? (out ? (reason ?? target) : target)
       const shown = lines[id]
+      const icon: IconSource = out ? 'send' : kind === 'web' ? 'globe' : kind === 'command' ? 'squareTerminal' : 'hand'
       return {
         id,
         agentId,
-        icon: (out ? 'send' : kind === 'web' ? 'globe' : kind === 'command' ? 'squareTerminal' : 'hand') satisfies IconSource,
+        icon,
         title: out ? (command ? t.mayISend : target) : t.requestNames[kind],
         yes: out ? t.send : t.authorize,
         line,
