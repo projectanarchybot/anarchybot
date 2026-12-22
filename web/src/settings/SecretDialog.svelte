@@ -4,7 +4,7 @@
   import type { Agent, Secret, SettingsQuestion } from '../lib/protocol'
   import { newId } from '../lib/route'
   import { t } from '../lib/page-texts'
-  import AgentBadge from '../ui/AgentBadge.svelte'
+  import Bot from '../ui/Bot.svelte'
   import Field from '../ui/Field.svelte'
   import SecretInput from '../ui/SecretInput.svelte'
   import ItemDialog from './ItemDialog.svelte'
@@ -44,7 +44,7 @@
     <legend class="mb-1 font-medium">{t.vault.who}</legend>
     {#each choosable(agents) as agent (agent.id)}
       <label class="flex min-h-11 items-center gap-3">
-        <AgentBadge {agent} size={28} />
+        <Bot {agent} size={28} />
         <span class="flex-1">{agent.name}</span>
         <input type="checkbox" class="size-5 accent-blue" value={agent.id} bind:group={agentIds} />
       </label>

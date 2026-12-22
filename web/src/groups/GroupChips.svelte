@@ -2,7 +2,7 @@
   import { useApp } from '../lib/app.svelte'
   import type { Group } from '../lib/protocol'
   import { t } from '../lib/page-texts'
-  import BadgeStack from '../ui/BadgeStack.svelte'
+  import BotStack from '../ui/BotStack.svelte'
   import IconButton from '../ui/IconButton.svelte'
 
   type Props = {
@@ -32,7 +32,7 @@
         aria-pressed={isChosen(group)}
         onclick={() => onchoose(group)}
       >
-        <BadgeStack agents={app.agentsOf(group.agentIds)} size={24} />
+        <BotStack agents={app.agentsOf(group.agentIds)} size={24} />
         <span class="truncate">{group.name}</span>
       </button>
     {/each}

@@ -7,7 +7,7 @@
   import { why } from '../lib/refusal'
   import { agentHref, AGENTS, NEW_AGENT_ID, newId } from '../lib/route'
   import { t } from '../lib/page-texts'
-  import AgentBadge from '../ui/AgentBadge.svelte'
+  import Bot from '../ui/Bot.svelte'
   import Alert from '../ui/Alert.svelte'
   import Button from '../ui/Button.svelte'
   import Confirm from '../ui/Confirm.svelte'
@@ -97,7 +97,7 @@
 </script>
 
 {#snippet identity(profile: Profile, size: number)}
-  <AgentBadge agent={profile} {size} />
+  <Bot agent={profile} {size} state={isNew ? undefined : app.stateOf(agentId)} />
   <div class="min-w-0 flex-1">
     <h2 class="truncate text-28 font-semibold">{profile.name || t.form.newAgent}</h2>
     <p class="truncate text-muted">{narrow.current && !isNew ? profile.role : status}</p>

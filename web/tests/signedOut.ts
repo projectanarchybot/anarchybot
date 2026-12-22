@@ -7,7 +7,7 @@ const workspace: Workspace = {
   project,
   projects: [{ ...project, conversations: 0 }],
   models: { claude: ['opus'], codex: ['gpt'] },
-  agents: [{ id: 'nina', name: 'Nina', role: '', engine: 'claude', model: 'opus', shape: 'domes', color: 'orange' }],
+  agents: [{ id: 'nina', name: 'Nina', role: '', engine: 'claude', model: 'opus', shape: 'arch', color: 'orange' }],
   conversations: [],
   requests: [],
   live: [],

@@ -317,5 +317,19 @@ impl Proposal {
     }
 }
 
-const SHAPES: [Shape; 4] = [Shape::Domes, Shape::Leaf, Shape::Ring, Shape::Pinwheel];
-const COLORS: [Color; 4] = [Color::Orange, Color::Green, Color::Violet, Color::Blue];
+const SHAPES: [Shape; 6] = [
+    Shape::Arch,
+    Shape::Leaf,
+    Shape::Shield,
+    Shape::Clover,
+    Shape::Petals,
+    Shape::Burst,
+];
+const COLORS: [Color; 6] = [
+    Color::Orange,
+    Color::Green,
+    Color::Violet,
+    Color::Blue,
+    Color::Pink,
+    Color::Yellow,
+];

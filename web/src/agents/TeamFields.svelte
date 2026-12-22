@@ -1,7 +1,7 @@
 <script lang="ts">
   import { DEEPEST, type Agent, type Teamwork } from '../lib/protocol'
   import { t } from '../lib/page-texts'
-  import AgentBadge from '../ui/AgentBadge.svelte'
+  import Bot from '../ui/Bot.svelte'
   import Select from '../ui/Select.svelte'
   import SwitchLine from '../ui/SwitchLine.svelte'
 
@@ -34,7 +34,7 @@
       {#each others as other (other.id)}
         <li>
           <SwitchLine name={other.name} get={() => called.includes(other.id)} set={(on) => call(other.id, on)}>
-            {#snippet lead()}<AgentBadge agent={other} size={32} />{/snippet}
+            {#snippet lead()}<Bot agent={other} size={32} />{/snippet}
           </SwitchLine>
         </li>
       {/each}

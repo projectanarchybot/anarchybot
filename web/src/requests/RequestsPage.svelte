@@ -6,7 +6,7 @@
   import type { AnsweredRequest, Workspace } from '../lib/protocol'
   import { t } from '../lib/page-texts'
   import Tabs from '../Tabs.svelte'
-  import AgentBadge from '../ui/AgentBadge.svelte'
+  import Bot from '../ui/Bot.svelte'
   import IconTile from '../ui/IconTile.svelte'
   import Pill from '../ui/Pill.svelte'
   import Segmented from '../ui/Segmented.svelte'
@@ -90,7 +90,7 @@
     {#each shown as request (request.approval.id)}
       {const agent = $derived(app.agent(request.agentId))}
       <Pill top={t.requestsPage.waitingFor} bottom={t.pill.waiting(agent.name)}>
-        {#snippet lead()}<AgentBadge {agent} size={40} />{/snippet}
+        {#snippet lead()}<Bot {agent} size={40} />{/snippet}
         {#snippet end()}
           <span class="pr-2 text-[17px] font-medium text-pill-orange tabular-nums">
             {t.minutes(minutesSince(request.at, now()))}

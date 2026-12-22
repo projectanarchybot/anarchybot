@@ -4,7 +4,7 @@
   import type { Skill, SkillProposal } from '../lib/protocol'
   import { newId, skillHref } from '../lib/route'
   import { t } from '../lib/page-texts'
-  import AgentBadge from '../ui/AgentBadge.svelte'
+  import Bot from '../ui/Bot.svelte'
   import Alert from '../ui/Alert.svelte'
   import Button from '../ui/Button.svelte'
   import Difference from '../ui/Difference.svelte'
@@ -36,7 +36,7 @@
 
 <article class="flex flex-none flex-col gap-3 rounded-[22px] border border-blue p-4">
   <div class="flex items-center gap-3">
-    <AgentBadge {agent} />
+    <Bot {agent} />
     <div class="min-w-0">
       <h3 class="font-semibold">{skill ? t.skills.suggestsChange(agent.name) : t.skills.suggestsNew(agent.name)}</h3>
       <p class="text-13 text-muted [overflow-wrap:anywhere]">{proposal.reason}</p>

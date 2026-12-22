@@ -37,7 +37,7 @@ fn first_use(team: &Team) -> NewAssistant {
         message_id: MessageId::random(),
         project_id: team.project_id.clone(),
         name: "Lia".to_owned(),
-        shape: Shape::Ring,
+        shape: Shape::Shield,
         color: Color::Violet,
         persona: persona(Manner::Close),
         greeting: GREETING.to_owned(),

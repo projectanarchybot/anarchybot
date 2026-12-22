@@ -7,7 +7,7 @@
   import { why } from '../lib/refusal'
   import { t } from '../lib/page-texts'
   import ActionButton from '../ui/ActionButton.svelte'
-  import AgentBadge from '../ui/AgentBadge.svelte'
+  import Bot from '../ui/Bot.svelte'
   import Alert from '../ui/Alert.svelte'
   import Button from '../ui/Button.svelte'
   import ChangeMeter from '../ui/ChangeMeter.svelte'
@@ -103,7 +103,7 @@
       {#if narrow.current}
         <IconButton icon="chevronLeft" label={t.back} size={44} iconSize={22} onclick={onclose} />
       {:else}
-        <AgentBadge agent={author} size={44} />
+        <Bot agent={author} size={44} />
       {/if}
       <div class="min-w-0 flex-1">
         <h2 class="truncate text-20 font-semibold max-mid:text-18" id="changes-title">{t.changesOf(author.name)}</h2>
@@ -160,7 +160,7 @@
       {#each changes.reviews ?? [] as review, index (index)}
         {const reviewer = $derived(app.agent(review.agentId))}
         <div class="flex items-start gap-3">
-          <AgentBadge agent={reviewer} size={32} />
+          <Bot agent={reviewer} size={32} />
           <div class="min-w-0 flex-1 rounded-[18px] bg-field px-4 py-3 max-mid:bg-panel">
             <h3 class="font-semibold">{reviewer.name}</h3>
             <p>{review.text}</p>

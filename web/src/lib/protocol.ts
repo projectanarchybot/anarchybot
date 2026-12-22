@@ -2,8 +2,8 @@
 
 import type { Language } from './preferences'
 
-export type AgentShape = 'domes' | 'pinwheel' | 'leaf' | 'ring'
-export type AgentColor = 'orange' | 'blue' | 'green' | 'violet'
+export type AgentShape = 'petals' | 'arch' | 'clover' | 'leaf' | 'shield' | 'burst'
+export type AgentColor = 'orange' | 'blue' | 'green' | 'violet' | 'pink' | 'yellow'
 export type Engine = 'claude' | 'codex'
 
 export type Agent = {
@@ -311,7 +311,8 @@ export type FailureKind = 'signedOut' | 'quotaExceeded' | 'overloaded' | 'contex
 
 /** What one agent is doing in a conversation. An agent with nothing to show has no activity. */
 export type Activity = { agentId: string } & (
-  | { state: 'working'; since: number; step?: Doing }
+  /** `writing`: some of the answer was already written. */
+  | { state: 'working'; since: number; step?: Doing; writing?: true }
   | { state: 'queued'; position: number; afterAgentId?: string }
   | { state: 'waiting'; since: number; messageId: string; approval: Doing }
   | { state: 'done'; tookMs: number }

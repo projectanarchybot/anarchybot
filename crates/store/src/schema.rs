@@ -25,6 +25,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/019_people.sql"),
     include_str!("../migrations/020_flows.sql"),
     include_str!("../migrations/021_casa.sql"),
+    include_str!("../migrations/022_bodies.sql"),
 ];
 
 /// Brings the database to the current version, one whole step at a time.
@@ -59,4 +60,39 @@ pub(crate) fn known(found: usize) -> Result<(), StoreError> {
         return Err(StoreError::Newer { found, known });
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use anyhow::Result;
+
+    use super::*;
+
+    #[test]
+    fn the_shapes_of_before_become_bodies() -> Result<()> {
+        /// The migrations before the one of the bodies.
+        const BEFORE: usize = 21;
+        let mut connection = Connection::open_in_memory()?;
+        migrate_to(&mut connection, BEFORE)?;
+        for (id, shape) in [
+            ("a", "domes"),
+            ("b", "pinwheel"),
+            ("c", "leaf"),
+            ("d", "ring"),
+        ] {
+            connection.execute(
+                "INSERT INTO agents (id, name, role, instructions, engine, model, shape, color,
+                    autonomy, created_at)
+                    VALUES (?1, ?1, '', '', 'claude', 'm', ?2, 'blue', 'ask', 1)",
+                [id, shape],
+            )?;
+        }
+        migrate(&mut connection)?;
+        let mut query = connection.prepare("SELECT shape FROM agents ORDER BY id")?;
+        let shapes: Vec<String> = query
+            .query_map([], |row| row.get(0))?
+            .collect::<Result<_, _>>()?;
+        assert_eq!(shapes, ["arch", "clover", "leaf", "shield"]);
+        Ok(())
+    }
 }

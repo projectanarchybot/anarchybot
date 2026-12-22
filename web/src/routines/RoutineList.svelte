@@ -4,7 +4,7 @@
   import type { Routine } from '../lib/protocol'
   import { NEW_ROUTINE_ID, routineHref } from '../lib/route'
   import { t } from '../lib/page-texts'
-  import AgentBadge from '../ui/AgentBadge.svelte'
+  import Bot from '../ui/Bot.svelte'
   import Switch from '../ui/Switch.svelte'
   import { describeWhen, standing } from './words'
 
@@ -28,7 +28,7 @@
         class="flex min-w-0 flex-1 items-center gap-3.5 self-stretch rounded-[20px] py-3 pl-3.5"
         aria-current={current ? 'page' : undefined}
       >
-        <AgentBadge agent={app.agent(routine.agentId)} size={40} />
+        <Bot agent={app.agent(routine.agentId)} size={40} />
         <span class="flex min-w-0 flex-1 flex-col">
           <span class="truncate text-15 font-semibold">{routine.name}</span>
           <span class="truncate text-13 text-muted">{describeWhen(routine.when)}</span>

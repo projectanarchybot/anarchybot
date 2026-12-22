@@ -171,8 +171,22 @@ text_enums! {
         /// Also holds the accounts, the keys and the computer.
         Owner = "owner",
     }
-    Shape { Domes = "domes", Pinwheel = "pinwheel", Leaf = "leaf", Ring = "ring" }
-    Color { Orange = "orange", Blue = "blue", Green = "green", Violet = "violet" }
+    Shape {
+        Petals = "petals",
+        Arch = "arch",
+        Clover = "clover",
+        Leaf = "leaf",
+        Shield = "shield",
+        Burst = "burst",
+    }
+    Color {
+        Orange = "orange",
+        Blue = "blue",
+        Green = "green",
+        Violet = "violet",
+        Pink = "pink",
+        Yellow = "yellow",
+    }
     /// How an assistant talks.
     Manner { Direct = "direct", Close = "close", Formal = "formal" }
     /// How long its answers are.
@@ -361,7 +375,7 @@ impl Profile {
             engine,
             model: model.to_owned(),
             folder: None,
-            shape: Shape::Domes,
+            shape: Shape::Arch,
             color: Color::Orange,
             autonomy: Autonomy::Ask,
             tools: Tools::default(),

@@ -24,10 +24,10 @@ export const at = (hour: number, minute: number): number => new Date().setHours(
 export const yesterday = (hour: number): number => at(hour, 0) - DAY
 
 export const agents: Agent[] = [
-  { id: 'nina', name: 'Nina', role: 'Escreve o servidor', team: { delegates: true, calls: [], depth: 3 }, engine: 'claude', model: 'Opus 5.6', shape: 'domes', color: 'orange', spentUsd: 9.1, limitUsd: 20, freeSince: at(14, 32), browses: true },
+  { id: 'nina', name: 'Nina', role: 'Escreve o servidor', team: { delegates: true, calls: [], depth: 3 }, engine: 'claude', model: 'Opus 5.6', shape: 'arch', color: 'orange', spentUsd: 9.1, limitUsd: 20, freeSince: at(14, 32), browses: true },
   { id: 'ivo', name: 'Ivo', role: 'Revisa e testa', engine: 'claude', model: 'Sonnet 5.6', shape: 'leaf', color: 'green', freeSince: at(13, 52) },
-  { id: 'tobias', name: 'Tobias', role: 'Cuida das integrações', engine: 'codex', model: 'GPT-5.6', shape: 'pinwheel', color: 'blue', freeSince: at(14, 10) },
-  { id: 'dora', name: 'Dora', role: 'Desenha as telas', engine: 'codex', model: 'GPT-5.6', shape: 'ring', color: 'violet', freeSince: yesterday(17) },
+  { id: 'tobias', name: 'Tobias', role: 'Cuida das integrações', engine: 'codex', model: 'GPT-5.6', shape: 'clover', color: 'blue', freeSince: at(14, 10) },
+  { id: 'dora', name: 'Dora', role: 'Desenha as telas', engine: 'codex', model: 'GPT-5.6', shape: 'shield', color: 'pink', freeSince: yesterday(17) },
 ]
 
 const models: Workspace['models'] = { claude: ['Opus 5.6', 'Sonnet 5.6', 'Haiku 5.5'], codex: ['GPT-5.6', 'GPT-5.6 mini'] }
@@ -431,7 +431,7 @@ export const teamwork: Conversation = {
 /** What the coordinator of the demo proposes, whatever the goal. */
 export function proposedFor(engine: Engine, model: string): Profile[] {
   const one = (name: string, role: string, more: Partial<Profile>): Profile => ({
-    ...profileOf({ id: '', name, role, engine, model, shape: 'domes', color: 'orange' }),
+    ...profileOf({ id: '', name, role, engine, model, shape: 'arch', color: 'orange' }),
     instructions: `Você ${role.toLocaleLowerCase()}.`,
     ...more,
   })

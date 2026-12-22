@@ -871,7 +871,7 @@ mod tests {
             engine: Engine::Claude,
             model: model.to_owned(),
             folder: folder.map(str::to_owned),
-            shape: Shape::Domes,
+            shape: Shape::Arch,
             color: Color::Orange,
             autonomy: Autonomy::Ask,
             tools: Tools::default(),

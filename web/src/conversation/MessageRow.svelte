@@ -10,7 +10,7 @@
   import type { ConversationView, MessageView } from '../lib/conversation.svelte'
   import { timeOfDay } from '../lib/format'
   import { engineNames, t } from '../lib/texts'
-  import AgentBadge from '../ui/AgentBadge.svelte'
+  import Bot from '../ui/Bot.svelte'
   import Icon from '../ui/Icon.svelte'
   import Markdown from '../ui/Markdown.svelte'
   import Tag from '../ui/Tag.svelte'
@@ -46,7 +46,7 @@
     tabindex="-1"
     bind:this={row}
   >
-    <div class="flex items-start mid:row-span-2"><AgentBadge {agent} size={narrow.current ? 30 : 36} /></div>
+    <div class="flex items-start mid:row-span-2"><Bot {agent} size={narrow.current ? 30 : 36} /></div>
     <header class="flex min-h-[30px] items-center gap-2 mid:min-h-6">
       <h2 class="font-semibold">{agent.name}</h2>
       <span class="text-13 text-muted max-mid:hidden">{engineNames[agent.engine]}</span>

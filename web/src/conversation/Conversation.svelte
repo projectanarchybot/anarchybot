@@ -20,7 +20,7 @@
   import { newAgentHref } from '../lib/route'
   import { t } from '../lib/texts'
   import { panelPart } from '../panels/load'
-  import BadgeStack from '../ui/BadgeStack.svelte'
+  import BotStack from '../ui/BotStack.svelte'
   import Button from '../ui/Button.svelte'
   import IconButton from '../ui/IconButton.svelte'
   import Segmented from '../ui/Segmented.svelte'
@@ -144,7 +144,7 @@
           {narrow.current ? names : t.teamIn(names, app.workspace?.project?.name ?? '')}
         </p>
       </div>
-      {#if !narrow.current}<BadgeStack {agents} />{/if}
+      {#if !narrow.current}<BotStack {agents} />{/if}
       {#if !beside && run}
         <Button class="h-11 px-3.5 tabular-nums" onclick={() => (following = true)}>
           <span class="sr-only">{t.showFlow}:</span>

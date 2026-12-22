@@ -7,7 +7,7 @@
   import { t } from '../lib/page-texts'
   import AssembleButton from '../team/AssembleButton.svelte'
   import { engineOptions } from '../lib/texts'
-  import AgentBadge from '../ui/AgentBadge.svelte'
+  import Bot from '../ui/Bot.svelte'
   import Alert from '../ui/Alert.svelte'
   import Button from '../ui/Button.svelte'
   import Field from '../ui/Field.svelte'
@@ -62,7 +62,7 @@
           aria-label="{t.form.shapes[one.shape]}, {t.form.colors[one.color]}"
           bind:group={look}
         />
-        <AgentBadge agent={one} size={52} />
+        <Bot agent={one} size={52} />
       </label>
     {/each}
   </fieldset>

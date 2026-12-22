@@ -3,7 +3,7 @@
   import type { NameProblem } from '../lib/agents'
   import type { Profile } from '../lib/protocol'
   import { t } from '../lib/page-texts'
-  import AgentBadge from '../ui/AgentBadge.svelte'
+  import Bot from '../ui/Bot.svelte'
   import Field from '../ui/Field.svelte'
   import IconButton from '../ui/IconButton.svelte'
   import Segmented from '../ui/Segmented.svelte'
@@ -18,7 +18,7 @@
 
 <li class="card" aria-labelledby="{id}-name">
   <div class="flex items-center gap-3">
-    <AgentBadge agent={profile} size={40} />
+    <Bot agent={profile} size={40} />
     <h3 class="min-w-0 flex-1 truncate text-16 font-semibold" id="{id}-name">{profile.name}</h3>
     <IconButton icon="x" label={t.takeOut(profile.name)} look="outline" size={40} onclick={onremove} />
   </div>

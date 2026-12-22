@@ -54,7 +54,7 @@ pub(crate) mod tests {
                 engine: Engine::Codex,
                 model: String::new(),
                 folder: None,
-                shape: Shape::Ring,
+                shape: Shape::Shield,
                 color: Color::Blue,
                 autonomy: Autonomy::Ask,
                 tools: Tools::default(),

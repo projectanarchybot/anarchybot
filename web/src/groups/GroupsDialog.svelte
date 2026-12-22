@@ -2,7 +2,7 @@
   import { useApp } from '../lib/app.svelte'
   import type { Group } from '../lib/protocol'
   import { t } from '../lib/page-texts'
-  import BadgeStack from '../ui/BadgeStack.svelte'
+  import BotStack from '../ui/BotStack.svelte'
   import Confirm from '../ui/Confirm.svelte'
   import IconButton from '../ui/IconButton.svelte'
   import Modal from '../ui/Modal.svelte'
@@ -27,7 +27,7 @@
     <ul>
       {#each groups as group (group.id)}
         <li class="flex min-h-14 items-center gap-3">
-          <BadgeStack agents={app.agentsOf(group.agentIds)} size={24} />
+          <BotStack agents={app.agentsOf(group.agentIds)} size={24} />
           <span class="min-w-0 flex-1 truncate font-medium">{group.name}</span>
           <IconButton icon="pencil" label={t.groups.change(group.name)} size={44} onclick={() => (changing = group)} />
           <IconButton icon="trash" label={t.groups.remove(group.name)} size={44} onclick={() => (removing = group)} />

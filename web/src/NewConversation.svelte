@@ -12,7 +12,7 @@
   import { NEW_AGENT_ID, newAgentHref, newId } from './lib/route'
   import { t } from './lib/page-texts'
   import ProjectSelect from './projects/ProjectSelect.svelte'
-  import AgentBadge from './ui/AgentBadge.svelte'
+  import Bot from './ui/Bot.svelte'
   import Alert from './ui/Alert.svelte'
   import Button from './ui/Button.svelte'
   import Dialog from './ui/Dialog.svelte'
@@ -132,11 +132,11 @@
                 <!-- On a phone there is room for the badge only, and a tap takes the agent out. -->
                 {#if narrow.current}
                   <button type="button" class="finger flex rounded-xl" aria-label={t.takeOut(agent.name)} onclick={() => takeOut(agent.id)}>
-                    <AgentBadge {agent} />
+                    <Bot {agent} />
                   </button>
                 {:else}
                   <span class="flex h-9 items-center gap-2 rounded-full bg-field pr-1.5 pl-1.5 font-medium">
-                    <AgentBadge {agent} size={24} />{agent.name}
+                    <Bot {agent} size={24} />{agent.name}
                     <button type="button" class="flex size-6 items-center justify-center rounded-full text-muted" aria-label={t.takeOut(agent.name)} onclick={() => takeOut(agent.id)}>
                       <Icon name="x" size={14} />
                     </button>

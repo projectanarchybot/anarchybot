@@ -5,7 +5,7 @@
   import type { CallAddress, Flow, Routine, RoutinePlan, Routines, Workspace } from '../lib/protocol'
   import { newId, routineHref, ROUTINES } from '../lib/route'
   import { t } from '../lib/page-texts'
-  import AgentBadge from '../ui/AgentBadge.svelte'
+  import Bot from '../ui/Bot.svelte'
   import Button from '../ui/Button.svelte'
   import Confirm from '../ui/Confirm.svelte'
   import Segmented from '../ui/Segmented.svelte'
@@ -132,7 +132,7 @@
     <div class="flex flex-col gap-2">
       <span class="font-medium" aria-hidden="true">{t.routinesPage.who}</span>
       <span class="relative">
-        <span class="pointer-events-none absolute top-2.5 left-3 z-10"><AgentBadge {agent} size={28} /></span>
+        <span class="pointer-events-none absolute top-2.5 left-3 z-10"><Bot {agent} size={28} /></span>
         <Select class="w-full [&_select]:pl-13!" aria-label={t.routinesPage.who} value={draft.agentId} onchoose={(id) => (draft.agentId = id)}>
           {#each agents as one (one.id)}
             <option value={one.id}>{one.name}</option>

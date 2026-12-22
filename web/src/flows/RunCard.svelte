@@ -3,7 +3,7 @@
   import { duration } from '../lib/format'
   import type { FlowRun } from '../lib/protocol'
   import { t } from '../lib/page-texts'
-  import AgentBadge from '../ui/AgentBadge.svelte'
+  import Bot from '../ui/Bot.svelte'
   import Button from '../ui/Button.svelte'
   import Icon from '../ui/Icon.svelte'
 
@@ -58,7 +58,7 @@
         >
           {#if mark(index) === 'done'}<Icon name="check" size={13} />{/if}
         </span>
-        <AgentBadge {agent} size={28} />
+        <Bot {agent} size={28} />
         <span class="flex min-w-0 flex-1 flex-col">
           <span class="truncate leading-5 font-medium" title={step.task}>{step.task}</span>
           <span class={['text-12', said.tone]}>{agent.name}, {said.text}</span>

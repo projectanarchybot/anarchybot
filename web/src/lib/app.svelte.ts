@@ -1,6 +1,7 @@
-import { createContext } from 'svelte'
+import { createContext, untrack } from 'svelte'
 import { MediaQuery, SvelteMap } from 'svelte/reactivity'
 import { begin } from './begin'
+import { roughNow } from './clock.svelte'
 import { ConversationView, type MessageView } from './conversation.svelte'
 import type {
   Agent,
@@ -24,12 +25,16 @@ import type {
   Workspace,
 } from './protocol'
 import { conversationHref, NEW_CONVERSATION, newId, panelHref, readRoute, type PanelName, type Route } from './route'
+import { botState, type BotState } from './state'
+import { remembered } from './storage'
 import { t } from './texts'
 
 const BACK_STAYS_MS = 4000
 const MARK_STAYS_MS = 2500
 /** The id of whoever enters with the code of the server. */
 const OWNER = 'owner'
+/** When the person last looked at each bot, and when this device started to keep it. */
+const SEEN = 'anarchy.seen'
 
 /** Below this, one screen at a time. */
 export const narrow = new MediaQuery('width < 820px')
@@ -67,6 +72,9 @@ export class App {
   readonly canAttach: boolean
 
   #connection: Connection
+  #seen = readSeen()
+  /** The conversation on screen in a visible tab. */
+  #watched: string | undefined
   #conversations = new SvelteMap<string, ConversationView>()
   #agents = $derived(new Map(this.workspace?.agents.map((agent) => [agent.id, agent])))
   /** The address of the page on screen. */
@@ -99,7 +107,7 @@ export class App {
   /** An id the workspace does not know yet gets a stand-in, so the rest of the page still shows. */
   agent(id: string): Agent {
     return (
-      this.#agents.get(id) ?? { id, name: '?', role: '', engine: 'claude', model: '', shape: 'ring', color: 'violet', removed: true }
+      this.#agents.get(id) ?? { id, name: '?', role: '', engine: 'claude', model: '', shape: 'shield', color: 'violet', removed: true }
     )
   }
 
@@ -172,8 +180,38 @@ export class App {
     this.settings = await this.ask(question)
   }
 
+  /** Whom the person is writing to: who is called, or who answered last, or the first there. */
+  listeningTo = $derived.by(() => {
+    const conversation = this.current
+    if (!conversation?.draft.trim()) return
+    const called = conversation.agentIds.find((id) => conversation.draft.includes(`@${this.agent(id).name}`))
+    return called ?? conversation.messages.findLast((message) => message.agentId)?.agentId ?? conversation.agentIds[0]
+  })
+
+  stateOf(agentId: string): BotState {
+    if (!this.workspace) return 'resting'
+    return botState(this.workspace, agentId, {
+      listening: this.listeningTo === agentId,
+      seenAt: this.#seen.agents.get(agentId) ?? this.#seen.since,
+      now: roughNow(),
+    })
+  }
+
+  /** What was on screen until now, and what is from now on, was seen. */
+  #see(conversationId?: string): void {
+    const conversation = this.workspace?.conversations.find((one) => one.id === conversationId)
+    if (!conversation) return
+    for (const agentId of conversation.agentIds) this.#seen.agents.set(agentId, Date.now())
+    remembered.write(SEEN, JSON.stringify({ since: this.#seen.since, agents: [...this.#seen.agents] }))
+  }
+
   /** What a visible tab shows, so that no notice is sent about it. */
   watching(conversationId?: string): void {
+    untrack(() => {
+      this.#see(this.#watched)
+      this.#see(conversationId)
+    })
+    this.#watched = conversationId
     this.#connection.watching?.(conversationId)
   }
 
@@ -426,6 +464,19 @@ export class App {
     this.route = { page: 'home' }
     this.composing = true
   }
+}
+
+function readSeen() {
+  let since = Date.now()
+  let agents: [string, number][] = []
+  try {
+    const kept = JSON.parse(remembered.read(SEEN) ?? 'null') as { since: number; agents: [string, number][] } | null
+    if (kept) ({ since, agents } = kept)
+  } catch {
+    // What was kept cannot be read: it starts again.
+  }
+  remembered.write(SEEN, JSON.stringify({ since, agents }))
+  return { since, agents: new SvelteMap(agents) }
 }
 
 export const [useApp, provideApp] = createContext<App>()

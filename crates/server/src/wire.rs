@@ -1082,6 +1082,9 @@ enum State {
         since: i64,
         #[serde(skip_serializing_if = "Option::is_none")]
         step: Option<Use>,
+        /// Some of its answer was already written.
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        writing: bool,
     },
     Waiting {
         since: i64,
@@ -1126,6 +1129,31 @@ impl Doing {
     pub(crate) fn is_working(&self) -> bool {
         matches!(self.state, State::Working { .. })
     }
+
+    /// Carries over what was already known of the same turn.
+    pub(crate) fn keep_writing(&mut self, before: &Self) {
+        if let (
+            State::Working { since, writing, .. },
+            State::Working {
+                since: earlier,
+                writing: true,
+                ..
+            },
+        ) = (&mut self.state, &before.state)
+            && since == earlier
+            && self.agent_id == before.agent_id
+        {
+            *writing = true;
+        }
+    }
+
+    /// Whether this is news: the first words of the answer of whoever works.
+    pub(crate) fn start_writing(&mut self) -> bool {
+        let State::Working { writing, .. } = &mut self.state else {
+            return false;
+        };
+        !std::mem::replace(writing, true)
+    }
 }
 
 impl From<Activity> for Doing {
@@ -1134,6 +1162,7 @@ impl From<Activity> for Doing {
             ActivityState::Working { since, step } => State::Working {
                 since,
                 step: step.map(|(kind, target)| Use { kind, target }),
+                writing: false,
             },
             ActivityState::Waiting {
                 since,

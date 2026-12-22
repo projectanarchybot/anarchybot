@@ -1,7 +1,7 @@
 import { DEEPEST, type Agent, type AgentColor, type AgentShape, type Profile, type Teamwork, type Workspace } from './protocol'
 
-export const SHAPES: readonly AgentShape[] = ['domes', 'pinwheel', 'leaf', 'ring']
-export const COLORS: readonly AgentColor[] = ['orange', 'blue', 'green', 'violet']
+export const SHAPES: readonly AgentShape[] = ['petals', 'arch', 'clover', 'leaf', 'shield', 'burst']
+export const COLORS: readonly AgentColor[] = ['violet', 'orange', 'blue', 'green', 'pink', 'yellow']
 
 /** How an agent starts: it asks nobody. */
 export const ALONE: Teamwork = { delegates: false, calls: [], depth: DEEPEST }
@@ -39,8 +39,8 @@ export function newProfile({ agents, models }: Workspace, name = ''): Profile {
     instructions: '',
     engine: 'claude',
     model: models.claude[0] ?? '',
-    shape: SHAPES.find((shape) => others.every((agent) => agent.shape !== shape)) ?? 'domes',
-    color: COLORS.find((color) => others.every((agent) => agent.color !== color)) ?? 'orange',
+    shape: SHAPES.find((shape) => others.every((agent) => agent.shape !== shape)) ?? 'petals',
+    color: COLORS.find((color) => others.every((agent) => agent.color !== color)) ?? 'violet',
     autonomy: 'ask',
     tools: { files: true, commands: true, web: false, browser: false, connectors: [], skills: [] },
     team: ALONE,

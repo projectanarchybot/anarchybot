@@ -9,6 +9,8 @@
     violet: 'bg-violet-soft text-violet-ink',
     red: 'bg-red-soft text-red-ink',
     green: 'bg-green-soft text-green-ink',
+    pink: 'bg-pink-soft text-pink-ink',
+    yellow: 'bg-yellow-soft text-yellow-ink',
     pillGreen: 'bg-pill-green-soft text-pill-green',
     pillOrange: 'bg-pill-orange-soft text-pill-orange',
   }

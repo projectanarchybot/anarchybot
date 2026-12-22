@@ -5,7 +5,7 @@
   import type { Memory } from '../lib/protocol'
   import { notesHref, pageHref } from '../lib/route'
   import { t } from '../lib/page-texts'
-  import AgentBadge from '../ui/AgentBadge.svelte'
+  import Bot from '../ui/Bot.svelte'
   import Alert from '../ui/Alert.svelte'
   import Icon from '../ui/Icon.svelte'
   import { more } from '../ui/moreIcons'
@@ -124,7 +124,7 @@
             href={notesHref(agentId)}
             aria-current={agentId === notesOf ? 'page' : undefined}
           >
-            <AgentBadge {agent} size={28} />
+            <Bot {agent} size={28} />
             <span class="min-w-0 flex-1 truncate font-medium">{agent.name}</span>
             <span class="text-13 text-muted">{t.memoryPage.notes(count)}</span>
           </a>

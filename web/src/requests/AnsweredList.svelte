@@ -4,7 +4,7 @@
   import { since } from '../lib/format'
   import type { AnsweredRequest, Approval } from '../lib/protocol'
   import { t } from '../lib/page-texts'
-  import AgentBadge from '../ui/AgentBadge.svelte'
+  import Bot from '../ui/Bot.svelte'
   import Tag from '../ui/Tag.svelte'
 
   type Props = { answered: AnsweredRequest[] }
@@ -24,7 +24,7 @@
       {const answer = $derived(one.approval.answer ?? 'expired')}
       {const other = $derived(app.otherPerson(one.approval.by))}
       <li class="flex min-h-17 items-center gap-3">
-        <AgentBadge agent={app.agent(one.agentId)} />
+        <Bot agent={app.agent(one.agentId)} />
         <span class="flex min-w-0 flex-1 flex-col">
           <span class="truncate leading-5 font-medium" title={one.approval.target}>{one.approval.target}</span>
           <span class="truncate text-12 text-muted">

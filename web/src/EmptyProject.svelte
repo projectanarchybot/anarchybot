@@ -6,7 +6,7 @@
   import type { Workspace } from './lib/protocol'
   import { t } from './lib/texts'
   import ProjectSelect from './projects/ProjectSelect.svelte'
-  import AgentBadge from './ui/AgentBadge.svelte'
+  import Bot from './ui/Bot.svelte'
   import Alert from './ui/Alert.svelte'
   import Icon from './ui/Icon.svelte'
   import IconButton from './ui/IconButton.svelte'
@@ -67,7 +67,7 @@
           <label class="agent">
             <input type="checkbox" class="sr-only" value={agent.id} bind:group={chosen} />
             <span class="flex items-start justify-between">
-              <AgentBadge {agent} size={44} />
+              <Bot {agent} size={44} />
               <span class="tick"><Icon name="check" size={15} /></span>
             </span>
             <span class="flex flex-col gap-0.5">

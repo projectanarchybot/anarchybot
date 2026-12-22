@@ -11,7 +11,7 @@
   import Tabs from '../Tabs.svelte'
   import AssembleButton from '../team/AssembleButton.svelte'
   import ViewSwitch from '../team/ViewSwitch.svelte'
-  import AgentBadge from '../ui/AgentBadge.svelte'
+  import Bot from '../ui/Bot.svelte'
   import IconButton from '../ui/IconButton.svelte'
   import Pill from '../ui/Pill.svelte'
 
@@ -44,14 +44,14 @@
           <a href={agentHref(agent.id)} class={['block rounded-full', current && 'outline-2 -outline-offset-2 outline-ink']} aria-current={current ? 'page' : undefined}>
             {#if working}
               <Pill lit top={working.step ? doing(working.step) : (working.title ?? t.agentState.working)} bottom={agent.name}>
-                {#snippet lead()}<AgentBadge {agent} size={40} />{/snippet}
+                {#snippet lead()}<Bot {agent} size={40} state={app.stateOf(agent.id)} />{/snippet}
                 {#snippet end()}
                   <span class="pr-1 text-[17px] font-medium text-pill-green tabular-nums">{stopwatch(now() - working.since)}</span>
                 {/snippet}
               </Pill>
             {:else}
               <span class="flex h-16 items-center gap-3 rounded-full surface px-3">
-                <AgentBadge {agent} size={40} />
+                <Bot {agent} size={40} state={app.stateOf(agent.id)} />
                 <span class="flex min-w-0 flex-col">
                   <span class="truncate leading-5 font-semibold">{agent.name}</span>
                   <span class="truncate text-12 text-muted">

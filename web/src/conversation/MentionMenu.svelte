@@ -6,7 +6,7 @@
 <script lang="ts">
   import type { Activity, Agent } from '../lib/protocol'
   import { t } from '../lib/texts'
-  import AgentBadge from '../ui/AgentBadge.svelte'
+  import Bot from '../ui/Bot.svelte'
   import Button from '../ui/Button.svelte'
   import Icon from '../ui/Icon.svelte'
 
@@ -61,7 +61,7 @@
           onclick={() => onpick(agent)}
           {@attach index === at && keepInView}
         >
-          <AgentBadge {agent} />
+          <Bot {agent} />
           <span class="flex min-w-0 flex-1 flex-col">
             <span class="truncate leading-5 font-semibold">{agent.name}</span>
             <span class="truncate text-13 leading-[18px] text-muted">{agent.role}</span>

@@ -6,7 +6,7 @@
   import type { Request } from '../lib/protocol'
   import { conversationHref } from '../lib/route'
   import { t } from '../lib/page-texts'
-  import AgentBadge from '../ui/AgentBadge.svelte'
+  import Bot from '../ui/Bot.svelte'
   import Button from '../ui/Button.svelte'
   import Icon from '../ui/Icon.svelte'
   import Tag from '../ui/Tag.svelte'
@@ -34,7 +34,7 @@
 
 <article class={['card', first && 'first']} aria-labelledby={id}>
   <div class="flex items-center gap-3.5">
-    <AgentBadge {agent} size={44} />
+    <Bot {agent} size={44} state="waiting" />
     <div class="min-w-0 flex-1">
       <h2 class="text-18 font-semibold max-mid:text-16" {id}>{t.requestNames[approval.kind]}</h2>
       <p class="truncate text-13 text-muted">
