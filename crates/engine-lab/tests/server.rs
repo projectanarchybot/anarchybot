@@ -10,6 +10,8 @@ mod entering;
 mod files;
 #[path = "server/history.rs"]
 mod history;
+#[path = "server/notices.rs"]
+mod notices;
 #[path = "server/permissions.rs"]
 mod permissions;
 #[path = "server/projects.rs"]
@@ -47,6 +49,8 @@ const ROUNDS: usize = 15;
 /// Where a server keeps its things, so that it can be started again over them.
 struct Folders {
     root: TempDir,
+    /// Where Telegram and a push service of ours answer, for the tests of the notices.
+    away: Option<String>,
 }
 
 impl Folders {
@@ -67,7 +71,7 @@ impl Folders {
             let fake = env!("CARGO_BIN_EXE_fake-cli");
             std::os::unix::fs::symlink(fake, root.path().join(tool))?;
         }
-        Ok(Self { root })
+        Ok(Self { root, away: None })
     }
 
     fn config(&self, ping_every: Duration) -> Config {
@@ -86,8 +90,8 @@ impl Folders {
                 codex: path("codex"),
             },
             ping_every,
-            telegram_api: None,
-            push_service: None,
+            telegram_api: self.away.clone(),
+            push_service: self.away.clone(),
         }
     }
 }

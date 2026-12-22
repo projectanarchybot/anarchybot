@@ -2,7 +2,6 @@
 //! tells back what it was sent.
 
 use std::{
-    net::Ipv4Addr,
     sync::{
         Arc, Mutex, PoisonError,
         atomic::{AtomicBool, Ordering},
@@ -20,7 +19,8 @@ use axum::{
     routing::{any, post},
 };
 use serde_json::{Value, json};
-use tokio::{net::TcpListener, task::JoinHandle};
+
+use crate::serving::Serving;
 
 /// What the server received: the path and the `authorization` of each request.
 type Seen = Arc<Mutex<Vec<(String, String)>>>;
@@ -36,15 +36,8 @@ const SESSION: &str = "session-1";
 /// Listening on this machine until dropped.
 #[derive(Debug)]
 pub struct FakeMcp {
-    origin: String,
+    serving: Serving,
     shared: Shared,
-    serving: JoinHandle<()>,
-}
-
-impl Drop for FakeMcp {
-    fn drop(&mut self) {
-        self.serving.abort();
-    }
 }
 
 impl FakeMcp {
@@ -52,29 +45,20 @@ impl FakeMcp {
     ///
     /// Fails when no port can be had.
     pub async fn start() -> Result<Self> {
-        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await?;
-        let origin = format!("http://{}", listener.local_addr()?);
         let shared = Shared::default();
         let router = Router::new()
             .route("/echo", any(echo))
             .route("/{way}", post(serve))
             .with_state(shared.clone());
-        let serving = tokio::spawn(async move {
-            // Ends only when aborted.
-            let _ = axum::serve(listener, router).await;
-        });
-        Ok(Self {
-            origin,
-            shared,
-            serving,
-        })
+        let serving = Serving::start(router).await?;
+        Ok(Self { serving, shared })
     }
 
     /// The address of one way of behaving: `json`, `sse`, `locked`, `slow`, `big`, `moved`, or
     /// `echo`, which is not an MCP server.
     #[must_use]
     pub fn address(&self, way: &str) -> String {
-        format!("{}/{way}", self.origin)
+        format!("{}/{way}", self.serving.origin)
     }
 
     /// While down, every MCP request is answered as by a proxy whose server is gone.
