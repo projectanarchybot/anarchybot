@@ -11,6 +11,8 @@
   let { tools = $bindable(), connectors }: Props = $props()
 
   const app = useApp()
+  /** Files and commands are of who works with code, and only asked about with everything shown. */
+  const shown = $derived(app.advanced ? own : own.filter(({ key }) => key === 'web' || key === 'browser'))
   /** Without one on the machine of the server, the line says what to install. */
   const installed = $derived(app.workspace?.browser === true)
 
@@ -35,9 +37,9 @@
 {/snippet}
 
 <section class="card flex-1 gap-2.5!">
-  <h3 class="text-15 font-semibold">{t.form.tools}</h3>
+  <h3 class="text-15 font-semibold">{app.advanced ? t.form.tools : t.form.appsUsed}</h3>
   <ul class="flex flex-col gap-1">
-    {#each own as { key, icon } (key)}
+    {#each shown as { key, icon } (key)}
       {const missing = $derived(key === 'browser' && !installed)}
       {@render line(
         icon,

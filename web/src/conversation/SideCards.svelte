@@ -4,6 +4,7 @@
   import type { ConversationView } from '../lib/conversation.svelte'
   import { since } from '../lib/format'
   import type { AnsweredRequest } from '../lib/protocol'
+  import { agentHref } from '../lib/route'
   import { STATE_TINTS } from '../lib/state'
   import { t } from '../lib/page-texts'
   import Bot from '../ui/Bot.svelte'
@@ -74,7 +75,7 @@
       <li class="flex min-h-14 items-center gap-3">
         <Bot {agent} size={40} {state} />
         <span class="flex min-w-0 flex-1 flex-col">
-          <span class="truncate leading-5 font-semibold">{agent.name}</span>
+          <a class="truncate leading-5 font-semibold" href={agentHref(agent.id)}>{agent.name}</a>
           <span class={['truncate text-13', STATE_TINTS[state]]}>
             {state === 'resting' ? agent.role : t.botState[state]}
           </span>

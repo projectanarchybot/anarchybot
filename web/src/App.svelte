@@ -74,7 +74,9 @@
   $effect(() => app.watching(visible ? app.currentId : undefined))
 
   /** The pages that show whom to talk to beside them. */
-  const talking = $derived(['home', 'chats', 'conversation', 'browser', 'folder'].includes(app.route.page))
+  const talking = $derived(
+    ['home', 'chats', 'conversation', 'browser', 'folder'].includes(app.route.page) || (app.route.page === 'agents' && !app.advanced),
+  )
   /** On a phone the contacts are a screen of their own. */
   const listing = $derived(narrow.current && app.route.page === 'chats')
   const title = $derived.by(() => {

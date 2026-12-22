@@ -3,9 +3,9 @@
   import { atWork, choosable, nameProblem, newProfile, sameProfile, type NameProblem } from '../lib/agents'
   import { now } from '../lib/clock.svelte'
   import { since } from '../lib/format'
-  import type { Profile, Workspace } from '../lib/protocol'
+  import type { Persona, Profile, Workspace } from '../lib/protocol'
   import { why } from '../lib/refusal'
-  import { agentHref, AGENTS, NEW_AGENT_ID, newId } from '../lib/route'
+  import { agentHref, AGENTS, CHATS, conversationHref, NEW_AGENT_ID, newConversationHref, newId } from '../lib/route'
   import { t } from '../lib/page-texts'
   import Bot from '../ui/Bot.svelte'
   import Alert from '../ui/Alert.svelte'
@@ -16,12 +16,14 @@
   import Segmented from '../ui/Segmented.svelte'
   import Select from '../ui/Select.svelte'
   import Unsaved from '../ui/Unsaved.svelte'
+  import BotRoutines from './BotRoutines.svelte'
   import LimitCard from './LimitCard.svelte'
   import LookPicker from './LookPicker.svelte'
   import ModelChoice from './ModelChoice.svelte'
   import SkillList from './SkillList.svelte'
   import TeamFields from './TeamFields.svelte'
   import ToolList from './ToolList.svelte'
+  import { TALKS, talkOf, type Talk } from './talk'
 
   /** The page shows one form per agent, made again for another one. */
   type Props = { workspace: Workspace; agentId: string; suggestedName?: string }
@@ -38,12 +40,25 @@
   let busy = $state(false)
   let justSaved = $state(false)
   let removing = $state(false)
+  /** How the assistant talks with this person, which is of the person and not of the bot. */
+  let persona = $state.raw<Persona>()
+  let talk = $state<Talk>('warm')
 
   const isNew = $derived(agentId === NEW_AGENT_ID)
   const agent = $derived(app.agent(agentId))
   const others = $derived(choosable(workspace.agents).filter((other) => other.id !== agentId))
   const working = $derived(atWork(workspace, agentId))
-  const dirty = $derived(saved !== undefined && draft !== undefined && !sameProfile(draft, saved))
+  const assistant = $derived(agentId === app.assistantId)
+  const talked = $derived(persona !== undefined && talk !== talkOf(persona))
+  const dirty = $derived(saved !== undefined && draft !== undefined && (talked || !sameProfile(draft, saved)))
+  const latest = $derived(workspace.conversations.find((one) => one.agentIds.length === 1 && one.agentIds[0] === agentId))
+  /** Where leaving leads: the list of agents is only there with everything shown. */
+  const back = $derived(app.advanced ? AGENTS : latest ? conversationHref(latest.id) : CHATS)
+  const words = $derived(
+    app.advanced
+      ? { title: t.form.autonomy, names: t.form.autonomyNames, help: t.form.autonomyHelp }
+      : { title: t.form.before, names: t.form.beforeNames, help: t.form.beforeHelp },
+  )
   const status = $derived.by(() => {
     if (isNew) return t.form.newHint
     if (working) return working.title === undefined ? t.agentState.working : t.form.workingIn(working.title)
@@ -60,6 +75,17 @@
     else app.ask({ type: 'profile', agentId }).then(start, (error: unknown) => (loadFailure = why(error)))
   }
   load()
+  $effect(() => {
+    if (assistant && !persona) {
+      app.ask({ type: 'persona' }).then(
+        (told) => {
+          persona = told
+          talk = talkOf(told)
+        },
+        () => {},
+      )
+    }
+  })
   // The connectors to choose among. Without them the form still works.
   app.change({ type: 'settings' }).catch(() => {})
 
@@ -74,6 +100,11 @@
     saveFailure = undefined
     try {
       await app.ask({ type: isNew ? 'createAgent' : 'updateAgent', agentId: id, profile })
+      if (persona && talked) {
+        const next = { ...persona, ...TALKS[talk] }
+        await app.ask({ type: 'setPersona', persona: next })
+        persona = next
+      }
       saved = profile
       justSaved = true
       if (isNew) location.replace(agentHref(id))
@@ -89,7 +120,7 @@
       await app.ask({ type: 'removeAgent', agentId })
       // Nothing left to keep from being lost.
       saved = draft && $state.snapshot(draft)
-      location.replace(AGENTS)
+      location.replace(app.advanced ? AGENTS : CHATS)
     } catch (error) {
       saveFailure = why(error)
     }
@@ -117,12 +148,17 @@
     >
       <header class="flex flex-none items-center gap-4 max-mid:gap-2.5 max-mid:px-3 max-mid:py-2 mid:h-26 mid:px-7">
         {#if narrow.current}
-          <IconButton icon="chevronLeft" label={t.back} size={44} iconSize={22} href={AGENTS} />
+          <IconButton icon="chevronLeft" label={t.back} size={44} iconSize={22} href={back} />
           <span class="flex-1"></span>
         {:else}
           {@render identity(draft, 60)}
         {/if}
         <span class="text-13 text-muted" role="status">{justSaved && !dirty ? t.form.saved : ''}</span>
+        {#if app.participates && !isNew}
+          <a class="flex h-11 items-center rounded-full surface px-4 font-medium" href={latest ? conversationHref(latest.id) : newConversationHref(agentId)}>
+            {t.form.talkToIt}
+          </a>
+        {/if}
         {#if app.participates}
           {#if !narrow.current && !isNew}<Button look="quiet" onclick={() => (removing = true)}>{t.remove}</Button>{/if}
           <Button look="strong" class="h-10 px-4.5 max-mid:h-11" type="submit" aria-busy={busy}>{t.form.save}</Button>
@@ -140,7 +176,11 @@
         <fieldset class="contents" disabled={!app.participates}>
         <div class="flex flex-none flex-col gap-3.5 @min-[640px]:flex-1 @min-[640px]:flex-row">
           <div class="flex min-w-0 flex-1 flex-col gap-3.5">
-            <section class="card">
+            <section class="card items-center">
+              <Bot agent={draft} size={148} state="listening" />
+              <LookPicker bind:shape={draft.shape} bind:color={draft.color} />
+            </section>
+            <section class="card flex-1">
               <Field label={t.form.name} error={nameError && t.form.nameProblem[nameError]}>
                 {#snippet children(field)}
                   <input class="control h-12 max-mid:text-16" autocomplete="off" {...field} bind:value={draft!.name} oninput={() => (nameError = undefined)} />
@@ -151,49 +191,58 @@
                   <input class="control h-12 max-mid:text-16" autocomplete="off" placeholder={t.form.rolePlaceholder} {...field} bind:value={draft!.role} />
                 {/snippet}
               </Field>
-              <LookPicker bind:shape={draft.shape} bind:color={draft.color} />
-            </section>
-            <section class="card flex-1">
-              <h3 class="text-15 font-semibold" id="instructions">{t.form.instructions}</h3>
+              <h3 class="text-15 font-semibold" id="instructions">{app.advanced ? t.form.instructions : t.form.does}</h3>
               <textarea
-                class="control min-h-40 flex-1 resize-none py-3.5 max-mid:text-16"
+                class="control min-h-32 flex-1 resize-none py-3.5 max-mid:text-16"
                 aria-labelledby="instructions"
                 placeholder={t.form.instructionsPlaceholder}
                 bind:value={draft.instructions}
               ></textarea>
+              {#if persona}
+                <h3 class="text-15 font-semibold">{t.form.talk}</h3>
+                <Segmented
+                  label={t.form.talk}
+                  fill
+                  options={(['short', 'explained', 'warm'] as const).map((value) => ({ value, label: t.form.talkNames[value] }))}
+                  bind:value={talk}
+                />
+              {/if}
             </section>
-            {#if app.owns}
-              <LimitCard bind:limit={draft.limitUsd} spent={isNew ? 0 : (agent.spentUsd ?? 0)} estimated={!isNew && agent.spentEstimated} unpriced={draft.model.startsWith('@')} />
-            {/if}
           </div>
 
           <div class="flex min-w-0 flex-1 flex-col gap-3.5">
             <section class="card gap-3!">
-              <h3 class="text-15 font-semibold">{t.form.model}</h3>
-              <ModelChoice {workspace} bind:engine={draft.engine} bind:model={draft.model} />
-              <Select icon="folder" aria-label={t.form.folder} value={draft.folder ?? ''} onchoose={(folder) => (draft!.folder = folder || undefined)}>
-                <option value="">{t.form.projectFolder}</option>
-                {#each new Set([...workspace.projects.map((project) => project.path), ...(draft.folder ? [draft.folder] : [])]) as path (path)}
-                  <option value={path}>{path}</option>
-                {/each}
-              </Select>
-            </section>
-            <section class="card gap-3!">
-              <h3 class="text-15 font-semibold">{t.form.autonomy}</h3>
+              <h3 class="text-15 font-semibold">{words.title}</h3>
               <Segmented
-                label={t.form.autonomy}
+                label={words.title}
                 fill
-                options={(['read', 'ask', 'act'] as const).map((value) => ({ value, label: t.form.autonomyNames[value] }))}
+                options={(['read', 'ask', 'act'] as const).map((value) => ({ value, label: words.names[value] }))}
                 bind:value={draft.autonomy}
               />
-              <p class="text-13 text-muted">{t.form.autonomyHelp[draft.autonomy]}</p>
+              <p class="text-13 text-muted">{words.help[draft.autonomy]}</p>
             </section>
             <ToolList bind:tools={draft.tools} connectors={app.settings?.connectors ?? []} />
-            <SkillList {workspace} bind:chosen={draft.tools.skills} />
-            <section class="card gap-2.5!">
-              <h3 class="text-15 font-semibold">{t.team.title}</h3>
-              <TeamFields team={draft.team} {others} onchange={(team) => (draft!.team = team)} />
-            </section>
+            {#if !isNew}<BotRoutines {agentId} />{/if}
+            {#if app.advanced}
+              <section class="card gap-3!">
+                <h3 class="text-15 font-semibold">{t.form.model}</h3>
+                <ModelChoice {workspace} bind:engine={draft.engine} bind:model={draft.model} />
+                <Select icon="folder" aria-label={t.form.folder} value={draft.folder ?? ''} onchoose={(folder) => (draft!.folder = folder || undefined)}>
+                  <option value="">{t.form.projectFolder}</option>
+                  {#each new Set([...workspace.projects.map((project) => project.path), ...(draft.folder ? [draft.folder] : [])]) as path (path)}
+                    <option value={path}>{path}</option>
+                  {/each}
+                </Select>
+              </section>
+              {#if app.owns}
+                <LimitCard bind:limit={draft.limitUsd} spent={isNew ? 0 : (agent.spentUsd ?? 0)} estimated={!isNew && agent.spentEstimated} unpriced={draft.model.startsWith('@')} />
+              {/if}
+              <SkillList {workspace} bind:chosen={draft.tools.skills} />
+              <section class="card gap-2.5!">
+                <h3 class="text-15 font-semibold">{t.team.title}</h3>
+                <TeamFields team={draft.team} {others} onchange={(team) => (draft!.team = team)} />
+              </section>
+            {/if}
             {#if narrow.current && !isNew && app.participates}
               <Button look="danger" class="h-12 px-4.5" onclick={() => (removing = true)}>{t.form.removeConfirm(agent.name)}</Button>
             {/if}
@@ -204,7 +253,7 @@
     </form>
   {:else if loadFailure !== undefined}
     <div class="flex flex-col items-start gap-3 p-7">
-      {#if narrow.current}<IconButton icon="chevronLeft" label={t.back} size={44} iconSize={22} href={AGENTS} />{/if}
+      {#if narrow.current}<IconButton icon="chevronLeft" label={t.back} size={44} iconSize={22} href={back} />{/if}
       <Alert>{t.form.notLoaded} {loadFailure}</Alert>
     </div>
   {/if}

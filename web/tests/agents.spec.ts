@@ -82,8 +82,7 @@ test('a name nobody has leads to a new agent with it', async ({ page }) => {
 
 test('on the phone, the list and the form are one screen each', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
-  await page.goto('/?scene=still#/conversas')
-  await page.getByRole('link', { name: 'Apps' }).click()
+  await page.goto('/?scene=still#/apps')
   await page.getByRole('link', { name: 'Agentes' }).click()
   await expect(name(page)).toHaveCount(0)
   await inList(page, 'Nina').click()

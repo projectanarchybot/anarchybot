@@ -197,6 +197,7 @@ test('a project with no agents shows the first steps, and the dialog can still m
 
 test('an agent is loaded from the server, saved, and a refusal is shown', async ({ page }) => {
   const server = await openConversation(page)
+  server.send({ type: 'workspace', workspace: { ...workspace, modes: [{ personId: 'owner', advanced: true }] } })
   await page.evaluate(() => (location.hash = '#/agentes'))
   const profile: Profile = {
     name: 'Nina',
@@ -226,6 +227,19 @@ test('an agent is loaded from the server, saved, and a refusal is shown', async 
   await server.reply('updateAgent')
   await expect(page.getByText('Salvo', { exact: true })).toBeVisible()
   await expect(page.getByRole('alert')).toHaveCount(0)
+})
+
+test('the page of a bot asks nothing about engines until everything is shown', async ({ page }) => {
+  const server = await openConversation(page)
+  await page.evaluate(() => (location.hash = '#/agentes/nina'))
+  const bot = workspace.agents[0]
+  await server.reply('profile', {
+    profile: { ...bot, instructions: 'Leia antes.', autonomy: 'ask', team: { delegates: false, calls: [], depth: 3 }, tools: { files: true, commands: true, web: false, browser: false, connectors: [], skills: [] } } as Profile,
+  })
+  await expect(page.getByRole('textbox', { name: 'O que faz' })).toHaveValue('Leia antes.')
+  await expect(page.getByRole('switch', { name: /Abrir páginas/ })).toBeVisible()
+  await expect(page.getByRole('switch', { name: /Rodar comandos/ })).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'Modelo' })).toHaveCount(0)
 })
 
 /** Drops or pastes a small file on an element, as the system would. */

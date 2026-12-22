@@ -154,6 +154,17 @@ export type FlowRun = {
   steps: (FlowStep & { tookMs?: number })[]
 }
 
+/** How the assistant of a person behaves with them, as they chose it. */
+export type Persona = {
+  /** What it calls the person. Empty for no name. */
+  callsMe: string
+  manner: 'direct' | 'close' | 'formal'
+  length: 'short' | 'medium' | 'complete'
+  /** What it must always have in mind. */
+  remember: string
+  subjects: string[]
+}
+
 /** How one person has the program. Whoever is not listed has the simple screens. */
 export type Mode = {
   personId: string
@@ -771,6 +782,8 @@ export type Question =
   /** The latest requests already answered or expired, newest first. */
   | { type: 'answered' }
   | { type: 'home' }
+  | { type: 'persona' }
+  | { type: 'setPersona'; persona: Persona }
   /** Tries a service of models without keeping anything. */
   | { type: 'testProvider'; id?: string; address: string; key?: string }
   /** What agents asked of one another since `since`, newest first. */
@@ -928,6 +941,7 @@ type ReplyData = {
   lines: DiffLine[]
   answered: AnsweredRequest[]
   home: Home
+  persona: Persona
   settings: Settings
   service: ServiceReport
   code: string
@@ -966,6 +980,7 @@ export const ANSWERED_IN = {
   wholeFile: 'lines',
   answered: 'answered',
   home: 'home',
+  persona: 'persona',
   settings: 'settings',
   setKey: 'settings',
   connect: 'settings',

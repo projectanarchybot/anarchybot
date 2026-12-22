@@ -28,6 +28,7 @@ import {
   type TerminalLine,
   type Workspace,
   type NewMessage,
+  type Persona,
 } from '../protocol'
 import {
   answeredBefore,
@@ -91,6 +92,7 @@ export class DemoServer implements Connection {
   #answered: AnsweredRequest[] = answeredBefore
   #people = new DemoPeople()
   #routines = demoRoutines
+  #persona: Persona = { callsMe: 'Marina', manner: 'close', length: 'medium', remember: '', subjects: [] }
   #desk = new DemoDesk()
   #browser = new DemoBrowser()
   #memory: DemoMemory
@@ -175,6 +177,11 @@ export class DemoServer implements Connection {
       case 'createAgent':
       case 'updateAgent':
         return this.#keepAgent(question.agentId, question.profile)
+      case 'persona':
+        return this.#persona
+      case 'setPersona':
+        this.#persona = question.persona
+        return
       case 'setMode': {
         const personId = this.#workspace.me?.id ?? 'owner'
         return this.#setWorkspace({ modes: [{ personId, advanced: question.advanced }] })
@@ -211,7 +218,7 @@ export class DemoServer implements Connection {
       case 'answered':
         return this.#answered
       case 'home':
-        return { callsMe: 'Marina', ready: readyAtHome, coming: comingAfter(this.#routines) }
+        return { callsMe: this.#persona.callsMe, ready: readyAtHome, coming: comingAfter(this.#routines) }
       case 'wholeFile':
         return wholeFile
       case 'terminals':
