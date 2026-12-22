@@ -30,7 +30,7 @@ use std::{
 };
 
 use anarchy_core::{AccountFolders, Core, Settings, Vault, files_in};
-use anarchy_platform::files;
+use anarchy_platform::files::create_private_folder;
 use anarchy_store::Store;
 use anyhow::{Context, Result, ensure};
 use axum::{http::HeaderValue, serve::ListenerExt};
@@ -386,7 +386,7 @@ pub fn restore(data: &Path, files: Option<&Path>, file: &Path) -> Result<Option<
 }
 
 fn private_folder(folder: &Path) -> Result<()> {
-    files::create_private_folder(folder).context("could not create the data folder")
+    create_private_folder(folder).context("could not create the data folder")
 }
 
 /// Makes the project given at the start the one in use.

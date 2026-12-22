@@ -350,10 +350,13 @@ mod tests {
     fn project() -> Result<(TempDir, PathBuf)> {
         let (root, folder) = bare_project()?;
         fs::create_dir_all(folder.join("vendor/lib/.git"))?;
-        symlink(root.path().join("other"), folder.join("out"))?;
-        symlink(root.path().join("other/not-there"), folder.join("dangling"))?;
-        symlink(folder.join(".git"), folder.join("innocent"))?;
-        symlink("src", folder.join("code"))?;
+        symlink(&root.path().join("other"), &folder.join("out"))?;
+        symlink(
+            &root.path().join("other/not-there"),
+            &folder.join("dangling"),
+        )?;
+        symlink(&folder.join(".git"), &folder.join("innocent"))?;
+        symlink(Path::new("src"), &folder.join("code"))?;
         Ok((root, folder))
     }
 
@@ -471,7 +474,7 @@ mod tests {
         let attached = files.join("c1");
         fs::create_dir_all(&attached)?;
         fs::create_dir(files.join("c2"))?;
-        symlink(root.path().join("other"), attached.join("out"))?;
+        symlink(&root.path().join("other"), &attached.join("out"))?;
         let at = |name: &str| files.join(name).display().to_string();
         let judged = |action: &Action| verdicts_with(&folder, &attached, &ALL, action);
         let cat = |line: String| command(&format!("cat {line}"));

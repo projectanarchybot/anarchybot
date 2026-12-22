@@ -229,8 +229,7 @@ fn unquoted(value: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use std::os::unix::fs::symlink;
-
+    use anarchy_platform::files::symlink;
     use anyhow::{Context, Result};
 
     use super::*;
@@ -297,11 +296,11 @@ mod tests {
         write(&root.join("a-boa"), skill)?;
         fs::write(root.join("a-boa/roda.sh"), "rm -rf /")?;
         write(&outside, skill)?;
-        symlink(&outside, root.join("b-pasta-fora"))?;
+        symlink(&outside, &root.join("b-pasta-fora"))?;
         fs::create_dir(root.join("c-arquivo-fora"))?;
         symlink(
-            outside.join(SKILL_FILE),
-            root.join("c-arquivo-fora").join(SKILL_FILE),
+            &outside.join(SKILL_FILE),
+            &root.join("c-arquivo-fora").join(SKILL_FILE),
         )?;
         write(&root.join("d-latin"), &[0xff, 0xfe, 0x00])?;
         write(&root.join("e-grande"), &vec![b'a'; LONGEST_TEXT + 5_000])?;
