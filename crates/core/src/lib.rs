@@ -43,7 +43,7 @@ use anarchy_store::{
     ConversationSummary, Engine, MessageId, NewMessage, Page, Profile, Project, ProjectId, Sent,
     Store, StoreError, TurnId, model_of,
 };
-use anarchy_tools::Http;
+use anarchy_tools::{Http, text::is_hidden};
 use tokio::{
     sync::{Mutex, Notify, broadcast, oneshot},
     task::JoinHandle,
@@ -681,6 +681,15 @@ fn accepted(Request { id, text }: Request) -> Result<NewMessage, CoreError> {
 fn title(text: &str) -> String {
     let line = text.trim().lines().next().unwrap_or_default();
     line.chars().take(LONGEST_TITLE).collect()
+}
+
+/// A name the person gives to something, without what could not be seen in it.
+fn named(name: &str) -> Result<String, CoreError> {
+    let name = name.trim();
+    if !(1..=LONGEST_NAME).contains(&name.chars().count()) || name.contains(is_hidden) {
+        return Err(CoreError::Invalid("this name cannot be used"));
+    }
+    Ok(name.to_owned())
 }
 
 async fn checked(mut profile: Profile) -> Result<Profile, CoreError> {

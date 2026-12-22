@@ -6,7 +6,6 @@ use std::{collections::HashMap, env, sync::OnceLock, time::Duration};
 
 use anarchy_engine::{EngineError, Launch, ToolOutput, run_tool};
 use anarchy_store::{Account, AccountId, Engine, Sealed, StoreError, Via};
-use anarchy_tools::text::is_hidden;
 use tokio::{
     sync::Mutex,
     task::JoinSet,
@@ -14,9 +13,9 @@ use tokio::{
 };
 
 use crate::{
-    Core, CoreError, Event, Inner, LONGEST_NAME,
+    Core, CoreError, Event, Inner,
     engines::Access,
-    providers,
+    named, providers,
     vault::{Secret, Vault},
 };
 
@@ -88,6 +87,27 @@ impl Accounts {
 
     pub(crate) fn vault(&self) -> Result<&Vault, CoreError> {
         self.vault.as_ref().ok_or(CoreError::Crypto)
+    }
+
+    /// What was typed as a key, ready to be kept under `id`: nothing when nothing was given, and
+    /// no key when it is empty.
+    pub(crate) fn seal_typed(
+        &self,
+        id: &str,
+        key: Option<&Secret>,
+        longest: usize,
+    ) -> Result<Option<Option<Sealed>>, CoreError> {
+        let Some(key) = key else {
+            return Ok(None);
+        };
+        let value = key.expose();
+        if value.is_empty() {
+            return Ok(Some(None));
+        }
+        if value.len() > longest || !value.bytes().all(|byte| byte.is_ascii_graphic()) {
+            return Err(CoreError::Invalid("this key cannot be used"));
+        }
+        Ok(Some(Some(self.vault()?.seal(id, key)?)))
     }
 }
 
@@ -227,15 +247,6 @@ fn quoted(word: &str) -> String {
     format!("'{}'", word.replace('\'', r"'\''"))
 }
 
-/// Whether this can be a key.
-pub(crate) fn usable_key(key: &Secret) -> Result<(), CoreError> {
-    let value = key.expose();
-    if value.len() > LONGEST_KEY || !value.bytes().all(|byte| byte.is_ascii_graphic()) {
-        return Err(CoreError::Invalid("this key cannot be used"));
-    }
-    Ok(())
-}
-
 impl Core {
     /// Keeps an API key for the first account of an engine, or removes it. The next turn works
     /// with it.
@@ -262,10 +273,7 @@ impl Core {
         name: &str,
         key: Option<Secret>,
     ) -> Result<(), CoreError> {
-        let name = name.trim().to_owned();
-        if !(1..=LONGEST_NAME).contains(&name.chars().count()) || name.contains(is_hidden) {
-            return Err(CoreError::Invalid("this name cannot be used"));
-        }
+        let name = named(name)?;
         let accounts = self.inner.store.accounts().await?;
         let taken = |one: &Account| {
             one.id != id && one.engine == engine && one.name.to_lowercase() == name.to_lowercase()
@@ -290,14 +298,9 @@ impl Core {
         key: Option<Secret>,
     ) -> Result<(), CoreError> {
         let inner = &self.inner;
-        let sealed = match &key {
-            Some(key) if !key.expose().is_empty() => {
-                usable_key(key)?;
-                Some(Some(inner.accounts.vault()?.seal(&key_id(&id), key)?))
-            }
-            Some(_) => Some(None),
-            None => None,
-        };
+        let sealed = inner
+            .accounts
+            .seal_typed(&key_id(&id), key.as_ref(), LONGEST_KEY)?;
         inner
             .store
             .put_account(id.clone(), engine, name, sealed)

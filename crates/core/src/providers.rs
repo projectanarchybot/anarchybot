@@ -1,9 +1,9 @@
 //! Services of models that speak the protocol of OpenAI, on the person's machine or elsewhere.
 
 use anarchy_store::{Provider, ProviderId};
-use anarchy_tools::{Address, ServiceProblem, check_service, text::is_hidden, usable_model};
+use anarchy_tools::{Address, ServiceProblem, check_service, usable_model};
 
-use crate::{Core, CoreError, Event, LONGEST_NAME, accounts::usable_key, vault::Secret};
+use crate::{Core, CoreError, Event, connectors::LONGEST_KEY, named, vault::Secret};
 
 /// What is wrong with a service that was tried.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -40,10 +40,7 @@ impl Core {
         mut models: Vec<String>,
     ) -> Result<(), CoreError> {
         let inner = &self.inner;
-        let name = name.trim().to_owned();
-        if !(1..=LONGEST_NAME).contains(&name.chars().count()) || name.contains(is_hidden) {
-            return Err(CoreError::Invalid("this name cannot be used"));
-        }
+        let name = named(name)?;
         let address = address.trim().to_owned();
         if !may_be_called(&address).await {
             return Err(CoreError::Invalid("this address cannot be used"));
@@ -57,14 +54,10 @@ impl Core {
         let moved = providers
             .iter()
             .any(|one| one.id == id && one.address != address);
-        let key = match key {
-            Some(key) if !key.expose().is_empty() => {
-                usable_key(&key)?;
-                Some(Some(inner.accounts.vault()?.seal(&key_id(&id), &key)?))
-            }
-            Some(_) => Some(None),
-            None => moved.then_some(None),
-        };
+        let typed = inner
+            .accounts
+            .seal_typed(&key_id(&id), key.as_ref(), LONGEST_KEY)?;
+        let key = typed.or_else(|| moved.then_some(None));
         let provider = Provider {
             id: id.clone(),
             name,
