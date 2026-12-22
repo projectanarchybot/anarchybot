@@ -110,8 +110,8 @@ jobs:
           docker top team -eo uid,args | grep 'codex.*app-server' | grep --quiet '^ *1000 '
           docker top team -eo uid,args | grep 'anarchy-bot --listen' | grep --invert-match 'tini' | grep --quiet '^ *10001 '
           docker exec --user node team sh -c '! ls /data'
-          codex=$(docker exec team pgrep --full --newest 'codex.*app-server')
-          docker exec team grep 'Cap\(Prm\|Eff\|Amb\)\|NoNewPrivs' "/proc/$codex/status" | tee powers
+          codex=$(docker top team -eo pid,args | awk '/codex.*app-server/ { print $1; exit }')
+          grep 'Cap\(Prm\|Eff\|Amb\)\|NoNewPrivs' "/proc/$codex/status" | tee powers
           [ "$(grep --count '0000000000000000' powers)" = 3 ] && grep --quiet 'NoNewPrivs:.*1' powers
           docker stop team
           [ "$(docker inspect --format '{{.State.ExitCode}}' team)" = 0 ]
