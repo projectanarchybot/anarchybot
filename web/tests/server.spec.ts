@@ -352,6 +352,62 @@ test('a request for permission and its step are written by the screen, and the a
   await expect(card).toHaveCount(0)
 })
 
+test('two requests in one conversation are answered together, and what was cut is read first', async ({ page }) => {
+  const server = await openConversation(page)
+  const first = { id: 'a1', kind: 'command' as const, target: 'git push', command: 'git push origin main', expiresAt: Date.now() + 60_000 }
+  const second = { ...first, id: 'a2', command: `rm -r ${'uma-pasta-de-nome-bem-comprido/'.repeat(8)}` }
+  const at = { conversationId: 'c1', projectId: 'loja', title: 'Carrinho vazio', messageId: 'r1', agentId: 'nina', at: Date.now() }
+  server.tell({ type: 'message', conversationId: 'c1', message: { id: 'r1', agentId: 'nina', at: Date.now(), text: 'Posso?' } })
+  server.tell({ type: 'approval', conversationId: 'c1', messageId: 'r1', approval: first })
+  server.tell({ type: 'approval', conversationId: 'c1', messageId: 'r1', approval: second })
+  const waiting = (...approvals: (typeof first)[]) =>
+    server.send({ type: 'workspace', workspace: { ...workspace, requests: approvals.map((approval) => ({ ...at, approval })) } })
+  waiting(first, second)
+
+  const joined = page.getByRole('group', { name: '2 pedidos esperam você' })
+  const card = page.getByRole('region', { name: 'Nina quer rodar um comando' })
+  await expect(joined.getByRole('listitem')).toHaveCount(2)
+  await expect(card).toHaveCount(0)
+  await expect(joined.getByRole('button', { name: 'Autorizar', exact: true })).toHaveCount(1)
+  await expect(joined.getByRole('button', { name: 'Sim para os 2' })).toHaveCount(0)
+  await joined.getByRole('button', { name: 'Ler tudo antes' }).click()
+  await expect(joined).toContainText(second.command)
+
+  await joined.getByRole('button', { name: 'Sim para os 2' }).click()
+  expect(await server.reply('answer')).toMatchObject({ approvalId: 'a1', answer: 'once' })
+  expect(await server.reply('answer', { error: 'broken', reason: 'server' })).toMatchObject({ approvalId: 'a2', answer: 'once' })
+  await expect(joined.getByRole('alert')).toHaveText('O servidor não conseguiu fazer isso.')
+
+  // The one left goes back to its message, with the focus on it and not on its yes.
+  waiting(second)
+  await expect(joined).toHaveCount(0)
+  await expect(card).toContainText('uma-pasta-de-nome-bem-comprido')
+  await expect(page.locator('#message-r1')).toBeFocused()
+})
+
+test('each of the joined requests can be refused by itself', async ({ page }) => {
+  const server = await openConversation(page)
+  const asked = (id: string, agentId: string, target: string) => ({
+    conversationId: 'c1',
+    projectId: 'loja',
+    title: 'Carrinho vazio',
+    messageId: `r-${id}`,
+    agentId,
+    at: Date.now(),
+    approval: { id, kind: 'edit' as const, target, expiresAt: Date.now() + 60_000 },
+  })
+  server.send({ type: 'workspace', workspace: { ...workspace, requests: [asked('a1', 'nina', 'a.rs'), asked('a2', 'ivo', 'b.rs'), asked('a3', 'ivo', 'c.rs')] } })
+  const line = page.getByRole('listitem', { name: 'Mudar um arquivo' })
+  await line.filter({ hasText: 'b.rs' }).getByRole('button', { name: 'Não', exact: true }).click()
+  expect(await server.reply('answer')).toMatchObject({ approvalId: 'a2', answer: 'refuse' })
+  server.send({ type: 'workspace', workspace: { ...workspace, requests: [asked('a1', 'nina', 'a.rs'), asked('a3', 'ivo', 'c.rs')] } })
+  await expect(line).toHaveCount(2)
+  await expect(line.first().getByRole('button', { name: 'Não', exact: true })).toBeFocused()
+  await page.getByRole('button', { name: 'Não para todos' }).click()
+  expect(await server.reply('answer')).toMatchObject({ approvalId: 'a1', answer: 'refuse' })
+  expect(await server.reply('answer')).toMatchObject({ approvalId: 'a3', answer: 'refuse' })
+})
+
 test('a message the server refuses comes back to the field with the reason', async ({ page }) => {
   const server = await openConversation(page)
   await composer(page).fill('Veja o carrinho')

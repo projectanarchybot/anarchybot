@@ -13,6 +13,8 @@ export function doing({ kind, target }: Doing, status: Step['status'] = 'running
 
 /** A request that sends something out is asked about as such; the others by what they do. */
 export const sends = ({ kind }: Doing): boolean => kind === 'press'
+/** Answered with a yes or a no. The others are done by the person, or take a word along. */
+export const yesOrNo = ({ kind }: Doing): boolean => kind !== 'handover' && kind !== 'step'
 export const asking = (approval: Doing): string => (sends(approval) ? t.mayISend : t.requestNames[approval.kind])
 
 /** The part of a running flow a bot is doing now. */

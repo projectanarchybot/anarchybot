@@ -470,6 +470,11 @@ const pt = {
     change: 'Mudar',
     dontSend: 'Não enviar',
     dontAuthorize: 'Não autorizar',
+    waiting: (n: number) => `${n} pedidos esperam você`,
+    no: 'Não',
+    yesToAll: (n: number) => `Sim para os ${n}`,
+    noToAll: 'Não para todos',
+    readFirst: 'Ler tudo antes',
   },
   search: {
     field: 'Buscar nas conversas',
