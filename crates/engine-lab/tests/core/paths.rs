@@ -151,7 +151,8 @@ async fn only_a_step_with_ways_to_choose_is_given_the_tool() -> Result<()> {
     ] {
         let mut events = team.core.watch();
         let id = run(&team, steps).await?;
-        until_done(&mut events, &id, &nina).await?;
+        // With ways to choose and none chosen, the person is asked: the answer just ends.
+        events_until(&mut events, |event| matches!(event, Event::Closed { .. })).await?;
 
         let said = messages(&team, &id).await?;
         let listed = said.iter().find(|one| one.text.starts_with("tools: "));
