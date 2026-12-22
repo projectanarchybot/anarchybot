@@ -1,5 +1,7 @@
 //! The memory of the team, as the agents reach it and the person answers them.
 
+use std::fs;
+
 use anarchy_store::{PageDraft, PageId, Proposal, StepKind};
 use anyhow::Context;
 use serde_json::json;
@@ -131,7 +133,7 @@ async fn an_agent_reaches_only_its_project_and_its_notes() -> Result<()> {
     let ivo = team.agent_with("Ivo", Engine::Claude, acting).await?;
     converse_and_wait(&team, &ivo, &propose(json!({"text": "segredo cobranca"}))).await?;
     let other = team.folder().join("other");
-    std::fs::create_dir(&other)?;
+    fs::create_dir(&other)?;
     let other = other.to_str().context("a folder without a name")?;
     let elsewhere = team.core.add_project(other).await?.id;
     let draft = page("Cobrança de fora", "cobranca");

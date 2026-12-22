@@ -151,7 +151,8 @@ async fn memory(store: &Store, project: &Project) -> Result<Duration> {
     let mut slowest = Duration::ZERO;
     for (name, text) in [
         ("the most used word", spelled(0)),
-        ("a rare word", spelled(WORDS - 7)),
+        // Rare, but there is less text here than in the messages: rarer would be absent.
+        ("a rare word", spelled(WORDS - 100)),
         ("one letter", "b".to_owned()),
     ] {
         let mut times = Vec::with_capacity(TIMES);
