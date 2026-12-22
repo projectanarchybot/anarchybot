@@ -37,9 +37,9 @@
   const search = later(() => import('./search/Search.svelte'))
   const newConversation = later(() => import('./NewConversation.svelte'))
   const folderDialog = later(() => import('./projects/FolderDialog.svelte'))
-  // Only when opened: neither is fetched beforehand.
+  const previewPanel = later(() => import('./preview/PreviewPanel.svelte'))
+  // The emulator of the terminal is big, so it comes only when a terminal is opened.
   const terminalPanel = lazy(() => import('./terminal/TerminalPanel.svelte'))
-  const previewPanel = lazy(() => import('./preview/PreviewPanel.svelte'))
 
   onMount(fetchRest)
 

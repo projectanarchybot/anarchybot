@@ -24,7 +24,7 @@ impl Running {
     }
 
     /// Another browser, entered with the code.
-    async fn another_browser(&self) -> Result<String> {
+    pub(super) async fn another_browser(&self) -> Result<String> {
         let answer = self.type_code(&self.server.code(), &[]).await?;
         ensure!(answer.status == 204, "did not get in: {}", answer.status);
         answer.cookie()

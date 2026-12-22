@@ -3,6 +3,7 @@
 
   const attachmentsSheet = later(() => import('./AttachmentsSheet.svelte'))
   const changesDrawer = later(() => import('./ChangesDrawer.svelte'))
+  const previewPanel = later(() => import('../preview/PreviewPanel.svelte'))
 </script>
 
 <script lang="ts">
@@ -33,8 +34,8 @@
   let { conversation }: Props = $props()
 
   const app = useApp()
+  // The emulator of the terminal is big, so it comes only when a terminal is opened.
   const terminalPanel = lazy(() => import('../terminal/TerminalPanel.svelte'))
-  const previewPanel = lazy(() => import('../preview/PreviewPanel.svelte'))
   // A phone gives each panel a screen of its own, and the preview takes the place of what is beside.
   const previewing = $derived(app.docked.preview && !narrow.current)
   const beside = $derived(wide.current && !previewing)
