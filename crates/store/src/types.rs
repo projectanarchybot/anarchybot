@@ -97,7 +97,8 @@ text_ids!(
     GroupId,
     FolderId,
     FlowId,
-    FlowRunId
+    FlowRunId,
+    ItemId
 );
 
 impl PersonId {

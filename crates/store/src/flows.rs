@@ -9,7 +9,7 @@ use crate::{
     AgentId, ApprovalId, Asked, ConversationId, FlowId, FlowRunId, MessageId, NewMessage,
     ProjectId, RoutineId, RunState, Sent, StepKind, Store, StoreError, TurnId, TurnState,
     approvals,
-    conversations::{insert, join, receive},
+    conversations::{author, insert, join, receive},
 };
 
 /// Longer than other requests: a flow often waits for a person who is away.
@@ -187,7 +187,7 @@ impl Store {
                 .ok_or(StoreError::NotFound("flow"))?;
             insert(connection, conversation_id, &project_id, title, message.at)?;
             if matches!(
-                receive(connection, conversation_id, message, &[])?,
+                receive(connection, conversation_id, message, &[], author(message))?,
                 Sent::Repeated
             ) {
                 return Ok(());

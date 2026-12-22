@@ -7,7 +7,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::{
     AgentId, ConversationId, Line, MessageId, NewMessage, Sent, Store, StoreError, TurnId,
-    conversations::receive,
+    conversations::{author, receive},
     turns::{ATTEMPTS, close_answer, enqueue},
 };
 
@@ -36,7 +36,13 @@ impl Store {
             if running.is_none() {
                 answering.push(agent_id.clone());
             }
-            let sent = receive(connection, &conversation_id, &message, &answering)?;
+            let sent = receive(
+                connection,
+                &conversation_id,
+                &message,
+                &answering,
+                author(&message),
+            )?;
             let Some(turn) = running.filter(|_| sent != Sent::Repeated) else {
                 return Ok((sent, None));
             };
@@ -191,11 +197,31 @@ impl Store {
             };
             let sql = "UPDATE messages SET answered_by = NULL, answered_why = NULL WHERE id = ?1";
             connection.prepare_cached(sql)?.execute([&message_id])?;
-            enqueue(connection, &conversation_id, &agent_id)?;
+            let sql = "SELECT ifnull(person_id, 'owner') FROM messages WHERE id = ?1";
+            let asker: String = connection
+                .prepare_cached(sql)?
+                .query_row([&message_id], |row| row.get(0))?;
+            enqueue(connection, &conversation_id, &agent_id, &asker)?;
             Ok(Some(chosen))
         };
         self.writer.write(change).await
     }
+}
+
+/// Puts in line what was said to the turns `filter` picks and not read, each acting for who said
+/// it, and for none when it was more than one person.
+fn unread_waits(filter: &str) -> String {
+    format!(
+        "INSERT INTO turns (conversation_id, agent_id, state, asker)
+        SELECT t.conversation_id, t.agent_id, 'queued',
+            iif(count(DISTINCT ifnull(m.person_id, 'owner')) = 1,
+                max(ifnull(m.person_id, 'owner')), '')
+        FROM steers s JOIN turns t ON t.id = s.turn JOIN messages m ON m.seq = s.message
+        JOIN participants p USING (conversation_id, agent_id)
+        WHERE NOT s.read AND {filter}
+        GROUP BY t.conversation_id, t.agent_id
+        ON CONFLICT DO UPDATE SET asker = iif(asker = excluded.asker, asker, '')"
+    )
 }
 
 /// What a turn that is ending leaves of what it was told: unread messages wait their turn, unless
@@ -207,12 +233,9 @@ pub(crate) fn settle(
     session_kept: bool,
 ) -> rusqlite::Result<()> {
     if !stopped {
-        let sql = "INSERT INTO turns (conversation_id, agent_id, state)
-            SELECT t.conversation_id, t.agent_id, 'queued' FROM turns t
-            JOIN participants p USING (conversation_id, agent_id)
-            WHERE t.id = ?1 AND EXISTS (SELECT 1 FROM steers WHERE turn = ?1 AND NOT read)
-            ON CONFLICT DO NOTHING";
-        connection.prepare_cached(sql)?.execute([turn.0])?;
+        connection
+            .prepare_cached(&unread_waits("t.id = ?1"))?
+            .execute([turn.0])?;
     }
     if session_kept {
         let sql = "UPDATE messages SET heard = 1
@@ -226,15 +249,7 @@ pub(crate) fn settle(
 
 /// [`settle`] for every turn a server that went down left behind.
 pub(crate) fn settle_all(connection: &Connection) -> rusqlite::Result<()> {
-    connection.execute(
-        "INSERT INTO turns (conversation_id, agent_id, state)
-            SELECT DISTINCT t.conversation_id, t.agent_id, 'queued'
-            FROM steers s JOIN turns t ON t.id = s.turn
-            JOIN participants p USING (conversation_id, agent_id)
-            WHERE NOT s.read
-            ON CONFLICT DO NOTHING",
-        [],
-    )?;
+    connection.execute(&unread_waits("true"), [])?;
     connection.execute("DELETE FROM steers", [])?;
     Ok(())
 }

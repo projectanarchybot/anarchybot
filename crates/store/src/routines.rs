@@ -7,8 +7,8 @@ use rusqlite::{
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    AgentId, ConversationId, FlowId, FlowRunId, MessageId, NewMessage, OffReason, Place, ProjectId,
-    RoutineId, Sealed, Sent, Store, StoreError, TurnState,
+    AgentId, ConversationId, FlowId, FlowRunId, MessageId, NewMessage, OffReason, PersonId, Place,
+    ProjectId, RoutineId, Sealed, Sent, Store, StoreError, TurnState,
     conversations::{insert, receive},
     flows,
 };
@@ -35,6 +35,9 @@ pub enum When {
         /// A day past the end of a month runs on its last day.
         #[serde(skip_serializing_if = "Option::is_none")]
         month_day: Option<u8>,
+        /// With `month_day`, once a year, in this month.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        month: Option<u8>,
     },
     Every {
         minutes: u32,
@@ -121,6 +124,8 @@ pub struct Firing {
     pub next: Option<Option<i64>>,
     /// The id the caller gave the call.
     pub delivery: Option<String>,
+    /// Who asked for it by hand. Absent for the clock and for a call.
+    pub runner: Option<PersonId>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -195,6 +200,7 @@ impl Store {
         plan: RoutinePlan,
         project_id: ProjectId,
         next: Option<i64>,
+        by: PersonId,
         at: i64,
     ) -> Result<(), StoreError> {
         let change = move |connection: &Connection| {
@@ -213,9 +219,10 @@ impl Store {
             }
             let schedule = serde_json::to_string(&plan.when).unwrap_or_default();
             let sql = "INSERT INTO routines (id, project_id, agent_id, name, task, enabled,
-                    schedule, zone, place, next_at, created_at, flow_id)
-                VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)
-                ON CONFLICT (id) DO UPDATE SET agent_id = ?3, name = ?4, task = ?5, enabled = ?6,
+                    schedule, zone, place, next_at, created_at, flow_id, person_id)
+                VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
+                ON CONFLICT (id) DO UPDATE SET person_id = iif(task = ?5 AND flow_id IS ?12,
+                        person_id, ?13), agent_id = ?3, name = ?4, task = ?5, enabled = ?6,
                     off_reason = NULL, schedule = ?7, zone = ?8, place = ?9, next_at = ?10,
                     flow_id = ?12";
             connection.execute(
@@ -232,7 +239,8 @@ impl Store {
                     plan.place,
                     next,
                     at,
-                    plan.flow_id
+                    plan.flow_id,
+                    by
                 ],
             )?;
             Ok(())
@@ -338,6 +346,7 @@ fn fire(connection: &Connection, firing: &Firing) -> Result<Fired, StoreError> {
         conversation_id,
         next,
         delivery,
+        runner,
     } = firing;
     let routine = one(connection, routine_id)?;
     if let Some(next) = next {
@@ -377,11 +386,18 @@ fn fire(connection: &Connection, firing: &Firing) -> Result<Fired, StoreError> {
         }
     };
     // A flow puts its own first step in line.
+    let sql = "SELECT person_id FROM routines WHERE id = ?1";
+    let owner: PersonId = connection.query_row(sql, [routine_id], |row| row.get(0))?;
+    // It asks what its owner wrote. Run by another, it must reach nobody's own things.
+    let asker = match runner {
+        Some(runner) if *runner != owner => "",
+        _ => owner.as_str(),
+    };
     let answering = match flow_id {
         Some(_) => &[],
         None => std::slice::from_ref(&plan.agent_id),
     };
-    let mut joined = match receive(connection, &conversation_id, message, answering)? {
+    let mut joined = match receive(connection, &conversation_id, message, answering, asker)? {
         Sent::New { joined } => joined,
         Sent::Repeated => return Ok(Fired::Repeated),
     };
@@ -404,14 +420,21 @@ fn fire(connection: &Connection, firing: &Firing) -> Result<Fired, StoreError> {
         None => None,
     };
     // The first step of a flow may begin by waiting for the person, on a message of its own.
-    let sql = "INSERT INTO routine_runs (routine_id, at, agent_id, message, turn, run)
-        SELECT ?1, ?2, ?3, m.seq, t.id, ?5 FROM messages m JOIN turns t
+    let sql = "INSERT INTO routine_runs (routine_id, at, agent_id, message, turn, run, asker)
+        SELECT ?1, ?2, ?3, m.seq, t.id, ?5, ?6 FROM messages m JOIN turns t
             ON t.conversation_id = m.conversation_id AND t.agent_id = ?3
                 AND t.state IN ('queued', 'waiting') AND t.run IS ?5
         WHERE m.id = ?4";
     connection.execute(
         sql,
-        params![routine_id, message.at, plan.agent_id, message.id, run_id],
+        params![
+            routine_id,
+            message.at,
+            plan.agent_id,
+            message.id,
+            run_id,
+            asker
+        ],
     )?;
     if let Some(delivery) = delivery {
         let sql = "INSERT INTO routine_deliveries (routine_id, delivery, at) VALUES (?1, ?2, ?3)";
