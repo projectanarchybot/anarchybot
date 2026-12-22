@@ -549,7 +549,7 @@ export interface Connection {
   resume(conversationId: string, agentId: string): void
   rename(conversationId: string, title: string): void
   remove(conversationId: string): void
-  terminal(id: string, events: TerminalEvents): TerminalLine
+  terminal(id: string, events: TerminalEvents): Promise<TerminalLine>
   /** Opens the way again, after the person entered. */
   reconnect?(): void
   // Absent while the server cannot do it: the screen then does not offer it.

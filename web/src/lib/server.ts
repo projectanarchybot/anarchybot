@@ -18,7 +18,6 @@ import {
   type Upload,
 } from './protocol'
 import { remembered } from './storage'
-import { connectTerminal } from './terminalLine'
 
 const FIRST_WAIT_MS = 300
 const LONGEST_WAIT_MS = 10_000
@@ -144,7 +143,9 @@ export class LiveServer implements Connection {
     this.#command({ type: 'removeConversation', conversationId })
   }
 
-  terminal(id: string, events: TerminalEvents): TerminalLine {
+  async terminal(id: string, events: TerminalEvents): Promise<TerminalLine> {
+    // Comes with the screen of the terminal, not with the first one.
+    const { connectTerminal } = await import('./terminalLine')
     const address = this.#address.replace(/live$/, `terminal/${encodeURIComponent(id)}`)
     return connectTerminal(address, events, async () => (await this.ask({ type: 'terminals' })).list.includes(id))
   }

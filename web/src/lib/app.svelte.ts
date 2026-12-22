@@ -151,7 +151,7 @@ export class App {
     else this.docked[panel] = false
   }
 
-  terminalLine(id: string, events: TerminalEvents): TerminalLine {
+  terminalLine(id: string, events: TerminalEvents): Promise<TerminalLine> {
     return this.#connection.terminal(id, events)
   }
 

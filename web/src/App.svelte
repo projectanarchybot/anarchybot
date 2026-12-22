@@ -67,8 +67,8 @@
     agents: t.agents,
     requests: t.requests,
     more: t.more,
-    terminal: t.terminal.title,
-    preview: t.preview.title,
+    terminal: t.panelNames.terminal,
+    preview: t.panelNames.preview,
     ...Object.fromEntries(sections.map((section) => [section.page, section.label])),
   }
   const title = $derived(PAGE_NAMES[app.route.page] ?? app.current?.title)

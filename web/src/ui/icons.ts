@@ -40,7 +40,6 @@ import play from 'lucide-static/icons/play.svg?raw'
 import plug from 'lucide-static/icons/plug.svg?raw'
 import plus from 'lucide-static/icons/plus.svg?raw'
 import retry from 'lucide-static/icons/rotate-ccw.svg?raw'
-import rotateCw from 'lucide-static/icons/rotate-cw.svg?raw'
 import search from 'lucide-static/icons/search.svg?raw'
 import settings from 'lucide-static/icons/settings-2.svg?raw'
 import shield from 'lucide-static/icons/shield-check.svg?raw'
@@ -103,7 +102,6 @@ export const icons = {
   plug,
   plus,
   retry,
-  rotateCw,
   search,
   settings,
   shield,

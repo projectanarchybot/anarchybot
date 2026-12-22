@@ -285,7 +285,7 @@ export class DemoServer implements Connection {
     this.#queue({ conversationId, agentId, text: replies[agentId] ?? 'Certo.' })
   }
 
-  terminal(_: string, events: TerminalEvents): TerminalLine {
+  async terminal(_: string, events: TerminalEvents): Promise<TerminalLine> {
     return this.#desk.terminal(events)
   }
 
