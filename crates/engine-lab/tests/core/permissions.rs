@@ -7,13 +7,13 @@ use anarchy_store::{
     AgentId, Answer, Approval, Autonomy, ConversationId, Engine, Profile, StepKind, StepStatus,
     Tools,
 };
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result};
 use engine_lab::{TRIES_MORE, Team, events_until};
 use tokio::sync::broadcast::Receiver;
 
 use super::{
-    ENGINES, converse_and_wait, fake, last_text, messages, next_request, open, recording_starts,
-    resumed_until, resumed_until_done, until_done, until_state, until_stopped,
+    ENGINES, asked_of_person, converse_and_wait, fake, last_text, messages, next_request, open,
+    recording_starts, resumed_until, resumed_until_done, until_done, until_state, until_stopped,
 };
 
 /// Long enough for an answer given at once, short enough to give up on in a test.
