@@ -27,8 +27,8 @@ function keepProgram(): void {
     if (data.type === 'open' && data.hash) location.hash = data.hash
   })
   navigator.serviceWorker.startMessages()
-  // After the page is up, so that nothing of the first screen waits for it.
-  addEventListener('load', () => void registerWorker().catch((error: unknown) => console.warn(error)))
+  // Not on `load`, which may be over by now. Nothing waits for it, and it downloads nothing but itself.
+  void registerWorker().catch((error: unknown) => console.warn(error))
 }
 
 export async function start(): Promise<void> {
