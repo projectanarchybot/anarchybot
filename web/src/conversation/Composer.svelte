@@ -13,7 +13,8 @@
     conversation: ConversationView
     field?: HTMLTextAreaElement
     onsend: (text: string) => void
-    onattach: () => void
+    /** Absent when files cannot be attached. */
+    onattach?: () => void
   }
   let { conversation, field = $bindable(), onsend, onattach }: Props = $props()
 
@@ -31,7 +32,9 @@
   const menu = $derived.by(() => {
     if (!mention || mention.start === closedAt) return undefined
     const agents = choices(app.workspace?.agents ?? [], conversation.agentIds, mention.query)
-    return agents === 'whole' ? undefined : { ...mention, agents }
+    // With no agent to call at all, there is no name to say is missing.
+    if (agents === 'whole' || (agents.length === 0 && mention.query === '')) return undefined
+    return { ...mention, agents }
   })
   /** Goes back to the first one whenever what is typed changes. */
   let at = $derived(mention && !touch.current ? 0 : -1)
@@ -80,7 +83,7 @@
   }}
 >
   {#if menu}<MentionMenu id={MENU} {conversation} agents={menu.agents} query={menu.query} {at} onpick={pick} />{/if}
-  <IconButton icon="paperclip" label={t.attach} {size} onclick={onattach} />
+  <IconButton icon="paperclip" label={t.attach} {size} disabled={!onattach} onclick={onattach} />
   <MessageField
     class="my-[8.5px] max-h-40 min-h-[23px] min-w-0 flex-1 text-15 max-mid:my-[11px] max-mid:text-16"
     rows={1}

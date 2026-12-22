@@ -48,7 +48,7 @@
               <span class="truncate text-15 leading-[21px] font-semibold">{conversation.title}</span>
               <span class="truncate text-13 text-muted">{conversation.latest}</span>
             </span>
-            {#if conversation.waiting > 0}
+            {#if conversation.waiting}
               <Tag tone="orange">{conversation.waiting} <span class="sr-only">{t.waitingForYou}</span></Tag>
             {/if}
           </a>
@@ -56,7 +56,7 @@
       {/each}
     </ul>
 
-    <SpendCard spend={workspace.spend} brief />
+    {#if workspace.spend}<SpendCard spend={workspace.spend} brief />{/if}
   </main>
 
   <nav class="flex-none px-4 pt-2 pb-[max(12px,env(safe-area-inset-bottom))]" aria-label={t.sections}>

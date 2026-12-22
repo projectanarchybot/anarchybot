@@ -33,6 +33,11 @@ describe('choices', () => {
     expect(names('tome')).toBe('whole')
   })
 
+  it('leaves out who was removed', () => {
+    const gone: Agent = { ...agent('Ivo'), removed: true }
+    expect(choices([gone, agent('Tomé')], ['Ivo'], '')).toEqual([agent('Tomé')])
+  })
+
   it('finds nobody for an unknown name', () => {
     expect(names('zeca')).toEqual([])
   })

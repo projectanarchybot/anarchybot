@@ -5,7 +5,7 @@ const distanceFromEnd = (page: Page) =>
   page.locator('[data-scroller]').evaluate((scroller) => scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight)
 
 test('an answer arrives, ends and leaves no pill behind', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/?scene=live')
   await expect(page.getByText('Ivo revisando')).toBeVisible()
   await expect(page.getByText('Pode enviar.')).toBeVisible()
   await expect(page.getByText('Ivo terminou', { exact: true }).last()).toBeVisible()

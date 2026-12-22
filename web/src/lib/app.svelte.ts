@@ -2,7 +2,7 @@ import { createContext } from 'svelte'
 import { MediaQuery, SvelteMap } from 'svelte/reactivity'
 import { begin } from './begin'
 import { ConversationView } from './conversation.svelte'
-import type { Agent, Answer, Connection, Link, Message, ServerEvent, Workspace } from './protocol'
+import type { Agent, Answer, Connection, DiffLine, Link, Message, ServerEvent, Workspace } from './protocol'
 
 export type Route = { page: 'home' } | { page: 'new' } | { page: 'conversation'; id: string }
 
@@ -21,6 +21,7 @@ export class App {
   /** True for a moment after the connection comes back. */
   justBack = $state(false)
   route = $state.raw<Route>(readRoute(location.hash))
+  readonly canAttach: boolean
 
   #connection: Connection
   #conversations = new SvelteMap<string, ConversationView>()
@@ -33,17 +34,17 @@ export class App {
     return undefined
   })
   current = $derived(this.currentId === undefined ? undefined : this.#conversations.get(this.currentId))
-  requestsWaiting = $derived(this.workspace?.conversations.reduce((sum, one) => sum + one.waiting, 0) ?? 0)
+  requestsWaiting = $derived(this.workspace?.conversations.reduce((sum, one) => sum + (one.waiting ?? 0), 0) ?? 0)
 
   constructor(connection: Connection) {
     this.#connection = connection
+    this.canAttach = connection.attach !== undefined
     connection.start((event) => this.#receive(event))
   }
 
+  /** An id the workspace does not know yet gets a stand-in, so the rest of the page still shows. */
   agent(id: string): Agent {
-    const agent = this.#agents.get(id)
-    if (!agent) throw new Error(`unknown agent ${id}`)
-    return agent
+    return this.#agents.get(id) ?? { id, name: '?', role: '', engine: 'claude', shape: 'ring', color: 'violet', removed: true }
   }
 
   agentsOf(ids: string[]): Agent[] {
@@ -77,13 +78,14 @@ export class App {
   async loadOlder(conversation: ConversationView): Promise<void> {
     const first = conversation.messages[0]
     if (!first || !conversation.hasOlder) return
-    const { messages, hasOlder } = await this.#connection.older(conversation.id, first.id)
+    // A refusal is already logged by the connection, and there is nothing to add.
+    const older = await this.#connection.older(conversation.id, first.id).catch(() => undefined)
     // The conversation may have been trimmed or replaced while waiting.
-    if (conversation.messages[0]?.id === first.id) conversation.addOlder(messages, hasOlder)
+    if (older && conversation.messages[0]?.id === first.id) conversation.addOlder(older.messages, older.hasOlder)
   }
 
   answer(conversation: ConversationView, messageId: string, answer: Answer): void {
-    this.#connection.answer(conversation.id, messageId, answer)
+    this.#connection.answer?.(conversation.id, messageId, answer)
   }
 
   stop(conversationId: string, agentId: string): void {
@@ -95,11 +97,11 @@ export class App {
   }
 
   attach(conversation: ConversationView, files: File[]): void {
-    this.#connection.attach(conversation.id, files)
+    this.#connection.attach?.(conversation.id, files)
   }
 
-  wholeFile(conversation: ConversationView, path: string) {
-    return this.#connection.wholeFile(conversation.id, path)
+  async wholeFile(conversation: ConversationView, path: string): Promise<DiffLine[] | undefined> {
+    return this.#connection.wholeFile?.(conversation.id, path)
   }
 
   #receive(event: ServerEvent): void {
@@ -151,13 +153,10 @@ export class App {
         break
       }
       case 'closed':
-        conversation.message(event.messageId)?.close()
+        conversation.close(event.messageId)
         break
-      case 'activity':
-        conversation.setActivity(event.activity)
-        break
-      case 'idle':
-        conversation.clearActivity(event.agentId)
+      case 'activities':
+        conversation.setActivities(event.activities)
         break
       case 'changes':
         conversation.changes = event.changes

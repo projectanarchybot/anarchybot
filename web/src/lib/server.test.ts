@@ -1,0 +1,233 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Message, ServerEvent, ServerFrame, TabFrame } from './protocol'
+import { LiveServer, liveAddress } from './server'
+
+class FakeSocket {
+  static readonly OPEN = 1
+  static made: FakeSocket[] = []
+  readyState = 0
+  sent: TabFrame[] = []
+  onopen: (() => void) | undefined
+  onmessage: ((event: { data: string }) => void) | undefined
+  onclose: (() => void) | undefined
+
+  constructor() {
+    FakeSocket.made.push(this)
+  }
+
+  send(data: string): void {
+    this.sent.push(JSON.parse(data) as TabFrame)
+  }
+
+  accept(run = 'a'): void {
+    this.readyState = FakeSocket.OPEN
+    this.onopen?.()
+    this.receive({ type: 'welcome', run })
+  }
+
+  receive(frame: ServerFrame): void {
+    this.onmessage?.({ data: JSON.stringify(frame) })
+  }
+
+  drop(): void {
+    this.readyState = 3
+    this.onclose?.()
+  }
+}
+
+const socket = (): FakeSocket => FakeSocket.made.at(-1)!
+const message: Message = { id: 'm1', at: 1, text: 'oi' }
+const team = (seq: number): ServerFrame => ({ seq, type: 'team', conversationId: 'c1', agentIds: ['nina'] })
+
+let events: ServerEvent[]
+let browser: EventTarget
+let tab: EventTarget & { visibilityState: string }
+
+function started(): LiveServer {
+  const server = new LiveServer('ws://here/live')
+  server.start((event) => events.push(event))
+  return server
+}
+
+/** How long until the next attempt after the connection falls now. */
+function fall(): number {
+  socket().drop()
+  const last = events.at(-1)
+  if (last?.type !== 'link' || last.link.state !== 'offline') throw new Error('no offline notice')
+  return last.link.retryAt - Date.now()
+}
+
+beforeEach(() => {
+  vi.useFakeTimers()
+  vi.spyOn(Math, 'random').mockReturnValue(0)
+  events = []
+  FakeSocket.made = []
+  browser = new EventTarget()
+  tab = Object.assign(new EventTarget(), { visibilityState: 'visible' })
+  vi.stubGlobal('WebSocket', FakeSocket)
+  vi.stubGlobal('window', browser)
+  vi.stubGlobal('document', tab)
+})
+
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
+
+it('follows the page in being secure or not', () => {
+  expect(liveAddress({ protocol: 'http:', host: 'here:80' })).toBe('ws://here:80/live')
+  expect(liveAddress({ protocol: 'https:', host: 'there' })).toBe('wss://there/live')
+})
+
+describe('every connection', () => {
+  it('begins with start, then the commands given before it was open', () => {
+    const server = started()
+    server.open('c1')
+    socket().accept()
+    expect(socket().sent).toEqual([
+      { type: 'start', open: [] },
+      { type: 'open', request: 1, conversationId: 'c1' },
+    ])
+  })
+
+  it('tells what is shown and the last thing seen', () => {
+    const server = started()
+    socket().accept()
+    socket().receive({ seq: 4, type: 'conversation', conversation: { id: 'c1', title: '', agentIds: [], messages: [], hasOlder: false, activities: [] } })
+    socket().receive(team(7))
+    server.create('c2', ['nina'], message)
+    fall()
+    vi.advanceTimersByTime(300)
+    socket().accept()
+    expect(socket().sent[0]).toEqual({ type: 'start', open: ['c1', 'c2'], after: { run: 'a', seq: 7 } })
+  })
+
+  it('forgets how far it was when the server is another run', () => {
+    started()
+    socket().accept('a')
+    socket().receive(team(7))
+    fall()
+    vi.advanceTimersByTime(300)
+    socket().accept('b')
+    fall()
+    vi.advanceTimersByTime(600)
+    socket().accept('b')
+    expect(socket().sent[0]).toEqual({ type: 'start', open: [] })
+  })
+
+  it('sends again, in order, only what had no reply', () => {
+    const server = started()
+    socket().accept()
+    server.send('c1', message)
+    server.stop('c1', 'nina')
+    server.resume('c1', 'nina')
+    socket().receive({ type: 'reply', request: 2 })
+    fall()
+    vi.advanceTimersByTime(300)
+    socket().accept()
+    expect(socket().sent.slice(1)).toEqual([
+      { type: 'send', request: 1, conversationId: 'c1', message: { id: 'm1', text: 'oi' } },
+      { type: 'resume', request: 3, conversationId: 'c1', agentId: 'nina' },
+    ])
+  })
+})
+
+describe('waiting to try again', () => {
+  it('waits longer each time, up to a ceiling', () => {
+    started()
+    const waits = Array.from({ length: 8 }, () => {
+      const wait = fall()
+      vi.advanceTimersByTime(wait)
+      return wait
+    })
+    expect(waits).toEqual([300, 600, 1200, 2400, 4800, 9600, 10_000, 10_000])
+    expect(FakeSocket.made).toHaveLength(9)
+  })
+
+  it('leaves part of the wait to chance', () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0.5)
+    started()
+    expect(fall()).toBe(255)
+  })
+
+  it('starts over only after a connection that lasted', () => {
+    started()
+    socket().accept()
+    expect(fall()).toBe(300)
+    vi.advanceTimersByTime(300)
+    socket().accept()
+    expect(fall()).toBe(600)
+    vi.advanceTimersByTime(600)
+    socket().accept()
+    vi.advanceTimersByTime(5000)
+    expect(fall()).toBe(300)
+  })
+
+  it.each([
+    ['the network is back', () => browser.dispatchEvent(new Event('online'))],
+    ['the tab is looked at', () => tab.dispatchEvent(new Event('visibilitychange'))],
+  ])('tries at once when %s', (_, happen) => {
+    started()
+    happen()
+    expect(FakeSocket.made).toHaveLength(1)
+    fall()
+    happen()
+    expect(FakeSocket.made).toHaveLength(2)
+    vi.advanceTimersByTime(10_000)
+    expect(FakeSocket.made).toHaveLength(2)
+  })
+
+  it('says when the connection is back', () => {
+    started()
+    socket().accept()
+    expect(events).toEqual([{ type: 'link', link: { state: 'online' } }])
+  })
+})
+
+describe('replies', () => {
+  it('answers older messages after the connection came back', async () => {
+    const server = started()
+    socket().accept()
+    const older = server.older('c1', 'm1')
+    fall()
+    vi.advanceTimersByTime(300)
+    socket().accept()
+    expect(socket().sent.at(-1)).toEqual({ type: 'older', request: 1, conversationId: 'c1', before: 'm1' })
+    socket().receive({ type: 'reply', request: 1, older: { messages: [message], hasOlder: false } })
+    await expect(older).resolves.toEqual({ messages: [message], hasOlder: false })
+  })
+
+  it('gives up on older messages that were refused', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const server = started()
+    socket().accept()
+    const older = server.older('c1', 'm1')
+    socket().receive({ type: 'reply', request: 1, error: 'no' })
+    await expect(older).rejects.toThrow('no')
+  })
+
+  it('asks how the conversation really is when a command is refused', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const server = started()
+    socket().accept()
+    server.send('c1', message)
+    socket().receive({ type: 'reply', request: 1, error: 'no' })
+    expect(socket().sent.at(-1)).toEqual({ type: 'open', request: 2, conversationId: 'c1' })
+    socket().receive({ type: 'reply', request: 2, error: 'gone' })
+    expect(socket().sent).toHaveLength(3)
+    expect(warn).toHaveBeenCalledTimes(2)
+  })
+
+  it('stops showing to the server a conversation that could not be created', () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const server = started()
+    socket().accept()
+    server.create('c1', ['nina'], message)
+    socket().receive({ type: 'reply', request: 1, error: 'no' })
+    fall()
+    vi.advanceTimersByTime(300)
+    socket().accept()
+    expect(socket().sent).toEqual([{ type: 'start', open: [] }])
+  })
+})

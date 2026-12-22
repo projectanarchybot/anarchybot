@@ -3,7 +3,7 @@
   import type { MessageView } from '../lib/conversation.svelte'
   import { timeOfDay } from '../lib/format'
   import type { Answer } from '../lib/protocol'
-  import { t } from '../lib/texts'
+  import { engineNames, t } from '../lib/texts'
   import AgentBadge from '../ui/AgentBadge.svelte'
   import Markdown from '../ui/Markdown.svelte'
   import ApprovalCard from './ApprovalCard.svelte'
@@ -11,8 +11,6 @@
 
   type Props = { message: MessageView; onanswer: (answer: Answer) => void }
   let { message, onanswer }: Props = $props()
-
-  const ENGINES = { claude: 'Claude', codex: 'Codex' }
 
   const app = useApp()
   const agent = $derived(message.agentId === undefined ? undefined : app.agent(message.agentId))
@@ -34,7 +32,7 @@
     <div class="flex items-start mid:row-span-2"><AgentBadge {agent} size={narrow.current ? 30 : 36} /></div>
     <header class="flex min-h-[30px] items-center gap-2 mid:min-h-6">
       <h2 class="font-semibold">{agent.name}</h2>
-      <span class="text-13 text-muted max-mid:hidden">{ENGINES[agent.engine]}</span>
+      <span class="text-13 text-muted max-mid:hidden">{engineNames[agent.engine]}</span>
       <time class="text-13 text-muted tabular-nums">{at}</time>
     </header>
     <div class="flex min-w-0 flex-col gap-2.5 pt-2.5 max-mid:col-span-2">

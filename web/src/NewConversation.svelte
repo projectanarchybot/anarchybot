@@ -14,17 +14,27 @@
 
   let text = $state('')
   let field = $state<HTMLTextAreaElement>()
-  // Starts with the team of the latest conversation: most of the time it is the same people again.
-  // svelte-ignore state_referenced_locally
-  let chosen = $state<string[]>(workspace.conversations[0]?.agentIds ?? workspace.agents.slice(0, 1).map((agent) => agent.id))
+  const choosable = $derived(workspace.agents.filter((agent) => !agent.removed))
+  let chosen = $state<string[]>(latestTeam())
+
+  /** Most of the time it is the same people again. */
+  function latestTeam(): string[] {
+    const again = stillHere(workspace.conversations[0]?.agentIds ?? [])
+    return again.length > 0 ? again : choosable.slice(0, 1).map((agent) => agent.id)
+  }
+
+  function stillHere(ids: string[]): string[] {
+    return ids.filter((id) => choosable.some((agent) => agent.id === id))
+  }
 
   function start() {
     const request = text.trim()
-    if (request === '' || chosen.length === 0) {
+    const team = stillHere(chosen)
+    if (request === '' || team.length === 0) {
       field?.focus()
       return
     }
-    app.create(chosen, request)
+    app.create(team, request)
   }
 </script>
 
@@ -68,7 +78,7 @@
     <fieldset>
       <legend class="sr-only">{t.whoJoins}</legend>
       <div class="grid grid-cols-4 gap-3 max-mid:grid-cols-2">
-        {#each workspace.agents as agent (agent.id)}
+        {#each choosable as agent (agent.id)}
           <label class="agent">
             <input type="checkbox" class="sr-only" value={agent.id} bind:group={chosen} />
             <span class="flex items-start justify-between">

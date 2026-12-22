@@ -228,7 +228,7 @@ export const states: Conversation = {
   activities: [
     reviewing,
     { agentId: 'nina', state: 'limit', usedUsd: 20, limitUsd: 20 },
-    { agentId: 'tobias', state: 'failed', reason: 'O login do Codex venceu', fix: 'connect' },
+    { agentId: 'tobias', state: 'failed', kind: 'signedOut', message: 'codex: login expired' },
     { agentId: 'dora', state: 'queued', position: 2, afterAgentId: 'ivo' },
   ],
 }

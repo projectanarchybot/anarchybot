@@ -22,7 +22,7 @@
 
   const app = useApp()
   const agent = $derived(app.agent(activity.agentId))
-  const text = $derived(describe(activity, (id) => app.agent(id).name))
+  const text = $derived(describe(activity, (id) => app.agent(id)))
 </script>
 
 <!-- With room, the button says what it does. In the narrow column it becomes its icon. -->
@@ -65,10 +65,10 @@
       <IconTile icon="check" tone="pillGreen" size={40} round />
     {:else if activity.state === 'stopped'}
       {@render action(t.pill.resume, 'play', onresume)}
-    {:else if activity.state === 'failed' && activity.fix === 'retry'}
-      {@render action(t.pill.retry, 'retry', onresume)}
-    {:else if activity.state === 'failed'}
+    {:else if activity.state === 'failed' && activity.kind === 'signedOut'}
       {@render action(t.pill.connect, 'logIn', undefined)}
+    {:else if activity.state === 'failed'}
+      {@render action(t.pill.retry, 'retry', onresume)}
     {:else}
       {@render action(t.pill.raise, 'trendingUp', undefined)}
     {/if}

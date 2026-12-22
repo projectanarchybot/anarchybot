@@ -22,6 +22,7 @@ export class MessageView {
   open = $state(false)
   #markdown = new MarkdownStream()
   #arrived = ''
+  #hasText: boolean
 
   constructor(message: Message) {
     this.id = message.id
@@ -31,6 +32,7 @@ export class MessageView {
     this.steps = message.steps ?? []
     this.approval = message.approval
     this.open = message.open ?? false
+    this.#hasText = message.text !== ''
     if (message.agentId) {
       this.#markdown.push(message.text)
       if (!this.open) this.#markdown.close()
@@ -38,7 +40,14 @@ export class MessageView {
     }
   }
 
+  /** Nothing to show: the answer ended before saying or doing anything. */
+  get isEmpty(): boolean {
+    return !this.#hasText && this.steps.length === 0 && !this.approval
+  }
+
   write(piece: string): void {
+    if (!this.open) return
+    this.#hasText ||= piece !== ''
     this.#arrived += piece
     onNextFrame(this)
   }
@@ -90,9 +99,9 @@ export class ConversationView {
     this.agentIds = conversation.agentIds
     this.messages = conversation.messages.map((message) => new MessageView(message))
     this.hasOlder = conversation.hasOlder
-    this.activities = conversation.activities.toSorted(byUrgency)
+    this.setActivities(conversation.activities)
     this.changes = conversation.changes
-    this.attachments = conversation.attachments
+    this.attachments = conversation.attachments ?? []
   }
 
   message(id: string): MessageView | undefined {
@@ -103,6 +112,13 @@ export class ConversationView {
   /** Adds a message unless it is already here: the person's own message appears before the server confirms it. */
   add(message: Message): void {
     if (!this.message(message.id)) this.messages = [...this.messages, new MessageView(message)]
+  }
+
+  close(messageId: string): void {
+    const message = this.message(messageId)
+    if (!message) return
+    message.close()
+    if (message.isEmpty) this.messages = this.messages.filter((other) => other !== message)
   }
 
   addOlder(messages: Message[], hasOlder: boolean): void {
@@ -117,18 +133,15 @@ export class ConversationView {
     this.hasOlder = true
   }
 
-  setActivity(activity: Activity): void {
-    const others = this.activities.filter((other) => other.agentId !== activity.agentId)
-    this.activities = [...others, activity].toSorted(byUrgency)
-    if (activity.state === 'done') {
-      setTimeout(() => {
-        if (this.activities.includes(activity)) this.clearActivity(activity.agentId)
-      }, DONE_STAYS_MS)
+  /** `done` is told only once, so it stays for its few seconds even when a later list no longer has it. */
+  setActivities(activities: Activity[]): void {
+    const listed = new Set(activities.map((activity) => activity.agentId))
+    const finished = this.activities.filter((activity) => activity.state === 'done' && !listed.has(activity.agentId))
+    this.activities = [...activities, ...finished].sort(byUrgency)
+    for (const activity of activities) {
+      if (activity.state !== 'done') continue
+      setTimeout(() => (this.activities = this.activities.filter((other) => other !== activity)), DONE_STAYS_MS)
     }
-  }
-
-  clearActivity(agentId: string): void {
-    this.activities = this.activities.filter((activity) => activity.agentId !== agentId)
   }
 }
 

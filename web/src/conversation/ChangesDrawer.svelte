@@ -32,7 +32,7 @@
   const duration = $derived(prefersReducedMotion.current ? 0 : 200)
 
   /** Whole files are asked for only when the person wants them. */
-  let whole = $state.raw<Record<string, DiffLine[]>>({})
+  let whole = $state.raw<Record<string, DiffLine[] | undefined>>({})
   let showWhole = $state(false)
   let asked = $state(false)
 

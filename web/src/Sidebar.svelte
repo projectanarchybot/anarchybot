@@ -66,7 +66,7 @@
             aria-current={current ? 'page' : undefined}
           >
             <span class="min-w-0 flex-1 truncate">{conversation.title}</span>
-            {#if conversation.waiting > 0}
+            {#if conversation.waiting}
               <span class="size-2 flex-none rounded-full bg-orange"><span class="sr-only">{t.waitingForYou}</span></span>
             {/if}
           </a>
@@ -75,5 +75,5 @@
     </ul>
   </nav>
 
-  <SpendCard spend={workspace.spend} />
+  {#if workspace.spend}<SpendCard spend={workspace.spend} />{/if}
 </div>

@@ -1,3 +1,8 @@
+import type { Agent } from './protocol'
+
+/** Product names, the same in every language. */
+export const engineNames: Record<Agent['engine'], string> = { claude: 'Claude', codex: 'Codex' }
+
 const pt = {
   language: 'pt-BR',
   requests: 'Pedidos',
@@ -65,6 +70,7 @@ const pt = {
   attachments: 'Anexos',
   pill: {
     working: (name: string, task = 'trabalhando') => `${name} ${task}`,
+    writing: 'Escrevendo',
     queued: (name: string) => `${name} na fila`,
     startsAfter: (name: string) => `Começa depois de ${name}`,
     position: (n: number) => `${n}ª`,
@@ -76,6 +82,14 @@ const pt = {
     youStopped: 'Você parou',
     resume: 'Continuar',
     failed: (name: string) => `${name} não respondeu`,
+    failure: {
+      signedOut: (engine: string) => `O login do ${engine} venceu`,
+      quotaExceeded: () => 'O limite de uso acabou',
+      overloaded: () => 'O modelo está sobrecarregado',
+      contextFull: () => 'A conversa ficou grande demais',
+      serverStopped: () => 'O servidor parou no meio',
+      other: (_engine: string, message: string) => message,
+    },
     connect: 'Conectar',
     retry: 'Tentar de novo',
     limit: (name: string) => `${name} no limite do mês`,
@@ -156,6 +170,7 @@ const en: typeof pt = {
   attachments: 'Attachments',
   pill: {
     working: (name, task = 'working') => `${name} ${task}`,
+    writing: 'Writing',
     queued: (name) => `${name} in line`,
     startsAfter: (name) => `Starts after ${name}`,
     position: (n) => `#${n}`,
@@ -167,6 +182,14 @@ const en: typeof pt = {
     youStopped: 'You stopped it',
     resume: 'Continue',
     failed: (name) => `${name} did not answer`,
+    failure: {
+      signedOut: (engine) => `The ${engine} login expired`,
+      quotaExceeded: () => 'The usage limit ran out',
+      overloaded: () => 'The model is overloaded',
+      contextFull: () => 'The conversation got too long',
+      serverStopped: () => 'The server stopped midway',
+      other: (_engine, message) => message,
+    },
     connect: 'Connect',
     retry: 'Try again',
     limit: (name) => `${name} hit the monthly limit`,

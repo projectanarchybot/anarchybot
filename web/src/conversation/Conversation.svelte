@@ -39,6 +39,7 @@
   let asking: string | undefined
   let field = $state<HTMLTextAreaElement>()
   let files = $state<HTMLInputElement>()
+  const attach = app.canAttach ? () => files?.click() : undefined
 
   function send(text: string) {
     app.send(conversation, text)
@@ -115,7 +116,7 @@
     class="mx-auto flex w-full max-w-[908px] flex-none flex-col gap-2.5 px-6 pb-5 max-mid:px-3 max-mid:pt-2.5 max-mid:pb-[max(12px,env(safe-area-inset-bottom))]"
   >
     {#if !wide.current}{@render pills()}{/if}
-    <Composer {conversation} bind:field onsend={send} onattach={() => files?.click()} />
+    <Composer {conversation} bind:field onsend={send} onattach={attach} />
   </footer>
 </main>
 
@@ -125,7 +126,7 @@
     {#if conversation.changes}
       <ChangesCard changes={conversation.changes} {...totals} onopen={() => (reviewing = true)} />
     {/if}
-    <AttachmentsCard attachments={conversation.attachments} onadd={() => files?.click()} />
+    <AttachmentsCard attachments={conversation.attachments} onadd={attach} />
   </aside>
 {/if}
 

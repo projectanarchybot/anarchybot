@@ -1,5 +1,5 @@
 import { begin } from '../begin'
-import type { Answer, Connection, Conversation, ConversationSummary, DiffLine, Message, ServerEvent, Workspace } from '../protocol'
+import type { Activity, Answer, Connection, Conversation, ConversationSummary, DiffLine, Message, ServerEvent, Workspace } from '../protocol'
 import { agents, conversations, hostile, olderThan, pix, replies, states, wholeFile, workspace } from './data'
 
 /** `live` keeps going by itself. The others stand still, to be looked at and measured. */
@@ -7,7 +7,7 @@ export type Scene = 'live' | 'still' | 'states' | 'offline' | 'hostile'
 
 type Turn = { conversationId: string; agentId: string; text: string }
 
-/** Plays the part of the server inside the page, so the screen can be used before the server exists. */
+/** Plays the part of the server inside the page, to show and measure the screen without one. */
 export class DemoServer implements Connection {
   #scene: Scene
   #emit: (event: ServerEvent) => void = () => {}
@@ -68,7 +68,7 @@ export class DemoServer implements Connection {
         messageId,
         step: { id: approval.id, label: approval.command, status: refused ? 'failed' : 'done', ...(refused ? {} : { tookMs: 1400 }) },
       })
-      this.#emit({ type: 'idle', conversationId, agentId })
+      this.#setActivity(conversationId, agentId)
       if (conversation.changes) {
         const { approvalMessageId: _, ...changes } = conversation.changes
         this.#emit({ type: 'changes', conversationId, changes })
@@ -84,7 +84,7 @@ export class DemoServer implements Connection {
 
   stop(conversationId: string, agentId: string): void {
     this.#running.get(conversationId)?.end()
-    this.#emit({ type: 'activity', conversationId, activity: { agentId, state: 'stopped' } })
+    this.#setActivity(conversationId, agentId, { agentId, state: 'stopped' })
     this.#next(conversationId)
   }
 
@@ -101,7 +101,7 @@ export class DemoServer implements Connection {
       bytes: file.size,
       kind: file.type.startsWith('image/') ? ('image' as const) : ('text' as const),
     }))
-    const attachments = [...conversation.attachments, ...added]
+    const attachments = [...(conversation.attachments ?? []), ...added]
     this.#conversations.set(conversationId, { ...conversation, attachments })
     this.#emit({ type: 'attachments', conversationId, attachments })
   }
@@ -149,11 +149,7 @@ export class DemoServer implements Connection {
       conversationId,
       message: { id, agentId: turn.agentId, at: Date.now(), text: '', open: true },
     })
-    this.#emit({
-      type: 'activity',
-      conversationId,
-      activity: { agentId: turn.agentId, state: 'working', since: Date.now(), detail: 'Escrevendo' },
-    })
+    this.#setActivity(conversationId, turn.agentId, { agentId: turn.agentId, state: 'working', since: Date.now() })
     this.#write(turn, id, 0)
     this.#showQueue(conversationId)
   }
@@ -163,8 +159,7 @@ export class DemoServer implements Connection {
     const seen = new Set([before])
     this.#turns.get(conversationId)?.forEach(({ agentId }, index) => {
       if (before && !seen.has(agentId)) {
-        const activity = { agentId, state: 'queued' as const, position: index + 2, afterAgentId: before }
-        this.#emit({ type: 'activity', conversationId, activity })
+        this.#setActivity(conversationId, agentId, { agentId, state: 'queued', position: index + 2, afterAgentId: before })
       }
       seen.add(agentId)
       before = agentId
@@ -179,7 +174,7 @@ export class DemoServer implements Connection {
     const timer = setInterval(() => {
       if (at >= text.length) {
         end()
-        this.#emit({ type: 'activity', conversationId, activity: { agentId, state: 'done', tookMs: Date.now() - started } })
+        this.#setActivity(conversationId, agentId, { agentId, state: 'done', tookMs: Date.now() - started })
         this.#next(conversationId)
         return
       }
@@ -199,9 +194,19 @@ export class DemoServer implements Connection {
   #showLive(): void {
     const live = [...this.#running].map(([conversationId, { agentId, since }]) => ({
       conversationId,
-      activity: { agentId, state: 'working' as const, since, detail: 'Escrevendo' },
+      activity: { agentId, state: 'working' as const, since },
     }))
     this.#setWorkspace({ live })
+  }
+
+  /** Like the server, tells the whole list. `done` is told once and not kept. */
+  #setActivity(conversationId: string, agentId: string, next?: Activity): void {
+    const conversation = this.#conversations.get(conversationId)
+    if (!conversation) return
+    const others = conversation.activities.filter((one) => one.agentId !== agentId && one.state !== 'done')
+    const activities = next ? [...others, next] : others
+    this.#conversations.set(conversationId, { ...conversation, activities })
+    this.#emit({ type: 'activities', conversationId, activities })
   }
 
   #setSummary(conversationId: string, change: Partial<ConversationSummary>): void {
@@ -222,7 +227,6 @@ export class DemoServer implements Connection {
 
 const SCENES: readonly Scene[] = ['live', 'still', 'states', 'offline', 'hostile']
 
-export function readScene(search: string): Scene {
-  const wanted = new URLSearchParams(search).get('scene')
+export function readScene(wanted: string): Scene {
   return SCENES.find((scene) => scene === wanted) ?? 'live'
 }
