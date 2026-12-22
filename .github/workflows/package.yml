@@ -96,10 +96,23 @@ jobs:
           docker logs team
           [ "$(docker inspect --format '{{.State.Health.Status}}' team)" = healthy ]
           curl --fail --silent http://127.0.0.1:4317/ | grep --quiet '<title>'
-          docker exec team claude --version
-          docker exec team codex --version
-          docker exec team test ! -r /etc/shadow
+          docker exec --user node team claude --version
+          docker exec --user node team codex --version
           docker exec team test -f /data/anarchy.db
+          docker stop team
+          [ "$(docker inspect --format '{{.State.ExitCode}}' team)" = 0 ]
+      - name: The agents are not the server
+        run: |
+          docker start team
+          # At the start the server asks Codex for its models, and leaves it running.
+          for _ in $(seq 30); do docker top team -eo user,args | grep --quiet 'codex.*app-server' && break; sleep 1; done
+          docker top team -eo uid,args
+          docker top team -eo uid,args | grep 'codex.*app-server' | grep --quiet '^ *1000 '
+          docker top team -eo uid,args | grep 'anarchy-bot --listen' | grep --invert-match 'tini' | grep --quiet '^ *10001 '
+          docker exec --user node team sh -c '! ls /data'
+          codex=$(docker exec team pgrep --full --newest 'codex.*app-server')
+          docker exec team grep 'Cap\(Prm\|Eff\|Amb\)\|NoNewPrivs' "/proc/$codex/status" | tee powers
+          [ "$(grep --count '0000000000000000' powers)" = 3 ] && grep --quiet 'NoNewPrivs:.*1' powers
           docker stop team
           [ "$(docker inspect --format '{{.State.ExitCode}}' team)" = 0 ]
       - run: docker image ls anarchy-bot

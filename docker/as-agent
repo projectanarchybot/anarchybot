@@ -1,0 +1,7 @@
+#!/bin/sh
+# Runs the tool this was called by the name of, as the user of the agents, who cannot read the data
+# of the server nor become anyone else.
+export HOME=/home/node USER=node LOGNAME=node
+exec setpriv --reuid node --regid node --clear-groups \
+    --inh-caps -all --ambient-caps -all --no-new-privs \
+    -- "$(basename "$0")" "$@"

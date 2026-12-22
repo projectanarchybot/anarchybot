@@ -39,8 +39,10 @@ docker run -d --name time \
   -v time-dados:/data -v time-conta:/home/node -v ~/projetos:/projects \
   anarchy-bot
 docker logs time   # o link para entrar
-docker exec -it time claude auth login   # ou use uma chave de API, em Configurações
+docker exec -it -u node time claude auth login   # ou use uma chave de API, em Configurações
 ```
+
+O servidor e os agentes usam usuários diferentes dentro do contêiner: um agente não consegue ler as conversas, os backups nem o cofre.
 
 Para usar de fora, ponha um proxy com HTTPS na frente e acrescente `--address https://time.exemplo.com` no fim do comando. Nunca abra a porta 4317 direto para a internet.
 

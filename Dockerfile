@@ -17,16 +17,23 @@ RUN ANARCHY_WEB=/screen cargo build --release --locked --bin anarchy-bot
 
 FROM node:24-bookworm-slim
 # What the agents work with, and an init that takes care of the processes they leave behind.
+# The server is `anarchy`. The agents are `node`, who has the number most people have on their
+# own machine, so that what they write in the projects belongs to that person.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates git ripgrep tini \
     && rm -rf /var/lib/apt/lists/* \
     && npm install --global --no-audit --no-fund @anthropic-ai/claude-code@2.1.354 @openai/codex@0.179.0 \
     && npm cache clean --force \
-    && install -d -o node -g node -m 700 /data \
+    && useradd --system --uid 10001 --no-create-home --home-dir /nonexistent anarchy \
+    && install -d -o anarchy -g anarchy -m 700 /data \
     && install -d -o node -g node /projects
+COPY docker/start docker/as-agent /usr/local/bin/
+RUN mkdir /usr/local/agent \
+    && ln -s /usr/local/bin/as-agent /usr/local/agent/claude \
+    && ln -s /usr/local/bin/as-agent /usr/local/agent/codex
 COPY --from=program /source/target/release/anarchy-bot /usr/local/bin/
-USER node
+WORKDIR /projects
 VOLUME ["/data", "/projects", "/home/node"]
 EXPOSE 4317
 HEALTHCHECK --interval=30s --timeout=6s --start-period=10s CMD ["anarchy-bot", "health"]
-ENTRYPOINT ["tini", "--", "anarchy-bot", "--listen", "0.0.0.0", "--data", "/data", "--project", "/projects"]
+ENTRYPOINT ["tini", "--", "start"]
