@@ -181,7 +181,7 @@ impl Inner {
         let at = now();
         let zoned = Timestamp::from_millisecond(at)
             .unwrap_or_default()
-            .to_zoned(zone);
+            .to_zoned_datetime(zone);
         let message = letter.message(&message_id, &zoned);
         let (user, password) = self.sign_in(&account)?;
         let password = Password {

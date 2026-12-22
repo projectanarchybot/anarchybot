@@ -4,7 +4,7 @@
 use std::fmt::Write;
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
-use jiff::Zoned;
+use jiff::ZonedDateTime;
 
 use crate::CoreError;
 
@@ -128,7 +128,7 @@ impl Letter {
 
     /// The whole message as it goes, with lines that end in CRLF. The hidden recipients are only
     /// in the envelope.
-    pub(super) fn message(&self, message_id: &str, at: &Zoned) -> String {
+    pub(super) fn message(&self, message_id: &str, at: &ZonedDateTime) -> String {
         let mut message = String::new();
         let mut header = |name: &str, value: &str| {
             if !value.is_empty() {
@@ -240,7 +240,7 @@ mod tests {
     #[test]
     fn what_is_written_is_read_back_and_hides_the_hidden() -> Result<()> {
         let letter = letter()?;
-        let at = Timestamp::UNIX_EPOCH.to_zoned(TimeZone::UTC);
+        let at = Timestamp::UNIX_EPOCH.to_zoned_datetime(TimeZone::UTC);
         let message = letter.message("id@example.com", &at);
 
         let read = MessageParser::new()
