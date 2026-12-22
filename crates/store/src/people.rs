@@ -1,6 +1,7 @@
 //! The people who may use this server, and the invitations that wait for one.
 
 use rusqlite::{Connection, OptionalExtension, params};
+use serde::{Deserialize, Serialize};
 
 use crate::{Browser, BrowserId, InvitationId, PersonId, Role, Store, StoreError, browsers};
 
@@ -22,6 +23,25 @@ pub struct Person {
 pub struct PersonName {
     pub id: PersonId,
     pub name: String,
+}
+
+/// When a person does not want to be disturbed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Quiet {
+    /// `HH:MM`
+    pub from: String,
+    /// `HH:MM`, of the next day when not after `from`.
+    pub to: String,
+    pub zone: String,
+    /// The days it begins on: 1 is Monday.
+    pub days: Vec<u8>,
+}
+
+/// What tells the time of one person.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct PersonTime {
+    pub zone: Option<String>,
+    pub quiet: Option<Quiet>,
 }
 
 /// A link waiting to be used.
@@ -93,6 +113,57 @@ impl Store {
             Ok((people, invitations))
         })
         .await
+    }
+
+    /// Empty for someone who is not in.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn person_time(&self, id: PersonId) -> Result<PersonTime, StoreError> {
+        self.read(move |connection| {
+            let sql = "SELECT zone, quiet FROM people WHERE id = ?1 AND removed_at IS NULL";
+            let kept = connection
+                .prepare_cached(sql)?
+                .query_row([id], |row| {
+                    let quiet: Option<String> = row.get(1)?;
+                    Ok(PersonTime {
+                        zone: row.get(0)?,
+                        // One that cannot be read is as none.
+                        quiet: quiet.and_then(|quiet| serde_json::from_str(&quiet).ok()),
+                    })
+                })
+                .optional()?;
+            Ok(kept.unwrap_or_default())
+        })
+        .await
+    }
+
+    /// Notes where a person is. Writes nothing when it did not change.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn set_zone(&self, id: PersonId, zone: String) -> Result<(), StoreError> {
+        let change = move |connection: &Connection| {
+            let sql = "UPDATE people SET zone = ?2 WHERE id = ?1 AND zone IS NOT ?2";
+            connection.prepare_cached(sql)?.execute(params![id, zone])?;
+            Ok(())
+        };
+        self.writer.write(change).await
+    }
+
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn set_quiet(&self, id: PersonId, quiet: Option<Quiet>) -> Result<(), StoreError> {
+        let change = move |connection: &Connection| {
+            let sql = "UPDATE people SET quiet = ?2 WHERE id = ?1 AND removed_at IS NULL";
+            // Only maps with keys that are not text fail, and there are none here.
+            let quiet = quiet.and_then(|quiet| serde_json::to_string(&quiet).ok());
+            found(connection.execute(sql, params![id, quiet])?, "person")
+        };
+        self.writer.write(change).await
     }
 
     /// Keeps an invitation, and forgets the ones that ended before `at`.

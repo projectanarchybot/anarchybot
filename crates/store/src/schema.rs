@@ -25,7 +25,8 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/019_people.sql"),
     include_str!("../migrations/020_flows.sql"),
     include_str!("../migrations/021_casa.sql"),
-    include_str!("../migrations/022_bodies.sql"),
+    include_str!("../migrations/022_items.sql"),
+    include_str!("../migrations/023_bodies.sql"),
 ];
 
 /// Brings the database to the current version, one whole step at a time.
@@ -71,7 +72,7 @@ mod tests {
     #[test]
     fn the_shapes_of_before_become_bodies() -> Result<()> {
         /// The migrations before the one of the bodies.
-        const BEFORE: usize = 21;
+        const BEFORE: usize = 22;
         let mut connection = Connection::open_in_memory()?;
         migrate_to(&mut connection, BEFORE)?;
         for (id, shape) in [

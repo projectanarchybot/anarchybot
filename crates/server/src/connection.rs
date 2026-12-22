@@ -140,11 +140,12 @@ async fn read(
         run,
         open,
         project_id,
+        zone,
     }) = serde_json::from_str(&text)
     else {
         return Some(close_code::POLICY);
     };
-    if !session.start(run, open, project_id).await {
+    if !session.start(run, open, project_id, zone).await {
         return Some(close_code::ERROR);
     }
     loop {

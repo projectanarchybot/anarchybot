@@ -47,7 +47,7 @@ impl Running {
     }
 
     /// A server with Bia taking part and a tab of theirs open.
-    async fn with_bia() -> Result<Joined> {
+    pub(super) async fn with_bia() -> Result<Joined> {
         let running = Self::start().await?;
         let mut owner = running.tab().await?;
         let cookie = running.joined(&mut owner, "Bia", "member").await?;
@@ -62,12 +62,12 @@ impl Running {
     }
 }
 
-struct Joined {
-    running: Running,
-    owner: Tab,
+pub(super) struct Joined {
+    pub(super) running: Running,
+    pub(super) owner: Tab,
     /// Bia's.
     cookie: String,
-    bia: Tab,
+    pub(super) bia: Tab,
 }
 
 fn invite(label: &str, role: &str) -> Value {

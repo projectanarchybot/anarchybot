@@ -17,10 +17,9 @@ use super::{ENGINES, ask, converse_and_wait, fake, last_text, messages, next_req
 const KEY: &str = "chave-do-conector";
 const VALUE: &str = "v4lue-muito-secreto";
 /// What every agent is offered, before what is given to it.
-const MEMORY: &str = "tools: search_memory read_memory propose_memory read_skill propose_skill";
+const MEMORY: &str = "tools: search_memory read_memory propose_memory read_skill propose_skill things_find things_put things_done things_remove things_undo";
 /// And with the two tools of the connector.
-const WITH_CRM: &str =
-    "tools: search_memory read_memory propose_memory read_skill propose_skill crm_say crm_fail";
+const WITH_CRM: &str = "tools: search_memory read_memory propose_memory read_skill propose_skill things_find things_put things_done things_remove things_undo crm_say crm_fail";
 
 async fn connect(team: &Team, mcp: &FakeMcp, way: &str, name: &str) -> Result<ConnectorId> {
     let id = ConnectorId::random();

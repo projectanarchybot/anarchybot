@@ -86,7 +86,7 @@ const composer = (page: Page) => page.getByRole('textbox', { name: 'Escreva para
 async function openConversation(page: Page): Promise<Server> {
   const server = await Server.on(page)
   await page.goto('/#/conversas')
-  expect(await server.welcome()).toEqual({ type: 'start', open: [] })
+  expect(await server.welcome()).toEqual({ type: 'start', zone: expect.any(String), open: [] })
   await server.next('open')
   server.tell({
     type: 'conversation',
@@ -123,7 +123,7 @@ test('sends, receives a streamed answer and gets the rest after losing the conne
   await server.drop()
   await expect(page.getByText('Sem conexão com o servidor').last()).toBeVisible()
   const start = await server.welcome()
-  expect(start).toEqual({ type: 'start', run: 'first', projectId: 'loja', open: [{ id: 'c1', seq: seen }] })
+  expect(start).toEqual({ type: 'start', run: 'first', projectId: 'loja', zone: expect.any(String), open: [{ id: 'c1', seq: seen }] })
   server.tell({ type: 'text', conversationId: 'c1', messageId: 'r1', text: 'segunda parte.' })
   server.tell({ type: 'closed', conversationId: 'c1', messageId: 'r1' })
   server.activities({ agentId: 'nina', state: 'done', tookMs: 2000 })

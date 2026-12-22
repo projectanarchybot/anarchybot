@@ -314,6 +314,18 @@ export class DemoServer implements Connection {
       case 'removePerson':
       case 'rename':
         return this.#people.answer(question)
+      // No screen of the things yet, so the demonstration keeps none.
+      case 'items':
+      case 'saveItem':
+      case 'moveItem':
+      case 'startItem':
+      case 'finishItem':
+      case 'removeItem':
+      case 'undoItem':
+      case 'itemHistory':
+      case 'revealItemField':
+      case 'quiet':
+        throw new Refusal('invalid')
       default:
         this.#settings = changeSettings(this.#settings, question)
         if (question.type === 'setLimit' && this.#workspace.spend) {

@@ -98,6 +98,8 @@ struct State {
     /// The roles given while running, so that a tab let in under an older one is not joined.
     roles: HashMap<PersonId, Role>,
     closed: bool,
+    /// Grows whenever a thing of the assistant changes.
+    items_rev: u32,
     /// Grows whenever a routine changes.
     routines_rev: u32,
     /// Grows whenever a flow changes.
@@ -202,6 +204,10 @@ impl Hub {
         let mut workspace_changed = false;
         match &event {
             Event::Workspace => workspace_changed = true,
+            Event::Items => {
+                state.items_rev += 1;
+                workspace_changed = true;
+            }
             Event::Routines => {
                 state.routines_rev += 1;
                 workspace_changed = true;
@@ -384,6 +390,10 @@ impl Hub {
     /// Marked whenever the workspace may have changed.
     pub(crate) fn changes(&self) -> watch::Receiver<()> {
         self.changed.subscribe()
+    }
+
+    pub(crate) fn items_rev(&self) -> u32 {
+        self.lock().items_rev
     }
 
     pub(crate) fn routines_rev(&self) -> u32 {

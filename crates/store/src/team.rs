@@ -429,10 +429,14 @@ pub(crate) fn again(
             SELECT conversation_id, agent_id, 'queued', run, run_step FROM turns
             WHERE id = ?1 AND run IN (SELECT id FROM flow_runs WHERE state = 'running')";
         let step = connection.prepare_cached(sql)?.execute([from.0])?;
-        return match step {
-            0 => crate::turns::enqueue(connection, conversation_id, agent_id),
-            _ => Ok(()),
-        };
+        if step > 0 {
+            return Ok(());
+        }
+        let sql = "SELECT asker FROM turns WHERE id = ?1";
+        let asker: String = connection
+            .prepare_cached(sql)?
+            .query_row([from.0], |row| row.get(0))?;
+        return crate::turns::enqueue(connection, conversation_id, agent_id, &asker);
     }
     let sql = "INSERT INTO turns (conversation_id, agent_id, state, asked)
         SELECT ?1, ?2, 'queued', 1 WHERE NOT EXISTS (SELECT 1 FROM turns
