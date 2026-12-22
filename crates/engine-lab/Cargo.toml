@@ -9,18 +9,15 @@ publish.workspace = true
 [dependencies]
 anarchy-core.workspace = true
 anarchy-engine.workspace = true
+anarchy-server.workspace = true
 anarchy-store.workspace = true
 anyhow.workspace = true
+futures-util.workspace = true
 serde_json.workspace = true
 tempfile.workspace = true
 tokio.workspace = true
-uuid.workspace = true
-
-[dev-dependencies]
-anarchy-server.workspace = true
-futures-util.workspace = true
-tempfile.workspace = true
 tokio-tungstenite = "0.29"
+uuid.workspace = true
 
 [lints]
 workspace = true

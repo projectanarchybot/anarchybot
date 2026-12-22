@@ -1,8 +1,9 @@
-//! Measures the latency of the engine and of the core.
+//! Measures the latency of each layer, from the engine to the browser.
 //!
 //! ```text
 //! measure overhead [max p95 in microseconds]    what the engine itself adds, with the fake tool
 //! measure core [max p95 in microseconds]        what the core adds, with the fake tool
+//! measure server [max p95 in microseconds]      what everything adds, up to the browser
 //! measure claude <program> <model>              real turns: cold, live and prewarmed
 //! measure codex <program>                       real turns: first and following
 //! measure signed-out claude|codex <program>     checks the protocol of a real tool, signed out
@@ -19,14 +20,16 @@ use anarchy_engine::{
     claude::ClaudeConversation,
     codex::{CodexConversation, CodexOptions, CodexServer},
 };
+use anarchy_server::{Config, PING_EVERY, Server};
 use anarchy_store::{
     Conversation as Stored, ConversationId, Engine, MessageId, NewMessage, Project, ProjectId,
     Store,
 };
 use anyhow::{Context, Result, bail, ensure};
 use engine_lab::{
-    FinishedTurn, Team, events_until, percentile, plain_claude, run_turn, unix_nanos,
+    Browser, FinishedTurn, Team, events_until, percentile, plain_claude, run_turn, unix_nanos,
 };
+use serde_json::json;
 use tokio::sync::broadcast::Receiver;
 
 const PROMPT: &str = "Say hello.";
@@ -40,6 +43,8 @@ async fn main() -> Result<()> {
         ["overhead", limit] => overhead(Some(Duration::from_micros(limit.parse()?))).await,
         ["core"] => core(None).await,
         ["core", limit] => core(Some(Duration::from_micros(limit.parse()?))).await,
+        ["server"] => server(None).await,
+        ["server", limit] => server(Some(Duration::from_micros(limit.parse()?))).await,
         ["claude", program, model] => claude(Path::new(program), model).await,
         ["codex", program] => codex(Path::new(program)).await,
         ["signed-out", "claude", program] => signed_out_claude(Path::new(program)).await,
@@ -250,6 +255,50 @@ async fn open_a_long_conversation() -> Result<()> {
     report_percentiles("core: open 15 of 20000 messages", &times, &[50, 95])?;
     core.shutdown().await;
     Ok(())
+}
+
+/// From the fake tool writing a piece to a tab receiving it, with the whole server in between.
+async fn server(limit: Option<Duration>) -> Result<()> {
+    const PIECES: usize = 2000;
+
+    let fake = fake_cli()?;
+    let folder = tempfile::tempdir()?;
+    let server = Server::start(Config {
+        port: 0,
+        data: folder.path().join("data"),
+        project: folder.path().to_owned(),
+        web: folder.path().to_owned(),
+        programs: Programs {
+            claude: fake.clone(),
+            codex: fake,
+        },
+        ping_every: PING_EVERY,
+    })
+    .await?;
+    let mut browser = Browser::open(&server).await?;
+    browser.next("workspace").await?;
+    let profile = json!({
+        "name": "Nina", "role": "", "instructions": "", "engine": "claude", "model": "fake",
+        "shape": "ring", "color": "blue",
+    });
+    let create = json!({"type": "createAgent", "request": 1, "profile": profile});
+    browser.say(&create).await?;
+    let agents = browser.next("workspace").await?["workspace"]["agents"].take();
+    let message = json!({"id": "asked", "text": format!("ticks {PIECES}")});
+    let begin = json!({
+        "type": "create", "request": 2, "conversationId": "measured",
+        "agentIds": [agents[0]["id"]], "message": message,
+    });
+    browser.say(&begin).await?;
+    let mut delays = Vec::with_capacity(PIECES);
+    while delays.len() < PIECES {
+        let frame = browser.next("text").await?;
+        delays.push(since(frame["text"].as_str().context("no text")?)?);
+    }
+    delays.sort_unstable();
+    let p95 = report_percentiles("server: added to each piece", &delays, &[50, 95, 99])?;
+    server.shutdown().await;
+    within(p95, limit)
 }
 
 fn fake_cli() -> Result<PathBuf> {

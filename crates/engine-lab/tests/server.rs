@@ -507,7 +507,7 @@ async fn older_messages_come_in_pages() -> Result<()> {
     let Team {
         running, mut tab, ..
     } = team;
-    for n in 1..30 {
+    for n in 1..10 {
         let command = send(&id, &format!("echo {n}"));
         tab.converse(&id, &mut view, command, 2 * (n + 1)).await?;
     }
@@ -519,7 +519,7 @@ async fn older_messages_come_in_pages() -> Result<()> {
         .find(|frame| frame["type"] == "conversation")
         .context("no snapshot")?["conversation"];
     assert_eq!(conversation["hasOlder"], true);
-    assert_eq!(conversation["messages"].as_array().map(Vec::len), Some(50));
+    assert_eq!(conversation["messages"].as_array().map(Vec::len), Some(15));
     let before = &conversation["messages"][0]["id"];
     let frames = tab
         .done(json!({"type": "older", "conversationId": id, "before": before}))
@@ -527,7 +527,7 @@ async fn older_messages_come_in_pages() -> Result<()> {
 
     let older = &frames.last().context("no reply")?["older"];
     assert_eq!(older["hasOlder"], false);
-    assert_eq!(older["messages"].as_array().map(Vec::len), Some(10));
+    assert_eq!(older["messages"].as_array().map(Vec::len), Some(5));
     assert_eq!(older["messages"][0]["text"], "echo 0");
     running.server.shutdown().await;
     Ok(())

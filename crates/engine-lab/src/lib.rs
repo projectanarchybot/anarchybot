@@ -1,5 +1,6 @@
 //! Helpers shared by the tests and by the `measure` program.
 
+mod browser;
 mod team;
 
 use std::{
@@ -12,6 +13,7 @@ use anarchy_engine::{
 };
 use uuid::Uuid;
 
+pub use browser::Browser;
 pub use team::{Team, events_until, request};
 
 /// A file that, in the folder an agent works in, makes the fake tool forget every session.
