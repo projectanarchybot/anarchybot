@@ -33,12 +33,12 @@
       </h1>
       <ProjectMenu {workspace} id={PROJECTS} top={60} />
       <IconButton icon="search" label={t.openSearch} size={44} onclick={() => (app.searching = true)} />
-      <IconButton icon="squarePen" label={t.newConversation} look="strong" size={44} href="#/nova" />
+      {#if app.participates}<IconButton icon="squarePen" label={t.newConversation} look="strong" size={44} href="#/nova" />{/if}
     </header>
 
     <LinkPill />
     {#each workspace.live as { conversationId, activity } (`${conversationId} ${activity.agentId}`)}
-      <ActivityPill {activity} onstop={() => app.stop(conversationId, activity.agentId)} />
+      <ActivityPill {activity} onstop={app.participates ? () => app.stop(conversationId, activity.agentId) : undefined} />
     {/each}
 
     <ul class="flex flex-1 flex-col gap-3" aria-label={t.conversations}>

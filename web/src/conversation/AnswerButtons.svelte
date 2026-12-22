@@ -25,6 +25,7 @@
   const answer = $derived(approval.answer ?? sent)
   const allowed = $derived(approval.answer === 'once' || approval.answer === 'always')
   const phase = $derived(allowed ? 'done' : sent && sent !== 'refuse' ? 'busy' : 'idle')
+  const other = $derived(allowed ? app.otherPerson(approval.by) : undefined)
 
   function reply(value: Answer) {
     if (answer) return
@@ -38,12 +39,14 @@
 </script>
 
 {#snippet authorize(size: string)}
-  <ActionButton label={t.authorize} busyLabel={t.sendingAnswer} doneLabel={t.answers.once} {phase} class={size} onclick={() => reply('once')} />
+  <ActionButton label={t.authorize} busyLabel={t.sendingAnswer} doneLabel={other ? t.allowedBy(other) : t.answers.once} {phase} class={size} onclick={() => reply('once')} />
 {/snippet}
 
 {#if failure}<Alert>{failure}</Alert>{/if}
 {#if approval.answer === 'expired'}
   <p class="text-muted" role="status">{t.answers.expired}</p>
+{:else if !app.participates}
+  {@render more?.()}
 {:else if narrow.current}
   <div class="flex gap-2">
     <Button look={refuseLook === 'danger' ? 'danger' : 'outline'} class="h-12 flex-1" inert={answer !== undefined} onclick={() => reply('refuse')}>

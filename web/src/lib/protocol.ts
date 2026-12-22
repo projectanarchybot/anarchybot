@@ -94,7 +94,38 @@ export type ConversationSummary = {
 /** `estimated`: part of what was used was worked out from tokens. */
 export type Spend = { usedUsd: number; limitUsd?: number; estimated?: true }
 
+/** Each may do all of the one before it: only read, give orders to the team, or decide everything. */
+export type Role = 'viewer' | 'member' | 'owner'
+
+/** Who is at this tab. */
+export type Me = { id: string; role: Role }
+
+export type Person = {
+  id: string
+  /** Empty while the owner has written none. */
+  name: string
+  role: Role
+  /** Absent while the person is here. */
+  seenAt?: number
+  /** The title of the conversation the person has on screen. */
+  at?: string
+}
+
+export type Invitation = { id: string; label: string; role: Role; endsAt: number }
+
+export type People = {
+  you: string
+  people: Person[]
+  invitations: Invitation[]
+  /** Whether a link works on other computers. */
+  public: boolean
+}
+
 export type Workspace = {
+  /** Who is at this tab. Absent for the owner. */
+  me?: Me
+  /** What to call whoever wrote or answered. Absent while only the owner ever entered. */
+  people?: Pick<Person, 'id' | 'name'>[]
   /** Absent while there is none. */
   project?: Project
   projects: (Project & { conversations: number })[]
@@ -144,6 +175,8 @@ export type Found = {
   messageId: string
   /** Absent when the person wrote it. */
   agentId?: string
+  /** Which person wrote it. Absent for the owner. */
+  by?: string
   at: number
   before: string
   match: string
@@ -184,6 +217,8 @@ export type Approval = Doing & {
   expiresAt: number
   /** Absent while it waits. */
   answer?: Answer | 'expired'
+  /** Who answered. Absent for the owner. */
+  by?: string
 }
 
 /** A request, with where it was made. */
@@ -429,7 +464,7 @@ export type CallAddress = { url: string; secret: string }
 export type Link = { state: 'online' } | { state: 'offline'; retryAt: number } | { state: 'signedOut'; expired: boolean }
 
 /** Why the server refused. The screen writes the words. */
-export type Reason = 'missing' | 'taken' | 'folder' | 'notInstalled' | 'notSignedIn' | 'offline' | 'invalid' | 'busy' | 'server' | 'tooBig' | 'full' | 'noSession' | 'noSpace' | 'changed' | 'noRoom' | 'wrongCode' | 'tooManyTries' | 'codeShown' | 'terminalOff' | 'manyTerminals' | 'previewOff' | 'notListening' | 'ownPort' | 'limit'
+export type Reason = 'missing' | 'taken' | 'folder' | 'notInstalled' | 'notSignedIn' | 'offline' | 'invalid' | 'busy' | 'server' | 'tooBig' | 'full' | 'noSession' | 'noSpace' | 'changed' | 'noRoom' | 'wrongCode' | 'tooManyTries' | 'codeShown' | 'terminalOff' | 'manyTerminals' | 'previewOff' | 'notListening' | 'ownPort' | 'limit' | 'role'
 
 export class Refusal extends Error {
   readonly reason: Reason
@@ -506,7 +541,8 @@ export type Backup = {
   copies: { name: string; at: number; bytes: number }[]
 }
 
-export type Session = { id: string; name: string; at: number; current?: true }
+/** `by` is whose browser it is, absent for the owner. */
+export type Session = { id: string; name: string; at: number; current?: true; by?: string }
 
 export type NoticeWay = 'push' | 'telegram'
 
@@ -587,7 +623,7 @@ export type ServerEvent =
 
 /** A frame from the server. `seq` grows by one numbering for the whole run of the server. */
 export type ServerFrame =
-  | { type: 'welcome'; run: string }
+  | { type: 'welcome'; run: string; me?: Me }
   | ({ type: 'reply'; request: number; error?: string; reason?: Reason } & Partial<ReplyData>)
   | WorkspaceEvent
   | (ConversationEvent & { seq: number })
@@ -630,7 +666,20 @@ export type Question =
   | { type: 'newCallAddress'; id: string }
   /** A new code to enter with. */
   | { type: 'newCode' }
+  | PeopleQuestion
   | DeskQuestion
+
+/** The owner's alone. Each is answered with how the people stand after it, or with a link. */
+export type PeopleQuestion =
+  | { type: 'people' }
+  | { type: 'invite'; label: string; role: Role }
+  /** Another link for an invitation that waits, which ends the older one. */
+  | { type: 'inviteLink'; id: string }
+  | { type: 'removeInvite'; id: string }
+  | { type: 'setRole'; id: string; role: Role }
+  | { type: 'removePerson'; id: string }
+  /** The name of who asks. */
+  | { type: 'rename'; name: string }
 
 /** About the terminals and the preview of the project of the tab. */
 export type DeskQuestion =
@@ -755,6 +804,8 @@ type ReplyData = {
   handoffs: Handoff[]
   proposals: Profile[]
   signIn: SignInNext
+  people: People
+  link: string
 }
 
 /** Where in its `reply` the answer to a question comes. The questions not listed here are only done or refused. */
@@ -821,6 +872,13 @@ export const ANSWERED_IN = {
   skillFolder: 'skillFolder',
   handoffs: 'handoffs',
   assemble: 'proposals',
+  people: 'people',
+  invite: 'link',
+  inviteLink: 'link',
+  removeInvite: 'people',
+  setRole: 'people',
+  removePerson: 'people',
+  rename: 'people',
 } as const
 
 export type ReplyTo<T extends Question['type']> = T extends keyof typeof ANSWERED_IN ? ReplyData[(typeof ANSWERED_IN)[T]] : undefined

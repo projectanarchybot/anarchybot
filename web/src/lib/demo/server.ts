@@ -48,6 +48,7 @@ import {
 } from './data'
 import { DemoDesk } from './desk'
 import { DemoMemory } from './memory'
+import { asViewer, DemoPeople } from './people'
 import { DemoSkills } from './skills'
 import { changeRoutines, demoRoutines } from './routines'
 import { searchIn } from './search'
@@ -61,8 +62,8 @@ import {
 } from './settings'
 import { usageOf } from './usage'
 
-/** `live` keeps going by itself. The others stand still, to be looked at and measured. `first` is before any choice. */
-export type Scene = 'live' | 'still' | 'states' | 'limits' | 'offline' | 'hostile' | 'first' | 'team'
+/** `live` keeps going by itself. The others stand still, to be looked at and measured. `first` is before any choice and `viewer` is someone who only reads. */
+export type Scene = 'live' | 'still' | 'states' | 'limits' | 'offline' | 'hostile' | 'first' | 'team' | 'viewer'
 
 type Turn = { conversationId: string; agentId: string; text: string }
 
@@ -78,6 +79,7 @@ export class DemoServer implements Connection {
   #settings: Settings = demoSettings
   #signingIn: string | undefined
   #answered: AnsweredRequest[] = answeredBefore
+  #people = new DemoPeople()
   #routines = demoRoutines
   #desk = new DemoDesk()
   #memory: DemoMemory
@@ -107,7 +109,7 @@ export class DemoServer implements Connection {
     this.#memory = new DemoMemory(scene === 'first')
     this.#skills = new DemoSkills(scene === 'first')
     if (scene !== 'first') {
-      this.#workspace = { ...workspace, proposals: this.#memory.waiting, skillProposals: this.#skills.waiting }
+      this.#workspace = { ...workspace, proposals: this.#memory.waiting, skillProposals: this.#skills.waiting, ...(scene === 'viewer' && asViewer) }
       return
     }
     const { models } = workspace
@@ -224,6 +226,14 @@ export class DemoServer implements Connection {
         return { url: `http://127.0.0.1:4173/call/${question.id}`, secret: 'demo-secret' }
       case 'testProvider':
         return triedService(question.address)
+      case 'people':
+      case 'invite':
+      case 'inviteLink':
+      case 'removeInvite':
+      case 'setRole':
+      case 'removePerson':
+      case 'rename':
+        return this.#people.answer(question)
       default:
         this.#settings = changeSettings(this.#settings, question)
         if (question.type === 'setLimit' && this.#workspace.spend) {
@@ -601,7 +611,7 @@ export class DemoServer implements Connection {
   }
 }
 
-const SCENES: readonly Scene[] = ['live', 'still', 'states', 'limits', 'offline', 'hostile', 'first', 'team']
+const SCENES: readonly Scene[] = ['live', 'still', 'states', 'limits', 'offline', 'hostile', 'first', 'team', 'viewer']
 
 export function readScene(wanted: string): Scene {
   return SCENES.find((scene) => scene === wanted) ?? 'live'

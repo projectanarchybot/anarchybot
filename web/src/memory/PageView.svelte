@@ -72,11 +72,13 @@
           <p class="text-13 text-muted">{t.memoryPage.changedBy(...changedBy(app, page.agentId, page.at, now()))}</p>
         </div>
         <IconButton icon={more.history} label={t.memoryPage.history} look="outline" onclick={() => (listing = true)} />
-        <!-- A phone has no room for the word beside the title. -->
-        {#if narrow.current}
-          <IconButton icon="squarePen" label={t.memoryPage.edit} look="outline" onclick={() => (editing = true)} />
-        {:else}
-          <Button onclick={() => (editing = true)}>{t.memoryPage.edit}</Button>
+        {#if app.participates}
+          <!-- A phone has no room for the word beside the title. -->
+          {#if narrow.current}
+            <IconButton icon="squarePen" label={t.memoryPage.edit} look="outline" onclick={() => (editing = true)} />
+          {:else}
+            <Button onclick={() => (editing = true)}>{t.memoryPage.edit}</Button>
+          {/if}
         {/if}
       </header>
     {/if}

@@ -60,9 +60,11 @@
       <div class="min-h-0 overflow-y-auto rounded-2xl">
         <Difference before={page.text} after={shown.text} label={t.memoryPage.versionChange} />
       </div>
-      <Button look="strong" class="h-10 flex-none self-end px-4.5" aria-busy={restoring.busy} onclick={() => void restore(shown.version)}>
-        {t.memoryPage.restore}
-      </Button>
+      {#if app.participates}
+        <Button look="strong" class="h-10 flex-none self-end px-4.5" aria-busy={restoring.busy} onclick={() => void restore(shown.version)}>
+          {t.memoryPage.restore}
+        </Button>
+      {/if}
     {/if}
   </div>
 </Modal>

@@ -51,7 +51,9 @@
         () => void app.changeProject(project.id),
       )}
     {/each}
-    <li class="border-t border-line" aria-hidden="true"></li>
-    {@render line('folderPlus', t.projects.open, t.projects.fromComputer, false, () => (app.openingFolder = true))}
+    {#if app.owns}
+      <li class="border-t border-line" aria-hidden="true"></li>
+      {@render line('folderPlus', t.projects.open, t.projects.fromComputer, false, () => (app.openingFolder = true))}
+    {/if}
   </ul>
 </Popover>

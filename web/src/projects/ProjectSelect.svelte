@@ -22,5 +22,5 @@
   {#each workspace.projects as project (project.id)}
     <option value={project.id}>{project.name}</option>
   {/each}
-  <option value={ANOTHER}>{t.projects.open}…</option>
+  {#if app.owns}<option value={ANOTHER}>{t.projects.open}…</option>{/if}
 </Select>

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { narrow } from '../lib/app.svelte'
+  import { narrow, useApp } from '../lib/app.svelte'
   import { doing } from '../conversation/describe'
   import { atWork } from '../lib/agents'
   import { now } from '../lib/clock.svelte'
@@ -18,6 +18,8 @@
   type Props = { workspace: Workspace; agents: Agent[]; selected?: string }
   let { workspace, agents, selected }: Props = $props()
 
+  const app = useApp()
+
   /** On a phone the list is the whole screen. */
   const tag = $derived(narrow.current ? 'main' : 'section')
 </script>
@@ -26,7 +28,7 @@
   <svelte:element this={tag} class="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto max-mid:px-4 max-mid:pt-2 max-mid:pb-2">
     <header class="flex flex-none items-center">
       <h1 class="flex-1 text-22 font-semibold">{t.agents}</h1>
-      <IconButton icon="plus" label={t.form.newAgent} look="strong" size={narrow.current ? 44 : 40} href={newAgentHref()} />
+      {#if app.participates}<IconButton icon="plus" label={t.form.newAgent} look="strong" size={narrow.current ? 44 : 40} href={newAgentHref()} />{/if}
     </header>
     <KindSwitch {workspace} fill />
     <ViewSwitch view="list" fill />

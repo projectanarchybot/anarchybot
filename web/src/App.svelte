@@ -25,6 +25,7 @@
 
   // Only for who is not in yet, so it weighs nothing on who is.
   const entering = lazy(() => import('./entering/Entering.svelte'))
+  const join = lazy(() => import('./entering/Join.svelte'))
   // Only until the three choices are made.
   const firstSteps = lazy(() => import('./first/FirstSteps.svelte'))
 
@@ -54,6 +55,7 @@
   const starting = $derived(
     app.route.page === 'home' &&
       workspace !== undefined &&
+      app.owns &&
       (!workspace.project ||
         choosable(workspace.agents).length === 0 ||
         app.settings?.engines.every((engine) => !engine.account) === true),
@@ -126,9 +128,16 @@
   {#await agentsPage() then { default: AgentsPage }}<AgentsPage workspace={shown} />{/await}
 {/snippet}
 
+{#if app.invitation !== undefined && (app.link.state === 'signedOut' || workspace)}
+  {@const token = app.invitation}
+  {#await join() then { default: Join }}<Join {token} inside={app.link.state !== 'signedOut'} />{/await}
+{/if}
+
 {#if app.link.state === 'signedOut'}
+  {#if app.invitation === undefined}
   {const expired = $derived(app.link.expired)}
-  {#await entering() then { default: Entering }}<Entering {expired} />{/await}
+    {#await entering() then { default: Entering }}<Entering {expired} />{/await}
+  {/if}
 {:else if workspace}
   {#if starting}
     {#await firstSteps() then { default: FirstSteps }}<FirstSteps {workspace} />{/await}
@@ -159,7 +168,7 @@
         </main>
       {:else if app.current}
         <Conversation conversation={app.current} />
-      {:else if workspace.project && workspace.conversations.length === 0}
+      {:else if workspace.project && workspace.conversations.length === 0 && app.participates}
         <EmptyProject workspace={{ ...workspace, project: workspace.project }} />
       {:else}
         <main class="flex-1 mid:rounded-[24px] mid:surface"></main>
@@ -167,7 +176,7 @@
     </div>
   {/if}
 
-  {#if app.composing}
+  {#if app.composing && app.participates}
     {#await newConversation() then { default: NewConversation }}<NewConversation {workspace} />{/await}
   {/if}
   {#if app.searching}

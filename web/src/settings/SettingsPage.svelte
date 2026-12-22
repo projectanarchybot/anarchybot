@@ -1,17 +1,26 @@
+<script module lang="ts">
+  import { later } from '../lib/lazy'
+
+  // Only for the owner, who may never open it.
+  const peoplePage = later(() => import('../people/PeoplePage.svelte'))
+</script>
+
 <script lang="ts">
   import { untrack } from 'svelte'
   import { narrow, useApp } from '../lib/app.svelte'
   import { Asking } from '../lib/asking.svelte'
   import type { Workspace } from '../lib/protocol'
-  import { MORE, SETTINGS, type SettingsGroup } from '../lib/route'
+  import { MORE, SETTINGS, settingsHref, type SettingsGroup } from '../lib/route'
   import { t } from '../lib/page-texts'
   import SectionPage from '../SectionPage.svelte'
   import Alert from '../ui/Alert.svelte'
+  import LinkRow from '../ui/LinkRow.svelte'
   import Spinner from '../ui/Spinner.svelte'
   import AccessCard from './AccessCard.svelte'
   import BackupCard from './BackupCard.svelte'
   import ConnectorsCard from './ConnectorsCard.svelte'
   import GroupList from './GroupList.svelte'
+  import { groupLooks, SHARED_GROUPS } from './groups'
   import InstallCard from './InstallCard.svelte'
   import LanguageCard from './LanguageCard.svelte'
   import AccountsCard from './AccountsCard.svelte'
@@ -45,7 +54,7 @@
 </script>
 
 {#snippet card(name: SettingsGroup)}
-  {#if settings}
+  {#if settings && (app.owns || SHARED_GROUPS.includes(name))}
     {#if name === 'modelos'}
       <AccountsCard {settings} wanted={group === name} />
     {:else if name === 'servicos'}
@@ -53,7 +62,7 @@
     {:else if name === 'limite'}
       <SpendLimitCard limit={settings.limitUsd} {used} {estimated} wanted={group === name} />
     {:else if name === 'avisos'}
-      <NoticesCard notices={settings.notices} wanted={group === name} />
+      {#if app.owns}<NoticesCard notices={settings.notices} wanted={group === name} />{/if}
       <PlacesCard notices={settings.notices} sessions={settings.sessions} />
       <InstallCard />
     {:else if name === 'conectores'}
@@ -72,36 +81,45 @@
   {#if !narrow.current}<p class="text-13 text-muted">{t.settingsPage.keptHere}</p>{/if}
 {/snippet}
 
-<SectionPage
-  title={alone ? t.settingsPage.groups[alone] : t.settings}
-  back={narrow.current ? (alone ? SETTINGS : MORE) : undefined}
-  aside={kept}
->
-  {#if loading.failure}<Alert>{loading.failure}</Alert>{/if}
-  {#if !settings}
-    {#if loading.busy}<Spinner label={t.settingsPage.loading} />{/if}
-  {:else if alone}
-    <div class="flex flex-col gap-3">{@render card(alone)}</div>
-  {:else if narrow.current}
-    <div class="flex flex-col gap-3"><GroupList {settings} {used} {estimated} /></div>
-  {:else}
-    <div class="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] items-start gap-3.5">
-      <div class="flex flex-col gap-3.5">
-        {@render card('modelos')}
-        {@render card('servicos')}
-        {@render card('conectores')}
-        <LanguageCard />
+{#if group === 'pessoas' && app.owns}
+  {#await peoplePage() then { default: PeoplePage }}<PeoplePage {workspace} />{/await}
+{:else}
+  <SectionPage
+    title={alone ? t.settingsPage.groups[alone] : t.settings}
+    back={narrow.current ? (alone ? SETTINGS : MORE) : undefined}
+    aside={kept}
+  >
+    {#if loading.failure}<Alert>{loading.failure}</Alert>{/if}
+    {#if !settings}
+      {#if loading.busy}<Spinner label={t.settingsPage.loading} />{/if}
+    {:else if alone}
+      <div class="flex flex-col gap-3">{@render card(alone)}</div>
+    {:else if narrow.current}
+      <div class="flex flex-col gap-3"><GroupList {settings} {used} {estimated} /></div>
+    {:else}
+      <div class="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] items-start gap-3.5">
+        <div class="flex flex-col gap-3.5">
+          {@render card('modelos')}
+          {@render card('servicos')}
+          {@render card('conectores')}
+          <LanguageCard />
+        </div>
+        <div class="flex flex-col gap-3.5">
+          {@render card('avisos')}
+          {@render card('limite')}
+          {@render card('cofre')}
+        </div>
+        <div class="flex flex-col gap-3.5">
+          <ThemeCard />
+          {@render card('backup')}
+          {#if app.owns}
+            <div class="flex-none rounded-3xl surface">
+              <LinkRow href={settingsHref('pessoas')} {...groupLooks.pessoas} title={t.settingsPage.groups.pessoas} note={t.people.note} />
+            </div>
+          {/if}
+          {@render card('acesso')}
+        </div>
       </div>
-      <div class="flex flex-col gap-3.5">
-        {@render card('avisos')}
-        {@render card('limite')}
-        {@render card('cofre')}
-      </div>
-      <div class="flex flex-col gap-3.5">
-        <ThemeCard />
-        {@render card('backup')}
-        {@render card('acesso')}
-      </div>
-    </div>
-  {/if}
-</SectionPage>
+    {/if}
+  </SectionPage>
+{/if}

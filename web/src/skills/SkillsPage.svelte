@@ -36,13 +36,15 @@
 {#snippet add()}
   <div class="flex flex-none items-center gap-2">
     {#if !narrow.current}<KindSwitch {workspace} />{/if}
-    <IconButton icon={more.folderSearch} label={t.skills.importTitle} look="outline" size={narrow.current ? 44 : 40} disabled={full} onclick={() => (importing = true)} />
-    {#if narrow.current}
-      <IconButton icon="plus" label={t.skills.add} look="strong" size={44} disabled={full} onclick={() => (location.hash = skillHref(NEW_SKILL_ID))} />
-    {:else}
-      <Button look="strong" class="h-10 px-4.5" disabled={full} onclick={() => (location.hash = skillHref(NEW_SKILL_ID))}>
-        <span class="flex items-center gap-2"><Icon name="plus" size={16} />{t.skills.add}</span>
-      </Button>
+    {#if app.participates}
+      <IconButton icon={more.folderSearch} label={t.skills.importTitle} look="outline" size={narrow.current ? 44 : 40} disabled={full} onclick={() => (importing = true)} />
+      {#if narrow.current}
+        <IconButton icon="plus" label={t.skills.add} look="strong" size={44} disabled={full} onclick={() => (location.hash = skillHref(NEW_SKILL_ID))} />
+      {:else}
+        <Button look="strong" class="h-10 px-4.5" disabled={full} onclick={() => (location.hash = skillHref(NEW_SKILL_ID))}>
+          <span class="flex items-center gap-2"><Icon name="plus" size={16} />{t.skills.add}</span>
+        </Button>
+      {/if}
     {/if}
   </div>
 {/snippet}

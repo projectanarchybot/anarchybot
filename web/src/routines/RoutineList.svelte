@@ -39,6 +39,7 @@
         </span>
       </a>
       <Switch
+        disabled={!app.participates}
         aria-label={t.routinesPage.turn(routine.name)}
         checked={routine.on}
         onchange={(event) => onturn(routine, event.currentTarget.checked)}
@@ -47,7 +48,7 @@
   {:else}
     <li class="flex flex-col items-start gap-3 rounded-[26px] border border-line bg-card p-6">
       <p class="text-muted">{t.routinesPage.none}</p>
-      {#if !narrow.current}<a class="font-medium text-blue-ink underline" href={routineHref(NEW_ROUTINE_ID)}>{t.routinesPage.add}</a>{/if}
+      {#if !narrow.current && app.participates}<a class="font-medium text-blue-ink underline" href={routineHref(NEW_ROUTINE_ID)}>{t.routinesPage.add}</a>{/if}
     </li>
   {/each}
 </ul>

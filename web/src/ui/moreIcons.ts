@@ -5,6 +5,7 @@ import bell from 'lucide-static/icons/bell.svg?raw'
 import chevronRight from 'lucide-static/icons/chevron-right.svg?raw'
 import copy from 'lucide-static/icons/copy.svg?raw'
 import cpu from 'lucide-static/icons/cpu.svg?raw'
+import link from 'lucide-static/icons/link.svg?raw'
 import externalLink from 'lucide-static/icons/external-link.svg?raw'
 import filePen from 'lucide-static/icons/file-pen.svg?raw'
 import fileText from 'lucide-static/icons/file-text.svg?raw'
@@ -27,6 +28,7 @@ export const more = {
   bell: { svg: bell },
   chevronRight: { svg: chevronRight },
   copy: { svg: copy },
+  link: { svg: link },
   cpu: { svg: cpu },
   externalLink: { svg: externalLink },
   filePen: { svg: filePen },

@@ -3,6 +3,7 @@ import {
   Refusal,
   type Command,
   type Connection,
+  type Me,
   type DiffLine,
   LARGEST_FILE,
   type Message,
@@ -63,6 +64,8 @@ export class LiveServer implements Connection {
   /** Conversations with files on the way, and what waits so that the agents find them there. */
   #held = new Map<string, { files: number; commands: Order[] }>()
   #run: string | undefined
+  /** Said on each connection, and part of every workspace of it. */
+  #me: Me | undefined
   /** The conversation on screen while the tab is visible, said again on every new connection. */
   #watched: string | undefined
   /** The project this tab shows, asked for again on every new connection. */
@@ -254,6 +257,7 @@ export class LiveServer implements Connection {
       // Another run of the server counts from the start again.
       if (frame.run !== this.#run) for (const id of this.#shown.keys()) this.#shown.set(id, undefined)
       this.#run = frame.run
+      this.#me = frame.me
       this.#welcomedAt = Date.now()
       remembered.write(ENTERED_KEY, 'yes')
       this.#emit({ type: 'link', link: { state: 'online' } })
@@ -264,7 +268,7 @@ export class LiveServer implements Connection {
       else if (frame.type === 'workspace') this.#projectId = frame.workspace.project?.id
       else if (frame.type === 'removed') this.#shown.delete(frame.conversationId)
       else this.#shown.set(frame.conversationId, frame.seq)
-      this.#emit(frame)
+      this.#emit(frame.type === 'workspace' && this.#me ? { ...frame, workspace: { ...frame.workspace, me: this.#me } } : frame)
     }
   }
 

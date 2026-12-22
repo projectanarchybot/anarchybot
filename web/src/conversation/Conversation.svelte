@@ -64,8 +64,9 @@
   let asking: string | undefined
   let field = $state<HTMLTextAreaElement>()
   let files = $state<HTMLInputElement>()
-  const attach = app.canAttach ? () => files?.click() : undefined
-  const add = app.canAttach ? (more: File[]) => app.attach(conversation, more) : undefined
+  const attaches = $derived(app.canAttach && app.participates)
+  const attach = $derived(attaches ? () => files?.click() : undefined)
+  const add = $derived(attaches ? (more: File[]) => app.attach(conversation, more) : undefined)
   const takeOut = (id: string) => app.removeAttachment(conversation, id)
 
   // A message found by a search may be older than what was loaded: it is asked for first.
@@ -145,7 +146,7 @@
           <LineCount {...totals} class="gap-1.5 font-semibold" />
         </Button>
       {/if}
-      {#if !narrow.current}
+      {#if !narrow.current && app.participates}
         <IconButton icon="userPlus" label={t.callAgent} look="outline" onclick={callSomeone} />
       {/if}
       <MoreMenu {conversation} onattachments={beside ? undefined : () => (listing = true)} />
@@ -176,7 +177,7 @@
       {#if conversation.uploads.length > 0}
         {#await uploads() then { default: Uploads }}<Uploads {conversation} />{/await}
       {/if}
-      {#if answering}
+      {#if answering && app.participates}
         <div class="self-center">
           <Segmented
             label={t.sayWhen}
@@ -188,7 +189,11 @@
           />
         </div>
       {/if}
-      <Composer {conversation} bind:field onsend={send} onattach={attach} />
+      {#if app.participates}
+        <Composer {conversation} bind:field onsend={send} onattach={attach} />
+      {:else}
+        <p class="text-center text-13 text-muted">{t.onlyReading}</p>
+      {/if}
     </footer>
   </main>
   {#if app.docked.terminal && !narrow.current}

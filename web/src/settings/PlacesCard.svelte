@@ -53,17 +53,19 @@
         />
       {/snippet}
     </ItemRow>
-    <ItemRow title="Telegram" detail={botDetail} wrong={bot?.error !== undefined} onopen={() => (connecting = true)}>
-      {#snippet end()}
-        {#if bot?.tied && !bot.error}
-          <Tag tone="green"><span class="size-1.5 rounded-full bg-green" aria-hidden="true"></span>{t.models.connected}</Tag>
-        {:else if !bot}
-          <Button class="h-9 px-3.5 max-mid:h-11" onclick={() => (connecting = true)}>{t.notices.connect}</Button>
-        {/if}
-      {/snippet}
-    </ItemRow>
+    {#if app.owns}
+      <ItemRow title="Telegram" detail={botDetail} wrong={bot?.error !== undefined} onopen={() => (connecting = true)}>
+        {#snippet end()}
+          {#if bot?.tied && !bot.error}
+            <Tag tone="green"><span class="size-1.5 rounded-full bg-green" aria-hidden="true"></span>{t.models.connected}</Tag>
+          {:else if !bot}
+            <Button class="h-9 px-3.5 max-mid:h-11" onclick={() => (connecting = true)}>{t.notices.connect}</Button>
+          {/if}
+        {/snippet}
+      </ItemRow>
+    {/if}
   </ul>
-  <p class="text-13 text-muted">{t.notices.answerThere}</p>
+  {#if app.owns}<p class="text-13 text-muted">{t.notices.answerThere}</p>{/if}
 </SettingsCard>
 
 {#if connecting}

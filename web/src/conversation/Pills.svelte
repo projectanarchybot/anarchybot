@@ -37,9 +37,9 @@
 {#each shown as activity (activity.agentId)}
   <ActivityPill
     {activity}
-    onstop={() => app.stop(conversation.id, activity.agentId)}
-    onresume={() => app.resume(conversation.id, activity.agentId)}
-    onwait={() => app.waitReset(conversation.id, activity.agentId)}
+    onstop={app.participates ? () => app.stop(conversation.id, activity.agentId) : undefined}
+    onresume={app.participates ? () => app.resume(conversation.id, activity.agentId) : undefined}
+    onwait={app.participates ? () => app.waitReset(conversation.id, activity.agentId) : undefined}
     onsee={() => activity.state === 'waiting' && onsee(activity.messageId)}
   />
 {/each}

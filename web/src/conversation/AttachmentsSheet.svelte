@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { narrow } from '../lib/app.svelte'
+  import { narrow, useApp } from '../lib/app.svelte'
   import type { ConversationView } from '../lib/conversation.svelte'
   import { t } from '../lib/texts'
   import Button from '../ui/Button.svelte'
@@ -18,6 +18,7 @@
   }
   let { conversation, onadd, onremove, onclose }: Props = $props()
 
+  const app = useApp()
   const titleId = $props.id()
 </script>
 
@@ -26,10 +27,12 @@
   {#if narrow.current}<GrabHandle />{/if}
   <header class="flex flex-none items-center gap-3 px-5 pt-5 pb-4">
     <h2 class="min-w-0 flex-1 text-20 font-semibold" id={titleId}>{t.attachments}</h2>
-    <Button class="flex h-11 items-center gap-2 px-4.5" disabled={!onadd} onclick={onadd}>
-      <Icon name="plus" size={16} />
-      {t.conversationMenu.addAttachment}
-    </Button>
+    {#if app.participates}
+      <Button class="flex h-11 items-center gap-2 px-4.5" disabled={!onadd} onclick={onadd}>
+        <Icon name="plus" size={16} />
+        {t.conversationMenu.addAttachment}
+      </Button>
+    {/if}
   </header>
   <div class="flex min-h-0 flex-col gap-3 overflow-y-auto px-5 pb-6">
     <Uploads {conversation} />

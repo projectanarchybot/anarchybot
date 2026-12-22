@@ -128,10 +128,12 @@
     {#if !narrow.current}
       <ViewSwitch view="chart" />
       <AssembleButton />
-      <Button look="strong" class="flex h-10 items-center gap-2 px-4.5" onclick={() => (location.hash = newAgentHref())}>
-        <Icon name="plus" />{t.form.newAgent}
-      </Button>
-    {:else}
+      {#if app.participates}
+        <Button look="strong" class="flex h-10 items-center gap-2 px-4.5" onclick={() => (location.hash = newAgentHref())}>
+          <Icon name="plus" />{t.form.newAgent}
+        </Button>
+      {/if}
+    {:else if app.participates}
       <IconButton icon="plus" label={t.form.newAgent} look="strong" size={44} href={newAgentHref()} />
     {/if}
   {/snippet}

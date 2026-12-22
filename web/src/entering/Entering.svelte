@@ -4,7 +4,7 @@
   import { CODE_DIGITS, codeDigits, enter, type Entry } from '../lib/session'
   import { t } from '../lib/page-texts'
   import Button from '../ui/Button.svelte'
-  import Logo from '../ui/Logo.svelte'
+  import EntryCard from './EntryCard.svelte'
 
   /** `expired` says this browser was in before. */
   type Props = { expired: boolean }
@@ -48,52 +48,38 @@
   }
 </script>
 
-<main class="flex h-full w-full items-center justify-center overflow-y-auto p-4">
-  <form
-    class="m-auto flex w-full max-w-120 flex-col gap-7 rounded-[32px] surface p-9 shadow-[0_24px_64px_#0000001a] max-mid:gap-6 max-mid:p-6"
-    onsubmit={(event) => {
-      event.preventDefault()
-      void submit()
-    }}
-  >
-    <Logo size={narrow.current ? 52 : 56} />
-    <div class="flex flex-col gap-1.5">
-      <h1 class="text-28 font-semibold">{expired ? t.enter.expired : t.enter.title}</h1>
-      <p class="text-15 text-muted">{expired ? t.enter.again : t.enter.ask}</p>
+<EntryCard title={expired ? t.enter.expired : t.enter.title} ask={expired ? t.enter.again : t.enter.ask} onsubmit={() => void submit()}>
+  <div class="flex flex-col gap-2">
+    <!-- One field, so typing, pasting, erasing and filling in work as anywhere. Six boxes draw it. -->
+    <div class={['code', problem && 'refused']}>
+      <label class="sr-only" for={id}>{t.enter.code}</label>
+      <input
+        {id}
+        {@attach (input) => input.focus()}
+        bind:this={field}
+        value={code}
+        type="text"
+        inputmode="numeric"
+        autocomplete="one-time-code"
+        aria-invalid={problem !== undefined}
+        aria-describedby={problem ? errorId : undefined}
+        oninput={type}
+        onfocus={toEnd}
+        onclick={toEnd}
+        onkeyup={toEnd}
+      />
+      {#each { length: CODE_DIGITS }, index (index)}
+        <span class={['digit', index === code.length && 'next']} aria-hidden="true">{code[index] ?? ''}</span>
+      {/each}
     </div>
+    {#if problem}<p class="text-13 text-red-ink" id={errorId} role="alert">{problem}</p>{/if}
+  </div>
 
-    <div class="flex flex-col gap-2">
-      <!-- One field, so typing, pasting, erasing and filling in work as anywhere. Six boxes draw it. -->
-      <div class={['code', problem && 'refused']}>
-        <label class="sr-only" for={id}>{t.enter.code}</label>
-        <input
-          {id}
-          {@attach (input) => input.focus()}
-          bind:this={field}
-          value={code}
-          type="text"
-          inputmode="numeric"
-          autocomplete="one-time-code"
-          aria-invalid={problem !== undefined}
-          aria-describedby={problem ? errorId : undefined}
-          oninput={type}
-          onfocus={toEnd}
-          onclick={toEnd}
-          onkeyup={toEnd}
-        />
-        {#each { length: CODE_DIGITS }, index (index)}
-          <span class={['digit', index === code.length && 'next']} aria-hidden="true">{code[index] ?? ''}</span>
-        {/each}
-      </div>
-      {#if problem}<p class="text-13 text-red-ink" id={errorId} role="alert">{problem}</p>{/if}
-    </div>
-
-    <Button look="strong" type="submit" class="h-13 text-16" disabled={code.length < CODE_DIGITS || wait > 0} aria-busy={busy}>
-      {t.enter.button}
-    </Button>
-    {#if !narrow.current}<p class="text-13 text-muted">{t.enter.link}</p>{/if}
-  </form>
-</main>
+  <Button look="strong" type="submit" class="h-13 text-16" disabled={code.length < CODE_DIGITS || wait > 0} aria-busy={busy}>
+    {t.enter.button}
+  </Button>
+  {#if !narrow.current}<p class="text-13 text-muted">{t.enter.link}</p>{/if}
+</EntryCard>
 
 <style>
   .code {

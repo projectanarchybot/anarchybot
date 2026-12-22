@@ -50,7 +50,9 @@
 </script>
 
 {#snippet add()}
-  {#if narrow.current}
+  {#if !app.participates}
+    <!-- Whoever only reads adds nothing. -->
+  {:else if narrow.current}
     <IconButton icon="plus" label={t.routinesPage.add} look="strong" size={44} href={routineHref(NEW_ROUTINE_ID)} />
   {:else}
     <a

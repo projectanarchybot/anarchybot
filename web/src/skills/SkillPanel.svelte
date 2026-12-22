@@ -68,7 +68,7 @@
               <span class="min-w-0 flex-1 truncate text-right text-13 text-muted">{who}, {when}</span>
               {#if one === skill}
                 <Tag tone="green">{t.skills.inUse}</Tag>
-              {:else}
+              {:else if app.participates}
                 <Button
                   look="quiet"
                   class="h-9 px-2"

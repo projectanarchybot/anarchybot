@@ -34,7 +34,11 @@
   {#if asking.failure}<Alert>{asking.failure}</Alert>{/if}
   <ul class="flex flex-col gap-2">
     {#each sessions as session (session.id)}
-      <ItemRow title={session.name} detail={session.current ? t.access.now : `${dayOf(session.at, now())}, ${timeOfDay(session.at)}`}>
+      {const whose = $derived(app.otherPerson(session.by))}
+      <ItemRow
+        title={whose ? `${whose}, ${session.name}` : session.name}
+        detail={session.current ? t.access.now : `${dayOf(session.at, now())}, ${timeOfDay(session.at)}`}
+      >
         {#snippet end()}
           {#if session.current}
             <Tag tone="blue">{t.you}</Tag>
@@ -50,14 +54,16 @@
       </ItemRow>
     {/each}
   </ul>
-  <div role="status">
-    {#if code}
-      <p class="text-13 text-muted">{t.access.newCode}</p>
-      <p class="text-28 font-semibold tracking-widest tabular-nums">{code}</p>
-    {/if}
-  </div>
-  <TerminalSwitch {terminal} />
-  <Button class="h-10 w-full px-4.5 max-mid:h-11" onclick={() => (confirming = true)}>{t.access.changeCode}</Button>
+  {#if app.owns}
+    <div role="status">
+      {#if code}
+        <p class="text-13 text-muted">{t.access.newCode}</p>
+        <p class="text-28 font-semibold tracking-widest tabular-nums">{code}</p>
+      {/if}
+    </div>
+    <TerminalSwitch {terminal} />
+    <Button class="h-10 w-full px-4.5 max-mid:h-11" onclick={() => (confirming = true)}>{t.access.changeCode}</Button>
+  {/if}
 </SettingsCard>
 
 {#if confirming}

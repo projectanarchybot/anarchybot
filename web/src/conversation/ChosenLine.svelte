@@ -27,7 +27,7 @@
 {#if shown}
   <Aside icon="sparkle">
     <span>{words}</span>
-    {#if newest && others.length > 0}
+    {#if newest && others.length > 0 && app.participates}
       <Select look="bare" value="" aria-label={t.changeWho} onchoose={(agentId) => app.reassign(conversation, message, agentId)}>
         <option value="" disabled hidden>{t.change}</option>
         {#each others as agent (agent.id)}<option value={agent.id}>{agent.name}</option>{/each}

@@ -10,6 +10,8 @@
   const app = useApp()
 </script>
 
-<Button class="flex items-center justify-center gap-2 {extra}" {disabled} onclick={() => (app.assembling = true)}>
-  <Icon name="sparkle" />{t.team.assemble}
-</Button>
+{#if app.participates}
+  <Button class="flex items-center justify-center gap-2 {extra}" {disabled} onclick={() => (app.assembling = true)}>
+    <Icon name="sparkle" />{t.team.assemble}
+  </Button>
+{/if}

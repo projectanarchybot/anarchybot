@@ -42,7 +42,9 @@
     <Logo />
     <span class="flex-1 text-16 font-semibold">anarchy</span>
     <IconButton icon="search" label={t.openSearch} onclick={() => (app.searching = true)} />
-    <span class="flex rounded-full bg-panel"><IconButton icon="squarePen" label={t.newConversation} look="outline" href="#/nova" /></span>
+    {#if app.participates}
+      <span class="flex rounded-full bg-panel"><IconButton icon="squarePen" label={t.newConversation} look="outline" href="#/nova" /></span>
+    {/if}
   </header>
 
   <button type="button" class="flex h-15 flex-none items-center gap-3 rounded-[18px] surface px-3 text-left" popovertarget={PROJECTS}>

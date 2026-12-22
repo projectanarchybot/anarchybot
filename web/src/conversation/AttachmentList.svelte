@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { useApp } from '../lib/app.svelte'
   import { fileSize } from '../lib/format'
   import type { Attachment } from '../lib/protocol'
   import { t } from '../lib/page-texts'
@@ -13,6 +14,8 @@
     roomy?: boolean
   }
   let { attachments, onremove, roomy = false }: Props = $props()
+
+  const app = useApp()
 </script>
 
 {#if attachments.length > 0}
@@ -33,13 +36,15 @@
           >
           <span class="text-13 text-muted tabular-nums">{fileSize(attachment.bytes)}</span>
         </div>
-        <IconButton
-          icon="x"
-          label={t.takeOut(attachment.name)}
-          size={roomy ? 44 : 28}
-          iconSize={roomy ? 18 : 14}
-          onclick={() => onremove(attachment.id)}
-        />
+        {#if app.participates}
+          <IconButton
+            icon="x"
+            label={t.takeOut(attachment.name)}
+            size={roomy ? 44 : 28}
+            iconSize={roomy ? 18 : 14}
+            onclick={() => onremove(attachment.id)}
+          />
+        {/if}
       </li>
     {/each}
   </ul>

@@ -21,9 +21,12 @@ import type {
   Workspace,
 } from './protocol'
 import { conversationHref, NEW_CONVERSATION, newId, panelHref, readRoute, type PanelName, type Route } from './route'
+import { t } from './texts'
 
 const BACK_STAYS_MS = 4000
 const MARK_STAYS_MS = 2500
+/** The id of whoever enters with the code of the server. */
+const OWNER = 'owner'
 
 /** Below this, one screen at a time. */
 export const narrow = new MediaQuery('width < 820px')
@@ -48,6 +51,8 @@ export class App {
   /** The panels beside the conversation. A phone gives each a screen of its own instead. */
   docked = $state<Record<PanelName, boolean>>({ terminal: false, preview: false })
   searching = $state(false)
+  /** The token of the invitation this address brought, until it is used or put away. */
+  invitation = $state<string>()
   /** A message to go to, once its conversation is on screen. */
   sought = $state.raw<Pick<Found, 'conversationId' | 'messageId'> | undefined>()
   /** The message just gone to, marked for a moment. */
@@ -76,9 +81,13 @@ export class App {
   })
   current = $derived(this.currentId === undefined ? undefined : this.#conversations.get(this.currentId))
   requestsWaiting = $derived(this.workspace?.requests.length ?? 0)
+  /** What the role lets show. The server is what refuses. */
+  participates = $derived(this.workspace?.me?.role !== 'viewer')
+  owns = $derived(this.workspace?.me === undefined)
 
   constructor(connection: Connection) {
     markVisited()
+    this.#takeInvitation()
     this.#connection = connection
     this.canAttach = connection.attach !== undefined
     connection.start((event) => this.#receive(event))
@@ -91,11 +100,29 @@ export class App {
     )
   }
 
+  /** The name of another person. Nothing for oneself, nor while only the owner ever entered. */
+  otherPerson(by = OWNER): string | undefined {
+    const known = this.workspace?.people
+    if (!known || by === (this.workspace?.me?.id ?? OWNER)) return
+    return known.find((one) => one.id === by)?.name || t.owner
+  }
+
   agentsOf(ids: string[]): Agent[] {
     return ids.map((id) => this.agent(id))
   }
 
+  /** Out of the address at once, so that it stays in no history. */
+  #takeInvitation(): boolean {
+    const token = /^#invite=(.+)/.exec(location.hash)?.[1]
+    if (!token) return false
+    this.invitation = token
+    this.#address = '#/'
+    history.replaceState(VISITED, '', this.#address)
+    return true
+  }
+
   followRoute(): void {
+    if (this.#takeInvitation()) return
     const address = location.hash
     if (address === NEW_CONVERSATION) {
       markVisited()
@@ -210,7 +237,7 @@ export class App {
     // Sent before the conversation, so that it is created there. A refusal is already logged.
     if (projectId && projectId !== this.workspace?.project?.id) void this.ask({ type: 'project', projectId }).catch(() => {})
     const id = newId()
-    const message = personMessage(text)
+    const message = this.#written(text)
     this.createRefused = undefined
     this.#conversations.set(id, new ConversationView(begin(id, agentIds, message)))
     this.#connection.create(id, agentIds, message, files)
@@ -223,11 +250,16 @@ export class App {
 
   /** `to` is who is answering now and is to be told at once; without it the message waits its turn. */
   send(conversation: ConversationView, text: string, to?: string): void {
-    const message = personMessage(text)
+    const message = this.#written(text)
     conversation.refused = undefined
     conversation.add(message)
     if (to === undefined) this.#connection.send(conversation.id, message)
     else this.#connection.steer(conversation.id, message, to)
+  }
+
+  #written(text: string): Message {
+    const by = this.workspace?.me?.id
+    return { id: newId(), at: Date.now(), text, ...(by && { by }) }
   }
 
   reassign(conversation: ConversationView, message: MessageView, agentId: string): void {
@@ -385,7 +417,3 @@ export const [useApp, provideApp] = createContext<App>()
 /** Marks the entry of the history on screen, to tell a return to it from a new one. */
 const VISITED = true
 const markVisited = (): void => history.replaceState(VISITED, '')
-
-function personMessage(text: string): Message {
-  return { id: newId(), at: Date.now(), text }
-}

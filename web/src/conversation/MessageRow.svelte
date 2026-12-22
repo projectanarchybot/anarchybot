@@ -20,6 +20,7 @@
   const agent = $derived(message.agentId === undefined ? undefined : app.agent(message.agentId))
   const at = $derived(timeOfDay(message.at))
   const found = $derived(app.marked === message.id || undefined)
+  const writer = $derived(agent || message.routine !== undefined ? undefined : app.otherPerson(message.by))
 
   let row = $state<HTMLElement>()
 
@@ -68,7 +69,7 @@
   </article>
 {:else}
   <article class="flex flex-col items-end gap-1.5" id="message-{message.id}" data-found={found} tabindex="-1">
-    <h2 class="sr-only">{t.you}, {at}</h2>
+    <h2 class={writer ? 'text-13 text-muted' : 'sr-only'}>{writer ?? t.you}, {at}</h2>
     {#if message.routine !== undefined}<Tag><Icon name="calendarClock" size={14} />{t.fromRoutine(message.routine)}</Tag>{/if}
     <div class="flex items-center justify-end gap-2.5 self-stretch">
       <!-- There from the start, so that screen readers hear the change. -->

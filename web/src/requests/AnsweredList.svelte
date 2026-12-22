@@ -22,12 +22,13 @@
   <ul>
     {#each answered as one (one.approval.id)}
       {const answer = $derived(one.approval.answer ?? 'expired')}
+      {const other = $derived(app.otherPerson(one.approval.by))}
       <li class="flex min-h-17 items-center gap-3">
         <AgentBadge agent={app.agent(one.agentId)} />
         <span class="flex min-w-0 flex-1 flex-col">
           <span class="truncate leading-5 font-medium" title={one.approval.target}>{one.approval.target}</span>
           <span class="truncate text-12 text-muted">
-            {answer === 'expired' ? t.requestsPage.unanswered : t.requestsPage.byYou}, {since(one.answeredAt, now())}
+            {answer === 'expired' ? t.requestsPage.unanswered : other ? t.requestsPage.byPerson(other) : t.requestsPage.byYou}, {since(one.answeredAt, now())}
           </span>
         </span>
         <Tag tone={TONES[answer]}>{t.answers[answer]}</Tag>

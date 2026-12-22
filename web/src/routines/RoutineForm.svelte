@@ -108,6 +108,7 @@
 
     <div class="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-5 pt-1 pb-4 max-mid:px-4">
       {#if saving.failure}<Alert>{saving.failure}</Alert>{/if}
+      <fieldset class="contents" disabled={!app.participates}>
       <div class="flex flex-col gap-2">
         <span class="font-medium" aria-hidden="true">{t.routinesPage.who}</span>
         <span class="relative">
@@ -151,6 +152,7 @@
           {/each}
         </Select>
       </label>
+      </fieldset>
       {#if routine && routine.runs.length > 0}
         <section class="flex flex-col gap-1">
           <h2 class="font-medium">{t.routinesPage.latest}</h2>
@@ -159,14 +161,16 @@
       {/if}
     </div>
 
-    <footer class="flex flex-none items-center gap-2 px-5 pt-2 pb-5 max-mid:px-4 max-mid:pb-3">
-      {#if routine}
-        <Button onclick={() => void runNow()}>{t.routinesPage.runNow}</Button>
-        <Button look="quiet" onclick={() => (removing = true)}>{t.remove}</Button>
-      {/if}
-      <span class="flex-1"></span>
-      <Button look="strong" class="h-10 px-4.5 max-mid:h-11" type="submit" aria-busy={saving.busy}>{t.form.save}</Button>
-    </footer>
+    {#if app.participates}
+      <footer class="flex flex-none items-center gap-2 px-5 pt-2 pb-5 max-mid:px-4 max-mid:pb-3">
+        {#if routine}
+          <Button onclick={() => void runNow()}>{t.routinesPage.runNow}</Button>
+          <Button look="quiet" onclick={() => (removing = true)}>{t.remove}</Button>
+        {/if}
+        <span class="flex-1"></span>
+        <Button look="strong" class="h-10 px-4.5 max-mid:h-11" type="submit" aria-busy={saving.busy}>{t.form.save}</Button>
+      </footer>
+    {/if}
   </form>
 </svelte:element>
 

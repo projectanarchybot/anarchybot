@@ -46,13 +46,15 @@
     {#if now.value}<Difference before={now.value.text} after={proposal.text} label={t.memoryPage.compare} />{/if}
   {/if}
   {#if answering.failure}<Alert>{answering.failure}</Alert>{/if}
-  <!-- Under a thumb, to keep is on the right. -->
-  <div class="flex gap-2 max-mid:flex-row-reverse">
-    <Button look="strong" class="h-10 px-4.5 max-mid:h-12 max-mid:flex-1" aria-busy={answering.busy} onclick={() => answer(true)}>
-      {proposal.stale ? t.memoryPage.keepAnyway : t.memoryPage.keep}
-    </Button>
-    <Button look={narrow.current ? 'outline' : 'quiet'} class="h-10 px-4.5 max-mid:h-12 max-mid:flex-1" onclick={() => answer(false)}>
-      {t.memoryPage.discard}
-    </Button>
-  </div>
+  {#if app.participates}
+    <!-- Under a thumb, to keep is on the right. -->
+    <div class="flex gap-2 max-mid:flex-row-reverse">
+      <Button look="strong" class="h-10 px-4.5 max-mid:h-12 max-mid:flex-1" aria-busy={answering.busy} onclick={() => answer(true)}>
+        {proposal.stale ? t.memoryPage.keepAnyway : t.memoryPage.keep}
+      </Button>
+      <Button look={narrow.current ? 'outline' : 'quiet'} class="h-10 px-4.5 max-mid:h-12 max-mid:flex-1" onclick={() => answer(false)}>
+        {t.memoryPage.discard}
+      </Button>
+    </div>
+  {/if}
 </article>

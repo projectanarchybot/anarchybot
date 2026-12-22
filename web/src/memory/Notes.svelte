@@ -51,7 +51,7 @@
           <span class="whitespace-pre-wrap [overflow-wrap:anywhere]">{note.text}</span>
           <span class="text-13 text-muted">{writtenAt(note.at, now(), false)}</span>
         </span>
-        <IconButton icon="trash" label={t.memoryPage.removeNote} onclick={() => (doomed = note)} />
+        {#if app.participates}<IconButton icon="trash" label={t.memoryPage.removeNote} onclick={() => (doomed = note)} />{/if}
       </li>
     {/each}
   </ul>

@@ -175,7 +175,9 @@
       <span class="flex-1 text-13 text-muted max-mid:hidden" role="status">
         {#if asking}{phase === 'done' ? t.sent : t.notSent}{/if}
       </span>
-      <Button class="h-10 px-4.5 max-mid:h-12 max-mid:flex-1" onclick={() => onaskchange(author.name)}>{t.askChange}</Button>
+      {#if app.participates}
+        <Button class="h-10 px-4.5 max-mid:h-12 max-mid:flex-1" onclick={() => onaskchange(author.name)}>{t.askChange}</Button>
+      {/if}
       {#if asking}
         <ActionButton
           label={t.authorizeSend}

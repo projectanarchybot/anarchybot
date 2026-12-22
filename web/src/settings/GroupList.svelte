@@ -5,13 +5,16 @@
   import { settingsHref, type SettingsGroup } from '../lib/route'
   import { t } from '../lib/page-texts'
   import { toolNames } from '../lib/texts'
+  import { useApp } from '../lib/app.svelte'
   import LinkRow from '../ui/LinkRow.svelte'
-  import { groupLooks } from './groups'
+  import { groupLooks, SHARED_GROUPS } from './groups'
   import LanguageCard from './LanguageCard.svelte'
   import ThemeCard from './ThemeCard.svelte'
 
   type Props = { settings: Settings; used: number; estimated: boolean | undefined }
   let { settings, used, estimated }: Props = $props()
+
+  const app = useApp()
 
   const connected = $derived(settings.engines.filter((one) => one.account).map((one) => toolNames[one.engine]))
   const broken = $derived(settings.connectors.filter((one) => one.error).length)
@@ -25,12 +28,14 @@
     conectores: broken > 0 ? t.connectors.needAttention(broken) : t.connectors.count(settings.connectors.length),
     cofre: t.vault.count(settings.secrets.length),
     backup: settings.backup.at === undefined ? t.backup.none : `${dayOf(settings.backup.at, now())}, ${timeOfDay(settings.backup.at)}`,
+    pessoas: t.people.note,
     acesso: t.access.count(settings.sessions.length),
   })
 </script>
 
-{#snippet group(groups: SettingsGroup[])}
-  <ul class="flex flex-none flex-col rounded-3xl surface">
+{#snippet group(all: SettingsGroup[])}
+  {const groups = $derived(app.owns ? all : all.filter((name) => SHARED_GROUPS.includes(name)))}
+  <ul class="flex flex-none flex-col rounded-3xl surface empty:hidden">
     {#each groups as name (name)}
       <li>
         <LinkRow
@@ -49,4 +54,4 @@
 {@render group(['conectores', 'cofre', 'backup'])}
 <ThemeCard />
 <LanguageCard />
-{@render group(['acesso'])}
+{@render group(['pessoas', 'acesso'])}

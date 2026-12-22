@@ -29,21 +29,22 @@
 
 <!-- With room, the button says what it does. In the narrow column it becomes its icon. -->
 {#snippet action(label: string, icon: IconName, onclick: (() => void) | undefined, narrow = '')}
-  <button
-    type="button"
-    class={[
+  {#if onclick}
+    <button
+      type="button"
+      class={[
       'finger flex h-10 flex-none items-center justify-center rounded-full bg-white font-semibold text-[#101214] disabled:opacity-60 @max-[360px]:w-10 @min-[360px]:px-4',
       narrow,
     ]}
-    aria-label={label}
-    title={label}
-    disabled={!onclick}
-    {onclick}
-  >
-    <span class="@max-[360px]:hidden">{label}</span>
-    <!-- The icon has its own display, which a class cannot take away. -->
-    <span class="flex @min-[360px]:hidden"><Icon name={icon} /></span>
-  </button>
+      aria-label={label}
+      title={label}
+      {onclick}
+    >
+      <span class="@max-[360px]:hidden">{label}</span>
+      <!-- The icon has its own display, which a class cannot take away. -->
+      <span class="flex @min-[360px]:hidden"><Icon name={icon} /></span>
+    </button>
+  {/if}
 {/snippet}
 
 <Pill lit={activity.state === 'working'} top={text.top} bottom={text.bottom}>
@@ -51,15 +52,17 @@
   {#snippet end()}
     {#if activity.state === 'working'}
       <span class="text-20 font-medium text-pill-green tabular-nums">{stopwatch(now() - activity.since)}</span>
-      <button
-        type="button"
-        class="finger flex size-10 flex-none items-center justify-center rounded-full border-2 border-pill-red"
-        aria-label={t.pill.stop(agent.name)}
-        title={t.pill.stop(agent.name)}
-        onclick={onstop}
-      >
-        <span class="size-[13px] rounded-[3px] bg-pill-red"></span>
-      </button>
+      {#if onstop}
+        <button
+          type="button"
+          class="finger flex size-10 flex-none items-center justify-center rounded-full border-2 border-pill-red"
+          aria-label={t.pill.stop(agent.name)}
+          title={t.pill.stop(agent.name)}
+          onclick={onstop}
+        >
+          <span class="size-[13px] rounded-[3px] bg-pill-red"></span>
+        </button>
+      {/if}
     {:else if activity.state === 'queued'}
       <span class="pr-1 text-20 font-medium text-pill-blue tabular-nums">{t.pill.position(activity.position)}</span>
     {:else if activity.state === 'waiting'}
@@ -73,12 +76,12 @@
     {:else if activity.state === 'failed' && activity.resetsAt !== undefined}
       {@render action(t.pill.waitReset, 'clock', onwait)}
     {:else if activity.state === 'failed' && activity.kind === 'signedOut'}
-      {@render action(t.pill.connect, 'logIn', () => (location.hash = settingsHref('modelos')))}
+      {@render action(t.pill.connect, 'logIn', app.owns ? () => (location.hash = settingsHref('modelos')) : undefined)}
     {:else if activity.state === 'failed'}
       {@render action(t.pill.retry, 'retry', onresume)}
     {:else}
       {const raise = $derived(activity.of === 'all' ? settingsHref('limite') : agentHref(activity.agentId))}
-      {@render action(t.pill.raise, 'trendingUp', () => (location.hash = raise))}
+      {@render action(t.pill.raise, 'trendingUp', app.owns ? () => (location.hash = raise) : undefined)}
     {/if}
   {/snippet}
 </Pill>

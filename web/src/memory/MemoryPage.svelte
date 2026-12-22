@@ -33,7 +33,7 @@
 </script>
 
 {#snippet add()}
-  <IconButton icon="plus" label={t.memoryPage.add} look={narrow.current ? 'outline' : 'field'} size={narrow.current ? 44 : 36} href={newPageHref()} />
+  {#if app.participates}<IconButton icon="plus" label={t.memoryPage.add} look={narrow.current ? 'outline' : 'field'} size={narrow.current ? 44 : 36} href={newPageHref()} />{/if}
 {/snippet}
 
 <!-- On a phone, the list shows every proposal and a page only its own. -->

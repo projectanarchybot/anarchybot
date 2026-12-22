@@ -48,10 +48,12 @@
   </div>
   {#if !skill}<UsedBy bind:agentIds={chosen} />{/if}
   {#if answering.failure}<Alert>{answering.failure}</Alert>{/if}
-  <div class="flex items-center gap-2">
-    <Button look="strong" class="h-10 px-4.5" aria-busy={answering.busy} onclick={() => void accept()}>{t.skills.accept}</Button>
-    <Button onclick={() => (location.hash = skillHref(skill?.id ?? proposal.id, 'change'))}>{t.skills.change}</Button>
-    <span class="flex-1"></span>
-    <Button look="quiet" onclick={() => void answering.run(() => app.ask({ type: 'refuseSkillProposal', id: proposal.id }))}>{t.skills.refuse}</Button>
-  </div>
+  {#if app.participates}
+    <div class="flex items-center gap-2">
+      <Button look="strong" class="h-10 px-4.5" aria-busy={answering.busy} onclick={() => void accept()}>{t.skills.accept}</Button>
+      <Button onclick={() => (location.hash = skillHref(skill?.id ?? proposal.id, 'change'))}>{t.skills.change}</Button>
+      <span class="flex-1"></span>
+      <Button look="quiet" onclick={() => void answering.run(() => app.ask({ type: 'refuseSkillProposal', id: proposal.id }))}>{t.skills.refuse}</Button>
+    </div>
+  {/if}
 </article>

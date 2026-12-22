@@ -10,6 +10,7 @@
   import type { ConversationView } from '../lib/conversation.svelte'
   import { t } from '../lib/texts'
   import Icon from '../ui/Icon.svelte'
+  import { hangUnder } from '../ui/hang'
   import IconButton from '../ui/IconButton.svelte'
   import type { IconName } from '../ui/icons'
   import Popover from '../ui/Popover.svelte'
@@ -36,13 +37,10 @@
     then()
   }
 
-  /** Under the button that opens it, lined up with its right side. */
   function place(event: ToggleEvent) {
     open = event.newState === 'open'
     if (!open || !menu || !opener) return
-    const { bottom, right } = opener.getBoundingClientRect()
-    menu.style.setProperty('--top', `${bottom + 10}px`)
-    menu.style.setProperty('--right', `${document.documentElement.clientWidth - right}px`)
+    hangUnder(menu, opener)
   }
 </script>
 
@@ -63,25 +61,30 @@
   </li>
 {/snippet}
 
-<span class="flex flex-none" bind:this={opener}>
-  <IconButton
-    icon="ellipsis"
-    label={t.conversationMenu.more}
-    look={open ? 'field' : 'outline'}
-    size={narrow.current ? 44 : 40}
-    popovertarget={id}
-  />
-</span>
+<!-- Whoever only reads has the attachments alone, and nothing where those are on screen. -->
+{#if app.participates || onattachments}
+  <span class="flex flex-none" bind:this={opener}>
+    <IconButton
+      icon="ellipsis"
+      label={t.conversationMenu.more}
+      look={open ? 'field' : 'outline'}
+      size={narrow.current ? 44 : 40}
+      popovertarget={id}
+    />
+  </span>
+{/if}
 
 <Popover {id} style="--width: 224px" sheet bind:element={menu} onbeforetoggle={place}>
   <ul class="flex flex-col gap-1">
     {#if onattachments}
       {@render line('paperclip', t.conversationMenu.attachments(conversation.attachments.length), onattachments)}
     {/if}
-    {@render line('squareTerminal', t.panelNames.terminal, () => app.showPanel('terminal'))}
-    {@render line('appWindow', t.panelNames.preview, () => app.showPanel('preview'))}
-    {@render line('pencil', t.conversationMenu.rename, () => (renaming = true))}
-    {@render line('trash', t.conversationMenu.remove, () => (removing = true), 'text-red-ink')}
+    {#if app.owns}{@render line('squareTerminal', t.panelNames.terminal, () => app.showPanel('terminal'))}{/if}
+    {#if app.participates}
+      {@render line('appWindow', t.panelNames.preview, () => app.showPanel('preview'))}
+      {@render line('pencil', t.conversationMenu.rename, () => (renaming = true))}
+      {@render line('trash', t.conversationMenu.remove, () => (removing = true), 'text-red-ink')}
+    {/if}
   </ul>
 </Popover>
 

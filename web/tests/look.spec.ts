@@ -45,6 +45,14 @@ const press = async (page: Page, name: string | RegExp) => page.getByRole('butto
 const typeCode = (page: Page) => page.getByRole('textbox', { name: 'Código de 6 números' }).fill('482')
 
 const settingsLoaded = appears('heading', 'Tema')
+const peopleLoaded = appears('heading', 'Quem tem acesso')
+const inviting = async (page: Page) => {
+  await page.getByRole('textbox', { name: 'Nome ou e-mail' }).fill('rita@exemplo.com')
+  await press(page, 'Criar convite')
+  await expect(page.getByText('Nada é enviado')).toBeVisible()
+}
+const joining = async (page: Page) => page.getByRole('textbox', { name: 'Nome' }).fill('Bia')
+const people = '/?scene=still#/configuracoes/pessoas'
 
 const usageLoaded = appears('heading', 'Por dia')
 const usageListed = async (page: Page) => expect(page.getByRole('listitem').filter({ hasText: 'Nina' })).toBeVisible()
@@ -196,6 +204,14 @@ const screens: Screen[] = [
   { name: 'celular-passos', path: '/?scene=first', size: phone, prepare: stepsLoaded },
   { name: 'entrar', path: '/', setup: signedOut, prepare: typeCode, expected: REFUSED_SESSION },
   { name: 'celular-entrar', path: '/', size: phone, setup: signedOut, prepare: typeCode, expected: REFUSED_SESSION },
+  { name: 'pessoas', path: people, prepare: peopleLoaded },
+  { name: 'tablet-pessoas', path: people, size: tablet, prepare: peopleLoaded },
+  { name: 'celular-pessoas', path: people, size: phone, prepare: peopleLoaded },
+  { name: 'pessoas-convite', path: people, prepare: inviting },
+  { name: 'so-ve', path: '/?scene=viewer' },
+  { name: 'celular-so-ve', path: '/?scene=viewer', size: phone },
+  { name: 'convite', path: '/#invite=demo', setup: signedOut, prepare: joining, expected: REFUSED_SESSION },
+  { name: 'celular-convite', path: '/#invite=demo', size: phone, setup: signedOut, prepare: joining, expected: REFUSED_SESSION },
   { name: 'estados', path: '/?scene=states' },
   { name: 'sem-conexao', path: '/?scene=offline' },
   { name: 'mudancas', path: '/?scene=still', prepare: openChanges },

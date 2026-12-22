@@ -123,8 +123,10 @@
           {@render identity(draft, 60)}
         {/if}
         <span class="text-13 text-muted" role="status">{justSaved && !dirty ? t.form.saved : ''}</span>
-        {#if !narrow.current && !isNew}<Button look="quiet" onclick={() => (removing = true)}>{t.remove}</Button>{/if}
-        <Button look="strong" class="h-10 px-4.5 max-mid:h-11" type="submit" aria-busy={busy}>{t.form.save}</Button>
+        {#if app.participates}
+          {#if !narrow.current && !isNew}<Button look="quiet" onclick={() => (removing = true)}>{t.remove}</Button>{/if}
+          <Button look="strong" class="h-10 px-4.5 max-mid:h-11" type="submit" aria-busy={busy}>{t.form.save}</Button>
+        {/if}
       </header>
 
       <div class="@container flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto pb-6 max-mid:px-4 mid:px-7">
@@ -135,6 +137,7 @@
           <Alert>{t.form.notSaved} {saveFailure}</Alert>
         {/if}
 
+        <fieldset class="contents" disabled={!app.participates}>
         <div class="flex flex-none flex-col gap-3.5 @min-[640px]:flex-1 @min-[640px]:flex-row">
           <div class="flex min-w-0 flex-1 flex-col gap-3.5">
             <section class="card">
@@ -159,7 +162,9 @@
                 bind:value={draft.instructions}
               ></textarea>
             </section>
-            <LimitCard bind:limit={draft.limitUsd} spent={isNew ? 0 : (agent.spentUsd ?? 0)} estimated={!isNew && agent.spentEstimated} unpriced={draft.model.startsWith('@')} />
+            {#if app.owns}
+              <LimitCard bind:limit={draft.limitUsd} spent={isNew ? 0 : (agent.spentUsd ?? 0)} estimated={!isNew && agent.spentEstimated} unpriced={draft.model.startsWith('@')} />
+            {/if}
           </div>
 
           <div class="flex min-w-0 flex-1 flex-col gap-3.5">
@@ -189,11 +194,12 @@
               <h3 class="text-15 font-semibold">{t.team.title}</h3>
               <TeamFields team={draft.team} {others} onchange={(team) => (draft!.team = team)} />
             </section>
-            {#if narrow.current && !isNew}
+            {#if narrow.current && !isNew && app.participates}
               <Button look="danger" class="h-12 px-4.5" onclick={() => (removing = true)}>{t.form.removeConfirm(agent.name)}</Button>
             {/if}
           </div>
         </div>
+        </fieldset>
       </div>
     </form>
   {:else if loadFailure !== undefined}
