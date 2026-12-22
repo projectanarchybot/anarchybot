@@ -27,7 +27,7 @@ RUN apt-get update \
     && useradd --system --uid 10001 --no-create-home --home-dir /nonexistent anarchy \
     && install -d -o anarchy -g anarchy -m 711 /data \
     && install -d -o anarchy -g anarchy -m 700 /data/private \
-    && install -d -o anarchy -g anarchy -m 755 /data/files \
+    && install -d -o anarchy -g anarchy -m 711 /data/files \
     && install -d -o node -g node /projects
 COPY docker/start docker/as-agent /usr/local/bin/
 RUN mkdir /usr/local/agent \
