@@ -1,6 +1,6 @@
-import { expect } from '@playwright/test'
+import { expect, type BrowserContext, type Page } from '@playwright/test'
 import { problemsOf } from '../problems'
-import { begin, composer, createAgent, say, slowly, test } from './server'
+import { begin, composer, createAgent, say, slowly, test, type RealServer } from './server'
 
 test('from the link to a conversation that is still there after a reload', async ({ page, server }) => {
   const problems = problemsOf(page)
@@ -49,15 +49,21 @@ test('stopping keeps what was written', async ({ page, server }) => {
   await expect(page.locator('article').last()).toContainText('De volta.')
 })
 
-test('two tabs show the same at the same time', async ({ page, context, server }) => {
+/** A conversation with Nina, open in this tab and in another one. */
+async function inTwoTabs(page: Page, context: BrowserContext, server: RealServer, request: string): Promise<Page> {
   await page.goto(server.link)
   await createAgent(page, 'Nina')
-  await begin(page, 'echo Primeira.')
+  await begin(page, request)
   await expect(page.locator('article')).toHaveCount(2)
 
   const other = await context.newPage()
   await other.goto(page.url())
   await expect(other.locator('article')).toHaveCount(2)
+  return other
+}
+
+test('two tabs show the same at the same time', async ({ page, context, server }) => {
+  const other = await inTwoTabs(page, context, server, 'echo Primeira.')
   await say(page, 'echo Nas duas.')
   await expect(other.locator('article').last()).toContainText('Nas duas.')
   await say(other, 'echo E de volta.')
@@ -65,14 +71,7 @@ test('two tabs show the same at the same time', async ({ page, context, server }
 })
 
 test('a deleted conversation leaves every tab and stays gone', async ({ page, context, server }) => {
-  await page.goto(server.link)
-  await createAgent(page, 'Nina')
-  await begin(page, 'echo Apague-me.')
-  await expect(page.locator('article')).toHaveCount(2)
-  const other = await context.newPage()
-  await other.goto(page.url())
-  await expect(other.locator('article')).toHaveCount(2)
-
+  const other = await inTwoTabs(page, context, server, 'echo Apague-me.')
   await page.getByRole('button', { name: 'Mais opções' }).click()
   await page.getByRole('button', { name: 'Apagar conversa' }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Apagar', exact: true }).click()

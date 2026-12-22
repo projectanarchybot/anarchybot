@@ -7,14 +7,17 @@ mod conversations;
 #[path = "core/permissions.rs"]
 mod permissions;
 
-use std::path::Path;
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
 
 use anarchy_core::{ActivityState, CoreError, Event, OpenConversation};
 use anarchy_store::{
     AgentId, Approval, ConversationId, Engine, FailureKind, Message, MessageId, StoreError,
 };
 use anyhow::{Result, bail};
-use engine_lab::{LOST_SESSIONS, Team, events_until, request};
+use engine_lab::{LOST_SESSIONS, RECORD_STARTS, Team, events_until, request};
 use tokio::sync::broadcast::Receiver;
 
 const ENGINES: [Engine; 2] = [Engine::Claude, Engine::Codex];
@@ -234,6 +237,17 @@ async fn converse_and_wait(team: &Team, agent: &AgentId, text: &str) -> Result<C
     let id = team.converse(&[agent], text).await?;
     until_done(&mut events, &id, agent).await?;
     Ok(id)
+}
+
+/// A team whose tool writes down every process it starts, after Nina has answered once.
+async fn recording_starts() -> Result<(Team, PathBuf, AgentId, AgentId, ConversationId)> {
+    let team = Team::start(fake(), 4).await?;
+    let record = team.folder().join(RECORD_STARTS);
+    fs::write(&record, "")?;
+    let nina = team.agent("Nina", Engine::Claude).await?;
+    let ivo = team.agent("Ivo", Engine::Claude).await?;
+    let id = converse_and_wait(&team, &nina, "echo oi").await?;
+    Ok((team, record, nina, ivo, id))
 }
 
 #[tokio::test]

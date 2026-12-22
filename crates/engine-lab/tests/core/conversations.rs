@@ -7,9 +7,9 @@ use std::{
 };
 
 use anarchy_core::{CoreError, Event};
-use anarchy_store::{AgentId, ConversationId, Engine, StoreError};
+use anarchy_store::{ConversationId, StoreError};
 use anyhow::{Context, Result, bail, ensure};
-use engine_lab::{RECORD_STARTS, Team, events_until};
+use engine_lab::{Team, events_until};
 
 use super::*;
 
@@ -78,12 +78,7 @@ fn started(record: &Path) -> Result<Vec<u32>> {
 
 #[tokio::test]
 async fn deleting_ends_the_process_kept_warm() -> Result<()> {
-    let team = Team::start(fake(), 4).await?;
-    let record = team.folder().join(RECORD_STARTS);
-    fs::write(&record, "")?;
-    let nina: AgentId = team.agent("Nina", Engine::Claude).await?;
-    let ivo = team.agent("Ivo", Engine::Claude).await?;
-    let id = converse_and_wait(&team, &nina, "echo oi").await?;
+    let (team, record, _, _, id) = recording_starts().await?;
     // Nina's waits after its turn, and Ivo's is started ahead.
     team.core.warm(id.clone(), "@Ivo ").await?;
     let mut ids = Vec::new();
@@ -94,7 +89,7 @@ async fn deleting_ends_the_process_kept_warm() -> Result<()> {
         }
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
-    ensure!(ids.len() == 2, "{ids:?} {ivo:?}");
+    ensure!(ids.len() == 2, "{ids:?}");
 
     team.core.remove_conversation(id).await?;
 

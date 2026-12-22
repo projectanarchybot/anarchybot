@@ -8,12 +8,12 @@ use anarchy_store::{
     Tools,
 };
 use anyhow::{Context, Result, bail};
-use engine_lab::{RECORD_STARTS, TRIES_MORE, Team, events_until};
+use engine_lab::{TRIES_MORE, Team, events_until};
 use tokio::sync::broadcast::Receiver;
 
 use super::{
-    ENGINES, converse_and_wait, fake, last_text, messages, next_request, open, resumed_until,
-    resumed_until_done, until_done, until_state, until_stopped,
+    ENGINES, converse_and_wait, fake, last_text, messages, next_request, open, recording_starts,
+    resumed_until, resumed_until_done, until_done, until_state, until_stopped,
 };
 
 /// Long enough for an answer given at once, short enough to give up on in a test.
@@ -391,12 +391,7 @@ async fn a_limit_reached_holds_the_queued_turns_of_both_engines() -> Result<()> 
 
 #[tokio::test]
 async fn the_next_turn_uses_the_process_started_while_the_person_wrote() -> Result<()> {
-    let team = Team::start(fake(), 4).await?;
-    let record = team.folder().join(RECORD_STARTS);
-    fs::write(&record, "")?;
-    let nina = team.agent("Nina", Engine::Claude).await?;
-    let ivo = team.agent("Ivo", Engine::Claude).await?;
-    let id = converse_and_wait(&team, &nina, "echo oi").await?;
+    let (team, record, _, ivo, id) = recording_starts().await?;
 
     for _ in 0..2 {
         team.core.warm(id.clone(), "@Ivo ").await?;
