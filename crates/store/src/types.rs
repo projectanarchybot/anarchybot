@@ -68,7 +68,14 @@ macro_rules! text_ids {
     )+};
 }
 
-text_ids!(ProjectId, AgentId, ConversationId, MessageId);
+text_ids!(
+    ProjectId,
+    AgentId,
+    ConversationId,
+    MessageId,
+    BrowserId,
+    SecretId
+);
 
 /// Enums kept as readable text.
 macro_rules! text_enums {
@@ -147,7 +154,7 @@ pub struct Project {
 }
 
 /// What the person decides about an agent.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Profile {
     pub name: String,
     pub role: String,
@@ -155,6 +162,7 @@ pub struct Profile {
     pub engine: Engine,
     pub model: String,
     /// Where it works. Without one, it works in the project of the conversation.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub folder: Option<String>,
     pub shape: Shape,
     pub color: Color,

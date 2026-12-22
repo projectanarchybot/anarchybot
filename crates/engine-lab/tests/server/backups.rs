@@ -1,0 +1,85 @@
+//! Backups and the way back from one.
+
+use std::{fs, os::unix::fs::PermissionsExt, path::PathBuf};
+
+use anarchy_server::restore;
+
+use super::*;
+
+/// The files of the backups, the oldest first.
+fn backups(data: &std::path::Path) -> Result<Vec<PathBuf>> {
+    let mut files = Vec::new();
+    for entry in fs::read_dir(data.join("backups"))? {
+        files.push(entry?.path());
+    }
+    files.sort();
+    Ok(files)
+}
+
+#[tokio::test]
+async fn a_backup_is_private_and_only_the_last_ones_are_kept() -> Result<()> {
+    let running = Running::start().await?;
+    let mut tab = running.tab().await?;
+    let mut settings = Value::Null;
+
+    for _ in 0..16 {
+        settings = tab.settings(json!({"type": "backUp"})).await?;
+    }
+
+    let backup = &settings["backup"];
+    assert_eq!(backup["days"].as_array().map(Vec::len), Some(14));
+    assert!(backup["at"].is_i64() && backup["bytes"].as_u64() > Some(0));
+    assert_eq!(backup["failed"], Value::Null);
+    let files = backups(&running.folders.root.path().join("data"))?;
+    assert_eq!(files.len(), 14);
+    for file in files {
+        assert_eq!(fs::metadata(&file)?.permissions().mode() & 0o777, 0o600);
+    }
+    running.server.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn restoring_brings_back_what_there_was() -> Result<()> {
+    let mut team = Team::start().await?;
+    let (kept, _) = team.answered("echo um").await?;
+    team.tab.settings(json!({"type": "backUp"})).await?;
+    let (lost, _) = team.answered("echo dois").await?;
+    let Team { running, tab, .. } = team;
+    drop(tab);
+    let data = running.folders.root.path().join("data");
+    let backup = backups(&data)?.pop().context("no backup")?;
+
+    let refused = restore(&data, &backup);
+    assert!(refused.is_err(), "restored under a running server");
+    let Running {
+        server, folders, ..
+    } = running;
+    server.shutdown().await;
+    let damaged = folders.root.path().join("damaged.db");
+    let mut bytes = fs::read(&backup)?;
+    let middle = bytes.len() / 2;
+    bytes[middle..].fill(0x5a);
+    fs::write(&damaged, bytes)?;
+    let nonsense = folders.root.path().join("nonsense.db");
+    fs::write(&nonsense, "not a database at all")?;
+    let before = fs::read(data.join("anarchy.db"))?;
+    for file in [&damaged, &nonsense] {
+        assert!(restore(&data, file).is_err(), "{}", file.display());
+    }
+    assert_eq!(fs::read(data.join("anarchy.db"))?, before);
+    let aside = restore(&data, &backup)?.context("nothing was kept aside")?;
+
+    assert!(aside.exists());
+    let running = Running::over(folders, PING_EVERY).await?;
+    let tab = running.tab().await?;
+    let ids: Vec<_> = tab.workspace["conversations"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|one| one["id"].as_str())
+        .collect();
+    assert_eq!(ids, [kept.as_str()], "{lost} came after the backup");
+    running.server.shutdown().await;
+    Ok(())
+}

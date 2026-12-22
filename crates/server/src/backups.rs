@@ -1,0 +1,94 @@
+//! A copy of the database every day, and when asked. The key of the vault is not copied with it.
+
+use std::{
+    path::PathBuf,
+    sync::Arc,
+    time::{Duration, SystemTime, UNIX_EPOCH},
+};
+
+use anarchy_core::{Core, CoreError};
+use anarchy_store::{Backup, StoreError, backups};
+use tokio::{sync::Mutex, time::sleep};
+use tokio_util::sync::CancellationToken;
+
+use crate::{App, wire::BackupReport};
+
+const DAY: u128 = 24 * 60 * 60 * 1000;
+/// How often it is looked whether a day went by: a machine that slept misses timers.
+const LOOK_EVERY: Duration = Duration::from_secs(60 * 60);
+
+#[derive(Debug)]
+pub(crate) struct Backups {
+    folder: PathBuf,
+    /// Held while one is made. Whether the last one failed.
+    failed: Mutex<bool>,
+}
+
+impl Backups {
+    pub(crate) fn new(folder: PathBuf) -> Self {
+        Self {
+            folder,
+            failed: Mutex::new(false),
+        }
+    }
+
+    pub(crate) async fn make(&self, core: &Core) {
+        let mut failed = self.failed.lock().await;
+        let made = core.back_up(&self.folder).await;
+        *failed = made.is_err();
+        if let Err(error) = made {
+            tracing::error!(
+                error = &error as &dyn std::error::Error,
+                "could not back up"
+            );
+        }
+    }
+
+    pub(crate) async fn report(&self) -> Result<BackupReport, CoreError> {
+        let failed = *self.failed.lock().await;
+        let kept = self.kept().await?;
+        let latest = kept.last();
+        Ok(BackupReport {
+            at: latest.map(|backup| backup.at),
+            bytes: latest.map(|backup| backup.bytes),
+            days: kept.iter().map(|backup| backup.at).collect(),
+            failed,
+        })
+    }
+
+    /// The oldest first.
+    async fn kept(&self) -> Result<Vec<Backup>, CoreError> {
+        let folder = self.folder.clone();
+        let kept = tokio::task::spawn_blocking(move || backups(&folder)).await;
+        Ok(kept.map_err(|_| StoreError::Stopped)??)
+    }
+}
+
+/// Makes one whenever the latest is a day old, until told to stop.
+pub(crate) async fn daily(app: Arc<App>, stop: CancellationToken) {
+    loop {
+        match app.backups.kept().await {
+            Ok(kept) if kept.last().is_none_or(is_a_day_old) => {
+                app.backups.make(&app.core).await;
+            }
+            Ok(_) => {}
+            Err(error) => tracing::error!(
+                error = &error as &dyn std::error::Error,
+                "could not look at the backups"
+            ),
+        }
+        tokio::select! {
+            () = stop.cancelled() => break,
+            () = sleep(LOOK_EVERY) => {}
+        }
+    }
+}
+
+fn is_a_day_old(backup: &Backup) -> bool {
+    let now = SystemTime::now().duration_since(UNIX_EPOCH);
+    now.is_ok_and(|now| {
+        now.as_millis()
+            .saturating_sub(backup.at.try_into().unwrap_or(0))
+            >= DAY
+    })
+}

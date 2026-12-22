@@ -1,8 +1,13 @@
-use std::{path::PathBuf, sync::Arc, time::Duration};
+mod keys;
+
+use std::{
+    path::PathBuf,
+    sync::{self, Arc},
+    time::Duration,
+};
 
 use anarchy_engine::{
-    ClaudePool, Conversation, EngineError, EngineEvent, Launch, TokenUsage, TurnOutcome,
-    TurnStatus,
+    ClaudePool, Conversation, EngineError, EngineEvent, TokenUsage, TurnOutcome, TurnStatus,
     claude::ClaudeOptions,
     codex::{CodexOptions, CodexServer},
 };
@@ -32,7 +37,8 @@ pub struct Programs {
 /// The engines, with whatever they keep alive between turns.
 #[derive(Debug)]
 pub(crate) struct Engines {
-    programs: Programs,
+    pub(crate) programs: Programs,
+    keys: sync::Mutex<keys::Keys>,
     claude: ClaudePool,
     codex: Mutex<Option<Arc<CodexServer>>>,
 }
@@ -47,6 +53,7 @@ impl Engines {
     pub(crate) fn new(programs: Programs) -> Self {
         Self {
             programs,
+            keys: sync::Mutex::default(),
             claude: ClaudePool::default(),
             codex: Mutex::default(),
         }
@@ -79,7 +86,7 @@ impl Engines {
                 let known = session.and_then(|session| Uuid::parse_str(session).ok());
                 let session_id = known.unwrap_or_else(Uuid::new_v4);
                 let mut conversation = self.claude.checkout(ClaudeOptions {
-                    launch: Launch::new(&self.programs.claude, &turn.folder),
+                    launch: self.claude_launch(&turn.folder),
                     model: profile.model.clone(),
                     system_prompt: instructions,
                     tools: CLAUDE_TOOLS.map(str::to_owned).into(),
@@ -114,7 +121,7 @@ impl Engines {
     }
 
     /// The Codex process, started when first needed and again if it ended.
-    async fn codex(&self) -> Result<Arc<CodexServer>, EngineError> {
+    pub(crate) async fn codex(&self) -> Result<Arc<CodexServer>, EngineError> {
         // Held while it starts, so that two turns never start two of them.
         let mut current = self.codex.lock().await;
         if let Some(server) = current.as_ref()
@@ -122,8 +129,7 @@ impl Engines {
         {
             return Ok(Arc::clone(server));
         }
-        let launch = Launch::new(&self.programs.codex, std::env::temp_dir());
-        let server = Arc::new(CodexServer::start(&launch).await?);
+        let server = Arc::new(self.start_codex().await?);
         *current = Some(Arc::clone(&server));
         Ok(server)
     }

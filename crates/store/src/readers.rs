@@ -1,4 +1,7 @@
-use std::{path::PathBuf, sync::Mutex};
+use std::{
+    path::{Path, PathBuf},
+    sync::Mutex,
+};
 
 use rusqlite::{Connection, OpenFlags};
 
@@ -20,6 +23,10 @@ impl Readers {
             path,
             idle: Mutex::default(),
         }
+    }
+
+    pub(crate) fn path(&self) -> &Path {
+        &self.path
     }
 
     /// Runs `query`, which sees one single moment of the database however many steps it takes.

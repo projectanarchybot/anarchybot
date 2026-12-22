@@ -1,31 +1,53 @@
-//! The workspace: the project, the team and the conversations. It is read once for all tabs.
+//! The workspaces: the projects, the team and the conversations of one project. Each is read once
+//! for all the tabs that look at that project, and only for projects some tab looks at.
 
 use std::{collections::HashMap, sync::Arc, time::Duration};
 
-use anarchy_core::CoreError;
-use anarchy_store::ConversationSummary;
+use anarchy_core::{CoreError, Models};
+use anarchy_store::{Agent, AgentId, ConversationSummary, ProjectId, ProjectUse, StoreError};
 use axum::extract::ws::Utf8Bytes;
 use tokio::{sync::watch, time::sleep};
 use tokio_util::sync::CancellationToken;
 
 use crate::{
     App,
-    wire::{Member, Notice, Project, Summary, Workspace, frame},
+    hub::Tab,
+    wire::{Choices, Member, Notice, Project, ProjectListing, Summary, Workspace, frame},
 };
 
 /// Changes this close together are read once.
 const JOIN_CHANGES: Duration = Duration::from_millis(15);
 
-pub(crate) async fn read(app: &App) -> Result<Utf8Bytes, CoreError> {
-    let (agents, conversations) = tokio::try_join!(
+/// What the workspaces of all projects have in common.
+struct Common {
+    projects: Vec<ProjectUse>,
+    agents: Vec<Agent>,
+    free_since: HashMap<AgentId, i64>,
+    models: Models,
+}
+
+async fn common(app: &App) -> Result<Common, CoreError> {
+    let (projects, agents, free_since) = tokio::try_join!(
+        app.core.project_uses(),
         app.core.agents(),
-        app.core.conversations(app.project.id.clone()),
+        app.core.last_turn_ends(),
     )?;
-    let names: HashMap<_, _> = agents
+    Ok(Common {
+        projects,
+        agents,
+        free_since,
+        models: app.core.models(),
+    })
+}
+
+async fn read(app: &App, common: &Common, shown: &ProjectUse) -> Result<Utf8Bytes, CoreError> {
+    let conversations = app.core.conversations(shown.project.id.clone()).await?;
+    let names: HashMap<_, _> = common
+        .agents
         .iter()
         .map(|agent| (&agent.id, agent.profile.name.as_str()))
         .collect();
-    let conversations = conversations
+    let conversations: Vec<_> = conversations
         .into_iter()
         .map(|summary| {
             let ConversationSummary {
@@ -50,19 +72,75 @@ pub(crate) async fn read(app: &App) -> Result<Utf8Bytes, CoreError> {
             }
         })
         .collect();
-    let workspace = Workspace {
+    let mut live = app.hub.working();
+    live.retain(|live| {
+        conversations
+            .iter()
+            .any(|one| one.id == live.conversation_id)
+    });
+    let listing = |one: &ProjectUse| ProjectListing {
         project: Project {
-            name: &app.project.name,
-            path: &app.project.path,
+            id: one.project.id.clone(),
+            name: one.project.name.clone(),
+            path: app.home.shorten(&one.project.path),
         },
-        agents: agents.iter().map(Member::from).collect(),
+        conversations: one.conversations,
+    };
+    let workspace = Workspace {
+        project: listing(shown).project,
+        projects: common.projects.iter().map(listing).collect(),
+        agents: common
+            .agents
+            .iter()
+            .map(|agent| Member::new(agent, common.free_since.get(&agent.id).copied()))
+            .collect(),
+        models: Choices {
+            claude: common.models.claude,
+            codex: &common.models.codex,
+        },
         conversations,
-        live: app.hub.working(),
+        live,
     };
     Ok(frame(&Notice::Workspace { workspace }))
 }
 
-/// Reads it again whenever it changes, one read at a time.
+/// Shows a tab the project it wants, or the most recently used one when there is no such project.
+/// Returns which one it is.
+pub(crate) async fn switch(
+    app: &App,
+    tab: &Tab,
+    wanted: Option<&ProjectId>,
+) -> Result<ProjectId, CoreError> {
+    // So that no change is read between the choice and the tab being known to look there.
+    let _showing = app.showing.lock().await;
+    let common = common(app).await?;
+    let shown = common
+        .projects
+        .iter()
+        .find(|one| Some(&one.project.id) == wanted)
+        .or_else(|| common.projects.iter().max_by_key(|one| one.used_at))
+        .ok_or(StoreError::NotFound("project"))?;
+    tab.watch(shown.project.id.clone(), read(app, &common, shown).await?);
+    Ok(shown.project.id.clone())
+}
+
+async fn refresh(app: &App) -> Result<(), CoreError> {
+    let _showing = app.showing.lock().await;
+    let watched = app.hub.watched_projects();
+    if watched.is_empty() {
+        return Ok(());
+    }
+    let common = common(app).await?;
+    for shown in &common.projects {
+        if watched.contains(&shown.project.id) {
+            let workspace = read(app, &common, shown).await?;
+            app.hub.show_workspace(&shown.project.id, workspace);
+        }
+    }
+    Ok(())
+}
+
+/// Reads them again whenever something changes, one read at a time.
 pub(crate) async fn keep_current(
     app: Arc<App>,
     mut changes: watch::Receiver<()>,
@@ -77,14 +155,11 @@ pub(crate) async fn keep_current(
         }
         sleep(JOIN_CHANGES).await;
         changes.mark_unchanged();
-        match read(&app).await {
-            Ok(workspace) => app.hub.show_workspace(workspace),
-            Err(error) => {
-                tracing::error!(
-                    error = &error as &dyn std::error::Error,
-                    "could not read the workspace"
-                );
-            }
+        if let Err(error) = refresh(&app).await {
+            tracing::error!(
+                error = &error as &dyn std::error::Error,
+                "could not read the workspace"
+            );
         }
     }
 }
