@@ -57,7 +57,7 @@
   }
 
   dialog.search {
-    top: min(110px, 8%);
+    top: min(110px, 14%);
   }
 
   dialog::backdrop {
