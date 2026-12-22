@@ -5,7 +5,7 @@
   import { minutesUntil } from '../lib/format'
   import type { Request } from '../lib/protocol'
   import { conversationHref } from '../lib/route'
-  import { t } from '../lib/texts'
+  import { t } from '../lib/page-texts'
   import AgentBadge from '../ui/AgentBadge.svelte'
   import Button from '../ui/Button.svelte'
   import Icon from '../ui/Icon.svelte'

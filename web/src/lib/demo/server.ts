@@ -41,6 +41,7 @@ import {
   workspace,
 } from './data'
 import { DemoDesk } from './desk'
+import { DemoMemory } from './memory'
 import { changeRoutines, demoRoutines } from './routines'
 import { searchIn } from './search'
 import { changeSettings, demoSettings, emptySettings } from './settings'
@@ -63,6 +64,7 @@ export class DemoServer implements Connection {
   #answered: AnsweredRequest[] = answeredBefore
   #routines = demoRoutines
   #desk = new DemoDesk()
+  #memory: DemoMemory
   #conversations: Map<string, Conversation>
   /** What each conversation still has to answer. The first turn is the one running. */
   #turns = new Map<string, Turn[]>()
@@ -76,7 +78,11 @@ export class DemoServer implements Connection {
     this.#scene = scene
     const list = scene === 'states' ? [states, ...conversations.slice(1)] : scene === 'hostile' ? [{ ...hostile, id: pix.id }] : conversations
     this.#conversations = new Map(list.map((conversation) => [conversation.id, conversation]))
-    if (scene !== 'first') return
+    this.#memory = new DemoMemory(scene === 'first')
+    if (scene !== 'first') {
+      this.#workspace = { ...workspace, proposals: this.#memory.waiting }
+      return
+    }
     const { models } = workspace
     this.#workspace = { projects: [], models, agents: [], conversations: [], requests: [], live: [] }
     this.#settings = emptySettings
@@ -147,6 +153,21 @@ export class DemoServer implements Connection {
       case 'runRoutine':
         this.#routines = changeRoutines(this.#routines, question)
         return { list: this.#routines, public: false }
+      case 'memory':
+      case 'memoryPage':
+      case 'memoryVersions':
+      case 'searchMemory':
+      case 'memoryNotes':
+        return this.#memory.answer(question)
+      case 'putMemoryPage':
+      case 'removeMemoryPage':
+      case 'restoreMemoryVersion':
+      case 'removeMemoryNote':
+      case 'answerProposal': {
+        const answer = this.#memory.answer(question)
+        this.#setWorkspace({ memoryRev: (this.#workspace.memoryRev ?? 0) + 1, proposals: this.#memory.waiting })
+        return answer
+      }
       case 'newCallAddress':
         return { url: `http://127.0.0.1:4173/call/${question.id}`, secret: 'demo-secret' }
       default:

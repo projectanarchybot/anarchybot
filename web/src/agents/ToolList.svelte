@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Connector, Profile } from '../lib/protocol'
-  import { t } from '../lib/texts'
+  import { t } from '../lib/page-texts'
   import IconTile from '../ui/IconTile.svelte'
   import type { IconName } from '../ui/icons'
   import Switch from '../ui/Switch.svelte'

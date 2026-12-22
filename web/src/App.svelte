@@ -32,6 +32,7 @@
   const agentsPage = later(() => import('./agents/AgentsPage.svelte'))
   const requestsPage = later(() => import('./requests/RequestsPage.svelte'))
   const routinesPage = later(() => import('./routines/RoutinesPage.svelte'))
+  const memoryPage = later(() => import('./memory/MemoryPage.svelte'))
   const settingsPage = later(() => import('./settings/SettingsPage.svelte'))
   const usagePage = later(() => import('./usage/UsagePage.svelte'))
   const morePage = later(() => import('./MorePage.svelte'))
@@ -94,6 +95,10 @@
   {#await routinesPage() then { default: RoutinesPage }}<RoutinesPage workspace={shown} />{/await}
 {/snippet}
 
+{#snippet memory(shown: NonNullable<typeof workspace>)}
+  {#await memoryPage() then { default: MemoryPage }}<MemoryPage workspace={shown} />{/await}
+{/snippet}
+
 {#snippet settings(shown: NonNullable<typeof workspace>)}
   {#await settingsPage() then { default: SettingsPage }}<SettingsPage workspace={shown} />{/await}
 {/snippet}
@@ -125,6 +130,8 @@
         {@render agents(workspace)}
       {:else if app.route.page === 'routines'}
         {@render routines(workspace)}
+      {:else if app.route.page === 'memory'}
+        {@render memory(workspace)}
       {:else if app.route.page === 'requests'}
         {@render requests(workspace)}
       {:else if app.route.page === 'settings'}

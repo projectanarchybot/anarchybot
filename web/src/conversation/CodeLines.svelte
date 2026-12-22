@@ -1,14 +1,15 @@
 <script lang="ts">
   import type { DiffLine } from '../lib/protocol'
 
-  type Props = { lines: DiffLine[]; label: string }
-  let { lines, label }: Props = $props()
+  /** `wrap`: for prose, whose lines are read and not scrolled. */
+  type Props = { lines: DiffLine[]; label: string; wrap?: boolean }
+  let { lines, label, wrap = false }: Props = $props()
 
   const SIGN = { same: ' ', added: '+', removed: '-' }
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_tabindex (reachable by keyboard so it can be scrolled) -->
-<div class="code" role="region" aria-label={label} tabindex="0">
+<div class={['code', wrap && 'wrap']} role="region" aria-label={label} tabindex="0">
   <div class="lines">
     {#each lines as line, index (index)}
       <div class="line {line.kind}">
@@ -66,6 +67,17 @@
   .removed {
     background: var(--red-soft);
     color: var(--red-ink);
+  }
+
+  .wrap .lines {
+    width: auto;
+  }
+
+  .wrap .line {
+    height: auto;
+    min-height: 30px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
   }
 
   @media (width < 820px) {

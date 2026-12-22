@@ -1,6 +1,6 @@
 <script lang="ts">
   import { useApp } from '../lib/app.svelte'
-  import { t } from '../lib/texts'
+  import { t } from '../lib/page-texts'
   import Confirm from './Confirm.svelte'
 
   /** `dirty`: there is something on the screen that was not saved. */

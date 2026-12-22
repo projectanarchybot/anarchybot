@@ -96,7 +96,7 @@
       icon="trash"
       title={t.conversationMenu.removeTitle(conversation.title)}
       text={t.conversationMenu.removeText}
-      confirmLabel={t.form.remove}
+      confirmLabel={t.remove}
       onconfirm={() => {
         removing = false
         app.remove(conversation)

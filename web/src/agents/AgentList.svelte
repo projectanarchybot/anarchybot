@@ -6,7 +6,7 @@
   import { since, stopwatch } from '../lib/format'
   import type { Agent, Workspace } from '../lib/protocol'
   import { agentHref, newAgentHref } from '../lib/route'
-  import { t } from '../lib/texts'
+  import { t } from '../lib/page-texts'
   import Tabs from '../Tabs.svelte'
   import AgentBadge from '../ui/AgentBadge.svelte'
   import IconButton from '../ui/IconButton.svelte'

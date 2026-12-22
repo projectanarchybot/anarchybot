@@ -4,6 +4,8 @@
 mod connectors;
 #[path = "core/conversations.rs"]
 mod conversations;
+#[path = "core/memory.rs"]
+mod memory;
 #[path = "core/permissions.rs"]
 mod permissions;
 #[path = "core/routines.rs"]
@@ -18,7 +20,8 @@ use std::{
 
 use anarchy_core::{ActivityState, CoreError, Event, OpenConversation};
 use anarchy_store::{
-    AgentId, Approval, ConversationId, Engine, FailureKind, Message, MessageId, StoreError,
+    AgentId, Approval, Autonomy, ConversationId, Engine, FailureKind, Message, MessageId,
+    StoreError,
 };
 use anyhow::{Result, bail};
 use engine_lab::{LOST_SESSIONS, RECORD_STARTS, Team, events_until, request};

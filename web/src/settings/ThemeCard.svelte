@@ -1,6 +1,6 @@
 <script lang="ts">
   import { chooseTheme, readTheme } from '../lib/preferences'
-  import { t } from '../lib/texts'
+  import { t } from '../lib/page-texts'
   import Segmented from '../ui/Segmented.svelte'
   import SettingsCard from './SettingsCard.svelte'
 

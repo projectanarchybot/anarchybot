@@ -1,6 +1,7 @@
 <script lang="ts">
   import { chooseLanguage, type Language } from '../lib/preferences'
-  import { languageNames, t } from '../lib/texts'
+  import { t } from '../lib/page-texts'
+  import { languageNames } from '../lib/texts'
   import Select from '../ui/Select.svelte'
   import SettingsCard from './SettingsCard.svelte'
 

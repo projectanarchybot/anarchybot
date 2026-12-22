@@ -80,7 +80,10 @@ text_ids!(
     ConnectorId,
     AttachmentId,
     ApprovalId,
-    RoutineId
+    RoutineId,
+    PageId,
+    NoteId,
+    ProposalId
 );
 
 /// Enums kept as readable text.

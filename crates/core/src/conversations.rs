@@ -57,6 +57,7 @@ impl Core {
         });
         drop(order);
         inner.tell(Event::Workspace);
+        inner.tell(Event::Memory);
         // What a failure leaves behind goes at the next start.
         match tokio::fs::remove_dir_all(inner.files.of(&id)).await {
             Err(error) if error.kind() != io::ErrorKind::NotFound => {

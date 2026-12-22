@@ -2,7 +2,7 @@
   import { narrow, useApp } from '../lib/app.svelte'
   import { Asking } from '../lib/asking.svelte'
   import type { Connector } from '../lib/protocol'
-  import { t } from '../lib/texts'
+  import { t } from '../lib/page-texts'
   import Alert from '../ui/Alert.svelte'
   import IconButton from '../ui/IconButton.svelte'
   import Switch from '../ui/Switch.svelte'

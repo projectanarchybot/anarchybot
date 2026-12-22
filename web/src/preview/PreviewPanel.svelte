@@ -3,9 +3,8 @@
   import { narrow, useApp } from '../lib/app.svelte'
   import { Asking } from '../lib/asking.svelte'
   import { remembered } from '../lib/storage'
-  import { t } from '../lib/texts'
-  import { words } from '../lib/words/panels'
-  import Alert from '../ui/Alert.svelte'
+  import { t } from '../lib/page-texts'
+    import Alert from '../ui/Alert.svelte'
   import Button from '../ui/Button.svelte'
   import IconButton from '../ui/IconButton.svelte'
   import { readAddress, writeAddress, type AppAddress } from './address'
@@ -78,7 +77,7 @@
 >
   <header class="flex flex-none items-center gap-1.5 px-2.5 py-3">
     {#if narrow.current}<IconButton icon="chevronLeft" label={t.back} size={44} iconSize={22} onclick={() => app.leavePanel('preview')} />{/if}
-    <IconButton icon="retry" label={words.preview.reload} size={36} disabled={!shown} onclick={() => shown && void show(shown)} />
+    <IconButton icon="retry" label={t.preview.reload} size={36} disabled={!shown} onclick={() => shown && void show(shown)} />
     <form
       class="flex h-9 min-w-0 flex-1 items-center gap-2 rounded-full bg-field px-3.5 max-mid:h-11"
       onsubmit={(event) => {
@@ -89,9 +88,9 @@
       <span class={['size-2 flex-none rounded-full', shown ? 'bg-green' : 'bg-outline']} aria-hidden="true"></span>
       <input
         class="min-w-0 flex-1 bg-transparent text-13 max-mid:text-16"
-        aria-label={words.preview.address}
+        aria-label={t.preview.address}
         aria-invalid={wrong}
-        placeholder={words.preview.placeholder}
+        placeholder={t.preview.placeholder}
         autocapitalize="off"
         spellcheck="false"
         disabled={!on}
@@ -99,19 +98,19 @@
       />
     </form>
     <span class={['flex rounded-full', phone && 'bg-field']}>
-      <IconButton icon="smartphone" label={words.preview.phone} size={36} pressed={phone} onclick={() => (phone = !phone)} />
+      <IconButton icon="smartphone" label={t.preview.phone} size={36} pressed={phone} onclick={() => (phone = !phone)} />
     </span>
-    <IconButton icon="externalLink" label={words.preview.apart} size={36} disabled={!shown} onclick={() => shown && void openApart(shown)} />
+    <IconButton icon="externalLink" label={t.preview.apart} size={36} disabled={!shown} onclick={() => shown && void openApart(shown)} />
     {#if !narrow.current}
-      <IconButton icon="x" label={words.preview.close} size={36} onclick={() => app.leavePanel('preview')} />
+      <IconButton icon="x" label={t.preview.close} size={36} onclick={() => app.leavePanel('preview')} />
     {/if}
   </header>
 
   <div class="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 overflow-auto bg-field">
-    {#if wrong}<Alert class="mx-4">{words.preview.wrong}</Alert>{/if}
+    {#if wrong}<Alert class="mx-4">{t.preview.wrong}</Alert>{/if}
     {#if asking.failure ?? looking.failure}<Alert class="mx-4">{asking.failure ?? looking.failure}</Alert>{/if}
     {#if !on}
-      <p class="max-w-80 px-6 text-center text-muted">{words.preview.off}</p>
+      <p class="max-w-80 px-6 text-center text-muted">{t.preview.off}</p>
     {:else if shown}
       <!-- Scripts, forms and its own storage: what an app needs, and nothing that reaches out of its frame. -->
       <iframe
@@ -119,21 +118,21 @@
           'border-0 bg-white',
           phone && !narrow.current ? 'h-[600px] max-h-[calc(100%-32px)] w-80 rounded-3xl shadow-[0_12px_32px_#0000001f]' : 'size-full',
         ]}
-        title={words.preview.frame}
+        title={t.preview.frame}
         src={shown.url}
         sandbox="allow-scripts allow-same-origin allow-forms"
         referrerpolicy="no-referrer"
       ></iframe>
     {:else if !asking.busy && !looking.busy}
       {#if ports.length > 0}
-        <p class="font-medium">{words.preview.pick}</p>
+        <p class="font-medium">{t.preview.pick}</p>
         <ul class="flex flex-wrap justify-center gap-2 px-6">
           {#each ports as port (port)}
             <li><Button onclick={() => void show({ port, path: '/' })}>localhost:{port}</Button></li>
           {/each}
         </ul>
       {:else}
-        <p class="max-w-80 px-6 text-center text-muted">{words.preview.none}</p>
+        <p class="max-w-80 px-6 text-center text-muted">{t.preview.none}</p>
       {/if}
     {/if}
   </div>

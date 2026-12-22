@@ -46,6 +46,8 @@ const settingsLoaded = appears('heading', 'Tema')
 const usageLoaded = appears('heading', 'Por dia')
 const usageListed = async (page: Page) => expect(page.getByRole('listitem').filter({ hasText: 'Nina' })).toBeVisible()
 
+const pageLoaded = appears('heading', 'Como o pagamento funciona')
+
 const searching = async (page: Page) => {
   await press(page, 'Buscar')
   await page.getByRole('combobox', { name: 'Buscar nas conversas' }).fill('cobranca')
@@ -202,6 +204,13 @@ const screens: Screen[] = [
   { name: 'tablet-rotinas', path: '/?scene=still#/rotinas/testes', size: tablet, prepare: form },
   { name: 'celular-rotinas', path: '/?scene=still#/rotinas', size: phone },
   { name: 'celular-rotina', path: '/?scene=still#/rotinas/testes', size: phone, prepare: form },
+  { name: 'memoria', path: '/?scene=still#/memoria', prepare: pageLoaded },
+  { name: 'tablet-memoria', path: '/?scene=still#/memoria', size: tablet, prepare: pageLoaded },
+  { name: 'celular-memoria', path: '/?scene=still#/memoria', size: phone, prepare: appears('heading', 'Nina quer guardar') },
+  { name: 'celular-memoria-pagina', path: '/?scene=still#/memoria/pagamento', size: phone, prepare: pageLoaded },
+  { name: 'memoria-nova', path: '/?scene=still#/memoria/nova', prepare: appears('textbox', 'Título') },
+  { name: 'memoria-versoes', path: '/?scene=still#/memoria/pagamento', prepare: opening('Versões') },
+  { name: 'memoria-notas', path: '/?scene=still#/memoria/notas/nina', prepare: appears('heading', 'Notas de Nina') },
   { name: 'config', path: '/?scene=still#/configuracoes', prepare: settingsLoaded },
   { name: 'tablet-config', path: '/?scene=still#/configuracoes', size: tablet, prepare: settingsLoaded },
   { name: 'celular-config', path: '/?scene=still#/configuracoes', size: phone, prepare: settingsLoaded },

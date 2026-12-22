@@ -49,11 +49,11 @@ impl Core {
         let Some(ready) = ready else {
             return Ok(());
         };
-        let toolbox = inner.toolbox(&ready.agent, false).await;
+        let toolbox = inner.toolbox(&ready.agent, &conversation_id, false).await;
         let files = inner.files.of(&conversation_id);
         inner
             .engines
-            .warm(conversation_id, ready, &files, toolbox.offered())
+            .warm(conversation_id, ready, &files, &toolbox)
             .await
             .map_err(|error| {
                 tracing::warn!(

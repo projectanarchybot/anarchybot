@@ -6,7 +6,8 @@
   import type { Profile, Workspace } from '../lib/protocol'
   import { why } from '../lib/refusal'
   import { agentHref, AGENTS, NEW_AGENT_ID, newId } from '../lib/route'
-  import { engineOptions, t } from '../lib/texts'
+  import { t } from '../lib/page-texts'
+  import { engineOptions } from '../lib/texts'
   import AgentBadge from '../ui/AgentBadge.svelte'
   import Alert from '../ui/Alert.svelte'
   import Button from '../ui/Button.svelte'
@@ -119,7 +120,7 @@
           {@render identity(draft, 60)}
         {/if}
         <span class="text-13 text-muted" role="status">{justSaved && !dirty ? t.form.saved : ''}</span>
-        {#if !narrow.current && !isNew}<Button look="quiet" onclick={() => (removing = true)}>{t.form.remove}</Button>{/if}
+        {#if !narrow.current && !isNew}<Button look="quiet" onclick={() => (removing = true)}>{t.remove}</Button>{/if}
         <Button look="strong" class="h-10 px-4.5 max-mid:h-11" type="submit" aria-busy={busy}>{t.form.save}</Button>
       </header>
 

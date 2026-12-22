@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { t } from '../lib/texts'
+  import { t } from '../lib/page-texts'
   import IconButton from './IconButton.svelte'
 
   type Props = { command: string }

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { shortDay, usd } from '../lib/format'
-  import { t } from '../lib/texts'
+  import { t } from '../lib/page-texts'
 
   type Props = {
     days: number[]

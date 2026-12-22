@@ -2,8 +2,8 @@ import { FitAddon } from '@xterm/addon-fit'
 import { WebLinksAddon } from '@xterm/addon-web-links'
 import { Terminal, type ITheme } from '@xterm/xterm'
 import '@xterm/xterm/css/xterm.css'
+import { t } from '../lib/page-texts'
 import type { TerminalEvents, TerminalLine } from '../lib/protocol'
-import { words } from '../lib/words/panels'
 import { takeStyles } from './styles'
 
 type Hooks = {
@@ -17,8 +17,8 @@ type Hooks = {
 /** What is on screen for one terminal, until disposed of. The colours are those of the element it is in. */
 export function showTerminal(host: HTMLElement, hooks: Hooks): { dispose(): void } {
   const giveStylesBack = takeStyles()
-  Terminal.strings.promptLabel = words.terminal.input
-  Terminal.strings.tooMuchOutput = words.terminal.tooMuch
+  Terminal.strings.promptLabel = t.terminal.input
+  Terminal.strings.tooMuchOutput = t.terminal.tooMuch
 
   const terminal = new Terminal({
     fontFamily: getComputedStyle(host).fontFamily,

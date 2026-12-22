@@ -3,7 +3,7 @@
   import { Asking } from '../lib/asking.svelte'
   import type { Workspace } from '../lib/protocol'
   import { MORE, SETTINGS, type SettingsGroup } from '../lib/route'
-  import { t } from '../lib/texts'
+  import { t } from '../lib/page-texts'
   import SectionPage from '../SectionPage.svelte'
   import Alert from '../ui/Alert.svelte'
   import Spinner from '../ui/Spinner.svelte'

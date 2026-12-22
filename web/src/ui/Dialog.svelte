@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Snippet } from 'svelte'
   import { narrow } from '../lib/app.svelte'
-  import { t } from '../lib/texts'
+  import { t } from '../lib/page-texts'
   import Button from './Button.svelte'
   import GrabHandle from './GrabHandle.svelte'
   import IconButton from './IconButton.svelte'

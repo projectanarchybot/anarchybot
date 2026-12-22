@@ -2,7 +2,7 @@
   import { untrack } from 'svelte'
   import type { Connector, SettingsQuestion } from '../lib/protocol'
   import { newId } from '../lib/route'
-  import { t } from '../lib/texts'
+  import { t } from '../lib/page-texts'
   import Field from '../ui/Field.svelte'
   import SecretInput from '../ui/SecretInput.svelte'
   import Switch from '../ui/Switch.svelte'

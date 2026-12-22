@@ -314,6 +314,42 @@ impl Session {
                 return self.routines().await;
             }
             Command::NewCallAddress { id } => return self.new_call_address(id).await,
+            Command::Memory => {
+                let memory = core.memory(self.project()?).await?;
+                return Ok(Some(Payload::Memory(memory)));
+            }
+            Command::MemoryPage { id } => {
+                let page = core.memory_page(self.project()?, id).await?;
+                return Ok(Some(Payload::MemoryPage(page)));
+            }
+            Command::PutMemoryPage { page } => {
+                let page = core.save_memory_page(self.project()?, page).await?;
+                return Ok(Some(Payload::MemoryPage(page)));
+            }
+            Command::RemoveMemoryPage { id } => {
+                core.remove_memory_page(self.project()?, id).await?;
+            }
+            Command::MemoryVersions { id } => {
+                let versions = core.memory_versions(self.project()?, id).await?;
+                return Ok(Some(Payload::Versions(versions)));
+            }
+            Command::RestoreMemoryVersion { id, version } => {
+                let project = self.project()?;
+                let page = core.restore_memory_version(project, id, version).await?;
+                return Ok(Some(Payload::MemoryPage(page)));
+            }
+            Command::SearchMemory { text } => {
+                let found = core.search_memory(self.project()?, &text).await?;
+                return Ok(Some(Payload::MemoryFound(found)));
+            }
+            Command::MemoryNotes { agent_id } => {
+                return Ok(Some(Payload::Notes(core.memory_notes(agent_id).await?)));
+            }
+            Command::RemoveMemoryNote { id } => core.remove_memory_note(id).await?,
+            Command::AnswerProposal { id, keep, text } => {
+                core.answer_proposal(self.project()?, id, keep, text)
+                    .await?;
+            }
             // Dealt with before: they answer in their own way.
             Command::Start { .. }
             | Command::Older { .. }
@@ -588,6 +624,8 @@ fn refusal(error: &CoreError) -> Refusal {
         CoreError::Offline => Reason::Offline,
         CoreError::Invalid(_) => Reason::Invalid,
         CoreError::Busy => Reason::Busy,
+        CoreError::Store(StoreError::Changed) => Reason::Changed,
+        CoreError::Store(StoreError::NoRoom(_)) => Reason::NoRoom,
         _ => Reason::Server,
     };
     Refusal {
@@ -605,9 +643,13 @@ fn explain(error: &CoreError) -> String {
         | CoreError::NotSignedIn
         | CoreError::Offline
         | CoreError::Busy
-        | CoreError::Store(StoreError::NotFound(_) | StoreError::Removed | StoreError::Taken) => {
-            error.to_string()
-        }
+        | CoreError::Store(
+            StoreError::NotFound(_)
+            | StoreError::Removed
+            | StoreError::Taken
+            | StoreError::Changed
+            | StoreError::NoRoom(_),
+        ) => error.to_string(),
         _ => {
             tracing::error!(error = error as &dyn std::error::Error, "a request failed");
             "the server could not do this".to_owned()

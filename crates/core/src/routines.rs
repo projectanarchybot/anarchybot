@@ -14,7 +14,9 @@ use jiff::tz::TimeZone;
 use sha2::Sha256;
 use tokio::time::sleep;
 
-use crate::{Core, CoreError, Event, Inner, existing_folder, log, now, vault::Secret};
+use crate::{
+    Core, CoreError, Event, Inner, existing_folder, log, now, prompt::outside_data, vault::Secret,
+};
 
 const LONGEST_NAME: usize = 80;
 const LONGEST_TASK: usize = 20_000;
@@ -385,9 +387,11 @@ fn with_data(task: &str, body: &[u8]) -> String {
     if body.is_empty() {
         return task.to_owned();
     }
-    let mark = MessageId::random();
-    let body = String::from_utf8_lossy(body);
-    format!("{task}\n\n<outside-data-{mark}>\n{body}\n</outside-data-{mark}>")
+    let data = outside_data(
+        &MessageId::random().to_string(),
+        &String::from_utf8_lossy(body),
+    );
+    format!("{task}\n\n{data}")
 }
 
 #[cfg(test)]

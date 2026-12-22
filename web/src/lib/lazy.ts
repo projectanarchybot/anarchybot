@@ -1,7 +1,9 @@
-/** A part of the screen that is downloaded once, when first wanted. */
+import { speakPages } from './page-texts'
+
+/** A part of the screen that is downloaded once, when first wanted, after the words it says. */
 export function lazy<T>(load: () => Promise<T>): () => Promise<T> {
   let loading: Promise<T> | undefined
-  return () => (loading ??= load())
+  return () => (loading ??= speakPages().then(load))
 }
 
 const rest: (() => Promise<unknown>)[] = []

@@ -5,7 +5,7 @@
 import type { IconName } from '../ui/icons'
 import { monthName, usd } from './format'
 import type { Workspace } from './protocol'
-import { ROUTINES, SETTINGS, USAGE, type Route } from './route'
+import { MEMORY, ROUTINES, SETTINGS, USAGE, type Route } from './route'
 import { t } from './texts'
 
 export type Section = {
@@ -19,16 +19,24 @@ export type Section = {
 }
 
 export const sections: readonly Section[] = [
-  { page: 'routines', href: ROUTINES, icon: 'calendarClock', tone: 'orange', label: t.routines.title, note: () => t.routines.subtitle },
+  { page: 'routines', href: ROUTINES, icon: 'calendarClock', tone: 'orange', label: t.routines, note: () => t.routinesNote },
+  {
+    page: 'memory',
+    href: MEMORY,
+    icon: 'bookOpen',
+    tone: 'violet',
+    label: t.memory,
+    note: ({ proposals }) => (proposals ? t.proposalsWaiting(proposals) : t.memoryNote),
+  },
   {
     page: 'usage',
     href: USAGE,
     icon: 'chartColumn',
     tone: 'blue',
     label: t.usage,
-    note: ({ spend }) => (spend ? t.usagePage.spentIn(usd(spend.usedUsd, spend.estimated), monthName(Date.now())) : ''),
+    note: ({ spend }) => (spend ? t.spentIn(usd(spend.usedUsd, spend.estimated), monthName(Date.now())) : ''),
   },
-  { page: 'settings', href: SETTINGS, icon: 'settings', tone: 'green', label: t.settings, note: () => t.settingsPage.note },
+  { page: 'settings', href: SETTINGS, icon: 'settings', tone: 'green', label: t.settings, note: () => t.settingsNote },
 ]
 
 /** Whether a page is one of those behind "More". */

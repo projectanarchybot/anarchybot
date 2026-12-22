@@ -1,6 +1,6 @@
 <script lang="ts">
   import { usd } from '../lib/format'
-  import { t } from '../lib/texts'
+  import { t } from '../lib/page-texts'
   import IconButton from '../ui/IconButton.svelte'
   import Meter from '../ui/Meter.svelte'
 

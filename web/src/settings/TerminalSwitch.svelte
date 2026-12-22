@@ -1,10 +1,10 @@
 <script lang="ts">
   import { useApp } from '../lib/app.svelte'
   import { Asking } from '../lib/asking.svelte'
+  import { t } from '../lib/page-texts'
   import type { Settings } from '../lib/protocol'
   import { CODE_DIGITS, codeDigits } from '../lib/session'
-  import { words } from '../lib/words/panels'
-  import Alert from '../ui/Alert.svelte'
+    import Alert from '../ui/Alert.svelte'
   import Dialog from '../ui/Dialog.svelte'
   import Field from '../ui/Field.svelte'
   import Switch from '../ui/Switch.svelte'
@@ -40,8 +40,8 @@
 
 <div class="flex items-center gap-3">
   <label class="min-w-0 flex-1" for={id}>
-    <span class="block font-medium">{words.terminal.setting}</span>
-    <span class="block text-13 text-muted">{words.terminal.settingNote}</span>
+    <span class="block font-medium">{t.terminal.setting}</span>
+    <span class="block text-13 text-muted">{t.terminal.settingNote}</span>
   </label>
   <Switch {id} checked={terminal.on} onclick={toggle} />
 </div>
@@ -49,15 +49,15 @@
 
 {#if confirming}
   <Dialog
-    title={words.terminal.setting}
-    submitLabel={words.terminal.confirm}
+    title={t.terminal.setting}
+    submitLabel={t.terminal.confirm}
     busy={asking.busy}
     onclose={() => (confirming = false)}
     onsubmit={() => code.length === CODE_DIGITS && void change(true, code)}
   >
     <div class="flex flex-col gap-3">
-      <p class="text-muted">{words.terminal.askCode}</p>
-      <Field label={words.terminal.code}>
+      <p class="text-muted">{t.terminal.askCode}</p>
+      <Field label={t.terminal.code}>
         {#snippet children(field)}
           <input
             class="control h-12 max-mid:text-16"

@@ -7,8 +7,7 @@ use std::{
 };
 
 use anarchy_engine::{
-    ClaudePool, EngineError, FailureKind, OfferedTool, TokenUsage, TurnFailure, TurnOutcome,
-    TurnStatus,
+    ClaudePool, EngineError, FailureKind, TokenUsage, TurnFailure, TurnOutcome, TurnStatus,
     claude::ClaudeOptions,
     codex::{CodexAccess, CodexOptions, CodexServer},
 };
@@ -22,6 +21,7 @@ use uuid::Uuid;
 use crate::{
     gate::{converse, stopped},
     prompt,
+    toolbox::Toolbox,
     turn::Draft,
     warm::{Warm, has_room},
 };
@@ -106,6 +106,7 @@ impl Engines {
                 let session_id = known.or(warmed).unwrap_or_else(Uuid::new_v4);
                 let options = ClaudeOptions {
                     offered: draft.toolbox.offered(),
+                    memory: draft.toolbox.brief().to_owned(),
                     ..self.claude_options(profile, &turn.folder, files, session_id, known.is_some())
                 };
                 let mut conversation = self.claude.checkout(options)?;
@@ -132,7 +133,12 @@ impl Engines {
                 }
                 let options = CodexOptions {
                     offered: draft.toolbox.offered(),
-                    ..codex_options(profile, kept.map(|(thread, _)| thread), files)
+                    ..codex_options(
+                        profile,
+                        draft.toolbox.brief(),
+                        kept.map(|(thread, _)| thread),
+                        files,
+                    )
                 };
                 let server = self.codex().await?;
                 let mut conversation = server.open(turn.folder.as_ref(), &options).await?;
@@ -157,7 +163,7 @@ impl Engines {
         conversation_id: ConversationId,
         ready: ReadyToStart,
         files: &Path,
-        offered: Arc<[OfferedTool]>,
+        toolbox: &Toolbox,
     ) -> Result<(), EngineError> {
         let ReadyToStart {
             agent,
@@ -173,7 +179,8 @@ impl Engines {
                 self.make_files_folder(files, Engine::Claude)?;
                 let session_id = session.unwrap_or_else(Uuid::new_v4);
                 let options = ClaudeOptions {
-                    offered,
+                    offered: toolbox.offered(),
+                    memory: toolbox.brief().to_owned(),
                     ..self.claude_options(
                         &agent.profile,
                         &folder,
@@ -226,6 +233,7 @@ impl Engines {
             launch: self.claude_launch(folder),
             model: profile.model.clone(),
             system_prompt: prompt::instructions(profile),
+            memory: String::new(),
             tools: claude_tools(profile),
             offered: Arc::default(),
             // Given from the start, so that a first attachment restarts no process.
@@ -283,7 +291,12 @@ fn claude_tools(profile: &Profile) -> Vec<String> {
 }
 
 /// Codex reads files with commands, so reading needs its shell too.
-fn codex_options(profile: &Profile, session: Option<&str>, files: &Path) -> CodexOptions {
+fn codex_options(
+    profile: &Profile,
+    memory: &str,
+    session: Option<&str>,
+    files: &Path,
+) -> CodexOptions {
     let tools = &profile.tools;
     let changes = profile.autonomy != Autonomy::Read;
     let access = if !changes {
@@ -295,7 +308,7 @@ fn codex_options(profile: &Profile, session: Option<&str>, files: &Path) -> Code
     };
     CodexOptions {
         model: Some(profile.model.clone()),
-        instructions: Some(prompt::instructions(profile)),
+        instructions: Some(prompt::instructions(profile) + memory),
         resume: session.map(str::to_owned),
         access,
         shell: tools.files || (tools.commands && changes),

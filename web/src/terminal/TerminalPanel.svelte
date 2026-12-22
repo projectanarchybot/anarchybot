@@ -4,9 +4,8 @@
   import { Asking } from '../lib/asking.svelte'
   import type { Terminals } from '../lib/protocol'
   import { settingsHref } from '../lib/route'
-  import { t } from '../lib/texts'
-  import { words } from '../lib/words/panels'
-  import Alert from '../ui/Alert.svelte'
+  import { t } from '../lib/page-texts'
+    import Alert from '../ui/Alert.svelte'
   import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
   import Spinner from '../ui/Spinner.svelte'
@@ -46,7 +45,7 @@
     })
   })
 
-  const nameOf = (index: number) => (index === 0 ? words.terminal.yours : words.terminal.another(index + 1))
+  const nameOf = (index: number) => (index === 0 ? t.terminal.yours : t.terminal.another(index + 1))
 
   /** Its shell ended, or it was ended from somewhere else. */
   async function ended() {
@@ -92,16 +91,16 @@
             {nameOf(index)}
           </button>
           {#if selected && (terminals?.list.length ?? 0) > 1}
-            <IconButton icon="trash" label={words.terminal.end(nameOf(index))} size={32} iconSize={14} onclick={() => void end(id)} />
+            <IconButton icon="trash" label={t.terminal.end(nameOf(index))} size={32} iconSize={14} onclick={() => void end(id)} />
           {/if}
         </span>
       {/each}
     </div>
     {#if terminals?.on}
-      <IconButton icon="plus" label={words.terminal.add} size={narrow.current ? 44 : 36} onclick={() => void add()} />
+      <IconButton icon="plus" label={t.terminal.add} size={narrow.current ? 44 : 36} onclick={() => void add()} />
     {/if}
     {#if !narrow.current}
-      <IconButton icon="x" label={words.terminal.close} size={36} onclick={() => app.leavePanel('terminal')} />
+      <IconButton icon="x" label={t.terminal.close} size={36} onclick={() => app.leavePanel('terminal')} />
     {/if}
   </header>
 
@@ -110,11 +109,11 @@
     {#if asking.busy}<Spinner label={t.panelNames.terminal} />{/if}
   {:else if !terminals.on}
     <div class="flex flex-col items-start gap-2 px-5 py-4">
-      <p>{words.terminal.off}</p>
-      <a class="font-medium text-blue-ink underline" href={settingsHref('acesso')}>{words.terminal.turnOn}</a>
+      <p>{t.terminal.off}</p>
+      <a class="font-medium text-blue-ink underline" href={settingsHref('acesso')}>{t.terminal.turnOn}</a>
     </div>
   {:else if current}
-    <p class="sr-only">{words.terminal.leave}</p>
+    <p class="sr-only">{t.terminal.leave}</p>
     <div class="min-h-0 flex-1 px-4.5 pb-3">
       {#key current}
         <div class="h-full overflow-hidden font-mono" {@attach view(current)}></div>

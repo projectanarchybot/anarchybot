@@ -3,6 +3,8 @@
 
   const attachmentsSheet = later(() => import('./AttachmentsSheet.svelte'))
   const changesDrawer = later(() => import('./ChangesDrawer.svelte'))
+  // Only while a file is being sent.
+  const uploads = later(() => import('./Uploads.svelte'))
 </script>
 
 <script lang="ts">
@@ -29,7 +31,6 @@
   import Pills from './Pills.svelte'
   import { requestCard } from './request'
   import ToEnd from './ToEnd.svelte'
-  import Uploads from './Uploads.svelte'
 
   type Props = { conversation: ConversationView }
   let { conversation }: Props = $props()
@@ -172,7 +173,9 @@
       class="mx-auto flex w-full max-w-[908px] flex-none flex-col gap-2.5 px-6 pb-5 max-mid:px-3 max-mid:pt-2.5 max-mid:pb-[max(12px,env(safe-area-inset-bottom))]"
     >
       {#if !beside}{@render pills()}{/if}
-      <Uploads {conversation} />
+      {#if conversation.uploads.length > 0}
+        {#await uploads() then { default: Uploads }}<Uploads {conversation} />{/await}
+      {/if}
       {#if answering}
         <div class="self-center">
           <Segmented
