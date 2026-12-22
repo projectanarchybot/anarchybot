@@ -27,7 +27,7 @@ pub(crate) fn next(when: &When, zone: &TimeZone, after: i64) -> Option<i64> {
             let at = time_of_day(at)?;
             let today = Timestamp::from_millisecond(after)
                 .ok()?
-                .to_zoned(zone.clone())
+                .to_zoned_datetime(zone.clone())
                 .date();
             (0..=AHEAD).find_map(|ahead| {
                 let date = today.checked_add(ahead.days()).ok()?;
@@ -43,7 +43,9 @@ pub(crate) fn next(when: &When, zone: &TimeZone, after: i64) -> Option<i64> {
                 if !is_one {
                     return None;
                 }
-                let zoned = zone.to_ambiguous_zoned(date.to_datetime(at)).compatible();
+                let zoned = zone
+                    .to_ambiguous_zoned_datetime(date.to_datetime(at))
+                    .compatible();
                 let instant = zoned.ok()?.timestamp().as_millisecond();
                 (instant > after).then_some(instant)
             })
@@ -85,7 +87,7 @@ pub(crate) fn time_of_day(at: &str) -> Option<Time> {
 #[cfg(test)]
 mod tests {
     use anyhow::{Context, Result};
-    use jiff::{Zoned, civil::DateTime};
+    use jiff::{ZonedDateTime, civil::DateTime};
 
     use super::*;
 
@@ -108,11 +110,14 @@ mod tests {
 
     fn at(zone: &TimeZone, local: &str) -> Result<i64> {
         let local: DateTime = local.parse()?;
-        Ok(local.to_zoned(zone.clone())?.timestamp().as_millisecond())
+        Ok(local
+            .to_zoned_datetime(zone.clone())?
+            .timestamp()
+            .as_millisecond())
     }
 
-    fn local(zone: &TimeZone, instant: i64) -> Result<Zoned> {
-        Ok(Timestamp::from_millisecond(instant)?.to_zoned(zone.clone()))
+    fn local(zone: &TimeZone, instant: i64) -> Result<ZonedDateTime> {
+        Ok(Timestamp::from_millisecond(instant)?.to_zoned_datetime(zone.clone()))
     }
 
     fn shown(zone: &TimeZone, instant: Option<i64>) -> Result<String> {
