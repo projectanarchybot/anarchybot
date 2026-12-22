@@ -272,6 +272,20 @@ async fn an_agent_finds_what_is_there_and_writes_only_with_a_yes() -> Result<()>
     Ok(())
 }
 
+/// The agent asks to remove an event, and the request waits for the person.
+async fn asked_to_remove(
+    team: &Team,
+    agent: &AgentId,
+    event: &str,
+) -> Result<(Receiver<Event>, ConversationId, Approval)> {
+    let mut events = team.core.watch();
+    let input = json!({"id": event, "remove": true});
+    let put = tool("calendar_put", &input);
+    let id = team.converse(&[agent], &put).await?;
+    let request = asked_of_person(&mut events).await?;
+    Ok((events, id, request))
+}
+
 #[tokio::test]
 async fn one_time_of_a_repeating_event_is_cancelled_alone() -> Result<()> {
     let (team, nina, server) = with_account(Engine::Claude).await?;
@@ -281,13 +295,8 @@ async fn one_time_of_a_repeating_event_is_cancelled_alone() -> Result<()> {
     let events = agenda(&team).await?.events;
     let ioga: Vec<_> = events.iter().filter(|one| one.title == "Ioga").collect();
     assert_eq!(ioga.len(), 3);
-    let input = json!({"id": ioga[1].id, "remove": true});
-    let mut events = team.core.watch();
 
-    let id = team
-        .converse(&[&nina], &tool("calendar_put", &input))
-        .await?;
-    let request = asked_of_person(&mut events).await?;
+    let (mut events, id, request) = asked_to_remove(&team, &nina, &ioga[1].id).await?;
     team.core.answer(request.id, Answer::Once).await?;
     until_done(&mut events, &id, &nina).await?;
 
@@ -303,12 +312,7 @@ async fn what_changed_after_it_was_shown_is_not_written() -> Result<()> {
     let (team, nina, server) = with_account(Engine::Claude).await?;
     let events = agenda(&team).await?.events;
     let dentist = events.first().context("no event")?;
-    let input = json!({"id": dentist.id, "remove": true});
-    let mut events = team.core.watch();
-    let id = team
-        .converse(&[&nina], &tool("calendar_put", &input))
-        .await?;
-    let request = asked_of_person(&mut events).await?;
+    let (mut events, id, request) = asked_to_remove(&team, &nina, &dentist.id).await?;
 
     server.put("dentista", &meeting("dentista", "Cirurgia", 2)?);
     team.core.refresh_calendars(PersonId::owner()).await?;
