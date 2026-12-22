@@ -8,7 +8,6 @@ use std::{
 
 use anarchy_store::{MailAccount, MailAccountId, MailAwaited, MailLook, MailNews, SourceError};
 use anarchy_tools::{Criterion, MailBytes};
-use serde_json::{Map, Value};
 
 use super::reading::{INBOX, Place, Reference, headers};
 use crate::{
@@ -16,6 +15,7 @@ use crate::{
     items::{ItemInput, schedule},
     log, now,
     prompt::cut_line,
+    triggers::told as fields,
 };
 
 /// How long an inbox is left before it is looked at again.
@@ -34,17 +34,12 @@ fn told(account: &MailAccount, uid_validity: u32, message: &MailBytes) -> (MailN
         uid_validity,
         uid: message.uid,
     };
-    let fields = [
+    let data = fields([
         ("from", read.from.written()),
         ("subject", read.subject),
         ("account", account.name.clone()),
         ("message", reference.written()),
-    ];
-    let data: Map<_, _> = fields
-        .into_iter()
-        .filter(|(_, value)| !value.is_empty())
-        .map(|(name, value)| (name.to_owned(), Value::String(value)))
-        .collect();
+    ]);
     let news = MailNews {
         key: reference.written(),
         data,

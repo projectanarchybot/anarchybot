@@ -20,7 +20,7 @@ use super::{
     password_id,
     source::{Delta, Feed, Known, Object, Server, Source, Window},
 };
-use crate::{CoreError, Event, Inner, items::schedule, log, now};
+use crate::{CoreError, Event, Inner, items::schedule, log, now, triggers::told as fields};
 
 /// How long a calendar is left before it is looked at again.
 const EVERY: Duration = Duration::from_secs(10 * 60);
@@ -106,16 +106,12 @@ fn told(event: &CalendarEvent, zone: &TimeZone) -> Map<String, Value> {
         let local = schedule::local(zone, event.start_at)?;
         Some(local.strftime("%Y-%m-%dT%H:%M").to_string())
     });
-    [
+    fields([
         ("title", event.title.clone()),
         ("start", start.unwrap_or_default()),
         ("place", event.place.clone()),
         ("calendar", event.calendar.clone()),
-    ]
-    .into_iter()
-    .filter(|(_, value)| !value.is_empty())
-    .map(|(name, value)| (name.to_owned(), Value::String(value)))
-    .collect()
+    ])
 }
 
 impl Inner {

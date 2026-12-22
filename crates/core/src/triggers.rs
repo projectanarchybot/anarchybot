@@ -8,6 +8,15 @@ use anarchy_store::{
 };
 use serde_json::{Map, Value};
 
+/// What an automation is told of something: the fields of it that say anything.
+pub(crate) fn told<const N: usize>(fields: [(&str, String); N]) -> Map<String, Value> {
+    fields
+        .into_iter()
+        .filter(|(_, value)| !value.is_empty())
+        .map(|(name, value)| (name.to_owned(), Value::String(value)))
+        .collect()
+}
+
 pub(crate) struct Trigger {
     pub(crate) name: &'static str,
     /// What an automation may ask the event to carry.

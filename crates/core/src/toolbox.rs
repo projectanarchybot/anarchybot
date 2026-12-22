@@ -36,6 +36,20 @@ use crate::{
 const LONGEST_NAME: usize = 48;
 const MOST_TOOLS: usize = 128;
 
+/// Whose own things, such as their calendar, a turn reaches: of whoever wrote what it is
+/// answering. `nothing` says why when it reaches nobody's.
+pub(crate) async fn asker_of(
+    inner: &Inner,
+    turn: Option<TurnId>,
+    nothing: &str,
+) -> Result<PersonId, CoreError> {
+    let asker = match turn {
+        Some(turn) => inner.store.turn_asker(turn).await?,
+        None => None,
+    };
+    Ok(asker.ok_or_else(|| StoreError::Refused(nothing.to_owned()))?)
+}
+
 /// Our tools that change nothing of what the team keeps.
 const ONLY_READ: [&str; 9] = [
     "search_memory",

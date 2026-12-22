@@ -16,7 +16,7 @@ use crate::{
     now,
     prompt::{cut_line, marked},
     routines::calendar::time_of_day,
-    toolbox::{own_reply, own_use},
+    toolbox::{asker_of, own_reply, own_use},
 };
 
 const FIND: &str = "calendar_find";
@@ -135,12 +135,8 @@ impl Diary {
 
     /// Whose calendar this turn reaches: of whoever wrote what it is answering.
     async fn person(&self) -> Result<PersonId, CoreError> {
-        let asker = match self.turn {
-            Some(turn) => self.inner.store.turn_asker(turn).await?,
-            None => None,
-        };
-        let nobody = || StoreError::Refused("there is no calendar to reach here".to_owned());
-        Ok(asker.ok_or_else(nobody)?)
+        let nothing = "there is no calendar to reach here";
+        asker_of(&self.inner, self.turn, nothing).await
     }
 
     /// What a use that writes would write, when it can be done at all.

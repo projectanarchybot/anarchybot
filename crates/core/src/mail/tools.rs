@@ -19,7 +19,7 @@ use crate::{
     CoreError, Inner,
     items::schedule,
     prompt::{cut_line, marked},
-    toolbox::{own_reply, own_use},
+    toolbox::{asker_of, own_reply, own_use},
 };
 
 const FIND: &str = "mail_find";
@@ -190,12 +190,8 @@ impl PostOffice {
 
     /// Whose e-mail this turn reaches: of whoever wrote what it is answering.
     async fn person(&self) -> Result<PersonId, CoreError> {
-        let asker = match self.turn {
-            Some(turn) => self.inner.store.turn_asker(turn).await?,
-            None => None,
-        };
-        let nobody = || StoreError::Refused("there is no e-mail to reach here".to_owned());
-        Ok(asker.ok_or_else(nobody)?)
+        let nothing = "there is no e-mail to reach here";
+        asker_of(&self.inner, self.turn, nothing).await
     }
 
     /// The draft, and what the person reads of it before it goes.
