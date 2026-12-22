@@ -354,11 +354,12 @@ impl Inner {
                     return Err(CoreError::Invalid("say what has to be so, in fewer words"));
                 }
             }
-            Some(Condition::Compare { field, value, .. }) => {
-                if field.is_empty() || value.len() > LONGEST_FIELD {
-                    return Err(CoreError::Invalid("this comparison cannot be used"));
-                }
+            Some(Condition::Compare { field, value, .. })
+                if field.is_empty() || value.len() > LONGEST_FIELD =>
+            {
+                return Err(CoreError::Invalid("this comparison cannot be used"));
             }
+            Some(Condition::Compare { .. }) => {}
             None => {}
         }
         self.check_steps(&mut plan.steps).await?;

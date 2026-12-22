@@ -353,13 +353,10 @@ async fn the_assistant_proposes_and_the_person_turns_it_on() -> Result<()> {
     let proposal = json!({"name": "Guardar recibo", "when": "file_arrived",
         "with": {"type": "image"}, "then": [{"bot": "lia", "do": "Anote o valor"}]});
 
-    let said = ask(
-        &team,
-        &new.conversation_id,
-        &new.agent_id,
-        &tool("automation_propose", &proposal),
-    )
-    .await?;
+    // A conversation of its own: the fake tool does what the whole of what it reads begins with.
+    let asked = tool("automation_propose", &proposal);
+    let conversation = converse_and_wait(&team, &new.agent_id, &asked).await?;
+    let said = last_text(&team, &conversation).await?;
 
     assert!(said.starts_with("ok: "), "{said}");
     let owner = Some(PersonId::owner());
