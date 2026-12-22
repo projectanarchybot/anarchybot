@@ -314,11 +314,12 @@ impl Inner {
         let browsing = has_browser.then(|| {
             let changes = agent.profile.autonomy != Autonomy::Read;
             offered.extend(browser_tools(changes));
-            let folder = turn.map_or(&agent.profile.folder, |turn| &turn.folder);
+            // A process started ahead only offers the tools: it uses none before its turn.
+            let folder = turn.map_or_else(PathBuf::new, |turn| PathBuf::from(&turn.folder));
             let of = BrowserOf {
                 conversation: conversation_id.to_string(),
                 agent: agent.id.to_string(),
-                folder: PathBuf::from(folder),
+                folder,
             };
             (Arc::clone(&self.browsers), of)
         });

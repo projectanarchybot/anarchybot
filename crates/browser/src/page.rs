@@ -361,7 +361,7 @@ impl Page {
     }
 
     pub(crate) async fn close(&self) {
-        let windows: Vec<_> = self.state().open.drain(..).collect();
+        let windows = std::mem::take(&mut self.state().open);
         for (target, _) in windows {
             // Failing means it is already gone.
             let _ = self

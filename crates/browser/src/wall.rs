@@ -88,7 +88,7 @@ impl Rule {
     pub(crate) async fn check(&self, host: &str, port: u16) -> Result<Vec<SocketAddr>, Unreached> {
         let bare = host.trim_start_matches('[').trim_end_matches(']');
         let name = bare.trim_end_matches('.').to_ascii_lowercase();
-        if self.closed.iter().any(|closed| *closed == name) {
+        if self.closed.contains(&name) {
             return Err(Unreached::Forbidden);
         }
         let found = timeout(RESOLVE_WITHIN, lookup_host((bare, port))).await;

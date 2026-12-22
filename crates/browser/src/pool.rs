@@ -96,6 +96,14 @@ pub struct Browsers {
     windows: Mutex<HashMap<String, Arc<Window>>>,
 }
 
+impl std::fmt::Debug for Browsers {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Browsers")
+            .field("program", &self.setup.program)
+            .finish_non_exhaustive()
+    }
+}
+
 impl Browsers {
     #[must_use]
     pub fn new(setup: Setup) -> Arc<Self> {

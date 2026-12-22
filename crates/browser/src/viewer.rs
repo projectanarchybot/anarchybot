@@ -14,16 +14,18 @@ use crate::{
     window::{Seen, Shown, Window},
 };
 
+struct Looked {
+    shown: Shown,
+    changed: watch::Receiver<()>,
+    frames: watch::Receiver<Option<Arc<Frame>>>,
+}
+
 /// The person looking. Looking ends when it is dropped.
 pub struct Viewer {
     window: Arc<Window>,
     changed: watch::Receiver<()>,
     /// The page last looked at, with what it tells.
-    page: Option<(
-        Shown,
-        watch::Receiver<()>,
-        watch::Receiver<Option<Arc<Frame>>>,
-    )>,
+    page: Option<Looked>,
     size: Size,
     /// Something changed and was not told yet.
     pending: bool,
@@ -67,7 +69,7 @@ impl Viewer {
                 return Seen::View(Box::new(view));
             }
             let (page_changed, frames) = match &mut self.page {
-                Some((_, changed, frames)) => (Some(changed), Some(frames)),
+                Some(looked) => (Some(&mut looked.changed), Some(&mut looked.frames)),
                 None => (None, None),
             };
             tokio::select! {
@@ -76,8 +78,8 @@ impl Viewer {
                 Ok(()) = self.changed.changed() => self.pending = true,
                 () = newer(page_changed) => self.pending = true,
                 () = newer(frames) => {
-                    let frame = self.page.as_mut().and_then(|(_, _, frames)| {
-                        frames.borrow_and_update().clone()
+                    let frame = self.page.as_mut().and_then(|looked| {
+                        looked.frames.borrow_and_update().clone()
                     });
                     if let Some(frame) = frame {
                         return Seen::Frame(frame);
@@ -91,7 +93,7 @@ impl Viewer {
     async fn follow(&mut self) {
         let shown = self.window.shown();
         let same = match (&shown, &self.page) {
-            (Some(shown), Some((before, ..))) => Arc::ptr_eq(&shown.page, &before.page),
+            (Some(shown), Some(before)) => Arc::ptr_eq(&shown.page, &before.shown.page),
             (None, None) => true,
             _ => false,
         };
@@ -102,13 +104,17 @@ impl Viewer {
             let changed = shown.page.changed.subscribe();
             let mut frames = shown.page.frames.subscribe();
             frames.mark_changed();
-            (shown, changed, frames)
+            Looked {
+                shown,
+                changed,
+                frames,
+            }
         });
         self.resize(self.size).await;
     }
 
     fn shown(&self) -> Option<&Shown> {
-        self.page.as_ref().map(|(shown, ..)| shown)
+        self.page.as_ref().map(|looked| &looked.shown)
     }
 
     /// The last picture was received, and the next may come.
