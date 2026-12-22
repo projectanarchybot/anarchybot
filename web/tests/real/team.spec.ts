@@ -1,6 +1,6 @@
 import { expect, type BrowserContext, type Page } from '@playwright/test'
 import { problemsOf } from '../problems'
-import { begin, composer, createAgent, say, slowly, test, type RealServer } from './server'
+import { begin, composer, createAgent, say, settled, slowly, test, type RealServer } from './server'
 
 test('from the link to a conversation that is still there after a reload', async ({ page, server }) => {
   const problems = problemsOf(page)
@@ -32,7 +32,8 @@ test('two agents answer in turn, and one is stopped and taken up again', async (
   await page.getByRole('link', { name: 'Novo agente' }).click()
   await createAgent(page, 'Ivo')
   await begin(page, 'Bom dia')
-  await expect(page.locator('article')).toHaveCount(2)
+  // Said while Nina still answers, the next message would be told to her on the way.
+  await settled(page, 2)
 
   await say(page, '@Nina e @Ivo, digam algo')
   await expect(page.locator('article')).toHaveCount(5)
@@ -104,6 +105,7 @@ test('the server crashes in the middle of an answer and what was saved is still 
 })
 
 test('ends in order when asked to', async ({ page, server }) => {
+  test.skip(process.platform === 'win32', 'no signal can be sent there to ask it: stopping it is a kill')
   await slowly(page, server)
   expect(await server.stop('SIGTERM')).toBe(0)
 })

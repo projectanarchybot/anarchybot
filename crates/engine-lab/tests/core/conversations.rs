@@ -26,16 +26,6 @@ async fn attach(team: &Team, id: &ConversationId) -> Result<PathBuf> {
     Ok(team.core.attachment(attachment.id).await?.1)
 }
 
-async fn until_gone(path: &Path) -> Result<()> {
-    for _ in 0..500 {
-        if !path.exists() {
-            return Ok(());
-        }
-        tokio::time::sleep(Duration::from_millis(10)).await;
-    }
-    bail!("{} is still there", path.display())
-}
-
 #[tokio::test]
 async fn deleting_stops_who_works_there_and_takes_the_files() -> Result<()> {
     for engine in ENGINES {

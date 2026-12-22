@@ -7,7 +7,7 @@ use anarchy_engine::{
     TurnStatus,
     claude::{ClaudeConversation, ClaudeOptions},
 };
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, bail};
 use engine_lab::{hears, plain_claude, run_turn, runs, until_stopped};
 
 fn options() -> ClaudeOptions {

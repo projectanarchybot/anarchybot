@@ -2,6 +2,7 @@
 
 use std::{fs, net::TcpListener, path::Path};
 
+use anarchy_platform::files::canonicalize;
 use engine_lab::until_stopped;
 use tokio::time::sleep;
 
@@ -232,7 +233,7 @@ async fn a_shell_of_the_project_with_nothing_of_the_server() -> Result<()> {
         mut line,
     } = Open::start().await?;
 
-    let folder = files::canonicalize(&running.folders.root.path().join("project"))?;
+    let folder = canonicalize(&running.folders.root.path().join("project"))?;
     let written = line.run(typed::WHERE_AM_I).await?;
     assert!(written.contains(&folder.display().to_string()), "{written}");
     // Cargo gives this program variables of its own, which stand for those of the server.

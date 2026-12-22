@@ -40,7 +40,7 @@ use std::{
     time::Duration,
 };
 
-use anarchy_platform::{files, program};
+use anarchy_platform::{files::symlink, program};
 use anarchy_server::{Config, PING_EVERY, Programs, Server};
 use anyhow::{Context, Result, bail, ensure};
 use engine_lab::{install_fake, wire_profile as profile};
@@ -87,7 +87,7 @@ impl Folders {
         std::fs::write(root.path().join("web/index.html"), PAGE)?;
         std::fs::write(root.path().join("web/assets/app-1a2b.js"), "let a")?;
         std::fs::write(root.path().join("secret.txt"), "not for the browser")?;
-        files::symlink(
+        symlink(
             &root.path().join("secret.txt"),
             &root.path().join("web/leak.txt"),
         )?;

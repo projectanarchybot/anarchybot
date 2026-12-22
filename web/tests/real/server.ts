@@ -87,7 +87,8 @@ export class RealServer {
 
   async remove(): Promise<void> {
     await this.stop('SIGKILL')
-    await rm(this.home, { recursive: true, force: true })
+    // Windows holds a folder for a moment after the processes in it were killed.
+    await rm(this.home, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
   }
 }
 
@@ -114,6 +115,12 @@ export async function begin(page: Page, request: string): Promise<void> {
   await dialog.getByRole('textbox', { name: 'O que você precisa' }).fill(request)
   await page.keyboard.press('Enter')
   await expect(dialog).toHaveCount(0)
+}
+
+/** There are `count` messages and nobody is still answering. */
+export async function settled(page: Page, count: number): Promise<void> {
+  await expect(page.locator('article')).toHaveCount(count)
+  await expect(page.locator('.caret')).toHaveCount(0)
 }
 
 export async function say(page: Page, text: string): Promise<void> {
