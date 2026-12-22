@@ -253,11 +253,10 @@ async fn agents_read_the_files_that_are_new_to_them() -> Result<()> {
 
     let remove = json!({"type": "removeAttachment", "conversationId": conversation,
         "id": second["id"]});
-    let frames = tab.done(remove).await?;
-    let told = frames
-        .iter()
-        .find(|frame| frame["type"] == "attachments")
-        .context("not told")?;
+    // The news of it may come before the reply or after.
+    tab.ask(remove).await?;
+    let frames = tab.until(|frame| frame["type"] == "attachments").await?;
+    let told = frames.last().context("not told")?;
     assert_eq!(told["attachments"].as_array().map(Vec::len), Some(1));
     assert_eq!(running.kept().len(), 1);
     assert_eq!(running.download(&second["id"]).await?.status, 404);

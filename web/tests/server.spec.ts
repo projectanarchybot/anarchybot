@@ -230,7 +230,8 @@ async function give(page: Page, how: 'drop' | 'paste', name: string): Promise<vo
     return transfer
   }, name)
   if (how === 'drop') await page.locator('main').dispatchEvent('drop', { dataTransfer: data })
-  else await composer(page).dispatchEvent('paste', { clipboardData: data })
+  // Playwright makes no clipboard events of its own.
+  else await composer(page).evaluate((field, clipboardData) => field.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true })), data)
 }
 
 test('files dropped or pasted are sent, refusals are told, and the list removes', async ({ page }) => {
