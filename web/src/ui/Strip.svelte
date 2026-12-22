@@ -8,7 +8,7 @@
   import { more } from './moreIcons'
   import type { StripItem } from './strip'
 
-  /** `small` where there is little room, as on a phone: smaller drawings and no running time. */
+  /** `small` where there is little room, as on a phone: smaller drawings, bare arrowheads and no running time. */
   type Props = { items: StripItem[]; label: string; small?: boolean }
   let { items, label, small = false }: Props = $props()
 
@@ -24,8 +24,8 @@
   {#each items as item, index (index)}
     {#if index > 0}
       {const reached = $derived(items[index - 1]?.state === 'done')}
-      <li class={['flex flex-1 items-center', small ? 'h-12 min-w-4' : 'h-14 min-w-6']} aria-hidden="true">
-        <span class={['h-0.5 flex-1 rounded-full', reached ? 'bg-green' : 'bg-line']}></span>
+      <li class={['flex flex-1 items-center justify-center', small ? 'h-12 min-w-4' : 'h-14 min-w-6']} aria-hidden="true">
+        {#if !small}<span class={['h-0.5 flex-1 rounded-full', reached ? 'bg-green' : 'bg-line']}></span>{/if}
         <Icon name={more.chevronRight} size={16} class={reached ? 'text-green-ink' : 'text-outline'} />
       </li>
     {/if}
