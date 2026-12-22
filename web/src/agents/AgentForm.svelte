@@ -24,6 +24,7 @@
   import TeamFields from './TeamFields.svelte'
   import ToolList from './ToolList.svelte'
   import { TALKS, talkOf, type Talk } from './talk'
+  import TalkPicker from './TalkPicker.svelte'
 
   /** The page shows one form per agent, made again for another one. */
   type Props = { workspace: Workspace; agentId: string; suggestedName?: string }
@@ -200,12 +201,7 @@
               ></textarea>
               {#if persona}
                 <h3 class="text-15 font-semibold">{t.form.talk}</h3>
-                <Segmented
-                  label={t.form.talk}
-                  fill
-                  options={(['short', 'explained', 'warm'] as const).map((value) => ({ value, label: t.form.talkNames[value] }))}
-                  bind:value={talk}
-                />
+                <TalkPicker bind:talk />
               {/if}
             </section>
           </div>

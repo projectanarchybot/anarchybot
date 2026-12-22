@@ -1,11 +1,11 @@
 <script lang="ts">
   import LookPicker from '../agents/LookPicker.svelte'
+  import TalkPicker from '../agents/TalkPicker.svelte'
   import type { NameProblem } from '../lib/agents'
   import { t } from '../lib/page-texts'
   import Bot from '../ui/Bot.svelte'
   import Button from '../ui/Button.svelte'
   import Field from '../ui/Field.svelte'
-  import Segmented from '../ui/Segmented.svelte'
   import type { Main } from './choices'
 
   type Props = { main: Main; nameError: NameProblem | undefined; onnext: () => void }
@@ -32,12 +32,7 @@
   </Field>
   <div class="flex flex-col gap-2">
     <span class="font-medium">{t.form.talk}</span>
-    <Segmented
-      label={t.form.talk}
-      fill
-      options={(['short', 'explained', 'warm'] as const).map((value) => ({ value, label: t.form.talkNames[value] }))}
-      bind:value={main.talk}
-    />
+    <TalkPicker bind:talk={main.talk} />
   </div>
   <Field label={t.firstUse.callsMe}>
     {#snippet children(field)}
