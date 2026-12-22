@@ -93,6 +93,8 @@ pub enum Deed {
     Wait,
     Picture,
     Download,
+    /// Gives it to the person, for what only they do.
+    HandOver,
 }
 
 impl Deed {

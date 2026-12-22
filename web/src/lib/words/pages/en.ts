@@ -534,6 +534,7 @@ const en: PageWords = {
       wait: ['Waiting for', 'Waited for'],
       picture: ['Looking at', 'Looked at'],
       download: ['Downloading', 'Downloaded'],
+      handOver: ['Handing to you', 'Handed to you'],
     },
   },
   preview: {

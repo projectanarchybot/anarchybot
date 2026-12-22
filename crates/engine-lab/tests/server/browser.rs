@@ -44,10 +44,23 @@ async fn an_agent_browses_and_the_person_watches_and_takes_over() -> Result<()> 
     let size = json!({"type": "size", "width": 600, "height": 400, "scale": 1});
     watching.say(size).await?;
     assert!(watching.picture().await?.starts_with(&[0xff, 0xd8]));
+
+    // What only the person does is told in words, and giving the browser back answers it.
+    tab.until(|told| told["activities"][0]["state"] == "done")
+        .await?;
+    let hand = r#"tool browser_hand_over {"task": "Sign in"}"#;
+    tab.done(send(&conversation, hand)).await?;
+    let asked = |it: &Value| it["requests"][0]["approval"]["kind"] == "handover";
+    let workspace = tab.workspace_where(asked).await?;
+    let approval = &workspace["requests"][0]["approval"];
+    assert_eq!(approval["reason"], "Sign in");
+    assert_eq!(approval["command"], url);
     watching.say(json!({"type": "take"})).await?;
     watching.state(|state| state["held"] == true).await?;
     watching.say(json!({"type": "give"})).await?;
     watching.state(|state| state["held"] == false).await?;
+    tab.workspace_where(|it| it["requests"] == json!([]))
+        .await?;
 
     // Only who entered, from the page of the server, and only a conversation there is.
     let origin = format!("http://{}", running.host);

@@ -2,7 +2,7 @@
 
 use std::{path::Path, time::Instant};
 
-use anarchy_engine::{Action, LineChanges, ToolCall};
+use anarchy_engine::{Action, Deed, LineChanges, ToolCall};
 use anarchy_store::{MessageId, Step, StepKind, StepStatus};
 use anarchy_tools::text::clean;
 
@@ -137,6 +137,11 @@ pub(crate) fn command_of(call: &ToolCall, folder: &Path) -> Option<String> {
     match &call.action {
         Action::Command { .. } => Some(target_of(call, folder)),
         Action::SecretRequest { written, .. } => Some(written.clone()),
+        Action::Browser {
+            at,
+            deed: Deed::HandOver,
+            ..
+        } => Some(at.clone()),
         // Where it is done, and what would be sent there.
         Action::Browser { at, .. } => {
             Some(format!("{at}\n{}", clean(&format!("{:#}", call.input))))
