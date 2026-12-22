@@ -13,6 +13,7 @@ import {
   type Conversation,
   type ConversationSummary,
   type DiffLine,
+  type Engine,
   type Folder,
   type Message,
   type Profile,
@@ -29,15 +30,18 @@ import {
   conversations,
   elsewhere,
   folders,
+  handoffs,
   history,
   hostile,
   LOCKED_FOLDER,
   olderThan,
   pix,
   profileOf,
+  proposedFor,
   replies,
   limits,
   states,
+  teamwork,
   wholeFile,
   workspace,
 } from './data'
@@ -49,12 +53,13 @@ import { changeSettings, demoSettings, emptySettings, triedService } from './set
 import { usageOf } from './usage'
 
 /** `live` keeps going by itself. The others stand still, to be looked at and measured. `first` is before any choice. */
-export type Scene = 'live' | 'still' | 'states' | 'limits' | 'offline' | 'hostile' | 'first'
+export type Scene = 'live' | 'still' | 'states' | 'limits' | 'offline' | 'hostile' | 'first' | 'team'
 
 type Turn = { conversationId: string; agentId: string; text: string }
 
 /** A tool takes a moment to read what it is told. */
 const READ_AFTER_MS = 600
+const COORDINATOR_MS = 800
 
 /** Plays the part of the server inside the page, to show and measure the screen without one. */
 export class DemoServer implements Connection {
@@ -74,6 +79,8 @@ export class DemoServer implements Connection {
   /** Conversations of the projects not on screen. */
   #elsewhere = new Map(Object.entries(elsewhere))
   #ids = 0
+  /** Ends the wait for the coordinator, with nobody proposed. */
+  #stopAssembly: (() => void) | undefined
 
   constructor(scene: Scene) {
     this.#scene = scene
@@ -82,7 +89,9 @@ export class DemoServer implements Connection {
       ? [shownFirst, ...conversations.slice(1)]
       : scene === 'hostile'
         ? [{ ...hostile, id: pix.id }]
-        : conversations
+        : scene === 'team'
+          ? [teamwork]
+          : conversations
     this.#conversations = new Map(list.map((conversation) => [conversation.id, conversation]))
     this.#memory = new DemoMemory(scene === 'first')
     if (scene !== 'first') {
@@ -174,6 +183,12 @@ export class DemoServer implements Connection {
         this.#setWorkspace({ memoryRev: (this.#workspace.memoryRev ?? 0) + 1, proposals: this.#memory.waiting })
         return answer
       }
+      case 'handoffs':
+        return this.#scene === 'first' ? [] : handoffs
+      case 'assemble':
+        return this.#assemble(question.engine, question.model)
+      case 'stopAssembly':
+        return this.#stopAssembly?.()
       case 'newCallAddress':
         return { url: `http://127.0.0.1:4173/call/${question.id}`, secret: 'demo-secret' }
       case 'testProvider':
@@ -264,6 +279,17 @@ export class DemoServer implements Connection {
     this.#setWorkspace({ project: next, conversations: this.#elsewhere.get(id) ?? [] })
   }
 
+  /** Takes a moment, as a model does. */
+  #assemble(engine: Engine, model: string): Promise<Profile[]> {
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => resolve(proposedFor(engine, model)), COORDINATOR_MS)
+      this.#stopAssembly = () => {
+        clearTimeout(timer)
+        resolve([])
+      }
+    })
+  }
+
   #profile(agentId: string): Profile {
     const agent = this.#workspace.agents.find((one) => one.id === agentId)
     if (!agent) throw new Refusal('missing')
@@ -276,9 +302,9 @@ export class DemoServer implements Connection {
       throw new Refusal('taken')
     }
     this.#profiles.set(id, profile)
-    const { name, role, engine, model, shape, color, limitUsd } = profile
+    const { name, role, engine, model, shape, color, limitUsd, team } = profile
     const known = agents.find((agent) => agent.id === id)
-    const next: Agent = { ...known, id, name, role, engine, model, shape, color, limitUsd }
+    const next: Agent = { ...known, id, name, role, engine, model, shape, color, limitUsd, team: team.delegates ? team : undefined }
     this.#setWorkspace({ agents: known ? agents.map((agent) => (agent.id === id ? next : agent)) : [...agents, next] })
   }
 
@@ -530,7 +556,7 @@ export class DemoServer implements Connection {
   }
 }
 
-const SCENES: readonly Scene[] = ['live', 'still', 'states', 'limits', 'offline', 'hostile', 'first']
+const SCENES: readonly Scene[] = ['live', 'still', 'states', 'limits', 'offline', 'hostile', 'first', 'team']
 
 export function readScene(wanted: string): Scene {
   return SCENES.find((scene) => scene === wanted) ?? 'live'

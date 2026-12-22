@@ -19,6 +19,8 @@ export type Agent = {
   /** Part of `spentUsd` was worked out from tokens. */
   spentEstimated?: true
   limitUsd?: number
+  /** Present when it asks others to do a part of its work. */
+  team?: Teamwork
   /** When its last turn ended. */
   freeSince?: number
   /** Still signs its old messages, but can no longer be chosen or called. */
@@ -27,6 +29,31 @@ export type Agent = {
 
 /** `read` changes nothing, `ask` asks before what cannot be taken back, `act` never asks. */
 export type Autonomy = 'read' | 'ask' | 'act'
+
+/** Whom an agent may ask to do a part of its work. */
+export type Teamwork = {
+  delegates: boolean
+  /** Whom it may ask. None means anyone of the team. */
+  calls: string[]
+  /** How long a chain of requests it starts may grow. */
+  depth: number
+  /** Who answers when the one asked cannot. */
+  fallback?: string
+}
+
+/** The longest chain of requests from one agent to another. */
+export const DEEPEST = 3
+
+/** A part of the work one agent asked another to do, and how it stands. */
+export type Handoff = {
+  from: string
+  to: string
+  task: string
+  status: RunStatus
+  at: number
+  conversationId: string
+  projectId: string
+}
 
 /** Everything the person decides about an agent. */
 export type Profile = {
@@ -42,6 +69,7 @@ export type Profile = {
   autonomy: Autonomy
   tools: { files: boolean; commands: boolean; web: boolean; connectors: string[] }
   limitUsd?: number
+  team: Teamwork
 }
 
 /** Paths under the home folder come shortened with `~`. */
@@ -88,7 +116,7 @@ export type Workspace = {
   live: { conversationId: string; activity: Activity }[]
 }
 
-export type StepKind = 'read' | 'search' | 'edit' | 'command' | 'web' | 'tool'
+export type StepKind = 'read' | 'search' | 'edit' | 'command' | 'web' | 'tool' | 'ask'
 
 /** What is being done, or asked to be done, to what: a file, a command, an address or a tool. The words are the screen's. */
 export type Doing = { kind: StepKind; target: string }
@@ -184,6 +212,8 @@ export type Message = {
   /** The name of the routine that wrote it in the place of the person. */
   routine?: string
   switched?: Switched
+  /** Set on an answer a teammate asked for. `insteadOf` is who was asked and could not answer. */
+  asked?: { agentId: string; task: string; insteadOf?: string }
 }
 
 /** `last` was asked last, `role` is who the words call for, `only` is alone in the conversation. */
@@ -339,7 +369,7 @@ export type CallAddress = { url: string; secret: string }
 export type Link = { state: 'online' } | { state: 'offline'; retryAt: number } | { state: 'signedOut'; expired: boolean }
 
 /** Why the server refused. The screen writes the words. */
-export type Reason = 'missing' | 'taken' | 'folder' | 'notInstalled' | 'notSignedIn' | 'offline' | 'invalid' | 'busy' | 'server' | 'tooBig' | 'full' | 'noSession' | 'noSpace' | 'changed' | 'noRoom' | 'wrongCode' | 'tooManyTries' | 'codeShown' | 'terminalOff' | 'manyTerminals' | 'previewOff' | 'notListening' | 'ownPort'
+export type Reason = 'missing' | 'taken' | 'folder' | 'notInstalled' | 'notSignedIn' | 'offline' | 'invalid' | 'busy' | 'server' | 'tooBig' | 'full' | 'noSession' | 'noSpace' | 'changed' | 'noRoom' | 'wrongCode' | 'tooManyTries' | 'codeShown' | 'terminalOff' | 'manyTerminals' | 'previewOff' | 'notListening' | 'ownPort' | 'limit'
 
 export class Refusal extends Error {
   readonly reason: Reason
@@ -519,6 +549,11 @@ export type Question =
   | { type: 'answered' }
   /** Tries a service of models without keeping anything. */
   | { type: 'testProvider'; id?: string; address: string; key?: string }
+  /** What agents asked of one another since `since`, newest first. */
+  | { type: 'handoffs'; since: number }
+  /** A coordinator proposes agents for `goal`. None of them exists until the person creates it. */
+  | { type: 'assemble'; goal: string; engine: Engine; model: string }
+  | { type: 'stopAssembly' }
   | SettingsQuestion
   | RoutineQuestion
   | MemoryQuestion
@@ -629,6 +664,8 @@ type ReplyData = {
   versions: PageVersion[]
   memoryFound: PageFound[]
   notes: Note[]
+  handoffs: Handoff[]
+  proposals: Profile[]
 }
 
 /** Where in its `reply` the answer to a question comes. The questions not listed here are only done or refused. */
@@ -684,6 +721,8 @@ export const ANSWERED_IN = {
   memoryVersions: 'versions',
   searchMemory: 'memoryFound',
   memoryNotes: 'notes',
+  handoffs: 'handoffs',
+  assemble: 'proposals',
 } as const
 
 export type ReplyTo<T extends Question['type']> = T extends keyof typeof ANSWERED_IN ? ReplyData[(typeof ANSWERED_IN)[T]] : undefined

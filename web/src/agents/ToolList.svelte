@@ -3,7 +3,7 @@
   import { t } from '../lib/page-texts'
   import IconTile from '../ui/IconTile.svelte'
   import type { IconName } from '../ui/icons'
-  import Switch from '../ui/Switch.svelte'
+  import SwitchLine from '../ui/SwitchLine.svelte'
 
   type Props = { tools: Profile['tools']; connectors: Connector[] }
   let { tools = $bindable(), connectors }: Props = $props()
@@ -21,15 +21,9 @@
 
 {#snippet line(icon: IconName, name: string, help: string, get: () => boolean, set: (on: boolean) => void)}
   <li>
-    <!-- The whole line turns the switch, so a finger has room. -->
-    <label class="flex min-h-12 cursor-pointer items-center gap-3">
-      <IconTile {icon} tone="field" />
-      <span class="flex min-w-0 flex-1 flex-col">
-        <span class="leading-5 font-medium">{name}</span>
-        <span class="text-12 text-muted">{help}</span>
-      </span>
-      <Switch bind:checked={get, set} />
-    </label>
+    <SwitchLine {name} {help} {get} {set}>
+      {#snippet lead()}<IconTile {icon} tone="field" />{/snippet}
+    </SwitchLine>
   </li>
 {/snippet}
 

@@ -26,7 +26,8 @@ use crate::{
     log,
     notices::Happened,
     now, prices,
-    prompt::{prompt, with_answers, with_interruption},
+    prompt::{self, with_answers, with_interruption},
+    team,
     toolbox::Toolbox,
 };
 
@@ -98,6 +99,8 @@ pub(crate) struct Draft<'a> {
     pub(crate) toolbox: Arc<Toolbox>,
     /// How much of the usage limits was used, when the tool said.
     pub(crate) quota: Vec<QuotaWindow>,
+    /// All that was said, over every message, for a teammate that waits for it.
+    pub(crate) whole: Option<String>,
 }
 
 impl<'a> Draft<'a> {
@@ -108,6 +111,9 @@ impl<'a> Draft<'a> {
 
     pub(crate) fn add(&mut self, text: String) {
         self.text.push_str(&text);
+        if let Some(whole) = &mut self.whole {
+            whole.push_str(&text);
+        }
         self.inner.tell(Event::Text {
             conversation_id: self.turn.conversation_id.clone(),
             message_id: self.answer_id.clone(),
@@ -161,8 +167,8 @@ impl<'a> Draft<'a> {
             message: Message {
                 id: next,
                 at,
-                // Said once, on the message the answer began with.
                 switched: None,
+                asked: None,
                 ..self.turn.answer.clone()
             },
         });
@@ -183,6 +189,7 @@ impl Inner {
                 }
                 Some(Next::OverLimit(conversation_id)) => {
                     drop(order);
+                    self.ended.send_replace(());
                     self.tell_activities(&conversation_id, None).await;
                     self.tell(Event::Workspace);
                 }
@@ -223,7 +230,11 @@ impl Inner {
         }
     }
 
-    async fn run(self: &Arc<Self>, turn: StartedTurn) {
+    async fn run(self: &Arc<Self>, mut turn: StartedTurn) {
+        // Before anything looks at what the agent may do.
+        if let Some(errand) = &turn.errand {
+            team::lend(&mut turn.agent.profile, &mut turn.folder, &errand.ceiling);
+        }
         let watch = self.watch_changes(&turn);
         let conversation_id = &turn.conversation_id;
         self.tell_activities(conversation_id, None).await;
@@ -240,10 +251,16 @@ impl Inner {
             saved: None,
             steps: HashMap::new(),
             gave_up: false,
-            toolbox: self.toolbox(&turn.agent, &turn.conversation_id, true).await,
+            toolbox: self
+                .toolbox(&turn.agent, &turn.conversation_id, true, Some(&turn))
+                .await,
             quota: Vec::new(),
+            whole: turn.errand.is_some().then(String::new),
         };
         let answer = self.answer(&turn, &stop, &mut draft).await;
+        if let Some(whole) = draft.whole.take() {
+            self.store.keep_answer(turn.id, team::cut_answer(whole));
+        }
         let did_something = draft.did_something();
         let resets_at = reset_of(&draft.quota, now());
         let (text, gave_up, answer_id) = (draft.text, draft.gave_up, draft.answer_id);
@@ -253,6 +270,8 @@ impl Inner {
         let mut switch_to = None;
         if let TurnResult::Failed(failure) = &mut end.result
             && failure.kind == FailureKind::QuotaExceeded
+            // A teammate waits for this one: it is told at once, so another may answer.
+            && turn.errand.is_none()
         {
             failure.resets_at = resets_at;
             // What it already did is in the session, where it goes on without doing it again.
@@ -275,10 +294,16 @@ impl Inner {
                 took_ms: at - turn.answer.at,
             },
         });
+        // What it was asked stays out of the session its own answers go on from.
+        if turn.errand.is_some() {
+            end.session = None;
+        }
         // One the person stopped, that waits for them or that goes on with another account is not
-        // worth a notice of its own.
+        // worth a notice of its own, and neither is one a teammate asked for: who asked goes on
+        // with it.
         let ends = matches!(end.result, TurnResult::Done | TurnResult::Failed(_));
-        let ended = (ends && switch_to.is_none()).then(|| Happened::Ended {
+        let worth = ends && switch_to.is_none() && turn.errand.is_none();
+        let ended = worth.then(|| Happened::Ended {
             conversation_id: conversation_id.clone(),
             agent_id: turn.agent.id.clone(),
             failed: end.result != TurnResult::Done,
@@ -292,6 +317,7 @@ impl Inner {
         let order = self.order.lock().await;
         let finished = self.store.finish_turn(turn.id, engine, end).await;
         self.signals.lock().await.remove(&turn.id);
+        self.ended.send_replace(());
         if let Ok(true) = finished {
             // Deleted while it ran: the process given back for the next turn has none to wait for.
             drop(order);
@@ -333,10 +359,12 @@ impl Inner {
         let session = turn.session.as_deref();
         let files = self.files.of(&turn.conversation_id);
         let interrupted = turn.interrupted.as_deref();
-        let news = with_interruption(
-            with_answers(prompt(&turn.news), &turn.answered),
-            interrupted,
-        ) + &self.files.told(&turn.conversation_id, &turn.files, false);
+        let told = match &turn.errand {
+            Some(errand) => prompt::errand(&turn.news, &errand.from, &errand.task),
+            None => prompt::prompt(&turn.news),
+        };
+        let news = with_interruption(with_answers(told, &turn.answered), interrupted)
+            + &self.files.told(&turn.conversation_id, &turn.files, false);
         let answer = self
             .engines
             .answer(
@@ -357,8 +385,10 @@ impl Inner {
         // The tool forgot the conversation, but we did not.
         let story = match self.store.whole_story(turn.id).await {
             Ok(story) => {
-                with_interruption(with_answers(prompt(&story), &turn.answered), interrupted)
-                    + &self.files.told(&turn.conversation_id, &turn.files, true)
+                with_interruption(
+                    with_answers(prompt::prompt(&story), &turn.answered),
+                    interrupted,
+                ) + &self.files.told(&turn.conversation_id, &turn.files, true)
             }
             Err(error) => {
                 log("could not read the conversation again", &error);
@@ -460,21 +490,12 @@ fn conclude(
             };
         }
     };
-    let count = |tokens: u64| i64::try_from(tokens).unwrap_or(i64::MAX);
-    let profile = &turn.agent.profile;
-    // What another service charges is not known here, and is never taken for nothing.
-    let priced = matches!(turn.via, Via::Account(_));
-    let estimated = priced && outcome.cost_usd.is_none() && profile.engine == Engine::Codex;
-    let cost_usd = outcome
-        .cost_usd
-        .or_else(|| estimated.then(|| prices::estimate(model_of(&profile.model).1, outcome.usage)));
-    let usage = Usage {
-        input: count(outcome.usage.input),
-        cached_input: count(outcome.usage.cached_input),
-        output: count(outcome.usage.output),
-        cost_usd: cost_usd.filter(|_| priced),
-        estimated,
-    };
+    let usage = usage_of(
+        turn.agent.profile.engine,
+        &turn.agent.profile.model,
+        &turn.via,
+        &outcome,
+    );
     let result = match outcome.status {
         TurnStatus::Completed => TurnResult::Done,
         TurnStatus::Interrupted => TurnResult::Stopped,
@@ -486,6 +507,24 @@ fn conclude(
         result,
         session,
         usage,
+    }
+}
+
+/// What a turn took, with the cost worked out from the tokens when the engine does not say.
+/// What another service charges is not known here, and is never taken for nothing.
+pub(crate) fn usage_of(engine: Engine, model: &str, via: &Via, outcome: &TurnOutcome) -> Usage {
+    let count = |tokens: u64| i64::try_from(tokens).unwrap_or(i64::MAX);
+    let priced = matches!(via, Via::Account(_));
+    let estimated = priced && outcome.cost_usd.is_none() && engine == Engine::Codex;
+    let cost_usd = outcome
+        .cost_usd
+        .or_else(|| estimated.then(|| prices::estimate(model_of(model).1, outcome.usage)));
+    Usage {
+        input: count(outcome.usage.input),
+        cached_input: count(outcome.usage.cached_input),
+        output: count(outcome.usage.output),
+        cost_usd: cost_usd.filter(|_| priced),
+        estimated,
     }
 }
 

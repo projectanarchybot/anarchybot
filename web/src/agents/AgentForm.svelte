@@ -1,13 +1,12 @@
 <script lang="ts">
   import { narrow, useApp } from '../lib/app.svelte'
-  import { atWork, nameProblem, newProfile, sameProfile, type NameProblem } from '../lib/agents'
+  import { atWork, choosable, nameProblem, newProfile, sameProfile, type NameProblem } from '../lib/agents'
   import { now } from '../lib/clock.svelte'
   import { since } from '../lib/format'
-  import type { Profile, ProviderModels, Workspace } from '../lib/protocol'
+  import type { Profile, Workspace } from '../lib/protocol'
   import { why } from '../lib/refusal'
   import { agentHref, AGENTS, NEW_AGENT_ID, newId } from '../lib/route'
   import { t } from '../lib/page-texts'
-  import { engineOptions } from '../lib/texts'
   import AgentBadge from '../ui/AgentBadge.svelte'
   import Alert from '../ui/Alert.svelte'
   import Button from '../ui/Button.svelte'
@@ -19,6 +18,8 @@
   import Unsaved from '../ui/Unsaved.svelte'
   import LimitCard from './LimitCard.svelte'
   import LookPicker from './LookPicker.svelte'
+  import ModelChoice from './ModelChoice.svelte'
+  import TeamFields from './TeamFields.svelte'
   import ToolList from './ToolList.svelte'
 
   /** The page shows one form per agent, made again for another one. */
@@ -39,21 +40,14 @@
 
   const isNew = $derived(agentId === NEW_AGENT_ID)
   const agent = $derived(app.agent(agentId))
+  const others = $derived(choosable(workspace.agents).filter((other) => other.id !== agentId))
   const working = $derived(atWork(workspace, agentId))
-  /** The models of the services run through Codex. */
-  const services = $derived(draft?.engine === 'codex' ? (workspace.models.providers ?? []) : [])
-  const listed = $derived(services.flatMap((service) => service.models.map((model) => serviceModel(service, model))))
   const dirty = $derived(saved !== undefined && draft !== undefined && !sameProfile(draft, saved))
   const status = $derived.by(() => {
     if (isNew) return t.form.newHint
     if (working) return working.title === undefined ? t.agentState.working : t.form.workingIn(working.title)
     return agent.freeSince === undefined ? t.form.free : t.form.freeSince(since(agent.freeSince, now()))
   })
-
-  /** How a model of a service is told apart from those of the tool. */
-  function serviceModel({ id }: ProviderModels, model: string): string {
-    return `@${id}:${model}`
-  }
 
   function start(profile: Profile) {
     saved = profile
@@ -170,31 +164,7 @@
           <div class="flex min-w-0 flex-1 flex-col gap-3.5">
             <section class="card gap-3!">
               <h3 class="text-15 font-semibold">{t.form.model}</h3>
-              <Segmented
-                label={t.form.engine}
-                fill
-                options={engineOptions}
-                bind:value={
-                  () => draft!.engine,
-                  (engine) => {
-                    draft!.engine = engine
-                    // A model belongs to one program.
-                    draft!.model = workspace.models[engine][0] ?? ''
-                  }
-                }
-              />
-              <Select aria-label={t.form.model} value={draft.model} onchoose={(model) => (draft!.model = model)}>
-                {#each new Set([...workspace.models[draft.engine], ...(listed.includes(draft.model) ? [] : [draft.model])]) as model (model)}
-                  <option value={model}>{model}</option>
-                {/each}
-                {#each services as service (service.id)}
-                  <optgroup label={service.name}>
-                    {#each service.models as model (model)}
-                      <option value={serviceModel(service, model)}>{model}</option>
-                    {/each}
-                  </optgroup>
-                {/each}
-              </Select>
+              <ModelChoice {workspace} bind:engine={draft.engine} bind:model={draft.model} />
               <Select icon="folder" aria-label={t.form.folder} value={draft.folder ?? ''} onchoose={(folder) => (draft!.folder = folder || undefined)}>
                 <option value="">{t.form.projectFolder}</option>
                 {#each new Set([...workspace.projects.map((project) => project.path), ...(draft.folder ? [draft.folder] : [])]) as path (path)}
@@ -213,6 +183,10 @@
               <p class="text-13 text-muted">{t.form.autonomyHelp[draft.autonomy]}</p>
             </section>
             <ToolList bind:tools={draft.tools} connectors={app.settings?.connectors ?? []} />
+            <section class="card gap-2.5!">
+              <h3 class="text-15 font-semibold">{t.team.title}</h3>
+              <TeamFields team={draft.team} {others} onchange={(team) => (draft!.team = team)} />
+            </section>
             {#if narrow.current && !isNew}
               <Button look="danger" class="h-12 px-4.5" onclick={() => (removing = true)}>{t.form.removeConfirm(agent.name)}</Button>
             {/if}

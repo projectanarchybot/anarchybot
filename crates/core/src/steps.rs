@@ -102,6 +102,7 @@ pub(crate) fn kind_of(action: &Action) -> StepKind {
             StepKind::Web
         }
         Action::Connector { .. } | Action::Memory { .. } | Action::Other => StepKind::Tool,
+        Action::Ask { .. } => StepKind::Ask,
     }
 }
 
@@ -124,6 +125,7 @@ pub(crate) fn target_of(call: &ToolCall, folder: &Path) -> String {
         Action::Connector { connector, tool } => format!("{connector} · {tool}"),
         Action::SecretRequest { line, .. } => line.clone(),
         Action::Memory { about } => format!("{} · {about}", call.tool),
+        Action::Ask { name } => name.clone(),
         Action::Other => call.tool.clone(),
     }
 }

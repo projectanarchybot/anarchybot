@@ -66,7 +66,7 @@ impl Store {
             let agents = agents(connection, &first, offset)?;
             let sql = format!(
                 "SELECT (ended_at / 1000 + ?2 * 60 - unixepoch(?1)) / 86400, total(cost_usd)
-                    FROM turns WHERE {IN_MONTH} GROUP BY 1"
+                    FROM spent WHERE {IN_MONTH} GROUP BY 1"
             );
             let sql_days = "SELECT CAST(strftime('%d', ?1, '+1 month', '-1 day') AS INTEGER)";
             let length: u32 = connection.query_row(sql_days, [&first], |row| row.get(0))?;
@@ -87,7 +87,7 @@ impl Store {
                 .prepare_cached(&sql)?
                 .query_row(params![first, offset], |row| row.get(0))?;
             Ok(MonthUsage {
-                spent_usd: agents.iter().map(|agent| agent.spent_usd).sum(),
+                spent_usd: days.iter().sum(),
                 estimated: agents.iter().any(|agent| agent.estimated),
                 limit_usd: spending::limit(connection)?,
                 days,

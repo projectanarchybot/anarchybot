@@ -112,6 +112,17 @@ const newAddress = async (page: Page) => {
   await expect(page.getByText('demo-secret').first()).toBeVisible()
 }
 
+const handoffsListed = appears('heading', 'Trabalho repassado hoje')
+
+const chartLoaded = async (page: Page) => expect(page.getByRole('switch', { name: /Repassa trabalho/ })).toBeChecked()
+
+const proposing = async (page: Page) => {
+  await opening('Montar um time')(page)
+  await page.getByRole('textbox', { name: 'O que o time precisa fazer' }).fill('Cuidar do pagamento')
+  await press(page, 'Propor time')
+  await expect(page.getByRole('button', { name: 'Criar 2 agentes' })).toBeVisible()
+}
+
 const moreMenu = async (page: Page) => {
   await press(page, 'Mais opções')
   await expect(page.getByRole('button', { name: 'Apagar conversa' })).toBeVisible()
@@ -184,6 +195,14 @@ const screens: Screen[] = [
   { name: 'agente', path: '/?scene=still#/agentes/nina', prepare: form },
   { name: 'agente-novo', path: '/?scene=still#/agentes/novo', prepare: form },
   { name: 'agente-apagar', path: '/?scene=still#/agentes/nina', prepare: removing },
+  { name: 'organograma', path: '/?scene=still#/agentes/organograma', prepare: chartLoaded },
+  { name: 'tablet-organograma', path: '/?scene=still#/agentes/organograma', size: tablet, prepare: chartLoaded },
+  { name: 'celular-organograma', path: '/?scene=still#/agentes/organograma', size: phone, prepare: handoffsListed },
+  { name: 'montar', path: '/?scene=still#/agentes/organograma', prepare: opening('Montar um time') },
+  { name: 'montar-proposta', path: '/?scene=still#/agentes/organograma', prepare: proposing },
+  { name: 'celular-montar', path: '/?scene=still#/agentes', size: phone, prepare: proposing },
+  { name: 'repassado', path: '/?scene=team' },
+  { name: 'celular-repassado', path: '/?scene=team#/conversa/pix', size: phone },
   { name: 'trocar', path: '/?scene=still', prepare: projects },
   { name: 'pasta', path: '/?scene=still', prepare: folder },
   { name: 'vazia', path: '/?scene=still', prepare: emptyProject },

@@ -9,8 +9,8 @@ use std::{
 
 use anarchy_core::{CoreError, OpenConversation, Request, Secret};
 use anarchy_store::{
-    AgentId, BrowserId, Choices, ConversationId, MessageId, Month, Profile, ProjectId, ProviderId,
-    PushSubscription, RoutineId, StoreError,
+    AgentId, BrowserId, Choices, ConversationId, Engine, MessageId, Month, Profile, ProjectId,
+    ProviderId, PushSubscription, RoutineId, StoreError,
 };
 use axum::extract::ws::{Utf8Bytes, close_code};
 
@@ -268,6 +268,12 @@ impl Session {
                 conversation_id,
                 path,
             } => return self.whole_file(request, conversation_id, path),
+            // Takes as long as an answer does, and the tab goes on meanwhile: it may stop it.
+            Command::Assemble {
+                goal,
+                engine,
+                model,
+            } => return self.assemble(request, goal, engine, model),
             Command::SetLimit { limit_usd } => {
                 let done = core.set_limit(limit_usd).await;
                 return self.settings_later(request, false, ready(done));
@@ -334,6 +340,10 @@ impl Session {
             Command::RemoveConversation { conversation_id } => {
                 core.remove_conversation(conversation_id).await?;
             }
+            Command::Handoffs { since } => {
+                return Ok(Some(Payload::Handoffs(core.handoffs(since).await?)));
+            }
+            Command::StopAssembly => core.stop_assembling(),
             Command::Stop {
                 conversation_id,
                 agent_id,
@@ -478,6 +488,7 @@ impl Session {
             | Command::BackUp
             | Command::EndSession { .. }
             | Command::WholeFile { .. }
+            | Command::Assemble { .. }
             | Command::SetLimit { .. }
             | Command::Subscribe { .. }
             | Command::Unsubscribe
@@ -601,6 +612,18 @@ impl Session {
             sender.send(reply(
                 request,
                 tried.map(|tried| Some(Payload::Service(tried.into()))),
+            ));
+        });
+    }
+
+    fn assemble(&self, request: u64, goal: String, engine: Engine, model: String) {
+        let app = Arc::clone(&self.app);
+        let sender = self.tab.sender();
+        self.app.spawn(async move {
+            let proposed = app.core.assemble(&goal, engine, &model).await;
+            sender.send(reply(
+                request,
+                proposed.map(|team| Some(Payload::Proposals(team))),
             ));
         });
     }
@@ -762,6 +785,7 @@ fn refusal(error: &CoreError) -> Refusal {
         CoreError::Folder => Reason::Folder,
         CoreError::NotInstalled => Reason::NotInstalled,
         CoreError::NotSignedIn => Reason::NotSignedIn,
+        CoreError::OverLimit => Reason::Limit,
         CoreError::Offline => Reason::Offline,
         CoreError::Invalid(_) => Reason::Invalid,
         CoreError::Busy => Reason::Busy,
@@ -782,6 +806,7 @@ fn explain(error: &CoreError) -> String {
         | CoreError::Folder
         | CoreError::NotInstalled
         | CoreError::NotSignedIn
+        | CoreError::OverLimit
         | CoreError::Offline
         | CoreError::Busy
         | CoreError::Store(

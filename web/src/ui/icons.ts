@@ -1,6 +1,7 @@
 import appWindow from 'lucide-static/icons/app-window.svg?raw'
 import archive from 'lucide-static/icons/archive.svg?raw'
 import arrowDown from 'lucide-static/icons/arrow-down.svg?raw'
+import arrowRight from 'lucide-static/icons/arrow-right.svg?raw'
 import arrowUp from 'lucide-static/icons/arrow-up.svg?raw'
 import bell from 'lucide-static/icons/bell.svg?raw'
 import bookOpen from 'lucide-static/icons/book-open.svg?raw'
@@ -68,6 +69,7 @@ export const icons = {
   appWindow,
   archive,
   arrowDown,
+  arrowRight,
   arrowUp,
   bell,
   bookOpen,

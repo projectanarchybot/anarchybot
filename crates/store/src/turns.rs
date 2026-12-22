@@ -8,7 +8,7 @@ use crate::{
     agents::agent,
     approvals, attachments,
     conversations::{is_removed, touch},
-    spending, steering,
+    spending, steering, team,
 };
 
 /// Messages an agent receives at most when it has to catch up.
@@ -36,10 +36,12 @@ impl Store {
         at: i64,
     ) -> Result<Option<Next>, StoreError> {
         let change = move |connection: &Connection| {
+            // What a teammate waits for starts beside it, but never beside who is speaking.
             let sql = "SELECT id, conversation_id, agent_id FROM turns t
                 WHERE state = 'queued' AND NOT EXISTS (
                     SELECT 1 FROM turns r
-                    WHERE r.conversation_id = t.conversation_id AND r.state = 'running')
+                    WHERE r.conversation_id = t.conversation_id AND r.state = 'running'
+                        AND (r.aside = 0 OR r.agent_id = t.agent_id OR t.asked = 0))
                 ORDER BY id LIMIT 1";
             let next = connection
                 .prepare_cached(sql)?
@@ -181,17 +183,19 @@ impl Store {
         agent_id: AgentId,
     ) -> Result<bool, StoreError> {
         let change = move |connection: &Connection| {
-            let sql = "SELECT t.state IN ('stopped', 'failed', 'limit')
+            let sql = "SELECT t.state IN ('stopped', 'failed', 'limit'), t.id
                 FROM turns t JOIN participants p USING (conversation_id, agent_id)
                 WHERE t.conversation_id = ?1 AND t.agent_id = ?2 ORDER BY t.id DESC LIMIT 1";
-            let is_unfinished = connection
-                .query_row(sql, params![conversation_id, agent_id], |row| row.get(0))
-                .optional()?
-                .unwrap_or(false);
-            if is_unfinished {
-                enqueue(connection, &conversation_id, &agent_id)?;
-            }
-            Ok(is_unfinished)
+            let latest = connection
+                .query_row(sql, params![conversation_id, agent_id], |row| {
+                    Ok((row.get::<_, bool>(0)?, TurnId(row.get(1)?)))
+                })
+                .optional()?;
+            let Some((true, turn)) = latest else {
+                return Ok(false);
+            };
+            team::again(connection, turn, &conversation_id, &agent_id)?;
+            Ok(true)
         };
         self.writer.write(change).await
     }
@@ -211,7 +215,7 @@ impl Store {
         let change = move |connection: &Connection| {
             let sql = "UPDATE turns SET state = 'paused'
                 WHERE id = (SELECT max(id) FROM turns
-                        WHERE conversation_id = ?1 AND agent_id = ?2)
+                        WHERE conversation_id = ?1 AND agent_id = ?2 AND asked = 0)
                     AND state = 'failed' AND resets_at > ?3";
             let changed = connection.execute(sql, params![conversation_id, agent_id, at])?;
             Ok(changed > 0)
@@ -238,7 +242,7 @@ impl Store {
             for (id, conversation_id, agent_id) in due {
                 // What was asked of the agent after it takes its place.
                 let sql = "SELECT max(id) = ?3 FROM turns
-                    WHERE conversation_id = ?1 AND agent_id = ?2";
+                    WHERE conversation_id = ?1 AND agent_id = ?2 AND asked = 0";
                 let is_latest: bool = connection
                     .prepare_cached(sql)?
                     .query_row(params![conversation_id, agent_id, id], |row| row.get(0))?;
@@ -352,11 +356,18 @@ impl Store {
                     AND seq NOT IN (SELECT message FROM approvals)",
                 [],
             )?;
+            // Whoever asked for it is gone: nobody waits for it, and nobody takes it up unasked.
+            connection.execute(
+                "UPDATE turns SET state = 'failed', ended_at = ?1, failure = 'server_stopped',
+                    failure_message = '' WHERE state IN ('queued', 'running') AND asked = 1",
+                [at],
+            )?;
+            connection.execute("UPDATE turns SET aside = 0 WHERE aside = 1", [])?;
             // The one already waiting will answer for both.
             connection.execute(
                 "DELETE FROM turns WHERE state = 'running' AND answer IS NULL AND EXISTS (
                     SELECT 1 FROM turns q WHERE q.conversation_id = turns.conversation_id
-                    AND q.agent_id = turns.agent_id AND q.state = 'queued')",
+                    AND q.agent_id = turns.agent_id AND q.state = 'queued' AND q.asked = 0)",
                 [],
             )?;
             connection.execute(
@@ -419,7 +430,14 @@ fn begin(
         .prepare_cached(sql)?
         .execute(params![id.0, at, latest, answer_seq, account, unpriced])?;
 
-    let before = before(connection, &conversation_id, &agent_id, id)?;
+    let errand = team::errand(connection, id)?;
+    team::answers(connection, id, answer_seq)?;
+    // One a teammate asked for starts anew: what it was asked, and what it may do, stay out of
+    // the session of the agent's own answers.
+    let before = match errand {
+        Some(_) => None,
+        None => before(connection, &conversation_id, &agent_id, id)?,
+    };
     let switched = switched(connection, before.as_ref(), &via)?;
     if let Some(switched) = &switched {
         let sql = "UPDATE messages SET switched_to = ?2, switched_why = ?3 WHERE seq = ?1";
@@ -437,7 +455,11 @@ fn begin(
         }) => Some(done(connection, answer)?),
         _ => None,
     };
-    let (session, seen) = session(connection, &conversation_id, &agent, &via)?.unzip();
+    let kept = match errand {
+        Some(_) => None,
+        None => session(connection, &conversation_id, &agent, &via)?,
+    };
+    let (session, seen) = kept.unzip();
     let folder = folder(connection, &conversation_id, &agent)?;
     let files = attachments::for_turn(
         connection,
@@ -470,7 +492,9 @@ fn begin(
             answered: None,
             read_by: None,
             switched,
+            asked: team::asked_by(connection, answer_seq)?,
         },
+        errand,
         answered: approvals::tell(connection, &conversation_id, &agent_id)?,
         conversation_id,
         agent,
@@ -500,7 +524,8 @@ fn before(
     id: TurnId,
 ) -> rusqlite::Result<Option<Cut>> {
     let sql = "SELECT answer, failure IS ?4, account FROM turns
-        WHERE conversation_id = ?1 AND agent_id = ?2 AND id < ?3 ORDER BY id DESC LIMIT 1";
+        WHERE conversation_id = ?1 AND agent_id = ?2 AND id < ?3 AND asked = 0
+        ORDER BY id DESC LIMIT 1";
     let limit = FailureKind::QuotaExceeded;
     connection
         .prepare_cached(sql)?
@@ -599,7 +624,10 @@ fn news(
 ) -> rusqlite::Result<Vec<Line>> {
     let sql = "SELECT a.name, m.text FROM messages m LEFT JOIN agents a ON a.id = m.agent_id
         WHERE m.conversation_id = ?1 AND m.seq > ifnull(?3, 0) AND m.seq <= ?4 AND m.text <> ''
-            AND (?3 IS NULL OR m.agent_id IS NOT ?2 AND NOT (m.heard AND m.read_by IS ?2))
+            AND (?3 IS NULL OR m.agent_id IS NOT ?2 AND NOT (m.heard AND m.read_by IS ?2)
+                -- What it asked a teammate for, it was already given.
+                AND NOT EXISTS (SELECT 1 FROM handoffs
+                    WHERE message = m.seq AND from_agent = ?2 AND delivered = 1))
         ORDER BY m.seq DESC LIMIT ?5";
     let mut lines = connection
         .prepare_cached(sql)?
@@ -666,7 +694,7 @@ fn finish(
     };
     let sql = "UPDATE turns SET state = ?2, ended_at = ?3, failure = ?4, failure_message = ?5,
         input_tokens = ?6, cached_input_tokens = ?7, output_tokens = ?8, cost_usd = ?9,
-        cost_estimated = ?10, resets_at = ?11
+        cost_estimated = ?10, resets_at = ?11, aside = 0
         WHERE id = ?1";
     connection.prepare_cached(sql)?.execute(params![
         turn.0,

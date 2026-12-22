@@ -39,6 +39,7 @@
   const search = later(() => import('./search/Search.svelte'))
   const newConversation = later(() => import('./NewConversation.svelte'))
   const folderDialog = later(() => import('./projects/FolderDialog.svelte'))
+  const assembleDialog = later(() => import('./team/AssembleDialog.svelte'))
 
   onMount(fetchRest)
 
@@ -163,6 +164,9 @@
   {/if}
   {#if app.searching}
     {#await search() then { default: Search }}<Search />{/await}
+  {/if}
+  {#if app.assembling}
+    {#await assembleDialog() then { default: AssembleDialog }}<AssembleDialog {workspace} />{/await}
   {/if}
   {#if app.openingFolder}
     {#await folderDialog() then { default: FolderDialog }}<FolderDialog {workspace} />{/await}

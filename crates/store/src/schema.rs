@@ -17,6 +17,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/011_memory.sql"),
     include_str!("../migrations/012_terminal.sql"),
     include_str!("../migrations/013_notices.sql"),
+    include_str!("../migrations/014_team.sql"),
     include_str!("../migrations/015_accounts.sql"),
 ];
 

@@ -660,6 +660,7 @@ mod tests {
             answered: None,
             read_by: None,
             switched: None,
+            asked: None,
         }
     }
 

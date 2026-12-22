@@ -43,6 +43,8 @@ export class App {
   /** What was typed for a new conversation, kept when the dialog closes. */
   newRequest = $state('')
   openingFolder = $state(false)
+  /** The dialog where a coordinator proposes a team. */
+  assembling = $state(false)
   /** The panels beside the conversation. A phone gives each a screen of its own instead. */
   docked = $state<Record<PanelName, boolean>>({ terminal: false, preview: false })
   searching = $state(false)

@@ -115,6 +115,16 @@ impl Store {
             .await
     }
 
+    /// What a turn of this engine and model would work with now.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn via_of(&self, engine: Engine, model: String) -> Result<Via, StoreError> {
+        self.read(move |connection| Ok(via(connection, engine, &model)?))
+            .await
+    }
+
     /// Creates or changes an account. `None` keeps the name, or the key, it has. The engine of one
     /// that exists never changes.
     ///

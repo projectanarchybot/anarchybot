@@ -207,6 +207,7 @@ test('an agent is loaded from the server, saved, and a refusal is shown', async 
     shape: 'domes',
     color: 'orange',
     autonomy: 'ask',
+    team: { delegates: false, calls: [], depth: 3 },
     tools: { files: true, commands: false, web: false, connectors: ['github'] },
   }
   expect(await server.reply('profile', { profile })).toMatchObject({ agentId: 'nina' })

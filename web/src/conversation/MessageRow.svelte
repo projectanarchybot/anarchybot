@@ -8,6 +8,7 @@
   import Markdown from '../ui/Markdown.svelte'
   import Tag from '../ui/Tag.svelte'
   import ApprovalCard from './ApprovalCard.svelte'
+  import Aside from './Aside.svelte'
   import ChosenLine from './ChosenLine.svelte'
   import Steps from './Steps.svelte'
 
@@ -46,7 +47,15 @@
     </header>
     <div class="flex min-w-0 flex-col gap-2.5 pt-2.5 max-mid:col-span-2">
       {#if message.switched}
-        <p class="flex items-center gap-2 text-13 text-muted"><Icon name="retry" size={16} />{t.switched[message.switched.why](message.switched.account)}</p>
+        <Aside icon="retry">{t.switched[message.switched.why](message.switched.account)}</Aside>
+      {/if}
+      {#if message.asked}
+        {const from = $derived(app.agent(message.asked.agentId).name)}
+        {const instead = $derived(message.asked.insteadOf)}
+        <Aside icon="users">
+          <span class="[overflow-wrap:anywhere]">{t.askedBy(from, message.asked.task)}</span>
+          {#if instead !== undefined}<span>{t.insteadOf(app.agent(instead).name)}</span>{/if}
+        </Aside>
       {/if}
       {#if message.blocks.length > 0 || message.open}<Markdown blocks={message.blocks} caret={message.open} />{/if}
       {#if message.steps.length > 0}<Steps steps={message.steps} />{/if}

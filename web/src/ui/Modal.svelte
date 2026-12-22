@@ -36,11 +36,13 @@
 
 <style>
   dialog {
+    --top: max(16px, calc(50% - 254px));
     position: fixed;
-    inset: max(16px, calc(50% - 254px)) 0 auto;
+    inset: var(--top) 0 auto;
     flex-direction: column;
     width: min(var(--width), calc(100% - 32px));
-    max-height: calc(100% - 32px);
+    /* A tall one scrolls inside instead of going past the end of the window. */
+    max-height: calc(100% - var(--top) - 16px);
     margin: 0 auto;
     overflow: hidden;
     padding: 0;
@@ -57,7 +59,7 @@
   }
 
   dialog.search {
-    top: min(110px, 14%);
+    --top: min(110px, 14%);
   }
 
   dialog::backdrop {
