@@ -449,7 +449,7 @@ async fn a_lost_session_is_recovered_with_the_whole_story() -> Result<()> {
         let id = converse_and_wait(&team, &nina, "echo primeiro").await?;
         // A process that stayed alive would still hold its session.
         let team = team.restart().await?;
-        std::fs::write(team.folder().join(LOST_SESSIONS), "")?;
+        fs::write(team.folder().join(LOST_SESSIONS), "")?;
 
         let answer = ask(&team, &id, &nina, "echo segundo").await?;
 

@@ -18,7 +18,8 @@
   A popover of the browser: it closes with Escape or a press outside, and gives the focus back.
   Whoever uses it says where it goes: `--top`, `--left` or `--right`, and `--width`.
 -->
-<div popover class={{ sheet }} bind:this={element} {...rest}>
+<!-- Named: set through the spread, a bare `popover` would make one that nothing closes. -->
+<div popover="auto" class={{ sheet }} bind:this={element} {...rest}>
   {#if sheet && narrow.current}
     <GrabHandle />
     <div class="h-3"></div>
