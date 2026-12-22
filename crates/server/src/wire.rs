@@ -705,8 +705,9 @@ pub(crate) struct AccountInfo {
     pub(crate) account: Option<Account>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) key_end: Option<String>,
-    /// What the person types to sign it in.
-    pub(crate) command: String,
+    /// What the person types to sign it in. Absent where only API keys are taken.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) command: Option<String>,
     /// When a limit it reached comes back.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) resets_at: Option<i64>,

@@ -59,14 +59,15 @@ import {
   changeSettings,
   demoSettings,
   emptySettings,
+  keysOnlySettings,
   signedTo,
   triedService,
   TYPED_CLIENT_ADDRESS,
 } from './settings'
 import { usageOf } from './usage'
 
-/** `live` keeps going by itself. The others stand still, to be looked at and measured. `first` is before any choice and `viewer` is someone who only reads. */
-export type Scene = 'live' | 'still' | 'states' | 'limits' | 'offline' | 'hostile' | 'first' | 'team' | 'viewer'
+/** `live` keeps going by itself. The others stand still, to be looked at and measured. `first` is before any choice, `keys` the same where only API keys are taken, and `viewer` is someone who only reads. */
+export type Scene = 'live' | 'still' | 'states' | 'limits' | 'offline' | 'hostile' | 'first' | 'keys' | 'team' | 'viewer'
 
 type Turn = { conversationId: string; agentId: string; text: string }
 
@@ -110,15 +111,16 @@ export class DemoServer implements Connection {
           ? [teamwork]
           : conversations
     this.#conversations = new Map(list.map((conversation) => [conversation.id, conversation]))
-    this.#memory = new DemoMemory(scene === 'first')
-    this.#skills = new DemoSkills(scene === 'first')
-    if (scene !== 'first') {
+    const isNew = scene === 'first' || scene === 'keys'
+    this.#memory = new DemoMemory(isNew)
+    this.#skills = new DemoSkills(isNew)
+    if (!isNew) {
       this.#workspace = { ...workspace, proposals: this.#memory.waiting, skillProposals: this.#skills.waiting, ...(scene === 'viewer' && asViewer) }
       return
     }
     const { models } = workspace
     this.#workspace = { projects: [], models, agents: [], conversations: [], requests: [], live: [] }
-    this.#settings = emptySettings
+    this.#settings = scene === 'keys' ? keysOnlySettings : emptySettings
     this.#routines = []
     this.#conversations.clear()
     this.#elsewhere.clear()
@@ -619,7 +621,7 @@ export class DemoServer implements Connection {
   }
 }
 
-const SCENES: readonly Scene[] = ['live', 'still', 'states', 'limits', 'offline', 'hostile', 'first', 'team', 'viewer']
+const SCENES: readonly Scene[] = ['live', 'still', 'states', 'limits', 'offline', 'hostile', 'first', 'keys', 'team', 'viewer']
 
 export function readScene(wanted: string): Scene {
   return SCENES.find((scene) => scene === wanted) ?? 'live'

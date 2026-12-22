@@ -14,6 +14,7 @@ use serde::Deserialize;
 use crate::{
     App,
     access::{self, Attempt},
+    links,
 };
 
 pub(crate) const CLOSED: (StatusCode, &str) = (
@@ -34,9 +35,9 @@ enum Typed {
     },
 }
 
-/// Follows the printed link.
+/// Follows the printed link, or one made beside the server.
 pub(crate) async fn enter(State(app): State<Arc<App>>, uri: Uri, headers: HeaderMap) -> Response {
-    if !app.access.is_link(uri.query()) {
+    if !app.access.is_link(uri.query()) && !links::spend(&app.links, uri.query()) {
         return CLOSED.into_response();
     }
     match access::browser(&app.core, &headers).await {

@@ -502,8 +502,8 @@ export type AccountInfo = {
   chosen?: true
   account?: 'login' | 'key'
   keyEnd?: string
-  /** What the person types in a terminal to sign it in. */
-  command: string
+  /** What the person types in a terminal to sign it in. Absent where only API keys are taken. */
+  command?: string
   /** When a limit it reached comes back. */
   resetsAt?: number
 }

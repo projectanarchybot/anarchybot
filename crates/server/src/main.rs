@@ -8,7 +8,7 @@ use std::{
     process::ExitCode,
 };
 
-use anarchy_server::{Config, PING_EVERY, Programs, Server, check, restore};
+use anarchy_server::{Config, PING_EVERY, Programs, Server, check, link, restore};
 use anyhow::{Context, Result, bail};
 use tokio::signal::unix::{SignalKind, signal};
 
@@ -17,9 +17,10 @@ const USAGE: &str = "usage: anarchy-bot [--port 4317] [--data <folder>] [--proje
                    [--files <folder>] [--listen 127.0.0.1] [--address https://team.example.com] [--web <folder>]
                    [--preview-port 4318] [--preview-address https://preview.example.com]
                    [--shell <program>] [--find <program>]
-                   [--accounts <folder>] [--sign-in-with <command>]
+                   [--accounts <folder>] [--sign-in-with <command>] [--keys-only]
                    [--browser <program>] [--browser-data <folder>] [--no-browser-sandbox]
        anarchy-bot health [--port 4317]
+       anarchy-bot link [--data <folder>] [--address http://127.0.0.1:4317]
        anarchy-bot restore <backup> [--data <folder>] [--files <folder>]";
 const PORT: u16 = 4317;
 
@@ -43,6 +44,9 @@ async fn run() -> Result<()> {
     if args.next_if(|first| first == "restore").is_some() {
         return put_back(args);
     }
+    if args.next_if(|first| first == "link").is_some() {
+        return make_link(args);
+    }
     if args.next_if(|first| first == "health").is_some() {
         return match (args.next(), args.next(), args.next()) {
             (None, ..) => check(PORT),
@@ -62,6 +66,23 @@ async fn run() -> Result<()> {
     Ok(())
 }
 
+/// `link [--data <folder>] [--address <address>]`, beside the running server: a link that enters it
+/// once, as its owner, within two minutes.
+fn make_link(mut args: impl Iterator<Item = OsString>) -> Result<()> {
+    let mut data = None;
+    let mut address = format!("http://127.0.0.1:{PORT}");
+    while let Some(option) = args.next() {
+        let value = args.next().context(USAGE)?;
+        match option.to_str() {
+            Some("--data") => data = Some(value.into()),
+            Some("--address") => address = text("--address", value)?,
+            _ => bail!("{USAGE}"),
+        }
+    }
+    println!("{}", link(&or_default(data)?, &address)?);
+    Ok(())
+}
+
 /// `restore <backup> [--data <folder>] [--files <folder>]`, with the server stopped.
 fn put_back(mut args: impl Iterator<Item = OsString>) -> Result<()> {
     let file = PathBuf::from(args.next().context(USAGE)?);
@@ -75,11 +96,7 @@ fn put_back(mut args: impl Iterator<Item = OsString>) -> Result<()> {
             _ => bail!("{USAGE}"),
         }
     }
-    let data = match data {
-        Some(data) => data,
-        None => default_data()?,
-    };
-    match restore(&data, files.as_deref(), &file)? {
+    match restore(&or_default(data)?, files.as_deref(), &file)? {
         Some(aside) => println!("Restored. What was there is at {}", aside.display()),
         None => println!("Restored."),
     }
@@ -102,6 +119,7 @@ fn config(mut args: impl Iterator<Item = OsString>) -> Result<Config> {
     let mut codex = PathBuf::from("codex");
     let mut accounts = None;
     let mut sign_in_with = None;
+    let mut keys_only = false;
     let mut browser = None;
     let mut browser_data = None;
     let mut browser_sandbox = true;
@@ -111,6 +129,10 @@ fn config(mut args: impl Iterator<Item = OsString>) -> Result<Config> {
                 bail!("--no-browser-sandbox is only for inside a container");
             }
             browser_sandbox = false;
+            continue;
+        }
+        if option == "--keys-only" {
+            keys_only = true;
             continue;
         }
         let Some(value) = args.next() else {
@@ -157,10 +179,7 @@ fn config(mut args: impl Iterator<Item = OsString>) -> Result<Config> {
         preview_address,
         shell,
         find,
-        data: match data {
-            Some(data) => data,
-            None => default_data()?,
-        },
+        data: or_default(data)?,
         files,
         project,
         home: env::var_os("HOME").map(PathBuf::from),
@@ -168,6 +187,7 @@ fn config(mut args: impl Iterator<Item = OsString>) -> Result<Config> {
         programs: Programs { claude, codex },
         accounts,
         sign_in_with,
+        keys_only,
         ping_every: PING_EVERY,
         telegram_api: None,
         push_service: None,
@@ -201,6 +221,10 @@ fn program(value: OsString) -> Result<PathBuf> {
     } else {
         Ok(program)
     }
+}
+
+fn or_default(data: Option<PathBuf>) -> Result<PathBuf> {
+    data.map_or_else(default_data, Ok)
 }
 
 fn default_data() -> Result<PathBuf> {

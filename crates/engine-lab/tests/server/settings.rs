@@ -262,3 +262,20 @@ async fn accounts_are_added_chosen_and_removed() -> Result<()> {
     team.running.server.shutdown().await;
     Ok(())
 }
+
+#[tokio::test]
+async fn where_only_keys_are_taken_no_login_is_offered() -> Result<()> {
+    let folders = Folders::new()?;
+    let mut config = folders.config(PING_EVERY);
+    config.keys_only = true;
+    let running = Running::configured(folders, config).await?;
+    let mut tab = running.tab().await?;
+
+    let settings = tab.settings(json!({"type": "settings"})).await?;
+    let accounts = settings["accounts"].as_array().context("no accounts")?;
+    assert!(accounts.iter().all(|one| one["command"].is_null()));
+    let connect = json!({"type": "connect", "engine": "claude"});
+    assert!(tab.settings(connect).await.is_err());
+    running.server.shutdown().await;
+    Ok(())
+}

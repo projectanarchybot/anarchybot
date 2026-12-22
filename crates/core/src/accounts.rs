@@ -45,8 +45,8 @@ pub struct AccountStatus {
     pub installed: bool,
     pub version: Option<String>,
     pub signed_in: bool,
-    /// What the person types in a terminal to sign this account in.
-    pub command: String,
+    /// What the person types in a terminal to sign this account in, when they may.
+    pub command: Option<String>,
 }
 
 /// What can be chosen for an agent, besides the models of the services.
@@ -69,6 +69,8 @@ pub(crate) struct Accounts {
     pub(crate) vault: Option<Vault>,
     /// What the command shown for signing in begins with, when the tools run somewhere else.
     sign_in_with: Option<String>,
+    /// Signing in is not offered.
+    keys_only: bool,
     /// Held while asking, so that all who ask together share the answer.
     probes: Mutex<HashMap<AccountId, (Instant, Probe)>>,
     /// One sign-in at a time for each engine.
@@ -77,10 +79,11 @@ pub(crate) struct Accounts {
 }
 
 impl Accounts {
-    pub(crate) fn new(vault: Option<Vault>, sign_in_with: Option<String>) -> Self {
+    pub(crate) fn new(vault: Option<Vault>, sign_in_with: Option<String>, keys_only: bool) -> Self {
         Self {
             vault,
             sign_in_with,
+            keys_only,
             ..Self::default()
         }
     }
@@ -362,7 +365,7 @@ impl Core {
         let accounts = inner.store.accounts().await?;
         let probes = inner.probes(&accounts, ask_again).await;
         let statuses = accounts.into_iter().zip(probes).map(|(account, probe)| {
-            let command = inner.sign_in_command(&account);
+            let command = (!inner.accounts.keys_only).then(|| inner.sign_in_command(&account));
             AccountStatus {
                 account,
                 installed: probe.installed,
@@ -379,8 +382,12 @@ impl Core {
     ///
     /// # Errors
     ///
-    /// Fails when a sign-in is already open, or this one does not finish in time.
+    /// Fails when signing in is not offered, one is already open, or this one does not finish in
+    /// time.
     pub async fn connect(&self, engine: Engine) -> Result<(), CoreError> {
+        if self.inner.accounts.keys_only {
+            return Err(CoreError::Invalid("only API keys are taken here"));
+        }
         let Ok(_alone) = self.inner.accounts.signing_in[slot(engine)].try_lock() else {
             return Err(CoreError::Invalid("a sign-in is already open"));
         };

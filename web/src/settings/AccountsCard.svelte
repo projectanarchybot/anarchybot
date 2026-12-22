@@ -4,6 +4,7 @@
   import { now } from '../lib/clock.svelte'
   import { comingAt } from '../lib/format'
   import type { AccountInfo, Settings } from '../lib/protocol'
+  import { offersSignIn } from '../engines/signIn'
   import { newId } from '../lib/route'
   import { t } from '../lib/page-texts'
   import { engineNames, toolNames } from '../lib/texts'
@@ -30,18 +31,19 @@
 
   const accounts = $derived(settings.accounts)
   const choices = $derived(settings.choices)
+  const signsIn = $derived(offersSignIn(settings))
   const several = $derived(accounts.length > new Set(accounts.map((one) => one.engine)).size)
 
   const titleOf = ({ engine, name }: AccountInfo) => (name === '' ? toolNames[engine] : `${engineNames[engine]}, ${name}`)
   const installed = ({ engine }: AccountInfo) => settings.engines.find((one) => one.engine === engine)?.installed ?? false
   /** The first account signs in by itself, in the browser of the computer of the server. */
-  const connectable = (one: AccountInfo) => one.chosen && !one.account && one.id === one.engine && installed(one)
+  const connectable = (one: AccountInfo) => signsIn && one.chosen && !one.account && one.id === one.engine && installed(one)
 
   function detail(one: AccountInfo): string {
     if (one.resetsAt !== undefined) return t.accounts.resets(comingAt(one.resetsAt, now()))
     if (one.account === 'key') return t.models.keyEnding(one.keyEnd ?? '')
     if (one.account === 'login') return one.id === one.engine ? t.models.login : t.accounts.ownLogin
-    return installed(one) ? t.models.signedOut : t.models.notInstalled
+    return installed(one) ? (signsIn ? t.models.signedOut : t.models.noKey) : t.models.notInstalled
   }
 
   function add() {
@@ -51,7 +53,7 @@
 
   /** One just made without a key is shown again, now with its command to sign in. */
   function close() {
-    editing = accounts.find((one) => one.id === added && !one.account)?.id
+    editing = accounts.find((one) => one.id === added && !one.account && one.command)?.id
     added = undefined
   }
 
@@ -87,7 +89,7 @@
               {t.pill.connect}
             </Button>
           {:else if !account.account}
-            <Tag>{t.accounts.noLogin}</Tag>
+            <Tag>{signsIn ? t.accounts.noLogin : t.accounts.noKey}</Tag>
           {:else if account.chosen}
             <Tag tone="green"><span class="size-1.5 rounded-full bg-green" aria-hidden="true"></span>{t.accounts.inUse}</Tag>
           {:else}
@@ -110,6 +112,6 @@
 {#if editing !== undefined}
   {#key editing}
     {const account = $derived(accounts.find((one) => one.id === editing))}
-    <AccountDialog id={editing} {account} installed={account !== undefined && installed(account)} onclose={close} />
+    <AccountDialog id={editing} {account} {signsIn} installed={account !== undefined && installed(account)} onclose={close} />
   {/key}
 {/if}
