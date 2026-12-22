@@ -97,6 +97,10 @@ pub struct Config {
     pub sign_in_with: Option<String>,
     /// How often an open tab is asked for a sign of life. [`PING_EVERY`] unless testing.
     pub ping_every: Duration,
+    /// Another address of the Telegram bot API, to test with.
+    pub telegram_api: Option<String>,
+    /// An origin taken for a push service besides those of the browsers, to test with.
+    pub push_service: Option<String>,
 }
 
 /// What the parts of a running server share.
@@ -166,6 +170,10 @@ impl Server {
         // Absolute, because the tools run from other folders.
         let data = path::absolute(&config.data)?;
         let mut settings = Settings::new(config.programs, data.clone(), TURNS_AT_ONCE);
+        if let Some(api) = config.telegram_api {
+            settings.telegram_api = api;
+        }
+        settings.push_service = config.push_service;
         if let Some(files) = config.files {
             settings.files = files;
         }

@@ -446,8 +446,16 @@ fn begin(
         id,
         session.is_some(),
     )?;
+    let sql = "SELECT routine IS NOT NULL FROM messages
+        WHERE conversation_id = ?1 AND agent_id IS NULL AND seq <= ?2 ORDER BY seq DESC LIMIT 1";
+    let routine = connection
+        .prepare_cached(sql)?
+        .query_row(params![conversation_id, latest], |row| row.get(0))
+        .optional()?
+        .unwrap_or(false);
     Ok(StartedTurn {
         id,
+        routine,
         files,
         news: news(connection, &conversation_id, &agent_id, seen, latest)?,
         answer: Message {

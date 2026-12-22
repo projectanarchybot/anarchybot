@@ -149,6 +149,8 @@ fn config(mut args: impl Iterator<Item = OsString>) -> Result<Config> {
         accounts,
         sign_in_with,
         ping_every: PING_EVERY,
+        telegram_api: None,
+        push_service: None,
     })
 }
 

@@ -1,13 +1,13 @@
 //! What the settings screen shows.
 
-use anarchy_core::{AccountStatus, CoreError, now};
+use anarchy_core::{AccountStatus, CoreError, NoticeStatus, now};
 use anarchy_store::{BrowserId, Connector, Provider, SecretSummary};
 
 use crate::{
     App,
     wire::{
-        Account, AccountChoices, AccountInfo, BrowserSession, ConnectorInfo, EngineInfo,
-        ProviderInfo, SecretInfo, Settings, TerminalSwitch,
+        Account, AccountChoices, AccountInfo, BotInfo, BrowserSession, ConnectorInfo, EngineInfo,
+        NoticeInfo, ProviderInfo, SecretInfo, Settings, TerminalSwitch,
     },
 };
 
@@ -17,7 +17,7 @@ pub(crate) async fn read(
     asking: &BrowserId,
     ask_again: bool,
 ) -> Result<Settings, CoreError> {
-    let (accounts, providers, choices, connectors, secrets, browsers, spending) = tokio::try_join!(
+    let (accounts, providers, choices, connectors, secrets, browsers, spending, notices) = tokio::try_join!(
         app.core.account_statuses(ask_again),
         app.core.providers(),
         app.core.choices(),
@@ -25,6 +25,7 @@ pub(crate) async fn read(
         app.core.secrets(),
         app.core.browsers(),
         app.core.spending(),
+        app.core.notices(asking),
     )?;
     let sessions = browsers.into_iter().map(|browser| BrowserSession {
         current: browser.id == *asking,
@@ -49,12 +50,27 @@ pub(crate) async fn read(
         secrets: secrets.into_iter().map(secret).collect(),
         backup: app.backups.report(&app.home).await?,
         sessions: sessions.collect(),
+        notices: notice_info(notices),
         terminal: TerminalSwitch {
             on: app.terminals.is_on(),
             needs_code: app.access.is_public(),
         },
         limit_usd: spending.limit_usd,
     })
+}
+
+fn notice_info(status: NoticeStatus) -> NoticeInfo {
+    NoticeInfo {
+        preferences: status.preferences,
+        push_key: status.push_key,
+        subscribed: status.subscribed,
+        bot: status.telegram.map(|telegram| BotInfo {
+            name: telegram.bot,
+            tied: telegram.tied,
+            code: telegram.code,
+            error: telegram.error,
+        }),
+    }
 }
 
 /// What an account answers with: a key kept here goes before the sign-in of the tool.

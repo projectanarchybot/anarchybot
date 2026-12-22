@@ -2,6 +2,7 @@ import appWindow from 'lucide-static/icons/app-window.svg?raw'
 import archive from 'lucide-static/icons/archive.svg?raw'
 import arrowDown from 'lucide-static/icons/arrow-down.svg?raw'
 import arrowUp from 'lucide-static/icons/arrow-up.svg?raw'
+import bell from 'lucide-static/icons/bell.svg?raw'
 import bookOpen from 'lucide-static/icons/book-open.svg?raw'
 import calendarClock from 'lucide-static/icons/calendar-clock.svg?raw'
 import chartColumn from 'lucide-static/icons/chart-column.svg?raw'
@@ -44,6 +45,7 @@ import plus from 'lucide-static/icons/plus.svg?raw'
 import retry from 'lucide-static/icons/rotate-ccw.svg?raw'
 import search from 'lucide-static/icons/search.svg?raw'
 import server from 'lucide-static/icons/server.svg?raw'
+import send from 'lucide-static/icons/send.svg?raw'
 import settings from 'lucide-static/icons/settings-2.svg?raw'
 import shield from 'lucide-static/icons/shield-check.svg?raw'
 import smartphone from 'lucide-static/icons/smartphone.svg?raw'
@@ -67,6 +69,7 @@ export const icons = {
   archive,
   arrowDown,
   arrowUp,
+  bell,
   bookOpen,
   calendarClock,
   chartColumn,
@@ -109,6 +112,7 @@ export const icons = {
   retry,
   search,
   server,
+  send,
   settings,
   shield,
   smartphone,

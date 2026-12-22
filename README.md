@@ -6,6 +6,7 @@ Um time de agentes de IA no navegador, usando o Claude Code e o Codex instalados
 
 - Vários agentes na mesma conversa, chamados com `@`.
 - Você vê cada passo e autoriza o que não pode ser desfeito.
+- Avisos quando alguém espera você: no navegador (Web Push) ou no Telegram.
 - Um programa só, em Rust, com a interface dentro. Os dados ficam no seu computador.
 
 Em construção: ainda não há versão publicada.
@@ -34,6 +35,14 @@ Abra o link que ele mostra. Só este computador consegue acessar.
 | `--find` | GNU `find`, para listar as portas do projeto | `find` |
 
 `anarchy-bot health` diz se o servidor está bem. `anarchy-bot restore <arquivo>` volta um backup, com o servidor parado. Os anexos de cada cópia ficam na pasta `.files` ao lado dela e voltam junto; guarde as duas. O arquivo `vault.key`, na pasta de dados, não entra nos backups: sem ele, as chaves guardadas no cofre não abrem.
+
+## Avisos e aplicativo
+
+Em **Configurações** você escolhe o que vale um aviso (um pedido de permissão, uma resposta pronta, uma rotina que falhou, o limite de gasto do mês em 80% e no fim) e por onde ele chega. Nada é enviado sobre a conversa que está aberta numa aba visível, e o aviso não leva texto da conversa a não ser que você ligue isso.
+
+- **Navegador:** os avisos passam pelo serviço de push do próprio navegador, cifrados. Só funciona em `localhost` ou com HTTPS (veja [abaixo](#num-servidor-seu-com-https)). No iPhone, adicione primeiro a página à tela de início.
+- **Aplicativo:** a página pode ser instalada no computador ou no celular.
+- **Telegram:** crie um bot com o [@BotFather](https://t.me/BotFather), cole o token na tela e mande ao bot o código que ela mostrar. Só essa conversa é atendida. Por ela você autoriza ou recusa um pedido e escreve ao time; para decidir, o comando do pedido é mostrado no Telegram.
 
 ## Terminal e prévia
 

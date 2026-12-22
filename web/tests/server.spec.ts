@@ -1,4 +1,5 @@
 import { expect, test, type Page, type WebSocketRoute } from '@playwright/test'
+import { emptySettings } from '../src/lib/demo/settings'
 import type { Activity, ConversationEvent, FailureKind, Profile, ServerFrame, TabFrame, Workspace } from '../src/lib/protocol'
 import { problemsOf } from './problems'
 
@@ -211,7 +212,7 @@ test('an agent is loaded from the server, saved, and a refusal is shown', async 
   expect(await server.reply('profile', { profile })).toMatchObject({ agentId: 'nina' })
   const connectors = [{ id: 'github', name: 'GitHub', address: 'https://x', on: true }]
   const backup = { days: [], folder: '~', copies: [] }
-  await server.reply('settings', { settings: { engines: [], accounts: [], providers: [], choices: { autoSwitch: false, autoWait: false }, connectors, secrets: [], backup, sessions: [], terminal: { on: true, needsCode: false } } })
+  await server.reply('settings', { settings: { engines: [], accounts: [], providers: [], choices: { autoSwitch: false, autoWait: false }, connectors, secrets: [], backup, sessions: [], terminal: { on: true, needsCode: false }, notices: emptySettings.notices } })
   await expect(page.getByRole('switch', { name: /GitHub/ })).toBeChecked()
   await expect(page.getByRole('textbox', { name: 'Instruções' })).toHaveValue('Leia antes.')
   await page.getByRole('switch', { name: /Rodar comandos/ }).check()

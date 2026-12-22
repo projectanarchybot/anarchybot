@@ -216,6 +216,10 @@ text_enums! {
     Place { Same = "same", New = "new" }
     /// Why a routine turned itself off.
     OffReason { Agent = "agent", Folder = "folder" }
+    /// The language of who reads what the server writes by itself.
+    Language { Pt = "pt", En = "en" }
+    /// How the person is told of things while away.
+    NoticeWay { Push = "push", Telegram = "telegram" }
     /// Told from the content of a file, never from its name.
     AttachmentKind { Image = "image", Text = "text", Other = "other" }
 }
@@ -470,6 +474,8 @@ pub struct StartedTurn {
     pub session: Option<String>,
     /// The answer before this one was cut by a usage limit, with what it had already done.
     pub interrupted: Option<Vec<(StepKind, String)>>,
+    /// It answers what a routine wrote.
+    pub routine: bool,
     /// What the session does not know yet, oldest first.
     pub news: Vec<Line>,
     /// Every file attached to the conversation, oldest first.

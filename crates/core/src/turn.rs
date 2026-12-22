@@ -23,7 +23,9 @@ use crate::{
     Activity, ActivityState, Event, Inner, Signals,
     engines::{Answer, Told},
     limits::{AtLimit, reset_of},
-    log, now, prices,
+    log,
+    notices::Happened,
+    now, prices,
     prompt::{prompt, with_answers, with_interruption},
     toolbox::Toolbox,
 };
@@ -273,6 +275,17 @@ impl Inner {
                 took_ms: at - turn.answer.at,
             },
         });
+        // One the person stopped, that waits for them or that goes on with another account is not
+        // worth a notice of its own.
+        let ends = matches!(end.result, TurnResult::Done | TurnResult::Failed(_));
+        let ended = (ends && switch_to.is_none()).then(|| Happened::Ended {
+            conversation_id: conversation_id.clone(),
+            agent_id: turn.agent.id.clone(),
+            failed: end.result != TurnResult::Done,
+            routine: turn.routine,
+            text: end.text.clone(),
+        });
+        let cost = end.usage.cost_usd.unwrap_or_default();
         let engine = turn.agent.profile.engine;
         let session = end.session.clone();
         // So that the next answer of this conversation is never told before the end of this one.
@@ -288,6 +301,11 @@ impl Inner {
         }
         if let Err(error) = finished {
             log("could not save the end of a turn", &error);
+        } else {
+            let spent = (cost > 0.0).then_some(Happened::Spent(cost));
+            for happened in ended.into_iter().chain(spent) {
+                self.notices.happened(happened);
+            }
         }
         self.tell(Event::Closed {
             conversation_id: conversation_id.clone(),

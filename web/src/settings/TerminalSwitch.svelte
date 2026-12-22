@@ -4,7 +4,7 @@
   import { t } from '../lib/page-texts'
   import type { Settings } from '../lib/protocol'
   import { CODE_DIGITS, codeDigits } from '../lib/session'
-    import Alert from '../ui/Alert.svelte'
+  import Alert from '../ui/Alert.svelte'
   import Dialog from '../ui/Dialog.svelte'
   import Field from '../ui/Field.svelte'
   import Switch from '../ui/Switch.svelte'

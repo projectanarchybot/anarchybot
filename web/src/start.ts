@@ -1,16 +1,34 @@
 import { mount } from 'svelte'
 import App from './App.svelte'
 import { App as State } from './lib/app.svelte'
+// For what it listens to from the start.
+import './lib/install.svelte'
 import type { Connection } from './lib/protocol'
 import { LiveServer, liveAddress } from './lib/server'
 import { t } from './lib/texts'
+import { registerWorker } from './lib/worker'
 
 /** The made-up project is only downloaded when the address asks for one of its scenes. */
 async function connect(): Promise<Connection> {
   const scene = new URLSearchParams(location.search).get('scene')
-  if (scene === null) return new LiveServer(liveAddress(location))
+  if (scene === null) {
+    keepProgram()
+    return new LiveServer(liveAddress(location))
+  }
   const { DemoServer, readScene } = await import('./lib/demo/server')
   return new DemoServer(readScene(scene))
+}
+
+/** The service worker keeps the files of the program, and tells what was clicked in a notice. */
+function keepProgram(): void {
+  // Absent where the page is not in a safe context.
+  if (!('serviceWorker' in navigator)) return
+  navigator.serviceWorker.addEventListener('message', ({ data }: MessageEvent<{ type?: string; hash?: string }>) => {
+    if (data.type === 'open' && data.hash) location.hash = data.hash
+  })
+  navigator.serviceWorker.startMessages()
+  // Not on `load`, which may be over by now. Nothing waits for it, and it downloads nothing but itself.
+  void registerWorker().catch((error: unknown) => console.warn(error))
 }
 
 export async function start(): Promise<void> {

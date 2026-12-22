@@ -5,7 +5,7 @@
   import type { Terminals } from '../lib/protocol'
   import { settingsHref } from '../lib/route'
   import { t } from '../lib/page-texts'
-    import Alert from '../ui/Alert.svelte'
+  import Alert from '../ui/Alert.svelte'
   import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
   import Spinner from '../ui/Spinner.svelte'

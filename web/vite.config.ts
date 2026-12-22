@@ -15,10 +15,25 @@ const compressed: Plugin = {
   apply: 'build',
   writeBundle({ dir = 'dist' }) {
     for (const name of readdirSync(dir, { recursive: true, encoding: 'utf8' })) {
-      if (!/\.(js|css|html|svg)$/.test(name)) continue
+      if (!/\.(js|css|html|svg|webmanifest)$/.test(name)) continue
       const file = join(dir, name)
       writeFileSync(`${file}.br`, brotliCompressSync(readFileSync(file)))
     }
+  },
+}
+
+/** The service worker, told which files the program is made of. */
+const worker: Plugin = {
+  name: 'worker',
+  apply: 'build',
+  generateBundle: {
+    // After everything that goes in the bundle.
+    order: 'post',
+    handler(_, bundle) {
+      const assets = Object.keys(bundle).flatMap((name) => (name.startsWith('assets/') ? [`/${name}`] : []))
+      const source = readFileSync(new URL('./sw.js', import.meta.url), 'utf8').replace('/*assets*/ []', JSON.stringify(assets))
+      this.emitFile({ type: 'asset', fileName: 'sw.js', source })
+    },
   },
 }
 
@@ -64,7 +79,7 @@ const together: Plugin = {
 }
 
 export default defineConfig({
-  plugins: [svelte(), tailwindcss(), together, compressed],
+  plugins: [svelte(), tailwindcss(), together, worker, compressed],
   build: { target: 'baseline-widely-available', reportCompressedSize: false },
   // The address of the app of the demo, added as the server adds the one of its preview.
   preview: { headers: { 'Content-Security-Policy': `${contentSecurityPolicy}; frame-src http://127.0.0.1:4174` } },

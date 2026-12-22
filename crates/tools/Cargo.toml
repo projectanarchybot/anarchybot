@@ -1,6 +1,6 @@
 [package]
 name = "anarchy-tools"
-description = "The tools the server offers the agents: connectors and requests with secrets"
+description = "What the server asks of the network: connectors, requests with secrets and notices"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -13,6 +13,7 @@ http-body-util.workspace = true
 hyper.workspace = true
 hyper-rustls.workspace = true
 hyper-util.workspace = true
+ring.workspace = true
 rustls.workspace = true
 serde.workspace = true
 serde_json.workspace = true

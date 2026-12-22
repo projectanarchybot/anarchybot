@@ -101,6 +101,11 @@ const removing = async (page: Page) => {
   await expect(page.getByRole('dialog')).toBeVisible()
 }
 
+const telegram = async (page: Page) => {
+  await page.getByRole('button', { name: /^Telegram/ }).click()
+  await expect(page.getByRole('dialog', { name: 'Telegram' })).toBeVisible()
+}
+
 const newAddress = async (page: Page) => {
   await opening('Criar novo endereço')(page)
   await page.getByRole('dialog').getByRole('button', { name: 'Criar novo endereço' }).click()
@@ -214,7 +219,7 @@ const screens: Screen[] = [
   { name: 'config', path: '/?scene=still#/configuracoes', prepare: settingsLoaded },
   { name: 'tablet-config', path: '/?scene=still#/configuracoes', size: tablet, prepare: settingsLoaded },
   { name: 'celular-config', path: '/?scene=still#/configuracoes', size: phone, prepare: settingsLoaded },
-  ...(['modelos', 'servicos', 'limite', 'conectores', 'cofre', 'backup', 'acesso'] as const).map(
+  ...(['modelos', 'servicos', 'limite', 'avisos', 'conectores', 'cofre', 'backup', 'acesso'] as const).map(
     (group): Screen => ({ name: `celular-config-${group}`, path: `/?scene=still#/configuracoes/${group}`, size: phone }),
   ),
   { name: 'busca', path: '/?scene=still', prepare: searching },
@@ -231,6 +236,11 @@ const screens: Screen[] = [
   { name: 'config-conector', path: '/?scene=still#/configuracoes', prepare: opening('Novo conector') },
   { name: 'config-segredo', path: '/?scene=still#/configuracoes', prepare: opening('Guardar chave') },
   { name: 'config-limite', path: '/?scene=still#/configuracoes', prepare: opening('Mudar limite') },
+  ...[
+    { name: 'config-telegram', size: undefined },
+    { name: 'tablet-config-telegram', size: tablet },
+    { name: 'celular-config-telegram', size: phone },
+  ].map((screen): Screen => ({ ...screen, path: '/?scene=still#/configuracoes/avisos', prepare: telegram })),
 ]
 
 for (const theme of ['light', 'dark'] as const) {

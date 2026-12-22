@@ -10,7 +10,7 @@ use std::{
 use anarchy_core::{CoreError, OpenConversation, Request, Secret};
 use anarchy_store::{
     AgentId, BrowserId, Choices, ConversationId, MessageId, Month, Profile, ProjectId, ProviderId,
-    RoutineId, StoreError,
+    PushSubscription, RoutineId, StoreError,
 };
 use axum::extract::ws::{Utf8Bytes, close_code};
 
@@ -40,6 +40,13 @@ pub(crate) struct Session {
     /// Where its new conversations go.
     project: Option<ProjectId>,
     seen: Instant,
+}
+
+impl Drop for Session {
+    fn drop(&mut self) {
+        // A tab that left shows nothing.
+        self.app.core.watching(self.tab.id(), None);
+    }
 }
 
 impl Session {
@@ -215,6 +222,48 @@ impl Session {
                 return self.settings_later(request, false, made);
             }
             Command::EndSession { id } => return self.end_session(request, id).await,
+            Command::Subscribe {
+                endpoint,
+                p256dh,
+                auth,
+                language,
+            } => {
+                let subscription = PushSubscription {
+                    browser_id: self.browser.clone(),
+                    endpoint,
+                    p256dh,
+                    auth,
+                    language,
+                };
+                let done = core.subscribe(subscription).await;
+                return self.settings_later(request, false, ready(done));
+            }
+            Command::Unsubscribe => {
+                let done = core.unsubscribe(self.browser.clone()).await;
+                return self.settings_later(request, false, ready(done));
+            }
+            Command::SetNotices { way, kinds } => {
+                let done = core.set_notice_kinds(way, kinds).await;
+                return self.settings_later(request, false, ready(done));
+            }
+            Command::SetNoticeText { on } => {
+                let done = core.set_notice_text(on).await;
+                return self.settings_later(request, false, ready(done));
+            }
+            // Telegram may take a while to answer.
+            Command::ConnectTelegram { token, language } => {
+                let app = Arc::clone(&self.app);
+                let connected = async move { app.core.connect_telegram(token, language).await };
+                return self.settings_later(request, false, connected);
+            }
+            Command::NewTelegramCode => {
+                let done = core.new_telegram_code();
+                return self.settings_later(request, false, ready(done));
+            }
+            Command::DisconnectTelegram => {
+                let done = core.disconnect_telegram().await;
+                return self.settings_later(request, false, ready(done));
+            }
             Command::WholeFile {
                 conversation_id,
                 path,
@@ -301,6 +350,9 @@ impl Session {
                 approval_id,
                 answer,
             } => core.answer(approval_id, answer).await?,
+            Command::Watching { conversation_id } => {
+                core.watching(self.tab.id(), conversation_id);
+            }
             Command::Answered => {
                 return Ok(Some(Payload::Answered(core.answered().await?)));
             }
@@ -427,6 +479,13 @@ impl Session {
             | Command::EndSession { .. }
             | Command::WholeFile { .. }
             | Command::SetLimit { .. }
+            | Command::Subscribe { .. }
+            | Command::Unsubscribe
+            | Command::SetNotices { .. }
+            | Command::SetNoticeText { .. }
+            | Command::ConnectTelegram { .. }
+            | Command::NewTelegramCode
+            | Command::DisconnectTelegram
             | Command::Terminals
             | Command::OpenTerminal { .. }
             | Command::ResizeTerminal { .. }

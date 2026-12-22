@@ -1,0 +1,330 @@
+//! What reaches the person who is away: Web Push and a Telegram bot, with ours in their place,
+//! and what whoever is not that person may try.
+
+use engine_lab::FakeAway;
+
+use super::*;
+
+/// The keys of the subscription in the example of RFC 8291.
+const P256DH: &str =
+    "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4";
+const AUTH: &str = "BTBZMqHH6r4Tts7J_aSIgg";
+
+/// Who ties the chat.
+const PERSON: i64 = 10;
+const STRANGER: i64 = 20;
+
+fn subscribe(endpoint: &str) -> Value {
+    json!({
+        "type": "subscribe", "endpoint": endpoint,
+        "p256dh": P256DH, "auth": AUTH, "language": "pt",
+    })
+}
+
+fn connect_telegram(token: &str) -> Value {
+    json!({"type": "connectTelegram", "token": token, "language": "pt"})
+}
+
+/// Something typed to the bot in the chat with one person.
+fn typed(who: i64, text: &str) -> Value {
+    json!({"chat": {"id": who, "type": "private"}, "from": {"id": who}, "text": text})
+}
+
+/// A button pressed by one person under a message.
+fn pressed(who: i64, message_id: &Value, data: &Value) -> Value {
+    json!({
+        "id": new_id(), "from": {"id": who}, "data": data,
+        "message": {"message_id": message_id, "chat": {"id": who, "type": "private"}},
+    })
+}
+
+/// A team whose server asks our services instead of the real ones.
+async fn away() -> Result<(FakeAway, Team)> {
+    let fake = FakeAway::start().await?;
+    let mut folders = Folders::new()?;
+    folders.away = Some(fake.origin().to_owned());
+    let running = Running::over(folders, PING_EVERY).await?;
+    let mut tab = running.tab().await?;
+    let nina = tab.new_agent("Nina").await?;
+    Ok((fake, Team { running, tab, nina }))
+}
+
+/// Connects the bot and returns the code that ties it.
+async fn connected(tab: &mut Tab) -> Result<String> {
+    let settings = tab.settings(connect_telegram(FakeAway::token())).await?;
+    let bot = &settings["notices"]["bot"];
+    assert_eq!(bot["name"], "team_bot");
+    assert_eq!(bot["tied"], false);
+    ensure!(
+        !settings.to_string().contains("good-token"),
+        "the token came back"
+    );
+    Ok(bot["code"].as_str().context("no code")?.to_owned())
+}
+
+/// The same, with the chat already tied.
+async fn away_and_tied() -> Result<(FakeAway, Team)> {
+    let (fake, mut team) = away().await?;
+    let code = connected(&mut team.tab).await?;
+    fake.hear("message", typed(PERSON, &code)).await?;
+    Ok((fake, team))
+}
+
+/// Waits for the settings to show the notices that way.
+async fn until(tab: &mut Tab, seen: impl Fn(&Value) -> bool) -> Result<()> {
+    timeout(PATIENCE, async {
+        while !seen(&tab.settings(json!({"type": "settings"})).await?["notices"]) {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        Ok(())
+    })
+    .await?
+}
+
+async fn tied(tab: &mut Tab) -> Result<bool> {
+    let settings = tab.settings(json!({"type": "settings"})).await?;
+    Ok(settings["notices"]["bot"]["tied"] == true)
+}
+
+#[tokio::test]
+async fn only_who_types_the_code_ties_the_chat() -> Result<()> {
+    let (fake, mut team) = away().await?;
+    let refused = team.tab.refused(connect_telegram("1:wrong-token")).await?;
+    ensure!(!refused.contains("wrong-token"), "{refused}");
+    let code = connected(&mut team.tab).await?;
+
+    // The button that opens a bot, and the right code in a group.
+    fake.hear("message", typed(STRANGER, "/start")).await?;
+    let mut group = typed(STRANGER, &code);
+    group["chat"]["type"] = "group".into();
+    fake.hear("message", group).await?;
+    assert!(!tied(&mut team.tab).await?);
+    // Too many wrong tries end the code.
+    for _ in 0..5 {
+        fake.hear("message", typed(STRANGER, "AAAAAAAA")).await?;
+    }
+    fake.hear("message", typed(STRANGER, &code)).await?;
+    assert!(!tied(&mut team.tab).await?);
+    assert_eq!(fake.calls("sendMessage"), Vec::<Value>::new());
+
+    let settings = team
+        .tab
+        .settings(json!({"type": "newTelegramCode"}))
+        .await?;
+    let code = settings["notices"]["bot"]["code"]
+        .as_str()
+        .context("no code")?;
+    let start = format!("/start {}", code.to_lowercase());
+    fake.hear("message", typed(PERSON, &start)).await?;
+    assert!(tied(&mut team.tab).await?);
+    // Used once.
+    fake.hear("message", typed(STRANGER, code)).await?;
+    let said = fake.calls("sendMessage");
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert_eq!(said[0]["chat_id"], PERSON);
+
+    let settings = team
+        .tab
+        .settings(json!({"type": "disconnectTelegram"}))
+        .await?;
+    assert!(settings["notices"]["bot"].is_null());
+    team.running.server.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_request_and_a_message_go_through_telegram() -> Result<()> {
+    let (fake, mut team) = away_and_tied().await?;
+    let id = new_id();
+
+    team.tab
+        .done(create(&id, &team.nina, "use bash make"))
+        .await?;
+    let asked = fake.called("sendMessage", 2).await?;
+    let text = asked["text"].as_str().context("no text")?;
+    assert!(text.contains("Nina") && text.contains("make"), "{text}");
+    assert!(asked["parse_mode"].is_null());
+    let allow = &asked["reply_markup"]["inline_keyboard"][0][0]["callback_data"];
+    let number = json!(2);
+
+    // Someone else's press does nothing, not even an answer.
+    fake.hear("callback_query", pressed(STRANGER, &number, allow))
+        .await?;
+    assert_eq!(fake.calls("answerCallbackQuery"), Vec::<Value>::new());
+    fake.hear("callback_query", pressed(PERSON, &number, allow))
+        .await?;
+    let changed = fake.called("editMessageText", 1).await?;
+    assert_eq!(changed["message_id"], 2);
+    assert!(changed["reply_markup"].is_null());
+    let verdict = changed["text"].as_str().context("no text")?;
+    assert!(verdict.starts_with("Autorizado"), "{verdict}");
+    // Pressed again, it only says that it was answered.
+    fake.hear("callback_query", pressed(PERSON, &number, allow))
+        .await?;
+    let again = fake.called("answerCallbackQuery", 2).await?;
+    assert_eq!(again["text"], "Este pedido já foi respondido");
+    // Nothing of what was said goes unless the person turns it on.
+    let ended = fake.called("sendMessage", 3).await?;
+    assert_eq!(ended["text"], "Nina: Respondeu");
+
+    fake.hear("message", typed(STRANGER, "echo intruso"))
+        .await?;
+    fake.hear("message", typed(PERSON, "echo ola")).await?;
+    let answered = fake.called("sendMessage", 4).await?;
+    assert_eq!(answered["text"], "Nina: ola");
+    assert_eq!(answered["chat_id"], PERSON);
+
+    // Answered on the screen, its buttons go.
+    team.tab.done(send(&id, "use bash test")).await?;
+    let asked = fake.called("sendMessage", 5).await?;
+    ensure!(asked["reply_markup"].is_object(), "{asked}");
+    let workspace = team
+        .tab
+        .workspace_where(|it| it["requests"][0]["approval"]["command"] == "test")
+        .await?;
+    let approval_id = &workspace["requests"][0]["approval"]["id"];
+    let answer = json!({"type": "answer", "approvalId": approval_id, "answer": "refuse"});
+    team.tab.done(answer).await?;
+    let changed = fake.called("editMessageText", 2).await?;
+    let verdict = changed["text"].as_str().context("no text")?;
+    assert!(verdict.starts_with("Recusado"), "{verdict}");
+    team.running.server.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn nothing_is_sent_about_what_a_tab_shows() -> Result<()> {
+    let (fake, mut team) = away_and_tied().await?;
+    let watched = new_id();
+    team.tab
+        .done(json!({"type": "watching", "conversationId": watched}))
+        .await?;
+
+    let mut view = View::default();
+    let command = create(&watched, &team.nina, "echo visto");
+    team.tab.converse(&watched, &mut view, command, 2).await?;
+    team.tab
+        .done(create(&new_id(), &team.nina, "use bash make"))
+        .await?;
+
+    // Notices go one at a time, in order: the first after the tying is of the other one.
+    let first = fake.called("sendMessage", 2).await?;
+    ensure!(first["reply_markup"].is_object(), "{first}");
+    team.running.server.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_browser_is_told_through_its_push_service() -> Result<()> {
+    let (fake, mut team) = away().await?;
+    for elsewhere in ["https://example.com/x", "http://127.0.0.1:1/push/ok"] {
+        team.tab.refused(subscribe(elsewhere)).await?;
+    }
+    let settings = team.tab.settings(subscribe(&fake.endpoint("ok"))).await?;
+    assert_eq!(settings["notices"]["subscribed"], true);
+    assert!(settings["notices"]["pushKey"].is_string());
+
+    team.answered("echo segredo").await?;
+    let pushed = fake.first_push("ok").await?;
+    let header = |name: &str| pushed.headers.get(name).and_then(|one| one.to_str().ok());
+    assert_eq!(header("content-encoding"), Some("aes128gcm"));
+    assert!(header("authorization").is_some_and(|one| one.starts_with("vapid t=")));
+    assert_eq!(header("topic").map(str::len), Some(32));
+    assert!(header("ttl").is_some());
+    ensure!(
+        !String::from_utf8_lossy(&pushed.body).contains("segredo"),
+        "it went in the clear"
+    );
+
+    // A redirect is not followed.
+    team.tab
+        .settings(subscribe(&fake.endpoint("moved")))
+        .await?;
+    team.answered("echo mudou").await?;
+    fake.first_push("moved").await?;
+    // One that is gone is forgotten.
+    team.tab.settings(subscribe(&fake.endpoint("gone"))).await?;
+    team.answered("echo sumiu").await?;
+    fake.first_push("gone").await?;
+    until(&mut team.tab, |notices| notices["subscribed"] == false).await?;
+    assert!(fake.pushed("trap").is_empty());
+    team.running.server.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_subscription_ends_with_its_session() -> Result<()> {
+    let (fake, mut team) = away().await?;
+    let cookie = team.running.another_browser().await?;
+    let start = json!({"type": "start", "open": []});
+    let mut other = team.running.connect_as(&cookie).await?.begun(start).await?;
+    other.settings(subscribe(&fake.endpoint("theirs"))).await?;
+    let settings = team.tab.settings(subscribe(&fake.endpoint("ok"))).await?;
+    let theirs = settings["sessions"]
+        .as_array()
+        .and_then(|sessions| sessions.iter().find(|one| one["current"] != true))
+        .context("no other session")?;
+
+    let end = json!({"type": "endSession", "id": theirs["id"]});
+    team.tab.settings(end).await?;
+    team.answered("echo depois").await?;
+
+    fake.first_push("ok").await?;
+    assert!(fake.pushed("theirs").is_empty());
+    team.running.server.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_lost_vault_key_leaves_the_settings_and_the_notices_working() -> Result<()> {
+    let (fake, mut team) = away_and_tied().await?;
+    let settings = team.tab.settings(subscribe(&fake.endpoint("ok"))).await?;
+    let before = settings["notices"]["pushKey"].clone();
+    let Team { running, tab, nina } = team;
+    drop(tab);
+    let Running {
+        server, folders, ..
+    } = running;
+    server.shutdown().await;
+    std::fs::remove_file(folders.root.path().join("data/vault.key"))?;
+
+    let running = Running::over(folders, PING_EVERY).await?;
+    let tab = running.tab().await?;
+    let mut team = Team { running, tab, nina };
+    let settings = team.tab.settings(json!({"type": "settings"})).await?;
+
+    assert!(settings["notices"]["pushKey"].is_string());
+    assert_ne!(settings["notices"]["pushKey"], before);
+    // The token cannot be read either, and the screen says that it has to be typed again.
+    until(&mut team.tab, |notices| {
+        notices["bot"]["error"] == "refused"
+    })
+    .await?;
+    team.tab
+        .settings(subscribe(&fake.endpoint("again")))
+        .await?;
+    team.answered("echo voltei").await?;
+    fake.first_push("again").await?;
+    assert!(fake.pushed("ok").is_empty());
+    team.running.server.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn the_limit_of_the_month_is_told_near_its_end() -> Result<()> {
+    let (fake, mut team) = away_and_tied().await?;
+    // Each answer of the fake tool costs half a dollar.
+    let limit = json!({"type": "setLimit", "limitUsd": 0.6});
+    team.tab.settings(limit).await?;
+
+    team.answered("echo caro").await?;
+
+    let told = fake.called("sendMessage", 3).await?;
+    let text = told["text"].as_str().context("no text")?;
+    assert!(
+        text.starts_with("anarchy: ") && text.contains("80%"),
+        "{text}"
+    );
+    team.running.server.shutdown().await;
+    Ok(())
+}
