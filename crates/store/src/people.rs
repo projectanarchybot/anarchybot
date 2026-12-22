@@ -292,7 +292,7 @@ impl Store {
                 WHERE id = ?1 AND role <> 'owner' AND removed_at IS NULL";
             found(connection.execute(sql, params![id, at])?, "person")?;
             let ended = browsers::of(connection, &id)?;
-            connection.execute("DELETE FROM browsers WHERE person_id = ?1", [id])?;
+            connection.execute("DELETE FROM browsers WHERE person_id = ?1", [&id])?;
             connection.execute("DELETE FROM automations WHERE person_id = ?1", [id])?;
             Ok(ended)
         };

@@ -17,6 +17,7 @@ use crate::{
     conversations::{author, insert, receive},
     flows::{Opening, open_run},
     items::{json, written},
+    routines::sealed_address,
 };
 
 /// The events there are. Their names are kept in the database.
@@ -357,17 +358,7 @@ impl Store {
         self.read(move |connection| {
             let sql = "SELECT secret_nonce, secret FROM automations
                 WHERE id = ?1 AND secret IS NOT NULL";
-            let secret = connection
-                .prepare_cached(sql)?
-                .query_row([id], |row| {
-                    Ok(Sealed {
-                        nonce: row.get(0)?,
-                        value: row.get(1)?,
-                        tail: String::new(),
-                    })
-                })
-                .optional()?;
-            Ok(secret)
+            Ok(sealed_address(connection, sql, id)?)
         })
         .await
     }
