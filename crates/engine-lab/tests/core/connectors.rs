@@ -166,11 +166,15 @@ async fn a_key_never_goes_to_another_address_and_removing_takes_it_from_the_agen
 
     let profile = team.core.agents().await?.remove(0).profile;
     assert!(profile.tools.connectors.is_empty());
-    // The thread began with the tool, so another one takes its place.
-    let mut events = team.core.watch();
-    team.send(&conversation, "tools").await?;
-    until_done(&mut events, &conversation, &nina).await?;
-    assert_eq!(last_text(&team, &conversation).await?, "tools: ");
+    // The thread began with the tool, so another one takes its place and is told the whole
+    // story, which the fake tool repeats.
+    for told in ["<message", "tools: "] {
+        let mut events = team.core.watch();
+        team.send(&conversation, "tools").await?;
+        until_done(&mut events, &conversation, &nina).await?;
+        let said = last_text(&team, &conversation).await?;
+        assert!(said.starts_with(told), "{said}");
+    }
     Ok(())
 }
 
