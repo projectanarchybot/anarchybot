@@ -29,8 +29,11 @@ const write = (text: string) => (page: Page) => page.getByRole('textbox', { name
 const goUp = async (page: Page) => {
   await page.locator('article').first().waitFor()
   await page.locator('[data-scroller]').hover({ position: { x: 100, y: 100 } })
-  await page.mouse.wheel(0, -500)
-  await expect(page.getByRole('button', { name: /Ir para o fim|espera você/ })).toBeVisible()
+  // What loads late takes the page back to the end, so one turn of the wheel may not be enough.
+  await expect(async () => {
+    await page.mouse.wheel(0, -500)
+    await expect(page.getByRole('button', { name: /Ir para o fim|espera você/ })).toBeVisible({ timeout: 500 })
+  }).toPass()
 }
 
 const appears = (role: 'dialog' | 'textbox' | 'heading', name: string) => (page: Page) => expect(page.getByRole(role, { name })).toBeVisible()
@@ -262,7 +265,7 @@ const screens: Screen[] = [
   { name: 'config', path: '/?scene=still#/configuracoes', prepare: settingsLoaded },
   { name: 'tablet-config', path: '/?scene=still#/configuracoes', size: tablet, prepare: settingsLoaded },
   { name: 'celular-config', path: '/?scene=still#/configuracoes', size: phone, prepare: settingsLoaded },
-  ...(['modelos', 'limite', 'avisos', 'conectores', 'cofre', 'backup', 'acesso'] as const).map(
+  ...(['modelos', 'servicos', 'limite', 'avisos', 'conectores', 'cofre', 'backup', 'acesso'] as const).map(
     (group): Screen => ({ name: `celular-config-${group}`, path: `/?scene=still#/configuracoes/${group}`, size: phone }),
   ),
   { name: 'busca', path: '/?scene=still', prepare: searching },
@@ -272,7 +275,10 @@ const screens: Screen[] = [
   { name: 'tablet-uso', path: '/?scene=still#/uso', size: tablet, prepare: usageLoaded },
   { name: 'celular-uso', path: '/?scene=still#/uso', size: phone, prepare: usageListed },
   { name: 'celular-secoes', path: '/?scene=still#/mais', size: phone },
-  { name: 'config-chave', path: '/?scene=still#/configuracoes', prepare: opening('Adicionar conta') },
+  { name: 'config-conta', path: '/?scene=still#/configuracoes', prepare: opening('Adicionar conta') },
+  { name: 'config-servico', path: '/?scene=still#/configuracoes', prepare: opening('Novo serviço') },
+  { name: 'limites', path: '/?scene=limits' },
+  { name: 'celular-limites', path: '/?scene=limits#/conversa/pix', size: phone },
   { name: 'config-conector', path: '/?scene=still#/configuracoes', prepare: opening('Novo conector') },
   ...[
     { name: 'config-entrar', size: undefined },

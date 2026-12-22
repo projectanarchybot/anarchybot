@@ -235,3 +235,30 @@ async fn connectors_are_checked_listed_and_removed() -> Result<()> {
     running.server.shutdown().await;
     Ok(())
 }
+
+#[tokio::test]
+async fn accounts_are_added_chosen_and_removed() -> Result<()> {
+    let mut team = Team::start().await?;
+    let put = json!({
+        "type": "putAccount", "id": "work", "engine": "codex", "name": "Work", "key": KEY,
+    });
+    let settings = team.tab.settings(put).await?;
+    assert!(!settings.to_string().contains(KEY));
+    assert!(!kept_in_clear(&team.running, KEY)?);
+
+    let used = json!({"type": "useAccount", "id": "work"});
+    let settings = team.tab.settings(used).await?;
+    assert_eq!(settings["engines"][1]["keyEnd"], "cdef");
+    let chosen = json!({"type": "setAccountChoices", "autoSwitch": false, "autoWait": true});
+    let settings = team.tab.settings(chosen).await?;
+    assert_eq!(
+        settings["choices"],
+        json!({"autoSwitch": false, "autoWait": true})
+    );
+
+    let removed = json!({"type": "removeAccount", "id": "work"});
+    let settings = team.tab.settings(removed).await?;
+    assert!(!settings["accounts"].to_string().contains("work"));
+    team.running.server.shutdown().await;
+    Ok(())
+}

@@ -2,7 +2,8 @@
 //!
 //! It runs as Codex when started with `app-server`, and as Claude Code otherwise. The first word
 //! of the prompt picks what the turn does; see [`Turn::run`]. It also answers for the version and
-//! the account, which are kept in files next to the program it was started as.
+//! the account, which is kept in a file in the folder of the account when one is given, and next
+//! to the program it was started as otherwise.
 
 use std::{
     collections::HashMap,
@@ -16,7 +17,7 @@ use std::{
         mpsc,
     },
     thread,
-    time::Duration,
+    time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
 use engine_lab::{LOST_SESSIONS, RECORD_STARTS, TRIES_MORE, unix_nanos};
@@ -26,13 +27,21 @@ fn main() -> io::Result<()> {
     let args: Vec<String> = std::env::args().collect();
     let words: Vec<&str> = args.iter().skip(1).map(String::as_str).collect();
     let beside = |suffix: &str| PathBuf::from(format!("{}.{suffix}", args[0]));
+    let account = |variable: &str| {
+        std::env::var_os(variable).map_or_else(
+            || beside("signed-in"),
+            |folder| Path::new(&folder).join("signed-in"),
+        )
+    };
     match words.as_slice() {
         ["--version"] => emit("9.9.9 (fake)"),
         ["auth", "status"] => {
-            let signed_in = beside("signed-in").exists();
+            let signed_in = account("CLAUDE_CONFIG_DIR").exists();
             emit(&json!({"loggedIn": signed_in, "email": "person@example.com"}).to_string());
         }
-        ["login", "status"] => exit(i32::from(!beside("signed-in").exists())),
+        ["login", "status"] => exit(i32::from(!account("CODEX_HOME").exists())),
+        ["auth", "logout"] => drop(fs::remove_file(account("CLAUDE_CONFIG_DIR"))),
+        ["logout"] => drop(fs::remove_file(account("CODEX_HOME"))),
         ["auth", "login"] | ["login"] => {
             // Like a person who has not finished signing in.
             while beside("hold").exists() {
@@ -41,7 +50,12 @@ fn main() -> io::Result<()> {
             if beside("refuse").exists() {
                 exit(1);
             }
-            fs::write(beside("signed-in"), "")?;
+            let variable = if words[0] == "auth" {
+                "CLAUDE_CONFIG_DIR"
+            } else {
+                "CODEX_HOME"
+            };
+            fs::write(account(variable), "")?;
         }
         ["app-server", ..] => return codex(),
         _ => return claude(),
@@ -105,6 +119,8 @@ enum End {
     Completed,
     Interrupted,
     SignedOut,
+    /// A usage limit was reached, which comes back at this Unix time when told.
+    Limited(Option<u64>),
 }
 
 struct Turn<'a> {
@@ -120,6 +136,8 @@ struct Turn<'a> {
     read_also: &'a [String],
     /// What it was told beside the prompt: who it is.
     told: &'a str,
+    /// The service of models, its address and the model, when told.
+    service: &'a str,
     /// Sends one piece of the answer.
     say: &'a dyn Fn(&str),
     /// Uses a tool on something, asking first. Returns whether it was allowed.
@@ -173,6 +191,11 @@ impl Turn<'_> {
     }
 
     fn run(&self) -> End {
+        // What it is told after a limit cut it: the session says whether it is the same one.
+        if self.prompt.contains("cut by a usage limit") {
+            (self.say)(&format!("resumed: {}", self.session));
+            return End::Completed;
+        }
         if self.prompt.contains("The person was asked about ") {
             self.go_on();
             return End::Completed;
@@ -282,18 +305,28 @@ impl Turn<'_> {
             "session" => (self.say)(self.session),
             "told" => (self.say)(self.told),
             // Writes, deletes and commits as an agent with commands would.
-            "sh" => {
-                let done = Command::new("sh")
-                    .args(["-c", argument])
-                    .stdin(Stdio::null())
-                    .stdout(Stdio::null())
-                    .status();
-                (self.say)(if done.is_ok_and(|status| status.success()) {
-                    "done"
-                } else {
-                    "failed"
-                });
+            "sh" => (self.say)(if shell(self.folder, argument) {
+                "done"
+            } else {
+                "failed"
+            }),
+            // Does something, then reaches a limit: `quota <seconds> <command>`. With no seconds
+            // nothing tells when it comes back.
+            "quota" => {
+                let (seconds, script) = argument.split_once(' ').unwrap_or((argument, "true"));
+                shell(self.folder, script);
+                (self.say)("did ");
+                let seconds: u64 = seconds.parse().unwrap_or(0);
+                return End::Limited((seconds > 0).then(|| unix_seconds() + seconds));
             }
+            // The folder of the account the tool was pointed at.
+            "home" => {
+                let folder =
+                    std::env::var("CLAUDE_CONFIG_DIR").or_else(|_| std::env::var("CODEX_HOME"));
+                (self.say)(folder.as_deref().unwrap_or("none"));
+            }
+            "service" => (self.say)(self.service),
+            "args" => (self.say)(&std::env::args().collect::<Vec<_>>().join(" ")),
             // Opens each attached file the prompt tells of.
             "files" => {
                 for path in attached(self.prompt) {
@@ -329,6 +362,23 @@ impl Turn<'_> {
         }
         End::Completed
     }
+}
+
+/// Runs a command in the folder the agent works in.
+fn shell(folder: &Path, script: &str) -> bool {
+    Command::new("sh")
+        .args(["-c", script])
+        .current_dir(folder)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .status()
+        .is_ok_and(|status| status.success())
+}
+
+fn unix_seconds() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_secs())
 }
 
 /// The task inside what a teammate asked for, or the goal given to the coordinator.
@@ -593,6 +643,7 @@ fn claude_turn(prompt: &str, given: &ClaudeGiven, stop: &AtomicBool, answers: &A
         key: key.as_deref(),
         read_also: given.read_also,
         told: given.told,
+        service: "own",
         say: &say,
         act: &|kind, target| claude_use(answers, kind, target),
         offered: &|| {
@@ -613,12 +664,25 @@ fn claude_turn(prompt: &str, given: &ClaudeGiven, stop: &AtomicBool, answers: &A
             emit(&json!({"type": "assistant", "error": "authentication_failed"}).to_string());
             ("success", true, "Please sign in")
         }
+        End::Limited(resets_at) => {
+            if let Some(resets_at) = resets_at {
+                let window = json!({"utilization": 1.0, "resetsAt": resets_at});
+                let info = json!({
+                    "status": "rejected",
+                    "resetsAt": resets_at,
+                    "unifiedWindows": {"five_hour": window},
+                });
+                emit(&json!({"type": "rate_limit_event", "rate_limit_info": info}).to_string());
+            }
+            ("success", true, "You've hit your limit")
+        }
     };
     let result = json!({
         "type": "result",
         "subtype": subtype,
         "is_error": is_error,
         "result": text,
+        "api_error_status": matches!(end, End::Limited(_)).then_some(429),
         "total_cost_usd": f64::from(given.number) * 0.5,
         "usage": {
             "input_tokens": 2,
@@ -644,6 +708,17 @@ fn codex() -> io::Result<()> {
     let mut offered: HashMap<String, Vec<String>> = HashMap::new();
     // Who the agent of each thread was last said to be.
     let mut told: HashMap<String, String> = HashMap::new();
+    let mut services: HashMap<String, String> = HashMap::new();
+    let service = |params: &Value| {
+        let given = |value: &Value| value.as_str().unwrap_or("own").to_owned();
+        let provider = &params["config"]["model_providers"]["anarchy"];
+        format!(
+            "{} {} {}",
+            given(&params["modelProvider"]),
+            given(&provider["base_url"]),
+            given(&params["model"]),
+        )
+    };
     let instructions = |params: &Value| {
         let text = params["developerInstructions"].as_str();
         text.unwrap_or_default().to_owned()
@@ -673,6 +748,7 @@ fn codex() -> io::Result<()> {
                     .collect();
                 offered.insert(thread.clone(), names);
                 told.insert(thread.clone(), instructions(params));
+                services.insert(thread.clone(), service(params));
                 json!({"thread": {"id": thread}})
             }
             Some("thread/resume")
@@ -689,6 +765,7 @@ fn codex() -> io::Result<()> {
                 let thread = params["threadId"].as_str().unwrap_or_default();
                 folders.insert(thread.to_owned(), params["cwd"].clone());
                 told.insert(thread.to_owned(), instructions(params));
+                services.insert(thread.to_owned(), service(params));
                 json!({"thread": {"id": thread}})
             }
             Some("turn/interrupt") => {
@@ -724,13 +801,17 @@ fn codex() -> io::Result<()> {
                     .insert(turn.clone(), Arc::clone(&stop));
                 let status = json!({"id": turn, "status": "inProgress", "error": null});
                 emit(&json!({"id": message["id"], "result": {"turn": status}}).to_string());
-                let key = key.clone();
+                // A key of the tool's own service is told to it, another is in its environment.
+                let key = key
+                    .clone()
+                    .or_else(|| std::env::var("ANARCHY_PROVIDER_KEY").ok());
                 let answers = answers.clone();
                 let thread = params["threadId"].as_str().unwrap_or_default();
                 let folder = folders.get(thread).and_then(Value::as_str);
                 let folder = folder.unwrap_or_default().to_owned();
                 let offered = offered.get(thread).cloned().unwrap_or_default();
                 let told = told.get(thread).cloned().unwrap_or_default();
+                let service = services.get(thread).cloned().unwrap_or_default();
                 let (sender, said) = mpsc::channel();
                 saying.insert(turn.clone(), sender);
                 thread::spawn(move || {
@@ -740,6 +821,7 @@ fn codex() -> io::Result<()> {
                         key: key.as_deref(),
                         offered: &offered,
                         told: &told,
+                        service: &service,
                         said,
                     };
                     codex_turn(params, &turn, &given, &stop, &answers);
@@ -839,6 +921,7 @@ struct Given<'a> {
     key: Option<&'a str>,
     offered: &'a [String],
     told: &'a str,
+    service: &'a str,
     said: mpsc::Receiver<Told>,
 }
 
@@ -856,6 +939,7 @@ fn codex_turn(params: &Value, turn: &str, given: &Given, stop: &AtomicBool, answ
         key: given.key,
         read_also: &[],
         told: given.told,
+        service: given.service,
         say: &|text| {
             notify(
                 "item/agentMessage/delta",
@@ -875,7 +959,15 @@ fn codex_turn(params: &Value, turn: &str, given: &Given, stop: &AtomicBool, answ
         },
     }
     .run();
+    let mut error = Value::Null;
+    let mut used = json!({"usedPercent": 12, "windowDurationMins": 300});
     let status = match end {
+        End::Limited(resets_at) => {
+            used["usedPercent"] = 100.into();
+            used["resetsAt"] = json!(resets_at);
+            error = json!({"message": "limit", "codexErrorInfo": "usageLimitExceeded"});
+            "failed"
+        }
         End::Completed => "completed",
         End::Interrupted => "interrupted",
         End::SignedOut => {
@@ -907,10 +999,10 @@ fn codex_turn(params: &Value, turn: &str, given: &Given, stop: &AtomicBool, answ
     );
     notify(
         "account/rateLimits/updated",
-        json!({"rateLimits": {"primary": {"usedPercent": 12, "windowDurationMins": 300}}}),
+        json!({"rateLimits": {"primary": used}}),
     );
     notify(
         "turn/completed",
-        json!({"threadId": thread, "turn": {"id": turn, "status": status, "error": null}}),
+        json!({"threadId": thread, "turn": {"id": turn, "status": status, "error": error}}),
     );
 }

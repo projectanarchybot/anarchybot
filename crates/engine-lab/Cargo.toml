@@ -12,7 +12,7 @@ anarchy-engine.workspace = true
 anarchy-server.workspace = true
 anarchy-store.workspace = true
 anyhow.workspace = true
-axum = { workspace = true, features = ["query"] }
+axum = { workspace = true, features = ["json", "query"] }
 base64.workspace = true
 futures-util.workspace = true
 hmac.workspace = true

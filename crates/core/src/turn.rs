@@ -6,11 +6,12 @@ use std::{
 };
 
 use anarchy_engine::{
-    EngineError, FailureKind as EngineFailure, TurnFailure, TurnOutcome, TurnStatus,
+    EngineError, FailureKind as EngineFailure, QuotaWindow, TokenUsage, TurnFailure, TurnOutcome,
+    TurnStatus,
 };
 use anarchy_store::{
-    ConversationId, Engine, Failure, FailureKind, Message, MessageId, Next, Profile, StartedTurn,
-    Step, StepStatus, StoreError, TurnEnd, TurnResult, Usage,
+    ConversationId, Engine, Failure, FailureKind, Message, MessageId, Next, StartedTurn, Step,
+    StepStatus, StoreError, TurnEnd, TurnResult, Usage, Via, model_of,
 };
 use tokio::{
     task::JoinSet,
@@ -20,11 +21,12 @@ use tokio_util::sync::CancellationToken;
 
 use crate::{
     Activity, ActivityState, Event, Inner, Signals,
-    engines::Answer,
+    engines::{Answer, Told},
+    limits::{AtLimit, reset_of},
     log,
     notices::Happened,
     now, prices,
-    prompt::{self, with_answers},
+    prompt::{self, with_answers, with_interruption},
     team,
     toolbox::Toolbox,
 };
@@ -33,7 +35,7 @@ use crate::{
 const SAVE_EVERY: Duration = Duration::from_secs(1);
 const TIDY_EVERY: Duration = Duration::from_secs(60);
 /// So that one that cannot be ended is not tried without rest.
-const SOONEST_EXPIRY: Duration = Duration::from_millis(50);
+const SOONEST_DUE: Duration = Duration::from_millis(50);
 
 /// Starts turns as they come and as others end, until told to stop.
 pub(crate) async fn schedule(inner: Arc<Inner>, stop: CancellationToken) {
@@ -59,10 +61,11 @@ pub(crate) async fn schedule(inner: Arc<Inner>, stop: CancellationToken) {
                 }
             }
         }
-        let expiry = inner.until_expiry().await;
+        // Asked again after anything happens, so a clock that jumps is followed within a minute.
+        let due = inner.until_due().await;
         tokio::select! {
             () = stop.cancelled() => break,
-            () = sleep(expiry.unwrap_or_default()), if expiry.is_some() => inner.expire().await,
+            () = sleep(due.unwrap_or_default()), if due.is_some() => inner.attend().await,
             () = inner.wake.notified() => {}
             Some(result) = running.join_next() => {
                 if let Err(error) = result {
@@ -94,6 +97,8 @@ pub(crate) struct Draft<'a> {
     pub(crate) gave_up: bool,
     /// Our own tools this turn offers.
     pub(crate) toolbox: Arc<Toolbox>,
+    /// How much of the usage limits was used, when the tool said.
+    pub(crate) quota: Vec<QuotaWindow>,
     /// All that was said, over every message, for a teammate that waits for it.
     pub(crate) whole: Option<String>,
 }
@@ -121,6 +126,11 @@ impl<'a> Draft<'a> {
                 .save_draft(self.answer_id.clone(), self.text.clone());
             self.saved = Some(Instant::now());
         }
+    }
+
+    /// Whether the answer has said or done anything.
+    fn did_something(&self) -> bool {
+        !self.text.is_empty() || !self.steps.is_empty() || self.answer_id != self.turn.answer.id
     }
 
     /// Before saying more: what comes after reading goes below what was read. A step still
@@ -154,12 +164,13 @@ impl<'a> Draft<'a> {
         });
         inner.tell(Event::Message {
             conversation_id: self.turn.conversation_id.clone(),
-            message: Message {
+            message: Box::new(Message {
                 id: next,
                 at,
+                switched: None,
                 asked: None,
                 ..self.turn.answer.clone()
-            },
+            }),
         });
     }
 }
@@ -172,7 +183,7 @@ impl Inner {
                 Some(Next::Started(turn)) => {
                     self.tell(Event::Message {
                         conversation_id: turn.conversation_id.clone(),
-                        message: turn.answer.clone(),
+                        message: Box::new(turn.answer.clone()),
                     });
                     return Ok(Some(*turn));
                 }
@@ -187,17 +198,35 @@ impl Inner {
         }
     }
 
-    /// How long until a request expires, when there is one.
-    async fn until_expiry(&self) -> Option<Duration> {
-        match self.store.next_expiry().await {
+    /// How long until a request expires or a limit comes back, when anything waits for either.
+    async fn until_due(&self) -> Option<Duration> {
+        let next = async {
+            let expiry = self.store.next_expiry().await?;
+            let resume = self.store.next_resume().await?;
+            Ok::<_, StoreError>(expiry.into_iter().chain(resume).min())
+        };
+        match next.await {
             Ok(at) => {
                 let left = u64::try_from(at?.saturating_sub(now())).unwrap_or_default();
-                Some(Duration::from_millis(left).max(SOONEST_EXPIRY))
+                Some(Duration::from_millis(left).max(SOONEST_DUE))
             }
             Err(error) => {
-                log("could not read when a request expires", &error);
+                log("could not read what is waiting for its time", &error);
                 None
             }
+        }
+    }
+
+    /// Ends the requests nobody answered and goes on with what waited for a limit.
+    async fn attend(self: &Arc<Self>) {
+        self.expire().await;
+        match self.store.resume_due(now()).await {
+            Ok(resumed) => {
+                for conversation_id in resumed {
+                    self.tell_activities(&conversation_id, None).await;
+                }
+            }
+            Err(error) => log("could not go on with what waited for a limit", &error),
         }
     }
 
@@ -225,16 +254,37 @@ impl Inner {
             toolbox: self
                 .toolbox(&turn.agent, &turn.conversation_id, true, Some(&turn))
                 .await,
+            quota: Vec::new(),
             whole: turn.errand.is_some().then(String::new),
         };
         let answer = self.answer(&turn, &stop, &mut draft).await;
         if let Some(whole) = draft.whole.take() {
             self.store.keep_answer(turn.id, team::cut_answer(whole));
         }
+        let did_something = draft.did_something();
+        let resets_at = reset_of(&draft.quota, now());
         let (text, gave_up, answer_id) = (draft.text, draft.gave_up, draft.answer_id);
 
         let at = now();
-        let mut end = conclude(&turn.agent.profile, answer, text, at);
+        let mut end = conclude(&turn, answer, text, at);
+        let mut switch_to = None;
+        if let TurnResult::Failed(failure) = &mut end.result
+            && failure.kind == FailureKind::QuotaExceeded
+            // A teammate waits for this one: it is told at once, so another may answer.
+            && turn.errand.is_none()
+        {
+            failure.resets_at = resets_at;
+            // What it already did is in the session, where it goes on without doing it again.
+            end.session = end.session.filter(|_| did_something);
+            match self.at_limit(&turn.via, resets_at).await {
+                AtLimit::Stop => {}
+                AtLimit::Wait => end.result = TurnResult::Paused(failure.clone()),
+                AtLimit::Switch(account) => switch_to = Some(account),
+            }
+        } else if let TurnResult::Failed(_) = end.result {
+            // The request may not have entered the session, so it goes again next time.
+            end.session = None;
+        }
         if gave_up && end.result == TurnResult::Done {
             end.result = TurnResult::Waiting;
         }
@@ -248,10 +298,11 @@ impl Inner {
         if turn.errand.is_some() {
             end.session = None;
         }
-        // One the person stopped, or that waits for them, is not worth a notice of its own, and
-        // neither is one a teammate asked for: who asked goes on with it.
-        let worth =
-            matches!(end.result, TurnResult::Done | TurnResult::Failed(_)) && turn.errand.is_none();
+        // One the person stopped, that waits for them or that goes on with another account is not
+        // worth a notice of its own, and neither is one a teammate asked for: who asked goes on
+        // with it.
+        let ends = matches!(end.result, TurnResult::Done | TurnResult::Failed(_));
+        let worth = ends && switch_to.is_none() && turn.errand.is_none();
         let ended = worth.then(|| Happened::Ended {
             conversation_id: conversation_id.clone(),
             agent_id: turn.agent.id.clone(),
@@ -288,6 +339,10 @@ impl Inner {
         });
         drop(order);
         self.end_watch(watch);
+        if let Some(account) = switch_to {
+            self.go_on_with(account, conversation_id, &turn.agent.id)
+                .await;
+        }
         self.tell_activities(conversation_id, done).await;
         self.tell(Event::Workspace);
     }
@@ -298,28 +353,42 @@ impl Inner {
         stop: &CancellationToken,
         draft: &mut Draft<'_>,
     ) -> Result<Answer, EngineError> {
+        let Some(access) = self.access_of(&turn.via) else {
+            return Ok(service_gone());
+        };
         let session = turn.session.as_deref();
         let files = self.files.of(&turn.conversation_id);
+        let interrupted = turn.interrupted.as_deref();
         let told = match &turn.errand {
             Some(errand) => prompt::errand(&turn.news, &errand.from, &errand.task),
             None => prompt::prompt(&turn.news),
         };
-        let news = with_answers(told, &turn.answered)
+        let news = with_interruption(with_answers(told, &turn.answered), interrupted)
             + &self.files.told(&turn.conversation_id, &turn.files, false);
         let answer = self
             .engines
-            .answer(turn, session, &files, &news, stop, draft)
+            .answer(
+                turn,
+                &access,
+                Told {
+                    session,
+                    prompt: &news,
+                },
+                &files,
+                stop,
+                draft,
+            )
             .await;
-        let did_something =
-            !draft.text.is_empty() || !draft.steps.is_empty() || draft.answer_id != turn.answer.id;
-        if session.is_none() || !lost_session(&answer) || did_something {
+        if session.is_none() || !lost_session(&answer) || draft.did_something() {
             return answer;
         }
         // The tool forgot the conversation, but we did not.
         let story = match self.store.whole_story(turn.id).await {
             Ok(story) => {
-                with_answers(prompt::prompt(&story), &turn.answered)
-                    + &self.files.told(&turn.conversation_id, &turn.files, true)
+                with_interruption(
+                    with_answers(prompt::prompt(&story), &turn.answered),
+                    interrupted,
+                ) + &self.files.told(&turn.conversation_id, &turn.files, true)
             }
             Err(error) => {
                 log("could not read the conversation again", &error);
@@ -327,7 +396,17 @@ impl Inner {
             }
         };
         self.engines
-            .answer(turn, None, &files, &story, stop, draft)
+            .answer(
+                turn,
+                &access,
+                Told {
+                    session: None,
+                    prompt: &story,
+                },
+                &files,
+                stop,
+                draft,
+            )
             .await
     }
 
@@ -373,8 +452,23 @@ fn lost_session(answer: &Result<Answer, EngineError>) -> bool {
     }
 }
 
+/// The answer of a turn whose service of models was removed.
+fn service_gone() -> Answer {
+    Answer {
+        outcome: TurnOutcome {
+            status: TurnStatus::Failed(TurnFailure {
+                kind: EngineFailure::Other,
+                message: "the service of this model was removed".to_owned(),
+            }),
+            usage: TokenUsage::default(),
+            cost_usd: None,
+        },
+        session: None,
+    }
+}
+
 fn conclude(
-    profile: &Profile,
+    turn: &StartedTurn,
     answer: Result<Answer, EngineError>,
     text: String,
     at: i64,
@@ -385,6 +479,7 @@ fn conclude(
             let failure = Failure {
                 kind: FailureKind::Other,
                 message: error.to_string(),
+                resets_at: None,
             };
             return TurnEnd {
                 at,
@@ -395,12 +490,16 @@ fn conclude(
             };
         }
     };
-    let usage = usage_of(profile.engine, &profile.model, &outcome);
-    let (result, session) = match outcome.status {
-        TurnStatus::Completed => (TurnResult::Done, session),
-        TurnStatus::Interrupted => (TurnResult::Stopped, session),
-        // The request may not have entered the session, so it goes again next time.
-        TurnStatus::Failed(failure) => (TurnResult::Failed(translate(failure)), None),
+    let usage = usage_of(
+        turn.agent.profile.engine,
+        &turn.agent.profile.model,
+        &turn.via,
+        &outcome,
+    );
+    let result = match outcome.status {
+        TurnStatus::Completed => TurnResult::Done,
+        TurnStatus::Interrupted => TurnResult::Stopped,
+        TurnStatus::Failed(failure) => TurnResult::Failed(translate(failure)),
     };
     TurnEnd {
         at,
@@ -412,16 +511,19 @@ fn conclude(
 }
 
 /// What a turn took, with the cost worked out from the tokens when the engine does not say.
-pub(crate) fn usage_of(engine: Engine, model: &str, outcome: &TurnOutcome) -> Usage {
+/// What another service charges is not known here, and is never taken for nothing.
+pub(crate) fn usage_of(engine: Engine, model: &str, via: &Via, outcome: &TurnOutcome) -> Usage {
     let count = |tokens: u64| i64::try_from(tokens).unwrap_or(i64::MAX);
-    let estimated = outcome.cost_usd.is_none() && engine == Engine::Codex;
+    let priced = matches!(via, Via::Account(_));
+    let estimated = priced && outcome.cost_usd.is_none() && engine == Engine::Codex;
+    let cost_usd = outcome
+        .cost_usd
+        .or_else(|| estimated.then(|| prices::estimate(model_of(model).1, outcome.usage)));
     Usage {
         input: count(outcome.usage.input),
         cached_input: count(outcome.usage.cached_input),
         output: count(outcome.usage.output),
-        cost_usd: outcome
-            .cost_usd
-            .or_else(|| estimated.then(|| prices::estimate(model, outcome.usage))),
+        cost_usd: cost_usd.filter(|_| priced),
         estimated,
     }
 }
@@ -436,5 +538,6 @@ fn translate(failure: TurnFailure) -> Failure {
             _ => FailureKind::Other,
         },
         message: failure.message,
+        resets_at: None,
     }
 }

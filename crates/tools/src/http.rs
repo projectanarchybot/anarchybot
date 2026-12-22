@@ -2,7 +2,7 @@
 //! connections kept and reused, and nothing followed by itself, so that a key only ever goes to
 //! the address it was given for.
 
-use std::{str::FromStr, time::Duration};
+use std::{net::IpAddr, str::FromStr, time::Duration};
 
 use http_body_util::{BodyExt, Full};
 use hyper::{Request, Response, Uri, body::Bytes, body::Incoming};
@@ -12,7 +12,7 @@ use hyper_util::{
     rt::TokioExecutor,
 };
 
-use crate::wall::{Reach, Resolver, reach};
+use crate::wall::{Reach, Resolver, is_metadata_ip, is_number, reach};
 
 const CONNECT: Duration = Duration::from_secs(5);
 /// Connections not used for this long are closed.
@@ -72,6 +72,40 @@ impl Address {
     #[must_use]
     pub fn host(&self) -> &str {
         self.0.host().unwrap_or_default()
+    }
+
+    /// Whether it is where a cloud tells a machine about itself, secrets included. A name is
+    /// judged by what is written; [`Address::resolves_to_metadata`] asks what it stands for.
+    #[must_use]
+    pub fn is_metadata(&self) -> bool {
+        let host = self.0.host().unwrap_or_default();
+        let bare = host.trim_start_matches('[').trim_end_matches(']');
+        if let Ok(ip) = bare.parse::<IpAddr>() {
+            return is_metadata_ip(ip);
+        }
+        let name = host.trim_end_matches('.').to_ascii_lowercase();
+        matches!(name.as_str(), "metadata" | "metadata.google.internal" | "metadata.goog")
+            // Written as one number, it may be any of them.
+            || is_number(&name)
+    }
+
+    /// [`Address::is_metadata`] of every address the name stands for right now.
+    pub async fn resolves_to_metadata(&self) -> bool {
+        let Some(host) = self.0.host() else {
+            return false;
+        };
+        let port = self.0.port_u16().unwrap_or(443);
+        // A name that stands for nothing is found out when it is asked.
+        let found = tokio::net::lookup_host((host, port)).await;
+        self.is_metadata() || found.is_ok_and(|mut all| all.any(|at| is_metadata_ip(at.ip())))
+    }
+
+    /// The address of something under it, like `models` under `https://example.com/v1`.
+    #[must_use]
+    pub(crate) fn join(&self, part: &str) -> Option<Uri> {
+        let base = self.0.to_string();
+        let base = base.split('?').next()?.trim_end_matches('/');
+        Uri::from_str(&format!("{base}/{part}")).ok()
     }
 
     pub(crate) fn uri(&self) -> Uri {
@@ -224,6 +258,36 @@ mod tests {
                 "{address}"
             );
         }
+        Ok(())
+    }
+
+    #[test]
+    fn where_a_cloud_tells_of_the_machine_is_known() -> Result<(), BadAddress> {
+        for (address, metadata) in [
+            ("http://169.254.169.254/latest", true),
+            ("https://169.254.170.2/", true),
+            ("http://[::ffff:169.254.169.254]/", true),
+            ("http://[fd00:ec2::254]/", true),
+            ("http://100.100.100.200/", true),
+            ("http://metadata.google.internal/", true),
+            ("http://Metadata/", true),
+            ("http://2852039166/", true),
+            ("http://127.0.0.1/", false),
+            ("http://192.168.0.2/", false),
+            ("https://example.com/", false),
+        ] {
+            assert_eq!(
+                Address::parse(address)?.is_metadata(),
+                metadata,
+                "{address}"
+            );
+        }
+        assert_eq!(
+            Address::parse("http://localhost:1/v1/")?
+                .join("models")
+                .map(|uri| uri.to_string()),
+            Some("http://localhost:1/v1/models".to_owned())
+        );
         Ok(())
     }
 

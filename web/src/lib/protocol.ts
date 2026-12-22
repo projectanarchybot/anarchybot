@@ -99,7 +99,8 @@ export type Workspace = {
   project?: Project
   projects: (Project & { conversations: number })[]
   /** What can be chosen for an agent. */
-  models: Record<Engine, string[]>
+  /** `providers`: the services of models added by the person, whose models run through Codex. */
+  models: Record<Engine, string[]> & { providers?: ProviderModels[] }
   agents: Agent[]
   conversations: ConversationSummary[]
   spend?: Spend
@@ -157,6 +158,8 @@ export type AgentUsage = {
   spentUsd: number
   /** Part of `spentUsd` was worked out from tokens. */
   estimated?: true
+  /** Some of it ran on a model whose cost is not known, which `spentUsd` leaves out. */
+  unpriced?: true
   limitUsd?: number
 }
 
@@ -213,11 +216,15 @@ export type Message = {
   readBy?: string
   /** The name of the routine that wrote it in the place of the person. */
   routine?: string
+  switched?: Switched
   /** Set on an answer a teammate asked for. `insteadOf` is who was asked and could not answer. */
   asked?: { agentId: string; task: string; insteadOf?: string }
 }
 
 /** `last` was asked last, `role` is who the words call for, `only` is alone in the conversation. */
+/** The answer is the first of another account than the one before, whose session does not go along. */
+export type Switched = { account: string; why: 'limit' | 'changed' }
+
 export type Chosen = { agentId: string; why: 'last' | 'role' | 'only' }
 
 export type FailureKind = 'signedOut' | 'quotaExceeded' | 'overloaded' | 'contextFull' | 'serverStopped' | 'other'
@@ -229,8 +236,10 @@ export type Activity = { agentId: string } & (
   | { state: 'waiting'; since: number; messageId: string; approval: Doing }
   | { state: 'done'; tookMs: number }
   | { state: 'stopped' }
+  /** A usage limit was reached, and it goes on by itself at `until`. */
+  | { state: 'paused'; until: number }
   /** `message` is technical, shown only when the kind says nothing. */
-  | { state: 'failed'; kind: FailureKind; message: string }
+  | { state: 'failed'; kind: FailureKind; message: string; resetsAt?: number }
   | { state: 'limit'; usedUsd: number; limitUsd: number; of: 'agent' | 'all'; estimated?: true }
 )
 
@@ -301,7 +310,7 @@ export type RoutinePlan = {
   where: 'same' | 'new'
 }
 
-export type RunStatus = 'queued' | 'running' | 'waiting' | 'done' | 'stopped' | 'failed' | 'limit'
+export type RunStatus = 'queued' | 'running' | 'waiting' | 'done' | 'stopped' | 'paused' | 'failed' | 'limit'
 
 export type Run = { at: number; status: RunStatus; tookMs?: number; spentUsd?: number; conversationId: string; messageId: string }
 
@@ -443,6 +452,31 @@ export type EngineInfo = {
   keyEnd?: string
 }
 
+/** One of the accounts of a tool. Only one of each tool is in use. */
+export type AccountInfo = {
+  id: string
+  engine: Engine
+  /** Empty while the person has given it none. */
+  name: string
+  chosen?: true
+  account?: 'login' | 'key'
+  keyEnd?: string
+  /** What the person types in a terminal to sign it in. */
+  command: string
+  /** When a limit it reached comes back. */
+  resetsAt?: number
+}
+
+export type ProviderModels = { id: string; name: string; models: string[] }
+
+/** A service of models. `keyEnd` is there when a key is kept, empty when too short to show. */
+export type ProviderInfo = ProviderModels & { address: string; keyEnd?: string }
+
+export type ServiceProblem = 'address' | 'noModels' | 'offline' | 'redirect' | 'key' | 'noResponses' | 'failing'
+
+/** What a service of models said when it was tried. */
+export type ServiceReport = { models: string[]; problem?: ServiceProblem }
+
 export type Connector = {
   id: string
   name: string
@@ -510,6 +544,9 @@ export type TerminalLine = { type(bytes: Uint8Array): void; close(): void }
 
 export type Settings = {
   engines: EngineInfo[]
+  accounts: AccountInfo[]
+  providers: ProviderInfo[]
+  choices: { autoSwitch: boolean; autoWait: boolean }
   limitUsd?: number
   connectors: Connector[]
   secrets: Secret[]
@@ -578,6 +615,8 @@ export type Question =
   | { type: 'answer'; approvalId: string; answer: Answer }
   /** The latest requests already answered or expired, newest first. */
   | { type: 'answered' }
+  /** Tries a service of models without keeping anything. */
+  | { type: 'testProvider'; id?: string; address: string; key?: string }
   /** What agents asked of one another since `since`, newest first. */
   | { type: 'handoffs'; since: number }
   /** A coordinator proposes agents for `goal`. None of them exists until the person creates it. */
@@ -643,6 +682,13 @@ export type SettingsQuestion =
   | { type: 'setKey'; engine: Engine; key?: string }
   /** Opens the login of the tool on the computer of the server; answered when it ends. */
   | { type: 'connect'; engine: Engine }
+  /** Creates an account, or changes its name or key. Without a key keeps it, and an empty one removes it. */
+  | { type: 'putAccount'; id: string; engine: Engine; name: string; key?: string }
+  | { type: 'useAccount'; id: string }
+  | { type: 'removeAccount'; id: string }
+  | { type: 'setAccountChoices'; autoSwitch: boolean; autoWait: boolean }
+  | { type: 'putProvider'; id: string; name: string; address: string; key?: string; models: string[] }
+  | { type: 'removeProvider'; id: string }
   | { type: 'setLimit'; limitUsd?: number }
   | { type: 'putConnector'; id: string; name: string; address: string; key?: string; on: boolean }
   | { type: 'removeConnector'; id: string }
@@ -671,7 +717,7 @@ export type Order =
   | { type: 'steer'; conversationId: string; agentId: string; message: NewMessage }
   /** Another agent answers a message the server had given to one of its choice. */
   | { type: 'reassign'; conversationId: string; messageId: string; agentId: string }
-  | { type: 'stop' | 'resume'; conversationId: string; agentId: string }
+  | { type: 'stop' | 'resume' | 'waitReset'; conversationId: string; agentId: string }
   | { type: 'renameConversation'; conversationId: string; title: string }
   | { type: 'removeConversation'; conversationId: string }
   | { type: 'removeAttachment'; conversationId: string; id: string }
@@ -688,6 +734,7 @@ type ReplyData = {
   lines: DiffLine[]
   answered: AnsweredRequest[]
   settings: Settings
+  service: ServiceReport
   code: string
   found: Found[]
   usage: MonthUsage
@@ -723,6 +770,13 @@ export const ANSWERED_IN = {
   settings: 'settings',
   setKey: 'settings',
   connect: 'settings',
+  putAccount: 'settings',
+  useAccount: 'settings',
+  removeAccount: 'settings',
+  setAccountChoices: 'settings',
+  putProvider: 'settings',
+  removeProvider: 'settings',
+  testProvider: 'service',
   setLimit: 'settings',
   putConnector: 'settings',
   removeConnector: 'settings',
@@ -792,6 +846,8 @@ export interface Connection {
   reassign(conversationId: string, messageId: string, agentId: string): void
   stop(conversationId: string, agentId: string): void
   resume(conversationId: string, agentId: string): void
+  /** Lets a turn stopped by a limit go on by itself when the limit resets. */
+  waitReset(conversationId: string, agentId: string): void
   rename(conversationId: string, title: string): void
   remove(conversationId: string): void
   terminal(id: string, events: TerminalEvents): Promise<TerminalLine>

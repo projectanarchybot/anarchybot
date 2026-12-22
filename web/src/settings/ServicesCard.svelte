@@ -1,0 +1,43 @@
+<script lang="ts">
+  import { narrow } from '../lib/app.svelte'
+  import type { ProviderInfo } from '../lib/protocol'
+  import { t } from '../lib/page-texts'
+  import IconButton from '../ui/IconButton.svelte'
+  import Tag from '../ui/Tag.svelte'
+  import ItemRow from './ItemRow.svelte'
+  import ServiceDialog from './ServiceDialog.svelte'
+  import SettingsCard from './SettingsCard.svelte'
+
+  type Props = { providers: ProviderInfo[]; wanted: boolean }
+  let { providers, wanted }: Props = $props()
+
+  /** `new` adds one; a service changes it. */
+  let editing = $state.raw<ProviderInfo | 'new'>()
+
+  /** The key says more than the address, when there is one to show. */
+  function detail({ address, keyEnd }: ProviderInfo): string {
+    if (keyEnd) return t.services.keyEnding(keyEnd)
+    return new URL(address).host
+  }
+</script>
+
+<SettingsCard group="servicos" {wanted}>
+  {#snippet action()}
+    <IconButton icon="plus" label={t.services.add} look="field" size={narrow.current ? 44 : 36} iconSize={16} onclick={() => (editing = 'new')} />
+  {/snippet}
+  {#if providers.length === 0}<p class="text-13 text-muted">{t.services.none}</p>{/if}
+  <ul class="flex flex-col gap-2">
+    {#each providers as provider (provider.id)}
+      <ItemRow title={provider.name} detail={detail(provider)} onopen={() => (editing = provider)}>
+        {#snippet end()}
+          <Tag tone="green"><span class="size-1.5 rounded-full bg-green" aria-hidden="true"></span>{t.models.connected}</Tag>
+        {/snippet}
+      </ItemRow>
+    {/each}
+  </ul>
+  <p class="text-13 text-muted">{t.services.note}</p>
+</SettingsCard>
+
+{#if editing}
+  <ServiceDialog provider={editing === 'new' ? undefined : editing} onclose={() => (editing = undefined)} />
+{/if}

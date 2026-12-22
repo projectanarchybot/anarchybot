@@ -133,6 +133,7 @@ impl Store {
                 "DELETE FROM participants WHERE agent_id = ?1",
                 "DELETE FROM sessions WHERE agent_id = ?1",
                 "DELETE FROM turns WHERE agent_id = ?1 AND state = 'queued'",
+                "UPDATE turns SET state = 'stopped' WHERE agent_id = ?1 AND state = 'paused'",
                 "DELETE FROM memory_proposals WHERE agent_id = ?1",
                 "DELETE FROM skill_agents WHERE agent_id = ?1",
                 "DELETE FROM skill_proposals WHERE agent_id = ?1",

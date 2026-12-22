@@ -4,7 +4,7 @@
 use std::{
     future::Future,
     io,
-    net::{IpAddr, Ipv4Addr, SocketAddr},
+    net::{IpAddr, SocketAddr},
     pin::Pin,
     task::{Context, Poll},
 };
@@ -43,7 +43,7 @@ pub(crate) fn reach(host: &str) -> Reach {
 
 /// Whether the system would read the name as an IPv4 address written as one number, which may be
 /// anywhere.
-fn is_number(name: &str) -> bool {
+pub(crate) fn is_number(name: &str) -> bool {
     let (digits, radix) = match name.strip_prefix("0x") {
         Some(digits) => (digits, 16),
         None => (name, 10),
@@ -51,25 +51,25 @@ fn is_number(name: &str) -> bool {
     digits.chars().all(|digit| digit.is_digit(radix))
 }
 
+/// The addresses the clouds answer at about the machine that asks: all link-local ones, and the
+/// few that are not.
+pub(crate) fn is_metadata_ip(ip: IpAddr) -> bool {
+    match ip.to_canonical() {
+        IpAddr::V4(ip) => ip.is_link_local() || ip.octets() == [100, 100, 100, 200],
+        IpAddr::V6(ip) => ip.segments()[..2] == [0xfd00, 0x0ec2],
+    }
+}
+
 /// Where no address of a document may lead, whoever wrote it: what cloud machines keep their keys
 /// behind, and what is not one machine.
-pub(crate) fn is_never(ip: IpAddr) -> bool {
-    match ip.to_canonical() {
-        IpAddr::V4(ip) => {
-            ip.is_link_local()
-                || ip.is_unspecified()
-                || ip.is_multicast()
-                || ip.is_broadcast()
-                // Where one cloud answers about its machines, inside the range of carriers.
-                || ip == Ipv4Addr::new(100, 100, 100, 200)
+fn is_never(ip: IpAddr) -> bool {
+    is_metadata_ip(ip)
+        || match ip.to_canonical() {
+            IpAddr::V4(ip) => ip.is_unspecified() || ip.is_multicast() || ip.is_broadcast(),
+            IpAddr::V6(ip) => {
+                ip.is_unicast_link_local() || ip.is_unspecified() || ip.is_multicast()
+            }
         }
-        IpAddr::V6(ip) => {
-            ip.is_unicast_link_local()
-                || ip.is_unspecified()
-                || ip.is_multicast()
-                || ip.segments()[..2] == [0xfd00, 0x0ec2]
-        }
-    }
 }
 
 /// Whether an address is one of the web at large.

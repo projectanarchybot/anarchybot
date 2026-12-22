@@ -3,9 +3,11 @@
   import { t } from '../lib/page-texts'
   import IconButton from '../ui/IconButton.svelte'
   import Meter from '../ui/Meter.svelte'
+  import { more } from '../ui/moreIcons'
 
-  type Props = { limit: number | undefined; spent: number; estimated: boolean | undefined }
-  let { limit = $bindable(), spent, estimated }: Props = $props()
+  /** `unpriced`: what the model costs is not known. */
+  type Props = { limit: number | undefined; spent: number; estimated: boolean | undefined; unpriced: boolean }
+  let { limit = $bindable(), spent, estimated, unpriced }: Props = $props()
 
   const STEP_USD = 5
 
@@ -39,8 +41,9 @@
       value={limit ?? ''}
       oninput={(event) => type(event.currentTarget.valueAsNumber)}
     />
-    <IconButton icon="minus" label={t.form.lessLimit} look="field" disabled={limit === undefined} onclick={() => step(-STEP_USD)} />
+    <IconButton icon={more.minus} label={t.form.lessLimit} look="field" disabled={limit === undefined} onclick={() => step(-STEP_USD)} />
     <IconButton icon="plus" label={t.form.moreLimit} look="field" onclick={() => step(STEP_USD)} />
   </div>
   {#if limit !== undefined}<Meter value={spent / limit} bars={40} />{/if}
+  {#if unpriced}<p class="text-13 text-muted">{t.form.serviceCost}</p>{/if}
 </section>

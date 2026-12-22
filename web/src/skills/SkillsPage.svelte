@@ -15,6 +15,7 @@
   import SkillCards from './SkillCards.svelte'
   import SkillEditor from './SkillEditor.svelte'
   import SkillPanel from './SkillPanel.svelte'
+  import { more } from '../ui/moreIcons'
 
   type Props = { workspace: Workspace }
   let { workspace }: Props = $props()
@@ -35,7 +36,7 @@
 {#snippet add()}
   <div class="flex flex-none items-center gap-2">
     {#if !narrow.current}<KindSwitch {workspace} />{/if}
-    <IconButton icon="folderSearch" label={t.skills.importTitle} look="outline" size={narrow.current ? 44 : 40} disabled={full} onclick={() => (importing = true)} />
+    <IconButton icon={more.folderSearch} label={t.skills.importTitle} look="outline" size={narrow.current ? 44 : 40} disabled={full} onclick={() => (importing = true)} />
     {#if narrow.current}
       <IconButton icon="plus" label={t.skills.add} look="strong" size={44} disabled={full} onclick={() => (location.hash = skillHref(NEW_SKILL_ID))} />
     {:else}

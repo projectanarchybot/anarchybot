@@ -105,6 +105,8 @@ impl Folders {
                 claude: path("claude"),
                 codex: path("codex"),
             },
+            accounts: None,
+            sign_in_with: None,
             ping_every,
             telegram_api: self.away.clone(),
             push_service: self.away.clone(),

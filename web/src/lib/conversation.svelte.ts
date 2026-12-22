@@ -12,6 +12,7 @@ export class MessageView {
   readonly id: string
   readonly agentId: string | undefined
   readonly routine: string | undefined
+  readonly switched: Message['switched']
   readonly asked: Message['asked']
   readonly at: number
   /** What the person wrote, shown as it is. Agents write markdown, shown through `blocks`. */
@@ -32,6 +33,7 @@ export class MessageView {
     this.id = message.id
     this.agentId = message.agentId
     this.routine = message.routine
+    this.switched = message.switched
     this.asked = message.asked
     this.at = message.at
     this.plainText = message.text
@@ -203,8 +205,9 @@ const URGENCY: Record<Activity['state'], number> = {
   failed: 2,
   limit: 3,
   stopped: 4,
-  queued: 5,
-  done: 6,
+  paused: 5,
+  queued: 6,
+  done: 7,
 }
 
 function byUrgency(a: Activity, b: Activity): number {

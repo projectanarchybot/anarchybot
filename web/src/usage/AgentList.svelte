@@ -1,8 +1,7 @@
 <script lang="ts">
-  import { usd } from '../lib/format'
   import { t } from '../lib/page-texts'
   import AgentName from './AgentName.svelte'
-  import { share, type Row } from './rows'
+  import { share, spentOf, type Row } from './rows'
 
   type Props = { rows: Row[] }
   let { rows }: Props = $props()
@@ -19,7 +18,7 @@
   {#each rows as row (row.agent?.id ?? '')}
     <li class="flex items-center gap-3">
       <span class="flex min-w-0 flex-1"><AgentName agent={row.agent} detail={detail(row)} /></span>
-      <span class="flex-none font-semibold tabular-nums">{usd(row.spentUsd, row.estimated)}</span>
+      <span class="flex-none font-semibold tabular-nums">{spentOf(row)}</span>
     </li>
   {/each}
 </ul>

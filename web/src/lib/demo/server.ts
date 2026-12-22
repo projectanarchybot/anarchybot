@@ -40,6 +40,7 @@ import {
   profileOf,
   proposedFor,
   replies,
+  limits,
   states,
   teamwork,
   wholeFile,
@@ -50,11 +51,18 @@ import { DemoMemory } from './memory'
 import { DemoSkills } from './skills'
 import { changeRoutines, demoRoutines } from './routines'
 import { searchIn } from './search'
-import { changeSettings, demoSettings, emptySettings, signedTo, TYPED_CLIENT_ADDRESS } from './settings'
+import {
+  changeSettings,
+  demoSettings,
+  emptySettings,
+  signedTo,
+  triedService,
+  TYPED_CLIENT_ADDRESS,
+} from './settings'
 import { usageOf } from './usage'
 
 /** `live` keeps going by itself. The others stand still, to be looked at and measured. `first` is before any choice. */
-export type Scene = 'live' | 'still' | 'states' | 'offline' | 'hostile' | 'first' | 'team'
+export type Scene = 'live' | 'still' | 'states' | 'limits' | 'offline' | 'hostile' | 'first' | 'team'
 
 type Turn = { conversationId: string; agentId: string; text: string }
 
@@ -87,7 +95,14 @@ export class DemoServer implements Connection {
 
   constructor(scene: Scene) {
     this.#scene = scene
-    const list = scene === 'states' ? [states, ...conversations.slice(1)] : scene === 'hostile' ? [{ ...hostile, id: pix.id }] : scene === 'team' ? [teamwork] : conversations
+    const shownFirst = scene === 'states' ? states : scene === 'limits' ? limits : undefined
+    const list = shownFirst
+      ? [shownFirst, ...conversations.slice(1)]
+      : scene === 'hostile'
+        ? [{ ...hostile, id: pix.id }]
+        : scene === 'team'
+          ? [teamwork]
+          : conversations
     this.#conversations = new Map(list.map((conversation) => [conversation.id, conversation]))
     this.#memory = new DemoMemory(scene === 'first')
     this.#skills = new DemoSkills(scene === 'first')
@@ -207,6 +222,8 @@ export class DemoServer implements Connection {
         return this.#stopAssembly?.()
       case 'newCallAddress':
         return { url: `http://127.0.0.1:4173/call/${question.id}`, secret: 'demo-secret' }
+      case 'testProvider':
+        return triedService(question.address)
       default:
         this.#settings = changeSettings(this.#settings, question)
         if (question.type === 'setLimit' && this.#workspace.spend) {
@@ -380,6 +397,10 @@ export class DemoServer implements Connection {
 
   resume(conversationId: string, agentId: string): void {
     this.#queue({ conversationId, agentId, text: 'Continuando de onde parei. Falta só rodar os testes de novo.' })
+  }
+
+  waitReset(conversationId: string, agentId: string): void {
+    this.#setActivity(conversationId, agentId, { agentId, state: 'paused', until: Date.now() + 3_600_000 })
   }
 
   rename(conversationId: string, title: string): void {
@@ -580,7 +601,7 @@ export class DemoServer implements Connection {
   }
 }
 
-const SCENES: readonly Scene[] = ['live', 'still', 'states', 'offline', 'hostile', 'first', 'team']
+const SCENES: readonly Scene[] = ['live', 'still', 'states', 'limits', 'offline', 'hostile', 'first', 'team']
 
 export function readScene(wanted: string): Scene {
   return SCENES.find((scene) => scene === wanted) ?? 'live'

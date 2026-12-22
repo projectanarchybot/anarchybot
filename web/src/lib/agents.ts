@@ -72,3 +72,6 @@ function written(one: Profile): string {
     [delegates, [...calls].sort(), depth, fallback],
   ])
 }
+
+/** A model as the person knows it: one of a service is written with the service before it. */
+export const modelName = (model: string): string => model.replace(/^@[^:]+:/, '')

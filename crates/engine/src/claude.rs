@@ -869,6 +869,12 @@ struct QuotaLine {
 
 #[derive(Deserialize)]
 struct QuotaInfo {
+    /// `rejected` when the limit kept the request from going.
+    #[serde(default)]
+    status: Option<String>,
+    /// When what rejected it comes back.
+    #[serde(default, rename = "resetsAt")]
+    resets_at: Option<u64>,
     #[serde(default, rename = "unifiedWindows")]
     windows: QuotaWindows,
 }
@@ -891,8 +897,9 @@ impl QuotaLine {
         const FIVE_HOURS: u64 = 5 * 60;
         const SEVEN_DAYS: u64 = 7 * 24 * 60;
 
-        let windows = self.rate_limit_info.windows;
-        let windows: Vec<_> = [
+        let info = self.rate_limit_info;
+        let windows = info.windows;
+        let mut windows: Vec<_> = [
             (FIVE_HOURS, windows.five_hour),
             (SEVEN_DAYS, windows.seven_day),
         ]
@@ -906,6 +913,15 @@ impl QuotaLine {
             })
         })
         .collect();
+        // Some limits have no window of their own here: the one that rejected is told apart.
+        let exhausted = windows.iter().any(|window| window.used_percent >= 100.0);
+        if info.status.as_deref() == Some("rejected") && !exhausted {
+            windows.push(QuotaWindow {
+                minutes: None,
+                used_percent: 100.0,
+                resets_at: info.resets_at,
+            });
+        }
         (!windows.is_empty()).then_some(EngineEvent::Quota(windows))
     }
 }
@@ -995,6 +1011,20 @@ mod tests {
         ] {
             assert_eq!(event(&mut parser, line, false), None, "{line}");
         }
+    }
+
+    #[test]
+    fn a_rejection_without_a_window_of_its_own_is_full() {
+        let line = r#"{"type":"rate_limit_event","rate_limit_info":{"status":"rejected","resetsAt":1700000000,"rateLimitType":"seven_day_opus","unifiedWindows":{}}}"#;
+
+        assert_eq!(
+            event(&mut Parser::default(), line, false),
+            Some(EngineEvent::Quota(vec![QuotaWindow {
+                minutes: None,
+                used_percent: 100.0,
+                resets_at: Some(1_700_000_000),
+            }]))
+        );
     }
 
     #[test]

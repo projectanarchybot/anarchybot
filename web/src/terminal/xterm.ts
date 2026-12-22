@@ -41,8 +41,10 @@ export function showTerminal(host: HTMLElement, hooks: Hooks): { dispose(): void
   terminal.open(host)
   terminal.onResize(({ cols, rows }) => hooks.resized(cols, rows))
 
-  // What was shown before is shown again, and the answers it draws from the terminal are not typed anew.
+  // What was shown before is shown again, and the answers it draws from the terminal are not typed anew. What the
+  // person types meanwhile waits: unlike those answers, it does not begin with an escape.
   let typing = false
+  let early = ''
   const line = hooks.connect({
     output(bytes, replay, shown) {
       if (!replay) return terminal.write(bytes, shown)
@@ -50,6 +52,8 @@ export function showTerminal(host: HTMLElement, hooks: Hooks): { dispose(): void
       terminal.reset()
       terminal.write(bytes, () => {
         typing = true
+        type(encoder.encode(early))
+        early = ''
         hooks.resized(terminal.cols, terminal.rows)
       })
     },
@@ -57,7 +61,10 @@ export function showTerminal(host: HTMLElement, hooks: Hooks): { dispose(): void
   })
   const encoder = new TextEncoder()
   const type = (bytes: Uint8Array) => void line.then((one) => one.type(bytes))
-  terminal.onData((typed) => typing && type(encoder.encode(typed)))
+  terminal.onData((typed) => {
+    if (typing) type(encoder.encode(typed))
+    else if (!typed.startsWith('\x1b')) early += typed
+  })
   // Mouse reports are bytes, not text.
   terminal.onBinary((typed) => typing && type(Uint8Array.from(typed, (one) => one.charCodeAt(0))))
 

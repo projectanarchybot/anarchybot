@@ -174,6 +174,8 @@ impl Store {
                 TurnState::Stopped => Some(Outcome::Stopped),
                 TurnState::Limit => Some(Outcome::OverLimit),
                 TurnState::Failed => Some(Outcome::Failed(failure.unwrap_or(FailureKind::Other))),
+                // What a teammate asked never waits for a limit: it is told of it at once.
+                TurnState::Paused => Some(Outcome::Failed(FailureKind::QuotaExceeded)),
             })
         })
         .await

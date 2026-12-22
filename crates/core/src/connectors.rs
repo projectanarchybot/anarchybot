@@ -11,9 +11,7 @@ use std::{
 };
 
 use anarchy_store::{Connector, ConnectorError, ConnectorId, StoreError};
-use anarchy_tools::{
-    Address, Http, McpError, McpServer, McpTool, Oauth, ToolReply, text::is_hidden,
-};
+use anarchy_tools::{Address, Http, McpError, McpServer, McpTool, Oauth, ToolReply};
 use serde_json::Value;
 use tokio::{
     task::JoinSet,
@@ -21,14 +19,15 @@ use tokio::{
 };
 use zeroize::Zeroizing;
 
-use crate::{Core, CoreError, Event, Inner, log, logins::Held, signin::Flows, vault::Secret};
+use crate::{
+    Core, CoreError, Event, Inner, log, logins::Held, named, signin::Flows, vault::Secret,
+};
 
 /// A connector that did not answer is tried again after this.
 const RETRY_AFTER: Duration = Duration::from_secs(30);
 /// How long a turn waits for a list that was never read.
 const FIRST_LOOK: Duration = Duration::from_secs(3);
-const LONGEST_NAME: usize = 40;
-const LONGEST_KEY: usize = 4_000;
+pub(crate) const LONGEST_KEY: usize = 4_000;
 
 /// A connector that is on.
 pub(crate) struct Link {
@@ -531,10 +530,7 @@ impl Core {
         on: bool,
     ) -> Result<(), CoreError> {
         let inner = &self.inner;
-        let name = name.trim().to_owned();
-        if !(1..=LONGEST_NAME).contains(&name.chars().count()) || name.contains(is_hidden) {
-            return Err(CoreError::Invalid("this name cannot be used"));
-        }
+        let name = named(name)?;
         let address = address.trim().to_owned();
         let parsed = self::address(&address)?;
         let connectors = inner.store.connectors().await?;
@@ -544,16 +540,13 @@ impl Core {
         }
         let before = connectors.into_iter().find(|one| one.id == id);
         let kept = before.clone().filter(|one| one.address == address);
-        let key = match key {
-            Some(key) if !key.expose().is_empty() => {
-                let value = key.expose();
-                if value.len() > LONGEST_KEY || !value.bytes().all(|byte| byte.is_ascii_graphic()) {
-                    return Err(CoreError::Invalid("this key cannot be used"));
-                }
-                Some(inner.accounts.vault()?.seal(&key_id(&id), &key)?)
-            }
-            _ => kept.as_ref().and_then(|kept| kept.key.clone()),
-        };
+        let typed = inner
+            .accounts
+            .seal_typed(&key_id(&id), key.as_ref(), LONGEST_KEY)?;
+        // An empty one keeps what there is.
+        let key = typed
+            .flatten()
+            .or_else(|| kept.as_ref().and_then(|kept| kept.key.clone()));
         if key.is_some() && !parsed.may_carry_a_key() {
             return Err(CoreError::Invalid(
                 "a key only goes over https, or to this machine or a private network",

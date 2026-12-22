@@ -1,13 +1,17 @@
 //! What goes through the socket. The other side of it is `web/src/lib/protocol.ts`.
 
-use anarchy_core::{Activity, ActivityState, Changes, DiffLine, Event, FoundSkill, Secret};
+use anarchy_core::{
+    Activity, ActivityState, Changes, DiffLine, Event, FoundSkill, ProviderProblem, Secret,
+    ServiceProblem,
+};
 use anarchy_store::{
-    Agent, AgentId, AgentSpending, Answer, Approval, ApprovalId, Asked, Attachment, AttachmentId,
-    BrowserId, Chosen, Color, ConnectorError, ConnectorId, ConversationId, Engine, FailureKind,
-    Found, Handoff, Language, MemoryOverview, MemoryPage, Message, MessageId, MonthUsage, Note,
-    NoteId, NoticeKinds, NoticePreferences, NoticeWay, PageDraft, PageFound, PageId, PageVersion,
-    Profile, ProjectId, ProposalId, Routine, RoutineId, RoutinePlan, SecretId, Shape, Skill,
-    SkillDraft, SkillId, SkillVersion, SkillsOverview, Step, StepKind, Teamwork,
+    AccountId, Agent, AgentId, AgentSpending, Answer, Approval, ApprovalId, Asked, Attachment,
+    AttachmentId, BrowserId, Chosen, Color, ConnectorError, ConnectorId, ConversationId, Engine,
+    FailureKind, Found, Handoff, Language, MemoryOverview, MemoryPage, Message, MessageId,
+    MonthUsage, Note, NoteId, NoticeKinds, NoticePreferences, NoticeWay, PageDraft, PageFound,
+    PageId, PageVersion, Profile, ProjectId, ProposalId, ProviderId, Routine, RoutineId,
+    RoutinePlan, SecretId, Shape, Skill, SkillDraft, SkillId, SkillVersion, SkillsOverview, Step,
+    StepKind, Teamwork,
 };
 use axum::extract::ws::Utf8Bytes;
 use serde::{Deserialize, Serialize};
@@ -70,6 +74,11 @@ pub(crate) enum Command {
         agent_id: AgentId,
     },
     Resume {
+        conversation_id: ConversationId,
+        agent_id: AgentId,
+    },
+    /// What a usage limit stopped goes on by itself when the limit comes back.
+    WaitReset {
         conversation_id: ConversationId,
         agent_id: AgentId,
     },
@@ -139,6 +148,40 @@ pub(crate) enum Command {
     },
     Connect {
         engine: Engine,
+    },
+    /// Creates an account, or changes its name or key.
+    PutAccount {
+        id: AccountId,
+        engine: Engine,
+        name: String,
+        key: Option<Secret>,
+    },
+    UseAccount {
+        id: AccountId,
+    },
+    RemoveAccount {
+        id: AccountId,
+    },
+    /// What is done at a usage limit.
+    SetAccountChoices {
+        auto_switch: bool,
+        auto_wait: bool,
+    },
+    PutProvider {
+        id: ProviderId,
+        name: String,
+        address: String,
+        key: Option<Secret>,
+        models: Vec<String>,
+    },
+    RemoveProvider {
+        id: ProviderId,
+    },
+    /// Tries a service of models without keeping anything.
+    TestProvider {
+        id: Option<ProviderId>,
+        address: String,
+        key: Option<Secret>,
     },
     PutSecret {
         id: SecretId,
@@ -435,6 +478,34 @@ pub(crate) enum Payload {
     Preview(PreviewPorts),
     PreviewUrl(String),
     SignIn(SignInNext),
+    Service(ServiceReport),
+}
+
+/// What a service of models said when it was tried.
+#[derive(Debug, Serialize)]
+pub(crate) struct ServiceReport {
+    pub(crate) models: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) problem: Option<&'static str>,
+}
+
+impl From<Result<Vec<String>, ProviderProblem>> for ServiceReport {
+    fn from(tried: Result<Vec<String>, ProviderProblem>) -> Self {
+        let (models, problem) = match tried {
+            Ok(models) => (models, None),
+            Err(problem) => (Vec::new(), Some(problem)),
+        };
+        let problem = problem.map(|problem| match problem {
+            ProviderProblem::Address => "address",
+            ProviderProblem::NoModels => "noModels",
+            ProviderProblem::Service(ServiceProblem::Unreachable) => "offline",
+            ProviderProblem::Service(ServiceProblem::Redirects) => "redirect",
+            ProviderProblem::Service(ServiceProblem::Refused) => "key",
+            ProviderProblem::Service(ServiceProblem::NoResponses) => "noResponses",
+            ProviderProblem::Service(ServiceProblem::Failing) => "failing",
+        });
+        Self { models, problem }
+    }
 }
 
 /// The terminals the browser has in the project of the tab.
@@ -487,6 +558,9 @@ pub(crate) struct Folder {
 #[derive(Debug, Serialize)]
 pub(crate) struct Settings {
     pub(crate) engines: Vec<EngineInfo>,
+    pub(crate) accounts: Vec<AccountInfo>,
+    pub(crate) providers: Vec<ProviderInfo>,
+    pub(crate) choices: AccountChoices,
     pub(crate) connectors: Vec<ConnectorInfo>,
     pub(crate) secrets: Vec<SecretInfo>,
     pub(crate) backup: BackupReport,
@@ -541,11 +615,51 @@ pub(crate) struct EngineInfo {
     pub(crate) key_end: Option<String>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, Copy, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) enum Account {
     Login,
     Key,
+}
+
+/// One of the accounts of a tool.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct AccountInfo {
+    pub(crate) id: AccountId,
+    pub(crate) engine: Engine,
+    /// Empty while the person has given it none.
+    pub(crate) name: String,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) chosen: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) account: Option<Account>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) key_end: Option<String>,
+    /// What the person types to sign it in.
+    pub(crate) command: String,
+    /// When a limit it reached comes back.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) resets_at: Option<i64>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ProviderInfo {
+    pub(crate) id: ProviderId,
+    pub(crate) name: String,
+    pub(crate) address: String,
+    /// Present when a key is kept, empty when it is too short to show any of it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) key_end: Option<String>,
+    pub(crate) models: Vec<String>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct AccountChoices {
+    pub(crate) auto_switch: bool,
+    pub(crate) auto_wait: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -671,6 +785,16 @@ pub(crate) struct ProjectListing {
 pub(crate) struct Choices<'a> {
     pub(crate) claude: &'a [&'a str],
     pub(crate) codex: &'a [String],
+    #[serde(skip_serializing_if = "<[_]>::is_empty")]
+    pub(crate) providers: &'a [ProviderModels],
+}
+
+/// The models of one service, which run through Codex.
+#[derive(Debug, Serialize)]
+pub(crate) struct ProviderModels {
+    pub(crate) id: ProviderId,
+    pub(crate) name: String,
+    pub(crate) models: Vec<String>,
 }
 
 /// An agent, as the screen needs it.
@@ -809,9 +933,14 @@ enum State {
         took_ms: i64,
     },
     Stopped,
+    Paused {
+        until: i64,
+    },
     Failed {
         kind: &'static str,
         message: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        resets_at: Option<i64>,
     },
 }
 
@@ -862,6 +991,7 @@ impl From<Activity> for Doing {
             },
             ActivityState::Done { took_ms } => State::Done { took_ms },
             ActivityState::Stopped => State::Stopped,
+            ActivityState::Paused { until } => State::Paused { until },
             ActivityState::Failed(failure) => State::Failed {
                 kind: match failure.kind {
                     FailureKind::SignedOut => "signedOut",
@@ -872,6 +1002,7 @@ impl From<Activity> for Doing {
                     FailureKind::Other => "other",
                 },
                 message: failure.message,
+                resets_at: failure.resets_at,
             },
         };
         Self { agent_id, state }
@@ -973,7 +1104,7 @@ impl Change {
                 conversation_id.clone(),
                 Self::Message {
                     conversation_id,
-                    message,
+                    message: *message,
                 },
             ),
             Event::Text {

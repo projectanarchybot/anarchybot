@@ -24,6 +24,20 @@ pub enum CodexAccess {
 
 /// The permission profile made here.
 const PROFILE: &str = "anarchy";
+/// What a service of models other than the tool's own goes by in the settings of a thread.
+pub(super) const PROVIDER: &str = "anarchy";
+/// The variable the tool reads the key of such a service from.
+pub const PROVIDER_KEY: &str = "ANARCHY_PROVIDER_KEY";
+
+/// A service that speaks the Responses API, the only protocol the tool takes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CodexProvider {
+    pub name: String,
+    /// What the paths of the API are under, like `http://localhost:11434/v1`.
+    pub base_url: String,
+    /// Whether a key is given in [`PROVIDER_KEY`].
+    pub has_key: bool,
+}
 
 impl CodexAccess {
     pub(super) fn approval_policy(self) -> &'static str {
@@ -48,6 +62,7 @@ pub(super) fn thread_config(
     web: bool,
     package: Option<&Path>,
     read_also: &[PathBuf],
+    provider: Option<&CodexProvider>,
 ) -> Value {
     // A trusted folder may bring rules that run commands without asking, and Codex trusts by
     // itself the folder it may write in. So the folder and all above it are said not to be.
@@ -70,6 +85,21 @@ pub(super) fn thread_config(
         },
         "web_search": if web { "live" } else { "disabled" },
     });
+    if let Some(provider) = provider {
+        let mut service = json!({
+            "name": provider.name,
+            "base_url": provider.base_url,
+            "wire_api": "responses",
+        });
+        if provider.has_key {
+            service["env_key"] = PROVIDER_KEY.into();
+        }
+        config["model_providers"] = json!({PROVIDER: service});
+        // The key is for the tool alone: nothing it runs may read it in its environment.
+        config["shell_environment_policy"] = json!({"exclude": [PROVIDER_KEY]});
+        // Searching is something of the service of the tool itself.
+        config["web_search"] = "disabled".into();
+    }
     if access != CodexAccess::AskEverything {
         let mut filesystem = json!({":minimal": "read", ":workspace_roots": {".": "read"}});
         for folder in package
@@ -105,15 +135,13 @@ pub(super) fn package_of(program: &Path) -> Option<PathBuf> {
     Some(package.to_owned())
 }
 
-/// Makes `home` a Codex home that shares only the account of the person. Their own settings,
-/// rules, hooks and servers would let things run without asking.
+/// Makes `home` a Codex home without settings, rules, hooks or servers, which would let things
+/// run without asking.
 ///
 /// # Errors
 ///
 /// Fails when the folder cannot be prepared.
-pub fn private_home(home: &Path) -> io::Result<()> {
-    const ACCOUNT: &str = "auth.json";
-
+pub fn clean_home(home: &Path) -> io::Result<()> {
     fs::DirBuilder::new()
         .recursive(true)
         .mode(0o700)
@@ -121,8 +149,18 @@ pub fn private_home(home: &Path) -> io::Result<()> {
     for name in ["config.toml", "hooks.json"] {
         ignore_missing(fs::remove_file(home.join(name)))?;
     }
-    ignore_missing(fs::remove_dir_all(home.join("rules")))?;
+    ignore_missing(fs::remove_dir_all(home.join("rules")))
+}
 
+/// A [`clean_home`] that shares the account of the person, and only it.
+///
+/// # Errors
+///
+/// Fails when the folder cannot be prepared.
+pub fn private_home(home: &Path) -> io::Result<()> {
+    const ACCOUNT: &str = "auth.json";
+
+    clean_home(home)?;
     let theirs = env::var_os("CODEX_HOME")
         .map(PathBuf::from)
         .or_else(|| env::var_os("HOME").map(|home| Path::new(&home).join(".codex")));
@@ -159,7 +197,35 @@ mod tests {
             false,
             Some(Path::new("/opt/codex")),
             &[PathBuf::from("/data/files/c1")],
+            None,
         )
+    }
+
+    #[test]
+    fn a_key_of_another_service_is_kept_from_what_runs() {
+        let service = CodexProvider {
+            name: "Local".to_owned(),
+            base_url: "http://localhost:1/v1".to_owned(),
+            has_key: true,
+        };
+        let config = thread_config(
+            Path::new("/work"),
+            CodexAccess::AskEverything,
+            true,
+            true,
+            None,
+            &[],
+            Some(&service),
+        );
+
+        let given = &config["model_providers"][PROVIDER];
+        assert_eq!(given["env_key"], PROVIDER_KEY);
+        assert_eq!(given["wire_api"], "responses");
+        assert_eq!(
+            config["shell_environment_policy"]["exclude"][0],
+            PROVIDER_KEY
+        );
+        assert_eq!(config["web_search"], "disabled");
     }
 
     #[test]
