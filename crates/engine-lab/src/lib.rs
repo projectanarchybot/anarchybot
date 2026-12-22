@@ -11,6 +11,7 @@ use std::{
 use anarchy_engine::{
     Conversation, EngineError, EngineEvent, Launch, TurnOutcome, claude::ClaudeOptions,
 };
+use serde_json::{Value, json};
 use uuid::Uuid;
 
 pub use browser::Browser;
@@ -25,6 +26,15 @@ pub const RECORD_STARTS: &str = "record-starts";
 /// A file that, in that folder, makes the fake tool, once told it may do something, also try
 /// something else and then the same again.
 pub const TRIES_MORE: &str = "tries-more";
+
+/// The profile of an agent as a tab sends it.
+pub fn wire_profile(name: &str, engine: &str) -> Value {
+    json!({
+        "name": name, "role": "Tests", "instructions": "", "engine": engine,
+        "model": "fake", "shape": "ring", "color": "blue", "autonomy": "ask",
+        "tools": {"files": true, "commands": true, "web": false, "connectors": []},
+    })
+}
 
 /// What a whole turn produced.
 #[derive(Debug)]

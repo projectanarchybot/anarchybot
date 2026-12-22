@@ -17,6 +17,7 @@ use std::{collections::HashMap, net::Ipv4Addr, time::Duration};
 
 use anarchy_server::{Config, PING_EVERY, Programs, Server};
 use anyhow::{Context, Result, bail, ensure};
+use engine_lab::wire_profile as profile;
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{Value, json};
 use tempfile::TempDir;
@@ -395,14 +396,6 @@ impl Tab {
             .context("no such agent")?;
         Ok(agent["id"].as_str().context("no id")?.to_owned())
     }
-}
-
-fn profile(name: &str, engine: &str) -> Value {
-    json!({
-        "name": name, "role": "Tests", "instructions": "", "engine": engine,
-        "model": "fake", "shape": "ring", "color": "blue", "autonomy": "ask",
-        "tools": {"files": true, "commands": true, "web": false, "connectors": []},
-    })
 }
 
 fn create_agent(id: &str, profile: &Value) -> Value {
