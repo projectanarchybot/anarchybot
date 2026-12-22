@@ -346,12 +346,13 @@ impl Page {
                     let shown = state.open.last().map(|(_, session)| session.clone());
                     closed.then_some(shown.map(|shown| (shown, state.size, state.casting)))
                 };
+                let closed = back.is_some();
                 if let Some(Some((session, size, casting))) = back
                     && let Err(error) = self.apply(&session, size, casting).await
                 {
                     tracing::debug!(%error, "could not go back to the window before");
                 }
-                if back.is_some() {
+                if closed {
                     self.changed.send_replace(());
                 }
             }

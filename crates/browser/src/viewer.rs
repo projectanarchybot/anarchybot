@@ -46,11 +46,13 @@ impl Browsers {
 }
 
 async fn newer<T>(receiver: Option<&mut watch::Receiver<T>>) {
-    match receiver {
-        // A page that is gone tells nothing more: the window says when there is another.
-        Some(receiver) if receiver.changed().await.is_ok() => {}
-        _ => std::future::pending().await,
+    // A page that is gone tells nothing more: the window says when there is another.
+    if let Some(receiver) = receiver
+        && receiver.changed().await.is_ok()
+    {
+        return;
     }
+    std::future::pending().await
 }
 
 impl Viewer {
