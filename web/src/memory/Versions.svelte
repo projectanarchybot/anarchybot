@@ -32,8 +32,8 @@
 </script>
 
 <Modal labelledby={titleId} width={640} {onclose}>
-  <!-- A long difference scrolls inside the dialog, which sits high enough to leave this much below it. -->
-  <div class="flex max-h-[min(70dvh,640px)] min-h-0 flex-col gap-4 overflow-y-auto p-5">
+  <!-- Only the difference scrolls, so that the way to restore stays in sight. The dialog sits high enough to leave this much below it. -->
+  <div class="flex max-h-[min(70dvh,640px)] min-h-0 flex-col gap-4 p-5">
     <div class="flex items-center gap-3">
       <h2 class="flex-1 text-18 font-semibold" id={titleId}>{t.memory.versions}</h2>
       <IconButton icon="x" label={t.close} onclick={onclose} />
@@ -57,7 +57,9 @@
           </li>
         {/each}
       </ul>
-      <Difference before={page.text} after={shown.text} label={t.memory.versionChange} />
+      <div class="min-h-0 overflow-y-auto rounded-2xl">
+        <Difference before={page.text} after={shown.text} label={t.memory.versionChange} />
+      </div>
       <Button look="strong" class="h-10 flex-none self-end px-4.5" aria-busy={restoring.busy} onclick={() => void restore(shown.version)}>
         {t.memory.restore}
       </Button>
