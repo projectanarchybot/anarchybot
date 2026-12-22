@@ -114,6 +114,12 @@ impl ClaudePool {
         retire(removed);
     }
 
+    /// Ends every waiting process, for example when what they were started with changed.
+    pub fn clear(&self) {
+        let waiting = lock(&self.idle).drain().map(|(_, entry)| entry).collect();
+        retire(waiting);
+    }
+
     /// Ends the processes that waited longer than the limit. Returns how many there were.
     pub fn evict_idle(&self) -> usize {
         let expired: Vec<_> = lock(&self.idle)

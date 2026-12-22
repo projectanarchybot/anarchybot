@@ -1,41 +1,79 @@
-//! Who may talk to the server: only who received the link it printed, from a page it served.
+//! Who may talk to the server: a browser that holds a token it got by following the link of this
+//! run or by typing its code. Only the hash of each token is kept.
+//!
+//! The server listens only to this machine, but this cannot protect from other programs of the
+//! same user, which can read the files of the server.
 
 use std::{
-    fs::{self, OpenOptions},
-    io::{self, Write},
-    os::unix::fs::OpenOptionsExt,
-    path::Path,
+    sync::{Mutex, MutexGuard, PoisonError},
+    time::{Duration, Instant},
 };
 
-use anyhow::{Context, Result, anyhow, ensure};
+use anarchy_core::{Core, CoreError};
+use anarchy_store::BrowserId;
+use anyhow::{Result, anyhow};
 use axum::http::{HeaderMap, header};
+use sha2::{Digest, Sha256};
+
+use crate::lockout::Lockout;
 
 const COOKIE: &str = "anarchy";
-const SECRET_BYTES: usize = 32;
-const CODE_BYTES: usize = 16;
-/// As long as browsers accept.
+const TOKEN_BYTES: usize = 32;
+const LINK_BYTES: usize = 16;
+const CODES: u32 = 1_000_000;
+/// As long as browsers accept. The server ends an unused session long before.
 const COOKIE_SECONDS: u32 = 400 * 24 * 60 * 60;
 
 pub(crate) struct Access {
-    /// The value of the session cookie. Kept on disk, so that tabs come back after a restart.
-    secret: String,
-    /// What the printed link carries, new at each start.
-    code: String,
+    codes: Mutex<Codes>,
     /// The only names the server answers to, which stops pages that rebind a name to it.
     hosts: [String; 2],
 }
 
+struct Codes {
+    /// What the printed link carries.
+    link: String,
+    /// Six digits, to be typed.
+    typed: String,
+    lockout: Lockout,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Attempt {
+    Accepted,
+    Wrong,
+    /// Too many wrong ones: nothing is looked at for this long.
+    Locked(Duration),
+}
+
 impl Access {
-    pub(crate) fn load(data: &Path, port: u16) -> Result<Self> {
+    pub(crate) fn new(port: u16) -> Result<Self> {
         Ok(Self {
-            secret: secret(&data.join("access"))?,
-            code: random_hex::<CODE_BYTES>()?,
+            codes: Mutex::new(Codes {
+                link: random_hex::<LINK_BYTES>()?,
+                typed: random_code()?,
+                lockout: Lockout::default(),
+            }),
             hosts: [format!("127.0.0.1:{port}"), format!("localhost:{port}")],
         })
     }
 
     pub(crate) fn link(&self) -> String {
-        format!("http://{}/enter?code={}", self.hosts[0], self.code)
+        format!("http://{}/enter?code={}", self.hosts[0], self.codes().link)
+    }
+
+    pub(crate) fn code(&self) -> String {
+        self.codes().typed.clone()
+    }
+
+    /// Makes another code, and another link: whoever saw the old ones cannot use them.
+    pub(crate) fn new_code(&self) -> Result<String> {
+        let link = random_hex::<LINK_BYTES>()?;
+        let typed = random_code()?;
+        let mut codes = self.codes();
+        codes.link = link;
+        codes.typed.clone_from(&typed);
+        Ok(typed)
     }
 
     /// The host asked for, when it is one of the server's.
@@ -44,26 +82,98 @@ impl Access {
         self.hosts.iter().any(|known| known == host).then_some(host)
     }
 
-    pub(crate) fn has_cookie(&self, headers: &HeaderMap) -> bool {
-        headers
-            .get_all(header::COOKIE)
-            .iter()
-            .filter_map(|value| value.to_str().ok())
-            .flat_map(|value| value.split(';'))
-            .filter_map(|pair| pair.trim().strip_prefix(COOKIE)?.strip_prefix('='))
-            .any(|value| same(value, &self.secret))
+    /// Whether this is the query of the link. It is too long to be guessed, so it is not counted.
+    pub(crate) fn is_link(&self, query: Option<&str>) -> bool {
+        query
+            .and_then(|query| query.strip_prefix("code="))
+            .is_some_and(|code| same(code, &self.codes().link))
     }
 
-    /// The cookie for who brings the code of this start.
-    pub(crate) fn enter(&self, query: Option<&str>) -> Option<String> {
-        let code = query?.strip_prefix("code=")?;
-        same(code, &self.code).then(|| {
-            format!(
-                "{COOKIE}={}; HttpOnly; SameSite=Strict; Path=/; Max-Age={COOKIE_SECONDS}",
-                self.secret
-            )
-        })
+    pub(crate) fn try_code(&self, code: &str, now: Instant) -> Attempt {
+        // One lock for the whole try, so that many at once are counted one by one.
+        let mut codes = self.codes();
+        if let Some(wait) = codes.lockout.wait(now) {
+            Attempt::Locked(wait)
+        } else if same(code, &codes.typed) {
+            codes.lockout = Lockout::default();
+            Attempt::Accepted
+        } else {
+            codes.lockout.wrong(now);
+            Attempt::Wrong
+        }
     }
+
+    fn codes(&self) -> MutexGuard<'_, Codes> {
+        // Nothing done under this lock can panic halfway.
+        self.codes.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+/// The browser asking, when it holds the token of one that may come in.
+pub(crate) async fn browser(
+    core: &Core,
+    headers: &HeaderMap,
+) -> Result<Option<BrowserId>, CoreError> {
+    let tokens = headers
+        .get_all(header::COOKIE)
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .flat_map(|value| value.split(';'))
+        .filter_map(|pair| pair.trim().strip_prefix(COOKIE)?.strip_prefix('='));
+    for token in tokens {
+        if let Some(id) = core.browser(hash(token)).await? {
+            return Ok(Some(id));
+        }
+    }
+    Ok(None)
+}
+
+/// Gives a new token to the browser asking, and returns the cookie that carries it.
+pub(crate) async fn admit(core: &Core, headers: &HeaderMap) -> Result<String> {
+    let token = random_hex::<TOKEN_BYTES>()?;
+    let agent = headers
+        .get(header::USER_AGENT)
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or_default();
+    core.add_browser(hash(&token), name(agent)).await?;
+    Ok(format!(
+        "{COOKIE}={token}; HttpOnly; SameSite=Strict; Path=/; Max-Age={COOKIE_SECONDS}"
+    ))
+}
+
+fn hash(token: &str) -> [u8; 32] {
+    Sha256::digest(token.as_bytes()).into()
+}
+
+/// The browser and system a `User-Agent` speaks of. Only words from here, never its own.
+fn name(agent: &str) -> String {
+    // The order matters: most browsers also claim to be the ones further down.
+    const BROWSERS: [(&str, &str); 5] = [
+        ("Edg/", "Edge"),
+        ("OPR/", "Opera"),
+        ("Firefox/", "Firefox"),
+        ("Chrome/", "Chrome"),
+        ("Safari/", "Safari"),
+    ];
+    const SYSTEMS: [(&str, &str); 6] = [
+        ("Android", "Android"),
+        ("iPhone", "iPhone"),
+        ("iPad", "iPad"),
+        ("Mac OS X", "macOS"),
+        ("Windows", "Windows"),
+        ("Linux", "Linux"),
+    ];
+    let known = |words: &[(&str, &'static str)]| {
+        words
+            .iter()
+            .find(|(mark, _)| agent.contains(mark))
+            .map(|(_, word)| *word)
+    };
+    let parts: Vec<_> = [known(&BROWSERS), known(&SYSTEMS)]
+        .into_iter()
+        .flatten()
+        .collect();
+    parts.join(" · ")
 }
 
 /// Takes the same time wherever the two differ.
@@ -75,34 +185,76 @@ fn same(given: &str, known: &str) -> bool {
     given.len() == known.len() && differences == 0
 }
 
-fn random_hex<const BYTES: usize>() -> Result<String> {
+fn random<const BYTES: usize>() -> Result<[u8; BYTES]> {
     let mut bytes = [0; BYTES];
     getrandom::fill(&mut bytes).map_err(|error| anyhow!("no random numbers: {error}"))?;
-    Ok(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
+    Ok(bytes)
 }
 
-/// Reads the secret, making it at the first start.
-fn secret(path: &Path) -> Result<String> {
-    match fs::read_to_string(path) {
-        Ok(secret) => {
-            ensure!(
-                secret.len() == 2 * SECRET_BYTES,
-                "{} is damaged: remove it to make another",
-                path.display()
-            );
-            Ok(secret)
+fn random_hex<const BYTES: usize>() -> Result<String> {
+    Ok(random::<BYTES>()?
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect())
+}
+
+/// Six digits, each code as likely as any other.
+fn random_code() -> Result<String> {
+    // Numbers above the last whole group of codes would favour the small ones.
+    let fair = u32::MAX - u32::MAX % CODES;
+    loop {
+        let number = u32::from_le_bytes(random()?);
+        if number < fair {
+            return Ok(format!("{:06}", number % CODES));
         }
-        Err(error) if error.kind() == io::ErrorKind::NotFound => {
-            let secret = random_hex::<SECRET_BYTES>()?;
-            OpenOptions::new()
-                .write(true)
-                .create_new(true)
-                .mode(0o600)
-                .open(path)
-                .and_then(|mut file| file.write_all(secret.as_bytes()))
-                .with_context(|| format!("could not write {}", path.display()))?;
-            Ok(secret)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_wait_shuts_out_even_the_right_code() -> Result<()> {
+        let access = Access::new(1)?;
+        let now = Instant::now();
+        let code = access.code();
+        for _ in 0..5 {
+            assert_eq!(access.try_code("x", now), Attempt::Wrong);
         }
-        Err(error) => Err(error).with_context(|| format!("could not read {}", path.display())),
+
+        let wait = Duration::from_secs(30);
+        assert_eq!(access.try_code(&code, now), Attempt::Locked(wait));
+        assert_eq!(access.try_code(&code, now + wait), Attempt::Accepted);
+        assert_eq!(access.try_code("x", now + wait), Attempt::Wrong);
+        Ok(())
+    }
+
+    #[test]
+    fn a_new_code_ends_the_old_one_and_the_old_link() -> Result<()> {
+        let access = Access::new(1)?;
+        let (link, old) = (access.link(), access.code());
+
+        let new = access.new_code()?;
+
+        assert_eq!((new.len(), access.code()), (6, new.clone()));
+        assert_ne!(access.link(), link);
+        if new != old {
+            assert_eq!(access.try_code(&old, Instant::now()), Attempt::Wrong);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn a_browser_is_named_only_with_known_words() {
+        let agent = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) \
+            Chrome/140.0 Safari/537.36 <script>";
+
+        assert_eq!(name(agent), "Chrome · Linux");
+        assert_eq!(
+            name("Mozilla/5.0 (Windows NT) Firefox/140.0"),
+            "Firefox · Windows"
+        );
+        assert_eq!(name("<b>evil</b>"), "");
     }
 }

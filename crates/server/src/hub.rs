@@ -10,7 +10,7 @@ use std::{
 };
 
 use anarchy_core::Event;
-use anarchy_store::{ConversationId, Message, MessageId};
+use anarchy_store::{BrowserId, ConversationId, Message, MessageId, ProjectId};
 use axum::extract::ws::{Utf8Bytes, close_code};
 use tokio::sync::{broadcast, mpsc, watch};
 use tokio_util::sync::CancellationToken;
@@ -91,7 +91,10 @@ struct State {
     working: HashMap<ConversationId, Doing>,
     tabs: HashMap<u64, Follower>,
     last_tab: u64,
-    workspace: Utf8Bytes,
+    /// The latest workspace of each project some tab looks at.
+    workspaces: HashMap<ProjectId, Utf8Bytes>,
+    /// Browsers that may not come back in.
+    ended: HashSet<BrowserId>,
     closed: bool,
 }
 
@@ -104,6 +107,9 @@ struct Kept {
 
 #[derive(Debug)]
 struct Follower {
+    browser: BrowserId,
+    /// What the tab looks at, once it said.
+    project: Option<ProjectId>,
     out: mpsc::UnboundedSender<Out>,
     stale: mpsc::UnboundedSender<ConversationId>,
     unread: Arc<AtomicUsize>,
@@ -135,7 +141,9 @@ pub(crate) struct Tab {
 
 impl Drop for Tab {
     fn drop(&mut self) {
-        self.hub.lock().tabs.remove(&self.id);
+        let mut state = self.hub.lock();
+        state.tabs.remove(&self.id);
+        state.forget_unwatched();
     }
 }
 
@@ -257,16 +265,22 @@ impl Hub {
         self.changed.send_replace(());
     }
 
-    /// Follows a new tab, which is greeted with `welcome` and the workspace. `None` when there is
-    /// no room for it.
-    pub(crate) fn join(self: &Arc<Self>, welcome: Utf8Bytes) -> Option<(Tab, Inbox)> {
+    /// Follows a new tab of a browser, which is greeted with `welcome`. `None` when there is no
+    /// room for it, or the browser may not come in.
+    pub(crate) fn join(
+        self: &Arc<Self>,
+        welcome: Utf8Bytes,
+        browser: BrowserId,
+    ) -> Option<(Tab, Inbox)> {
         let mut state = self.lock();
-        if state.closed || state.tabs.len() >= MOST_TABS {
+        if state.closed || state.tabs.len() >= MOST_TABS || state.ended.contains(&browser) {
             return None;
         }
         let (out, out_receiver) = mpsc::unbounded_channel();
         let (stale, stale_receiver) = mpsc::unbounded_channel();
         let follower = Follower {
+            browser,
+            project: None,
             out,
             stale,
             unread: Arc::default(),
@@ -281,7 +295,6 @@ impl Hub {
             stale: stale_receiver,
         };
         follower.push(welcome);
-        follower.push(state.workspace.clone());
         state.last_tab += 1;
         let id = state.last_tab;
         state.tabs.insert(id, follower);
@@ -318,17 +331,50 @@ impl Hub {
             .collect()
     }
 
-    /// Tells every tab about the workspace, when it is not what they have.
-    pub(crate) fn show_workspace(&self, workspace: Utf8Bytes) {
+    /// The projects some tab looks at.
+    pub(crate) fn watched_projects(&self) -> HashSet<ProjectId> {
+        self.lock()
+            .tabs
+            .values()
+            .filter_map(|tab| tab.project.clone())
+            .collect()
+    }
+
+    /// Tells the tabs of a project about its workspace, when it is not what they have.
+    pub(crate) fn show_workspace(&self, project: &ProjectId, workspace: Utf8Bytes) {
         let mut state = self.lock();
-        if state.workspace != workspace {
-            state.send_where(&workspace, |_| true);
-            state.workspace = workspace;
+        if state.workspaces.get(project) != Some(&workspace) {
+            state.send_where(&workspace, |tab| tab.project.as_ref() == Some(project));
+            state.workspaces.insert(project.clone(), workspace);
         }
+    }
+
+    /// Ends the tabs of a browser at once, and lets no other of it in. `spare` is left to say
+    /// goodbye by itself.
+    pub(crate) fn cut(&self, browser: &BrowserId, spare: &Tab) {
+        let mut state = self.lock();
+        state.ended.insert(browser.clone());
+        state.tabs.retain(|id, tab| {
+            let cut = tab.browser == *browser && *id != spare.id;
+            if cut {
+                tab.gone.cancel();
+            }
+            !cut
+        });
+        state.forget_unwatched();
     }
 }
 
 impl State {
+    /// A workspace no tab looks at would go stale unnoticed.
+    fn forget_unwatched(&mut self) {
+        let tabs = &self.tabs;
+        self.workspaces.retain(|project, _| {
+            tabs.values()
+                .any(|tab| tab.project.as_ref() == Some(project))
+        });
+    }
+
     fn publish(&mut self, conversation_id: ConversationId, change: &Change) {
         self.seq += 1;
         let seq = self.seq;
@@ -375,9 +421,27 @@ impl State {
 
 impl Tab {
     pub(crate) fn send(&self, frame: Utf8Bytes) {
-        if let Some(tab) = self.hub.lock().tabs.get(&self.id) {
-            tab.push(frame);
+        self.sender().send(frame);
+    }
+
+    /// For what answers the tab later, from elsewhere.
+    pub(crate) fn sender(&self) -> Sender {
+        Sender {
+            hub: Arc::clone(&self.hub),
+            id: self.id,
         }
+    }
+
+    /// Has the tab look at a project, starting from this workspace of it.
+    pub(crate) fn watch(&self, project: ProjectId, workspace: Utf8Bytes) {
+        let mut state = self.hub.lock();
+        let Some(tab) = state.tabs.get_mut(&self.id) else {
+            return;
+        };
+        tab.project = Some(project.clone());
+        tab.push(workspace.clone());
+        state.workspaces.insert(project, workspace);
+        state.forget_unwatched();
     }
 
     /// Ends the connection after everything already on its way.
@@ -465,6 +529,21 @@ impl Tab {
     }
 }
 
+/// Hands frames to a tab, if it is still there.
+#[derive(Debug)]
+pub(crate) struct Sender {
+    hub: Arc<Hub>,
+    id: u64,
+}
+
+impl Sender {
+    pub(crate) fn send(&self, frame: Utf8Bytes) {
+        if let Some(tab) = self.hub.lock().tabs.get(&self.id) {
+            tab.push(frame);
+        }
+    }
+}
+
 /// Sends the kept changes that come after the number `after` gives for their conversation.
 fn replay(kept: &VecDeque<Kept>, tab: &Follower, after: impl Fn(&ConversationId) -> Option<u64>) {
     for change in kept {
@@ -482,6 +561,10 @@ mod tests {
 
     use super::*;
 
+    fn join(hub: &Arc<Hub>) -> Option<(Tab, Inbox)> {
+        hub.join("{}".into(), BrowserId::random())
+    }
+
     struct Watcher {
         tab: Tab,
         inbox: Inbox,
@@ -489,7 +572,7 @@ mod tests {
 
     impl Watcher {
         fn join(hub: &Arc<Hub>) -> Result<Self> {
-            let (tab, inbox) = hub.join("{}".into()).context("no room")?;
+            let (tab, inbox) = join(hub).context("no room")?;
             let mut watcher = Self { tab, inbox };
             watcher.read()?;
             Ok(watcher)
@@ -665,9 +748,9 @@ mod tests {
             .map(|_| Watcher::join(&hub))
             .collect::<Result<Vec<_>>>()?;
 
-        assert!(hub.join("{}".into()).is_none());
+        assert!(join(&hub).is_none());
         drop(tabs);
-        assert!(hub.join("{}".into()).is_some());
+        assert!(join(&hub).is_some());
         Ok(())
     }
 }

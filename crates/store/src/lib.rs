@@ -4,10 +4,14 @@
 //! rule that keeps the queue right lives in the database itself: see `migrations`.
 
 mod agents;
+mod backup;
+mod browsers;
 mod conversations;
 mod error;
+mod overview;
 mod readers;
 mod schema;
+mod secrets;
 mod turns;
 mod types;
 mod writer;
@@ -22,12 +26,17 @@ use std::{
 
 use rusqlite::Connection;
 
+pub use backup::{Backup, backups, restore};
+pub use browsers::Browser;
 pub use conversations::Sent;
 pub use error::StoreError;
+pub use overview::ProjectUse;
+pub use secrets::{Sealed, SecretSummary};
 pub use types::{
-    Agent, AgentId, AgentTurn, Color, Conversation, ConversationId, ConversationSummary, Engine,
-    Failure, FailureKind, InvalidId, Line, Message, MessageId, NewMessage, Page, Profile, Project,
-    ProjectId, Removal, Shape, StartedTurn, TurnEnd, TurnId, TurnResult, TurnState, Usage,
+    Agent, AgentId, AgentTurn, BrowserId, Color, Conversation, ConversationId, ConversationSummary,
+    Engine, Failure, FailureKind, InvalidId, Line, Message, MessageId, NewMessage, Page, Profile,
+    Project, ProjectId, Removal, SecretId, Shape, StartedTurn, TurnEnd, TurnId, TurnResult,
+    TurnState, Usage,
 };
 
 use readers::Readers;

@@ -83,7 +83,9 @@ impl Team {
             shape: Shape::Leaf,
             color: Color::Green,
         };
-        Ok(self.core.create_agent(profile).await?)
+        let id = AgentId::random();
+        self.core.create_agent(id.clone(), profile).await?;
+        Ok(id)
     }
 
     /// Starts a conversation of these agents with a first message.

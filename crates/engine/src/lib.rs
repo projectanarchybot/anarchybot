@@ -11,6 +11,7 @@ mod event;
 mod lines;
 mod pool;
 mod process;
+mod tool;
 
 pub use conversation::{Conversation, InterruptHandle};
 pub use error::{EngineError, ExitInfo};
@@ -19,6 +20,7 @@ pub use event::{
 };
 pub use pool::{ClaudePool, PoolLimits};
 pub use process::Launch;
+pub use tool::{ToolOutput, run_tool};
 
 use std::sync::{Mutex, MutexGuard, PoisonError};
 

@@ -2,6 +2,8 @@
 //!
 //! A single task reads the process output and hands each event to the conversation it belongs to.
 
+mod account;
+
 use std::{
     collections::HashMap,
     path::Path,
@@ -92,7 +94,11 @@ impl CodexServer {
     ///
     /// Fails when the program cannot be started or does not speak the expected protocol.
     pub async fn start(launch: &Launch) -> Result<Self, EngineError> {
-        let process = CliProcess::spawn(launch, &["app-server"])?;
+        Self::start_with(launch, &["app-server"]).await
+    }
+
+    async fn start_with(launch: &Launch, args: &[&str]) -> Result<Self, EngineError> {
+        let process = CliProcess::spawn(launch, args)?;
         let shared = Arc::new(Shared {
             writer: process.stdin.clone(),
             next_request: AtomicU64::new(1),
