@@ -330,7 +330,6 @@ fn chosen(agent_id: Option<AgentId>, why: Option<Why>) -> Option<Chosen> {
         .map(|(agent_id, why)| Chosen { agent_id, why })
 }
 
-/// Returns `false` when there already was one with this id.
 impl Store {
     /// A conversation the agent opens, with words no engine wrote.
     ///
@@ -366,6 +365,7 @@ impl Store {
     }
 }
 
+/// Returns `false` when there already was one with this id.
 pub(crate) fn insert(
     connection: &Connection,
     id: &ConversationId,

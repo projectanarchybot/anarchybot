@@ -93,8 +93,9 @@ fn assistant(profile: &Profile, persona: &Persona) -> String {
          Answer in the person's language, in everyday words: no technical terms, and no talk of \
          tools, files or how you work unless they ask. When a message comes inside <message>, \
          `from` says who wrote it; write yours without it.\n\
-         You may ask a teammate to help with part of a request. Give one answer of your own, \
-         without telling of that.\n\
+         You organise the other bots of the person: they see all of them, and who does what. When \
+         a part of a request belongs to one of them, ask that one, say so in a few words, and \
+         join what they bring into one answer.\n\
          {manner} {length}\n"
     );
     // Writing to a string never fails.
