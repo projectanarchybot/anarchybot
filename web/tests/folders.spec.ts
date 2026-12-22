@@ -1,10 +1,9 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import { problemsOf } from './problems'
 
 const PIX = 'Pix cobrado em dobro'
 
-test('a folder is made, filled, renamed and removed', async ({ page }) => {
-  const problems = problemsOf(page)
+async function withFolder(page: Page) {
   await page.goto('/?scene=still')
   const list = page.getByRole('navigation', { name: 'Conversas' })
   await list.getByRole('button', { name: 'Nova pasta' }).click()
@@ -12,6 +11,12 @@ test('a folder is made, filled, renamed and removed', async ({ page }) => {
   await naming.getByRole('textbox', { name: 'Nome' }).fill('Site')
   await naming.getByRole('button', { name: 'Salvar' }).click()
   const folder = list.getByRole('button', { name: /^Site/ })
+  return { list, folder }
+}
+
+test('a folder is made, filled, renamed and removed', async ({ page }) => {
+  const problems = problemsOf(page)
+  const { list, folder } = await withFolder(page)
   await expect(folder).toContainText('0')
 
   await page.getByRole('button', { name: 'Mais opções' }).click()
@@ -33,13 +38,7 @@ test('a folder is made, filled, renamed and removed', async ({ page }) => {
 
 test('a conversation is dragged into a folder, which is then removed', async ({ page }) => {
   const problems = problemsOf(page)
-  await page.goto('/?scene=still')
-  const list = page.getByRole('navigation', { name: 'Conversas' })
-  await list.getByRole('button', { name: 'Nova pasta' }).click()
-  const naming = page.getByRole('dialog', { name: 'Nova pasta' })
-  await naming.getByRole('textbox', { name: 'Nome' }).fill('Site')
-  await naming.getByRole('button', { name: 'Salvar' }).click()
-  const folder = list.getByRole('button', { name: /^Site/ })
+  const { list, folder } = await withFolder(page)
   await list.getByRole('link', { name: PIX }).dragTo(folder)
   await expect(folder).toContainText('1')
 

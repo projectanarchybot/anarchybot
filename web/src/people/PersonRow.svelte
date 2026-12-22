@@ -10,9 +10,8 @@
   import type { Person, PeopleQuestion, Role } from '../lib/protocol'
   import { t } from '../lib/page-texts'
   import { t as first } from '../lib/texts'
-  import { hangUnder } from '../ui/hang'
   import IconButton from '../ui/IconButton.svelte'
-  import Popover from '../ui/Popover.svelte'
+  import RowMenu from '../ui/RowMenu.svelte'
   import Select from '../ui/Select.svelte'
   import Tag from '../ui/Tag.svelte'
   import Initial from './Initial.svelte'
@@ -29,15 +28,12 @@
   }
   let { person, you, tone, ask, onrename }: Props = $props()
 
-  const id = $props.id()
   const name = $derived(person.name || (you ? first.you : first.owner))
   const detail = $derived.by(() => {
     if (person.seenAt !== undefined) return writtenAt(person.seenAt, now(), false)
     return person.at === undefined ? t.people.here : t.people.hereAt(person.at)
   })
 
-  let menu = $state<HTMLElement>()
-  let opener = $state<HTMLElement>()
   let removing = $state(false)
 </script>
 
@@ -54,21 +50,7 @@
     <Select class="w-37.5 flex-none max-mid:w-30 [&>select]:h-10 [&>select]:w-full max-mid:[&>select]:h-11 max-mid:[&>select]:pr-8 max-mid:[&>select]:pl-3" aria-label={t.people.roleOf(name)} value={person.role} onchoose={(role) => ask({ type: 'setRole', id: person.id, role: role as Role })}>
       <RoleOptions />
     </Select>
-    <span class="flex flex-none" bind:this={opener}>
-      <IconButton icon="ellipsis" label={t.people.more(name)} popovertarget={id} />
-    </span>
-    <Popover {id} style="--width: 224px" sheet bind:element={menu} onbeforetoggle={(event) => event.newState === 'open' && menu && opener && hangUnder(menu, opener)}>
-      <button
-        type="button"
-        class="flex h-12 w-full items-center rounded-2xl px-3.5 text-left font-medium text-red-ink hover:bg-field focus-visible:bg-field max-mid:h-16 max-mid:text-16"
-        onclick={() => {
-          menu?.hidePopover()
-          removing = true
-        }}
-      >
-        {t.people.remove}
-      </button>
-    </Popover>
+    <RowMenu label={t.people.more(name)} items={[{ name: t.people.remove, danger: true, chosen: () => (removing = true) }]} />
   {/if}
 </li>
 

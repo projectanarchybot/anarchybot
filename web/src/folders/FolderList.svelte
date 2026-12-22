@@ -1,7 +1,7 @@
 <script lang="ts">
   import { SvelteSet } from 'svelte/reactivity'
   import { useApp } from '../lib/app.svelte'
-  import type { Folder, Workspace } from '../lib/protocol'
+  import type { ConversationFolder, Workspace } from '../lib/protocol'
   import { t } from '../lib/texts'
   import { remembered } from '../lib/storage'
   import Icon from '../ui/Icon.svelte'
@@ -11,7 +11,7 @@
   import FolderMenu from './FolderMenu.svelte'
   import { keptIn } from './folders'
 
-  type Props = { workspace: Workspace; folders: Folder[] }
+  type Props = { workspace: Workspace; folders: ConversationFolder[] }
   let { workspace, folders }: Props = $props()
 
   const app = useApp()

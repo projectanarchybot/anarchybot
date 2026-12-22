@@ -5,8 +5,8 @@ use std::{collections::HashMap, sync::Arc, time::Duration};
 
 use anarchy_core::{CoreError, Models};
 use anarchy_store::{
-    Agent, AgentId, Asked, ConversationSummary, Folder, Group, ProjectId, ProjectUse, Spending,
-    StoreError,
+    Agent, AgentId, Asked, ConversationFolder, ConversationSummary, Group, ProjectId, ProjectUse,
+    Spending, StoreError,
 };
 use axum::extract::ws::Utf8Bytes;
 use tokio::{sync::watch, time::sleep};
@@ -33,7 +33,7 @@ struct Common {
     providers: Vec<ProviderModels>,
     requests: Vec<Asked>,
     groups: Vec<Group>,
-    folders: Vec<Folder>,
+    folders: Vec<ConversationFolder>,
     spending: Spending,
     skill_proposals: u32,
 }

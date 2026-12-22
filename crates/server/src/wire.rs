@@ -6,12 +6,13 @@ use anarchy_core::{
 };
 use anarchy_store::{
     AccountId, Agent, AgentId, AgentSpending, Answer, Approval, ApprovalId, Asked, Attachment,
-    AttachmentId, BrowserId, Chosen, Color, ConnectorError, ConnectorId, ConversationId, Engine,
-    FailureKind, Folder, FolderId, Found, Group, GroupId, Handoff, InvitationId, Language,
-    MemoryOverview, MemoryPage, Message, MessageId, MonthUsage, Note, NoteId, NoticeKinds,
-    NoticePreferences, NoticeWay, PageDraft, PageFound, PageId, PageVersion, PersonId, PersonName,
-    Profile, ProjectId, ProposalId, ProviderId, Role, Routine, RoutineId, RoutinePlan, SecretId,
-    Shape, Skill, SkillDraft, SkillId, SkillVersion, SkillsOverview, Step, StepKind, Teamwork,
+    AttachmentId, BrowserId, Chosen, Color, ConnectorError, ConnectorId, ConversationFolder,
+    ConversationId, Engine, FailureKind, FolderId, Found, Group, GroupId, Handoff, InvitationId,
+    Language, MemoryOverview, MemoryPage, Message, MessageId, MonthUsage, Note, NoteId,
+    NoticeKinds, NoticePreferences, NoticeWay, PageDraft, PageFound, PageId, PageVersion, PersonId,
+    PersonName, Profile, ProjectId, ProposalId, ProviderId, Role, Routine, RoutineId, RoutinePlan,
+    SecretId, Shape, Skill, SkillDraft, SkillId, SkillVersion, SkillsOverview, Step, StepKind,
+    Teamwork,
 };
 use axum::extract::ws::Utf8Bytes;
 use serde::{Deserialize, Serialize};
@@ -836,7 +837,7 @@ pub(crate) struct Workspace<'a> {
     pub(crate) groups: &'a [Group],
     /// The folders of every project, by name.
     #[serde(skip_serializing_if = "<[_]>::is_empty")]
-    pub(crate) folders: &'a [Folder],
+    pub(crate) folders: &'a [ConversationFolder],
     pub(crate) live: Vec<Live>,
     /// Waiting for the person, in all projects.
     pub(crate) requests: &'a [Asked],

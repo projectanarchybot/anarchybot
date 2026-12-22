@@ -1,11 +1,11 @@
 <script lang="ts">
   import { untrack } from 'svelte'
   import { useApp } from '../lib/app.svelte'
-  import type { Folder } from '../lib/protocol'
+  import type { ConversationFolder } from '../lib/protocol'
   import { t } from '../lib/page-texts'
   import Dialog from '../ui/Dialog.svelte'
 
-  type Props = { conversationId: string; folders: Folder[]; onclose: () => void }
+  type Props = { conversationId: string; folders: ConversationFolder[]; onclose: () => void }
   let { conversationId, folders, onclose }: Props = $props()
 
   const app = useApp()

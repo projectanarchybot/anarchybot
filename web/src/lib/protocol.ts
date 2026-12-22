@@ -129,7 +129,7 @@ export type People = {
 export type Group = { id: string; projectId: string; name: string; agentIds: string[] }
 
 /** A folder of conversations. */
-export type Folder = { id: string; projectId: string; name: string }
+export type ConversationFolder = { id: string; projectId: string; name: string }
 
 export type Workspace = {
   /** Who is at this tab. Absent for the owner. */
@@ -149,7 +149,7 @@ export type Workspace = {
   /** Of every project. Absent while there is none. */
   groups?: Group[]
   /** Of every project, by name. */
-  folders?: Folder[]
+  folders?: ConversationFolder[]
   spend?: Spend
   /** Every request waiting for the person, of all projects. */
   requests: Request[]
@@ -764,7 +764,7 @@ export type RoutineQuestion =
   /** Creates or changes a saved group of a project. */
   | ({ type: 'putGroup' } & Group)
   | { type: 'removeGroup'; id: string }
-  | ({ type: 'putFolder' } & Folder)
+  | ({ type: 'putFolder' } & ConversationFolder)
   | { type: 'removeFolder'; id: string }
   /** Without a folder, the conversation is left loose. */
   | { type: 'moveConversation'; conversationId: string; folderId?: string }

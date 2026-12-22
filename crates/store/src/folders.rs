@@ -7,7 +7,7 @@ use crate::{ConversationId, FolderId, ProjectId, Store, StoreError};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct Folder {
+pub struct ConversationFolder {
     pub id: FolderId,
     pub project_id: ProjectId,
     pub name: String,
@@ -19,13 +19,13 @@ impl Store {
     /// # Errors
     ///
     /// Fails when the database cannot be read.
-    pub async fn folders(&self) -> Result<Vec<Folder>, StoreError> {
+    pub async fn folders(&self) -> Result<Vec<ConversationFolder>, StoreError> {
         self.read(|connection| {
             let sql = "SELECT id, project_id, name FROM conversation_folders
                 ORDER BY name COLLATE NOCASE, id";
             let mut query = connection.prepare_cached(sql)?;
             let folders = query.query_map([], |row| {
-                Ok(Folder {
+                Ok(ConversationFolder {
                     id: row.get(0)?,
                     project_id: row.get(1)?,
                     name: row.get(2)?,
@@ -41,7 +41,7 @@ impl Store {
     /// # Errors
     ///
     /// Fails when there is no such project.
-    pub async fn put_folder(&self, folder: Folder) -> Result<(), StoreError> {
+    pub async fn put_folder(&self, folder: ConversationFolder) -> Result<(), StoreError> {
         let change = move |connection: &Connection| {
             let sql = "INSERT INTO conversation_folders (id, project_id, name)
                 VALUES (?1, ?2, ?3)

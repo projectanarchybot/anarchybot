@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { Folder, Workspace } from '../lib/protocol'
+  import type { ConversationFolder, Workspace } from '../lib/protocol'
   import { folderHref } from '../lib/route'
   import { t } from '../lib/texts'
   import Icon from '../ui/Icon.svelte'
@@ -7,7 +7,7 @@
   import { more } from '../ui/moreIcons'
   import { keptIn } from './folders'
 
-  type Props = { workspace: Workspace; folders: Folder[] }
+  type Props = { workspace: Workspace; folders: ConversationFolder[] }
   let { workspace, folders }: Props = $props()
 </script>
 

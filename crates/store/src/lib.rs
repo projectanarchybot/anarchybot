@@ -57,7 +57,7 @@ pub use connectors::Connector;
 pub use conversations::{Removed, Sent};
 pub use error::StoreError;
 pub use files::{make_folder, open_to_agents};
-pub use folders::Folder;
+pub use folders::ConversationFolder;
 pub use groups::Group;
 pub use memory::{MemoryPage, Origin, PageDraft, PageFound, PageName, PageVersion, Source};
 pub use notices::{
