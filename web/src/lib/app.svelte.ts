@@ -41,6 +41,8 @@ export class App {
   /** What was typed for a new conversation, kept when the dialog closes. */
   newRequest = $state('')
   openingFolder = $state(false)
+  /** The dialog where a coordinator proposes a team. */
+  assembling = $state(false)
   searching = $state(false)
   /** A message to go to, once its conversation is on screen. */
   sought = $state.raw<Pick<Found, 'conversationId' | 'messageId'> | undefined>()

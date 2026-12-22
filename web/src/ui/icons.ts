@@ -1,5 +1,6 @@
 import archive from 'lucide-static/icons/archive.svg?raw'
 import arrowDown from 'lucide-static/icons/arrow-down.svg?raw'
+import arrowRight from 'lucide-static/icons/arrow-right.svg?raw'
 import arrowUp from 'lucide-static/icons/arrow-up.svg?raw'
 import bookOpen from 'lucide-static/icons/book-open.svg?raw'
 import calendarClock from 'lucide-static/icons/calendar-clock.svg?raw'
@@ -61,6 +62,7 @@ import x from 'lucide-static/icons/x.svg?raw'
 export const icons = {
   archive,
   arrowDown,
+  arrowRight,
   arrowUp,
   bookOpen,
   calendarClock,

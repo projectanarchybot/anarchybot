@@ -1,4 +1,5 @@
 /** Made-up project used while the server does not exist. Same content as the approved drawing. */
+import { ALONE } from '../agents'
 import { PAGE } from '../conversation.svelte'
 import type {
   Activity,
@@ -8,6 +9,8 @@ import type {
   Conversation,
   ConversationSummary,
   DiffLine,
+  Handoff,
+  Engine,
   Folder,
   Message,
   Profile,
@@ -21,7 +24,7 @@ export const at = (hour: number, minute: number): number => new Date().setHours(
 export const yesterday = (hour: number): number => at(hour, 0) - DAY
 
 export const agents: Agent[] = [
-  { id: 'nina', name: 'Nina', role: 'Escreve o servidor', engine: 'claude', model: 'Opus 5.6', shape: 'domes', color: 'orange', spentUsd: 9.1, limitUsd: 20, freeSince: at(14, 32) },
+  { id: 'nina', name: 'Nina', role: 'Escreve o servidor', team: { delegates: true, calls: [], depth: 3 }, engine: 'claude', model: 'Opus 5.6', shape: 'domes', color: 'orange', spentUsd: 9.1, limitUsd: 20, freeSince: at(14, 32) },
   { id: 'ivo', name: 'Ivo', role: 'Revisa e testa', engine: 'claude', model: 'Sonnet 5.6', shape: 'leaf', color: 'green', freeSince: at(13, 52) },
   { id: 'tobias', name: 'Tobias', role: 'Cuida das integrações', engine: 'codex', model: 'GPT-5.6', shape: 'pinwheel', color: 'blue', freeSince: at(14, 10) },
   { id: 'dora', name: 'Dora', role: 'Desenha as telas', engine: 'codex', model: 'GPT-5.6', shape: 'ring', color: 'violet', freeSince: yesterday(17) },
@@ -34,9 +37,9 @@ const instructions: Record<string, string> = {
 }
 
 /** What the server keeps about each agent beyond what the workspace tells. */
-export function profileOf({ id, name, role, engine, model, shape, color, limitUsd }: Agent): Profile {
+export function profileOf({ id, name, role, engine, model, shape, color, limitUsd, team = ALONE }: Agent): Profile {
   const tools = { files: true, commands: true, web: false, connectors: [] }
-  return { name, role, engine, model, shape, color, limitUsd, tools, instructions: instructions[id] ?? '', autonomy: 'ask' }
+  return { name, role, engine, model, shape, color, limitUsd, team, tools, instructions: instructions[id] ?? '', autonomy: 'ask' }
 }
 
 const reviewing: Activity = {
@@ -366,4 +369,60 @@ export const hostile: Conversation = {
       text: 'Veja: <img src=x onerror="alert(1)"> e [clique](javascript:alert(1)) e ![pixel](https://example.com/p.png?q=segredo) e [site](https://example.com).\n\n<script>alert(1)</script>\n\n<iframe src="https://example.com"></iframe>',
     },
   ],
+}
+
+const handoff = (to: string, task: string, status: Handoff['status'], minutes: number): Handoff => ({
+  from: 'nina',
+  to,
+  task,
+  status,
+  at: inMinutes(-minutes),
+  conversationId: 'pix',
+  projectId: 'agenda',
+})
+
+export const handoffs: Handoff[] = [
+  handoff('ivo', 'Conferir se o valor muda antes de pagar', 'running', 2),
+  handoff('dora', 'Botão que não aceita dois toques', 'done', 20),
+  handoff('tobias', 'Avisar no WhatsApp quando a cobrança falhar', 'queued', 1),
+]
+
+/** One agent waiting for another it asked, which already answered a first time. */
+export const teamwork: Conversation = {
+  id: 'pix',
+  title: 'Pix cobrado em dobro',
+  agentIds: ['nina', 'ivo'],
+  hasOlder: false,
+  messages: [
+    { id: 'time-1', at: at(14, 2), text: 'O Pix está cobrando em dobro. Resolve?' },
+    {
+      id: 'time-2',
+      agentId: 'nina',
+      at: at(14, 3),
+      text: 'Vou pedir ao Ivo para conferir o caso do valor.',
+      open: true,
+      steps: [step('pedir', 'ask', 'Ivo', { status: 'running' })],
+    },
+    {
+      id: 'time-3',
+      agentId: 'ivo',
+      at: at(14, 4),
+      text: 'Conferi: valor diferente gera outra chave.',
+      asked: { agentId: 'nina', task: 'Conferir se o valor muda antes de pagar', insteadOf: 'tobias' },
+    },
+  ],
+  activities: [{ agentId: 'nina', state: 'working', since: inMinutes(-1), step: { kind: 'ask', target: 'Ivo' } }],
+}
+
+/** What the coordinator of the demo proposes, whatever the goal. */
+export function proposedFor(engine: Engine, model: string): Profile[] {
+  const one = (name: string, role: string, more: Partial<Profile>): Profile => ({
+    ...profileOf({ id: '', name, role, engine, model, shape: 'domes', color: 'orange' }),
+    instructions: `Você ${role.toLocaleLowerCase()}.`,
+    ...more,
+  })
+  return [
+    one('Lia', 'Coordena o time', { team: { ...ALONE, delegates: true } }),
+    one('Beto', 'Revisa o que foi feito', { shape: 'leaf', color: 'green', autonomy: 'read' }),
+  ]
 }

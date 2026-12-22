@@ -1,10 +1,17 @@
-import type { Agent, AgentColor, AgentShape, Profile, Workspace } from './protocol'
+import { DEEPEST, type Agent, type AgentColor, type AgentShape, type Profile, type Teamwork, type Workspace } from './protocol'
 
 export const SHAPES: readonly AgentShape[] = ['domes', 'pinwheel', 'leaf', 'ring']
 export const COLORS: readonly AgentColor[] = ['orange', 'blue', 'green', 'violet']
 
+/** How an agent starts: it asks nobody. */
+export const ALONE: Teamwork = { delegates: false, calls: [], depth: DEEPEST }
+
+/** Whether `one` may ask `other` to do something. */
+export const calls = ({ team }: Pick<Agent, 'team'>, other: string): boolean =>
+  team?.delegates === true && (team.calls.length === 0 || team.calls.includes(other))
+
 /** The agents that can still be chosen or called. */
-export const choosable = (agents: Agent[]): Agent[] => agents.filter((agent) => !agent.removed)
+export const choosable = <One extends Pick<Agent, 'removed'>>(agents: One[]): One[] => agents.filter((agent) => !agent.removed)
 
 /** Most of the time it is the same people again. */
 export function latestTeam({ agents, conversations }: Workspace): string[] {
@@ -36,13 +43,14 @@ export function newProfile({ agents, models }: Workspace, name = ''): Profile {
     color: COLORS.find((color) => others.every((agent) => agent.color !== color)) ?? 'orange',
     autonomy: 'ask',
     tools: { files: true, commands: true, web: false, connectors: [] },
+    team: ALONE,
   }
 }
 
 export type NameProblem = 'missing' | 'letters' | 'taken'
 
 /** An agent is called with `@name`, so the name is one word that no other agent has. */
-export function nameProblem(name: string, agents: Agent[], ownId: string): NameProblem | undefined {
+export function nameProblem(name: string, agents: Pick<Agent, 'id' | 'name' | 'removed'>[], ownId: string): NameProblem | undefined {
   if (name === '') return 'missing'
   if (!/^[\p{L}\p{N}_-]+$/u.test(name)) return 'letters'
   const lower = name.toLowerCase()
@@ -56,8 +64,11 @@ export function sameProfile(a: Profile, b: Profile): boolean {
 
 function written(one: Profile): string {
   const { files, commands, web, connectors } = one.tools
+  const { delegates, calls, depth, fallback } = one.team
   return JSON.stringify([
     [one.name, one.role, one.instructions, one.engine, one.model, one.folder, one.shape, one.color, one.autonomy, one.limitUsd],
     [files, commands, web, connectors],
+    // The server keeps the list in its own order.
+    [delegates, [...calls].sort(), depth, fallback],
   ])
 }
