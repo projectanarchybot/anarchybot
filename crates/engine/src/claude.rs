@@ -5,7 +5,7 @@
 
 use std::{
     borrow::Cow,
-    collections::{HashMap, VecDeque},
+    collections::{HashMap, HashSet, VecDeque},
     path::PathBuf,
     sync::{
         Arc,
@@ -120,6 +120,8 @@ impl ClaudeConversation {
             "stream-json",
             "--verbose",
             "--include-partial-messages",
+            // Tells when a message said during a turn was taken in.
+            "--replay-user-messages",
             "--strict-mcp-config",
             // The browser of the person is never offered, even when their own setup turns it on.
             "--no-chrome",
@@ -180,7 +182,9 @@ impl ClaudeConversation {
 
     /// Whether the process is alive and waiting for a turn.
     pub fn is_ready(&mut self) -> bool {
-        !self.turn.active.load(Ordering::Acquire) && self.process.is_running()
+        !self.turn.active.load(Ordering::Acquire)
+            && self.parser.said.is_empty()
+            && self.process.is_running()
     }
 
     /// Lets the process finish by itself, killing it if it takes too long.
@@ -194,13 +198,33 @@ impl Conversation for ClaudeConversation {
         if self.turn.active.load(Ordering::Acquire) {
             return Err(EngineError::TurnInProgress);
         }
-        let line = encode(&UserLine::new(prompt))?;
+        let line = encode(&UserLine::new(prompt, None))?;
         self.turn.interrupted.store(false, Ordering::Release);
         self.parser.asked.clear();
         self.parser.called.clear();
+        self.parser.held.clear();
+        self.parser.tools.clear();
         self.process.stdin.send(line).await?;
         // Only now, so an interrupt can never be written ahead of the prompt it should stop.
         self.turn.active.store(true, Ordering::Release);
+        Ok(())
+    }
+
+    /// A line written while no tool is in use may find the last answer of the turn already on its
+    /// way, and then the tool would answer it by itself in a turn nobody asked for. So it waits
+    /// for the next use of a tool, after which the model is sure to be asked again.
+    async fn steer(&mut self, id: &str, text: &str) -> Result<(), EngineError> {
+        if !self.turn.active.load(Ordering::Acquire) {
+            return Ok(());
+        }
+        let uuid = Uuid::new_v4().to_string();
+        let line = encode(&UserLine::new(text, Some(&uuid)))?;
+        self.parser.held.push_back(Said {
+            uuid,
+            id: id.to_owned(),
+            line,
+        });
+        self.say_held();
         Ok(())
     }
 
@@ -226,6 +250,7 @@ impl Conversation for ClaudeConversation {
             {
                 tracing::warn!("could not answer a request from Claude Code");
             }
+            self.say_held();
         }
     }
 
@@ -261,6 +286,31 @@ impl Conversation for ClaudeConversation {
     }
 }
 
+impl ClaudeConversation {
+    /// Writes what was said meanwhile, once a tool is in use. Only queued, like the answers.
+    fn say_held(&mut self) {
+        while !self.parser.tools.is_empty()
+            && let Some(Said { uuid, id, line }) = self.parser.held.pop_front()
+        {
+            if self.process.stdin.try_send(line) {
+                self.parser.said.insert(uuid, id);
+            } else {
+                tracing::warn!("could not say something to Claude Code");
+            }
+        }
+    }
+}
+
+/// Something said during a turn, not written to the process yet.
+#[derive(Debug)]
+struct Said {
+    /// What the process knows the line by.
+    uuid: String,
+    /// What the caller knows it by.
+    id: String,
+    line: Vec<u8>,
+}
+
 #[derive(Debug, Clone)]
 pub(crate) struct ClaudeInterrupt {
     stdin: LineWriter,
@@ -288,6 +338,9 @@ impl ClaudeInterrupt {
 struct UserLine<'a> {
     #[serde(rename = "type")]
     kind: &'static str,
+    /// Comes back when the line is taken in.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    uuid: Option<&'a str>,
     message: UserMessage<'a>,
 }
 
@@ -305,9 +358,10 @@ struct TextBlock<'a> {
 }
 
 impl<'a> UserLine<'a> {
-    fn new(text: &'a str) -> Self {
+    fn new(text: &'a str, uuid: Option<&'a str>) -> Self {
         Self {
             kind: "user",
+            uuid,
             message: UserMessage {
                 role: "user",
                 content: [TextBlock {
@@ -392,6 +446,12 @@ struct Parser {
     offered: Arc<[OfferedTool]>,
     /// Uses of our tools still waiting, with the id each must be answered with.
     called: HashMap<String, Value>,
+    /// Uses of tools of the turn still running.
+    tools: HashSet<String>,
+    held: VecDeque<Said>,
+    /// The id of each line written and not yet taken in, by the uuid of the line. A process
+    /// that keeps one after its turn answers it by itself, so it serves no other turn.
+    said: HashMap<String, String>,
 }
 
 impl Parser {
@@ -410,6 +470,7 @@ impl Parser {
                     let content = message.message.map(|message| message.content);
                     for block in content.into_iter().flatten() {
                         if let Block::ToolUse { id, name, input } = block {
+                            self.tools.insert(id.clone());
                             let call = tool_call(id, name, input, None);
                             self.events.push_back(EngineEvent::StepStarted(call));
                         }
@@ -434,6 +495,11 @@ impl Parser {
         if line.parent_tool_use_id.is_some() {
             return;
         }
+        if line.is_replay
+            && let Some(id) = line.uuid.and_then(|uuid| self.said.remove(&uuid))
+        {
+            self.events.push_back(EngineEvent::Steered { id });
+        }
         let changes = line.tool_use_result.as_ref().and_then(changes_of);
         let Value::Array(content) = line.message.content else {
             return;
@@ -447,6 +513,7 @@ impl Parser {
                 continue;
             };
             let ok = !is_error.unwrap_or_default();
+            self.tools.remove(&tool_use_id);
             self.events.push_back(EngineEvent::StepEnded {
                 id: tool_use_id,
                 ok,
@@ -673,6 +740,11 @@ enum Block {
 #[derive(Deserialize)]
 struct UserResultLine {
     message: UserResultMessage,
+    #[serde(default)]
+    uuid: Option<String>,
+    /// A line of ours given back.
+    #[serde(default, rename = "isReplay")]
+    is_replay: bool,
     #[serde(default)]
     parent_tool_use_id: Option<IgnoredAny>,
     /// Its shape depends on the tool.
@@ -1042,6 +1114,25 @@ mod tests {
             })
         );
         Ok(())
+    }
+
+    #[test]
+    fn knows_when_a_line_said_during_a_turn_was_taken_in() {
+        let mut parser = Parser::default();
+        parser.said.insert("u1".into(), "m1".into());
+        let replay = |uuid: &str| {
+            format!(
+                r#"{{"type":"user","uuid":"{uuid}","isReplay":true,"message":{{"content":[{{"type":"text","text":"a"}}]}}}}"#
+            )
+        };
+
+        // The prompt of the turn comes back too, and is not of interest.
+        assert_eq!(event(&mut parser, &replay("u0"), false), None);
+        assert_eq!(
+            event(&mut parser, &replay("u1"), false),
+            Some(EngineEvent::Steered { id: "m1".into() })
+        );
+        assert!(parser.said.is_empty());
     }
 
     #[test]

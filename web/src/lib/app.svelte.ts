@@ -1,7 +1,7 @@
 import { createContext } from 'svelte'
 import { MediaQuery, SvelteMap } from 'svelte/reactivity'
 import { begin } from './begin'
-import { ConversationView } from './conversation.svelte'
+import { ConversationView, type MessageView } from './conversation.svelte'
 import type {
   Agent,
   Connection,
@@ -195,11 +195,17 @@ export class App {
     return true
   }
 
-  send(conversation: ConversationView, text: string): void {
+  /** `to` is who is answering now and is to be told at once; without it the message waits its turn. */
+  send(conversation: ConversationView, text: string, to?: string): void {
     const message = personMessage(text)
     conversation.refused = undefined
     conversation.add(message)
-    this.#connection.send(conversation.id, message)
+    if (to === undefined) this.#connection.send(conversation.id, message)
+    else this.#connection.steer(conversation.id, message, to)
+  }
+
+  reassign(conversation: ConversationView, message: MessageView, agentId: string): void {
+    this.#connection.reassign(conversation.id, message.id, agentId)
   }
 
   /** Lets the server prepare whoever `text` is going to be answered by. */
@@ -298,6 +304,9 @@ export class App {
       case 'approval':
         conversation.message(event.messageId)?.putApproval(event.approval)
         break
+      case 'marked':
+        conversation.mark(event.messageId, event)
+        break
       case 'closed':
         conversation.close(event.messageId)
         break
@@ -323,7 +332,7 @@ export class App {
 
   /** What was typed is never lost: it goes back to where it was typed. */
   #giveBack({ command, conversationId, message, reason }: Refused): void {
-    if (command === 'send') {
+    if (command !== 'create') {
       this.#conversations.get(conversationId)?.giveBack(message, reason)
       return
     }

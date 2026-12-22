@@ -22,6 +22,7 @@ mod schema;
 mod search;
 mod secrets;
 mod spending;
+mod steering;
 mod steps;
 mod turns;
 mod types;
@@ -57,12 +58,12 @@ pub use spending::{AgentSpending, Over, Spending};
 pub use turns::Next;
 pub use types::{
     Agent, AgentId, AgentTurn, Answer, Answered, Approval, ApprovalId, Asked, Attached, Attachment,
-    AttachmentId, AttachmentKind, Autonomy, Before, BrowserId, Changed, Color, ConnectorError,
-    ConnectorId, Conversation, ConversationId, ConversationSummary, Engine, Exact, Failure,
-    FailureKind, InvalidId, Line, Message, MessageId, NewMessage, NoteId, OffReason, Page, PageId,
-    Place, Profile, Project, ProjectId, ProposalId, ReadyToStart, Removal, RoutineId, SecretId,
-    Shape, StartedTurn, Step, StepKind, StepStatus, Tools, TurnEnd, TurnId, TurnResult, TurnState,
-    Usage,
+    AttachmentId, AttachmentKind, Autonomy, Before, BrowserId, Changed, Chosen, Color,
+    ConnectorError, ConnectorId, Conversation, ConversationId, ConversationSummary, Engine, Exact,
+    Failure, FailureKind, InvalidId, Line, Message, MessageId, NewMessage, NoteId, OffReason, Page,
+    PageId, Place, Profile, Project, ProjectId, ProposalId, ReadyToStart, Removal, RoutineId,
+    SecretId, Shape, StartedTurn, Step, StepKind, StepStatus, Tools, TurnEnd, TurnId, TurnResult,
+    TurnState, Usage, Why,
 };
 pub use usage::{AgentUsage, Month, MonthUsage};
 

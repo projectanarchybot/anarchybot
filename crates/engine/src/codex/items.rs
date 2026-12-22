@@ -51,6 +51,12 @@ pub(super) enum Item {
         #[serde(default)]
         arguments: Value,
     },
+    /// A message of ours that became part of the turn. Only the ones said during it carry our
+    /// id.
+    UserMessage {
+        #[serde(default, rename = "clientId")]
+        client_id: Option<String>,
+    },
     #[serde(other)]
     Other,
 }
@@ -95,7 +101,7 @@ impl Item {
                 arguments,
                 ..
             } => Some(other_call(id.clone(), tool, arguments.clone(), None)),
-            Self::Other => None,
+            Self::UserMessage { .. } | Self::Other => None,
         }
     }
 
@@ -111,7 +117,7 @@ impl Item {
                 changes,
             } => (id, status.as_str(), Some(lines_of(changes))),
             Self::WebSearch { id, .. } => (id, "completed", None),
-            Self::Other => return None,
+            Self::UserMessage { .. } | Self::Other => return None,
         };
         let ok = status == "completed";
         Some((id.clone(), ok, changes.filter(|_| ok)))

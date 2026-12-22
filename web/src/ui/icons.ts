@@ -43,6 +43,7 @@ import retry from 'lucide-static/icons/rotate-ccw.svg?raw'
 import search from 'lucide-static/icons/search.svg?raw'
 import settings from 'lucide-static/icons/settings-2.svg?raw'
 import shield from 'lucide-static/icons/shield-check.svg?raw'
+import sparkle from 'lucide-static/icons/sparkle.svg?raw'
 import squarePen from 'lucide-static/icons/square-pen.svg?raw'
 import squareTerminal from 'lucide-static/icons/square-terminal.svg?raw'
 import sunMoon from 'lucide-static/icons/sun-moon.svg?raw'
@@ -103,6 +104,7 @@ export const icons = {
   search,
   settings,
   shield,
+  sparkle,
   squarePen,
   squareTerminal,
   sunMoon,

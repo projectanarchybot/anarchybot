@@ -1,9 +1,9 @@
 use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::{
-    AgentId, Attachment, Conversation, ConversationId, ConversationSummary, Engine, Message,
-    MessageId, NewMessage, Page, ProjectId, Store, StoreError, TurnId, approvals, attachments,
-    steps, turns::enqueue,
+    AgentId, Attachment, Chosen, Conversation, ConversationId, ConversationSummary, Engine,
+    Message, MessageId, NewMessage, Page, ProjectId, Store, StoreError, TurnId, Why, approvals,
+    attachments, steps, turns::enqueue,
 };
 
 /// How much of the last message a summary carries.
@@ -238,7 +238,8 @@ impl Store {
         limit: u32,
     ) -> Result<Page, StoreError> {
         self.read(move |connection| {
-            let sql = "SELECT m.id, m.agent_id, m.at, m.text, t.id IS NOT NULL, m.seq, m.routine
+            let sql = "SELECT m.id, m.agent_id, m.at, m.text, t.id IS NOT NULL, m.seq, m.routine,
+                    m.answered_by, m.answered_why, m.read_by
                 FROM messages m LEFT JOIN turns t
                     ON t.conversation_id = m.conversation_id AND t.state = 'running'
                     AND t.answer = m.seq
@@ -270,6 +271,8 @@ impl Store {
                     open: row.get(4)?,
                     steps: steps::steps(connection, seq)?,
                     approval: approvals::latest_of(connection, seq)?,
+                    answered: chosen(row.get(7)?, row.get(8)?),
+                    read_by: row.get(9)?,
                 });
             }
             messages.reverse();
@@ -304,6 +307,12 @@ fn position(
         .prepare_cached(sql)?
         .query_row(params![id, conversation_id], |row| row.get(0))
         .optional()
+}
+
+fn chosen(agent_id: Option<AgentId>, why: Option<Why>) -> Option<Chosen> {
+    agent_id
+        .zip(why)
+        .map(|(agent_id, why)| Chosen { agent_id, why })
 }
 
 /// Returns `false` when there already was one with this id.
@@ -378,13 +387,16 @@ pub(crate) fn receive(
     if is_removed(connection, conversation_id)? {
         return Err(StoreError::Removed);
     }
-    let sql = "INSERT INTO messages (id, conversation_id, at, text) VALUES (?1, ?2, ?3, ?4)
-        ON CONFLICT (id) DO NOTHING";
+    let sql = "INSERT INTO messages (id, conversation_id, at, text, answered_by, answered_why)
+        VALUES (?1, ?2, ?3, ?4, ?5, ?6) ON CONFLICT (id) DO NOTHING";
+    let answered = message.answered.as_ref();
     let added = connection.prepare_cached(sql)?.execute(params![
         message.id,
         conversation_id,
         message.at,
-        message.text
+        message.text,
+        answered.map(|chosen| &chosen.agent_id),
+        answered.map(|chosen| chosen.why)
     ])?;
     if added == 0 {
         return Ok(Sent::Repeated);

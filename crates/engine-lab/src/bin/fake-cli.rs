@@ -82,6 +82,19 @@ impl Answers {
     }
 }
 
+/// Something said to a turn while it runs: the id it goes by, and the text.
+type Told = (String, String);
+
+/// Waits for something to be said, unless the turn is stopped first.
+fn told(said: &mpsc::Receiver<Told>, stop: &AtomicBool) -> Option<Told> {
+    while !stop.load(Ordering::Acquire) {
+        if let Ok(told) = said.recv_timeout(Duration::from_millis(5)) {
+            return Some(told);
+        }
+    }
+    None
+}
+
 /// Tells one use of a tool from another, in the whole process.
 fn next_use() -> u64 {
     static LAST: AtomicU64 = AtomicU64::new(1000);
@@ -115,6 +128,9 @@ struct Turn<'a> {
     offered: &'a dyn Fn() -> Vec<String>,
     /// Uses one of them. Returns what it said and whether it went well.
     call: &'a dyn Fn(&str, &Value) -> (String, bool),
+    /// Waits for something said in the middle of the turn, and takes it in or lets it be.
+    /// Returns its text, unless the turn was stopped.
+    hear: &'a dyn Fn(bool) -> Option<String>,
 }
 
 impl Turn<'_> {
@@ -199,6 +215,14 @@ impl Turn<'_> {
                     thread::sleep(Duration::from_millis(5));
                 }
                 return End::Interrupted;
+            }
+            // Waits to be told something: `hear` reads it and repeats it, `deaf` never does.
+            "hear" | "deaf" => {
+                (self.say)("waiting ");
+                let Some(text) = (self.hear)(command == "hear") else {
+                    return End::Interrupted;
+                };
+                (self.say)(if command == "hear" { &text } else { "done" });
             }
             // Sends the time of each piece, spaced out or as fast as possible.
             "ticks" => (0..count).for_each(|_| {
@@ -313,6 +337,7 @@ fn claude() -> io::Result<()> {
     let mut turns = 0_u32;
     let mut has_tools = false;
     let mut running: Option<thread::JoinHandle<()>> = None;
+    let mut saying: Option<mpsc::Sender<Told>> = None;
     for line in io::stdin().lock().lines() {
         let message: Value = serde_json::from_str(&line?)?;
         if message["type"] == "control_request" {
@@ -329,6 +354,15 @@ fn claude() -> io::Result<()> {
             let response = &message["response"];
             let id = response["request_id"].as_str().unwrap_or_default();
             answers.deliver(id, response["response"].clone());
+            continue;
+        }
+        // Only a line said to the running turn has an id of its own.
+        if let Some(id) = message["uuid"].as_str() {
+            let text = message["message"]["content"][0]["text"].as_str();
+            if let Some(saying) = &saying {
+                // Failing means the turn is gone.
+                let _ = saying.send((id.to_owned(), text.unwrap_or_default().to_owned()));
+            }
             continue;
         }
         if lost {
@@ -353,17 +387,21 @@ fn claude() -> io::Result<()> {
         let read_also = read_also.clone();
         let told = told.clone();
         let answers = answers.clone();
+        let (sender, said) = mpsc::channel();
+        saying = Some(sender);
         running = Some(thread::spawn(move || {
             let prompt = message["message"]["content"][0]["text"]
                 .as_str()
                 .unwrap_or_default();
-            let start = Start {
+            let given = ClaudeGiven {
                 session: &session,
                 read_also: &read_also,
                 told: &told,
+                number: turns,
                 has_tools,
+                said,
             };
-            claude_turn(prompt, &start, turns, &stop, &answers);
+            claude_turn(prompt, &given, &stop, &answers);
         }));
     }
     Ok(())
@@ -456,15 +494,46 @@ fn claude_call(answers: &Answers, name: &str, input: &Value) -> (String, bool) {
     (text.to_owned(), ok)
 }
 
-/// What a Claude Code process was started with.
-struct Start<'a> {
+/// Takes what was said while a tool runs, as Claude Code does, and tells of it once taken in.
+fn claude_hear(said: &mpsc::Receiver<Told>, stop: &AtomicBool, take: bool) -> Option<String> {
+    let id = claude_tells("Read", &json!({"file_path": "a.txt"}));
+    let (uuid, text) = told(said, stop)?;
+    let done = json!({"type": "tool_result", "tool_use_id": id, "is_error": false});
+    emit(
+        &json!({
+            "type": "user",
+            "message": {"role": "user", "content": [done]},
+            "parent_tool_use_id": null,
+        })
+        .to_string(),
+    );
+    if take {
+        let content = json!([{"type": "text", "text": text}]);
+        emit(
+            &json!({
+                "type": "user",
+                "uuid": uuid,
+                "isReplay": true,
+                "message": {"role": "user", "content": content},
+                "parent_tool_use_id": null,
+            })
+            .to_string(),
+        );
+    }
+    Some(text)
+}
+
+/// What a turn of Claude Code has at hand.
+struct ClaudeGiven<'a> {
     session: &'a str,
     read_also: &'a [String],
     told: &'a str,
+    number: u32,
     has_tools: bool,
+    said: mpsc::Receiver<Told>,
 }
 
-fn claude_turn(prompt: &str, start: &Start, number: u32, stop: &AtomicBool, answers: &Answers) {
+fn claude_turn(prompt: &str, given: &ClaudeGiven, stop: &AtomicBool, answers: &Answers) {
     emit(&json!({"type": "system", "subtype": "init", "session_id": "fake"}).to_string());
     let say = |text: &str| {
         let delta = json!({"type": "text_delta", "text": text});
@@ -477,22 +546,23 @@ fn claude_turn(prompt: &str, start: &Start, number: u32, stop: &AtomicBool, answ
     let key = std::env::var("ANTHROPIC_API_KEY").ok();
     let end = Turn {
         prompt,
-        session: start.session,
+        session: given.session,
         stop,
         folder: Path::new("."),
         key: key.as_deref(),
-        read_also: start.read_also,
-        told: start.told,
+        read_also: given.read_also,
+        told: given.told,
         say: &say,
         act: &|kind, target| claude_use(answers, kind, target),
         offered: &|| {
-            if start.has_tools {
+            if given.has_tools {
                 claude_offered(answers)
             } else {
                 Vec::new()
             }
         },
         call: &|name, input| claude_call(answers, name, input),
+        hear: &|take| claude_hear(&given.said, stop, take),
     }
     .run();
     let (subtype, is_error, text) = match end {
@@ -508,7 +578,7 @@ fn claude_turn(prompt: &str, start: &Start, number: u32, stop: &AtomicBool, answ
         "subtype": subtype,
         "is_error": is_error,
         "result": text,
-        "total_cost_usd": f64::from(number) * 0.5,
+        "total_cost_usd": f64::from(given.number) * 0.5,
         "usage": {
             "input_tokens": 2,
             "cache_creation_input_tokens": 3,
@@ -523,6 +593,7 @@ type Stops = Arc<Mutex<HashMap<String, Arc<AtomicBool>>>>;
 
 fn codex() -> io::Result<()> {
     let stops = Stops::default();
+    let mut saying: HashMap<String, mpsc::Sender<Told>> = HashMap::new();
     let mut threads = 0_u32;
     let mut turns = 0_u32;
     let mut key = None;
@@ -587,6 +658,21 @@ fn codex() -> io::Result<()> {
                 }
                 json!({})
             }
+            Some("turn/steer") => {
+                let turn = params["expectedTurnId"].as_str().unwrap_or_default();
+                let id = params["clientUserMessageId"].as_str().unwrap_or_default();
+                let text = params["input"][0]["text"].as_str().unwrap_or_default();
+                let told = (id.to_owned(), text.to_owned());
+                if saying
+                    .get(turn)
+                    .is_none_or(|saying| saying.send(told).is_err())
+                {
+                    let error = json!({"code": -32600, "message": "no active turn to steer"});
+                    emit(&json!({"id": message["id"], "error": error}).to_string());
+                    continue;
+                }
+                json!({"turnId": turn})
+            }
             Some("turn/start") => {
                 turns += 1;
                 let turn = format!("turn-{turns}");
@@ -604,6 +690,8 @@ fn codex() -> io::Result<()> {
                 let folder = folder.unwrap_or_default().to_owned();
                 let offered = offered.get(thread).cloned().unwrap_or_default();
                 let told = told.get(thread).cloned().unwrap_or_default();
+                let (sender, said) = mpsc::channel();
+                saying.insert(turn.clone(), sender);
                 thread::spawn(move || {
                     let params = &message["params"];
                     let given = Given {
@@ -611,6 +699,7 @@ fn codex() -> io::Result<()> {
                         key: key.as_deref(),
                         offered: &offered,
                         told: &told,
+                        said,
                     };
                     codex_turn(params, &turn, &given, &stop, &answers);
                 });
@@ -709,6 +798,7 @@ struct Given<'a> {
     key: Option<&'a str>,
     offered: &'a [String],
     told: &'a str,
+    said: mpsc::Receiver<Told>,
 }
 
 fn codex_turn(params: &Value, turn: &str, given: &Given, stop: &AtomicBool, answers: &Answers) {
@@ -734,6 +824,14 @@ fn codex_turn(params: &Value, turn: &str, given: &Given, stop: &AtomicBool, answ
         act: &|kind, target| codex_use(answers, (thread, turn), given.folder, kind, target),
         offered: &|| given.offered.to_vec(),
         call: &|name, input| codex_call(answers, (thread, turn), name, input),
+        hear: &|take| {
+            let (id, text) = told(&given.said, stop)?;
+            if take {
+                let item = json!({"type": "userMessage", "id": "said", "clientId": id});
+                codex_tells((thread, turn), &item, "item/started", "completed");
+            }
+            Some(text)
+        },
     }
     .run();
     let status = match end {

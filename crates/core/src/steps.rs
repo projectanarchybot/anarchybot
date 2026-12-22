@@ -3,7 +3,7 @@
 use std::{path::Path, time::Instant};
 
 use anarchy_engine::{Action, LineChanges, ToolCall};
-use anarchy_store::{Step, StepKind, StepStatus};
+use anarchy_store::{MessageId, Step, StepKind, StepStatus};
 use anarchy_tools::text::clean;
 
 use crate::{Event, log, policy::resolve, turn::Draft};
@@ -22,9 +22,12 @@ impl Draft<'_> {
             added: None,
             removed: None,
         };
-        self.steps
-            .insert(call.id.clone(), (step.clone(), Instant::now()));
-        self.put_step(step).await;
+        let message_id = self.answer_id.clone();
+        self.steps.insert(
+            call.id.clone(),
+            (step.clone(), Instant::now(), message_id.clone()),
+        );
+        self.put_step(message_id, step).await;
     }
 
     /// [`target_of`], but a file the person attached goes by the name they know.
@@ -42,7 +45,7 @@ impl Draft<'_> {
     }
 
     pub(crate) async fn end_step(&mut self, id: &str, ok: bool, changes: Option<LineChanges>) {
-        let Some((step, began)) = self.steps.get_mut(id) else {
+        let Some((step, began, message_id)) = self.steps.get_mut(id) else {
             return;
         };
         // One that was not allowed to happen did not merely fail.
@@ -56,22 +59,21 @@ impl Draft<'_> {
         step.took_ms = i64::try_from(began.elapsed().as_millis()).ok();
         step.added = changes.map(|changes| changes.added);
         step.removed = changes.map(|changes| changes.removed);
-        let step = step.clone();
-        self.put_step(step).await;
+        let (step, message_id) = (step.clone(), message_id.clone());
+        self.put_step(message_id, step).await;
     }
 
     pub(crate) async fn refuse_step(&mut self, id: &str) {
-        let Some((step, _)) = self.steps.get_mut(id) else {
+        let Some((step, _, message_id)) = self.steps.get_mut(id) else {
             return;
         };
         step.status = StepStatus::Refused;
-        let step = step.clone();
-        self.put_step(step).await;
+        let (step, message_id) = (step.clone(), message_id.clone());
+        self.put_step(message_id, step).await;
     }
 
     /// Saved before it is told, and before the tool is allowed to go on.
-    async fn put_step(&self, step: Step) {
-        let message_id = self.turn.answer.id.clone();
+    async fn put_step(&self, message_id: MessageId, step: Step) {
         if let Err(error) = self
             .inner
             .store

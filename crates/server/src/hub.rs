@@ -251,6 +251,7 @@ impl Hub {
             | Event::Attachments { .. }
             | Event::Changes { .. }
             | Event::Step { .. }
+            | Event::Marked { .. }
             | Event::Approval { .. } => {}
         }
         if let Some((conversation_id, change)) = Change::of(event) {
@@ -651,6 +652,8 @@ mod tests {
             open,
             steps: Vec::new(),
             approval: None,
+            answered: None,
+            read_by: None,
         }
     }
 

@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { signedOut } from './signedOut'
+import { composer, QUIET, say } from './steer'
 
 const phone = { width: 390, height: 844 }
 const tablet = { width: 1024, height: 768 }
@@ -60,6 +61,17 @@ const stepsLoaded = async (page: Page) => expect(page.getByRole('button', { name
 
 const callInDialog = async (page: Page) => {
   await page.getByRole('textbox', { name: 'O que você precisa' }).fill('Avisar o cliente um dia antes da consulta, @')
+}
+
+/** Why one agent answered, something another read in the middle of its answer, and the choice. */
+const steering = async (page: Page) => {
+  await say(page, 'pode revisar isso?')
+  await expect(page.getByText('Ivo respondeu porque o pedido combina com “Revisa e testa”')).toBeVisible()
+  await say(page, '@Nina, explica')
+  await expect(page.getByRole('heading', { name: 'Nina' })).toBeVisible()
+  await say(page, 'olha também o reembolso')
+  await expect(page.getByText('Nina leu')).toBeVisible()
+  await composer(page).fill('e o teste')
 }
 
 const projects = async (page: Page) => {
@@ -131,6 +143,9 @@ const screens: Screen[] = [
   { name: 'mudancas', path: '/?scene=still', prepare: openChanges },
   { name: 'chamar', path: '/?scene=still', prepare: write('Ficou bom. Agora avisa o cliente, @') },
   { name: 'chamar-ninguem', path: '/?scene=still', prepare: write('@zeca') },
+  { name: 'orientar', path: QUIET, prepare: steering },
+  { name: 'tablet-orientar', path: QUIET, size: tablet, prepare: steering },
+  { name: 'celular-orientar', path: QUIET, size: phone, prepare: steering },
   { name: 'fim', path: '/?scene=still#/conversa/agenda', prepare: goUp },
   { name: 'fim-pedido', path: '/?scene=still', size: { width: 1440, height: 560 }, prepare: goUp },
   { name: 'nova', path: '/?scene=still#/nova', prepare: newConversation },

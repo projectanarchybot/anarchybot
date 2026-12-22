@@ -201,6 +201,21 @@ impl Session {
                 conversation_id,
                 message,
             } => core.send(conversation_id, message.into()).await?,
+            Command::Steer {
+                conversation_id,
+                agent_id,
+                message,
+            } => {
+                core.steer(conversation_id, message.into(), agent_id)
+                    .await?;
+            }
+            Command::Reassign {
+                conversation_id,
+                message_id,
+                agent_id,
+            } => {
+                core.reassign(conversation_id, message_id, agent_id).await?;
+            }
             Command::RenameConversation {
                 conversation_id,
                 title,

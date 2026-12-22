@@ -1,6 +1,6 @@
 use anarchy_store::{
-    AgentId, AgentTurn, Approval, Attachment, ConversationId, Failure, Message, MessageId, Step,
-    StepKind, TurnState,
+    AgentId, AgentTurn, Approval, Attachment, Chosen, ConversationId, Failure, Message, MessageId,
+    Step, StepKind, TurnState,
 };
 
 use crate::Changes;
@@ -35,6 +35,13 @@ pub enum Event {
         conversation_id: ConversationId,
         message_id: MessageId,
         approval: Approval,
+    },
+    /// How a message of the person stands otherwise now.
+    Marked {
+        conversation_id: ConversationId,
+        message_id: MessageId,
+        answered: Option<Chosen>,
+        read_by: Option<AgentId>,
     },
     /// The conversation has another name.
     Title {

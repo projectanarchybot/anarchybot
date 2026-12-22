@@ -1,6 +1,6 @@
 <script lang="ts">
   import { narrow, useApp } from '../lib/app.svelte'
-  import type { MessageView } from '../lib/conversation.svelte'
+  import type { ConversationView, MessageView } from '../lib/conversation.svelte'
   import { timeOfDay } from '../lib/format'
   import { engineNames, t } from '../lib/texts'
   import AgentBadge from '../ui/AgentBadge.svelte'
@@ -8,10 +8,12 @@
   import Markdown from '../ui/Markdown.svelte'
   import Tag from '../ui/Tag.svelte'
   import ApprovalCard from './ApprovalCard.svelte'
+  import ChosenLine from './ChosenLine.svelte'
   import Steps from './Steps.svelte'
 
-  type Props = { message: MessageView }
-  let { message }: Props = $props()
+  /** `newest`: the last thing the person said. */
+  type Props = { conversation: ConversationView; message: MessageView; newest: boolean }
+  let { conversation, message, newest }: Props = $props()
 
   const app = useApp()
   const agent = $derived(message.agentId === undefined ? undefined : app.agent(message.agentId))
@@ -56,9 +58,17 @@
   <article class="flex flex-col items-end gap-1.5" id="message-{message.id}" data-found={found} tabindex="-1">
     <h2 class="sr-only">{t.you}, {at}</h2>
     {#if message.routine !== undefined}<Tag><Icon name="calendarClock" size={14} />{t.routines.from(message.routine)}</Tag>{/if}
-    <p
-      class="max-w-[500px] rounded-[22px] rounded-br-lg bg-field px-4.5 py-[13px] text-15 [overflow-wrap:anywhere] whitespace-pre-wrap max-mid:max-w-[84%] max-mid:border max-mid:border-line max-mid:bg-panel max-mid:px-4 max-mid:py-3"
-    >{message.plainText}</p>
+    <div class="flex items-center justify-end gap-2.5 self-stretch">
+      <!-- There from the start, so that screen readers hear the change. -->
+      <span class="flex-none text-13 text-muted empty:hidden" role="status">{message.readBy ? t.readBy(app.agent(message.readBy).name) : ''}</span>
+      <p
+        class={[
+          'max-w-[500px] rounded-[22px] rounded-br-lg px-4.5 py-[13px] text-15 [overflow-wrap:anywhere] whitespace-pre-wrap max-mid:max-w-[84%] max-mid:px-4 max-mid:py-3',
+          message.readBy ? 'bg-blue-soft' : 'bg-field max-mid:border max-mid:border-line max-mid:bg-panel',
+        ]}
+      >{message.plainText}</p>
+    </div>
+    <ChosenLine {conversation} {message} {newest} />
   </article>
 {/if}
 

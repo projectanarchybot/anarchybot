@@ -220,6 +220,7 @@ impl Inner {
             id: MessageId::random(),
             at: now(),
             text: task,
+            answered: None,
         };
         let order = self.order.lock().await;
         let fired = self

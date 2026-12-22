@@ -5,6 +5,7 @@ mod approvals;
 mod attachments;
 mod browsers;
 mod changes;
+mod choose;
 mod connectors;
 mod conversations;
 mod engines;
@@ -20,6 +21,7 @@ mod projects;
 mod prompt;
 mod routines;
 mod secrets;
+mod steering;
 mod steps;
 mod toolbox;
 mod turn;
@@ -35,7 +37,7 @@ use std::{
 };
 
 use anarchy_store::{
-    Agent, AgentId, Answer, ApprovalId, Attachment, Conversation, ConversationId,
+    Agent, AgentId, Answer, ApprovalId, Attachment, Chosen, Conversation, ConversationId,
     ConversationSummary, MessageId, NewMessage, Page, Profile, Project, ProjectId, Sent, Store,
     StoreError, TurnId,
 };
@@ -52,6 +54,7 @@ use tokio_util::{
 pub use accounts::{EngineStatus, Models};
 pub use attachments::{LARGEST_FILE, Upload};
 pub use changes::{Changes, DiffLine, FileChange, LineKind};
+pub use choose::choose;
 pub use engines::Programs;
 pub use error::CoreError;
 pub use event::{Activity, ActivityState, Event};
@@ -139,6 +142,14 @@ pub struct OpenConversation {
     pub changes: Option<Changes>,
 }
 
+/// What can reach a turn while it runs.
+#[derive(Debug, Clone, Default)]
+struct Signals {
+    stop: CancellationToken,
+    /// Something was said to it, waiting in the database.
+    said: Arc<Notify>,
+}
+
 /// The team at work. Dropping it cuts whatever is running; [`Core::shutdown`] also waits.
 #[derive(Debug)]
 pub struct Core {
@@ -161,9 +172,9 @@ struct Inner {
     wake: Notify,
     /// The next time a routine runs by the clock may be another.
     rescheduled: Notify,
-    /// How to stop each running turn. Whoever comes first, the turn or the one who wants to stop
-    /// it, creates the entry.
-    stops: Mutex<HashMap<TurnId, CancellationToken>>,
+    /// How to reach each running turn. Whoever comes first, the turn or the one who wants it,
+    /// creates the entry.
+    signals: Mutex<HashMap<TurnId, Signals>>,
     turns_at_once: usize,
     files: Files,
     changes: Tracking,
@@ -218,7 +229,7 @@ impl Core {
             order: Mutex::default(),
             wake: Notify::new(),
             rescheduled: Notify::new(),
-            stops: Mutex::default(),
+            signals: Mutex::default(),
             turns_at_once: settings.turns_at_once.max(1),
             files: Files::new(std::path::absolute(&settings.files)?),
             changes: Tracking::new(&settings.data)?,
@@ -332,7 +343,7 @@ impl Core {
         // Its routines turned themselves off.
         self.inner.tell(Event::Routines);
         for turn in removal.running {
-            self.inner.stop_signal(turn).await.cancel();
+            self.inner.signals(turn).await.stop.cancel();
         }
         // The line moved where nothing was running for it to tell by itself.
         for conversation_id in removal.left_line {
@@ -416,7 +427,11 @@ impl Core {
         let message = accepted(request)?;
         let agents = self.inner.store.agents().await?;
         agent_ids.retain(|id| agents.iter().any(|agent| agent.id == *id && !agent.removed));
-        let answering = answering(&message.text, &agents, &agent_ids);
+        let (answering, answered) = answering(&message.text, &agents, &agent_ids, None);
+        let message = NewMessage {
+            answered,
+            ..message
+        };
         if answering.is_empty() {
             return Err(CoreError::Invalid("choose at least one agent"));
         }
@@ -436,28 +451,13 @@ impl Core {
     }
 
     /// Adds a message to a conversation. Whoever it calls answers, in turn; when it calls nobody,
-    /// the first agent of the conversation does.
+    /// the one asked last does, unless the text is clearly for another.
     ///
     /// # Errors
     ///
     /// Fails when the message is not valid, or there is no such conversation.
     pub async fn send(&self, id: ConversationId, request: Request) -> Result<(), CoreError> {
-        let message = accepted(request)?;
-        let store = &self.inner.store;
-        let (conversation, agents) =
-            tokio::try_join!(store.conversation(id.clone()), store.agents())?;
-        let answering = answering(&message.text, &agents, &conversation.agent_ids);
-
-        let order = self.inner.order.lock().await;
-        let sent = store.send(id.clone(), message.clone(), answering).await?;
-        let Sent::New { joined } = sent else {
-            return Ok(());
-        };
-        let team = (!joined.is_empty()).then(|| [conversation.agent_ids, joined].concat());
-        self.inner.tell_message(&id, message, None, team);
-        drop(order);
-        self.inner.follow_up(&id).await;
-        Ok(())
+        self.inner.send(id, accepted(request)?).await
     }
 
     /// Stops what an agent is doing in a conversation, and what it was going to do.
@@ -480,7 +480,7 @@ impl Core {
         }
         match running {
             // Its end will be told as any other.
-            Some(turn) => self.inner.stop_signal(turn).await.cancel(),
+            Some(turn) => self.inner.signals(turn).await.stop.cancel(),
             None => self.inner.tell_activities(&conversation_id, None).await,
         }
         Ok(())
@@ -515,6 +515,42 @@ impl Inner {
             .spawn(self.stop.clone().run_until_cancelled_owned(work));
     }
 
+    async fn send(&self, id: ConversationId, message: NewMessage) -> Result<(), CoreError> {
+        let store = &self.store;
+        let (conversation, agents, last) = tokio::try_join!(
+            store.conversation(id.clone()),
+            store.agents(),
+            store.last_asked(id.clone()),
+        )?;
+        let (answering, answered) = answering(
+            &message.text,
+            &agents,
+            &conversation.agent_ids,
+            last.as_ref(),
+        );
+        let message = NewMessage {
+            answered,
+            ..message
+        };
+
+        let order = self.order.lock().await;
+        let sent = store.send(id.clone(), message.clone(), answering).await?;
+        let Sent::New { joined } = sent else {
+            return Ok(());
+        };
+        self.tell_sent(&conversation, message, joined);
+        drop(order);
+        self.follow_up(&id).await;
+        Ok(())
+    }
+
+    /// Tells of a message of the person that was just kept, and of whom it brought. The caller
+    /// holds the order, and then calls [`Inner::follow_up`].
+    fn tell_sent(&self, conversation: &Conversation, message: NewMessage, joined: Vec<AgentId>) {
+        let team = (!joined.is_empty()).then(|| [&conversation.agent_ids[..], &joined].concat());
+        self.tell_message(&conversation.id, message, None, team);
+    }
+
     /// Tells of a message that was just saved, from the person or in their place. The caller
     /// holds the order, and then calls [`Inner::follow_up`].
     fn tell_message(
@@ -535,6 +571,8 @@ impl Inner {
                 open: false,
                 steps: Vec::new(),
                 approval: None,
+                answered: message.answered,
+                read_by: None,
             },
         });
         if let Some(agent_ids) = team {
@@ -562,8 +600,8 @@ impl Inner {
         Ok(event::activities(turns))
     }
 
-    async fn stop_signal(&self, turn: TurnId) -> CancellationToken {
-        self.stops.lock().await.entry(turn).or_default().clone()
+    async fn signals(&self, turn: TurnId) -> Signals {
+        self.signals.lock().await.entry(turn).or_default().clone()
     }
 }
 
@@ -580,12 +618,25 @@ fn now() -> i64 {
         .unwrap_or_default()
 }
 
-fn answering(text: &str, agents: &[Agent], present: &[AgentId]) -> Vec<AgentId> {
+/// Who is to answer, with why when the server chose. `present` are the agents of the
+/// conversation, and `last` the one asked last.
+fn answering(
+    text: &str,
+    agents: &[Agent],
+    present: &[AgentId],
+    last: Option<&AgentId>,
+) -> (Vec<AgentId>, Option<Chosen>) {
     let called = mention::called(text, agents);
-    if called.is_empty() {
-        present.first().cloned().into_iter().collect()
-    } else {
-        called
+    if !called.is_empty() {
+        return (called, None);
+    }
+    let there: Vec<&Agent> = present
+        .iter()
+        .filter_map(|id| agents.iter().find(|agent| agent.id == *id))
+        .collect();
+    match choose(text, &there, last) {
+        Some(chosen) => (vec![chosen.agent_id.clone()], Some(chosen)),
+        None => (present.first().cloned().into_iter().collect(), None),
     }
 }
 
@@ -600,6 +651,7 @@ fn accepted(Request { id, text }: Request) -> Result<NewMessage, CoreError> {
         id,
         at: now(),
         text,
+        answered: None,
     })
 }
 

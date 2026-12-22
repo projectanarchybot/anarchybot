@@ -8,6 +8,7 @@ import {
   type Answer,
   type AnsweredRequest,
   type Attachment,
+  type Chosen,
   type Connection,
   type Conversation,
   type ConversationSummary,
@@ -48,6 +49,9 @@ export type Scene = 'live' | 'still' | 'states' | 'offline' | 'hostile' | 'first
 
 type Turn = { conversationId: string; agentId: string; text: string }
 
+/** A tool takes a moment to read what it is told. */
+const READ_AFTER_MS = 600
+
 /** Plays the part of the server inside the page, to show and measure the screen without one. */
 export class DemoServer implements Connection {
   #scene: Scene
@@ -60,7 +64,7 @@ export class DemoServer implements Connection {
   #conversations: Map<string, Conversation>
   /** What each conversation still has to answer. The first turn is the one running. */
   #turns = new Map<string, Turn[]>()
-  #running = new Map<string, { agentId: string; since: number; end: () => void }>()
+  #running = new Map<string, { agentId: string; since: number; end: () => void; read: (messageId: string) => void }>()
   #profiles = new Map<string, Profile>()
   /** Conversations of the projects not on screen. */
   #elsewhere = new Map(Object.entries(elsewhere))
@@ -273,8 +277,22 @@ export class DemoServer implements Connection {
   }
 
   send(id: string, message: Message): void {
-    this.#emit({ type: 'message', conversationId: id, message })
-    this.#reply(id, message)
+    this.#reply(id, message, (answered) => this.#emit({ type: 'message', conversationId: id, message: { ...message, answered } }))
+  }
+
+  steer(conversationId: string, message: Message, agentId: string): void {
+    const running = this.#running.get(conversationId)
+    const called = this.#called(message.text)
+    if (running?.agentId !== agentId || (called.length > 0 && !called.includes(agentId))) return this.send(conversationId, message)
+    this.#emit({ type: 'message', conversationId, message })
+    setTimeout(() => running.read(message.id), READ_AFTER_MS)
+  }
+
+  reassign(conversationId: string, messageId: string, agentId: string): void {
+    this.#emit({ type: 'marked', conversationId, messageId })
+    const before = this.#running.get(conversationId)?.agentId
+    if (before !== undefined && before !== agentId) this.stop(conversationId, before)
+    this.#queue({ conversationId, agentId, text: replies[agentId] ?? 'Certo.' })
   }
 
   stop(conversationId: string, agentId: string): void {
@@ -342,20 +360,44 @@ export class DemoServer implements Connection {
     )
   }
 
-  #reply(conversationId: string, message: Message): void {
-    const conversation = this.#conversations.get(conversationId)
-    if (!conversation) return
-    const called = choosable(this.#workspace.agents)
-      .filter((agent) => message.text.includes(`@${agent.name}`))
+  #called(text: string): string[] {
+    return choosable(this.#workspace.agents)
+      .filter((agent) => text.includes(`@${agent.name}`))
       .map((agent) => agent.id)
+  }
+
+  /** As the server: who is called, or else who the words are for, or else who already answers. */
+  #reply(conversationId: string, message: Message, show: (answered?: Chosen) => void = () => {}): void {
+    const conversation = this.#conversations.get(conversationId)
+    if (!conversation) return show()
+    const called = this.#called(message.text)
     const agentIds = [...new Set([...conversation.agentIds, ...called])]
+    const chosen = called.length > 0 ? undefined : this.#choose(agentIds, message.text)
+    show(chosen)
     if (agentIds.length > conversation.agentIds.length) {
       this.#conversations.set(conversationId, { ...conversation, agentIds })
       this.#emit({ type: 'team', conversationId, agentIds })
       this.#setSummary(conversationId, { agentIds })
     }
-    const answering = called.length > 0 ? called : conversation.agentIds.slice(0, 1)
+    const answering = chosen ? [chosen.agentId] : called
     for (const agentId of answering) this.#queue({ conversationId, agentId, text: replies[agentId] ?? 'Certo.' })
+  }
+
+  /** A rough stand-in for the server's choice: the first five letters of a word of a role. */
+  #choose(agentIds: string[], text: string): Chosen | undefined {
+    const [first] = agentIds
+    if (first === undefined) return undefined
+    if (agentIds.length === 1) return { agentId: first, why: 'only' }
+    const said = text.toLocaleLowerCase()
+    const fits = this.#workspace.agents.find(
+      (agent) =>
+        agentIds.includes(agent.id) &&
+        agent.role
+          .toLocaleLowerCase()
+          .split(' ')
+          .some((word) => word.length > 4 && said.includes(word.slice(0, 5))),
+    )
+    return fits ? { agentId: fits.id, why: 'role' } : { agentId: first, why: 'last' }
   }
 
   #queue(turn: Turn): void {
@@ -397,6 +439,16 @@ export class DemoServer implements Connection {
     const { conversationId, agentId, text } = turn
     const started = Date.now() - alreadyMs
     let at = 0
+    let id = messageId
+    const open = () =>
+      this.#emit({ type: 'message', conversationId, message: { id, agentId, at: Date.now(), text: '', open: true } })
+    const close = () => this.#emit({ type: 'closed', conversationId, messageId: id })
+    const read = (told: string) => {
+      this.#emit({ type: 'marked', conversationId, messageId: told, readBy: agentId })
+      close()
+      id = this.#newId()
+      open()
+    }
     const timer = setInterval(() => {
       if (at >= text.length) {
         end()
@@ -404,16 +456,16 @@ export class DemoServer implements Connection {
         this.#next(conversationId)
         return
       }
-      this.#emit({ type: 'text', conversationId, messageId, text: text.slice(at, at + 4) })
+      this.#emit({ type: 'text', conversationId, messageId: id, text: text.slice(at, at + 4) })
       at += 4
     }, 24)
     const end = () => {
       clearInterval(timer)
       this.#running.delete(conversationId)
       this.#showLive()
-      this.#emit({ type: 'closed', conversationId, messageId })
+      close()
     }
-    this.#running.set(conversationId, { agentId, since: started, end })
+    this.#running.set(conversationId, { agentId, since: started, end, read })
     this.#showLive()
   }
 

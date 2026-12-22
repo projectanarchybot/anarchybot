@@ -7,8 +7,8 @@ use std::{
 
 use anarchy_engine::{EngineError, FailureKind as EngineFailure, TurnFailure, TurnStatus};
 use anarchy_store::{
-    ConversationId, Engine, Failure, FailureKind, MessageId, Next, Profile, StartedTurn, Step,
-    StoreError, TurnEnd, TurnResult, Usage,
+    ConversationId, Engine, Failure, FailureKind, Message, MessageId, Next, Profile, StartedTurn,
+    Step, StepStatus, StoreError, TurnEnd, TurnResult, Usage,
 };
 use tokio::{
     task::JoinSet,
@@ -17,7 +17,7 @@ use tokio::{
 use tokio_util::sync::CancellationToken;
 
 use crate::{
-    Activity, ActivityState, Event, Inner,
+    Activity, ActivityState, Event, Inner, Signals,
     engines::Answer,
     log, now, prices,
     prompt::{prompt, with_answers},
@@ -75,11 +75,16 @@ pub(crate) async fn schedule(inner: Arc<Inner>, stop: CancellationToken) {
 pub(crate) struct Draft<'a> {
     pub(crate) inner: &'a Inner,
     pub(crate) turn: &'a StartedTurn,
+    /// The message being written. Another one begins after the agent reads what it was told.
+    pub(crate) answer_id: MessageId,
+    /// It read something that is above what it has yet to say.
+    pub(crate) read_more: bool,
+    pub(crate) signals: Signals,
     text: String,
     /// Absent while nothing was saved.
     saved: Option<Instant>,
-    /// The steps of the answer by id, with when each began.
-    pub(crate) steps: HashMap<String, (Step, Instant)>,
+    /// The steps of the answer by id, with when each began and in which message it is.
+    pub(crate) steps: HashMap<String, (Step, Instant, MessageId)>,
     /// The person did not answer in time: the answer ends waiting for them.
     pub(crate) gave_up: bool,
     /// Our own tools this turn offers.
@@ -96,16 +101,55 @@ impl<'a> Draft<'a> {
         self.text.push_str(&text);
         self.inner.tell(Event::Text {
             conversation_id: self.turn.conversation_id.clone(),
-            message_id: self.turn.answer.id.clone(),
+            message_id: self.answer_id.clone(),
             text,
         });
         // The first piece at once: what has said something is never run again by itself.
         if self.saved.is_none_or(|saved| saved.elapsed() >= SAVE_EVERY) {
             self.inner
                 .store
-                .save_draft(self.turn.answer.id.clone(), self.text.clone());
+                .save_draft(self.answer_id.clone(), self.text.clone());
             self.saved = Some(Instant::now());
         }
+    }
+
+    /// Before saying more: what comes after reading goes below what was read. A step still
+    /// running keeps the message open until it ends.
+    pub(crate) async fn turn_the_page(&mut self) {
+        let is_busy = || {
+            self.steps
+                .values()
+                .any(|(step, ..)| step.status == StepStatus::Running)
+        };
+        if !self.read_more || is_busy() {
+            return;
+        }
+        let (next, at) = (MessageId::random(), now());
+        let inner = self.inner;
+        let _order = inner.order.lock().await;
+        let split = inner
+            .store
+            .split_answer(self.turn.id, next.clone(), at, self.text.clone());
+        if let Err(error) = split.await {
+            log("could not begin another message", &error);
+            return;
+        }
+        self.read_more = false;
+        self.text.clear();
+        self.saved = None;
+        let message_id = std::mem::replace(&mut self.answer_id, next.clone());
+        inner.tell(Event::Closed {
+            conversation_id: self.turn.conversation_id.clone(),
+            message_id,
+        });
+        inner.tell(Event::Message {
+            conversation_id: self.turn.conversation_id.clone(),
+            message: Message {
+                id: next,
+                at,
+                ..self.turn.answer.clone()
+            },
+        });
     }
 }
 
@@ -150,10 +194,14 @@ impl Inner {
         let conversation_id = &turn.conversation_id;
         self.tell_activities(conversation_id, None).await;
 
-        let stop = self.stop_signal(turn.id).await;
+        let signals = self.signals(turn.id).await;
+        let stop = signals.stop.clone();
         let mut draft = Draft {
             inner: self,
             turn: &turn,
+            answer_id: turn.answer.id.clone(),
+            read_more: false,
+            signals,
             text: String::new(),
             saved: None,
             steps: HashMap::new(),
@@ -161,7 +209,7 @@ impl Inner {
             toolbox: self.toolbox(&turn.agent, &turn.conversation_id, true).await,
         };
         let answer = self.answer(&turn, &stop, &mut draft).await;
-        let (text, gave_up) = (draft.text, draft.gave_up);
+        let (text, gave_up, answer_id) = (draft.text, draft.gave_up, draft.answer_id);
 
         let at = now();
         let mut end = conclude(&turn.agent.profile, answer, text, at);
@@ -179,7 +227,7 @@ impl Inner {
         // So that the next answer of this conversation is never told before the end of this one.
         let order = self.order.lock().await;
         let finished = self.store.finish_turn(turn.id, engine, end).await;
-        self.stops.lock().await.remove(&turn.id);
+        self.signals.lock().await.remove(&turn.id);
         if let Ok(true) = finished {
             // Deleted while it ran: the process given back for the next turn has none to wait for.
             drop(order);
@@ -192,7 +240,7 @@ impl Inner {
         }
         self.tell(Event::Closed {
             conversation_id: conversation_id.clone(),
-            message_id: turn.answer.id.clone(),
+            message_id: answer_id,
         });
         drop(order);
         self.end_watch(watch);
@@ -214,7 +262,8 @@ impl Inner {
             .engines
             .answer(turn, session, &files, &news, stop, draft)
             .await;
-        let did_something = !draft.text.is_empty() || !draft.steps.is_empty();
+        let did_something =
+            !draft.text.is_empty() || !draft.steps.is_empty() || draft.answer_id != turn.answer.id;
         if session.is_none() || !lost_session(&answer) || did_something {
             return answer;
         }

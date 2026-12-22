@@ -13,6 +13,15 @@ pub trait Conversation: Send {
     /// without knowing whether the turn began.
     fn send(&mut self, prompt: &str) -> impl Future<Output = Result<(), EngineError>> + Send;
 
+    /// Says something more during the running turn, without stopping it. An
+    /// [`EngineEvent::Steered`] with the same `id` tells that the turn took it in; a turn that
+    /// ends without it never got it, and nothing does with it later.
+    fn steer(
+        &mut self,
+        id: &str,
+        text: &str,
+    ) -> impl Future<Output = Result<(), EngineError>> + Send;
+
     /// Waits for the next event of the running turn. Safe to cancel: no event is lost.
     fn next_event(&mut self) -> impl Future<Output = Result<EngineEvent, EngineError>> + Send;
 

@@ -8,7 +8,7 @@ use anarchy_engine::{
     claude::{ClaudeConversation, ClaudeOptions},
 };
 use anyhow::{Context, Result, bail};
-use engine_lab::{plain_claude, run_turn};
+use engine_lab::{hears, plain_claude, run_turn};
 
 fn options() -> ClaudeOptions {
     plain_claude(
@@ -77,6 +77,12 @@ async fn an_interrupt_keeps_the_process() -> Result<()> {
     assert_eq!(status, TurnStatus::Interrupted);
     assert_eq!(run_turn(&mut conversation, "pid").await?.text, pid);
     Ok(())
+}
+
+#[tokio::test]
+async fn takes_what_is_said_during_a_turn() -> Result<()> {
+    let mut conversation = ClaudeConversation::start(options())?;
+    hears(&mut conversation).await
 }
 
 #[tokio::test]
