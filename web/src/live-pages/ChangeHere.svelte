@@ -46,10 +46,7 @@
 <!-- One piece is asked to be changed: what it is, what is wanted, and what is kept. -->
 <Modal labelledby={titleId} width={420} {onclose}>
   <form class="flex min-h-0 flex-col gap-3 overflow-y-auto p-5" onsubmit={send}>
-    <div class="flex items-center gap-3">
-      <h2 class="min-w-0 flex-1 text-18 font-semibold" id={titleId}>{t.livePages.changeHere}</h2>
-      <IconButton icon="x" label={t.close} look="outline" size={44} onclick={onclose} />
-    </div>
+    <h2 class="sr-only" id={titleId}>{t.livePages.changeHere}</h2>
     <div class="rounded-[18px] border-2 border-blue px-4 py-3">
       {#if title}<p class="font-semibold break-words">{title}</p>{/if}
       <p class="line-clamp-2 break-words text-muted">{detail}</p>
@@ -57,7 +54,7 @@
     <div class="flex h-15 items-center gap-2 rounded-full border-2 border-blue pr-2 pl-5">
       <!-- svelte-ignore a11y_autofocus -->
       <input class="min-w-0 flex-1 bg-transparent text-ink outline-none placeholder:text-muted max-mid:text-16" aria-label={t.livePages.changeField} placeholder={t.livePages.changeField} maxlength="500" autofocus bind:value={words} />
-      <IconButton icon="send" label={t.livePages.changeSend} look="strong" size={44} type="submit" disabled={words.trim() === ''} />
+      <IconButton icon="arrowUp" label={t.livePages.changeSend} look="strong" size={44} type="submit" disabled={words.trim() === ''} />
     </div>
     <p class="text-13 text-muted">{t.livePages.changeNote(app.agent(page.agentId).name)}</p>
   </form>

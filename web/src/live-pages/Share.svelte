@@ -69,7 +69,7 @@
     />
     {#if on}
       {#if made}
-        <div class="flex h-12 items-center gap-2 rounded-[14px] bg-field pr-1 pl-4">
+        <div class="flex h-12 items-center gap-2 rounded-[14px] border border-outline bg-field pr-1 pl-4">
           <input class="min-w-0 flex-1 truncate bg-transparent outline-none max-mid:text-16" readonly aria-label={t.livePages.link} value={made} onfocus={(event) => event.currentTarget.select()} />
           {#if canCopy}<IconButton icon={more.copy} label={t.livePages.copy} size={44} onclick={copy} />{/if}
         </div>
@@ -82,9 +82,10 @@
           <SecretInput {field} maxlength={128} onchange={() => void link(password)} placeholder={page.link?.password ? '••••••' : t.livePages.noPassword} bind:value={password} />
         {/snippet}
       </Field>
-      <div class="flex flex-wrap items-center gap-3">
+      <div class="flex flex-col gap-1.5">
         <span class="font-medium">{t.livePages.validFor}</span>
         <Segmented
+          fill
           label={t.livePages.validFor}
           options={[1, 7, 30].map((count) => ({ value: String(count), label: t.livePages.days(count) }))}
           bind:value={
@@ -96,7 +97,7 @@
           }
         />
       </div>
-      {#if page.link}<p class="text-13 text-muted">{t.livePages.until(longDay(page.link.until))}</p>{/if}
+      {#if page.link && !made}<p class="text-13 text-muted">{t.livePages.until(longDay(page.link.until))}</p>{/if}
     {/if}
     <p class="text-13 text-muted">{t.livePages.shareNote}</p>
     {#if doing.failure}<Alert>{doing.failure}</Alert>{/if}

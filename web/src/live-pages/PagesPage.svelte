@@ -2,6 +2,7 @@
   import { choosable } from '../lib/agents'
   import { narrow, useApp } from '../lib/app.svelte'
   import { roughNow } from '../lib/clock.svelte'
+  import { daysBetween, timeOfDay } from '../lib/format'
   import { latest } from '../lib/latest.svelte'
   import { t } from '../lib/page-texts'
   import type { LivePageLine, Workspace } from '../lib/protocol'
@@ -13,7 +14,7 @@
   import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
   import PageView from './PageView.svelte'
-  import { changedWhen, drawingOf } from './values'
+  import { changedWhen, colourOf, drawingOf } from './values'
 
   type Props = { workspace: Workspace }
   let { workspace }: Props = $props()
@@ -42,13 +43,15 @@
   }
 
   const whenOf = ({ id: one, changedAt }: LivePageLine): string => {
-    const when = changedWhen(changedAt, roughNow())
-    return one === id ? t.livePages.updated(when) : when
+    const now = roughNow()
+    if (one !== id) return changedWhen(changedAt, now)
+    // The one on screen says since when it is as it is.
+    return t.livePages.updated(daysBetween(changedAt, now) === 0 ? timeOfDay(changedAt) : changedWhen(changedAt, now))
   }
 </script>
 
 {#snippet add()}
-  {#if app.participates && helper}<IconButton icon="plus" label={t.livePages.ask} size={narrow.current ? 44 : 36} look={narrow.current ? 'outline' : 'field'} onclick={() => askFor(t.livePages.askStart)} />{/if}
+  {#if app.participates && helper}<IconButton icon="plus" label={t.livePages.ask} size={narrow.current ? 44 : 36} look={narrow.current ? 'outline' : 'bare'} onclick={() => askFor(t.livePages.askStart)} />{/if}
 {/snippet}
 
 {#snippet list()}
@@ -58,13 +61,13 @@
   </label>
   {#if !narrow.current}
     <div class="flex items-center gap-2 px-1 pt-2">
-      <h2 class="min-w-0 flex-1 font-semibold">{t.livePages.yours}</h2>
+      <h2 class="min-w-0 flex-1 text-13 font-medium text-muted">{t.livePages.yours}</h2>
       {@render add()}
     </div>
   {/if}
   {#if asked.failure}<Alert>{asked.failure}</Alert>{/if}
   {#if lines && lines.length > 0 && shown.length === 0}<p class="px-1 text-muted" role="status">{t.livePages.noMatch}</p>{/if}
-  <ul class="flex flex-col gap-1">
+  <ul class="flex flex-col gap-0.5">
     {#each shown as one (one.id)}
       {const agent = $derived(app.agent(one.agentId))}
       <li>
@@ -73,7 +76,7 @@
           href={livePageHref(one.id)}
           aria-current={one.id === id ? 'page' : undefined}
         >
-          <Icon name={drawingOf(one.icon)} color={agent.color} size={44} />
+          <Icon name={drawingOf(one.icon)} color={colourOf(one.icon)} size={44} />
           <span class="flex min-w-0 flex-1 flex-col">
             <span class="truncate text-15 font-semibold">{one.title}</span>
             <span class="truncate text-13 text-muted">{agent.name}, {whenOf(one)}</span>

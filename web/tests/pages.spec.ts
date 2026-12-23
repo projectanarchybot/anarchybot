@@ -52,7 +52,7 @@ test('a button says what it does before doing it, and can be left for every day'
   await press(page, 'Atualizar preços')
   const asked = dialog(page, 'Atualizar os preços?')
   await expect(asked.getByText('Rui procura os preços de novo')).toBeVisible()
-  await asked.getByRole('switch', { name: /Fazer todo dia, às 07:00/ }).check()
+  await asked.getByRole('switch', { name: /Fazer todo dia, às 7:00/ }).check()
   await asked.getByRole('button', { name: 'Atualizar', exact: true }).click()
 
   await expect(page.getByRole('paragraph').filter({ hasText: 'Procure de novo os preços da viagem para Recife.' })).toBeVisible()

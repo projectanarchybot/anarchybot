@@ -16,6 +16,8 @@
   const doing = new Asking()
   const agent = $derived(app.agent(page.agentId))
   const at = $derived(button.at ?? '07:00')
+  /** As a clock is read, without the zero ahead of the hour. */
+  const read = $derived(at.replace(/^0/, ''))
   let daily = $state(false)
 
   async function confirm() {
@@ -36,7 +38,7 @@
         {#if button.minutes}<span class="block text-13 text-muted">{t.livePages.takes(button.minutes)}</span>{/if}
       </p>
     </div>
-    <SwitchLine name={t.livePages.daily(at)} help={t.livePages.becomes(agent.name)} get={() => daily} set={(on) => (daily = on)} />
+    <SwitchLine largerHelp name={t.livePages.daily(read)} help={t.livePages.becomes(agent.name)} get={() => daily} set={(on) => (daily = on)} />
     {#if doing.failure}<Alert>{doing.failure}</Alert>{/if}
   </div>
 </Dialog>

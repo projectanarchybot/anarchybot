@@ -1,4 +1,5 @@
 import { daysBetween, timeOfDay } from '../lib/format'
+import type { AgentColor } from '../lib/protocol'
 import { shortDay } from '../lib/page-format'
 import { t } from '../lib/page-texts'
 import { icons, type IconName, type IconSource } from '../ui/icons'
@@ -21,3 +22,17 @@ export function changedWhen(at: number, now: number): string {
 /** The drawing of a page, among those a page may have. */
 export const drawingOf = (name = ''): IconSource =>
   name in icons ? (name as IconName) : ((more as Record<string, IconSource>)[name] ?? more.fileText)
+
+/** The colour of each drawing, so that a page is told apart by what it is about. */
+const COLOURS: Record<string, AgentColor | 'red'> = {
+  wallet: 'green',
+  bookOpen: 'violet',
+  pill: 'orange',
+  heartPulse: 'red',
+  calendar: 'red',
+  utensils: 'orange',
+  gift: 'pink',
+  shoppingCart: 'yellow',
+}
+
+export const colourOf = (name = ''): AgentColor | 'red' => COLOURS[name] ?? 'blue'

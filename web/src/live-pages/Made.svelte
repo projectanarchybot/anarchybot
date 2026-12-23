@@ -2,6 +2,7 @@
   import { useApp } from '../lib/app.svelte'
   import { roughNow } from '../lib/clock.svelte'
   import { latest } from '../lib/latest.svelte'
+  import { dayOf } from '../lib/page-format'
   import { t } from '../lib/page-texts'
   import type { Made } from '../lib/protocol'
   import { AGENTS, CHATS, conversationHref, livePageHref } from '../lib/route'
@@ -12,13 +13,14 @@
   import { more } from '../ui/moreIcons'
   import Segmented from '../ui/Segmented.svelte'
   import MadeTabs from './MadeTabs.svelte'
-  import { changedWhen, drawingOf } from './values'
+  import { colourOf, drawingOf } from './values'
 
   type Props = { agentId: string }
   let { agentId }: Props = $props()
 
   const app = useApp()
   const agent = $derived(app.agent(agentId))
+  const COLOURS = { text: 'yellow', photo: 'green' } as const
   const asked = latest(() => {
     void app.workspace?.pagesRev
     return () => app.ask({ type: 'madeBy', agentId })
@@ -56,10 +58,10 @@
         {const kept = $derived(pinned.has(one.id))}
         <li class="flex min-h-16 items-center gap-3 rounded-[18px] bg-field pr-2 pl-3">
           <a class="flex min-w-0 flex-1 items-center gap-3 py-2" href={hrefOf(one)}>
-            <Icon name={iconOf(one)} color={agent.color} size={36} />
+            <Icon name={iconOf(one)} color={one.kind === 'page' ? colourOf(one.icon) : COLOURS[one.kind]} size={36} />
             <span class="flex min-w-0 flex-1 flex-col">
               <span class="truncate font-semibold">{one.title}</span>
-              <span class="truncate text-13 text-muted">{t.livePages.kinds[one.kind]}, {changedWhen(one.at, roughNow())}</span>
+              <span class="truncate text-13 text-muted">{t.livePages.kinds[one.kind]}, {dayOf(one.at, roughNow())}</span>
             </span>
           </a>
           {#if app.participates}

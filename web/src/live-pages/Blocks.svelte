@@ -23,10 +23,11 @@
   let tables = $state<Record<number, boolean>>({})
 </script>
 
-{#snippet change(block: Block)}
+{#snippet change(block: Block, place = '')}
   {#if onchange}
     <Button
-      class="change flex h-10 items-center gap-2 px-3.5 text-13 max-mid:h-11"
+      look="quiet"
+      class={['change flex h-10 items-center gap-2 px-3.5 text-13 max-mid:h-11', place]}
       aria-label="{t.livePages.changeHere}: {('title' in block.body && block.body.title) || block.id}"
       onclick={() => onchange(block)}
     >
@@ -61,7 +62,7 @@
       <thead>
         <tr>
           {#each columns as column, at (at)}
-            <th class={['py-2 text-13 font-medium text-muted', at > 0 && 'pl-4 text-right']} scope="col">{column}</th>
+            <th class={['py-2 text-13 font-medium text-muted', at > 0 && 'w-28 pl-4 text-right']} scope="col">{column}</th>
           {/each}
         </tr>
       </thead>
@@ -82,8 +83,8 @@
   {#each blocks as block (block.id)}
     {const body = $derived(block.body)}
     {#if body.kind === 'numbers'}
-      <div class="group flex w-full flex-col gap-1">
-        {#if onchange}<div class="flex justify-end">{@render change(block)}</div>{/if}
+      <!-- On a screen with room the button lies over the last card, so that it takes none. -->
+      <div class="group relative flex w-full flex-col gap-1">
         <dl class="flex flex-wrap gap-3">
           {#each body.items as item, at (at)}
             <div class="flex min-w-40 flex-1 flex-col rounded-[22px] border border-line bg-card p-4">
@@ -95,13 +96,15 @@
             </div>
           {/each}
         </dl>
+        {@render change(block, 'self-end mid:absolute mid:top-1.5 mid:right-1.5')}
       </div>
     {:else if body.kind === 'button'}
       <!-- A button is drawn by who shows the page, which knows what it does. -->
     {:else}
       <section
         class={[
-          'group flex min-w-0 flex-col gap-2 rounded-[22px] border border-line bg-card p-4',
+          'group flex min-w-0 flex-col gap-2 border border-line bg-card p-4',
+          small ? 'rounded-[18px]' : 'rounded-[22px]',
           body.kind === 'chart' ? 'flex-[999_1_340px]' : body.kind === 'checklist' ? 'flex-[1_0_320px] max-mid:flex-[1_1_100%]' : 'w-full',
         ]}
       >
@@ -123,7 +126,7 @@
           <ul class="flex flex-col">
             {#each body.items as item, at (at)}
               <li>
-                <label class={['flex min-h-11 items-center gap-3', ontick && 'cursor-pointer']}>
+                <label class={['flex items-center gap-3', small ? 'min-h-11' : 'min-h-10 max-mid:min-h-11', ontick && 'cursor-pointer']}>
                   <input
                     type="checkbox"
                     class="mark"
@@ -162,8 +165,8 @@
   }
 
   .mark:checked {
-    border-color: var(--blue);
-    background: var(--blue);
+    border-color: var(--green);
+    background: var(--green);
   }
 
   .mark:checked::after {

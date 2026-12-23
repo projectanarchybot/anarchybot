@@ -3,10 +3,10 @@ import type { Agent, Arrangement, BlockBody, Conversation, LivePage, LivePageQue
 import { at, DAY, workspace, yesterday } from './data'
 
 const agents: Agent[] = [
-  { id: 'rui', name: 'Rui', role: 'Planeja viagens', engine: 'claude', model: 'Sonnet 5.6', shape: 'arch', color: 'blue' },
+  { id: 'rui', name: 'Rui', role: 'Planeja viagens', engine: 'claude', model: 'Sonnet 5.6', shape: 'burst', color: 'yellow' },
   { id: 'nina', name: 'Nina', role: 'Ajuda nos estudos', engine: 'claude', model: 'Sonnet 5.6', shape: 'leaf', color: 'violet' },
-  { id: 'dora', name: 'Dora', role: 'Cuida da casa', engine: 'claude', model: 'Sonnet 5.6', shape: 'shield', color: 'orange' },
-  { id: 'tobias', name: 'Tobias', role: 'Cuida das contas', engine: 'claude', model: 'Sonnet 5.6', shape: 'clover', color: 'green' },
+  { id: 'dora', name: 'Dora', role: 'Cuida da casa', engine: 'claude', model: 'Sonnet 5.6', shape: 'shield', color: 'pink' },
+  { id: 'tobias', name: 'Tobias', role: 'Cuida das contas', engine: 'claude', model: 'Sonnet 5.6', shape: 'clover', color: 'blue' },
 ]
 
 const conversation = (id: string, title: string, agentId: string, asked: string, said: string, shows: string): Conversation => ({
@@ -64,7 +64,7 @@ const drawn = (): LivePage[] => [
       {
         kind: 'numbers',
         items: [
-          { label: 'Total', value: 'R$ 1.862', note: 'Cabe em R$ 2.000', tone: 'good' },
+          { label: 'Total previsto', value: 'R$ 1.862', note: 'Cabe em R$ 2.000', tone: 'good' },
           { label: 'Já pago', value: 'R$ 640', note: 'Hotel da Aurora' },
           { label: 'Falta decidir', value: '2 coisas', note: 'Traslado e passeio', tone: 'attention' },
         ],
@@ -136,7 +136,7 @@ const drawn = (): LivePage[] => [
 ]
 
 const files = (): Made[] => [
-  { id: 'casa/hoteis.md', kind: 'text', title: 'Hotéis comparados', at: yesterday(15), conversationId: 'casa' },
+  { id: 'casa/hoteis.md', kind: 'text', title: 'Hotéis comparados', at: at(8, 0), conversationId: 'casa' },
   { id: 'casa/roteiro.md', kind: 'text', title: 'Roteiro de Olinda', at: yesterday(11), conversationId: 'casa' },
   { id: 'casa/mapa.png', kind: 'photo', title: 'Mapa dos bairros', at: yesterday(10), conversationId: 'casa' },
 ]

@@ -80,11 +80,11 @@
     <div class="actions flex flex-wrap items-center gap-2">
       {#if app.participates}
         {#each buttons as button (button.label)}
-          <Button class="flex h-11 items-center gap-2 px-4" onclick={() => (acting = button)}><Icon name={more.refresh} size={16} />{button.label}</Button>
+          <Button class="flex h-11 items-center gap-2 px-4 max-mid:px-3" onclick={() => (acting = button)}><Icon name={more.refresh} size={16} />{button.label}</Button>
         {/each}
       {/if}
       {#if mine}
-        <Button class="flex h-11 items-center gap-2 px-4" onclick={() => (sharing = true)}><Icon name={more.link} size={16} />{t.livePages.share}</Button>
+        <Button class="flex h-11 items-center gap-2 px-4 max-mid:px-3" onclick={() => (sharing = true)}><Icon name={more.link} size={16} />{t.livePages.share}</Button>
       {/if}
       <span class="flex rounded-full border border-line"><RowMenu label={t.livePages.more} size={42} {items} /></span>
     </div>
