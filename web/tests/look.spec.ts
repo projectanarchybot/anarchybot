@@ -411,6 +411,32 @@ const choosingLastStep = async (page: Page) => {
 
 const joinedRequests = (page: Page) => expect(page.getByRole('group', { name: '3 pedidos esperam você' })).toBeVisible()
 
+/** A screen as drawn, on a computer, a tablet and a phone. */
+const atEverySize = (screen: Screen): Screen[] => [
+  { ...screen, setup: atDrawingHour },
+  { ...screen, name: `tablet-${screen.name}`, size: tablet, setup: atDrawingHour },
+  { ...screen, name: `celular-${screen.name}`, size: phone, setup: atDrawingHour },
+]
+
+/** Brings a card further down the page into the picture. */
+const showing = (heading: string) => (page: Page) => page.getByRole('heading', { name: heading }).scrollIntoViewIfNeeded()
+
+const writtenRoutine = async (page: Page) => {
+  const sentence = page.getByRole('textbox', { name: 'O que você quer' })
+  await sentence.fill('toda sexta me conte quanto gastei')
+  await sentence.press('Enter')
+  await expect(page.getByText('Toda sexta, às 18:00')).toBeVisible()
+}
+
+/** Trust by subject, what the bots did and the sentence that fills a form, beside their drawings. */
+function trustScreens(): Screen[] {
+  return [
+    { name: 'confianca', path: '/?scene=day#/agentes/ivo', prepare: showing('O que faz sem perguntar') },
+    { name: 'confianca-fizeram', path: '/?scene=day#/configuracoes', prepare: showing('O que fizeram') },
+    { name: 'confianca-escrever', path: '/?scene=day#/rotinas/nova', prepare: writtenRoutine },
+  ].flatMap(atEverySize)
+}
+
 const agendaLoaded = async (page: Page) => expect(page.getByRole('button', { name: /Dentista/ })).toBeVisible()
 const mailLoaded = async (page: Page) => expect(page.getByRole('link', { name: 'Correios', exact: true })).toBeVisible()
 
@@ -535,6 +561,7 @@ const screens: Screen[] = [
     { ...screen, setup: atDrawingHour },
     { ...screen, name: `celular-${screen.name}`, size: phone, setup: atDrawingHour },
   ]),
+  ...trustScreens(),
   ...['dinheiro', 'listas', 'saude'].flatMap((app): Screen[] => [
     { name: app, path: `/?scene=things#/${app}`, setup: atDrawingHour, prepare: appLoaded(app) },
     { name: `tablet-${app}`, path: `/?scene=things#/${app}`, size: tablet, setup: atDrawingHour, prepare: appLoaded(app) },
@@ -670,11 +697,7 @@ const screens: Screen[] = [
     { name: 'voltar', path: '/?scene=away', prepare: appears('heading', 'Continuo com as rotinas?') },
     { name: 'email-ligado', path: '/?scene=day#/email', prepare: linkingMail },
     { name: 'agenda-ligada', path: '/?scene=day#/agenda', prepare: linkingCalendar },
-  ].flatMap((screen): Screen[] => [
-    { ...screen, setup: atDrawingHour },
-    { ...screen, name: `tablet-${screen.name}`, size: tablet, setup: atDrawingHour },
-    { ...screen, name: `celular-${screen.name}`, size: phone, setup: atDrawingHour },
-  ]),
+  ].flatMap(atEverySize),
   // What is watched and compared, to be compared with the drawings.
   ...[
     { name: 'de-olho', path: '/?scene=watch#/rotinas', prepare: watchesShown },

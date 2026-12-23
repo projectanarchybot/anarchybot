@@ -168,6 +168,9 @@ async fn answer(State(kept): State<Arc<Mutex<Kept>>>, request: Request) -> Respo
         "PROPFIND" => properties(&kept, path),
         "REPORT" => report(&kept, &body),
         "PUT" => store(&mut kept, path, &parts.headers, &body),
+        "DELETE" if !as_seen(&kept, path, &parts.headers) => {
+            StatusCode::PRECONDITION_FAILED.into_response()
+        }
         "DELETE" => {
             kept.writes.push(format!("DELETE {path}"));
             kept.version += 1;
@@ -232,12 +235,17 @@ fn report(kept: &Kept, body: &str) -> Response {
     multistatus(&responses)
 }
 
-fn store(kept: &mut Kept, path: &str, headers: &HeaderMap, body: &str) -> Response {
+/// Whether the object is as whoever changes it saw it, when they say what they saw.
+fn as_seen(kept: &Kept, path: &str, headers: &HeaderMap) -> bool {
     let there = kept.objects.get(path).map(|(etag, _)| etag.as_bytes());
-    let matches = headers
+    headers
         .get(header::IF_MATCH)
-        .is_none_or(|wanted| there == Some(wanted.as_bytes()));
-    if !matches || (headers.contains_key(header::IF_NONE_MATCH) && there.is_some()) {
+        .is_none_or(|wanted| there == Some(wanted.as_bytes()))
+}
+
+fn store(kept: &mut Kept, path: &str, headers: &HeaderMap, body: &str) -> Response {
+    let there = kept.objects.contains_key(path);
+    if !as_seen(kept, path, headers) || (headers.contains_key(header::IF_NONE_MATCH) && there) {
         return StatusCode::PRECONDITION_FAILED.into_response();
     }
     kept.writes.push(format!("PUT {path}"));

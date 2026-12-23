@@ -30,20 +30,9 @@ impl Inner {
         }
         let agent = self.helper_of(person).await?;
         let engine = agent.profile.engine;
-        let own = &agent.profile.model;
-        // A service of another says nothing of its prices: the model of the agent, then.
-        let model = match engine {
-            _ if own.starts_with('@') => own.clone(),
-            Engine::Claude => "haiku".to_owned(),
-            // Its model is named with it, above.
-            Engine::Acp => own.clone(),
-            Engine::Codex => self
-                .accounts
-                .codex_models
-                .get()
-                .and_then(|models| prices::cheapest(models))
-                .map_or_else(|| own.clone(), str::to_owned),
-        };
+        let model = self
+            .cheaper_model(&agent)
+            .unwrap_or_else(|| agent.profile.model.clone());
         let via = self.store.via_of(engine, model.clone()).await?;
         let access = self
             .access_of(&via)
@@ -71,6 +60,23 @@ impl Inner {
         match outcome.status {
             TurnStatus::Failed(_) => Err(CoreError::Unanswered),
             _ => Ok(()),
+        }
+    }
+
+    /// The model that costs less than the one of an agent. `None` when there is none to tell.
+    pub(crate) fn cheaper_model(&self, agent: &Agent) -> Option<String> {
+        match agent.profile.engine {
+            // A service of another says nothing of its prices.
+            _ if agent.profile.model.starts_with('@') => None,
+            Engine::Claude => Some("haiku".to_owned()),
+            // Its model is named with it.
+            Engine::Acp => None,
+            Engine::Codex => self
+                .accounts
+                .codex_models
+                .get()
+                .and_then(|models| prices::cheapest(models))
+                .map(str::to_owned),
         }
     }
 

@@ -2,9 +2,10 @@
   import { useApp } from '../lib/app.svelte'
   import { Asking } from '../lib/asking.svelte'
   import { accepted } from '../flows/flow'
-  import type { CallAddress, Flow, Routine, RoutinePlan, Routines, Workspace } from '../lib/protocol'
+  import type { CallAddress, FilledForm, Flow, Routine, RoutinePlan, Routines, Workspace } from '../lib/protocol'
   import { newId, routineHref, ROUTINES } from '../lib/route'
   import { t } from '../lib/page-texts'
+  import WriteCard from '../automations/WriteCard.svelte'
   import BotOptions from '../ui/BotOptions.svelte'
   import Bot from '../ui/Bot.svelte'
   import Button from '../ui/Button.svelte'
@@ -71,6 +72,13 @@
     await saving.run(async () => onaddress(id, await app.ask({ type: 'newCallAddress', id })))
   }
 
+  function fill(form: FilledForm) {
+    if (form.kind !== 'routine') return
+    const { name, agentId, task, when } = form
+    delete draft.flowId
+    Object.assign(draft, { name, agentId, task, when })
+  }
+
   async function save(): Promise<boolean> {
     const plan = $state.snapshot(draft)
     plan.name = plan.name.trim()
@@ -112,6 +120,7 @@
   run={routine && { label: t.routinesPage.runNow, chosen: () => void runNow() }}
   removal={routine && { name: saved.name, text: t.routinesPage.removeText, confirmed: () => void remove() }}
 >
+  {#if !routine && !draft.watch && app.participates}<WriteCard what="routine" onuse={fill} />{/if}
   <!-- A watch is told by a bot: it runs no flow. -->
   {#if !draft.watch}
     <div class="flex flex-col gap-2">

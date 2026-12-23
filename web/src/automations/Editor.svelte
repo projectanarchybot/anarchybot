@@ -3,7 +3,7 @@
   import { narrow, useApp } from '../lib/app.svelte'
   import { Asking } from '../lib/asking.svelte'
   import { now } from '../lib/clock.svelte'
-  import type { Automation, AutomationPlan, Automations, CallAddress, Workspace } from '../lib/protocol'
+  import type { Automation, AutomationPlan, Automations, CallAddress, FilledForm, Workspace } from '../lib/protocol'
   import { AUTOMATIONS, automationHref, conversationHref, newId } from '../lib/route'
   import { t } from '../lib/page-texts'
   import { engineName } from '../lib/texts'
@@ -22,6 +22,7 @@
   import RunsDialog from './RunsDialog.svelte'
   import StepBlock from './StepBlock.svelte'
   import WhenBlock from './WhenBlock.svelte'
+  import WriteCard from './WriteCard.svelte'
   import { moment, reasonOf } from './words'
 
   type Props = {
@@ -57,6 +58,10 @@
   const on = $derived(automation ? automation.on : draft.on)
 
   const change = (asked: () => Promise<Automations>) => saving.run(async () => onchange(await asked()))
+
+  function fill(form: FilledForm) {
+    if (form.kind === 'automation') draft = { ...form.plan, id: draft.id }
+  }
 
   async function save() {
     const plan = $state.snapshot(draft)
@@ -149,6 +154,7 @@
         {#if saving.failure}<Alert class="mb-4 w-full">{saving.failure}</Alert>{/if}
         {#if automation?.proposed}<p class="mb-4 w-full text-muted">{words.proposed}{automation.replaces ? ` ${words.replaces(automation.replaces)}` : ''}</p>{/if}
         {#if automation?.off}<p class="mb-4 w-full rounded-[14px] bg-orange-soft px-4 py-3 text-orange-ink">{words.off[automation.off]}</p>{/if}
+        {#if !automation && app.participates}<div class="mb-6 flex w-full flex-col"><WriteCard what="automation" onuse={fill} /></div>{/if}
         <fieldset class="contents" disabled={!app.participates}>
           <ol class="flex w-full flex-col [&>li+li]:relative [&>li+li]:mt-6 [&>li+li]:before:absolute [&>li+li]:before:-top-6.5 [&>li+li]:before:left-1/2 [&>li+li]:before:h-6 [&>li+li]:before:w-0.75 [&>li+li]:before:-translate-x-1/2 [&>li+li]:before:bg-outline">
             <WhenBlock

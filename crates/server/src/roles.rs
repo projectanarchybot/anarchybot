@@ -78,6 +78,9 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::StartMenu { .. }
         // Whose change it is, and the role it takes, are looked at where it is done.
         | Command::UndoAdjustment { .. }
+        | Command::Trust { .. }
+        | Command::Rules
+        | Command::Deeds { .. }
         | Command::Watching { .. }
         | Command::WholeFile { .. } => Role::Viewer,
         // Giving orders to the team.
@@ -178,6 +181,11 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::UnlinkPage { .. }
         | Command::UnsubscribeMail { .. }
         | Command::UpdateAgent { .. }
+        | Command::SetTrust { .. }
+        | Command::AddRule { .. }
+        | Command::RemoveRule { .. }
+        | Command::UndoDeed { .. }
+        | Command::WriteFrom { .. }
         | Command::WaitReset { .. } => Role::Member,
         // The accounts, the keys, the money, the computer and the people.
         Command::AccountLimits
@@ -286,7 +294,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 230);
+        assert_eq!(kinds.len(), 238);
         Ok(())
     }
 }

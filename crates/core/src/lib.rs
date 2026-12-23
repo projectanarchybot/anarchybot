@@ -20,6 +20,7 @@ mod choose;
 mod connectors;
 mod conversations;
 mod day;
+mod deeds;
 mod defaults;
 mod documents;
 mod engines;
@@ -57,6 +58,7 @@ mod ready_bots;
 mod reports;
 mod resting;
 mod routines;
+mod second_look;
 mod secrets;
 mod signin;
 mod skills;
@@ -69,6 +71,7 @@ mod tidying;
 mod together;
 mod toolbox;
 mod triggers;
+mod trusting;
 mod turn;
 mod unkept;
 mod vault;
@@ -76,6 +79,7 @@ mod voice;
 mod waiting;
 mod warm;
 mod watches;
+mod writing;
 
 use std::{
     collections::HashMap,
@@ -146,6 +150,7 @@ pub use signin::{
 pub use skills::import::{FoundSkill, ImportProblem};
 pub use vault::{Secret, Vault};
 pub use warm::Ahead;
+pub use writing::{FilledForm, Make};
 
 use accounts::Accounts;
 use acp_tools::AcpTools;
@@ -381,6 +386,8 @@ struct Inner {
     assistant_folder: PathBuf,
     /// Where the files of the documents are.
     documents: PathBuf,
+    /// Where the program keeps what is its own, which no bot changes.
+    data: PathBuf,
     changes: Tracking,
     /// What goes on by itself, and what ends it.
     tasks: TaskTracker,
@@ -490,6 +497,7 @@ impl Core {
             documents: std::path::absolute(settings.data.join("documents"))?,
             changes: Tracking::new(&settings.data)?,
             assembly_folder: std::path::absolute(settings.data.join("assembly"))?,
+            data: std::path::absolute(&settings.data)?,
             assembling: sync::Mutex::default(),
             tasks: TaskTracker::new(),
             stop: stop.clone(),

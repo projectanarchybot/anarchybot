@@ -52,6 +52,8 @@ mod sources;
 mod steering;
 #[path = "core/team.rs"]
 mod team;
+#[path = "core/trust.rs"]
+mod trust;
 #[path = "core/waits.rs"]
 mod waits;
 #[path = "core/watches.rs"]

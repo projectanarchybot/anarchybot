@@ -19,6 +19,7 @@
   import Segmented from '../ui/Segmented.svelte'
   import Select from '../ui/Select.svelte'
   import Unsaved from '../ui/Unsaved.svelte'
+  import DeedsCard from '../deeds/DeedsCard.svelte'
   import MadeTabs from '../live-pages/MadeTabs.svelte'
   import BotRoutines from './BotRoutines.svelte'
   import LimitCard from './LimitCard.svelte'
@@ -28,6 +29,7 @@
   import SkillList from './SkillList.svelte'
   import TeamFields from './TeamFields.svelte'
   import ToolList from './ToolList.svelte'
+  import TrustCards from './TrustCards.svelte'
   import { TALKS, talkOf, type Talk } from './talk'
   import TalkPicker from './TalkPicker.svelte'
 
@@ -225,13 +227,25 @@
               <Segmented
                 label={words.title}
                 fill
-                options={(['read', 'ask', 'act'] as const).map((value) => ({ value, label: words.names[value] }))}
+                wraps
+                options={(['read', 'careful', 'ask', 'act'] as const).map((value) => ({ value, label: words.names[value] }))}
                 bind:value={draft.autonomy}
               />
               <p class="text-13 text-muted">{words.help[draft.autonomy]}</p>
             </section>
+            {#if !isNew}
+              <TrustCards
+                {agentId}
+                autonomy={draft.autonomy}
+                connectors={(app.settings?.connectors ?? []).filter(({ id }) => draft!.tools.connectors.includes(id))}
+                browses={draft.tools.browser || draft.tools.web}
+              />
+            {/if}
             <ToolList bind:tools={draft.tools} connectors={app.settings?.connectors ?? []} />
-            {#if !isNew}<BotRoutines {agentId} />{/if}
+            {#if !isNew}
+              <BotRoutines {agentId} />
+              <DeedsCard {agentId} />
+            {/if}
             {#if app.advanced}
               <section class="card gap-3!">
                 <h3 class="text-15 font-semibold">{t.form.model}</h3>
