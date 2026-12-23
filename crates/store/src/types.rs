@@ -775,12 +775,12 @@ pub struct Message {
     pub news: Option<Box<News>>,
     /// Where the time of an answer that ended went.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub spent: Option<Spent>,
+    pub spent: Option<AnswerTimes>,
 }
 
 /// Where the time of one answer went, in milliseconds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Spent {
+pub struct AnswerTimes {
     /// In line, before its turn.
     pub waited: i64,
     /// Opening the engine.

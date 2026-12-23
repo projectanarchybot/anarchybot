@@ -8,14 +8,14 @@
 <script lang="ts">
   import { narrow, useApp } from '../lib/app.svelte'
   import { duration } from '../lib/format'
-  import type { Spent, Step } from '../lib/protocol'
+  import type { AnswerTimes, Step } from '../lib/protocol'
   import { t } from '../lib/texts'
   import Icon from '../ui/Icon.svelte'
   import LineCount from '../ui/LineCount.svelte'
   import Spinner from '../ui/Spinner.svelte'
   import { doing } from './describe'
 
-  type Props = { steps: Step[]; spent?: Spent }
+  type Props = { steps: Step[]; spent?: AnswerTimes }
   let { steps, spent }: Props = $props()
 
   const app = useApp()

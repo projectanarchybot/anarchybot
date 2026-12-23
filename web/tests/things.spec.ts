@@ -192,6 +192,7 @@ test('a spending said aloud is shown before it is kept, and the list says how ea
 
 test('Escape throws a recording away and leaves the note open', async ({ page }) => {
   await open(page, '&voice=on#/dinheiro')
+  await expect(page.getByText(/3\.418,20/)).toBeVisible()
   await page.keyboard.press('n')
   const note = dialog(page, 'Anotar')
   await note.getByRole('button', { name: 'Falar', exact: true }).click()

@@ -1,9 +1,9 @@
 <script lang="ts">
   import { duration } from '../lib/format'
   import { t } from '../lib/page-texts'
-  import type { Spent } from '../lib/protocol'
+  import type { AnswerTimes } from '../lib/protocol'
 
-  type Props = { spent: Spent }
+  type Props = { spent: AnswerTimes }
   let { spent }: Props = $props()
 
   const PARTS = ['waited', 'opened', 'thought', 'tools', 'wrote'] as const

@@ -11,19 +11,19 @@ use anarchy_core::{
     SpokenLanguage, VoiceStatus,
 };
 use anarchy_store::{
-    AccountId, Adjustment, Agent, AgentId, AgentSpending, Answer, Approval, ApprovalId,
-    Arrangeable, Arrangement, Asked, Attachment, AttachmentId, Automation, AutomationId,
-    AutomationPlan, BrowserId, CalendarId, Call, CallId, Chosen, Color, ConnectorError,
-    ConnectorId, ConversationFolder, ConversationId, Deed, Document, Engine, Fact, FactSubject,
-    Finding, FindingId, Flow, FlowId, FlowRun, FlowRunId, FolderId, Former, Found, Group, GroupId,
-    Handoff, Home, InvitationId, Item, ItemChange, ItemId, KindCount, Language, ListChange,
-    LivePage, LivePageId, LivePageLine, Made, MailAccountId, MailAwaited, MailDraft, MailDraftId,
-    MemoryOverview, MemoryPage, Message, MessageId, Mode, Money, MonthUsage, Note, NoteId,
-    NoticeKinds, NoticePreferences, NoticeWay, PageDraft, PageFound, PageId, PageVersion, PathStep,
-    PersonId, PersonName, Persona, PersonalData, Profile, ProjectId, ProposalId, ProviderId, Quiet,
-    Quote, Reaction, Role, Routine, RoutineId, RoutinePlan, Rule, SecretId, Shape, ShownSource,
-    Sign, SitePasswordId, Skill, SkillDraft, SkillId, SkillVersion, SkillsOverview, Spare, Spent,
-    Stage, Step, StepKind, Teamwork, Trip, Trust, Verdict, Wait, WaitId,
+    AccountId, Adjustment, Agent, AgentId, AgentSpending, Answer, AnswerTimes, Approval,
+    ApprovalId, Arrangeable, Arrangement, Asked, Attachment, AttachmentId, Automation,
+    AutomationId, AutomationPlan, BrowserId, CalendarId, Call, CallId, Chosen, Color,
+    ConnectorError, ConnectorId, ConversationFolder, ConversationId, Deed, Document, Engine, Fact,
+    FactSubject, Finding, FindingId, Flow, FlowId, FlowRun, FlowRunId, FolderId, Former, Found,
+    Group, GroupId, Handoff, Home, InvitationId, Item, ItemChange, ItemId, KindCount, Language,
+    ListChange, LivePage, LivePageId, LivePageLine, Made, MailAccountId, MailAwaited, MailDraft,
+    MailDraftId, MemoryOverview, MemoryPage, Message, MessageId, Mode, Money, MonthUsage, Note,
+    NoteId, NoticeKinds, NoticePreferences, NoticeWay, PageDraft, PageFound, PageId, PageVersion,
+    PathStep, PersonId, PersonName, Persona, PersonalData, Profile, ProjectId, ProposalId,
+    ProviderId, Quiet, Quote, Reaction, Role, Routine, RoutineId, RoutinePlan, Rule, SecretId,
+    Shape, ShownSource, Sign, SitePasswordId, Skill, SkillDraft, SkillId, SkillVersion,
+    SkillsOverview, Spare, Stage, Step, StepKind, Teamwork, Trip, Trust, Verdict, Wait, WaitId,
 };
 use axum::extract::ws::Utf8Bytes;
 use serde::{Deserialize, Serialize};
@@ -2353,7 +2353,7 @@ pub(crate) enum Change {
         #[serde(skip_serializing_if = "Option::is_none")]
         next: Option<String>,
         #[serde(skip_serializing_if = "Option::is_none")]
-        spent: Option<Spent>,
+        spent: Option<AnswerTimes>,
     },
     /// Who was chosen for a message of the person, and who read it, as it stands now.
     Marked {

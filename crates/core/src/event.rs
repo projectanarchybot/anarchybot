@@ -1,7 +1,7 @@
 use anarchy_store::{
-    Adjustment, AgentId, AgentTurn, Approval, Arrangement, Attachment, BrowserId, Call, Chosen,
-    ConversationId, Failure, FailureKind, Message, MessageId, PersonId, Reaction, Spent, Step,
-    StepKind, Trip, TurnState,
+    Adjustment, AgentId, AgentTurn, AnswerTimes, Approval, Arrangement, Attachment, BrowserId,
+    Call, Chosen, ConversationId, Failure, FailureKind, Message, MessageId, PersonId, Reaction,
+    Step, StepKind, Trip, TurnState,
 };
 
 use crate::{Changes, Offer};
@@ -81,7 +81,7 @@ pub enum Event {
         /// What the answer suggests the person ask next.
         next: Option<String>,
         /// Where its time went.
-        spent: Option<Spent>,
+        spent: Option<AnswerTimes>,
     },
     /// The signs a message has now.
     Reacted {

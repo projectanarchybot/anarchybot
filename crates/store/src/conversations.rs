@@ -2,8 +2,8 @@ use rusqlite::{Connection, OptionalExtension, Row, params, types::Type};
 use serde::de::DeserializeOwned;
 
 use crate::{
-    AgentId, Attachment, Chosen, Conversation, ConversationId, ConversationSummary, Engine,
-    Message, MessageId, NewMessage, News, Page, PersonId, ProjectId, Spent, Store, StoreError,
+    AgentId, AnswerTimes, Attachment, Chosen, Conversation, ConversationId, ConversationSummary,
+    Engine, Message, MessageId, NewMessage, News, Page, PersonId, ProjectId, Store, StoreError,
     SwitchWhy, Switched, TurnId, Why, approvals, attachments, board, conversing, long, steps, team,
     turns::enqueue,
 };
@@ -263,7 +263,10 @@ impl Store {
     /// # Errors
     ///
     /// Fails when the database cannot be read.
-    pub async fn answer_spent(&self, message_id: MessageId) -> Result<Option<Spent>, StoreError> {
+    pub async fn answer_spent(
+        &self,
+        message_id: MessageId,
+    ) -> Result<Option<AnswerTimes>, StoreError> {
         self.read(move |connection| {
             let sql = "SELECT json_object('waited', x.waited_ms, 'opened', x.opened_ms, 'thought',
                     x.thought_ms, 'tools', x.tools_ms, 'wrote', x.wrote_ms)
@@ -291,7 +294,7 @@ impl Store {
 }
 
 /// The times of an answer, when its turn ended and kept them.
-fn spent(row: &Row<'_>, column: usize) -> rusqlite::Result<Option<Spent>> {
+fn spent(row: &Row<'_>, column: usize) -> rusqlite::Result<Option<AnswerTimes>> {
     let written: Option<String> = row.get(column)?;
     let read = written.map(|written| serde_json::from_str(&written));
     read.transpose().map_err(|error| {
