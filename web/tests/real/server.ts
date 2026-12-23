@@ -183,8 +183,22 @@ export async function startNew(page: Page): Promise<void> {
   await openNewConversation(page)
 }
 
+/** Nina, with Lia made before: the first bot of a person is the main one, neither hidden nor marked. */
+export async function enterBesideMain(page: Page, server: RealServer): Promise<void> {
+  await enter(page, server)
+  await createAgent(page, 'Lia')
+  await createAgent(page, 'Nina')
+  // The page of a bot has no contacts: the menus of the bots are with them.
+  await page.evaluate(() => (location.hash = '#/conversas'))
+}
+
 export async function begin(page: Page, request: string): Promise<void> {
   await startNew(page)
+  await sendFirst(page, request)
+}
+
+/** Sends the first message from the dialog of a new conversation, which is open. */
+export async function sendFirst(page: Page, request: string): Promise<void> {
   const dialog = page.getByRole('dialog', { name: 'Nova conversa' })
   await dialog.getByRole('textbox', { name: 'O que você precisa' }).fill(request)
   await page.keyboard.press('Enter')

@@ -2,7 +2,7 @@ import { expect, type Page } from '@playwright/test'
 import { itemOf, openMore, botList, lineOf } from '../arranged'
 import { problemsOf } from '../problems'
 import { chooseIn } from '../talk'
-import { begin, composer, createAgent, enter, say, settled, test, type RealServer } from './server'
+import { begin, composer, createAgent, enter, enterBesideMain, say, sendFirst, settled, test, type RealServer } from './server'
 
 const answers = (page: Page) => page.locator('article')
 const title = (page: Page) => page.getByRole('heading', { level: 1 })
@@ -71,13 +71,9 @@ test('a table with thirty columns stays readable on a phone', async ({ page, ser
 
 test('the bot is stopped by sending, and a conversation is marked as not read', async ({ page, server }) => {
   const problems = problemsOf(page)
-  await enter(page, server)
-  // The first bot of a person is the main one, which has nothing to be marked by.
-  await createAgent(page, 'Lia')
-  await createAgent(page, 'Nina')
-  await page.evaluate(() => (location.hash = '#/conversas'))
+  await enterBesideMain(page, server)
   await lineOf(botList(page), 'Nina').click()
-  await say(page, 'slow')
+  await sendFirst(page, 'slow')
   await expect(answers(page).last()).toContainText('...')
 
   await composer(page).fill('echo só o hotel')
