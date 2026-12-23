@@ -1,5 +1,23 @@
-import { expect } from '@playwright/test'
+import { type Browser, expect, type Page } from '@playwright/test'
 import { begin, composer, createAgent, say, test, enter } from './server'
+
+/** Another browser, in by this link under this name. */
+async function joined(browser: Browser, link: string, name: string) {
+  const context = await browser.newContext()
+  const page = await context.newPage()
+  await page.goto(link)
+  await page.getByRole('textbox', { name: 'Nome' }).fill(name)
+  await page.getByRole('button', { name: 'Entrar' }).click()
+  await expect(page).not.toHaveURL(/invite/)
+  return { context, page }
+}
+
+/** The link of an invitation for one person, made where the people are. */
+async function invitation(page: Page, address: string): Promise<string> {
+  await page.getByRole('textbox', { name: 'Nome ou e-mail' }).fill(address)
+  await page.getByRole('button', { name: 'Criar convite' }).click()
+  return (await page.locator('code', { hasText: '#invite=' }).textContent()) ?? ''
+}
 
 test('someone invited takes part, then only reads, and then is out', async ({ page, server, browser }) => {
   await enter(page, server)
@@ -7,16 +25,7 @@ test('someone invited takes part, then only reads, and then is out', async ({ pa
   await begin(page, 'echo Oi.')
   const people = () => page.evaluate(() => (location.hash = '#/configuracoes/pessoas'))
   await people()
-  await page.getByRole('textbox', { name: 'Nome ou e-mail' }).fill('bia@exemplo.com')
-  await page.getByRole('button', { name: 'Criar convite' }).click()
-  const link = await page.locator('code', { hasText: '#invite=' }).textContent()
-
-  const other = await browser.newContext()
-  const bia = await other.newPage()
-  await bia.goto(link ?? '')
-  await bia.getByRole('textbox', { name: 'Nome' }).fill('Bia')
-  await bia.getByRole('button', { name: 'Entrar' }).click()
-  await expect(bia).not.toHaveURL(/invite/)
+  const { context: other, page: bia } = await joined(browser, await invitation(page, 'bia@exemplo.com'), 'Bia')
   await bia.evaluate(() => (location.hash = '#/conversas'))
   await expect(composer(bia)).toBeVisible()
   await say(bia, 'echo Tudo.')
@@ -48,12 +57,7 @@ test('a link for several lets in, and who is not to use a bot no longer finds it
   await invite.getByRole('button', { name: 'Criar link' }).click()
   const link = (await invite.locator('code', { hasText: '#invite=' }).textContent()) ?? ''
 
-  const other = await browser.newContext()
-  const caio = await other.newPage()
-  await caio.goto(link)
-  await caio.getByRole('textbox', { name: 'Nome' }).fill('Caio')
-  await caio.getByRole('button', { name: 'Entrar' }).click()
-  await expect(caio).not.toHaveURL(/invite/)
+  const { context: other, page: caio } = await joined(browser, link, 'Caio')
   await expect(page.getByText(/1 de 2 entraram/)).toBeVisible()
   await invite.getByRole('button', { name: 'Desligar o link' }).click()
   await expect(page.getByText(/1 de 2 entraram/)).toHaveCount(0)
@@ -70,5 +74,36 @@ test('a link for several lets in, and who is not to use a bot no longer finds it
   await expect(uses.getByRole('radio', { name: 'Só eu' })).toBeChecked()
   await caio.reload()
   await expect(caio.getByText('Não deu para abrir este bot.')).toBeVisible()
+  await other.close()
+})
+
+test('a role with a name holds who has it to its bots at once', async ({ page, server, browser }) => {
+  await enter(page, server)
+  await createAgent(page, 'Nina')
+  const nina = page.url()
+  await createAgent(page, 'Ivo')
+  const ivo = page.url()
+  await page.evaluate(() => (location.hash = '#/configuracoes/pessoas'))
+  const { context: other, page: caio } = await joined(browser, await invitation(page, 'caio@exemplo.com'), 'Caio')
+
+  const roles = page.getByRole('region', { name: 'Papéis' })
+  await roles.getByRole('button', { name: 'Criar papel' }).click()
+  const made = page.getByRole('dialog', { name: 'Novo papel' })
+  await made.getByRole('textbox', { name: 'Nome' }).fill('Visitas')
+  await made.getByRole('switch', { name: 'Usar todos os bots' }).uncheck()
+  await made.getByRole('switch', { name: 'Ivo' }).check()
+  await made.getByRole('button', { name: 'Salvar' }).click()
+  await page.getByRole('combobox', { name: 'Papel de Caio' }).selectOption({ label: 'Visitas' })
+
+  await caio.goto(nina)
+  await caio.reload()
+  await expect(caio.getByText('Não deu para abrir este bot.')).toBeVisible()
+  await caio.goto(ivo)
+  await expect(caio.getByRole('textbox', { name: 'Nome' })).toHaveValue('Ivo')
+
+  await page.getByRole('combobox', { name: 'Papel de Caio' }).selectOption('member')
+  await roles.getByRole('button', { name: /^Visitas/ }).click()
+  await page.getByRole('dialog', { name: 'Visitas' }).getByRole('button', { name: 'Apagar papel' }).click()
+  await expect(roles).not.toContainText('Visitas')
   await other.close()
 })
