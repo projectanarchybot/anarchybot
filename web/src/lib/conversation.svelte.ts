@@ -2,7 +2,7 @@ import { onNextFrame } from './frames'
 import { MarkdownStream } from './markdown'
 import type { Block } from './markdown-blocks'
 import { portion } from './pace'
-import type { Activity, Adjustment, Approval, Attachment, Beside, Call, Changes, Conversation, Message, Quote, Reaction, Reason, Step, Upload } from './protocol'
+import type { Activity, Adjustment, Approval, Attachment, Beside, Call, Changes, Conversation, Message, Quote, Reaction, Reason, Spent, Step, Upload } from './protocol'
 
 /** Messages loaded at a time: enough to fill a tall screen, few enough to open at once. */
 export const PAGE = 15
@@ -49,6 +49,7 @@ export class MessageView {
   answered = $state.raw<Message['answered']>()
   /** It read something of somebody: what, each asks for apart. */
   sourced = $state(false)
+  spent = $state.raw<Spent>()
   readBy = $state<string | undefined>()
   reactions = $state.raw<Reaction[]>([])
   /** What the answer suggests the person ask next. */
@@ -85,6 +86,7 @@ export class MessageView {
     this.adjustments = message.adjustments ?? []
     this.answered = message.answered
     this.sourced = message.sourced ?? false
+    this.spent = message.spent
     this.readBy = message.readBy
     this.#hasText = message.text !== ''
     this.coming = this.open && this.#hasText && !this.steps.some((step) => step.status === 'running')
@@ -265,10 +267,11 @@ export class ConversationView {
     )
   }
 
-  close(messageId: string, next?: string): void {
+  close(messageId: string, next?: string, spent?: Spent): void {
     const message = this.message(messageId)
     if (!message) return
     message.next = next
+    message.spent = spent
     message.close()
     if (message.isEmpty) this.remove(messageId)
   }

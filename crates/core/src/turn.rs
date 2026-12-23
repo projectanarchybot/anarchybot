@@ -231,6 +231,7 @@ impl<'a> Draft<'a> {
             conversation_id: self.turn.conversation_id.clone(),
             message_id,
             next: None,
+            spent: None,
         });
         inner.tell(Event::Message {
             conversation_id: self.turn.conversation_id.clone(),
@@ -571,10 +572,16 @@ impl Inner {
                 self.notices.happened(happened);
             }
         }
+        let spent = self.store.answer_spent(answer_id.clone()).await;
+        let spent = spent.unwrap_or_else(|error| {
+            log("could not read the times of an answer", &error);
+            None
+        });
         self.tell(Event::Closed {
             conversation_id: conversation_id.clone(),
             message_id: answer_id,
             next,
+            spent,
         });
         drop(order);
         self.end_watch(watch);

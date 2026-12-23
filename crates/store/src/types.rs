@@ -773,6 +773,22 @@ pub struct Message {
     /// Of an answer of a watch, the change that began it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub news: Option<Box<News>>,
+    /// Where the time of an answer that ended went.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub spent: Option<Spent>,
+}
+
+/// Where the time of one answer went, in milliseconds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Spent {
+    /// In line, before its turn.
+    pub waited: i64,
+    /// Opening the engine.
+    pub opened: i64,
+    /// Thinking until the first word.
+    pub thought: i64,
+    pub tools: i64,
+    pub wrote: i64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]

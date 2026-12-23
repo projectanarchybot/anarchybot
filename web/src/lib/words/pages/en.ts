@@ -2246,6 +2246,14 @@ const en: PageWords = {
     thing: 'Thing',
     kinds: { document: 'Document', mail: 'E-mail', conversation: 'Conversation', event: 'Appointment', page: 'Page', note: 'Memory' },
   },
+  took: {
+    all: (time: string, parts: string) => `Took ${time}: ${parts}`,
+    waited: (time: string) => `${time} in line`,
+    opened: (time: string) => `${time} to start`,
+    thought: (time: string) => `${time} thinking`,
+    tools: (time: string) => `${time} with tools`,
+    wrote: (time: string) => `${time} writing`,
+  },
   things: {
     today: 'Today',
     tomorrow: 'Tomorrow',

@@ -19,6 +19,8 @@ test('the person allows in the conversation and the turn goes on', async ({ page
   await card.getByRole('button', { name: 'Autorizar' }).click()
   await expect(said(page, 'yes')).toBeVisible()
   await expect(card).toHaveCount(0)
+  // In the complete mode, with the steps of the answer, the time it took.
+  await expect(page.getByText(/^Levou .+: /)).toBeVisible()
 })
 
 test('the person refuses from the first screen', async ({ page, server }) => {

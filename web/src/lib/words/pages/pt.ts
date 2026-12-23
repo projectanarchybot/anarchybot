@@ -2254,6 +2254,14 @@ const pt = {
     thing: 'Coisa',
     kinds: { document: 'Documento', mail: 'E-mail', conversation: 'Conversa', event: 'Compromisso', page: 'Página', note: 'Lembrança' },
   },
+  took: {
+    all: (time: string, parts: string) => `Levou ${time}: ${parts}`,
+    waited: (time: string) => `${time} na fila`,
+    opened: (time: string) => `${time} para começar`,
+    thought: (time: string) => `${time} pensando`,
+    tools: (time: string) => `${time} com ferramentas`,
+    wrote: (time: string) => `${time} escrevendo`,
+  },
   things: {
     today: 'Hoje',
     tomorrow: 'Amanhã',

@@ -331,7 +331,7 @@ async fn the_times_of_an_answer_add_up_to_what_it_took() -> Result<()> {
     let mut events = team.core.watch();
     let first = team.converse(&[&nina], "nap 300").await?;
     let second = team.converse(&[&nina], "echo oi").await?;
-    let mut open: HashSet<ConversationId> = [first, second].into();
+    let mut open: HashSet<ConversationId> = [first.clone(), second].into();
     events_until(&mut events, |event| {
         if let Event::Closed {
             conversation_id, ..
@@ -352,5 +352,9 @@ async fn the_times_of_an_answer_add_up_to_what_it_took() -> Result<()> {
     assert!(count(&team, waited)? >= 200);
     let before_words = "SELECT max(opened_ms + thought_ms) FROM turns";
     assert!(count(&team, before_words)? >= 300);
+    // The screen is told the same of each answer.
+    let answer = messages(&team, &first).await?.pop().context("no answer")?;
+    let spent = answer.spent.context("no times")?;
+    assert!(spent.opened + spent.thought >= 300, "{spent:?}");
     Ok(())
 }

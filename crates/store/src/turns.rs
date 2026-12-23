@@ -755,6 +755,7 @@ pub(crate) fn begin(
             news: watches::news_in(connection, id)?.map(Box::new),
             app: None,
             sourced: false,
+            spent: None,
         },
         errand,
         step,

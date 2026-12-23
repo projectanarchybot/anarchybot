@@ -187,7 +187,7 @@ pub use types::{
     MailDraftId, Manner, Message, MessageId, NewMessage, NoteId, NoticeWay, OffReason, Page,
     PageId, PersonId, Persona, Place, Profile, Project, ProjectId, ProposalId, Proposed,
     ProviderId, ReadyToStart, Removal, Role, RoutineId, RunState, SecretId, Shape, Site,
-    SitePasswordId, SkillIcon, SkillId, SourceError, SourceKind, Stage, StartedTurn, Step,
+    SitePasswordId, SkillIcon, SkillId, SourceError, SourceKind, Spent, Stage, StartedTurn, Step,
     StepKind, StepStatus, Subject, SwitchWhy, Switched, Teamwork, Times, Tools, TurnEnd, TurnId,
     TurnResult, TurnState, Usage, WaitId, Why,
 };

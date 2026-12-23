@@ -967,6 +967,7 @@ mod tests {
             conversation_id: conversation_id.clone(),
             message_id,
             next: None,
+            spent: None,
         });
         assert_eq!(watcher.inbox.stale.try_recv()?, conversation_id);
         Ok(())

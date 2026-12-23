@@ -242,6 +242,7 @@ impl Inner {
                 news: None,
                 app: None,
                 sourced: false,
+                spent: None,
             }),
         });
         self.tell_approval(asked).await;

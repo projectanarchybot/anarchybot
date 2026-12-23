@@ -970,6 +970,7 @@ impl Inner {
                 news: None,
                 app: None,
                 sourced: false,
+                spent: None,
             }),
         });
         if let Some(agent_ids) = team {

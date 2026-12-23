@@ -22,8 +22,8 @@ use anarchy_store::{
     NoticeKinds, NoticePreferences, NoticeWay, PageDraft, PageFound, PageId, PageVersion, PathStep,
     PersonId, PersonName, Persona, PersonalData, Profile, ProjectId, ProposalId, ProviderId, Quiet,
     Quote, Reaction, Role, Routine, RoutineId, RoutinePlan, Rule, SecretId, Shape, ShownSource,
-    Sign, SitePasswordId, Skill, SkillDraft, SkillId, SkillVersion, SkillsOverview, Spare, Stage,
-    Step, StepKind, Teamwork, Trip, Trust, Verdict, Wait, WaitId,
+    Sign, SitePasswordId, Skill, SkillDraft, SkillId, SkillVersion, SkillsOverview, Spare, Spent,
+    Stage, Step, StepKind, Teamwork, Trip, Trust, Verdict, Wait, WaitId,
 };
 use axum::extract::ws::Utf8Bytes;
 use serde::{Deserialize, Serialize};
@@ -2352,6 +2352,8 @@ pub(crate) enum Change {
         message_id: MessageId,
         #[serde(skip_serializing_if = "Option::is_none")]
         next: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        spent: Option<Spent>,
     },
     /// Who was chosen for a message of the person, and who read it, as it stands now.
     Marked {
@@ -2505,12 +2507,14 @@ impl Change {
                 conversation_id,
                 message_id,
                 next,
+                spent,
             } => (
                 conversation_id.clone(),
                 Self::Closed {
                     conversation_id,
                     message_id,
                     next,
+                    spent,
                 },
             ),
             Event::Reacted {
