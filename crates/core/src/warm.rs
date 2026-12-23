@@ -71,7 +71,6 @@ impl Core {
 
     /// Starts the engine of a conversation that stays open: for as long as what is returned is
     /// held, and after a short wait.
-    #[must_use]
     pub fn open_ahead(
         &self,
         conversation_id: ConversationId,
