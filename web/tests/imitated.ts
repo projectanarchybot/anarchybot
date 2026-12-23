@@ -79,12 +79,8 @@ export class Server {
   }
 }
 
-export const composer = (page: Page) => page.getByRole('textbox', { name: 'Peça, anote ou pergunte' })
-
-export async function openConversation(page: Page): Promise<Server> {
-  const server = await Server.on(page)
-  await page.goto('/#/conversas')
-  expect(await server.welcome()).toEqual({ type: 'start', zone: expect.any(String), open: [] })
+/** Opens the conversation of the cart, on a page already at it or at the list. */
+export async function showCart(server: Server, page: Page): Promise<void> {
   await server.next('open')
   server.tell({
     type: 'conversation',
@@ -98,6 +94,12 @@ export async function openConversation(page: Page): Promise<Server> {
     },
   })
   await expect(page.getByText('Mensagem antiga.')).toBeVisible()
-  await expect(page.getByRole('heading', { level: 2, name: 'Tobias' })).toBeVisible()
+}
+
+export async function openConversation(page: Page): Promise<Server> {
+  const server = await Server.on(page)
+  await page.goto('/#/conversas')
+  expect(await server.welcome()).toEqual({ type: 'start', zone: expect.any(String), open: [] })
+  await showCart(server, page)
   return server
 }

@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
-import { composer, openConversation } from './imitated'
+import { openConversation } from './imitated'
+import { composer } from './steer'
 
 // The targets of the product, measured in a real browser on the CI machine.
 const OPEN_MS = 300
@@ -124,7 +125,10 @@ test('a long answer costs little and typing goes on while it comes', async ({ pa
   await expect(page.getByText('Terminei.')).toBeVisible()
   const spent = (await busy()) - before
 
-  const { holds, typed } = await page.evaluate(() => window as unknown as { holds: number[]; typed: number[] })
+  const { holds, typed } = await page.evaluate(() => {
+    const measured = window as unknown as { holds: number[]; typed: number[] }
+    return { holds: measured.holds, typed: measured.typed }
+  })
   console.log(
     `long answer: ${(spent * 1000).toFixed(0)} ms of work, ${holds.length} tasks over 50 ms; typing meanwhile: median ${median(typed).toFixed(1)} ms, worst ${Math.max(...typed).toFixed(1)} ms`,
   )

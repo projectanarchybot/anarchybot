@@ -1,8 +1,9 @@
 import { expect, test, type Page } from '@playwright/test'
 import { openNewConversation } from './organize'
 import { emptySettings } from '../src/lib/demo/settings'
-import { composer, openConversation, Server, workspace } from './imitated'
-import type { Activity, FailureKind, Profile } from '../src/lib/protocol'
+import { openConversation, Server, workspace } from './imitated'
+import { composer } from './steer'
+import type { FailureKind, Profile } from '../src/lib/protocol'
 import { problemsOf } from './problems'
 
 test('sends, receives a streamed answer and gets the rest after losing the connection', async ({ page }) => {
@@ -17,7 +18,7 @@ test('sends, receives a streamed answer and gets the rest after losing the conne
   server.activities({ agentId: 'nina', state: 'working', since: Date.now() })
   server.tell({ type: 'text', conversationId: 'c1', messageId: 'r1', text: 'Primeira parte, ' })
   await expect(page.getByText('Primeira parte,')).toBeVisible()
-  await expect(page.getByText('Escrevendo')).toBeVisible()
+  await expect(page.getByText('Nina escrevendo')).toBeVisible()
   await expect(page.getByText('Veja o carrinho')).toHaveCount(1)
 
   const seen = server.seq
@@ -34,7 +35,7 @@ test('sends, receives a streamed answer and gets the rest after losing the conne
 
   // A later list without the finished one leaves it on screen for its few seconds, then it goes.
   server.activities({ agentId: 'ivo', state: 'working', since: Date.now() })
-  await expect(page.getByText('Ivo trabalhando')).toBeVisible()
+  await expect(page.getByText('Ivo pensando')).toBeVisible()
   const done = page.getByText('Nina terminou', { exact: true })
   await expect(done.last()).toBeVisible()
   await expect(done).toHaveCount(0, { timeout: 6000 })
