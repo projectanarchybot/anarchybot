@@ -1579,6 +1579,12 @@ const pt = {
   attachments: 'Anexos',
   deletedFile: 'apagado',
   renamedFrom: (path: string) => `antes ${path}`,
+  today: 'hoje',
+  answeredRole: (name: string, role: string) => `${name} respondeu porque o pedido combina com “${role}”`,
+  answeredLast: (name: string) => `${name} respondeu porque falou por último`,
+  answeredMatch: (name: string) => `${name} respondeu porque o pedido combina com o que faz`,
+  change: 'Trocar',
+  changeWho: 'Trocar quem responde',
 }
 
 export type PageWords = typeof pt

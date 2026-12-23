@@ -1,4 +1,4 @@
-import { DEEPEST, type Agent, type AgentColor, type AgentShape, type Profile, type Teamwork, type Workspace } from './protocol'
+import { DEEPEST, type Agent, type AgentColor, type AgentShape, type Teamwork, type Workspace } from './protocol'
 
 export const SHAPES: readonly AgentShape[] = ['petals', 'arch', 'clover', 'leaf', 'shield', 'burst']
 export const COLORS: readonly AgentColor[] = ['violet', 'orange', 'blue', 'green', 'pink', 'yellow']

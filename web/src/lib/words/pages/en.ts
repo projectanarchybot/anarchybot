@@ -1573,6 +1573,12 @@ const en: PageWords = {
   attachments: 'Attachments',
   deletedFile: 'deleted',
   renamedFrom: (path) => `was ${path}`,
+  today: 'today',
+  answeredRole: (name, role) => `${name} answered because the request fits “${role}”`,
+  answeredLast: (name) => `${name} answered, having spoken last`,
+  answeredMatch: (name) => `${name} answered because the request fits what they do`,
+  change: 'Change',
+  changeWho: 'Change who answers',
 }
 
 export default en

@@ -1,7 +1,7 @@
 // The ways of writing dates and amounts that only what opens later uses, so that the first screen
 // does not download them.
 import { comingAt, day, daysBetween, duration, month, oneDecimal, since, timeOfDay, whole } from './format'
-import { t } from './texts'
+import { t } from './page-texts'
 
 const monthAndYear = new Intl.DateTimeFormat(t.language, { month: 'long', year: 'numeric' })
 // Canada writes dates the way ISO does.
