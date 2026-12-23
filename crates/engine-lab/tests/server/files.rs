@@ -107,6 +107,32 @@ async fn a_file_is_kept_told_and_given_back_without_running() -> Result<()> {
 }
 
 #[tokio::test]
+async fn a_video_is_shown_in_place_and_given_from_where_it_is_asked() -> Result<()> {
+    let running = Running::start().await?;
+    let video = b"\0\0\0\x18ftypisom0123456789";
+    let kept = running.attached(&new_id(), "ferias.mp4", video).await?;
+    let id = kept["id"].as_str().context("no id")?;
+    let headers = [
+        ("Cookie", running.cookie.as_str()),
+        ("Range", "bytes=12-15"),
+    ];
+
+    let part = running.get(&format!("/files/{id}"), &headers).await?;
+
+    assert_eq!(part.status, 206);
+    assert_eq!(part.body, "0123");
+    for expected in [
+        "content-type: video/mp4",
+        "content-disposition: inline",
+        "content-range: bytes 12-15/22",
+    ] {
+        assert!(part.head.contains(expected), "{}", part.head);
+    }
+    running.server.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test]
 async fn files_need_the_session_and_the_page_of_the_server() -> Result<()> {
     let running = Running::start().await?;
     let conversation = new_id();

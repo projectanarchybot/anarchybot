@@ -668,6 +668,19 @@ mod tests {
     }
 
     #[test]
+    fn photos_and_videos_of_containers_are_told_by_their_brand() {
+        for (head, extension) in [
+            (&b"\0\0\0\x18ftypheic"[..], "heic"),
+            (b"\0\0\0\x20ftypisom", "mp4"),
+            (b"\0\0\0\x14ftypqt  ", "mov"),
+            (b"\0\0\0\x18ftypzzzz", "bin"),
+            (b"\x1a\x45\xdf\xa3\x42\x82\x84webm", "webm"),
+        ] {
+            assert_eq!(detect(head), (AttachmentKind::Other, extension));
+        }
+    }
+
+    #[test]
     fn a_name_is_shown_without_what_cannot_be_seen() {
         assert_eq!(shown("../../etc/passwd"), "../../etc/passwd");
         assert_eq!(shown("a\n\0b"), "ab");
