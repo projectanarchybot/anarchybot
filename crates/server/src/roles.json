@@ -246,6 +246,7 @@
     {"type": "newCode"},
     {"type": "places"},
     {"type": "setPrivate", "on": false},
+    {"type": "setNetwork", "on": false},
     {"type": "pair"},
     {"type": "disconnectTelegram"},
     {"type": "connectWhatsapp", "token": "t", "secret": "s", "phoneId": "1", "language": "pt"},

@@ -14,6 +14,7 @@ mod folders;
 mod general;
 mod health;
 mod home;
+mod house;
 mod http;
 mod https;
 mod hub;
@@ -64,10 +65,11 @@ pub use https::{CertificateSource, Https};
 pub use links::{code, link};
 pub use moving::{Carried, Plan, PlanFolder};
 
-use access::{Access, Encrypted};
+use access::{Access, Door};
 use backups::Backups;
 use files::Screen;
 use home::Home;
+use house::House;
 use hub::Hub;
 use moving::{Moving, Source};
 use preview::Preview;
@@ -202,6 +204,7 @@ pub(crate) struct App {
     /// Those of the HTTPS of the program, when it serves it.
     certificates: Option<Arc<https::Certificates>>,
     tailnet: Tailnet,
+    house: House,
 }
 
 impl App {
@@ -259,10 +262,14 @@ impl Server {
         let data = path::absolute(&config.data)?;
         let tailnet = Tailnet::new(config.tailscale, port, &data);
         let private = tailnet.kept();
+        let contained = config.updates.contained;
+        let house = House::new(config.listen, port, &data, contained);
         let closed_hosts = [&address, &preview_address, &private]
             .into_iter()
             .flatten()
             .filter_map(|address| Some(address.parse::<Uri>().ok()?.host()?.to_owned()))
+            // Before it is turned on too, since that takes no new start.
+            .chain(house::address().map(|at| at.to_string()))
             .collect();
         let access = Access::new(port, address, ports.is_some(), data.join(links::FOLDER))?;
         access.set_private(private);
@@ -384,6 +391,7 @@ impl Server {
             seen: general::Seen::default(),
             certificates,
             tailnet,
+            house,
         });
         let keeping = tokio::spawn(workspace::keep_current(
             Arc::clone(&app),
@@ -396,6 +404,9 @@ impl Server {
         app.tasks
             .spawn(backups::daily(Arc::clone(&app), stop.clone()));
         app.spawn(updating::by_itself(Arc::clone(&app), stop.clone()));
+        if !contained {
+            app.spawn(house::follow(Arc::clone(&app)));
+        }
 
         let previewing = previews.map(|listener| {
             let router = preview::router(Arc::clone(&app.preview));
@@ -409,7 +420,7 @@ impl Server {
         background.extend(renewing.map(tokio::spawn));
         let encrypting = match (ports, &app.certificates) {
             (Some(ports), Some(certificates)) => {
-                let router = router.clone().layer(Extension(Encrypted));
+                let router = router.clone().layer(Extension(Door::Encrypted));
                 ports.serve(router, certificates, &stop)
             }
             _ => Vec::new(),

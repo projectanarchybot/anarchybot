@@ -275,15 +275,12 @@ async fn greet(stream: TcpStream, certificates: &Certificates) -> Option<TlsStre
         .await
         .ok()?;
     let hello = start.client_hello();
-    let ours = hello
-        .server_name()
-        .is_some_and(|name| name.eq_ignore_ascii_case(&certificates.name));
-    if !ours {
-        return None;
-    }
     let proving = hello
         .alpn()
         .is_some_and(|mut protocols| protocols.any(|protocol| protocol == PROVING));
+    if !certificates.answers(hello.server_name(), proving) {
+        return None;
+    }
     let config = if proving {
         certificates.proving()?
     } else {

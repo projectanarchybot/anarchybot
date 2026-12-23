@@ -111,7 +111,7 @@ jobs:
             # On Linux, also what makes the image of a server of one's own out of the program.
             server=()
             if [ "$RUNNER_OS" = Linux ]; then
-              server=(--directory "$GITHUB_WORKSPACE" Dockerfile docker/compose.yaml docker/start docker/as-agent docker/guard-network)
+              server=(--directory "$GITHUB_WORKSPACE" Dockerfile docker/compose.yaml docker/compose.address.yaml docker/start docker/as-agent docker/guard-network)
             fi
             tar --create --gzip --file anarchy-bot-${{ matrix.name }}.tar.gz --directory target/release anarchy-bot anarchy-voice LICENSE.md NOTICES.txt "${server[@]}"
           fi
@@ -234,6 +234,8 @@ jobs:
   server:
     name: Server of one's own on ${{ matrix.system }}
     needs: program
+    # A system GitHub had no machine for does not stop the trying of the others.
+    if: ${{ !cancelled() }}
     strategy:
       fail-fast: false
       matrix:

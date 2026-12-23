@@ -73,7 +73,7 @@ struct Leaf {
     key: String,
 }
 
-fn free_port() -> Result<u16> {
+pub(super) fn free_port() -> Result<u16> {
     Ok(StdListener::bind((Ipv4Addr::UNSPECIFIED, 0))?
         .local_addr()?
         .port())
@@ -81,7 +81,13 @@ fn free_port() -> Result<u16> {
 
 /// HTTPS for [`NAME`] on free ports, tried again soon.
 fn settings(certificate: CertificateSource) -> Result<Https> {
-    let mut https = Https::new(NAME, None)?;
+    settings_at(NAME, certificate)
+}
+
+fn settings_at(name: &str, certificate: CertificateSource) -> Result<Https> {
+    // The files only let an address of this computer be named: `certificate` takes their place.
+    let files = Path::new("own.pem");
+    let mut https = Https::new(name, Some((files, files)))?;
     https.port = free_port()?;
     https.plain_port = free_port()?;
     https.certificate = certificate;
@@ -456,6 +462,8 @@ struct Authority {
     folder: TempDir,
     api: u16,
     management: u16,
+    /// The kinds of certificates it gives, by name. With none, all are alike.
+    profiles: Value,
 }
 
 impl Authority {
@@ -471,6 +479,7 @@ impl Authority {
             folder,
             api: free_port()?,
             management: free_port()?,
+            profiles: Value::Null,
         })
     }
 
@@ -495,6 +504,7 @@ impl Authority {
             "ocspResponderURL": "",
             "externalAccountBindingRequired": false,
             "domainBlocklist": blocked,
+            "profiles": self.profiles,
             "retryAfter": {"authz": 1, "order": 1},
         }});
         fs::write(path("pebble.json"), config.to_string())?;
@@ -588,6 +598,33 @@ async fn a_certificate_is_had_from_an_authority_and_renewed_long_before_its_end(
     let new = replaced(https.port, &due.der).await?;
     greet(&trusting(&root)?, https.port, NAME).await?;
     assert_eq!(served(https.port).await?, new);
+    running.server.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn an_address_in_numbers_has_a_certificate_of_a_few_days() -> Result<()> {
+    let address = "127.0.0.1";
+    let mut authority = Authority::new()?;
+    // Like Let's Encrypt, where an address has only the short ones: 160 hours.
+    authority.profiles = json!({"shortlived": {"description": "", "validityPeriod": 576_000}});
+    let https = settings_at(address, authority.source())?;
+    let _pebble = authority.run(https.port, &[]).await?;
+
+    let running = serving(Folders::new()?, &https).await?;
+
+    running.certificate_says("ends in 6 days").await?;
+    let secure = trusting(&authority.root().await?)?;
+    let host = format!("{address}:{}", https.port);
+    let stream = greet(&secure, https.port, address).await?;
+    let answer = exchange_over(stream, &host, "GET", "/health", &[], b"").await?;
+    assert_eq!(answer.status, 204);
+    // Nothing answers for a name, and the plain port sends to the address.
+    assert!(greet(&looking()?, https.port, NAME).await.is_err());
+    let plain = format!("127.0.0.1:{}", https.plain_port);
+    let moved = exchange(&plain, "GET", "/", &[], b"").await?;
+    let location = format!("location: https://{host}/");
+    assert!(moved.head.contains(&location), "{}", moved.head);
     running.server.shutdown().await;
     Ok(())
 }
