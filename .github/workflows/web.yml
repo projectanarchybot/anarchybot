@@ -39,9 +39,13 @@ jobs:
         if: ${{ !cancelled() }}
 
   browser:
-    name: Build and browser
+    name: Build and browser, ${{ matrix.part }} of 2
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2]
     steps:
       - *checkout
       - *node
@@ -50,12 +54,12 @@ jobs:
         run: npm run build
       - run: npm run size
       # The machine already has Chrome.
-      - run: npm run browser
+      - run: npm run browser -- --shard ${{ matrix.part }}/2
         if: ${{ !cancelled() }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:
-          name: web
+          name: web-${{ matrix.part }}
           path: |
             web/dist
             web/shots
