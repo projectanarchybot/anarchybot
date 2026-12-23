@@ -33,18 +33,6 @@ impl Tag<'_> {
                 .map(Cow::into_owned)
         })
     }
-
-    /// The attributes with their prefix, as they are written.
-    pub(super) fn attributes(&self) -> Vec<(String, String)> {
-        self.start
-            .attributes()
-            .flatten()
-            .filter_map(|one| {
-                let value = one.normalized_value(XmlVersion::Implicit1_0).ok()?;
-                Some((one.key.into_inner().to_owned(), value.into_owned()))
-            })
-            .collect()
-    }
 }
 
 pub(super) enum Piece<'a> {

@@ -1265,6 +1265,7 @@ impl Session {
             | Command::Tools { .. }
             | Command::InstallTool { .. }
             | Command::General(_)
+            | Command::Files(_)
             | Command::Care(_)
             | Command::SetKey { .. }
             | Command::Connect { .. }
@@ -1522,9 +1523,11 @@ impl Session {
 
     /// Reading a long sheet may take a while, and the tab goes on meanwhile.
     fn files_app(&self, request: u64, command: FilesCommand) {
-        self.later(request, |app, who| async move {
+        let (app, who) = (Arc::clone(&self.app), self.who.clone());
+        let sender = self.tab.sender();
+        self.app.spawn(async move {
             let done = shelf::run(&app.core, &who, command).await;
-            done.map(Option::<Payload>::from)
+            sender.send(reply(request, done.map(Option::<Payload>::from)));
         });
     }
 
