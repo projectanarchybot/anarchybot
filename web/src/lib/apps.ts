@@ -4,7 +4,7 @@
  */
 import type { IconName } from '../ui/icons'
 import type { AgentColor } from './protocol'
-import { AGENDA, APPS, AGENTS, AUTOMATIONS, BOARD, CHATS, EMAIL, FLOWS, MEMORY, panelHref, ROUTINES, settingsHref, SKILLS, USAGE, type Route } from './route'
+import { AGENDA, APPS, AGENTS, AUTOMATIONS, BOARD, CHATS, EMAIL, FLOWS, HEALTH, LISTS, MEMORY, MONEY, panelHref, ROUTINES, settingsHref, SKILLS, USAGE, type Route } from './route'
 
 export type AppKey =
   | 'inicio'
@@ -15,6 +15,9 @@ export type AppKey =
   | 'fluxos'
   | 'agenda'
   | 'email'
+  | 'dinheiro'
+  | 'listas'
+  | 'saude'
   | 'apps'
   | 'sobre'
   | 'agentes'
@@ -51,6 +54,9 @@ export const apps: readonly AppEntry[] = [
   { key: 'fluxos', icon: 'waypoints', color: 'pink', group: 'work', href: FLOWS, pages: ['flows'], starts: true },
   { key: 'agenda', icon: 'calendar', color: 'red', group: 'life', href: AGENDA, pages: ['agenda'], starts: true, needs: 'calendar' },
   { key: 'email', icon: 'mail', color: 'blue', group: 'life', href: EMAIL, pages: ['email'], needs: 'mail' },
+  { key: 'dinheiro', icon: 'wallet', color: 'green', group: 'life', href: MONEY, pages: ['money'] },
+  { key: 'listas', icon: 'listChecks', color: 'yellow', group: 'life', href: LISTS, pages: ['lists'] },
+  { key: 'saude', icon: 'heartPulse', color: 'red', group: 'life', href: HEALTH, pages: ['health'] },
   { key: 'sobre', icon: 'bookHeart', color: 'pink', group: 'life', href: MEMORY, pages: ['memory'] },
   { key: 'agentes', icon: 'users', color: 'violet', group: 'more', href: AGENTS, pages: ['agents'], advanced: true, starts: true },
   { key: 'uso', icon: 'chartColumn', color: 'blue', group: 'more', href: USAGE, pages: ['usage', 'limits'], advanced: true, starts: true },

@@ -8,7 +8,7 @@ use jiff::tz::TimeZone;
 use tokio::{task::JoinSet, time::sleep};
 
 use super::{
-    kinds,
+    change, kinds,
     schedule::{self, HOUR, MINUTE},
 };
 use crate::{
@@ -162,20 +162,25 @@ fn advance(due: DueItem, expected: i64, quiet: Option<&Quiet>, at: i64) -> Advan
     let held = quiet
         .filter(|_| !insisting_medicine)
         .and_then(|quiet| schedule::quiet_until(quiet, at));
-    let (remind_at, telling) = if held.is_some() {
-        (held, None)
-    } else if item.insist && first_told.is_some_and(|first| at - first >= INSISTS_FOR) {
-        (told, first_told) = (0, None);
-        (following, None)
-    } else {
-        told += 1;
-        first_told = first_told.or(Some(at));
-        let index = usize::try_from(told - 1).unwrap_or(usize::MAX);
-        let again = item
-            .insist
-            .then(|| at + AGAIN[index.min(AGAIN.len() - 1)] * MINUTE);
-        (again.into_iter().chain(following).min(), Some(expected))
-    };
+    let (remind_at, telling) =
+        if item.kind == MEDICINE && change::taken(&item, day.as_deref(), due_at) {
+            // Marked before its hour: nothing to tell, and on to the next.
+            (told, first_told) = (0, None);
+            (following, None)
+        } else if held.is_some() {
+            (held, None)
+        } else if item.insist && first_told.is_some_and(|first| at - first >= INSISTS_FOR) {
+            (told, first_told) = (0, None);
+            (following, None)
+        } else {
+            told += 1;
+            first_told = first_told.or(Some(at));
+            let index = usize::try_from(told - 1).unwrap_or(usize::MAX);
+            let again = item
+                .insist
+                .then(|| at + AGAIN[index.min(AGAIN.len() - 1)] * MINUTE);
+            (again.into_iter().chain(following).min(), Some(expected))
+        };
     Advance {
         day,
         due_at,

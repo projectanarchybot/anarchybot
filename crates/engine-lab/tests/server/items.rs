@@ -166,3 +166,167 @@ async fn every_kind_is_kept_as_written_and_a_secret_shows_only_its_end() -> Resu
     running.server.shutdown().await;
     Ok(())
 }
+
+#[tokio::test]
+async fn the_money_of_a_month_is_summed_by_the_database_one_currency_at_a_time() -> Result<()> {
+    let Joined {
+        running,
+        mut owner,
+        mut bia,
+        ..
+    } = Running::with_bia().await?;
+    let amount = |cents: i64, currency: &str| json!({"cents": cents, "currency": currency});
+    for (title, date, cents, currency, category) in [
+        ("feira", "2026-05-02", 1_000, "BRL", "Mercado"),
+        ("padaria", "2026-05-09", 250, "BRL", "Mercado"),
+        ("uber", "2026-05-04", 3_000, "BRL", "Transporte"),
+        ("livro", "2026-05-03", 900, "USD", ""),
+        ("antes", "2026-04-30", 5_000, "BRL", "Casa"),
+        ("depois", "2026-06-01", 7_000, "BRL", "Casa"),
+    ] {
+        let data = json!({"amount": amount(cents, currency), "category": category});
+        let item = json!({"kind": "expense", "title": title, "date": date, "data": data});
+        saved(&mut owner, item).await?;
+    }
+    for (title, every, used) in [
+        ("música", "month", "2099-01-01"),
+        ("revista", "year", "2020-01-01"),
+    ] {
+        let data = json!({"amount": amount(1_200, "BRL"), "every": every, "used": used});
+        saved(
+            &mut owner,
+            json!({"kind": "subscription", "title": title, "data": data}),
+        )
+        .await?;
+    }
+
+    let command = json!({"type": "money", "month": "2026-05"});
+    let money = owner.reply_to(command.clone(), "money").await?;
+    assert_eq!(
+        money["months"],
+        json!([
+            {"currency": "BRL", "total": 4_250, "before": 5_000,
+                "categories": [["Transporte", 3_000], ["Mercado", 1_250]]},
+            {"currency": "USD", "total": 900, "before": 0, "categories": [["", 900]]},
+        ])
+    );
+    let last = money["last"].as_array().context("no list")?;
+    assert_eq!(titles(last), ["padaria", "uber"]);
+    assert_eq!(
+        money["subscriptions"],
+        json!([{"currency": "BRL", "monthly": 1_300, "count": 2, "unused": 1}])
+    );
+
+    // What one person spends is theirs.
+    let theirs = bia.reply_to(command, "money").await?;
+    assert_eq!(
+        theirs,
+        json!({"months": [], "last": [], "subscriptions": []})
+    );
+    owner
+        .refused(json!({"type": "money", "month": "May"}))
+        .await?;
+    running.server.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_list_is_counted_told_renamed_and_removed_with_all_it_holds() -> Result<()> {
+    let Joined {
+        running,
+        mut owner,
+        mut bia,
+        ..
+    } = Running::with_bia().await?;
+    saved(
+        &mut owner,
+        json!({"kind": "list", "title": "Festa", "list": "Festa"}),
+    )
+    .await?;
+    let entry = json!({"kind": "entry", "title": "bolo", "list": "Festa", "everybody": false});
+    let cake = saved(&mut owner, entry).await?;
+    let done = json!({"type": "finishItem", "id": cake["id"], "done": true});
+    owner.done(done).await?;
+
+    let lists = owner
+        .reply_to(json!({"type": "itemLists"}), "itemLists")
+        .await?;
+    let entries = lists
+        .as_array()
+        .context("no list")?
+        .iter()
+        .find(|one| one["kind"] == "entry")
+        .context("not counted")?;
+    assert_eq!(
+        *entries,
+        json!({"kind": "entry", "list": "Festa", "open": 0, "total": 1, "everybody": false})
+    );
+    let none = bia
+        .reply_to(json!({"type": "itemLists"}), "itemLists")
+        .await?;
+    assert!(!none.to_string().contains("\"entry\""), "{none}");
+
+    let command = json!({"type": "itemChanges", "kind": "entry", "list": "festa"});
+    let changes = owner.reply_to(command.clone(), "itemChanges").await?;
+    assert_eq!(changes[0]["what"], "done");
+    assert_eq!(changes[0]["latest"], true);
+    assert_eq!(changes[1]["what"], "added");
+    assert_eq!(changes[1]["latest"], false);
+    assert_eq!(bia.reply_to(command, "itemChanges").await?, json!([]));
+
+    let rename = json!({"type": "changeList", "list": "Festa", "to": "Aniversário"});
+    owner.done(rename).await?;
+    let items = listed(&mut owner).await?;
+    assert!(
+        items.iter().all(|one| one["list"] == "Aniversário"),
+        "{items:?}"
+    );
+
+    let remove = json!({"type": "changeList", "list": "Aniversário", "remove": true});
+    owner.done(remove).await?;
+    assert!(listed(&mut owner).await?.is_empty());
+    running.server.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn each_dose_of_a_medicine_is_marked_by_its_hour() -> Result<()> {
+    let running = Running::start().await?;
+    let mut tab = running.tab().await?;
+    let data = json!({"times": ["07:30", "19:30"]});
+    let medicine = saved(
+        &mut tab,
+        json!({"kind": "medicine", "title": "Losartana", "data": data}),
+    )
+    .await?;
+    let marks = |items: &[Value]| {
+        items[0]["data"]["marks"]
+            .as_array()
+            .map(|marks| {
+                marks
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .map(str::to_owned)
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default()
+    };
+    let dose = |time: &str, done: bool| json!({"type": "finishItem", "id": medicine["id"], "done": done, "at": time});
+    for time in ["07:30", "19:30"] {
+        tab.done(dose(time, true)).await?;
+    }
+    let taken = marks(&listed(&mut tab).await?);
+    assert_eq!(taken.len(), 2, "{taken:?}");
+    assert!(
+        taken[0].ends_with(" 07:30") && taken[1].ends_with(" 19:30"),
+        "{taken:?}"
+    );
+
+    tab.done(dose("07:30", false)).await?;
+    let left = marks(&listed(&mut tab).await?);
+    assert_eq!(left.len(), 1, "{left:?}");
+    assert!(left[0].ends_with(" 19:30"), "{left:?}");
+    tab.refused(dose("soon", true)).await?;
+    running.server.shutdown().await;
+    Ok(())
+}

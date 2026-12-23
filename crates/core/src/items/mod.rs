@@ -6,6 +6,7 @@ mod clock;
 mod kinds;
 pub(crate) mod schedule;
 pub(crate) mod tools;
+mod views;
 
 use anarchy_store::{
     ConversationId, Item, ItemChange, ItemFilter, ItemId, MessageId, NewMessage, PersonId,
@@ -73,6 +74,35 @@ impl Core {
     pub async fn finish_item(&self, by: PersonId, id: ItemId, done: bool) -> Result<(), CoreError> {
         let writing = self.inner.writing_of(by).await?;
         self.inner.finish_items(writing, vec![id], done).await?;
+        Ok(())
+    }
+
+    /// Marks the dose of a medicine of this hour (`HH:MM`) as taken today, or not taken.
+    ///
+    /// # Errors
+    ///
+    /// Fails when there is no such medicine or hour.
+    pub async fn finish_dose(
+        &self,
+        by: PersonId,
+        id: ItemId,
+        time: String,
+        done: bool,
+    ) -> Result<(), CoreError> {
+        if !schedule::is_time(&time) {
+            return Err(CoreError::Invalid("an hour is HH:MM"));
+        }
+        let writing = self.inner.writing_of(by).await?;
+        let (sight, author, at) = (writing.sight.clone(), writing.author(), writing.now);
+        self.inner
+            .store
+            .change_items(sight, vec![id], author, at, move |_, before| {
+                before
+                    .map(|item| writing.mark(item, done, Some(&time)))
+                    .transpose()
+            })
+            .await?;
+        self.inner.items_changed();
         Ok(())
     }
 
@@ -512,6 +542,15 @@ pub(crate) enum Pressed {
     Done,
     InAnHour,
     Tomorrow,
+}
+
+/// The name of a list as it is kept.
+fn title_of_list(name: &str) -> Result<String, CoreError> {
+    let name = name.trim();
+    if !(1..=change::LONGEST_LIST).contains(&name.chars().count()) {
+        return Err(CoreError::Invalid("a list needs a short name"));
+    }
+    Ok(name.to_owned())
 }
 
 fn same_name(one: &str, other: &str) -> bool {

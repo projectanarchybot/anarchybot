@@ -7,6 +7,10 @@ use rusqlite::{Connection, OptionalExtension, Row, params, params_from_iter, typ
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
+mod views;
+
+pub use views::{KindCount, ListChange, Money, MoneyMonth, Subscriptions};
+
 use crate::{
     AgentId, ConversationId, Happening, ITEM_DONE, ITEM_MADE, ItemId, PersonId, Stage, Store,
     StoreError,

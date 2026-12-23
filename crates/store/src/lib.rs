@@ -85,8 +85,8 @@ pub use flows::{
 pub use folders::ConversationFolder;
 pub use groups::Group;
 pub use items::{
-    Advance, Author, DueItem, Item, ItemChange, ItemFilter, Period, Progress, Repeat, Sight, Undo,
-    Undone,
+    Advance, Author, DueItem, Item, ItemChange, ItemFilter, KindCount, ListChange, Money,
+    MoneyMonth, Period, Progress, Repeat, Sight, Subscriptions, Undo, Undone,
 };
 pub use limits::{LimitChoices, Spare, Spent};
 pub use mail::{MailAccount, MailAwaited, MailDraft, MailLook, MailMove, MailNews, MailServer};

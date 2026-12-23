@@ -43,6 +43,10 @@
   const usagePage = later(() => import('./usage/UsagePage.svelte'))
   const limitsView = later(() => import('./limits/LimitsView.svelte'))
   const appsPage = later(() => import('./apps/AppsPage.svelte'))
+  const moneyPage = later(() => import('./things/MoneyPage.svelte'))
+  const listsPage = later(() => import('./things/ListsPage.svelte'))
+  const healthPage = later(() => import('./things/HealthPage.svelte'))
+  const quickNote = later(() => import('./things/QuickNote.svelte'))
   const homePage = later(() => import('./home/HomePage.svelte'))
   const browserPage = later(() => import('./browser/BrowserPage.svelte'))
   const search = later(() => import('./search/Search.svelte'))
@@ -81,12 +85,21 @@
     return named && !talking ? t.apps[named.key] : app.current?.title
   })
 
+  /** A field, or anything a dialog holds, keeps its own letters. */
+  const typing = (target: EventTarget | null): boolean =>
+    target instanceof HTMLElement && (target.isContentEditable || target.closest('input, textarea, select, dialog') !== null)
+
   function shortcut(event: KeyboardEvent) {
-    if (event.key.toLowerCase() !== 'k' || !(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return
-    // Where there is nothing to search yet, the browser keeps the keys.
+    const key = event.key.toLowerCase()
+    const chord = event.ctrlKey || event.metaKey
+    const search = key === 'k' && chord && !event.shiftKey
+    const note = key === 'n' && !chord && !event.repeat && app.participates && !typing(event.target)
+    if (event.altKey || !(search || note)) return
+    // Where there is nothing to search or keep yet, the browser keeps the keys.
     if (!workspace || starting || app.link.state === 'signedOut') return
     event.preventDefault()
-    app.searching = !app.searching
+    if (search) app.searching = !app.searching
+    else app.noting = true
   }
 </script>
 
@@ -190,6 +203,12 @@
         {@render mail(workspace)}
       {:else if app.route.page === 'memory'}
         {@render memory(workspace)}
+      {:else if app.route.page === 'money'}
+        {#await moneyPage() then { default: MoneyPage }}<MoneyPage {workspace} />{/await}
+      {:else if app.route.page === 'lists'}
+        {#await listsPage() then { default: ListsPage }}<ListsPage {workspace} />{/await}
+      {:else if app.route.page === 'health'}
+        {#await healthPage() then { default: HealthPage }}<HealthPage {workspace} />{/await}
       {:else if app.route.page === 'folder' && narrow.current}
         {#await openFolder() then { default: FolderPage }}<FolderPage {workspace} id={app.route.id} />{/await}
       {:else if app.route.page === 'settings'}
@@ -223,6 +242,9 @@
   {/if}
   {#if app.limitsShown}
     {#await limitsView() then { default: LimitsView }}<LimitsView dialog />{/await}
+  {/if}
+  {#if app.noting && app.participates}
+    {#await quickNote() then { default: QuickNote }}<QuickNote />{/await}
   {/if}
   {#if app.searching}
     {#await search() then { default: Search }}<Search />{/await}

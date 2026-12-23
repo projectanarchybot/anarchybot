@@ -22,10 +22,12 @@ import gitBranch from 'lucide-static/icons/git-branch.svg?raw'
 import globe from 'lucide-static/icons/globe.svg?raw'
 import hand from 'lucide-static/icons/hand.svg?raw'
 import house from 'lucide-static/icons/house.svg?raw'
+import heartPulse from 'lucide-static/icons/heart-pulse.svg?raw'
 import image from 'lucide-static/icons/image.svg?raw'
 import inbox from 'lucide-static/icons/inbox.svg?raw'
 import key from 'lucide-static/icons/key-round.svg?raw'
 import layoutGrid from 'lucide-static/icons/layout-grid.svg?raw'
+import listChecks from 'lucide-static/icons/list-checks.svg?raw'
 import logIn from 'lucide-static/icons/log-in.svg?raw'
 import menu from 'lucide-static/icons/menu.svg?raw'
 import messageCircle from 'lucide-static/icons/message-circle.svg?raw'
@@ -48,6 +50,7 @@ import trash from 'lucide-static/icons/trash-2.svg?raw'
 import trendingUp from 'lucide-static/icons/trending-up.svg?raw'
 import userPlus from 'lucide-static/icons/user-plus.svg?raw'
 import users from 'lucide-static/icons/users-round.svg?raw'
+import wallet from 'lucide-static/icons/wallet.svg?raw'
 import waypoints from 'lucide-static/icons/waypoints.svg?raw'
 import wifi from 'lucide-static/icons/wifi.svg?raw'
 import wifiOff from 'lucide-static/icons/wifi-off.svg?raw'
@@ -79,11 +82,13 @@ export const icons = {
   gitBranch,
   globe,
   hand,
+  heartPulse,
   house,
   image,
   inbox,
   key,
   layoutGrid,
+  listChecks,
   logIn,
   menu,
   messageCircle,
@@ -106,6 +111,7 @@ export const icons = {
   trendingUp,
   userPlus,
   users,
+  wallet,
   waypoints,
   wifi,
   wifiOff,

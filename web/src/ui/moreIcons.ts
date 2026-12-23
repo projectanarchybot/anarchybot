@@ -30,7 +30,21 @@ import server from 'lucide-static/icons/server.svg?raw'
 import smartphone from 'lucide-static/icons/smartphone.svg?raw'
 import sunMoon from 'lucide-static/icons/sun-moon.svg?raw'
 import user from 'lucide-static/icons/user-round.svg?raw'
-import wallet from 'lucide-static/icons/wallet.svg?raw'
+import arrowUpRight from 'lucide-static/icons/arrow-up-right.svg?raw'
+import camera from 'lucide-static/icons/camera.svg?raw'
+import car from 'lucide-static/icons/car.svg?raw'
+import contact from 'lucide-static/icons/contact.svg?raw'
+import luggage from 'lucide-static/icons/luggage.svg?raw'
+import notebookPen from 'lucide-static/icons/notebook-pen.svg?raw'
+import packageBox from 'lucide-static/icons/package.svg?raw'
+import packageCheck from 'lucide-static/icons/package-check.svg?raw'
+import phone from 'lucide-static/icons/phone.svg?raw'
+import pill from 'lucide-static/icons/pill.svg?raw'
+import repeat from 'lucide-static/icons/repeat.svg?raw'
+import shoppingBasket from 'lucide-static/icons/shopping-basket.svg?raw'
+import shoppingCart from 'lucide-static/icons/shopping-cart.svg?raw'
+import utensils from 'lucide-static/icons/utensils.svg?raw'
+import wrench from 'lucide-static/icons/wrench.svg?raw'
 
 export const more = {
   archive: { svg: archive },
@@ -64,5 +78,19 @@ export const more = {
   smartphone: { svg: smartphone },
   sunMoon: { svg: sunMoon },
   user: { svg: user },
-  wallet: { svg: wallet },
+  arrowUpRight: { svg: arrowUpRight },
+  camera: { svg: camera },
+  car: { svg: car },
+  contact: { svg: contact },
+  luggage: { svg: luggage },
+  notebookPen: { svg: notebookPen },
+  package: { svg: packageBox },
+  packageCheck: { svg: packageCheck },
+  phone: { svg: phone },
+  pill: { svg: pill },
+  repeat: { svg: repeat },
+  shoppingBasket: { svg: shoppingBasket },
+  shoppingCart: { svg: shoppingCart },
+  utensils: { svg: utensils },
+  wrench: { svg: wrench },
 }

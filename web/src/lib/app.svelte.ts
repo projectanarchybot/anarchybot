@@ -66,6 +66,8 @@ export class App {
   /** The panels beside the conversation. A phone gives each a screen of its own instead. */
   docked = $state<Record<PanelName, boolean>>({ terminal: false, preview: false })
   searching = $state(false)
+  /** The quick note, asked from any page. */
+  noting = $state(false)
   /** The window of the limits of the accounts. A phone gives them a screen of their own instead. */
   limitsShown = $state(false)
   /** As the server last told them: asked for by the ring and the window of limits. */

@@ -15,8 +15,9 @@
     pillOrange: 'bg-pill-orange-soft text-pill-orange',
   }
 
-  type Props = { icon: IconSource; tone: keyof typeof TONES; size?: number; round?: boolean }
-  let { icon, tone, size = 36, round = false }: Props = $props()
+  /** A drawing, or the first letter of who it stands for. */
+  type Props = { icon?: IconSource; letter?: string; tone: keyof typeof TONES; size?: number; round?: boolean }
+  let { icon, letter, tone, size = 36, round = false }: Props = $props()
 </script>
 
 <span
@@ -24,5 +25,5 @@
   style:width="{size}px"
   style:height="{size}px"
 >
-  <Icon name={icon} size={size / 2} />
+  {#if icon}<Icon name={icon} size={size / 2} />{:else}<span class="font-semibold" aria-hidden="true">{letter}</span>{/if}
 </span>

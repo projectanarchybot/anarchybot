@@ -1,0 +1,76 @@
+<script lang="ts">
+  import type { Snippet } from 'svelte'
+  import { narrow } from '../lib/app.svelte'
+  import { t } from '../lib/page-texts'
+  import Icon from '../ui/Icon.svelte'
+  import IconTile from '../ui/IconTile.svelte'
+  import Segments from '../ui/Segments.svelte'
+  import Tag from '../ui/Tag.svelte'
+  import type { RowView } from './describe'
+
+  type Props = {
+    view: RowView
+    /** Touching the words: the form of the thing, or where it is kept. */
+    onopen?: () => void
+    /** Marks or unmarks; absent for who only reads. */
+    onmark?: (done: boolean) => void
+    /** Inside one card of a phone, where the first and the last round its corners. */
+    edge?: { first: boolean; last: boolean }
+    /** At the end of the line, after the word that ends it. */
+    end?: Snippet
+  }
+  let { view, onopen, onmark, edge, end }: Props = $props()
+
+  const lead = $derived(view.lead)
+  const check = $derived('check' in lead ? lead : undefined)
+  /** A line of a list, one line where there is room; the others are a box of their own. */
+  const plain = $derived(check !== undefined)
+  const under = $derived(plain && narrow.current ? [view.end, view.sub].filter(Boolean).join(', ') : plain ? undefined : view.sub)
+  const beside = $derived(plain && !narrow.current ? (view.end ?? view.sub) : view.end)
+</script>
+
+<div
+  class={[
+    'flex items-center gap-3',
+    edge ? ['min-h-16 border-x border-line bg-panel px-4', edge.first && 'rounded-t-[22px] border-t', edge.last && 'rounded-b-[22px] border-b'] : plain ? 'min-h-13 rounded-2xl px-3' : 'min-h-15 rounded-[18px] bg-field px-3.5',
+  ]}
+>
+  {#if check}
+    <button
+      type="button"
+      class={['finger flex flex-none items-center justify-center rounded-full', narrow.current ? 'size-7' : 'size-6', check.check ? 'bg-green text-white' : 'border-[1.5px] border-outline']}
+      aria-pressed={check.check}
+      aria-label={t.things.mark(view.title)}
+      disabled={!onmark}
+      onclick={() => onmark?.(!check.check)}
+    >
+      {#if check.check}<Icon name="check" size={15} />{/if}
+    </button>
+  {:else if 'letter' in lead}
+    <IconTile letter={lead.letter} tone={lead.tone} round />
+  {:else if 'icon' in lead}
+    <IconTile icon={lead.icon} tone={lead.tone} />
+  {/if}
+  <div class="flex min-w-0 flex-1 flex-col gap-1">
+    <svelte:element
+      this={onopen ? 'button' : 'div'}
+      type={onopen ? 'button' : undefined}
+      role={onopen ? undefined : 'group'}
+      class="flex min-h-11 min-w-0 items-center gap-3 text-left"
+      onclick={onopen}
+    >
+      <span class="flex min-w-0 flex-1 flex-col">
+        <span class={['truncate text-15 max-mid:text-16', check?.check ? 'text-muted' : plain ? '' : 'font-semibold']}>{view.title}</span>
+        {#if under}<span class="truncate text-13 text-muted">{under}</span>{/if}
+      </span>
+      {#if view.week}<span class="flex-none text-13 text-muted tabular-nums">{t.things.ofWeek(view.week.done, view.week.of)}</span>{/if}
+      {#if beside && !(plain && narrow.current)}<span class={['flex-none tabular-nums', plain ? 'text-13 text-muted' : 'font-medium']}>{beside}</span>{/if}
+    </svelte:element>
+    {#if view.week}
+      {const week = $derived(view.week)}
+      <div class="pb-2"><Segments height="h-2.5" lit={Array.from({ length: Math.min(week.of, 14) }, (_, at) => at < week.done)} /></div>
+    {/if}
+  </div>
+  {#if view.tag}<Tag tone={view.tag.tone}>{view.tag.text}</Tag>{/if}
+  {@render end?.()}
+</div>

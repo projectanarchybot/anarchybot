@@ -16,7 +16,7 @@ export const SHARED_GROUPS: SettingsGroup[] = ['avisos', 'acesso']
 export const groupLooks: Record<CardName, Look> = {
   modelos: { icon: more.cpu, tone: 'blue' },
   servicos: { icon: more.server, tone: 'violet' },
-  limite: { icon: more.wallet, tone: 'blue' },
+  limite: { icon: 'wallet', tone: 'blue' },
   avisos: { icon: more.bell, tone: 'orange' },
   onde: { icon: 'send', tone: 'blue' },
   instalar: { icon: more.smartphone, tone: 'green' },

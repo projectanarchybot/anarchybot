@@ -1296,6 +1296,26 @@ export type ItemChange = { version: number; before?: Item; at: number; by: strin
 /** When a person is not to be disturbed: from an hour to another, on the days it begins (1 is Monday). No day: never. */
 export type Quiet = { from: string; to: string; zone: string; days: number[] }
 
+/** What was spent in one currency in a month, and the month before. Currencies are never added together. */
+export type MoneyMonth = {
+  currency: string
+  /** In cents, as every amount here. */
+  total: number
+  before: number
+  /** `[category, amount]`, the largest first; '' is the ones without. */
+  categories: [string, number][]
+}
+
+export type Subscriptions = { currency: string; monthly: number; count: number; unused: number }
+
+export type Money = { months: MoneyMonth[]; last: Item[]; subscriptions: Subscriptions[] }
+
+/** How many things of a kind a list holds. */
+export type KindCount = { kind: string; list: string; open: number; total: number; everybody: boolean }
+
+/** One change of a list, told by what it did. Only the latest of a thing can be undone. */
+export type ListChange = { id: string; title: string; what: 'added' | 'done' | 'undone' | 'removed' | 'changed'; at: number; by: string; latest: boolean }
+
 export type ItemQuestion =
   | { type: 'items'; kind?: string; list?: string; text?: string; from?: string; to?: string; done?: boolean; stage?: Stage; agentId?: string; doneSince?: number; page?: number }
   | { type: 'saveItem'; item: ItemInput }
@@ -1303,7 +1323,14 @@ export type ItemQuestion =
   | { type: 'moveItem'; id: string; stage: Stage; before?: string }
   /** Gives a task to its agent, in a new conversation. */
   | { type: 'startItem'; id: string }
-  | { type: 'finishItem'; id: string; done: boolean }
+  /** `at` says which dose of a medicine, `HH:MM`. */
+  | { type: 'finishItem'; id: string; done: boolean; at?: string }
+  /** What was spent in a month, `YYYY-MM`, and what is paid every month. */
+  | { type: 'money'; month: string }
+  | { type: 'itemLists' }
+  | { type: 'itemChanges'; kind: string; list: string }
+  /** Renames a list, says who sees it or removes it, with all it holds. */
+  | { type: 'changeList'; list: string; to?: string; everybody?: boolean; remove?: boolean }
   | { type: 'removeItem'; id: string }
   /** Takes back the latest change of it. */
   | { type: 'undoItem'; id: string }
@@ -1447,6 +1474,9 @@ type ReplyData = {
   items: Item[]
   item: Item
   itemHistory: ItemChange[]
+  money: Money
+  itemLists: KindCount[]
+  itemChanges: ListChange[]
   revealed: string
   /** Null when the person has none. */
   quiet: Quiet | null
@@ -1553,6 +1583,9 @@ export const ANSWERED_IN = {
   items: 'items',
   saveItem: 'item',
   itemHistory: 'itemHistory',
+  money: 'money',
+  itemLists: 'itemLists',
+  itemChanges: 'itemChanges',
   revealItemField: 'revealed',
   quiet: 'quiet',
   newCallAddress: 'callAddress',

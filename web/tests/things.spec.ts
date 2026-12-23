@@ -1,0 +1,186 @@
+import { expect, test, type Page } from '@playwright/test'
+import { atDrawingHour } from './drawingDay'
+import { problemsOf } from './problems'
+
+const press = (page: Page, name: string) => page.getByRole('button', { name, exact: true }).click()
+const said = (page: Page, text: string) => page.getByText(text, { exact: true })
+const heading = (page: Page, name: string) => page.getByRole('heading', { name, exact: true })
+const dialog = (page: Page, name: string) => page.getByRole('dialog', { name, exact: true })
+
+async function open(page: Page, address: string, scene = 'things') {
+  await atDrawingHour(page)
+  await page.goto(`/?scene=${scene}${address}`)
+}
+
+test('many things are written at once, marked, cleared and brought back', async ({ page }) => {
+  const problems = problemsOf(page)
+  await open(page, '#/listas')
+  await expect(heading(page, 'Compras')).toBeVisible()
+  const composer = page.getByRole('textbox', { name: 'Anotar em Compras' })
+  await composer.fill('chá, sal e 2 pacotes de açúcar')
+  await composer.press('Enter')
+  for (const one of ['Chá', 'Sal', 'Açúcar']) await expect(said(page, one)).toBeVisible()
+
+  const eggs = page.getByRole('button', { name: 'Marcar Ovos', exact: true })
+  await eggs.click()
+  await expect(eggs).toHaveAttribute('aria-pressed', 'true')
+  await eggs.click()
+  await expect(eggs).toHaveAttribute('aria-pressed', 'false')
+
+  await press(page, 'Limpar')
+  await dialog(page, 'Tirar os 2 itens feitos?').getByRole('button', { name: 'Limpar' }).click()
+  await expect(said(page, 'Leite')).toHaveCount(0)
+  await expect(page.getByText('2 itens tirados')).toBeVisible()
+  await press(page, 'Desfazer')
+  await expect(said(page, 'Leite')).toBeVisible()
+  expect(problems).toEqual([])
+})
+
+test('what a bot did to a list is undone from what changed', async ({ page }) => {
+  await open(page, '#/listas')
+  await expect(page.getByRole('button', { name: 'Marcar Tomate', exact: true })).toBeVisible()
+  await press(page, 'Desfazer: Dora pôs tomate')
+  await expect(page.getByRole('button', { name: 'Marcar Tomate', exact: true })).toHaveCount(0)
+})
+
+test('a list is created, renamed, kept to oneself and removed', async ({ page }) => {
+  await open(page, '#/listas')
+  await press(page, 'Criar lista')
+  await dialog(page, 'Criar lista').getByLabel('Nome').fill('Festa')
+  await press(page, 'Salvar')
+  await expect(heading(page, 'Festa')).toBeVisible()
+  await expect(said(page, 'Só você vê')).toBeVisible()
+
+  await press(page, 'Mudar a lista')
+  await press(page, 'Renomear')
+  await dialog(page, 'Renomear').getByLabel('Nome').fill('Aniversário')
+  await press(page, 'Salvar')
+  await expect(heading(page, 'Aniversário')).toBeVisible()
+
+  await press(page, 'Mudar a lista')
+  await press(page, 'Dividir com todos')
+  await expect(said(page, 'Só você vê')).toHaveCount(0)
+
+  await press(page, 'Mudar a lista')
+  await press(page, 'Apagar a lista')
+  await press(page, 'Apagar Aniversário')
+  await expect(page.getByRole('link', { name: /Aniversário/ })).toHaveCount(0)
+})
+
+test('the search finds in every list', async ({ page }) => {
+  await open(page, '#/listas')
+  await page.getByRole('searchbox', { name: 'Buscar em tudo' }).fill('suculentas')
+  await said(page, 'Como cuidar de suculentas').click()
+  await expect(heading(page, 'Ler depois')).toBeVisible()
+  await press(page, 'Já li Como cuidar de suculentas')
+  await expect(page.getByRole('button', { name: 'Já li Como cuidar de suculentas' })).toHaveCount(0)
+})
+
+test('an empty app offers ready ones to begin from', async ({ page }) => {
+  await open(page, '#/listas', 'day')
+  await press(page, 'Usar Compras')
+  await expect(heading(page, 'Compras')).toBeVisible()
+
+  await page.goto('/?scene=day#/saude')
+  await press(page, 'Usar Remédio')
+  await expect(dialog(page, 'Novo remédio').getByLabel('Nome')).toHaveValue('Remédio')
+})
+
+test('the month goes back and forward, a code is copied and a subscription cancelled by a bot', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await open(page, '#/dinheiro')
+  await expect(page.getByText(/3\.418,20/)).toBeVisible()
+  await expect(page.getByText(/a menos que em novembro/)).toBeVisible()
+  await press(page, 'Mês anterior')
+  await expect(said(page, 'Novembro')).toBeVisible()
+  await expect(page.getByText(/3\.678,20/).first()).toBeVisible()
+  await press(page, 'Próximo mês')
+  await expect(page.getByRole('button', { name: 'Próximo mês' })).toBeDisabled()
+
+  await press(page, 'Copiar o código de Luz')
+  await expect(said(page, 'Copiado')).toBeVisible()
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('00020126-luz')
+
+  await press(page, 'Cancelar Revista digital')
+  await expect(page.getByRole('textbox', { name: 'O que você precisa' })).toHaveValue(/cancelar a assinatura Revista digital/)
+})
+
+test('an expense is written by the form, and the photo of a receipt goes to a bot', async ({ page }) => {
+  await open(page, '#/dinheiro')
+  await press(page, 'Anotar um gasto')
+  const form = dialog(page, 'Anotar um gasto')
+  await form.getByLabel('Quanto').fill('45,90')
+  await form.getByLabel('Onde').fill('Livraria')
+  await form.getByRole('button', { name: 'Salvar' }).click()
+  await expect(form).toHaveCount(0)
+  await expect(said(page, 'Livraria')).toBeVisible()
+  await expect(page.getByText(/3\.464,10/)).toBeVisible()
+
+  await press(page, 'Anotar um gasto')
+  await press(page, 'Usar a foto da nota')
+  await expect(page.getByRole('textbox', { name: 'O que você precisa' })).toHaveValue(/foto/)
+})
+
+test('a dose is marked and unmarked, and the summary for the doctor is asked of a bot', async ({ page }) => {
+  await open(page, '#/saude')
+  const night = page.getByRole('button', { name: 'Losartana das 19:30' })
+  await expect(page.getByRole('button', { name: 'Losartana das 07:30' })).toHaveAttribute('aria-pressed', 'true')
+  await night.click()
+  await expect(night).toHaveAttribute('aria-pressed', 'true')
+  await night.click()
+  await expect(night).toHaveAttribute('aria-pressed', 'false')
+  await expect(page.getByText('Entre 122 e 134 de máxima. A última foi 12 por 8, hoje cedo.')).toBeVisible()
+  await expect(page.getByText(/Não é diagnóstico/)).toBeVisible()
+
+  await press(page, 'Preparar resumo')
+  await expect(page.getByRole('textbox', { name: 'O que você precisa' })).toHaveValue(/resumo para levar ao médico/)
+})
+
+test('the key N takes a quick note on any page, but never while typing', async ({ page }) => {
+  await open(page, '#/dinheiro')
+  await expect(page.getByText(/3\.418,20/)).toBeVisible()
+  await page.keyboard.press('n')
+  const note = dialog(page, 'Anotar')
+  const field = note.getByRole('textbox', { name: 'Anotar' })
+  await field.pressSequentially('paguei 180 de combustível ontem')
+  await expect(note.getByRole('button', { name: /Combustível.*180,00.*Gasto, ontem, Transporte/ })).toBeVisible()
+  await note.getByRole('button', { name: 'Salvar' }).click()
+  await expect(note).toHaveCount(0)
+  await expect(said(page, 'Combustível').first()).toBeVisible()
+  await expect(page.getByText(/3\.598,20/)).toBeVisible()
+})
+
+test('what was understood of a note can be changed before it is kept', async ({ page }) => {
+  await open(page, '#/listas')
+  await expect(heading(page, 'Compras')).toBeVisible()
+  await page.keyboard.press('n')
+  const note = dialog(page, 'Anotar')
+  await note.getByRole('textbox', { name: 'Anotar' }).fill('comprar manteiga')
+  await note.getByRole('button', { name: /^Mudar: manteiga/i }).click()
+  const form = dialog(page, 'Anotar um item')
+  await form.getByLabel('Nome').fill('Manteiga sem sal')
+  await form.getByRole('button', { name: 'Salvar' }).click()
+  await expect(said(page, 'Manteiga sem sal')).toBeVisible()
+})
+
+test('on a phone the note opens from the lists, and a list from its line', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await open(page, '#/listas')
+  await press(page, 'Anotar')
+  await expect(dialog(page, 'Anotar')).toBeVisible()
+  await press(page, 'Fechar')
+  await page.getByRole('link', { name: /Compras/ }).click()
+  await expect(heading(page, 'Compras')).toBeVisible()
+  await page.getByRole('link', { name: 'Voltar' }).click()
+  await expect(heading(page, 'Listas')).toBeVisible()
+})
+
+test('the three apps stay off the bar until the person puts them there', async ({ page }) => {
+  await open(page, '#/apps')
+  const bar = page.getByRole('navigation', { name: 'Seções' })
+  await expect(bar.getByRole('link', { name: 'Conversas' })).toBeVisible()
+  for (const name of ['Dinheiro', 'Listas', 'Saúde']) await expect(bar.getByRole('link', { name })).toHaveCount(0)
+  await press(page, 'Arrumar o menu')
+  await press(page, 'Pôr Dinheiro no menu')
+  await expect(bar.getByRole('link', { name: 'Dinheiro' })).toBeVisible()
+})

@@ -1,0 +1,42 @@
+import { expect, type Page } from '@playwright/test'
+import { test } from './server'
+
+const press = (page: Page, name: string) => page.getByRole('button', { name, exact: true }).click()
+const said = (page: Page, text: string) => page.getByText(text, { exact: true })
+const go = (page: Page, hash: string) => page.evaluate((to) => (location.hash = to), hash)
+
+test('a list, an expense and a dose are written, counted and marked by the server', async ({ page, server }) => {
+  await page.goto(server.link)
+  await go(page, '#/listas')
+  await press(page, 'Usar Compras')
+  const composer = page.getByRole('textbox', { name: 'Anotar em Compras' })
+  await composer.fill('café, ovos')
+  await composer.press('Enter')
+  await press(page, 'Marcar Ovos')
+  await expect(page.getByRole('button', { name: 'Marcar Ovos', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await press(page, 'Limpar')
+  await page.getByRole('dialog').getByRole('button', { name: 'Limpar' }).click()
+  await expect(said(page, 'Ovos')).toHaveCount(0)
+  await press(page, 'Desfazer')
+  await expect(said(page, 'Ovos')).toBeVisible()
+
+  await go(page, '#/dinheiro')
+  await press(page, 'Anotar um gasto')
+  const form = page.getByRole('dialog', { name: 'Anotar um gasto' })
+  await form.getByLabel('Quanto').fill('45,90')
+  await form.getByLabel('Onde').fill('Livraria')
+  await form.getByRole('button', { name: 'Salvar' }).click()
+  await expect(page.getByText(/45,90/).first()).toBeVisible()
+  await expect(said(page, 'Livraria')).toBeVisible()
+
+  await go(page, '#/saude')
+  await press(page, 'Usar Remédio')
+  const medicine = page.getByRole('dialog', { name: 'Novo remédio' })
+  await medicine.getByLabel('Outra hora').fill('07:30')
+  await medicine.getByRole('button', { name: 'Salvar' }).click()
+  const dose = page.getByRole('button', { name: 'Remédio das 07:30', exact: true })
+  await dose.click()
+  await expect(dose).toHaveAttribute('aria-pressed', 'true')
+  await dose.click()
+  await expect(dose).toHaveAttribute('aria-pressed', 'false')
+})

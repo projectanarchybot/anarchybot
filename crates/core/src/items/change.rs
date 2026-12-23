@@ -16,7 +16,7 @@ use super::{
 
 const LONGEST_TITLE: usize = 200;
 const LONGEST_NOTES: usize = 20_000;
-const LONGEST_LIST: usize = 60;
+pub(super) const LONGEST_LIST: usize = 60;
 /// Days a habit remembers being done.
 const MOST_MARKS: usize = 400;
 
@@ -406,27 +406,47 @@ impl Writing {
     }
 
     /// Marks a thing done or not. One that repeats goes on to its next time.
-    pub(crate) fn done(&self, mut item: Item, done: bool) -> Result<Item, StoreError> {
+    pub(crate) fn done(&self, item: Item, done: bool) -> Result<Item, StoreError> {
+        self.mark(item, done, None)
+    }
+
+    /// The same, `time` saying which dose of the day is meant by a thing that has more than one.
+    pub(crate) fn mark(
+        &self,
+        mut item: Item,
+        done: bool,
+        time: Option<&str>,
+    ) -> Result<Item, StoreError> {
         let kind = kinds::of(&item.kind).map_err(refused)?;
         let today = self
             .today()
             .map(|today| today.to_string())
             .unwrap_or_default();
         if kind.marks {
+            let dosed = kind.field("times").is_some();
+            // The dose the thing stands on, which is what a button of its reminder means.
+            let standing = dosed
+                .then(|| dose_of(&item, item.day.as_deref(), item.due_at))
+                .flatten();
+            let mark = match time {
+                Some(time) if dosed => format!("{today} {time}"),
+                _ => standing.clone().unwrap_or_else(|| today.clone()),
+            };
             let mut marks: Vec<Value> = item
                 .data
                 .get(MARKS)
                 .and_then(Value::as_array)
                 .cloned()
                 .unwrap_or_default();
-            let marked = marks.iter().any(|mark| mark.as_str() == Some(&today));
-            marks.retain(|mark| mark.as_str() != Some(&today));
+            let marked = marks.iter().any(|one| one.as_str() == Some(&mark));
+            marks.retain(|one| one.as_str() != Some(&mark));
             if done {
-                marks.push(json!(today));
+                marks.push(json!(mark));
                 marks.drain(..marks.len().saturating_sub(MOST_MARKS));
             }
             item.data.insert(MARKS.to_owned(), Value::Array(marks));
-            if done && !marked {
+            // A dose taken ahead or late leaves the clock where it is.
+            if done && !marked && (!dosed || standing.as_ref() == Some(&mark)) {
                 self.move_on(kind, &mut item, &today);
             }
         } else if item.repeat.is_some() && done {
@@ -501,6 +521,24 @@ impl Writing {
             .map(|(.., at)| at)
             .filter(|at| *at > self.now);
     }
+}
+
+/// The dose a medicine stands on, as its marks are written: `YYYY-MM-DD HH:MM`.
+pub(super) fn dose_of(item: &Item, day: Option<&str>, due_at: Option<i64>) -> Option<String> {
+    let zone = TimeZone::get(&item.zone).ok()?;
+    let time = schedule::local(&zone, due_at?)?
+        .strftime("%H:%M")
+        .to_string();
+    Some(format!("{} {time}", day?))
+}
+
+/// Whether the dose a medicine stands on was already marked as taken.
+pub(super) fn taken(item: &Item, day: Option<&str>, due_at: Option<i64>) -> bool {
+    let Some(dose) = dose_of(item, day, due_at) else {
+        return false;
+    };
+    let marks = item.data.get(MARKS).and_then(Value::as_array);
+    marks.is_some_and(|marks| marks.iter().any(|one| one.as_str() == Some(&dose)))
 }
 
 /// What is written of a task as a card of the board.
