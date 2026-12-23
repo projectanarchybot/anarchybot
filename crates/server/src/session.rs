@@ -107,14 +107,15 @@ impl Session {
         if let Err(error) = told.await {
             explain(&error);
         }
-        // A tab starts with no call to show, and forgets the ones it had when its line falls.
-        let phone = self.app.core.phone(&self.who.person);
-        if phone != Phone::default() {
-            tab.send(frame(&Notice::Phone { phone: &phone }));
-        }
         if let Err(error) = self.switch(project_id.as_ref()).await {
             explain(&error);
             return false;
+        }
+        // After the workspace, which has the bot that calls. A tab starts with no call to show,
+        // and forgets the ones it had when its line falls.
+        let phone = self.app.core.phone(&self.who.person);
+        if phone != Phone::default() {
+            self.tab.send(frame(&Notice::Phone { phone: &phone }));
         }
         // Numbers of another run mean nothing here.
         let same_run = run.is_some_and(|run| run == self.app.run);
