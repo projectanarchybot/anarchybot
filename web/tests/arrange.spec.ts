@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { appBar, botList, groupList, inOrder, itemOf, lineOf, moreOf, openMore, said, touch } from './arranged'
+import { FINGER, appBar, botList, groupList, inOrder, itemOf, lineOf, moreOf, openMore, said, touch } from './arranged'
 import { problemsOf } from './problems'
 
 const AS_MADE = ['Lia', 'Rui', 'Ivo', 'Tobias', 'Nina', 'Dora']
@@ -158,7 +158,7 @@ test('the apps of the menu are moved, between home and the page of apps', async 
 })
 
 test.describe('with a finger', () => {
-  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+  test.use(FINGER)
 
   test('holding a bot opens what can be done with it, and lifting does not open the bot', async ({ page }) => {
     const problems = problemsOf(page)

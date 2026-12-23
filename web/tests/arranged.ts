@@ -20,6 +20,9 @@ export async function openMore(page: Page, list: Locator, name: string): Promise
   await moreOf(page, name).click()
 }
 
+/** A phone, held in the hand. */
+export const FINGER = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }
+
 /** A finger on a line, which moves up `by` and stays long enough to be holding. */
 export async function touch(page: Page, line: Locator, by = 0): Promise<void> {
   const box = (await line.boundingBox())!

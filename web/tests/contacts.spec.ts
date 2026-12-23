@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { botList, contacts, inOrder, itemOf, lineOf, moreOf, openMore, said, touch } from './arranged'
+import { FINGER, botList, contacts, inOrder, itemOf, lineOf, moreOf, openMore, said, touch } from './arranged'
 import { atDrawingHour } from './drawingDay'
 import { problemsOf } from './problems'
 
@@ -99,7 +99,7 @@ test('a bot is dragged into a folder, among its bots and out of every one', asyn
 })
 
 test.describe('with a finger', () => {
-  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+  test.use(FINGER)
 
   test('holding a bot takes it to another folder', async ({ page }) => {
     const problems = problemsOf(page)

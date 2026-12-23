@@ -14,6 +14,8 @@ test('a bot is kept in a folder and muted, which the other device sees at once',
   await inOrder(botList(other), ['Lia', 'Nina', 'Tobias'])
 
   await makeFolder(page, 'Casa', contacts(page))
+  // The menu is filled as it opens: the folder has to have come back from the server.
+  await expect(contacts(page).getByRole('button', { name: /^Casa/ })).toBeVisible()
   await openMore(page, botList(page), 'Nina')
   await itemOf(page, 'Guardar em pasta').click()
   const moving = page.getByRole('dialog', { name: 'Guardar em' })
