@@ -9,7 +9,7 @@ use crate::{
     agents::agent,
     approvals, asker, attachments, automations, board, briefing,
     conversations::{is_removed, touch},
-    flows, limits, resting, routines, spending, steering, team, together,
+    flows, limits, resting, routines, spending, steering, team, together, watches,
 };
 
 /// Times a turn cut by the server going down goes on by itself.
@@ -732,6 +732,7 @@ pub(crate) fn begin(
             switched,
             asked: team::asked_by(connection, answer_seq)?,
             adjustments: Vec::new(),
+            news: watches::news_in(connection, id)?.map(Box::new),
         },
         errand,
         step,

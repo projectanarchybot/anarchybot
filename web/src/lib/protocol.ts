@@ -426,6 +426,8 @@ export type Message = {
   /** Who wrote it, when it was one of the people and not the owner. */
   by?: string
   steps?: Step[]
+  /** What a watch brought, told by this answer. */
+  news?: News
   approval?: Approval
   adjustments?: Adjustment[]
   /** Still being written. */
@@ -499,6 +501,8 @@ export type Attachment = {
   heard?: string
   /** The message that is this recording written down. */
   saidIn?: string
+  /** Of a file a bot made: the answer it is under, what is in it and where it came from. */
+  made?: { message: string; detail: string; sources: { url: string; title: string }[] }
 }
 
 /** What one file may weigh. The server holds to the same. */
@@ -665,6 +669,42 @@ export type RoutinePlan = {
   onlyNews?: boolean
   /** When it does not hold, no turn begins. */
   check?: { when: WaitCondition; of: string }
+  /** Looks, remembers what it saw and only tells what changed. A page or a price goes with `check`. */
+  watch?: Watch
+}
+
+export type Price = { cents: number; currency: string }
+
+export type Watch = {
+  kind: 'price' | 'page' | 'news'
+  /** Words of the page near what matters. */
+  lookFor?: string
+  /** Of a price: told only under this. */
+  below?: Price
+  /** How a sentence about it begins: "A passagem". */
+  subject?: string
+  /** What tells it apart, in a few words. */
+  detail?: string
+}
+
+/** What a watch knows, from its last look. */
+export type WatchState = {
+  price?: Price
+  looked?: number
+  changed?: number
+  /** Why the last look saw nothing. */
+  trouble?: 'refused' | 'gone' | 'unanswered' | 'missing'
+}
+
+/** What a watch brought, under the answer that tells of it. */
+export type News = {
+  routineId: string
+  name: string
+  watch: Watch
+  address: string
+  before?: Price
+  after?: Price
+  beforeAt: number
 }
 
 /** What can be awaited, or checked before a routine runs. */
@@ -693,6 +733,8 @@ export type Routine = RoutinePlan & {
   next?: number
   /** Why it turned itself off. */
   off?: 'agent' | 'folder' | 'flow'
+  /** Of a watch that looked at least once. */
+  state?: WatchState
   /** The latest first. */
   runs: Run[]
 }

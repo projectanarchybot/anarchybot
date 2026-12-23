@@ -28,6 +28,7 @@ use tokio_util::{sync::CancellationToken, task::TaskTracker};
 use crate::{
     Inner, Patience, log, now,
     policy::{self, TOOL_OFF, Verdict, judge},
+    reports::CEILING,
     steps::{command_of, cut, kind_of, target_of},
     together::APART,
     toolbox::{self, Use},
@@ -542,6 +543,14 @@ impl<'a> Draft<'a> {
                     judge(autonomy, &tools, self.folder(), &attached, &call.action)
                 }
             }
+        };
+        let verdict = match self.toolbox.researcher() {
+            Some(researcher)
+                if !matches!(verdict, Verdict::Refuse(_)) && !researcher.allows(&call.action) =>
+            {
+                Verdict::Refuse(CEILING)
+            }
+            _ => verdict,
         };
         let guard = self.turn.step.as_ref().and_then(|step| step.guard);
         let verdict = match &mut self.together {

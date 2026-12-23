@@ -28,7 +28,7 @@ use sha2::{Digest, Sha256};
 use tokio::sync::{Notify, mpsc};
 
 pub(crate) use inbound::listen;
-pub(crate) use words::away_words;
+pub(crate) use words::{away_words, news_words};
 
 use crate::{
     Core, CoreError, Inner, Limit,
@@ -74,6 +74,11 @@ pub(crate) enum Happened {
         name: String,
         conversation_id: Option<ConversationId>,
     },
+    /// The site a watch looks at stopped answering.
+    WatchStopped {
+        name: String,
+        conversation_id: Option<ConversationId>,
+    },
     /// An automation turned itself off.
     AutomationOff { name: String, too_often: bool },
     /// A routine failed three times in a row and turned itself off.
@@ -96,6 +101,7 @@ enum Kind {
     Answered,
     Failed,
     RoutineFailed,
+    WatchStopped,
     AutomationOff,
     TooOften,
     GaveUp(FailureKind),
@@ -113,6 +119,7 @@ impl Kind {
             Self::Request => kinds.requests,
             Self::Answered | Self::Failed => kinds.answers,
             Self::RoutineFailed
+            | Self::WatchStopped
             | Self::AutomationOff
             | Self::TooOften
             | Self::GaveUp(_)
@@ -373,6 +380,13 @@ impl Inner {
                 conversation_id,
                 ..Notice::of(Kind::RoutineFailed, name)
             },
+            Happened::WatchStopped {
+                name,
+                conversation_id,
+            } => Notice {
+                conversation_id,
+                ..Notice::of(Kind::WatchStopped, name)
+            },
             Happened::AutomationOff { name, too_often } => {
                 let kind = if too_often {
                     Kind::TooOften
@@ -535,6 +549,14 @@ impl Inner {
         Ok(())
     }
 
+    /// The language the person last asked to be told in, by a device of theirs.
+    pub(crate) async fn language_of(&self, person: PersonId) -> Result<Language, CoreError> {
+        let subscriptions = self.store.subscriptions(0, Some(person)).await?;
+        Ok(subscriptions
+            .first()
+            .map_or(Language::Pt, |(_, one)| one.language))
+    }
+
     async fn agent_name(&self, id: &AgentId) -> Result<String, CoreError> {
         let agents = self.store.agents().await?;
         let agent = agents.into_iter().find(|agent| agent.id == *id);
@@ -669,6 +691,7 @@ fn body(notice: &Notice, with_text: bool, words: &words::Words) -> String {
         Kind::Answered => words.answered,
         Kind::Failed => words.failed,
         Kind::RoutineFailed => words.routine_failed,
+        Kind::WatchStopped => words.watch_stopped,
         Kind::AutomationOff => words.automation_off,
         Kind::TooOften => words.too_often,
         Kind::GaveUp(failure) => words.gave_up_over(failure),

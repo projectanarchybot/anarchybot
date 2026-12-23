@@ -33,10 +33,12 @@ use crate::{
     memory::tools::{self as memory, Desk, MemoryRequest, memory_tools},
     planning::{PLAN, PlanRequest, plan_tool},
     proposing::{ProposeRequest, Proposer, proposing_tools},
+    reports::{ReportRequest, Researcher, report_tools},
     skills::tools::{self as skill, SkillDesk, SkillRequest, skill_tools},
     team::{AskRequest, Envoy, Mates},
     vault::Secret,
     waiting::tools::{WaitRequest, Waiter, keep_tool, nothing_new_tool, waiting_tools},
+    watches::tools::{WatchRequest, Watcher, watching_tool},
 };
 
 /// The longest name a tool is offered by, leaving room for what the engine puts before it.
@@ -58,9 +60,10 @@ pub(crate) async fn asker_of(
 }
 
 /// Our tools that change nothing of what the team keeps.
-const ONLY_READ: [&str; 12] = [
+const ONLY_READ: [&str; 13] = [
     PLAN,
     "nothing_new",
+    "research_begin",
     "search_memory",
     "read_memory",
     "read_skill",
@@ -114,6 +117,8 @@ pub(crate) struct Toolbox {
     desk: Arc<Desk>,
     skills: Arc<SkillDesk>,
     things: Arc<Counter>,
+    /// Of whoever reaches the web: what they watch and research.
+    web: Option<(Arc<Watcher>, Arc<Researcher>)>,
     pages: Arc<Binder>,
     /// Of the main assistant and of whoever the person allowed.
     diary: Option<Arc<Diary>>,
@@ -198,6 +203,16 @@ pub(crate) enum Use {
         request: ProposeRequest,
         proposer: Arc<Proposer>,
     },
+    Watch {
+        request: WatchRequest,
+        watcher: Arc<Watcher>,
+        /// What the person was shown, and said yes to.
+        agreed: Option<String>,
+    },
+    Report {
+        request: ReportRequest,
+        researcher: Arc<Researcher>,
+    },
     Adjust {
         request: AdjustRequest,
         adjuster: Arc<Adjuster>,
@@ -251,6 +266,15 @@ impl Use {
             } => post.run(request, agreed.as_deref()).await,
             Self::Wait { request, waiter } => waiter.run(request).await,
             Self::Proposal { request, proposer } => proposer.run(request).await,
+            Self::Watch {
+                request,
+                watcher,
+                agreed,
+            } => watcher.run(request, agreed.as_deref()).await,
+            Self::Report {
+                request,
+                researcher,
+            } => researcher.run(request).await,
             Self::Adjust {
                 request,
                 adjuster,
@@ -302,6 +326,11 @@ impl Toolbox {
     /// The message of a run that found nothing to tell, when this turn said so.
     pub(crate) fn quiet(&self) -> Option<MessageId> {
         self.waiter.quiet()
+    }
+
+    /// What this turn researches and delivers with, when it reaches the web.
+    pub(crate) fn researcher(&self) -> Option<&Researcher> {
+        self.web.as_ref().map(|(_, researcher)| &**researcher)
     }
 
     /// Whether a teammate answered since the last time this was asked.
@@ -408,6 +437,13 @@ impl Toolbox {
                 Ok(request) => judged(post.would_send(&request).await, request.about()),
                 Err(_) => judged(None, String::new()),
             };
+        } else if let Some((watcher, _)) = &self.web
+            && let Some(request) = WatchRequest::parse(&call.tool, &call.input)
+        {
+            call.action = match request {
+                Ok(request) => judged(watcher.would_start(&request).await, request.about()),
+                Err(_) => judged(None, String::new()),
+            };
         } else if let Some(adjuster) = &self.adjuster
             && let Some(request) = AdjustRequest::parse(&call.tool, &call.input)
         {
@@ -431,6 +467,10 @@ impl Toolbox {
             })
             .or_else(|| {
                 ChoiceRequest::parse(&call.tool, &call.input)
+                    .map(|request| request.map(|request| request.about()))
+            })
+            .or_else(|| {
+                ReportRequest::parse(&call.tool, &call.input)
                     .map(|request| request.map(|request| request.about()))
             })
         {
@@ -498,6 +538,8 @@ impl Toolbox {
                 || MailRequest::parse(tool, input).is_some()
                 || WaitRequest::parse(tool, input).is_some()
                 || ProposeRequest::parse(tool, input).is_some()
+                || WatchRequest::parse(tool, input).is_some()
+                || ReportRequest::parse(tool, input).is_some()
                 || AdjustRequest::parse(tool, input).is_some())
     }
 
@@ -630,6 +672,23 @@ impl Toolbox {
             return Ok(Use::Proposal {
                 request: request.map_err(ToolReply::failed)?,
                 proposer: Arc::clone(proposer),
+            });
+        }
+        if let Some((watcher, _)) = &self.web
+            && let Some(request) = WatchRequest::parse(&call.tool, &call.input)
+        {
+            return Ok(Use::Watch {
+                request: request.map_err(ToolReply::failed)?,
+                watcher: Arc::clone(watcher),
+                agreed: agreed_in(&call.action),
+            });
+        }
+        if let Some((_, researcher)) = &self.web
+            && let Some(request) = ReportRequest::parse(&call.tool, &call.input)
+        {
+            return Ok(Use::Report {
+                request: request.map_err(ToolReply::failed)?,
+                researcher: Arc::clone(researcher),
             });
         }
         if let Some(adjuster) = &self.adjuster
@@ -851,6 +910,22 @@ impl Inner {
                 &agent.profile.name,
             ))
         });
+        let web = (agent.profile.tools.web || agent.profile.tools.browser).then(|| {
+            offered.push(watching_tool().rare());
+            offered.extend(report_tools().into_iter().map(OfferedTool::rare));
+            let turn_id = turn.map(|turn| turn.id);
+            // A process started ahead only offers the tools: it uses none before its turn.
+            let answer = turn.map_or_else(MessageId::random, |turn| turn.answer.id.clone());
+            let watcher = Watcher::new(
+                Arc::clone(self),
+                turn_id,
+                agent.id.clone(),
+                conversation_id.clone(),
+            );
+            let researcher =
+                Researcher::new(Arc::clone(self), turn_id, conversation_id.clone(), answer);
+            (Arc::new(watcher), Arc::new(researcher))
+        });
         // Nothing is read for an agent that asks nobody.
         let mates = match agent.profile.team.delegates {
             true => match self.store.agents().await {
@@ -911,6 +986,7 @@ impl Inner {
             desk: Arc::new(desk),
             skills: Arc::new(skills),
             things: Arc::new(things),
+            web,
             pages: Arc::new(pages),
             diary,
             post,
