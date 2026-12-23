@@ -65,9 +65,7 @@ impl Browsers {
             // One that does not answer is found out below.
             let _ = shown.page.to_bot().await;
         }
-        tracing::warn!("PROBE inspect: judging");
         let found = intent(shown.as_ref().map(|shown| &*shown.page), &using.request).await;
-        tracing::warn!("PROBE inspect: judged");
         // A page that does not answer is found out when it is used.
         let found = match found {
             Ok(found) => found,
@@ -120,9 +118,7 @@ impl Browsers {
             None => return Ok(Done::failed(NO_PAGE)),
         };
         let _busy = shown.running.busy();
-        tracing::warn!(?deed, "PROBE act: waking");
         shown.page.to_bot().await?;
-        tracing::warn!(?deed, "PROBE act: judging");
         shown
             .running
             .rule
@@ -195,7 +191,6 @@ impl Browsers {
             window.allow(site);
         }
 
-        tracing::warn!(?deed, watched = window.is_watched(), "PROBE act: judged");
         window.begin(deed, now.on);
         if window.is_watched()
             && let Some(area) = act::target(&shown.page, &using.request).await?
@@ -217,7 +212,6 @@ impl Browsers {
             Some(area) => Some((area, shown.page.place().await?.url)),
             None => None,
         };
-        tracing::warn!(?deed, ok = done.ok, "PROBE act: done");
         window.end(done.ok, mark);
         Ok(done)
     }
