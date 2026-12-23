@@ -7,6 +7,7 @@ mod client;
 mod engine;
 mod installed;
 mod protocol;
+mod recording;
 mod serve;
 mod speaking;
 pub mod spoken;
@@ -23,6 +24,7 @@ pub use installed::Installed;
 pub use protocol::{
     Failure, HEARD_RATE, Heard, Language, Part, PartKind, SAMPLE_RATE, State, Status, Unable,
 };
+pub use recording::recording;
 pub use serve::{IDLE, program, serve};
 pub use wav::{Wav, WavError, wav_file};
 

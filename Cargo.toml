@@ -49,6 +49,9 @@ rustls = { version = "0.23", default-features = false, features = ["ring", "std"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value"] }
 sha2 = "0.11"
+# Voice messages of chats: Ogg, and Opus decoded with no C and no `unsafe`.
+ogg = "0.9"
+opuscule = "0.2"
 # Hearing, in the voice program alone. Its libraries come prebuilt, at the version pinned here.
 sherpa-onnx = "=2.0.4"
 # Without the extended attributes, which nothing here keeps.

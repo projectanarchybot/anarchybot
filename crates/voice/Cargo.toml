@@ -14,6 +14,8 @@ sherpa = ["dep:sherpa-onnx"]
 anarchy-platform.workspace = true
 anarchy-tools.workspace = true
 http-body-util.workspace = true
+ogg.workspace = true
+opuscule.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sherpa-onnx = { workspace = true, optional = true }

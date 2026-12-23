@@ -5,7 +5,7 @@
 use std::io::{self, Read};
 
 /// What the page records at and the models hear at.
-const RATE: u32 = 16_000;
+pub(crate) const RATE: u32 = 16_000;
 const WINDOW: usize = 30 * RATE as usize;
 /// The cut is looked for this far back from the end of a window.
 const SEEK: usize = 5 * RATE as usize;
