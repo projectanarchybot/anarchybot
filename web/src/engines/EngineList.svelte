@@ -62,7 +62,7 @@
         {#if asking.failure}<Alert>{asking.failure}</Alert>{/if}
         {#if !info.installed}
           <p class="text-13 text-muted">{t.models.install}</p>
-          <Command command={installCommands[info.engine]} />
+          <Command command={installCommands[info.engine]} raised />
         {/if}
       {/snippet}
     </PlaceRow>

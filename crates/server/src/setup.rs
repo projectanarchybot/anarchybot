@@ -77,8 +77,7 @@ pub(crate) struct CareReport {
 impl Session {
     pub(crate) async fn setup(&self, request: u64, command: Command) {
         let done = match command {
-            Command::Computer => return self.computer_later(request),
-            Command::Care => Ok(()),
+            Command::Computer | Command::Care => return self.ask_computer(request, command),
             Command::SetAutostart { on, code } => self.set_autostart(on, code).await,
             Command::SetBotsFolder { path } => {
                 let path = self.app.home.expand(&path);
@@ -89,36 +88,26 @@ impl Session {
             _ => return,
         };
         let done = match done {
-            Ok(()) => self.care().await.map_err(Refused::from),
+            Ok(()) => care(&self.app, self.needs_code())
+                .await
+                .map_err(Refused::from),
             Err(refused) => Err(refused),
         };
         self.answer(request, done.map(|care| Some(Payload::Care(care))));
     }
 
-    /// Reaching the internet takes a while, and the tab goes on meanwhile.
-    fn computer_later(&self, request: u64) {
+    /// Reaching the internet and asking the system take a while, and the tab goes on meanwhile.
+    fn ask_computer(&self, request: u64, command: Command) {
         let app = Arc::clone(&self.app);
         let sender = self.tab.sender();
+        let needs_code = self.needs_code();
         self.app.spawn(async move {
-            let computer = computer(&app).await;
-            sender.send(reply(request, Ok(Some(Payload::Computer(computer)))));
+            let done = match command {
+                Command::Care => care(&app, needs_code).await.map(Payload::Care),
+                _ => Ok(Payload::Computer(computer(&app).await)),
+            };
+            sender.send(reply(request, done.map(Some)));
         });
-    }
-
-    async fn care(&self) -> Result<CareReport, CoreError> {
-        let autostart = match self.app.autostart {
-            Some(_) => {
-                let told = spawn_blocking(program::starts_with_computer).await;
-                told.ok().and_then(Result::ok)
-            }
-            None => None,
-        };
-        let folder = self.app.core.bots_folder().await?;
-        Ok(CareReport {
-            autostart,
-            folder: self.app.home.shorten(&folder),
-            needs_code: self.needs_code(),
-        })
     }
 
     async fn set_autostart(&self, on: bool, code: Option<String>) -> Result<(), Refused> {
@@ -135,6 +124,22 @@ impl Session {
             Refused::As(Reason::Server, why)
         })
     }
+}
+
+async fn care(app: &App, needs_code: bool) -> Result<CareReport, CoreError> {
+    let autostart = match app.autostart {
+        Some(_) => {
+            let told = spawn_blocking(program::starts_with_computer).await;
+            told.ok().and_then(Result::ok)
+        }
+        None => None,
+    };
+    let folder = app.core.bots_folder().await?;
+    Ok(CareReport {
+        autostart,
+        folder: app.home.shorten(&folder),
+        needs_code,
+    })
 }
 
 async fn computer(app: &App) -> Computer {

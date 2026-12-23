@@ -15,6 +15,14 @@ export async function connectAccount(page: Page): Promise<void> {
   await expect(connected).toBeVisible()
 }
 
+/** Turns on what was marked at the third step, which asks for the code of the window. */
+export async function turnOnHouse(page: Page): Promise<void> {
+  await press(page, 'Ligar e continuar')
+  const asked = page.getByRole('dialog', { name: 'Ligar no Wi-Fi de casa?' })
+  await asked.getByRole('textbox', { name: 'Código da janela do programa' }).fill(WINDOW_CODE)
+  await asked.getByRole('button', { name: 'Ligar' }).click()
+}
+
 /** Which of the steps to stop at, from 1, and after the five the server ready and the first bot. */
 export async function toStep(page: Page, step: number): Promise<void> {
   const titles = ['Vamos preparar o seu servidor', 'Conecte a conta da IA', 'De onde você vai usar?', 'Traga o seu celular', 'Deixe ele se cuidar', 'Seu servidor está pronto', 'Crie o seu primeiro bot']

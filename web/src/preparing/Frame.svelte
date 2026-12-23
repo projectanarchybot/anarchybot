@@ -35,7 +35,8 @@
 </script>
 
 {#snippet onward()}
-  <Button look="strong" class="h-12 px-6 max-mid:flex-1" disabled={next.disabled} aria-busy={next.busy} onclick={next.run}>{next.label}</Button>
+  <!-- One beside the others it takes the room left; one under the other it keeps its height. -->
+  <Button look="strong" class={['h-12 px-6', !column && 'max-mid:flex-1']} disabled={next.disabled} aria-busy={next.busy} onclick={next.run}>{next.label}</Button>
 {/snippet}
 
 <main class="flex h-full w-full gap-3 overflow-y-auto mid:p-3">

@@ -280,6 +280,8 @@ export class DemoServer implements Connection {
     this.#routines = []
     this.#automations = []
     this.#flows = []
+    // As the drawing of the last step has it.
+    this.#general.answer({ type: 'setSelfUpdate', on: false }, true)
     this.#conversations.clear()
     this.#elsewhere.clear()
   }

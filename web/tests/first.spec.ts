@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { connectAccount, heading, press, toFirstBot, WINDOW_CODE } from './preparing'
+import { connectAccount, heading, press, toFirstBot, turnOnHouse } from './preparing'
 
 const main = (page: Page) => page.getByRole('main')
 
@@ -19,10 +19,7 @@ test('a new server is prepared in five steps, and its first bot is made from not
   await expect(heading(page, 'De onde você vai usar?')).toBeVisible()
   await page.getByRole('checkbox', { name: 'No Wi-Fi de casa' }).check()
   await expect(main(page)).toContainText('http://192.168.0.10:4317')
-  await press(page, 'Ligar e continuar')
-  const asked = page.getByRole('dialog', { name: 'Ligar no Wi-Fi de casa?' })
-  await asked.getByRole('textbox', { name: 'Código da janela do programa' }).fill(WINDOW_CODE)
-  await asked.getByRole('button', { name: 'Ligar' }).click()
+  await turnOnHouse(page)
 
   await expect(heading(page, 'Traga o seu celular')).toBeVisible()
   await expect(main(page)).toContainText('Abra 192.168.0.10:4317 e ponha o código')

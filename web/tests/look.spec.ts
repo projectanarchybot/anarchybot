@@ -15,7 +15,7 @@ import { publicCopy } from './publicCopy'
 import { bringingFolder, learning, receiving, takingAlong } from './botSharing'
 import { signedOut } from './signedOut'
 import { shareBill } from './sharing'
-import { toStep } from './preparing'
+import { connectAccount, toStep, turnOnHouse } from './preparing'
 import { composer, QUIET, say } from './steer'
 import { answeredAloud, holdMic, recorded, TALK, VOICE } from './talking'
 
@@ -529,10 +529,33 @@ function preparingScreens(): Screen[] {
     await appears('dialog', dialog)(page)
   }
   const part = (name: string, step: number, more: Partial<Screen> = {}): Screen => ({ name, path: '/?scene=first', prepare: at(step), ...more })
+  // The drawing of the second step has the account already connected.
+  const connected = async (page: Page) => {
+    await toStep(page, 2)
+    await connectAccount(page)
+  }
+  // As drawn from the third step on: with the Wi-Fi at home marked, and then on.
+  const marked = async (page: Page) => {
+    await toStep(page, 3)
+    await page.getByRole('checkbox', { name: 'No Wi-Fi de casa' }).check()
+  }
+  const turnedOn = async (page: Page) => {
+    await marked(page)
+    await turnOnHouse(page)
+    await expect(page.getByText('Celular da Marina').first()).toBeVisible()
+  }
+  const readyOn = async (page: Page) => {
+    await turnedOn(page)
+    await press(page, 'Continuar')
+    await press(page, 'Terminar')
+    await appears('heading', 'Seu servidor está pronto')(page)
+  }
+  const drawn = { 'instalar2-conectado': [2, connected], 'instalar3-marcado': [3, marked], 'instalar4-ligado': [4, turnedOn], 'instalar-fim-ligado': [6, readyOn] } as const
   const larger = (page: Page) => page.addInitScript(() => localStorage.setItem('letters', 'larger'))
   const zoomed = { width: 720, height: 450 }
   return [
     ...SIZES.flatMap(({ prefix, size }) => ['1', '2', '3', '4', '5', '-fim', '-bot'].map((name, index) => part(`${prefix}instalar${name}`, index + 1, { size }))),
+    ...SIZES.flatMap(({ prefix, size }) => Object.entries(drawn).map(([name, [step, prepare]]) => part(`${prefix}${name}`, step, { size, prepare }))),
     ...[1, 3, 5, 7].flatMap((step) => [
       part(`letras-larger-instalar${step}`, step, { setup: larger }),
       part(`letras-larger-celular-instalar${step}`, step, { setup: larger, size: phone }),
