@@ -47,7 +47,7 @@
   <div class="flex min-h-0 flex-1 flex-col gap-4.5 overflow-y-auto px-4 pt-5">
     <AppIcon app={appOf(app)} size={64} />
     <div class="flex flex-col gap-1">
-      <svelte:element this={narrow.current ? 'h1' : 'h2'} class="text-[24px] leading-[30px] font-semibold" {id}>{title}</svelte:element>
+      <svelte:element this={narrow.current ? 'h1' : 'h2'} class="text-[calc(24px*var(--letters,1))] leading-[30px] font-semibold" {id}>{title}</svelte:element>
       <p class="text-15 text-muted">{t.linking.offers.question}</p>
     </div>
     <ul class="flex flex-col gap-2.5">

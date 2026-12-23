@@ -1,5 +1,5 @@
 //! Imitates the voice program, with no model: it "downloads" a mark, hears one sentence in every
-//! recording and speaks a short tone.
+//! recording and in whatever is loud enough, and speaks a short tone.
 
 use std::{
     fs,
@@ -13,16 +13,27 @@ use std::{
     time::Duration,
 };
 
-use anarchy_voice::{Engine, Failure, Part, PartKind, State, Status, program};
-use tokio::{sync::mpsc::Sender, time::sleep};
+use anarchy_voice::{
+    Engine, Failure, HEARD_RATE, Heard, Language, Part, PartKind, State, Status, program,
+};
+use tokio::{
+    sync::mpsc::{Receiver, Sender},
+    time::sleep,
+};
 use tokio_util::sync::CancellationToken;
 
 const HEARD: &str = "Lembra de pagar a conta de luz sexta.";
 /// A tenth of a second of 24 kHz samples.
 const PIECE: usize = 4_800;
+/// A sample beyond this is speech.
+const LOUD: i16 = 1_000;
+/// Loud for this long and the person is speaking; quiet for this long and they ended.
+const INTERRUPTS_AFTER: usize = HEARD_RATE as usize * 3 / 10;
+const END_SILENCE: usize = HEARD_RATE as usize * 6 / 10;
 
 struct Fake {
     mark: PathBuf,
+    says: PathBuf,
     installing: AtomicBool,
 }
 
@@ -35,18 +46,23 @@ impl Engine for Fake {
         } else {
             State::Off { failed: None }
         };
-        let part = |kind, bytes| Part { kind, bytes };
+        let there = self.mark.exists();
+        let part = |kind, bytes| Part { kind, bytes, there };
         Status {
             state,
+            ready: there,
             parts: vec![
                 part(PartKind::Hearing, 671_000_000),
                 part(PartKind::Speaking, 225_000_000),
+                part(PartKind::Live, 683_000_000),
+                part(PartKind::English, 225_000_000),
             ],
         }
     }
 
     fn install(
         self: Arc<Self>,
+        _: bool,
         cancel: CancellationToken,
     ) -> impl Future<Output = Result<(), Failure>> + Send + 'static {
         self.installing.store(true, Ordering::Relaxed);
@@ -71,7 +87,7 @@ impl Engine for Fake {
         Ok(files.iter().map(|_| HEARD.to_owned()).collect())
     }
 
-    async fn speak(&self, _: String, sound: Sender<Vec<u8>>) -> Result<(), Failure> {
+    async fn speak(&self, _: String, _: Language, sound: Sender<Vec<u8>>) -> Result<(), Failure> {
         for _ in 0..5 {
             let tone = (0..PIECE / 2)
                 .flat_map(|at| if at / 30 % 2 == 0 { 2_000_i16 } else { -2_000 }.to_le_bytes())
@@ -82,12 +98,54 @@ impl Engine for Fake {
         }
         Ok(())
     }
+
+    async fn listen(
+        &self,
+        _: Language,
+        mut sound: Receiver<Vec<u8>>,
+        heard: Sender<Heard>,
+    ) -> Result<(), Failure> {
+        let (mut loud, mut quiet) = (0, 0);
+        while let Some(frame) = sound.recv().await {
+            let samples = frame.len() / 2;
+            let speaks = frame
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .any(|two| i16::from_le_bytes(*two).saturating_abs() > LOUD);
+            let mut told = Vec::new();
+            if speaks {
+                if loud == 0 {
+                    told.push(Heard::Partial("Lembra de pagar".to_owned()));
+                }
+                if loud < INTERRUPTS_AFTER && loud + samples >= INTERRUPTS_AFTER {
+                    told.push(Heard::Speech);
+                }
+                (loud, quiet) = (loud + samples, 0);
+            } else if loud > 0 {
+                quiet += samples;
+                if quiet >= END_SILENCE {
+                    // What a test wrote here is heard instead.
+                    let said = fs::read_to_string(&self.says);
+                    told.push(Heard::Said(said.unwrap_or_else(|_| HEARD.to_owned())));
+                    (loud, quiet) = (0, 0);
+                }
+            }
+            for what in told {
+                if heard.send(what).await.is_err() {
+                    return Ok(());
+                }
+            }
+        }
+        Ok(())
+    }
 }
 
 #[tokio::main]
 async fn main() -> ExitCode {
     program("fake-voice", |data| Fake {
         mark: data.join("fake-voice-on"),
+        says: data.join("fake-voice-says"),
         installing: AtomicBool::new(false),
     })
     .await

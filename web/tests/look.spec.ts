@@ -140,6 +140,8 @@ const signingIn = async (page: Page) => {
   await expect(page.getByRole('dialog')).toContainText('contas.example.com')
 }
 
+const adjustmentsLoaded = async (page: Page) => expect(page.getByRole('button', { name: 'Abrir: Conta de e-mail' })).toBeVisible()
+
 const stepsLoaded = async (page: Page) => expect(page.getByRole('heading', { name: 'Quem vai estar com você?' })).toBeVisible()
 
 const choosingHelpers = async (page: Page) => {
@@ -328,6 +330,40 @@ function voiceScreens(): Screen[] {
   return states.flatMap((one) => [one, { ...one, name: `${one.name}-phone`, size: phone }])
 }
 
+/** Each state of a call, on a computer and on a phone, and what is left of one in its conversation. */
+function callScreens(): Screen[] {
+  const call = (scene: string) => `/?scene=still&voice=on&call=${scene}#/conversa/presente`
+  const answered = async (page: Page) => {
+    await press(page, 'Ligar')
+    await expect(page.getByRole('button', { name: 'Desligar' })).toBeVisible()
+  }
+  const states: Screen[] = [
+    ...(['listening', 'thinking', 'speaking', 'onHold', 'asking'] as const).map((state) => ({ name: `call-${state}`, path: call(state), prepare: answered })),
+    {
+      name: 'call-muted',
+      path: call('listening'),
+      setup: (page) => page.addInitScript(TALK.hum),
+      prepare: async (page) => {
+        await answered(page)
+        await press(page, 'Microfone')
+        await expect(page.locator('footer').getByText('Você está sem som')).toBeVisible()
+      },
+    },
+    {
+      name: 'call-minimized',
+      path: call('listening'),
+      prepare: async (page) => {
+        await answered(page)
+        await page.getByRole('link', { name: 'Voltar à conversa sem desligar' }).click()
+        await expect(page.getByRole('link', { name: 'Voltar à ligação' })).toBeVisible()
+      },
+    },
+    { name: 'call-kept', path: call('listening'), prepare: (page) => expect(page.getByText('Ligação de 3 min')).toBeVisible() },
+    { name: 'call-part', path: '/?scene=still&voice=old&call=listening#/conversa/presente', prepare: opening('Ligar') },
+  ]
+  return states.flatMap((one) => [one, { ...one, name: `${one.name}-phone`, size: phone }])
+}
+
 const screens: Screen[] = [
   // The day of the drawings, to be compared with them.
   ...[
@@ -388,6 +424,25 @@ const screens: Screen[] = [
   { name: 'fluxo-proposto', path: '/?scene=still#/fluxos/semana', prepare: appears('textbox', 'Nome do fluxo') },
   { name: 'celular-fluxo-proposto', path: '/?scene=still#/fluxos/semana', size: phone, prepare: appears('textbox', 'Nome do fluxo') },
   { name: 'conversa', path: '/?scene=still#/conversas' },
+  // The whole of it, as the drawing has it, and what a window shows of it.
+  { name: 'ajustes', path: '/?scene=still#/conversa/ajustes', size: { width: 1440, height: 1700 }, prepare: adjustmentsLoaded },
+  { name: 'celular-ajustes', path: '/?scene=still#/conversa/ajustes', size: { width: 390, height: 1900 }, prepare: adjustmentsLoaded },
+  { name: 'celular-ajustes-fim', path: '/?scene=still#/conversa/ajustes', size: phone, prepare: adjustmentsLoaded },
+  // The main pages with the letters at their two larger sizes.
+  ...['large', 'larger'].flatMap((letters) =>
+    [
+      { name: 'inicio', path: '/?scene=still' },
+      { name: 'conversa', path: '/?scene=still#/conversa/pix' },
+      { name: 'ajustes', path: '/?scene=still#/conversa/ajustes' },
+      { name: 'configuracoes', path: '/?scene=still#/configuracoes' },
+    ].flatMap((screen) => {
+      const setup = (page: Page) => page.addInitScript((size) => localStorage.setItem('letters', size), letters)
+      return [
+        { ...screen, name: `letras-${letters}-${screen.name}`, setup },
+        { ...screen, name: `letras-${letters}-celular-${screen.name}`, size: phone, setup },
+      ]
+    }),
+  ),
   ...conversationMenu(''),
   ...conversationMenu('tablet-', tablet),
   ...conversationMenu('celular-', phone),
@@ -554,6 +609,7 @@ const screens: Screen[] = [
     { name: 'celular-config-telegram', size: phone },
   ].map((screen): Screen => ({ ...screen, path: '/?scene=still#/configuracoes/avisos', prepare: telegram })),
   ...voiceScreens(),
+  ...callScreens(),
 ]
 
 for (const theme of ['light', 'dark'] as const) {

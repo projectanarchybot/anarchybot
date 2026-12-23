@@ -2,12 +2,16 @@
 
 #[path = "core/accounts.rs"]
 mod accounts;
+#[path = "core/adjusting.rs"]
+mod adjusting;
 #[path = "core/assistant.rs"]
 mod assistant;
 #[path = "core/automations.rs"]
 mod automations;
 #[path = "core/calendar.rs"]
 mod calendar;
+#[path = "core/calls.rs"]
+mod calls;
 #[path = "core/cheaper.rs"]
 mod cheaper;
 #[path = "core/connectors.rs"]
@@ -578,8 +582,7 @@ async fn an_answer_cut_by_a_shutdown_again_and_again_is_left_for_the_person() ->
     let id = team.converse(&[&nina], FOR_EVER).await?;
     until_text(&mut events, &id).await?;
 
-    // Twice it goes on by itself, and says something each time before it is cut again: one cut
-    // while still silent goes back to the queue instead.
+    // Twice it goes on by itself. Cut before its first word, it would not count as having gone on.
     let mut team = team;
     for _ in 0..2 {
         team = restart_at_work(team, &id, &nina).await?;

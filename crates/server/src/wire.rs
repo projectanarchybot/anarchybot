@@ -2,21 +2,22 @@
 
 use anarchy_core::{
     AccountLimit, Activity, ActivityState, Agenda, CalendarSummary, Changes, DiffLine, DraftInput,
-    Event, EventInput, FoundSkill, ItemInput, MailAccountSummary, MailList, MailMessage,
-    NewCalendar, NewMailAccount, ProviderProblem, ReadyBot, Secret, ServiceProblem, VoiceStatus,
+    Event, EventInput, FoundSkill, ItemInput, Look, MailAccountSummary, MailList, MailMessage,
+    NewCalendar, NewMailAccount, ProviderProblem, ReadyBot, Secret, ServiceProblem, SpokenLanguage,
+    VoiceStatus,
 };
 use anarchy_store::{
-    AccountId, Agent, AgentId, AgentSpending, Answer, Approval, ApprovalId, Asked, Attachment,
-    AttachmentId, Automation, AutomationId, AutomationPlan, BrowserId, CalendarId, Chosen, Color,
-    ConnectorError, ConnectorId, ConversationFolder, ConversationId, Engine, Fact, FactSubject,
-    Finding, FindingId, Flow, FlowId, FlowRun, FlowRunId, FolderId, Former, Found, Group, GroupId,
-    Handoff, Home, InvitationId, Item, ItemChange, ItemId, KindCount, Language, ListChange,
-    MailAccountId, MailAwaited, MailDraft, MailDraftId, MemoryOverview, MemoryPage, Message,
-    MessageId, Mode, Money, MonthUsage, Note, NoteId, NoticeKinds, NoticePreferences, NoticeWay,
-    PageDraft, PageFound, PageId, PageVersion, PathStep, PersonId, PersonName, Persona, Profile,
-    ProjectId, ProposalId, ProviderId, Quiet, Role, Routine, RoutineId, RoutinePlan, SecretId,
-    Shape, Skill, SkillDraft, SkillId, SkillVersion, SkillsOverview, Spare, Stage, Step, StepKind,
-    Teamwork, Verdict, Wait, WaitId,
+    AccountId, Adjustment, Agent, AgentId, AgentSpending, Answer, Approval, ApprovalId, Asked,
+    Attachment, AttachmentId, Automation, AutomationId, AutomationPlan, BrowserId, CalendarId,
+    Call, CallId, Chosen, Color, ConnectorError, ConnectorId, ConversationFolder, ConversationId,
+    Engine, Fact, FactSubject, Finding, FindingId, Flow, FlowId, FlowRun, FlowRunId, FolderId,
+    Former, Found, Group, GroupId, Handoff, Home, InvitationId, Item, ItemChange, ItemId,
+    KindCount, Language, ListChange, MailAccountId, MailAwaited, MailDraft, MailDraftId,
+    MemoryOverview, MemoryPage, Message, MessageId, Mode, Money, MonthUsage, Note, NoteId,
+    NoticeKinds, NoticePreferences, NoticeWay, PageDraft, PageFound, PageId, PageVersion, PathStep,
+    PersonId, PersonName, Persona, Profile, ProjectId, ProposalId, ProviderId, Quiet, Role,
+    Routine, RoutineId, RoutinePlan, SecretId, Shape, Skill, SkillDraft, SkillId, SkillVersion,
+    SkillsOverview, Spare, Stage, Step, StepKind, Teamwork, Verdict, Wait, WaitId,
 };
 use axum::extract::ws::Utf8Bytes;
 use serde::{Deserialize, Serialize};
@@ -137,8 +138,35 @@ pub(crate) enum Command {
     /// How talking and listening stand on this machine.
     Voice,
     /// Downloads what they need.
-    VoiceInstall,
+    VoiceInstall {
+        /// The voice of English too.
+        #[serde(default)]
+        english: bool,
+    },
     VoiceCancel,
+    /// Calls the one bot of a conversation. The sound then comes and goes in binary frames.
+    CallStart {
+        conversation_id: ConversationId,
+        language: SpokenLanguage,
+    },
+    /// The line of this tab's call came back.
+    CallBack {
+        call_id: CallId,
+    },
+    CallHangUp {
+        call_id: CallId,
+    },
+    /// The latest sentence that began to sound, and whether all the sound has played.
+    CallPlayed {
+        call_id: CallId,
+        sentence: u32,
+        done: bool,
+    },
+    /// The card of a request is on the screen.
+    CallCardShown {
+        call_id: CallId,
+        approval_id: ApprovalId,
+    },
     /// Takes back what was downloaded.
     VoiceRemove,
     CreateAgent {
@@ -400,6 +428,15 @@ pub(crate) enum Command {
     },
     ItemHistory {
         id: ItemId,
+    },
+    /// Takes back what a bot changed, under one of its messages.
+    UndoAdjustment {
+        id: String,
+    },
+    /// How this browser looks, so that a bot it asks can say and change it. Kept only while it
+    /// has a tab open.
+    SetDevice {
+        look: Look,
     },
     /// What a sealed field holds.
     RevealItemField {
@@ -737,6 +774,9 @@ impl Command {
     pub(crate) fn conversation(&self) -> Option<&ConversationId> {
         match self {
             Self::Open { conversation_id }
+            | Self::CallStart {
+                conversation_id, ..
+            }
             | Self::Older {
                 conversation_id, ..
             }
@@ -855,6 +895,11 @@ pub(crate) enum Notice<'a> {
     Workspace {
         workspace: Workspace<'a>,
     },
+    /// This browser is to look otherwise: a bot changed it when asked from here.
+    Appearance {
+        setting: &'a str,
+        value: &'a str,
+    },
 }
 
 #[derive(Debug, Serialize)]
@@ -919,6 +964,7 @@ pub(crate) enum Payload {
     Settings(Settings),
     AccountLimits(Vec<AccountLimit>),
     Voice(VoiceStatus),
+    CallId(CallId),
     Code(String),
     Lines(Vec<DiffLine>),
     Answered(Vec<Asked>),
@@ -971,6 +1017,8 @@ pub(crate) enum Payload {
     People(PeopleReport),
     Link(String),
     ExportPlan(Plan),
+    /// Nothing was undone: it was changed since, and this is how it is now.
+    ChangedSince(String),
 }
 
 #[derive(Debug, Serialize)]
@@ -1277,6 +1325,9 @@ pub(crate) struct Workspace<'a> {
     /// `off` or `on`, where the server can talk and listen.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) voice: Option<&'static str>,
+    /// What a call needs is there.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) calls: bool,
     pub(crate) conversations: Vec<Summary>,
     /// The saved groups of every project: a new conversation may be in another one.
     #[serde(skip_serializing_if = "<[_]>::is_empty")]
@@ -1476,6 +1527,9 @@ pub(crate) struct Conversation {
     pub(crate) attachments: Vec<Attachment>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) changes: Option<Changes>,
+    /// The ended calls, the oldest first.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) calls: Vec<Call>,
 }
 
 /// What an agent is doing.
@@ -1696,10 +1750,20 @@ pub(crate) enum Change {
         conversation_id: ConversationId,
         attachments: Vec<Attachment>,
     },
+    Calls {
+        conversation_id: ConversationId,
+        calls: Vec<Call>,
+    },
     Changes {
         conversation_id: ConversationId,
         #[serde(skip_serializing_if = "Option::is_none")]
         changes: Option<Changes>,
+    },
+    /// A row under a message: what a bot changed, or a change that was undone.
+    Adjusted {
+        conversation_id: ConversationId,
+        message_id: MessageId,
+        adjustment: Adjustment,
     },
 }
 
@@ -1716,7 +1780,20 @@ impl Change {
             | Event::Automations
             | Event::Memory
             | Event::Skills
-            | Event::Connectors => return None,
+            | Event::Connectors
+            | Event::Appearance { .. } => return None,
+            Event::Adjusted {
+                conversation_id,
+                message_id,
+                adjustment,
+            } => (
+                conversation_id.clone(),
+                Self::Adjusted {
+                    conversation_id,
+                    message_id,
+                    adjustment,
+                },
+            ),
             Event::Team {
                 conversation_id,
                 agent_ids,
@@ -1838,6 +1915,16 @@ impl Change {
                 Self::Attachments {
                     conversation_id,
                     attachments,
+                },
+            ),
+            Event::Calls {
+                conversation_id,
+                calls,
+            } => (
+                conversation_id.clone(),
+                Self::Calls {
+                    conversation_id,
+                    calls,
                 },
             ),
             Event::Changes {

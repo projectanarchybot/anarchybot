@@ -8,6 +8,35 @@ const LONGEST_SENTENCE: usize = 240;
 /// Digits in a row beyond this, or after a zero, are a code, said one by one.
 const MOST_DIGITS_OF_A_NUMBER: usize = 12;
 
+/// Words frequent in one language and not found in the other.
+const PORTUGUESE: &[&str] = &[
+    "o", "que", "não", "de", "uma", "um", "para", "com", "você", "é", "em", "os", "mais", "por",
+    "seu", "sua", "já", "foi", "está", "isso", "às", "da", "na",
+];
+const ENGLISH: &[&str] = &[
+    "the", "and", "to", "of", "is", "it", "you", "that", "was", "for", "on", "are", "with", "this",
+    "your", "have", "i", "not", "will", "be", "what", "can",
+];
+
+/// The language a text is written in, when it shows: the one that reads it.
+#[must_use]
+pub fn language_of(text: &str) -> Option<Language> {
+    let (mut pt, mut en) = (0, 0);
+    for word in text.split(|letter: char| !letter.is_alphabetic()) {
+        if word.is_empty() {
+            continue;
+        }
+        let word = word.to_lowercase();
+        pt += usize::from(PORTUGUESE.contains(&word.as_str()));
+        en += usize::from(ENGLISH.contains(&word.as_str()));
+    }
+    match pt.cmp(&en) {
+        std::cmp::Ordering::Greater => Some(Language::Pt),
+        std::cmp::Ordering::Less => Some(Language::En),
+        std::cmp::Ordering::Equal => None,
+    }
+}
+
 /// The sentences to say, in order. None when there is nothing to say.
 #[must_use]
 pub fn sentences(text: &str, language: Language) -> Vec<String> {
@@ -41,7 +70,9 @@ fn said(text: &str) -> Vec<String> {
     lines
 }
 
-fn is_item(line: &str) -> bool {
+/// Whether a line of markdown is one of a list.
+#[must_use]
+pub fn is_item(line: &str) -> bool {
     if ["- ", "* ", "+ ", "• "]
         .iter()
         .any(|mark| line.starts_with(mark))
@@ -54,7 +85,8 @@ fn is_item(line: &str) -> bool {
 }
 
 /// A line without emphasis, inline code, addresses and pictures.
-fn plain(line: &str) -> String {
+#[must_use]
+pub fn plain(line: &str) -> String {
     let mut out = String::with_capacity(line.len());
     let mut rest = line;
     while let Some(first) = rest.chars().next() {
@@ -821,6 +853,17 @@ mod tests {
     fn check(language: Language, cases: &[(&str, &str)]) {
         for &(written, said) in cases {
             assert_eq!(sentences(written, language).join(" "), said, "{written}");
+        }
+    }
+
+    #[test]
+    fn a_text_shows_its_language() {
+        for (text, language) in [
+            ("A conta de luz já foi paga.", Some(Language::Pt)),
+            ("The bill is paid and it was cheap.", Some(Language::En)),
+            ("Ok, 214!", None),
+        ] {
+            assert_eq!(language_of(text), language, "{text}");
         }
     }
 

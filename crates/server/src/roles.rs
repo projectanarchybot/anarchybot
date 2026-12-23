@@ -1,5 +1,6 @@
 //! What each role may ask. The screen hides what it cannot do; this is what refuses.
 
+use anarchy_core::Setting;
 use anarchy_store::Role;
 
 use crate::{browsing, wire::Command};
@@ -8,6 +9,17 @@ use crate::{browsing, wire::Command};
 /// someone decides. Each role's are kept by name.
 pub(crate) fn least(command: &Command) -> Role {
     match command {
+        // What a bot changes too, when asked: one rule, read by both.
+        Command::SetMode { .. } => Setting::Mode.role(),
+        Command::Quiet { .. } => Setting::Quiet.role(),
+        Command::SetNotices { .. } => Setting::Notices.role(),
+        Command::SetNoticeText { .. } => Setting::NoticeText.role(),
+        Command::SetPersona { .. } => Setting::Manner.role(),
+        Command::PutRoutine { .. } | Command::RemoveRoutine { .. } => Setting::Routine.role(),
+        Command::PutAutomation { .. }
+        | Command::SetAutomation { .. }
+        | Command::RemoveAutomation { .. } => Setting::Automation.role(),
+        Command::RemoveFlow { .. } => Setting::Flow.role(),
         // Reading, and what is of the asking browser alone.
         Command::Agenda { .. }
         | Command::Answered
@@ -31,7 +43,6 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::Open { .. }
         | Command::Profile { .. }
         | Command::Project { .. }
-        | Command::Quiet { .. }
         | Command::Routines
         | Command::Search { .. }
         | Command::SearchMemory { .. }
@@ -41,13 +52,15 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::Skills
         | Command::Persona
         | Command::ReadyBots
-        | Command::SetMode { .. }
         | Command::Start { .. }
         | Command::Subscribe { .. }
         | Command::Unsubscribe
         | Command::Usage { .. }
         | Command::Voice
         | Command::Waits
+        | Command::SetDevice { .. }
+        // Whose change it is, and the role it takes, are looked at where it is done.
+        | Command::UndoAdjustment { .. }
         | Command::Watching { .. }
         | Command::WholeFile { .. } => Role::Viewer,
         // Giving orders to the team.
@@ -87,14 +100,12 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::NewCallAddress { .. }
         | Command::OpenPreview { .. }
         | Command::PreviewPorts
-        | Command::PutAutomation { .. }
         | Command::PutEvent { .. }
         | Command::PutFlow { .. }
         | Command::PutFolder { .. }
         | Command::PutGroup { .. }
         | Command::PutMailDraft { .. }
         | Command::PutMemoryPage { .. }
-        | Command::PutRoutine { .. }
         | Command::PutSkill { .. }
         | Command::Reassign { .. }
         | Command::RefreshCalendars
@@ -102,10 +113,8 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::RefuseSkillProposal { .. }
         | Command::RemoveAgent { .. }
         | Command::RemoveAttachment { .. }
-        | Command::RemoveAutomation { .. }
         | Command::RemoveCalendar { .. }
         | Command::RemoveConversation { .. }
-        | Command::RemoveFlow { .. }
         | Command::RemoveFolder { .. }
         | Command::RemoveGroup { .. }
         | Command::RemoveMailAccount { .. }
@@ -113,7 +122,6 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::RemoveItem { .. }
         | Command::RemoveMemoryNote { .. }
         | Command::RemoveMemoryPage { .. }
-        | Command::RemoveRoutine { .. }
         | Command::RemoveSkill { .. }
         | Command::RenameConversation { .. }
         | Command::RestoreMemoryVersion { .. }
@@ -126,8 +134,12 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::SendMailDraft { .. }
         | Command::SortMail { .. }
         | Command::StopAwaitingMail { .. }
-        | Command::SetAutomation { .. }
         | Command::Send { .. }
+        | Command::CallStart { .. }
+        | Command::CallBack { .. }
+        | Command::CallHangUp { .. }
+        | Command::CallPlayed { .. }
+        | Command::CallCardShown { .. }
         | Command::StartItem { .. }
         | Command::Steer { .. }
         | Command::Stop { .. }
@@ -146,7 +158,6 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::BackUp
         | Command::ExportPlan
         | Command::Export { .. }
-        | Command::SetPersona { .. }
         | Command::AddBot { .. }
         | Command::StartAssistant { .. }
         | Command::CloseTerminal { .. }
@@ -178,8 +189,6 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::SetKeptPercent { .. }
         | Command::SetKey { .. }
         | Command::SetLimit { .. }
-        | Command::SetNoticeText { .. }
-        | Command::SetNotices { .. }
         | Command::SetRole { .. }
         | Command::SetSpare { .. }
         | Command::SetTerminal { .. }
@@ -190,7 +199,7 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::TestProvider { .. }
         | Command::UseAccount { .. }
         | Command::VoiceCancel
-        | Command::VoiceInstall
+        | Command::VoiceInstall { .. }
         | Command::VoiceRemove => Role::Owner,
     }
 }
@@ -237,7 +246,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 181);
+        assert_eq!(kinds.len(), 188);
         Ok(())
     }
 }

@@ -22,7 +22,9 @@
   const tight = $derived(shown.length > 8)
 </script>
 
-<nav class="flex w-21 flex-none flex-col items-center gap-1 py-1" aria-label={t.sections}>
+<!-- The bar is as wide as its longest name at the common letter size: with larger letters the names
+     would be cut, so its own stay as they are. -->
+<nav class="flex w-21 flex-none flex-col items-center gap-1 py-1 [--text-12--line-height:17px] [--text-12:12px]" aria-label={t.sections}>
   <Logo size={40} />
   <ul class="mt-3 flex w-full min-h-0 flex-col gap-1 overflow-y-auto">
     {#each shown as one (one.key)}

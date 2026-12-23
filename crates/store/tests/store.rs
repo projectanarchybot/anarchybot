@@ -199,6 +199,32 @@ impl Fixture {
 }
 
 #[tokio::test]
+async fn what_quiet_hours_held_is_due_once_at_their_end_even_after_a_restart() -> Result<()> {
+    const END: i64 = 1_000;
+    let folder = tempfile::tempdir()?;
+    let path = folder.path().join("test.db");
+    let store = Store::open(&path)?;
+    for _ in 0..2 {
+        store.hold_notice(PersonId::owner(), "push", END).await?;
+    }
+    store.close();
+
+    let store = Store::open(&path)?;
+    assert_eq!(store.next_held().await?, Some(END));
+    assert!(store.held_due(END - 1).await?.is_empty());
+    let mut due = store.held_due(END).await?;
+    let held = due.pop().context("nothing held")?;
+    assert_eq!((held.way.as_str(), held.count), ("push", 2));
+    store.told_held(held).await?;
+    store.close();
+
+    let store = Store::open(&path)?;
+    assert!(store.held_due(END).await?.is_empty());
+    assert_eq!(store.next_held().await?, None);
+    Ok(())
+}
+
+#[tokio::test]
 async fn a_turn_carries_what_the_agent_needs() -> Result<()> {
     let fixture = Fixture::new().await?;
 
@@ -581,6 +607,7 @@ impl Fixture {
     async fn asked(&self, expires_at: i64) -> Result<ApprovalId> {
         let turn = self.started().await?;
         let approval = Approval {
+            change: None,
             id: ApprovalId::random(),
             kind: StepKind::Command,
             target: "make".to_owned(),

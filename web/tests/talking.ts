@@ -4,6 +4,17 @@ import { expect, type Page } from '@playwright/test'
 export const VOICE = '/?scene=still&voice=on#/conversa/agenda'
 
 export const TALK = {
+  /** As a microphone that hears something all the time: the fake one of the browser only beeps. */
+  hum: () => {
+    navigator.mediaDevices.getUserMedia = () => {
+      const context = new AudioContext()
+      const tone = context.createOscillator()
+      const microphone = context.createMediaStreamDestination()
+      tone.connect(microphone)
+      tone.start()
+      return Promise.resolve(microphone.stream)
+    }
+  },
   /** As a browser where the person said no. */
   deny: () => {
     navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException('no', 'NotAllowedError'))

@@ -15,7 +15,7 @@ use axum::extract::ws::{Utf8Bytes, close_code};
 use tokio::sync::{broadcast, mpsc, watch};
 use tokio_util::sync::CancellationToken;
 
-use crate::wire::{Change, Doing, Live, Stamped, frame};
+use crate::wire::{Change, Doing, Live, Notice, Stamped, frame};
 
 /// Tabs open at the same time.
 const MOST_TABS: usize = 64;
@@ -24,11 +24,15 @@ const KEPT_CHANGES: usize = 8192;
 const KEPT_BYTES: usize = 4 * 1024 * 1024;
 /// A tab that leaves this much unread is cut, and catches up when it comes back.
 const UNREAD_BYTES: usize = 8 * 1024 * 1024;
+/// A tab that leaves this much unread loses the sound that would come next.
+const SOUND_UNREAD_BYTES: usize = 1024 * 1024;
 
 /// What the hub asks of the writer of a tab.
 #[derive(Debug)]
 pub(crate) enum Out {
     Frame(Utf8Bytes),
+    /// The sound of a call, its first byte saying so.
+    Sound(Vec<u8>),
     /// The last thing: says goodbye, with a reason when there is one.
     Close(Option<u16>),
 }
@@ -305,11 +309,27 @@ impl Hub {
             | Event::Title { .. }
             | Event::Team { .. }
             | Event::Attachments { .. }
+            | Event::Calls { .. }
             | Event::Changes { .. }
             | Event::Gone { .. }
             | Event::Step { .. }
             | Event::Marked { .. }
-            | Event::Approval { .. } => {}
+            | Event::Approval { .. }
+            | Event::Adjusted { .. } => {}
+            Event::Appearance {
+                browser,
+                setting,
+                value,
+            } => {
+                let told = frame(&Notice::Appearance { setting, value });
+                let there = state
+                    .tabs
+                    .values()
+                    .filter(|tab| tab.who.browser == *browser);
+                for tab in there {
+                    tab.push(told.clone());
+                }
+            }
         }
         if let Some((conversation_id, change)) = Change::of(event) {
             state.publish(conversation_id.clone(), &change);
@@ -713,6 +733,17 @@ impl Sender {
             tab.push(frame);
         }
     }
+
+    /// Sound not worth waiting for: a tab that is behind loses it.
+    pub(crate) fn sound(&self, frame: Vec<u8>) {
+        if let Some(tab) = self.hub.lock().tabs.get(&self.id)
+            && tab.unread.load(Ordering::Relaxed) < SOUND_UNREAD_BYTES
+        {
+            tab.unread.fetch_add(frame.len(), Ordering::Relaxed);
+            // Failing means the connection is ending.
+            let _ = tab.out.send(Out::Sound(frame));
+        }
+    }
 }
 
 /// Sends the kept changes that come after the number `after` gives for their conversation.
@@ -797,6 +828,7 @@ mod tests {
             read_by: None,
             switched: None,
             asked: None,
+            adjustments: Vec::new(),
         }
     }
 

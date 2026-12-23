@@ -105,6 +105,7 @@ const pt = {
     fill: ['Escrevendo em', 'Escreveu em', 'Escrever em'],
     handover: ['Esperando você em', 'Passou para você', 'Passar para você'],
     step: ['Começando', 'Começou', 'Começar'],
+    adjust: ['Mudando', 'Mudou', 'Mudar'],
   } as Record<StepKind, [string, string, string]>,
   requestNames: {
     step: 'Começar o passo',
@@ -118,6 +119,7 @@ const pt = {
     press: 'Enviar algo pelo navegador',
     fill: 'Escrever no navegador',
     handover: 'Que você assuma o navegador',
+    adjust: 'Mudar um ajuste',
   } as Record<StepKind, string>,
   panelNames: { terminal: 'Terminal', preview: 'Prévia do app', browser: 'Navegador' },
   refusal: {

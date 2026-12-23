@@ -1,5 +1,6 @@
 import { createContext, untrack } from 'svelte'
 import { MediaQuery, SvelteMap } from 'svelte/reactivity'
+import type { CallSession } from '../calls/session.svelte'
 import { begin } from './begin'
 import { roughNow } from './clock.svelte'
 import { ConversationView, type MessageView } from './conversation.svelte'
@@ -25,10 +26,12 @@ import type {
   TerminalLine,
   Workspace,
   Sound,
+  CallListener,
 } from './protocol'
 import { Newest } from './newest'
 import { CHATS, composingIn, conversationHref, LIMITS, NEW_CONVERSATION, newId, panelHref, readRoute, type PanelName, type Route } from './route'
 import { botState, type BotState } from './state'
+import { watchLook, wear } from './preferences'
 import { remembered } from './storage'
 import { t } from './texts'
 
@@ -89,6 +92,8 @@ export class App {
   /** As the server last told them: asked for by the screens that need them. */
   settings = $state.raw<Settings | undefined>()
   readonly canAttach: boolean
+  /** The call of this tab, while there is one. */
+  call = $state.raw<CallSession | undefined>()
 
   #connection: Connection
   #newestSettings = new Newest()
@@ -106,7 +111,8 @@ export class App {
 
   /** On a wide screen, the page of conversations is already the latest one. */
   currentId = $derived.by(() => {
-    if (this.route.page === 'conversation' || this.route.page === 'browser') return this.route.id
+    const { page } = this.route
+    if (page === 'conversation' || page === 'browser' || page === 'call') return this.route.id
     const latest = this.route.page === 'chats' || this.route.page === 'folder'
     if (latest && !narrow.current) return this.workspace?.conversations[0]?.id
     return undefined
@@ -138,6 +144,7 @@ export class App {
     this.#connection = connection
     this.canAttach = connection.attach !== undefined
     connection.start((event) => this.#receive(event))
+    watchLook((look) => connection.device?.(look))
   }
 
   /** An id the workspace does not know yet gets a stand-in, so the rest of the page still shows. */
@@ -286,6 +293,14 @@ export class App {
 
   terminalLine(id: string, events: TerminalEvents): Promise<TerminalLine> {
     return this.#connection.terminal(id, events)
+  }
+
+  onCall(listener?: CallListener): void {
+    this.#connection.onCall?.(listener)
+  }
+
+  callSound(samples: ArrayBuffer): void {
+    this.#connection.callSound?.(samples)
   }
 
   /** After the person entered. */
@@ -475,11 +490,15 @@ export class App {
       this.workspace = event.workspace
       return
     }
+    if (event.type === 'appearance') return wear(event)
     if (event.type === 'link') {
       const back = event.link.state === 'online' && this.link.state === 'offline'
       this.link = event.link
       this.justBack = back
-      if (back) setTimeout(() => (this.justBack = false), BACK_STAYS_MS)
+      if (back) {
+        setTimeout(() => (this.justBack = false), BACK_STAYS_MS)
+        void this.call?.back()
+      } else if (event.link.state === 'offline') this.call?.fell()
       return
     }
     if (event.type === 'refused') {
@@ -520,6 +539,9 @@ export class App {
       case 'approval':
         conversation.message(event.messageId)?.putApproval(event.approval)
         break
+      case 'adjusted':
+        conversation.message(event.messageId)?.putAdjustment(event.adjustment)
+        break
       case 'marked':
         conversation.mark(event.messageId, event)
         break
@@ -537,6 +559,9 @@ export class App {
         break
       case 'attachments':
         conversation.attachments = event.attachments
+        break
+      case 'calls':
+        conversation.calls = event.calls
         break
       case 'upload':
         conversation.putUpload(event.upload)

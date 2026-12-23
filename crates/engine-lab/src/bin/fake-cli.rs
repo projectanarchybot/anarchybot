@@ -265,6 +265,17 @@ impl Turn<'_> {
             (self.say)(&format!("{mark}\n"));
             match task.strip_prefix("echo ") {
                 Some(text) => (self.say)(text),
+                // Uses a tool while answering several, which only some may do.
+                None if task.starts_with("tool ") => {
+                    let end = Turn {
+                        prompt: task,
+                        ..*self
+                    }
+                    .run();
+                    if !matches!(end, End::Completed) {
+                        return end;
+                    }
+                }
                 None => (self.say)("NOTHING"),
             }
             (self.say)("\n");
@@ -352,7 +363,7 @@ impl Turn<'_> {
             .run();
         }
         // What a teammate or the person asked for is what picks what the turn does.
-        if let Some(task) = asked(self.prompt) {
+        if let Some(task) = asked(self.prompt).or_else(|| setting_asked_by_name(self.prompt)) {
             return Turn {
                 prompt: task,
                 ..*self
@@ -395,6 +406,19 @@ impl Turn<'_> {
                 // Interrupted while the tool was still out, it ends as such.
                 if self.stop.load(Ordering::Acquire) {
                     return End::Interrupted;
+                }
+            }
+            // One command after the other in the same answer: `all use read a.txt && tool x {}`.
+            "all" => {
+                for one in argument.split(" && ") {
+                    let end = Turn {
+                        prompt: one,
+                        ..*self
+                    }
+                    .run();
+                    if !matches!(end, End::Completed) {
+                        return end;
+                    }
                 }
             }
             // Asks each of the teammates the same, one after the other: `each Ivo,Dora echo oi`.
@@ -610,6 +634,15 @@ fn asked(prompt: &str) -> Option<&str> {
     }
     let (_, rest) = prompt.split_once("a teammate, asks you for help")?;
     outside(rest)
+}
+
+/// The use of a setting tool asked by somebody other than the owner: the last message told, with
+/// their name around it, after all that they had not read.
+fn setting_asked_by_name(prompt: &str) -> Option<&str> {
+    let (_, last) = prompt.rsplit_once("<message from=\"")?;
+    let (name, told) = last.split_once("\">\n")?;
+    let (text, _) = told.split_once("\n</message>")?;
+    (name != "the person" && text.starts_with("tool settings_")).then_some(text)
 }
 
 /// What the first block of outside data in a prompt holds.

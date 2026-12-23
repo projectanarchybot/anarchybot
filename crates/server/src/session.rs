@@ -20,7 +20,7 @@ use tokio_util::task::AbortOnDropHandle;
 use crate::{
     App, folders, http,
     hub::{Moment, Tab},
-    oauth, roles, settings,
+    oauth, roles, settings, talking,
     wire::{
         CallAddress, Change, ClientTyped, Command, Conversation, Doing, Findings, Listed, Notice,
         Older, Payload, Reason, Refusal, Shown, Stamped, Written, frame,
@@ -46,6 +46,8 @@ pub(crate) struct Session {
     /// Where its new conversations go.
     project: Option<ProjectId>,
     seen: Instant,
+    /// The call this tab is in.
+    pub(crate) call: Option<talking::Held>,
     /// The engine being started for the conversation on screen, given up when the tab looks away.
     opening: Option<AbortOnDropHandle<()>>,
 }
@@ -54,6 +56,7 @@ impl Drop for Session {
     fn drop(&mut self) {
         // A tab that left shows nothing.
         self.app.core.watching(self.tab.id(), None);
+        self.app.core.device_left(&self.who.browser, self.tab.id());
     }
 }
 
@@ -66,6 +69,7 @@ impl Session {
             origin,
             project: None,
             seen: Instant::now(),
+            call: None,
             opening: None,
         }
     }
@@ -334,8 +338,13 @@ impl Session {
                 return self.settings_later(request, false, ready(done));
             }
             Command::AccountLimits => return self.account_limits(request),
+            command @ (Command::CallStart { .. }
+            | Command::CallBack { .. }
+            | Command::CallHangUp { .. }
+            | Command::CallPlayed { .. }
+            | Command::CallCardShown { .. }) => self.in_call(command).await,
             command @ (Command::Voice
-            | Command::VoiceInstall
+            | Command::VoiceInstall { .. }
             | Command::VoiceCancel
             | Command::VoiceRemove) => return self.voice(request, command),
             command @ (Command::Terminals
@@ -415,6 +424,7 @@ impl Session {
                 keeps_nothing,
             } => {
                 let (id, project) = (conversation_id.clone(), self.project()?);
+                core.spoke_from(id.clone(), Some(self.who.browser.clone()));
                 let request = self.said(message);
                 if keeps_nothing {
                     let person = self.who.person.clone();
@@ -437,12 +447,16 @@ impl Session {
             Command::Send {
                 conversation_id,
                 message,
-            } => core.send(conversation_id, self.said(message)).await?,
+            } => {
+                core.spoke_from(conversation_id.clone(), Some(self.who.browser.clone()));
+                core.send(conversation_id, self.said(message)).await?;
+            }
             Command::Steer {
                 conversation_id,
                 agent_id,
                 message,
             } => {
+                core.spoke_from(conversation_id.clone(), Some(self.who.browser.clone()));
                 core.steer(conversation_id, self.said(message), agent_id)
                     .await?;
             }
@@ -539,6 +553,13 @@ impl Session {
                 core.update_agent(agent_id, self.typed(profile)).await?;
             }
             Command::RemoveAgent { agent_id } => core.remove_agent(agent_id).await?,
+            Command::SetDevice { look } => {
+                core.device(self.who.browser.clone(), self.tab.id(), look);
+            }
+            Command::UndoAdjustment { id } => {
+                let changed = core.undo_adjustment(self.who.person.clone(), id).await?;
+                return Ok(changed.map(Payload::ChangedSince));
+            }
             Command::SetMode { advanced } => {
                 core.set_advanced(self.who.person.clone(), advanced).await?;
             }
@@ -1002,8 +1023,13 @@ impl Session {
             | Command::SetKeptPercent { .. }
             | Command::SetSpare { .. }
             | Command::AccountLimits
+            | Command::CallStart { .. }
+            | Command::CallBack { .. }
+            | Command::CallHangUp { .. }
+            | Command::CallPlayed { .. }
+            | Command::CallCardShown { .. }
             | Command::Voice
-            | Command::VoiceInstall
+            | Command::VoiceInstall { .. }
             | Command::VoiceCancel
             | Command::VoiceRemove
             | Command::Subscribe { .. }
@@ -1235,7 +1261,7 @@ impl Session {
         self.app.spawn(async move {
             let core = &app.core;
             let status = match command {
-                Command::VoiceInstall => core.voice_install().await,
+                Command::VoiceInstall { english } => core.voice_install(english).await,
                 Command::VoiceCancel => core.voice_cancel().await,
                 Command::VoiceRemove => core.voice_remove().await,
                 _ => core.voice_status().await,
@@ -1385,6 +1411,7 @@ fn snapshot(moment: &Moment, open: OpenConversation) -> Utf8Bytes {
         activities,
         attachments,
         changes,
+        calls,
     } = open;
     moment.settle(&mut latest.messages);
     let change = Change::Conversation {
@@ -1397,6 +1424,7 @@ fn snapshot(moment: &Moment, open: OpenConversation) -> Utf8Bytes {
             activities: activities.into_iter().map(Doing::from).collect(),
             attachments,
             changes,
+            calls,
         },
     };
     frame(&Stamped {
