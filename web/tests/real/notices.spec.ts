@@ -15,8 +15,6 @@ const keptFiles = (page: Page) =>
   page.evaluate(async () => (await (await caches.open('program')).keys()).map((request) => new URL(request.url).pathname))
 
 test('a new version of the program is shown at the next opening, and only program files are kept', async ({ page }) => {
-  // Copying the screen and starting over it alone took 14 s on a busy machine.
-  test.setTimeout(60_000)
   // A screen of its own, to be changed under the server.
   const web = await mkdtemp(join(tmpdir(), 'anarchy-web-'))
   await cp(resolve('dist'), web, { recursive: true })
