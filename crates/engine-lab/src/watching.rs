@@ -110,7 +110,9 @@ impl Watching {
 ///
 /// Fails when Python does.
 pub async fn serve_folder(folder: &Path) -> Result<(Child, String)> {
-    let mut server = Command::new("python3")
+    // Windows has it by the shorter name alone.
+    let python = if cfg!(windows) { "python" } else { "python3" };
+    let mut server = Command::new(python)
         .args(["-u", "-m", "http.server", "0", "--bind", "127.0.0.1"])
         .current_dir(folder)
         .stdout(Stdio::piped())

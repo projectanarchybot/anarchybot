@@ -58,9 +58,12 @@ struct Said {
 
 impl Said {
     fn of(text: &str) -> Self {
-        let words: HashSet<String> = words(text, TEXT_LOOKED_AT).collect();
+        let mut found = HashSet::new();
+        words(text, TEXT_LOOKED_AT, |word| {
+            found.insert(word.to_owned());
+        });
         let mut beginnings: HashMap<String, Vec<String>> = HashMap::new();
-        for word in &words {
+        for word in &found {
             if let Some(beginning) = beginning(word) {
                 beginnings
                     .entry(beginning.to_owned())
@@ -68,7 +71,10 @@ impl Said {
                     .push(word.clone());
             }
         }
-        Self { words, beginnings }
+        Self {
+            words: found,
+            beginnings,
+        }
     }
 
     /// Whether the text has this word, or another form of it.
@@ -85,21 +91,21 @@ impl Said {
         let mut counted = HashSet::new();
         let mut score = 0;
         // A name is said as it is: "Ana" is not "Anual".
-        for word in words(&profile.name, usize::MAX) {
-            if self.words.contains(&word) && counted.insert(word) {
+        words(&profile.name, usize::MAX, |word| {
+            if self.words.contains(word) && counted.insert(word.to_owned()) {
                 score += NAME;
             }
-        }
+        });
         let parts = [
             (&profile.role, usize::MAX, ROLE),
             (&profile.instructions, INSTRUCTIONS_LOOKED_AT, INSTRUCTIONS),
         ];
         for (part, looked_at, worth) in parts {
-            for word in words(part, looked_at) {
-                if self.has(&word) && counted.insert(word) {
+            words(part, looked_at, |word| {
+                if self.has(word) && counted.insert(word.to_owned()) {
                     score += worth;
                 }
-            }
+            });
         }
         score
     }
@@ -122,24 +128,23 @@ fn same(one: &str, other: &str) -> bool {
     shared >= SHARED.max(a.min(b).saturating_sub(2)) && a.abs_diff(b) <= SHARED
 }
 
-/// The words that say something, without case, accents or plural.
-fn words(text: &str, looked_at: usize) -> impl Iterator<Item = String> {
+/// Hands each word that says something to `take`, without case, accents or plural. One buffer
+/// serves them all: this runs over every agent for each message, and only the words kept are
+/// worth a copy.
+fn words(text: &str, looked_at: usize, mut take: impl FnMut(&str)) {
     let text = &text[..text.floor_char_boundary(looked_at)];
-    text.split(|c: char| !c.is_alphanumeric())
-        .filter_map(|word| {
-            let mut word: String = word
-                .chars()
-                .flat_map(char::to_lowercase)
-                .map(plain)
-                .collect();
-            if word.len() < 3 || is_common(&word) {
-                return None;
-            }
-            if word.len() > 3 && word.ends_with('s') {
-                word.pop();
-            }
-            Some(word)
-        })
+    let mut word = String::new();
+    for written in text.split(|c: char| !c.is_alphanumeric()) {
+        word.clear();
+        word.extend(written.chars().flat_map(char::to_lowercase).map(plain));
+        if word.len() < 3 || is_common(&word) {
+            continue;
+        }
+        if word.len() > 3 && word.ends_with('s') {
+            word.pop();
+        }
+        take(&word);
+    }
 }
 
 /// The letter without its accent.

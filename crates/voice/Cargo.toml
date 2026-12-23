@@ -11,10 +11,10 @@ publish.workspace = true
 sherpa = ["dep:sherpa-onnx"]
 
 [dependencies]
+anarchy-platform.workspace = true
 anarchy-tools.workspace = true
 flate2.workspace = true
 http-body-util.workspace = true
-nix = { workspace = true, features = ["fs"] }
 serde.workspace = true
 serde_json.workspace = true
 sherpa-onnx = { workspace = true, optional = true }
@@ -25,8 +25,13 @@ tokio-util.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 
+# The program of the speaking comes as a zip there.
+[target.'cfg(windows)'.dependencies]
+zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
+
 [dev-dependencies]
 anyhow.workspace = true
+tempfile.workspace = true
 
 [[bin]]
 name = "anarchy-voice"

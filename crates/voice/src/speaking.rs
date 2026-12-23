@@ -3,6 +3,7 @@
 
 use std::{net::TcpListener, path::Path, process::Stdio, time::Duration};
 
+use anarchy_platform::{env, process};
 use anarchy_tools::{Address, Http};
 use http_body_util::BodyExt;
 use tokio::{
@@ -13,7 +14,11 @@ use tokio::{
 
 use crate::{installed::CONFIG, protocol::Failure};
 
-pub(crate) const PROGRAM_NAME: &str = "pocket-tts";
+pub(crate) const PROGRAM_NAME: &str = if cfg!(windows) {
+    "pocket-tts.exe"
+} else {
+    "pocket-tts"
+};
 const VOICE: &str = "eve.safetensors";
 /// Loading the model takes a few seconds on a small server.
 const START_WITHIN: Duration = Duration::from_secs(60);
@@ -35,13 +40,15 @@ impl Speaker {
             .and_then(|listener| listener.local_addr())
             .map_err(|_| Failure::Broken)?
             .port();
-        let child = Command::new(folder.join(PROGRAM_NAME))
+        let mut command = Command::new(folder.join(PROGRAM_NAME));
+        process::without_window(&mut command);
+        let child = command
             .args(["serve", "--quantize", "--host", "127.0.0.1", "--port"])
             .arg(port.to_string())
             .args(["--config", CONFIG, "--default-voice", VOICE])
             .current_dir(folder)
             .env_clear()
-            .env("HOME", folder)
+            .envs(env::own_home(folder))
             .env("HF_HUB_OFFLINE", "1")
             .stdin(Stdio::null())
             .stdout(Stdio::null())

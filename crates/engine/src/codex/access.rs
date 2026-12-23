@@ -2,9 +2,10 @@
 
 use std::{
     env, fs, io,
-    os::unix::fs::{DirBuilderExt, symlink},
     path::{Path, PathBuf},
 };
+
+use anarchy_platform::{files, program};
 
 use serde_json::{Map, Value, json};
 
@@ -120,15 +121,10 @@ pub(super) fn thread_config(
 
 /// The folder Codex runs from: the package of the launcher script, or the folder of the binary.
 pub(super) fn package_of(program: &Path) -> Option<PathBuf> {
-    let found = if program.components().count() > 1 {
-        program.to_owned()
-    } else {
-        let paths = env::var_os("PATH")?;
-        env::split_paths(&paths)
-            .map(|folder| folder.join(program))
-            .find(|path| path.is_file())?
-    };
-    let real = fs::canonicalize(found).ok()?;
+    let (found, before) = program::resolve(&program::find(program)?).ok()?;
+    // A script run by another program is what was asked for, not the one that runs it.
+    let found = before.last().map_or(found, PathBuf::from);
+    let real = files::canonicalize(&found).ok()?;
     let folder = real.parent()?;
     let is_launcher = real.extension().is_some_and(|extension| extension == "js");
     let package = if is_launcher {
@@ -146,10 +142,7 @@ pub(super) fn package_of(program: &Path) -> Option<PathBuf> {
 ///
 /// Fails when the folder cannot be prepared.
 pub fn clean_home(home: &Path) -> io::Result<()> {
-    fs::DirBuilder::new()
-        .recursive(true)
-        .mode(0o700)
-        .create(home)?;
+    files::create_private_folder(home)?;
     for name in ["config.toml", "hooks.json"] {
         ignore_missing(fs::remove_file(home.join(name)))?;
     }
@@ -167,19 +160,11 @@ pub fn private_home(home: &Path) -> io::Result<()> {
     clean_home(home)?;
     let theirs = env::var_os("CODEX_HOME")
         .map(PathBuf::from)
-        .or_else(|| env::var_os("HOME").map(|home| Path::new(&home).join(".codex")));
+        .or_else(|| program::home_folder().map(|home| home.join(".codex")));
     let Some(theirs) = theirs.filter(|theirs| theirs != home) else {
         return Ok(());
     };
-    let link = home.join(ACCOUNT);
-    match fs::symlink_metadata(&link) {
-        // Codex wrote a newer account over the link: that one stays.
-        Ok(found) if !found.is_symlink() => return Ok(()),
-        Ok(_) => fs::remove_file(&link)?,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-        Err(error) => return Err(error),
-    }
-    symlink(theirs.join(ACCOUNT), link)
+    files::share_account(&theirs.join(ACCOUNT), &home.join(ACCOUNT))
 }
 
 fn ignore_missing(removed: io::Result<()>) -> io::Result<()> {

@@ -5,6 +5,7 @@
 use std::{collections::HashMap, env, sync::OnceLock, time::Duration};
 
 use anarchy_engine::{EngineError, Launch, ToolOutput, run_tool};
+use anarchy_platform::program::command_line;
 use anarchy_store::{Account, AccountId, Engine, Sealed, StoreError, Via};
 use tokio::{
     sync::Mutex,
@@ -225,31 +226,19 @@ impl Inner {
             Engine::Claude => (&engines.programs.claude, "CLAUDE_CONFIG_DIR", "auth login"),
             Engine::Codex => (&engines.programs.codex, "CODEX_HOME", "login"),
         };
-        let folder = (!account.is_first()).then(|| {
-            let folder = engines.folder_of(account.id.as_str());
-            format!("{variable}={}", quoted(&folder.to_string_lossy()))
-        });
-        let said = match (&self.accounts.sign_in_with, folder) {
-            (Some(prefix), Some(folder)) => {
-                format!("{prefix} env {folder} {}", account.engine.name())
+        let folder = engines
+            .own_folder(&account.id, account.engine)
+            .map(|folder| folder.to_string_lossy().into_owned());
+        let variable = folder.as_deref().map(|folder| (variable, folder));
+        match &self.accounts.sign_in_with {
+            Some(prefix) => {
+                let line = command_line(variable, account.engine.name(), login);
+                let with = if variable.is_some() { " env" } else { "" };
+                format!("{prefix}{with} {line}")
             }
-            (Some(prefix), None) => format!("{prefix} {}", account.engine.name()),
-            (None, folder) => {
-                let program = quoted(&program.to_string_lossy());
-                folder.map_or(program.clone(), |folder| format!("{folder} {program}"))
-            }
-        };
-        format!("{said} {login}")
+            None => command_line(variable, &program.to_string_lossy(), login),
+        }
     }
-}
-
-/// As a shell reads it back.
-fn quoted(word: &str) -> String {
-    let plain = |c: char| c.is_ascii_alphanumeric() || "/._-".contains(c);
-    if !word.is_empty() && word.chars().all(plain) {
-        return word.to_owned();
-    }
-    format!("'{}'", word.replace('\'', r"'\''"))
 }
 
 impl Core {
@@ -516,12 +505,6 @@ struct ClaudeStatus {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_path_is_quoted_for_the_shell() {
-        assert_eq!(quoted("/data/accounts/a-1"), "/data/accounts/a-1");
-        assert_eq!(quoted("/my data/it's"), r"'/my data/it'\''s'");
-    }
 
     #[test]
     fn reads_what_the_tools_say() {

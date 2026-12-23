@@ -14,7 +14,7 @@ use std::{
 use anarchy_store::BrowserId;
 use anyhow::Result;
 use axum::http::HeaderMap;
-use tokio::net::TcpStream;
+use tokio::{net::TcpStream, time::timeout};
 use tokio_util::sync::CancellationToken;
 
 use crate::access::{cookies, random_hex, same};

@@ -4,9 +4,11 @@
 use std::{
     fs::{self, File, Metadata},
     io,
-    os::unix::fs::{MetadataExt, PermissionsExt},
     path::{Component, Path, PathBuf},
+    time::UNIX_EPOCH,
 };
+
+use anarchy_platform::files;
 
 use super::place::{Kept, is_rebuilt};
 
@@ -45,12 +47,12 @@ pub(super) struct Left {
 }
 
 /// The file being written, which must not take itself in.
-pub(super) type Own = Option<(u64, u64)>;
+pub(super) type Own<'a> = Option<&'a files::Identity>;
 
 pub(super) fn walk(
     root: &Path,
     kept: &Kept,
-    own: Own,
+    own: Own<'_>,
     left: &mut Left,
     visit: &mut dyn FnMut(Found<'_>) -> io::Result<()>,
 ) -> io::Result<()> {
@@ -73,7 +75,7 @@ pub(super) fn walk(
             let mut found = |kind: Kind<'_>| {
                 visit(Found {
                     below,
-                    changed: metadata.mtime(),
+                    changed: seconds(&metadata),
                     kind,
                 })
             };
@@ -100,7 +102,7 @@ pub(super) fn walk(
                 found(Kind::File {
                     path: &path,
                     bytes: metadata.len(),
-                    runs: metadata.permissions().mode() & 0o111 != 0,
+                    runs: files::runs(&metadata),
                 })?;
             }
         }
@@ -108,9 +110,18 @@ pub(super) fn walk(
     Ok(())
 }
 
-fn is_left(path: &Path, metadata: &Metadata, own: Own) -> bool {
+fn is_left(path: &Path, metadata: &Metadata, own: Own<'_>) -> bool {
     path.file_name().is_some_and(|name| name == VAULT_KEY)
-        || own == Some((metadata.dev(), metadata.ino()))
+        || own.is_some_and(|own| files::identity(path, metadata).as_ref() == Some(own))
+}
+
+/// When it was last changed, in seconds since 1970.
+fn seconds(metadata: &Metadata) -> i64 {
+    let modified = metadata.modified().ok();
+    let since = modified.and_then(|at| at.duration_since(UNIX_EPOCH).ok());
+    since.map_or(0, |since| {
+        i64::try_from(since.as_secs()).unwrap_or(i64::MAX)
+    })
 }
 
 /// Where a link leads, told from where it is, when that is inside `root`. It is the real place,

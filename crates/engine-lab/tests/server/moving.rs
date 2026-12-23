@@ -4,10 +4,10 @@ use std::{
     collections::HashMap,
     fs,
     io::Read,
-    os::unix::fs::symlink,
     path::{Path, PathBuf},
 };
 
+use anarchy_platform::files::symlink;
 use anarchy_server::{export, restore};
 use flate2::read::GzDecoder;
 use rusqlite::Connection;
@@ -98,9 +98,12 @@ async fn lived_in() -> Result<(Running, Tab)> {
             ("own/plan.md", "the plan"),
         ],
     )?;
-    symlink(root.join("secret.txt"), root.join("a/site/leaves"))?;
-    symlink("../../secret.txt", root.join("a/site/climbs"))?;
-    symlink(root.join("a/site/index.html"), root.join("a/site/stays"))?;
+    // Written with the separator of this system, which a link does not take otherwise.
+    let site = root.join("a").join("site");
+    symlink(&root.join("secret.txt"), &site.join("leaves"))?;
+    let climbs: PathBuf = ["..", "..", "secret.txt"].iter().collect();
+    symlink(&climbs, &site.join("climbs"))?;
+    symlink(&site.join("index.html"), &site.join("stays"))?;
     let mut tab = running.tab().await?;
     for project in ["a/site", "b/site"] {
         let path = root.join(project);

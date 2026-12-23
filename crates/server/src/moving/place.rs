@@ -55,7 +55,8 @@ impl Kept {
     }
 
     fn too_broad(&self, path: &Path) -> bool {
-        path == Path::new("/")
+        // The top of everything, or of a drive.
+        path.parent().is_none()
             || self
                 .home
                 .as_ref()
@@ -126,10 +127,15 @@ impl Places {
             .iter()
             .filter(|top| folder.starts_with(&top.path))
             .max_by_key(|top| top.path.components().count())?;
-        let mut moved = Path::new(PROJECTS).join(&top.name);
-        let below = folder.strip_prefix(&top.path).ok()?;
-        moved.extend(below.components());
-        moved.into_os_string().into_string().ok()
+        // Where it goes is written as that machine writes paths, whatever this one is.
+        let mut moved = format!("{PROJECTS}/{}", top.name);
+        for part in folder.strip_prefix(&top.path).ok()?.components() {
+            if !moved.ends_with('/') {
+                moved.push('/');
+            }
+            moved.push_str(part.as_os_str().to_str()?);
+        }
+        Some(moved)
     }
 }
 

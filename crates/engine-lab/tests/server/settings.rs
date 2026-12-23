@@ -43,7 +43,11 @@ fn kept_in_clear(running: &Running, text: &str) -> Result<bool> {
     let mut found = false;
     for entry in fs::read_dir(running.folders.root.path().join("data"))? {
         let path = entry?.path();
-        if path.is_file() {
+        // Neither holds what was stored, and Windows refuses to read what a lock is held on.
+        let locks = path
+            .extension()
+            .is_some_and(|extension| extension == "lock" || extension == "db-shm");
+        if path.is_file() && !locks {
             let bytes = fs::read(path)?;
             found |= bytes
                 .windows(text.len())
@@ -56,7 +60,7 @@ fn kept_in_clear(running: &Running, text: &str) -> Result<bool> {
 #[tokio::test]
 async fn the_tools_say_how_they_stand_and_sign_in() -> Result<()> {
     let running = Running::start().await?;
-    fs::remove_file(running.folders.root.path().join("codex"))?;
+    running.folders.uninstall("codex")?;
     let mut tab = running.tab().await?;
 
     let settings = tab.settings(json!({"type": "settings"})).await?;

@@ -29,16 +29,6 @@ async fn attach(team: &Team, id: &ConversationId) -> Result<PathBuf> {
     Ok(team.core.attachment(attachment.id).await?.1)
 }
 
-async fn until_gone(path: &Path) -> Result<()> {
-    for _ in 0..500 {
-        if !path.exists() {
-            return Ok(());
-        }
-        tokio::time::sleep(Duration::from_millis(10)).await;
-    }
-    bail!("{} is still there", path.display())
-}
-
 #[tokio::test]
 async fn deleting_stops_who_works_there_and_takes_the_files() -> Result<()> {
     for engine in ENGINES {
@@ -96,8 +86,10 @@ async fn deleting_ends_the_process_kept_warm() -> Result<()> {
 
     team.core.remove_conversation(id).await?;
 
-    for process in ids {
-        until_gone(&Path::new("/proc").join(process.to_string())).await?;
+    let mut processes = Vec::new();
+    for id in ids {
+        processes.push(id.to_string().parse()?);
     }
+    engine_lab::until_stopped(&processes).await?;
     Ok(())
 }

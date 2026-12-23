@@ -17,9 +17,13 @@ env:
 
 jobs:
   lint:
-    name: Lint
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    name: Lint on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -31,26 +35,41 @@ jobs:
       # Hearing is behind a feature, since it links a library of its own.
       - name: Lint the hearing
         if: ${{ !cancelled() }}
+        shell: bash
         run: |
           SHERPA_ONNX_LIB_DIR=$(docker/sherpa-lib "$RUNNER_TEMP/sherpa")
           export SHERPA_ONNX_LIB_DIR
           cargo clippy --package anarchy-voice --features sherpa --all-targets --locked -- -D warnings
 
   test:
-    name: Test
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    name: Test on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      # The fake tool runs what an agent would in `sh`, and the tests need the short names of files.
+      - name: What the tests take for granted
+        if: runner.os == 'Windows'
+        run: |
+          fsutil 8dot3name set C: 0
+          "PATH=$env:PATH;C:\Program Files\Git\usr\bin" >> $env:GITHUB_ENV
       - run: cargo test --workspace --locked --no-fail-fast
 
   measure:
-    name: Measure
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    name: Measure on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    timeout-minutes: 30
     env:
       # The versions the engine was written against. Change them only together with a green run.
       CLAUDE_CODE: "@anthropic-ai/claude-code@2.1.354"
@@ -60,7 +79,21 @@ jobs:
         with:
           persist-credentials: false
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - run: cargo build --release --locked --package engine-lab
+      - run: cargo build --release --locked --package engine-lab --package anarchy-server
+      - name: From the start to saying it is well
+        shell: bash
+        run: |
+          mkdir web && echo '<title>t</title>' > web/index.html
+          program=target/release/anarchy-bot
+          # The first start makes the database; the others find it.
+          for run in 1 2 3 4 5; do
+            before=$(date +%s%N)
+            $program --data data --web web > /dev/null &
+            until $program health 2> /dev/null; do sleep 0.01; done
+            echo "start $run: $((($(date +%s%N) - before) / 1000000)) ms"
+            kill %1
+            wait %1 || true
+          done
       - name: What the engine adds
         run: target/release/measure overhead 5000
       - name: What the core adds
@@ -73,14 +106,17 @@ jobs:
         run: target/release/measure browser 150000
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: measure
+          name: measure-${{ matrix.os }}
           path: target/release/measure
           retention-days: 7
       - name: Install the real tools
+        shell: bash
         run: npm install --global "$CLAUDE_CODE" "$CODEX"
       # No account and no key here: this checks the start, the handshake and the refusal.
       - name: Claude Code, signed out
+        shell: bash
         run: target/release/measure signed-out claude "$(command -v claude)"
       - name: Codex, signed out
         if: ${{ !cancelled() }}
+        shell: bash
         run: target/release/measure signed-out codex "$(command -v codex)"

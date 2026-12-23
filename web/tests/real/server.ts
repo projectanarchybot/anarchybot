@@ -1,7 +1,7 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { openNewConversation } from '../organize'
 import { once } from 'node:events'
-import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
+import { copyFile, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
@@ -9,6 +9,12 @@ import { test as base, expect, type Page } from '@playwright/test'
 
 /** Where cargo leaves the programs. */
 export const PROGRAMS = resolve(process.env.PROGRAMS ?? '../target/debug')
+
+/** Has the fake tool under the name of one it stands for. A link takes a right not everyone has there. */
+const install = (home: string, tool: string): Promise<void> =>
+  process.platform === 'win32'
+    ? copyFile(join(PROGRAMS, 'fake-cli.exe'), join(home, `${tool}.exe`))
+    : symlink(join(PROGRAMS, 'fake-cli'), join(home, tool))
 
 /** The program people run, with the fake tools in place of Claude Code and Codex, in a home folder of its own. */
 export class RealServer {
@@ -35,9 +41,14 @@ export class RealServer {
     await mkdir(join(server.home, 'loja/src'), { recursive: true })
     await mkdir(join(server.home, 'site/.git'), { recursive: true })
     for (const tool of ['claude', 'codex']) {
-      await symlink(join(PROGRAMS, 'fake-cli'), join(server.home, tool))
+      await install(server.home, tool)
       // The mark by which the fake tool knows it has an account.
       await writeFile(join(server.home, `${tool}.signed-in`), '')
+    }
+    // Where the sign-in of Codex cannot be shared, the server has one of its own.
+    if (process.platform === 'win32') {
+      await mkdir(join(server.home, 'data/codex'), { recursive: true })
+      await writeFile(join(server.home, 'data/codex/signed-in'), '')
     }
     await server.run()
     return server
@@ -50,7 +61,7 @@ export class RealServer {
     const program = spawn(
       join(PROGRAMS, 'anarchy-bot'),
       Object.entries(options).flatMap(([name, value]) => [`--${name}`, value]),
-      { env: { ...process.env, HOME: this.home }, stdio: ['ignore', 'pipe', 'inherit'] },
+      { env: { ...process.env, HOME: this.home, USERPROFILE: this.home }, stdio: ['ignore', 'pipe', 'inherit'] },
     )
     this.#process = program
     for await (const line of createInterface({ input: program.stdout })) {
@@ -85,7 +96,8 @@ export class RealServer {
 
   async remove(): Promise<void> {
     await this.stop('SIGKILL')
-    await rm(this.home, { recursive: true, force: true })
+    // Windows holds a folder for a moment after the processes in it were killed.
+    await rm(this.home, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 })
   }
 }
 
@@ -127,6 +139,12 @@ export async function begin(page: Page, request: string): Promise<void> {
   await dialog.getByRole('textbox', { name: 'O que você precisa' }).fill(request)
   await page.keyboard.press('Enter')
   await expect(dialog).toHaveCount(0)
+}
+
+/** There are `count` messages and nobody is still answering. */
+export async function settled(page: Page, count: number): Promise<void> {
+  await expect(page.locator('article')).toHaveCount(count)
+  await expect(page.locator('.caret')).toHaveCount(0)
 }
 
 export async function say(page: Page, text: string): Promise<void> {

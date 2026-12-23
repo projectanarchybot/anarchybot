@@ -9,7 +9,7 @@ async fn every_refusal_carries_its_reason() -> Result<()> {
     let running = Running::start().await?;
     let root = running.folders.root.path().to_owned();
     fs::write(root.join("claude.refuse"), "")?;
-    fs::remove_file(root.join("codex"))?;
+    running.folders.uninstall("codex")?;
     let mut tab = running.tab().await?;
     tab.new_agent("Nina").await?;
 

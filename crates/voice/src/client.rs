@@ -12,9 +12,10 @@ use std::{
     },
 };
 
+use anarchy_platform::process::{self, Helper};
 use tokio::{
     io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
-    process::{Child, ChildStdin, ChildStdout, Command},
+    process::{ChildStdin, ChildStdout, Command},
     sync::mpsc,
 };
 
@@ -43,7 +44,7 @@ struct Running {
     input: tokio::sync::Mutex<ChildStdin>,
     waiting: Waiting,
     /// Killed with the client.
-    _child: Child,
+    _child: Helper,
 }
 
 /// Cheap to clone: the clones share the program.
@@ -212,17 +213,13 @@ impl Client {
         if let Some(running) = running.as_mut() {
             return Ok(Arc::clone(running));
         }
-        let mut child = Command::new(&self.0.program)
+        let mut command = Command::new(&self.0.program);
+        command
             .arg("--data")
             .arg(&self.0.data)
             .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .kill_on_drop(true)
-            .spawn()
-            .map_err(ClientError::Program)?;
-        let (Some(input), Some(output)) = (child.stdin.take(), child.stdout.take()) else {
-            return Err(ClientError::Gone);
-        };
+            .stdout(Stdio::piped());
+        let (child, input, output) = process::helper(command).map_err(ClientError::Program)?;
         let started = Arc::new(Running {
             input: tokio::sync::Mutex::new(input),
             waiting: Waiting::default(),

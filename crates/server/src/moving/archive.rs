@@ -23,7 +23,7 @@ const FILE_MODE: u32 = 0o644;
 
 /// Writes the whole archive into `into`, which is slow to take it: nothing is held but what is on
 /// its way.
-pub(super) fn write(ready: &Ready, into: impl Write, own: Own) -> io::Result<()> {
+pub(super) fn write(ready: &Ready, into: impl Write, own: Own<'_>) -> io::Result<()> {
     let mut tar = Builder::new(GzEncoder::new(into, Compression::fast()));
     let stem = format!("anarchy-{}", ready.stamp);
     add_file(
@@ -62,7 +62,7 @@ fn add_top(
     name: &Path,
     top: &Top,
     ready: &Ready,
-    own: Own,
+    own: Own<'_>,
     left: &mut Left,
 ) -> io::Result<()> {
     // The folder of the projects is there already.
