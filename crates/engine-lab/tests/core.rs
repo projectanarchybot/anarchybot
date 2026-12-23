@@ -40,6 +40,8 @@ mod limits;
 mod long;
 #[path = "core/mail.rs"]
 mod mail;
+#[path = "core/meetings.rs"]
+mod meetings;
 #[path = "core/memory.rs"]
 mod memory;
 #[path = "core/oauth.rs"]

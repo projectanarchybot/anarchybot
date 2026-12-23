@@ -112,6 +112,9 @@ impl Core {
     /// Fails when there is no such routine or agent, the folder is gone or the last run has not
     /// ended.
     pub async fn run_routine(&self, id: RoutineId, by: PersonId) -> Result<(), CoreError> {
+        if self.inner.meet_by_routine(&id, false, None).await? {
+            return Ok(());
+        }
         let routine = self.inner.store.routine(id).await?;
         let task = routine.plan.task.clone();
         let found = Found::default();
@@ -261,6 +264,14 @@ impl Inner {
                     self.store.end_routine(id).await?;
                     self.tell(Event::Routines);
                 }
+                continue;
+            }
+            // The routine of a meeting begins it, and writes no task.
+            if self.meet_by_routine(&id, true, Some(next)).await? {
+                if over {
+                    self.store.end_routine(id).await?;
+                }
+                self.tell(Event::Routines);
                 continue;
             }
             let check = routine.plan.rules.check.as_ref();

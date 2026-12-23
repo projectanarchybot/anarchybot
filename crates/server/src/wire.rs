@@ -18,12 +18,12 @@ use anarchy_store::{
     Finding, FindingId, Flow, FlowId, FlowRun, FlowRunId, FolderId, Former, Found, Group, GroupId,
     Handoff, Home, InvitationId, Item, ItemChange, ItemId, KindCount, Language, ListChange,
     LivePage, LivePageId, LivePageLine, Made, MailAccountId, MailAwaited, MailDraft, MailDraftId,
-    MemoryOverview, MemoryPage, Message, MessageId, Mode, Money, MonthUsage, Note, NoteId,
-    NoticeKinds, NoticePreferences, NoticeWay, PageDraft, PageFound, PageId, PageVersion, PathStep,
-    PersonId, PersonName, Persona, PersonalData, Profile, ProjectId, ProposalId, ProviderId, Quiet,
-    Quote, Reaction, Role, Routine, RoutineId, RoutinePlan, Rule, SecretId, Shape, ShownSource,
-    Sign, SitePasswordId, Skill, SkillDraft, SkillId, SkillVersion, SkillsOverview, Spare, Stage,
-    Step, StepKind, Teamwork, Trip, Trust, Verdict, Wait, WaitId,
+    Meeting, MeetingEdit, MeetingId, MemoryOverview, MemoryPage, Message, MessageId, Mode, Money,
+    MonthUsage, Note, NoteId, NoticeKinds, NoticePreferences, NoticeWay, PageDraft, PageFound,
+    PageId, PageVersion, PathStep, PersonId, PersonName, Persona, PersonalData, Profile, ProjectId,
+    ProposalId, ProviderId, Quiet, Quote, Reaction, Role, Routine, RoutineId, RoutinePlan, Rule,
+    SecretId, Shape, ShownSource, Sign, SitePasswordId, Skill, SkillDraft, SkillId, SkillVersion,
+    SkillsOverview, Spare, Stage, Step, StepKind, Teamwork, Trip, Trust, Verdict, Wait, WaitId,
 };
 use axum::extract::ws::Utf8Bytes;
 use serde::{Deserialize, Serialize};
@@ -249,7 +249,37 @@ pub(crate) enum Command {
         english: bool,
     },
     VoiceCancel,
-    /// Calls the one bot of a conversation. The sound then comes and goes in binary frames.
+    /// Marks a meeting of the group of a conversation, when none is marked. `zone` is the one of
+    /// the browser.
+    MeetingPlan {
+        conversation_id: ConversationId,
+        zone: String,
+    },
+    MeetingSave {
+        id: MeetingId,
+        edit: MeetingEdit,
+    },
+    MeetingStart {
+        id: MeetingId,
+    },
+    MeetingPass {
+        id: MeetingId,
+    },
+    MeetingEnd {
+        id: MeetingId,
+    },
+    /// Turns the switch of a task of the record.
+    MeetingKeep {
+        id: MeetingId,
+        point: String,
+        kept: bool,
+    },
+    /// Puts on the board the tasks switched on.
+    MeetingConfirm {
+        id: MeetingId,
+    },
+    /// Calls the bot of a conversation, or joins the meeting of its group. The sound then comes
+    /// and goes in binary frames.
     CallStart {
         conversation_id: ConversationId,
         language: SpokenLanguage,
@@ -1156,6 +1186,9 @@ impl Command {
                 conversation_id, ..
             }
             | Self::CallStart {
+                conversation_id, ..
+            }
+            | Self::MeetingPlan {
                 conversation_id, ..
             }
             | Self::Older {
@@ -2111,6 +2144,8 @@ pub(crate) struct Conversation {
     /// The ended calls, the oldest first.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub(crate) calls: Vec<Call>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) meetings: Vec<Meeting>,
     /// Where the person stopped, when they come back after days.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) recap: Option<Recap>,
@@ -2410,6 +2445,10 @@ pub(crate) enum Change {
         conversation_id: ConversationId,
         calls: Vec<Call>,
     },
+    Meetings {
+        conversation_id: ConversationId,
+        meetings: Vec<Meeting>,
+    },
     Changes {
         conversation_id: ConversationId,
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -2642,6 +2681,16 @@ impl Change {
                 Self::Calls {
                     conversation_id,
                     calls,
+                },
+            ),
+            Event::Meetings {
+                conversation_id,
+                meetings,
+            } => (
+                conversation_id.clone(),
+                Self::Meetings {
+                    conversation_id,
+                    meetings,
                 },
             ),
             Event::Changes {

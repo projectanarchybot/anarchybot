@@ -184,6 +184,13 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::BringBack { .. }
         | Command::KeepHere { .. }
         | Command::Separate { .. }
+        | Command::MeetingPlan { .. }
+        | Command::MeetingSave { .. }
+        | Command::MeetingStart { .. }
+        | Command::MeetingPass { .. }
+        | Command::MeetingEnd { .. }
+        | Command::MeetingKeep { .. }
+        | Command::MeetingConfirm { .. }
         | Command::CallStart { .. }
         | Command::CallBack { .. }
         | Command::CallHangUp { .. }
@@ -327,7 +334,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 289);
+        assert_eq!(kinds.len(), 296);
         Ok(())
     }
 }
