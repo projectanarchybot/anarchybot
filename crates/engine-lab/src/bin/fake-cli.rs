@@ -707,6 +707,7 @@ fn asked_by_name(prompt: &str) -> Option<&str> {
         "tool settings_",
         "tool note_to_person ",
         "tool ask_teammate ",
+        "tool browser_open ",
     ];
     let asked = text == "slow" || used.iter().any(|tool| text.starts_with(tool));
     (name != "the person" && asked).then_some(text)
