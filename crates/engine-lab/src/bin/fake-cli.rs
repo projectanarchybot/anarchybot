@@ -1334,7 +1334,7 @@ fn codex_turn(params: &Value, turn: &str, given: &Given, stop: &AtomicBool, answ
         format!("echo seen: {}", names.collect::<Vec<_>>().join(" "))
     });
     let prompt = match &seen {
-        Some(seen) if prompt.starts_with("seen") => seen,
+        Some(seen) if prompt.lines().any(|line| line == "seen") => seen,
         _ => prompt,
     };
     let end = Turn {

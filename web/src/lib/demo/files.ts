@@ -1,6 +1,5 @@
 /** The files of the drawing, and what the app of the files does with them in the demo. */
 import { Refusal, type ShelfChange, type FileEntry, type FileFolder, type FilesQuestion, type SheetCell, type SheetView, type TextFile } from '../protocol'
-import { newId } from '../route'
 import { at, DAY, yesterday } from './data'
 import { replaced, without } from './settings'
 
