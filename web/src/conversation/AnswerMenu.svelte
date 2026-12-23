@@ -24,7 +24,8 @@
 </script>
 
 {#if items.length > 0}
-  <span class="-my-2 flex opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 focus-within:opacity-100">
+  <!-- With no voice it takes no height, so that the answers stay as tall as they were. -->
+  <span class={['flex opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 focus-within:opacity-100', listens ? '-my-2' : '-my-2.5']}>
     <RowMenu label={t.voice.options} size={44} {items} />
   </span>
 {/if}
