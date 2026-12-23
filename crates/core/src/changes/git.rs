@@ -23,6 +23,8 @@ use crate::CoreError;
 const PATIENCE: Duration = Duration::from_secs(10);
 /// More output than this is not something to show.
 const OUTPUT_LIMIT: u64 = 32 * 1024 * 1024;
+/// How many times the files of a folder that changes meanwhile are looked at.
+const ADDED_AT_MOST: usize = 3;
 /// A link to another repository, whose files are not ours to show.
 const GITLINK: u32 = 0o160_000;
 /// Files bigger than this are named but not opened.
@@ -167,11 +169,16 @@ impl Git {
     /// The tree of the working folder.
     pub(super) async fn add_all(&self) -> Result<String, CoreError> {
         let add = ["add", "--all", "--ignore-errors"];
-        match self.run("index", &add, Vec::new()).await {
-            // A file that cannot be read is left out.
-            Ok(_) | Err(CoreError::Git(_)) => self.write_tree().await,
-            Err(error) => Err(error),
+        for _ in 0..ADDED_AT_MOST {
+            match self.run("index", &add, Vec::new()).await {
+                Ok(_) => break,
+                // A file that cannot be read is left out. One that goes away while Git looks at it
+                // makes it give up on all of them, so it looks again.
+                Err(CoreError::Git(_)) => {}
+                Err(error) => return Err(error),
+            }
         }
+        self.write_tree().await
     }
 
     /// The files that differ between two trees.
