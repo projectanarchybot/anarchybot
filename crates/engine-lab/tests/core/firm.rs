@@ -53,14 +53,14 @@ async fn a_service_down_for_too_long_is_told() -> Result<()> {
     })
     .await?;
 
-    until_it_fails(&team, &nina, "down other", FailureKind::Overloaded).await
+    until_it_fails(&team, &nina, "down fake", FailureKind::Overloaded).await
 }
 
 #[tokio::test]
 async fn the_wait_for_a_service_can_be_stopped() -> Result<()> {
     let (team, nina) = team_of_one(Engine::Claude, 4).await?;
     let mut events = team.core.watch();
-    let id = team.converse(&[&nina], "down other").await?;
+    let id = team.converse(&[&nina], "down fake").await?;
     until_state(&mut events, &id, &nina, down).await?;
 
     stop(&team, &mut events, &id, &nina).await?;
