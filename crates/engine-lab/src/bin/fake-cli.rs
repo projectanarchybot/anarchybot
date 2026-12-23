@@ -126,10 +126,11 @@ fn told(said: &mpsc::Receiver<Told>, stop: &AtomicBool) -> Option<Told> {
     None
 }
 
-/// What it was asked, without the line of the time that ends every turn, which no test can know.
-fn without_the_time(prompt: &str) -> &str {
-    let time = prompt.rsplit_once("\n\n[Now for the person: ");
-    time.map_or(prompt, |(asked, _)| asked)
+/// What it was asked, and apart from it what ends every turn: the day, which begins with the time
+/// no test can know.
+fn without_the_day(prompt: &str) -> (&str, &str) {
+    let day = prompt.rsplit_once("\n\n[Now for the person: ");
+    day.unwrap_or((prompt, ""))
 }
 
 /// Tells one use of a tool from another, in the whole process.
@@ -150,6 +151,8 @@ enum End {
 
 struct Turn<'a> {
     prompt: &'a str,
+    /// What it was told of the day.
+    day: &'a str,
     /// What the engine was told about the session: the flag and id, or the thread.
     session: &'a str,
     stop: &'a AtomicBool,
@@ -371,6 +374,7 @@ impl Turn<'_> {
             }
             "session" => (self.say)(self.session),
             "told" => (self.say)(self.told),
+            "day" => (self.say)(self.day),
             // Writes, deletes and commits as an agent with commands would.
             "sh" => (self.say)(if shell(self.folder, argument) {
                 "done"
@@ -622,9 +626,8 @@ fn claude() -> io::Result<()> {
         let (sender, said) = mpsc::channel();
         saying = Some(sender);
         running = Some(thread::spawn(move || {
-            let prompt = message["message"]["content"][0]["text"]
-                .as_str()
-                .map_or("", without_the_time);
+            let text = message["message"]["content"][0]["text"].as_str();
+            let (prompt, day) = without_the_day(text.unwrap_or_default());
             let given = ClaudeGiven {
                 session: &session,
                 read_also: &read_also,
@@ -634,7 +637,7 @@ fn claude() -> io::Result<()> {
                 has_tools,
                 said,
             };
-            claude_turn(prompt, &given, &stop, &answers);
+            claude_turn((prompt, day), &given, &stop, &answers);
         }));
     }
     Ok(())
@@ -767,7 +770,12 @@ struct ClaudeGiven<'a> {
     said: mpsc::Receiver<Told>,
 }
 
-fn claude_turn(prompt: &str, given: &ClaudeGiven, stop: &AtomicBool, answers: &Answers) {
+fn claude_turn(
+    (prompt, day): (&str, &str),
+    given: &ClaudeGiven,
+    stop: &AtomicBool,
+    answers: &Answers,
+) {
     emit(&json!({"type": "system", "subtype": "init", "session_id": "fake"}).to_string());
     let say = |text: &str| {
         let delta = json!({"type": "text_delta", "text": text});
@@ -780,6 +788,7 @@ fn claude_turn(prompt: &str, given: &ClaudeGiven, stop: &AtomicBool, answers: &A
     let key = std::env::var("ANTHROPIC_API_KEY").ok();
     let end = Turn {
         prompt,
+        day,
         session: given.session,
         stop,
         folder: Path::new("."),
@@ -1082,11 +1091,11 @@ fn codex_turn(params: &Value, turn: &str, given: &Given, stop: &AtomicBool, answ
     let notify = |method: &str, params: Value| {
         emit(&json!({"method": method, "params": params}).to_string());
     };
-    let prompt = params["input"][0]["text"]
-        .as_str()
-        .map_or("", without_the_time);
+    let text = params["input"][0]["text"].as_str();
+    let (prompt, day) = without_the_day(text.unwrap_or_default());
     let end = Turn {
         prompt,
+        day,
         session: thread.as_str().unwrap_or_default(),
         stop,
         folder: Path::new(given.folder),

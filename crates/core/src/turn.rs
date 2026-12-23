@@ -659,7 +659,7 @@ impl Inner {
             (None, None, Some(wake)) => prompt::woken(&turn.news, wake),
             (None, None, None) => prompt::prompt(&turn.news),
         };
-        let time = self.time_line(turn.id).await;
+        let day = self.day_line(turn).await;
         let current = prompt::briefing(&turn.agent, draft.toolbox.brief());
         let kept = session.and(turn.briefing.as_ref());
         let (began, changes) = match kept {
@@ -674,7 +674,7 @@ impl Inner {
         let news = with_interruption(told, interrupted, &turn.unfinished)
             + &self.files.told(&turn.conversation_id, &turn.files, false)
             + &changes
-            + &time;
+            + &day;
         let answer = self
             .engines
             .answer(
@@ -703,7 +703,7 @@ impl Inner {
                 let story = with_answers(story, &turn.answered);
                 with_interruption(story, interrupted, &turn.unfinished)
                     + &self.files.told(&turn.conversation_id, &turn.files, true)
-                    + &time
+                    + &day
             }
             Err(error) => {
                 log("could not read the conversation again", &error);

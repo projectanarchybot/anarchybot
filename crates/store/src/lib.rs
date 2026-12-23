@@ -19,6 +19,7 @@ mod changes;
 mod checks;
 mod connectors;
 mod conversations;
+mod day;
 mod error;
 mod files;
 mod flows;
@@ -78,6 +79,7 @@ pub use browsers::Browser;
 pub use calendar::{CalendarObject, CalendarSource, CalendarSync, KeptObject};
 pub use connectors::Connector;
 pub use conversations::{Removed, Sent};
+pub use day::{Around, DayKept};
 pub use error::StoreError;
 pub use files::{make_folder, open_to_agents};
 pub use flows::{

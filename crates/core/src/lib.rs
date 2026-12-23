@@ -14,6 +14,7 @@ mod checks;
 mod choose;
 mod connectors;
 mod conversations;
+mod day;
 mod engines;
 mod error;
 mod event;

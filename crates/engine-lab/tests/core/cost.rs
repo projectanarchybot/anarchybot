@@ -1,13 +1,15 @@
 //! What each request costs: a session that is resumed gets the beginning it had, to the letter,
 //! and what changed since goes in the message, once.
 
-use anarchy_store::{AgentId, Answer, Autonomy, ConversationId, Engine, Profile, Tools};
+use anarchy_store::{AgentId, Answer, Autonomy, ConversationId, Engine, PersonId, Profile, Tools};
 use anyhow::{Context, Result};
 use engine_lab::Team;
+use jiff::Timestamp;
 use serde_json::json;
 
 use super::{
-    ENGINES, asked_of_person, converse_and_wait, fake, last_text, send_and_wait, until_done,
+    ENGINES, asked_of_person, converse_and_wait, fake, joined, last_text, send_and_wait,
+    team_of_one, until_done,
 };
 
 const NOTE: &str = "What you were told at the start of this conversation changed since.";
@@ -103,5 +105,31 @@ async fn a_permission_taken_away_holds_at_the_next_use_of_a_tool() -> Result<()>
         // The second is not even asked about.
         assert_eq!(last_text(&team, &id).await?, "yes no ", "{engine:?}");
     }
+    Ok(())
+}
+
+/// A task of a person for yesterday, so it is open whatever the zone.
+async fn late(team: &Team, owner: PersonId, title: &str) -> Result<()> {
+    let yesterday = Timestamp::now().checked_sub(jiff::SignedDuration::from_hours(24))?;
+    let day = yesterday.strftime("%Y-%m-%d").to_string();
+    let input = serde_json::from_value(json!({"kind": "task", "title": title, "date": day}))?;
+    team.core.save_item(owner, input).await?;
+    Ok(())
+}
+
+#[tokio::test]
+async fn the_day_goes_after_the_message_and_only_to_who_may_see_it() -> Result<()> {
+    let (team, nina) = team_of_one(Engine::Claude, 4).await?;
+    let marta = joined(&team, "Marta").await?;
+    late(&team, PersonId::owner(), "Pagar a luz").await?;
+    late(&team, marta, "Comprar o presente").await?;
+
+    let id = converse_and_wait(&team, &nina, "day").await?;
+    let day = last_text(&team, &id).await?;
+    let told = say(&team, &nina, &id, "told").await?;
+
+    assert!(day.contains("Pagar a luz"), "{day}");
+    assert!(!day.contains("presente"), "{day}");
+    assert!(!told.contains("Pagar a luz"), "{told}");
     Ok(())
 }

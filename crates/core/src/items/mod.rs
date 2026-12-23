@@ -9,7 +9,7 @@ pub(crate) mod tools;
 
 use anarchy_store::{
     ConversationId, Item, ItemChange, ItemFilter, ItemId, MessageId, NewMessage, PersonId,
-    ProjectId, Quiet, Sealed, Sight, Stage, Start, StoreError, TurnId, Undo, Undone,
+    ProjectId, Quiet, Sealed, Sight, Stage, Start, StoreError, Undo, Undone,
 };
 use std::sync::PoisonError;
 
@@ -18,6 +18,7 @@ use serde_json::{Map, Value, json};
 
 use crate::{
     Core, CoreError, Event, Inner,
+    day::zone_named,
     items::{
         change::Writing,
         kinds::{Kind, Type},
@@ -303,33 +304,7 @@ impl Inner {
     pub(crate) async fn zone_of(&self, sight: Sight) -> Result<(TimeZone, String), StoreError> {
         let person = sight.unwrap_or_else(PersonId::owner);
         let kept = self.store.person_time(person).await?.zone;
-        let known = kept.and_then(|name| Some((TimeZone::get(&name).ok()?, name)));
-        Ok(known.unwrap_or_else(|| {
-            let zone = TimeZone::system();
-            let name = zone.iana_name().unwrap_or("UTC").to_owned();
-            (zone, name)
-        }))
-    }
-
-    /// What a turn is told of the time, which the model cannot know: as whoever it answers reads
-    /// it. It goes after all else, so that what comes before stays cached.
-    pub(crate) async fn time_line(&self, turn: TurnId) -> String {
-        let zone = async {
-            let asker = self.store.turn_asker(turn).await?;
-            self.zone_of(asker).await
-        };
-        match zone.await {
-            Ok((zone, name)) => {
-                let time = schedule::local(&zone, now())
-                    .map(|time| time.strftime("%A %Y-%m-%d %H:%M").to_string())
-                    .unwrap_or_default();
-                format!("\n\n[Now for the person: {time}, {name}]")
-            }
-            Err(error) => {
-                log("could not read the time zone of the person", &error);
-                String::new()
-            }
-        }
+        Ok(zone_named(kept))
     }
 
     /// What a person writes from the screen or the chat.
