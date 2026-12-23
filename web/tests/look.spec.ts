@@ -200,6 +200,15 @@ const telegram = async (page: Page) => {
   await expect(page.getByRole('dialog', { name: 'Telegram' })).toBeVisible()
 }
 
+/** Its dialog once the number is linked, with what is to be typed at the service. */
+const linkingNumber = async (page: Page) => {
+  await opening(/^WhatsApp/)(page)
+  const form = page.getByRole('dialog', { name: 'WhatsApp' })
+  for (const label of ['Identificação do número', 'Chave de acesso', 'Chave secreta do aplicativo']) await form.getByLabel(label).fill('100000000000001')
+  await page.keyboard.press('Enter')
+  await expect(form).toContainText('bot_request')
+}
+
 const newAddress = async (page: Page) => {
   await opening('Criar novo endereço')(page)
   await page.getByRole('dialog').getByRole('button', { name: 'Criar novo endereço' }).click()
@@ -608,6 +617,8 @@ const screens: Screen[] = [
     { name: 'tablet-config-telegram', size: tablet },
     { name: 'celular-config-telegram', size: phone },
   ].map((screen): Screen => ({ ...screen, path: '/?scene=still#/configuracoes/avisos', prepare: telegram })),
+  { name: 'config-whatsapp', path: '/?scene=still#/configuracoes/avisos', prepare: linkingNumber },
+  { name: 'celular-config-whatsapp', path: '/?scene=still#/configuracoes/avisos', size: phone, prepare: linkingNumber },
   ...voiceScreens(),
   ...callScreens(),
 ]
