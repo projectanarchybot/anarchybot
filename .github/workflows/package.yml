@@ -111,6 +111,7 @@ jobs:
           Get-Item target\release\anarchy-bot-setup-x64.exe | ForEach-Object Length
       - name: Install, start, answer, update, stop and remove it
         if: runner.os == 'Windows'
+        timeout-minutes: 8
         shell: pwsh
         run: .github/scripts/windows-install-try.ps1 -Setup "$PWD\target\release\anarchy-bot-setup-x64.exe"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -34,16 +34,23 @@ function Healthy {
 
 function AutoStarts { [bool](Get-ItemProperty $run -Name anarchy-bot -ErrorAction SilentlyContinue) }
 
+# The addresses the port of the program is listened on.
+function Listening {
+    (Get-NetTCPConnection -LocalPort 4317 -State Listen -ErrorAction SilentlyContinue).LocalAddress
+}
+
 Install @('/TASKS=autostart')
 Check (Test-Path $program) 'the program is in the folder of the person'
 Check (Test-Path "$shortcuts\anarchy-bot.lnk") 'there is a shortcut'
-Check (AutoStarts) 'it starts with Windows, as asked'
+$said = (Get-ItemProperty $run -Name anarchy-bot).'anarchy-bot'
+Check ($said -eq "`"$app\anarchy-botw.exe`" start") 'it starts with Windows, as asked, with no window'
 
 $clock = [Diagnostics.Stopwatch]::StartNew()
 & $program start
 Check ($LASTEXITCODE -eq 0) 'it started'
 Write-Host "from start to healthy, the first time: $($clock.ElapsedMilliseconds) ms"
 Check (Healthy) 'it is well'
+Check ((@(Listening) -join ' ') -eq '127.0.0.1') 'only this computer reaches it'
 $page = curl.exe --fail --silent http://127.0.0.1:4317/
 Check ("$page" -match '<title>') 'the screen is inside the program'
 $link = & $program link --data $data
@@ -71,6 +78,16 @@ $clock.Restart()
 for ($i = 0; $i -lt 300 -and -not (Healthy); $i++) { Start-Sleep -Milliseconds 100 }
 Check (Healthy) 'the start with no window works'
 Write-Host "from start to healthy, with data: $($clock.ElapsedMilliseconds) ms"
+
+# Serving the other machines is a choice the person writes down.
+& $program stop
+Check ($LASTEXITCODE -eq 0) 'it stopped'
+Set-Content "$data\options.txt" '# the house', '--listen', '0.0.0.0', '--address', "http://$($env:COMPUTERNAME):4317"
+& $program start
+Check ($LASTEXITCODE -eq 0 -and (Healthy)) 'it started with what was written'
+Check (@(Listening) -contains '0.0.0.0') 'the other computers reach it'
+$page = curl.exe --silent --resolve "$($env:COMPUTERNAME):4317:127.0.0.1" "http://$($env:COMPUTERNAME):4317/"
+Check ("$page" -match '<title>') 'it answers by the name of the computer'
 
 # A server left running is ended by the removal.
 $removed = Start-Process "$app\unins000.exe" -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES' -Wait -PassThru
