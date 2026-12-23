@@ -4,7 +4,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
 const PACKAGE = 'anarchy.shared.generated'
-const HEADER = `// Made from the web by native/from-web.mjs. Never edit it here.\n@file:Suppress("ktlint")\n\npackage ${PACKAGE}\n\n`
+const HEADER = `// Made from the web by native/from-web.mjs. Never edit it here.\n@file:Suppress("ktlint", "REDUNDANT_CALL_OF_CONVERSION_METHOD")\n\npackage ${PACKAGE}\n\n`
 
 const text = (value) => JSON.stringify(value).replaceAll('$', '\\$')
 const list = (values) => `listOf(${values.map(text).join(', ')})`
