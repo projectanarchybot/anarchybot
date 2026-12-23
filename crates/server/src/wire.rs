@@ -7,17 +7,18 @@ use anarchy_core::{
     VoiceStatus,
 };
 use anarchy_store::{
-    AccountId, Adjustment, Agent, AgentId, AgentSpending, Answer, Approval, ApprovalId, Asked,
-    Attachment, AttachmentId, Automation, AutomationId, AutomationPlan, BrowserId, CalendarId,
-    Call, CallId, Chosen, Color, ConnectorError, ConnectorId, ConversationFolder, ConversationId,
-    Document, Engine, Fact, FactSubject, Finding, FindingId, Flow, FlowId, FlowRun, FlowRunId,
-    FolderId, Former, Found, Group, GroupId, Handoff, Home, InvitationId, Item, ItemChange, ItemId,
-    KindCount, Language, ListChange, MailAccountId, MailAwaited, MailDraft, MailDraftId,
-    MemoryOverview, MemoryPage, Message, MessageId, Mode, Money, MonthUsage, Note, NoteId,
-    NoticeKinds, NoticePreferences, NoticeWay, PageDraft, PageFound, PageId, PageVersion, PathStep,
-    PersonId, PersonName, Persona, Profile, ProjectId, ProposalId, ProviderId, Quiet, Role,
-    Routine, RoutineId, RoutinePlan, SecretId, Shape, Skill, SkillDraft, SkillId, SkillVersion,
-    SkillsOverview, Spare, Stage, Step, StepKind, Teamwork, Verdict, Wait, WaitId,
+    AccountId, Adjustment, Agent, AgentId, AgentSpending, Answer, Approval, ApprovalId,
+    Arrangeable, Arrangement, Asked, Attachment, AttachmentId, Automation, AutomationId,
+    AutomationPlan, BrowserId, CalendarId, Call, CallId, Chosen, Color, ConnectorError,
+    ConnectorId, ConversationFolder, ConversationId, Document, Engine, Fact, FactSubject, Finding,
+    FindingId, Flow, FlowId, FlowRun, FlowRunId, FolderId, Former, Found, Group, GroupId, Handoff,
+    Home, InvitationId, Item, ItemChange, ItemId, KindCount, Language, ListChange, MailAccountId,
+    MailAwaited, MailDraft, MailDraftId, MemoryOverview, MemoryPage, Message, MessageId, Mode,
+    Money, MonthUsage, Note, NoteId, NoticeKinds, NoticePreferences, NoticeWay, PageDraft,
+    PageFound, PageId, PageVersion, PathStep, PersonId, PersonName, Persona, Profile, ProjectId,
+    ProposalId, ProviderId, Quiet, Role, Routine, RoutineId, RoutinePlan, SecretId, Shape, Skill,
+    SkillDraft, SkillId, SkillVersion, SkillsOverview, Spare, Stage, Step, StepKind, Teamwork,
+    Verdict, Wait, WaitId,
 };
 use axum::extract::ws::Utf8Bytes;
 use serde::{Deserialize, Serialize};
@@ -437,6 +438,18 @@ pub(crate) enum Command {
     /// has a tab open.
     SetDevice {
         look: Look,
+    },
+    /// Takes one bot, group or app of whoever asks to another place: ahead of `before`, or last.
+    /// `pinned` keeps a bot or a group on top, and for an app says whether it is in the menu.
+    Arrange {
+        kind: Arrangeable,
+        id: String,
+        pinned: bool,
+        before: Option<String>,
+    },
+    /// The menu a browser already had, taken when whoever asks has none here.
+    StartMenu {
+        keys: Vec<String>,
     },
     /// What a sealed field holds.
     RevealItemField {
@@ -896,6 +909,10 @@ pub(crate) enum Notice<'a> {
     },
     Workspace {
         workspace: Workspace<'a>,
+    },
+    /// The order of whoever the tab is: sent as it opens, and again when it changes.
+    Arranged {
+        order: &'a Arrangement,
     },
     /// This browser is to look otherwise: a bot changed it when asked from here.
     Appearance {
@@ -1784,6 +1801,7 @@ impl Change {
             | Event::Memory
             | Event::Skills
             | Event::Connectors
+            | Event::Arranged { .. }
             | Event::Appearance { .. } => return None,
             Event::Adjusted {
                 conversation_id,

@@ -7,8 +7,8 @@
   import Bot from '../ui/Bot.svelte'
   import ContactRow from './ContactRow.svelte'
 
-  type Props = { conversation: ConversationSummary }
-  let { conversation }: Props = $props()
+  type Props = { conversation: ConversationSummary; pinned: boolean }
+  let { conversation, pinned }: Props = $props()
 
   const app = useApp()
   const [first, second] = $derived(app.agentsOf(conversation.agentIds))
@@ -22,8 +22,9 @@
   current={conversation.id === app.currentId}
   name={conversation.title}
   {answering}
+  {pinned}
   draggable={app.participates}
-  ondragstart={(event) => carry(event, conversation.id)}
+  ondragstart={(event) => app.participates && carry(event, conversation.id)}
 >
   {#snippet lead()}
     {#if first}<span class="absolute top-0 left-0"><Bot agent={first} size={28} state={app.stateOf(first.id)} /></span>{/if}

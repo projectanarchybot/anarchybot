@@ -7,6 +7,7 @@ mod accounts;
 mod adjustments;
 mod agents;
 mod approvals;
+mod arrangement;
 mod asked;
 mod asker;
 mod attachments;
@@ -78,6 +79,7 @@ use rusqlite::Connection;
 pub use accounts::{Account, Choices, Provider, Via, model_of};
 pub use adjustments::{Adjusted, Adjusting, Adjustment, Held, Removable};
 pub use approvals::{Ask, Settled};
+pub use arrangement::{Arrangeable, Arrangement, Move, Placed};
 pub use asked::counting;
 pub use automations::{
     AFTER, Automation, AutomationPlan, AutomationRun, BEFORE, BOT_DONE, BOT_FAILED, BOT_WAITS,

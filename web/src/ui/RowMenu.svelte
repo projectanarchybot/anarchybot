@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { Snippet } from 'svelte'
+  import { tick, type Snippet } from 'svelte'
   import { narrow } from '../lib/app.svelte'
   import { hangUnder } from './hang'
   import Icon from './Icon.svelte'
@@ -19,8 +19,29 @@
     trigger?: Snippet<[string]>
     /** What the menu is of, said at the top of it where it rises from below. */
     header?: Snippet
+    /** Before it shows, for items that depend on how things stand then. */
+    onopen?: () => void
+    /** Where it hangs, when not under its button. */
+    place?: (menu: HTMLElement, opener: HTMLElement) => void
+    /**
+     * Stays open when the finger that opened it is lifted, which a popover that closes by itself
+     * would not: a touch outside or Escape closes it.
+     */
+    stays?: boolean
   }
-  let { label, size = 40, icon = 'ellipsis', iconSize, look = 'bare', items, trigger, header }: Props = $props()
+  let {
+    label,
+    size = 40,
+    icon = 'ellipsis',
+    iconSize,
+    look = 'bare',
+    items,
+    trigger,
+    header,
+    onopen,
+    place = hangUnder,
+    stays = false,
+  }: Props = $props()
 
   const id = $props.id()
 
@@ -31,6 +52,18 @@
   function choose(item: Item) {
     menu?.hidePopover()
     item.chosen()
+  }
+
+  export function open(fromKeys = false): void {
+    if (menu?.matches(':popover-open')) return
+    menu?.showPopover()
+    if (fromKeys) void tick().then(() => menu?.querySelector('button')?.focus())
+  }
+
+  function touched({ target, clientX, clientY }: MouseEvent) {
+    if (target !== menu) return
+    const box = menu!.getBoundingClientRect()
+    if (clientX < box.left || clientX > box.right || clientY < box.top || clientY > box.bottom) menu!.hidePopover()
   }
 </script>
 
@@ -47,7 +80,14 @@
   style="--width: 224px"
   sheet
   bind:element={menu}
-  onbeforetoggle={(event) => event.newState === 'open' && menu && opener && hangUnder(menu, opener)}
+  popover={stays ? 'manual' : 'auto'}
+  onbeforetoggle={(event) => {
+    if (event.newState !== 'open' || !menu || !opener) return
+    onopen?.()
+    place(menu, opener)
+  }}
+  onclick={stays ? touched : undefined}
+  onkeydown={stays ? (event) => event.key === 'Escape' && menu?.hidePopover() : undefined}
 >
   {#if header && narrow.current}<div class="px-3.5 pb-3">{@render header()}</div>{/if}
   <ul class="flex flex-col gap-1">

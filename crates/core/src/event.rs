@@ -1,6 +1,6 @@
 use anarchy_store::{
-    Adjustment, AgentId, AgentTurn, Approval, Attachment, BrowserId, Call, Chosen, ConversationId,
-    Failure, FailureKind, Message, MessageId, Step, StepKind, TurnState,
+    Adjustment, AgentId, AgentTurn, Approval, Arrangement, Attachment, BrowserId, Call, Chosen,
+    ConversationId, Failure, FailureKind, Message, MessageId, PersonId, Step, StepKind, TurnState,
 };
 
 use crate::Changes;
@@ -94,6 +94,11 @@ pub enum Event {
     Attachments {
         conversation_id: ConversationId,
         attachments: Vec<Attachment>,
+    },
+    /// A person has another order of bots, groups or apps, for their tabs alone.
+    Arranged {
+        person: PersonId,
+        arrangement: Arrangement,
     },
     /// A bot changed a setting, opened a place or gave examples under a message, or a change was
     /// undone.

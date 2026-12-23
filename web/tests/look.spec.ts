@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import type { Doing, Workspace } from '../src/lib/protocol'
+import { botList, groupList, itemOf, lineOf, moreOf, openMore } from './arranged'
 import { pictureFillsRoom } from './browserPicture'
 import { openPanel } from './conversationMenu'
 import { demoApp } from './demoApp'
@@ -400,6 +401,30 @@ function callScreens(): Screen[] {
   return states.flatMap((one) => [one, { ...one, name: `${one.name}-phone`, size: phone }])
 }
 
+const menuOfTobias = (page: Page): Promise<void> => openMore(page, botList(page), 'Tobias')
+
+/** A bot and a group kept on top. */
+async function pinning(page: Page): Promise<void> {
+  await openMore(page, botList(page), 'Tobias')
+  await itemOf(page, 'Fixar no topo').click()
+  await openMore(page, groupList(page), 'Casa')
+  await itemOf(page, 'Fixar no topo').click()
+  await page.mouse.move(0, 0)
+}
+
+/** A bot in the hand, over the place it would land. */
+async function dragging(page: Page): Promise<void> {
+  await expect(moreOf(page, 'Dora')).toBeAttached()
+  const from = (await lineOf(botList(page), 'Dora').boundingBox())!
+  const to = (await lineOf(botList(page), 'Ivo').boundingBox())!
+  await page.mouse.move(from.x + 40, from.y + 30)
+  await page.mouse.down()
+  await page.mouse.move(to.x + 70, to.y + 16, { steps: 8 })
+  // A browser says where the pointer is over and over; here only a move does.
+  await page.mouse.move(to.x + 70, to.y + 12)
+  await expect(page.locator('[data-in-hand]')).toBeVisible()
+}
+
 const screens: Screen[] = [
   // The day of the drawings, to be compared with them.
   ...[
@@ -411,6 +436,9 @@ const screens: Screen[] = [
       prepare: (page: Page) => expect(page.getByRole('button', { name: 'Parar o fluxo' })).toBeVisible(),
     },
     { name: 'dia-bot', path: '/?scene=day#/agentes/ivo' },
+    { name: 'arrumar-menu', path: '/?scene=day#/conversas', prepare: menuOfTobias },
+    { name: 'arrumar-fixados', path: '/?scene=day#/conversas', prepare: pinning },
+    { name: 'arrumar-arrastando', path: '/?scene=day#/conversas', prepare: dragging },
     { name: 'dia-apps', path: '/?scene=day#/apps' },
     { name: 'dia-rotinas', path: '/?scene=hours#/rotinas' },
     { name: 'dia-fluxos', path: '/?scene=paths#/fluxos/viagem', prepare: choosingLastStep },

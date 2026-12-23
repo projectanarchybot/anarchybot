@@ -5,9 +5,10 @@
   import type { Adjustment } from '../lib/protocol'
   import { why } from '../lib/refusal'
   import Alert from '../ui/Alert.svelte'
+  import Bot from '../ui/Bot.svelte'
   import Button from '../ui/Button.svelte'
   import Icon from '../ui/Icon.svelte'
-  import { labelOf, lookOf, placeOf, valueOf } from './adjusted'
+  import { endedAt, labelOf, lookOf, placeOf, valueOf } from './adjusted'
 
   type Props = { conversation: ConversationView; adjustments: Adjustment[] }
   let { conversation, adjustments }: Props = $props()
@@ -26,10 +27,12 @@
   }
 </script>
 
-{#snippet row(setting: string, title: string, detail: string, end?: { label: string; strong?: boolean; press: () => void })}
-  {const look = $derived(lookOf(setting))}
+{#snippet row(setting: string, title: string, detail: string, end?: { label: string; strong?: boolean; press: () => void }, name?: string)}
+  {const look = $derived(lookOf(setting, name))}
+  <!-- What was pinned or moved is shown by its face, when it is a bot. -->
+  {const moved = $derived(setting === 'pin' || setting === 'place' ? app.workspace?.agents.find((one) => !one.removed && one.name === name) : undefined)}
   <div class="flex min-h-16 items-center gap-3 rounded-[18px] bg-field px-3">
-    <Icon name={look.icon} color={look.color} size={32} />
+    {#if moved}<Bot agent={moved} size={36} state="resting" />{:else}<Icon name={look.icon} color={look.color} size={32} />{/if}
     <div class="min-w-0 flex-1">
       <p class="truncate text-14 leading-5 font-semibold">{title}</p>
       <p class="truncate text-13 leading-[18px] text-muted" role="status">{detail}</p>
@@ -46,9 +49,10 @@
     {const now = $derived(since[one.id])}
     {@render row(
       setting,
-      `${labelOf(setting, name)}: ${valueOf(setting, after)}`,
+      `${labelOf(setting, name)}: ${valueOf(setting, endedAt(setting, after))}`,
       one.undone ? t.adjust.undone : now !== undefined ? t.adjust.changedSince(valueOf(setting, now)) : t.adjust.was(valueOf(setting, before)),
       one.undone || now !== undefined || !app.participates ? undefined : { label: t.adjust.undo, press: () => undo(one) },
+      name,
     )}
   {:else if setting === 'examples'}
     <div class="flex flex-col gap-2" role="group" aria-label={t.adjust.examplesLabel}>

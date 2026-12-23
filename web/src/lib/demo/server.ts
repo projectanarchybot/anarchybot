@@ -8,6 +8,7 @@ import {
   type Agent,
   type Answer,
   type AnsweredRequest,
+  type Arrangement,
   type Attachment,
   type CallListener,
   type Chosen,
@@ -70,6 +71,7 @@ import { DemoMemory } from './memory'
 import { asViewer, DemoPeople } from './people'
 import { DemoSkills } from './skills'
 import { changeAutomations, demoAutomations, drawnAutomations } from './automations'
+import { arranged } from './arranging'
 import { changeRoutines, comingAfter, dayRoutines, demoRoutines } from './routines'
 import { searchIn } from './search'
 import { DemoLife, lifeThings, lifeWorkspace } from './life'
@@ -117,6 +119,7 @@ export class DemoServer implements Connection {
   #emit: (event: ServerEvent) => void = () => {}
   #flows = demoFlows
   #workspace: Workspace = workspace
+  #order: Arrangement = { bots: [], groups: [], apps: [] }
   #settings: Settings = demoSettings
   #signingIn: string | undefined
   #answered: AnsweredRequest[] = answeredBefore
@@ -249,6 +252,7 @@ export class DemoServer implements Connection {
       const { id, title, agentIds } = callConversation
       this.#workspace = { ...this.#workspace, conversations: [{ id, title, agentIds, latest: title }, ...this.#workspace.conversations] }
     }
+    onEvent({ type: 'arranged', order: this.#order })
     onEvent({ type: 'workspace', workspace: this.#workspace })
     if (this.#scene === 'offline') onEvent({ type: 'link', link: { state: 'offline', retryAt: Date.now() + 3000 } })
   }
@@ -316,6 +320,10 @@ export class DemoServer implements Connection {
       }
       case 'startAssistant':
         return this.#startAssistant(question)
+      case 'arrange':
+        return this.#arrange(arranged(this.#order, this.#workspace, question))
+      case 'startMenu':
+        return this.#order.apps.length ? undefined : this.#arrange({ ...this.#order, apps: question.keys })
       case 'setMode': {
         const personId = this.#workspace.me?.id ?? 'owner'
         return this.#setWorkspace({ modes: [{ personId, advanced: question.advanced }] })
@@ -1038,6 +1046,11 @@ export class DemoServer implements Connection {
     const activities = next ? [...others, next] : others
     this.#conversations.set(conversationId, { ...conversation, activities })
     this.#emit({ type: 'activities', conversationId, activities })
+  }
+
+  #arrange(order: Arrangement): void {
+    this.#order = order
+    this.#emit({ type: 'arranged', order })
   }
 
   #setSummary(conversationId: string, change: Partial<ConversationSummary>): void {

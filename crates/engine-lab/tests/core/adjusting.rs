@@ -1,7 +1,10 @@
 //! Changing the program by talking to the main bot.
 
 use anarchy_core::{Look, Request, Secret};
-use anarchy_store::{Adjustment, Answer, BrowserId, Engine, Manner, SecretId, StepKind, When};
+use anarchy_store::{
+    Adjustment, Answer, Arrangeable, Arrangement, BrowserId, Engine, Manner, Move, SecretId,
+    StepKind, When,
+};
 use anyhow::Context;
 use engine_lab::FakeMcp;
 use serde_json::{Value, json};
@@ -377,6 +380,11 @@ fn look(theme: &str) -> Look {
         theme: theme.to_owned(),
         language: "pt".to_owned(),
         letters: "normal".to_owned(),
+        menu: vec![
+            "conversas".to_owned(),
+            "quadro".to_owned(),
+            "agenda".to_owned(),
+        ],
     }
 }
 
@@ -447,5 +455,139 @@ async fn quiet_hours_are_set_and_given_back() -> Result<()> {
     assert_eq!(row.after.as_deref(), Some("22:00-07:00"));
     at.team.core.undo_adjustment(owner.clone(), row.id).await?;
     assert_eq!(at.team.core.quiet(owner).await?, None);
+    Ok(())
+}
+
+/// The assistant, and Nina, Tobias and Ivo, made in this order.
+async fn with_bots() -> Result<(Assistant, [AgentId; 3])> {
+    let at = assistant().await?;
+    let mut bots = Vec::new();
+    for name in ["Nina", "Tobias", "Ivo"] {
+        bots.push(at.team.agent(name, Engine::Claude).await?);
+        // Two made in the same millisecond would stand in the order of their ids.
+        tokio::time::sleep(std::time::Duration::from_millis(2)).await;
+    }
+    let bots = bots.try_into().map_err(|_| anyhow::anyhow!("not three"))?;
+    Ok((at, bots))
+}
+
+impl Assistant {
+    async fn arranged(&self, person: PersonId) -> Result<Arrangement> {
+        let mut told = Arrangement::default();
+        let keep = |order: &Arrangement| told.clone_from(order);
+        self.team.core.arrangement(person, keep).await?;
+        Ok(told)
+    }
+
+    /// The bots the owner put in order, the pinned marked.
+    async fn bots(&self, of: &[AgentId; 3]) -> Result<Vec<String>> {
+        let names = ["Nina", "Tobias", "Ivo"];
+        let order = self.arranged(PersonId::owner()).await?.bots;
+        Ok(order
+            .into_iter()
+            .filter_map(|one| {
+                let at = of.iter().position(|id| id.as_str() == one.id)?;
+                let mark = if one.pinned { "*" } else { "" };
+                Some(format!("{}{mark}", names[at]))
+            })
+            .collect())
+    }
+}
+
+#[tokio::test]
+async fn a_bot_is_pinned_by_asking_and_goes_back_when_undone() -> Result<()> {
+    let (at, bots) = with_bots().await?;
+
+    let said = at.say(&change_of("pin", "on", "tobias")).await?;
+
+    assert!(said.starts_with("ok: Done"), "{said}");
+    assert_eq!(at.bots(&bots).await?, ["Tobias*", "Nina", "Ivo"]);
+    let row = at.last_row().await?;
+    assert_eq!(
+        (
+            row.name.as_deref(),
+            row.before.as_deref(),
+            row.after.as_deref()
+        ),
+        (Some("Tobias"), Some("off:3"), Some("on:2"))
+    );
+    let again = at.say(&change_of("pin", "on", "Tobias")).await?;
+    assert!(again.contains("already"), "{again}");
+
+    let owner = PersonId::owner();
+    assert_eq!(at.team.core.undo_adjustment(owner, row.id).await?, None);
+    assert_eq!(at.bots(&bots).await?, ["Nina", "Tobias", "Ivo"]);
+    Ok(())
+}
+
+#[tokio::test]
+async fn the_main_bot_is_never_moved_and_a_name_nobody_has_is_refused() -> Result<()> {
+    let (at, _) = with_bots().await?;
+    let main = at.team.core.agents().await?;
+    let main = main.iter().find(|one| one.id == at.lia).context("no bot")?;
+
+    for name in [main.profile.name.as_str(), "Ninguém"] {
+        let said = at.say(&change_of("pin", "on", name)).await?;
+        assert!(said.starts_with("error:"), "{said}");
+    }
+    assert!(at.arranged(PersonId::owner()).await?.bots.is_empty());
+    Ok(())
+}
+
+#[tokio::test]
+async fn an_app_moves_in_the_menu_the_screen_shows_and_a_bot_moves_from_anywhere() -> Result<()> {
+    let (at, bots) = with_bots().await?;
+    let core = &at.team.core;
+    let here = BrowserId::random();
+    core.device(here.clone(), 1, look("light"));
+
+    // Said from the chat, with no menu kept, there is none to move in.
+    let said = at
+        .say(&change_of("place", "before Quadro", "Agenda"))
+        .await?;
+    assert!(said.starts_with("error:"), "{said}");
+    let said = at.say(&change_of("place", "before Nina", "Ivo")).await?;
+    assert!(said.starts_with("ok: Done"), "{said}");
+    assert_eq!(at.bots(&bots).await?, ["Ivo", "Nina", "Tobias"]);
+
+    core.spoke_from(at.id.clone(), Some(here));
+    let mut events = core.watch();
+    let ask = change_of("place", "before Quadro", "Agenda");
+    at.team.send(&at.id, &ask).await?;
+    until_done(&mut events, &at.id, &at.lia).await?;
+
+    let owner = PersonId::owner();
+    let apps = at.arranged(owner.clone()).await?.apps;
+    assert_eq!(apps, ["conversas", "agenda", "quadro"]);
+    let row = at.last_row().await?;
+    assert_eq!(row.name.as_deref(), Some("app:agenda"));
+    core.undo_adjustment(owner.clone(), row.id).await?;
+    let apps = at.arranged(owner).await?.apps;
+    assert_eq!(apps, ["conversas", "quadro", "agenda"]);
+    Ok(())
+}
+
+#[tokio::test]
+async fn each_person_has_an_order_of_their_own() -> Result<()> {
+    let (at, [nina, _, _]) = with_bots().await?;
+    let bia = joined(&at.team, "Bia").await?;
+    let pin = |id: &str| Move {
+        kind: Arrangeable::Bot,
+        id: id.to_owned(),
+        pinned: true,
+        before: None,
+    };
+
+    at.team
+        .core
+        .arrange(bia.clone(), pin(nina.as_str()))
+        .await?;
+    // What is not there refuses nothing and is kept nowhere.
+    at.team.core.arrange(bia.clone(), pin("nada")).await?;
+
+    let theirs = at.arranged(bia).await?.bots;
+    assert!(theirs[0].pinned && theirs[0].id == nina.as_str());
+    assert!(theirs.iter().all(|one| one.id != "nada"));
+    assert!(at.arranged(PersonId::owner()).await?.bots.is_empty());
     Ok(())
 }

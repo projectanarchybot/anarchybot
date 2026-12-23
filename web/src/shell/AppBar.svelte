@@ -13,6 +13,7 @@
   import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
   import Logo from '../ui/Logo.svelte'
+  import { arrange } from './arrange'
 
   const app = useApp()
   const shown = $derived(inBar(app.advanced, app.bar).filter((one) => !one.needs || app.linked[one.needs]))
@@ -29,7 +30,8 @@
   <ul class="mt-3 flex w-full min-h-0 flex-col gap-1 overflow-y-auto">
     {#each shown as one (one.key)}
       <!-- The way to every other app stays in view when the rest scrolls. -->
-      <li class={['flex-none', one.key === 'apps' && 'sticky bottom-0 bg-window']}>
+      {const moves = $derived(one.key !== 'inicio' && one.key !== 'apps')}
+      <li class={['relative flex-none', one.key === 'apps' && 'sticky bottom-0 bg-window']} data-arrange={moves ? one.key : undefined}>
         <a
           href={one.href}
           class={[
@@ -44,6 +46,9 @@
             <span class="absolute top-1 right-2 flex h-5 min-w-5 items-center justify-center rounded-full bg-orange-soft px-1 text-12 font-semibold text-orange-ink">{app.requestsWaiting}</span>
           {/if}
         </a>
+        {#if moves}
+          {#await arrange() then { default: Arrange }}<Arrange kind="app" id={one.key} name={t.apps[one.key]} />{/await}
+        {/if}
       </li>
     {/each}
   </ul>
