@@ -567,6 +567,9 @@ pub(crate) fn remove(
         "UPDATE memory_proposals SET conversation_id = NULL WHERE conversation_id = ?1",
         "UPDATE items SET conversation_id = NULL WHERE conversation_id = ?1",
         "UPDATE item_changes SET conversation = NULL WHERE conversation = ?1",
+        // What was only shown goes, and the pages kept stay.
+        "DELETE FROM pages WHERE conversation_id = ?1 AND NOT kept",
+        "UPDATE pages SET conversation_id = NULL WHERE conversation_id = ?1",
         "UPDATE conversations SET carried = NULL WHERE id = ?1",
     ] {
         connection.execute(sql, [id])?;

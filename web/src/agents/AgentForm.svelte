@@ -19,6 +19,7 @@
   import Segmented from '../ui/Segmented.svelte'
   import Select from '../ui/Select.svelte'
   import Unsaved from '../ui/Unsaved.svelte'
+  import MadeTabs from '../live-pages/MadeTabs.svelte'
   import BotRoutines from './BotRoutines.svelte'
   import LimitCard from './LimitCard.svelte'
   import LookPicker from './LookPicker.svelte'
@@ -163,6 +164,7 @@
         {#if app.participates && !isNew}{@render talkTo()}{/if}
         {#if app.participates && narrow.current}{@render saveButton()}{/if}
       </header>
+      {#if !isNew}<MadeTabs {agentId} shown="profile" />{/if}
 
       <div class="@container flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto pb-7 max-mid:px-4 mid:px-8">
         {#if narrow.current}

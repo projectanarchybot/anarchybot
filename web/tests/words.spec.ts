@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 
 /** The screens of who did not turn the advanced mode on. */
-const PAGES = ['', '#/conversas', '#/conversa/viagem', '#/apps', '#/agentes/lia', '#/agentes/ivo', '#/rotinas', '#/fluxos', '#/configuracoes', '#/memoria', '#/sobre', '#/sobre/documentos', '#/sobre/esquecidas', '#/agenda', '#/email', '#/dinheiro', '#/listas', '#/saude']
+const PAGES = ['', '#/conversas', '#/conversa/viagem', '#/apps', '#/agentes/lia', '#/agentes/ivo', '#/rotinas', '#/fluxos', '#/configuracoes', '#/memoria', '#/sobre', '#/sobre/documentos', '#/sobre/esquecidas', '#/agenda', '#/email', '#/dinheiro', '#/listas', '#/saude', '#/paginas']
 
 /** Words of who builds the program, which mean nothing to who only uses it. */
 const FORBIDDEN = {

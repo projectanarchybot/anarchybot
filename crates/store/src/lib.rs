@@ -34,6 +34,7 @@ mod fuzzy;
 mod groups;
 mod items;
 mod limits;
+mod live_pages;
 mod logins;
 mod long;
 mod mail;
@@ -113,6 +114,10 @@ pub use items::{
     MoneyMonth, Period, Progress, Repeat, Sight, Subscriptions, Undo, Undone,
 };
 pub use limits::{LimitChoices, Spare, Spent};
+pub use live_pages::{
+    Block, Body, CheckLine, LinkRow, LinkState, LivePage, LivePageChange, LivePageLine, Made,
+    MadeKind, NewLivePage, Number, Opened as OpenedLink, Tone,
+};
 pub use long::{LongView, Recap, SoFar, Topic};
 pub use mail::{MailAccount, MailAwaited, MailDraft, MailLook, MailMove, MailNews, MailServer};
 pub use memory::{MemoryPage, Origin, PageDraft, PageFound, PageName, PageVersion, Source};
@@ -147,12 +152,12 @@ pub use types::{
     Changed, Chosen, Color, ConnectorError, ConnectorId, Conversation, ConversationId,
     ConversationSummary, CutBy, DEEPEST, Down, Engine, Errand, Exact, FactSubject, Failure,
     FailureKind, FindingId, FindingKind, FlowId, FlowRunId, FolderId, GroupId, Guard, Interrupted,
-    InvalidId, InvitationId, ItemId, Language, Learned, Line, MailAccountId, MailDraftId, Manner,
-    Message, MessageId, NewMessage, NoteId, NoticeWay, OffReason, Page, PageId, PersonId, Persona,
-    Place, Profile, Project, ProjectId, ProposalId, Proposed, ProviderId, ReadyToStart, Removal,
-    Role, RoutineId, RunState, SecretId, Shape, SkillIcon, SkillId, SourceError, Stage,
-    StartedTurn, Step, StepKind, StepStatus, Subject, SwitchWhy, Switched, Teamwork, Times, Tools,
-    TurnEnd, TurnId, TurnResult, TurnState, Usage, WaitId, Why,
+    InvalidId, InvitationId, ItemId, Language, Learned, Line, LivePageId, MailAccountId,
+    MailDraftId, Manner, Message, MessageId, NewMessage, NoteId, NoticeWay, OffReason, Page,
+    PageId, PersonId, Persona, Place, Profile, Project, ProjectId, ProposalId, Proposed,
+    ProviderId, ReadyToStart, Removal, Role, RoutineId, RunState, SecretId, Shape, SkillIcon,
+    SkillId, SourceError, Stage, StartedTurn, Step, StepKind, StepStatus, Subject, SwitchWhy,
+    Switched, Teamwork, Times, Tools, TurnEnd, TurnId, TurnResult, TurnState, Usage, WaitId, Why,
 };
 pub use usage::{AgentUsage, Month, MonthUsage, SourceUsage};
 pub use waits::{NewWait, Wait, Woken};

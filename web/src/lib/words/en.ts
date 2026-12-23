@@ -21,6 +21,7 @@ const en: Words = {
     dinheiro: 'Money',
     listas: 'Lists',
     saude: 'Health',
+    paginas: 'Pages',
     apps: 'Apps',
     sobre: 'About you',
     memoria: 'Memory',

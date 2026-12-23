@@ -8,6 +8,9 @@ use crate::{PersonId, Store, StoreError};
 /// Keys of apps a menu may hold: far more than there are, so that no one fills the database.
 const MENU_ROOM: usize = 40;
 const LONGEST_KEY: usize = 40;
+/// A file is told apart by its conversation and its path.
+const LONGEST_MADE: usize = 400;
+const MADE_ROOM: usize = 100;
 
 /// What can be put in order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -16,6 +19,8 @@ pub enum Arrangeable {
     Bot,
     Group,
     App,
+    /// A page or a file a bot made: only pinned or not.
+    Made,
 }
 
 impl Arrangeable {
@@ -24,6 +29,7 @@ impl Arrangeable {
             Self::Bot => "bot",
             Self::Group => "group",
             Self::App => "app",
+            Self::Made => "made",
         }
     }
 }
@@ -44,6 +50,9 @@ pub struct Arrangement {
     pub groups: Vec<String>,
     /// The apps of the menu. Empty until the person chooses.
     pub apps: Vec<String>,
+    /// What the bots made and the person keeps on top.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub made: Vec<String>,
 }
 
 /// One thing taken to another place.
@@ -76,6 +85,7 @@ impl Store {
                         pinned: row.get(2)?,
                     }),
                     "group" => arrangement.groups.push(id),
+                    "made" => arrangement.made.push(id),
                     _ => arrangement.apps.push(id),
                 }
             }
@@ -98,6 +108,7 @@ impl Store {
                 Arrangeable::Bot => before.iter().any(|one| one.id == moved.id),
                 Arrangeable::Group => is_group(connection, &moved.id)?,
                 Arrangeable::App => is_key(&moved.id) && before.len() < MENU_ROOM,
+                Arrangeable::Made => moved.id.len() <= LONGEST_MADE && before.len() < MADE_ROOM,
             };
             if !known {
                 return Ok(false);

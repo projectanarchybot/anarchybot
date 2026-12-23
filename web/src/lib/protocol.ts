@@ -239,6 +239,8 @@ export type Workspace = {
   spend?: Spend
   /** Every request waiting for the person, of all projects. */
   requests: Request[]
+  /** Another one means the pages are to be asked for again. */
+  pagesRev?: number
   /** Another one means the things are to be asked for again. */
   itemsRev?: number
   /** Another one means the events are to be asked for again. */
@@ -586,6 +588,54 @@ export type When =
   | { kind: 'clock'; days: number[]; at: string; monthDay?: number }
   | { kind: 'every'; minutes: number }
   | { kind: 'call' }
+
+/** What a block of a page holds. Never markup, a style nor an address. */
+export type BlockBody =
+  | { kind: 'text'; title?: string; text: string }
+  | { kind: 'table'; title?: string; columns: string[]; rows: string[][] }
+  | { kind: 'chart'; title: string; unit?: string; points: [string, number][] }
+  | { kind: 'numbers'; items: { label: string; value: string; note?: string; tone?: 'good' | 'attention' }[] }
+  | { kind: 'checklist'; title?: string; items: { text: string; done: boolean }[] }
+  /** `at` is `HH:MM`, for when it is asked every day. */
+  | { kind: 'button'; label: string; does: string; ask: string; question?: string; minutes?: number; at?: string }
+  /** `data` in place of `file` in the copy of a link, which has no other way to a picture. */
+  | { kind: 'image'; file?: string; data?: string; alt: string }
+
+export type Block = { id: number; body: BlockBody }
+
+/** A page a bot keeps for a person. */
+export type LivePage = {
+  id: string
+  title: string
+  icon: string
+  agentId: string
+  conversationId?: string
+  version: number
+  changedAt: number
+  /** Among the pages, and not only shown in a conversation. */
+  kept: boolean
+  everybody: boolean
+  /** Of who asked for it, who alone changes it. */
+  mine: boolean
+  blocks: Block[]
+  link?: { until: number; password: boolean }
+  /** Whether people of other machines reach the program, so that a link can be made. */
+  linkable: boolean
+}
+
+export type LivePageLine = Pick<LivePage, 'id' | 'title' | 'icon' | 'agentId' | 'changedAt' | 'mine'>
+
+/** Something a bot made: a page it keeps or a file it created. */
+export type Made = { id: string; kind: 'page' | 'text' | 'photo'; title: string; at: number; icon?: string; conversationId?: string }
+
+export type LivePageQuestion =
+  | { type: 'livePages' }
+  | { type: 'livePage' | 'keepPage' | 'restorePage' | 'removePage' | 'unlinkPage'; id: string }
+  | { type: 'madeBy'; agentId: string }
+  | { type: 'tickPage'; id: string; block: number; item: number; done: boolean }
+  | { type: 'sharePage'; id: string; everybody: boolean }
+  /** `password` absent keeps the one there is, and empty takes it off. */
+  | { type: 'linkPage'; id: string; password?: string; days: number }
 
 /** What the person decides about a routine. */
 export type RoutinePlan = {
@@ -1246,7 +1296,7 @@ export type Adjustment = { id: string; setting: string; name?: string; before?: 
 export type Proposed = { setting: string; name?: string; before: string; after: string }
 
 /** What can be put in order. */
-export type Arrangeable = 'bot' | 'group' | 'app'
+export type Arrangeable = 'bot' | 'group' | 'app' | 'made'
 
 /** The order of one person, each list in it. */
 export type Arrangement = {
@@ -1256,6 +1306,8 @@ export type Arrangement = {
   groups: string[]
   /** The apps of the menu. Empty until the person chooses. */
   apps: string[]
+  /** What was pinned of what the bots made. */
+  made?: string[]
 }
 
 export type Arranged = { type: 'arranged'; order: Arrangement }
@@ -1355,6 +1407,7 @@ export type Question =
   | { type: 'stopAssembly' }
   | SettingsQuestion
   | RoutineQuestion
+  | LivePageQuestion
   | WaitQuestion
   | AutomationQuestion
   | ItemQuestion
@@ -1693,6 +1746,9 @@ type ReplyData = {
   accountLimits: AccountLimit[]
   flows: Flow[]
   routines: Routines
+  livePages: LivePageLine[]
+  livePage: LivePage
+  made: Made[]
   automations: Automations
   calendars: Calendar[]
   agenda: Agenda
@@ -1796,6 +1852,10 @@ export const ANSWERED_IN = {
   newCode: 'code',
   exportPlan: 'exportPlan',
   export: 'link',
+  livePages: 'livePages',
+  livePage: 'livePage',
+  madeBy: 'made',
+  linkPage: 'link',
   routines: 'routines',
   flows: 'flows',
   putFlow: 'flows',

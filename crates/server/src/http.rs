@@ -18,6 +18,7 @@ use crate::{
     moving::{self, EXPORT},
     oauth,
     preview::Preview,
+    public::{self, PUBLIC},
     roles, terminal, voice,
     wire::{Me, Notice, frame},
 };
@@ -77,6 +78,12 @@ pub(crate) fn router(app: Arc<App>) -> Router {
         .route("/speak/{id}", get(voice::speak))
         .route("/call/{id}", post(calls::call))
         .route("/feed/{file}", get(calls::feed))
+        .route(
+            "/p/{token}",
+            get(public::screen)
+                .post(public::open)
+                .layer(DefaultBodyLimit::max(LARGEST_BODY)),
+        )
         .route(&format!("{EXPORT}/{{secret}}"), get(moving::download))
         .route(oauth::GO, get(oauth::go))
         .route(RETURN_PATH, get(oauth::returned))
@@ -133,7 +140,8 @@ async fn admit(app: &App, request: &mut Request) -> Result<(), Response> {
         path.strip_prefix(route)
             .is_some_and(|rest| rest.starts_with('/'))
     };
-    if (posting && under(CALL)) || (reading && under(FEED)) {
+    // So does whoever has the link of a page, whose routes look at no cookie.
+    if (posting && under(CALL)) || (reading && under(FEED)) || under(PUBLIC) {
         return Ok(());
     }
     if !(entering || uploading || reading) {
