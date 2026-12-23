@@ -485,6 +485,7 @@ impl Toolbox {
                     on: wanted.why.clone(),
                     at: wanted.precision.name().to_owned(),
                     needs,
+                    last: None,
                 };
                 call.reason = Some(wanted.why);
             }

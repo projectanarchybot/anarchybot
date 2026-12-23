@@ -124,9 +124,9 @@ mod tests {
         let person = "INSERT INTO people (id, name, role, joined_at, seen_at)
             VALUES ('bia', 'Bia', 'member', 0, 0)";
 
-        assert_eq!(preparing(&upgraded(BEFORE, "")?)?, Some(0));
-        assert_eq!(preparing(&upgraded(BEFORE, bot)?)?, None);
-        assert_eq!(preparing(&upgraded(BEFORE, person)?)?, None);
+        assert_eq!(preparing(&upgraded(before, "")?)?, Some(0));
+        assert_eq!(preparing(&upgraded(before, bot)?)?, None);
+        assert_eq!(preparing(&upgraded(before, person)?)?, None);
         Ok(())
     }
 }
