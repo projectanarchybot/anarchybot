@@ -20,8 +20,9 @@
 
   async function confirm() {
     if (daily && !(await doing.run(() => everyDay(app, page, button.ask, at)))) return
-    onclose()
+    // Before closing, after which there is no button to read.
     askBot(app, page, button.ask)
+    onclose()
   }
 </script>
 
