@@ -147,6 +147,7 @@ impl Store {
             "PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON;",
         )?;
         schema::migrate(&mut connection)?;
+        keep_prepared(&connection);
         Ok(Self {
             writer: Writer::start(connection, guard)?,
             readers: Arc::new(Readers::new(path.to_owned())),
@@ -167,6 +168,12 @@ impl Store {
             .await
             .map_err(|_| StoreError::Stopped)?
     }
+}
+
+/// A turn runs more statements than the sixteen a connection keeps unless told, and one that is
+/// dropped is read and planned again, its triggers with it.
+fn keep_prepared(connection: &Connection) {
+    connection.set_prepared_statement_cache_capacity(128);
 }
 
 /// Locks a file next to the database. Locking the database itself would get in the way of the
