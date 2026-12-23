@@ -12,8 +12,8 @@ use std::sync::Arc;
 
 use anarchy_store::{
     AgentId, Confirmed, ConversationId, Every, Meeting, MeetingEdit, MeetingId, MeetingPart,
-    MeetingState, PersonId, Place, RoutineId, RoutinePlan, Rules, StartedTurn, Starting, TurnId,
-    When,
+    MeetingStart, MeetingState, PersonId, Place, RoutineId, RoutinePlan, Rules, StartedTurn,
+    TurnId, When,
 };
 use jiff::{Timestamp, tz::TimeZone};
 
@@ -291,7 +291,7 @@ impl Inner {
         by_voice: bool,
     ) -> Result<(), CoreError> {
         let language = self.language_of(meeting.person_id.clone()).await?;
-        let starting = Starting {
+        let starting = MeetingStart {
             id: meeting.id.clone(),
             at: now(),
             alone,

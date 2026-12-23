@@ -187,7 +187,7 @@ pub struct NewMeeting {
 
 /// How a meeting is begun.
 #[derive(Debug, Clone)]
-pub struct Starting {
+pub struct MeetingStart {
     pub id: MeetingId,
     pub at: i64,
     /// Nobody is there to answer.
@@ -342,7 +342,7 @@ impl Store {
     /// # Errors
     ///
     /// Fails when there is no such meeting, or one is already going on in the conversation.
-    pub async fn start_meeting(&self, starting: Starting) -> Result<Vec<TurnId>, StoreError> {
+    pub async fn start_meeting(&self, starting: MeetingStart) -> Result<Vec<TurnId>, StoreError> {
         let change = move |connection: &Connection| flow::start(connection, &starting);
         self.writer.write(change).await
     }

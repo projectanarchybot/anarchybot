@@ -4,7 +4,7 @@
 use rusqlite::{Connection, OptionalExtension, params};
 
 use super::{
-    MOST_POINTS, NewPoint, Starting,
+    MOST_POINTS, MeetingStart, NewPoint,
     order::{self, Floor, Hand, Next, Topic},
     refused, seats,
 };
@@ -321,9 +321,9 @@ fn end(connection: &Connection, id: &MeetingId, at: i64) -> rusqlite::Result<Vec
 
 pub(super) fn start(
     connection: &Connection,
-    starting: &Starting,
+    starting: &MeetingStart,
 ) -> Result<Vec<TurnId>, StoreError> {
-    let Starting {
+    let MeetingStart {
         id,
         at,
         alone,

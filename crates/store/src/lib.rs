@@ -152,7 +152,7 @@ pub use long::{LongView, Recap, SoFar, Topic};
 pub use mail::{MailAccount, MailAwaited, MailDraft, MailLook, MailMove, MailNews, MailServer};
 pub use meetings::{
     Agreed, AgreedState, Confirmed, Meeting, MeetingBot, MeetingBrief, MeetingEdit, MeetingPoint,
-    MeetingTopic, NewMeeting, NewPoint, NewTopic, Noted, Starting, TopicEdit, TopicState,
+    MeetingStart, MeetingTopic, NewMeeting, NewPoint, NewTopic, Noted, TopicEdit, TopicState,
 };
 pub use memory::{MemoryPage, Origin, PageDraft, PageFound, PageName, PageVersion, Source};
 pub use moments::moments_folder;
