@@ -153,7 +153,7 @@ pub use types::{
 };
 pub use usage::{AgentUsage, Month, MonthUsage, SourceUsage};
 pub use waits::{NewWait, Wait, Woken};
-pub use watches::{Money, News, Trouble, Watch, WatchKind, WatchState};
+pub use watches::{News, Price, Trouble, Watch, WatchKind, WatchState};
 
 use readers::Readers;
 use writer::Writer;

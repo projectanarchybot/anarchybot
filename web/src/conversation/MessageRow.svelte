@@ -10,6 +10,9 @@
   const listen = later(() => import('../voice/Listen.svelte'))
   // Only under a message whose answerer the server chose.
   const chosenLine = lazy(() => import('./ChosenLine.svelte'))
+  // Only under an answer of a watch, or one with a file the bot made.
+  const newsCard = lazy(() => import('./NewsCard.svelte'))
+  const madeFiles = lazy(() => import('./MadeFiles.svelte'))
 </script>
 
 <script lang="ts">
@@ -47,6 +50,8 @@
     const asked = before.findLast((one) => one.agentId === undefined)?.id
     return asked !== undefined && conversation.attachments.some((one) => one.saidIn === asked)
   })
+
+  const made = $derived(conversation.attachments.filter((one) => one.made?.message === message.id))
 
   let row = $state<HTMLElement>()
 
@@ -92,6 +97,12 @@
       {#if message.blocks.length > 0 || message.open}<Markdown blocks={message.blocks} caret={message.open} />{/if}
       {#if listens}
         {#await listen() then { default: Listen }}<Listen messageId={message.id} {spoken} />{/await}
+      {/if}
+      {#if made.length > 0}
+        {#await madeFiles() then { default: MadeFiles }}<MadeFiles files={made} />{/await}
+      {/if}
+      {#if message.news}
+        {#await newsCard() then { default: NewsCard }}<NewsCard news={message.news} {agent} />{/await}
       {/if}
       {#if steps.length > 0}<Steps {steps} />{/if}
       {#if shares}<Plan {conversation} {message} />{/if}

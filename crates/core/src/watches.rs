@@ -62,10 +62,11 @@ impl Inner {
             .into_iter()
             .flatten()
             .any(|one| one.chars().count() > LONGEST_WORDS)
-            || watch
-                .below
-                .as_ref()
-                .is_some_and(|below| below.cents <= 0 || below.currency.len() != 3)
+            || watch.below.as_ref().is_some_and(|below| {
+                below.cents <= 0
+                    || below.currency.len() != 3
+                    || !below.currency.bytes().all(|byte| byte.is_ascii_uppercase())
+            })
         {
             return Err(CoreError::Invalid(
                 "say it in fewer words, with a price above zero",
