@@ -1,8 +1,8 @@
 #!/bin/sh
-# Puts anarchy-bot on a server of one's own, reached by a name of the internet through HTTPS, on
-# Debian 12 and 13 and Ubuntu 22.04, 24.04 and 26.04. Running it again fixes what is not right.
+# Puts anarchy-bot on a server of one's own, reached through HTTPS by a name of the internet or by
+# the address of the server itself, on Debian 12 and 13 and Ubuntu 22.04, 24.04 and 26.04. Running it again fixes what is not right.
 #
-#   sh install-server.sh [install] [--name team.example.com] [--yes]
+#   sh install-server.sh [install] [--name team.example.com|203.0.113.5] [--yes]
 #   sh install-server.sh update
 #   sh install-server.sh status | link
 #   sh install-server.sh uninstall [--delete-data] [--yes]
@@ -53,10 +53,15 @@ while [ $# -gt 0 ]; do
 done
 
 installed() { [ -f "$home/current/sum" ]; }
+in_numbers() { printf '%s' "$1" | grep -Eqx '([0-9]{1,3}\.){3}[0-9]{1,3}'; }
 # The value of a line of the settings, or nothing.
 setting() { sed -n "s/^$1=//p" "$settings" 2>/dev/null; }
 compose() {
-    docker compose --env-file "$settings" --file "$home/current/docker/compose.yaml" "$@"
+    # With no name there is no server in front: the program answers by itself.
+    over=
+    ! in_numbers "$(setting ADDRESS)" || over=$home/current/docker/compose.address.yaml
+    docker compose --env-file "$settings" --file "$home/current/docker/compose.yaml" \
+        ${over:+--file "$over"} "$@"
 }
 # A command of the program over the data, with the server stopped or not.
 program() {
@@ -100,18 +105,23 @@ ask_name() {
     [ -n "$name" ] || name=$(setting ADDRESS)
     if [ -z "$name" ]; then
         [ -t 0 ] || stop "say which name with --name"
-        printf 'The name of this server on the internet (like team.example.com): '
+        printf 'The name of this server on the internet (like team.example.com), or its address in \
+numbers if it has none: '
         read -r name
     fi
     name=$(printf '%s' "$name" | tr '[:upper:]' '[:lower:]')
-    printf '%s' "$name" |
+    in_numbers "$name" || printf '%s' "$name" |
         grep -Eqx '([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]*[a-z]' ||
-        stop "$name is not a name: write it like team.example.com, with no https://"
+        stop "$name is not a name: write it like team.example.com or 203.0.113.5, with no https://"
 }
 
 # Refuses a name that leads elsewhere. A machine with no public address of its own is behind a
 # router, where this cannot be told: the person is shown where the name leads.
 check_name() {
+    private='^(10\.|127\.|169\.254\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.|100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.)'
+    ! { in_numbers "$name" && printf '%s' "$name" | grep -Eq "$private"; } ||
+        stop "$name is an address of a network of yours, which nobody reaches from the internet: \
+give the public one, which the hosting company shows"
     there=$(getent ahosts "$name" | awk '{ print $1 }' | sort -u | tr '\n' ' ') || there=
     [ -n "$there" ] || stop "$name leads nowhere yet. Where you bought the domain, point it to \
 this server (record A), wait a few minutes and run this again"
@@ -119,7 +129,6 @@ this server (record A), wait a few minutes and run this again"
     for address in $there; do
         ! printf '%s\n' "$mine" | grep -qxF "$address" || return 0
     done
-    private='^(10\.|127\.|169\.254\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.|100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.)'
     public=$(ip -o -4 addr show scope global | awk '{ print $4 }' | grep -Ev "$private") || public=
     [ -z "$public" ] ||
         stop "$name leads to $there and not to this server, which is at $(say "$public" | cut -d/ -f1 | tr '\n' ' ')"
@@ -250,6 +259,9 @@ docker-compose-plugin and docker-buildx-plugin (on Ubuntu's own, docker-compose-
         mv "$home/new" "$home/current"
     fi
     docker image inspect anarchy-bot >/dev/null 2>&1 || build "$home/current" anarchy-bot
+    was=$(setting ADDRESS)
+    # What answers at a name and at an address is not the same, and both take the same ports.
+    [ -z "$was" ] || [ "$was" = "$name" ] || compose down
     put ADDRESS "$name"
     cpus=$(nproc)
     [ "$cpus" -lt 2 ] || cpus=2
@@ -315,11 +327,11 @@ status() {
         say "The server is not well: see docker compose -p anarchy logs team"
     fi
     if command -v curl >/dev/null &&
-        curl -fsS --max-time 10 --output /dev/null --resolve "$name:443:127.0.0.1" \
+        curl -fsS --max-time 10 --output /dev/null --connect-to "$name:443:127.0.0.1:443" \
             "https://$name/health"; then
         say "HTTPS answers."
     else
-        say "HTTPS does not answer: see docker compose -p anarchy logs https"
+        say "HTTPS does not answer: see docker compose -p anarchy logs"
     fi
     if systemctl is-active --quiet anarchy-bot-guard.service; then
         say "The bots are kept away from what is near."

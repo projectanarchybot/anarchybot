@@ -35,6 +35,28 @@ test('the private network waits for the code of the window, and goes off again',
   expect(problems).toEqual([])
 })
 
+test('the Wi-Fi at home waits for the code too, and shows where to open it', async ({ page }) => {
+  const problems = problemsOf(page)
+  await open(page)
+  const house = card(page).getByRole('switch', { name: 'No Wi-Fi de casa' })
+  await house.click()
+  const asked = dialog(page, 'Ligar no Wi-Fi de casa?')
+  await expect(asked).toContainText('192.168.0.10:4317')
+  // Left without the code, it stays off.
+  await asked.getByRole('button', { name: 'Agora não' }).click()
+  await expect(house).not.toBeChecked()
+  await house.click()
+  await asked.getByRole('textbox', { name: 'Código da janela do programa' }).fill('482917')
+  await page.keyboard.press('Enter')
+  await expect(asked).toHaveCount(0)
+  await expect(house).toBeChecked()
+  await expect(card(page)).toContainText('192.168.0.10:4317')
+  await expect(card(page).getByRole('button', { name: 'Entrar em outro aparelho' })).toBeVisible()
+  await house.click()
+  await expect(card(page)).toContainText('Pelo IP, só na rede de casa')
+  expect(problems).toEqual([])
+})
+
 test('a computer without the program of the private network says what to install', async ({ page }) => {
   await open(page, 'missing')
   await press(page, 'Ligar')

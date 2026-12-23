@@ -4,6 +4,7 @@
 use std::{
     fmt, fs,
     io::Write,
+    net::IpAddr,
     path::{Path, PathBuf},
     sync::{Arc, PoisonError, RwLock},
     time::{Duration, SystemTime},
@@ -24,7 +25,7 @@ use rustls::{
 use serde::Serialize;
 use tokio_util::sync::CancellationToken;
 
-use super::{CertificateSource, Https, authority};
+use super::{CertificateSource, Https, authority, numbers};
 
 /// Inside the data folder: in no backup and no export, and only the server reads it.
 const FOLDER: &str = "tls";
@@ -89,6 +90,8 @@ struct Serving {
 
 pub(crate) struct Certificates {
     pub(super) name: String,
+    /// The name, when it is an address in numbers.
+    pub(super) address: Option<IpAddr>,
     serving: RwLock<Option<Serving>>,
     proving: RwLock<Option<Arc<ServerConfig>>>,
     problem: RwLock<Option<Problem>>,
@@ -104,6 +107,17 @@ fn write<T>(lock: &RwLock<T>, value: T) {
 }
 
 impl Certificates {
+    /// Whether a greeting for `asked` is for us. An address is never named in one (RFC 6066),
+    /// except by the authority, which names it backwards (RFC 8738).
+    pub(super) fn answers(&self, asked: Option<&str>, proving: bool) -> bool {
+        let named = |name: &str| asked.is_some_and(|asked| asked.eq_ignore_ascii_case(name));
+        match self.address {
+            None => named(&self.name),
+            Some(address) if proving => named(&backwards(address)),
+            Some(_) => asked.is_none(),
+        }
+    }
+
     pub(super) fn serving(&self) -> Option<Arc<ServerConfig>> {
         read(&self.serving).map(|serving| serving.config)
     }
@@ -202,6 +216,7 @@ pub(crate) fn current(
 ) -> Result<(Arc<Certificates>, impl Future<Output = ()> + Send + use<>)> {
     let certificates = Arc::new(Certificates {
         name: https.name.clone(),
+        address: numbers(&https.name),
         serving: RwLock::default(),
         proving: RwLock::default(),
         problem: RwLock::default(),
@@ -247,6 +262,24 @@ pub(crate) fn current(
         }
     };
     Ok((certificates, keeping))
+}
+
+/// The name of an address in the tree of addresses.
+fn backwards(address: IpAddr) -> String {
+    match address {
+        IpAddr::V4(address) => {
+            let [first, second, third, last] = address.octets();
+            format!("{last}.{third}.{second}.{first}.in-addr.arpa")
+        }
+        IpAddr::V6(address) => {
+            let halves = address.octets().into_iter().rev();
+            let halves = halves.flat_map(|byte| [byte & 0xf, byte >> 4]);
+            let digits = halves.filter_map(|half| char::from_digit(u32::from(half), 16));
+            let mut name: String = digits.flat_map(|digit| [digit, '.']).collect();
+            name.push_str("ip6.arpa");
+            name
+        }
+    }
 }
 
 fn first_of(pem: &[u8]) -> Option<CertificateDer<'static>> {
@@ -379,6 +412,19 @@ mod tests {
     use rcgen::date_time_ymd;
 
     use super::*;
+
+    #[test]
+    fn an_address_is_named_backwards() -> Result<()> {
+        assert_eq!(
+            backwards("203.0.113.5".parse()?),
+            "5.113.0.203.in-addr.arpa"
+        );
+        assert_eq!(
+            backwards("2001:db8::1".parse()?),
+            format!("1.{}8.b.d.0.1.0.0.2.ip6.arpa", "0.".repeat(23))
+        );
+        Ok(())
+    }
 
     #[test]
     fn the_dates_of_a_certificate_are_read() -> Result<()> {

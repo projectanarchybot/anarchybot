@@ -8,6 +8,7 @@ import { Refusal, type Places, type PlacesQuestion, type ReplyTo } from '../prot
 export type PlacesStart = 'on' | 'failing' | 'missing'
 
 const NAME = 'casa.rede-exemplo.ts.net'
+const HOUSE = '192.168.0.10:4317'
 /** The code of the window of the made-up program. */
 const WINDOW_CODE = '482917'
 
@@ -21,17 +22,20 @@ export class DemoPlaces {
   #places: Places
 
   constructor(start?: PlacesStart) {
-    this.#places = { local: 'localhost:4317', private: { on: false, name: NAME }, needsCode: false, ...(start && starts[start]) }
+    this.#places = { local: 'localhost:4317', private: { on: false, name: NAME }, network: { on: false, address: HOUSE }, needsCode: false, ...(start && starts[start]) }
   }
 
   ask(question: PlacesQuestion): ReplyTo<PlacesQuestion['type']> {
     if (question.type === 'pair') {
-      const address = this.#places.private.on ? this.#places.private.name : this.#places.own
-      return { code: '482913', seconds: 300, ...(address && { url: `https://${address}/enter?pair=3f2a9c1d7b6e4a50918273645546372a` }) }
+      const { private: network, own, network: house } = this.#places
+      const name = own ?? (network.on ? network.name : undefined)
+      const address = name ? `https://${name}` : house?.on && `http://${house.address}`
+      return { code: '482913', seconds: 300, ...(address && { url: `${address}/enter?pair=3f2a9c1d7b6e4a50918273645546372a` }) }
     }
-    if (question.type === 'setPrivate') {
+    if (question.type === 'setPrivate' || question.type === 'setNetwork') {
       if (question.on && question.code !== WINDOW_CODE) throw new Refusal('wrongCode')
-      this.#places = { ...this.#places, private: { on: question.on, name: NAME } }
+      const turned = question.type === 'setPrivate' ? { private: { on: question.on, name: NAME } } : { network: { on: question.on, address: HOUSE } }
+      this.#places = { ...this.#places, ...turned }
     }
     return this.#places
   }

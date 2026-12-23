@@ -12,28 +12,31 @@
   type Props = {
     /** Turning on shows what it opens, and the address it will have. */
     on: boolean
+    /** Which address: the private network, or the one of the house. */
+    of: 'devices' | 'house'
     name?: string
     busy: boolean
     failure?: string
     onclose: () => void
     onconfirm: (code: string) => void
   }
-  let { on, name, busy, failure, onclose, onconfirm }: Props = $props()
+  let { on, of, name, busy, failure, onclose, onconfirm }: Props = $props()
 
   let code = $state('')
+  const words = $derived(t.places.turning[of])
 </script>
 
 <Window
-  title={on ? t.places.turnOnTitle : t.places.turnOffTitle}
+  title={on ? words.on : words.off}
   {onclose}
   onsubmit={() => !busy && code.length === CODE_DIGITS && onconfirm(code)}
 >
   {#if on}
-    <p class="text-15 leading-[22px] text-muted">{t.places.turnOnText}</p>
+    <p class="text-15 leading-[22px] text-muted">{words.text}</p>
     {#if name}
       <ul class="flex flex-col">
         <PlaceRow title={name} detail={t.places.willBe}>
-          {#snippet start()}<IconTile icon={more.smartphone} tone="violet" />{/snippet}
+          {#snippet start()}<IconTile {...of === 'house' ? { icon: 'wifi', tone: 'blue' } : { icon: more.smartphone, tone: 'violet' }} />{/snippet}
         </PlaceRow>
       </ul>
     {/if}
