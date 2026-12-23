@@ -28,8 +28,8 @@ export async function holdMic(page: Page): Promise<void> {
   await expect(page.getByText('Solte o dedo ou toque na seta para enviar.')).toBeVisible()
 }
 
-/** Waits until some of it was recorded: a press right away would send nothing. */
-export const recorded = (page: Page) => expect(page.getByText('0:01')).toBeVisible()
+/** Waits until some of it was recorded: a press right away would send nothing. A slow machine may not see each second. */
+export const recorded = (page: Page) => expect(page.getByText(/\b0:0[1-9]\b/)).toBeVisible()
 
 /** Says something, and lets go once some of it is recorded. */
 export async function speak(page: Page): Promise<void> {
