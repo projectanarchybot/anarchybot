@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import type { Doing, Workspace } from '../src/lib/protocol'
-import { botList, groupList, itemOf, lineOf, moreOf, openMore } from './arranged'
+import { botList, contacts, groupList, itemOf, lineOf, moreOf, openMore } from './arranged'
 import { pictureFillsRoom } from './browserPicture'
 import { openPanel } from './conversationMenu'
 import { demoApp } from './demoApp'
@@ -873,7 +873,8 @@ screens.push(
 /** Looking after the bots, with what the drawings show of it. */
 const careMenu = (item: string) => async (page: Page) => {
   await press(page, 'Mais sobre seus bots')
-  await press(page, item)
+  // The mission has a button of the same name.
+  await contacts(page).getByRole('button', { name: item, exact: true }).click()
   await expect(page.getByRole('dialog')).toBeVisible()
 }
 const retireDialog = async (page: Page) => {

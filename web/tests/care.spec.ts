@@ -1,8 +1,11 @@
 import { expect, test, type Page } from '@playwright/test'
-import { botList, itemOf, openMore } from './arranged'
+import { botList, contacts, itemOf, openMore } from './arranged'
 import { problemsOf } from './problems'
 
 const more = (page: Page) => page.getByRole('button', { name: 'Mais sobre seus bots' })
+
+/** An item of the menu of the bots: the mission has a button of the same name. */
+const fromMenu = (page: Page, name: string) => contacts(page).getByRole('button', { name, exact: true })
 
 async function home(page: Page, address = '#/conversa/mudanca') {
   await page.goto(`/?scene=care${address}`)
@@ -13,7 +16,7 @@ test('bots are paused until an hour and go on', async ({ page }) => {
   const problems = problemsOf(page)
   await home(page)
   await more(page).click()
-  await itemOf(page, 'Pausar').click()
+  await fromMenu(page, 'Pausar').click()
   const dialog = page.getByRole('dialog', { name: 'Pausar quem?' })
   await expect(dialog.getByRole('combobox', { name: 'Até' })).toHaveValue('tomorrow')
   await dialog.getByRole('button', { name: 'Pausar', exact: true }).click()
@@ -21,7 +24,7 @@ test('bots are paused until an hour and go on', async ({ page }) => {
   await expect(botList(page)).toContainText('Em pausa, volta')
 
   await more(page).click()
-  await itemOf(page, 'Retomar todos').click()
+  await fromMenu(page, 'Retomar todos').click()
   await expect(botList(page)).not.toContainText('Em pausa')
   expect(problems).toEqual([])
 })
@@ -89,7 +92,7 @@ test('several are changed at once, and nothing is chosen at first', async ({ pag
   const problems = problemsOf(page)
   await home(page)
   await more(page).click()
-  await itemOf(page, 'Mudar vários').click()
+  await fromMenu(page, 'Mudar vários').click()
   const dialog = page.getByRole('dialog', { name: 'Mudar vários' })
   await expect(dialog.getByRole('status')).toHaveText('0 escolhidos')
   await dialog.getByRole('checkbox', { name: 'Ivo' }).check()
