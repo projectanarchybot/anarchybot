@@ -186,22 +186,6 @@ impl Viewer {
     ///
     /// When the browser does not take it.
     pub async fn input(&mut self, input: Input) -> Result<(), BrowserError> {
-        let told = !matches!(
-            input,
-            Input::Mouse {
-                kind: crate::page::MouseKind::Move,
-                ..
-            }
-        );
-        if told {
-            tracing::warn!(
-                ?input,
-                page = self.page.is_some(),
-                held = self.window.is_held(),
-                lesson = self.lesson.is_some(),
-                "PROBE input"
-            );
-        }
         let Some(looked) = &self.page else {
             return Ok(());
         };
@@ -210,21 +194,13 @@ impl Viewer {
         }
         let shown = &looked.shown;
         shown.running.touch();
-        let from = std::time::Instant::now();
-        if let Some(lesson) = &mut self.lesson {
-            if let Err(error) = lesson.before(&shown.page, &input).await {
-                tracing::warn!(%error, "PROBE could not note what was shown");
-            }
-            if told {
-                tracing::warn!(steps = lesson.steps.len(), took = ?from.elapsed(), "PROBE noted");
-            }
+        if let Some(lesson) = &mut self.lesson
+            && let Err(error) = lesson.before(&shown.page, &input).await
+        {
+            tracing::debug!(%error, "could not note what was shown");
         }
         shown.page.keep_to(None).await?;
-        let done = shown.page.input(input).await;
-        if told {
-            tracing::warn!(?done, took = ?from.elapsed(), "PROBE done");
-        }
-        done
+        shown.page.input(input).await
     }
 
     /// Begins to note what the person does, to be repeated, which takes the browser over.
