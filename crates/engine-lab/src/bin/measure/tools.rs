@@ -1,5 +1,5 @@
 //! Real tools of our list, installed from where their makers publish them and opened with no
-//! account: this checks the files and their sums, the start, the handshake and the refusal.
+//! account: this checks the files and their sums, the start, the handshake and what each says.
 
 use std::{
     path::Path,
@@ -13,6 +13,8 @@ use tokio::time::{sleep, timeout};
 
 use crate::report;
 
+/// The ones that answer with no account, by models of their own that cost nothing.
+const OPEN: [&str; 1] = ["opencode"];
 /// Downloading and opening one takes no longer than this.
 const INSTALL: Duration = Duration::from_secs(5 * 60);
 
@@ -32,7 +34,7 @@ pub(crate) async fn run(ids: &[&str]) -> Result<()> {
     let core = Core::start(store, settings).await?;
     let mut failed = Vec::new();
     for id in ids {
-        if let Err(error) = signed_out(&core, id).await {
+        if let Err(error) = with_no_account(&core, id).await {
             println!("{id}: {error:#}");
             failed.push(*id);
         }
@@ -42,7 +44,7 @@ pub(crate) async fn run(ids: &[&str]) -> Result<()> {
     Ok(())
 }
 
-async fn signed_out(core: &Core, id: &str) -> Result<()> {
+async fn with_no_account(core: &Core, id: &str) -> Result<()> {
     let began = Instant::now();
     core.install_tool(id.parse::<ProviderId>()?, None)?;
     let installed = async {
@@ -64,11 +66,14 @@ async fn signed_out(core: &Core, id: &str) -> Result<()> {
         .into_iter()
         .find(|one| one.tool.id.to_string() == id)
         .context("not kept")?;
+    let open = OPEN.contains(&id);
+    let signed_in = added.tool.signed_in;
     ensure!(
-        !added.tool.signed_in,
-        "says it is signed in with no account"
+        signed_in == open,
+        "signed in with no account is {signed_in}, not {open}"
     );
     report(&format!("{id}: install and open"), began.elapsed());
-    println!("{id}: {} refused with no account", added.tool.version);
+    let said = if open { "opened" } else { "refused" };
+    println!("{id}: {} {said} with no account", added.tool.version);
     Ok(())
 }

@@ -22,7 +22,7 @@ use std::{
 
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::{Value, json, value::RawValue};
-use tokio::{sync::mpsc, time::timeout};
+use tokio::{sync::mpsc, task::JoinHandle, time::timeout};
 use tokio_util::sync::{CancellationToken, DropGuard};
 
 use self::{
@@ -213,6 +213,8 @@ pub struct AcpConversation {
     alive: Arc<AtomicBool>,
     exit: Option<ExitInfo>,
     _stops_with_this: DropGuard,
+    /// Takes in what it says, and ends it when told to stop.
+    reader: JoinHandle<()>,
 }
 
 impl AcpConversation {
@@ -238,19 +240,34 @@ impl AcpConversation {
     /// Fails when it cannot be started, does not answer or speaks another version.
     pub async fn greeting(options: AcpOptions) -> Result<Greeting, EngineError> {
         let mut conversation = Self::spawn(options).await?;
-        let abilities = conversation.greet().await?;
-        match conversation.open_session(&abilities).await {
+        let greeting = conversation.hear().await;
+        conversation.close().await;
+        greeting
+    }
+
+    async fn hear(&mut self) -> Result<Greeting, EngineError> {
+        let abilities = self.greet().await?;
+        match self.open_session(&abilities).await {
             Ok(opened) => {
-                conversation.greeting.signed_in = true;
-                conversation.greeting.models = models_of(&opened);
+                self.greeting.signed_in = true;
+                self.greeting.models = models_of(&opened);
             }
-            Err(EngineError::Refused {
-                code: AUTH_REQUIRED,
-                ..
-            }) => {}
+            // Whatever it refuses with, it cannot answer yet: not every tool says it is for want
+            // of an account.
+            Err(EngineError::Refused { .. }) => {}
             Err(error) => return Err(error),
         }
-        Ok(take(&mut conversation.greeting))
+        Ok(take(&mut self.greeting))
+    }
+
+    /// Ends the tool and returns once it is gone: Windows holds the files of what still runs.
+    async fn close(self) {
+        // Nothing more is taken from it, so that its last words are not waited for.
+        drop(self.notes);
+        drop(self._stops_with_this);
+        if let Err(error) = self.reader.await {
+            tracing::debug!(%error, "could not wait for a tool to end");
+        }
     }
 
     async fn spawn(options: AcpOptions) -> Result<Self, EngineError> {
@@ -262,7 +279,7 @@ impl AcpConversation {
         let (note_sender, notes) = mpsc::channel(NOTES);
         let stop = CancellationToken::new();
         let alive = Arc::new(AtomicBool::new(true));
-        tokio::spawn(read_output(
+        let reader = tokio::spawn(read_output(
             process,
             note_sender.clone(),
             stop.clone(),
@@ -302,6 +319,7 @@ impl AcpConversation {
             alive,
             exit: None,
             _stops_with_this: stop.drop_guard(),
+            reader,
         })
     }
 

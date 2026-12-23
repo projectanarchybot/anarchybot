@@ -81,7 +81,7 @@ impl Tooled {
         matches: impl Fn(&Value) -> bool,
     ) -> Result<()> {
         while !matches(&self.tab.workspace) {
-            let waiting = &self.tab.workspace["requests"];
+            let waiting = self.tab.workspace["requests"].clone();
             let frame = self.tab.next().await;
             let frame = frame.with_context(|| format!("following {view:?}, asked {waiting}"))?;
             view.take(id, &frame);
