@@ -140,21 +140,26 @@ jobs:
       - name: First answer through HTTPS, from the start and then again
         if: runner.os == 'Linux'
         run: |
-          sudo sysctl -qw net.ipv4.ip_unprivileged_port_start=80
           openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 2 -subj /CN=team.localhost \
             -addext subjectAltName=DNS:team.localhost -keyout key.pem -out chain.pem
+          sudo ss -ltnp
+          # A network of its own: port 443 of the runner is taken.
+          sudo unshare --net bash -eu <<'EOF'
+          ip link set lo up
           asks() {
             curl --silent --insecure --resolve team.localhost:443:127.0.0.1 --output /dev/null "$@" https://team.localhost/health
           }
           for run in 1 2 3 4 5; do
             before=$(date +%s%N)
-            target/release/anarchy-bot --data data --web web --domain team.localhost \
+            target/release/anarchy-bot --data data-https --web web --domain team.localhost \
               --certificate chain.pem --certificate-key key.pem > /dev/null &
-            until asks --fail; do sleep 0.01; done
+            # A program that ended is not waited for.
+            until asks --fail; do kill -0 $!; sleep 0.01; done
             echo "start $run: $((($(date +%s%N) - before) / 1000000)) ms, one more: $(asks --write-out '%{time_total}') s"
             kill %1
             wait %1 || true
           done
+          EOF
       - name: What the engine adds
         run: target/release/measure overhead 5000
       - name: What the core adds

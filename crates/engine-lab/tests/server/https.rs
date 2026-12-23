@@ -2,7 +2,7 @@
 //! authority of the ACME protocol on this computer (Pebble, named by `PEBBLE`).
 
 use std::{
-    net::{TcpListener as StdListener, UdpSocket as StdUdpSocket},
+    net::{SocketAddr, TcpListener as StdListener},
     process::Stdio,
     sync::Arc,
 };
@@ -11,7 +11,7 @@ use anarchy_server::{CertificateSource, Https, export};
 use anarchy_tools::provider;
 use rcgen::{BasicConstraints, CertificateParams, IsCa, Issuer, KeyPair, date_time_ymd};
 use tokio::{
-    net::UdpSocket,
+    net::{TcpListener, UdpSocket},
     process::{Child, Command},
     time::{Instant, sleep},
 };
@@ -347,8 +347,41 @@ async fn files_that_change_are_read_again() -> Result<()> {
     Ok(())
 }
 
-/// The name server Pebble asks: every name is this computer.
-async fn names(socket: UdpSocket) {
+/// Starts the name server Pebble asks, where every name is this computer. Its address answers over
+/// both transports, as a name server has to: Pebble asks over TCP.
+async fn name_server() -> Result<SocketAddr> {
+    let asked = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await?;
+    let address = asked.local_addr()?;
+    tokio::spawn(names_over_tcp(asked));
+    tokio::spawn(names_over_udp(UdpSocket::bind(address).await?));
+    Ok(address)
+}
+
+async fn names_over_tcp(listener: TcpListener) {
+    while let Ok((mut stream, _)) = listener.accept().await {
+        tokio::spawn(async move {
+            // Each message goes after its length.
+            while let Ok(length) = stream.read_u16().await {
+                let mut query = vec![0; usize::from(length)];
+                if stream.read_exact(&mut query).await.is_err() {
+                    break;
+                }
+                let Some(answer) = answered(&query) else {
+                    break;
+                };
+                let Ok(length) = u16::try_from(answer.len()) else {
+                    break;
+                };
+                let framed = [&length.to_be_bytes()[..], &answer].concat();
+                if stream.write_all(&framed).await.is_err() {
+                    break;
+                }
+            }
+        });
+    }
+}
+
+async fn names_over_udp(socket: UdpSocket) {
     let mut query = [0; 512];
     while let Ok((length, from)) = socket.recv_from(&mut query).await {
         if let Some(answer) = answered(&query[..length]) {
@@ -424,10 +457,7 @@ impl Authority {
             "retryAfter": {"authz": 1, "order": 1},
         }});
         fs::write(path("pebble.json"), config.to_string())?;
-        let socket = StdUdpSocket::bind((Ipv4Addr::LOCALHOST, 0))?;
-        socket.set_nonblocking(true)?;
-        let server = socket.local_addr()?.to_string();
-        tokio::spawn(names(UdpSocket::from_std(socket)?));
+        let server = name_server().await?.to_string();
         let running = Command::new(program)
             .arg("-config")
             .arg(path("pebble.json"))
@@ -435,8 +465,8 @@ impl Authority {
             .env("PEBBLE_VA_NOSLEEP", "1")
             .env("PEBBLE_WFE_NONCEREJECT", "0")
             .env("PEBBLE_AUTHZREUSE", "0")
-            .stdout(Stdio::inherit())
-            .stderr(Stdio::inherit())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
             .kill_on_drop(true)
             .spawn()?;
         let until = Instant::now() + PATIENCE;

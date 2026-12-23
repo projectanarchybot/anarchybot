@@ -127,7 +127,6 @@ impl Authority {
                     }
                     Err(failure) => {
                         certificates.failed(failure.problem);
-                        eprintln!("WHY: {:#} {:?}", failure.why, failure.why);
                         if failure.forgotten {
                             let _ = fs::remove_file(self.folder.join(ACCOUNT));
                         }
