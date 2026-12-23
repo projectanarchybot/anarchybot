@@ -137,6 +137,7 @@ fn known_or_new(
 
 /// The name, or the first of "name 2", "name 3" that `taken` does not have. The name is only
 /// shortened where the number would not fit what any name may be.
+///
 /// # Errors
 ///
 /// Fails when `taken` does, or there are too many of the same name.
