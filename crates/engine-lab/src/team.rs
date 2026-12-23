@@ -11,7 +11,7 @@ use std::{
 
 use anarchy_core::{Core, Event, Programs, Request, Settings, Vault};
 use anarchy_store::{
-    AgentId, Color, ConversationId, Engine, MessageId, PersonId, Profile, ProjectId, Shape, Store,
+    AgentId, Color, ConversationId, Engine, MessageId, Profile, ProjectId, Shape, Store,
 };
 use anyhow::{Context, Result};
 use tempfile::TempDir;
