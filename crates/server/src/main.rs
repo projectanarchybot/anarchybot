@@ -10,7 +10,7 @@ use std::{
     process::ExitCode,
 };
 
-use anarchy_platform::{files, program, signals};
+use anarchy_platform::{files, process, program, signals};
 use anarchy_server::{
     Config, PING_EVERY, Plan, Programs, SCHEMA_VERSION, Server, back_up, check, export, link,
     restore,
@@ -89,6 +89,7 @@ async fn run() -> Result<()> {
     }
     let config = config(args)?;
     program::leave_start_folder();
+    process::end_all_with_this()?;
     let chosen =
         Some(config.data.clone()).filter(|data| program::default_data().as_ref() != Some(data));
     // Before it starts, so that it can be asked to end from the moment it answers.

@@ -51,7 +51,7 @@ pty-process.workspace = true
 # The pseudo console of Windows behind a safe interface.
 portable-pty = "0.9"
 # Ends a shell with everything it started.
-win32job = "2"
+win32job.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
