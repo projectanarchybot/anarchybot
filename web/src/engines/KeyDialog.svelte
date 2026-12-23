@@ -2,7 +2,7 @@
   import { untrack } from 'svelte'
   import { useApp } from '../lib/app.svelte'
   import { Asking } from '../lib/asking.svelte'
-  import type { Engine, EngineInfo } from '../lib/protocol'
+  import type { CliEngine, EngineInfo } from '../lib/protocol'
   import { t } from '../lib/page-texts'
   import { toolNames } from '../lib/texts'
   import Alert from '../ui/Alert.svelte'
@@ -18,7 +18,7 @@
   const app = useApp()
   const asking = new Asking()
 
-  let engine = $state<Engine>(untrack(() => engines.find((one) => !one.account)?.engine ?? 'claude'))
+  let engine = $state<CliEngine>(untrack(() => engines.find((one) => !one.account)?.engine ?? 'claude'))
   /** Lives only while the dialog is open. */
   let key = $state('')
   const current = $derived(engines.find((one) => one.engine === engine))

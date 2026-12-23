@@ -28,6 +28,7 @@
   import NoticesCard from './NoticesCard.svelte'
   import PlacesCard from './PlacesCard.svelte'
   import ServicesCard from './ServicesCard.svelte'
+  import ToolsCard from './ToolsCard.svelte'
   import SpendLimitCard from './SpendLimitCard.svelte'
   import ThemeCard from './ThemeCard.svelte'
   import TightCard from './TightCard.svelte'
@@ -62,6 +63,8 @@
       <AccountsCard {settings} wanted={group === name} />
     {:else if name === 'servicos'}
       <ServicesCard providers={settings.providers} wanted={group === name} />
+    {:else if name === 'ferramentas'}
+      <ToolsCard wanted={group === name} />
     {:else if name === 'limite'}
       <SpendLimitCard limit={settings.limitUsd} dayLimit={settings.dayLimitUsd} {used} {estimated} wanted={group === name} />
       <TightCard {settings} {workspace} />
@@ -105,6 +108,7 @@
         <div class="flex flex-col gap-3.5">
           {@render card('modelos')}
           {@render card('servicos')}
+          {@render card('ferramentas')}
           {@render card('conectores')}
           <LanguageCard />
           <VoiceCard />

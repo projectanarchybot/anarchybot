@@ -3,6 +3,7 @@
 mod away;
 mod browser;
 mod calendar;
+pub mod fake_acp;
 mod mail;
 mod mcp;
 mod oauth;
@@ -38,6 +39,14 @@ pub use page::FakePage;
 pub use processes::{runs, until_stopped};
 pub use team::{Team, events_until, request};
 pub use watching::{Came, Watching, serve_folder};
+
+/// What a fake tool was asked, and apart from it what ends every turn: the day, which begins
+/// with the time no test can know.
+#[must_use]
+pub fn without_the_day(prompt: &str) -> (&str, &str) {
+    let day = prompt.rsplit_once("\n\n[Now for the person: ");
+    day.unwrap_or((prompt, ""))
+}
 
 /// Makes a folder a Git repository on branch `main`, with what is in it committed.
 ///

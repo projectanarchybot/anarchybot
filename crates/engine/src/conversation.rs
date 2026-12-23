@@ -1,7 +1,8 @@
 use std::future::Future;
 
 use crate::{
-    Decision, EngineError, EngineEvent, ToolReply, claude::ClaudeInterrupt, codex::CodexInterrupt,
+    Decision, EngineError, EngineEvent, ToolReply, acp::AcpInterrupt, claude::ClaudeInterrupt,
+    codex::CodexInterrupt,
 };
 
 /// One conversation with an engine, kept open across turns.
@@ -51,6 +52,7 @@ pub struct InterruptHandle(pub(crate) InterruptTarget);
 pub(crate) enum InterruptTarget {
     Claude(ClaudeInterrupt),
     Codex(CodexInterrupt),
+    Acp(AcpInterrupt),
 }
 
 impl InterruptHandle {
@@ -65,6 +67,7 @@ impl InterruptHandle {
         match &self.0 {
             InterruptTarget::Claude(target) => target.interrupt().await,
             InterruptTarget::Codex(target) => target.interrupt().await,
+            InterruptTarget::Acp(target) => target.interrupt().await,
         }
     }
 }

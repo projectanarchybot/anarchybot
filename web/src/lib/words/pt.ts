@@ -196,6 +196,7 @@ const pt = {
       contextFull: () => 'A conversa ficou grande demais',
       serverStopped: () => 'O servidor parou no meio',
       silent: () => 'Parou de responder',
+      unasked: () => 'Agiu sem pedir, e foi parado',
       other: (_engine: string, message: string) => message,
     },
     connect: 'Conectar',

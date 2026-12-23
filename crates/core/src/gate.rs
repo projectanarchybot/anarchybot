@@ -15,7 +15,7 @@ use anarchy_engine::{
     TurnOutcome, TurnStatus,
 };
 use anarchy_store::{
-    Answer, Approval, ApprovalId, Ask, Autonomy, Exact, Guard, StepKind, StepStatus, Tools,
+    Answer, Approval, ApprovalId, Ask, Autonomy, Exact, Guard, StepKind, StepStatus, Tools, Via,
 };
 use serde_json::Value;
 use tokio::{
@@ -45,6 +45,7 @@ const LATER: &str = "The person has not answered yet. Do not try to do this anot
     you are waiting for and end your answer: you will be told when they answer.";
 const COULD_NOT_ASK: &str = "The person could not be asked, so this may not be done.";
 const SILENT: &str = "This took too long with nothing said, so it was stopped.";
+const UNASKED: &str = "You acted without asking first, so you were stopped.";
 
 /// The one request of a turn the person is being asked about.
 struct Open<'a> {
@@ -279,7 +280,7 @@ pub(crate) async fn converse(
             event = conversation.next_event() => Next::Event(event),
             () = &mut silent_at, if deadline.is_none() => Next::Silent,
         };
-        let why = match next {
+        let why = match &next {
             Next::Silent => {
                 look_again = true;
                 let waits = open.is_some() || !queue.is_empty();
@@ -296,6 +297,12 @@ pub(crate) async fn converse(
                 }
             }
             Next::Stop => Some(STOPPED),
+            Next::Event(Ok(EngineEvent::Unasked(call)))
+                if deadline.is_none() && draft.had_to_ask(call) =>
+            {
+                draft.unasked = true;
+                Some(UNASKED)
+            }
             _ => None,
         };
         look_again |= !matches!(
@@ -303,8 +310,7 @@ pub(crate) async fn converse(
             Next::Event(Ok(EngineEvent::Text(_) | EngineEvent::Thinking(_)))
         );
         match next {
-            Next::Silent | Next::Stop if why.is_some() => {
-                let why = why.unwrap_or(STOPPED);
+            _ if let Some(why) = why => {
                 let limit = Instant::now() + STOP_GRACE;
                 deadline = Some(limit);
                 // Whether it worked shows in the events that follow, or in their absence. First,
@@ -501,6 +507,30 @@ impl Wanted {
 }
 
 impl<'a> Draft<'a> {
+    /// Whether another tool did with no request what it has to ask for.
+    fn had_to_ask(&self, call: &ToolCall) -> bool {
+        // One already seen not to ask, and held by the container, goes on as it is.
+        if matches!(&self.turn.via, Via::Tool(tool) if tool.unasked) && self.inner.engines.is_held()
+        {
+            return false;
+        }
+        let tools = Tools {
+            files: true,
+            commands: true,
+            ..Tools::default()
+        };
+        let attached = self.inner.files.of(&self.turn.conversation_id);
+        // A change to a file is never its own to decide, wherever the file is.
+        matches!(call.action, Action::Write { .. })
+            || judge(
+                Autonomy::Ask,
+                &tools,
+                self.folder(),
+                &attached,
+                &call.action,
+            ) != Verdict::Allow
+    }
+
     async fn decide(&mut self, mut wanted: Wanted, call: ToolCall) -> Decided<'a> {
         let attached = self.inner.files.of(&self.turn.conversation_id);
         let verdict = match self.may().await {

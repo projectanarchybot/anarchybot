@@ -194,6 +194,7 @@ const en: Words = {
       contextFull: () => 'The conversation got too long',
       serverStopped: () => 'The server stopped midway',
       silent: () => 'It stopped answering',
+      unasked: () => 'It acted without asking, and was stopped',
       other: (_engine, message) => message,
     },
     connect: 'Connect',

@@ -2,6 +2,7 @@
 //! request that uses secrets the agent never sees, and the notices to push services and to
 //! Telegram. It knows nothing of where any of it is kept.
 
+pub mod archive;
 mod caldav;
 mod download;
 mod fetch;
@@ -18,11 +19,12 @@ mod service;
 mod sse;
 mod telegram;
 pub mod text;
+mod translate;
 mod wall;
 
 pub use anarchy_engine::{OfferedTool, ToolReply};
 pub use caldav::{Dav, DavCollection, DavResource};
-pub use download::{DownloadError, Wanted, download};
+pub use download::{DownloadError, Wanted, download, read};
 pub use fetch::{FetchError, Fetched, Fetcher, Login};
 pub use http::{Address, BadAddress, Http};
 pub use mail::{
@@ -39,10 +41,11 @@ pub use ports::listening;
 pub use push::{BadSubscription, Delivery, PushError, PushMessage, Subscription, VapidKey};
 pub use scrub::Scrubber;
 pub use secret_request::{REQUEST_TOOL, SecretRequest, request_tool};
-pub use service::{ServiceProblem, check_service, usable_model};
+pub use service::{Service, ServiceProblem, check_service, usable_model};
 pub use telegram::{
     Bot, Button, Incoming, MESSAGE_LIMIT, Press, TELEGRAM_API, TelegramError, Update, fits,
     within_limit,
 };
+pub use translate::Translator;
 pub use wall::Reach;
 pub use wall::is_public;

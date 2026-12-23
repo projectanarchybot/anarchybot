@@ -41,6 +41,12 @@ pub enum EngineError {
     NoActiveTurn,
     #[error("events were not read fast enough and the conversation was dropped")]
     ConsumerTooSlow,
+    #[error("the tool speaks version {0} of the protocol, which is not the one spoken here")]
+    Version(u64),
+    #[error("the session to continue no longer exists")]
+    SessionLost,
+    #[error("the tool has no mode in which it only reads")]
+    NoReadOnlyMode,
 }
 
 /// How an engine process ended.
