@@ -110,13 +110,14 @@ fn find(text: &str, word: &str) -> String {
     {
         let start = at.saturating_sub(AROUND);
         let end = (at + word.len() + AROUND).min(letters.len());
+        let full = pieces.len() == PLACES;
         match pieces.last_mut() {
             Some(last) if start <= last.1 => {
                 if end - last.0 <= 4 * AROUND {
                     last.1 = end;
                 }
             }
-            _ if pieces.len() == PLACES => break,
+            _ if full => break,
             _ => pieces.push((start, end)),
         }
     }

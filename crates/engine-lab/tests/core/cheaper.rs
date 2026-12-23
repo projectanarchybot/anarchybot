@@ -124,15 +124,17 @@ fn done(name: &str, text: &str) -> (String, TurnState, String) {
     (name.to_owned(), TurnState::Done, text.to_owned())
 }
 
+/// Two routines of one bot at noon, the second with this task, run when their time comes.
+async fn two_at_noon(second: &str) -> Result<Team> {
+    let (team, nina) = team_of_one(Engine::Claude, 4).await?;
+    let plans = [at_noon(&nina, "a", "echo um"), at_noon(&nina, "b", second)];
+    run_at_once(&team, &plans).await?;
+    Ok(team)
+}
+
 #[tokio::test]
 async fn routines_due_together_are_one_request_with_an_answer_each() -> Result<()> {
-    let (team, nina) = team_of_one(Engine::Claude, 4).await?;
-
-    let plans = [
-        at_noon(&nina, "a", "echo um"),
-        at_noon(&nina, "b", "echo dois"),
-    ];
-    run_at_once(&team, &plans).await?;
+    let team = two_at_noon("echo dois").await?;
 
     assert_eq!(outcomes(&team).await?, [done("a", "um"), done("b", "dois")]);
     assert_eq!(joined_turns(&team)?, 1);
@@ -141,13 +143,7 @@ async fn routines_due_together_are_one_request_with_an_answer_each() -> Result<(
 
 #[tokio::test]
 async fn answers_that_cannot_be_told_apart_are_asked_one_by_one() -> Result<()> {
-    let (team, nina) = team_of_one(Engine::Claude, 4).await?;
-
-    let plans = [
-        at_noon(&nina, "a", "echo um"),
-        at_noon(&nina, "b", "tangle"),
-    ];
-    run_at_once(&team, &plans).await?;
+    let team = two_at_noon("tangle").await?;
 
     assert_eq!(outcomes(&team).await?, [done("a", "um"), done("b", "ok")]);
     assert_eq!(joined_turns(&team)?, 0);
@@ -156,17 +152,19 @@ async fn answers_that_cannot_be_told_apart_are_asked_one_by_one() -> Result<()> 
 
 #[tokio::test]
 async fn one_routine_that_fails_does_not_take_the_others() -> Result<()> {
-    let (team, nina) = team_of_one(Engine::Claude, 4).await?;
-
-    let plans = [
-        at_noon(&nina, "a", "echo um"),
-        at_noon(&nina, "b", "signed-out"),
-    ];
-    run_at_once(&team, &plans).await?;
+    let team = two_at_noon("signed-out").await?;
 
     let ended = outcomes(&team).await?;
     assert_eq!(ended[0], done("a", "um"));
     assert_eq!(ended[1].1, TurnState::Failed, "{ended:?}");
+    Ok(())
+}
+
+/// Runs both and asserts that each was asked and answered by itself.
+async fn each_by_itself(team: &Team, plans: &[(RoutinePlan, PersonId)]) -> Result<()> {
+    run_at_once(team, plans).await?;
+    assert_eq!(outcomes(team).await?, [done("a", "um"), done("b", "dois")]);
+    assert_eq!(joined_turns(team)?, 0);
     Ok(())
 }
 
@@ -177,11 +175,8 @@ async fn those_of_two_people_are_never_one_request() -> Result<()> {
 
     let mut hers = at_noon(&nina, "b", "echo dois");
     hers.1 = bia;
-    run_at_once(&team, &[at_noon(&nina, "a", "echo um"), hers]).await?;
 
-    assert_eq!(outcomes(&team).await?, [done("a", "um"), done("b", "dois")]);
-    assert_eq!(joined_turns(&team)?, 0);
-    Ok(())
+    each_by_itself(&team, &[at_noon(&nina, "a", "echo um"), hers]).await
 }
 
 #[tokio::test]
@@ -196,11 +191,8 @@ async fn one_with_a_check_first_runs_by_itself() -> Result<()> {
     });
     let other = at_noon(&nina, "a", "echo um");
     save(&team, &other.0).await?;
-    run_at_once(&team, &[other, checked]).await?;
 
-    assert_eq!(outcomes(&team).await?, [done("a", "um"), done("b", "dois")]);
-    assert_eq!(joined_turns(&team)?, 0);
-    Ok(())
+    each_by_itself(&team, &[other, checked]).await
 }
 
 /// A file in the folder an agent works in, where each process of the tool writes its id.
@@ -236,13 +228,19 @@ fn say_memory(team: &Team, told: &str) -> Result<()> {
     Ok(fs::write(team.database().with_file_name("meminfo"), told)?)
 }
 
-#[tokio::test]
-async fn a_conversation_kept_open_has_its_engine_started_only_with_memory_to_spare() -> Result<()> {
+/// A bot whose engine starts as soon as a conversation of it is open.
+async fn quick_to_start() -> Result<(Team, AgentId)> {
     let team = Team::start_with(fake(), 4, |settings| {
         settings.ahead.after = Duration::from_millis(10);
     })
     .await?;
     let nina = team.agent("Nina", Engine::Claude).await?;
+    Ok((team, nina))
+}
+
+#[tokio::test]
+async fn a_conversation_kept_open_has_its_engine_started_only_with_memory_to_spare() -> Result<()> {
+    let (team, nina) = quick_to_start().await?;
     let id = converse_and_wait(&team, &nina, "echo oi").await?;
     let team = team.restart().await?;
     let starts = Starts::record(&team.folder())?;
@@ -263,11 +261,7 @@ async fn a_conversation_kept_open_has_its_engine_started_only_with_memory_to_spa
 
 #[tokio::test]
 async fn an_account_at_its_limit_starts_nothing_ahead() -> Result<()> {
-    let team = Team::start_with(fake(), 4, |settings| {
-        settings.ahead.after = Duration::from_millis(10);
-    })
-    .await?;
-    let nina = team.agent("Nina", Engine::Claude).await?;
+    let (team, nina) = quick_to_start().await?;
     let mut events = team.core.watch();
     let id = team.converse(&[&nina], "quota 3600 true").await?;
     events_until(&mut events, |event| matches!(event, Event::Closed { .. })).await?;

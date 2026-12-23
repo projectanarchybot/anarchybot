@@ -8,6 +8,7 @@ use std::{
     time::{Duration, Instant},
 };
 
+use anarchy_engine::EngineError;
 use anarchy_store::{AgentId, ConversationId, Engine, PersonId, StartedTurn, StoreError};
 use tokio::time::sleep;
 use tokio_util::task::AbortOnDropHandle;
@@ -141,8 +142,8 @@ impl Inner {
             .await;
         let briefing = prompt::briefing(&ready.agent, toolbox.brief());
         self.engines
-            .keep_spare(&access, &ready.agent, briefing, &ready.folder, &toolbox)?;
-        Ok(())
+            .keep_spare(&access, &ready.agent, briefing, &ready.folder, &toolbox)
+            .map_err(|error| not_ahead(&error))
     }
 
     async fn warm(
@@ -187,14 +188,17 @@ impl Inner {
             .engines
             .warm(conversation_id, ready, &access, &files, &toolbox)
             .await
-            .map_err(|error| {
-                tracing::warn!(
-                    error = &error as &dyn std::error::Error,
-                    "could not start a tool ahead"
-                );
-                CoreError::NotInstalled
-            })
+            .map_err(|error| not_ahead(&error))
     }
+}
+
+/// Why nothing was started before its turn, which will say it again.
+fn not_ahead(error: &EngineError) -> CoreError {
+    tracing::warn!(
+        error = error as &dyn std::error::Error,
+        "could not start a tool ahead"
+    );
+    CoreError::NotInstalled
 }
 
 /// Whether the system says it has memory to give.
