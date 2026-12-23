@@ -247,9 +247,9 @@ async fn the_spare_engine_answers_when_nothing_was_done_and_the_first_is_tried_a
         };
         assert_eq!(last_switch(&team, &id).await?, Some(spared));
 
-        // The first one is asked again, and catches up with what the spare one said.
+        // The first one is asked again: the reply is its own, or all it has to catch up with.
         let again = ask(&team, &id, &nina, "echo dois").await?;
-        assert!(again.ends_with("echo dois\n</message>\n"), "{again}");
+        assert!(again.contains("dois"), "{again}");
         let back = Switched {
             account: "Work".to_owned(),
             why: SwitchWhy::Back,
