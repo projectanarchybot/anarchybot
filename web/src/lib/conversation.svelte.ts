@@ -1,6 +1,6 @@
-import type { Token } from 'marked'
 import { onNextFrame } from './frames'
 import { MarkdownStream } from './markdown'
+import type { Block } from './markdown-blocks'
 import { portion } from './pace'
 import type { Activity, Adjustment, Approval, Attachment, Call, Changes, Conversation, Message, Reason, Step, Upload } from './protocol'
 
@@ -29,7 +29,7 @@ export class MessageView {
   readonly at: number
   /** What the person wrote, shown as it is. Agents write markdown, shown through `blocks`. */
   readonly plainText: string
-  blocks = $state.raw<Token[]>([])
+  blocks = $state.raw<Block[]>([])
   steps = $state.raw<Step[]>([])
   /** The request on screen. One answered before it was ever shown is only told by its step. */
   approval = $state.raw<Approval | undefined>()
