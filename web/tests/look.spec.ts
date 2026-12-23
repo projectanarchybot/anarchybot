@@ -315,6 +315,40 @@ function voiceScreens(): Screen[] {
   return states.flatMap((one) => [one, { ...one, name: `${one.name}-phone`, size: phone }])
 }
 
+/** Each state of a call, on a computer and on a phone, and what is left of one in its conversation. */
+function callScreens(): Screen[] {
+  const call = (scene: string) => `/?scene=still&voice=on&call=${scene}#/conversa/presente`
+  const answered = async (page: Page) => {
+    await press(page, 'Ligar')
+    await expect(page.getByRole('button', { name: 'Desligar' })).toBeVisible()
+  }
+  const states: Screen[] = [
+    ...(['listening', 'thinking', 'speaking', 'onHold', 'asking'] as const).map((state) => ({ name: `call-${state}`, path: call(state), prepare: answered })),
+    {
+      name: 'call-muted',
+      path: call('listening'),
+      setup: (page) => page.addInitScript(TALK.hum),
+      prepare: async (page) => {
+        await answered(page)
+        await press(page, 'Microfone')
+        await expect(page.locator('footer').getByText('Você está sem som')).toBeVisible()
+      },
+    },
+    {
+      name: 'call-minimized',
+      path: call('listening'),
+      prepare: async (page) => {
+        await answered(page)
+        await page.getByRole('link', { name: 'Voltar à conversa sem desligar' }).click()
+        await expect(page.getByRole('link', { name: 'Voltar à ligação' })).toBeVisible()
+      },
+    },
+    { name: 'call-kept', path: call('listening'), prepare: (page) => expect(page.getByText('Ligação de 3 min')).toBeVisible() },
+    { name: 'call-part', path: '/?scene=still&voice=old&call=listening#/conversa/presente', prepare: opening('Ligar') },
+  ]
+  return states.flatMap((one) => [one, { ...one, name: `${one.name}-phone`, size: phone }])
+}
+
 const screens: Screen[] = [
   // The day of the drawings, to be compared with them.
   ...[
@@ -540,6 +574,7 @@ const screens: Screen[] = [
     { name: 'celular-config-telegram', size: phone },
   ].map((screen): Screen => ({ ...screen, path: '/?scene=still#/configuracoes/avisos', prepare: telegram })),
   ...voiceScreens(),
+  ...callScreens(),
 ]
 
 /** Takes the picture of what is on the page and finds what is wrong with it. */

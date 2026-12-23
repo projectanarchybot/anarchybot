@@ -1,5 +1,6 @@
 import { createContext, untrack } from 'svelte'
 import { MediaQuery, SvelteMap } from 'svelte/reactivity'
+import type { CallSession } from '../calls/session.svelte'
 import { choosable } from './agents'
 import { begin } from './begin'
 import { roughNow } from './clock.svelte'
@@ -26,6 +27,7 @@ import type {
   TerminalLine,
   Workspace,
   Sound,
+  CallListener,
 } from './protocol'
 import { Newest } from './newest'
 import { CHATS, composingIn, conversationHref, LIMITS, NEW_CONVERSATION, newId, panelHref, readRoute, type PanelName, type Route } from './route'
@@ -91,6 +93,8 @@ export class App {
   /** As the server last told them: asked for by the screens that need them. */
   settings = $state.raw<Settings | undefined>()
   readonly canAttach: boolean
+  /** The call of this tab, while there is one. */
+  call = $state.raw<CallSession | undefined>()
 
   #connection: Connection
   #newestSettings = new Newest()
@@ -108,7 +112,8 @@ export class App {
 
   /** On a wide screen, the page of conversations is already the latest one. */
   currentId = $derived.by(() => {
-    if (this.route.page === 'conversation' || this.route.page === 'browser') return this.route.id
+    const { page } = this.route
+    if (page === 'conversation' || page === 'browser' || page === 'call') return this.route.id
     const latest = this.route.page === 'chats' || this.route.page === 'folder'
     if (latest && !narrow.current) return this.workspace?.conversations[0]?.id
     return undefined
@@ -289,6 +294,14 @@ export class App {
 
   terminalLine(id: string, events: TerminalEvents): Promise<TerminalLine> {
     return this.#connection.terminal(id, events)
+  }
+
+  onCall(listener?: CallListener): void {
+    this.#connection.onCall?.(listener)
+  }
+
+  callSound(samples: ArrayBuffer): void {
+    this.#connection.callSound?.(samples)
   }
 
   /** After the person entered. */
@@ -503,7 +516,10 @@ export class App {
       const back = event.link.state === 'online' && this.link.state === 'offline'
       this.link = event.link
       this.justBack = back
-      if (back) setTimeout(() => (this.justBack = false), BACK_STAYS_MS)
+      if (back) {
+        setTimeout(() => (this.justBack = false), BACK_STAYS_MS)
+        void this.call?.back()
+      } else if (event.link.state === 'offline') this.call?.fell()
       return
     }
     if (event.type === 'refused') {
@@ -564,6 +580,9 @@ export class App {
         break
       case 'attachments':
         conversation.attachments = event.attachments
+        break
+      case 'calls':
+        conversation.calls = event.calls
         break
       case 'upload':
         conversation.putUpload(event.upload)

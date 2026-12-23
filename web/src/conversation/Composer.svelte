@@ -13,8 +13,8 @@
     conversation: ConversationView
     field?: HTMLTextAreaElement
     onsend: (text: string) => void
-    /** A recording to be sent as a message. `false` when nothing was understood. */
-    onspeak: (recording: File) => Promise<boolean>
+    /** A recording to be sent as a message. `false` when nothing was understood. Absent in a call. */
+    onspeak?: (recording: File) => Promise<boolean>
     /** Absent when files cannot be attached. */
     onattach?: () => void
   }

@@ -10,6 +10,7 @@ mod attachments;
 mod automations;
 mod browsers;
 mod calendar;
+mod calls;
 mod changes;
 mod cheap;
 mod checks;
@@ -78,9 +79,9 @@ use std::{
 
 use anarchy_platform::files;
 use anarchy_store::{
-    Agent, AgentId, Answer, ApprovalId, Askers, Attachment, Chosen, Conversation, ConversationId,
-    ConversationSummary, DEEPEST, Engine, MessageId, NewMessage, Page, PersonId, PersonName,
-    Profile, Project, ProjectId, Sent, Store, StoreError, TurnId, model_of,
+    Agent, AgentId, Answer, ApprovalId, Askers, Attachment, Call, Chosen, Conversation,
+    ConversationId, ConversationSummary, DEEPEST, Engine, MessageId, NewMessage, Page, PersonId,
+    PersonName, Profile, Project, ProjectId, Sent, Store, StoreError, TurnId, model_of,
 };
 use anarchy_tools::{Fetcher, Http, TELEGRAM_API, text::is_hidden};
 use tokio::{
@@ -97,12 +98,14 @@ pub use adjusting::{Look, Setting};
 pub use agent_browser::Browsing;
 pub use anarchy_tools::ServiceProblem;
 pub use anarchy_voice::{
-    ClientError, Failure, Language as SpokenLanguage, SAMPLE_RATE, Speech, Status as VoiceStatus,
+    ClientError, Failure, HEARD_RATE, Language as SpokenLanguage, SAMPLE_RATE, Speech,
+    Status as VoiceStatus,
 };
 pub use assistant::{NewAssistant, NewBot};
 pub use attachments::{LARGEST_FILE, Upload};
 pub use browsers::Who;
 pub use calendar::{Agenda, CalendarEvent, CalendarSummary, EventInput, NewCalendar};
+pub use calls::{CallControl, CallEnd, CallNews, CallState, CallTimes, Caller};
 pub use changes::{Changes, DiffLine, FileChange, LineKind};
 pub use choose::choose;
 pub use engines::{AccountFolders, Programs};
@@ -197,6 +200,7 @@ pub struct Settings {
     pub browsing: Browsing,
     /// The voice program. Without it, nothing is heard nor spoken.
     pub voice: Option<PathBuf>,
+    pub call_times: CallTimes,
     /// The server is reached from the web, so the addresses people type may only be of the web.
     pub public_only: bool,
     /// An origin of this machine taken for a page of the web, to test waiting for one with.
@@ -242,6 +246,7 @@ impl Settings {
             telegram_api: TELEGRAM_API.to_owned(),
             push_service: None,
             voice: None,
+            call_times: CallTimes::default(),
             public_only: false,
             watched_origin: None,
         }
@@ -267,6 +272,8 @@ pub struct OpenConversation {
     pub attachments: Vec<Attachment>,
     /// As last read. Read again after this, and told when it differs.
     pub changes: Option<Changes>,
+    /// The ended calls, the oldest first.
+    pub calls: Vec<Call>,
 }
 
 /// What can reach a turn while it runs.
@@ -298,6 +305,8 @@ struct Inner {
     browsers: Arc<anarchy_browser::Browsers>,
     notices: Notices,
     voice: voice::Voice,
+    calls: calls::Calls,
+    call_times: CallTimes,
     calendars: calendar::Calendars,
     mail: mail::Mail,
     server_id: String,
@@ -372,6 +381,7 @@ impl Core {
         vault: Option<Vault>,
     ) -> Result<(Self, broadcast::Receiver<Event>), CoreError> {
         store.recover(now()).await?;
+        store.end_open_calls(now()).await?;
         let server_id = store.server_id().await?;
         let people = sync::RwLock::new(store.person_names().await?.into());
         let stop = CancellationToken::new();
@@ -382,6 +392,8 @@ impl Core {
         let inner = Arc::new(Inner {
             notices,
             voice: voice::Voice::new(settings.voice, std::path::absolute(&settings.data)?),
+            calls: calls::Calls::default(),
+            call_times: settings.call_times,
             mail: mail::Mail::new(settings.public_only, fetcher.without_redirects()),
             calendars: calendar::Calendars::new(fetcher),
             server_id,
@@ -465,6 +477,7 @@ impl Core {
             let _ = scheduler.await;
         }
         self.inner.connectors.stop().await;
+        self.inner.calls.close();
         self.inner.tasks.close();
         self.inner.tasks.wait().await;
         self.inner.browsers.shutdown().await;
@@ -592,10 +605,11 @@ impl Core {
         messages: u32,
     ) -> Result<OpenConversation, CoreError> {
         let store = &self.inner.store;
-        let ((conversation, attachments), latest, activities) = tokio::try_join!(
+        let ((conversation, attachments), latest, activities, calls) = tokio::try_join!(
             store.conversation_with_files(id.clone()),
             store.messages(id.clone(), None, None, messages),
             self.inner.activities(&id),
+            async { store.calls(id.clone()).await },
         )?;
         let changes = self.inner.changes.latest(&id);
         self.inner.refresh_changes(id);
@@ -605,6 +619,7 @@ impl Core {
             activities,
             attachments,
             changes,
+            calls,
         })
     }
 
@@ -708,25 +723,7 @@ impl Core {
         conversation_id: ConversationId,
         agent_id: AgentId,
     ) -> Result<(), CoreError> {
-        let asked = Askers::Agent(conversation_id.clone(), agent_id.clone());
-        let (running, cancelled) = self
-            .inner
-            .store
-            .stop(conversation_id.clone(), agent_id, now())
-            .await?;
-        self.inner.turns_ended();
-        for asked in cancelled {
-            self.inner.tell_approval(asked).await;
-        }
-        match running {
-            // Its end will be told as any other.
-            Some(turn) => self.inner.signals(turn).await.stop.cancel(),
-            None => self.inner.tell_activities(&conversation_id, None).await,
-        }
-        // What it asked of others ends with it. Only after it was told to stop, so that it never
-        // takes their end for an answer and goes on.
-        self.inner.withdraw(asked).await;
-        Ok(())
+        self.inner.stop_agent(conversation_id, agent_id).await
     }
 
     /// Puts an agent back to work after it was stopped or failed.
@@ -756,6 +753,31 @@ impl Inner {
     fn spawn(&self, work: impl Future<Output = ()> + Send + 'static) {
         self.tasks
             .spawn(self.stop.clone().run_until_cancelled_owned(work));
+    }
+
+    async fn stop_agent(
+        &self,
+        conversation_id: ConversationId,
+        agent_id: AgentId,
+    ) -> Result<(), CoreError> {
+        let asked = Askers::Agent(conversation_id.clone(), agent_id.clone());
+        let (running, cancelled) = self
+            .store
+            .stop(conversation_id.clone(), agent_id, now())
+            .await?;
+        self.turns_ended();
+        for asked in cancelled {
+            self.tell_approval(asked).await;
+        }
+        match running {
+            // Its end will be told as any other.
+            Some(turn) => self.signals(turn).await.stop.cancel(),
+            None => self.tell_activities(&conversation_id, None).await,
+        }
+        // What it asked of others ends with it. Only after it was told to stop, so that it never
+        // takes their end for an answer and goes on.
+        self.withdraw(asked).await;
+        Ok(())
     }
 
     async fn send(&self, id: ConversationId, message: NewMessage) -> Result<(), CoreError> {

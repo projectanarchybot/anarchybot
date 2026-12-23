@@ -6,6 +6,8 @@ export type Route =
   | { page: 'conversation'; id: string }
   /** The browser of a conversation. */
   | { page: 'browser'; id: string }
+  /** The call with the bot of a conversation, while it is on. */
+  | { page: 'call'; id: string }
   | { page: 'agents'; id?: string; suggestedName?: string }
   /** `id` is absent on the list alone and `NEW_ROUTINE_ID` on the form of a new one. */
   | { page: 'routines'; id?: string }
@@ -98,6 +100,7 @@ export const panelHref = (name: PanelName) => `#/painel/${name}`
 export const settingsHref = (group: SettingsGroup): string => `${SETTINGS}/${group}`
 export const conversationHref = (id: string): string => `#/conversa/${encodeURIComponent(id)}`
 export const browserHref = (id: string): string => `#/navegador/${encodeURIComponent(id)}`
+export const callHref = (id: string): string => `#/ligacao/${encodeURIComponent(id)}`
 export const folderHref = (id: string): string => `#/pasta/${encodeURIComponent(id)}`
 export const routineHref = (id: string): string => `${ROUTINES}/${encodeURIComponent(id)}`
 export const mailHref = (id: string): string => `${EMAIL}/${encodeURIComponent(id)}`
@@ -121,6 +124,8 @@ export function readRoute(hash: string): Route {
   if (conversation) return { page: 'conversation', id: decodeURIComponent(conversation) }
   const browser = /^#\/navegador\/(.+)$/.exec(hash)?.[1]
   if (browser) return { page: 'browser', id: decodeURIComponent(browser) }
+  const call = /^#\/ligacao\/(.+)$/.exec(hash)?.[1]
+  if (call) return { page: 'call', id: decodeURIComponent(call) }
   const folder = /^#\/pasta\/(.+)$/.exec(hash)?.[1]
   if (folder) return { page: 'folder', id: decodeURIComponent(folder) }
   if (hash === USAGE) return { page: 'usage' }

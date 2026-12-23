@@ -3,18 +3,19 @@
 
 use std::{future::Future, path::PathBuf, sync::Arc};
 
-use tokio::sync::mpsc::Sender;
+use tokio::sync::mpsc::{Receiver, Sender};
 use tokio_util::sync::CancellationToken;
 
-use crate::protocol::{Failure, Status};
+use crate::protocol::{Failure, Heard, Language, Status};
 
 pub trait Engine: Send + Sync + 'static {
     fn status(&self) -> Status;
 
-    /// Downloads what is missing. [`Engine::status`] says it is doing so from the moment this
-    /// is called, and how far it is.
+    /// Downloads what is missing, with the voice of English too when `english`. [`Engine::status`]
+    /// says it is doing so from the moment this is called, and how far it is.
     fn install(
         self: Arc<Self>,
+        english: bool,
         cancel: CancellationToken,
     ) -> impl Future<Output = Result<(), Failure>> + Send + 'static;
 
@@ -32,6 +33,15 @@ pub trait Engine: Send + Sync + 'static {
     fn speak(
         &self,
         sentence: String,
+        language: Language,
         sound: Sender<Vec<u8>>,
+    ) -> impl Future<Output = Result<(), Failure>> + Send;
+
+    /// Hears the sound as it comes, and tells what it understands, until the sound ends.
+    fn listen(
+        &self,
+        language: Language,
+        sound: Receiver<Vec<u8>>,
+        heard: Sender<Heard>,
     ) -> impl Future<Output = Result<(), Failure>> + Send;
 }

@@ -135,6 +135,11 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::SortMail { .. }
         | Command::StopAwaitingMail { .. }
         | Command::Send { .. }
+        | Command::CallStart { .. }
+        | Command::CallBack { .. }
+        | Command::CallHangUp { .. }
+        | Command::CallPlayed { .. }
+        | Command::CallCardShown { .. }
         | Command::StartItem { .. }
         | Command::Steer { .. }
         | Command::Stop { .. }
@@ -194,7 +199,7 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::TestProvider { .. }
         | Command::UseAccount { .. }
         | Command::VoiceCancel
-        | Command::VoiceInstall
+        | Command::VoiceInstall { .. }
         | Command::VoiceRemove => Role::Owner,
     }
 }
@@ -241,7 +246,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 183);
+        assert_eq!(kinds.len(), 188);
         Ok(())
     }
 }
