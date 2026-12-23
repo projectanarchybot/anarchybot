@@ -410,6 +410,8 @@ async fn what_the_quiet_hours_held_waits_across_a_restart_and_is_told_once() -> 
     tab.done(json!({"type": "quiet", "set": none})).await?;
     let held = fake.called("sendMessage", 2).await?;
     assert_eq!(held["text"], TWO_HELD);
+    // What was told is written after it is sent.
+    tokio::time::sleep(SETTLED).await;
 
     running.server.shutdown().await;
     let running = Running::over(running.folders, PING_EVERY).await?;
