@@ -797,6 +797,16 @@ impl Session {
                 }
                 return Ok(Some(Payload::Quiet(core.quiet(person).await?)));
             }
+            command @ (Command::LivePages
+            | Command::LivePage { .. }
+            | Command::MadeBy { .. }
+            | Command::TickPage { .. }
+            | Command::KeepPage { .. }
+            | Command::SharePage { .. }
+            | Command::RestorePage { .. }
+            | Command::RemovePage { .. }
+            | Command::LinkPage { .. }
+            | Command::UnlinkPage { .. }) => return self.pages(command).await,
             Command::Routines => return self.routines().await,
             Command::PutRoutine { routine } => {
                 let by = self.who.person.clone();

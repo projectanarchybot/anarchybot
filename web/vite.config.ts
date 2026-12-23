@@ -11,7 +11,7 @@ import { defineConfig } from 'vitest/config'
 const contentSecurityPolicy = readFileSync(new URL('./content-security-policy.txt', import.meta.url), 'utf8').trim()
 
 /** Leaves a compressed copy beside every file that gains from it, so that the server never compresses. */
-const compressed: Plugin = {
+export const compressed: Plugin = {
   name: 'compressed',
   apply: 'build',
   writeBundle({ dir = 'dist' }) {

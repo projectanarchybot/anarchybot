@@ -12,13 +12,13 @@ use anarchy_store::{
     AutomationPlan, BrowserId, CalendarId, Call, CallId, Chosen, Color, ConnectorError,
     ConnectorId, ConversationFolder, ConversationId, Document, Engine, Fact, FactSubject, Finding,
     FindingId, Flow, FlowId, FlowRun, FlowRunId, FolderId, Former, Found, Group, GroupId, Handoff,
-    Home, InvitationId, Item, ItemChange, ItemId, KindCount, Language, ListChange, MailAccountId,
-    MailAwaited, MailDraft, MailDraftId, MemoryOverview, MemoryPage, Message, MessageId, Mode,
-    Money, MonthUsage, Note, NoteId, NoticeKinds, NoticePreferences, NoticeWay, PageDraft,
-    PageFound, PageId, PageVersion, PathStep, PersonId, PersonName, Persona, Profile, ProjectId,
-    ProposalId, ProviderId, Quiet, Role, Routine, RoutineId, RoutinePlan, SecretId, Shape, Skill,
-    SkillDraft, SkillId, SkillVersion, SkillsOverview, Spare, Stage, Step, StepKind, Teamwork,
-    Verdict, Wait, WaitId,
+    Home, InvitationId, Item, ItemChange, ItemId, KindCount, Language, ListChange, LivePage,
+    LivePageId, LivePageLine, Made, MailAccountId, MailAwaited, MailDraft, MailDraftId,
+    MemoryOverview, MemoryPage, Message, MessageId, Mode, Money, MonthUsage, Note, NoteId,
+    NoticeKinds, NoticePreferences, NoticeWay, PageDraft, PageFound, PageId, PageVersion, PathStep,
+    PersonId, PersonName, Persona, Profile, ProjectId, ProposalId, ProviderId, Quiet, Role,
+    Routine, RoutineId, RoutinePlan, SecretId, Shape, Skill, SkillDraft, SkillId, SkillVersion,
+    SkillsOverview, Spare, Stage, Step, StepKind, Teamwork, Verdict, Wait, WaitId,
 };
 use axum::extract::ws::Utf8Bytes;
 use serde::{Deserialize, Serialize};
@@ -42,6 +42,45 @@ pub(crate) enum Command {
         project_id: Option<ProjectId>,
         /// The time zone of the browser, in which the person reads times.
         zone: Option<String>,
+    },
+    LivePages,
+    LivePage {
+        id: LivePageId,
+    },
+    /// The pages a bot keeps and the files it created.
+    MadeBy {
+        agent_id: AgentId,
+    },
+    /// A touch on a line of a checklist.
+    TickPage {
+        id: LivePageId,
+        block: u32,
+        item: usize,
+        done: bool,
+    },
+    /// Keeps among the pages what was shown in a conversation.
+    KeepPage {
+        id: LivePageId,
+    },
+    SharePage {
+        id: LivePageId,
+        everybody: bool,
+    },
+    /// Back to what it was before its last change.
+    RestorePage {
+        id: LivePageId,
+    },
+    RemovePage {
+        id: LivePageId,
+    },
+    /// Makes or changes the link to look. Without a password, the one it has stays.
+    LinkPage {
+        id: LivePageId,
+        password: Option<Secret>,
+        days: u32,
+    },
+    UnlinkPage {
+        id: LivePageId,
     },
     Open {
         conversation_id: ConversationId,
@@ -1007,6 +1046,9 @@ pub(crate) enum Payload {
     Items(Vec<Item>),
     Item(Box<Item>),
     Money(Box<Money>),
+    LivePages(Vec<LivePageLine>),
+    LivePage(Box<ShownPage>),
+    Made(Vec<Made>),
     ItemLists(Vec<KindCount>),
     ItemChanges(Vec<ListChange>),
     ItemHistory(Vec<ItemChange>),
@@ -1039,6 +1081,15 @@ pub(crate) enum Payload {
     ExportPlan(Plan),
     /// Nothing was undone: it was changed since, and this is how it is now.
     ChangedSince(String),
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ShownPage {
+    #[serde(flatten)]
+    pub(crate) page: LivePage,
+    /// A link to look at it can be made: the program is reached from other machines.
+    pub(crate) linkable: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -1374,6 +1425,9 @@ pub(crate) struct Workspace<'a> {
     /// Another one means the things are to be asked for again.
     #[serde(rename = "itemsRev", skip_serializing_if = "is_zero")]
     pub(crate) items_rev: u32,
+    /// Another one means the pages are to be asked for again.
+    #[serde(rename = "pagesRev", skip_serializing_if = "is_zero")]
+    pub(crate) pages_rev: u32,
     /// Another one means the events are to be asked for again.
     #[serde(rename = "calendarRev", skip_serializing_if = "is_zero")]
     pub(crate) calendar_rev: u32,
@@ -1794,6 +1848,7 @@ impl Change {
             Event::Workspace
             | Event::Routines
             | Event::Items
+            | Event::Pages
             | Event::Calendar
             | Event::Mail
             | Event::Flows

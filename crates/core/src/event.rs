@@ -20,6 +20,8 @@ pub enum Event {
     Memory,
     /// A thing of the assistant was made, changed or removed.
     Items,
+    /// A page was made, changed, shared or removed.
+    Pages,
     /// A calendar was linked or removed, or what it holds changed.
     Calendar,
     /// An e-mail account, a draft or what waits for an answer changed, or mail arrived.

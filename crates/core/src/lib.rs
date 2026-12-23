@@ -31,6 +31,7 @@ mod history;
 mod import;
 mod items;
 mod limits;
+mod live_pages;
 mod logins;
 mod long_results;
 mod mail;
@@ -113,6 +114,7 @@ pub use engines::{AccountFolders, Programs};
 pub use error::CoreError;
 pub use event::{Activity, ActivityState, Event};
 pub use items::{ItemInput, forget_sealed};
+pub use live_pages::Visit;
 pub use mail::{
     Contact, DraftInput, MailAccountSummary, MailHead, MailList, MailMessage, NewMailAccount,
 };

@@ -22,6 +22,7 @@ const pt = {
     dinheiro: 'Dinheiro',
     listas: 'Listas',
     saude: 'Saúde',
+    paginas: 'Páginas',
     apps: 'Apps',
     sobre: 'Sobre você',
     memoria: 'Memória',

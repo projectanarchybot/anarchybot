@@ -44,6 +44,9 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::Profile { .. }
         | Command::Project { .. }
         | Command::Routines
+        | Command::LivePages
+        | Command::LivePage { .. }
+        | Command::MadeBy { .. }
         | Command::Search { .. }
         | Command::SearchMemory { .. }
         | Command::Settings
@@ -108,6 +111,13 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::PutEvent { .. }
         | Command::PutFlow { .. }
         | Command::PutFolder { .. }
+        | Command::TickPage { .. }
+        | Command::KeepPage { .. }
+        | Command::SharePage { .. }
+        | Command::RestorePage { .. }
+        | Command::RemovePage { .. }
+        | Command::LinkPage { .. }
+        | Command::UnlinkPage { .. }
         | Command::PutGroup { .. }
         | Command::PutMailDraft { .. }
         | Command::PutMemoryPage { .. }
