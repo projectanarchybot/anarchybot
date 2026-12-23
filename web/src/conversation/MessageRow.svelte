@@ -77,6 +77,7 @@
     class="group grid grid-cols-[auto_1fr] gap-x-2 mid:gap-x-3.5"
     id="message-{message.id}"
     data-found={found}
+    data-open={message.open || undefined}
     tabindex="-1"
     bind:this={row}
   >
