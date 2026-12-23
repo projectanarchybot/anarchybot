@@ -137,6 +137,7 @@ impl Inner {
                     && (account.key.is_some() || self.probe_account(account).await.signed_in)
             }
             Via::Provider(_) => true,
+            Via::Tool(tool) => tool.signed_in,
             Via::Gone => false,
         };
         if !ready {

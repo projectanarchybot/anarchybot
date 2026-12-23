@@ -171,6 +171,7 @@ impl Engine {
         match self {
             Self::Claude => "claude",
             Self::Codex => "codex",
+            Self::Acp => "acp",
         }
     }
 }
@@ -205,7 +206,12 @@ text_enums! {
     /// Where a task stands on the board.
     Stage { Todo = "todo", Doing = "doing", Waiting = "waiting", Done = "done" }
 
-    Engine { Claude = "claude", Codex = "codex" }
+    Engine {
+        Claude = "claude",
+        Codex = "codex",
+        /// The other tools, by the Agent Client Protocol.
+        Acp = "acp",
+    }
     /// Where a calendar comes from.
     CalendarKind {
         /// An address that serves a calendar file, only read.
@@ -365,6 +371,8 @@ text_enums! {
         Kept = "kept",
         /// The engine said nothing for too long, twice.
         Silent = "silent",
+        /// Another tool changed something without asking first.
+        Unasked = "unasked",
         Other = "other",
     }
     /// Why the session an answer works in is not the one of the answer before it.
@@ -424,6 +432,7 @@ impl FailureKind {
             Self::ServerStopped => "serverStopped",
             Self::Kept => "kept",
             Self::Silent => "silent",
+            Self::Unasked => "unasked",
             Self::Other => "other",
         }
     }

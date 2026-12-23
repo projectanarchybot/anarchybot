@@ -1,7 +1,9 @@
 // What is asked of the agents only by what opens later, so that the first screen does not download
 // it.
 import { ALONE, choosable, COLORS, SHAPES } from './agents'
-import type { Agent, Profile, Workspace } from './protocol'
+import { t } from './page-texts'
+import type { Agent, Engine, Profile, Workspace } from './protocol'
+import { engineNames } from './texts'
 
 /** Most of the time it is the same people again. */
 export function latestTeam({ agents, conversations }: Workspace): string[] {
@@ -13,12 +15,13 @@ export function latestTeam({ agents, conversations }: Workspace): string[] {
 /** A new agent starts with a look nobody has yet, and asking before what cannot be taken back. */
 export function newProfile({ agents, models }: Workspace, name = ''): Profile {
   const others = choosable(agents)
+  const { engine, model } = models.newBot ?? { engine: 'claude', model: models.claude[0] ?? '' }
   return {
     name,
     role: '',
     instructions: '',
-    engine: 'claude',
-    model: models.claude[0] ?? '',
+    engine,
+    model,
     shape: SHAPES.find((shape) => others.every((agent) => agent.shape !== shape)) ?? 'petals',
     color: COLORS.find((color) => others.every((agent) => agent.color !== color)) ?? 'violet',
     autonomy: 'ask',
@@ -55,3 +58,23 @@ function written(one: Profile): string {
 
 /** A model as the person knows it: one of a service is written with the service before it. */
 export const modelName = (model: string): string => model.replace(/^@[^:]+:/, '')
+
+export type ModelGroup = { name: string; own: boolean; options: { engine: Engine; model: string; label: string }[] }
+
+/** Every model a bot may be given, by program, service of models and other tool. */
+export function modelGroups({ models }: Workspace): ModelGroup[] {
+  const named = (engine: Engine, id: string, names: string[]) => names.map((one) => ({ engine, model: `@${id}:${one}`, label: one }))
+  return [
+    ...(['claude', 'codex'] as const).map((engine) => ({
+      name: engineNames[engine],
+      own: true,
+      options: models[engine].map((one) => ({ engine, model: one, label: one })),
+    })),
+    ...(models.providers ?? []).map(({ id, name, models: all }) => ({ name, own: false, options: named('codex', id, all) })),
+    ...(models.tools ?? []).map(({ id, name, models: all }) => ({
+      name,
+      own: false,
+      options: [{ engine: 'acp' as const, model: `@${id}:`, label: t.otherTools.ownChoice }, ...named('acp', id, all)],
+    })),
+  ]
+}

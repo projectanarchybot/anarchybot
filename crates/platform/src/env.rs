@@ -3,7 +3,7 @@
 
 use std::ffi::OsString;
 
-pub use crate::system::env::{GIT, GIT_SETTINGS, own_home};
+pub use crate::system::env::{GIT, GIT_SETTINGS, moved_home, own_home};
 
 /// What means the same on every system.
 const COMMON: &[&str] = &[

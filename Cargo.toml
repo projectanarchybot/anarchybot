@@ -67,6 +67,8 @@ uuid = { version = "1", features = ["v4"] }
 webpki-roots = "1"
 win32job = "2"
 zeroize = "1"
+# The archives of the makers of programs that are downloaded.
+zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

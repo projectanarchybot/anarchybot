@@ -440,6 +440,7 @@ fn why(went: &Went, name: &str) -> String {
                 FailureKind::Overloaded => "found its provider overloaded",
                 FailureKind::ContextFull => "could not fit the conversation",
                 FailureKind::Silent => "stopped answering",
+                FailureKind::Unasked => "acted without asking, and was stopped",
                 FailureKind::ServerStopped | FailureKind::Kept | FailureKind::Other => "failed",
             };
             format!("{name} {what}, and did not answer.")

@@ -10,6 +10,7 @@ use std::{
     process::ExitCode,
 };
 
+use anarchy_engine::acp::{BRIDGE_COMMAND, tools_bridge};
 use anarchy_platform::{files, process, program, signals};
 use anarchy_server::{
     Config, Https, PING_EVERY, Plan, Programs, SCHEMA_VERSION, Server, back_up, check, export,
@@ -27,6 +28,7 @@ const USAGE: &str = "usage: anarchy-bot [--port 4317] [--data <folder>] [--proje
                    [--accounts <folder>] [--sign-in-with <command>] [--keys-only] [--search-tools]
                    [--browser <program>] [--browser-data <folder>] [--no-browser-sandbox]
                    [--voice <program>] [--tailscale <program>]
+                   [--tools <folder>] [--run-tools-with <program>]
                    [--domain team.example.com [--certificate <file> --certificate-key <file>]]
        anarchy-bot start|open|stop [the options above]
        anarchy-bot autostart on|off [the options above]
@@ -35,7 +37,8 @@ const USAGE: &str = "usage: anarchy-bot [--port 4317] [--data <folder>] [--proje
        anarchy-bot backup [--data <folder>] [--files <folder>]
        anarchy-bot restore <backup> [--data <folder>] [--files <folder>]
        anarchy-bot export <file> [--data <folder>] [--files <folder>] [--project <folder>]
-       anarchy-bot schema";
+       anarchy-bot schema
+       anarchy-bot tools-bridge";
 /// What the program ends with when a backup was written by a newer version of it.
 const NEWER: u8 = 3;
 const PORT: u16 = 4317;
@@ -79,6 +82,10 @@ async fn run() -> Result<()> {
     if args.next_if(|first| first == "schema").is_some() {
         println!("{SCHEMA_VERSION}");
         return Ok(());
+    }
+    // Run by another tool, to reach ours.
+    if args.next_if(|first| first == BRIDGE_COMMAND).is_some() {
+        return Ok(tools_bridge().await?);
     }
     if args.next_if(|first| first == "link").is_some() {
         return make_link(args);
@@ -237,6 +244,8 @@ fn config(mut args: impl Iterator<Item = OsString>) -> Result<Config> {
     let mut certificate = None;
     let mut certificate_key = None;
     let mut tailscale = None;
+    let mut tools = None;
+    let mut tool_runner = None;
     while let Some(option) = args.next() {
         if option == "--no-browser-sandbox" {
             if !in_a_container() {
@@ -264,6 +273,8 @@ fn config(mut args: impl Iterator<Item = OsString>) -> Result<Config> {
             Some("--domain") => domain = Some(text("--domain", value)?),
             Some("--certificate") => certificate = Some(path::absolute(value)?),
             Some("--certificate-key") => certificate_key = Some(path::absolute(value)?),
+            Some("--tools") => tools = Some(path::absolute(value)?),
+            Some("--run-tools-with") => tool_runner = Some(named(value)?),
             Some("--port") => at = port(&value)?,
             Some("--listen") => {
                 let given = value.to_str().and_then(|value| value.parse().ok());
@@ -325,6 +336,9 @@ fn config(mut args: impl Iterator<Item = OsString>) -> Result<Config> {
         accounts,
         sign_in_with,
         keys_only,
+        tools,
+        tool_runner,
+        tool_bridge: env::current_exe().ok(),
         search_tools,
         ping_every: PING_EVERY,
         telegram_api: None,

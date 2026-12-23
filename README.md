@@ -132,7 +132,9 @@ Em Configurações, cada ferramenta pode ter **várias contas** suas, com um nom
 
 Quando um limite de uso acaba, o agente para. Em cada caso você pode pedir que ele **continue quando o limite voltar**; ele continua na mesma sessão, avisado de que foi interrompido. Esperar sozinho e trocar de conta sozinho vêm desligados. Use só contas suas, e veja nos termos de cada provedor se a troca automática é permitida.
 
-**Outros modelos**, de um serviço compatível com a OpenAI ou do seu computador, rodam pelo Codex. A versão atual dele só fala a API **Responses** da OpenAI: serviços que só têm Chat Completions não funcionam. O endereço precisa ser `https`, ou `http` neste computador ou numa rede privada. A chave fica cifrada no cofre e chega à ferramenta só pelo ambiente do processo. O custo desses modelos não é conhecido, então o limite de gasto não os conta.
+**Outros modelos**, de um serviço compatível com a OpenAI ou do seu computador, rodam pelo Codex. A versão atual dele só fala a API **Responses** da OpenAI; para um serviço que só tem Chat Completions, o anarchy traduz entre as duas no próprio computador. O endereço precisa ser `https`, ou `http` neste computador ou numa rede privada. A chave fica cifrada no cofre e chega à ferramenta só pelo ambiente do processo. O custo desses modelos não é conhecido, então o limite de gasto não os conta.
+
+**Outras ferramentas** que falam o [Agent Client Protocol](https://agentclientprotocol.com) entram em Configurações, com tudo à mostra: uma da lista, instalada só depois do seu sim, na pasta de dados, ou uma sua, pelo comando que a abre. O que elas pedem passa pelas mesmas permissões dos outros bots, e uma que agir sem pedir é parada e fica limitada. Entrar na conta é do jeito de cada uma.
 
 ## Skills
 

@@ -30,6 +30,7 @@ mod settings;
 mod tailnet;
 mod talking;
 mod terminal;
+mod tools;
 mod voice;
 mod wire;
 mod workspace;
@@ -120,6 +121,12 @@ pub struct Config {
     pub sign_in_with: Option<String>,
     /// The tools work with API keys alone, and signing in to them is not offered.
     pub keys_only: bool,
+    /// Where the other tools are installed, instead of inside the data folder.
+    pub tools: Option<PathBuf>,
+    /// Starts the other tools as the user of the agents.
+    pub tool_runner: Option<PathBuf>,
+    /// The program that carries our tools to the other ones, which is this one.
+    pub tool_bridge: Option<PathBuf>,
     /// See [`anarchy_core::Settings::search_tools`].
     pub search_tools: bool,
     /// How often an open tab is asked for a sign of life. [`PING_EVERY`] unless testing.
@@ -251,6 +258,11 @@ impl Server {
             settings.accounts = AccountFolders { path, owned: false };
         }
         settings.sign_in_with = config.sign_in_with;
+        if let Some(tools) = config.tools {
+            settings.tools = tools;
+        }
+        settings.tool_runner = config.tool_runner;
+        settings.tool_bridge = config.tool_bridge;
         settings.keys_only = config.keys_only;
         settings.search_tools = config.search_tools;
         settings.public_only = access.is_public();
@@ -261,6 +273,7 @@ impl Server {
             Some(data.clone()),
             Some(settings.files.clone()),
             Some(settings.accounts.path.clone()),
+            Some(settings.tools.clone()),
             Some(settings.browsing.profiles.clone()),
         ];
         let moving = Source {

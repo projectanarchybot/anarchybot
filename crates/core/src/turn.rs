@@ -7,7 +7,7 @@ use std::{
 
 use anarchy_engine::{
     EngineError, FailureKind as EngineFailure, QuotaWindow, TokenUsage, TurnFailure, TurnOutcome,
-    TurnStatus,
+    TurnStatus, acp::AUTH_REQUIRED,
 };
 use anarchy_store::{
     Autonomy, ConversationId, CutBy, Down, Engine, Failure, FailureKind, Guard, Interrupted,
@@ -105,6 +105,8 @@ pub(crate) struct Draft<'a> {
     pub(crate) gave_up: bool,
     /// What the engine was at when it was ended for saying nothing.
     pub(crate) silent: Option<String>,
+    /// Another tool did without asking what it had to ask for, so it was stopped.
+    pub(crate) unasked: bool,
     /// Our own tools this turn offers.
     pub(crate) toolbox: Arc<Toolbox>,
     /// What the session is told it is, kept with it.
@@ -329,6 +331,7 @@ impl Inner {
             steps: HashMap::new(),
             gave_up: false,
             silent: None,
+            unasked: false,
             briefing: None,
             toolbox: self
                 .toolbox(&turn.agent, &turn.conversation_id, true, Some(&turn), None)
@@ -392,6 +395,16 @@ impl Inner {
             end.result = TurnResult::Failed(Failure {
                 kind: FailureKind::Silent,
                 message,
+                resets_at: None,
+            });
+        }
+        if draft.unasked {
+            if let Via::Tool(tool) = &ran.via {
+                self.tool_did_not_ask(tool.id.clone()).await;
+            }
+            end.result = TurnResult::Failed(Failure {
+                kind: FailureKind::Unasked,
+                message: String::new(),
                 resets_at: None,
             });
         }
@@ -845,21 +858,22 @@ fn lost_session(answer: &Result<Answer, EngineError>) -> bool {
         ),
         Err(error) => matches!(
             error,
-            EngineError::Refused {
-                method: "thread/resume",
-                ..
-            }
+            EngineError::SessionLost
+                | EngineError::Refused {
+                    method: "thread/resume",
+                    ..
+                }
         ),
     }
 }
 
-/// The answer of a turn whose service of models was removed.
+/// The answer of a turn whose service of models, or whose tool, was removed.
 fn service_gone() -> Answer {
     Answer {
         outcome: TurnOutcome {
             status: TurnStatus::Failed(TurnFailure {
                 kind: EngineFailure::Other,
-                message: "the service of this model was removed".to_owned(),
+                message: "the service or tool of this model was removed".to_owned(),
             }),
             usage: TokenUsage::default(),
             cost_usd: None,
@@ -878,8 +892,16 @@ pub(crate) fn conclude(
     let Answer { outcome, session } = match answer {
         Ok(answer) => answer,
         Err(error) => {
+            let kind = match &error {
+                EngineError::NoReadOnlyMode => FailureKind::Unasked,
+                EngineError::Refused {
+                    code: AUTH_REQUIRED,
+                    ..
+                } => FailureKind::SignedOut,
+                _ => FailureKind::Other,
+            };
             let failure = Failure {
-                kind: FailureKind::Other,
+                kind,
                 message: error.to_string(),
                 resets_at: None,
             };
@@ -938,8 +960,10 @@ fn used_by(steps: &HashMap<String, (Step, Instant, MessageId)>) -> Used {
 /// What another service charges is not known here, and is never taken for nothing.
 pub(crate) fn usage_of(engine: Engine, model: &str, via: &Via, outcome: &TurnOutcome) -> Usage {
     let count = |tokens: u64| i64::try_from(tokens).unwrap_or(i64::MAX);
-    let priced = matches!(via, Via::Account(_));
-    let estimated = priced && outcome.cost_usd.is_none() && engine == Engine::Codex;
+    // Another tool is priced only when it says the cost itself.
+    let priced = matches!(via, Via::Account(_) | Via::Tool(_));
+    let estimated =
+        outcome.cost_usd.is_none() && engine == Engine::Codex && matches!(via, Via::Account(_));
     let cost_usd = outcome
         .cost_usd
         .or_else(|| estimated.then(|| prices::estimate(model_of(model).1, outcome.usage)));

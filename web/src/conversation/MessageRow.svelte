@@ -23,7 +23,7 @@
   import { whole, type ConversationView, type MessageView } from '../lib/conversation.svelte'
   import type { BotState } from '../lib/state'
   import { timeOfDay } from '../lib/format'
-  import { engineNames, t } from '../lib/texts'
+  import { engineName, t } from '../lib/texts'
   import Bot from '../ui/Bot.svelte'
   import Icon from '../ui/Icon.svelte'
   import Markdown from '../ui/Markdown.svelte'
@@ -91,7 +91,7 @@
     <div class="flex items-start mid:row-span-2"><Bot {agent} size={narrow.current ? 30 : 40} state={face} /></div>
     <header class="flex min-h-[30px] items-center gap-2 mid:min-h-6">
       <h2 class="font-semibold">{agent.name}</h2>
-      {#if app.advanced}<span class="text-13 text-muted max-mid:hidden">{engineNames[agent.engine]}</span>{/if}
+      {#if app.advanced}<span class="text-13 text-muted max-mid:hidden">{engineName(agent, app.workspace)}</span>{/if}
       <time class="text-13 text-muted tabular-nums">{at}</time>
       {#if listens}
         {#await listen() then { default: Listen }}<Listen messageId={message.id} {spoken} menu />{/await}

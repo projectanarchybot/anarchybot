@@ -5,19 +5,23 @@
   import { comingAt } from '../lib/format'
   import type { AccountInfo, Settings } from '../lib/protocol'
   import { offersSignIn } from '../engines/signIn'
+  import { modelGroups } from '../lib/page-agents'
   import { newId } from '../lib/route'
   import { t } from '../lib/page-texts'
   import { engineNames, toolNames } from '../lib/texts'
   import Alert from '../ui/Alert.svelte'
   import Button from '../ui/Button.svelte'
+  import Field from '../ui/Field.svelte'
   import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
+  import Select from '../ui/Select.svelte'
   import Spinner from '../ui/Spinner.svelte'
   import Switch from '../ui/Switch.svelte'
   import Tag from '../ui/Tag.svelte'
   import AccountEditor from './AccountEditor.svelte'
   import ItemRow from './ItemRow.svelte'
   import SettingsCard from './SettingsCard.svelte'
+  import { tools } from './tools.svelte'
 
   type Props = { settings: Settings; wanted: boolean }
   let { settings, wanted }: Props = $props()
@@ -32,6 +36,19 @@
   const choices = $derived(settings.choices)
   const signsIn = $derived(offersSignIn(settings))
   const several = $derived(accounts.length > new Set(accounts.map((one) => one.engine)).size)
+
+  const groups = $derived(app.workspace ? modelGroups(app.workspace) : [])
+  /** What a new bot answers with: what was chosen, or the first model of the account in use. */
+  const newBot = $derived.by(() => {
+    const engine = accounts.find((one) => one.chosen)?.engine ?? 'claude'
+    const picked = app.workspace?.models.newBot ?? { engine, model: app.workspace?.models[engine][0] ?? '' }
+    return `${picked.engine} ${picked.model}`
+  })
+
+  function pickForNewBots(value: string) {
+    const picked = groups.flatMap((group) => group.options).find((one) => `${one.engine} ${one.model}` === value)
+    if (picked) void asking.run(() => tools.ask(app, { type: 'setNewBot', engine: picked.engine, model: picked.model }))
+  }
 
   const titleOf = ({ engine, name }: AccountInfo) => (name === '' ? toolNames[engine] : `${engineNames[engine]}, ${name}`)
   const installed = ({ engine }: AccountInfo) => settings.engines.find((one) => one.engine === engine)?.installed ?? false
@@ -95,6 +112,20 @@
     {@render toggle(t.accounts.autoSwitch, t.accounts.autoSwitchNote, choices.autoSwitch, (autoSwitch) => choose({ autoSwitch }))}
     {@render toggle(t.accounts.autoWait, t.accounts.autoWaitNote, choices.autoWait, (autoWait) => choose({ autoWait }))}
   </ul>
+  {#if app.advanced}
+    <Field label={t.otherTools.newBot}>
+      {#snippet children(field)}
+        <Select {...field} class="w-full" value={newBot} onchoose={pickForNewBots}>
+          {#each groups as group (group.name)}
+            {#each group.options as one (one.model)}
+              <option value="{one.engine} {one.model}">{group.name}, {one.label}</option>
+            {/each}
+          {/each}
+        </Select>
+        <p class="text-13 text-muted">{t.otherTools.newBotNote}</p>
+      {/snippet}
+    </Field>
+  {/if}
 </SettingsCard>
 
 <AccountEditor {settings} bind:id={editing} />

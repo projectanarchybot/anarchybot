@@ -77,6 +77,8 @@ import { changeRoutines, comingAfter, dayRoutines, demoRoutines } from './routin
 import { searchIn } from './search'
 import { DemoLife, lifeThings, lifeWorkspace } from './life'
 import { DemoThings, thingsWorkspace } from './things'
+import { DemoTools } from './tools'
+import { offersSignIn } from '../../engines/signIn'
 import {
   changeSettings,
   demoSettings,
@@ -133,6 +135,7 @@ export class DemoServer implements Connection {
   /** The question about the routines, while it waits for an answer. */
   #away: Home['away']
   #desk = new DemoDesk()
+  #tools = new DemoTools()
   #life: DemoLife
   #pages: DemoPages
   #things: DemoThings
@@ -592,6 +595,18 @@ export class DemoServer implements Connection {
       case 'itemHistory':
       case 'quiet':
         throw new Refusal('invalid')
+      case 'tools':
+      case 'installTool':
+      case 'updateTool':
+      case 'removeTool':
+      case 'stopInstalling':
+      case 'tryTool':
+      case 'saveTool':
+        return this.#tools.answer(question, offersSignIn(this.#settings))
+      case 'setNewBot': {
+        const { engine, model } = question
+        return this.#setWorkspace({ models: { ...this.#workspace.models, newBot: { engine, model } } })
+      }
       case 'keepRoutines':
         this.#away = undefined
         if (!question.keep) this.#routines = this.#routines.map((one) => ({ ...one, on: false, next: undefined }))

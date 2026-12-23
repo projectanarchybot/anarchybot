@@ -306,6 +306,8 @@ impl Inner {
                     .await
                     .map_err(|_| EngineError::TimedOut { method: "limits" })?
             }
+            // No account is of the other tools.
+            Engine::Acp => Ok(AccountLimits::default()),
         }
     }
 

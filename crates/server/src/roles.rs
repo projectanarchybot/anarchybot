@@ -184,6 +184,7 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::DisconnectTelegram
         | Command::FinishSignIn { .. }
         | Command::Folders { .. }
+        | Command::InstallTool { .. }
         | Command::Invite { .. }
         | Command::InviteLink { .. }
         | Command::NewCode
@@ -200,13 +201,16 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::RemovePerson { .. }
         | Command::RemoveProvider { .. }
         | Command::RemoveSecret { .. }
+        | Command::RemoveTool { .. }
         | Command::Rename { .. }
         | Command::ResizeTerminal { .. }
+        | Command::SaveTool { .. }
         | Command::SetAccountChoices { .. }
         | Command::SetDayLimit { .. }
         | Command::SetKeptPercent { .. }
         | Command::SetKey { .. }
         | Command::SetLimit { .. }
+        | Command::SetNewBot { .. }
         | Command::SetRole { .. }
         | Command::SetSpare { .. }
         | Command::SetTerminal { .. }
@@ -216,8 +220,12 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::SignIn { .. }
         | Command::SignOut { .. }
         | Command::SkillFolder { .. }
+        | Command::StopInstalling
         | Command::Terminals
         | Command::TestProvider { .. }
+        | Command::Tools { .. }
+        | Command::TryTool { .. }
+        | Command::UpdateTool { .. }
         | Command::UseAccount { .. }
         | Command::VoiceCancel
         | Command::VoiceInstall { .. }
@@ -267,7 +275,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 207);
+        assert_eq!(kinds.len(), 215);
         Ok(())
     }
 }

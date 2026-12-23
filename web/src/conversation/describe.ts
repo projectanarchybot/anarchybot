@@ -3,7 +3,7 @@ import { now } from '../lib/clock.svelte'
 import { comingAt, duration, usd } from '../lib/format'
 import type { Activity, Agent, Doing, Step, Workspace } from '../lib/protocol'
 import type { BotState } from '../lib/state'
-import { engineNames, t } from '../lib/texts'
+import { engineName, t } from '../lib/texts'
 
 /** What is being done, was done, or was not: "Lendo a.rs", "Leu a.rs", "Ler a.rs". */
 export function doing({ kind, target }: Doing, status: Step['status'] = 'running'): string {
@@ -52,7 +52,8 @@ export function describe(
   workspace?: Workspace,
   coming?: boolean,
 ): { title: string; detail: string } {
-  const { name, engine } = agentOf(activity.agentId)
+  const agent = agentOf(activity.agentId)
+  const { name } = agent
   switch (activity.state) {
     case 'working': {
       const detail = partOf(workspace, activity.agentId) ?? ''
@@ -78,7 +79,7 @@ export function describe(
     case 'failed': {
       const detail =
         activity.resetsAt === undefined
-          ? t.pill.failure[activity.kind](engineNames[engine], activity.message)
+          ? t.pill.failure[activity.kind](engineName(agent, workspace), activity.message)
           : t.pill.limitBackAt(comingAt(activity.resetsAt, now()))
       return { title: t.pill.failed(name), detail }
     }

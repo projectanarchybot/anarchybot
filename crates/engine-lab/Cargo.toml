@@ -33,6 +33,7 @@ tokio.workspace = true
 tokio-rustls.workspace = true
 tokio-tungstenite = "0.29"
 tokio-util.workspace = true
+tracing-subscriber.workspace = true
 uuid.workspace = true
 
 [target.'cfg(windows)'.dependencies]

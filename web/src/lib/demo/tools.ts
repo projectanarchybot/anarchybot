@@ -1,0 +1,92 @@
+/** The other tools of the made-up computer, installed a step further each time it is asked. */
+import type { Installation, ToolInfo, ToolOffer, ToolQuestion, ToolsStatus, ToolTrial } from '../protocol'
+import { replaced, without } from './settings'
+
+const MB = 1_000_000
+
+const added: ToolInfo[] = [
+  { id: 'gemini', name: 'Gemini CLI', version: '0.31', signedIn: true, licence: 'Apache 2.0', from: 'github.com' },
+  { id: 'opencode', name: 'OpenCode', version: '1.0', signIn: 'opencode auth login', licence: 'MIT', from: 'github.com' },
+  {
+    id: 'qwen',
+    name: 'Qwen Code',
+    version: '0.11',
+    signedIn: true,
+    newer: { version: '0.12', bytes: 31 * MB, summed: true },
+    licence: 'Apache 2.0',
+    from: 'github.com',
+  },
+]
+
+const offers: ToolOffer[] = [
+  { id: 'goose', name: 'Goose', licence: 'Apache 2.0', from: 'github.com', bytes: 62 * MB },
+  { id: 'kimi', name: 'Kimi CLI', licence: 'Apache 2.0', from: 'github.com', bytes: 48 * MB },
+  { id: 'cline', name: 'Cline', licence: 'Apache 2.0', from: 'registry.npmjs.org', bytes: 12 * MB, lacksNode: true },
+]
+
+/** What a command holding this word is found to do. */
+const TRIALS: [string, ToolTrial][] = [
+  ['calada', { answered: false, signedIn: false }],
+  ['afoita', { answered: true, signedIn: true, asks: false }],
+]
+
+export class DemoTools {
+  #added = added
+  #offers = offers
+  #installing?: Installation
+
+  answer(question: Exclude<ToolQuestion, { type: 'setNewBot' }>, ownAllowed: boolean): ToolsStatus | ToolTrial {
+    switch (question.type) {
+      case 'tryTool':
+        return TRIALS.find(([word]) => question.command.includes(word))?.[1] ?? { answered: true, signedIn: true, asks: true }
+      case 'tools':
+        this.#goOn()
+        break
+      case 'installTool':
+      case 'updateTool':
+        this.#start(question.id)
+        break
+      case 'removeTool':
+        this.#added = without(this.#added, question.id)
+        break
+      case 'stopInstalling':
+        this.#installing = undefined
+        break
+      case 'saveTool': {
+        const { id = question.name, name, command } = question
+        this.#added = replaced(this.#added, { id, name, command, signedIn: true })
+      }
+    }
+    return { added: this.#added, offers: this.#offers, installing: this.#installing, ownAllowed }
+  }
+
+  #start(id: string): void {
+    const offer = this.#offers.find((one) => one.id === id)
+    const tool = this.#added.find((one) => one.id === id)
+    const name = offer?.name ?? tool?.name
+    if (name) this.#installing = { id, name, done: 0, total: offer?.bytes ?? tool?.newer?.bytes, step: 'download' }
+  }
+
+  /** Downloads in two steps, checks in two and is then there. */
+  #goOn(): void {
+    const one = this.#installing
+    if (!one) return
+    const total = one.total ?? 0
+    const done = one.done + total / 2
+    if (done < 2 * total) {
+      this.#installing = { ...one, done, step: done < total ? 'download' : 'check' }
+      return
+    }
+    this.#installing = undefined
+    const tool = this.#added.find(({ id }) => id === one.id)
+    if (tool) {
+      this.#added = replaced(this.#added, { ...tool, version: tool.newer?.version, newer: undefined })
+      return
+    }
+    const offer = this.#offers.find(({ id }) => id === one.id)
+    if (!offer) return
+    this.#offers = without(this.#offers, offer.id)
+    const { id, name, licence, from } = offer
+    this.#added = [...this.#added, { id, name, version: '1.0', signIn: `${id} login`, licence, from }]
+  }
+}

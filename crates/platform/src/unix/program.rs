@@ -113,14 +113,14 @@ pub fn default_data() -> Option<PathBuf> {
         .map(|base| base.join("anarchy-bot"))
 }
 
-/// A line for the person to type in their shell: a variable set for one program, and its words.
+/// A line for the person to type in their shell: variables set for one program, and its words.
 #[must_use]
-pub fn command_line(variable: Option<(&str, &str)>, program: &str, words: &str) -> String {
-    let program = quoted(program);
-    match variable {
-        Some((name, value)) => format!("{name}={} {program} {words}", quoted(value)),
-        None => format!("{program} {words}"),
-    }
+pub fn command_line(variables: &[(&str, &str)], program: &str, words: &[&str]) -> String {
+    let set = variables
+        .iter()
+        .map(|(name, value)| format!("{name}={}", quoted(value)));
+    let said = [program].into_iter().chain(words.iter().copied());
+    set.chain(said.map(quoted)).collect::<Vec<_>>().join(" ")
 }
 
 /// As a shell reads it back.

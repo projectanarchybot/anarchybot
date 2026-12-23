@@ -43,6 +43,7 @@ RUN mkdir /usr/local/agent \
     && ln -s /usr/local/bin/as-agent /usr/local/agent/codex \
     && ln -s /usr/local/bin/as-agent /usr/local/agent/bash \
     && ln -s /usr/local/bin/as-agent /usr/local/agent/find \
+    && ln -s /usr/local/bin/as-agent /usr/local/agent/run \
     && if command -v chromium > /dev/null; then ln -s /usr/local/bin/as-agent /usr/local/agent/chromium; fi
 # What `install-server.sh` gives instead of the stage above: a folder with the program already
 # packed, so that a small server compiles nothing.
