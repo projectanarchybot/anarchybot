@@ -124,6 +124,12 @@
     follower.toEnd()
   }
 
+  function speak(recording: File) {
+    const now = when === 'now' && conversation.uploads.length === 0
+    follower.toEnd()
+    return app.sendRecording(recording, conversation, now ? answering : undefined)
+  }
+
   /** Starts a sentence for the person to finish, keeping what they had written. */
   async function startWith(text: string) {
     const draft = conversation.draft
@@ -235,7 +241,7 @@
         </div>
       {/if}
       {#if app.participates}
-        <Composer {conversation} bind:field onsend={send} onattach={attach} />
+        <Composer {conversation} bind:field onsend={send} onspeak={speak} onattach={attach} />
       {:else}
         <p class="text-center text-13 text-muted">{t.onlyReading}</p>
       {/if}

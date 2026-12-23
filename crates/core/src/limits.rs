@@ -147,7 +147,7 @@ impl Inner {
         next.agent.profile.model = spare.model;
         next.via = via;
         next.session = None;
-        next.news = self.store.whole_story(turn.id).await?;
+        (next.news, next.recalled) = self.store.whole_story(turn.id).await?;
         Ok(Some(next))
     }
 

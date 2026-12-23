@@ -21,7 +21,7 @@
   onanimationend={(event) => approval.answer && event.target === event.currentTarget && onleave()}
 >
   <div class="flex items-center gap-3">
-    <span class="max-mid:hidden"><IconTile icon="hand" tone="orange" round /></span>
+    <span class="max-mid:hidden"><IconTile icon="hand" tone="orange" /></span>
     <div class="min-w-0">
       <h3 class="text-16 font-semibold">{title}</h3>
       {#if approval.reason}<p class="text-13 text-muted [overflow-wrap:anywhere]">{approval.reason}</p>{/if}

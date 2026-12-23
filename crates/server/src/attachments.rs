@@ -2,8 +2,8 @@
 
 use std::{fmt::Write as _, io, sync::Arc};
 
-use anarchy_core::{CoreError, LARGEST_FILE, Who};
-use anarchy_store::{AttachmentId, AttachmentKind, ConversationId, PersonId, StoreError};
+use anarchy_core::{CoreError, LARGEST_FILE, Upload, Who};
+use anarchy_store::{AttachmentId, AttachmentKind, ConversationId, ItemId, PersonId, StoreError};
 use axum::{
     Extension,
     body::Body,
@@ -35,10 +35,7 @@ pub(crate) async fn upload(
     headers: HeaderMap,
     body: Body,
 ) -> Response {
-    let declared = headers
-        .get(header::CONTENT_LENGTH)
-        .and_then(|length| length.to_str().ok()?.parse::<u64>().ok());
-    if declared.is_some_and(|length| length > LARGEST_FILE) {
+    if too_big(&headers) {
         return StatusCode::PAYLOAD_TOO_LARGE.into_response();
     }
     match receive(&app, sent, who.person, body).await {
@@ -52,6 +49,26 @@ pub(crate) async fn upload(
     }
 }
 
+/// Writes a body into an upload. `false` when the connection was cut.
+pub(crate) async fn take(upload: &mut Upload, body: Body) -> Result<bool, CoreError> {
+    let mut pieces = body.into_data_stream();
+    while let Some(piece) = pieces.next().await {
+        let Ok(piece) = piece else {
+            return Ok(false);
+        };
+        upload.write(&piece).await?;
+    }
+    Ok(true)
+}
+
+/// Whether what is announced is more than one file may weigh.
+pub(crate) fn too_big(headers: &HeaderMap) -> bool {
+    headers
+        .get(header::CONTENT_LENGTH)
+        .and_then(|length| length.to_str().ok()?.parse::<u64>().ok())
+        .is_some_and(|length| length > LARGEST_FILE)
+}
+
 /// The attachment as JSON, or nothing when the upload was cut.
 async fn receive(
     app: &App,
@@ -60,12 +77,8 @@ async fn receive(
     body: Body,
 ) -> Result<Option<String>, CoreError> {
     let mut upload = app.core.upload(conversation, &name, by).await?;
-    let mut pieces = body.into_data_stream();
-    while let Some(piece) = pieces.next().await {
-        let Ok(piece) = piece else {
-            return Ok(None);
-        };
-        upload.write(&piece).await?;
+    if !take(&mut upload, body).await? {
+        return Ok(None);
     }
     let attachment = app.core.attach(upload).await?;
     Ok(Some(
@@ -75,33 +88,63 @@ async fn receive(
 
 pub(crate) async fn download(
     State(app): State<Arc<App>>,
+    Extension(who): Extension<Who>,
     Path(id): Path<AttachmentId>,
 ) -> Response {
     let opened = async {
-        let (attachment, path) = app.core.attachment(id).await?;
+        let (attachment, path) = app.core.attachment(&who.person, id).await?;
         let file = File::open(path).await?;
         Ok::<_, CoreError>((attachment, file))
     };
-    let (attachment, file) = match opened.await {
-        Ok(opened) => opened,
-        Err(error) => return refuse(&error),
+    match opened.await {
+        Ok((attachment, file)) => serve(
+            (&attachment.name, &attachment.extension),
+            (attachment.kind, attachment.bytes),
+            file,
+        ),
+        Err(error) => refuse(&error),
+    }
+}
+
+/// The file of a document the person keeps.
+pub(crate) async fn document(
+    State(app): State<Arc<App>>,
+    Extension(who): Extension<Who>,
+    Path(id): Path<ItemId>,
+) -> Response {
+    let opened = async {
+        let (document, path) = app.core.document(who.sight(), id).await?;
+        let file = File::open(path).await?;
+        Ok::<_, CoreError>((document, file))
     };
+    match opened.await {
+        Ok((document, file)) => serve(
+            (&document.name, &document.extension),
+            (document.kind, document.bytes),
+            file,
+        ),
+        Err(error) => refuse(&error),
+    }
+}
+
+fn serve(
+    (name, extension): (&str, &str),
+    (kind, bytes): (AttachmentKind, i64),
+    file: File,
+) -> Response {
     // Only what cannot carry a script is shown in place.
-    let (kind, disposition) = match attachment.kind {
-        AttachmentKind::Image => (image_type(&attachment.extension), "inline"),
+    let (kind, disposition) = match kind {
+        AttachmentKind::Image => (image_type(extension), "inline"),
         AttachmentKind::Text | AttachmentKind::Other => ("application/octet-stream", "attachment"),
     };
-    let disposition = format!(
-        "{disposition}; filename*=UTF-8''{}",
-        encoded(&attachment.name)
-    );
+    let disposition = format!("{disposition}; filename*=UTF-8''{}", encoded(name));
     // Only letters, digits and `%` can be in the name, so the value is always valid.
     let disposition = HeaderValue::from_str(&disposition)
         .unwrap_or_else(|_| HeaderValue::from_static("attachment"));
     let headers = [
         (header::CONTENT_TYPE, HeaderValue::from_static(kind)),
         (header::CONTENT_DISPOSITION, disposition),
-        (header::CONTENT_LENGTH, HeaderValue::from(attachment.bytes)),
+        (header::CONTENT_LENGTH, HeaderValue::from(bytes)),
         (
             header::CONTENT_SECURITY_POLICY,
             HeaderValue::from_static(NOTHING_RUNS),
@@ -127,7 +170,7 @@ pub(crate) async fn download(
 }
 
 /// The kind of refusal the screen has words for is told by the status.
-fn refuse(error: &CoreError) -> Response {
+pub(crate) fn refuse(error: &CoreError) -> Response {
     let status = match error {
         CoreError::TooBig => StatusCode::PAYLOAD_TOO_LARGE,
         CoreError::Store(StoreError::Full) => StatusCode::CONFLICT,
@@ -135,6 +178,7 @@ fn refuse(error: &CoreError) -> Response {
         CoreError::Files(files) if files.kind() == io::ErrorKind::StorageFull => {
             StatusCode::INSUFFICIENT_STORAGE
         }
+        CoreError::Voice(_) => StatusCode::SERVICE_UNAVAILABLE,
         _ => {
             tracing::error!(error = error as &dyn std::error::Error, "a file failed");
             StatusCode::INTERNAL_SERVER_ERROR

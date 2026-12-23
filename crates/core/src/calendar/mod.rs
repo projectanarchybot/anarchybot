@@ -127,7 +127,12 @@ pub struct Agenda {
 }
 
 /// The events of a kept object between two instants, read in the zone of who asks.
-fn events_of(kept: &KeptObject, zone: &TimeZone, from: i64, to: i64) -> Vec<CalendarEvent> {
+pub(crate) fn events_of(
+    kept: &KeptObject,
+    zone: &TimeZone,
+    from: i64,
+    to: i64,
+) -> Vec<CalendarEvent> {
     let Some(calendar) = ical::parse(&kept.text) else {
         return Vec::new();
     };

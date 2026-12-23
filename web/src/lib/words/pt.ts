@@ -100,6 +100,7 @@ const pt = {
   allowedBy: (name: string) => `Autorizado por ${name}`,
   live: 'Acontecendo agora',
   ask: 'Peça, anote ou pergunte',
+  talk: 'Falar',
   attach: 'Anexar arquivo',
   send: 'Enviar',
   emptyTitle: (project: string) => `O que vamos fazer em ${project}?`,

@@ -97,18 +97,13 @@ async fn common(app: &App) -> Result<Common, CoreError> {
     })
 }
 
-async fn read(app: &App, common: &Common, shown: &ProjectUse) -> Result<Utf8Bytes, CoreError> {
-    let (conversations, proposals, runs) = tokio::try_join!(
-        app.core.conversations(shown.project.id.clone()),
-        app.core.proposals_waiting(shown.project.id.clone()),
-        app.core.flow_runs(shown.project.id.clone()),
-    )?;
-    let names: HashMap<_, _> = common
-        .agents
+/// The conversations as the list shows them, the latest message said by name.
+pub(crate) fn summaries(conversations: Vec<ConversationSummary>, agents: &[Agent]) -> Vec<Summary> {
+    let names: HashMap<_, _> = agents
         .iter()
         .map(|agent| (&agent.id, agent.profile.name.as_str()))
         .collect();
-    let conversations: Vec<_> = conversations
+    conversations
         .into_iter()
         .map(|summary| {
             let ConversationSummary {
@@ -136,7 +131,16 @@ async fn read(app: &App, common: &Common, shown: &ProjectUse) -> Result<Utf8Byte
                 folder_id,
             }
         })
-        .collect();
+        .collect()
+}
+
+async fn read(app: &App, common: &Common, shown: &ProjectUse) -> Result<Utf8Bytes, CoreError> {
+    let (conversations, proposals, runs) = tokio::try_join!(
+        app.core.conversations(shown.project.id.clone()),
+        app.core.proposals_waiting(shown.project.id.clone()),
+        app.core.flow_runs(shown.project.id.clone()),
+    )?;
+    let conversations = summaries(conversations, &common.agents);
     let mut live = app.hub.working();
     live.retain(|live| {
         conversations
@@ -155,6 +159,7 @@ async fn read(app: &App, common: &Common, shown: &ProjectUse) -> Result<Utf8Byte
     let workspace = Workspace {
         people: &people,
         browser: app.core.has_browser(),
+        voice: app.core.voice_on().map(|on| if on { "on" } else { "off" }),
         project: listing(shown).project,
         projects: common.projects.iter().map(listing).collect(),
         agents: common

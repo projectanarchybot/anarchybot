@@ -7,6 +7,19 @@
   import Segments from '../ui/Segments.svelte'
   import Tag from '../ui/Tag.svelte'
   import type { RowView } from './describe'
+  import type { Tone } from './kinds'
+
+  /** What the first letter of who has no drawing stands on. Whole names, for Tailwind to find. */
+  const LETTERS: Record<Tone, string> = {
+    field: 'bg-field',
+    blue: 'bg-blue-soft text-blue-ink',
+    orange: 'bg-orange-soft text-orange-ink',
+    violet: 'bg-violet-soft text-violet-ink',
+    red: 'bg-red-soft text-red-ink',
+    green: 'bg-green-soft text-green-ink',
+    pink: 'bg-pink-soft text-pink-ink',
+    yellow: 'bg-yellow-soft text-yellow-ink',
+  }
 
   type Props = {
     view: RowView
@@ -47,7 +60,7 @@
       {#if check.check}<Icon name="check" size={15} />{/if}
     </button>
   {:else if lead && 'letter' in lead}
-    <IconTile letter={lead.letter} tone={lead.tone} round />
+    <span class={['flex size-9 flex-none items-center justify-center rounded-full font-semibold', LETTERS[lead.tone]]} aria-hidden="true">{lead.letter}</span>
   {:else if lead && 'icon' in lead}
     <IconTile icon={lead.icon} tone={lead.tone} />
   {/if}

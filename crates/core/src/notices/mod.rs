@@ -340,11 +340,12 @@ impl Inner {
                 }
             }
         };
-        let watched = notice
+        // One that keeps nothing is told of nowhere else: the notice would carry what was said.
+        let quiet = notice
             .conversation_id
             .as_ref()
-            .is_some_and(|id| self.notices.is_watched(id));
-        if watched {
+            .is_some_and(|id| self.notices.is_watched(id) || self.unkept.has(id));
+        if quiet {
             return Ok(());
         }
         self.send_notice(&notice, answered_on_telegram).await

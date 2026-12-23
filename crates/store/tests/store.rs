@@ -8,6 +8,8 @@ mod firm;
 mod history;
 #[path = "store/items.rs"]
 mod items;
+#[path = "store/known.rs"]
+mod known;
 #[path = "store/memory.rs"]
 mod memory;
 #[path = "store/team.rs"]
@@ -60,6 +62,8 @@ fn end(text: &str, result: TurnResult) -> TurnEnd {
         text: text.to_owned(),
         result,
         session: None,
+        briefing: None,
+        summarize_at: None,
         usage: Usage::default(),
         retried: false,
         down: None,
@@ -275,7 +279,7 @@ async fn an_agent_only_receives_what_is_new() -> Result<()> {
         ]
     );
     // Without its session, it needs its own answers too.
-    let story = fixture.store.whole_story(third.id).await?;
+    let (story, _) = fixture.store.whole_story(third.id).await?;
     assert_eq!(story.len(), 5);
     assert_eq!(story[0], line(None, "primeiro"));
     Ok(())
@@ -837,6 +841,8 @@ async fn a_backup_shares_the_files_that_did_not_change() -> Result<()> {
         bytes: 4,
         kind: AttachmentKind::Text,
         extension: "txt".to_owned(),
+        heard: None,
+        said_in: None,
     };
     let file = files.join(id.to_string()).join(attachment.file_name());
     std::fs::create_dir_all(files.join(id.to_string()))?;

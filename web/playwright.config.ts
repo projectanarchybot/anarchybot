@@ -14,6 +14,8 @@ export default defineConfig({
     timezoneId: 'America/Sao_Paulo',
     viewport: { width: 1440, height: 900 },
     trace: 'retain-on-failure',
+    // A microphone that beeps, given without asking, for the tests of the voice.
+    launchOptions: { args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] },
   },
   projects: [
     { name: 'screen', testIgnore: ['speed.spec.ts', 'real/**'] },

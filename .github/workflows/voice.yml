@@ -1,0 +1,31 @@
+name: Voice
+
+# By hand only: it downloads the real models, which the ordinary checks never do.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  voice:
+    name: Speak and hear with the real models
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Build the voice program with hearing
+        run: |
+          SHERPA_ONNX_LIB_DIR=$(docker/sherpa-lib "$RUNNER_TEMP/sherpa")
+          export SHERPA_ONNX_LIB_DIR
+          cargo build --release --locked --package anarchy-voice --features sherpa
+          ls -l target/release/anarchy-voice
+      - name: Turn it on, speak three sentences and hear them
+        run: python3 .github/scripts/voice-try.py target/release/anarchy-voice "$RUNNER_TEMP/voice"

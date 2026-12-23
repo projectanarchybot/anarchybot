@@ -72,6 +72,8 @@ export type Profile = {
   tools: { files: boolean; commands: boolean; web: boolean; browser: boolean; connectors: string[]; skills: string[]; calendar?: boolean; mail?: boolean }
   limitUsd?: number
   team: Teamwork
+  /** How much it thinks before it answers. */
+  care?: 'fast' | 'balanced' | 'careful'
 }
 
 /** Paths under the home folder come shortened with `~`. */
@@ -219,6 +221,8 @@ export type Workspace = {
   models: Record<Engine, string[]> & { providers?: ProviderModels[] }
   /** The machine of the server has a browser to give to agents. */
   browser?: true
+  /** The server can hear and speak, once its voice is on. Absent where it cannot. */
+  voice?: 'off' | 'on'
   agents: Agent[]
   /** Of everyone who chose something. Absent while nobody did. */
   modes?: Mode[]
@@ -469,7 +473,16 @@ export type Changes = {
   approvalMessageId?: string
 }
 
-export type Attachment = { id: string; name: string; bytes: number; kind: 'image' | 'text' | 'other' }
+export type Attachment = {
+  id: string
+  name: string
+  bytes: number
+  kind: 'image' | 'text' | 'other'
+  /** What was understood of a recording. */
+  heard?: string
+  /** The message that is this recording written down. */
+  saidIn?: string
+}
 
 /** What one file may weigh. The server holds to the same. */
 export const LARGEST_FILE = 25 * 1024 * 1024
@@ -490,6 +503,24 @@ export type Conversation = {
 }
 
 /** The messages right before the ones the screen has. */
+export type VoiceStatus = {
+  /** What is downloaded, and what each part weighs. */
+  parts: { kind: 'hearing' | 'speaking'; bytes: number }[]
+} & (
+  | { state: 'off'; failed?: VoiceFailure }
+  | { state: 'installing'; done: number; total: number }
+  | { state: 'on' }
+  | { state: 'unable'; why: 'platform' | 'processor' | 'memory' }
+)
+
+export type VoiceFailure = 'disk' | 'network' | 'checksum' | 'off' | 'broken'
+
+/** Where a recording is kept, and the message it is, once written down. Without it, it is only written down. */
+export type Keep = { conversationId: string; messageId?: string }
+
+/** What is played: a message spoken, or a recording kept. */
+export type Sound = { messageId: string; language: 'pt' | 'en' } | { attachmentId: string }
+
 export type Older = { messages: Message[]; hasOlder: boolean }
 
 /** `days`: 1 is Monday, 7 is Sunday. A `monthDay` past the end of a month is its last day. */
@@ -693,6 +724,9 @@ export type Proposal = {
   folder: string
   title?: string
   text: string
+  /** What a note is about, and where it came from. */
+  subject?: FactSubject
+  origin?: Learned
   /** The page changed after this was written from it. */
   stale?: true
 }
@@ -701,6 +735,46 @@ export type Proposal = {
 export type Memory = { pages: PageListing[]; notes: { agentId: string; count: number }[]; proposals: Proposal[] }
 
 export type Note = { id: string; text: string; at: number }
+
+export type FactSubject = 'family' | 'way' | 'home' | 'work' | 'health' | 'money' | 'other'
+export type Learned = 'told' | 'correction' | 'calendar' | 'document' | 'guess' | 'imported'
+
+/** A sentence the bots know about the person. */
+export type Fact = {
+  id: string
+  agentId: string
+  text: string
+  subject: FactSubject
+  origin: Learned
+  /** The person said or accepted it. Otherwise a bot only supposed it. */
+  confirmed: boolean
+  pinned: boolean
+  /** Every bot is told of it, not only the one that kept it. */
+  everyone: boolean
+  /** Everybody's, not of the person alone. */
+  shared: boolean
+  archived: boolean
+  at: number
+  conversation?: { id: string; title: string }
+}
+
+/** What a sentence was, and between when. */
+export type Former = { text: string; since: number; until: number }
+
+/** One side of a finding. Without a `noteId` it is a sentence of the instructions of a bot. */
+export type FindingSide = { text: string; noteId?: string; agentId?: string }
+
+/** Two sentences that say the same, or the opposite. */
+export type Finding = {
+  id: string
+  kind: 'repeated' | 'clash'
+  one: FindingSide
+  other: FindingSide
+  /** One sentence in the place of both, when they say the same. */
+  suggestion: string
+}
+
+export type Findings = { list: Finding[]; off: boolean }
 
 /** A page with the words searched for, and the piece of it around them. */
 export type PageFound = { id: string; title: string; before: string; match: string; after: string }
@@ -1102,6 +1176,7 @@ export type Question =
   | { type: 'usage'; month: string; offset: number }
   /** Asks the tools what they have not been asked lately, which spends nothing. */
   | { type: 'accountLimits' }
+  | { type: 'voice' | 'voiceInstall' | 'voiceCancel' | 'voiceRemove' }
   | { type: 'folders'; path: string }
   /** `client` is typed when the server registers nobody by itself. */
   | { type: 'signIn'; id: string; client?: { id: string; secret?: string } }
@@ -1155,6 +1230,7 @@ export type Question =
   | FlowQuestion
   | RunQuestion
   | MemoryQuestion
+  | KnownQuestion
   | SkillQuestion
   /** Ends the secret the address had. */
   | { type: 'newCallAddress'; id: string }
@@ -1385,8 +1461,28 @@ export type MemoryQuestion =
   | { type: 'searchMemory'; text: string }
   | { type: 'memoryNotes'; agentId: string }
   | { type: 'removeMemoryNote'; id: string }
-  /** `text` is what the person chose instead of what was proposed. */
-  | { type: 'answerProposal'; id: string; keep: boolean; text?: string }
+  /** `text` is what the person chose instead of what was proposed, `everyone` that every bot is told. */
+  | { type: 'answerProposal'; id: string; keep: boolean; text?: string; everyone?: boolean }
+
+/** About what is known of the person and what they keep, all theirs alone. */
+export type KnownQuestion =
+  /** The ones of the tab's project that keep nothing and are still open. */
+  | { type: 'privateConversations' }
+  /** A page of 100 sentences, or of the archive. */
+  | { type: 'facts'; archived?: boolean; page?: number }
+  | { type: 'correctFact'; id: string; text: string; subject?: FactSubject }
+  | { type: 'restoreFact'; id: string }
+  | { type: 'pinFact'; id: string; pinned: boolean }
+  | { type: 'confirmFact'; id: string }
+  | { type: 'factHistory'; id: string }
+  /** Answered with how many sentences wait to be reviewed. */
+  | { type: 'importMemory'; text: string }
+  | { type: 'answerImports'; keep: boolean }
+  | { type: 'memoryFindings' }
+  /** `join` takes the suggestion, `one` or `other` the one that holds. */
+  | { type: 'answerFinding'; id: string; verdict: 'join' | 'one' | 'other' | 'neither' }
+  | { type: 'setTidying'; off: boolean }
+  | { type: 'keepDocument'; attachmentId: string; title?: string }
 
 /** Each of these is answered with how the settings stand after it. */
 export type SettingsQuestion =
@@ -1427,7 +1523,7 @@ export type SettingsQuestion =
 /** A command the screen does not wait for: what happened comes back as events. */
 export type Order =
   | { type: 'open'; conversationId: string }
-  | { type: 'create'; conversationId: string; agentIds: string[]; message: NewMessage; folderId?: string }
+  | { type: 'create'; conversationId: string; agentIds: string[]; message: NewMessage; folderId?: string; keepsNothing?: boolean }
   | { type: 'send'; conversationId: string; message: NewMessage }
   /** Said to an agent without stopping it. */
   | { type: 'steer'; conversationId: string; agentId: string; message: NewMessage }
@@ -1489,6 +1585,11 @@ type ReplyData = {
   versions: PageVersion[]
   memoryFound: PageFound[]
   notes: Note[]
+  private: ConversationSummary[]
+  facts: Fact[]
+  former: Former[]
+  imported: number
+  findings: Findings
   skills: Skills
   skill: Skill
   skillVersions: SkillVersion[]
@@ -1499,10 +1600,15 @@ type ReplyData = {
   people: People
   link: string
   exportPlan: MovePlan
+  voice: VoiceStatus
 }
 
 /** Where in its `reply` the answer to a question comes. The questions not listed here are only done or refused. */
 export const ANSWERED_IN = {
+  voice: 'voice',
+  voiceInstall: 'voice',
+  voiceCancel: 'voice',
+  voiceRemove: 'voice',
   older: 'older',
   search: 'found',
   usage: 'usage',
@@ -1602,6 +1708,12 @@ export const ANSWERED_IN = {
   memoryVersions: 'versions',
   searchMemory: 'memoryFound',
   memoryNotes: 'notes',
+  privateConversations: 'private',
+  facts: 'facts',
+  factHistory: 'former',
+  importMemory: 'imported',
+  memoryFindings: 'findings',
+  keepDocument: 'item',
   skills: 'skills',
   skill: 'skill',
   putSkill: 'skill',
@@ -1656,5 +1768,9 @@ export interface Connection {
   watching?(conversationId?: string): void
   attach?(conversationId: string, files: File[]): void
   removeAttachment?(conversationId: string, id: string): void
+  /** What was said in a recording, written down. */
+  hear?(recording: File, keep?: Keep): Promise<string>
+  /** The samples of something that can be listened to, as they arrive. */
+  sound?(of: Sound, signal: AbortSignal): Promise<ReadableStream<Uint8Array>>
   wholeFile?(conversationId: string, path: string): Promise<DiffLine[]>
 }

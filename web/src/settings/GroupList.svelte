@@ -10,6 +10,7 @@
   import { ADVANCED_GROUPS, groupLooks, SHARED_GROUPS } from './groups'
   import LanguageCard from './LanguageCard.svelte'
   import ThemeCard from './ThemeCard.svelte'
+  import VoiceCard from './VoiceCard.svelte'
 
   type Props = { settings: Settings; used: number; estimated: boolean | undefined }
   let { settings, used, estimated }: Props = $props()
@@ -54,4 +55,5 @@
 {@render group(['conectores', 'cofre', 'backup'])}
 <ThemeCard />
 <LanguageCard />
+<VoiceCard />
 {@render group(['pessoas', 'acesso'])}

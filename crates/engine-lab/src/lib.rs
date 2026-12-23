@@ -164,11 +164,16 @@ pub fn plain_claude(program: &Path, cwd: &Path, model: &str) -> ClaudeOptions {
         model: model.to_owned(),
         system_prompt: "Answer in one short sentence.".to_owned(),
         memory: String::new(),
+        whose: String::new(),
+        ephemeral: false,
         tools: Vec::new(),
         offered: Arc::default(),
         read_also: Vec::new(),
         session_id: Uuid::new_v4(),
         resume: false,
+        fork: false,
+        effort: None,
+        search_tools: false,
     }
 }
 

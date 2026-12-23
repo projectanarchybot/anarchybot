@@ -3,7 +3,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use anarchy_store::{Agent, AgentId, Chosen, Why};
+use anarchy_store::{Agent, AgentId, Chosen, Why, plain};
 
 /// Bytes of a text and of the instructions of an agent that are looked at, to stay quick.
 const TEXT_LOOKED_AT: usize = 4000;
@@ -123,7 +123,7 @@ fn same(one: &str, other: &str) -> bool {
 }
 
 /// The words that say something, without case, accents or plural.
-fn words(text: &str, looked_at: usize) -> impl Iterator<Item = String> {
+pub(crate) fn words(text: &str, looked_at: usize) -> impl Iterator<Item = String> {
     let text = &text[..text.floor_char_boundary(looked_at)];
     text.split(|c: char| !c.is_alphanumeric())
         .filter_map(|word| {
@@ -140,20 +140,6 @@ fn words(text: &str, looked_at: usize) -> impl Iterator<Item = String> {
             }
             Some(word)
         })
-}
-
-/// The letter without its accent.
-fn plain(c: char) -> char {
-    match c {
-        'á' | 'à' | 'â' | 'ã' | 'ä' => 'a',
-        'é' | 'è' | 'ê' | 'ë' => 'e',
-        'í' | 'ì' | 'î' | 'ï' => 'i',
-        'ó' | 'ò' | 'ô' | 'õ' | 'ö' => 'o',
-        'ú' | 'ù' | 'û' | 'ü' => 'u',
-        'ç' => 'c',
-        'ñ' => 'n',
-        other => other,
-    }
 }
 
 /// Words too common, in Portuguese or in English, to tell one agent from another.

@@ -26,7 +26,11 @@ async fn attach(team: &Team, id: &ConversationId) -> Result<PathBuf> {
         .await?;
     upload.write(b"nota").await?;
     let attachment = team.core.attach(upload).await?;
-    Ok(team.core.attachment(attachment.id).await?.1)
+    Ok(team
+        .core
+        .attachment(&PersonId::owner(), attachment.id)
+        .await?
+        .1)
 }
 
 async fn until_gone(path: &Path) -> Result<()> {
@@ -83,7 +87,9 @@ fn started(record: &Path) -> Result<Vec<u32>> {
 async fn deleting_ends_the_process_kept_warm() -> Result<()> {
     let (team, record, _, _, id) = recording_starts().await?;
     // Nina's waits after its turn, and Ivo's is started ahead.
-    team.core.warm(id.clone(), "@Ivo ").await?;
+    team.core
+        .warm(id.clone(), "@Ivo ", PersonId::owner())
+        .await?;
     let mut ids = Vec::new();
     for _ in 0..500 {
         ids = started(&record)?;

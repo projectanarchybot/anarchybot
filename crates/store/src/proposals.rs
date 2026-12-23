@@ -1,13 +1,18 @@
 //! The notes of each agent, and what an agent wants to keep while the person has not said yes.
 
+use std::collections::HashSet;
+
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde::Serialize;
 
 use crate::{
-    AgentId, ConversationId, NoteId, Origin, PageDraft, PageId, ProjectId, ProposalId, Store,
-    StoreError,
+    AgentId, ConversationId, FactSubject, Learned, NoteId, Origin, PageDraft, PageId, PersonId,
+    ProjectId, ProposalId, Sight, Store, StoreError,
+    briefing::Told,
+    fuzzy::{self, Vocabulary},
+    items::SEEN,
     memory::{title_key, write_page},
-    search::{MOST, query},
+    search::MOST,
 };
 
 /// Notes an agent may keep.
@@ -16,6 +21,8 @@ const MOST_NOTES: u32 = 500;
 pub(crate) const MOST_WAITING: u32 = 20;
 /// Titles and notes read to tell an agent what is kept. More than fit in what it is told.
 const BRIEF_PAGES: u32 = 100;
+/// Sentences brought from elsewhere that may wait for one person.
+const MOST_IMPORTED: u32 = 500;
 const BRIEF_NOTES: u32 = 40;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -53,6 +60,9 @@ pub struct Proposal {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
     pub text: String,
+    /// What a note is about, and where it came from.
+    pub subject: FactSubject,
+    pub origin: Learned,
     /// The page changed after this was written from it.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub stale: bool,
@@ -66,11 +76,29 @@ pub struct MemoryOverview {
     pub proposals: Vec<Proposal>,
 }
 
-/// What an agent is told is kept, newest first.
+/// What an agent is told is kept: the pinned ones first, then the newest.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Kept {
     pub titles: Vec<String>,
-    pub notes: Vec<String>,
+    pub notes: Vec<KeptNote>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct KeptNote {
+    pub text: String,
+    pub pinned: bool,
+    pub confirmed: bool,
+}
+
+/// A note about to be kept or proposed.
+#[derive(Debug, Clone)]
+pub struct NewNote {
+    pub agent_id: AgentId,
+    /// Absent: everybody's.
+    pub owner: Option<PersonId>,
+    pub text: String,
+    pub subject: FactSubject,
+    pub origin: Learned,
 }
 
 /// A page an agent wants to write.
@@ -88,7 +116,11 @@ impl Store {
     /// # Errors
     ///
     /// Fails when the database cannot be read.
-    pub async fn memory(&self, project_id: ProjectId) -> Result<MemoryOverview, StoreError> {
+    pub async fn memory(
+        &self,
+        project_id: ProjectId,
+        sight: Sight,
+    ) -> Result<MemoryOverview, StoreError> {
         self.read(move |connection| {
             let sql = "SELECT id, folder, title FROM memory_pages WHERE project_id = ?1
                 ORDER BY folder, title_key";
@@ -102,19 +134,22 @@ impl Store {
                     })
                 })?
                 .collect::<Result<_, _>>()?;
-            let sql = "SELECT n.agent_id, count(*) FROM memory_notes n
+            let sql = format!(
+                "SELECT n.agent_id, count(*) FROM memory_notes n
                 JOIN agents a ON a.id = n.agent_id AND a.removed_at IS NULL
-                GROUP BY n.agent_id ORDER BY min(a.created_at)";
+                WHERE {SEEN} AND n.archived_at IS NULL
+                GROUP BY n.agent_id ORDER BY min(a.created_at)"
+            );
             let notes = connection
-                .prepare_cached(sql)?
-                .query_map([], |row| {
+                .prepare_cached(&sql)?
+                .query_map([&sight], |row| {
                     Ok(NoteCount {
                         agent_id: row.get(0)?,
                         count: row.get(1)?,
                     })
                 })?
                 .collect::<Result<_, _>>()?;
-            let proposals = waiting(connection, &project_id)?;
+            let proposals = waiting(connection, &project_id, sight.as_ref())?;
             Ok(MemoryOverview {
                 pages,
                 notes,
@@ -124,14 +159,16 @@ impl Store {
         .await
     }
 
-    /// How many proposals wait for the person in a project.
+    /// How many proposals wait in a project. The number is told to all alike, so while there are
+    /// more people than the owner what is one person's is not counted.
     ///
     /// # Errors
     ///
     /// Fails when the database cannot be read.
     pub async fn proposals_waiting(&self, project_id: ProjectId) -> Result<u32, StoreError> {
         self.read(move |connection| {
-            let sql = "SELECT count(*) FROM memory_proposals WHERE project_id = ?1";
+            let sql = "SELECT count(*) FROM memory_proposals WHERE project_id = ?1
+                AND (owner IS NULL OR NOT EXISTS (SELECT 1 FROM people WHERE role <> 'owner'))";
             Ok(connection
                 .prepare_cached(sql)?
                 .query_row([project_id], |row| row.get(0))?)
@@ -180,7 +217,8 @@ impl Store {
                 WHERE project_id = ?1 AND agent_id = ?2 AND title_key = ?3";
             connection.execute(sql, params![project_id, origin.agent_id, key])?;
             make_room(connection, "memory_proposals", origin.agent_id.as_ref())?;
-            let sql = "INSERT INTO memory_proposals
+            let sql = "INSERT INTO memory_proposals (id, project_id, agent_id, conversation_id,
+                    at, page_id, base_version, folder, title, title_key, text)
                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)";
             connection.execute(
                 sql,
@@ -203,7 +241,8 @@ impl Store {
         self.writer.write(change).await
     }
 
-    /// Keeps a note of an agent when `now`, and otherwise leaves it for the person to say.
+    /// Keeps a note of an agent when `now`, and otherwise leaves it for the person to say. One
+    /// kept without their yes is confirmed only when it is what they said.
     ///
     /// # Errors
     ///
@@ -211,30 +250,110 @@ impl Store {
     pub async fn propose_note(
         &self,
         project_id: ProjectId,
-        agent_id: AgentId,
         conversation_id: ConversationId,
-        text: String,
+        note: NewNote,
         now: bool,
         at: i64,
     ) -> Result<(), StoreError> {
         let change = move |connection: &Connection| {
             if now {
-                return keep_note(connection, &agent_id, Some(&conversation_id), &text, at);
+                let confirmed = matches!(note.origin, Learned::Told | Learned::Correction);
+                let kept = NoteRow {
+                    note: &note,
+                    conversation_id: Some(&conversation_id),
+                    confirmed,
+                    everyone: false,
+                };
+                return keep_note(connection, &kept, at);
             }
-            make_room(connection, "memory_proposals", Some(&agent_id))?;
-            let sql = "INSERT INTO memory_proposals
-                VALUES (?1, ?2, ?3, ?4, ?5, NULL, 0, '', NULL, NULL, ?6)";
-            connection.execute(
-                sql,
-                params![
-                    ProposalId::random(),
-                    project_id,
-                    agent_id,
-                    conversation_id,
-                    at,
-                    text
-                ],
-            )?;
+            make_room(connection, "memory_proposals", Some(&note.agent_id))?;
+            insert_proposed(connection, &project_id, Some(&conversation_id), &note, at)?;
+            Ok(())
+        };
+        self.writer.write(change).await
+    }
+
+    /// Puts before the person, one by one, what they brought from another assistant. What is
+    /// already known or waiting, or comes twice, is left out. Returns how many were put.
+    ///
+    /// # Errors
+    ///
+    /// Fails with [`StoreError::NoRoom`] when too much already waits.
+    pub async fn propose_imported(
+        &self,
+        project_id: ProjectId,
+        notes: Vec<NewNote>,
+        at: i64,
+    ) -> Result<u32, StoreError> {
+        let change = move |connection: &Connection| {
+            let known = "SELECT text FROM memory_notes WHERE owner = ?1
+                UNION ALL
+                SELECT text FROM memory_proposals WHERE owner = ?1 AND title IS NULL";
+            let sql = "SELECT count(*) FROM memory_proposals
+                WHERE owner = ?1 AND origin = 'imported'";
+            let Some(person) = notes.first().and_then(|note| note.owner.clone()) else {
+                return Ok(0);
+            };
+            let mut seen: HashSet<String> = connection
+                .prepare_cached(known)?
+                .query_map([&person], |row| Ok(alike(&row.get::<_, String>(0)?)))?
+                .collect::<rusqlite::Result<_>>()?;
+            let waiting: u32 = connection.query_row(sql, [&person], |row| row.get(0))?;
+            let mut put = 0;
+            for note in &notes {
+                if !seen.insert(alike(&note.text)) {
+                    continue;
+                }
+                if waiting + put >= MOST_IMPORTED {
+                    return Err(StoreError::NoRoom("imported memories"));
+                }
+                insert_proposed(connection, &project_id, None, note, at)?;
+                put += 1;
+            }
+            Ok(put)
+        };
+        self.writer.write(change).await
+    }
+
+    /// Keeps, or lets go, everything a person brought that still waits.
+    ///
+    /// # Errors
+    ///
+    /// Fails when a bot has no room for so much, and then nothing changes.
+    pub async fn answer_imports(
+        &self,
+        person: PersonId,
+        keep: bool,
+        at: i64,
+    ) -> Result<(), StoreError> {
+        let change = move |connection: &Connection| {
+            if keep {
+                let sql = "SELECT agent_id, text, subject FROM memory_proposals
+                    WHERE owner = ?1 AND origin = 'imported' ORDER BY at, id";
+                let notes = connection
+                    .prepare_cached(sql)?
+                    .query_map([&person], |row| {
+                        Ok(NewNote {
+                            agent_id: row.get(0)?,
+                            owner: Some(person.clone()),
+                            text: row.get(1)?,
+                            subject: row.get(2)?,
+                            origin: Learned::Imported,
+                        })
+                    })?
+                    .collect::<rusqlite::Result<Vec<_>>>()?;
+                for note in &notes {
+                    let kept = NoteRow {
+                        note,
+                        conversation_id: None,
+                        confirmed: true,
+                        everyone: true,
+                    };
+                    keep_note(connection, &kept, at)?;
+                }
+            }
+            let sql = "DELETE FROM memory_proposals WHERE owner = ?1 AND origin = 'imported'";
+            connection.execute(sql, [&person])?;
             Ok(())
         };
         self.writer.write(change).await
@@ -250,27 +369,32 @@ impl Store {
     /// the person chose no text.
     pub async fn answer_proposal(
         &self,
-        project_id: ProjectId,
-        id: ProposalId,
-        keep: bool,
-        text: Option<String>,
+        sight: Sight,
+        answer: ProposalAnswer,
         at: i64,
     ) -> Result<(), StoreError> {
         let change = move |connection: &Connection| {
-            let filter = "id = ?1 AND project_id = ?2";
+            let ProposalAnswer {
+                project_id,
+                id,
+                keep,
+                text,
+                everyone,
+            } = answer;
             let sql = format!(
-                "SELECT conversation_id, base_version, title_key, {PROPOSAL}
-                FROM memory_proposals r WHERE {filter}"
+                "SELECT conversation_id, base_version, title_key, {PROPOSAL}, owner
+                FROM memory_proposals r WHERE id = ?2 AND project_id = ?3 AND {SEEN}"
             );
             let found = connection
-                .query_row(&sql, params![id, project_id], |row| {
+                .query_row(&sql, params![sight, id, project_id], |row| {
                     let conversation: Option<ConversationId> = row.get(0)?;
                     let base: u32 = row.get(1)?;
                     let key: Option<String> = row.get(2)?;
-                    Ok((conversation, base, key, read_proposal(row)?))
+                    let owner: Option<PersonId> = row.get(13)?;
+                    Ok((conversation, base, key, owner, read_proposal(row)?))
                 })
                 .optional()?;
-            let Some((conversation_id, base, key, proposal)) = found else {
+            let Some((conversation_id, base, key, owner, proposal)) = found else {
                 return Ok(());
             };
             if keep {
@@ -300,13 +424,22 @@ impl Store {
                         };
                         write_page(connection, &project_id, &draft, &origin, at)?;
                     }
-                    _ => keep_note(
-                        connection,
-                        &proposal.agent_id,
-                        conversation_id.as_ref(),
-                        &text,
-                        at,
-                    )?,
+                    _ => {
+                        let note = NewNote {
+                            agent_id: proposal.agent_id,
+                            owner,
+                            text,
+                            subject: proposal.subject,
+                            origin: proposal.origin,
+                        };
+                        let kept = NoteRow {
+                            note: &note,
+                            conversation_id: conversation_id.as_ref(),
+                            confirmed: true,
+                            everyone,
+                        };
+                        keep_note(connection, &kept, at)?;
+                    }
                 }
             }
             connection.execute("DELETE FROM memory_proposals WHERE id = ?1", [&id])?;
@@ -315,23 +448,27 @@ impl Store {
         self.writer.write(change).await
     }
 
-    /// The notes of an agent, the latest first.
+    /// The notes of an agent the person sees, the latest first.
     ///
     /// # Errors
     ///
     /// Fails when the database cannot be read.
-    pub async fn notes(&self, agent_id: AgentId) -> Result<Vec<Note>, StoreError> {
+    pub async fn notes(&self, agent_id: AgentId, sight: Sight) -> Result<Vec<Note>, StoreError> {
         self.read(move |connection| {
-            let sql = "SELECT id, text, at FROM memory_notes WHERE agent_id = ?1
-                ORDER BY at DESC, seq DESC";
-            let mut statement = connection.prepare_cached(sql)?;
-            let notes = statement.query_map([agent_id], read_note)?;
+            let sql = format!(
+                "SELECT id, text, at FROM memory_notes
+                WHERE agent_id = ?2 AND {SEEN} AND archived_at IS NULL
+                ORDER BY at DESC, seq DESC"
+            );
+            let mut statement = connection.prepare_cached(&sql)?;
+            let notes = statement.query_map(params![sight, agent_id], read_note)?;
             Ok(notes.collect::<Result<_, _>>()?)
         })
         .await
     }
 
-    /// The notes of an agent with all the words of `text`, the latest first.
+    /// The notes a bot reaches with all the words of `text`, the archived ones too, the latest
+    /// first. With few of those, also the ones with words close to them.
     ///
     /// # Errors
     ///
@@ -339,42 +476,68 @@ impl Store {
     pub async fn search_notes(
         &self,
         agent_id: AgentId,
+        sight: Sight,
         text: &str,
     ) -> Result<Vec<Note>, StoreError> {
-        let Some(wanted) = query(text) else {
-            return Ok(Vec::new());
-        };
+        let text = text.to_owned();
         self.read(move |connection| {
-            let sql = "SELECT n.id, n.text, n.at FROM memory_note_words
+            let sql = format!(
+                "SELECT n.id, n.text, n.at FROM memory_note_words
                 CROSS JOIN memory_notes n ON n.seq = memory_note_words.rowid
-                WHERE memory_note_words MATCH ?1 AND n.agent_id = ?2
-                ORDER BY memory_note_words.rowid DESC LIMIT ?3";
-            let mut statement = connection.prepare_cached(sql)?;
-            let notes = statement.query_map(params![wanted, agent_id, MOST], read_note)?;
-            Ok(notes.collect::<Result<_, _>>()?)
+                WHERE memory_note_words MATCH ?2 AND {SEEN}
+                    AND (n.agent_id = ?3 OR n.everyone OR n.pinned)
+                ORDER BY memory_note_words.rowid DESC LIMIT ?4"
+            );
+            let mut statement = connection.prepare_cached(&sql)?;
+            fuzzy::tolerant(
+                connection,
+                Vocabulary::Notes,
+                &text,
+                |wanted| {
+                    statement
+                        .query_map(params![sight, wanted, agent_id, MOST], read_note)?
+                        .collect()
+                },
+                |one, other| one.id == other.id,
+            )
         })
         .await
     }
 
-    /// Removes a note, if it is still there.
+    /// Removes a note the person sees, if it is still there, with what it was before.
     ///
     /// # Errors
     ///
     /// Fails when the database cannot be written.
-    pub async fn remove_note(&self, id: NoteId) -> Result<(), StoreError> {
+    pub async fn remove_note(&self, sight: Sight, id: NoteId) -> Result<(), StoreError> {
         let change = move |connection: &Connection| {
-            connection.execute("DELETE FROM memory_notes WHERE id = ?1", [&id])?;
+            let sql = format!(
+                "DELETE FROM memory_notes WHERE id = ?2 AND {SEEN}
+                RETURNING agent_id, owner, everyone OR pinned"
+            );
+            let removed = connection
+                .query_row(&sql, params![sight, id], |row| Told::read(row, 0))
+                .optional()?;
+            if let Some(told) = removed {
+                told.forget(connection)?;
+            }
             Ok(())
         };
         self.writer.write(change).await
     }
 
-    /// What to tell an agent is kept: the titles of its project and its own notes.
+    /// What to tell an agent is kept: the titles of its project, and the notes of the person it
+    /// answers that are its own, everyone's or pinned. Nothing is asked of the archive.
     ///
     /// # Errors
     ///
     /// Fails when the database cannot be read.
-    pub async fn kept(&self, project_id: ProjectId, agent_id: AgentId) -> Result<Kept, StoreError> {
+    pub async fn kept(
+        &self,
+        project_id: ProjectId,
+        agent_id: AgentId,
+        sight: Sight,
+    ) -> Result<Kept, StoreError> {
         self.read(move |connection| {
             let sql = "SELECT title FROM memory_pages WHERE project_id = ?1
                 ORDER BY changed_at DESC LIMIT ?2";
@@ -382,11 +545,20 @@ impl Store {
                 .prepare_cached(sql)?
                 .query_map(params![project_id, BRIEF_PAGES], |row| row.get(0))?
                 .collect::<Result<_, _>>()?;
-            let sql = "SELECT text FROM memory_notes WHERE agent_id = ?1
-                ORDER BY at DESC, seq DESC LIMIT ?2";
+            let sql = format!(
+                "SELECT text, pinned, confirmed FROM memory_notes
+                WHERE {SEEN} AND archived_at IS NULL AND (agent_id = ?2 OR everyone OR pinned)
+                ORDER BY pinned DESC, at DESC, seq DESC LIMIT ?3"
+            );
             let notes = connection
-                .prepare_cached(sql)?
-                .query_map(params![agent_id, BRIEF_NOTES], |row| row.get(0))?
+                .prepare_cached(&sql)?
+                .query_map(params![sight, agent_id, BRIEF_NOTES], |row| {
+                    Ok(KeptNote {
+                        text: row.get(0)?,
+                        pinned: row.get(1)?,
+                        confirmed: row.get(2)?,
+                    })
+                })?
                 .collect::<Result<_, _>>()?;
             Ok(Kept { titles, notes })
         })
@@ -394,19 +566,35 @@ impl Store {
     }
 }
 
+/// What the person answers to a proposal.
+#[derive(Debug, Clone)]
+pub struct ProposalAnswer {
+    pub project_id: ProjectId,
+    pub id: ProposalId,
+    pub keep: bool,
+    /// What the person chose instead of what was proposed.
+    pub text: Option<String>,
+    /// A note is for every bot, not only the one that proposed it.
+    pub everyone: bool,
+}
+
 /// The columns of a proposal, after the three that only answering needs.
 const PROPOSAL: &str = "r.id, r.agent_id, r.at, r.page_id, r.folder, r.title, r.text,
-    r.title IS NOT NULL AND r.base_version != ifnull(
+    r.subject, r.origin, r.title IS NOT NULL AND r.base_version != ifnull(
         (SELECT p.version FROM memory_pages p WHERE p.id = r.page_id OR r.page_id IS NULL
             AND p.project_id = r.project_id AND p.title_key = r.title_key), 0)";
 
-fn waiting(connection: &Connection, project_id: &ProjectId) -> rusqlite::Result<Vec<Proposal>> {
+fn waiting(
+    connection: &Connection,
+    project_id: &ProjectId,
+    sight: Option<&PersonId>,
+) -> rusqlite::Result<Vec<Proposal>> {
     let sql = format!(
         "SELECT NULL, NULL, NULL, {PROPOSAL} FROM memory_proposals r
-        WHERE r.project_id = ?1 ORDER BY r.at, r.id"
+        WHERE r.project_id = ?2 AND {SEEN} ORDER BY r.at, r.id"
     );
     let mut statement = connection.prepare_cached(&sql)?;
-    let proposals = statement.query_map([project_id], read_proposal)?;
+    let proposals = statement.query_map(params![sight, project_id], read_proposal)?;
     proposals.collect()
 }
 
@@ -419,7 +607,9 @@ fn read_proposal(row: &Row<'_>) -> rusqlite::Result<Proposal> {
         folder: row.get(7)?,
         title: row.get(8)?,
         text: row.get(9)?,
-        stale: row.get(10)?,
+        subject: row.get(10)?,
+        origin: row.get(11)?,
+        stale: row.get(12)?,
     })
 }
 
@@ -459,29 +649,85 @@ pub(crate) fn make_room(
     table: &str,
     agent_id: Option<&AgentId>,
 ) -> Result<(), StoreError> {
-    let sql = format!("SELECT count(*) >= ?2 FROM {table} WHERE agent_id = ?1");
+    // What the person brought from elsewhere is theirs to review, not the agent asking for more.
+    let brought = if table == "memory_proposals" {
+        " AND origin <> 'imported'"
+    } else {
+        ""
+    };
+    let sql = format!("SELECT count(*) >= ?2 FROM {table} WHERE agent_id = ?1{brought}");
     if connection.query_row(&sql, params![agent_id, MOST_WAITING], |row| row.get(0))? {
         return Err(StoreError::NoRoom("proposals"));
     }
     Ok(())
 }
 
-fn keep_note(
+/// The same sentence written twice differs only in case and spacing.
+fn alike(text: &str) -> String {
+    text.split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .trim_end_matches('.')
+        .to_lowercase()
+}
+
+/// Proposes a note, as a bot did or as it was brought from elsewhere.
+pub(crate) fn insert_proposed(
     connection: &Connection,
-    agent_id: &AgentId,
+    project_id: &ProjectId,
     conversation_id: Option<&ConversationId>,
-    text: &str,
+    note: &NewNote,
     at: i64,
-) -> Result<(), StoreError> {
-    let sql = "SELECT count(*) >= ?2 FROM memory_notes WHERE agent_id = ?1";
-    if connection.query_row(sql, params![agent_id, MOST_NOTES], |row| row.get(0))? {
+) -> rusqlite::Result<()> {
+    let sql = "INSERT INTO memory_proposals (id, project_id, agent_id, conversation_id, at,
+            base_version, folder, text, owner, subject, origin)
+        VALUES (?1, ?2, ?3, ?4, ?5, 0, '', ?6, ?7, ?8, ?9)";
+    connection.prepare_cached(sql)?.execute(params![
+        ProposalId::random(),
+        project_id,
+        note.agent_id,
+        conversation_id,
+        at,
+        note.text,
+        note.owner,
+        note.subject,
+        note.origin
+    ])?;
+    Ok(())
+}
+
+/// A note with what is settled when it is kept.
+struct NoteRow<'a> {
+    note: &'a NewNote,
+    conversation_id: Option<&'a ConversationId>,
+    confirmed: bool,
+    everyone: bool,
+}
+
+fn keep_note(connection: &Connection, row: &NoteRow<'_>, at: i64) -> Result<(), StoreError> {
+    let note = row.note;
+    let sql = "SELECT count(*) >= ?2 FROM memory_notes
+        WHERE agent_id = ?1 AND archived_at IS NULL";
+    if connection.query_row(sql, params![note.agent_id, MOST_NOTES], |one| one.get(0))? {
         return Err(StoreError::NoRoom("notes"));
     }
-    let sql = "INSERT INTO memory_notes (id, agent_id, conversation_id, text, at)
-        VALUES (?1, ?2, ?3, ?4, ?5)";
+    let sql = "INSERT INTO memory_notes (id, agent_id, conversation_id, text, at, owner, subject,
+            origin, confirmed, everyone, used_at)
+        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?5)";
     connection.execute(
         sql,
-        params![NoteId::random(), agent_id, conversation_id, text, at],
+        params![
+            NoteId::random(),
+            note.agent_id,
+            row.conversation_id,
+            note.text,
+            at,
+            note.owner,
+            note.subject,
+            note.origin,
+            row.confirmed,
+            row.everyone
+        ],
     )?;
     Ok(())
 }

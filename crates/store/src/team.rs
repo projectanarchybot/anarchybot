@@ -262,6 +262,7 @@ impl Store {
                     c.id, c.project_id
                 FROM handoffs h JOIN turns t ON t.id = h.turn
                 JOIN conversations c ON c.id = t.conversation_id AND c.removed_at IS NULL
+                    AND c.unkept_of IS NULL
                 WHERE h.at >= ?1 AND h.waited = 1 ORDER BY h.at DESC, h.turn DESC LIMIT ?3";
             let mut query = connection.prepare_cached(sql)?;
             let found = query.query_map(params![since, SHOWN_TASK, MOST_SHOWN], |row| {

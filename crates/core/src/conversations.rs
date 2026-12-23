@@ -92,6 +92,11 @@ impl Inner {
             }
             _ => {}
         }
+        // Nothing of one that keeps nothing may be left in a file of the database either.
+        if inner.unkept.has(&id) {
+            inner.store.scrub().await?;
+            inner.unkept.forget(&id);
+        }
         let after = Arc::clone(inner);
         inner.spawn(async move { after.changes.forget(&id).await });
         Ok(())

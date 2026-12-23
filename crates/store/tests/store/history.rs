@@ -30,8 +30,13 @@ async fn messages_are_found_without_case_or_accents_and_by_the_start_of_the_last
         let found = fixture.store.search(text, None).await?;
         assert_eq!(found.len(), 1, "{text}");
     }
-    for text in ["cobrancas", "obranca", "cobr duas", "", " - "] {
+    for text in ["cobr duas", "", " - "] {
         assert!(fixture.store.search(text, None).await?.is_empty(), "{text}");
+    }
+    // A letter too many or too few is forgiven, since nothing is found as typed.
+    for text in ["cobrancas", "obranca"] {
+        let found = fixture.store.search(text, None).await?;
+        assert_eq!(words(&found), ["COBRANÇA"], "{text}");
     }
     let found = fixture.store.search("cobranca", None).await?;
     let one = found.first().context("nothing")?;

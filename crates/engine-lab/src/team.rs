@@ -15,6 +15,7 @@ use tokio::{sync::broadcast::Receiver, time::timeout};
 
 /// An event that takes longer than this is not coming.
 const PATIENCE: Duration = Duration::from_secs(10);
+const DATABASE: &str = "team.db";
 
 #[derive(Debug)]
 pub struct Team {
@@ -63,6 +64,12 @@ impl Team {
             settings,
             folder,
         })
+    }
+
+    /// The database of the team.
+    #[must_use]
+    pub fn database(&self) -> PathBuf {
+        self.folder.path().join(DATABASE)
     }
 
     /// Where the agents work.
@@ -176,7 +183,7 @@ fn project_folder(folder: &TempDir) -> PathBuf {
 }
 
 async fn core(folder: &TempDir, settings: Settings) -> Result<Core> {
-    let store = Store::open(&folder.path().join("team.db"))?;
+    let store = Store::open(&folder.path().join(DATABASE))?;
     let vault = Vault::open(&folder.path().join("vault.key"))?;
     let (core, _) = Core::start_watched(store, settings, Some(vault)).await?;
     Ok(core)

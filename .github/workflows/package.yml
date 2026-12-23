@@ -59,9 +59,14 @@ jobs:
         with:
           name: screen
           path: screen
-      - run: cargo build --release --locked --bin anarchy-bot
+      - run: |
+          SHERPA_ONNX_LIB_DIR=$(docker/sherpa-lib "$RUNNER_TEMP/sherpa")
+          export SHERPA_ONNX_LIB_DIR
+          cargo build --release --locked --bin anarchy-bot --bin anarchy-voice --features anarchy-voice/sherpa
         env:
           ANARCHY_WEB: ${{ github.workspace }}/screen
+      - name: The voice program answers, with nothing downloaded
+        run: echo '{"id":1,"ask":"status"}' | target/release/anarchy-voice --data "$RUNNER_TEMP/voice" | grep '"state":"off"'
       - name: It starts alone, shows the screen and says it is well
         run: |
           mkdir try && cd try
@@ -71,8 +76,8 @@ jobs:
           curl --fail --silent http://127.0.0.1:4317/ | grep --quiet '<title>'
           grep --quiet '^Open http://127.0.0.1:4317/enter' said
           kill %1 && wait %1
-      - run: tar --create --gzip --file anarchy-bot-${{ matrix.name }}.tar.gz --directory target/release anarchy-bot
-      - run: ls -l target/release/anarchy-bot *.tar.gz
+      - run: tar --create --gzip --file anarchy-bot-${{ matrix.name }}.tar.gz --directory target/release anarchy-bot anarchy-voice
+      - run: ls -l target/release/anarchy-bot target/release/anarchy-voice *.tar.gz
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: anarchy-bot-${{ matrix.name }}

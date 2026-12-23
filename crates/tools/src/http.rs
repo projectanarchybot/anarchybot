@@ -5,7 +5,7 @@
 use std::{net::IpAddr, str::FromStr, time::Duration};
 
 use http_body_util::{BodyExt, Full};
-use hyper::{Request, Response, Uri, body::Bytes, body::Incoming};
+use hyper::{Request, Response, Uri, body::Bytes, body::Incoming, header};
 use hyper_rustls::{HttpsConnector, HttpsConnectorBuilder};
 use hyper_util::{
     client::legacy::{Client, connect::HttpConnector},
@@ -13,7 +13,10 @@ use hyper_util::{
 };
 use tokio::time::timeout;
 
-use crate::wall::{Reach, Resolver, is_metadata_ip, is_number, reach};
+use crate::{
+    oauth,
+    wall::{Reach, Resolver, is_metadata_ip, is_number, reach},
+};
 
 const CONNECT: Duration = Duration::from_secs(5);
 /// Connections not used for this long are closed.
@@ -211,6 +214,16 @@ impl Http {
             Some((status, body))
         };
         timeout(patience, asked).await.ok().flatten()
+    }
+
+    /// Posts a form and gives back what is answered as it arrives, when it is a success.
+    pub async fn post_form(&self, address: &Address, fields: &[(&str, &str)]) -> Option<Incoming> {
+        let request = Request::post(address.uri())
+            .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+            .body(Full::new(Bytes::from(oauth::form(fields))))
+            .ok()?;
+        let response = self.send(request).await.ok()?;
+        response.status().is_success().then(|| response.into_body())
     }
 
     pub(crate) async fn send(

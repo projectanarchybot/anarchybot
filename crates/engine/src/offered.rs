@@ -10,6 +10,8 @@ pub struct OfferedTool {
     pub name: String,
     pub description: String,
     pub input_schema: Value,
+    /// Seldom used: where the tool can find tools when needed, it is not told up front.
+    pub rare: bool,
 }
 
 impl OfferedTool {
@@ -29,7 +31,15 @@ impl OfferedTool {
             name: name.to_owned(),
             description: description.to_owned(),
             input_schema: json!({"type": "object", "properties": properties, "required": required}),
+            rare: false,
         }
+    }
+
+    /// The same tool, as one seldom used.
+    #[must_use]
+    pub fn rare(mut self) -> Self {
+        self.rare = true;
+        self
     }
 }
 

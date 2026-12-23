@@ -46,6 +46,7 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::Subscribe { .. }
         | Command::Unsubscribe
         | Command::Usage { .. }
+        | Command::Voice
         | Command::Waits
         | Command::Watching { .. }
         | Command::WholeFile { .. } => Role::Viewer,
@@ -55,6 +56,19 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::AddMailAccount { .. }
         | Command::Answer { .. }
         | Command::AnswerProposal { .. }
+        | Command::AnswerFinding { .. }
+        | Command::AnswerImports { .. }
+        | Command::ConfirmFact { .. }
+        | Command::CorrectFact { .. }
+        | Command::FactHistory { .. }
+        | Command::Facts { .. }
+        | Command::ImportMemory { .. }
+        | Command::KeepDocument { .. }
+        | Command::MemoryFindings
+        | Command::PinFact { .. }
+        | Command::PrivateConversations
+        | Command::RestoreFact { .. }
+        | Command::SetTidying { .. }
         | Command::Assemble { .. }
         | Command::CancelWait { .. }
         | Command::ChangeList { .. }
@@ -174,7 +188,10 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::SkillFolder { .. }
         | Command::Terminals
         | Command::TestProvider { .. }
-        | Command::UseAccount { .. } => Role::Owner,
+        | Command::UseAccount { .. }
+        | Command::VoiceCancel
+        | Command::VoiceInstall
+        | Command::VoiceRemove => Role::Owner,
     }
 }
 
@@ -220,7 +237,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 164);
+        assert_eq!(kinds.len(), 181);
         Ok(())
     }
 }

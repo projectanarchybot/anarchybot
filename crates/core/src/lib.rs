@@ -10,10 +10,13 @@ mod automations;
 mod browsers;
 mod calendar;
 mod changes;
+mod cheap;
 mod checks;
 mod choose;
 mod connectors;
 mod conversations;
+mod day;
+mod documents;
 mod engines;
 mod error;
 mod event;
@@ -22,6 +25,7 @@ mod folders;
 mod gate;
 mod groups;
 mod history;
+mod import;
 mod items;
 mod limits;
 mod logins;
@@ -39,6 +43,7 @@ mod proposing;
 mod providers;
 mod quotas;
 mod ready_bots;
+mod resting;
 mod routines;
 mod secrets;
 mod signin;
@@ -46,10 +51,13 @@ mod skills;
 mod steering;
 mod steps;
 mod team;
+mod tidying;
 mod toolbox;
 mod triggers;
 mod turn;
+mod unkept;
 mod vault;
+mod voice;
 mod waiting;
 mod warm;
 
@@ -59,7 +67,7 @@ use std::{
     path::{Path, PathBuf},
     sync::{
         self, Arc,
-        atomic::{AtomicI64, AtomicUsize},
+        atomic::{AtomicBool, AtomicI64, AtomicUsize},
     },
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
@@ -82,6 +90,9 @@ use tokio_util::{
 pub use accounts::{AccountStatus, Models};
 pub use agent_browser::Browsing;
 pub use anarchy_tools::ServiceProblem;
+pub use anarchy_voice::{
+    ClientError, Failure, Language as SpokenLanguage, SAMPLE_RATE, Speech, Status as VoiceStatus,
+};
 pub use assistant::{NewAssistant, NewBot};
 pub use attachments::{LARGEST_FILE, Upload};
 pub use browsers::Who;
@@ -96,7 +107,7 @@ pub use mail::{
     Contact, DraftInput, MailAccountSummary, MailHead, MailList, MailMessage, NewMailAccount,
 };
 pub use notices::{NoticeStatus, TelegramStatus};
-pub use patience::{Patience, Retries};
+pub use patience::{Patience, Retries, Summaries};
 pub use providers::ProviderProblem;
 pub use quotas::{AccountLimit, LimitState, WindowLimit};
 pub use ready_bots::{READY_BOTS, ReadyBot};
@@ -148,6 +159,8 @@ pub struct Settings {
     pub sign_in_with: Option<String>,
     /// The tools work with API keys alone, and signing in to them is not offered.
     pub keys_only: bool,
+    /// Claude Code is told of the tools seldom used only when it looks for them.
+    pub search_tools: bool,
     /// How long a turn waits, with its process alive, for the person to answer a request.
     pub approval_wait: Duration,
     /// How long a request can be answered.
@@ -162,6 +175,8 @@ pub struct Settings {
     pub patience: Patience,
     /// How a service that is down is tried again.
     pub retries: Retries,
+    /// When a quiet conversation is summarized.
+    pub summaries: Summaries,
     /// How long a tool has to say what its account may still use.
     pub limits_answer_within: Duration,
     /// An account is not asked for its limits again before this.
@@ -171,6 +186,8 @@ pub struct Settings {
     /// An origin taken for a push service besides those of the browsers, to test with.
     pub push_service: Option<String>,
     pub browsing: Browsing,
+    /// The voice program. Without it, nothing is heard nor spoken.
+    pub voice: Option<PathBuf>,
     /// The server is reached from the web, so the addresses people type may only be of the web.
     pub public_only: bool,
     /// An origin of this machine taken for a page of the web, to test waiting for one with.
@@ -197,6 +214,7 @@ impl Settings {
             },
             sign_in_with: None,
             keys_only: false,
+            search_tools: false,
             files: files_in(&data),
             assistant: data.join("assistant"),
             browsing: Browsing::none(&data),
@@ -206,12 +224,14 @@ impl Settings {
             sign_in_lasts: Duration::from_secs(10 * 60),
             patience: Patience::default(),
             retries: Retries::default(),
+            summaries: Summaries::default(),
             limits_answer_within: Duration::from_secs(15),
             limits_asked_every: Duration::from_secs(60),
             connector_stale_after: Duration::from_secs(5 * 60),
             connector_kept_for: Duration::from_secs(10 * 60),
             telegram_api: TELEGRAM_API.to_owned(),
             push_service: None,
+            voice: None,
             public_only: false,
             watched_origin: None,
         }
@@ -265,6 +285,7 @@ struct Inner {
     connectors: Connectors,
     browsers: Arc<anarchy_browser::Browsers>,
     notices: Notices,
+    voice: voice::Voice,
     calendars: calendar::Calendars,
     mail: mail::Mail,
     server_id: String,
@@ -291,12 +312,16 @@ struct Inner {
     turns_at_once: usize,
     files: Files,
     assistant_folder: PathBuf,
+    /// Where the files of the documents are.
+    documents: PathBuf,
     changes: Tracking,
     /// What goes on by itself, and what ends it.
     tasks: TaskTracker,
     stop: CancellationToken,
     /// Who listens for each request still open in a running turn.
     listeners: sync::Mutex<HashMap<ApprovalId, oneshot::Sender<Answer>>>,
+    /// The open conversations that keep nothing.
+    unkept: unkept::Unkept,
     /// What was last seen of the usage limits of each account.
     quotas: quotas::Quotas,
     /// Running turns that wait for the person.
@@ -305,6 +330,9 @@ struct Inner {
     approval_lifetime: Duration,
     patience: Patience,
     retries: Retries,
+    summaries: Summaries,
+    /// A summary is being written.
+    summarizing: AtomicBool,
 }
 
 impl Core {
@@ -339,6 +367,7 @@ impl Core {
         let fetcher = Fetcher::new(settings.public_only).map_err(|_| CoreError::Crypto)?;
         let inner = Arc::new(Inner {
             notices,
+            voice: voice::Voice::new(settings.voice, std::path::absolute(&settings.data)?),
             mail: mail::Mail::new(settings.public_only, fetcher.without_redirects()),
             calendars: calendar::Calendars::new(fetcher),
             server_id,
@@ -352,6 +381,7 @@ impl Core {
                     path: std::path::absolute(&settings.accounts.path)?,
                     ..settings.accounts
                 },
+                settings.search_tools,
             ),
             accounts: Accounts::new(vault, settings.sign_in_with, settings.keys_only),
             connectors: Connectors::new(
@@ -372,20 +402,27 @@ impl Core {
             turns_at_once: settings.turns_at_once.max(1),
             files: Files::new(std::path::absolute(&settings.files)?),
             assistant_folder: std::path::absolute(settings.assistant)?,
+            documents: std::path::absolute(settings.data.join("documents"))?,
             changes: Tracking::new(&settings.data)?,
             assembly_folder: std::path::absolute(settings.data.join("assembly"))?,
             assembling: sync::Mutex::default(),
             tasks: TaskTracker::new(),
             stop: stop.clone(),
             listeners: sync::Mutex::default(),
+            unkept: unkept::Unkept::default(),
             quotas: quotas::Quotas::new(settings.limits_answer_within, settings.limits_asked_every),
             waiting: AtomicUsize::new(0),
             approval_wait: settings.approval_wait,
             approval_lifetime: settings.approval_lifetime,
             patience: settings.patience,
             retries: settings.retries,
+            summaries: settings.summaries,
+            summarizing: AtomicBool::new(false),
         });
         inner.sweep_files().await?;
+        // None of those outlives the server.
+        inner.end_unkept(i64::MAX).await;
+        inner.drop_gone_documents().await;
         // Before the first turn, which may need them.
         inner.load_connectors().await?;
         let watched = inner.events.subscribe();
@@ -394,6 +431,8 @@ impl Core {
         inner.spawn(items::keep_time(Arc::clone(&inner)));
         inner.spawn(notices::deliver(Arc::clone(&inner), happened));
         inner.spawn(notices::listen(Arc::clone(&inner)));
+        let asked = Arc::clone(&inner);
+        inner.spawn(async move { asked.notice_voice().await });
         let core = Self {
             inner,
             stop: stop.drop_guard(),
@@ -580,8 +619,21 @@ impl Core {
         &self,
         id: ConversationId,
         project_id: ProjectId,
+        agent_ids: Vec<AgentId>,
+        request: Request,
+    ) -> Result<(), CoreError> {
+        self.start_conversation(id, project_id, agent_ids, request, None)
+            .await
+    }
+
+    /// [`Core::create_conversation`], or one of `unkept_of` that keeps nothing.
+    async fn start_conversation(
+        &self,
+        id: ConversationId,
+        project_id: ProjectId,
         mut agent_ids: Vec<AgentId>,
         request: Request,
+        unkept_of: Option<PersonId>,
     ) -> Result<(), CoreError> {
         let message = accepted(request)?;
         let agents = self.inner.store.agents().await?;
@@ -600,10 +652,19 @@ impl Core {
             title: title(&message.text),
             agent_ids,
         };
-        self.inner
-            .store
-            .create_conversation(conversation, message, answering)
-            .await?;
+        let store = &self.inner.store;
+        match unkept_of {
+            None => {
+                store
+                    .create_conversation(conversation, message, answering)
+                    .await?
+            }
+            Some(person) => {
+                store
+                    .create_unkept_conversation(conversation, message, answering, person)
+                    .await?
+            }
+        };
         self.inner.tell(Event::Workspace);
         self.inner.wake.notify_one();
         Ok(())
@@ -918,24 +979,12 @@ async fn existing_folder(folder: &str) -> Result<String, CoreError> {
 
 #[cfg(test)]
 mod tests {
-    use anarchy_store::{Autonomy, Color, Shape, Teamwork, Tools};
-
     use super::*;
 
     fn profile(name: &str, model: &str, folder: Option<&str>) -> Profile {
         Profile {
-            name: name.to_owned(),
-            role: String::new(),
-            instructions: String::new(),
-            engine: Engine::Claude,
-            model: model.to_owned(),
             folder: folder.map(str::to_owned),
-            shape: Shape::Arch,
-            color: Color::Orange,
-            autonomy: Autonomy::Ask,
-            tools: Tools::default(),
-            limit_usd: None,
-            team: Teamwork::default(),
+            ..Profile::new(name, Engine::Claude, model)
         }
     }
 

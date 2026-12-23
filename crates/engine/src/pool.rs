@@ -77,6 +77,7 @@ impl ClaudePool {
         }) = idle
         {
             if conversation.is_ready() && options.same_process(conversation.options()) {
+                conversation.think(options.effort);
                 return Ok(conversation);
             }
             // Dropped, not shut down: the old process must be gone before a new one opens the

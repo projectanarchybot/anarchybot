@@ -41,6 +41,8 @@ export type Route =
   | { page: 'lists'; id?: string }
   /** Every app, and which are in the bar. */
   | { page: 'apps' }
+  /** What was shared to the program, waiting to be told what to do with, over home. */
+  | { page: 'share' }
   /** `group` is one screen on the phone, and the card to show on a wide one. */
   | { page: 'settings'; group?: SettingsGroup }
 
@@ -79,6 +81,9 @@ export const HEALTH = '#/saude'
 /** Before the kind of a list that comes ready, so that it is none of the person's. */
 export const READY_LIST = '@'
 export const listHref = (id: string): string => `${LISTS}/${encodeURIComponent(id)}`
+export const SHARE = '#/compartilhar'
+/** Home, with the microphone already open: the shortcut of the installed program. */
+export const TALK = '#/falar'
 /** The dialog of a new conversation, with one of the bots already in it. */
 export const newConversationHref = (agentId: string): string => `${NEW_CONVERSATION}/${encodeURIComponent(agentId)}`
 /** Whether an address asks for that dialog, and with whom. */
@@ -126,6 +131,7 @@ export function readRoute(hash: string): Route {
   if (hash === HEALTH) return { page: 'health' }
   const lists = /^#\/listas(?:\/(.+))?$/.exec(hash)
   if (lists) return { page: 'lists', id: lists[1] && decodeURIComponent(lists[1]) }
+  if (hash === SHARE) return { page: 'share' }
   if (hash === panelHref('terminal')) return { page: 'panel', name: 'terminal' }
   if (hash === panelHref('preview')) return { page: 'panel', name: 'preview' }
   const routines = /^#\/rotinas(?:\/(.+))?$/.exec(hash)

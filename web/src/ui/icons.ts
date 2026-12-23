@@ -1,122 +1,65 @@
-import alarmClock from 'lucide-static/icons/alarm-clock.svg?raw'
-import appWindow from 'lucide-static/icons/app-window.svg?raw'
-import arrowDown from 'lucide-static/icons/arrow-down.svg?raw'
-import arrowUp from 'lucide-static/icons/arrow-up.svg?raw'
-import bookHeart from 'lucide-static/icons/book-heart.svg?raw'
-import bookOpen from 'lucide-static/icons/book-open.svg?raw'
-import calendar from 'lucide-static/icons/calendar.svg?raw'
-import calendarClock from 'lucide-static/icons/calendar-clock.svg?raw'
-import mail from 'lucide-static/icons/mail.svg?raw'
-import chartColumn from 'lucide-static/icons/chart-column.svg?raw'
-import check from 'lucide-static/icons/check.svg?raw'
-import chevronDown from 'lucide-static/icons/chevron-down.svg?raw'
-import chevronLeft from 'lucide-static/icons/chevron-left.svg?raw'
-import chevronsUpDown from 'lucide-static/icons/chevrons-up-down.svg?raw'
-import clock from 'lucide-static/icons/clock.svg?raw'
-import cornerDownLeft from 'lucide-static/icons/corner-down-left.svg?raw'
-import ellipsis from 'lucide-static/icons/ellipsis.svg?raw'
-import fileCode from 'lucide-static/icons/file-code.svg?raw'
-import folder from 'lucide-static/icons/folder.svg?raw'
-import folderPlus from 'lucide-static/icons/folder-plus.svg?raw'
-import gitBranch from 'lucide-static/icons/git-branch.svg?raw'
-import globe from 'lucide-static/icons/globe.svg?raw'
-import hand from 'lucide-static/icons/hand.svg?raw'
-import house from 'lucide-static/icons/house.svg?raw'
-import heartPulse from 'lucide-static/icons/heart-pulse.svg?raw'
-import image from 'lucide-static/icons/image.svg?raw'
-import inbox from 'lucide-static/icons/inbox.svg?raw'
-import key from 'lucide-static/icons/key-round.svg?raw'
-import layoutGrid from 'lucide-static/icons/layout-grid.svg?raw'
-import listChecks from 'lucide-static/icons/list-checks.svg?raw'
-import logIn from 'lucide-static/icons/log-in.svg?raw'
-import menu from 'lucide-static/icons/menu.svg?raw'
-import messageCircle from 'lucide-static/icons/message-circle.svg?raw'
-import messages from 'lucide-static/icons/messages-square.svg?raw'
-import paperclip from 'lucide-static/icons/paperclip.svg?raw'
-import pencil from 'lucide-static/icons/pencil.svg?raw'
-import play from 'lucide-static/icons/play.svg?raw'
-import plug from 'lucide-static/icons/plug.svg?raw'
-import plus from 'lucide-static/icons/plus.svg?raw'
-import retry from 'lucide-static/icons/rotate-ccw.svg?raw'
-import search from 'lucide-static/icons/search.svg?raw'
-import send from 'lucide-static/icons/send.svg?raw'
-import settings from 'lucide-static/icons/settings-2.svg?raw'
-import shield from 'lucide-static/icons/shield-check.svg?raw'
-import sparkle from 'lucide-static/icons/sparkle.svg?raw'
-import squareKanban from 'lucide-static/icons/square-kanban.svg?raw'
-import squarePen from 'lucide-static/icons/square-pen.svg?raw'
-import squareTerminal from 'lucide-static/icons/square-terminal.svg?raw'
-import trash from 'lucide-static/icons/trash-2.svg?raw'
-import trendingUp from 'lucide-static/icons/trending-up.svg?raw'
-import userPlus from 'lucide-static/icons/user-plus.svg?raw'
-import users from 'lucide-static/icons/users-round.svg?raw'
-import wallet from 'lucide-static/icons/wallet.svg?raw'
-import waypoints from 'lucide-static/icons/waypoints.svg?raw'
-import wifi from 'lucide-static/icons/wifi.svg?raw'
-import wifiOff from 'lucide-static/icons/wifi-off.svg?raw'
-import x from 'lucide-static/icons/x.svg?raw'
-import zap from 'lucide-static/icons/zap.svg?raw'
+/** What the first screen draws. The rest is in `moreIcons.ts`. */
+import { object, sign } from './drawing'
 
-/** Drawn at build time: an icon on screen is one ready piece of SVG, not a component per line. */
 export const icons = {
-  alarmClock,
-  appWindow,
-  arrowDown,
-  arrowUp,
-  bookHeart,
-  bookOpen,
-  calendar,
-  calendarClock,
-  mail,
-  chartColumn,
-  check,
-  chevronDown,
-  chevronLeft,
-  chevronsUpDown,
-  clock,
-  cornerDownLeft,
-  ellipsis,
-  fileCode,
-  folder,
-  folderPlus,
-  gitBranch,
-  globe,
-  hand,
-  heartPulse,
-  house,
-  image,
-  inbox,
-  key,
-  layoutGrid,
-  listChecks,
-  logIn,
-  menu,
-  messageCircle,
-  messages,
-  paperclip,
-  pencil,
-  play,
-  plug,
-  plus,
-  retry,
-  search,
-  send,
-  settings,
-  shield,
-  sparkle,
-  squareKanban,
-  squarePen,
-  squareTerminal,
-  trash,
-  trendingUp,
-  userPlus,
-  users,
-  wallet,
-  waypoints,
-  wifi,
-  wifiOff,
-  x,
-  zap,
+  alarmClock: object('O20 22 15.4', 'O20 22 9.8', 'M21.3 16.5L21.3 21.8L24.7 24B1.3 23.3 26.2L19.3 23.6B1.3 18.7 22.5L18.7 16.5B1.3 21.3 16.5Z', 'O8.6 9 5.8O31.4 9 5.8'),
+  appWindow: object('R3 5 34 30 9', 'O11 10.6 1.8O16.6 10.6 1.8R8 15.6 24 14.4 5', 'R12.4 19.8 9 2.8 1.4'),
+  bookHeart: object('R4 19 32 18 9', 'M20 33.7C19.4 33.7 19 33.4 18.6 33L14.9 29.2B3.9 20 23.5B3.9 25.1 29.2L21.4 33C21 33.4 20.6 33.7 20 33.7Z', '', 'O20 12 9'),
+  bookOpen: object('R2.5 6 16.7 28 6R20.8 6 16.7 28 6', 'R6.8 12.6 8 3.6 1.8R6.8 19.4 8 3.6 1.8R25.2 12.6 8 3.6 1.8R25.2 19.4 5 3.6 1.8'),
+  calendar: object('R3 5.5 34 31.5 10', 'R8.5 14.5 23 16.5 6', 'O14 20 1.6O20 20 1.6O26 20 1.6O14 25.6 1.6O20 25.6 1.6', 'R9.5 1.5 6 10 3R24.5 1.5 6 10 3'),
+  calendarClock: object('R3 5.5 34 31.5 10', 'O20 22.4 9.4', 'M21.3 17L21.3 22.1L24.5 24.1B1.3 23.1 26.3L19.3 23.9B1.3 18.7 22.8L18.7 17B1.3 21.3 17Z', 'R9.5 1.5 6 10 3R24.5 1.5 6 10 3'),
+  mail: object('R3 7 34 26.5 9', 'M9.7 12.5L18.8 19.9L19.7 20.4L20.3 20.4L21.2 19.9L30.3 12.5B1.9 32.7 15.5L23.2 23.1L21.6 23.9B1.9 20.7 24.2L19.3 24.2B1.9 18.4 23.9L16.8 23.1L7.3 15.5B1.9 9.7 12.5Z'),
+  chartColumn: object('R3.5 19 9.6 18 4R15.2 3 9.6 34 4R26.9 11.5 9.6 25.5 4', 'R6.4 22.4 3.8 6 1.9R18.1 6.6 3.8 10 1.9R29.8 15 3.8 7.5 1.9'),
+  clock: object('O20 20 17', 'O20 20 11', 'M21.4 13.5L21.4 19.7L25.3 22.1B1.4 23.9 24.5L19.3 21.7B1.4 18.6 20.5L18.6 13.5B1.4 21.4 13.5Z'),
+  fileCode: object('M6 10Q6 2 14 2L20.5 2Q23.5 2 25.6 4.1L31.9 10.4Q34 12.5 34 15.5L34 30Q34 38 26 38L14 38Q6 38 6 30Z', 'M18.1 18.1L14.6 22.4L18.1 26.7B1.7 15.5 28.9L11.1 23.5B1.7 11.1 21.3L15.5 15.9B1.7 18.1 18.1ZM24.5 15.9L28.9 21.3B1.7 28.9 23.5L24.5 28.9B1.7 21.9 26.7L25.4 22.4L21.9 18.1B1.7 24.5 15.9Z'),
+  folder: object('M3 14B8 11 6H15.2Q17.6 6 19.2 7.8L21 9.8H29B8 37 17.8V27B8 29 35H11B8 3 27Z', 'R9 17.5 22 10 5', 'R13.5 21.2 8 2.6 1.3'),
+  folderPlus: object('M3 14B8 11 6H15.2Q17.6 6 19.2 7.8L21 9.8H29B8 37 17.8V27B8 29 35H11B8 3 27Z', 'M18 18Q18 16.4 19.6 16.4L20.4 16.4Q22 16.4 22 18L22 18.8Q22 20.4 23.6 20.4L24.4 20.4Q26 20.4 26 22L26 22.8Q26 24.4 24.4 24.4L23.6 24.4Q22 24.4 22 26L22 26.8Q22 28.4 20.4 28.4L19.6 28.4Q18 28.4 18 26.8L18 26Q18 24.4 16.4 24.4L15.6 24.4Q14 24.4 14 22.8L14 22Q14 20.4 15.6 20.4L16.4 20.4Q18 20.4 18 18.8Z'),
+  globe: object('O20 20 17', 'M16.8 8.2L15.1 11.7L14.1 15L13.6 18.3L13.6 21.7L14.1 25L15.1 28.3L16.8 31.8B1.5 14 33L12.3 29.4L11.2 25.7L10.6 21.9L10.6 18.1L11.2 14.3L12.3 10.6L14 7B1.5 16.8 8.2ZM26 7L27.7 10.6L28.8 14.3L29.4 18.1L29.4 21.9L28.8 25.7L27.7 29.4L26 33B1.5 23.2 31.8L24.9 28.3L25.9 25L26.4 21.7L26.4 18.3L25.9 15L24.9 11.7L23.2 8.2B1.5 26 7ZR5.8 18.5 3.4 3 1.5R15.4 18.5 9.2 3 1.5R30.8 18.5 3.4 3 1.5'),
+  hand: object('R7.1 16 25.2 21.5 10', 'R12.6 22.6 14.2 7 3.5', 'O17.1 26.1 1.5O22.3 26.1 1.5', 'M7.1 20L7.1 11.5B2.7 12.5 11.5L12.5 20B2.7 7.1 20ZM13.7 20L13.7 6B2.7 19.1 6L19.1 20B2.7 13.7 20ZM20.3 20L20.3 5.4B2.7 25.7 5.4L25.7 20B2.7 20.3 20ZM26.9 20L26.9 9.5B2.7 32.3 9.5L32.3 20B2.7 26.9 20ZM25.9 28.3L32.9 19.7B2.7 37.1 23.1L30.1 31.7B2.7 25.9 28.3Z'),
+  house: object('M17.2 4.2Q20 1.9 22.8 4.2L34.5 13.6Q37 15.6 37 18.8V29Q37 37 29 37H11Q3 37 3 29V18.8Q3 15.6 5.5 13.6Z', 'R13.5 19 13 12 6', 'O17.5 25 1.5O22.5 25 1.5'),
+  image: object('R3 5 34 30 9', 'M10.6 30Q8 30 9.3 27.8L14.1 19.8Q15.4 17.6 17 19.7L19.4 22.9Q21 25 22.7 23L23.3 22.4Q25 20.4 26.5 22.5L30.5 27.9Q32 30 29.4 30ZO25.6 13.4 2.9'),
+  key: object('O13.6 13.6 11', 'O13.6 13.6 5', 'O15.4 11.8 1.5', 'M22.3 17.7L35.9 31.3B3.2 31.3 35.9L17.7 22.3B3.2 22.3 17.7ZM25 26.5L29.5 22B2.8 33.5 26L29 30.5B2.8 25 26.5Z'),
+  layoutGrid: object('O29 29 7.5', 'R24.6 26.6 8.8 4.8 2.4', '', 'R3.5 3.5 15 15 5.5R21.5 3.5 15 15 5.5R3.5 21.5 15 15 5.5'),
+  messageCircle: object('M16 4H24B13 37 17B13 24 30H20L12.6 36.2Q11 37.4 11 35.4V29B13 3 17B13 16 4Z', 'R9 12 22 10 5', 'O14.6 17 1.7O20 17 1.7O25.4 17 1.7'),
+  messages: object('M9.5 15H19.5B8 27.5 23V25B8 19.5 33H14.5L9.1 37.4Q7.5 38.4 7.5 36.4V32.8B8 1.5 25V23B8 9.5 15Z', 'R6 20.5 17 7 3.5', 'O10.4 24 1.4O14.5 24 1.4O18.6 24 1.4', 'R14 3 24 10 5R29 3 9 22.5 4.5R20 3 18 9 4.5'),
+  mic: object('R12.4 2 15.2 23.6 7.6', 'R15.8 8.4 8.4 3.4 1.7R15.8 14.6 8.4 3.4 1.7', '', 'M9.8 19.5L11.1 23.3L13.3 26.2L16.4 28L20 28.7L23.6 28L26.7 26.2L28.9 23.3L30.2 19.5B2.2 34.4 20.9L32.9 25.5L29.6 29.5L25.1 32.2L20 33.1L14.9 32.2L10.4 29.5L7.1 25.5L5.6 20.9B2.2 9.8 19.5ZR17.6 30 4.8 8 2.4R12.5 34 15 4.4 2.2'),
+  pencil: object('M22.3 7.9Q25.8 4.4 29.3 7.9L32.1 10.7Q35.6 14.2 32.1 17.7L19.7 30.1Q17.6 32.2 14.7 32.9L8.3 34.3Q5 35 5.7 31.7L7.1 25.3Q7.8 22.4 9.9 20.3Z', 'M22.7 12.5L27.5 17.3B1.8 24.9 19.9L20.1 15.1B1.8 22.7 12.5Z'),
+  play: object('M10 9Q10 4 14.3 6.6L31.7 17.4Q36 20 31.7 22.6L14.3 33.4Q10 36 10 31Z'),
+  plug: object('R7 11.5 26 20 9', 'R12.6 17.4 14.8 7 3.5', 'O17.4 20.9 1.5O22.6 20.9 1.5', 'R12 2.5 5.4 12 2.7R22.6 2.5 5.4 12 2.7R17.3 28 5.4 10.5 2.7'),
+  send: object('M32.2 4.5Q37 3 35.5 7.8L27.2 33.2Q26 37 24 33.5L18.6 24.1Q17.6 22.4 15.9 21.4L6.5 16Q3 14 6.8 12.8Z', 'M19.3 18.1L26.1 11.3B1.9 28.7 13.9L21.9 20.7B1.9 19.3 18.1Z'),
+  settings: object('R3 6 34 12 6R3 22 34 12 6', 'O29 12 3.6O11 28 3.6'),
+  shield: object('M17.6 3.6Q20 2.5 22.4 3.6L31.4 7.2Q35 8.6 35 12.4V19C35 28.5 28.5 34 21.8 36.6Q20 37.3 18.2 36.6C11.5 34 5 28.5 5 19V12.4Q5 8.6 8.6 7.2Z', 'M15 18.7L18 21.6L24.9 13.3B2 27.9 15.9L19.6 25.9B2 16.7 26L12.2 21.5B2 15 18.7Z'),
+  sparkle: object('M17.7 5.5Q20 1 22.3 5.5L25.5 11.8Q26.4 13.6 28.2 14.5L34.5 17.7Q39 20 34.5 22.3L28.2 25.5Q26.4 26.4 25.5 28.2L22.3 34.5Q20 39 17.7 34.5L14.5 28.2Q13.6 26.4 11.8 25.5L5.5 22.3Q1 20 5.5 17.7L11.8 14.5Q13.6 13.6 14.5 11.8Z', 'R13.6 16.6 12.8 6.8 3.4', 'O17.6 20 1.4O22.4 20 1.4'),
+  squareKanban: object('R3 4 34 32 10', 'R9 11 6 18 3R17 11 6 11 3R25 11 6 15 3', 'O12 14.4 1.3O20 14.4 1.3O28 14.4 1.3'),
+  squarePen: object('R3 8 29 29 9', 'M11.6 24.4L21.6 14.4B2.8 25.6 18.4L15.6 28.4B2.8 11.6 24.4Z', '', 'M28.1 7.3L32.3 3.1B3.3 36.9 7.7L32.7 11.9B3.3 28.1 7.3Z'),
+  squareTerminal: object('R3 5 34 30 9', 'R8 10 24 20 5.5', 'M14 15L18 19B1.4 18 21L14 25B1.4 12 23L15 20L12 17B1.4 14 15ZR19.5 22.6 7 2.8 1.4'),
+  trash: object('M7.2 16.6Q7 14.6 9 14.6L31 14.6Q33 14.6 32.8 16.6L31.5 32Q31 38 25 38L15 38Q9 38 8.5 32Z', 'R13.8 20 3.8 11.5 1.9R22.4 20 3.8 11.5 1.9', '', 'R4 6.4 32 6 3R13.5 2.5 13 7 3'),
+  userPlus: object('R2 21.5 26 16 8', 'R8.6 26.6 12.8 6 3', '', 'O15 11 8M30 10.3Q30 8.7 31.6 8.7L33.2 8.7Q34.8 8.7 34.8 10.3L34.8 10.4Q34.8 12 36.4 12L36.5 12Q38.1 12 38.1 13.6L38.1 15.2Q38.1 16.8 36.5 16.8L36.4 16.8Q34.8 16.8 34.8 18.4L34.8 18.5Q34.8 20.1 33.2 20.1L31.6 20.1Q30 20.1 30 18.5L30 18.4Q30 16.8 28.4 16.8L28.3 16.8Q26.7 16.8 26.7 15.2L26.7 13.6Q26.7 12 28.3 12L28.4 12Q30 12 30 10.4Z'),
+  users: object('R2.5 19.5 22 17 8.5', 'R7.5 25 12 6 3', '', 'O14 10.5 7O28.5 13.5 5.4M26.6 22.9Q26.6 20.8 28.7 20.8L28.9 20.8Q31 20.8 32.9 21.7L34.4 22.5Q37.5 24 37.5 27.5L37.5 29.8Q37.5 35 32.3 35L29.6 35Q26.6 35 26.6 32Z'),
+  waypoints: object('O10.4 28.6 8.4O29.6 11.4 8.4', 'O10.4 28.6 4.6O29.6 11.4 4.6', 'O10.4 28.6 1.6O29.6 11.4 1.6', 'M12.7 21.4L14.4 20.8L15.6 20.3L16.6 19.9L17.2 19.5L17.4 19.3L17.3 19.4L17.3 19.4L17.6 18.3L18.5 17L19.5 16.1L20.8 15.3L22.2 14.6L23.8 14L25.5 13.4B2.8 27.3 18.6L25.6 19.2L24.4 19.7L23.4 20.1L22.8 20.5L22.6 20.7L22.7 20.6L22.7 20.6L22.4 21.7L21.5 23L20.5 23.9L19.2 24.7L17.8 25.4L16.2 26L14.5 26.6B2.8 12.7 21.4Z'),
+  zap: object('O20 20 17', 'M21.1 9Q21.8 8 23 8L26.4 8Q27.6 8 27.2 9.1L24.2 16.5Q23.8 17.6 25 17.6L26.6 17.6Q29 17.6 27.5 19.5L18.9 30.1Q17.4 32 17.7 29.6L18.5 23Q18.6 21.8 17.4 21.8L14.8 21.8Q12.4 21.8 13.8 19.8Z'),
+  arrowDown: sign('M20 7V33M8 21L20 33L32 21'),
+  arrowUp: sign('M20 33V7M8 19L20 7L32 19'),
+  check: sign('M7 21L16 30L33 11'),
+  chevronDown: sign('M9 14.5L20 25.5L31 14.5'),
+  chevronLeft: sign('M25 8L13 20L25 32'),
+  chevronsUpDown: sign('M12 15L20 7L28 15M12 25L20 33L28 25'),
+  cornerDownLeft: sign('M33 7V15Q33 23 25 23H7M15.5 14L6.5 23L15.5 32'),
+  ellipsis: sign('M8 19.5V20.5M20 19.5V20.5M32 19.5V20.5'),
+  gitBranch: sign('M11 13.5V26.5M11 5.5B4 11 13.5B4 11 5.5ZM11 26.5B4 11 34.5B4 11 26.5ZM29 8B4 29 16B4 29 8ZM29 16Q29 22.5 22 22.5H17Q11 22.5 11 26.5'),
+  logIn: sign('M23 7H26Q33 7 33 14V26Q33 33 26 33H23M6 20H23M15 11.5L23.5 20L15 28.5'),
+  menu: sign('M6 11H34M6 20H34M6 29H34'),
+  paperclip: sign('M32.5 19L20.5 31B8.5 8.5 19L20 7.5B5.8 28.2 15.7L17 27B2.8 13 23L23.5 12.5'),
+  plus: sign('M20 8V32M8 20H32'),
+  retry: sign('M7.5 7V15.5H16M8 15.5A13.5 13.5 0 1 1 7 24'),
+  search: sign('M17.5 7B10.5 17.5 28B10.5 17.5 7ZM25.5 25.5L34 34'),
+  trendingUp: sign('M5 29L15 18.5L22 25L35 11M25.5 10H35.5V20'),
+  wifi: sign('M5 16.5Q20 3.5 35 16.5M11.5 24Q20 16.5 28.5 24M20 32H20.01'),
+  wifiOff: sign('M5 16.5Q8 14 11.5 12.5M20.5 9.2Q28 10 35 16.5M11.5 24Q14 21.8 17 21M20 32H20.01M7 6L33 34'),
+  x: sign('M10 10L30 30M30 10L10 30'),
+  heartPulse: object('M20 34.5C19 34.5 18.2 34 17.4 33.3L6.2 22.2B10 20 7.8B10 33.8 22.2L22.6 33.3C21.8 34 21 34.5 20 34.5Z', 'M9 18.9L13.4 18.9L15.9 14.7B1.7 19 14.9L21.9 21.7L23.2 19.7B1.7 24.6 18.9L30.6 18.9B1.7 30.6 22.3L25.5 22.3L23 26.3B1.7 20 26.1L17.1 19.3L15.9 21.5B1.7 14.4 22.3L9 22.3B1.7 9 18.9Z'),
+  listChecks: object('R4 3 32 34 9.5', 'M10.5 11.7L11.5 12.8L14.2 9.4B1.5 16.6 11.4L12.8 16B1.5 10.5 16.1L8.3 13.9B1.5 10.5 11.7ZR19 11 12 4 2M10.5 19.7L11.5 20.8L14.2 17.4B1.5 16.6 19.4L12.8 24B1.5 10.5 24.1L8.3 21.9B1.5 10.5 19.7ZR19 19 12 4 2O12.4 29 2.4R19 27 8 4 2'),
+  wallet: object('R3 8.5 34 27.5 9', 'R20.4 17 14.2 10.5 5.2', 'O26.2 22.2 1.9', 'R7 4 24 14 6'),
 }
 
 export type IconName = keyof typeof icons

@@ -11,6 +11,7 @@ anarchy-browser.workspace = true
 anarchy-engine.workspace = true
 anarchy-store.workspace = true
 anarchy-tools.workspace = true
+anarchy-voice.workspace = true
 base64.workspace = true
 chacha20poly1305.workspace = true
 getrandom.workspace = true

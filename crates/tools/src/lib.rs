@@ -3,6 +3,7 @@
 //! Telegram. It knows nothing of where any of it is kept.
 
 mod caldav;
+mod download;
 mod fetch;
 mod http;
 mod mail;
@@ -21,6 +22,7 @@ mod wall;
 
 pub use anarchy_engine::{OfferedTool, ToolReply};
 pub use caldav::{Dav, DavCollection, DavResource};
+pub use download::{DownloadError, Wanted, download};
 pub use fetch::{FetchError, Fetched, Fetcher, Login};
 pub use http::{Address, BadAddress, Http};
 pub use mail::{
