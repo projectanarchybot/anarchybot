@@ -49,6 +49,15 @@ pub(super) async fn agent_using(
     .await
 }
 
+/// A team with the app "Crm" and a bot that may act with it. The app answers while it is kept.
+pub(super) async fn acting_with_crm() -> Result<(FakeMcp, Team, ConnectorId, AgentId)> {
+    let mcp = FakeMcp::start().await?;
+    let team = Team::start(fake(), 4).await?;
+    let connector = connect(&team, &mcp, "json", "Crm").await?;
+    let nina = agent_using(&team, Engine::Claude, Autonomy::Act, &connector).await?;
+    Ok((mcp, team, connector, nina))
+}
+
 /// Says `text` to the agent and allows whatever is asked. Returns what was asked and the answer.
 async fn allowing_all(
     team: &Team,
@@ -327,10 +336,7 @@ async fn an_agent_with_nothing_is_offered_only_the_memory() -> Result<()> {
 
 #[tokio::test]
 async fn each_use_is_counted_and_the_month_stops_at_the_limit() -> Result<()> {
-    let mcp = FakeMcp::start().await?;
-    let team = Team::start(fake(), 4).await?;
-    let connector = connect(&team, &mcp, "json", "Crm").await?;
-    let nina = agent_using(&team, Engine::Claude, Autonomy::Act, &connector).await?;
+    let (_mcp, team, connector, nina) = acting_with_crm().await?;
     team.core.limit_connector(connector, Some(1)).await?;
 
     let text = r#"tool crm_say {"text":"oi"}"#;
