@@ -152,11 +152,15 @@ async fn what_a_tool_asks_waits_for_the_person() -> Result<()> {
     assert_eq!(asked["command"], "make");
     assert_eq!(view.answer(), Some("yes "));
 
-    let (id, mut view) = tooled.say("write made.txt").await?;
+    // Writing inside the folder of the conversation is let by; outside it, the person is asked.
+    assert_eq!(tooled.answer("write made.txt").await?, "yes ");
+    assert!(tooled.project().join("made.txt").is_file());
+
+    let (id, mut view) = tooled.say("write ../made.txt").await?;
     tooled.decide(&id, &mut view, "refuse").await?;
     tooled.whole(&id, &mut view).await?;
     assert_eq!(view.answer(), Some("no "));
-    assert!(!tooled.project().join("made.txt").exists());
+    assert!(!tooled.project().join("../made.txt").exists());
     tooled.stop().await;
     Ok(())
 }
@@ -173,10 +177,13 @@ async fn files_and_commands_go_through_the_same_rules() -> Result<()> {
     tooled.whole(&id, &mut view).await?;
     assert_eq!(view.answer(), Some("refused"));
 
-    let (id, mut view) = tooled.say("save out.txt").await?;
-    tooled.decide(&id, &mut view, "once").await?;
+    let (id, mut view) = tooled.say("save ../out.txt").await?;
+    tooled.decide(&id, &mut view, "refuse").await?;
     tooled.whole(&id, &mut view).await?;
-    assert_eq!(view.answer(), Some("saved"));
+    assert_eq!(view.answer(), Some("refused"));
+    assert!(!tooled.project().join("../out.txt").exists());
+
+    assert_eq!(tooled.answer("save out.txt").await?, "saved");
     assert_eq!(
         fs::read_to_string(tooled.project().join("out.txt"))?,
         "saved"

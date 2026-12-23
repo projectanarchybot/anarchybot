@@ -1,7 +1,7 @@
 import { join } from 'node:path'
 import { expect } from '@playwright/test'
 import { tryOwnTool } from '../ownTool'
-import { begin, enter, PROGRAMS, test } from './server'
+import { begin, createAgent, enter, PROGRAMS, test } from './server'
 
 /** The fake tool, speaking the protocol of other tools. */
 const COMMAND = `"${join(PROGRAMS, process.platform === 'win32' ? 'fake-cli.exe' : 'fake-cli')}" acp`
@@ -13,10 +13,7 @@ test('a tool of the person is added, given to a bot and asks before it acts', as
   await own.getByRole('button', { name: 'Salvar' }).click()
   await expect(page.getByRole('region', { name: 'Outras ferramentas' })).toContainText('Pronta')
 
-  await page.evaluate(() => (location.hash = '#/agentes/novo'))
-  await page.getByRole('textbox', { name: 'Nome' }).fill('Nina')
-  await page.getByRole('radio', { name: 'Loja' }).check()
-  await page.getByRole('button', { name: 'Salvar' }).click()
+  await createAgent(page, 'Nina', 'Loja')
   await begin(page, 'bash make')
   const card = page.getByRole('region', { name: 'Nina quer rodar um comando' })
   await expect(card.getByRole('code')).toHaveText('make')
