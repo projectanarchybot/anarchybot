@@ -37,6 +37,8 @@ async fn signed_in(team: &Team, engine: Engine, name: &str, told: &str) -> Resul
     team.core
         .put_account(id.clone(), engine, name, None)
         .await?;
+    // Looking at the accounts makes their folders.
+    team.core.account_statuses(true).await?;
     let folder = account_folder(team, &id)?;
     fs::write(folder.join("limits.json"), told)?;
     fs::write(folder.join("signed-in"), "")?;
@@ -129,6 +131,15 @@ async fn a_tool_that_never_answers_leaves_what_was_seen() -> Result<()> {
     Ok(())
 }
 
+/// Saves a routine of the agent, runs it by hand and returns what is told from then on.
+async fn run_a_routine(team: &Team, agent: &AgentId) -> Result<Receiver<Event>> {
+    let routine = plan(agent, "echo Nada de novo.", When::Call);
+    save(team, &routine).await?;
+    let events = team.core.watch();
+    team.core.run_routine(routine.id, PersonId::owner()).await?;
+    Ok(events)
+}
+
 #[tokio::test]
 async fn what_is_kept_for_the_person_holds_the_rest_until_the_limit_renews() -> Result<()> {
     let (team, nina) = team_of_one(Engine::Claude, 4).await?;
@@ -146,12 +157,7 @@ async fn what_is_kept_for_the_person_holds_the_rest_until_the_limit_renews() -> 
 
     // The person goes on.
     converse_and_wait(&team, &nina, "echo oi").await?;
-    let routine = plan(&nina, "echo Nada de novo.", When::Call);
-    save(&team, &routine).await?;
-    let mut events = team.core.watch();
-    team.core
-        .run_routine(routine.id.clone(), PersonId::owner())
-        .await?;
+    let mut events = run_a_routine(&team, &nina).await?;
     let routines = team.core.routines(team.project_id.clone()).await?;
     let id = routines
         .into_iter()
@@ -185,12 +191,7 @@ async fn a_limit_of_the_day_stops_the_next_turn() -> Result<()> {
 async fn the_use_is_told_by_where_it_went() -> Result<()> {
     let (team, nina) = team_of_one(Engine::Claude, 4).await?;
     converse_and_wait(&team, &nina, "echo oi").await?;
-    let routine = plan(&nina, "echo Nada de novo.", When::Call);
-    save(&team, &routine).await?;
-    let mut events = team.core.watch();
-    team.core
-        .run_routine(routine.id.clone(), PersonId::owner())
-        .await?;
+    let mut events = run_a_routine(&team, &nina).await?;
     events_until(&mut events, |event| matches!(event, Event::Closed { .. })).await?;
 
     let month = Month {
@@ -246,7 +247,9 @@ async fn the_spare_engine_answers_when_nothing_was_done_and_the_first_is_tried_a
         };
         assert_eq!(last_switch(&team, &id).await?, Some(spared));
 
-        assert_eq!(ask(&team, &id, &nina, "echo dois").await?, "dois");
+        // The first one is asked again, and catches up with what the spare one said.
+        let again = ask(&team, &id, &nina, "echo dois").await?;
+        assert!(again.ends_with("echo dois\n</message>\n"), "{again}");
         let back = Switched {
             account: "Work".to_owned(),
             why: SwitchWhy::Back,

@@ -70,6 +70,12 @@ impl Seen {
         }
     }
 
+    /// What is shown of every window now.
+    fn shown(&self, now: i64) -> Vec<WindowLimit> {
+        let windows = self.windows.iter();
+        windows.map(|(one, at)| shown(one, *at, now)).collect()
+    }
+
     /// The answer to a question, which tells every window there is.
     fn answered(&mut self, limits: AccountLimits, at: i64) {
         // An answer without any window is not news that there are none.
@@ -271,10 +277,8 @@ impl Inner {
                 return Ok(());
             }
             let now = now();
-            let windows: Vec<_> = self.quotas.seen().get(id).map_or_else(Vec::new, |seen| {
-                let windows = seen.windows.iter();
-                windows.map(|(one, at)| shown(one, *at, now)).collect()
-            });
+            let windows = self.quotas.seen().get(id).map(|seen| seen.shown(now));
+            let windows = windows.unwrap_or_default();
             let until = used_to(&windows, f64::from(100 - kept))
                 .map(|window| window.resets_at.unwrap_or(now + UNTOLD_LIMIT))
                 .max();
@@ -374,10 +378,7 @@ impl Core {
         let accounts = statuses.iter().map(|status| {
             let account = &status.account;
             let seen = seen.get(&account.id);
-            let windows: Vec<_> = seen.map_or_else(Vec::new, |seen| {
-                let windows = seen.windows.iter();
-                windows.map(|(one, at)| shown(one, *at, now)).collect()
-            });
+            let windows = seen.map(|seen| seen.shown(now)).unwrap_or_default();
             let spent = account.key.as_ref().map(|_| {
                 let spent = spent.get(account.id.as_str());
                 spent.map_or((0.0, false), |spent| (spent.usd, spent.estimated))

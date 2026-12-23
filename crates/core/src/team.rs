@@ -416,7 +416,7 @@ fn why(went: &Went, name: &str) -> String {
                                               may. Go on with what you have."
             .to_owned(),
         Went::Refused(NoHandoff::OverLimit) | Went::Ended(Outcome::OverLimit) => {
-            format!("{name} could not be asked: a spending limit was reached.")
+            format!("{name} could not be asked: the spending limit was reached.")
         }
         Went::Refused(NoHandoff::Kept) => format!(
             "{name} could not be asked: what is left of the usage limit is kept for the person. \
