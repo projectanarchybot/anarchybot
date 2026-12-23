@@ -830,7 +830,7 @@ export type VoiceFailure = 'disk' | 'network' | 'checksum' | 'off' | 'broken'
 export type Keep = { conversationId: string; messageId?: string }
 
 /** What is played: a message spoken, or a recording kept. */
-export type Sound = { messageId: string; language: 'pt' | 'en' } | { attachmentId: string }
+export type Sound = { messageId: string; language: 'pt' | 'en' } | { voice: Voice; language: 'pt' | 'en' } | { attachmentId: string }
 
 export type Older = { messages: Message[]; hasOlder: boolean }
 

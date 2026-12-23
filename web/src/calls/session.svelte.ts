@@ -2,6 +2,7 @@ import { touch, type App } from '../lib/app.svelte'
 import { t } from '../lib/page-texts'
 import type { CallListener, CallNews, CallState, Phone } from '../lib/protocol'
 import { conversationHref, callHref } from '../lib/route'
+import { spokenLanguage } from '../voice/listen'
 import { Showing, type Shows } from './showing'
 import soundWorklet from './sound.worklet.js?url&no-inline'
 
@@ -116,7 +117,7 @@ export class CallSession implements CallListener {
   /** Makes the call, or takes the one there is, and says which it is. */
   async #reach(): Promise<string> {
     const from = this.#from
-    const how = { language: t.language.startsWith('pt') ? 'pt' : 'en', phone: touch.current } as const
+    const how = { language: spokenLanguage(), phone: touch.current } as const
     if (!from) return this.#app.ask({ type: 'callStart', conversationId: this.conversationId, ...how })
     if ('ring' in from) return this.#app.ask({ type: 'callAnswer', ringId: from.ring, ...how })
     // What is told of the call may arrive before the answer to the asking.

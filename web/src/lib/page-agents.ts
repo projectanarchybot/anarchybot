@@ -52,7 +52,7 @@ function written(one: Profile): string {
   const { files, commands, web, connectors, skills } = one.tools
   const { delegates, calls, depth, fallback } = one.team
   return JSON.stringify([
-    [one.name, one.role, one.instructions, one.engine, one.model, one.folder, one.shape, one.color, one.autonomy, one.limitUsd],
+    [one.name, one.role, one.instructions, one.engine, one.model, one.folder, one.shape, one.color, one.autonomy, one.limitUsd, one.voice ?? 'eve'],
     [files, commands, web, connectors, skills],
     // The server keeps the list in its own order.
     [delegates, [...calls].sort(), depth, fallback],
