@@ -1,16 +1,20 @@
 <script lang="ts">
   import type { Token, Tokens } from 'marked'
   import type { Snippet } from 'svelte'
+  import type { Piece } from '../lib/conversation.svelte'
   import { decodeEntities, safeHref } from '../lib/markdown'
+  import { newest } from '../lib/pace'
 
   type Props = {
     blocks: Token[]
-    /** Shows where the text is being written. */
-    caret?: boolean
+    /** Shows where the text is being written, in this colour. */
+    caret?: string
+    /** The newest pieces of what is being written, which come into sight softly. */
+    fresh?: Piece[]
     /** Draws a `[[Title]]`, in a text that was read for them. */
     wiki?: Snippet<[string]>
   }
-  let { blocks, caret = false, wiki }: Props = $props()
+  let { blocks, caret, fresh = [], wiki }: Props = $props()
 
   const lastBlock = $derived(blocks.findLastIndex((block) => block.type !== 'space'))
 </script>
@@ -20,16 +24,25 @@
   a tag in the answer is shown as text, and an image becomes a link instead of a request to a stranger.
 -->
 
-{#snippet inline(tokens: Token[])}
+<!-- `end`: these are the last words written so far, where the new pieces are. -->
+{#snippet words(text: string, end: boolean)}
+  {#if end && fresh.length > 0}
+    {const cut = $derived(newest(text, fresh))}
+    {cut.head}{#each cut.pieces as piece (piece.id)}<span class="fresh">{piece.text}</span>{/each}
+  {:else}{text}{/if}
+{/snippet}
+
+{#snippet inline(tokens: Token[], end: boolean)}
   {#each tokens as token, index (index)}
+    {const last = $derived(end && index === tokens.length - 1)}
     {#if token.type === 'text'}
-      {#if 'tokens' in token && token.tokens}{@render inline(token.tokens)}{:else}{decodeEntities((token as Tokens.Text).text)}{/if}
+      {#if 'tokens' in token && token.tokens}{@render inline(token.tokens, last)}{:else}{@render words(decodeEntities((token as Tokens.Text).text), last)}{/if}
     {:else if token.type === 'strong'}
-      <strong>{@render inline((token as Tokens.Strong).tokens)}</strong>
+      <strong>{@render inline((token as Tokens.Strong).tokens, last)}</strong>
     {:else if token.type === 'em'}
-      <em>{@render inline((token as Tokens.Em).tokens)}</em>
+      <em>{@render inline((token as Tokens.Em).tokens, last)}</em>
     {:else if token.type === 'del'}
-      <del>{@render inline((token as Tokens.Del).tokens)}</del>
+      <del>{@render inline((token as Tokens.Del).tokens, last)}</del>
     {:else if token.type === 'codespan'}
       <code>{(token as Tokens.Codespan).text}</code>
     {:else if token.type === 'wiki' && wiki}
@@ -40,9 +53,9 @@
       {const link = $derived(token as Tokens.Link)}
       {const href = $derived(safeHref(link.href))}
       {#if href}
-        <a {href} target="_blank" rel="noopener noreferrer">{@render inline(link.tokens)}</a>
+        <a {href} target="_blank" rel="noopener noreferrer">{@render inline(link.tokens, last)}</a>
       {:else}
-        {@render inline(link.tokens)}
+        {@render inline(link.tokens, last)}
       {/if}
     {:else if token.type === 'image'}
       {const image = $derived(token as Tokens.Image)}
@@ -64,15 +77,15 @@
 
 {#snippet block(token: Token, withCaret: boolean)}
   {#if token.type === 'paragraph'}
-    <p>{@render inline((token as Tokens.Paragraph).tokens)}{#if withCaret}{@render caretMark()}{/if}</p>
+    <p>{@render inline((token as Tokens.Paragraph).tokens, withCaret)}{#if withCaret}{@render caretMark()}{/if}</p>
   {:else if token.type === 'text'}
     {const text = $derived(token as Tokens.Text)}
-    {#if text.tokens}{@render inline(text.tokens)}{:else}{decodeEntities(text.text)}{/if}{#if withCaret}{@render caretMark()}{/if}
+    {#if text.tokens}{@render inline(text.tokens, withCaret)}{:else}{@render words(decodeEntities(text.text), withCaret)}{/if}{#if withCaret}{@render caretMark()}{/if}
   {:else if token.type === 'heading'}
     {const heading = $derived(token as Tokens.Heading)}
     <!-- The page already has its titles, so the answer starts below them. -->
     <svelte:element this={`h${Math.min(6, heading.depth + 2)}`}>
-      {@render inline(heading.tokens)}{#if withCaret}{@render caretMark()}{/if}
+      {@render inline(heading.tokens, withCaret)}{#if withCaret}{@render caretMark()}{/if}
     </svelte:element>
   {:else if token.type === 'code'}
     <!-- svelte-ignore a11y_no_noninteractive_tabindex (reachable by keyboard so it can be scrolled) -->
@@ -101,7 +114,7 @@
         <thead>
           <tr>
             {#each table.header as cell, index (index)}
-              <th style:text-align={cell.align}>{@render inline(cell.tokens)}</th>
+              <th style:text-align={cell.align}>{@render inline(cell.tokens, false)}</th>
             {/each}
           </tr>
         </thead>
@@ -109,7 +122,7 @@
           {#each table.rows as row, index (index)}
             <tr>
               {#each row as cell, position (position)}
-                <td style:text-align={cell.align}>{@render inline(cell.tokens)}</td>
+                <td style:text-align={cell.align}>{@render inline(cell.tokens, false)}</td>
               {/each}
             </tr>
           {/each}
@@ -123,11 +136,10 @@
   {/if}
 {/snippet}
 
-<div class="markdown">
+<div class="markdown" style:--caret={caret}>
   {#each blocks as token, index (index)}
-    {@render block(token, caret && index === lastBlock)}
+    {@render block(token, caret !== undefined && index === lastBlock)}
   {/each}
-  {#if caret && lastBlock === -1}<p>{@render caretMark()}</p>{/if}
 </div>
 
 <style>
@@ -245,10 +257,23 @@
 
   .caret {
     display: inline-block;
-    width: 2px;
-    height: 1.05em;
-    margin-left: 1px;
+    width: 4px;
+    height: 17px;
+    margin-left: 4px;
+    border-radius: 2px;
     vertical-align: -0.18em;
-    background: var(--blue);
+    background: var(--caret);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .fresh {
+      animation: come 250ms ease-out;
+    }
+  }
+
+  @keyframes come {
+    from {
+      opacity: 0;
+    }
   }
 </style>

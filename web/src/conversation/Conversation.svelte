@@ -238,6 +238,9 @@
                 {@render messageRow(message)}
               {/each}
             {/if}
+            {#if conversation.expected && app.link.state === 'online'}
+              <MessageRow {conversation} message={conversation.expected.answer} newest={false} joined={false} />
+            {/if}
           </div>
         </div>
       {/key}

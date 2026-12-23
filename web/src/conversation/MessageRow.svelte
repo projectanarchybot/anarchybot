@@ -1,6 +1,8 @@
 <script module lang="ts">
   import { later, lazy } from '../lib/lazy'
 
+  // Only while an answer is on its way, and there before the first message is likely to be sent.
+  const answering = later(() => import('./Answering.svelte'))
   // Only while an agent asks for something.
   const approvalCard = later(() => import('./ApprovalCard.svelte'))
   // Only under an answer that changed a setting, or offers to.
@@ -15,6 +17,7 @@
 <script lang="ts">
   import { narrow, useApp } from '../lib/app.svelte'
   import type { ConversationView, MessageView } from '../lib/conversation.svelte'
+  import type { BotState } from '../lib/state'
   import { timeOfDay } from '../lib/format'
   import { engineNames, t } from '../lib/texts'
   import Bot from '../ui/Bot.svelte'
@@ -48,6 +51,15 @@
     return asked !== undefined && conversation.attachments.some((one) => one.saidIn === asked)
   })
 
+  // Only the answer being written moves, and one that has just ended: the older ones stay still.
+  const face = $derived.by((): BotState | undefined => {
+    if (message.open) {
+      if (message.approval) return 'waiting'
+      return message.coming || message.steps.some((step) => step.status === 'running') ? 'working' : 'thinking'
+    }
+    return conversation.justDone(message) ? 'done' : undefined
+  })
+
   let row = $state<HTMLElement>()
 
   function forgetApproval() {
@@ -68,7 +80,7 @@
     tabindex="-1"
     bind:this={row}
   >
-    <div class="flex items-start mid:row-span-2"><Bot {agent} size={narrow.current ? 30 : 40} /></div>
+    <div class="flex items-start mid:row-span-2"><Bot {agent} size={narrow.current ? 30 : 40} state={face} /></div>
     <header class="flex min-h-[30px] items-center gap-2 mid:min-h-6">
       <h2 class="font-semibold">{agent.name}</h2>
       {#if app.advanced}<span class="text-13 text-muted max-mid:hidden">{engineNames[agent.engine]}</span>{/if}
@@ -89,7 +101,12 @@
           {#if instead !== undefined}<span>{t.insteadOf(app.agent(instead).name)}</span>{/if}
         </Aside>
       {/if}
-      {#if message.blocks.length > 0 || message.open}<Markdown blocks={message.blocks} caret={message.open} />{/if}
+      {#if message.blocks.length > 0}
+        <Markdown blocks={message.blocks} caret={message.open && message.coming ? `var(--${agent.color})` : undefined} fresh={message.fresh} />
+      {/if}
+      {#if message.open && !message.approval}
+        {#await answering() then { default: Answering }}<Answering {message} />{/await}
+      {/if}
       {#if listens}
         {#await listen() then { default: Listen }}<Listen messageId={message.id} {spoken} />{/await}
       {/if}

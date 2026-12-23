@@ -1,4 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
+import { openConversation } from './imitated'
+import { composer } from './steer'
 
 // The targets of the product, measured in a real browser on the CI machine.
 // The one with Windows opens the same page in 230 to 550 ms, from one reload to the next, because of
@@ -78,4 +80,59 @@ test('text arriving never holds the page', async ({ page }) => {
   const holds = await page.evaluate(() => (window as unknown as { holds: number[] }).holds)
   console.log(`tasks over 50 ms while writing: ${holds.length} (${show(holds)})`)
   expect(holds.filter((hold) => hold > 100)).toEqual([])
+})
+
+/** What a long answer costs the page while the person goes on typing. */
+test('a long answer costs little and typing goes on while it comes', async ({ page }) => {
+  const server = await openConversation(page)
+  server.tell({ type: 'message', conversationId: 'c1', message: { id: 'r1', agentId: 'nina', at: Date.now(), text: '', open: true } })
+  server.activities({ agentId: 'nina', state: 'working', since: Date.now() })
+  await composer(page).focus()
+  await page.evaluate(() => {
+    const holds: number[] = []
+    const typed: number[] = []
+    Object.assign(window, { holds, typed })
+    new PerformanceObserver((list) => holds.push(...list.getEntries().map((entry) => entry.duration))).observe({ type: 'longtask' })
+    // From the key to the frame that shows it.
+    addEventListener(
+      'keydown',
+      () => {
+        const start = performance.now()
+        requestAnimationFrame(() => {
+          const { port1, port2 } = new MessageChannel()
+          port1.onmessage = () => typed.push(performance.now() - start)
+          port2.postMessage(null)
+        })
+      },
+      true,
+    )
+  })
+  const inspector = await page.context().newCDPSession(page)
+  await inspector.send('Performance.enable')
+  const busy = async () =>
+    (await inspector.send('Performance.getMetrics')).metrics.find((one) => one.name === 'TaskDuration')?.value ?? Number.NaN
+
+  const before = await busy()
+  const pieces = 500
+  const arriving = (async () => {
+    for (let i = 0; i < pieces; i++) {
+      server.tell({ type: 'text', conversationId: 'c1', messageId: 'r1', text: i % 25 === 24 ? 'de novo.\n\n' : 'mais um pouco ' })
+      await page.waitForTimeout(8)
+    }
+    server.tell({ type: 'text', conversationId: 'c1', messageId: 'r1', text: 'Terminei.' })
+    server.tell({ type: 'closed', conversationId: 'c1', messageId: 'r1' })
+  })()
+  await composer(page).pressSequentially('enquanto a resposta chega eu escrevo', { delay: 100 })
+  await arriving
+  await expect(page.getByText('Terminei.')).toBeVisible()
+  const spent = (await busy()) - before
+
+  const { holds, typed } = await page.evaluate(() => {
+    const measured = window as unknown as { holds: number[]; typed: number[] }
+    return { holds: measured.holds, typed: measured.typed }
+  })
+  console.log(
+    `long answer: ${(spent * 1000).toFixed(0)} ms of work, ${holds.length} tasks over 50 ms; typing meanwhile: median ${median(typed).toFixed(1)} ms, worst ${Math.max(...typed).toFixed(1)} ms`,
+  )
+  expect(median(typed)).toBeLessThan(SWITCH_MS)
 })
