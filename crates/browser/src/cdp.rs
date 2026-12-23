@@ -114,8 +114,17 @@ impl Cdp {
         method: &str,
         params: Value,
     ) -> Result<Value, BrowserError> {
-        let (id, answer) = self.send(session, method, params)?;
-        let answered = timeout(ANSWER_WITHIN, answer).await;
+        let (id, mut answer) = self.send(session, method, params)?;
+        let from = std::time::Instant::now();
+        let answered = match timeout(Duration::from_secs(2), &mut answer).await {
+            Ok(answered) => Ok(answered),
+            Err(_) => {
+                tracing::warn!(method, "PROBE not answered after 2 s");
+                let answered = timeout(ANSWER_WITHIN, answer).await;
+                tracing::warn!(method, took = ?from.elapsed(), ok = answered.is_ok(), "PROBE ended");
+                answered
+            }
+        };
         let mut answer = match answered {
             Ok(Ok(answer)) => answer,
             Ok(Err(_)) => return Err(BrowserError::Gone),
