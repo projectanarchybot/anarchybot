@@ -73,6 +73,7 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::AnswerImports { .. }
         | Command::ConfirmFact { .. }
         | Command::CorrectFact { .. }
+        | Command::DocumentFiles
         | Command::FactHistory { .. }
         | Command::Facts { .. }
         | Command::ImportMemory { .. }
@@ -246,7 +247,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 188);
+        assert_eq!(kinds.len(), 189);
         Ok(())
     }
 }

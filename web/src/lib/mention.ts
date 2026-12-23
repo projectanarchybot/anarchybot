@@ -26,4 +26,5 @@ export function choices(agents: Agent[], presentIds: string[], query: string): A
   return [...found.filter(isPresent), ...found.filter((agent) => !isPresent(agent))]
 }
 
-const plain = (text: string): string => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+/** Without accents nor capitals, to compare what was typed. */
+export const plain = (text: string): string => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()

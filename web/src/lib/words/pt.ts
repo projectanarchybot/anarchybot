@@ -24,6 +24,7 @@ const pt = {
     saude: 'Saúde',
     apps: 'Apps',
     sobre: 'Sobre você',
+    memoria: 'Memória',
     agentes: 'Bots',
     skills: 'Skills',
     uso: 'Uso',

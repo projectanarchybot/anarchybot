@@ -24,6 +24,8 @@ export type Route =
    * `mode` shows the whole text: `change` with the suggestion written in it.
    */
   | { page: 'skills'; id?: string; mode?: 'open' | 'change' }
+  /** What the bots know of the person and what they keep, in its parts. */
+  | { page: 'about'; part: AboutPart }
   /** A folder of conversations, a screen of its own on a phone. */
   | { page: 'folder'; id: string }
   | { page: 'usage' }
@@ -68,6 +70,9 @@ export const AGENDA = '#/agenda'
 export const EMAIL = '#/email'
 /** In the place of an id: where a calendar or an account is linked. */
 export const LINK_ID = 'ligar'
+export const ABOUT = '#/sobre'
+export const ABOUT_PARTS = { known: ABOUT, documents: `${ABOUT}/documentos`, forgotten: `${ABOUT}/esquecidas` } as const
+export type AboutPart = keyof typeof ABOUT_PARTS
 export const MEMORY = '#/memoria'
 export const NEW_PAGE_ID = 'nova'
 export const SKILLS = '#/skills'
@@ -154,6 +159,8 @@ export function readRoute(hash: string): Route {
     const [, id, mode] = skills
     return { page: 'skills', id: id && decodeURIComponent(id), mode: mode ? (mode === SKILL_MODES.open ? 'open' : 'change') : undefined }
   }
+  const about = Object.entries(ABOUT_PARTS).find(([, href]) => href === hash)?.[0]
+  if (about) return { page: 'about', part: about as AboutPart }
   const notes = /^#\/memoria\/notas\/(.+)$/.exec(hash)?.[1]
   if (notes) return { page: 'memory', notes: decodeURIComponent(notes) }
   const memory = /^#\/memoria(?:\/([^?]+))?(?:\?titulo=(.*))?$/.exec(hash)

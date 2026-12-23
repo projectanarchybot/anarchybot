@@ -23,6 +23,7 @@ const en: Words = {
     saude: 'Health',
     apps: 'Apps',
     sobre: 'About you',
+    memoria: 'Memory',
     agentes: 'Bots',
     skills: 'Skills',
     uso: 'Usage',

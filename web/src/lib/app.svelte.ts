@@ -10,6 +10,7 @@ import type {
   Connection,
   DiffLine,
   Found,
+  Item,
   Link,
   Message,
   Question,
@@ -381,10 +382,30 @@ export class App {
   /** `to` is who is answering now and is to be told at once; without it the message waits its turn. */
   send(conversation: ConversationView, text: string, to?: string, id?: string): void {
     const message = this.#written(text, id)
+    const first = unsent(conversation)
     conversation.refused = undefined
     conversation.add(message)
-    if (to === undefined) this.#connection.send(conversation.id, message)
+    if (first) this.#connection.create(conversation.id, conversation.agentIds, message, [], undefined, true)
+    else if (to === undefined) this.#connection.send(conversation.id, message)
     else this.#connection.steer(conversation.id, message, to)
+  }
+
+  /** Opens a conversation that keeps nothing. The server only hears of it with its first message. */
+  startUnkept(agentId: string): void {
+    const id = newId()
+    this.#conversations.set(id, new ConversationView({ id, title: '', agentIds: [agentId], messages: [], hasOlder: false, activities: [] }))
+    location.hash = conversationHref(id)
+  }
+
+  /** Ends one that keeps nothing, and all that was said in it goes. */
+  endUnkept(conversation: ConversationView): void {
+    if (unsent(conversation)) this.#leave(conversation.id)
+    else this.remove(conversation)
+  }
+
+  /** Keeps a file as a document of the person. */
+  keepFile(file: File): Promise<Item> {
+    return this.#connection.keepFile(file)
   }
 
   #written(text: string, id = newId()): Message {
@@ -576,7 +597,8 @@ export class App {
 
   /** What was typed is never lost: it goes back to where it was typed. */
   #giveBack({ command, conversationId, message, reason }: Refused): void {
-    if (command !== 'create') {
+    // One that keeps nothing stays on screen: what was typed never moves into one that is kept.
+    if (command !== 'create' || this.#conversations.get(conversationId)?.title === '') {
       this.#conversations.get(conversationId)?.giveBack(message, reason)
       return
     }
@@ -593,6 +615,9 @@ export class App {
     this.composing = true
   }
 }
+
+/** Only one that keeps nothing has no title, and before its first message the server does not know it. */
+export const unsent = ({ title, messages }: ConversationView): boolean => title === '' && messages.length === 0
 
 function readBar(): string[] | undefined {
   try {

@@ -7,6 +7,7 @@ import {
   type DiffLine,
   LARGEST_FILE,
   type Message,
+  type Item,
   type Order,
   type Question,
   type Reason,
@@ -113,10 +114,15 @@ export class LiveServer implements Connection {
     })
   }
 
-  create(conversationId: string, agentIds: string[], { id, text }: Message, files: File[] = [], folderId?: string): void {
+  create(conversationId: string, agentIds: string[], { id, text }: Message, files: File[] = [], folderId?: string, keepsNothing?: boolean): void {
     this.#shown.set(conversationId, undefined)
     this.attach(conversationId, files)
-    this.#command({ type: 'create', conversationId, agentIds, message: { id, text }, folderId })
+    this.#command({ type: 'create', conversationId, agentIds, message: { id, text }, folderId, keepsNothing })
+  }
+
+  async keepFile(file: File): Promise<Item> {
+    if (file.size > LARGEST_FILE) throw new Refusal('tooBig')
+    return this.#posted(`/documents?${new URLSearchParams({ name: file.name })}`, file)
   }
 
   attach(conversationId: string, files: File[]): void {
@@ -130,12 +136,17 @@ export class LiveServer implements Connection {
   async hear(recording: File, keep?: Keep): Promise<string> {
     const release = keep && this.#hold(keep.conversationId)
     try {
-      const response = await fetch(hearAddress(recording.name, keep), { method: 'POST', body: recording })
-      if (!response.ok) throw new Refusal(REFUSED_WITH[response.status] ?? 'server', 'not heard')
-      return ((await response.json()) as { text: string }).text
+      return (await this.#posted<{ text: string }>(hearAddress(recording.name, keep), recording)).text
     } finally {
       release?.()
     }
+  }
+
+  /** What is made of a file sent whole, answered at once. */
+  async #posted<T>(address: string, file: File): Promise<T> {
+    const response = await fetch(address, { method: 'POST', body: file })
+    if (!response.ok) throw new Refusal(REFUSED_WITH[response.status] ?? 'server', 'not kept')
+    return (await response.json()) as T
   }
 
   async sound(of: Sound, signal: AbortSignal): Promise<ReadableStream<Uint8Array>> {

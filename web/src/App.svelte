@@ -39,6 +39,7 @@
   const agendaPage = later(() => import('./agenda/AgendaPage.svelte'))
   const mailPage = later(() => import('./mail/MailPage.svelte'))
   const memoryPage = later(() => import('./memory/MemoryPage.svelte'))
+  const aboutPage = later(() => import('./about/AboutPage.svelte'))
   const settingsPage = later(() => import('./settings/SettingsPage.svelte'))
   const usagePage = later(() => import('./usage/UsagePage.svelte'))
   const limitsView = later(() => import('./limits/LimitsView.svelte'))
@@ -214,7 +215,10 @@
         {@render agenda(workspace)}
       {:else if app.route.page === 'email'}
         {@render mail(workspace)}
-      {:else if app.route.page === 'memory'}
+      {:else if app.route.page === 'about' && app.participates}
+        {#await aboutPage() then { default: AboutPage }}<AboutPage {workspace} part={app.route.part} />{/await}
+      {:else if app.route.page === 'memory' || app.route.page === 'about'}
+        <!-- Who only reads is not told what is known of anybody, and reads the pages. -->
         {@render memory(workspace)}
       {:else if app.route.page === 'money'}
         {#await moneyPage() then { default: MoneyPage }}<MoneyPage {workspace} />{/await}

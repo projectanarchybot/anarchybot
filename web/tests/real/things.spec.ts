@@ -1,9 +1,5 @@
-import { expect, type Page } from '@playwright/test'
-import { test } from './server'
-
-const press = (page: Page, name: string) => page.getByRole('button', { name, exact: true }).click()
-const said = (page: Page, text: string) => page.getByText(text, { exact: true })
-const go = (page: Page, hash: string) => page.evaluate((to) => (location.hash = to), hash)
+import { expect } from '@playwright/test'
+import { go, press, said, test } from './server'
 
 test('a list, an expense and a dose are written, counted and marked by the server', async ({ page, server }) => {
   await page.goto(server.link)
