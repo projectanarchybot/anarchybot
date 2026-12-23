@@ -381,6 +381,8 @@ fn config(folder: &Path) -> Result<Config> {
         browser_data: None,
         browser_sandbox: true,
         voice: None,
+        https: None,
+        tailscale: None,
     })
 }
 

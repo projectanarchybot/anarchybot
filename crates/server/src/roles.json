@@ -184,6 +184,9 @@
     {"type": "exportPlan"},
     {"type": "export"},
     {"type": "newCode"},
+    {"type": "places"},
+    {"type": "setPrivate", "on": false},
+    {"type": "pair"},
     {"type": "newTelegramCode"},
     {"type": "disconnectTelegram"},
     {"type": "people"}

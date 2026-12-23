@@ -187,6 +187,9 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::SetRole { .. }
         | Command::SetSpare { .. }
         | Command::SetTerminal { .. }
+        | Command::Places
+        | Command::SetPrivate { .. }
+        | Command::Pair
         | Command::SignIn { .. }
         | Command::SignOut { .. }
         | Command::SkillFolder { .. }

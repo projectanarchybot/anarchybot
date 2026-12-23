@@ -24,7 +24,7 @@ pub use anarchy_engine::{OfferedTool, ToolReply};
 pub use caldav::{Dav, DavCollection, DavResource};
 pub use download::{DownloadError, Wanted, download};
 pub use fetch::{FetchError, Fetched, Fetcher, Login};
-pub use http::{Address, BadAddress, Http};
+pub use http::{Address, BadAddress, Http, provider};
 pub use mail::{
     Criterion, Endpoint, Folder, Imap, MailError, Message as MailBytes, Password, Selected, SignIn,
     keeps_sent, known_servers, submit,

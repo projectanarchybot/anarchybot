@@ -5,7 +5,7 @@
 //! server.
 
 use std::{
-    sync::{Mutex, MutexGuard, PoisonError},
+    sync::{Mutex, MutexGuard, PoisonError, RwLock},
     time::{Duration, Instant},
 };
 
@@ -17,20 +17,42 @@ use sha2::{Digest, Sha256};
 use crate::{App, lockout::Lockout};
 
 const COOKIE: &str = "anarchy";
+/// The headers a proxy says it is passing a request on with.
+const FORWARDED: [&str; 3] = ["x-forwarded-for", "x-forwarded-host", "forwarded"];
 const TOKEN_BYTES: usize = 32;
 const LINK_BYTES: usize = 16;
 const CODES: u32 = 1_000_000;
+/// How long the code and the link that bring another device in are good.
+pub(crate) const PAIR_LASTS: Duration = Duration::from_secs(5 * 60);
+/// Wrong codes after which they are not good anymore.
+const PAIR_TRIES: u32 = 5;
 /// As long as browsers accept. The server ends an unused session long before.
 const COOKIE_SECONDS: u32 = 400 * 24 * 60 * 60;
 
 pub(crate) struct Access {
     codes: Mutex<Codes>,
-    /// The only addresses the server answers to, which stops pages that rebind a name to it. The
-    /// first is the one of the link.
-    origins: Vec<String>,
-    /// The first of them is reached from other machines.
-    public: bool,
+    /// The address given at the start, where people reach the server from other machines.
+    given: Option<String>,
+    /// The program serves `given` with its own HTTPS, so nothing else answers to it.
+    encrypts: bool,
+    /// The address of the private network, turned on and off from the screen.
+    private: RwLock<Option<String>>,
+    /// Those of this computer. With the two above, the only ones the server answers to, which
+    /// stops pages that rebind a name to it.
+    here: [String; 2],
 }
+
+/// Where a request arrived.
+#[derive(Debug, Clone)]
+pub(crate) struct Place {
+    pub(crate) origin: String,
+    /// From a browser of the computer of the server, with nothing passing it on.
+    pub(crate) here: bool,
+}
+
+/// Marks what came in by the HTTPS of the program itself.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Encrypted;
 
 struct Codes {
     /// What the printed link carries.
@@ -40,6 +62,15 @@ struct Codes {
     /// The code in use was shown to a browser, not in the window of the program.
     shown: bool,
     lockout: Lockout,
+    /// What brings another device in, asked from the screen.
+    pair: Option<Pair>,
+}
+
+struct Pair {
+    code: String,
+    link: String,
+    until: Instant,
+    wrong: u32,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -53,8 +84,9 @@ pub(crate) enum Attempt {
 }
 
 impl Access {
-    /// `address` is where people reach the server when it is not by this machine.
-    pub(crate) fn new(port: u16, address: Option<String>) -> Result<Self> {
+    /// `given` is where people reach the server when it is not by this machine, and `encrypts`
+    /// says that the program serves it with its own HTTPS.
+    pub(crate) fn new(port: u16, given: Option<String>, encrypts: bool) -> Result<Self> {
         let here = ["127.0.0.1", "localhost"].map(|name| format!("http://{name}:{port}"));
         Ok(Self {
             codes: Mutex::new(Codes {
@@ -62,23 +94,53 @@ impl Access {
                 typed: random_code()?,
                 shown: false,
                 lockout: Lockout::default(),
+                pair: None,
             }),
-            public: address.is_some(),
-            origins: address.into_iter().chain(here).collect(),
+            given,
+            encrypts,
+            private: RwLock::default(),
+            here,
         })
     }
 
-    /// Where people reach the server.
-    pub(crate) fn address(&self) -> &str {
-        &self.origins[0]
+    /// Where someone on another machine would reach the server, or this computer's address when
+    /// there is no other.
+    pub(crate) fn address(&self) -> String {
+        self.outside().unwrap_or_else(|| self.here[0].clone())
     }
 
+    /// The address others reach the server at, when there is one.
+    pub(crate) fn outside(&self) -> Option<String> {
+        self.given.clone().or_else(|| self.private())
+    }
+
+    /// The address at the computer of the server, as people write it.
+    pub(crate) fn local(&self) -> &str {
+        host_of(&self.here[1]).unwrap_or_default()
+    }
+
+    pub(crate) fn given(&self) -> Option<&str> {
+        self.given.as_deref()
+    }
+
+    /// The server was started to be reached from other machines.
     pub(crate) fn is_public(&self) -> bool {
-        self.public
+        self.given.is_some()
+    }
+
+    pub(crate) fn private(&self) -> Option<String> {
+        // What is kept under this lock is whole at every moment.
+        let private = self.private.read().unwrap_or_else(PoisonError::into_inner);
+        private.clone()
+    }
+
+    pub(crate) fn set_private(&self, origin: Option<String>) {
+        *self.private.write().unwrap_or_else(PoisonError::into_inner) = origin;
     }
 
     pub(crate) fn link(&self) -> String {
-        format!("{}/enter?code={}", self.address(), self.codes().link)
+        let address = self.given.as_ref().unwrap_or(&self.here[0]);
+        format!("{address}/enter?code={}", self.codes().link)
     }
 
     pub(crate) fn code(&self) -> String {
@@ -96,18 +158,61 @@ impl Access {
         Ok(typed)
     }
 
-    /// The addresses the server answers to.
-    pub(crate) fn origins(&self) -> &[String] {
-        &self.origins
+    /// A code and the token of a link that bring one device in, once, instead of those asked for
+    /// before.
+    pub(crate) fn pair(&self, now: Instant) -> Result<(String, String)> {
+        let code = random_code()?;
+        let link = random_hex::<TOKEN_BYTES>()?;
+        self.codes().pair = Some(Pair {
+            code: code.clone(),
+            link: link.clone(),
+            until: now + PAIR_LASTS,
+            wrong: 0,
+        });
+        Ok((code, link))
     }
 
-    /// The address asked for, when it is one of the server's.
-    pub(crate) fn origin(&self, headers: &HeaderMap) -> Option<&str> {
+    /// Whether this is the query of the link of a pairing still good, which is then spent.
+    pub(crate) fn spend_pair(&self, query: Option<&str>, now: Instant) -> bool {
+        let Some(token) = query.and_then(|query| query.strip_prefix("pair=")) else {
+            return false;
+        };
+        let mut codes = self.codes();
+        codes
+            .pair
+            .take_if(|pair| now < pair.until && same(token, &pair.link))
+            .is_some()
+    }
+
+    /// The addresses that have a preview of their own: the one given and those of this computer.
+    pub(crate) fn origins(&self) -> impl Iterator<Item = &String> {
+        self.given.iter().chain(&self.here)
+    }
+
+    /// Where a request arrived, when it asked for one of the addresses of the server by the port
+    /// that answers to it.
+    pub(crate) fn place(&self, headers: &HeaderMap, encrypted: bool) -> Option<Place> {
         let host = headers.get(header::HOST)?.to_str().ok()?;
-        self.origins
-            .iter()
-            .find(|origin| host_of(origin) == Some(host))
-            .map(String::as_str)
+        let asked = |origin: &&String| host_of(origin) == Some(host);
+        let place = |origin: &String, here| Place {
+            origin: origin.clone(),
+            here,
+        };
+        if encrypted {
+            let ours = self.given.as_ref().filter(|_| self.encrypts);
+            return ours.filter(asked).map(|origin| place(origin, false));
+        }
+        if let Some(origin) = self.here.iter().find(asked) {
+            // What passes a request on says so, whatever name it asks for.
+            let passed_on = FORWARDED.iter().any(|name| headers.contains_key(*name));
+            return Some(place(origin, !passed_on));
+        }
+        let proxied = self.given.as_ref().filter(|_| !self.encrypts);
+        if let Some(origin) = proxied.filter(asked) {
+            return Some(place(origin, false));
+        }
+        let private = self.private()?;
+        asked(&&private).then(|| place(&private, false))
     }
 
     /// Whether this is the query of the link. It is too long to be guessed, so it is not counted.
@@ -117,18 +222,34 @@ impl Access {
             .is_some_and(|code| same(code, &self.codes().link))
     }
 
+    /// A code typed to enter: the one of the window, or one made to bring another device in.
     pub(crate) fn try_code(&self, code: &str, now: Instant) -> Attempt {
+        self.check(code, now, true)
+    }
+
+    fn check(&self, code: &str, now: Instant, pairs: bool) -> Attempt {
         // One lock for the whole try, so that many at once are counted one by one.
         let mut codes = self.codes();
         if let Some(wait) = codes.lockout.wait(now) {
-            Attempt::Locked(wait)
-        } else if same(code, &codes.typed) {
-            codes.lockout = Lockout::default();
-            Attempt::Accepted
-        } else {
-            codes.lockout.wrong(now);
-            Attempt::Wrong
+            return Attempt::Locked(wait);
         }
+        let paired = pairs
+            && codes
+                .pair
+                .take_if(|pair| now < pair.until && same(code, &pair.code))
+                .is_some();
+        if paired || same(code, &codes.typed) {
+            codes.lockout = Lockout::default();
+            return Attempt::Accepted;
+        }
+        codes.lockout.wrong(now);
+        if pairs && let Some(pair) = &mut codes.pair {
+            pair.wrong += 1;
+            if pair.wrong >= PAIR_TRIES {
+                codes.pair = None;
+            }
+        }
+        Attempt::Wrong
     }
 
     /// Proves that whoever asks reads the window of the program: more than being in, which a
@@ -137,7 +258,7 @@ impl Access {
         if self.codes().shown {
             return Attempt::Shown;
         }
-        self.try_code(code, now)
+        self.check(code, now, false)
     }
 
     fn codes(&self) -> MutexGuard<'_, Codes> {
@@ -187,12 +308,12 @@ pub(crate) fn host_of(origin: &str) -> Option<&str> {
 
 /// Gives a new token to the browser asking, as one of the owner, and returns the cookie that
 /// carries it.
-pub(crate) async fn admit(app: &App, headers: &HeaderMap) -> Result<String> {
+pub(crate) async fn admit(app: &App, headers: &HeaderMap, at: &Place) -> Result<String> {
     let token = random_hex::<TOKEN_BYTES>()?;
     app.core
         .add_browser(hash(&token), described(headers))
         .await?;
-    Ok(cookie(app, headers, &token))
+    Ok(cookie(app, at, &token))
 }
 
 /// What the token of an invitation brought in, as [`admit`] does with the code of the server.
@@ -200,6 +321,7 @@ pub(crate) async fn admit(app: &App, headers: &HeaderMap) -> Result<String> {
 pub(crate) async fn join(
     app: &App,
     headers: &HeaderMap,
+    at: &Place,
     invite: &str,
     person: &str,
 ) -> Result<Option<String>, CoreError> {
@@ -208,7 +330,7 @@ pub(crate) async fn join(
         .core
         .accept_invitation(hash(invite), person, hash(&token), described(headers))
         .await?;
-    Ok(accepted.then(|| cookie(app, headers, &token)))
+    Ok(accepted.then(|| cookie(app, at, &token)))
 }
 
 /// The link that invites whoever opens it, and the hash kept of its token. The token goes in the
@@ -228,9 +350,8 @@ fn described(headers: &HeaderMap) -> String {
     name(agent)
 }
 
-fn cookie(app: &App, headers: &HeaderMap, token: &str) -> String {
-    let origin = app.access.origin(headers).unwrap_or_default();
-    let secure = if origin.starts_with("https:") {
+fn cookie(app: &App, at: &Place, token: &str) -> String {
+    let secure = if at.origin.starts_with("https:") {
         "; Secure"
     } else {
         ""
@@ -321,7 +442,7 @@ mod tests {
 
     #[test]
     fn a_wait_shuts_out_even_the_right_code() -> Result<()> {
-        let access = Access::new(1, None)?;
+        let access = Access::new(1, None, false)?;
         let now = Instant::now();
         let code = access.code();
         for _ in 0..5 {
@@ -337,7 +458,7 @@ mod tests {
 
     #[test]
     fn a_new_code_ends_the_old_one_and_the_old_link() -> Result<()> {
-        let access = Access::new(1, None)?;
+        let access = Access::new(1, None, false)?;
         let (link, old) = (access.link(), access.code());
 
         let new = access.new_code()?;
@@ -352,7 +473,7 @@ mod tests {
 
     #[test]
     fn a_code_shown_to_a_browser_proves_nothing() -> Result<()> {
-        let access = Access::new(1, None)?;
+        let access = Access::new(1, None, false)?;
         let now = Instant::now();
         assert_eq!(access.prove(&access.code(), now), Attempt::Accepted);
 
@@ -376,22 +497,94 @@ mod tests {
         assert_eq!(name("<b>evil</b>"), "");
     }
 
+    fn headers(host: &'static str, passed_on: bool) -> HeaderMap {
+        let host = (header::HOST, header::HeaderValue::from_static(host));
+        let by = header::HeaderValue::from_static("100.64.0.9");
+        let passed = passed_on.then(|| (header::HeaderName::from_static("x-forwarded-for"), by));
+        std::iter::once(host).chain(passed).collect()
+    }
+
+    /// The origin and whether it is here.
+    fn at(access: &Access, host: &'static str, encrypted: bool) -> Option<(String, bool)> {
+        let place = access.place(&headers(host, false), encrypted)?;
+        Some((place.origin, place.here))
+    }
+
     #[test]
     fn only_its_own_addresses_are_answered() -> Result<()> {
-        let access = Access::new(4317, Some(address("https://Team.example.com/")?))?;
-        let origin = |host: &'static str| {
-            let headers = [(header::HOST, header::HeaderValue::from_static(host))];
-            access.origin(&HeaderMap::from_iter(headers))
-        };
+        let given = address("https://Team.example.com/")?;
+        let access = Access::new(4317, Some(given), false)?;
+        let team = |here| Some(("https://team.example.com".to_owned(), here));
+        let local = Some(("http://localhost:4317".to_owned(), true));
 
         assert!(access.link().starts_with("https://team.example.com/enter?"));
-        assert_eq!(origin("team.example.com"), Some("https://team.example.com"));
-        assert_eq!(origin("localhost:4317"), Some("http://localhost:4317"));
-        assert_eq!(origin("127.0.0.1:80"), None);
-        assert_eq!(origin("evil.example.com"), None);
+        assert_eq!(at(&access, "team.example.com", false), team(false));
+        assert_eq!(at(&access, "localhost:4317", false), local);
+        assert_eq!(at(&access, "127.0.0.1:80", false), None);
+        assert_eq!(at(&access, "evil.example.com", false), None);
+        let passed = access.place(&headers("localhost:4317", true), false);
+        assert!(passed.is_some_and(|place| !place.here));
         for wrong in ["team.example.com", "https://", "https://a/b", "ftp://a"] {
             assert!(address(wrong).is_err(), "{wrong}");
         }
+        Ok(())
+    }
+
+    #[test]
+    fn each_port_answers_only_to_its_own_addresses() -> Result<()> {
+        let given = address("https://team.example.com")?;
+        let access = Access::new(4317, Some(given), true)?;
+        let private = "https://house.example.ts.net";
+        assert_eq!(at(&access, "house.example.ts.net", false), None);
+
+        access.set_private(Some(private.to_owned()));
+
+        assert!(at(&access, "team.example.com", true).is_some());
+        for (host, encrypted) in [
+            ("team.example.com", false),
+            ("localhost:4317", true),
+            ("house.example.ts.net", true),
+            ("other.example.com", false),
+        ] {
+            assert_eq!(at(&access, host, encrypted), None, "{host}");
+        }
+        assert_eq!(
+            at(&access, "house.example.ts.net", false),
+            Some((private.to_owned(), false))
+        );
+        access.set_private(None);
+        assert_eq!(at(&access, "house.example.ts.net", false), None);
+        Ok(())
+    }
+
+    #[test]
+    fn a_pairing_enters_once_and_ends_after_five_wrong_tries() -> Result<()> {
+        let access = Access::new(1, None, false)?;
+        let now = Instant::now();
+        let (code, link) = access.pair(now)?;
+        let query = format!("pair={link}");
+
+        assert_eq!(access.prove(&code, now), Attempt::Wrong);
+        assert_eq!(access.try_code(&code, now), Attempt::Accepted);
+        assert_eq!(access.try_code(&code, now), Attempt::Wrong);
+        assert!(!access.spend_pair(Some(&query), now));
+
+        let (code, link) = access.pair(now)?;
+        let query = format!("pair={link}");
+        assert!(!access.spend_pair(Some(&query), now + PAIR_LASTS));
+        assert!(access.spend_pair(Some(&query), now));
+        assert!(!access.spend_pair(Some(&query), now));
+        assert_ne!(access.try_code(&code, now), Attempt::Accepted);
+
+        let later = now + Duration::from_secs(3600);
+        // The wrong tries above are forgotten by a right one.
+        assert_eq!(access.try_code(&access.code(), later), Attempt::Accepted);
+        let (code, _) = access.pair(later)?;
+        for _ in 0..PAIR_TRIES {
+            assert_eq!(access.try_code("x", later), Attempt::Wrong);
+        }
+        let after = later + Duration::from_secs(3600);
+        assert_eq!(access.try_code(&code, after), Attempt::Wrong);
         Ok(())
     }
 }

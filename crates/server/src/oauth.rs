@@ -120,10 +120,10 @@ pub(crate) async fn returned(
 
 /// The metadata of this program as a client, where a server that takes one can read it.
 pub(crate) async fn client(State(app): State<Arc<App>>) -> Response {
-    let address = app.access.address();
-    if !(app.access.is_public() && address.starts_with("https:")) {
+    let given = app.access.given();
+    let Some(address) = given.filter(|address| address.starts_with("https:")) else {
         return StatusCode::NOT_FOUND.into_response();
-    }
+    };
     let kind = [(header::CONTENT_TYPE, "application/json")];
     (kind, client_document(address).to_string()).into_response()
 }

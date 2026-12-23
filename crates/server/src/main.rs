@@ -12,8 +12,8 @@ use std::{
 
 use anarchy_platform::{files, process, program, signals};
 use anarchy_server::{
-    Config, PING_EVERY, Plan, Programs, SCHEMA_VERSION, Server, back_up, check, export, link,
-    restore,
+    Config, Https, PING_EVERY, Plan, Programs, SCHEMA_VERSION, Server, back_up, check, export,
+    link, restore,
 };
 use anarchy_store::StoreError;
 use anyhow::{Context, Result, bail};
@@ -26,7 +26,8 @@ const USAGE: &str = "usage: anarchy-bot [--port 4317] [--data <folder>] [--proje
                    [--assistant <folder>]
                    [--accounts <folder>] [--sign-in-with <command>] [--keys-only] [--search-tools]
                    [--browser <program>] [--browser-data <folder>] [--no-browser-sandbox]
-                   [--voice <program>]
+                   [--voice <program>] [--tailscale <program>]
+                   [--domain team.example.com [--certificate <file> --certificate-key <file>]]
        anarchy-bot health [--port 4317]
        anarchy-bot link [--data <folder>] [--address http://127.0.0.1:4317]
        anarchy-bot backup [--data <folder>] [--files <folder>]
@@ -81,11 +82,15 @@ async fn run() -> Result<()> {
         return make_link(args);
     }
     if args.next_if(|first| first == "health").is_some() {
-        return match (args.next(), args.next(), args.next()) {
+        let certificate = match (args.next(), args.next(), args.next()) {
             (None, ..) => check(PORT),
             (Some(option), Some(value), None) if option == "--port" => check(port(&value)?),
             _ => bail!("{USAGE}"),
-        };
+        }?;
+        if let Some(certificate) = certificate {
+            println!("certificate: {certificate}");
+        }
+        return Ok(());
     }
     let config = config(args)?;
     program::leave_start_folder();
@@ -226,6 +231,10 @@ fn config(mut args: impl Iterator<Item = OsString>) -> Result<Config> {
     let mut browser_data = None;
     let mut browser_sandbox = true;
     let mut voice = None;
+    let mut domain = None;
+    let mut certificate = None;
+    let mut certificate_key = None;
+    let mut tailscale = None;
     while let Some(option) = args.next() {
         if option == "--no-browser-sandbox" {
             if !in_a_container() {
@@ -249,6 +258,10 @@ fn config(mut args: impl Iterator<Item = OsString>) -> Result<Config> {
             Some("--browser") => browser = Some(named(value)?),
             Some("--browser-data") => browser_data = Some(path::absolute(value)?),
             Some("--voice") => voice = Some(named(value)?),
+            Some("--tailscale") => tailscale = Some(named(value)?),
+            Some("--domain") => domain = Some(text("--domain", value)?),
+            Some("--certificate") => certificate = Some(path::absolute(value)?),
+            Some("--certificate-key") => certificate_key = Some(path::absolute(value)?),
             Some("--port") => at = port(&value)?,
             Some("--listen") => {
                 let given = value.to_str().and_then(|value| value.parse().ok());
@@ -274,6 +287,16 @@ fn config(mut args: impl Iterator<Item = OsString>) -> Result<Config> {
             _ => bail!("{USAGE}"),
         }
     }
+    let files = match (&certificate, &certificate_key) {
+        (Some(chain), Some(key)) => Some((chain.as_path(), key.as_path())),
+        (None, None) => None,
+        _ => bail!("--certificate and --certificate-key go together"),
+    };
+    let https = match domain {
+        Some(domain) => Some(Https::new(&domain, files)?),
+        None if files.is_some() => bail!("--certificate goes with --domain"),
+        None => None,
+    };
     let found = anarchy_browser::find(browser.as_deref());
     if browser.is_some() && found.is_none() {
         bail!("there is no program at what --browser names");
@@ -304,6 +327,8 @@ fn config(mut args: impl Iterator<Item = OsString>) -> Result<Config> {
         ping_every: PING_EVERY,
         telegram_api: None,
         push_service: None,
+        https,
+        tailscale,
     })
 }
 

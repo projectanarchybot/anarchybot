@@ -155,6 +155,8 @@ impl Folders {
             browser_data: None,
             browser_sandbox: true,
             voice: None,
+            https: None,
+            tailscale: None,
         }
     }
 }
