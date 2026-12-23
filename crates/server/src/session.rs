@@ -423,7 +423,10 @@ impl Session {
             | Command::ExportPlan
             | Command::Export { .. }) => return self.desk(request, command).await,
             Command::SetTerminal { on, code } => return self.set_terminal(request, on, code).await,
-            command @ (Command::Places | Command::SetPrivate { .. } | Command::Pair) => {
+            command @ (Command::Places
+            | Command::SetPrivate { .. }
+            | Command::SetNetwork { .. }
+            | Command::Pair) => {
                 return self.places(request, command);
             }
             command => self.act(command).await,
@@ -1249,6 +1252,7 @@ impl Session {
             | Command::SetTerminal { .. }
             | Command::Places
             | Command::SetPrivate { .. }
+            | Command::SetNetwork { .. }
             | Command::Pair
             | Command::PreviewPorts
             | Command::OpenPreview { .. }

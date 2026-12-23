@@ -15,7 +15,7 @@ use axum::{
 
 use crate::{
     App,
-    access::{self, Encrypted, Place},
+    access::{self, Door, Place},
     attachments, browsing, calls, connection, entry, files,
     moving::{self, EXPORT},
     oauth,
@@ -104,8 +104,8 @@ pub(crate) fn router(app: Arc<App>) -> Router {
 }
 
 async fn guard(State(app): State<Arc<App>>, mut request: Request, next: Next) -> Response {
-    let encrypted = request.extensions().get::<Encrypted>().is_some();
-    let at = app.access.place(request.headers(), encrypted);
+    let door = request.extensions().get::<Door>().copied();
+    let at = app.access.place(request.headers(), door);
     let policy = at
         .as_ref()
         .and_then(|at| app.policies.iter().find(|(known, _)| *known == at.origin))
@@ -137,7 +137,7 @@ async fn guard(State(app): State<Arc<App>>, mut request: Request, next: Next) ->
     headers
         .entry(header::CACHE_CONTROL)
         .or_insert(HeaderValue::from_static("no-cache"));
-    if encrypted {
+    if door == Some(Door::Encrypted) {
         headers.insert(header::STRICT_TRANSPORT_SECURITY, KEEP_ENCRYPTED);
     }
     response

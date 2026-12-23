@@ -1,5 +1,5 @@
-//! HTTPS by the program itself, with no proxy in front: a certificate for one name, from an
-//! authority or from files of the person, and the two ports that serve it.
+//! HTTPS by the program itself, with no proxy in front: a certificate for one name or one address
+//! of the internet, from an authority or from files of the person, and the two ports that serve it.
 
 mod authority;
 mod certificate;
@@ -11,6 +11,7 @@ use std::{
     time::Duration,
 };
 
+use anarchy_tools::is_public;
 use anyhow::{Result, ensure};
 use instant_acme::LetsEncrypt;
 use rustls::pki_types::DnsName;
@@ -23,7 +24,7 @@ const RETRY: Duration = Duration::from_secs(60);
 
 #[derive(Debug, Clone)]
 pub struct Https {
-    /// The name people type, and the only one the certificate is for.
+    /// The name people type, or the address in numbers, and the only one the certificate is for.
     pub name: String,
     pub port: u16,
     /// Only sends to `port`, when it can be had.
@@ -50,11 +51,21 @@ impl Https {
     ///
     /// # Errors
     ///
-    /// Fails when `name` is not a name like `team.example.com`.
+    /// Fails when `name` is not a name like `team.example.com` nor an address like `203.0.113.5`,
+    /// and when it is an address no authority gives a certificate for.
     pub fn new(name: &str, files: Option<(&Path, &Path)>) -> Result<Self> {
         let name = name.trim_end_matches('.').to_ascii_lowercase();
-        let named = DnsName::try_from(name.as_str()).is_ok() && name.parse::<IpAddr>().is_err();
-        ensure!(named, "{name} is not a name like team.example.com");
+        let name = if let Some(address) = numbers(&name) {
+            ensure!(
+                files.is_some() || is_public(address),
+                "{address} is not an address of the internet: nobody gives a certificate for it"
+            );
+            address.to_string()
+        } else {
+            let named = DnsName::try_from(name.as_str()).is_ok();
+            ensure!(named, "{name} is not like team.example.com or 203.0.113.5");
+            name
+        };
         Ok(Self {
             name,
             port: 443,
@@ -75,9 +86,56 @@ impl Https {
 
     /// The address people reach the server at, as browsers write it.
     pub(crate) fn origin(&self) -> String {
+        let host = match numbers(&self.name) {
+            Some(IpAddr::V6(address)) => format!("[{address}]"),
+            _ => self.name.clone(),
+        };
         match self.port {
-            443 => format!("https://{}", self.name),
-            port => format!("https://{}:{port}", self.name),
+            443 => format!("https://{host}"),
+            port => format!("https://{host}:{port}"),
         }
+    }
+}
+
+/// The address `name` is, when it is one in numbers. One of IPv6 may come between brackets.
+fn numbers(name: &str) -> Option<IpAddr> {
+    let inside = name
+        .strip_prefix('[')
+        .and_then(|name| name.strip_suffix(']'));
+    let address: IpAddr = inside.unwrap_or(name).parse().ok()?;
+    Some(address.to_canonical())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_name_and_an_address_are_written_as_browsers_do() -> Result<()> {
+        for (given, origin) in [
+            ("Team.example.com.", "https://team.example.com"),
+            ("8.8.8.8", "https://8.8.8.8"),
+            ("[2606:4700:0::1111]", "https://[2606:4700::1111]"),
+            ("2606:4700::1111", "https://[2606:4700::1111]"),
+        ] {
+            assert_eq!(Https::new(given, None)?.origin(), origin);
+        }
+        for refused in [
+            "192.168.0.10",
+            "127.0.0.1",
+            "::1",
+            "a team",
+            "https://a.b",
+            "",
+        ] {
+            assert!(Https::new(refused, None).is_err(), "{refused}");
+        }
+        // With a certificate of the person, an address of the house too.
+        let files = Some((Path::new("chain.pem"), Path::new("key.pem")));
+        assert_eq!(
+            Https::new("192.168.0.10", files)?.origin(),
+            "https://192.168.0.10"
+        );
+        Ok(())
     }
 }

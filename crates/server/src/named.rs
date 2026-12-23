@@ -361,6 +361,7 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::SetKey { .. }
         | Command::SetLimit { .. }
         | Command::SetMode { .. }
+        | Command::SetNetwork { .. }
         | Command::SetNewBot { .. }
         | Command::SetNoticeText { .. }
         | Command::SetNotices { .. }
