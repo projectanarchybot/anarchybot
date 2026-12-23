@@ -6,7 +6,7 @@ use crate::{ConversationId, PersonId, Store, StoreError};
 
 /// A file of which only some pieces arrived.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Pending {
+pub struct PendingUpload {
     pub id: String,
     pub person: PersonId,
     /// Absent for a document.
@@ -20,7 +20,7 @@ impl Store {
     /// # Errors
     ///
     /// Fails when the database cannot be written.
-    pub async fn add_upload(&self, pending: Pending, at: i64) -> Result<(), StoreError> {
+    pub async fn add_upload(&self, pending: PendingUpload, at: i64) -> Result<(), StoreError> {
         let change = move |connection: &Connection| {
             let sql = "INSERT INTO uploads (id, person_id, conversation_id, name, bytes, at)
                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)";
@@ -45,13 +45,13 @@ impl Store {
     /// # Errors
     ///
     /// Fails when there is no such upload.
-    pub async fn upload(&self, id: String, person: PersonId) -> Result<Pending, StoreError> {
+    pub async fn upload(&self, id: String, person: PersonId) -> Result<PendingUpload, StoreError> {
         self.read(move |connection| {
             let sql = "SELECT conversation_id, name, bytes FROM uploads
                 WHERE id = ?1 AND person_id = ?2";
             connection
                 .query_row(sql, params![id, person], |row| {
-                    Ok(Pending {
+                    Ok(PendingUpload {
                         id: id.clone(),
                         person: person.clone(),
                         conversation_id: row.get(0)?,

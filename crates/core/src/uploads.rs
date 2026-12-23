@@ -8,7 +8,7 @@ use std::{
 };
 
 use anarchy_store::{
-    Attachment, AttachmentId, ConversationId, Item, Pending, PersonId, open_to_agents,
+    Attachment, AttachmentId, ConversationId, Item, PendingUpload, PersonId, open_to_agents,
 };
 use serde::Serialize;
 use tokio::{fs::File, io::AsyncWriteExt};
@@ -138,7 +138,7 @@ impl Core {
             .open(&path)
             .await?;
         open_to_agents(&path, 0o644)?;
-        let pending = Pending {
+        let pending = PendingUpload {
             id: id.clone(),
             person,
             conversation_id,
@@ -149,7 +149,11 @@ impl Core {
         Ok(Sending { id, received: 0 })
     }
 
-    async fn pending(&self, person: PersonId, id: String) -> Result<(Pending, u64), CoreError> {
+    async fn pending(
+        &self,
+        person: PersonId,
+        id: String,
+    ) -> Result<(PendingUpload, u64), CoreError> {
         let pending = self.inner.store.upload(id, person).await?;
         let received = tokio::fs::metadata(self.sending_path(&pending.id))
             .await?
