@@ -3,7 +3,6 @@
   import { now } from '../lib/clock.svelte'
   import type { Routine } from '../lib/protocol'
   import { routineHref } from '../lib/route'
-  import { t } from '../lib/page-texts'
   import Bot from '../ui/Bot.svelte'
   import Icon from '../ui/Icon.svelte'
   import RoutineSwitch from './RoutineSwitch.svelte'
