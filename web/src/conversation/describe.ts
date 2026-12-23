@@ -62,7 +62,7 @@ export function describe(activity: Activity, agentOf: (agentId: string) => Agent
     case 'stopped':
       return { title: t.pill.stopped(name), detail: t.pill.youStopped }
     case 'paused':
-      return { title: t.pill.paused(name), detail: t.pill.backAt(comingAt(activity.until, now())) }
+      return { title: (activity.kept ? t.pill.keptForYou : t.pill.paused)(name), detail: t.pill.backAt(comingAt(activity.until, now())) }
     case 'failed': {
       const detail =
         activity.resetsAt === undefined
@@ -71,7 +71,9 @@ export function describe(activity: Activity, agentOf: (agentId: string) => Agent
       return { title: t.pill.failed(name), detail }
     }
     case 'limit': {
-      const limit = activity.of === 'all' ? t.pill.limitOfAll : t.pill.limit
+      const ofMonth = activity.of === 'all' ? t.pill.limitOfAll : t.pill.limit
+      const ofDay = activity.of === 'all' ? t.pill.limitOfAllDay : t.pill.limitOfDay
+      const limit = activity.day ? ofDay : ofMonth
       return { title: limit(name), detail: t.pill.limitValue(usd(activity.usedUsd, activity.estimated), usd(activity.limitUsd)) }
     }
   }

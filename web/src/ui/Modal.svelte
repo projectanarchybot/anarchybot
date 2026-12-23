@@ -8,8 +8,8 @@
     onclose: () => void
     /** Width of the card on a screen with room. On a phone it is a sheet from below, as wide as the screen. */
     width?: number
-    /** A search sits higher, and on a phone takes the whole screen. */
-    placement?: 'search'
+    /** A search sits higher, and on a phone takes the whole screen. A tall one keeps its height, with its end in view. */
+    placement?: 'search' | 'tall'
     children: Snippet
   }
   let { labelledby, onclose, width = 600, placement, children }: Props = $props()
@@ -60,6 +60,12 @@
 
   dialog.search {
     --top: min(110px, 14%);
+  }
+
+  dialog.tall {
+    --top: max(16px, calc(50% - 386px));
+    height: min(772px, calc(100% - var(--top) - 16px));
+    border-radius: 32px;
   }
 
   dialog::backdrop {

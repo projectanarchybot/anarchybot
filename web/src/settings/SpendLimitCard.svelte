@@ -9,8 +9,8 @@
   import Field from '../ui/Field.svelte'
   import SettingsCard from './SettingsCard.svelte'
 
-  type Props = { limit: number | undefined; used: number; estimated: boolean | undefined; wanted: boolean }
-  let { limit, used, estimated, wanted }: Props = $props()
+  type Props = { limit: number | undefined; dayLimit: number | undefined; used: number; estimated: boolean | undefined; wanted: boolean }
+  let { limit, dayLimit, used, estimated, wanted }: Props = $props()
 
   const app = useApp()
   const asking = new Asking()
@@ -19,12 +19,26 @@
   let changing = $state(false)
   /** An empty field means no limit, which the browser gives as null. */
   let typed = $state<number | null>(null)
+  let typedForDay = $state<number | null>(null)
+
+  const amount = (value: number | null) => (value === null || value < 0 ? undefined : value)
 
   async function save() {
-    const limitUsd = typed === null || typed < 0 ? undefined : typed
-    if (await asking.run(() => app.change({ type: 'setLimit', limitUsd }))) changing = false
+    const saved = await asking.run(async () => {
+      await app.change({ type: 'setLimit', limitUsd: amount(typed) })
+      await app.change({ type: 'setDayLimit', limitUsd: amount(typedForDay) })
+    })
+    if (saved) changing = false
   }
 </script>
+
+{#snippet dollars(label: string, read: () => number | null, write: (value: number | null) => void, first = false)}
+  <Field {label}>
+    {#snippet children(field)}
+      <input class="control h-12 max-mid:text-16" type="number" min="0" step="any" inputmode="decimal" data-autofocus={first || undefined} {...field} bind:value={read, write} />
+    {/snippet}
+  </Field>
+{/snippet}
 
 <SettingsCard group="limite" {wanted}>
   <div class="relative mx-auto w-55">
@@ -42,6 +56,7 @@
     class="h-10 w-full px-4.5 max-mid:h-11"
     onclick={() => {
       typed = limit ?? null
+      typedForDay = dayLimit ?? null
       changing = true
     }}
   >
@@ -59,11 +74,8 @@
   >
     <div class="flex flex-col gap-4">
       {#if asking.failure}<Alert>{asking.failure}</Alert>{/if}
-      <Field label={t.settingsPage.limitInDollars}>
-        {#snippet children(field)}
-          <input class="control h-12 max-mid:text-16" type="number" min="0" step="any" inputmode="decimal" data-autofocus {...field} bind:value={typed} />
-        {/snippet}
-      </Field>
+      {@render dollars(t.settingsPage.limitInDollars, () => typed, (value) => (typed = value), true)}
+      {@render dollars(t.settingsPage.dayLimitInDollars, () => typedForDay, (value) => (typedForDay = value))}
       <p class="text-13 text-muted">{t.settingsPage.emptyIsNoLimit}</p>
     </div>
   </Dialog>

@@ -1,3 +1,10 @@
+<script module lang="ts">
+  import { lazy } from '../lib/lazy'
+
+  // Only for the owner, and never on a phone.
+  const rings = lazy(() => import('../limits/Rings.svelte'))
+</script>
+
 <script lang="ts">
   import { useApp } from '../lib/app.svelte'
   import { appOfPage, inBar } from '../lib/apps'
@@ -35,6 +42,9 @@
     {/each}
   </ul>
   <span class="flex-1"></span>
+  {#if app.owns}
+    {#await rings() then { default: Rings }}<Rings />{/await}
+  {/if}
   <span class="text-muted"><IconButton icon="settings" label={t.settings} size={44} iconSize={20} href={SETTINGS} /></span>
   <a class="flex size-10 flex-none items-center justify-center rounded-full bg-strong font-semibold text-on-strong" href={SETTINGS} aria-label={me} title={me}>
     {me.slice(0, 1).toUpperCase()}

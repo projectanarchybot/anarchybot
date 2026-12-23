@@ -1,0 +1,98 @@
+import { expect, test, type Page } from '@playwright/test'
+
+/** The hour of the drawings, a Tuesday. */
+const NOW = '2026-12-22T14:33:00-03:00'
+
+async function open(page: Page, address: string) {
+  await page.clock.setFixedTime(NOW)
+  await page.goto(address)
+}
+
+const limitsWindow = (page: Page) => page.getByRole('dialog', { name: 'Limites das contas' })
+const account = (page: Page, name: string) => page.getByRole('region', { name })
+
+test('the window opens from the month, tells each account and lets another one be used', async ({ page }) => {
+  await open(page, '/?scene=still#/uso')
+  await page.getByRole('button', { name: 'Limites das contas' }).click()
+  const main = account(page, 'Claude, Pessoal')
+  await expect(main).toContainText('Plano Max')
+  await expect(main).toContainText('80% restante')
+  await expect(main).toContainText('Renova hoje, 17:10')
+  await expect(main).toContainText('Acaba antes, amanhã')
+  await expect(account(page, 'Claude, Trabalho')).toContainText('Renova quando você usar')
+  await expect(account(page, 'Codex, Pessoal')).toContainText('Volta às 16:40')
+  await expect(account(page, 'Codex, Pessoal')).toContainText('Chegou no limite')
+  await expect(account(page, 'Gemini')).toContainText(/US\$\s4,10\s*em dezembro/)
+  await expect(limitsWindow(page)).toContainText('Visto agora')
+
+  await page.getByRole('button', { name: 'Usar esta: Claude, Trabalho' }).click()
+  await expect(account(page, 'Claude, Trabalho')).toContainText('Em uso')
+  await expect(page.getByRole('button', { name: 'Usar esta: Claude, Pessoal' })).toBeVisible()
+
+  await limitsWindow(page).getByRole('button', { name: 'Fechar' }).click()
+  await expect(limitsWindow(page)).toHaveCount(0)
+  await expect(page.getByRole('heading', { level: 1, name: 'Uso' })).toBeVisible()
+})
+
+test('an account is added from the window, which stays open', async ({ page }) => {
+  await open(page, '/?scene=still#/uso')
+  await page.getByRole('button', { name: 'Limites das contas' }).click()
+  await limitsWindow(page).getByRole('button', { name: 'Adicionar conta' }).click()
+  const adding = page.getByRole('dialog', { name: 'Adicionar conta' })
+  await adding.getByRole('button', { name: 'Fechar' }).click()
+  await expect(adding).toHaveCount(0)
+  await expect(limitsWindow(page)).toBeVisible()
+})
+
+test('the rings at the foot of the bar tell what is least left, and open the window', async ({ page }) => {
+  await open(page, '/?scene=still#/')
+  await expect(page.getByRole('button', { name: 'Limite de Codex: chegou no limite' })).toBeVisible()
+  await page.getByRole('button', { name: 'Limite de Claude: 25% restante' }).click()
+  await expect(limitsWindow(page)).toBeVisible()
+})
+
+test('on the phone the limits are a screen of their own, with the way back to the month', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await open(page, '/?scene=still#/uso')
+  await page.getByRole('button', { name: 'Limites das contas' }).click()
+  await expect(page.getByRole('heading', { level: 2, name: 'Limites das contas' })).toBeVisible()
+  await expect(account(page, 'Claude, Pessoal')).toContainText('25% restante')
+  await expect(page.getByRole('button', { name: /^Limite de / })).toHaveCount(0)
+  await page.getByRole('link', { name: 'Voltar' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Uso' })).toBeVisible()
+})
+
+test('the month tells what kind of asking it went to', async ({ page }) => {
+  await open(page, '/?scene=still#/uso')
+  const rows = page.getByRole('main')
+  await expect(rows).toContainText(/Suas conversas\s*O que você pediu\s*US\$\s11,30/)
+  await expect(rows).toContainText(/Rotinas e automações\s*O que rodou sozinho\s*US\$\s4,90/)
+  await expect(rows).toContainText(/Um bot pediu a outro\s*Ajuda entre eles\s*US\$\s2,20/)
+})
+
+test('the part kept, the spare and the limit of the day are changed in the settings', async ({ page }) => {
+  await open(page, '/?scene=still#/configuracoes')
+  const card = page.getByRole('region', { name: 'Quando uma conta aperta' })
+  await expect(card).toContainText('20% de cada limite fica só para as suas conversas')
+  await card.getByRole('button', { name: 'Mudar a parte guardada' }).click()
+  const keeping = page.getByRole('dialog', { name: 'Guardar para você' })
+  await keeping.getByRole('radio', { name: '30%' }).check()
+  await keeping.getByRole('button', { name: 'Salvar' }).click()
+  await expect(card).toContainText('30% de cada limite')
+
+  await expect(card).toContainText('Codex, GPT-5.6. Responde se a principal cair')
+  await card.getByRole('button', { name: 'Mudar a reserva' }).click()
+  await page.getByRole('dialog', { name: 'Reserva' }).getByRole('button', { name: 'Sem reserva' }).click()
+  await expect(card).toContainText('Nenhuma conta responde se a principal cair')
+
+  const limit = page.getByRole('region', { name: 'Limite de todos' })
+  const forDay = page.getByRole('spinbutton', { name: 'Limite por dia, em US$' })
+  await limit.getByRole('button', { name: 'Mudar limite' }).click()
+  await expect(forDay).toHaveValue('3')
+  await forDay.fill('5')
+  await forDay.press('Enter')
+  await expect(forDay).toHaveCount(0)
+  await limit.getByRole('button', { name: 'Mudar limite' }).click()
+  await expect(forDay).toHaveValue('5')
+  await expect(page.getByRole('spinbutton', { name: 'Limite do mês, em US$' })).toHaveValue('50')
+})

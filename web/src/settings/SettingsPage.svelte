@@ -30,6 +30,7 @@
   import ServicesCard from './ServicesCard.svelte'
   import SpendLimitCard from './SpendLimitCard.svelte'
   import ThemeCard from './ThemeCard.svelte'
+  import TightCard from './TightCard.svelte'
   import VaultCard from './VaultCard.svelte'
 
   type Props = { workspace: Workspace }
@@ -61,7 +62,8 @@
     {:else if name === 'servicos'}
       <ServicesCard providers={settings.providers} wanted={group === name} />
     {:else if name === 'limite'}
-      <SpendLimitCard limit={settings.limitUsd} {used} {estimated} wanted={group === name} />
+      <SpendLimitCard limit={settings.limitUsd} dayLimit={settings.dayLimitUsd} {used} {estimated} wanted={group === name} />
+      <TightCard {settings} {workspace} />
     {:else if name === 'avisos'}
       {#if app.owns}<NoticesCard notices={settings.notices} wanted={group === name} />{/if}
       <PlacesCard notices={settings.notices} sessions={settings.sessions} />

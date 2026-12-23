@@ -15,7 +15,7 @@
   import Spinner from '../ui/Spinner.svelte'
   import Switch from '../ui/Switch.svelte'
   import Tag from '../ui/Tag.svelte'
-  import AccountDialog from './AccountDialog.svelte'
+  import AccountEditor from './AccountEditor.svelte'
   import ItemRow from './ItemRow.svelte'
   import SettingsCard from './SettingsCard.svelte'
 
@@ -27,7 +27,6 @@
   const connecting = new Asking()
   /** The id of the account on the dialog, which may be one still to be made. */
   let editing = $state<string>()
-  let added: string | undefined
 
   const accounts = $derived(settings.accounts)
   const choices = $derived(settings.choices)
@@ -46,17 +45,6 @@
     return installed(one) ? (signsIn ? t.models.signedOut : t.models.noKey) : t.models.notInstalled
   }
 
-  function add() {
-    added = newId()
-    editing = added
-  }
-
-  /** One just made without a key is shown again, now with its command to sign in. */
-  function close() {
-    editing = accounts.find((one) => one.id === added && !one.account && one.command)?.id
-    added = undefined
-  }
-
   const choose = (change: Partial<Settings['choices']>) =>
     void asking.run(() => app.change({ type: 'setAccountChoices', ...choices, ...change }))
 </script>
@@ -71,7 +59,7 @@
 
 <SettingsCard group="modelos" {wanted}>
   {#snippet action()}
-    <IconButton icon="plus" label={t.accounts.add} look="field" size={narrow.current ? 44 : 36} iconSize={16} onclick={add} />
+    <IconButton icon="plus" label={t.accounts.add} look="field" size={narrow.current ? 44 : 36} iconSize={16} onclick={() => (editing = newId())} />
   {/snippet}
   {#if asking.failure || connecting.failure}<Alert>{asking.failure ?? connecting.failure}</Alert>{/if}
   <ul class="flex flex-col gap-2">
@@ -109,9 +97,4 @@
   </ul>
 </SettingsCard>
 
-{#if editing !== undefined}
-  {#key editing}
-    {const account = $derived(accounts.find((one) => one.id === editing))}
-    <AccountDialog id={editing} {account} {signsIn} installed={account !== undefined && installed(account)} onclose={close} />
-  {/key}
-{/if}
+<AccountEditor {settings} bind:id={editing} />

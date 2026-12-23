@@ -7,6 +7,7 @@ import bookmark from 'lucide-static/icons/bookmark.svg?raw'
 import chevronRight from 'lucide-static/icons/chevron-right.svg?raw'
 import copy from 'lucide-static/icons/copy.svg?raw'
 import cpu from 'lucide-static/icons/cpu.svg?raw'
+import lifeBuoy from 'lucide-static/icons/life-buoy.svg?raw'
 import link from 'lucide-static/icons/link.svg?raw'
 import externalLink from 'lucide-static/icons/external-link.svg?raw'
 import filePen from 'lucide-static/icons/file-pen.svg?raw'
@@ -21,6 +22,7 @@ import mail from 'lucide-static/icons/mail.svg?raw'
 import plane from 'lucide-static/icons/plane.svg?raw'
 import lock from 'lucide-static/icons/lock-keyhole.svg?raw'
 import receipt from 'lucide-static/icons/receipt.svg?raw'
+import refresh from 'lucide-static/icons/refresh-cw.svg?raw'
 import minus from 'lucide-static/icons/minus.svg?raw'
 import mousePointer from 'lucide-static/icons/mouse-pointer-2.svg?raw'
 import server from 'lucide-static/icons/server.svg?raw'
@@ -42,7 +44,9 @@ export const more = {
   bookmark: { svg: bookmark },
   chevronRight: { svg: chevronRight },
   copy: { svg: copy },
+  lifeBuoy: { svg: lifeBuoy },
   link: { svg: link },
+  refresh: { svg: refresh },
   cpu: { svg: cpu },
   externalLink: { svg: externalLink },
   filePen: { svg: filePen },

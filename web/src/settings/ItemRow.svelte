@@ -6,16 +6,18 @@
     detail: string
     /** Said of the detail when something is wrong with it. */
     wrong?: boolean
+    /** A sentence that is read whole, on as many lines as it takes. */
+    wrap?: boolean
     /** Opens the item, to change it. */
     onopen?: () => void
     end: Snippet
   }
-  let { title, detail, wrong = false, onopen, end }: Props = $props()
+  let { title, detail, wrong = false, wrap = false, onopen, end }: Props = $props()
 </script>
 
 {#snippet words()}
   <span class="block truncate leading-5 font-medium">{title}</span>
-  <span class={['block truncate text-12', wrong ? 'text-red-ink' : 'text-muted']}>{detail}</span>
+  <span class={['block', wrap ? 'text-13 leading-[18px]' : 'truncate text-12', wrong ? 'text-red-ink' : 'text-muted']}>{detail}</span>
 {/snippet}
 
 <li class="flex min-h-12 items-center gap-2.5">

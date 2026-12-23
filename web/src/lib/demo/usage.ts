@@ -36,7 +36,7 @@ export function usageOf(month: string, now: Date): MonthUsage {
         worked('dora', 23, 52, 3.2),
         worked('tobias', 18, 40, 2.1, 10),
       ],
-      sources: [from('conversation', 98, 12.6), from('unattended', 31, 4.2), from('team', 17, 1.6)],
+      sources: [from('conversation', 98, 11.3), from('unattended', 31, 4.9), from('team', 17, 2.2)],
     }
   }
   const before = year < now.getFullYear() || number < now.getMonth() + 1

@@ -44,6 +44,9 @@ export const demoSettings: Settings = {
   ],
   choices: { autoSwitch: false, autoWait: false },
   limitUsd: 50,
+  dayLimitUsd: 3,
+  keptPercent: 20,
+  spare: { engine: 'codex', model: 'GPT-5.6' },
   connectors: [
     { id: 'github', name: 'GitHub', address: 'https://mcp.example.com/github', on: true, tools: 14, signedIn: true },
     { id: 'agenda', name: 'Agenda', address: 'https://mcp.example.com/calendar', on: true, error: 'signInAgain' },
