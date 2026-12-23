@@ -8,6 +8,7 @@ use serde::Serialize;
 use crate::{
     App,
     access::{PAIR_LASTS, host_of},
+    house::{self, Network},
     https::Report,
     session::{Session, reply},
     tailnet::{PrivateNetwork, Trouble},
@@ -20,6 +21,9 @@ pub(crate) struct Places {
     /// The address at the computer of the server.
     local: String,
     private: PrivateNetwork,
+    /// Of the house. Absent where it cannot be reached from, such as a container.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    network: Option<Network>,
     /// The name of the address given at the start, of a server of one's own.
     #[serde(skip_serializing_if = "Option::is_none")]
     own: Option<String>,
@@ -41,25 +45,35 @@ pub(crate) struct Pairing {
     url: Option<String>,
 }
 
+/// One that is turned on and off from the screen.
+#[derive(Debug, Clone, Copy)]
+enum Address {
+    Private,
+    House,
+}
+
 impl Session {
     pub(crate) fn places(&self, request: u64, command: Command) {
         match command {
             Command::Places => self.places_later(request, None),
-            Command::SetPrivate { on, code } => {
-                // Turning it on takes the code from anyone, as it opens the server to more.
-                let allowed = if on {
-                    self.proven(code)
-                } else {
-                    self.prove(code)
-                };
-                match allowed {
-                    Ok(()) => self.places_later(request, Some(on)),
-                    Err(refused) => self.answer(request, Err(refused)),
-                }
-            }
+            Command::SetPrivate { on, code } => self.turn(request, Address::Private, on, code),
+            Command::SetNetwork { on, code } => self.turn(request, Address::House, on, code),
             Command::Pair => self.answer(request, self.pair().map(Some).map_err(Into::into)),
             // The connection brings no other here.
             _ => {}
+        }
+    }
+
+    /// Turning an address on takes the code from anyone, as it opens the server to more.
+    fn turn(&self, request: u64, address: Address, on: bool, code: Option<String>) {
+        let allowed = if on {
+            self.proven(code)
+        } else {
+            self.prove(code)
+        };
+        match allowed {
+            Ok(()) => self.places_later(request, Some((address, on))),
+            Err(refused) => self.answer(request, Err(refused)),
         }
     }
 
@@ -79,22 +93,27 @@ impl Session {
 
     /// Turns the private network as asked, and tells how it all is. Its program may take a
     /// while, and the tab goes on meanwhile.
-    fn places_later(&self, request: u64, turn: Option<bool>) {
+    fn places_later(&self, request: u64, turn: Option<(Address, bool)>) {
         let app = Arc::clone(&self.app);
         let sender = self.tab.sender();
         let needs_code = self.needs_code();
         self.app.spawn(async move {
-            let trouble = match turn {
-                Some(on) => turned(&app, on).await.err(),
-                None => None,
-            };
+            let (mut trouble, mut barrier) = (None, None);
+            match turn {
+                Some((Address::Private, on)) => trouble = turned(&app, on).await.err(),
+                Some((Address::House, on)) => barrier = house::turn(&app, on).await,
+                None => {}
+            }
             let access = &app.access;
             let mut private = app.tailnet.look(access.private().is_some()).await;
             // What did not work now says more than how it is.
             private.trouble = trouble.or(private.trouble);
+            let network = app.house.look().await;
+            let network = network.map(|network| network.failing(barrier));
             let places = Places {
                 local: access.local().to_owned(),
                 private,
+                network,
                 own: access.given().and_then(host_of).map(str::to_owned),
                 certificate: app.certificates.as_ref().map(|one| one.report()),
                 needs_code,

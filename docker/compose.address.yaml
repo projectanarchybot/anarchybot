@@ -1,0 +1,13 @@
+# Over compose.yaml, for a server with no name on the internet: ADDRESS is its address in numbers,
+# and the program serves HTTPS there by itself, with no server in front.
+services:
+  team:
+    command:
+      - --domain
+      - ${ADDRESS:?the address of this server on the internet, in numbers}
+      - --sign-in-with
+      - ${SIGN_IN_WITH:-docker compose --file docker/compose.yaml exec --user node team}
+    ports: ["80:80", "443:443"]
+
+  https:
+    profiles: ["never"]

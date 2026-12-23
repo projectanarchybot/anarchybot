@@ -4,6 +4,7 @@
 use std::fs;
 
 use super::{
+    https::free_port,
     pages::{Made, path_of},
     *,
 };
@@ -141,6 +142,56 @@ async fn the_private_network_is_turned_on_and_off_with_the_code() -> Result<()> 
     assert!(asked.contains(&format!("serve --bg --https=443 http://127.0.0.1:{port}")));
     assert!(asked.contains("serve --https=443 --set-path=/ off"));
     assert!(!asked.contains("funnel"), "{asked}");
+    running.server.shutdown().await;
+    Ok(())
+}
+
+fn set_network(on: bool, code: Option<&str>) -> Value {
+    json!({"type": "setNetwork", "on": on, "code": code})
+}
+
+#[tokio::test]
+async fn the_network_of_the_house_is_turned_on_with_the_code_and_is_there_after_a_restart()
+-> Result<()> {
+    let folders = Folders::new()?;
+    let mut config = folders.config(PING_EVERY);
+    config.port = free_port()?;
+    let running = Running::configured(folders, config.clone()).await?;
+    let mut tab = running.tab().await?;
+
+    let before = tab.places(json!({"type": "places"})).await?;
+    assert_eq!(before["network"]["on"], false);
+    let address = before["network"]["address"].as_str().context("nowhere")?;
+    assert!(TcpStream::connect(address).await.is_err());
+    let (_, reason) = tab.refusal(set_network(true, None)).await?;
+    assert_eq!(reason, "wrongCode");
+    let code = running.server.code();
+    let after = tab.places(set_network(true, Some(&code))).await?;
+    assert_eq!(after["network"], json!({"on": true, "address": address}));
+
+    // It answers to its own address alone: who comes by it is not at the computer.
+    let cookie = ("Cookie", running.cookie.as_str());
+    let reached = exchange(address, "GET", "/session", &[cookie], b"").await?;
+    assert!(reached.status < 300, "{}", reached.status);
+    let disguised = [cookie, ("Host", running.host.as_str())];
+    let disguised = exchange(address, "GET", "/session", &disguised, b"").await?;
+    assert_eq!(disguised.status, 403);
+
+    let Running {
+        server, folders, ..
+    } = running;
+    server.shutdown().await;
+    let running = Running::configured(folders, config).await?;
+    timeout(PATIENCE, async {
+        while TcpStream::connect(address).await.is_err() {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await?;
+    let mut tab = running.tab().await?;
+    let off = tab.places(set_network(false, None)).await?;
+    assert_eq!(off["network"], json!({"on": false, "address": address}));
+    assert!(TcpStream::connect(address).await.is_err());
     running.server.shutdown().await;
     Ok(())
 }

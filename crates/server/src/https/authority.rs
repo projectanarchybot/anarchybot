@@ -35,6 +35,8 @@ const ACCOUNT: &str = "account.json";
 const PATIENCE: Duration = Duration::from_secs(5 * 60);
 /// For the authority to check the name, and for the certificate to be made.
 const CHECKING: Duration = Duration::from_secs(90);
+/// What Let's Encrypt calls its certificates of six days, the only ones it gives for an address.
+const SHORT: &str = "shortlived";
 const LONGEST_WAIT: Duration = Duration::from_secs(60 * 60);
 /// The waits after each failure, in first waits; the last one stays. The authorities hold whoever
 /// fails to a few tries an hour.
@@ -162,8 +164,20 @@ impl Authority {
     /// The key and the chain of a new certificate for the name, and no other.
     async fn order(&self, certificates: &Certificates) -> Result<(String, String), Failure> {
         let account = self.account().await?;
-        let names = [Identifier::Dns(certificates.name.clone())];
-        let mut order = account.new_order(&NewOrder::new(&names)).await?;
+        let (name, short) = match certificates.address {
+            // An authority with no such kind is asked for what it gives.
+            Some(address) => (
+                Identifier::Ip(address),
+                account.profiles().any(|one| one.name == SHORT),
+            ),
+            None => (Identifier::Dns(certificates.name.clone()), false),
+        };
+        let names = [name];
+        let mut asked = NewOrder::new(&names);
+        if short {
+            asked = asked.profile(SHORT);
+        }
+        let mut order = account.new_order(&asked).await?;
         prove(&mut order, certificates).await?;
         let patient = RetryPolicy::new().timeout(CHECKING);
         if order.poll_ready(&patient).await? != OrderStatus::Ready {

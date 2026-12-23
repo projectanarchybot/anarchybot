@@ -324,6 +324,7 @@ export class DemoServer implements Connection {
     switch (question.type) {
       case 'places':
       case 'setPrivate':
+      case 'setNetwork':
       case 'pair':
         return this.#places.ask(question)
       case 'space':
