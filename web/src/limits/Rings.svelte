@@ -51,7 +51,7 @@
             {/if}
           </svg>
           {#if ring.left === 0}
-            <span class="text-red-ink"><Icon name="clock" size={16} /></span>
+            <span class="flex text-red-ink"><Icon name="clock" size={16} /></span>
           {:else}
             <span class="text-12 font-semibold tabular-nums">{ring.left}</span>
           {/if}
