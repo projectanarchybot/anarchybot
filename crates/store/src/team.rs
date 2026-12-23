@@ -401,6 +401,7 @@ pub(crate) fn errand(connection: &Connection, turn: TurnId) -> rusqlite::Result<
                 from: row.get(0)?,
                 task: row.get(1)?,
                 ceiling,
+                outside: false,
             })
         })
         .optional()

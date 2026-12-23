@@ -9,6 +9,7 @@ mod adjustments;
 mod agents;
 mod answer_sources;
 mod approvals;
+mod apps;
 mod arrangement;
 mod asked;
 mod asker;
@@ -24,12 +25,14 @@ mod calls;
 mod changes;
 mod chats;
 mod checks;
+mod connector_use;
 mod connectors;
 mod conversations;
 mod conversing;
 mod day;
 mod deeds;
 mod documents;
+mod engine_versions;
 mod error;
 mod facts;
 mod files;
@@ -37,7 +40,9 @@ mod flows;
 mod folders;
 mod fuzzy;
 mod general;
+mod going_back;
 mod groups;
+mod health;
 mod items;
 mod limits;
 mod live_pages;
@@ -45,6 +50,7 @@ mod logins;
 mod long;
 mod mail;
 mod memory;
+mod moments;
 mod moving;
 mod notices;
 mod overview;
@@ -78,7 +84,7 @@ mod writer;
 use std::{
     ffi::OsString,
     fs::{File, TryLockError},
-    path::Path,
+    path::{Path, PathBuf},
     sync::Arc,
     thread,
     time::{Duration, Instant},
@@ -92,6 +98,7 @@ pub use acp_tools::{AcpRelease, AcpTool};
 pub use adjustments::{Adjusted, Adjusting, Adjustment, Held, Removable};
 pub use answer_sources::{AnswerSource, ShownSource};
 pub use approvals::{Ask, Settled};
+pub use apps::{AppAnswer, AppAsk, AppKey};
 pub use arrangement::{Arrangeable, Arrangement, Move, Placed};
 pub use asked::counting;
 pub use automations::{
@@ -107,12 +114,14 @@ pub use browsers::Browser;
 pub use calendar::{CalendarObject, CalendarSource, CalendarSync, KeptObject};
 pub use calls::{Call, CallStart, Said};
 pub use chats::{Awaiting, Chat, ChatMessage, SEEN_FOR, TelegramBot, WhatsappNumber};
+pub use connector_use::ConnectorUse;
 pub use connectors::Connector;
 pub use conversations::{Removed, Sent};
 pub use conversing::{Quote, Reacted, Reaction, Sign, Trip, TripKind, Unnamed};
 pub use day::{Around, DayKept};
 pub use deeds::{Back, Deed, DeedDone};
 pub use documents::{Document, DocumentFound};
+pub use engine_versions::EngineVersion;
 pub use error::StoreError;
 pub use facts::{Fact, Former, PIN_ROOM};
 pub use files::{make_folder, open_to_agents};
@@ -123,6 +132,7 @@ pub use flows::{
 pub use folders::ConversationFolder;
 pub use fuzzy::plain;
 pub use general::{KeptDefaults, Looking, Pace};
+pub use going_back::{RestorePoint, earliest, go_back};
 pub use groups::Group;
 pub use items::{
     Advance, Author, DueItem, Item, ItemChange, ItemFilter, KindCount, ListChange, Money,
@@ -136,6 +146,7 @@ pub use live_pages::{
 pub use long::{LongView, Recap, SoFar, Topic};
 pub use mail::{MailAccount, MailAwaited, MailDraft, MailLook, MailMove, MailNews, MailServer};
 pub use memory::{MemoryPage, Origin, PageDraft, PageFound, PageName, PageVersion, Source};
+pub use moments::moments_folder;
 pub use moving::{Forget, ToMove, TypedAgain, copy_to_move, to_move};
 pub use notices::{NoticeKinds, NoticePreferences, PushSubscription};
 pub use overview::{Away, Coming, Home, ProjectUse, Ready};
@@ -215,6 +226,15 @@ impl Store {
             writer: Writer::start(connection, guard)?,
             readers: Arc::new(Readers::new(path.to_owned())),
         })
+    }
+
+    /// Begins a moment in the folder of the moments, and keeps in it what is saved from now on.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be copied there.
+    pub async fn keep_moments(&self, folder: PathBuf) -> Result<(), StoreError> {
+        self.writer.keep(folder).await
     }
 
     /// Waits until everything is saved, and lets another server open the database. Blocks.

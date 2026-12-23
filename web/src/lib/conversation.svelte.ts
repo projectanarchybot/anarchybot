@@ -25,6 +25,7 @@ export class MessageView {
   readonly id: string
   readonly agentId: string | undefined
   readonly routine: string | undefined
+  readonly app: string | undefined
   /** Which person wrote it. */
   readonly by: string | undefined
   readonly switched: Message['switched']
@@ -66,6 +67,7 @@ export class MessageView {
     this.id = message.id
     this.agentId = message.agentId
     this.routine = message.routine
+    this.app = message.app
     this.by = message.by
     this.switched = message.switched
     this.asked = message.asked
@@ -231,7 +233,7 @@ export class ConversationView {
     const known = this.message(message.id)
     if (!known) {
       // Where the person stopped is behind them, and what waited is read with this.
-      const written = message.agentId === undefined && message.routine === undefined
+      const written = message.agentId === undefined && message.routine === undefined && message.app === undefined
       if (written && (this.beside.recap || this.beside.offer)) this.beside = { from: this.beside.from, trips: this.beside.trips }
       this.messages = [...this.messages, new MessageView(message)]
     } else if (message.answered) known.answered = message.answered

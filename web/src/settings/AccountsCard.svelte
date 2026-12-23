@@ -4,6 +4,7 @@
   import { now } from '../lib/clock.svelte'
   import { comingAt } from '../lib/format'
   import type { AccountInfo, Settings } from '../lib/protocol'
+  import ToolsInDay from '../care/ToolsInDay.svelte'
   import { offersSignIn } from '../engines/signIn'
   import { modelGroups } from '../lib/page-agents'
   import { newId } from '../lib/route'
@@ -126,6 +127,7 @@
       {/snippet}
     </Field>
   {/if}
+  <ToolsInDay />
 </SettingsCard>
 
 <AccountEditor {settings} bind:id={editing} />

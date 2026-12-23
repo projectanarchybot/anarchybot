@@ -5,3 +5,6 @@ export async function atDrawingHour(page: Page): Promise<void> {
   await page.clock.setFixedTime(new Date('2026-12-22T09:41:00-03:00'))
   await page.addInitScript(() => localStorage.setItem('anarchy.seen', JSON.stringify({ since: 0, agents: [] })))
 }
+
+/** The minute after the latest thing the drawings of the care of the server show. */
+export const atCareHour = (page: Page) => page.clock.setFixedTime(new Date('2026-12-22T14:32:00-03:00'))

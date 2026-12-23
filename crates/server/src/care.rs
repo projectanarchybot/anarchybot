@@ -1,0 +1,324 @@
+//! What keeps the server well: what the owner asks about it, and what it looks at by itself.
+
+use std::{sync::Arc, time::Duration};
+
+use anarchy_core::{CoreError, ToolState, Who};
+use anarchy_store::{
+    AgentId, AppAsk, AppKey, ConnectorId, ConnectorUse, Engine, RestorePoint, StoreError, earliest,
+};
+use serde::Serialize;
+use tokio::time::{Instant, sleep};
+use tokio_util::sync::CancellationToken;
+use uuid::Uuid;
+
+use crate::{
+    App, apps, checkup, going_back, now,
+    session::Session,
+    space,
+    wire::{CareCommand, Payload},
+};
+
+/// How often the disk is looked at.
+const LOOK_EVERY: Duration = Duration::from_secs(60 * 60);
+const DAY: Duration = Duration::from_secs(24 * 60 * 60);
+/// Newer versions of the tools are asked for only once the server settled.
+const SETTLED: Duration = Duration::from_secs(10 * 60);
+
+/// What is answered to a [`CareCommand`].
+#[derive(Debug, Serialize)]
+#[serde(untagged)]
+pub(crate) enum Care {
+    Space(space::Space),
+    Moments(Moments),
+    ToolsInDay(ToolsInDay),
+    Checkup(checkup::Checkup),
+    Apps(Apps),
+    /// The one time a key is shown.
+    MadeKey {
+        key: String,
+        /// Where the app is to ask.
+        address: String,
+    },
+    AppAsks {
+        asks: Vec<Asked>,
+    },
+    ConnectorUses {
+        uses: Vec<Used>,
+    },
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Moments {
+    points: Vec<Point>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    earliest: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    went: Option<going_back::Went>,
+}
+
+#[derive(Debug, Serialize)]
+struct Point {
+    at: i64,
+    name: String,
+}
+
+#[derive(Debug, Serialize)]
+pub(crate) struct ToolsInDay {
+    on: bool,
+    tools: Vec<Tool>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Tool {
+    engine: Engine,
+    version: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    changed_at: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    failed: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+pub(crate) struct Apps {
+    keys: Vec<Key>,
+}
+
+#[derive(Debug, Serialize)]
+struct Key {
+    id: String,
+    name: String,
+    bots: Vec<AgentId>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    until: Option<i64>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Asked {
+    number: i64,
+    at: i64,
+    text: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    conversation_id: Option<anarchy_store::ConversationId>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    bot: Option<AgentId>,
+    refused: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    took_ms: Option<i64>,
+}
+
+#[derive(Debug, Serialize)]
+pub(crate) struct Used {
+    id: ConnectorId,
+    name: String,
+    calls: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    limit: Option<u32>,
+}
+
+impl From<RestorePoint> for Point {
+    fn from(point: RestorePoint) -> Self {
+        Self {
+            at: point.at,
+            name: point.name,
+        }
+    }
+}
+
+impl From<ToolState> for Tool {
+    fn from(tool: ToolState) -> Self {
+        Self {
+            engine: tool.engine,
+            version: tool.version,
+            changed_at: tool.changed_at,
+            failed: tool.failed,
+        }
+    }
+}
+
+impl From<AppKey> for Key {
+    fn from(key: AppKey) -> Self {
+        Self {
+            id: key.id,
+            name: key.name,
+            bots: key.bots,
+            until: key.until,
+        }
+    }
+}
+
+impl From<AppAsk> for Asked {
+    fn from(ask: AppAsk) -> Self {
+        Self {
+            number: ask.number,
+            at: ask.at,
+            text: ask.text,
+            conversation_id: ask.conversation_id,
+            bot: ask.bot,
+            refused: ask.refused,
+            took_ms: ask.took_ms,
+        }
+    }
+}
+
+impl From<ConnectorUse> for Used {
+    fn from(used: ConnectorUse) -> Self {
+        Self {
+            id: used.id,
+            name: used.name,
+            calls: used.calls,
+            limit: used.limit,
+        }
+    }
+}
+
+impl Session {
+    /// Measuring and checking take a while.
+    pub(crate) fn care(&self, request: u64, command: CareCommand) {
+        self.later(request, |app, who| async move {
+            asked(&app, &who, command).await.map(Payload::Care)
+        });
+    }
+}
+
+/// Does what was asked, and tells how things stand after it.
+async fn asked(app: &Arc<App>, who: &Who, command: CareCommand) -> Result<Care, CoreError> {
+    let core = &app.core;
+    match command {
+        CareCommand::Space => space_of(app).await,
+        CareCommand::CleanSpace => {
+            checkup::repair(app, who, checkup::Check::Disk).await?;
+            space_of(app).await
+        }
+        CareCommand::Moments => moments(app).await,
+        CareCommand::GoBack { at } => {
+            let copies = app.backups.folder().to_owned();
+            let reached = tokio::task::spawn_blocking(move || earliest(&copies)).await;
+            let reached = reached.map_err(|_| StoreError::Stopped)??;
+            if reached.is_none_or(|earliest| at < earliest) || at > now() {
+                return Err(CoreError::Invalid("nothing is kept of that moment"));
+            }
+            going_back::ask(&app.data, at).map_err(StoreError::from)?;
+            // What runs is cut: the database it writes to is about to be another.
+            app.restart(true);
+            moments(app).await
+        }
+        CareCommand::ToolsInDay => tools(app).await,
+        CareCommand::SetToolsInDay { on } => {
+            core.set_tools_in_day(on).await?;
+            tools(app).await
+        }
+        CareCommand::Checkup => Ok(Care::Checkup(checkup::look(app, who, now()).await?)),
+        CareCommand::Repair { check } => {
+            checkup::repair(app, who, check).await?;
+            Ok(Care::Checkup(checkup::look(app, who, now()).await?))
+        }
+        CareCommand::AppKeys => keys(app).await,
+        CareCommand::MakeAppKey { name, bots, until } => {
+            let (key, hash) = apps::new_key().map_err(|_| CoreError::Crypto)?;
+            let kept = AppKey {
+                id: Uuid::new_v4().to_string(),
+                name,
+                person: who.person.clone(),
+                bots,
+                until,
+            };
+            core.add_app_key(kept, hash).await?;
+            Ok(Care::MadeKey {
+                key,
+                address: format!("{}/mcp", app.access.address()),
+            })
+        }
+        CareCommand::RemoveAppKey { id } => {
+            core.remove_app_key(id).await?;
+            keys(app).await
+        }
+        CareCommand::AppAsks { id } => {
+            let asks = core.app_asks(id).await?;
+            Ok(Care::AppAsks {
+                asks: asks.into_iter().map(Into::into).collect(),
+            })
+        }
+        CareCommand::ConnectorUses => uses(app).await,
+        CareCommand::LimitConnector { id, limit } => {
+            core.limit_connector(id, limit).await?;
+            uses(app).await
+        }
+    }
+}
+
+async fn space_of(app: &App) -> Result<Care, CoreError> {
+    let (folders, old) = (app.folders.clone(), app.core.old_tool_versions());
+    let measured = tokio::task::spawn_blocking(move || folders.measure(&old)).await;
+    let measured = measured.map_err(|_| StoreError::Stopped)?;
+    Ok(Care::Space(measured.map_err(StoreError::from)?))
+}
+
+async fn moments(app: &App) -> Result<Care, CoreError> {
+    let copies = app.backups.folder().to_owned();
+    let reached = tokio::task::spawn_blocking(move || earliest(&copies)).await;
+    let points = app.core.restore_points().await?;
+    Ok(Care::Moments(Moments {
+        points: points.into_iter().map(Into::into).collect(),
+        earliest: reached.map_err(|_| StoreError::Stopped)??,
+        went: app.went,
+    }))
+}
+
+async fn tools(app: &App) -> Result<Care, CoreError> {
+    let (on, tools) = app.core.tools_in_day().await?;
+    Ok(Care::ToolsInDay(ToolsInDay {
+        on,
+        tools: tools.into_iter().map(Into::into).collect(),
+    }))
+}
+
+async fn keys(app: &App) -> Result<Care, CoreError> {
+    let keys = app.core.app_keys().await?;
+    Ok(Care::Apps(Apps {
+        keys: keys.into_iter().map(Into::into).collect(),
+    }))
+}
+
+async fn uses(app: &App) -> Result<Care, CoreError> {
+    let uses = app.core.connector_uses().await?;
+    Ok(Care::ConnectorUses {
+        uses: uses.into_iter().map(Into::into).collect(),
+    })
+}
+
+/// Tells once when the disk gets full, and once a day looks for newer versions of the tools,
+/// until told to stop.
+pub(crate) async fn watch(app: Arc<App>, stop: CancellationToken) {
+    let mut told = false;
+    let mut looked: Option<Instant> = None;
+    let mut wait = SETTLED;
+    loop {
+        tokio::select! {
+            () = stop.cancelled() => break,
+            () = sleep(wait) => {}
+        }
+        wait = LOOK_EVERY;
+        match space::disk(&app.folders.data) {
+            Ok((used, total)) => {
+                let full = space::is_full(used, total);
+                if full && !told {
+                    app.core.disk_is_filling();
+                }
+                told = full;
+            }
+            Err(error) => tracing::warn!(%error, "could not look at the disk"),
+        }
+        if looked.is_none_or(|at| at.elapsed() >= DAY) {
+            looked = Some(Instant::now());
+            if let Err(error) = app.core.keep_tools_in_day().await {
+                tracing::warn!(
+                    error = &error as &dyn std::error::Error,
+                    "could not keep the tools in day"
+                );
+            }
+        }
+    }
+}

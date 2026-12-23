@@ -23,6 +23,7 @@ import type {
   Reason,
   Refused,
   ReplyTo,
+  LinkQuality,
   ServerEvent,
   Settings,
   SettingsQuestion,
@@ -262,6 +263,10 @@ export class App {
 
   ask<Q extends Question>(question: Q): Promise<ReplyTo<Q['type']>> {
     return this.#connection.ask(question)
+  }
+
+  linkQuality(): LinkQuality | undefined {
+    return this.#connection.linkQuality?.()
   }
 
   /** Asks for the settings, or changes one, and keeps how they stand after it. */

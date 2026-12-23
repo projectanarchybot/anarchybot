@@ -58,7 +58,8 @@ pub(crate) struct ToolsRun {
 pub(crate) struct Engines {
     /// See [`Settings::search_tools`](crate::Settings::search_tools).
     search_tools: bool,
-    pub(crate) programs: Programs,
+    /// A newer version may take the place of one while the server runs.
+    programs: sync::RwLock<Programs>,
     /// Where Codex keeps its own things, apart from the person's.
     codex_home: PathBuf,
     accounts: AccountFolders,
@@ -111,7 +112,7 @@ impl Engines {
     ) -> Self {
         Self {
             search_tools,
-            programs,
+            programs: sync::RwLock::new(programs),
             codex_home,
             accounts,
             runner: tools.runner,
@@ -122,6 +123,36 @@ impl Engines {
             acp: AcpPool::default(),
             codex: Mutex::default(),
             translator: OnceCell::new(),
+        }
+    }
+
+    /// The program of a tool with accounts, as it is now.
+    pub(crate) fn program(&self, engine: Engine) -> PathBuf {
+        // What is kept under this lock is whole at every moment.
+        let programs = self.programs.read().unwrap_or_else(PoisonError::into_inner);
+        match engine {
+            Engine::Codex => programs.codex.clone(),
+            _ => programs.claude.clone(),
+        }
+    }
+
+    pub(crate) fn set_program(&self, engine: Engine, program: PathBuf) {
+        let mut programs = self
+            .programs
+            .write()
+            .unwrap_or_else(PoisonError::into_inner);
+        match engine {
+            Engine::Codex => programs.codex = program,
+            _ => programs.claude = program,
+        }
+    }
+
+    /// Ends what waits with the program a tool had. What is running keeps it until it ends.
+    pub(crate) async fn changed(&self, engine: Engine) {
+        self.forget_warm();
+        match engine {
+            Engine::Codex => self.codex.lock().await.clear(),
+            _ => self.claude.clear(),
         }
     }
 
@@ -579,8 +610,7 @@ impl Engines {
     /// What kept a folder a tool needs from being made keeps the tool from starting.
     pub(crate) fn not_started(&self, engine: Engine, source: io::Error) -> EngineError {
         let program = match engine {
-            Engine::Claude => self.programs.claude.display().to_string(),
-            Engine::Codex => self.programs.codex.display().to_string(),
+            Engine::Claude | Engine::Codex => self.program(engine).display().to_string(),
             Engine::Acp => "tool".to_owned(),
         };
         EngineError::Spawn { program, source }

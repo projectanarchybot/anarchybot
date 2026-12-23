@@ -30,7 +30,8 @@ test('a group, a folder and a flow of three steps that waits', async ({ page, se
   await makeFolder(page, 'Site', list)
   // The folder pushes the conversation down as it arrives.
   await expect(list.getByRole('button', { name: /^Site/ })).toBeVisible()
-  await list.getByRole('link', { name: 'echo Oi.' }).dragTo(list.getByRole('button', { name: /^Site/ }))
+  // The row of the bot may still name it too, until what was said last arrives.
+  await list.getByRole('link', { name: 'echo Oi.', exact: true }).dragTo(list.getByRole('button', { name: /^Site/ }))
   await expect(list.getByRole('button', { name: /^Site/ })).toContainText('1')
 
   await page.evaluate(() => (location.hash = '#/fluxos/novo'))

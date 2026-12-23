@@ -1,0 +1,89 @@
+/** How the made-up server is looked after, with what the drawing shows. */
+import type { AppAsk, AppKey, CareQuestion, Checkup, ConnectorUse, Space, ToolsInDay } from '../protocol'
+import { at, DAY, yesterday } from './data'
+
+const GB = 1_000_000_000
+
+/** The next 30th of January, the whole of the day. */
+function endOfKey(): number {
+  const end = new Date()
+  end.setMonth(0, 30)
+  end.setHours(23, 59, 59, 999)
+  if (end.getTime() < Date.now()) end.setFullYear(end.getFullYear() + 1)
+  return end.getTime()
+}
+
+const asks: AppAsk[] = [
+  { number: 3, at: at(14, 20), text: 'Resumir as notas da reunião', bot: 'ivo', refused: false, tookMs: 40_000 },
+  { number: 2, at: at(11, 5), text: 'Apagar a pasta “Antigos”', bot: 'ivo', refused: true },
+  { number: 1, at: at(9, 42), text: 'Conferir um texto', bot: 'ivo', refused: false, tookMs: 60_000 },
+]
+
+export class DemoCare {
+  #space: Space = { total: 120 * GB, used: 38 * GB, files: 21 * GB, backups: 9 * GB, voice: 5 * GB, cleanable: 3 * GB }
+  #checkup: Checkup = { ok: 11, problems: [{ kind: 'backup', days: 3 }] }
+  #tools: ToolsInDay = {
+    on: true,
+    tools: [
+      { engine: 'claude', version: '2.1.0', changedAt: at(3, 10) },
+      { engine: 'codex', version: '0.148.0', failed: '0.149.0' },
+    ],
+  }
+  #keys: AppKey[] = [
+    { id: 'editor', name: 'Editor do trabalho', bots: ['ivo'], until: endOfKey() },
+    { id: 'casa', name: 'Servidor de casa', bots: ['dora'] },
+  ]
+  #uses: ConnectorUse[] = [
+    { id: 'github', name: 'GitHub', calls: 42 },
+    { id: 'agenda', name: 'Agenda', calls: 0 },
+    { id: 'banco', name: 'Banco de teste', calls: 3, limit: 100 },
+  ]
+  /** The moment gone back to, which the made-up server only says it took. */
+  #went: { at: number; failed: boolean } | undefined
+
+  answer(question: CareQuestion): unknown {
+    switch (question.type) {
+      case 'cleanSpace':
+        this.#space = { ...this.#space, used: this.#space.used - this.#space.cleanable, cleanable: 0 }
+        return this.#space
+      case 'space':
+        return this.#space
+      case 'goBack':
+        this.#went = { at: question.at, failed: false }
+        return this.#moments()
+      case 'moments':
+        return this.#moments()
+      case 'setToolsInDay':
+        this.#tools = { ...this.#tools, on: question.on }
+        return this.#tools
+      case 'toolsInDay':
+        return this.#tools
+      case 'repair':
+        this.#checkup = { ok: this.#checkup.ok + 1, problems: this.#checkup.problems.filter((one) => one.kind !== question.check) }
+        return this.#checkup
+      case 'checkup':
+        return this.#checkup
+      case 'makeAppKey': {
+        const { name, bots, until } = question
+        this.#keys = [...this.#keys, { id: name, name, bots, ...(until !== undefined && { until }) }]
+        return { key: 'anb-exemplo-4f2a9c1d7b6e4a50', address: 'http://localhost:4317/mcp' }
+      }
+      case 'removeAppKey':
+        this.#keys = this.#keys.filter((key) => key.id !== question.id)
+        return { keys: this.#keys }
+      case 'appKeys':
+        return { keys: this.#keys }
+      case 'appAsks':
+        return { asks: question.id === 'editor' ? asks : [] }
+      case 'limitConnector':
+        this.#uses = this.#uses.map((one) => (one.id === question.id ? { ...one, limit: question.limit } : one))
+        return { uses: this.#uses }
+      case 'connectorUses':
+        return { uses: this.#uses }
+    }
+  }
+
+  #moments() {
+    return { points: [{ at: at(14, 31), name: 'Viagem' }], earliest: yesterday(0) - 2 * DAY, ...(this.#went && { went: this.#went }) }
+  }
+}

@@ -29,6 +29,7 @@ import {
   type Keep,
   type Sound,
   type Look,
+  type LinkQuality,
 } from './protocol'
 import { remembered } from './storage'
 
@@ -42,6 +43,8 @@ const STEADY_MS = 5000
 const CALL_WAITS_MS = [1000, 2000, 4000, 8000, 15_000]
 /** Under which the tab keeps the project the person chose. */
 const PROJECT_KEY = 'project'
+/** Delays kept to tell how the way is now. */
+const DELAYS = 10
 /** Kept once this browser was in, to tell an expired session from a first visit. */
 const ENTERED_KEY = 'entered'
 /** The close code of a session that was ended. */
@@ -49,6 +52,8 @@ const ENDED = 1008
 
 type Waiting = {
   frame: Command & { request: number }
+  /** When it was written, to tell how long the answer takes. Absent when it waited for a connection. */
+  sent?: number
   /** Only for questions. */
   asker?: { resolve: (value: unknown) => void; reject: (reason: Error) => void }
 }
@@ -92,6 +97,7 @@ export class LiveServer implements Connection {
   #welcomedAt: number | undefined
   #retry: ReturnType<typeof setTimeout> | undefined
   #call: CallListener | undefined
+  #quality: LinkQuality = { delays: [], drops: [] }
 
   constructor(address: string) {
     this.#address = address
@@ -235,6 +241,10 @@ export class LiveServer implements Connection {
     return connectTerminal(this.#address, id, events, (question) => this.ask(question))
   }
 
+  linkQuality(): LinkQuality {
+    return this.#quality
+  }
+
   onCall(listener?: CallListener): void {
     this.#call = listener
   }
@@ -262,7 +272,10 @@ export class LiveServer implements Connection {
       this.#write({ type: 'start', run: this.#run, projectId: this.#projectId, zone: Intl.DateTimeFormat().resolvedOptions().timeZone, open: [...this.#shown].map(([id, seq]) => ({ id, seq })) })
       this.#writeLook()
       if (this.#watched !== undefined) this.#writeWatched()
-      for (const { frame } of this.#waiting.values()) this.#write(frame)
+      for (const waiting of this.#waiting.values()) {
+        waiting.sent = undefined
+        this.#write(waiting.frame)
+      }
     }
     socket.onmessage = ({ data }: MessageEvent<string | ArrayBuffer>) => {
       if (typeof data === 'string') this.#receive(JSON.parse(data) as ServerFrame)
@@ -274,6 +287,8 @@ export class LiveServer implements Connection {
   /** A browser is not told why a connection was refused, so the server is asked whether it may come in at all. */
   async #fell(code: number): Promise<void> {
     const welcomed = this.#welcomedAt !== undefined
+    // A tab out of sight is put to sleep by the browser, which says nothing of the way.
+    if (welcomed && code !== ENDED && document.visibilityState === 'visible') this.#quality.drops.push(Date.now())
     if ((!welcomed || code === ENDED) && (await lockedOut())) {
       this.#welcomedAt = undefined
       this.#emit({ type: 'link', link: { state: 'signedOut', expired: remembered.read(ENTERED_KEY) !== undefined } })
@@ -359,7 +374,8 @@ export class LiveServer implements Connection {
       }
     }
     const frame = { ...command, request: ++this.#requests }
-    this.#waiting.set(frame.request, { frame, asker })
+    const sent = this.#socket?.readyState === WebSocket.OPEN ? performance.now() : undefined
+    this.#waiting.set(frame.request, { frame, asker, sent })
     this.#write(frame)
   }
 
@@ -397,7 +413,8 @@ export class LiveServer implements Connection {
     const waiting = this.#waiting.get(reply.request)
     if (!waiting) return
     this.#waiting.delete(reply.request)
-    const { frame, asker } = waiting
+    const { frame, asker, sent } = waiting
+    if (sent !== undefined) this.#quality.delays = [...this.#quality.delays.slice(1 - DELAYS), performance.now() - sent]
     const { error, reason = 'server' } = reply
     if (error !== undefined) console.warn(`the server refused to ${frame.type}: ${error}`)
 

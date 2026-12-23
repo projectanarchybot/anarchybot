@@ -855,6 +855,7 @@ mod tests {
             reactions: Vec::new(),
             next: None,
             news: None,
+            app: None,
             sourced: false,
         }
     }

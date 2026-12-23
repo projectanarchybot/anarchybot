@@ -124,6 +124,11 @@ impl Engines {
         !self.accounts.owned
     }
 
+    /// The tools run somewhere this program does not look after, as in a container.
+    pub(crate) fn run_elsewhere(&self) -> bool {
+        self.is_held() || self.runner.is_some()
+    }
+
     /// A service of models runs through Codex, in a folder that holds nobody's sign-in: none may
     /// ever be sent to a third party.
     pub(crate) fn service_access(&self, service: &Provider, key: Option<Secret>) -> Access {
@@ -183,12 +188,12 @@ impl Engines {
 
     /// The tool of an account, pointed at its folder.
     pub(crate) fn launch(&self, access: &Access, cwd: impl Into<PathBuf>) -> Launch {
-        let (program, variable) = match access.engine {
-            Engine::Claude => (&self.programs.claude, "CLAUDE_CONFIG_DIR"),
-            Engine::Codex => (&self.programs.codex, "CODEX_HOME"),
+        let variable = match access.engine {
+            Engine::Claude => "CLAUDE_CONFIG_DIR",
+            Engine::Codex => "CODEX_HOME",
             Engine::Acp => return self.tool_launch(access, cwd.into()),
         };
-        let mut launch = Launch::new(program, cwd);
+        let mut launch = Launch::new(self.program(access.engine), cwd);
         if let Home::Own(folder) = &access.home {
             launch.env.push((variable.into(), folder.clone().into()));
         }
