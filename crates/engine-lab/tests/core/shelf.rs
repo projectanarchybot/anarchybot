@@ -263,3 +263,16 @@ async fn a_service_outside_brings_and_takes_files_and_a_picture_is_kept() -> Res
     assert_eq!(kept, [("contrato.txt".to_owned(), b"aluguel".to_vec())]);
     Ok(())
 }
+
+#[tokio::test]
+async fn a_bot_of_codex_is_shown_a_picture_with_what_it_is_asked() -> Result<()> {
+    let (team, nina) = team_of_one(Engine::Codex, 4).await?;
+    let conversation = converse_and_wait(&team, &nina, "echo ok").await?;
+    brought(&team, &conversation, "foto.png", b"\x89PNG\r\n\x1a\nx").await?;
+    send_and_wait(&team, &conversation, &nina, "seen").await?;
+
+    let messages = messages(&team, &conversation).await?;
+    let answer = messages.last().context("no answer")?;
+    assert_eq!(answer.text, "seen: png");
+    Ok(())
+}

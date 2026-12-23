@@ -28,6 +28,9 @@ pub(crate) const INCOMING: &str = ".incoming";
 const ORPHANS_WAIT_MS: i64 = 24 * 60 * 60 * 1000;
 /// Enough of a file to tell what it is.
 const HEAD: usize = 8 * 1024;
+/// What a turn is shown of pictures, so that it does not grow without end.
+const MOST_PICTURES: usize = 10;
+const LARGEST_PICTURE: i64 = 20 * 1024 * 1024;
 /// Past this a PDF is kept without its pages being counted, which takes it whole into memory.
 const COUNTED: u64 = 64 * 1024 * 1024;
 const LONGEST_NAME: usize = 200;
@@ -257,6 +260,30 @@ impl Files {
             }
         }
         told
+    }
+
+    /// The pictures among the files [`Files::told`] tells of, the latest ones of those a model sees.
+    pub(crate) fn pictures(
+        &self,
+        conversation_id: &ConversationId,
+        files: &[Attached],
+        all: bool,
+    ) -> Vec<PathBuf> {
+        let mut pictures: Vec<_> = files
+            .iter()
+            .rev()
+            .filter(|file| all || file.is_new)
+            .map(|file| &file.attachment)
+            .filter(|file| {
+                file.kind == AttachmentKind::Image
+                    && file.made.is_none()
+                    && file.bytes <= LARGEST_PICTURE
+            })
+            .take(MOST_PICTURES)
+            .map(|file| self.path(conversation_id, file))
+            .collect();
+        pictures.reverse();
+        pictures
     }
 
     /// Removes what no attachment accounts for: cut uploads and what was forgotten.

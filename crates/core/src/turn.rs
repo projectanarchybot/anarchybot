@@ -872,6 +872,9 @@ impl Inner {
                     session,
                     briefing: &began,
                     prompt: &news,
+                    pictures: self
+                        .files
+                        .pictures(&turn.conversation_id, &turn.files, false),
                     in_call,
                 },
                 &files,
@@ -916,6 +919,9 @@ impl Inner {
                     session: None,
                     briefing: &current,
                     prompt: &story,
+                    pictures: self
+                        .files
+                        .pictures(&turn.conversation_id, &turn.files, true),
                     in_call,
                 },
                 &files,
