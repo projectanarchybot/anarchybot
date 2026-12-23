@@ -1148,6 +1148,7 @@ const pt = {
     refuse: 'Recusar',
     accept: 'Ligar',
     proposed: 'Um bot propôs esta automação. Ela só funciona depois que você ligar.',
+    replaces: (routine: string) => `Ao ligar, a rotina “${routine}” para.`,
     none: 'Nenhuma automação ainda.',
     choose: 'Escolha uma automação, comece por um exemplo ou crie uma do zero.',
     never: 'Ainda não funcionou.',

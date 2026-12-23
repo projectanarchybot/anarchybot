@@ -1141,6 +1141,7 @@ const en: PageWords = {
     refuse: 'Refuse',
     accept: 'Turn on',
     proposed: 'A bot proposed this automation. It only works once you turn it on.',
+    replaces: (routine: string) => `Turning it on stops the routine “${routine}”.`,
     none: 'No automations yet.',
     choose: 'Choose an automation, start from an example or make one from scratch.',
     never: 'It has not run yet.',

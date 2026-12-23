@@ -461,11 +461,14 @@ async fn an_automation_takes_the_place_of_a_routine_only_with_a_yes() -> Result<
 
     let automations = team.core.automations(Some(PersonId::owner())).await?;
     let proposed = automations.first().context("nothing proposed")?;
+    assert_eq!(proposed.replaces.as_deref(), Some("Avisos"));
     team.core
         .set_automation(PersonId::owner(), proposed.plan.id.clone(), true)
         .await?;
 
     let routine = kept(&team).await?;
     assert_eq!((routine.plan.on, routine.next), (false, None));
+    let automations = team.core.automations(Some(PersonId::owner())).await?;
+    assert!(automations.iter().all(|one| one.replaces.is_none()));
     Ok(())
 }

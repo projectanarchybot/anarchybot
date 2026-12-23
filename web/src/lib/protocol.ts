@@ -676,6 +676,8 @@ export type Automation = AutomationPlan & {
   projectId: string
   /** A bot proposed it and it waits to be turned on. */
   proposed?: true
+  /** The name of the routine that turns off when this one is turned on. */
+  replaces?: string
   /** Why it turned itself off. */
   off?: 'agent' | 'folder' | 'often'
   /** Where it was proposed. */

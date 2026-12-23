@@ -147,7 +147,7 @@
       <!-- Centered while it fits, and from the top once it does not. -->
       <div class="my-auto flex w-full max-w-165 flex-col items-center">
         {#if saving.failure}<Alert class="mb-4 w-full">{saving.failure}</Alert>{/if}
-        {#if automation?.proposed}<p class="mb-4 w-full text-muted">{words.proposed}</p>{/if}
+        {#if automation?.proposed}<p class="mb-4 w-full text-muted">{words.proposed}{automation.replaces ? ` ${words.replaces(automation.replaces)}` : ''}</p>{/if}
         {#if automation?.off}<p class="mb-4 w-full rounded-[14px] bg-orange-soft px-4 py-3 text-orange-ink">{words.off[automation.off]}</p>{/if}
         <fieldset class="contents" disabled={!app.participates}>
           <ol class="flex w-full flex-col [&>li+li]:relative [&>li+li]:mt-6 [&>li+li]:before:absolute [&>li+li]:before:-top-6.5 [&>li+li]:before:left-1/2 [&>li+li]:before:h-6 [&>li+li]:before:w-0.75 [&>li+li]:before:-translate-x-1/2 [&>li+li]:before:bg-outline">

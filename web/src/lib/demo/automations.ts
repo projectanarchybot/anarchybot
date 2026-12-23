@@ -41,6 +41,7 @@ export const demoAutomations: Automation[] = [
     ask: 'always',
     on: false,
     proposed: true,
+    replaces: 'Contas que vencem',
     projectId: 'agenda',
     times: 0,
     runs: [],
@@ -54,7 +55,7 @@ export function changeAutomations(list: Automation[], question: AutomationQuesti
       return replaced(list, { projectId: 'agenda', times: 0, runs: [], ...known, ...question.automation })
     }
     case 'setAutomation':
-      return list.map((one) => (one.id === question.id ? { ...one, on: question.on, proposed: undefined, off: undefined } : one))
+      return list.map((one) => (one.id === question.id ? { ...one, on: question.on, proposed: undefined, replaces: undefined, off: undefined } : one))
     case 'removeAutomation':
       return without(list, question.id)
     default:
