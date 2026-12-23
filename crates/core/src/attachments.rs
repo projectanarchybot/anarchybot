@@ -38,6 +38,7 @@ const LARGEST_PICTURE: i64 = 20 * 1024 * 1024;
 /// Past this a PDF is kept without its pages being counted, which takes it whole into memory.
 const COUNTED: u64 = 64 * 1024 * 1024;
 const LONGEST_NAME: usize = 200;
+const LONGEST_ENDING: usize = 10;
 /// Two minutes of the recordings of the page, which are 32,000 bytes a second.
 const LONG_RECORDING: i64 = 2 * 60 * 32_000;
 /// What comes with the words of a long one.
@@ -553,13 +554,19 @@ async fn remove_if_there(path: &Path) -> io::Result<()> {
     }
 }
 
-/// A name as it is shown: what the person typed, without what cannot be seen.
+/// A name as it is shown: what the person typed, without what cannot be seen. A long one is cut
+/// before its ending, which says what the file is.
 fn shown(name: &str) -> String {
-    let name: String = name
-        .chars()
-        .filter(|one| !one.is_control())
-        .take(LONGEST_NAME)
-        .collect();
+    let mut name: Vec<char> = name.chars().filter(|one| !one.is_control()).collect();
+    if name.len() > LONGEST_NAME {
+        let ending = name.iter().rposition(|one| *one == '.');
+        let kept = ending
+            .map(|at| name.len() - at)
+            .filter(|length| *length <= LONGEST_ENDING)
+            .unwrap_or(0);
+        name.drain(LONGEST_NAME - kept..name.len() - kept);
+    }
+    let name: String = name.into_iter().collect();
     if name.trim().is_empty() {
         "file".to_owned()
     } else {

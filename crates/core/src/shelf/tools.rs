@@ -97,7 +97,6 @@ impl From<Given> for Content {
 }
 
 #[derive(Debug, Deserialize)]
-#[serde(tag = "tool", content = "input")]
 pub(crate) enum ShelfRequest {
     #[serde(rename = "file_open")]
     Open(Opening),

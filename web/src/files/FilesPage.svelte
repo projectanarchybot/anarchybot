@@ -200,8 +200,8 @@
 {/snippet}
 
 {#if narrow.current && opened}
-  <main class="flex min-h-0 flex-1 flex-col">
-    {#key opened.id}<OpenFile {workspace} file={opened} {rev} />{/key}
+  <main class="flex min-h-0 min-w-0 flex-1 flex-col">
+    {#key opened.id}<OpenFile {workspace} file={opened} {rev} alone />{/key}
   </main>
 {:else if narrow.current}
   <SectionPage app="arquivos" back={APPS} aside={bringing}>
@@ -223,9 +223,10 @@
     </main>
   {/if}
   {#if opened}
-    <aside class="flex min-h-0 w-118.5 flex-none flex-col max-wide:w-auto max-wide:min-w-0 max-wide:flex-1" aria-label={titleOf(opened.name)}>
-      {#key opened.id}<OpenFile {workspace} file={opened} {rev} />{/key}
-    </aside>
+    <!-- Where it takes the place of the list it is what the page is about. -->
+    <svelte:element this={wide.current ? 'aside' : 'main'} class="flex min-h-0 w-118.5 flex-none flex-col max-wide:w-auto max-wide:min-w-0 max-wide:flex-1" aria-label={titleOf(opened.name)}>
+      {#key opened.id}<OpenFile {workspace} file={opened} {rev} alone={!wide.current} />{/key}
+    </svelte:element>
   {/if}
 {/if}
 

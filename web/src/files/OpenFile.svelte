@@ -17,8 +17,8 @@
   import Sheet from './Sheet.svelte'
   import TextFile from './TextFile.svelte'
 
-  type Props = { workspace: Workspace; file: FileEntry; rev: string }
-  let { workspace, file, rev }: Props = $props()
+  type Props = { workspace: Workspace; file: FileEntry; rev: string; alone?: boolean }
+  let { workspace, file, rev, alone = false }: Props = $props()
 
   const app = useApp()
   const doing = new Asking()
@@ -59,7 +59,7 @@
 <div class="flex min-h-0 flex-1 flex-col overflow-hidden mid:rounded-[24px] mid:surface">
   <header class="flex flex-none items-center gap-1.5 px-5 pt-5 pb-3.5 max-mid:px-3 max-mid:pt-3">
     <div class="min-w-0 flex-1">
-      <h2 class="truncate text-18 font-semibold">{titleOf(file.name)}</h2>
+      <svelte:element this={alone ? 'h1' : 'h2'} class="truncate text-18 font-semibold">{titleOf(file.name)}</svelte:element>
       <p class="truncate text-13 leading-4.5 text-muted">{said}</p>
     </div>
     {#if sort === 'sheet' || sort === 'text'}<IconButton icon={more.history} label={t.shelf.versions} size={44} onclick={() => void showHistory()} />{/if}

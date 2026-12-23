@@ -643,9 +643,6 @@ export class DemoServer implements Connection {
         this.#automations = changeAutomations(this.#automations, question)
         if (question.type !== 'automations') this.#setWorkspace({ automationsRev: (this.#workspace.automationsRev ?? 0) + 1 })
         return { list: this.#automations, public: false }
-      case 'facts':
-      case 'factHistory':
-      case 'memoryFindings':
       case 'files':
       case 'sheet':
       case 'fileText':
@@ -665,6 +662,9 @@ export class DemoServer implements Connection {
       case 'setLargestFile':
         this.#setWorkspace({ largestFile: question.bytes })
         return this.#settings
+      case 'facts':
+      case 'factHistory':
+      case 'memoryFindings':
       case 'documentFiles':
         return this.#memory.known.answer(question)
       case 'correctFact':

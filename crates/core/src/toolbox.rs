@@ -1100,7 +1100,11 @@ impl Inner {
             conversation_id: conversation_id.clone(),
             answer: answer.clone(),
         };
-        offered.extend(shelf_tools().into_iter().map(OfferedTool::rare));
+        // A conversation without files pays nothing for the tools that open them.
+        let files = self.store.attachments(conversation_id.clone()).await;
+        if files.is_ok_and(|files| !files.is_empty()) {
+            offered.extend(shelf_tools().into_iter().map(OfferedTool::rare));
+        }
         let bench = Bench {
             inner: Arc::clone(self),
             turn: turn_id,
