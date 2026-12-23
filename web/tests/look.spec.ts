@@ -249,6 +249,18 @@ const browsing = (prefix: string, size?: Screen['size']): Screen[] =>
     { name: 'navegador-assumido', prepare: takeOver },
   ].map((screen) => ({ ...screen, name: `${prefix}${screen.name}`, path: '/?scene=still#/navegador/pix', size }))
 
+const limitsWindow = async (page: Page) => {
+  await press(page, 'Limites das contas')
+  await expect(page.getByRole('region', { name: 'Gemini' })).toBeVisible()
+}
+
+const limitsEnd = async (page: Page) => page.getByRole('button', { name: 'Adicionar conta' }).scrollIntoViewIfNeeded()
+
+const sourcesShown = async (page: Page) => page.getByRole('heading', { name: 'De onde veio' }).scrollIntoViewIfNeeded()
+
+/** The hour of the drawings of the limits. */
+const limitsDay = (page: Page) => page.clock.setFixedTime(new Date('2026-12-22T14:33:00-03:00'))
+
 /** The browser logs the answer that asks for the code. */
 const REFUSED_SESSION = /status of 401/
 
@@ -408,6 +420,18 @@ const screens: Screen[] = [
   { name: 'uso', path: '/?scene=still#/uso', prepare: usageLoaded },
   { name: 'tablet-uso', path: '/?scene=still#/uso', size: tablet, prepare: usageLoaded },
   { name: 'celular-uso', path: '/?scene=still#/uso', size: phone, prepare: usageListed },
+  ...[
+    { name: 'contas-limites', path: '/?scene=still#/uso', prepare: limitsWindow },
+    { name: 'tablet-contas-limites', path: '/?scene=still#/uso', size: tablet, prepare: limitsWindow },
+    { name: 'celular-contas-limites', path: '/?scene=still#/limites', size: phone, prepare: appears('heading', 'Gemini') },
+    { name: 'celular-contas-limites-fim', path: '/?scene=still#/limites', size: phone, prepare: limitsEnd },
+    { name: 'uso-origem', path: '/?scene=still#/uso', prepare: sourcesShown },
+    { name: 'celular-uso-origem', path: '/?scene=still#/uso', size: phone, prepare: sourcesShown },
+    { name: 'config-aperto', path: '/?scene=still#/configuracoes/limite', prepare: settingsLoaded },
+    { name: 'config-parte', path: '/?scene=still#/configuracoes', prepare: opening('Mudar a parte guardada') },
+    { name: 'config-reserva', path: '/?scene=still#/configuracoes', prepare: opening('Mudar a reserva') },
+    { name: 'config-limite-dia', path: '/?scene=still#/configuracoes', prepare: opening('Mudar limite') },
+  ].map((screen): Screen => ({ ...screen, setup: limitsDay })),
   { name: 'apps', path: '/?scene=still#/apps' },
   { name: 'tablet-apps', path: '/?scene=still#/apps', size: tablet },
   { name: 'celular-apps', path: '/?scene=still#/apps', size: phone },

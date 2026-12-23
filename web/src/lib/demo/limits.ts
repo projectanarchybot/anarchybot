@@ -1,22 +1,48 @@
-/** How the made-up accounts stand with their limits. */
+/** How the made-up accounts stand with their limits: what the drawing shows. */
 import type { AccountInfo, AccountLimit, LimitWindow, Settings } from '../protocol'
+import { at, DAY } from './data'
 
 const HOUR = 60 * 60_000
 
-/** A window of `hours` that renews `left` hours from `now`. */
-function used(now: number, hours: number, usedPercent: number, left: number): LimitWindow {
-  return { minutes: hours * 60, usedPercent, resetsAt: now + left * HOUR, seenAt: now }
+/** A window of `hours` seen now. One that has not started counting has no time to renew. */
+function used(hours: number, usedPercent: number, resetsAt?: number, runsOutAt?: number): LimitWindow {
+  return { minutes: hours * 60, usedPercent, resetsAt, runsOutAt, seenAt: Date.now() }
 }
 
-function account({ id, engine, name, chosen, account, keyEnd }: AccountInfo, now: number): AccountLimit {
+type Drawn = Pick<AccountLimit, 'name' | 'plan' | 'windows'> & { limitedUntil?: number }
+
+/** The accounts of the drawing, by id. The days to come are as far as its hours of a Tuesday put them. */
+function drawn(): Record<string, Drawn | undefined> {
+  const back = at(16, 40)
+  return {
+    claude: {
+      name: 'Pessoal',
+      plan: 'max',
+      windows: [used(5, 20, at(17, 10)), used(7 * 24, 75, at(20, 55) + 4 * DAY, Date.now() + DAY)],
+    },
+    trabalho: { name: 'Trabalho', plan: 'pro', windows: [used(5, 0), used(7 * 24, 12, at(9, 0) + 6 * DAY)] },
+    codex: {
+      name: 'Pessoal',
+      plan: 'plus',
+      windows: [used(5, 100, back), used(7 * 24, 58, at(8, 0) + 3 * DAY)],
+      limitedUntil: Math.max(back, Date.now() + HOUR),
+    },
+  }
+}
+
+function account({ id, engine, name, chosen, account }: AccountInfo): AccountLimit {
   const base = { id, engine, name, inUse: chosen ?? false }
-  if (account === 'key') return { ...base, state: 'fine', windows: [], keyEnd, spentUsd: 4.1 }
+  const known = drawn()[id]
   if (!account) return { ...base, state: 'signedOut', windows: [] }
-  const windows = [used(now, 5, 20, 3), used(now, 7 * 24, 75, 4 * 24)]
-  return { ...base, state: 'fine', plan: engine === 'claude' ? 'max' : 'plus', windows }
+  if (!known) return { ...base, state: 'unknown', windows: [] }
+  const { limitedUntil, ...shown } = known
+  if (limitedUntil !== undefined) return { ...base, ...shown, state: 'limited', until: limitedUntil }
+  return { ...base, ...shown, state: 'fine' }
 }
 
-export function limitsOf({ accounts, providers }: Settings, now: number): AccountLimit[] {
-  const services = providers.map(({ id, name, keyEnd }): AccountLimit => ({ id, name, keyEnd, inUse: false, state: 'fine', windows: [] }))
-  return [...accounts.map((one) => account(one, now)), ...services]
+/** The service of the drawing stands for those the person added. */
+const service: AccountLimit = { id: 'gemini', name: 'Gemini', keyEnd: '4f2a', inUse: true, state: 'fine', windows: [], spentUsd: 4.1 }
+
+export function limitsOf({ accounts, providers }: Settings): AccountLimit[] {
+  return [...accounts.map(account), ...(providers.length > 0 ? [service] : [])]
 }

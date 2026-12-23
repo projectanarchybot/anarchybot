@@ -8,6 +8,7 @@
   import { t } from '../lib/page-texts'
   import SectionPage from '../SectionPage.svelte'
   import Alert from '../ui/Alert.svelte'
+  import Button from '../ui/Button.svelte'
   import IconButton from '../ui/IconButton.svelte'
   import Meter from '../ui/Meter.svelte'
   import Select from '../ui/Select.svelte'
@@ -15,6 +16,7 @@
   import AgentList from './AgentList.svelte'
   import AgentTable from './AgentTable.svelte'
   import DayChart from './DayChart.svelte'
+  import SourceList from './SourceList.svelte'
   import { forecast, monthBack, monthKey, offsetIn } from './month'
   import { rows } from './rows'
   import { more } from '../ui/moreIcons'
@@ -58,12 +60,19 @@
   </p>
 {/snippet}
 
+{#snippet limits(size: string)}
+  {#if app.owns}
+    <Button class="px-4.5 {size}" onclick={() => app.showLimits()}>{t.limits.title}</Button>
+  {/if}
+{/snippet}
+
 {#snippet chooser()}
   {#if narrow.current}
     <Select look="chip" aria-label={t.usagePage.month} value={String(back)} onchoose={(chosen) => (back = Number(chosen))}>
       {#each months as month (month.back)}<option value={String(month.back)}>{month.title}</option>{/each}
     </Select>
   {:else}
+    {@render limits('h-11')}
     <IconButton icon="chevronLeft" label={t.usagePage.previous} look="outline" onclick={() => back++} />
     <p class="min-w-28 text-center text-16 font-semibold" role="status">{monthTitle(first, now())}</p>
     <IconButton icon={more.chevronRight} label={t.usagePage.next} look="outline" disabled={back === 0} onclick={() => back--} />
@@ -72,6 +81,7 @@
 
 <SectionPage title={t.usage} back={narrow.current ? APPS : undefined} aside={chooser}>
   <div class="flex flex-col gap-3.5 max-mid:gap-3">
+    {#if narrow.current}{@render limits('h-11 w-full flex-none')}{/if}
     {#if asked.failure}<Alert>{asked.failure}</Alert>{/if}
     {#if !usage}
       {#if !asked.failure}<Spinner label={t.usagePage.loading} />{/if}
@@ -90,6 +100,7 @@
       <section class="card flex-none rounded-3xl!">
         {#if lines.length > 0}<AgentList rows={lines} />{:else}<p class="text-muted">{t.usagePage.nothing}</p>{/if}
       </section>
+      <SourceList {usage} />
     {:else}
       <!-- One that is left alone on a line takes all of it. -->
       <div class="flex flex-none flex-wrap gap-3.5 *:flex-1 *:basis-55">
@@ -123,6 +134,7 @@
       <section class="card flex-none overflow-x-auto">
         {#if lines.length > 0}<AgentTable rows={lines} />{:else}<p class="text-muted">{t.usagePage.nothing}</p>{/if}
       </section>
+      <SourceList {usage} />
     {/if}
   </div>
 </SectionPage>

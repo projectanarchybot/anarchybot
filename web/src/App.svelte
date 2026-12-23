@@ -39,6 +39,7 @@
   const memoryPage = later(() => import('./memory/MemoryPage.svelte'))
   const settingsPage = later(() => import('./settings/SettingsPage.svelte'))
   const usagePage = later(() => import('./usage/UsagePage.svelte'))
+  const limitsView = later(() => import('./limits/LimitsView.svelte'))
   const appsPage = later(() => import('./apps/AppsPage.svelte'))
   const homePage = later(() => import('./home/HomePage.svelte'))
   const browserPage = later(() => import('./browser/BrowserPage.svelte'))
@@ -181,6 +182,8 @@
         {@render settings(workspace)}
       {:else if app.route.page === 'usage'}
         {@render usage(workspace)}
+      {:else if app.route.page === 'limits'}
+        {#await limitsView() then { default: LimitsView }}<LimitsView />{/await}
       {:else if app.route.page === 'panel'}
         <main class="flex min-h-0 min-w-0 flex-1 flex-col">
           {#await panelPart() then { default: Panel }}<Panel name={app.route.name} />{/await}
@@ -203,6 +206,9 @@
 
   {#if app.composing && app.participates}
     {#await newConversation() then { default: NewConversation }}<NewConversation {workspace} />{/await}
+  {/if}
+  {#if app.limitsShown}
+    {#await limitsView() then { default: LimitsView }}<LimitsView dialog />{/await}
   {/if}
   {#if app.searching}
     {#await search() then { default: Search }}<Search />{/await}

@@ -209,7 +209,7 @@ export class DemoServer implements Connection {
       case 'usage':
         return usageOf(question.month, new Date())
       case 'accountLimits':
-        return limitsOf(this.#settings, Date.now())
+        return limitsOf(this.#settings)
       case 'signIn':
         return this.#signIn(question.id, question.client !== undefined)
       case 'finishSignIn':

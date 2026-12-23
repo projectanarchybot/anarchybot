@@ -25,6 +25,8 @@ export type Route =
   /** A folder of conversations, a screen of its own on a phone. */
   | { page: 'folder'; id: string }
   | { page: 'usage' }
+  /** The limits of the accounts, a screen of its own on a phone. */
+  | { page: 'limits' }
   /** A screen of its own on a phone; elsewhere it is beside the conversation. */
   | { page: 'panel'; name: PanelName }
   /** The bots and groups to talk to: a screen of its own on a phone, beside the latest elsewhere. */
@@ -56,6 +58,7 @@ export const SKILLS = '#/skills'
 export const NEW_SKILL_ID = 'nova'
 export const SETTINGS = '#/configuracoes'
 export const USAGE = '#/uso'
+export const LIMITS = '#/limites'
 export const CHATS = '#/conversas'
 export const APPS = '#/apps'
 /** The dialog of a new conversation, with one of the bots already in it. */
@@ -97,6 +100,7 @@ export function readRoute(hash: string): Route {
   const folder = /^#\/pasta\/(.+)$/.exec(hash)?.[1]
   if (folder) return { page: 'folder', id: decodeURIComponent(folder) }
   if (hash === USAGE) return { page: 'usage' }
+  if (hash === LIMITS) return { page: 'limits' }
   if (hash === CHATS) return { page: 'chats' }
   if (hash === APPS) return { page: 'apps' }
   if (hash === panelHref('terminal')) return { page: 'panel', name: 'terminal' }

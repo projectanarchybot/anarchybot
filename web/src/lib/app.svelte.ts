@@ -4,6 +4,7 @@ import { begin } from './begin'
 import { roughNow } from './clock.svelte'
 import { ConversationView, type MessageView } from './conversation.svelte'
 import type {
+  AccountLimit,
   Agent,
   Connection,
   DiffLine,
@@ -24,7 +25,7 @@ import type {
   TerminalLine,
   Workspace,
 } from './protocol'
-import { CHATS, composingIn, conversationHref, NEW_CONVERSATION, newId, panelHref, readRoute, type PanelName, type Route } from './route'
+import { CHATS, composingIn, conversationHref, LIMITS, NEW_CONVERSATION, newId, panelHref, readRoute, type PanelName, type Route } from './route'
 import { botState, type BotState } from './state'
 import { remembered } from './storage'
 import { t } from './texts'
@@ -65,6 +66,10 @@ export class App {
   /** The panels beside the conversation. A phone gives each a screen of its own instead. */
   docked = $state<Record<PanelName, boolean>>({ terminal: false, preview: false })
   searching = $state(false)
+  /** The window of the limits of the accounts. A phone gives them a screen of their own instead. */
+  limitsShown = $state(false)
+  /** As the server last told them: asked for by the ring and the window of limits. */
+  limits = $state.raw<AccountLimit[] | undefined>()
   /** The token of the invitation this address brought, until it is used or put away. */
   invitation = $state<string>()
   /** The next field to be drawn takes the focus: the person was sent there to write. */
@@ -202,6 +207,15 @@ export class App {
   /** Asks for the settings, or changes one, and keeps how they stand after it. */
   async change(question: SettingsQuestion): Promise<void> {
     this.settings = await this.ask(question)
+  }
+
+  async askLimits(): Promise<void> {
+    this.limits = await this.ask({ type: 'accountLimits' })
+  }
+
+  showLimits(): void {
+    if (narrow.current) location.hash = LIMITS
+    else this.limitsShown = true
   }
 
   /** Whom the person is writing to: who is called, or who answered last, or the first there. */

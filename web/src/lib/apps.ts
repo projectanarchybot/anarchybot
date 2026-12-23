@@ -47,7 +47,7 @@ export const apps: readonly AppEntry[] = [
   { key: 'fluxos', icon: 'waypoints', color: 'pink', group: 'work', href: FLOWS, pages: ['flows'], starts: true },
   { key: 'sobre', icon: 'bookHeart', color: 'pink', group: 'life', href: MEMORY, pages: ['memory'] },
   { key: 'agentes', icon: 'users', color: 'violet', group: 'more', href: AGENTS, pages: ['agents'], advanced: true, starts: true },
-  { key: 'uso', icon: 'chartColumn', color: 'blue', group: 'more', href: USAGE, pages: ['usage'], advanced: true, starts: true },
+  { key: 'uso', icon: 'chartColumn', color: 'blue', group: 'more', href: USAGE, pages: ['usage', 'limits'], advanced: true, starts: true },
   { key: 'skills', icon: 'sparkle', color: 'violet', group: 'more', href: SKILLS, pages: ['skills'], advanced: true },
   { key: 'conectores', icon: 'plug', color: 'green', group: 'more', href: settingsHref('conectores'), pages: [], advanced: true },
   { key: 'terminal', icon: 'squareTerminal', color: 'orange', group: 'more', href: panelHref('terminal'), pages: [], advanced: true },
