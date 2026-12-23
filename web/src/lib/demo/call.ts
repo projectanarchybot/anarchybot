@@ -16,7 +16,7 @@ export const callConversation: Conversation = {
     { id: 'presente-2', agentId: 'dora', at: at(14, 31), text: 'Que tal um kit de ervas?' },
     { id: 'presente-3', at: at(14, 32), text: 'Pode ser.' },
   ],
-  activities: [{ agentId: 'ivo', state: 'working', since: at(14, 30), step: { kind: 'web', target: 'Ivo compara preços e entrega' } }],
+  activities: [{ agentId: 'ivo', state: 'working', since: at(14, 30), step: { kind: 'web', target: 'os preços e a entrega' } }],
   calls: [
     {
       id: 'call-1',

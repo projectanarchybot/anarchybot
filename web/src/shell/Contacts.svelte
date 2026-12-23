@@ -1,9 +1,12 @@
 <script module lang="ts">
-  import { later } from '../lib/lazy'
+  import { later, lazy } from '../lib/lazy'
 
   // Only for who keeps folders.
   const folderList = later(() => import('../folders/FolderList.svelte'))
   const folderCards = later(() => import('../folders/FolderCards.svelte'))
+  // Only for who turned the advanced mode on.
+  const projectMenu = lazy(() => import('../projects/ProjectMenu.svelte'))
+  const spendCard = lazy(() => import('../ui/SpendCard.svelte'))
 </script>
 
 <script lang="ts">
@@ -15,15 +18,11 @@
   import { narrow, useApp } from '../lib/app.svelte'
   import { choosable } from '../lib/agents'
   import { inOrder } from '../lib/arranged'
-  import { parentFolder } from '../lib/folders'
   import type { Workspace } from '../lib/protocol'
   import { newAgentHref, NEW_CONVERSATION } from '../lib/route'
   import { t } from '../lib/texts'
-  import ProjectMenu from '../projects/ProjectMenu.svelte'
   import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
-  import IconTile from '../ui/IconTile.svelte'
-  import SpendCard from '../ui/SpendCard.svelte'
   import { arrange } from './arrange'
   import BotContact from './BotContact.svelte'
   import GroupContact from './GroupContact.svelte'
@@ -33,7 +32,6 @@
   let { workspace }: Props = $props()
 
   const app = useApp()
-  const PROJECTS = 'projects'
   const folders = $derived(foldersOf(workspace))
   // The assistant first, then as the person put them.
   const bots = $derived(
@@ -72,16 +70,11 @@
       <Icon name="search" size={17} />{t.openSearch}
     </button>
     {#if app.advanced}
-      <button type="button" class="flex h-13 flex-none items-center gap-3 rounded-[18px] surface px-3 text-left" popovertarget={PROJECTS}>
-        <IconTile icon="folder" tone="field" />
-        <span class="flex min-w-0 flex-1 flex-col">
-          <span class="sr-only">{t.project}</span>
-          <span class="truncate leading-5 font-semibold">{workspace.project?.name ?? t.projects.open}</span>
-          {#if workspace.project}<span class="truncate text-12 text-muted">{parentFolder(workspace.project.path)}</span>{/if}
-        </span>
-        <Icon name="chevronsUpDown" size={16} class="text-muted" />
-      </button>
-      <ProjectMenu {workspace} id={PROJECTS} top={narrow.current ? 110 : 144} />
+      {#await projectMenu()}
+        <div class="h-13 flex-none rounded-[18px] surface"></div>
+      {:then { default: ProjectMenu }}
+        <ProjectMenu {workspace} />
+      {/await}
     {/if}
 
     <!-- Letting a conversation go outside every folder takes it out of the one it was in. -->
@@ -143,7 +136,9 @@
       {/if}
     </nav>
 
-    {#if app.advanced && workspace.spend}<SpendCard spend={workspace.spend} brief={narrow.current} />{/if}
+    {#if app.advanced && workspace.spend}
+      {#await spendCard() then { default: SpendCard }}<SpendCard spend={workspace.spend} brief={narrow.current} />{/await}
+    {/if}
   </svelte:element>
   {#if narrow.current}<Tabs />{/if}
 </div>

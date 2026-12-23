@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { untrack, type Component, type ComponentProps } from 'svelte'
-  import type ActivityPill from '../conversation/ActivityPill.svelte'
+  import { untrack } from 'svelte'
+  import ActivityPill from '../conversation/ActivityPill.svelte'
   import { narrow, useApp } from '../lib/app.svelte'
   import type { ConversationView } from '../lib/conversation.svelte'
   import { stopwatch } from '../lib/format'
@@ -18,12 +18,8 @@
   /** How long the room has to stay still before the page is laid out in it again. */
   const SETTLED_MS = 200
 
-  type Props = {
-    conversation: ConversationView
-    /** Given by who holds the first screen: imported here, it would be split out of it, and weigh more. */
-    Pill: Component<ComponentProps<typeof ActivityPill>>
-  }
-  let { conversation, Pill }: Props = $props()
+  type Props = { conversation: ConversationView }
+  let { conversation }: Props = $props()
 
   const app = useApp()
 
@@ -157,7 +153,7 @@
 
   <aside class="flex w-[320px] flex-none flex-col gap-3 overflow-y-auto max-wide:w-full max-wide:overflow-visible max-mid:px-3 max-mid:pb-3">
     {#if activity}
-      <Pill conversationId={conversation.id} {activity} />
+      <ActivityPill conversationId={conversation.id} {activity} />
     {/if}
 
     <section class="card flex-none" aria-labelledby="did">

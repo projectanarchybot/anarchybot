@@ -7,6 +7,8 @@
   const approvalCard = later(() => import('./ApprovalCard.svelte'))
   // Only under an answer that changed a setting, or offers to.
   const adjustmentRows = later(() => import('./Adjustments.svelte'))
+  // Only under an answer whose work was shared out.
+  const plan = later(() => import('./Plan.svelte'))
   // Only where something was recorded, or the voice is on.
   const audioMessage = later(() => import('../voice/AudioMessage.svelte'))
   const listen = later(() => import('../voice/Listen.svelte'))
@@ -29,7 +31,6 @@
   import Markdown from '../ui/Markdown.svelte'
   import Tag from '../ui/Tag.svelte'
   import Aside from './Aside.svelte'
-  import Plan from './Plan.svelte'
   import Steps from './Steps.svelte'
 
   /** `newest`: the last thing the person said. `joined`: what it asks is with the others, above the field. */
@@ -81,6 +82,7 @@
     class="group grid grid-cols-[auto_1fr] gap-x-2 mid:gap-x-3.5"
     id="message-{message.id}"
     data-found={found}
+    data-open={message.open || undefined}
     tabindex="-1"
     bind:this={row}
   >
@@ -117,7 +119,9 @@
         {#await listen() then { default: Listen }}<Listen messageId={message.id} {spoken} />{/await}
       {/if}
       {#if steps.length > 0}<Steps {steps} />{/if}
-      {#if shares}<Plan {conversation} {message} />{/if}
+      {#if shares}
+        {#await plan() then { default: Plan }}<Plan {conversation} {message} />{/await}
+      {/if}
       {#if message.adjustments.length > 0}
         {#await adjustmentRows() then { default: Adjustments }}<Adjustments {conversation} adjustments={message.adjustments} />{/await}
       {/if}

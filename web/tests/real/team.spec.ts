@@ -16,7 +16,7 @@ test('from the link to a conversation that is still there after a reload', async
   const answer = page.locator('article').last()
   await expect(answer).toContainText('Tudo certo por aqui.')
   await expect(answer.locator('strong')).toHaveText('Tudo')
-  await expect(page.locator('.caret')).toHaveCount(0)
+  await settled(page, 2)
 
   await page.reload()
   await expect(page.locator('article')).toHaveCount(2)

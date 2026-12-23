@@ -1,9 +1,15 @@
+<script module lang="ts">
+  import { later } from '../lib/lazy'
+
+  // Only while there is something to say of a bot.
+  const activityPill = later(() => import('./ActivityPill.svelte'))
+</script>
+
 <script lang="ts">
   import { useApp } from '../lib/app.svelte'
   import type { ConversationView } from '../lib/conversation.svelte'
   import type { Request } from '../lib/protocol'
   import { t } from '../lib/texts'
-  import ActivityPill from './ActivityPill.svelte'
   import { describe } from './describe'
   import LinkPill from './LinkPill.svelte'
 
@@ -47,5 +53,7 @@
 
 <LinkPill />
 {#each shown as activity (activity.agentId)}
-  <ActivityPill conversationId={conversation.id} {activity} onsee={() => activity.state === 'waiting' && onsee(activity.messageId)} />
+  {#await activityPill() then { default: ActivityPill }}
+    <ActivityPill conversationId={conversation.id} {activity} onsee={() => activity.state === 'waiting' && onsee(activity.messageId)} />
+  {/await}
 {/each}
