@@ -12,6 +12,7 @@ use sysinfo::{Disks, System};
 pub fn free_space(folder: &Path) -> io::Result<u64> {
     let folder = super::files::canonicalize(folder)?;
     Disks::new_with_refreshed_list()
+        .map_err(io::Error::other)?
         .iter()
         .filter(|disk| folder.starts_with(disk.mount_point()))
         .max_by_key(|disk| disk.mount_point().as_os_str().len())
@@ -22,7 +23,7 @@ pub fn free_space(folder: &Path) -> io::Result<u64> {
 /// All the memory of the machine, where it can be told.
 #[must_use]
 pub fn memory() -> Option<u64> {
-    let mut system = System::new();
+    let mut system = System::new().ok()?;
     system.refresh_memory();
     Some(system.total_memory()).filter(|bytes| *bytes > 0)
 }

@@ -171,7 +171,8 @@ fn access_list(folder: &Path) -> io::Result<String> {
         .stderr(Stdio::null())
         .status()?;
     let read = fs::read(&saved);
-    remove(&saved)?;
+    // Nothing was saved when it failed, which is told below.
+    let _ = fs::remove_file(&saved);
     if !done.success() {
         return Err(io::Error::other("icacls failed"));
     }

@@ -2,7 +2,7 @@
 
 use std::{ffi::OsString, io, path::Path, process::Stdio};
 
-use tokio::process::{ChildStderr, ChildStdin, ChildStdout, Command};
+use tokio::process::{ChildStdin, ChildStdout, Command};
 
 use super::process::Tree;
 use crate::{Driven, env::inherited};

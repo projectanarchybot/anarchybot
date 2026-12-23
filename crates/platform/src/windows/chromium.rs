@@ -9,7 +9,7 @@ use std::{
     process::Stdio,
 };
 
-use tokio::process::{ChildStderr, Command};
+use tokio::process::Command;
 
 use super::process::Tree;
 use crate::{Driven, env::inherited};
