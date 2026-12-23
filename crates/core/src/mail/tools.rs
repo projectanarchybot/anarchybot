@@ -5,7 +5,7 @@ use std::{fmt::Write, sync::Arc};
 
 use anarchy_engine::{OfferedTool, ToolReply, text_property};
 use anarchy_store::{
-    AgentId, ConversationId, MailDraft, MailDraftId, PersonId, StoreError, TurnId,
+    AgentId, Cause, ConversationId, MailDraft, MailDraftId, PersonId, StoreError, TurnId,
 };
 use jiff::{Timestamp, tz::TimeZone};
 use serde::Deserialize;
@@ -19,10 +19,11 @@ use super::{
 };
 use crate::{
     CoreError, Inner,
+    deeds::TakeBack,
     items::schedule,
     prompt::{cut_line, marked},
     sources,
-    toolbox::{asker_of, own_reply, own_use},
+    toolbox::{asker_of, own_use, synced_reply},
 };
 
 const FIND: &str = "mail_find";
@@ -246,19 +247,37 @@ impl PostOffice {
     }
 
     /// `agreed` is what the person was shown and said yes to, without which nothing goes.
-    pub(crate) async fn run(&self, request: MailRequest, agreed: Option<&str>) -> ToolReply {
-        match self.done(request, agreed).await {
-            Err(CoreError::Store(StoreError::NotFound(_))) => {
-                ToolReply::failed("There is no such e-mail, draft or account.")
-            }
-            Err(CoreError::Store(StoreError::Changed)) => {
-                ToolReply::failed("It changed meanwhile. Look at it again.")
-            }
-            done => own_reply(done, "an agent could not use the e-mail", FAILED),
-        }
+    pub(crate) async fn run(
+        &self,
+        request: MailRequest,
+        agreed: Option<&str>,
+        cause: Cause,
+    ) -> ToolReply {
+        synced_reply(
+            self.done(request, agreed, cause).await,
+            [
+                "There is no such e-mail, draft or account.",
+                "It changed meanwhile. Look at it again.",
+            ],
+            "an agent could not use the e-mail",
+            FAILED,
+        )
     }
 
-    async fn done(&self, request: MailRequest, agreed: Option<&str>) -> Result<String, CoreError> {
+    /// Keeps what left or was filed away, for the person.
+    async fn keep(&self, kind: &'static str, title: String, cause: Cause, back: Option<TakeBack>) {
+        let agent = self.agent_id.clone();
+        self.inner
+            .keep_deed(self.turn, agent, kind, title, cause, back)
+            .await;
+    }
+
+    async fn done(
+        &self,
+        request: MailRequest,
+        agreed: Option<&str>,
+        cause: Cause,
+    ) -> Result<String, CoreError> {
         let person = self.person().await?;
         let inner = &self.inner;
         let (zone, _) = inner.zone_of(Some(person.clone())).await?;
@@ -331,7 +350,9 @@ impl PostOffice {
             MailRequest::Send { id, chase_days } => {
                 let (draft, shown) = self.to_send(person, id, chase_days).await?;
                 agreed_to(agreed, &shown)?;
+                let subject = draft.subject.clone();
                 inner.send_draft(draft, chase_days).await?;
+                self.keep("sent", subject, cause, None).await;
                 Ok("Sent.".to_owned())
             }
             MailRequest::Sort { undo: true, .. } => {
@@ -340,13 +361,19 @@ impl PostOffice {
             }
             MailRequest::Sort { ids, to, .. } => {
                 let to = to.unwrap_or_else(|| ARCHIVE.to_owned());
-                let moved = inner.sort_mail(person, &ids, &to).await?;
+                let (moved, moves) = inner.sort_mail(person, &ids, &to).await?;
+                let back = TakeBack::Sort { moves };
+                self.keep("sorted", moved.to_string(), cause, Some(back))
+                    .await;
                 Ok(format!("{moved} moved. It can be undone."))
             }
             MailRequest::Unsubscribe { id } => {
                 let leaving = inner.leaving(person, &id).await?;
                 agreed_to(agreed, &leaving.shown)?;
                 inner.leave(&leaving).await?;
+                let first = leaving.shown.lines().next().unwrap_or_default();
+                let from = first.trim_start_matches("Unsubscribe from: ");
+                self.keep("left", from.to_owned(), cause, None).await;
                 Ok("The request was sent.".to_owned())
             }
         }

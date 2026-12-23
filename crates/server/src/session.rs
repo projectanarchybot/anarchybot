@@ -412,6 +412,32 @@ impl Session {
         self.tab.send(reply(request, done));
     }
 
+    /// The commands about what the bots may do without asking, what they did and what is asked
+    /// of them in plain words.
+    async fn trusting(&self, command: Command) -> Result<Option<Payload>, CoreError> {
+        let core = &self.app.core;
+        let person = self.who.person.clone();
+        match command {
+            Command::Trust { agent_id } => {
+                return Ok(Some(Payload::Trust(core.trust(agent_id).await?)));
+            }
+            Command::SetTrust { agent_id, trust } => core.set_trust(agent_id, trust).await?,
+            Command::Rules => return Ok(Some(Payload::Rules(core.rules(person).await?))),
+            Command::AddRule { text } => core.add_rule(person, &text).await?,
+            Command::RemoveRule { id } => core.remove_rule(person, id).await?,
+            Command::Deeds { agent_id } => {
+                return Ok(Some(Payload::Deeds(core.deeds(person, agent_id).await?)));
+            }
+            Command::UndoDeed { id } => core.undo_deed(person, &id).await?,
+            Command::WriteFrom { what, sentence } => {
+                let written = core.write_from(person, what, &sentence).await?;
+                return Ok(Some(Payload::FilledForm(written)));
+            }
+            _ => {}
+        }
+        Ok(None)
+    }
+
     /// The commands about what the person keeps and what is known of them, all theirs alone.
     async fn known(&self, command: Command) -> Result<Option<Payload>, CoreError> {
         let core = &self.app.core;
@@ -1118,6 +1144,14 @@ impl Session {
             | Command::AnswerFinding { .. }
             | Command::SetTidying { .. }
             | Command::KeepDocument { .. }) => return self.known(command).await,
+            command @ (Command::Trust { .. }
+            | Command::SetTrust { .. }
+            | Command::Rules
+            | Command::AddRule { .. }
+            | Command::RemoveRule { .. }
+            | Command::Deeds { .. }
+            | Command::UndoDeed { .. }
+            | Command::WriteFrom { .. }) => return self.trusting(command).await,
             Command::Skills => return Ok(Some(Payload::Skills(core.skills().await?))),
             Command::Skill { id } => return Ok(Some(Payload::Skill(core.skill(id).await?))),
             Command::PutSkill { skill, answers } => {

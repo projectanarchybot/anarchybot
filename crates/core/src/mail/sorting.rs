@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use anarchy_store::{MailMove, PersonId, StoreError};
+use anarchy_store::{MailAccountId, MailMove, PersonId, StoreError};
 use anarchy_tools::{Criterion, Imap};
 
 use super::{
@@ -40,13 +40,14 @@ async fn destination(imap: &mut Imap, to: &str) -> Result<String, CoreError> {
 }
 
 impl Inner {
-    /// Moves messages of the inbox, and returns how many were.
+    /// Moves messages of the inbox, and returns how many were, with where each was to move it
+    /// back.
     pub(super) async fn sort_mail(
         self: &Arc<Self>,
         person: PersonId,
         ids: &[String],
         to: &str,
-    ) -> Result<usize, CoreError> {
+    ) -> Result<(usize, Vec<(MailAccountId, MailMove)>), CoreError> {
         let to = to.trim();
         let usable = (1..=LONGEST_FOLDER).contains(&to.chars().count())
             && !to.contains(|one: char| one.is_control() || "*%".contains(one));
@@ -66,6 +67,7 @@ impl Inner {
         });
         let at = now();
         let mut moved = 0;
+        let mut moves = Vec::new();
         for group in references.chunk_by(|one, other| {
             one.account == other.account && one.uid_validity == other.uid_validity
         }) {
@@ -93,13 +95,14 @@ impl Inner {
                     from_folder: from.clone(),
                     to_folder: to.clone(),
                 };
+                moves.push((account.id.clone(), kept.clone()));
                 self.store
                     .keep_mail_move(account.id.clone(), kept, at)
                     .await?;
             }
         }
         self.tell(Event::Mail);
-        Ok(moved)
+        Ok((moved, moves))
     }
 
     /// Moves back what the last sorting of a person moved, and returns how many were.
@@ -108,8 +111,17 @@ impl Inner {
         if taken.is_empty() {
             return Err(CoreError::Invalid("there is nothing to undo"));
         }
+        self.move_back(person, taken).await
+    }
+
+    /// Puts messages back where they were, and returns how many were found there.
+    pub(crate) async fn move_back(
+        self: &Arc<Self>,
+        person: PersonId,
+        moves: Vec<(MailAccountId, MailMove)>,
+    ) -> Result<usize, CoreError> {
         let mut moved = 0;
-        for (account_id, one) in taken {
+        for (account_id, one) in moves {
             let account = self.mail_account(person.clone(), &account_id).await?;
             let mut session = self.session(&account).await?;
             session
@@ -126,6 +138,9 @@ impl Inner {
                 moved += 1;
             }
             session.done(self);
+            self.store
+                .forget_mail_move(account_id, one.message_id)
+                .await?;
         }
         self.tell(Event::Mail);
         Ok(moved)

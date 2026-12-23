@@ -70,7 +70,6 @@ pub(crate) async fn read(app: &Arc<App>, who: &Who) -> Result<General, CoreError
             running: Vec::new(),
         });
     }
-    let looking = app.core.looking().await?;
     let pace = PaceState {
         pace: app.core.pace().await?,
         automatic: app.core.automatic_at_once(),
@@ -79,7 +78,7 @@ pub(crate) async fn read(app: &Arc<App>, who: &Who) -> Result<General, CoreError
     let running = running(app).await;
     Ok(General {
         time,
-        program: Some(app.program.report(looking)),
+        program: Some(app.program.report(&app.core).await?),
         pace: Some(pace),
         defaults: Some(app.core.bot_defaults().await?),
         at_work: at_work

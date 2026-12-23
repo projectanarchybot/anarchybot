@@ -229,16 +229,48 @@ impl Turn<'_> {
         }
     }
 
-    /// A short request the server makes on its own: the first pair is taken to repeat, and a
-    /// text is split at its full stops. A chat is named only when what it says asks for it.
+    /// The second look at an action: what is named in it says how the look ends.
+    fn judge(&self, action: &str) {
+        if action.contains("look-slow") {
+            // Longer than whoever asks waits.
+            thread::sleep(Duration::from_secs(8));
+        }
+        let ask = if action.contains("look-nonsense") {
+            json!("perhaps")
+        } else {
+            json!(action.contains("look-ask"))
+        };
+        (self.call)("judge", &json!({"ask": ask}));
+    }
+
+    /// A short request the server makes on its own: an action looked at once more, a sentence
+    /// written as what it asks for, the first pair taken to repeat, and a text split at its
+    /// full stops. A chat is named only when what it says asks for it.
     fn short_request(&self, data: &str) {
+        if (self.offered)().iter().any(|name| name == "judge") {
+            return self.judge(data);
+        }
         if data.starts_with(NAMING) {
             if data.contains("retitle") {
                 (self.call)("set_title", &json!({"title": "Assunto retitulado"}));
             }
             return;
         }
-        let (tool, input) = if data.starts_with("Pair 0:") {
+        let (tool, input) = if let Some(sentence) = data.strip_prefix("Routine: ") {
+            let routine = json!({"name": "Somar os gastos", "task": sentence.trim(),
+                "days": [5], "at": "18:00"});
+            ("routine_write", routine)
+        } else if let Some(sentence) = data.strip_prefix("Automation: ") {
+            // The one it is told to use when the sentence names none.
+            let bot = self
+                .told
+                .split_once("When none is named, use ")
+                .and_then(|(_, rest)| rest.trim_end().strip_suffix('.'));
+            let step = json!({"bot": bot, "do": sentence.trim()});
+            let automation = json!({"name": "Guardar as notas", "when": "file_arrived",
+                "then": [step]});
+            ("automation_propose", automation)
+        } else if data.starts_with("Pair 0:") {
             let pair = json!({"n": 0, "kind": "repeated", "joined": "Junto"});
             ("report_pairs", json!({"pairs": [pair]}))
         } else {

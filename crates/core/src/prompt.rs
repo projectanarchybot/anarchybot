@@ -97,6 +97,10 @@ fn teammate(profile: &Profile) -> String {
     } = profile;
     let may = match autonomy {
         Autonomy::Read => "You may read the files of the current folder, and change nothing.",
+        Autonomy::Careful => {
+            "You may read the files of the current folder. Anything that changes something waits \
+             for the person to allow it."
+        }
         Autonomy::Ask => {
             "You may read and change the files of the current folder. Running commands, and \
              anything outside the folder, waits for the person to allow it."
@@ -123,6 +127,10 @@ fn assistant(profile: &Profile, persona: &Persona) -> String {
     let Profile { name, autonomy, .. } = profile;
     let may = match autonomy {
         Autonomy::Read => "You may read what you are given, and change nothing.",
+        Autonomy::Careful => {
+            "You may read what you are given. Anything that changes something waits for the \
+             person to allow it."
+        }
         Autonomy::Ask => {
             "You may read and write notes and files in your own folder. Anything else that acts \
              for the person, or leaves this computer, waits for them to allow it."

@@ -28,6 +28,7 @@ mod connectors;
 mod conversations;
 mod conversing;
 mod day;
+mod deeds;
 mod documents;
 mod error;
 mod facts;
@@ -64,6 +65,7 @@ mod steps;
 mod team;
 mod tidying;
 mod together;
+mod trust;
 mod turns;
 mod types;
 mod unkept;
@@ -108,6 +110,7 @@ pub use connectors::Connector;
 pub use conversations::{Removed, Sent};
 pub use conversing::{Quote, Reacted, Reaction, Sign, Trip, TripKind, Unnamed};
 pub use day::{Around, DayKept};
+pub use deeds::{Back, Deed, DeedDone};
 pub use documents::{Document, DocumentFound};
 pub use error::StoreError;
 pub use facts::{Fact, Former, PIN_ROOM};
@@ -153,12 +156,13 @@ pub use skills::{
 pub use spending::{AgentSpending, Over, Spending};
 pub use team::{Askers, HandedOff, Handing, Handoff, NoHandoff, Outcome, Withdrawn};
 pub use tidying::{Finding, Look, Matched, NewFinding, Sentence, Side, Verdict};
+pub use trust::{Area, Level, Reach, Rule, Trust};
 pub use turns::Next;
 pub use types::{
     AccountId, Agent, AgentId, AgentTurn, Answer, AnswerLength, Answered, Approval, ApprovalId,
     AskBefore, Asked, AskedBy, Attached, Attachment, AttachmentId, AttachmentKind, AutomationId,
-    AutomationState, Autonomy, Before, BrowserId, CalendarId, CalendarKind, CallId, Care, Ceiling,
-    Changed, Chosen, Color, ConnectorError, ConnectorId, Conversation, ConversationId,
+    AutomationState, Autonomy, Before, BrowserId, CalendarId, CalendarKind, CallId, Care, Cause,
+    Ceiling, Changed, Chosen, Color, ConnectorError, ConnectorId, Conversation, ConversationId,
     ConversationSummary, CutBy, DEEPEST, Down, Engine, Errand, Exact, FactSubject, Failure,
     FailureKind, FindingId, FindingKind, FlowId, FlowRunId, FolderId, GroupId, Guard, Interrupted,
     InvalidId, InvitationId, ItemId, Language, Learned, Line, LivePageId, MadeFile, MailAccountId,

@@ -4,8 +4,8 @@
 use std::sync::Arc;
 
 use anarchy_store::{
-    CalendarKind, CalendarObject, CalendarSource, CalendarSync, ConversationId, KeptObject,
-    PersonId, StoreError,
+    CalendarId, CalendarKind, CalendarObject, CalendarSource, CalendarSync, ConversationId,
+    KeptObject, PersonId, StoreError,
 };
 use jiff::{ToSpan, civil::Date, tz::TimeZone};
 use serde::Deserialize;
@@ -45,13 +45,21 @@ pub struct EventInput {
 #[derive(Debug)]
 pub(super) struct Planned {
     source: CalendarSource,
-    href: String,
+    pub(super) href: String,
     /// Of what is there; absent for a new one.
     etag: Option<String>,
+    /// As it was written; absent for a new one.
+    pub(super) before: Option<String>,
     /// Absent to remove the whole of it.
     calendar: Option<Component>,
     /// What the person is shown.
     pub(super) shown: String,
+}
+
+impl Planned {
+    pub(super) fn source_id(&self) -> CalendarId {
+        self.source.id.clone()
+    }
 }
 
 fn no(why: &str) -> CoreError {
@@ -276,6 +284,7 @@ impl Inner {
             source,
             href,
             etag: Some(etag),
+            before: Some(text),
             calendar: keeps.then_some(calendar),
             shown,
         })
@@ -336,18 +345,20 @@ impl Inner {
             source,
             href: object.path().to_owned(),
             etag: None,
+            before: None,
             calendar: Some(calendar),
             shown,
         })
     }
 
-    /// Writes what was planned, on the server first and then in the copy.
-    /// `conversation` is where an agent wrote it, absent when the person did.
+    /// Writes what was planned, on the server first and then in the copy, and returns the mark
+    /// of what is there afterwards. `conversation` is where an agent wrote it, absent when the
+    /// person did.
     pub(super) async fn write_event(
         self: &Arc<Self>,
         planned: Planned,
         conversation: Option<ConversationId>,
-    ) -> Result<(), CoreError> {
+    ) -> Result<Option<String>, CoreError> {
         let Planned {
             source,
             href,
@@ -366,11 +377,13 @@ impl Inner {
             conversation,
             ..CalendarSync::default()
         };
+        let mut left = None;
         match calendar {
             Some(calendar) => {
                 let new = etag.is_none();
                 let written = linked.write(&href, etag.as_deref(), &calendar).await;
                 let etag = written.map_err(refused)?;
+                left = Some(etag.clone());
                 let (first_at, last_at) =
                     event::span(&calendar).ok_or_else(|| no("it has no time"))?;
                 let object = CalendarObject {
@@ -392,7 +405,32 @@ impl Inner {
         }
         self.store.save_calendar_sync(&source, sync, now()).await?;
         self.calendar_changed().await;
-        Ok(())
+        Ok(left)
+    }
+
+    /// Writes back what was there before an agent wrote, unless it was changed since.
+    pub(crate) async fn take_back_event(
+        self: &Arc<Self>,
+        person: PersonId,
+        source_id: CalendarId,
+        href: String,
+        before: Option<String>,
+        after: Option<String>,
+    ) -> Result<(), CoreError> {
+        let source = self.calendar(person, &source_id).await?;
+        let calendar = match before {
+            Some(text) => Some(ical::parse(&text).ok_or_else(|| no("it cannot be read"))?),
+            None => None,
+        };
+        let planned = Planned {
+            source,
+            href,
+            etag: after,
+            before: None,
+            calendar,
+            shown: String::new(),
+        };
+        self.write_event(planned, None).await.map(drop)
     }
 }
 
@@ -406,7 +444,7 @@ impl Core {
     /// server does not take it.
     pub async fn put_event(&self, person: PersonId, event: EventInput) -> Result<(), CoreError> {
         let planned = self.inner.plan_event(person, &event).await?;
-        self.inner.write_event(planned, None).await
+        self.inner.write_event(planned, None).await.map(drop)
     }
 }
 
