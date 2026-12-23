@@ -100,7 +100,7 @@ async fn an_agent_browses_and_the_person_watches_and_takes_over() -> Result<()> 
 
 /// A button that takes all of the corner, so that where to press it is known.
 const BUTTON: &str = "<title>Orders</title><body style='margin:0'>\
-    <button style='width:200px;height:100px' onclick=\"document.title = 'Pressed'\">Greet</button>";
+    <button style='width:200px;height:100px' onclick=\"document.title = 'Pressed'; location.hash = 'pressed'\">Greet</button>";
 
 #[tokio::test]
 async fn what_the_person_shows_is_kept_repeated_and_forgotten() -> Result<()> {

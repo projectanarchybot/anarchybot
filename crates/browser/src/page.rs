@@ -285,7 +285,12 @@ impl Page {
                 "format": "jpeg", "quality": quality,
                 "maxWidth": pixels(size.width), "maxHeight": pixels(size.height),
             });
+            tracing::warn!(?options, "PROBE cast");
             self.cdp.call(at, "Page.startScreencast", options).await?;
+            let seen = self
+                .evaluate("document.visibilityState + ' ' + innerWidth".into())
+                .await?;
+            tracing::warn!(%seen, "PROBE seen");
         }
         Ok(())
     }

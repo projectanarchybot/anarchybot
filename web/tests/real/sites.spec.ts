@@ -84,7 +84,7 @@ test('a password written in the request reaches the page and nothing else', asyn
   })
 })
 
-test('what the person shows in the browser is repeated by the bot', async ({ page, server }) => {
+for (let round = 0; round < 8; round++) test(`what the person shows in the browser is repeated by the bot ${round}`, async ({ page, server }) => {
   await opened(page, server, BUTTON, async () => {
     await press(page, 'Mais opções')
     await press(page, 'Navegador')
