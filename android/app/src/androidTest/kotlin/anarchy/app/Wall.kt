@@ -1,6 +1,7 @@
 // A door between the app and the server that can be shut, to try falling and coming back.
 package anarchy.app
 
+import java.io.IOException
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
@@ -38,16 +39,21 @@ class Wall(
         from: Socket,
         to: Socket,
     ) = thread {
-        runCatching { from.getInputStream().copyTo(to.getOutputStream()) }
-        runCatching { from.close() }
-        runCatching { to.close() }
+        try {
+            from.getInputStream().copyTo(to.getOutputStream())
+        } catch (_: IOException) {
+            // The door was shut.
+        } finally {
+            from.close()
+            to.close()
+        }
     }
 
     @Synchronized
     fun shut() {
         door?.close()
         door = null
-        open.forEach { runCatching { it.close() } }
+        open.forEach(Socket::close)
         open.clear()
     }
 }

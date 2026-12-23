@@ -46,8 +46,11 @@ object Deliverer {
             val context = activity.applicationContext
             context.graph.tell {
                 pushKey { key ->
-                    // A key the deliverer does not take leaves the notices to the open link.
-                    runCatching { UnifiedPush.register(context, vapid = key) }
+                    try {
+                        UnifiedPush.register(context, vapid = key)
+                    } catch (_: UnifiedPush.VapidNotValidException) {
+                        // The notices are left to the open link.
+                    }
                 }
             }
         }

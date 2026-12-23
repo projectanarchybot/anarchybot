@@ -3,6 +3,7 @@
 package anarchy.shared.link
 
 import okhttp3.OkHttpClient
+import java.io.IOException
 import java.net.InetSocketAddress
 import java.security.KeyStore
 import java.security.MessageDigest
@@ -86,12 +87,14 @@ fun certificatePrint(address: Address.Good): String? {
     val looking = Looking()
     val context = SSLContext.getInstance("TLS")
     context.init(null, arrayOf(looking), null)
-    runCatching {
+    try {
         (context.socketFactory.createSocket() as SSLSocket).use { socket ->
             socket.soTimeout = PROBE_MS
             socket.connect(InetSocketAddress(address.host, address.port), PROBE_MS)
             socket.startHandshake()
         }
+    } catch (_: IOException) {
+        // The handshake always fails: what is looked for was seen on the way.
     }
     return looking.seen?.let(::printOf)
 }
