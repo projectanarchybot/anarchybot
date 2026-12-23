@@ -50,8 +50,8 @@
   }
 </script>
 
-{#snippet small(label: string, act: () => void, busy = false)}
-  <Button class="h-11 px-4" aria-busy={busy} onclick={act}>{label}</Button>
+{#snippet small(label: string, act: () => void, busy = false, named?: string)}
+  <Button class="h-11 px-4" aria-label={named} aria-busy={busy} onclick={act}>{label}</Button>
 {/snippet}
 
 <SettingsCard group="programa">
@@ -83,7 +83,7 @@
         </ItemRow>
       {/if}
       <ItemRow title={words.folder} detail={upkeep.folder} wrap>
-        {#snippet end()}{@render small(words.change, () => (choosing = true))}{/snippet}
+        {#snippet end()}{@render small(words.change, () => (choosing = true), false, words.changeFolder)}{/snippet}
       </ItemRow>
       <Rule />
     {/if}

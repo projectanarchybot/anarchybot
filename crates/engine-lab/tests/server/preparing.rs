@@ -70,13 +70,13 @@ async fn the_owner_is_told_of_the_computer_and_chooses_how_it_is_looked_after() 
     assert_eq!(computer["contained"], false);
 
     let upkeep = owner.reply_to(json!({"type": "upkeep"}), "upkeep").await?;
-    assert!(care["autostart"].is_null(), "{care}");
+    assert!(upkeep["autostart"].is_null(), "{upkeep}");
     let folder = tempfile::tempdir()?;
     let mine = folder.path().join("my bots");
     fs::create_dir(&mine)?;
     let chosen = json!({"type": "setBotsFolder", "path": mine});
     let upkeep = owner.reply_to(chosen, "upkeep").await?;
-    let kept = care["folder"].as_str().context("no folder")?;
+    let kept = upkeep["folder"].as_str().context("no folder")?;
     assert!(kept.ends_with("my bots"), "{kept}");
     let nowhere = json!({"type": "setBotsFolder", "path": folder.path().join("nowhere")});
     let (_, reason) = owner.refusal(nowhere).await?;

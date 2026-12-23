@@ -510,6 +510,7 @@ const en: PageWords = {
       folder: 'Folder of the bots',
       folderHelp: (folder: string) => `It is where they keep files: ${folder}`,
       change: 'Change',
+      changeFolder: 'Change the bots folder',
       folderNote: 'New bots work in it. Those that exist stay where they are.',
       useFolder: 'Use this folder',
       finish: 'Finish',

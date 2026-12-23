@@ -511,6 +511,7 @@ const pt = {
       folder: 'Pasta dos bots',
       folderHelp: (folder: string) => `É aqui que eles guardam arquivos: ${folder}`,
       change: 'Mudar',
+      changeFolder: 'Mudar a pasta dos bots',
       folderNote: 'Os bots novos trabalham nela. Os que já existem continuam onde estão.',
       useFolder: 'Usar esta pasta',
       finish: 'Terminar',
