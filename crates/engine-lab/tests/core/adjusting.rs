@@ -274,22 +274,24 @@ async fn a_bot_that_only_reads_changes_nothing() -> Result<()> {
 async fn who_asked_changes_only_what_their_role_reaches() -> Result<()> {
     let at = assistant().await?;
     let bia = joined(&at.team, "Bia").await?;
+    // The owner first: after another person spoke, what the owner says is read with all that was
+    // said meanwhile, where the imitated engine takes no command from.
+    at.say(&change("manner", "formal")).await?;
+    let row = at.last_row().await?;
     let mut events = at.team.core.watch();
 
     let asked = Request {
         by: Some(bia.clone()),
-        ..request(&change("manner", "formal"))
+        ..request(&change("manner", "direct"))
     };
     at.team.core.send(at.id.clone(), asked).await?;
     until_done(&mut events, &at.id, &at.lia).await?;
 
     let said = last_text(&at.team, &at.id).await?;
     assert!(said.contains("role"), "{said}");
-    assert_eq!(at.manner().await?, Manner::Close);
+    assert_eq!(at.manner().await?, Manner::Formal);
 
     // Nor undoes what is of someone else.
-    at.say(&change("manner", "formal")).await?;
-    let row = at.last_row().await?;
     assert!(at.team.core.undo_adjustment(bia, row.id).await.is_err());
     Ok(())
 }
