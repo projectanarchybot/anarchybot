@@ -384,10 +384,12 @@ impl Inner {
         let (text, gave_up, answer_id) = (draft.text, draft.gave_up, draft.answer_id);
         let briefing = draft.briefing;
 
+        // Stopped before the end is read, so that the parts never add up to more than the whole.
+        let spent = draft.clock.stop();
         let at = now();
         let mut end = conclude(ran, answer, text, at);
         end.briefing = briefing;
-        end.spent = draft.clock.stop();
+        end.spent = spent;
         if let Some(message) = silent {
             end.result = TurnResult::Failed(Failure {
                 kind: FailureKind::Silent,
