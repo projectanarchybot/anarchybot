@@ -314,6 +314,12 @@ impl Inner {
             self.files.remove(&conversation_id, &attachment).await?;
             return Err(error);
         }
+        if let Some((read, _)) = &read {
+            self.index_text(&attachment.id, read.clone()).await?;
+        } else if attachment.kind == AttachmentKind::Text {
+            self.index_text(&attachment.id, path).await?;
+        }
+        self.tell(Event::Files);
         self.tell_attachments(conversation_id).await
     }
 }
@@ -399,7 +405,11 @@ impl Core {
             tokio::fs::remove_file(&path).await?;
             return Err(error.into());
         }
+        if attachment.kind == AttachmentKind::Text {
+            self.inner.index_text(&attachment.id, path).await?;
+        }
         self.inner.rescheduled.notify_one();
+        self.inner.tell(Event::Files);
         self.inner.tell_attachments(conversation_id).await?;
         Ok(attachment)
     }
@@ -451,6 +461,7 @@ impl Core {
         if let Some(removed) = removed {
             let path = self.inner.files.path(&conversation_id, &removed);
             remove_if_there(&path).await?;
+            self.inner.tell(Event::Files);
             self.inner.tell_attachments(conversation_id).await?;
         }
         Ok(())

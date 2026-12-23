@@ -70,6 +70,7 @@ mod routines;
 mod second_look;
 mod secrets;
 mod sharing;
+mod shelf;
 mod signin;
 mod sites;
 mod skills;
@@ -162,6 +163,10 @@ pub use quotas::{AccountLimit, LimitState, WindowLimit};
 pub use ready_bots::{READY_BOTS, ReadyBot, Shelf};
 pub use routines::Proof;
 pub use sharing::{Accepted, Along, BotDownload, BotsRead, ShownBot, ShownSkill, ShownTask};
+pub use shelf::{
+    CellSaved, CellView, Content, Hand, Merge, SheetView, TextView,
+    cloud::{CloudFile, CloudFiles, PictureMaker},
+};
 pub use signin::{
     CLIENT_PATH, Holder, RETURN_PATH, Returned, SignInStep, TypedClient, client_document,
 };
@@ -409,6 +414,8 @@ struct Inner {
     assistant_folder: PathBuf,
     /// Where the files of the documents are.
     documents: PathBuf,
+    /// The sheet open at the side, and the order of the saves of files.
+    shelf: std::sync::Arc<shelf::Lock>,
     /// Where the program keeps what is its own, which no bot changes.
     data: PathBuf,
     changes: Tracking,
@@ -519,6 +526,7 @@ impl Core {
             files: Files::new(std::path::absolute(&settings.files)?),
             assistant_folder: std::path::absolute(settings.assistant)?,
             documents: std::path::absolute(settings.data.join("documents"))?,
+            shelf: shelf::lock(),
             changes: Tracking::new(&settings.data)?,
             assembly_folder: std::path::absolute(settings.data.join("assembly"))?,
             data: std::path::absolute(&settings.data)?,

@@ -282,6 +282,7 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::General(_)
         | Command::Care(_) => Role::Owner,
         Command::TeamCare(command) => command.role(),
+        Command::Files(command) => command.role(),
     }
 }
 

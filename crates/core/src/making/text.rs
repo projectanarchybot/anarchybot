@@ -86,6 +86,15 @@ pub(super) fn markdown(blocks: &[Block]) -> String {
     marked(blocks, usize::MAX - 1)
 }
 
+/// A table of texts as the screen reads it.
+pub(crate) fn table_preview(rows: Vec<Vec<String>>) -> String {
+    let rows = rows
+        .into_iter()
+        .map(|row| row.into_iter().map(Cell::Text).collect())
+        .collect();
+    preview(&[Block::Table(rows)])
+}
+
 pub(super) fn preview(blocks: &[Block]) -> String {
     marked(blocks, PREVIEW_ROWS)
 }

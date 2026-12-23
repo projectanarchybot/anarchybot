@@ -1,5 +1,12 @@
 {
   "viewer": [
+    {"type": "files"},
+    {"type": "putFileFolder", "id": "a", "name": "a"},
+    {"type": "removeFileFolder", "id": "a"},
+    {"type": "moveFile", "fileId": "a"},
+    {"type": "sheet", "fileId": "a", "tab": 0, "from": 0, "count": 10, "comma": true},
+    {"type": "fileText", "fileId": "a"},
+    {"type": "fileChanges", "fileId": "a"},
     {"type": "hide", "agentIds": ["a"], "hidden": true},
     {"type": "boardLine"},
     {"type": "persona"},
@@ -63,6 +70,10 @@
     {"type": "endSession", "id": "a"}
   ],
   "member": [
+    {"type": "setCell", "fileId": "a", "tab": 0, "row": 0, "column": 0, "value": "1", "comma": true},
+    {"type": "undoCell", "fileId": "a", "comma": true},
+    {"type": "saveText", "fileId": "a", "text": "a", "base": 0},
+    {"type": "restoreText", "fileId": "a", "seq": 0},
     {"type": "pause", "agentIds": ["a"], "until": 1},
     {"type": "pauseRun", "runId": "a", "paused": true},
     {"type": "retiring", "agentId": "a"},

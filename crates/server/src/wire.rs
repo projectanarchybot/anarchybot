@@ -5,25 +5,26 @@ use anarchy_core::{BotDefaults, Pace, Retiring, Way, now};
 use crate::updating::{Busy, Problem};
 use anarchy_core::{
     AccountLimit, Activity, ActivityState, Agenda, BotDownload, BotSource, BotsRead, Brought,
-    CalendarSummary, Changes, DiffLine, DraftInput, Event, EventInput, FilledForm, FoundSkill,
-    ItemInput, Kept, LearnedSkill, LinkCard, Look, MailAccountSummary, MailList, MailMessage, Make,
-    NewBot, NewCalendar, NewMailAccount, Offer, ProviderProblem, ReadyBot, Secret, ServiceProblem,
-    SpokenLanguage, VoiceStatus,
+    CalendarSummary, CellSaved, Changes, DiffLine, DraftInput, Event, EventInput, FilledForm,
+    FoundSkill, ItemInput, Kept, LearnedSkill, LinkCard, Look, MailAccountSummary, MailList,
+    MailMessage, Make, NewBot, NewCalendar, NewMailAccount, Offer, ProviderProblem, ReadyBot,
+    Secret, ServiceProblem, SheetView, SpokenLanguage, TextView, VoiceStatus,
 };
 use anarchy_store::{
     AccountId, Adjustment, Agent, AgentId, AgentSpending, Answer, Approval, ApprovalId,
     Arrangeable, Arrangement, Asked, Attachment, AttachmentId, Automation, AutomationId,
     AutomationPlan, BrowserId, CalendarId, Call, CallId, Chosen, Color, ConnectorError,
     ConnectorId, ConversationFolder, ConversationId, Deed, Document, Engine, Fact, FactSubject,
-    Finding, FindingId, Flow, FlowId, FlowRun, FlowRunId, FolderId, Former, Found, Group, GroupId,
-    Handoff, Home, InvitationId, Item, ItemChange, ItemId, KindCount, Language, ListChange,
-    LivePage, LivePageId, LivePageLine, Made, MailAccountId, MailAwaited, MailDraft, MailDraftId,
-    MemoryOverview, MemoryPage, Message, MessageId, Mode, Money, MonthUsage, Note, NoteId,
-    NoticeKinds, NoticePreferences, NoticeWay, PageDraft, PageFound, PageId, PageVersion, PathStep,
-    PersonId, PersonName, Persona, PersonalData, Profile, ProjectId, ProposalId, ProviderId, Quiet,
-    Quote, Reaction, Role, Routine, RoutineId, RoutinePlan, Rule, SecretId, Shape, ShownSource,
-    Sign, SitePasswordId, Skill, SkillDraft, SkillId, SkillVersion, SkillsOverview, Spare, Stage,
-    Step, StepKind, Teamwork, Trip, Trust, Verdict, Wait, WaitId,
+    FileList, Finding, FindingId, Flow, FlowId, FlowRun, FlowRunId, FolderId, Former, Found, Group,
+    GroupId, Handoff, Home, InvitationId, Item, ItemChange, ItemId, KindCount, Language,
+    ListChange, LivePage, LivePageId, LivePageLine, Made, MailAccountId, MailAwaited, MailDraft,
+    MailDraftId, MemoryOverview, MemoryPage, Message, MessageId, Mode, Money, MonthUsage, Note,
+    NoteId, NoticeKinds, NoticePreferences, NoticeWay, PageDraft, PageFound, PageId, PageVersion,
+    PathStep, PersonId, PersonName, Persona, PersonalData, Profile, ProjectId, ProposalId,
+    ProviderId, Quiet, Quote, Reaction, Role, Routine, RoutineId, RoutinePlan, Rule, SecretId,
+    Shape, ShelfChange, ShownSource, Sign, SitePasswordId, Skill, SkillDraft, SkillId,
+    SkillVersion, SkillsOverview, Spare, Stage, Step, StepKind, Teamwork, Trip, Trust, Verdict,
+    Wait, WaitId,
 };
 use axum::extract::ws::Utf8Bytes;
 use serde::{Deserialize, Serialize};
@@ -34,6 +35,7 @@ use crate::{
     checkup::Check,
     places::{Pairing, Places},
     setup::{Computer, Upkeep},
+    shelf::FilesCommand,
     team_care::TeamCareCommand,
 };
 
@@ -1065,6 +1067,9 @@ pub(crate) enum Command {
     Care(CareCommand),
     #[serde(untagged)]
     TeamCare(TeamCareCommand),
+    /// The app of files.
+    #[serde(untagged)]
+    Files(FilesCommand),
 }
 
 /// What the owner asks about the care of the server. Each is answered with
@@ -1433,6 +1438,11 @@ pub(crate) enum Payload {
     Facts(Vec<Fact>),
     Former(Vec<Former>),
     DocumentFiles(Vec<Document>),
+    FileList(FileList),
+    Sheet(SheetView),
+    CellSaved(CellSaved),
+    TextFile(TextView),
+    FileChanges(Vec<ShelfChange>),
     Imported(u32),
     Findings(Findings),
     Private(Vec<Summary>),
@@ -1924,6 +1934,9 @@ pub(crate) struct Workspace<'a> {
     /// Another one means the pages are to be asked for again.
     #[serde(rename = "pagesRev", skip_serializing_if = "is_zero")]
     pub(crate) pages_rev: u32,
+    /// Another one means the files are to be asked for again.
+    #[serde(rename = "filesRev", skip_serializing_if = "is_zero")]
+    pub(crate) files_rev: u32,
     /// Another one means the events are to be asked for again.
     #[serde(rename = "calendarRev", skip_serializing_if = "is_zero")]
     pub(crate) calendar_rev: u32,

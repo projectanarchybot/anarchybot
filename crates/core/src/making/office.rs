@@ -16,7 +16,7 @@ const TYPES: &str = "application/vnd.openxmlformats-officedocument.";
 const MAIN_NAMESPACE: &str = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 
 /// A text as XML carries it, without the characters XML cannot.
-pub(super) fn escaped(text: &str) -> String {
+pub(crate) fn escaped(text: &str) -> String {
     let mut escaped = String::with_capacity(text.len());
     for one in text.chars() {
         match one {

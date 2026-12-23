@@ -13,7 +13,10 @@ use serde::Deserialize;
 
 use crate::CoreError;
 
+pub(crate) use formula::check as check_formula;
+pub(crate) use office::escaped;
 pub(crate) use sheet::csv_line;
+pub(crate) use text::table_preview;
 
 /// The longest name of a file, without its ending.
 const LONGEST_NAME: usize = 100;

@@ -107,7 +107,8 @@ text_ids!(
     CalendarId,
     MailAccountId,
     MailDraftId,
-    WaitId
+    WaitId,
+    FileId
 );
 
 impl PersonId {

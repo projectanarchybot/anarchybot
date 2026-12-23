@@ -219,6 +219,7 @@ async fn read(app: &App, common: &Common, shown: &ProjectUse) -> Result<Utf8Byte
         // What was written, and what an agent's work moved.
         items_rev: app.hub.items_rev().wrapping_add(common.board_rev),
         pages_rev: app.hub.pages_rev(),
+        files_rev: app.hub.files_rev(),
         calendar_rev: app.hub.calendar_rev(),
         mail_rev: app.hub.mail_rev(),
         routines_rev: app.hub.routines_rev(),

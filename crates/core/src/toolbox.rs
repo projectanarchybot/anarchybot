@@ -36,6 +36,7 @@ use crate::{
     planning::{PLAN, PlanRequest, plan_tool},
     proposing::{ProposeRequest, Proposer, proposing_tools},
     reports::{ReportRequest, Researcher, report_tools},
+    shelf::tools::{Bench, ShelfRequest, shelf_tools},
     sites::tools::{self as site_tools, SiteDesk, SiteRequest},
     skills::tools::{self as skill, SkillDesk, SkillRequest, skill_tools},
     team::{AskRequest, Envoy, Mates},
@@ -83,6 +84,7 @@ const ONLY_READ: [&str; 15] = [
     // They write nothing anybody else reads.
     "stay_quiet",
     "why_did",
+    "file_open",
 ];
 
 pub(crate) fn only_reads(tool: &str) -> bool {
@@ -151,6 +153,8 @@ pub(crate) struct Toolbox {
     teller: Arc<Teller>,
     /// Where the files it makes go.
     delivery: Arc<Delivery>,
+    /// The files of the conversation it reads and changes.
+    bench: Arc<Bench>,
     /// Only the main assistant proposes automations and flows.
     proposer: Option<Arc<Proposer>>,
     /// Only the main assistant changes settings.
@@ -245,6 +249,10 @@ pub(crate) enum Use {
         request: FileRequest,
         delivery: Arc<Delivery>,
     },
+    Shelf {
+        request: ShelfRequest,
+        bench: Arc<Bench>,
+    },
     Report {
         request: ReportRequest,
         researcher: Arc<Researcher>,
@@ -324,6 +332,7 @@ impl Use {
                 agreed,
             } => watcher.run(request, agreed.as_deref()).await,
             Self::File { request, delivery } => delivery.run(request).await,
+            Self::Shelf { request, bench } => bench.run(request).await,
             Self::Report {
                 request,
                 researcher,
@@ -555,6 +564,10 @@ impl Toolbox {
                 FileRequest::parse(&call.tool, &call.input)
                     .map(|request| request.map(|request| request.about()))
             })
+            .or_else(|| {
+                ShelfRequest::parse(&call.tool, &call.input)
+                    .map(|request| request.map(|request| request.about()))
+            })
         {
             call.action = Action::Own {
                 about: about.unwrap_or_default(),
@@ -637,6 +650,7 @@ impl Toolbox {
                 || WatchRequest::parse(tool, input).is_some()
                 || ReportRequest::parse(tool, input).is_some()
                 || FileRequest::parse(tool, input).is_some()
+                || ShelfRequest::parse(tool, input).is_some()
                 || AdjustRequest::parse(tool, input).is_some())
     }
 
@@ -801,6 +815,12 @@ impl Toolbox {
             return Ok(Use::File {
                 request: request.map_err(ToolReply::failed)?,
                 delivery: Arc::clone(&self.delivery),
+            });
+        }
+        if let Some(request) = ShelfRequest::parse(&call.tool, &call.input) {
+            return Ok(Use::Shelf {
+                request: request.map_err(ToolReply::failed)?,
+                bench: Arc::clone(&self.bench),
             });
         }
         if let Some((_, researcher)) = &self.web
@@ -1080,6 +1100,13 @@ impl Inner {
             conversation_id: conversation_id.clone(),
             answer: answer.clone(),
         };
+        offered.extend(shelf_tools().into_iter().map(OfferedTool::rare));
+        let bench = Bench {
+            inner: Arc::clone(self),
+            turn: turn_id,
+            conversation_id: conversation_id.clone(),
+            agent: agent.id.clone(),
+        };
         let web = (agent.profile.tools.web || agent.profile.tools.browser).then(|| {
             offered.push(watching_tool().rare());
             offered.extend(report_tools().into_iter().map(OfferedTool::rare));
@@ -1175,6 +1202,7 @@ impl Inner {
             waiter: Arc::new(waiter),
             teller: Arc::new(Teller::new(Arc::clone(self), turn_id, agent.id.clone())),
             delivery: Arc::new(delivery),
+            bench: Arc::new(bench),
             proposer,
             adjuster,
             attended,

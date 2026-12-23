@@ -23,7 +23,9 @@ use crate::{
     access::Place,
     folders, general, http,
     hub::{Moment, Tab},
-    oauth, roles, settings, talking, team_care, tools,
+    oauth, roles, settings,
+    shelf::{self, FilesCommand},
+    talking, team_care, tools,
     wire::{
         CallAddress, CameFrom, Change, ClientTyped, Command, Conversation, Doing, Findings,
         GeneralCommand, Listed, Notice, Older, Payload, Reason, Recap, Refusal, Shown, Stamped,
@@ -173,6 +175,7 @@ impl Session {
             Command::Settings => return self.settings_later(request, true, ready(Ok(()))),
             Command::General(command) => return self.general_later(request, command),
             Command::Care(command) => return self.care(request, command),
+            Command::Files(command) => return self.files_app(request, command),
             Command::SetKey { engine, key } => {
                 let done = core.set_api_key(engine, key).await;
                 return self.settings_later(request, false, ready(done));
@@ -1509,6 +1512,14 @@ impl Session {
         self.later(request, |app, who| async move {
             let done = general::change(&app, &who, command).await;
             done.map(Payload::General)
+        });
+    }
+
+    /// Reading a long sheet may take a while, and the tab goes on meanwhile.
+    fn files_app(&self, request: u64, command: FilesCommand) {
+        self.later(request, |app, who| async move {
+            let done = shelf::run(&app.core, &who, command).await;
+            done.map(Option::<Payload>::from)
         });
     }
 
