@@ -560,7 +560,7 @@ async function moment(page: Page, server: Server, which: (typeof MOMENTS)[number
 
   await say(page, '@Nina quanto gastei no mercado?')
   const { message } = await server.reply('send')
-  tell({ type: 'message', conversationId: 'c1', message })
+  tell({ type: 'message', conversationId: 'c1', message: { ...message, at: since } })
   tell({ type: 'message', conversationId: 'c1', message: { id: 'r1', agentId: 'nina', at: since, text: '', open: true } })
   server.activities({ agentId: 'nina', state: 'working', since })
   await expect(page.locator('.visor')).toBeVisible()

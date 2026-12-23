@@ -83,8 +83,16 @@ test('text arriving never holds the page', async ({ page }) => {
 })
 
 /** What a long answer costs the page while the person goes on typing. */
-test('a long answer costs little and typing goes on while it comes', async ({ page }) => {
+for (const [name, css] of Object.entries({
+  asIs: '',
+  noFade: '.fresh { animation: none !important }',
+  steppedFade: '.fresh { animation-timing-function: steps(3) !important }',
+  stillFaces: '.eyes { animation: none !important }',
+  neither: '.fresh, .eyes { animation: none !important }',
+}))
+test(`a long answer: ${name}`, async ({ page }) => {
   const server = await openConversation(page)
+  await page.addStyleTag({ content: css })
   server.tell({ type: 'message', conversationId: 'c1', message: { id: 'r1', agentId: 'nina', at: Date.now(), text: '', open: true } })
   server.activities({ agentId: 'nina', state: 'working', since: Date.now() })
   await composer(page).focus()
