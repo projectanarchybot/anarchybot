@@ -128,6 +128,8 @@ function going(meeting: Meeting): Meeting {
 export const meetingCall: CallScript = {
   heard: 'Pode seguir.',
   sentences: ['O café acaba na quarta. O fornecedor subiu nove por cento.', 'Sugiro comprar para duas semanas, não para o mês.'],
+  // Long enough for the picture of the screen, with what comes next below it.
+  lasts: 1_440_000,
 }
 
 const said: Message[] = [

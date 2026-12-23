@@ -30,7 +30,13 @@ export const callConversation: Conversation = {
 }
 
 /** What is heard, shown and said in a call of the demo. */
-export type CallScript = { heard: string; shown?: string; sentences: [string, string] }
+export type CallScript = {
+  heard: string
+  shown?: string
+  sentences: [string, string]
+  /** How many bytes of silence the first sentence lasts, to stay on the screen. */
+  lasts?: number
+}
 
 const PRESENT: CallScript = {
   heard: 'Ela gosta de planta.',
@@ -74,7 +80,7 @@ export class DemoCall {
     if (shown) this.#tell({ news: 'shown', markdown: shown })
     this.#tell({ news: 'sentence', number: 1, text: sentences[0] })
     // A moment of silence, so that the first sentence is the one that sounds.
-    this.#listener?.sound(new ArrayBuffer(4800))
+    this.#listener?.sound(new ArrayBuffer(this.#script.lasts ?? 4800))
     this.#tell({ news: 'sentence', number: 2, text: sentences[1] })
   }
 
