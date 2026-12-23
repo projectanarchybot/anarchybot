@@ -234,6 +234,7 @@
     {"type": "setLimit", "limitUsd": null},
     {"type": "setDayLimit", "limitUsd": null},
     {"type": "setKeptPercent", "percent": 0},
+    {"type": "setLargestFile", "bytes": 26214400},
     {"type": "setSpare", "spare": null},
     {"type": "setLinkCards", "on": false},
     {"type": "accountLimits"},

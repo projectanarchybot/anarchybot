@@ -14,6 +14,8 @@ const COUNT: usize = 9;
 /// What one conversation may hold.
 const MOST_FILES: u32 = 100;
 const MOST_BYTES: i64 = 200 * 1024 * 1024;
+/// A file past this is a big one, which does not count in [`MOST_BYTES`].
+const BIG: i64 = 25 * 1024 * 1024;
 
 pub(crate) fn insert(
     connection: &Connection,
@@ -59,12 +61,20 @@ impl Store {
             if is_removed(connection, &conversation_id)? {
                 return Err(StoreError::Removed);
             }
-            let sql = "SELECT count(*), ifnull(sum(bytes), 0) FROM attachments
-                WHERE conversation_id = ?1";
+            // Big ones are held back by the room left on the disk, not by the conversation.
+            let sql = "SELECT count(*), ifnull(sum(iif(bytes <= ?2, bytes, 0)), 0)
+                FROM attachments WHERE conversation_id = ?1";
             let (files, bytes): (u32, i64) = connection
                 .prepare_cached(sql)?
-                .query_row([&conversation_id], |row| Ok((row.get(0)?, row.get(1)?)))?;
-            if files >= MOST_FILES || bytes + attachment.bytes > MOST_BYTES {
+                .query_row(params![conversation_id, BIG], |row| {
+                    Ok((row.get(0)?, row.get(1)?))
+                })?;
+            let counted = if attachment.bytes <= BIG {
+                attachment.bytes
+            } else {
+                0
+            };
+            if files >= MOST_FILES || bytes + counted > MOST_BYTES {
                 return Err(StoreError::Full);
             }
             insert(connection, &conversation_id, &attachment, at)?;

@@ -80,6 +80,7 @@ mod trust;
 mod turns;
 mod types;
 mod unkept;
+mod uploads;
 mod usage;
 mod waits;
 mod watches;
@@ -196,6 +197,7 @@ pub use types::{
     StepKind, StepStatus, Subject, SwitchWhy, Switched, Teamwork, Times, Tools, TurnEnd, TurnId,
     TurnResult, TurnState, Usage, WaitId, Why,
 };
+pub use uploads::Pending;
 pub use usage::{AgentUsage, Month, MonthUsage, SourceUsage};
 pub use waits::{NewWait, Wait, Woken};
 pub use watches::{News, Price, Trouble, Watch, WatchKind, WatchState};

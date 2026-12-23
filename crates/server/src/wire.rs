@@ -236,6 +236,10 @@ pub(crate) enum Command {
     SetKeptPercent {
         percent: u8,
     },
+    /// What one file may weigh.
+    SetLargestFile {
+        bytes: u64,
+    },
     /// What answers when the provider of the first one fails.
     SetSpare {
         spare: Option<Spare>,
@@ -1905,6 +1909,9 @@ pub(crate) struct Workspace<'a> {
     /// The step the preparing of the server is at, while it is not over.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) preparing: Option<u8>,
+    /// What one file may weigh.
+    #[serde(rename = "largestFile")]
+    pub(crate) largest_file: u64,
     pub(crate) conversations: Vec<Summary>,
     /// The saved groups of every project: a new conversation may be in another one.
     #[serde(skip_serializing_if = "<[_]>::is_empty")]

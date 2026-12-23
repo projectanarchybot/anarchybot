@@ -377,6 +377,10 @@ impl Session {
                 let done = core.set_kept_percent(percent).await;
                 return self.settings_later(request, false, ready(done));
             }
+            Command::SetLargestFile { bytes } => {
+                let done = core.set_largest_file(bytes).await;
+                return self.settings_later(request, false, ready(done));
+            }
             Command::SetSpare { spare } => {
                 let done = core.set_spare(spare).await;
                 return self.settings_later(request, false, ready(done));
@@ -1292,6 +1296,7 @@ impl Session {
             | Command::SetLimit { .. }
             | Command::SetDayLimit { .. }
             | Command::SetKeptPercent { .. }
+            | Command::SetLargestFile { .. }
             | Command::SetSpare { .. }
             | Command::SetDailyBackup { .. }
             | Command::Computer

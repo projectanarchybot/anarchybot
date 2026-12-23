@@ -13,18 +13,23 @@ use anarchy_store::{
     Attached, Attachment, AttachmentId, AttachmentKind, ConversationId, MessageId, PersonId,
     StoreError, make_folder, open_to_agents,
 };
-use tokio::{fs::File, io::AsyncWriteExt};
+use tokio::{
+    fs::File,
+    io::{AsyncReadExt, AsyncWriteExt},
+};
 
 use crate::{Core, CoreError, Event, Inner, now, prompt::marked};
 
 /// What one file may weigh.
 pub const LARGEST_FILE: u64 = 25 * 1024 * 1024;
 /// Where files are while they arrive. No conversation id has a dot.
-const INCOMING: &str = ".incoming";
+pub(crate) const INCOMING: &str = ".incoming";
 /// How long a file waits for the conversation it was sent ahead of.
 const ORPHANS_WAIT_MS: i64 = 24 * 60 * 60 * 1000;
 /// Enough of a file to tell what it is.
 const HEAD: usize = 8 * 1024;
+/// Past this a PDF is kept without its pages being counted, which takes it whole into memory.
+const COUNTED: u64 = 64 * 1024 * 1024;
 const LONGEST_NAME: usize = 200;
 /// Two minutes of the recordings of the page, which are 32,000 bytes a second.
 const LONG_RECORDING: i64 = 2 * 60 * 32_000;
@@ -37,6 +42,34 @@ pub(crate) struct Files {
     folder: PathBuf,
 }
 
+impl Upload {
+    /// A file whose pieces all arrived, to be kept as one sent whole.
+    pub(crate) async fn whole(
+        conversation_id: Option<ConversationId>,
+        by: PersonId,
+        name: &str,
+        path: PathBuf,
+        limit: u64,
+    ) -> Result<Self, CoreError> {
+        let mut file = File::open(&path).await?;
+        let mut head = Vec::new();
+        (&mut file).take(HEAD as u64).read_to_end(&mut head).await?;
+        let bytes = file.metadata().await?.len();
+        Ok(Self {
+            conversation_id,
+            by,
+            name: shown(name),
+            file,
+            temporary: Temporary(path),
+            bytes,
+            limit,
+            head,
+            heard: None,
+            said_in: None,
+        })
+    }
+}
+
 /// A file being received. Dropped before it is kept, it leaves nothing behind.
 #[derive(Debug)]
 pub struct Upload {
@@ -47,6 +80,8 @@ pub struct Upload {
     file: File,
     temporary: Temporary,
     bytes: u64,
+    /// What it may weigh.
+    limit: u64,
     head: Vec<u8>,
     /// Set for a recording that was heard before being kept.
     pub(crate) heard: Option<String>,
@@ -68,7 +103,7 @@ impl Upload {
     pub(crate) async fn arrived(&mut self) -> Result<Attachment, CoreError> {
         self.file.flush().await?;
         let (kind, extension) = detect(&self.head);
-        let pages = if extension == "pdf" {
+        let pages = if extension == "pdf" && self.bytes <= COUNTED {
             pages_of(&tokio::fs::read(&self.temporary.0).await?)
         } else {
             None
@@ -95,10 +130,10 @@ impl Upload {
 
     /// # Errors
     ///
-    /// Fails when the file grows past [`LARGEST_FILE`] or cannot be written.
+    /// Fails when the file grows past what the server lets in or cannot be written.
     pub async fn write(&mut self, piece: &[u8]) -> Result<(), CoreError> {
         self.bytes += piece.len() as u64;
-        if self.bytes > LARGEST_FILE {
+        if self.bytes > self.limit {
             return Err(CoreError::TooBig);
         }
         let wanted = HEAD.saturating_sub(self.head.len()).min(piece.len());
@@ -225,12 +260,16 @@ impl Files {
     }
 
     /// Removes what no attachment accounts for: cut uploads and what was forgotten.
-    fn sweep(&self, kept: &HashSet<String>) -> io::Result<()> {
-        match fs::remove_dir_all(self.folder.join(INCOMING)) {
-            Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
-            _ => {}
+    fn sweep(&self, kept: &HashSet<String>, sending: &HashSet<String>) -> io::Result<()> {
+        let incoming = self.folder.join(INCOMING);
+        fs::create_dir_all(&incoming)?;
+        for file in fs::read_dir(&incoming)? {
+            let file = file?.path();
+            let name = file.file_name().and_then(|name| name.to_str());
+            if !name.is_some_and(|name| sending.contains(name)) {
+                fs::remove_file(&file)?;
+            }
         }
-        fs::create_dir_all(self.folder.join(INCOMING))?;
         for conversation in fs::read_dir(&self.folder)? {
             let conversation = conversation?.path();
             if conversation.ends_with(INCOMING) {
@@ -258,8 +297,10 @@ impl Inner {
             .sweep_attachments(now() - ORPHANS_WAIT_MS)
             .await?;
         let kept: HashSet<_> = kept.iter().map(AttachmentId::to_string).collect();
+        let sending = self.store.sweep_uploads(now() - ORPHANS_WAIT_MS).await?;
+        let sending: HashSet<_> = sending.into_iter().collect();
         let files = Files::new(self.files.folder.clone());
-        tokio::task::spawn_blocking(move || files.sweep(&kept))
+        tokio::task::spawn_blocking(move || files.sweep(&kept, &sending))
             .await
             .map_err(|_| StoreError::Stopped)??;
         self.changes
@@ -370,6 +411,7 @@ impl Core {
             file,
             temporary: Temporary(path),
             bytes: 0,
+            limit: self.largest_file().await?,
             head: Vec::new(),
             heard: None,
             said_in: None,

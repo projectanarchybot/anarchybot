@@ -256,6 +256,7 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::SetAccountChoices { .. }
         | Command::SetDayLimit { .. }
         | Command::SetKeptPercent { .. }
+        | Command::SetLargestFile { .. }
         | Command::SetKey { .. }
         | Command::SetLimit { .. }
         | Command::SetNewBot { .. }

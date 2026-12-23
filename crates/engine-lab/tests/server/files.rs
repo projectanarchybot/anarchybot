@@ -184,6 +184,9 @@ async fn a_document_sent_keeps_its_file_across_a_removal_undone() -> Result<()> 
 #[tokio::test]
 async fn what_is_too_big_or_cut_leaves_nothing() -> Result<()> {
     let running = Running::start().await?;
+    // The owner lets in less than the program does, so that the limit is reached soon.
+    let chosen = json!({"type": "setLargestFile", "bytes": MOST});
+    running.tab().await?.answered(chosen).await?;
     let conversation = new_id();
     let head = |framing: &str| {
         format!(
@@ -333,6 +336,119 @@ async fn changes_reach_the_screen_and_open_whole() -> Result<()> {
         shown["conversation"]["changes"]["files"][0]["path"],
         "a.txt"
     );
+    running.server.shutdown().await;
+    Ok(())
+}
+
+const PIECES: usize = 8 * 1024 * 1024;
+
+impl Running {
+    async fn changing(&self, method: &str, path: &str, bytes: &[u8]) -> Result<Answer> {
+        let origin = self.origin();
+        let headers = [
+            ("Origin", origin.as_str()),
+            ("Cookie", self.cookie.as_str()),
+        ];
+        self.request(method, path, &headers, bytes).await
+    }
+
+    /// Begins to send a document of `bytes` in pieces and returns where its pieces go.
+    async fn begun(&self, name: &str, bytes: usize) -> Result<String> {
+        let path = format!("/uploads?name={name}&bytes={bytes}");
+        let answer = self.changing("POST", &path, b"").await?;
+        ensure!(answer.status == 201, "refused: {}", answer.status);
+        let sending: Value = serde_json::from_str(&answer.body)?;
+        Ok(format!(
+            "/uploads/{}",
+            sending["id"].as_str().context("no id")?
+        ))
+    }
+
+    async fn received(&self, upload: &str) -> Result<u64> {
+        let answer = self
+            .get(upload, &[("Cookie", self.cookie.as_str())])
+            .await?;
+        let sending: Value = serde_json::from_str(&answer.body)?;
+        sending["received"].as_u64().context("nothing told")
+    }
+}
+
+#[tokio::test]
+async fn a_file_sent_in_pieces_goes_on_from_where_it_stopped() -> Result<()> {
+    let running = Running::start().await?;
+    let upload = running.begun("aviso.txt", 10).await?;
+    let first = running
+        .changing("PUT", &format!("{upload}?at=0"), b"bom ")
+        .await?;
+    assert_eq!(first.status, 204);
+    assert_eq!(running.received(&upload).await?, 4);
+    // One that begins elsewhere is not written, and one past the end neither.
+    let elsewhere = running
+        .changing("PUT", &format!("{upload}?at=0"), b"bom ")
+        .await?;
+    assert_eq!(elsewhere.status, 409);
+    let early = running
+        .changing("POST", &format!("{upload}/done"), b"")
+        .await?;
+    assert_ne!(early.status, 201);
+
+    running
+        .changing("PUT", &format!("{upload}?at=4"), b"dia !!")
+        .await?;
+    let done = running
+        .changing("POST", &format!("{upload}/done"), b"")
+        .await?;
+    assert_eq!(done.status, 201);
+    let item: Value = serde_json::from_str(&done.body)?;
+    let path = format!("/documents/{}", item["id"].as_str().context("no id")?);
+    let back = running
+        .get(&path, &[("Cookie", running.cookie.as_str())])
+        .await?;
+    assert_eq!(back.body, "bom dia !!");
+
+    let given_up = running.begun("outro.txt", 10).await?;
+    let cancelled = running.changing("DELETE", &given_up, b"").await?;
+    assert_eq!(cancelled.status, 204);
+    assert!(running.received(&given_up).await.is_err());
+    running.server.shutdown().await;
+    Ok(())
+}
+
+/// The memory this process holds, in bytes. Only Linux tells it in a file.
+#[cfg(target_os = "linux")]
+fn resident() -> Result<u64> {
+    let status = fs::read_to_string("/proc/self/status")?;
+    let line = status
+        .lines()
+        .find_map(|line| line.strip_prefix("VmRSS:"))
+        .context("no memory told")?;
+    let kilobytes: u64 = line.trim().trim_end_matches(" kB").parse()?;
+    Ok(kilobytes * 1024)
+}
+
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn a_file_of_1_gb_does_not_stay_in_the_memory_of_the_server() -> Result<()> {
+    const WHOLE: usize = 1024 * 1024 * 1024;
+    let running = Running::start().await?;
+    let upload = running.begun("video.bin", WHOLE).await?;
+    let piece = vec![7; PIECES];
+    let before = resident()?;
+    let mut most = before;
+    for at in (0..WHOLE).step_by(PIECES) {
+        let sent = running
+            .changing("PUT", &format!("{upload}?at={at}"), &piece)
+            .await?;
+        assert_eq!(sent.status, 204);
+        most = most.max(resident()?);
+    }
+    let done = running
+        .changing("POST", &format!("{upload}/done"), b"")
+        .await?;
+    assert_eq!(done.status, 201);
+    // Other tests share the process: holding the file would still go far past this.
+    let grown = most.max(resident()?).saturating_sub(before);
+    assert!(grown < 512 * 1024 * 1024, "grew {grown} bytes");
     running.server.shutdown().await;
     Ok(())
 }

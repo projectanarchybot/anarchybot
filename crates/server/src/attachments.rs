@@ -2,7 +2,7 @@
 
 use std::{fmt::Write as _, io, sync::Arc};
 
-use anarchy_core::{CoreError, LARGEST_FILE, Upload, Who};
+use anarchy_core::{CoreError, LARGEST_FILE, Sending, Upload, Who};
 use anarchy_store::{
     ApprovalId, AttachmentId, AttachmentKind, ConversationId, ItemId, PersonId, StoreError,
 };
@@ -17,7 +17,7 @@ use futures_util::{StreamExt, stream};
 use serde::{Deserialize, Serialize};
 use tokio::{fs::File, io::AsyncReadExt};
 
-use crate::App;
+use crate::{App, space};
 
 /// How much of a file is read at a time.
 const PIECE: usize = 64 * 1024;
@@ -37,8 +37,8 @@ pub(crate) async fn upload(
     headers: HeaderMap,
     body: Body,
 ) -> Response {
-    if too_big(&headers) {
-        return StatusCode::PAYLOAD_TOO_LARGE.into_response();
+    if let Some(refusal) = refused(&app, declared(&headers)).await {
+        return refusal;
     }
     answer(receive(&app, sent, who.person, body).await)
 }
@@ -56,8 +56,8 @@ pub(crate) async fn keep_document(
     headers: HeaderMap,
     body: Body,
 ) -> Response {
-    if too_big(&headers) {
-        return StatusCode::PAYLOAD_TOO_LARGE.into_response();
+    if let Some(refusal) = refused(&app, declared(&headers)).await {
+        return refusal;
     }
     let kept = async {
         let mut upload = app.core.upload_document(&name, who.person).await?;
@@ -95,12 +95,125 @@ pub(crate) async fn take(upload: &mut Upload, body: Body) -> Result<bool, CoreEr
     Ok(true)
 }
 
-/// Whether what is announced is more than one file may weigh.
+/// Whether what is announced is more than a recording or a small file may weigh.
 pub(crate) fn too_big(headers: &HeaderMap) -> bool {
+    declared(headers) > LARGEST_FILE
+}
+
+/// What is announced to weigh.
+fn declared(headers: &HeaderMap) -> u64 {
     headers
         .get(header::CONTENT_LENGTH)
         .and_then(|length| length.to_str().ok()?.parse::<u64>().ok())
-        .is_some_and(|length| length > LARGEST_FILE)
+        .unwrap_or(0)
+}
+
+/// Why a file of this weight is not taken, before a byte of it: it is more than one may weigh, or
+/// a big one that would take the room the disk keeps free.
+async fn refused(app: &App, bytes: u64) -> Option<Response> {
+    let largest = match app.core.largest_file().await {
+        Ok(largest) => largest,
+        Err(error) => return Some(refuse(&error)),
+    };
+    if bytes > largest {
+        return Some(StatusCode::PAYLOAD_TOO_LARGE.into_response());
+    }
+    if bytes <= LARGEST_FILE {
+        return None;
+    }
+    let data = app.folders.data.clone();
+    let disk = tokio::task::spawn_blocking(move || space::disk(&data)).await;
+    let full =
+        matches!(disk, Ok(Ok((used, total))) if space::is_full(used.saturating_add(bytes), total));
+    full.then(|| StatusCode::INSUFFICIENT_STORAGE.into_response())
+}
+
+#[derive(Deserialize)]
+pub(crate) struct Announced {
+    /// Absent: a document.
+    conversation: Option<ConversationId>,
+    name: String,
+    bytes: u64,
+}
+
+pub(crate) async fn begin(
+    State(app): State<Arc<App>>,
+    Extension(who): Extension<Who>,
+    Query(sent): Query<Announced>,
+) -> Response {
+    if let Some(refusal) = refused(&app, sent.bytes).await {
+        return refusal;
+    }
+    let begun = app
+        .core
+        .begin_upload(who.person, sent.conversation, sent.name, sent.bytes);
+    told(begun.await)
+}
+
+pub(crate) async fn sending(
+    State(app): State<Arc<App>>,
+    Extension(who): Extension<Who>,
+    Path(id): Path<String>,
+) -> Response {
+    told(app.core.sending(who.person, id).await)
+}
+
+/// How far an upload is, as JSON.
+fn told(sending: Result<Sending, CoreError>) -> Response {
+    answer(sending.and_then(|sending| json(&sending).map(Some)))
+}
+
+#[derive(Deserialize)]
+pub(crate) struct At {
+    /// Where in the file the piece begins.
+    at: u64,
+}
+
+pub(crate) async fn piece(
+    State(app): State<Arc<App>>,
+    Extension(who): Extension<Who>,
+    Path(id): Path<String>,
+    Query(At { at }): Query<At>,
+    body: Body,
+) -> Response {
+    let taken = async {
+        let mut piece = app.core.open_piece(who.person, id).await?;
+        // One that does not go on from what arrived is left, and told where to begin.
+        if piece.received != at {
+            return Ok(false);
+        }
+        let mut bytes = body.into_data_stream();
+        while let Some(Ok(some)) = bytes.next().await {
+            piece.write(&some).await?;
+        }
+        piece.close().await?;
+        Ok::<_, CoreError>(true)
+    };
+    match taken.await {
+        Ok(true) => StatusCode::NO_CONTENT.into_response(),
+        Ok(false) => StatusCode::CONFLICT.into_response(),
+        Err(error) => refuse(&error),
+    }
+}
+
+pub(crate) async fn done(
+    State(app): State<Arc<App>>,
+    Extension(who): Extension<Who>,
+    Path(id): Path<String>,
+) -> Response {
+    let kept = app.core.finish_upload(who.person, id).await;
+    answer(kept.and_then(|sent| json(&sent).map(Some)))
+}
+
+pub(crate) async fn cancel(
+    State(app): State<Arc<App>>,
+    Extension(who): Extension<Who>,
+    Path(id): Path<String>,
+) -> Response {
+    match app.core.cancel_upload(who.person, id).await {
+        Ok(()) => StatusCode::NO_CONTENT.into_response(),
+        Err(error) => refuse(&error),
+    }
 }
 
 fn json(made: &impl Serialize) -> Result<String, CoreError> {
