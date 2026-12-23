@@ -235,7 +235,7 @@ impl Store {
                     read_by: row.get(9)?,
                     switched: switched(row.get(10)?, row.get(11)?),
                     asked: team::asked_by(connection, seq)?,
-                    sourced: row.get(16)?,
+                    sourced: row.get(19)?,
                     by: row.get(12)?,
                     adjustments: listed(row, 17)?,
                     quotes: listed(row, 14)?,
