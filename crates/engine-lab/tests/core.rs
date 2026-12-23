@@ -24,6 +24,8 @@ mod cost;
 mod firm;
 #[path = "core/flows.rs"]
 mod flows;
+#[path = "core/house.rs"]
+mod house;
 #[path = "core/items.rs"]
 mod items;
 #[path = "core/known.rs"]

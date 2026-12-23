@@ -8,7 +8,8 @@ use super::{items::tool, *};
 
 async fn titles(team: &Team, sight: Sight) -> Result<Vec<String>> {
     let found = team.core.conversations(team.project_id.clone(), sight);
-    Ok(found.await?.into_iter().map(|one| one.title).collect())
+    let titles = found.await?.into_iter().map(|one| one.conversation.title);
+    Ok(titles.collect())
 }
 
 #[tokio::test]
@@ -44,8 +45,10 @@ async fn a_note_is_left_only_after_a_yes_and_only_the_other_sees_it() -> Result<
             .core
             .conversations(team.project_id.clone(), Some(bia.clone()))
             .await?;
-        let theirs = found.iter().find(|one| one.title == "Recado de Rafa");
-        let id = theirs.context("not left")?.id.clone();
+        let theirs = found
+            .iter()
+            .find(|one| one.conversation.title == "Recado de Rafa");
+        let id = theirs.context("not left")?.conversation.id.clone();
         assert_eq!(last_text(&team, &id).await?, written);
     }
     Ok(())
