@@ -143,7 +143,7 @@ test('the apps of the menu are moved, between home and the page of apps', async 
   await app('Fluxos').dragTo(app('Conversas'), { targetPosition: { x: 30, y: 6 } })
   await expect(bar.locator('li > a')).toContainText(['Fluxos', 'Conversas', 'Rotinas', 'Quadro'])
   await expect(bar.locator('li > a').last()).toHaveText('Apps')
-  await expect(bar.locator('li:not([data-arrange])')).toHaveCount(2)
+  await expect(bar.locator(':scope > ul > li:not([data-arrange])')).toHaveCount(2)
 
   // Taking an app out and putting it back leaves the others where they were put.
   await page.evaluate(() => (location.hash = '#/apps'))
