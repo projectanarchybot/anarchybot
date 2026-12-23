@@ -1,14 +1,14 @@
-/** The least shown at each frame, and in how many frames what piles up is let out. */
-const LEAST = 4
-const FRAMES = 10
+/** The least shown at each drawing, and in how many drawings what piles up is let out. */
+const LEAST = 8
+const DRAWINGS = 6
 
 /**
- * How much of what arrived to show now, so that words come at a steady pace and none waits long.
+ * How much of what arrived to draw now, so that words come at a steady pace and none waits long.
  * It ends between words, and never in the middle of a link, of code in a line, or of a line of a
  * table or of a fence, which would show as their marks. `line` is the unfinished line already shown.
  */
 export function portion(line: string, waiting: string): number {
-  const least = Math.max(LEAST, Math.ceil(waiting.length / FRAMES))
+  const least = Math.max(LEAST, Math.ceil(waiting.length / DRAWINGS))
   if (least >= waiting.length) return waiting.length
   const space = /\s/g
   space.lastIndex = least

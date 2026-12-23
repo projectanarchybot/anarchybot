@@ -10,6 +10,10 @@ export const PAGE = 15
 const DONE_STAYS_MS = 4000
 /** For how long a piece of the answer is still coming into sight. */
 const FADE_MS = 250
+/** What comes this close together comes into sight as one piece. */
+const TOGETHER_MS = 80
+/** Text is drawn at most this often, every other frame of most screens: drawing it is what costs. */
+const DRAW_EVERY_MS = 30
 
 /** A piece of the answer that just came, by the characters it added. */
 export type Piece = { id: number; length: number; at: number }
@@ -42,6 +46,7 @@ export class MessageView {
   /** The line being shown, up to where it got. */
   #line = ''
   #pieces = 0
+  #drawn = 0
   #hasText: boolean
 
   constructor(message: Message) {
@@ -85,12 +90,18 @@ export class MessageView {
   /** Shows one more portion of what arrived, and asks for another frame while some waits. */
   flush(): void {
     if (this.#arrived === '') return
+    const now = performance.now()
+    if (now - this.#drawn < DRAW_EVERY_MS) return onNextFrame(this)
+    this.#drawn = now
     const length = portion(this.#line, this.#arrived)
     const piece = this.#arrived.slice(0, length)
     this.#arrived = this.#arrived.slice(length)
     this.#line = lastLine(this.#line + piece)
-    const now = performance.now()
-    this.fresh = [...this.fresh.filter((one) => now - one.at < FADE_MS), { id: ++this.#pieces, length, at: now }]
+    const fading = this.fresh.filter((one) => now - one.at < FADE_MS)
+    const last = fading.at(-1)
+    if (last && now - last.at < TOGETHER_MS) fading[fading.length - 1] = { ...last, length: last.length + length }
+    else fading.push({ id: ++this.#pieces, length, at: now })
+    this.fresh = fading
     this.#markdown.push(piece)
     this.#show()
     if (this.#arrived !== '') onNextFrame(this)

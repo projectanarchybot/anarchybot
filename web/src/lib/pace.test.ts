@@ -5,7 +5,7 @@ const shown = (line: string, waiting: string) => waiting.slice(0, portion(line, 
 
 test('lets words out whole, and more of them when more wait', () => {
   expect(shown('', 'abc')).toBe('abc')
-  expect(shown('', 'Somando os gastos de dezembro')).toBe('Somando')
+  expect(shown('', 'Somando os gastos de dezembro')).toBe('Somando os')
   expect(shown('', 'palavra '.repeat(50)).length).toBeGreaterThanOrEqual(40)
   expect(shown('', 'umapalavrasemfim')).toBe('umapalavrasemfim')
 })

@@ -86,9 +86,7 @@ test('text arriving never holds the page', async ({ page }) => {
 for (const [name, css] of Object.entries({
   asIs: '',
   noFade: '.fresh.fresh.fresh { animation: none !important }',
-  steppedFade: '.fresh.fresh.fresh { animation-timing-function: steps(3) !important }',
-  stillFaces: '.eyes.eyes.eyes { animation: none !important }',
-  neither: '@media all { .fresh.fresh.fresh, .eyes.eyes.eyes { animation: none !important } }',
+  facesNotApart: '.bot.bot.bot { will-change: auto !important }',
 }))
 test(`a long answer: ${name}`, async ({ page }) => {
   const server = await openConversation(page)
