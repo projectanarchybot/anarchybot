@@ -20,6 +20,7 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onFirst
@@ -94,7 +95,8 @@ class FlowsTest {
 
     private fun node(matcher: SemanticsMatcher) = compose.onAllNodes(matcher).also { await(matcher) }.onFirst()
 
-    private fun tap(matcher: SemanticsMatcher) = node(matcher).performClick()
+    /** A button is off until what it needs was read, and pressing it then does nothing. */
+    private fun tap(matcher: SemanticsMatcher) = node(matcher and isEnabled()).performClick()
 
     /** By the arrow on the screen: the back of the system first closes the keyboard, when there is one. */
     private fun goBack() = tap(hasContentDescription(words.back))
