@@ -13,7 +13,7 @@
   import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
   import type { IconSource } from '../ui/icons'
-  import { parsePage } from '../lib/markdown'
+  import { parse } from '../lib/markdown-blocks'
   import Markdown from '../ui/Markdown.svelte'
   import { more } from '../ui/moreIcons'
   import Pill from '../ui/Pill.svelte'
@@ -29,7 +29,7 @@
   let writing = $state(false)
   let field = $state<HTMLTextAreaElement>()
 
-  const shown = $derived(parsePage(call.shown))
+  const shown = $derived(parse(call.shown))
   /** Who else is at work while these two talk. */
   const others = $derived(
     conversation.activities.filter((one) => one.state === 'working' && one.agentId !== call.agentId),
