@@ -138,7 +138,7 @@
             aria-pressed={stage === one}
             onclick={() => (chosen = one)}
           >
-            <span class="text-[17px] leading-[22px] font-semibold tabular-nums">{columns[one].length}</span>
+            <span class="text-[calc(17px*var(--letters,1))] leading-[22px] font-semibold tabular-nums">{columns[one].length}</span>
             <span class={['text-12 font-medium', stage !== one && 'text-muted']}>{t.board.short[one]}</span>
           </button>
         {/each}

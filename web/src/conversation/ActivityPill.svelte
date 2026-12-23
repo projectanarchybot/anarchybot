@@ -22,7 +22,8 @@
 
   const app = useApp()
   const agent = $derived(app.agent(activity.agentId))
-  const text = $derived(describe(activity, (id) => app.agent(id), app.workspace))
+  const coming = $derived(app.current?.id === conversationId ? app.current.writing(activity.agentId) : undefined)
+  const text = $derived(describe(activity, (id) => app.agent(id), app.workspace, coming))
 
   const stop = () => app.stop(conversationId, activity.agentId)
   const resume = () => app.resume(conversationId, activity.agentId)

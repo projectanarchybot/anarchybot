@@ -2,21 +2,23 @@
 
 use anarchy_core::{
     AccountLimit, Activity, ActivityState, Agenda, CalendarSummary, Changes, DiffLine, DraftInput,
-    Event, EventInput, FoundSkill, ItemInput, MailAccountSummary, MailList, MailMessage,
-    NewCalendar, NewMailAccount, ProviderProblem, ReadyBot, Secret, ServiceProblem, VoiceStatus,
+    Event, EventInput, FoundSkill, ItemInput, Look, MailAccountSummary, MailList, MailMessage,
+    NewCalendar, NewMailAccount, Offer, ProviderProblem, ReadyBot, Secret, ServiceProblem,
+    SpokenLanguage, VoiceStatus,
 };
 use anarchy_store::{
-    AccountId, Agent, AgentId, AgentSpending, Answer, Approval, ApprovalId, Asked, Attachment,
-    AttachmentId, Automation, AutomationId, AutomationPlan, BrowserId, CalendarId, Chosen, Color,
-    ConnectorError, ConnectorId, ConversationFolder, ConversationId, Engine, Fact, FactSubject,
-    Finding, FindingId, Flow, FlowId, FlowRun, FlowRunId, FolderId, Former, Found, Group, GroupId,
-    Handoff, Home, InvitationId, Item, ItemChange, ItemId, KindCount, Language, ListChange,
-    MailAccountId, MailAwaited, MailDraft, MailDraftId, MemoryOverview, MemoryPage, Message,
-    MessageId, Mode, Money, MonthUsage, Note, NoteId, NoticeKinds, NoticePreferences, NoticeWay,
-    PageDraft, PageFound, PageId, PageVersion, PathStep, PersonId, PersonName, Persona, Profile,
-    ProjectId, ProposalId, ProviderId, Quiet, Role, Routine, RoutineId, RoutinePlan, SecretId,
-    Shape, Skill, SkillDraft, SkillId, SkillVersion, SkillsOverview, Spare, Stage, Step, StepKind,
-    Teamwork, Verdict, Wait, WaitId,
+    AccountId, Adjustment, Agent, AgentId, AgentSpending, Answer, Approval, ApprovalId,
+    Arrangeable, Arrangement, Asked, Attachment, AttachmentId, Automation, AutomationId,
+    AutomationPlan, BrowserId, CalendarId, Call, CallId, Chosen, Color, ConnectorError,
+    ConnectorId, ConversationFolder, ConversationId, Document, Engine, Fact, FactSubject, Finding,
+    FindingId, Flow, FlowId, FlowRun, FlowRunId, FolderId, Former, Found, Group, GroupId, Handoff,
+    Home, InvitationId, Item, ItemChange, ItemId, KindCount, Language, ListChange, MailAccountId,
+    MailAwaited, MailDraft, MailDraftId, MemoryOverview, MemoryPage, Message, MessageId, Mode,
+    Money, MonthUsage, Note, NoteId, NoticeKinds, NoticePreferences, NoticeWay, PageDraft,
+    PageFound, PageId, PageVersion, PathStep, PersonId, PersonName, Persona, Profile, ProjectId,
+    ProposalId, ProviderId, Quiet, Role, Routine, RoutineId, RoutinePlan, SecretId, Shape, Skill,
+    SkillDraft, SkillId, SkillVersion, SkillsOverview, Spare, Stage, Step, StepKind, Teamwork,
+    Verdict, Wait, WaitId,
 };
 use axum::extract::ws::Utf8Bytes;
 use serde::{Deserialize, Serialize};
@@ -66,6 +68,21 @@ pub(crate) enum Command {
     Send {
         conversation_id: ConversationId,
         message: Written,
+    },
+    /// The places of a conversation one can jump to.
+    Topics {
+        conversation_id: ConversationId,
+    },
+    /// The message offered apart is answered where it was written.
+    KeepHere {
+        conversation_id: ConversationId,
+        message_id: MessageId,
+    },
+    /// The message offered apart goes, with its files, to a conversation of its own.
+    Separate {
+        conversation_id: ConversationId,
+        message_id: MessageId,
+        new_conversation_id: ConversationId,
     },
     /// Said to an agent without stopping it.
     Steer {
@@ -137,8 +154,35 @@ pub(crate) enum Command {
     /// How talking and listening stand on this machine.
     Voice,
     /// Downloads what they need.
-    VoiceInstall,
+    VoiceInstall {
+        /// The voice of English too.
+        #[serde(default)]
+        english: bool,
+    },
     VoiceCancel,
+    /// Calls the one bot of a conversation. The sound then comes and goes in binary frames.
+    CallStart {
+        conversation_id: ConversationId,
+        language: SpokenLanguage,
+    },
+    /// The line of this tab's call came back.
+    CallBack {
+        call_id: CallId,
+    },
+    CallHangUp {
+        call_id: CallId,
+    },
+    /// The latest sentence that began to sound, and whether all the sound has played.
+    CallPlayed {
+        call_id: CallId,
+        sentence: u32,
+        done: bool,
+    },
+    /// The card of a request is on the screen.
+    CallCardShown {
+        call_id: CallId,
+        approval_id: ApprovalId,
+    },
     /// Takes back what was downloaded.
     VoiceRemove,
     CreateAgent {
@@ -433,6 +477,27 @@ pub(crate) enum Command {
     ItemHistory {
         id: ItemId,
     },
+    /// Takes back what a bot changed, under one of its messages.
+    UndoAdjustment {
+        id: String,
+    },
+    /// How this browser looks, so that a bot it asks can say and change it. Kept only while it
+    /// has a tab open.
+    SetDevice {
+        look: Look,
+    },
+    /// Takes one bot, group or app of whoever asks to another place: ahead of `before`, or last.
+    /// `pinned` keeps a bot or a group on top, and for an app says whether it is in the menu.
+    Arrange {
+        kind: Arrangeable,
+        id: String,
+        pinned: bool,
+        before: Option<String>,
+    },
+    /// The menu a browser already had, taken when whoever asks has none here.
+    StartMenu {
+        keys: Vec<String>,
+    },
     /// What a sealed field holds.
     RevealItemField {
         id: ItemId,
@@ -711,6 +776,8 @@ pub(crate) enum Command {
         attachment_id: AttachmentId,
         title: Option<String>,
     },
+    /// The files of the documents the person sees.
+    DocumentFiles,
     /// The skills of the team and what waits. The other commands about them follow.
     Skills,
     Skill {
@@ -769,7 +836,17 @@ impl Command {
     pub(crate) fn conversation(&self) -> Option<&ConversationId> {
         match self {
             Self::Open { conversation_id }
+            | Self::CallStart {
+                conversation_id, ..
+            }
             | Self::Older {
+                conversation_id, ..
+            }
+            | Self::Topics { conversation_id }
+            | Self::KeepHere {
+                conversation_id, ..
+            }
+            | Self::Separate {
                 conversation_id, ..
             }
             | Self::Create {
@@ -887,6 +964,15 @@ pub(crate) enum Notice<'a> {
     Workspace {
         workspace: Workspace<'a>,
     },
+    /// The order of whoever the tab is: sent as it opens, and again when it changes.
+    Arranged {
+        order: &'a Arrangement,
+    },
+    /// This browser is to look otherwise: a bot changed it when asked from here.
+    Appearance {
+        setting: &'a str,
+        value: &'a str,
+    },
 }
 
 #[derive(Debug, Serialize)]
@@ -947,12 +1033,14 @@ pub(crate) enum Payload {
     Profile(Profile),
     Persona(Persona),
     Handoffs(Vec<Handoff>),
+    Topics(Vec<Topic>),
     Proposals(Vec<Profile>),
     Settings(Settings),
     AccountLimits(Vec<AccountLimit>),
     Voice(VoiceStatus),
     Tools(Tools),
     ToolTrial(ToolTrial),
+    CallId(CallId),
     Code(String),
     Lines(Vec<DiffLine>),
     Answered(Vec<Asked>),
@@ -986,6 +1074,7 @@ pub(crate) enum Payload {
     Memory(MemoryOverview),
     Facts(Vec<Fact>),
     Former(Vec<Former>),
+    DocumentFiles(Vec<Document>),
     Imported(u32),
     Findings(Findings),
     Private(Vec<Summary>),
@@ -1005,6 +1094,8 @@ pub(crate) enum Payload {
     People(PeopleReport),
     Link(String),
     ExportPlan(Plan),
+    /// Nothing was undone: it was changed since, and this is how it is now.
+    ChangedSince(String),
 }
 
 #[derive(Debug, Serialize)]
@@ -1311,6 +1402,9 @@ pub(crate) struct Workspace<'a> {
     /// `off` or `on`, where the server can talk and listen.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) voice: Option<&'static str>,
+    /// What a call needs is there.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) calls: bool,
     pub(crate) conversations: Vec<Summary>,
     /// The saved groups of every project: a new conversation may be in another one.
     #[serde(skip_serializing_if = "<[_]>::is_empty")]
@@ -1516,6 +1610,59 @@ pub(crate) struct Conversation {
     pub(crate) attachments: Vec<Attachment>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) changes: Option<Changes>,
+    /// The ended calls, the oldest first.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) calls: Vec<Call>,
+    /// Where the person stopped, when they come back after days.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) recap: Option<Recap>,
+    /// The message that waits for the person to say whether it is of another subject.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) offer: Option<MessageId>,
+    /// The conversation this one was separated from.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) from: Option<CameFrom>,
+}
+
+#[derive(Debug, Serialize)]
+pub(crate) struct Recap {
+    pub(crate) text: String,
+    pub(crate) at: i64,
+    pub(crate) after: MessageId,
+}
+
+#[derive(Debug, Serialize)]
+pub(crate) struct CameFrom {
+    pub(crate) id: ConversationId,
+    pub(crate) title: String,
+}
+
+/// A place of a conversation one can jump to.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Topic {
+    pub(crate) message_id: MessageId,
+    pub(crate) at: i64,
+    pub(crate) text: String,
+}
+
+impl From<anarchy_store::Topic> for Topic {
+    fn from(topic: anarchy_store::Topic) -> Self {
+        Self {
+            message_id: topic.message_id,
+            at: topic.at,
+            text: topic.text,
+        }
+    }
+}
+
+/// How the offer to take a message apart stands.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum OfferState {
+    Open,
+    Kept,
+    Separated,
 }
 
 /// What an agent is doing.
@@ -1707,6 +1854,14 @@ pub(crate) enum Change {
         #[serde(skip_serializing_if = "Option::is_none")]
         read_by: Option<AgentId>,
     },
+    Offer {
+        conversation_id: ConversationId,
+        message_id: MessageId,
+        state: OfferState,
+        /// Whose it is, when not the owner's: only they are asked.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        by: Option<PersonId>,
+    },
     Title {
         conversation_id: ConversationId,
         title: String,
@@ -1736,10 +1891,20 @@ pub(crate) enum Change {
         conversation_id: ConversationId,
         attachments: Vec<Attachment>,
     },
+    Calls {
+        conversation_id: ConversationId,
+        calls: Vec<Call>,
+    },
     Changes {
         conversation_id: ConversationId,
         #[serde(skip_serializing_if = "Option::is_none")]
         changes: Option<Changes>,
+    },
+    /// A row under a message: what a bot changed, or a change that was undone.
+    Adjusted {
+        conversation_id: ConversationId,
+        message_id: MessageId,
+        adjustment: Adjustment,
     },
 }
 
@@ -1756,7 +1921,21 @@ impl Change {
             | Event::Automations
             | Event::Memory
             | Event::Skills
-            | Event::Connectors => return None,
+            | Event::Connectors
+            | Event::Arranged { .. }
+            | Event::Appearance { .. } => return None,
+            Event::Adjusted {
+                conversation_id,
+                message_id,
+                adjustment,
+            } => (
+                conversation_id.clone(),
+                Self::Adjusted {
+                    conversation_id,
+                    message_id,
+                    adjustment,
+                },
+            ),
             Event::Team {
                 conversation_id,
                 agent_ids,
@@ -1813,6 +1992,26 @@ impl Change {
                     read_by,
                 },
             ),
+            Event::Offer {
+                conversation_id,
+                message_id,
+                offer,
+            } => {
+                let (state, by) = match offer {
+                    Offer::Open { by } => (OfferState::Open, by),
+                    Offer::Kept => (OfferState::Kept, None),
+                    Offer::Separated => (OfferState::Separated, None),
+                };
+                (
+                    conversation_id.clone(),
+                    Self::Offer {
+                        conversation_id,
+                        message_id,
+                        state,
+                        by,
+                    },
+                )
+            }
             Event::Title {
                 conversation_id,
                 title,
@@ -1878,6 +2077,16 @@ impl Change {
                 Self::Attachments {
                     conversation_id,
                     attachments,
+                },
+            ),
+            Event::Calls {
+                conversation_id,
+                calls,
+            } => (
+                conversation_id.clone(),
+                Self::Calls {
+                    conversation_id,
+                    calls,
                 },
             ),
             Event::Changes {

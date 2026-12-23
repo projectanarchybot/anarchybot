@@ -1,5 +1,6 @@
 <script lang="ts">
   import { SvelteSet } from 'svelte/reactivity'
+  import { choosable } from '../lib/agents'
   import { narrow, useApp, wide } from '../lib/app.svelte'
   import { Asking } from '../lib/asking.svelte'
   import { roughNow } from '../lib/clock.svelte'
@@ -11,6 +12,7 @@
   import { APPS, LINK_ID } from '../lib/route'
   import { remembered } from '../lib/storage'
   import LinkCalendar from '../linking/LinkCalendar.svelte'
+  import LinkedOffers from '../linking/LinkedOffers.svelte'
   import SectionPage from '../SectionPage.svelte'
   import Alert from '../ui/Alert.svelte'
   import Button from '../ui/Button.svelte'
@@ -80,6 +82,8 @@
   /** `null` is something new. */
   let writing = $state.raw<Entry | null>()
   let removing = $state.raw<Entry>()
+  /** A calendar was just linked, and what bots can do with it is offered this once. */
+  let offering = $state(false)
 
   const canChange = (entry: Entry) => app.participates && (entry.item !== undefined || entry.event?.editable === true)
   const linking = $derived(app.route.page === 'agenda' && app.route.id === LINK_ID)
@@ -98,6 +102,12 @@
     removing = undefined
     const question = entry.item ? { type: 'removeItem' as const, id: entry.item.id } : { type: 'putEvent' as const, event: { id: entry.event!.id, remove: true } }
     await changing.run(() => app.ask(question))
+  }
+
+  /** Opening an appointment answers the offer too. */
+  function open(id: string) {
+    offering = false
+    chosenId = id
   }
 
   function turn(by: number) {
@@ -133,7 +143,10 @@
 {/snippet}
 
 {#if linking || !linked}
-  <LinkCalendar calendars={list} />
+  <!-- Without a bot there is nobody to do any of it. -->
+  <LinkCalendar calendars={list} onlinked={() => (offering = choosable(workspace.agents).length > 0)} />
+{:else if narrow.current && offering}
+  <LinkedOffers app="agenda" {workspace} ondone={() => (offering = false)} />
 {:else if narrow.current}
   <SectionPage app="agenda" back={APPS} aside={actions}>
     <div class="flex flex-col gap-3.5">
@@ -148,17 +161,21 @@
   <SectionPage app="agenda" note={wide.current ? undefined : ''} aside={actions} close>
     <div class="flex h-full flex-col gap-2">
       {@render failures()}
-      <Week {days} {entries} proposals={proposals.map((one) => one.proposed)} chosen={chosenId} onchoose={(id) => (chosenId = id)} />
+      <Week {days} {entries} proposals={proposals.map((one) => one.proposed)} chosen={chosenId} onchoose={open} />
     </div>
   </SectionPage>
-  <aside class="flex min-h-0 w-72 flex-none flex-col gap-3 overflow-y-auto wide:w-90" aria-label={t.agendaPage.details}>
-    {#each proposals as { request, proposed } (request.approval.id)}<Proposal {request} {proposed} />{/each}
-    {#if chosen}
-      <div class="flex-none rounded-[24px] surface p-4.5">{@render card(chosen)}</div>
-    {/if}
-    <span class="flex-1"></span>
-    <Calendars calendars={list} {hidden} ours={OURS} onshow={show} />
-  </aside>
+  {#if offering}
+    <LinkedOffers app="agenda" {workspace} class="w-72 wide:w-90" ondone={() => (offering = false)} />
+  {:else}
+    <aside class="flex min-h-0 w-72 flex-none flex-col gap-3 overflow-y-auto wide:w-90" aria-label={t.agendaPage.details}>
+      {#each proposals as { request, proposed } (request.approval.id)}<Proposal {request} {proposed} />{/each}
+      {#if chosen}
+        <div class="flex-none rounded-[24px] surface p-4.5">{@render card(chosen)}</div>
+      {/if}
+      <span class="flex-1"></span>
+      <Calendars calendars={list} {hidden} ours={OURS} onshow={show} />
+    </aside>
+  {/if}
 {/if}
 
 {#if narrow.current && chosen}

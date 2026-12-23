@@ -1,7 +1,7 @@
 //! What the notices say. A push service and a Telegram chat show text as it comes, so these are
 //! the only words the server writes for a person.
 
-use anarchy_store::{FailureKind, Language};
+use anarchy_store::{FailureKind, Language, Proposed};
 
 pub(super) struct Words {
     pub(super) request: &'static str,
@@ -38,9 +38,67 @@ pub(super) struct Words {
     /// The title and the text of the conversation where it is asked.
     away_title: &'static str,
     away_question: &'static str,
+    /// What quiet hours held: one, and after the number of many.
+    held: [&'static str; 2],
+    /// The settings a bot shows before changing, each by its key.
+    settings: [(&'static str, &'static str); 18],
+    /// The values that are words, each as it is kept.
+    values: [(&'static str, &'static str); 15],
+    /// Ahead of the name of what something is taken to be before.
+    ahead: &'static str,
+    /// Monday first.
+    days: [&'static str; 7],
 }
 
 impl Words {
+    pub(super) fn held_back(&self, count: u32) -> String {
+        let [one, many] = self.held;
+        if count == 1 {
+            one.to_owned()
+        } else {
+            format!("{count} {many}")
+        }
+    }
+
+    /// A change that waits for a yes: what, how it is and how it would be.
+    pub(super) fn change(&self, change: &Proposed) -> String {
+        let label = self
+            .settings
+            .iter()
+            .find(|(key, _)| *key == change.setting)
+            .map_or(change.setting.as_str(), |(_, label)| label);
+        let said = |value: &str| -> String {
+            if change.setting == "routine_days" {
+                let day = |day: &str| {
+                    let day = day.parse::<usize>().ok()?;
+                    self.days.get(day.checked_sub(1)?).copied()
+                };
+                return value
+                    .split(',')
+                    .filter_map(day)
+                    .collect::<Vec<_>>()
+                    .join(", ");
+            }
+            if let Some(place) = value.strip_prefix("at:") {
+                return format!("{place}º");
+            }
+            if let Some(name) = value.strip_prefix("before:") {
+                return format!("{}{name}", self.ahead);
+            }
+            let word = self.values.iter().find(|(kept, _)| *kept == value);
+            capitalized(word.map_or(value, |(_, word)| word))
+        };
+        let line = format!(
+            "{label}: {} → {}",
+            said(&change.before),
+            said(&change.after)
+        );
+        match &change.name {
+            Some(name) => format!("{name}\n{line}"),
+            None => line,
+        }
+    }
+
     pub(super) fn gave_up_over(&self, failure: FailureKind) -> &'static str {
         let [signed_out, quota, overloaded, too_long, other] = self.gave_up;
         match failure {
@@ -51,6 +109,13 @@ impl Words {
             _ => other,
         }
     }
+}
+
+/// With a capital first, as a value is written before and after an arrow.
+fn capitalized(word: &str) -> String {
+    let mut letters = word.chars();
+    let first = letters.next().into_iter().flat_map(char::to_uppercase);
+    first.chain(letters).collect()
 }
 
 /// The title and the question asked of who has not come for long.
@@ -95,6 +160,49 @@ const PT: Words = Words {
     away: "Faz tempo que você não aparece. Manter as rotinas ligadas?",
     away_title: "Manter as rotinas ligadas?",
     away_question: "Faz um tempo que você não aparece. Quer que eu mantenha as rotinas ligadas? Sem resposta em 7 dias, eu pauso. Os lembretes continuam.",
+    held: [
+        "1 aviso esperou o fim do silêncio",
+        "avisos esperaram o fim do silêncio",
+    ],
+    settings: [
+        ("theme", "Tema"),
+        ("language", "Idioma"),
+        ("letters", "Letras"),
+        ("mode", "Modo"),
+        ("notices", "Aviso"),
+        ("notice_text", "Texto nos avisos"),
+        ("quiet", "Silêncio"),
+        ("manner", "Jeito de falar"),
+        ("answer_length", "Tamanho das respostas"),
+        ("calls_me", "Como chamar você"),
+        ("routine", "Rotina"),
+        ("routine_time", "Hora"),
+        ("routine_days", "Dias"),
+        ("routine_bot", "Bot"),
+        ("automation", "Automação"),
+        ("automation_bot", "Bot"),
+        ("pin", "Fixar"),
+        ("place", "Ordem"),
+    ],
+    values: [
+        ("on", "ligado"),
+        ("off", "desligado"),
+        ("removed", "apagado"),
+        ("light", "claro"),
+        ("dark", "escuro"),
+        ("system", "do aparelho"),
+        ("normal", "normal"),
+        ("large", "grandes"),
+        ("larger", "maiores"),
+        ("simple", "simples"),
+        ("complete", "completo"),
+        ("direct", "direto"),
+        ("close", "próximo"),
+        ("formal", "formal"),
+        ("last", "por último"),
+    ],
+    ahead: "Antes de ",
+    days: ["seg", "ter", "qua", "qui", "sex", "sáb", "dom"],
 };
 
 const EN: Words = Words {
@@ -133,6 +241,49 @@ const EN: Words = Words {
     away: "You have not been around. Keep the routines on?",
     away_title: "Keep the routines on?",
     away_question: "You have not been around for a while. Do you want me to keep the routines on? With no answer in 7 days, I pause them. Reminders go on.",
+    held: [
+        "1 notice waited for the quiet hours to end",
+        "notices waited for the quiet hours to end",
+    ],
+    settings: [
+        ("theme", "Theme"),
+        ("language", "Language"),
+        ("letters", "Letters"),
+        ("mode", "Mode"),
+        ("notices", "Notice"),
+        ("notice_text", "Text in notices"),
+        ("quiet", "Quiet hours"),
+        ("manner", "Way of talking"),
+        ("answer_length", "Length of answers"),
+        ("calls_me", "What to call you"),
+        ("routine", "Routine"),
+        ("routine_time", "Time"),
+        ("routine_days", "Days"),
+        ("routine_bot", "Bot"),
+        ("automation", "Automation"),
+        ("automation_bot", "Bot"),
+        ("pin", "Pin"),
+        ("place", "Order"),
+    ],
+    values: [
+        ("on", "on"),
+        ("off", "off"),
+        ("removed", "deleted"),
+        ("light", "light"),
+        ("dark", "dark"),
+        ("system", "as the device"),
+        ("normal", "normal"),
+        ("large", "large"),
+        ("larger", "larger"),
+        ("simple", "simple"),
+        ("complete", "complete"),
+        ("direct", "direct"),
+        ("close", "close"),
+        ("formal", "formal"),
+        ("last", "last"),
+    ],
+    ahead: "Ahead of ",
+    days: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
 };
 
 pub(super) const fn of(language: Language) -> &'static Words {

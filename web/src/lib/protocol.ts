@@ -229,6 +229,8 @@ export type Workspace = {
   browser?: true
   /** The server can hear and speak, once its voice is on. Absent where it cannot. */
   voice?: 'off' | 'on'
+  /** What a call needs is there. */
+  calls?: true
   agents: Agent[]
   /** Of everyone who chose something. Absent while nobody did. */
   modes?: Mode[]
@@ -270,7 +272,7 @@ export type Workspace = {
   live: { conversationId: string; activity: Activity }[]
 }
 
-export type StepKind = 'read' | 'search' | 'edit' | 'command' | 'web' | 'tool' | 'ask' | 'press' | 'fill' | 'handover' | 'step'
+export type StepKind = 'read' | 'search' | 'edit' | 'command' | 'web' | 'tool' | 'ask' | 'press' | 'fill' | 'handover' | 'step' | 'adjust'
 
 /** What is being done, or asked to be done, to what: a file, a command, an address or a tool. The words are the screen's. */
 export type Doing = { kind: StepKind; target: string }
@@ -380,6 +382,8 @@ export type Approval = Doing & {
   answer?: Answer | 'expired'
   /** Who answered. Absent for the owner. */
   by?: string
+  /** What an `adjust` request would change. */
+  change?: Proposed
 }
 
 /** A request, with where it was made. */
@@ -404,6 +408,8 @@ export type Home = {
   ready: { conversationId: string; title: string; agentId: string; at: number; files?: true }[]
   /** The routines next in line, the soonest first. */
   coming: { agentId: string; name: string; at: number }[]
+  /** Present while the question about keeping the routines on waits: after `days` with nobody there. */
+  away?: { days: number; routines: number; pausesAt: number }
 }
 
 export type Message = {
@@ -417,6 +423,7 @@ export type Message = {
   by?: string
   steps?: Step[]
   approval?: Approval
+  adjustments?: Adjustment[]
   /** Still being written. */
   open?: boolean
   /** Who the server chose to answer a message that named nobody. */
@@ -496,7 +503,21 @@ export const LARGEST_FILE = 25 * 1024 * 1024
 /** A file on its way to the server, as this tab sees it. */
 export type Upload = { id: number; name: string; bytes: number; sent: number; refusal?: Reason; done?: true }
 
-export type Conversation = {
+/** Where the person stopped, told when they come back after days. */
+export type Recap = { text: string; at: number; /** The last message it covers: what follows is new. */ after: string }
+/** A place of a conversation one can jump to. */
+export type Topic = { messageId: string; at: number; text: string }
+
+/** What a long conversation has beside its messages. */
+export type Beside = {
+  recap?: Recap
+  /** The message that waits for the person to say whether it is of another subject. */
+  offer?: string
+  /** The conversation this one was separated from. */
+  from?: { id: string; title: string }
+}
+
+export type Conversation = Beside & {
   id: string
   title: string
   agentIds: string[]
@@ -506,12 +527,49 @@ export type Conversation = {
   activities: Activity[]
   changes?: Changes
   attachments?: Attachment[]
+  /** The ended calls, the oldest first. */
+  calls?: Call[]
 }
+
+/** A call that ended, as its conversation shows it. */
+export type Call = {
+  id: string
+  agentId: string
+  startedAt: number
+  endedAt: number
+  /** Absent when too little was said for one. */
+  summary?: string
+  /** The titles of what was made during it. */
+  arranged?: string[]
+}
+
+export type CallState = 'calling' | 'listening' | 'thinking' | 'speaking' | 'asking' | 'onHold'
+export type CallEnd = 'hungUp' | 'silence' | 'tooLong' | 'lost' | 'gone'
+
+/** What the server tells of the call of this tab. Its sound comes apart, in binary frames. */
+export type CallNews = { type: 'call'; callId: string } & (
+  | { news: 'state'; state: CallState }
+  | { news: 'heard'; text: string; done: boolean }
+  /** The sentence whose sound follows, numbered through the call. */
+  | { news: 'sentence'; number: number; text: string }
+  /** What of the answer is for reading, as markdown, all of it so far. */
+  | { news: 'shown'; markdown: string }
+  | { news: 'hush' }
+  | { news: 'endingSoon'; minutes: number }
+  | { news: 'ended'; why: CallEnd }
+)
+
+/** What takes the frames of the call of this tab. */
+export type CallListener = { news(news: CallNews): void; sound(samples: ArrayBuffer): void }
+
+/** The first byte of a binary frame says what the rest is. */
+export const MICROPHONE_FRAME = 1
+export const SPEECH_FRAME = 2
 
 /** The messages right before the ones the screen has. */
 export type VoiceStatus = {
   /** What is downloaded, and what each part weighs. */
-  parts: { kind: 'hearing' | 'speaking'; bytes: number }[]
+  parts: { kind: 'hearing' | 'speaking' | 'live' | 'english'; bytes: number; there: boolean }[]
 } & (
   | { state: 'off'; failed?: VoiceFailure }
   | { state: 'installing'; done: number; total: number }
@@ -574,7 +632,8 @@ export type Wait = {
 
 export type RunStatus = 'queued' | 'running' | 'waiting' | 'done' | 'stopped' | 'paused' | 'failed' | 'limit'
 
-export type Run = { at: number; status: RunStatus; tookMs?: number; spentUsd?: number; conversationId: string; messageId: string }
+/** A `quiet` one found nothing to tell, and its messages are gone. */
+export type Run = { at: number; status: RunStatus; tookMs?: number; spentUsd?: number; conversationId: string; messageId: string; quiet?: true }
 
 export type Routine = RoutinePlan & {
   projectId: string
@@ -637,6 +696,8 @@ export type Automation = AutomationPlan & {
   projectId: string
   /** A bot proposed it and it waits to be turned on. */
   proposed?: true
+  /** The name of the routine that turns off when this one is turned on. */
+  replaces?: string
   /** Why it turned itself off. */
   off?: 'agent' | 'folder' | 'often'
   /** Where it was proposed. */
@@ -761,14 +822,24 @@ export type Fact = {
   shared: boolean
   archived: boolean
   at: number
+  /** When it was last found, confirmed or changed. */
+  usedAt: number
   conversation?: { id: string; title: string }
+  /** What it said before its latest change. */
+  former?: Former
 }
+
+/** Characters of what is pinned that may go in what every bot is told. The server holds to the same. */
+export const PIN_ROOM = 600
+
+/** The file of a document the person keeps, served at `/documents/{itemId}`. */
+export type KeptFile = { itemId: string; name: string; extension: string; kind: Attachment['kind']; bytes: number }
 
 /** What a sentence was, and between when. */
 export type Former = { text: string; since: number; until: number }
 
 /** One side of a finding. Without a `noteId` it is a sentence of the instructions of a bot. */
-export type FindingSide = { text: string; noteId?: string; agentId?: string }
+export type FindingSide = { text: string; noteId?: string; agentId?: string; origin?: Learned; at?: number }
 
 /** Two sentences that say the same, or the opposite. */
 export type Finding = {
@@ -1143,6 +1214,8 @@ export type ConversationEvent =
   | { type: 'removed'; conversationId: string }
   /** A message taken away: the run that wrote it found nothing to tell. */
   | { type: 'gone'; conversationId: string; messageId: string }
+  /** A message was offered to be taken apart, to whoever wrote it (`by`), or no longer waits for that. */
+  | { type: 'offer'; conversationId: string; messageId: string; state: 'open' | 'kept' | 'separated'; by?: string }
   | { type: 'message'; conversationId: string; message: Message }
   | { type: 'text'; conversationId: string; messageId: string; text: string }
   | { type: 'step'; conversationId: string; messageId: string; step: Step }
@@ -1150,18 +1223,59 @@ export type ConversationEvent =
   | { type: 'closed'; conversationId: string; messageId: string }
   /** How a message of the person stands now: both replace what was there. */
   | { type: 'marked'; conversationId: string; messageId: string; answered?: Chosen; readBy?: string }
+  /** A row under a message: what a bot changed, a place to open or things to ask for, or a change undone. */
+  | { type: 'adjusted'; conversationId: string; messageId: string; adjustment: Adjustment }
   /** The whole list: it replaces the one before. */
   | { type: 'activities'; conversationId: string; activities: Activity[] }
   | { type: 'changes'; conversationId: string; changes?: Changes }
   | { type: 'attachments'; conversationId: string; attachments: Attachment[] }
+  | { type: 'calls'; conversationId: string; calls: Call[] }
 
 type WorkspaceEvent = { type: 'workspace'; workspace: Workspace }
 
+/** This browser is to look otherwise: a bot changed it when asked from here. */
+export type Appearance = { type: 'appearance'; setting: keyof Look; value: string }
+
+/** How the app looks in one browser. */
+export type Look = {
+  theme: 'light' | 'dark' | 'system'
+  language: Language
+  letters: 'normal' | 'large' | 'larger'
+  /** The apps of the menu as this browser shows it. */
+  menu?: string[]
+}
+
+/** One row under a message. With `before` and `after` it is a change; without, a place to open or, as `examples`, things to ask for. */
+export type Adjustment = { id: string; setting: string; name?: string; before?: string; after?: string; undone: boolean }
+
+/** A change that waits for a yes. */
+export type Proposed = { setting: string; name?: string; before: string; after: string }
+
+/** What can be put in order. */
+export type Arrangeable = 'bot' | 'group' | 'app'
+
+/** The order of one person, each list in it. */
+export type Arrangement = {
+  /** Every bot but the main one, the pinned first. Empty until the person moves one. */
+  bots: { id: string; pinned?: boolean }[]
+  /** The pinned groups only: the others go by when they were last used. */
+  groups: string[]
+  /** The apps of the menu. Empty until the person chooses. */
+  apps: string[]
+}
+
+export type Arranged = { type: 'arranged'; order: Arrangement }
+
+/** Where one thing is taken: ahead of `before`, or last. */
+export type Move = { pinned: boolean; before?: string }
+
 export type ServerEvent =
+  | Arranged
   | { type: 'link'; link: Link }
   | { type: 'upload'; conversationId: string; upload: Upload }
   | Refused
   | WorkspaceEvent
+  | Appearance
   | ConversationEvent
 
 /** A frame from the server. `seq` grows by one numbering for the whole run of the server. */
@@ -1169,6 +1283,9 @@ export type ServerFrame =
   | { type: 'welcome'; run: string; me?: Me }
   | ({ type: 'reply'; request: number; error?: string; reason?: Reason } & Partial<ReplyData>)
   | WorkspaceEvent
+  | CallNews
+  | Arranged
+  | Appearance
   | (ConversationEvent & { seq: number })
 
 export type NewMessage = Pick<Message, 'id' | 'text'>
@@ -1182,7 +1299,15 @@ export type Question =
   | { type: 'usage'; month: string; offset: number }
   /** Asks the tools what they have not been asked lately, which spends nothing. */
   | { type: 'accountLimits' }
-  | { type: 'voice' | 'voiceInstall' | 'voiceCancel' | 'voiceRemove' }
+  | { type: 'voice' | 'voiceCancel' | 'voiceRemove' }
+  /** `english`: the voice of English too. */
+  | { type: 'voiceInstall'; english: boolean }
+  | { type: 'callStart'; conversationId: string; language: 'pt' | 'en' }
+  | { type: 'callBack' | 'callHangUp'; callId: string }
+  /** The latest sentence that began to sound, and whether all the sound has played. */
+  | { type: 'callPlayed'; callId: string; sentence: number; done: boolean }
+  /** The card of a request is on the screen. */
+  | { type: 'callCardShown'; callId: string; approvalId: string }
   | { type: 'folders'; path: string }
   /** `client` is typed when the server registers nobody by itself. */
   | { type: 'signIn'; id: string; client?: { id: string; secret?: string } }
@@ -1195,6 +1320,10 @@ export type Question =
   | { type: 'removeAgent'; agentId: string }
   /** Everything the program has, or the simple screens, for whoever asks. */
   | { type: 'setMode'; advanced: boolean }
+  /** `pinned` keeps a bot or a group on top, and for an app says whether it is in the menu. */
+  | ({ type: 'arrange'; kind: Arrangeable; id: string } & Move)
+  /** The menu this browser already had, taken when the person has none on the server. */
+  | { type: 'startMenu'; keys: string[] }
   | { type: 'wholeFile'; conversationId: string; path: string }
   /** `way` is the step of a flow to go to, where the person has to choose. */
   | { type: 'answer'; approvalId: string; answer: Answer; text?: string; way?: number }
@@ -1222,6 +1351,11 @@ export type Question =
   | { type: 'testProvider'; id?: string; address: string; key?: string }
   /** What agents asked of one another since `since`, newest first. */
   | { type: 'handoffs'; since: number }
+  | { type: 'topics'; conversationId: string }
+  /** The message offered apart is answered where it was written. */
+  | { type: 'keepHere'; conversationId: string; messageId: string }
+  /** The message offered apart goes to a conversation of its own, and is answered there. */
+  | { type: 'separate'; conversationId: string; messageId: string; newConversationId: string }
   /** A coordinator proposes agents for `goal`. None of them exists until the person creates it. */
   | { type: 'assemble'; goal: string; engine: Engine; model: string }
   | { type: 'stopAssembly' }
@@ -1467,6 +1601,8 @@ export type ItemQuestion =
   /** Takes back the latest change of it. */
   | { type: 'undoItem'; id: string }
   | { type: 'itemHistory'; id: string }
+  /** Takes back what a bot changed. Answered with how it is now when somebody changed it since. */
+  | { type: 'undoAdjustment'; id: string }
   /** What a sealed field holds, asked for on purpose. */
   | { type: 'revealItemField'; id: string; field: string }
   /** Reads the quiet hours of the person, or sets them when `set` is given. */
@@ -1539,6 +1675,7 @@ export type KnownQuestion =
   | { type: 'answerFinding'; id: string; verdict: 'join' | 'one' | 'other' | 'neither' }
   | { type: 'setTidying'; off: boolean }
   | { type: 'keepDocument'; attachmentId: string; title?: string }
+  | { type: 'documentFiles' }
 
 /** Each of these is answered with how the settings stand after it. */
 export type SettingsQuestion =
@@ -1644,6 +1781,7 @@ type ReplyData = {
   private: ConversationSummary[]
   facts: Fact[]
   former: Former[]
+  documentFiles: KeptFile[]
   imported: number
   findings: Findings
   skills: Skills
@@ -1651,6 +1789,7 @@ type ReplyData = {
   skillVersions: SkillVersion[]
   skillFolder: FoundSkill[]
   handoffs: Handoff[]
+  topics: Topic[]
   proposals: Profile[]
   signIn: SignInNext
   people: People
@@ -1659,6 +1798,8 @@ type ReplyData = {
   voice: VoiceStatus
   tools: ToolsStatus
   toolTrial: ToolTrial
+  callId: string
+  changedSince: string
 }
 
 /** Where in its `reply` the answer to a question comes. The questions not listed here are only done or refused. */
@@ -1675,6 +1816,7 @@ export const ANSWERED_IN = {
   tryTool: 'toolTrial',
   saveTool: 'tools',
   setNewBot: 'tools',
+  callStart: 'callId',
   older: 'older',
   search: 'found',
   usage: 'usage',
@@ -1755,6 +1897,7 @@ export const ANSWERED_IN = {
   items: 'items',
   saveItem: 'item',
   itemHistory: 'itemHistory',
+  undoAdjustment: 'changedSince',
   money: 'money',
   itemLists: 'itemLists',
   itemChanges: 'itemChanges',
@@ -1780,6 +1923,7 @@ export const ANSWERED_IN = {
   importMemory: 'imported',
   memoryFindings: 'findings',
   keepDocument: 'item',
+  documentFiles: 'documentFiles',
   skills: 'skills',
   skill: 'skill',
   putSkill: 'skill',
@@ -1787,6 +1931,7 @@ export const ANSWERED_IN = {
   skillVersions: 'skillVersions',
   skillFolder: 'skillFolder',
   handoffs: 'handoffs',
+  topics: 'topics',
   assemble: 'proposals',
   people: 'people',
   invite: 'link',
@@ -1806,6 +1951,8 @@ export type TabFrame =
   | (Command & { request: number })
   /** The conversation a visible tab shows. Nothing is sent about it meanwhile. */
   | { type: 'watching'; request: number; conversationId?: string }
+  /** How this browser looks, said again with each connection. */
+  | { type: 'setDevice'; request: number; look: Look }
 
 /** The way to the server. */
 export interface Connection {
@@ -1814,7 +1961,9 @@ export interface Connection {
   ask<Q extends Question>(question: Q): Promise<ReplyTo<Q['type']>>
   open(conversationId: string): void
   /** The files go along: the agents find them when they answer. */
-  create(conversationId: string, agentIds: string[], message: Message, files?: File[], folderId?: string): void
+  create(conversationId: string, agentIds: string[], message: Message, files?: File[], folderId?: string, keepsNothing?: boolean): void
+  /** Keeps a file as a document of the person, outside any conversation. */
+  keepFile(file: File): Promise<Item>
   send(conversationId: string, message: Message): void
   steer(conversationId: string, message: Message, agentId: string): void
   reassign(conversationId: string, messageId: string, agentId: string): void
@@ -1832,6 +1981,7 @@ export interface Connection {
   // Absent while the server cannot do it: the screen then does not offer it.
   typing?(conversationId: string, text: string): void
   watching?(conversationId?: string): void
+  device?(look: Look): void
   attach?(conversationId: string, files: File[]): void
   removeAttachment?(conversationId: string, id: string): void
   /** What was said in a recording, written down. */
@@ -1839,4 +1989,11 @@ export interface Connection {
   /** The samples of something that can be listened to, as they arrive. */
   sound?(of: Sound, signal: AbortSignal): Promise<ReadableStream<Uint8Array>>
   wholeFile?(conversationId: string, path: string): Promise<DiffLine[]>
+  /**
+   * Who takes the frames of this tab's call, until there is none. While there is one, a fallen
+   * connection is tried again sooner.
+   */
+  onCall?(listener?: CallListener): void
+  /** What the microphone of the call took: dropped while there is no connection. */
+  callSound?(samples: ArrayBuffer): void
 }

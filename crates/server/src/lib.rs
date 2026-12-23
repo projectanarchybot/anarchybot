@@ -23,6 +23,7 @@ mod preview;
 mod roles;
 mod session;
 mod settings;
+mod talking;
 mod terminal;
 mod tools;
 mod voice;

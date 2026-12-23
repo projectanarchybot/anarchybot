@@ -116,6 +116,25 @@ impl Store {
         .await
     }
 
+    /// The question a person has not answered yet: when it was asked, and how many of their
+    /// routines are still on.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn unanswered(&self, person: PersonId) -> Result<Option<(i64, u32)>, StoreError> {
+        self.read(move |connection| {
+            let sql = "SELECT a.asked_at, count(*) FROM away a
+                JOIN routines r ON r.person_id = a.person_id AND r.enabled
+                WHERE a.person_id = ?1 AND NOT a.rested GROUP BY a.person_id";
+            Ok(connection
+                .prepare_cached(sql)?
+                .query_row([person], |row| Ok((row.get(0)?, row.get(1)?)))
+                .optional()?)
+        })
+        .await
+    }
+
     /// What the person said. With a yes, returns the routines that had paused, which are on
     /// again and still without a next time; with a no they pause.
     ///

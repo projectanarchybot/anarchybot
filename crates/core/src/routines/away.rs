@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use anarchy_store::{Conversation, ConversationId, Language, MessageId, PersonId, ProjectId};
+use anarchy_store::{Away, Conversation, ConversationId, Language, MessageId, PersonId, ProjectId};
 
 use crate::{
     Core, CoreError, Event, Inner,
@@ -27,6 +27,16 @@ impl Core {
 }
 
 impl Inner {
+    /// The question, while the person has not answered it and something is still on.
+    pub(crate) async fn away_of(&self, person: PersonId) -> Result<Option<Away>, CoreError> {
+        let unanswered = self.store.unanswered(person).await?;
+        Ok(unanswered.map(|(asked_at, routines)| Away {
+            days: AWAY_FOR / DAY,
+            routines,
+            pauses_at: asked_at + PATIENCE,
+        }))
+    }
+
     pub(crate) async fn run_away(self: &Arc<Self>, at: i64) -> Result<(), CoreError> {
         for (person, project) in self.store.absent(at, AWAY_FOR).await? {
             self.ask_away(person, project, at).await?;
@@ -55,7 +65,7 @@ impl Inner {
                 let subscriptions = self.store.subscriptions(0, Some(person.clone())).await?;
                 let language = subscriptions
                     .first()
-                    .map_or(Language::Pt, |one| one.language);
+                    .map_or(Language::Pt, |(_, one)| one.language);
                 let (title, question) = away_words(language);
                 let conversation = Conversation {
                     id: ConversationId::random(),

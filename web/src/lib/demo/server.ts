@@ -8,7 +8,9 @@ import {
   type Agent,
   type Answer,
   type AnsweredRequest,
+  type Arrangement,
   type Attachment,
+  type CallListener,
   type Chosen,
   type Connection,
   type Conversation,
@@ -18,6 +20,7 @@ import {
   type Folder,
   type Message,
   type Profile,
+  type Item,
   type ItemQuestion,
   type Question,
   type ReplyTo,
@@ -33,12 +36,12 @@ import {
   type Persona,
   type ReadyBot,
   type Wait,
+  type Home,
   type Keep,
   type Sound,
 } from '../protocol'
 import {
   answeredBefore,
-  at,
   dueToday,
   readyAtHome,
   conversations,
@@ -62,11 +65,13 @@ import {
 import { askingConversations, askingWorkspace, dayConversations, dayHome, dayWorkspace } from './day'
 import { boardItems, boardWorkspace, crowdItems, DemoBoard } from './board'
 import { DemoBrowser } from './browser'
+import { callConversation, DemoCall, type CallScene } from './call'
 import { DemoDesk } from './desk'
 import { DemoMemory } from './memory'
 import { asViewer, DemoPeople } from './people'
 import { DemoSkills } from './skills'
 import { changeAutomations, demoAutomations, drawnAutomations } from './automations'
+import { arranged } from './arranging'
 import { changeRoutines, comingAfter, dayRoutines, demoRoutines } from './routines'
 import { searchIn } from './search'
 import { DemoLife, lifeThings, lifeWorkspace } from './life'
@@ -85,7 +90,7 @@ import {
   TYPED_CLIENT_ADDRESS,
   without,
 } from './settings'
-import { drawnConversations, drawnFlows, drawnMonthly, drawnRoutines, drawnWorkspace } from './drawings'
+import { awayWorkspace, drawnAway, drawnConversations, drawnFlows, drawnMonthly, drawnRoutines, drawnWaits, drawnWorkspace, ruledRoutines, ruledWorkspace } from './drawings'
 import { changeFlows, demoFlows, startedRun } from './flows'
 import { limitsOf } from './limits'
 import { usageOf } from './usage'
@@ -101,8 +106,8 @@ const READY_BOTS: ReadyBot[] = [
 
 type Started = Extract<Question, { type: 'startAssistant' }>
 
-/** `things` has the money, the lists and the health of their drawings. `live` keeps going by itself. The others stand still, to be looked at and measured. `first` is before any choice, `keys` the same where only API keys are taken, `viewer` is someone who only reads, `day` a day of the simple screens, `asks` the same when a bot asks for three things, `board` the same with what the drawings of its apps show, `crowd` a board with hundreds of cards, `hours` and `paths` the same as the drawings of Rotinas and Fluxos show it, and `life` with a calendar and e-mail linked, as those of Agenda and E-mail. */
-export type Scene = 'live' | 'still' | 'states' | 'limits' | 'offline' | 'hostile' | 'first' | 'keys' | 'team' | 'viewer' | 'day' | 'asks' | 'board' | 'crowd' | 'hours' | 'paths' | 'life' | 'things'
+/** `things` has the money, the lists and the health of their drawings. `live` keeps going by itself. The others stand still, to be looked at and measured. `first` is before any choice, `keys` the same where only API keys are taken, `viewer` is someone who only reads, `day` a day of the simple screens, `asks` the same when a bot asks for three things, `board` the same with what the drawings of its apps show, `crowd` a board with hundreds of cards, `hours` and `paths` the same as the drawings of Rotinas and Fluxos show it, `rules` as the one of the rules of a routine, `away` as the one of who comes back after long, and `life` with a calendar and e-mail linked, as those of Agenda and E-mail. */
+export type Scene = 'live' | 'still' | 'states' | 'limits' | 'offline' | 'hostile' | 'first' | 'keys' | 'team' | 'viewer' | 'day' | 'asks' | 'board' | 'crowd' | 'hours' | 'paths' | 'life' | 'things' | 'rules' | 'away'
 
 type Turn = { conversationId: string; agentId: string; text: string }
 
@@ -116,6 +121,7 @@ export class DemoServer implements Connection {
   #emit: (event: ServerEvent) => void = () => {}
   #flows = demoFlows
   #workspace: Workspace = workspace
+  #order: Arrangement = { bots: [], groups: [], apps: [] }
   #settings: Settings = demoSettings
   #signingIn: string | undefined
   #answered: AnsweredRequest[] = answeredBefore
@@ -123,9 +129,9 @@ export class DemoServer implements Connection {
   #routines = demoRoutines
   #persona: Persona = { callsMe: 'Marina', manner: 'close', length: 'medium', remember: '', subjects: [] }
   #automations = demoAutomations
-  #waits: Wait[] = [
-    { id: 'volta', conversationId: 'agenda', agentId: 'nina', note: 'Ver se o boleto chegou.', until: at(18, 0), createdAt: at(9, 0) },
-  ]
+  #waits: Wait[] = []
+  /** The question about the routines, while it waits for an answer. */
+  #away: Home['away']
   #desk = new DemoDesk()
   #tools = new DemoTools()
   #life: DemoLife
@@ -150,8 +156,11 @@ export class DemoServer implements Connection {
   /** Recordings kept for conversations that do not exist yet. */
   #kept = new Map<string, Attachment[]>()
 
-  constructor(scene: Scene, voice?: VoiceStart) {
+  #call: DemoCall | undefined
+
+  constructor(scene: Scene, voice?: VoiceStart, call?: CallScene) {
     this.#scene = scene
+    if (call) this.#call = new DemoCall(call)
     if (voice) this.#voice = new DemoVoice(voice, (voice) => this.#setWorkspace({ voice }))
     const shownFirst = scene === 'states' ? states : scene === 'limits' ? limits : undefined
     const list = shownFirst
@@ -160,7 +169,7 @@ export class DemoServer implements Connection {
         ? [{ ...hostile, id: pix.id }]
         : scene === 'team'
           ? [teamwork]
-          : scene === 'day' || scene === 'board' || scene === 'hours' || scene === 'life' || scene === 'things'
+          : scene === 'day' || scene === 'board' || scene === 'hours' || scene === 'life' || scene === 'things' || scene === 'rules' || scene === 'away'
             ? dayConversations
             : scene === 'paths'
               ? drawnConversations
@@ -169,10 +178,10 @@ export class DemoServer implements Connection {
                 : conversations
     this.#conversations = new Map(list.map((conversation) => [conversation.id, conversation]))
     const isNew = scene === 'first' || scene === 'keys'
-    this.#board = new DemoBoard(isNew ? [] : scene === 'life' ? lifeThings() : scene === 'crowd' ? crowdItems : boardItems, (name) => this.#workspace.agents.find((one) => one.name === name)?.id)
+    this.#board = new DemoBoard(isNew || scene === 'away' ? [] : scene === 'life' ? lifeThings() : scene === 'crowd' ? crowdItems : boardItems, (name) => this.#workspace.agents.find((one) => one.name === name)?.id)
     this.#life = new DemoLife(scene === 'life')
     this.#things = new DemoThings(scene === 'things')
-    this.#memory = new DemoMemory(isNew)
+    this.#memory = new DemoMemory(isNew, scene === 'day')
     this.#skills = new DemoSkills(isNew)
     if (scene === 'board') this.#automations = drawnAutomations
     if (scene === 'day' || scene === 'asks' || scene === 'board') {
@@ -193,6 +202,20 @@ export class DemoServer implements Connection {
       this.#routines = dayRoutines
       return
     }
+    if (scene === 'rules') {
+      this.#workspace = ruledWorkspace
+      this.#flows = []
+      this.#routines = ruledRoutines()
+      this.#waits = drawnWaits()
+      return
+    }
+    if (scene === 'away') {
+      this.#workspace = awayWorkspace
+      this.#flows = []
+      this.#routines = dayRoutines
+      this.#away = drawnAway()
+      return
+    }
     if (scene === 'hours' || scene === 'paths') {
       // The drawing of Rotinas has nothing waiting for the person.
       this.#workspace = scene === 'hours' ? { ...drawnWorkspace, requests: [], runs: [] } : drawnWorkspace
@@ -209,14 +232,30 @@ export class DemoServer implements Connection {
     this.#settings = scene === 'keys' ? keysOnlySettings : emptySettings
     this.#routines = []
     this.#automations = []
-    this.#waits = []
     this.#conversations.clear()
     this.#elsewhere.clear()
   }
 
+  onCall(listener?: CallListener): void {
+    this.#call?.listen(listener)
+  }
+
+  /** What is said to the demo is not heard. */
+  callSound(): void {}
+
   start(onEvent: (event: ServerEvent) => void): void {
     this.#emit = onEvent
-    if (this.#voice) this.#workspace = { ...this.#workspace, voice: this.#voice.ask('voice').state === 'on' ? 'on' : 'off' }
+    if (this.#voice) {
+      const { state, parts } = this.#voice.ask('voice')
+      const calls = parts.some((part) => part.kind === 'live' && part.there) || undefined
+      this.#workspace = { ...this.#workspace, voice: state === 'on' ? 'on' : 'off', calls }
+    }
+    if (this.#call) {
+      this.#conversations.set(callConversation.id, callConversation)
+      const { id, title, agentIds } = callConversation
+      this.#workspace = { ...this.#workspace, conversations: [{ id, title, agentIds, latest: title }, ...this.#workspace.conversations] }
+    }
+    onEvent({ type: 'arranged', order: this.#order })
     onEvent({ type: 'workspace', workspace: this.#workspace })
     if (this.#scene === 'offline') onEvent({ type: 'link', link: { state: 'offline', retryAt: Date.now() + 3000 } })
   }
@@ -240,8 +279,20 @@ export class DemoServer implements Connection {
       case 'voiceCancel':
       case 'voiceRemove':
         return this.#voice?.ask(question.type)
+      case 'callStart':
+      case 'callBack':
+      case 'callHangUp':
+      case 'callPlayed':
+      case 'callCardShown':
+        return this.#call?.ask(question.type)
       case 'older':
         return olderThan(question.before, question.until)
+      // Nothing is kept here of subjects, and none is offered apart.
+      case 'topics':
+        return { topics: [] }
+      case 'keepHere':
+      case 'separate':
+        return undefined
       case 'search':
         return this.#search(question.text, question.projectId)
       case 'usage':
@@ -278,6 +329,10 @@ export class DemoServer implements Connection {
       }
       case 'startAssistant':
         return this.#startAssistant(question)
+      case 'arrange':
+        return this.#arrange(arranged(this.#order, this.#workspace, question))
+      case 'startMenu':
+        return this.#order.apps.length ? undefined : this.#arrange({ ...this.#order, apps: question.keys })
       case 'setMode': {
         const personId = this.#workspace.me?.id ?? 'owner'
         return this.#setWorkspace({ modes: [{ personId, advanced: question.advanced }] })
@@ -311,12 +366,14 @@ export class DemoServer implements Connection {
         return this.#setWorkspace({ groups: without(this.#workspace.groups ?? [], question.id) })
       case 'answer':
         return this.#answer(question.approvalId, question.answer)
+      case 'undoAdjustment':
+        return this.#undoAdjustment(question.id)
       case 'answered':
         return this.#answered
       case 'home':
         return {
           callsMe: this.#persona.callsMe,
-          ...(this.#scene === 'day' || this.#scene === 'board' ? dayHome : { ready: readyAtHome, coming: comingAfter(this.#routines) }),
+          ...(this.#away ? { ready: [], coming: [], away: this.#away } : this.#scene === 'day' || this.#scene === 'board' ? dayHome : { ready: readyAtHome, coming: comingAfter(this.#routines) }),
         }
       case 'wholeFile':
         return wholeFile
@@ -371,20 +428,35 @@ export class DemoServer implements Connection {
         this.#automations = changeAutomations(this.#automations, question)
         if (question.type !== 'automations') this.#setWorkspace({ automationsRev: (this.#workspace.automationsRev ?? 0) + 1 })
         return { list: this.#automations, public: false }
-      case 'privateConversations':
       case 'facts':
+      case 'factHistory':
+      case 'memoryFindings':
+      case 'documentFiles':
+        return this.#memory.known.answer(question)
       case 'correctFact':
       case 'restoreFact':
       case 'pinFact':
       case 'confirmFact':
-      case 'factHistory':
-      case 'importMemory':
+      case 'answerFinding': {
+        const answer = this.#memory.known.answer(question)
+        this.#memoryChanged()
+        return answer
+      }
+      case 'importMemory': {
+        const came = this.#memory.import(question.text)
+        this.#memoryChanged()
+        return came
+      }
       case 'answerImports':
-      case 'memoryFindings':
-      case 'answerFinding':
+        this.#memory.answerImports(question.keep)
+        return this.#memoryChanged()
+      case 'privateConversations':
+        return []
       case 'setTidying':
+        return undefined
+      // It would answer with the thing made of a file, and the demonstration keeps no files.
       case 'keepDocument':
-        return this.#memory.known(question)
+        throw new Refusal('invalid')
       case 'memory':
       case 'memoryPage':
       case 'memoryVersions':
@@ -396,8 +468,9 @@ export class DemoServer implements Connection {
       case 'restoreMemoryVersion':
       case 'removeMemoryNote':
       case 'answerProposal': {
+        if (question.type === 'removeMemoryNote') this.#memory.known.answer(question)
         const answer = this.#memory.answer(question)
-        this.#setWorkspace({ memoryRev: (this.#workspace.memoryRev ?? 0) + 1, proposals: this.#memory.waiting })
+        this.#memoryChanged()
         return answer
       }
       case 'skills':
@@ -433,7 +506,11 @@ export class DemoServer implements Connection {
         return this.#people.answer(question)
       case 'items':
         if (question.stage) return this.#board.list(question)
-        return question.kind === undefined && question.text === undefined ? dueToday : this.#things.list(question)
+        if (question.kind === 'task') return this.#board.tasks()
+        if (question.kind === undefined && question.text === undefined) return dueToday
+        return this.#memory.known.items(question.kind) ?? this.#things.list(question)
+      case 'revealItemField':
+        return this.#memory.known.answer(question)
       case 'money':
       case 'itemLists':
       case 'itemChanges':
@@ -483,7 +560,6 @@ export class DemoServer implements Connection {
       case 'newCalendarFeed':
       case 'endCalendarFeed':
       case 'itemHistory':
-      case 'revealItemField':
       case 'quiet':
         throw new Refusal('invalid')
       case 'tools':
@@ -498,9 +574,10 @@ export class DemoServer implements Connection {
         const { engine, model } = question
         return this.#setWorkspace({ models: { ...this.#workspace.models, newBot: { engine, model } } })
       }
-      // Nothing is asked in the demonstration, so there is nothing to keep.
       case 'keepRoutines':
-        return undefined
+        this.#away = undefined
+        if (!question.keep) this.#routines = this.#routines.map((one) => ({ ...one, on: false, next: undefined }))
+        return this.#setWorkspace({ routinesRev: (this.#workspace.routinesRev ?? 0) + 1 })
       default:
         this.#settings = changeSettings(this.#settings, question)
         if (question.type === 'setLimit' && this.#workspace.spend) {
@@ -508,6 +585,10 @@ export class DemoServer implements Connection {
         }
         return this.#settings
     }
+  }
+
+  #memoryChanged(): void {
+    this.#setWorkspace({ memoryRev: (this.#workspace.memoryRev ?? 0) + 1, proposals: this.#memory.waiting })
   }
 
   /** Another revision, and who has something linked. */
@@ -562,7 +643,7 @@ export class DemoServer implements Connection {
 
   #answer(approvalId: string, answer: Answer): void {
     const request = this.#workspace.requests.find((one) => one.approval.id === approvalId)
-    if (!request) return
+    if (!request) return this.#answerChange(approvalId, answer)
     const { conversationId, messageId, agentId, approval } = request
     setTimeout(() => {
       const conversation = this.#conversations.get(conversationId)
@@ -589,6 +670,27 @@ export class DemoServer implements Connection {
         text: refused ? 'Certo, não fiz. O que você quer mudar antes?' : 'Pronto. Deu certo e nada mais mudou no projeto.',
       })
     }, 700)
+  }
+
+  /** A change shown before being made, which is listed with no other request. */
+  #answerChange(approvalId: string, answer: Answer): void {
+    for (const { id: conversationId, messages } of this.#conversations.values()) {
+      const message = messages.find((one) => one.approval?.id === approvalId)
+      if (!message?.approval) continue
+      this.#emit({ type: 'approval', conversationId, messageId: message.id, approval: { ...message.approval, answer } })
+      const { change } = message.approval
+      if (change && answer !== 'refuse')
+        this.#emit({ type: 'adjusted', conversationId, messageId: message.id, adjustment: { ...change, id: approvalId, undone: false } })
+    }
+  }
+
+  #undoAdjustment(id: string): undefined {
+    for (const { id: conversationId, messages } of this.#conversations.values()) {
+      for (const message of messages) {
+        const adjustment = message.adjustments?.find((one) => one.id === id)
+        if (adjustment) this.#emit({ type: 'adjusted', conversationId, messageId: message.id, adjustment: { ...adjustment, undone: true } })
+      }
+    }
   }
 
   #search(text: string, projectId?: string) {
@@ -696,18 +798,21 @@ export class DemoServer implements Connection {
     this.#setWorkspace({ agents: known ? agents.map((agent) => (agent.id === id ? next : agent)) : [...agents, next] })
   }
 
-  create(id: string, agentIds: string[], message: Message, files: File[] = [], folderId?: string): void {
-    const conversation = { ...begin(id, agentIds, message), attachments: this.#kept.get(id) }
+  create(id: string, agentIds: string[], message: Message, files: File[] = [], folderId?: string, keepsNothing = false): void {
+    const conversation = { ...begin(id, agentIds, message), ...(keepsNothing && { title: '' }), attachments: this.#kept.get(id) }
     this.#conversations.set(id, conversation)
     if (files.length > 0) this.attach(id, files)
     // The server shows a new conversation whole, with what was already kept for it.
     if (this.#kept.has(id)) this.#setAttachments(id, (attachments) => attachments)
-    this.#setWorkspace({
-      conversations: [{ id, title: conversation.title, agentIds, latest: message.text, waiting: 0, folderId }, ...this.#workspace.conversations],
-      projects: this.#workspace.projects.map((one) =>
-        one.id === this.#workspace.project?.id ? { ...one, conversations: one.conversations + 1 } : one,
-      ),
-    })
+    // One that keeps nothing is in no list.
+    if (!keepsNothing) {
+      this.#setWorkspace({
+        conversations: [{ id, title: conversation.title, agentIds, latest: message.text, waiting: 0, folderId }, ...this.#workspace.conversations],
+        projects: this.#workspace.projects.map((one) =>
+          one.id === this.#workspace.project?.id ? { ...one, conversations: one.conversations + 1 } : one,
+        ),
+      })
+    }
     this.#reply(id, message)
   }
 
@@ -770,10 +875,11 @@ export class DemoServer implements Connection {
     this.#conversations.delete(conversationId)
     this.#emit({ type: 'removed', conversationId })
     const { conversations, projects, project, requests } = this.#workspace
+    const listed = conversations.some((one) => one.id === conversationId)
     this.#setWorkspace({
       conversations: conversations.filter((one) => one.id !== conversationId),
       requests: requests.filter((one) => one.conversationId !== conversationId),
-      projects: projects.map((one) => (one.id === project?.id ? { ...one, conversations: one.conversations - 1 } : one)),
+      projects: projects.map((one) => (listed && one.id === project?.id ? { ...one, conversations: one.conversations - 1 } : one)),
     })
   }
 
@@ -797,6 +903,12 @@ export class DemoServer implements Connection {
     const attachments = change(conversation.attachments ?? [])
     this.#conversations.set(conversationId, { ...conversation, attachments })
     this.#emit({ type: 'attachments', conversationId, attachments })
+  }
+
+  async keepFile(file: File): Promise<Item> {
+    const item = this.#memory.known.keep(file)
+    this.#itemsChanged()
+    return item
   }
 
   async hear(recording: File, keep?: Keep): Promise<string> {
@@ -957,6 +1069,11 @@ export class DemoServer implements Connection {
     this.#emit({ type: 'activities', conversationId, activities })
   }
 
+  #arrange(order: Arrangement): void {
+    this.#order = order
+    this.#emit({ type: 'arranged', order })
+  }
+
   #setSummary(conversationId: string, change: Partial<ConversationSummary>): void {
     this.#setWorkspace({
       conversations: this.#workspace.conversations.map((one) => (one.id === conversationId ? { ...one, ...change } : one)),
@@ -973,7 +1090,7 @@ export class DemoServer implements Connection {
   }
 }
 
-const SCENES: readonly Scene[] = ['board', 'life', 'crowd', 'live', 'still', 'states', 'limits', 'offline', 'hostile', 'first', 'keys', 'team', 'viewer', 'day', 'asks', 'hours', 'paths', 'things']
+const SCENES: readonly Scene[] = ['board', 'life', 'crowd', 'live', 'still', 'states', 'limits', 'offline', 'hostile', 'first', 'keys', 'team', 'viewer', 'day', 'asks', 'hours', 'paths', 'things', 'rules', 'away']
 
 export function readScene(wanted: string): Scene {
   return SCENES.find((scene) => scene === wanted) ?? 'live'

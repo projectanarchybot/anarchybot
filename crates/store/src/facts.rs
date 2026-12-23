@@ -23,6 +23,9 @@ const CONFIRMED_STAYS: i64 = 365 * DAY;
 pub const PIN_ROOM: usize = 600;
 /// Former values kept of one memory.
 const KEPT_FORMER: u32 = 20;
+/// Memories forgotten lately, of the whole house, that can still be brought back, each by who
+/// sees it. They are held only while the server runs.
+const UNDOABLE: u32 = 20;
 /// Memories in a page of the list.
 const PAGE: u32 = 100;
 
@@ -44,8 +47,13 @@ pub struct Fact {
     pub shared: bool,
     pub archived: bool,
     pub at: i64,
+    /// When it was last found, confirmed or changed.
+    pub used_at: i64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub conversation: Option<Source>,
+    /// What it said before its latest change.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub former: Option<Former>,
 }
 
 /// What a memory was, and between when.
@@ -71,9 +79,12 @@ impl Store {
         self.read(move |connection| {
             let sql = format!(
                 "SELECT n.id, n.agent_id, n.text, n.subject, n.origin, n.confirmed, n.pinned,
-                    n.everyone, n.owner IS NULL, n.archived_at IS NOT NULL, n.at, c.id, c.title
+                    n.everyone, n.owner IS NULL, n.archived_at IS NOT NULL, n.at, c.id, c.title,
+                    f.text, f.since, f.until, n.used_at
                 FROM memory_notes n LEFT JOIN conversations c
                     ON c.id = n.conversation_id AND c.removed_at IS NULL
+                LEFT JOIN memory_former f
+                    ON f.seq = (SELECT max(seq) FROM memory_former WHERE note_id = n.id)
                 WHERE {SEEN} AND (n.archived_at IS NOT NULL) = ?2
                 ORDER BY n.subject, n.at DESC, n.seq DESC LIMIT ?3 OFFSET ?4"
             );
@@ -167,13 +178,17 @@ impl Store {
         self.touch_fact(sight, id, "confirmed = 1", at).await
     }
 
-    /// Brings a memory back from the archive.
+    /// Brings a memory back from the archive, or one forgotten a moment ago.
     ///
     /// # Errors
     ///
     /// Fails when the person sees no such memory.
     pub async fn restore_fact(&self, sight: Sight, id: NoteId, at: i64) -> Result<(), StoreError> {
-        self.touch_fact(sight, id, "archived_at = NULL", at).await
+        let change = move |connection: &Connection| {
+            bring_back(connection, sight.as_ref(), &id)?;
+            touch(connection, sight.as_ref(), &id, "archived_at = NULL", at)
+        };
+        self.writer.write(change).await
     }
 
     async fn touch_fact(
@@ -183,12 +198,8 @@ impl Store {
         also: &'static str,
         at: i64,
     ) -> Result<(), StoreError> {
-        let change = move |connection: &Connection| {
-            seen(connection, sight.as_ref(), &id)?;
-            let sql = format!("UPDATE memory_notes SET used_at = ?2, {also} WHERE id = ?1");
-            connection.prepare_cached(&sql)?.execute(params![id, at])?;
-            Ok(())
-        };
+        let change =
+            move |connection: &Connection| touch(connection, sight.as_ref(), &id, also, at);
         self.writer.write(change).await
     }
 
@@ -204,13 +215,7 @@ impl Store {
                 ORDER BY seq DESC";
             let former = connection
                 .prepare_cached(sql)?
-                .query_map([&id], |row| {
-                    Ok(Former {
-                        text: row.get(0)?,
-                        since: row.get(1)?,
-                        until: row.get(2)?,
-                    })
-                })?
+                .query_map([&id], |row| read_former(row, 0))?
                 .collect::<rusqlite::Result<_>>()?;
             Ok(former)
         })
@@ -237,12 +242,7 @@ impl Store {
             let former = connection
                 .prepare_cached(&sql)?
                 .query_map(params![sight, agent_id], |row| {
-                    let former = Former {
-                        text: row.get(1)?,
-                        since: row.get(2)?,
-                        until: row.get(3)?,
-                    };
-                    Ok((row.get(0)?, former))
+                    Ok((row.get(0)?, read_former(row, 1)?))
                 })?
                 .collect::<rusqlite::Result<_>>()?;
             Ok(former)
@@ -262,6 +262,85 @@ impl Store {
             Ok(())
         });
     }
+}
+
+/// Writes on a memory the person sees that it was used, and what else was said of it.
+fn touch(
+    connection: &Connection,
+    sight: Option<&crate::PersonId>,
+    id: &NoteId,
+    also: &str,
+    at: i64,
+) -> Result<(), StoreError> {
+    seen(connection, sight, id)?;
+    let sql = format!("UPDATE memory_notes SET used_at = ?2, {also} WHERE id = ?1");
+    connection.prepare_cached(&sql)?.execute(params![id, at])?;
+    Ok(())
+}
+
+/// Copies a memory about to be forgotten, and what it was before, to where [`bring_back`] finds
+/// them: temporary tables, which are never part of the database nor of its backups.
+pub(crate) fn set_aside(
+    connection: &Connection,
+    sight: Option<&crate::PersonId>,
+    id: &NoteId,
+) -> rusqlite::Result<()> {
+    connection.execute_batch(
+        "CREATE TEMP TABLE IF NOT EXISTS forgotten AS SELECT * FROM memory_notes WHERE 0;
+        CREATE TEMP TABLE IF NOT EXISTS forgotten_former AS SELECT * FROM memory_former WHERE 0;",
+    )?;
+    let sql =
+        format!("INSERT INTO temp.forgotten SELECT * FROM memory_notes WHERE id = ?2 AND {SEEN}");
+    if connection
+        .prepare_cached(&sql)?
+        .execute(params![sight, id])?
+        == 0
+    {
+        return Ok(());
+    }
+    let sql = "INSERT INTO temp.forgotten_former
+        SELECT * FROM memory_former WHERE note_id = ?1 ORDER BY seq";
+    connection.prepare_cached(sql)?.execute([id])?;
+    let sql = "DELETE FROM temp.forgotten WHERE rowid <=
+        (SELECT rowid FROM temp.forgotten ORDER BY rowid DESC LIMIT 1 OFFSET ?1)";
+    connection.prepare_cached(sql)?.execute([UNDOABLE])?;
+    let sql = "DELETE FROM temp.forgotten_former
+        WHERE note_id NOT IN (SELECT id FROM temp.forgotten)";
+    connection.prepare_cached(sql)?.execute([])?;
+    Ok(())
+}
+
+/// Puts back a memory of the person's that was set aside, if this one was.
+fn bring_back(
+    connection: &Connection,
+    sight: Option<&crate::PersonId>,
+    id: &NoteId,
+) -> rusqlite::Result<()> {
+    let sql = "SELECT count(*) FROM temp.sqlite_schema WHERE name = 'forgotten'";
+    let any: bool = connection.query_row(sql, [], |row| row.get(0))?;
+    if !any {
+        return Ok(());
+    }
+    // Its place in the order may have been taken since: it gets a new one.
+    let sql = format!("UPDATE temp.forgotten SET seq = NULL WHERE id = ?2 AND {SEEN}");
+    if connection
+        .prepare_cached(&sql)?
+        .execute(params![sight, id])?
+        == 0
+    {
+        return Ok(());
+    }
+    for sql in [
+        "INSERT INTO memory_notes SELECT * FROM temp.forgotten WHERE id = ?1",
+        "INSERT INTO memory_former (note_id, text, since, until)
+            SELECT note_id, text, since, until FROM temp.forgotten_former
+            WHERE note_id = ?1 ORDER BY rowid",
+        "DELETE FROM temp.forgotten WHERE id = ?1",
+        "DELETE FROM temp.forgotten_former WHERE note_id = ?1",
+    ] {
+        connection.prepare_cached(sql)?.execute([id])?;
+    }
+    Ok(())
 }
 
 /// Sends to the archive what was not used for too long.
@@ -348,6 +427,15 @@ fn pin_fits(
     Ok(())
 }
 
+/// From three columns from `first` on: the text, since and until.
+fn read_former(row: &Row<'_>, first: usize) -> rusqlite::Result<Former> {
+    Ok(Former {
+        text: row.get(first)?,
+        since: row.get(first + 1)?,
+        until: row.get(first + 2)?,
+    })
+}
+
 fn read_fact(row: &Row<'_>) -> rusqlite::Result<Fact> {
     let conversation: Option<ConversationId> = row.get(11)?;
     Ok(Fact {
@@ -367,6 +455,11 @@ fn read_fact(row: &Row<'_>) -> rusqlite::Result<Fact> {
                 id,
                 title: row.get(12)?,
             }),
+            None => None,
+        },
+        used_at: row.get(16)?,
+        former: match row.get::<_, Option<String>>(13)? {
+            Some(_) => Some(read_former(row, 13)?),
             None => None,
         },
     })

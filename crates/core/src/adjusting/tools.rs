@@ -1,0 +1,809 @@
+//! The two tools of the main assistant: one finds what can be changed, the other changes it.
+
+use std::{
+    fmt::Write as _,
+    sync::{
+        Arc, Mutex, PoisonError,
+        atomic::{AtomicBool, Ordering},
+    },
+};
+
+use anarchy_engine::{Action, OfferedTool, ToolCall, ToolReply, text_property};
+use anarchy_store::{
+    Adjusting, Adjustment, Autonomy, ConversationId, Proposed, Removable, StartedTurn, TurnId, When,
+};
+use serde::Deserialize;
+use serde_json::{Value, json};
+
+use super::{
+    Level, Of, Setting,
+    apply::{Current, KINDS, WAYS, switched},
+    placing::wanted_place,
+};
+use crate::{
+    CoreError, Event, Inner, now,
+    toolbox::{asker_of, own_reply, own_use},
+};
+
+pub(crate) const FIND: &str = "settings_find";
+pub(crate) const CHANGE: &str = "settings_change";
+/// Kept for the row of three things to ask for.
+const EXAMPLES: &str = "examples";
+const NOBODY: &str = "nobody is known to have asked";
+const OPENED: &str = "Only the person does this, on the screen. The place to open it is now under \
+    your answer. Nothing was changed.";
+
+/// What the answer of a tool of ours may hold.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Answers {
+    /// What others wrote, such as an e-mail or an invitation: after it a change waits for a yes.
+    Others,
+    /// Only what the bot itself said, what the team named, or a count.
+    Own,
+}
+
+/// Every tool of ours a use of which is judged as our own, each one decided. One that is not
+/// here counts as bringing what others wrote, and a test fails until it is.
+const TOOLS: [(&str, Answers); 28] = [
+    ("search_memory", Answers::Others),
+    ("read_memory", Answers::Others),
+    // A skill may have been imported from anywhere.
+    ("read_skill", Answers::Others),
+    // Things are also made from e-mails and invitations, and these answer with what they hold.
+    ("things_find", Answers::Others),
+    ("things_put", Answers::Others),
+    ("things_done", Answers::Others),
+    ("calendar_find", Answers::Others),
+    ("calendar_free", Answers::Others),
+    ("calendar_put", Answers::Others),
+    ("mail_find", Answers::Others),
+    ("mail_read", Answers::Others),
+    // A draft that answers carries who wrote and about what.
+    ("mail_draft", Answers::Others),
+    ("propose_memory", Answers::Own),
+    ("propose_skill", Answers::Own),
+    ("things_remove", Answers::Own),
+    ("things_undo", Answers::Own),
+    // What a wait brings comes in a turn of its own, which no message of a person asked for.
+    ("come_back", Answers::Own),
+    ("wait_for", Answers::Own),
+    ("nothing_new", Answers::Own),
+    ("routines_keep", Answers::Own),
+    ("flow_choose", Answers::Own),
+    ("mail_send", Answers::Own),
+    ("mail_sort", Answers::Own),
+    ("mail_unsubscribe", Answers::Own),
+    ("automation_propose", Answers::Own),
+    ("flow_propose", Answers::Own),
+    (FIND, Answers::Own),
+    (CHANGE, Answers::Own),
+];
+
+/// Whether what a use of a tool reads may have been written by somebody else.
+fn brings_outside(call: &ToolCall) -> bool {
+    match &call.action {
+        Action::Own { .. } | Action::Outside { .. } => !TOOLS
+            .iter()
+            .any(|(name, answers)| *name == call.tool && *answers == Answers::Own),
+        // Writing a file reads nothing.
+        Action::Write { .. } => false,
+        // Files, commands, the web, the browser, connectors, requests with secrets, teammates.
+        _ => true,
+    }
+}
+
+pub(crate) fn adjusting_tools() -> [OfferedTool; 2] {
+    [
+        OfferedTool::new(
+            FIND,
+            "Settings of the app that answer some words, with their values and what they are \
+             now; routines, automations and flows by name. No words: what can be changed.",
+            &[
+                ("words", text_property("What is looked for")),
+                (
+                    "examples",
+                    json!({"type": "boolean", "description":
+                    "Also show the person a few things to ask for"}),
+                ),
+            ],
+            &[],
+        ),
+        OfferedTool::new(
+            CHANGE,
+            "Changes a setting of the app when the person asks. Some wait for their yes; what is \
+             only theirs (keys, passwords, accounts, people) opens the place.",
+            &[
+                ("what", text_property("Setting key, as settings_find says")),
+                ("to", text_property("New value")),
+                (
+                    "which",
+                    text_property(
+                        "Name of the routine, automation, flow, bot, group or app; or way.kind \
+                         of notice",
+                    ),
+                ),
+            ],
+            &["what", "to"],
+        ),
+    ]
+}
+
+#[derive(Debug, Deserialize)]
+pub(crate) struct Find {
+    words: Option<String>,
+    #[serde(default)]
+    examples: bool,
+}
+
+#[derive(Debug, Deserialize)]
+pub(crate) struct Change {
+    what: String,
+    #[serde(default)]
+    to: String,
+    which: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+pub(crate) enum AdjustRequest {
+    #[serde(rename = "settings_find")]
+    Find(Find),
+    #[serde(rename = "settings_change")]
+    Change(Change),
+}
+
+impl AdjustRequest {
+    /// `None` for another tool.
+    pub(crate) fn parse(tool: &str, input: &Value) -> Option<Result<Self, String>> {
+        own_use(&[FIND, CHANGE], tool, input)
+    }
+
+    fn about(&self) -> String {
+        match self {
+            Self::Find(find) => find.words.clone().unwrap_or_default(),
+            Self::Change(change) => format!("{} {}", change.what, change.to),
+        }
+    }
+}
+
+/// A change worked out and not made yet.
+struct Plan {
+    setting: Setting,
+    of: Of,
+    target: Option<String>,
+    now: Current,
+    to: String,
+}
+
+impl Plan {
+    /// How it is now, in the words the value asked for is written in: a pin is kept with the
+    /// place it was at.
+    fn before(&self) -> &str {
+        match self.setting {
+            Setting::Pin => self.now.value.split(':').next().unwrap_or_default(),
+            _ => &self.now.value,
+        }
+    }
+
+    /// What the person is shown when their yes is waited for, written the same every time.
+    fn card(&self) -> String {
+        let proposed = Proposed {
+            setting: self.setting.key().to_owned(),
+            name: self.now.name.clone(),
+            before: self.before().to_owned(),
+            after: self.to.clone(),
+        };
+        // Only maps with keys that are not text fail, and there are none here.
+        serde_json::to_string(&proposed).unwrap_or_default()
+    }
+}
+
+/// What a turn of the main assistant may change, and how.
+#[derive(Debug)]
+pub(crate) struct Adjuster {
+    inner: Arc<Inner>,
+    /// Absent in a process started ahead.
+    turn: Option<TurnId>,
+    conversation_id: ConversationId,
+    autonomy: Autonomy,
+    /// The turn answers a message a person wrote.
+    person_wrote: bool,
+    /// Somebody may be at the app the request came from: not in a routine or a flow.
+    attended: bool,
+    /// Something from outside was read in this turn, so that a change may not be what the person
+    /// meant. Set here and nowhere else.
+    read_outside: AtomicBool,
+    /// What the browser is told only once the answer ended.
+    later: Mutex<Vec<Event>>,
+}
+
+impl Adjuster {
+    pub(crate) fn new(
+        inner: Arc<Inner>,
+        turn: Option<&StartedTurn>,
+        conversation_id: ConversationId,
+        autonomy: Autonomy,
+        name: &str,
+    ) -> Self {
+        let person_wrote = turn.is_some_and(|turn| {
+            !turn.routine
+                && turn.step.is_none()
+                && turn.errand.is_none()
+                && turn.wake.is_none()
+                && turn.news.iter().any(|line| line.by_person)
+        });
+        let read_outside = turn.is_some_and(|turn| {
+            turn.files.iter().any(|file| file.is_new)
+                || turn.news.iter().any(|line| {
+                    !line.by_person && line.author.as_deref().is_some_and(|author| author != name)
+                })
+        });
+        Self {
+            inner,
+            turn: turn.map(|turn| turn.id),
+            conversation_id,
+            autonomy,
+            person_wrote,
+            attended: turn.is_some_and(|turn| !turn.routine && turn.step.is_none()),
+            read_outside: AtomicBool::new(read_outside),
+            later: Mutex::default(),
+        }
+    }
+
+    /// Notes what a use of any tool of this turn reads.
+    pub(crate) fn saw(&self, call: &ToolCall) {
+        if brings_outside(call) {
+            self.read_outside.store(true, Ordering::Relaxed);
+        }
+    }
+
+    /// What was left for the end of the answer.
+    pub(crate) fn ended(&self) -> Vec<Event> {
+        std::mem::take(&mut *self.later.lock().unwrap_or_else(PoisonError::into_inner))
+    }
+
+    fn asks(&self, plan: &Plan) -> bool {
+        plan.to != plan.before()
+            && (plan.setting.level(&plan.to) == Level::Shown
+                || !self.person_wrote
+                || self.read_outside.load(Ordering::Relaxed)
+                || self.autonomy == Autonomy::Read)
+    }
+
+    /// What a use is judged as: a change that waits for a yes is shown before and after.
+    pub(crate) async fn judge(&self, request: &AdjustRequest) -> Action {
+        if let AdjustRequest::Change(change) = request
+            && let Ok(plan) = self.plan(change).await
+            && plan.setting.level(&plan.to) != Level::Screen
+            && self.asks(&plan)
+        {
+            return Action::Outside { shown: plan.card() };
+        }
+        Action::Own {
+            about: request.about(),
+        }
+    }
+
+    pub(crate) async fn run(&self, request: AdjustRequest, agreed: Option<&str>) -> ToolReply {
+        let done = match request {
+            AdjustRequest::Find(find) => self.find(find).await,
+            AdjustRequest::Change(change) => self.change(&change, agreed).await,
+        };
+        own_reply(
+            done,
+            "an agent could not change a setting",
+            "That could not be done.",
+        )
+    }
+
+    /// Whose settings, from where.
+    async fn of(&self) -> Result<Of, CoreError> {
+        let inner = &self.inner;
+        let person = asker_of(inner, self.turn, NOBODY).await?;
+        let conversation = inner
+            .store
+            .conversation(self.conversation_id.clone())
+            .await?;
+        let browser = self
+            .attended
+            .then(|| inner.devices.spoken_from(&self.conversation_id))
+            .flatten();
+        Ok(Of {
+            person,
+            project: conversation.project_id,
+            browser,
+        })
+    }
+
+    async fn plan(&self, change: &Change) -> Result<Plan, CoreError> {
+        let setting = Setting::parse(&change.what).ok_or(CoreError::Invalid(
+            "there is no such setting: ask settings_find",
+        ))?;
+        let of = self.of().await?;
+        if setting.level(&change.to) == Level::Screen {
+            return Ok(Plan {
+                setting,
+                of,
+                target: None,
+                now: Current::default(),
+                to: String::new(),
+            });
+        }
+        if self.inner.role_of(&of.person).await? < setting.role() {
+            return Err(CoreError::Invalid(
+                "the role of who asked does not reach this",
+            ));
+        }
+        let to = self.value(setting, &change.to).await?;
+        let target = self.target(setting, &of, change.which.as_deref()).await?;
+        let now = self.inner.current(setting, &of, target.as_deref()).await?;
+        Ok(Plan {
+            setting,
+            of,
+            target,
+            now,
+            to,
+        })
+    }
+
+    /// The value as it is kept, when the setting takes it.
+    async fn value(&self, setting: Setting, asked: &str) -> Result<String, CoreError> {
+        let refused = CoreError::Invalid("it does not take this value");
+        let asked = asked.trim();
+        let lower = asked.to_lowercase();
+        let one_of = |values: &[&str]| {
+            values
+                .contains(&lower.as_str())
+                .then(|| lower.clone())
+                .ok_or(CoreError::Invalid("it does not take this value"))
+        };
+        match setting {
+            Setting::Theme => one_of(&["light", "dark", "system"]),
+            Setting::Language => one_of(&["pt", "en"]),
+            Setting::Letters => one_of(&["normal", "large", "larger"]),
+            Setting::Mode => one_of(&["simple", "complete"]),
+            Setting::Notices | Setting::NoticeText => one_of(&["on", "off"]),
+            Setting::Manner => one_of(&["direct", "close", "formal"]),
+            Setting::Length => one_of(&["short", "medium", "complete"]),
+            Setting::CallsMe => Ok(asked.to_owned()),
+            Setting::Quiet => match lower.split_once('-') {
+                None => one_of(&["off"]),
+                Some((from, to)) => {
+                    let (from, to) = (time(from), time(to));
+                    match (from, to) {
+                        (Some(from), Some(to)) if from != to => Ok(format!("{from}-{to}")),
+                        _ => Err(refused),
+                    }
+                }
+            },
+            Setting::Routine | Setting::Automation => one_of(&["on", "off", "removed"]),
+            Setting::RoutineTime => time(&lower).ok_or(refused),
+            Setting::RoutineDays => {
+                let mut days = Vec::new();
+                for day in lower.split(',') {
+                    let day: u8 = day
+                        .trim()
+                        .parse()
+                        .map_err(|_| CoreError::Invalid("say the days as numbers, Monday is 1"))?;
+                    days.push(day);
+                }
+                days.sort_unstable();
+                days.dedup();
+                if days.iter().any(|day| !(1..=7).contains(day)) {
+                    return Err(refused);
+                }
+                Ok(days.iter().map(u8::to_string).collect::<Vec<_>>().join(","))
+            }
+            Setting::RoutineBot | Setting::AutomationBot => {
+                let id = self.inner.bot_named(asked).await?;
+                let agents = self.inner.store.agents().await?;
+                let found = agents.into_iter().find(|agent| agent.id == id);
+                Ok(found.map(|agent| agent.profile.name).unwrap_or_default())
+            }
+            Setting::Flow => one_of(&["removed"]),
+            Setting::Pin => one_of(&["on", "off"]),
+            Setting::Place => wanted_place(asked),
+            _ => Err(refused),
+        }
+    }
+
+    /// Which one is meant, for a setting there are many of.
+    async fn target(
+        &self,
+        setting: Setting,
+        of: &Of,
+        which: Option<&str>,
+    ) -> Result<Option<String>, CoreError> {
+        let which = which.map(str::trim).filter(|which| !which.is_empty());
+        if matches!(setting, Setting::Pin | Setting::Place) {
+            return self.inner.placed_target(setting, of, which).await.map(Some);
+        }
+        let named: Vec<(String, String, Option<String>)> = match setting {
+            Setting::Notices => return Ok(which.map(str::to_lowercase)),
+            Setting::Routine
+            | Setting::RoutineTime
+            | Setting::RoutineDays
+            | Setting::RoutineBot => self
+                .inner
+                .store
+                .routines(of.project.clone())
+                .await?
+                .into_iter()
+                .map(|routine| {
+                    let at = match routine.plan.when {
+                        When::Clock { at, .. } => Some(at),
+                        _ => None,
+                    };
+                    (routine.plan.id.to_string(), routine.plan.name, at)
+                })
+                .collect(),
+            Setting::Automation | Setting::AutomationBot => self
+                .inner
+                .store
+                .automations(of.person.clone())
+                .await?
+                .into_iter()
+                .map(|one| (one.plan.id.to_string(), one.plan.name, None))
+                .collect(),
+            Setting::Flow => self
+                .inner
+                .store
+                .flows(of.project.clone())
+                .await?
+                .into_iter()
+                .map(|flow| (flow.id.to_string(), flow.name, None))
+                .collect(),
+            _ => return Ok(None),
+        };
+        let wanted = which.map(str::to_lowercase);
+        let at = which.and_then(time);
+        let mut found = named.iter().filter(|(_, name, hour)| match &wanted {
+            None => true,
+            Some(wanted) => name.to_lowercase() == *wanted || (at.is_some() && *hour == at),
+        });
+        match (found.next(), found.next()) {
+            (Some((id, ..)), None) => Ok(Some(id.clone())),
+            _ => {
+                let names: Vec<_> = named.iter().map(|(_, name, _)| name.as_str()).collect();
+                let names = names.join("; ");
+                Err(CoreError::Store(anarchy_store::StoreError::Refused(
+                    format!("say which one by its name: {names}"),
+                )))
+            }
+        }
+    }
+
+    async fn change(&self, change: &Change, agreed: Option<&str>) -> Result<String, CoreError> {
+        let plan = self.plan(change).await?;
+        let setting = plan.setting;
+        if setting.level(&change.to) == Level::Screen {
+            self.keep(&plan.of, shown(setting.key()), None, None)
+                .await?;
+            return Ok(OPENED.to_owned());
+        }
+        if plan.to == plan.before() {
+            return Ok("It is already so. Nothing was changed.".to_owned());
+        }
+        if self.asks(&plan) && agreed != Some(plan.card().as_str()) {
+            return Err(CoreError::Invalid(
+                "this waits for the yes of the person, and what they saw is not what would be done",
+            ));
+        }
+        let inner = &self.inner;
+        let target = plan.target.as_deref();
+        let kept = match (setting, plan.to.as_str()) {
+            (Setting::Routine, "removed") => Some(Removable::Routine),
+            (Setting::Automation, "removed") => Some(Removable::Automation),
+            (Setting::Flow, _) => Some(Removable::Flow),
+            _ => None,
+        };
+        let kept = match (kept, target) {
+            (Some(of), Some(id)) => inner.store.snapshot(of, id.to_owned()).await?,
+            _ => plan.now.kept.clone(),
+        };
+        let name = plan.now.name.clone();
+        let mut to = plan.to.clone();
+        if let Some(event) = inner.set(setting, &plan.of, target, &to, None).await? {
+            match setting {
+                // It opens the page again, which would cut the answer short.
+                Setting::Language => self
+                    .later
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .push(event),
+                _ => inner.tell(event),
+            }
+        }
+        // A move is shown by where it ended, which only the list says.
+        if matches!(setting, Setting::Pin | Setting::Place) {
+            to = inner.current(setting, &plan.of, target).await?.value;
+            if to == plan.now.value {
+                return Ok("It is already so. Nothing was changed.".to_owned());
+            }
+        }
+        let adjustment = Adjustment {
+            name,
+            before: Some(plan.now.value.clone()),
+            after: Some(to.clone()),
+            ..shown(setting.key())
+        };
+        self.keep(&plan.of, adjustment, plan.target.clone(), kept)
+            .await?;
+        let what = plan.now.name.as_deref().unwrap_or(setting.key());
+        Ok(format!(
+            "Done: {what} is now {to}, it was {}. The person can undo it below your answer.",
+            plan.now.value
+        ))
+    }
+
+    /// Keeps a row under the answer, and tells who is watching.
+    async fn keep(
+        &self,
+        of: &Of,
+        adjustment: Adjustment,
+        target: Option<String>,
+        kept: Option<Value>,
+    ) -> Result<(), CoreError> {
+        let turn = self.turn.ok_or(CoreError::Invalid(NOBODY))?;
+        let (conversation_id, message_id) = self
+            .inner
+            .store
+            .keep_adjustment(Adjusting {
+                turn,
+                person: of.person.clone(),
+                shown: adjustment.clone(),
+                target,
+                kept,
+                browser: of.browser.clone().filter(|_| {
+                    Setting::parse(&adjustment.setting).is_some_and(Setting::of_device)
+                }),
+                at: now(),
+            })
+            .await?;
+        self.inner.tell(Event::Adjusted {
+            conversation_id,
+            message_id,
+            adjustment,
+        });
+        Ok(())
+    }
+
+    async fn find(&self, find: Find) -> Result<String, CoreError> {
+        let of = self.of().await?;
+        if find.examples {
+            self.keep(&of, shown(EXAMPLES), None, None).await?;
+        }
+        let words: Vec<_> = find
+            .words
+            .as_deref()
+            .unwrap_or_default()
+            .to_lowercase()
+            .split_whitespace()
+            .filter(|word| word.chars().count() > 2)
+            .map(str::to_owned)
+            .collect();
+        if words.is_empty() {
+            let keys: Vec<_> = Setting::ALL.iter().map(|one| one.key()).collect();
+            return Ok(format!(
+                "Settings: {}. Ask with words for values and names.",
+                keys.join(", ")
+            ));
+        }
+        let matches = |text: &str| {
+            let text = text.to_lowercase();
+            words.iter().any(|word| text.contains(word.as_str()))
+        };
+        let mut told = String::new();
+        let found = Setting::ALL
+            .iter()
+            .copied()
+            .filter(|setting| matches(setting.key()) || matches(setting.row().words));
+        for setting in found {
+            if setting.level("") == Level::Screen {
+                let _ = writeln!(told, "{}: only on the screen", setting.key());
+                continue;
+            }
+            let _ = write!(told, "{} ({})", setting.key(), setting.row().takes);
+            match self.inner.current(setting, &of, None).await {
+                Ok(current) => {
+                    let _ = writeln!(told, ", now {}", current.value);
+                }
+                Err(_) if setting.of_device() => {
+                    let _ = writeln!(told, ", only with the app open");
+                }
+                Err(_) => told.push('\n'),
+            }
+        }
+        let asks = |setting| matches(Setting::row(setting).words);
+        if asks(Setting::Notices) {
+            let preferences = self.inner.store.notice_preferences().await?;
+            for ((way, _), kinds) in WAYS.iter().zip([preferences.push, preferences.telegram]) {
+                let on = [
+                    kinds.requests,
+                    kinds.answers,
+                    kinds.routines,
+                    kinds.limit,
+                    kinds.reminders,
+                ];
+                for (kind, on) in KINDS.iter().zip(on) {
+                    let _ = writeln!(told, "{way}.{kind}: {}", switched(on));
+                }
+            }
+        }
+        if asks(Setting::Routine) {
+            for routine in self.inner.store.routines(of.project.clone()).await? {
+                let plan = routine.plan;
+                let _ = write!(told, "routine \"{}\": {}", plan.name, switched(plan.on));
+                if let When::Clock { at, .. } = plan.when {
+                    let _ = write!(told, " at {at}");
+                }
+                told.push('\n');
+            }
+        }
+        if asks(Setting::Automation) {
+            for one in self.inner.store.automations(of.person.clone()).await? {
+                let plan = one.plan;
+                let _ = writeln!(told, "automation \"{}\": {}", plan.name, switched(plan.on));
+            }
+        }
+        if asks(Setting::Pin) || asks(Setting::Place) {
+            told.push_str(&self.inner.told_places(&of).await?);
+        }
+        if asks(Setting::Flow) {
+            for flow in self.inner.store.flows(of.project.clone()).await? {
+                let _ = writeln!(told, "flow \"{}\"", flow.name);
+            }
+        }
+        if told.is_empty() {
+            return Ok("Nothing of the settings answers these words.".to_owned());
+        }
+        Ok(told)
+    }
+}
+
+/// A row with no before and after: a place to open, or examples.
+fn shown(setting: &str) -> Adjustment {
+    Adjustment {
+        id: anarchy_store::ApprovalId::random().to_string(),
+        setting: setting.to_owned(),
+        name: None,
+        before: None,
+        after: None,
+        undone: false,
+    }
+}
+
+/// `8h`, `8:5` or `08:00` as `HH:MM`.
+fn time(text: &str) -> Option<String> {
+    let text = text.trim().to_lowercase();
+    let (hour, minute) = text.split_once([':', 'h']).unwrap_or((text.as_str(), ""));
+    let hour: u8 = hour.parse().ok().filter(|hour| *hour < 24)?;
+    let minute: u8 = match minute {
+        "" => 0,
+        minute => minute.parse().ok().filter(|minute| *minute < 60)?,
+    };
+    Some(format!("{hour:02}:{minute:02}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+
+    use anarchy_engine::{Deed, Needs};
+
+    use super::*;
+    use crate::{
+        calendar::tools::calendar_tools,
+        flows::tools::choose_tool,
+        items::tools::thing_tools,
+        mail::tools::mail_tools,
+        memory::tools::memory_tools,
+        proposing::proposing_tools,
+        skills::tools::skill_tools,
+        toolbox::told_size,
+        waiting::tools::{keep_tool, nothing_new_tool, waiting_tools},
+    };
+
+    /// A new tool of ours has to be decided: does its answer bring what others wrote?
+    #[test]
+    fn every_tool_of_ours_is_decided() {
+        let mut offered = memory_tools();
+        offered.extend(skill_tools());
+        offered.extend(thing_tools());
+        offered.extend(waiting_tools());
+        offered.extend([nothing_new_tool(), keep_tool(), choose_tool(&[])]);
+        offered.extend(calendar_tools());
+        offered.extend(mail_tools());
+        offered.extend(proposing_tools());
+        offered.extend(adjusting_tools());
+
+        let offered: BTreeSet<_> = offered.iter().map(|tool| tool.name.as_str()).collect();
+        let decided: BTreeSet<_> = TOOLS.iter().map(|(name, _)| *name).collect();
+
+        assert_eq!(offered, decided);
+    }
+
+    #[test]
+    fn what_is_read_from_others_is_told_from_the_rest() {
+        let used = |tool: &str, action: Action| {
+            brings_outside(&ToolCall {
+                id: "1".to_owned(),
+                tool: tool.to_owned(),
+                input: Value::Null,
+                action,
+                reason: None,
+            })
+        };
+        let own = || Action::Own {
+            about: String::new(),
+        };
+        let text = |text: &str| text.to_owned();
+
+        for (tool, action) in [
+            ("search_memory", own()),
+            ("calendar_find", own()),
+            ("a tool nobody decided", own()),
+            ("Read", Action::Read { path: text("a") }),
+            ("Fetch", Action::Fetch { url: text("a") }),
+            ("WebSearch", Action::WebSearch { query: text("a") }),
+            (
+                "crm_say",
+                Action::Connector {
+                    connector: text("Crm"),
+                    tool: text("say"),
+                },
+            ),
+            (
+                "web_request_with_secret",
+                Action::SecretRequest {
+                    line: text("GET a"),
+                    written: text("GET a"),
+                },
+            ),
+            ("ask_teammate", Action::Ask { name: text("Ivo") }),
+            (
+                "browser_look",
+                Action::Browser {
+                    deed: Deed::Look,
+                    on: text("a"),
+                    at: text("a"),
+                    needs: Needs::Nothing,
+                },
+            ),
+            ("something", Action::Other),
+        ] {
+            assert!(used(tool, action), "{tool}");
+        }
+        for (tool, action) in [
+            ("settings_find", own()),
+            ("things_remove", own()),
+            (
+                "Write",
+                Action::Write {
+                    paths: vec![text("a")],
+                },
+            ),
+        ] {
+            assert!(!used(tool, action), "{tool}");
+        }
+    }
+
+    /// What each tool adds to each turn of the main assistant, in characters.
+    #[test]
+    fn the_tools_stay_small() {
+        for tool in adjusting_tools() {
+            let name = tool.name.clone();
+            let told = told_size(&[tool]);
+
+            assert!(told < 900, "{name}: {told}");
+        }
+    }
+
+    #[test]
+    fn times_are_written_one_way() {
+        for (asked, kept) in [("8h", "08:00"), ("22:00", "22:00"), ("7h30", "07:30")] {
+            assert_eq!(time(asked).as_deref(), Some(kept), "{asked}");
+        }
+        assert_eq!(time("25h"), None);
+        assert_eq!(time("noon"), None);
+    }
+}

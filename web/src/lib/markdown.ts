@@ -1,4 +1,4 @@
-import { Lexer, type Token } from 'marked'
+import { parse, type Block } from './markdown-blocks'
 
 /** A link definition may appear after the text that uses it, so only the whole text resolves it. */
 const HAS_DEFINITION = /^ {0,3}\[[^\]]+\]:/m
@@ -8,9 +8,9 @@ const HAS_DEFINITION = /^ {0,3}\[[^\]]+\]:/m
  * new piece only parses the last block again, whatever the size of the answer.
  */
 export class MarkdownStream {
-  settled: Token[] = []
+  settled: Block[] = []
   /** Blocks that may still change. */
-  tail: Token[] = []
+  tail: Block[] = []
   #settledText = ''
   #tailText = ''
 
@@ -21,17 +21,20 @@ export class MarkdownStream {
   push(piece: string): void {
     // The parser drops carriage returns, which would shift where each block ends.
     this.#tailText += piece.replaceAll('\r', '')
-    const tokens = parse(this.#tailText)
-    let last = tokens.length - 1
-    while (last > 0 && tokens[last]?.type === 'space') last--
+    const blocks = parse(this.#tailText)
+    const before = (index: number) => blocks.slice(0, index).findLastIndex((block) => block.type !== 'space')
+    let last = before(blocks.length)
+    // A line still arriving may yet turn out to go on with what is above: `#` can become `#1`, and
+    // the second line of a table can become words.
+    if (/^.*\n?.+$/.test(blocks[last]?.raw ?? '')) last = before(last)
     if (last > 0) {
-      const done = tokens.slice(0, last)
-      const length = done.reduce((sum, token) => sum + token.raw.length, 0)
+      const done = blocks.slice(0, last)
+      const length = done.reduce((sum, block) => sum + block.raw.length, 0)
       this.#settledText += this.#tailText.slice(0, length)
       this.#tailText = this.#tailText.slice(length)
       this.settled = [...this.settled, ...done]
     }
-    this.tail = last > 0 ? tokens.slice(last) : tokens
+    this.tail = last > 0 ? blocks.slice(last) : blocks
   }
 
   close(): void {
@@ -45,10 +48,6 @@ export class MarkdownStream {
     this.#tailText = ''
     this.tail = []
   }
-}
-
-function parse(text: string): Token[] {
-  return new Lexer({ gfm: true, breaks: true }).lex(text)
 }
 
 /** Agents read untrusted text, so only addresses that open a page or an e-mail become links. */
@@ -73,23 +72,5 @@ export function decodeEntities(text: string): string {
   })
 }
 
-const PAGE_LINK = /^\[\[([^[\]\n]+)\]\]/
-
 /** A page of the memory, where `[[Title]]` is a link to the page of that title. */
-export function parsePage(text: string): Token[] {
-  return new Lexer({
-    gfm: true,
-    breaks: true,
-    extensions: {
-      renderers: {},
-      childTokens: {},
-      startInline: [(source) => source.indexOf('[[')],
-      inline: [
-        (source) => {
-          const link = PAGE_LINK.exec(source)
-          return link ? { type: 'wiki', raw: link[0], title: link[1]?.trim() ?? '' } : undefined
-        },
-      ],
-    },
-  }).lex(text)
-}
+export const parsePage = (text: string): Block[] => parse(text, true)

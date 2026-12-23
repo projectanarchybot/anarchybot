@@ -1,6 +1,7 @@
 //! What is downloaded, from where and with what sum. Every file is of a fixed version, and
 //! nothing that cannot be checked is here. The models are CC-BY-4.0 (Parakeet by NVIDIA, Pocket
-//! TTS by Kyutai, the voice "eve" from the VCTK corpus); Pocket TTS is MIT.
+//! TTS by Kyutai, the voice "eve" from the VCTK corpus); Nemotron (NVIDIA, the live hearing) is
+//! OpenMDW-1.1; the detector of speech (Silero) is MIT, as Pocket TTS.
 
 use anarchy_tools::Wanted;
 
@@ -80,6 +81,68 @@ pub(crate) const SPEAKING: &[File] = &[
         address: "https://raw.githubusercontent.com/kyutai-labs/pocket-tts/v4.0.1/pocket_tts/config/portuguese.yaml",
         bytes: 1552,
         sha256: "80e1ad86c2e6e1ae0ba979cebc0c9b9964f2e976c9774ebe4df9cabf85787399",
+    },
+];
+
+/// What the hearing of a call needs besides: the model that hears as one speaks, and the detector.
+pub(crate) const LIVE: &[File] = &[
+    File {
+        name: "live-encoder.int8.onnx",
+        address: "https://huggingface.co/csukuangfj2/sherpa-onnx-nemotron-3.5-asr-streaming-0.6b-560ms-int8-2026-06-11/resolve/ab43d895f5985b1bbab8b6eac8607fcdc05343f3/encoder.int8.onnx",
+        bytes: 657601403,
+        sha256: "012e9321373af99021415e0b0eb3ec827b4be3153be6f30d9b448fe65e896e68",
+    },
+    File {
+        name: "live-decoder.int8.onnx",
+        address: "https://huggingface.co/csukuangfj2/sherpa-onnx-nemotron-3.5-asr-streaming-0.6b-560ms-int8-2026-06-11/resolve/ab43d895f5985b1bbab8b6eac8607fcdc05343f3/decoder.int8.onnx",
+        bytes: 14978075,
+        sha256: "19f9c98fc6d0a2c33a65a43b36fdb2e914c26c0aa9764be3aebc502a1e982fb0",
+    },
+    File {
+        name: "live-joiner.int8.onnx",
+        address: "https://huggingface.co/csukuangfj2/sherpa-onnx-nemotron-3.5-asr-streaming-0.6b-560ms-int8-2026-06-11/resolve/ab43d895f5985b1bbab8b6eac8607fcdc05343f3/joiner.int8.onnx",
+        bytes: 9504438,
+        sha256: "4101c7c679a0bc30483794b27a059e34e79232aa2068d78d51231a22c8b0d7ce",
+    },
+    File {
+        name: "live-tokens.txt",
+        address: "https://huggingface.co/csukuangfj2/sherpa-onnx-nemotron-3.5-asr-streaming-0.6b-560ms-int8-2026-06-11/resolve/ab43d895f5985b1bbab8b6eac8607fcdc05343f3/tokens.txt",
+        bytes: 131440,
+        sha256: "729cc103155bafa785f9cd45746cd41cabe97eab7182fc04d594129587958f8a",
+    },
+    File {
+        name: "silero_vad.onnx",
+        address: "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx",
+        bytes: 643854,
+        sha256: "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6",
+    },
+];
+
+/// What speaking English needs, with the same voice. Downloaded only for who is spoken to in it.
+pub(crate) const ENGLISH: &[File] = &[
+    File {
+        name: "en-model.safetensors",
+        address: "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning/resolve/a7056f505a4a8ca72d8b5fb1440071d6f1a35739/languages/english/model.safetensors",
+        bytes: 219029196,
+        sha256: "4c56cbd171c63e8a26ea61f5d48b8a0cd8f3c51f4652c0ab9a19bfcced8c931d",
+    },
+    File {
+        name: "en-tokenizer.json",
+        address: "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning/resolve/00eac05ed3d16bdc3f6b5d598874019c34a89214/languages/english/tokenizer.json",
+        bytes: 245020,
+        sha256: "f498428e1eafee50492f7be13dc9bfafcfc12e508cd0eb1b01c92ecd5d8c6687",
+    },
+    File {
+        name: "en-eve.safetensors",
+        address: "https://huggingface.co/kyutai/pocket-tts-without-voice-cloning/resolve/a7056f505a4a8ca72d8b5fb1440071d6f1a35739/languages/english/embeddings/eve.safetensors",
+        bytes: 6145848,
+        sha256: "4444e6c2671a068ce385bba95fa6dd079e6432e51979ad1bfccd48d618363412",
+    },
+    File {
+        name: "english.yaml",
+        address: "https://raw.githubusercontent.com/kyutai-labs/pocket-tts/v4.0.1/pocket_tts/config/english.yaml",
+        bytes: 1652,
+        sha256: "8d0995b68708db77558b1a385df1fca7fd2f3d240da7619f864a9d37a7154af6",
     },
 ];
 

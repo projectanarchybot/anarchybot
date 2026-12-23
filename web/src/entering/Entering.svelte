@@ -98,7 +98,7 @@
     color: transparent;
     caret-color: transparent;
     /* Large enough that a phone does not zoom in on focus. */
-    font-size: 16px;
+    font-size: calc(16px * var(--letters, 1));
     outline: none;
   }
 
@@ -114,7 +114,7 @@
     border: 1px solid var(--outline);
     border-radius: 18px;
     background: var(--field);
-    font-size: 28px;
+    font-size: calc(28px * var(--letters, 1));
     font-weight: 600;
     font-variant-numeric: tabular-nums;
     pointer-events: none;
@@ -143,7 +143,7 @@
     .digit {
       height: 60px;
       border-radius: 16px;
-      font-size: 24px;
+      font-size: calc(24px * var(--letters, 1));
     }
   }
 </style>

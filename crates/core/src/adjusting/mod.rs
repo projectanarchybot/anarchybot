@@ -1,0 +1,347 @@
+//! What can be changed by talking to the main bot: one table of the settings, the change made by
+//! the function the screen calls, and how it is undone.
+
+mod apply;
+mod device;
+mod placing;
+mod tools;
+
+use anarchy_store::{BrowserId, PersonId, ProjectId, Role};
+
+pub(crate) use device::Devices;
+pub use device::Look;
+pub(crate) use tools::{AdjustRequest, Adjuster, CHANGE, adjusting_tools};
+
+use crate::{Core, CoreError, Event, Inner, now};
+
+/// What happens when a change is asked.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Level {
+    /// Done at once when a person asked, and can be undone.
+    Now,
+    /// Shown before and after, and done on a yes.
+    Shown,
+    /// Only the person does it, on the screen: the bot opens the place.
+    Screen,
+}
+
+macro_rules! settings {
+    ($($variant:ident = $key:literal),+ $(,)?) => {
+        /// One thing that can be asked to change.
+        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        pub enum Setting {
+            $($variant,)+
+        }
+
+        impl Setting {
+            pub(crate) const ALL: &'static [Self] = &[$(Self::$variant,)+];
+
+            /// How it is named to the model and kept.
+            pub(crate) fn key(self) -> &'static str {
+                match self {
+                    $(Self::$variant => $key,)+
+                }
+            }
+        }
+    };
+}
+
+settings! {
+    Theme = "theme",
+    Language = "language",
+    Letters = "letters",
+    Mode = "mode",
+    Notices = "notices",
+    NoticeText = "notice_text",
+    Quiet = "quiet",
+    Manner = "manner",
+    Length = "answer_length",
+    CallsMe = "calls_me",
+    Routine = "routine",
+    RoutineTime = "routine_time",
+    RoutineDays = "routine_days",
+    RoutineBot = "routine_bot",
+    Automation = "automation",
+    AutomationBot = "automation_bot",
+    Flow = "flow",
+    Keys = "keys",
+    Accounts = "accounts",
+    MailAccount = "mail_account",
+    People = "people",
+    Terminal = "terminal",
+    Autonomy = "autonomy",
+    Export = "export",
+    Providers = "providers",
+    Connectors = "connectors",
+    Models = "models",
+    Spending = "spending",
+    Pin = "pin",
+    Place = "place",
+}
+
+/// What a setting is, for the tools and for the roles.
+struct Row {
+    level: Level,
+    /// The least who may change it, as on the screen.
+    role: Role,
+    /// Of the browser it was asked in, and of no other.
+    device: bool,
+    /// The values it takes, told to the model.
+    takes: &'static str,
+    /// Words it is found by, in both languages.
+    words: &'static str,
+}
+
+const fn row(level: Level, role: Role, takes: &'static str, words: &'static str) -> Row {
+    Row {
+        level,
+        role,
+        device: false,
+        takes,
+        words,
+    }
+}
+
+const fn on_screen(words: &'static str) -> Row {
+    row(Level::Screen, Role::Viewer, "", words)
+}
+
+impl Setting {
+    /// Without a wildcard, so that a new one does not build until someone decides what it is.
+    fn row(self) -> Row {
+        use Level::{Now, Shown};
+        use Role::{Member, Owner, Viewer};
+        let device = |takes, words| Row {
+            device: true,
+            ..row(Now, Viewer, takes, words)
+        };
+        match self {
+            Self::Theme => device(
+                "light|dark|system",
+                "tema theme escuro claro dark light cor",
+            ),
+            Self::Language => device("pt|en", "idioma language português english inglês"),
+            Self::Letters => device(
+                "normal|large|larger",
+                "letra letras fonte texto font letters size tamanho",
+            ),
+            Self::Mode => row(Now, Viewer, "simple|complete", "modo mode simples completo"),
+            Self::Notices => row(
+                Now,
+                Owner,
+                "on|off; which: push|telegram . requests|answers|routines|spending|reminders",
+                "aviso avisos notificação notificações notice notification telegram",
+            ),
+            Self::NoticeText => row(Now, Owner, "on|off", "aviso texto notice text notificação"),
+            Self::Quiet => row(
+                Now,
+                Viewer,
+                "HH:MM-HH:MM|off",
+                "silêncio quiet não perturbe aviso noite horário",
+            ),
+            Self::Manner => row(
+                Now,
+                Owner,
+                "direct|close|formal",
+                "jeito falar manner tone formal direto",
+            ),
+            Self::Length => row(
+                Now,
+                Owner,
+                "short|medium|complete",
+                "resposta tamanho length answers curto longo",
+            ),
+            Self::CallsMe => row(Now, Owner, "a name", "chamar nome apelido call name"),
+            Self::Routine => row(
+                Shown,
+                Member,
+                "on|off|removed",
+                "rotina rotinas routine pausar ligar apagar",
+            ),
+            Self::RoutineTime => row(Shown, Member, "HH:MM", "rotina hora horário routine time"),
+            Self::RoutineDays => row(
+                Shown,
+                Member,
+                "days 1-7, Monday is 1: 1,3,5",
+                "rotina dias routine days",
+            ),
+            Self::RoutineBot => row(Shown, Member, "bot name", "rotina bot routine"),
+            Self::Automation => row(
+                Shown,
+                Member,
+                "on|off|removed",
+                "automação automações automation pausar ligar apagar",
+            ),
+            Self::AutomationBot => row(Shown, Member, "bot name", "automação bot automation"),
+            Self::Flow => row(Shown, Member, "removed", "fluxo fluxos flow apagar"),
+            Self::Pin => row(
+                Now,
+                Viewer,
+                "on|off; which: name of a bot or group",
+                "fixar fixa fixado desafixar topo pin unpin bot grupo group",
+            ),
+            Self::Place => row(
+                Now,
+                Viewer,
+                "before <name>|last; which: name of a bot or group, or app of the menu",
+                "ordem lugar mover antes subir descer order move menu app bot grupo group",
+            ),
+            Self::Keys => on_screen("chave chaves senha senhas key password segredo"),
+            Self::Accounts => on_screen("conta contas entrar login account sign"),
+            Self::MailAccount => on_screen("e-mail email correio mail senha conta"),
+            Self::People => on_screen("pessoa pessoas convite papel people invite role"),
+            Self::Terminal => on_screen("terminal comando command"),
+            Self::Autonomy => on_screen("permissão sozinho fazer autonomy permission allow"),
+            Self::Export => on_screen("exportar backup cópia export"),
+            Self::Providers => on_screen("provedor provedores serviço provider"),
+            Self::Connectors => on_screen("conector conectores app connector"),
+            Self::Models => on_screen("modelo modelos model"),
+            Self::Spending => on_screen("gasto limite dinheiro spending limit budget"),
+        }
+    }
+
+    /// The least who may change it.
+    #[must_use]
+    pub fn role(self) -> Role {
+        self.row().role
+    }
+
+    pub(crate) fn of_device(self) -> bool {
+        self.row().device
+    }
+
+    /// What changing it to this takes.
+    pub(crate) fn level(self, to: &str) -> Level {
+        let pauses = matches!(self, Self::Routine | Self::Automation) && to == "off";
+        if pauses { Level::Now } else { self.row().level }
+    }
+
+    pub(crate) fn parse(key: &str) -> Option<Self> {
+        Self::ALL
+            .iter()
+            .copied()
+            .find(|one| one.key() == key.trim())
+    }
+}
+
+/// Whose settings are being changed, from where.
+#[derive(Debug, Clone)]
+pub(crate) struct Of {
+    pub(crate) person: PersonId,
+    /// Where the routines and flows are.
+    pub(crate) project: ProjectId,
+    /// Which browser the settings of the device are of.
+    pub(crate) browser: Option<BrowserId>,
+}
+
+impl Inner {
+    /// What a person may do, as it stands now.
+    pub(crate) async fn role_of(&self, person: &PersonId) -> Result<Role, CoreError> {
+        if *person == PersonId::owner() {
+            return Ok(Role::Owner);
+        }
+        let (people, _) = self.store.people(now()).await?;
+        let found = people.into_iter().find(|one| one.id == *person);
+        found
+            .map(|one| one.role)
+            .ok_or(CoreError::Invalid("this person is no longer in"))
+    }
+}
+
+impl Core {
+    /// Gives back what a change of a bot found. Returns what it is now when someone changed it
+    /// since, and then nothing is done.
+    ///
+    /// # Errors
+    ///
+    /// Fails when there is no such change of this person, their role does not reach it, or the
+    /// value of before cannot be given back.
+    pub async fn undo_adjustment(
+        &self,
+        by: PersonId,
+        id: String,
+    ) -> Result<Option<String>, CoreError> {
+        let inner = &self.inner;
+        let adjusted = inner.store.adjustment(id.clone()).await?;
+        let shown = &adjusted.shown;
+        if by != adjusted.person && by != PersonId::owner() {
+            return Err(CoreError::Invalid("this change is of someone else"));
+        }
+        let (Some(setting), Some(before), Some(after)) = (
+            Setting::parse(&shown.setting),
+            shown.before.as_deref(),
+            shown.after.as_deref(),
+        ) else {
+            return Err(CoreError::Invalid("there is nothing to undo here"));
+        };
+        if inner.role_of(&by).await? < setting.role() {
+            return Err(CoreError::Invalid("your role does not reach this"));
+        }
+        if shown.undone {
+            return Ok(None);
+        }
+        let conversation = inner
+            .store
+            .conversation(adjusted.conversation_id.clone())
+            .await?;
+        let of = Of {
+            person: adjusted.person.clone(),
+            project: conversation.project_id,
+            browser: adjusted.browser.clone(),
+        };
+        let target = adjusted.target.as_deref();
+        let now_is = inner.current(setting, &of, target).await?.value;
+        if now_is != after {
+            return Ok(Some(now_is));
+        }
+        let kept = adjusted.kept.as_ref();
+        if let Some(event) = inner.set(setting, &of, target, before, kept).await? {
+            inner.tell(event);
+        }
+        inner.store.undone_adjustment(id, now()).await?;
+        let mut shown = adjusted.shown;
+        shown.undone = true;
+        inner.tell(Event::Adjusted {
+            conversation_id: adjusted.conversation_id,
+            message_id: adjusted.message_id,
+            adjustment: shown,
+        });
+        Ok(None)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pausing_is_done_at_once_and_turning_on_is_shown() {
+        for setting in [Setting::Routine, Setting::Automation] {
+            assert_eq!(setting.level("off"), Level::Now);
+            assert_eq!(setting.level("on"), Level::Shown);
+            assert_eq!(setting.level("removed"), Level::Shown);
+        }
+        assert_eq!(Setting::Flow.level("removed"), Level::Shown);
+    }
+
+    #[test]
+    fn every_setting_is_found_by_its_key_and_what_is_secret_is_only_on_the_screen() {
+        for &setting in Setting::ALL {
+            assert_eq!(Setting::parse(setting.key()), Some(setting));
+        }
+        for setting in [
+            Setting::Keys,
+            Setting::Accounts,
+            Setting::People,
+            Setting::Terminal,
+            Setting::Autonomy,
+            Setting::Export,
+            Setting::Providers,
+            Setting::Connectors,
+            Setting::Models,
+            Setting::Spending,
+        ] {
+            assert_eq!(setting.level("anything"), Level::Screen, "{setting:?}");
+        }
+    }
+}

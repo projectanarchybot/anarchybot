@@ -1,9 +1,9 @@
 use anarchy_store::{
-    AgentId, AgentTurn, Approval, Attachment, Chosen, ConversationId, Failure, FailureKind,
-    Message, MessageId, Step, StepKind, TurnState,
+    Adjustment, AgentId, AgentTurn, Approval, Arrangement, Attachment, BrowserId, Call, Chosen,
+    ConversationId, Failure, FailureKind, Message, MessageId, PersonId, Step, StepKind, TurnState,
 };
 
-use crate::Changes;
+use crate::{Changes, Offer};
 
 /// Something that happened, for whoever is watching.
 #[derive(Debug, Clone, PartialEq)]
@@ -58,6 +58,12 @@ pub enum Event {
         answered: Option<Chosen>,
         read_by: Option<AgentId>,
     },
+    /// A message was offered to be taken apart, or no longer waits for that.
+    Offer {
+        conversation_id: ConversationId,
+        message_id: MessageId,
+        offer: Offer,
+    },
     /// The conversation has another name.
     Title {
         conversation_id: ConversationId,
@@ -85,10 +91,34 @@ pub enum Event {
         conversation_id: ConversationId,
         activities: Vec<Activity>,
     },
+    /// Every ended call of the conversation.
+    Calls {
+        conversation_id: ConversationId,
+        calls: Vec<Call>,
+    },
     /// Every file attached to the conversation.
     Attachments {
         conversation_id: ConversationId,
         attachments: Vec<Attachment>,
+    },
+    /// A person has another order of bots, groups or apps, for their tabs alone.
+    Arranged {
+        person: PersonId,
+        arrangement: Arrangement,
+    },
+    /// A bot changed a setting, opened a place or gave examples under a message, or a change was
+    /// undone.
+    Adjusted {
+        conversation_id: ConversationId,
+        message_id: MessageId,
+        adjustment: Adjustment,
+    },
+    /// What is of one browser is to look otherwise there, and nowhere else.
+    Appearance {
+        browser: BrowserId,
+        /// `theme`, `language` or `letters`.
+        setting: &'static str,
+        value: String,
     },
     /// What the conversation changed in the files. Absent when nothing differs.
     Changes {

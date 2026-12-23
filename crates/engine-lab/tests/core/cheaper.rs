@@ -3,7 +3,7 @@
 
 use std::{collections::HashSet, time::Duration};
 
-use anarchy_store::{PageDraft, PageId, PersonId, Place, RoutinePlan, TurnState, When};
+use anarchy_store::{PageDraft, PageId, PersonId, Place, RoutinePlan, StepKind, TurnState, When};
 use engine_lab::Team;
 use rusqlite::Connection;
 use serde_json::json;
@@ -155,6 +155,27 @@ async fn one_routine_that_fails_does_not_take_the_others() -> Result<()> {
     let ended = outcomes(&team).await?;
     assert_eq!(ended[0], done("a", "um"));
     assert_eq!(ended[1].1, TurnState::Failed, "{ended:?}");
+    Ok(())
+}
+
+#[tokio::test]
+async fn routines_answered_together_change_no_setting() -> Result<()> {
+    let (team, new) = started().await?;
+    let change = json!({"what": "mode", "to": "complete"});
+    let task = format!("tool settings_change {change}");
+    let plans = [
+        at_noon(&new.agent_id, "a", "echo um"),
+        at_noon(&new.agent_id, "b", &task),
+    ];
+    let mut events = team.core.watch();
+
+    run_at_once(&team, &plans).await?;
+
+    // Put to run by itself, where no message of a person asked for it either.
+    let asked = asked_of_person(&mut events).await?;
+    assert_eq!(asked.kind, StepKind::Adjust);
+    assert!(team.core.modes().await?.iter().all(|one| !one.advanced));
+    assert_eq!(joined_turns(&team)?, 0);
     Ok(())
 }
 
@@ -322,8 +343,10 @@ async fn the_times_of_an_answer_add_up_to_what_it_took() -> Result<()> {
     })
     .await?;
 
+    // The time of the start is read just before the database puts its own on the line: one taken up
+    // at once may have started a moment before it was put in line, and waited nothing.
     let apart = "SELECT count(*) FROM turns WHERE waited_ms + opened_ms + thought_ms + tools_ms
-        + wrote_ms <> ended_at - queued_at";
+        + wrote_ms <> ended_at - min(queued_at, started_at)";
     assert_eq!(count(&team, apart)?, 0);
     let waited = "SELECT max(waited_ms) FROM turns";
     assert!(count(&team, waited)? >= 200);

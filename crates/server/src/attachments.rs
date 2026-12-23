@@ -12,7 +12,7 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use futures_util::{StreamExt, stream};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use tokio::{fs::File, io::AsyncReadExt};
 
 use crate::App;
@@ -38,7 +38,39 @@ pub(crate) async fn upload(
     if too_big(&headers) {
         return StatusCode::PAYLOAD_TOO_LARGE.into_response();
     }
-    match receive(&app, sent, who.person, body).await {
+    answer(receive(&app, sent, who.person, body).await)
+}
+
+#[derive(Deserialize)]
+pub(crate) struct Named {
+    name: String,
+}
+
+/// A file the person keeps as a document, outside any conversation.
+pub(crate) async fn keep_document(
+    State(app): State<Arc<App>>,
+    Extension(who): Extension<Who>,
+    Query(Named { name }): Query<Named>,
+    headers: HeaderMap,
+    body: Body,
+) -> Response {
+    if too_big(&headers) {
+        return StatusCode::PAYLOAD_TOO_LARGE.into_response();
+    }
+    let kept = async {
+        let mut upload = app.core.upload_document(&name, who.person).await?;
+        if !take(&mut upload, body).await? {
+            return Ok(None);
+        }
+        let item = app.core.keep_upload(upload).await?;
+        Ok(Some(json(&item)?))
+    };
+    answer(kept.await)
+}
+
+/// What was made of a file that arrived, as JSON, or nothing when the upload was cut.
+fn answer(made: Result<Option<String>, CoreError>) -> Response {
+    match made {
         Ok(Some(json)) => {
             let headers = [(header::CONTENT_TYPE, "application/json")];
             (StatusCode::CREATED, headers, json).into_response()
@@ -69,6 +101,10 @@ pub(crate) fn too_big(headers: &HeaderMap) -> bool {
         .is_some_and(|length| length > LARGEST_FILE)
 }
 
+fn json(made: &impl Serialize) -> Result<String, CoreError> {
+    Ok(serde_json::to_string(made).map_err(io::Error::from)?)
+}
+
 /// The attachment as JSON, or nothing when the upload was cut.
 async fn receive(
     app: &App,
@@ -81,9 +117,7 @@ async fn receive(
         return Ok(None);
     }
     let attachment = app.core.attach(upload).await?;
-    Ok(Some(
-        serde_json::to_string(&attachment).map_err(io::Error::from)?,
-    ))
+    Ok(Some(json(&attachment)?))
 }
 
 pub(crate) async fn download(

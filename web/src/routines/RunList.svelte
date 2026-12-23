@@ -20,7 +20,8 @@
     paused: 'bg-orange',
   }
 
-  function outcome({ status, tookMs, spentUsd }: Run): string {
+  function outcome({ status, tookMs, spentUsd, quiet }: Run): string {
+    if (quiet) return t.routinesPage.quiet
     if (status !== 'done' || tookMs === undefined) return t.routinesPage.status[status]
     return spentUsd === undefined ? duration(tookMs) : `${duration(tookMs)}, ${usd(spentUsd)}`
   }
@@ -29,11 +30,12 @@
 <ul class="flex flex-col">
   {#each runs as run (run.messageId)}
     <li>
-      <a class="flex min-h-9 items-center gap-2.5 text-13" href={conversationHref(run.conversationId)}>
+      <!-- A quiet one left nothing to be opened. -->
+      <svelte:element this={run.quiet ? 'p' : 'a'} class="flex min-h-9 items-center gap-2.5 text-13" href={run.quiet ? undefined : conversationHref(run.conversationId)}>
         <span class={['size-2 flex-none rounded-full', DOTS[run.status]]}></span>
         <span class="flex-1">{moment(run.at, now())}</span>
         <span class="text-muted tabular-nums">{outcome(run)}</span>
-      </a>
+      </svelte:element>
     </li>
   {/each}
 </ul>

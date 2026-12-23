@@ -44,3 +44,25 @@ async fn every_tab_sees_a_conversation_renamed_and_then_leave() -> Result<()> {
     team.running.server.shutdown().await;
     Ok(())
 }
+
+#[tokio::test]
+async fn the_places_of_a_conversation_are_asked_for_and_nothing_waits_to_be_apart() -> Result<()> {
+    let mut team = Team::start().await?;
+    let (id, _) = team.answered("echo um").await?;
+
+    let frames = team.tab.done(command("topics", &id)).await?;
+    let reply = frames.last().context("no reply")?;
+    assert_eq!(reply["topics"][0]["text"], "echo um", "{reply}");
+
+    // Twice, as after a connection that fell: nothing is waiting, and nothing is made.
+    let separate = json!({"type": "separate", "conversationId": id, "messageId": new_id(),
+        "newConversationId": new_id()});
+    team.tab.done(separate.clone()).await?;
+    team.tab.done(separate).await?;
+    assert_eq!(
+        team.tab.workspace["conversations"].as_array().map(Vec::len),
+        Some(1)
+    );
+    team.running.server.shutdown().await;
+    Ok(())
+}

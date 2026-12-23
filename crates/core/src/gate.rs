@@ -623,15 +623,17 @@ impl<'a> Draft<'a> {
         let lifetime = i64::try_from(inner.approval_lifetime.as_millis()).unwrap_or(i64::MAX);
         let approval = Approval {
             id: ApprovalId::random(),
-            kind: kind_of(&call.action),
+            kind: kind_of(call),
             target: target_of(call, self.folder()),
             command: command_of(call, self.folder()),
             reason: call.reason.as_deref().map(cut),
             expires_at: at.saturating_add(lifetime),
+            change: None,
             answer: None,
             by: None,
         };
         let id = approval.id.clone();
+        inner.calls.weigh(&self.turn.conversation_id, &id, call);
         // Listening before it can be seen, so that no answer is lost.
         let (sender, answer) = oneshot::channel();
         inner.listeners().insert(id.clone(), sender);

@@ -82,6 +82,43 @@ async fn what_one_person_told_never_comes_out_for_another() -> Result<()> {
 }
 
 #[tokio::test]
+async fn what_was_just_forgotten_comes_back_only_to_its_person() -> Result<()> {
+    let fixture = Fixture::new().await?;
+    let person = lia()?;
+    let id = fixture
+        .knows(person.clone(), "Mora em Santos", FactSubject::Home)
+        .await?;
+    let (store, sight) = (&fixture.store, Some(person));
+    store
+        .correct_fact(
+            sight.clone(),
+            id.clone(),
+            "Mora em Recife".to_owned(),
+            None,
+            30,
+        )
+        .await?;
+    store.remove_note(sight.clone(), id.clone()).await?;
+    assert!(store.facts(sight.clone(), false, 0).await?.is_empty());
+
+    for other in [mine(), None] {
+        let back = store.restore_fact(other, id.clone(), 40).await;
+        assert!(matches!(back, Err(StoreError::NotFound(_))), "{back:?}");
+    }
+    store.restore_fact(sight.clone(), id.clone(), 40).await?;
+    let facts = store.facts(sight.clone(), false, 0).await?;
+    let fact = facts.first().context("not back")?;
+    assert_eq!(fact.text, "Mora em Recife");
+    let former = fact.former.as_ref().context("no former")?;
+    assert_eq!((former.text.as_str(), former.until), ("Mora em Santos", 30));
+    let found = store
+        .search_notes(fixture.nina.clone(), sight, "Recife")
+        .await?;
+    assert_eq!(found.len(), 1);
+    Ok(())
+}
+
+#[tokio::test]
 async fn a_correction_keeps_what_was_and_what_fades_comes_back_when_found() -> Result<()> {
     let fixture = Fixture::new().await?;
     let person = PersonId::owner();

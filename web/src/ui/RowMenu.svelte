@@ -1,14 +1,47 @@
 <script lang="ts">
-  import type { Snippet } from 'svelte'
+  import { tick, type Snippet } from 'svelte'
+  import { narrow } from '../lib/app.svelte'
   import { hangUnder } from './hang'
+  import Icon from './Icon.svelte'
   import IconButton from './IconButton.svelte'
   import type { IconSource } from './icons'
   import Popover from './Popover.svelte'
 
-  type Item = { name: string; danger?: boolean; chosen: () => void }
-  /** `trigger` draws the button in place of the usual one; it opens the menu of the id it is given. */
-  type Props = { label: string; size?: number; icon?: IconSource; iconSize?: number; items: Item[]; trigger?: Snippet<[string]> }
-  let { label, size = 40, icon = 'ellipsis', iconSize, items, trigger }: Props = $props()
+  type Item = { name: string; icon?: IconSource; danger?: boolean; chosen: () => void }
+  type Props = {
+    label: string
+    size?: number
+    icon?: IconSource
+    iconSize?: number
+    look?: 'bare' | 'muted'
+    items: Item[]
+    /** Draws the button in place of the usual one; it opens the menu of the id it is given. */
+    trigger?: Snippet<[string]>
+    /** What the menu is of, said at the top of it where it rises from below. */
+    header?: Snippet
+    /** Before it shows, for items that depend on how things stand then. */
+    onopen?: () => void
+    /** Where it hangs, when not under its button. */
+    place?: (menu: HTMLElement, opener: HTMLElement) => void
+    /**
+     * Stays open when the finger that opened it is lifted, which a popover that closes by itself
+     * would not: a touch outside or Escape closes it.
+     */
+    stays?: boolean
+  }
+  let {
+    label,
+    size = 40,
+    icon = 'ellipsis',
+    iconSize,
+    look = 'bare',
+    items,
+    trigger,
+    header,
+    onopen,
+    place = hangUnder,
+    stays = false,
+  }: Props = $props()
 
   const id = $props.id()
 
@@ -20,6 +53,18 @@
     menu?.hidePopover()
     item.chosen()
   }
+
+  export function open(fromKeys = false): void {
+    if (menu?.matches(':popover-open')) return
+    menu?.showPopover()
+    if (fromKeys) void tick().then(() => menu?.querySelector('button')?.focus())
+  }
+
+  function touched({ target, clientX, clientY }: MouseEvent) {
+    if (target !== menu) return
+    const box = menu!.getBoundingClientRect()
+    if (clientX < box.left || clientX > box.right || clientY < box.top || clientY > box.bottom) menu!.hidePopover()
+  }
 </script>
 
 <!-- What can be done with one line of a list, or added under a title, behind one button. -->
@@ -27,7 +72,7 @@
   {#if trigger}
     {@render trigger(id)}
   {:else}
-    <IconButton {icon} {label} {size} {iconSize} popovertarget={id} />
+    <IconButton {icon} {label} {size} {iconSize} {look} popovertarget={id} />
   {/if}
 </span>
 <Popover
@@ -35,19 +80,29 @@
   style="--width: 224px"
   sheet
   bind:element={menu}
-  onbeforetoggle={(event) => event.newState === 'open' && menu && opener && hangUnder(menu, opener)}
+  popover={stays ? 'manual' : 'auto'}
+  onbeforetoggle={(event) => {
+    if (event.newState !== 'open' || !menu || !opener) return
+    onopen?.()
+    place(menu, opener)
+  }}
+  onclick={stays ? touched : undefined}
+  onkeydown={stays ? (event) => event.key === 'Escape' && menu?.hidePopover() : undefined}
 >
+  {#if header && narrow.current}<div class="px-3.5 pb-3">{@render header()}</div>{/if}
   <ul class="flex flex-col gap-1">
     {#each items as item (item.name)}
       <li>
         <button
           type="button"
           class={[
-            'flex h-12 w-full items-center rounded-2xl px-3.5 text-left font-medium hover:bg-field focus-visible:bg-field max-mid:h-16 max-mid:text-16',
+            'flex h-12 w-full items-center gap-3.5 rounded-2xl px-3.5 text-left font-medium hover:bg-field focus-visible:bg-field max-mid:text-16',
+            item.icon ? 'max-mid:h-14' : 'max-mid:h-16',
             item.danger && 'text-red-ink',
           ]}
           onclick={() => choose(item)}
         >
+          {#if item.icon}<Icon name={item.icon} size={20} />{/if}
           {item.name}
         </button>
       </li>

@@ -151,6 +151,37 @@ async fn files_need_the_session_and_the_page_of_the_server() -> Result<()> {
 }
 
 #[tokio::test]
+async fn a_document_sent_keeps_its_file_across_a_removal_undone() -> Result<()> {
+    let Team {
+        running, mut tab, ..
+    } = Team::start().await?;
+    let origin = running.origin();
+    let cookie = [("Cookie", running.cookie.as_str())];
+    let headers = [("Origin", origin.as_str()), cookie[0]];
+    let path = "/documents?name=carro.pdf";
+    let sent = running.request("POST", path, &headers, b"%PDF-1.4").await?;
+    ensure!(sent.status == 201, "refused: {}", sent.status);
+    let item: Value = serde_json::from_str(&sent.body)?;
+    assert_eq!(item["title"], "carro");
+    let id = item["id"].as_str().context("no id")?;
+    let files = tab
+        .reply_to(json!({"type": "documentFiles"}), "documentFiles")
+        .await?;
+    assert_eq!(files[0]["name"], "carro.pdf");
+
+    let path = format!("/documents/{id}");
+    assert_eq!(running.get(&path, &[]).await?.status, 401);
+    assert_eq!(running.get(&path, &cookie).await?.status, 200);
+    tab.done(json!({"type": "removeItem", "id": id})).await?;
+    assert_eq!(running.get(&path, &cookie).await?.status, 404);
+    tab.done(json!({"type": "undoItem", "id": id})).await?;
+    let back = running.get(&path, &cookie).await?;
+    assert_eq!((back.status, back.body.as_str()), (200, "%PDF-1.4"));
+    running.server.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test]
 async fn what_is_too_big_or_cut_leaves_nothing() -> Result<()> {
     let running = Running::start().await?;
     let conversation = new_id();

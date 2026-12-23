@@ -2,6 +2,8 @@ name: CI
 
 on:
   push:
+    # What is pushed to these was tried where it came from: they only start a workflow of their own.
+    branches-ignore: [empacotar, vozes]
     paths-ignore: ['web/**', '.github/workflows/web.yml']
   workflow_dispatch:
 

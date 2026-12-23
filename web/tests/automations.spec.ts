@@ -46,6 +46,7 @@ test('an automation is turned off in the list, and a proposal is accepted', asyn
   await expect(on).not.toBeChecked()
 
   await inList(page, 'Lembrar do que atrasou').click()
+  await expect(page.getByText('Ao ligar, a rotina “Contas que vencem” para.')).toBeVisible()
   await press(page, 'Ligar')
   await expect(page.getByRole('switch', { name: 'Ligar Lembrar do que atrasou' })).toBeChecked()
 })

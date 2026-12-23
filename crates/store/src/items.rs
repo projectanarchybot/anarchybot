@@ -15,7 +15,7 @@ use crate::{
     AgentId, ConversationId, Happening, ITEM_DONE, ITEM_MADE, ItemId, PersonId, Stage, Store,
     StoreError,
     automations::{self, item_data},
-    board,
+    board, documents,
     fuzzy::{self, Vocabulary},
     search::query,
 };
@@ -309,6 +309,7 @@ impl Store {
             connection
                 .prepare_cached(sql)?
                 .execute([at - HISTORY_KEPT])?;
+            documents::drop_forgotten(connection)?;
             Ok(ended)
         };
         self.writer.write(write).await
@@ -396,6 +397,7 @@ impl Store {
                     }
                 }
             }
+            documents::drop_forgotten(connection)?;
             Ok(undone)
         };
         self.writer.write(write).await
@@ -767,6 +769,7 @@ fn undo_latest(
             before.version = current.map_or(before.version, |current| current.version) + 1;
             fix(&mut before);
             write_item(connection, &before)?;
+            documents::take_back(connection, id)?;
             reset_clock(connection, id)?;
         }
     }
@@ -817,6 +820,7 @@ fn write_item(connection: &Connection, item: &Item) -> rusqlite::Result<()> {
 }
 
 fn delete_item(connection: &Connection, id: &ItemId) -> rusqlite::Result<()> {
+    documents::set_aside(connection, id)?;
     let sql = "DELETE FROM items WHERE id = ?1";
     connection.prepare_cached(sql)?.execute([id])?;
     Ok(())

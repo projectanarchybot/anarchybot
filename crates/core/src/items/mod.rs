@@ -2,7 +2,7 @@
 //! and everyone sees their own and everybody's, on the page and through the tools alike.
 
 mod change;
-mod clock;
+pub(crate) mod clock;
 mod kinds;
 pub(crate) mod schedule;
 pub(crate) mod tools;
@@ -276,7 +276,9 @@ impl Core {
             return Err(CoreError::Invalid("these quiet hours cannot be used"));
         }
         let quiet = Some(quiet).filter(|quiet| !quiet.days.is_empty());
-        self.inner.store.set_quiet(person, quiet).await?;
+        self.inner.store.set_quiet(person.clone(), quiet).await?;
+        // What the old hours held is looked at again.
+        self.inner.store.release_held(person, now()).await?;
         self.inner.rescheduled.notify_one();
         Ok(())
     }

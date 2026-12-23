@@ -6,6 +6,9 @@
     bare: '',
     outline: 'border border-line',
     field: 'bg-field',
+    marked: 'bg-blue-soft text-blue-ink',
+    tinted: 'text-blue-ink',
+    muted: 'text-muted',
     strong: 'bg-strong text-on-strong',
   }
 

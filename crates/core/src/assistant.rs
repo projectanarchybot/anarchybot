@@ -73,7 +73,12 @@ impl Core {
         project_id: ProjectId,
         person_id: PersonId,
     ) -> Result<Home, CoreError> {
-        Ok(self.inner.store.home(project_id, person_id).await?)
+        let home = self.inner.store.home(project_id, person_id.clone());
+        let (home, away) = tokio::try_join!(
+            async { Ok::<_, CoreError>(home.await?) },
+            self.inner.away_of(person_id),
+        )?;
+        Ok(Home { away, ..home })
     }
 
     /// Shows a person everything the program has, or the simple screens.

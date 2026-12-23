@@ -1,16 +1,22 @@
 import { createContext, untrack } from 'svelte'
 import { MediaQuery, SvelteMap } from 'svelte/reactivity'
+import type { CallSession } from '../calls/session.svelte'
+import { choosable } from './agents'
 import { begin } from './begin'
 import { roughNow } from './clock.svelte'
 import { ConversationView, type MessageView } from './conversation.svelte'
 import type {
   AccountLimit,
   Agent,
+  Arrangeable,
+  Arrangement,
   Connection,
   DiffLine,
   Found,
+  Item,
   Link,
   Message,
+  Move,
   Question,
   Reason,
   Refused,
@@ -25,10 +31,13 @@ import type {
   TerminalLine,
   Workspace,
   Sound,
+  CallListener,
 } from './protocol'
+import { apps, menuOf, type AppKey } from './apps'
 import { Newest } from './newest'
 import { CHATS, composingIn, conversationHref, LIMITS, NEW_CONVERSATION, newId, panelHref, readRoute, type PanelName, type Route } from './route'
 import { botState, type BotState } from './state'
+import { watchLook, wear } from './preferences'
 import { remembered } from './storage'
 import { t } from './texts'
 
@@ -89,6 +98,8 @@ export class App {
   /** As the server last told them: asked for by the screens that need them. */
   settings = $state.raw<Settings | undefined>()
   readonly canAttach: boolean
+  /** The call of this tab, while there is one. */
+  call = $state.raw<CallSession | undefined>()
 
   #connection: Connection
   #newestSettings = new Newest()
@@ -106,7 +117,8 @@ export class App {
 
   /** On a wide screen, the page of conversations is already the latest one. */
   currentId = $derived.by(() => {
-    if (this.route.page === 'conversation' || this.route.page === 'browser') return this.route.id
+    const { page } = this.route
+    if (page === 'conversation' || page === 'browser' || page === 'call') return this.route.id
     const latest = this.route.page === 'chats' || this.route.page === 'folder'
     if (latest && !narrow.current) return this.workspace?.conversations[0]?.id
     return undefined
@@ -125,6 +137,9 @@ export class App {
   assistantId = $derived(this.#mode?.assistantId)
   /** What the person likes to be called, or else the name they entered with. */
   myName = $derived(this.#mode?.callsMe || this.workspace?.people?.find((one) => one.id === (this.workspace?.me?.id ?? OWNER))?.name || '')
+  /** The order this person gave to their bots, groups and apps, as the server keeps it. */
+  order = $state.raw<Arrangement>({ bots: [], groups: [], apps: [] })
+  /** The menu as last seen on this device, so that it is drawn in place before the server says. */
   bar = $state.raw<string[] | undefined>(readBar())
   /** What this person has linked: the apps that need it are in the bar only then. */
   linked = $derived.by(() => {
@@ -138,6 +153,7 @@ export class App {
     this.#connection = connection
     this.canAttach = connection.attach !== undefined
     connection.start((event) => this.#receive(event))
+    watchLook((look) => connection.device?.({ ...look, menu: menuOf(this.bar) }))
   }
 
   /** An id the workspace does not know yet gets a stand-in, so the rest of the page still shows. */
@@ -196,9 +212,33 @@ export class App {
     this.route = readRoute(address)
   }
 
-  chooseBar(keys: string[]): void {
-    this.bar = keys
-    remembered.write(BAR, JSON.stringify(keys))
+  /** A refusal is already logged by the connection, and everything stays where it was. */
+  async arrange(kind: Arrangeable, id: string, move: Move): Promise<void> {
+    // The menu is moved on the server, which has to hold it first.
+    if (kind === 'app' && this.order.apps.length === 0) this.#startMenu()
+    await this.ask({ type: 'arrange', kind, id, ...move }).catch(() => {})
+  }
+
+  /** Puts an app in the menu, where the list of all has it, or takes it out. */
+  putInMenu(key: AppKey, inIt: boolean): void {
+    const place = (one: string) => apps.findIndex((app) => app.key === one)
+    const before = menuOf(this.bar).find((one) => place(one) > place(key))
+    void this.arrange('app', key, { pinned: inIt, before })
+  }
+
+  #startMenu(): void {
+    void this.ask({ type: 'startMenu', keys: menuOf(this.bar) }).catch(() => {})
+  }
+
+  #arranged(order: Arrangement): void {
+    this.order = order
+    if (order.apps.length > 0) {
+      this.bar = order.apps
+      remembered.write(BAR, JSON.stringify(order.apps))
+    } else if (this.bar) {
+      // What the person had chosen on this device, before the choice was kept for them.
+      this.#startMenu()
+    }
   }
 
   /** Until released, leaving the page asks the person first. */
@@ -288,6 +328,14 @@ export class App {
     return this.#connection.terminal(id, events)
   }
 
+  onCall(listener?: CallListener): void {
+    this.#connection.onCall?.(listener)
+  }
+
+  callSound(samples: ArrayBuffer): void {
+    this.#connection.callSound?.(samples)
+  }
+
   /** After the person entered. */
   reconnect(): void {
     this.#connection.reconnect?.()
@@ -348,7 +396,9 @@ export class App {
     const id = written?.conversationId ?? newId()
     const message = this.#written(text, written?.messageId)
     this.createRefused = undefined
-    this.#conversations.set(id, new ConversationView(begin(id, agentIds, message)))
+    const view = new ConversationView(begin(id, agentIds, message))
+    this.#conversations.set(id, view)
+    this.#expect(view, message)
     this.#connection.create(id, agentIds, message, files, folderId)
     if (!written) this.newRequest = ''
     // Over the dialog, so that going back does not open it again.
@@ -366,10 +416,46 @@ export class App {
   /** `to` is who is answering now and is to be told at once; without it the message waits its turn. */
   send(conversation: ConversationView, text: string, to?: string, id?: string): void {
     const message = this.#written(text, id)
+    const first = unsent(conversation)
     conversation.refused = undefined
     conversation.add(message)
-    if (to === undefined) this.#connection.send(conversation.id, message)
-    else this.#connection.steer(conversation.id, message, to)
+    if (to !== undefined && !first) return this.#connection.steer(conversation.id, message, to)
+    this.#expect(conversation, message)
+    if (first) this.#connection.create(conversation.id, conversation.agentIds, message, [], undefined, true)
+    else this.#connection.send(conversation.id, message)
+  }
+
+  /**
+   * Shows the answer as begun where that is certain: one bot is called, or there is only one, and
+   * it has nothing else to do. Where the server still chooses, or the turn waits, it says so itself.
+   */
+  #expect(conversation: ConversationView, { id, text }: Message): void {
+    const called = choosable(this.workspace?.agents ?? []).filter((agent) => text.includes(`@${agent.name}`))
+    const answering = called.length > 0 ? called.map((agent) => agent.id) : conversation.agentIds
+    const [only, second] = answering
+    if (only === undefined || second !== undefined || this.link.state !== 'online') return
+    const busy =
+      conversation.activities.some((one) => one.state === 'working' || one.state === 'waiting' || one.state === 'queued') ||
+      this.workspace?.live.some((one) => one.activity.agentId === only && one.activity.state === 'working')
+    if (!busy) conversation.expect(only, id)
+  }
+
+  /** Opens a conversation that keeps nothing. The server only hears of it with its first message. */
+  startUnkept(agentId: string): void {
+    const id = newId()
+    this.#conversations.set(id, new ConversationView({ id, title: '', agentIds: [agentId], messages: [], hasOlder: false, activities: [] }))
+    location.hash = conversationHref(id)
+  }
+
+  /** Ends one that keeps nothing, and all that was said in it goes. */
+  endUnkept(conversation: ConversationView): void {
+    if (unsent(conversation)) this.#leave(conversation.id)
+    else this.remove(conversation)
+  }
+
+  /** Keeps a file as a document of the person. */
+  keepFile(file: File): Promise<Item> {
+    return this.#connection.keepFile(file)
   }
 
   #written(text: string, id = newId()): Message {
@@ -404,7 +490,9 @@ export class App {
   sendTo(conversationId: string, text: string, files: File[]): void {
     this.#connection.attach?.(conversationId, files)
     const message = this.#written(text)
-    this.#conversations.get(conversationId)?.add(message)
+    const known = this.#conversations.get(conversationId)
+    known?.add(message)
+    if (known) this.#expect(known, message)
     this.#connection.send(conversationId, message)
     location.hash = conversationHref(conversationId)
   }
@@ -475,11 +563,16 @@ export class App {
       this.workspace = event.workspace
       return
     }
+    if (event.type === 'appearance') return wear(event)
+    if (event.type === 'arranged') return this.#arranged(event.order)
     if (event.type === 'link') {
       const back = event.link.state === 'online' && this.link.state === 'offline'
       this.link = event.link
       this.justBack = back
-      if (back) setTimeout(() => (this.justBack = false), BACK_STAYS_MS)
+      if (back) {
+        setTimeout(() => (this.justBack = false), BACK_STAYS_MS)
+        void this.call?.back()
+      } else if (event.link.state === 'offline') this.call?.fell()
       return
     }
     if (event.type === 'refused') {
@@ -520,6 +613,9 @@ export class App {
       case 'approval':
         conversation.message(event.messageId)?.putApproval(event.approval)
         break
+      case 'adjusted':
+        conversation.message(event.messageId)?.putAdjustment(event.adjustment)
+        break
       case 'marked':
         conversation.mark(event.messageId, event)
         break
@@ -529,6 +625,16 @@ export class App {
       case 'gone':
         conversation.remove(event.messageId)
         break
+      case 'offer':
+        if (event.state !== 'open') {
+          conversation.beside = { ...conversation.beside, offer: undefined }
+          if (event.state === 'separated') conversation.remove(event.messageId)
+        } else if ((event.by ?? OWNER) === (this.workspace?.me?.id ?? OWNER)) {
+          conversation.beside = { ...conversation.beside, offer: event.messageId }
+          // Nobody answers it yet.
+          conversation.expected = undefined
+        }
+        break
       case 'activities':
         conversation.setActivities(event.activities)
         break
@@ -537,6 +643,9 @@ export class App {
         break
       case 'attachments':
         conversation.attachments = event.attachments
+        break
+      case 'calls':
+        conversation.calls = event.calls
         break
       case 'upload':
         conversation.putUpload(event.upload)
@@ -551,7 +660,8 @@ export class App {
 
   /** What was typed is never lost: it goes back to where it was typed. */
   #giveBack({ command, conversationId, message, reason }: Refused): void {
-    if (command !== 'create') {
+    // One that keeps nothing stays on screen: what was typed never moves into one that is kept.
+    if (command !== 'create' || this.#conversations.get(conversationId)?.title === '') {
       this.#conversations.get(conversationId)?.giveBack(message, reason)
       return
     }
@@ -568,6 +678,9 @@ export class App {
     this.composing = true
   }
 }
+
+/** Only one that keeps nothing has no title, and before its first message the server does not know it. */
+export const unsent = ({ title, messages }: ConversationView): boolean => title === '' && messages.length === 0
 
 function readBar(): string[] | undefined {
   try {

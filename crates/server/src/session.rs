@@ -11,8 +11,9 @@ use anarchy_core::{
     CoreError, NewAssistant, NewBot, OpenConversation, READY_BOTS, Request, Secret, Who,
 };
 use anarchy_store::{
-    AgentId, BrowserId, Choices, ConnectorId, ConversationId, Engine, ItemFilter, MessageId, Month,
-    Profile, ProjectId, ProposalAnswer, ProviderId, PushSubscription, Role, RoutineId, StoreError,
+    AgentId, BrowserId, Choices, ConnectorId, ConversationId, Engine, ItemFilter, LongView,
+    MessageId, Month, Move, Profile, ProjectId, ProposalAnswer, ProviderId, PushSubscription, Role,
+    RoutineId, StoreError,
 };
 use axum::extract::ws::{Utf8Bytes, close_code};
 use tokio_util::task::AbortOnDropHandle;
@@ -20,10 +21,10 @@ use tokio_util::task::AbortOnDropHandle;
 use crate::{
     App, folders, http,
     hub::{Moment, Tab},
-    oauth, roles, settings, tools,
+    oauth, roles, settings, talking, tools,
     wire::{
-        CallAddress, Change, ClientTyped, Command, Conversation, Doing, Findings, Listed, Notice,
-        Older, Payload, Reason, Refusal, Shown, Stamped, Written, frame,
+        CallAddress, CameFrom, Change, ClientTyped, Command, Conversation, Doing, Findings, Listed,
+        Notice, Older, Payload, Reason, Recap, Refusal, Shown, Stamped, Topic, Written, frame,
     },
     workspace,
     workspace::summaries,
@@ -46,6 +47,8 @@ pub(crate) struct Session {
     /// Where its new conversations go.
     project: Option<ProjectId>,
     seen: Instant,
+    /// The call this tab is in.
+    pub(crate) call: Option<talking::Held>,
     /// The engine being started for the conversation on screen, given up when the tab looks away.
     opening: Option<AbortOnDropHandle<()>>,
 }
@@ -54,6 +57,7 @@ impl Drop for Session {
     fn drop(&mut self) {
         // A tab that left shows nothing.
         self.app.core.watching(self.tab.id(), None);
+        self.app.core.device_left(&self.who.browser, self.tab.id());
     }
 }
 
@@ -66,6 +70,7 @@ impl Session {
             origin,
             project: None,
             seen: Instant::now(),
+            call: None,
             opening: None,
         }
     }
@@ -87,6 +92,14 @@ impl Session {
         if let Some(zone) = zone
             && let Err(error) = self.app.core.set_zone(self.who.person.clone(), zone).await
         {
+            explain(&error);
+        }
+        // Ahead of the workspace, so that the lists are first drawn in their order.
+        let tab = &self.tab;
+        let told = self.app.core.arrangement(self.who.person.clone(), |order| {
+            tab.send(frame(&Notice::Arranged { order }));
+        });
+        if let Err(error) = told.await {
             explain(&error);
         }
         if let Err(error) = self.switch(project_id.as_ref()).await {
@@ -334,8 +347,13 @@ impl Session {
                 return self.settings_later(request, false, ready(done));
             }
             Command::AccountLimits => return self.account_limits(request),
+            command @ (Command::CallStart { .. }
+            | Command::CallBack { .. }
+            | Command::CallHangUp { .. }
+            | Command::CallPlayed { .. }
+            | Command::CallCardShown { .. }) => self.in_call(command).await,
             command @ (Command::Voice
-            | Command::VoiceInstall
+            | Command::VoiceInstall { .. }
             | Command::VoiceCancel
             | Command::VoiceRemove) => return self.voice(request, command),
             command @ (Command::Tools { .. }
@@ -388,6 +406,9 @@ impl Session {
                 let put = core.import_memory(person, self.project()?, &text).await?;
                 return Ok(Some(Payload::Imported(put)));
             }
+            Command::DocumentFiles => {
+                return Ok(Some(Payload::DocumentFiles(core.documents(sight).await?)));
+            }
             Command::AnswerImports { keep } => core.answer_imports(person, keep).await?,
             Command::MemoryFindings => {
                 let (list, off) = core.findings(person).await?;
@@ -423,6 +444,7 @@ impl Session {
                 keeps_nothing,
             } => {
                 let (id, project) = (conversation_id.clone(), self.project()?);
+                core.spoke_from(id.clone(), Some(self.who.browser.clone()));
                 let request = self.said(message);
                 if keeps_nothing {
                     let person = self.who.person.clone();
@@ -436,21 +458,44 @@ impl Session {
                     core.move_conversation(conversation_id.clone(), folder_id)
                         .await?;
                 }
-                // A message that had already arrived makes no conversation to show.
-                match self.show(&[conversation_id]).await {
-                    Err(error) if is_missing(&error) => {}
-                    shown => shown?,
-                }
+                self.show_made(conversation_id).await?;
             }
             Command::Send {
                 conversation_id,
                 message,
-            } => core.send(conversation_id, self.said(message)).await?,
+            } => {
+                core.spoke_from(conversation_id.clone(), Some(self.who.browser.clone()));
+                core.send_typed(conversation_id, self.said(message)).await?;
+            }
+            Command::Topics { conversation_id } => {
+                let topics = core.topics(conversation_id).await?;
+                let topics = topics.into_iter().map(Topic::from).collect();
+                return Ok(Some(Payload::Topics(topics)));
+            }
+            Command::KeepHere {
+                conversation_id,
+                message_id,
+            } => {
+                let person = self.who.person.clone();
+                core.keep_here(conversation_id, message_id, person).await?;
+            }
+            Command::Separate {
+                conversation_id,
+                message_id,
+                new_conversation_id,
+            } => {
+                let to = new_conversation_id.clone();
+                let person = self.who.person.clone();
+                core.separate(conversation_id, message_id, to, person)
+                    .await?;
+                self.show_made(new_conversation_id).await?;
+            }
             Command::Steer {
                 conversation_id,
                 agent_id,
                 message,
             } => {
+                core.spoke_from(conversation_id.clone(), Some(self.who.browser.clone()));
                 core.steer(conversation_id, self.said(message), agent_id)
                     .await?;
             }
@@ -547,6 +592,30 @@ impl Session {
                 core.update_agent(agent_id, self.typed(profile)).await?;
             }
             Command::RemoveAgent { agent_id } => core.remove_agent(agent_id).await?,
+            Command::SetDevice { look } => {
+                core.device(self.who.browser.clone(), self.tab.id(), look);
+            }
+            Command::Arrange {
+                kind,
+                id,
+                pinned,
+                before,
+            } => {
+                let moved = Move {
+                    kind,
+                    id,
+                    pinned,
+                    before,
+                };
+                core.arrange(self.who.person.clone(), moved).await?;
+            }
+            Command::StartMenu { keys } => {
+                core.start_menu(self.who.person.clone(), keys).await?;
+            }
+            Command::UndoAdjustment { id } => {
+                let changed = core.undo_adjustment(self.who.person.clone(), id).await?;
+                return Ok(changed.map(Payload::ChangedSince));
+            }
             Command::SetMode { advanced } => {
                 core.set_advanced(self.who.person.clone(), advanced).await?;
             }
@@ -944,6 +1013,7 @@ impl Session {
             command @ (Command::PrivateConversations
             | Command::Facts { .. }
             | Command::CorrectFact { .. }
+            | Command::DocumentFiles
             | Command::RestoreFact { .. }
             | Command::PinFact { .. }
             | Command::ConfirmFact { .. }
@@ -1018,8 +1088,13 @@ impl Session {
             | Command::SetKeptPercent { .. }
             | Command::SetSpare { .. }
             | Command::AccountLimits
+            | Command::CallStart { .. }
+            | Command::CallBack { .. }
+            | Command::CallHangUp { .. }
+            | Command::CallPlayed { .. }
+            | Command::CallCardShown { .. }
             | Command::Voice
-            | Command::VoiceInstall
+            | Command::VoiceInstall { .. }
             | Command::VoiceCancel
             | Command::VoiceRemove
             | Command::Subscribe { .. }
@@ -1251,7 +1326,7 @@ impl Session {
         self.app.spawn(async move {
             let core = &app.core;
             let status = match command {
-                Command::VoiceInstall => core.voice_install().await,
+                Command::VoiceInstall { english } => core.voice_install(english).await,
                 Command::VoiceCancel => core.voice_cancel().await,
                 Command::VoiceRemove => core.voice_remove().await,
                 _ => core.voice_status().await,
@@ -1331,6 +1406,15 @@ impl Session {
         }
     }
 
+    /// Shows a conversation that was just asked for: a message that had already arrived makes
+    /// none.
+    async fn show_made(&self, id: ConversationId) -> Result<(), CoreError> {
+        match self.show(&[id]).await {
+            Err(error) if is_missing(&error) => Ok(()),
+            shown => shown,
+        }
+    }
+
     async fn show(&self, conversation_ids: &[ConversationId]) -> Result<(), CoreError> {
         loop {
             let moment = self.tab.hold(conversation_ids);
@@ -1339,13 +1423,16 @@ impl Session {
             let mut failed = Ok(());
             for id in conversation_ids {
                 let opened = match self.app.core.reach(&self.who.person, id) {
-                    Ok(()) => self.app.core.open(id.clone(), PAGE).await,
+                    Ok(()) => tokio::try_join!(
+                        self.app.core.open(id.clone(), PAGE),
+                        self.app.core.long_view(id.clone(), self.who.person.clone()),
+                    ),
                     Err(error) => Err(error),
                 };
                 match opened {
-                    Ok(open) => {
+                    Ok((open, beside)) => {
                         follow.push(id.clone());
-                        frames.push(snapshot(&moment, open));
+                        frames.push(snapshot(&moment, open, beside));
                     }
                     // Anything else matters more than a conversation that is not there.
                     Err(error) => {
@@ -1404,13 +1491,14 @@ impl Session {
     }
 }
 
-fn snapshot(moment: &Moment, open: OpenConversation) -> Utf8Bytes {
+fn snapshot(moment: &Moment, open: OpenConversation, beside: LongView) -> Utf8Bytes {
     let OpenConversation {
         conversation,
         mut latest,
         activities,
         attachments,
         changes,
+        calls,
     } = open;
     moment.settle(&mut latest.messages);
     let change = Change::Conversation {
@@ -1423,6 +1511,14 @@ fn snapshot(moment: &Moment, open: OpenConversation) -> Utf8Bytes {
             activities: activities.into_iter().map(Doing::from).collect(),
             attachments,
             changes,
+            calls,
+            recap: beside.recap.map(|recap| Recap {
+                text: recap.text,
+                at: recap.at,
+                after: recap.after,
+            }),
+            offer: beside.offer,
+            from: beside.from.map(|(id, title)| CameFrom { id, title }),
         },
     };
     frame(&Stamped {

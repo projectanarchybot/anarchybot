@@ -1,6 +1,8 @@
 //! What reaches the person who is away: Web Push and a Telegram bot, with ours in their place,
 //! and what whoever is not that person may try.
 
+use std::time::{SystemTime, UNIX_EPOCH};
+
 use engine_lab::FakeAway;
 
 use super::*;
@@ -13,6 +15,10 @@ const AUTH: &str = "BTBZMqHH6r4Tts7J_aSIgg";
 /// Who ties the chat.
 pub(super) const PERSON: i64 = 10;
 const STRANGER: i64 = 20;
+/// What is said for the two answers that waited.
+const TWO_HELD: &str = "anarchy: 2 avisos esperaram o fim do silêncio";
+/// Time enough for what would be done to have been done.
+const SETTLED: Duration = Duration::from_millis(500);
 
 fn subscribe(endpoint: &str) -> Value {
     json!({
@@ -325,6 +331,115 @@ async fn the_limit_of_the_month_is_told_near_its_end() -> Result<()> {
         text.starts_with("anarchy: ") && text.contains("80%"),
         "{text}"
     );
+    team.running.server.shutdown().await;
+    Ok(())
+}
+
+/// Quiet hours that hold now and cross midnight, whatever the hour of the run: in a zone where
+/// it is just past it.
+fn quiet_across_midnight(days: &[u8]) -> Result<Value> {
+    let hour = SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs() / 3600 % 24;
+    // The names of these zones have the sign the other way round.
+    let zone = match hour {
+        0..=12 => format!("Etc/GMT+{hour}"),
+        _ => format!("Etc/GMT-{}", 24 - hour),
+    };
+    Ok(json!({"from": "23:00", "to": "02:00", "zone": zone, "days": days}))
+}
+
+/// A team in quiet hours, with two answers ended meanwhile.
+async fn two_held() -> Result<(FakeAway, Team)> {
+    let (fake, mut team) = away_and_tied().await?;
+    let quiet = quiet_across_midnight(&[1, 2, 3, 4, 5, 6, 7])?;
+    team.tab
+        .done(json!({"type": "quiet", "set": quiet}))
+        .await?;
+    team.answered("echo um").await?;
+    team.answered("echo dois").await?;
+    Ok((fake, team))
+}
+
+#[tokio::test]
+async fn quiet_hours_hold_every_notice_and_tell_them_once_at_their_end() -> Result<()> {
+    let (fake, mut team) = two_held().await?;
+    // A request waiting for a yes is never held.
+    team.tab
+        .done(create(&new_id(), &team.nina, "use bash make"))
+        .await?;
+    let asked = fake.called("sendMessage", 2).await?;
+    ensure!(asked["reply_markup"].is_object(), "{asked}");
+
+    let none = quiet_across_midnight(&[])?;
+    team.tab.done(json!({"type": "quiet", "set": none})).await?;
+
+    let held = fake.called("sendMessage", 3).await?;
+    assert_eq!(held["text"], TWO_HELD);
+    team.running.server.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn what_the_quiet_hours_held_waits_across_a_restart_and_is_told_once() -> Result<()> {
+    let (fake, team) = two_held().await?;
+    // The notice is counted right after the answer ends.
+    tokio::time::sleep(SETTLED).await;
+
+    team.running.server.shutdown().await;
+    let running = Running::over(team.running.folders, PING_EVERY).await?;
+    let mut tab = running.tab().await?;
+    tokio::time::sleep(SETTLED).await;
+    // Only the message of the tying: they still wait.
+    assert_eq!(fake.calls("sendMessage").len(), 1);
+
+    let none = quiet_across_midnight(&[])?;
+    tab.done(json!({"type": "quiet", "set": none})).await?;
+    let held = fake.called("sendMessage", 2).await?;
+    assert_eq!(held["text"], TWO_HELD);
+
+    running.server.shutdown().await;
+    let running = Running::over(running.folders, PING_EVERY).await?;
+    tokio::time::sleep(SETTLED).await;
+    assert_eq!(fake.calls("sendMessage").len(), 2);
+    running.server.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_change_asked_on_telegram_works_the_same() -> Result<()> {
+    let (fake, mut team) = away_and_tied().await?;
+    let key = "sk-test-0123456789abcdef";
+    team.tab
+        .done(json!({"type": "setKey", "engine": "claude", "key": key}))
+        .await?;
+    let (lia, id) = (new_id(), new_id());
+    let persona = json!({"callsMe": "", "manner": "close", "length": "medium", "remember": "",
+        "subjects": []});
+    team.tab
+        .done(json!({
+            "type": "startAssistant", "agentId": lia, "conversationId": id,
+            "messageId": new_id(), "name": "Lia", "shape": "arch", "color": "blue",
+            "persona": persona, "greeting": "Oi",
+        }))
+        .await?;
+    // What is told of a conversation is where the chat writes to.
+    team.tab.done(send(&id, "echo oi")).await?;
+    fake.called("sendMessage", 2).await?;
+
+    let change = json!({"what": "mode", "to": "complete"});
+    let message = format!("tool settings_change {change}");
+    fake.hear("message", typed(PERSON, &message)).await?;
+    let answer = fake.called("sendMessage", 3).await?;
+    let text = answer["text"].as_str().context("no text")?;
+    let sent = fake.calls("sendMessage");
+    assert!(text.contains("ok: Done"), "{sent:?}");
+
+    // The chat is no device: there is no theme to change.
+    let change = json!({"what": "theme", "to": "dark"});
+    let message = format!("tool settings_change {change}");
+    fake.hear("message", typed(PERSON, &message)).await?;
+    let answer = fake.called("sendMessage", 4).await?;
+    let text = answer["text"].as_str().context("no text")?;
+    assert!(text.contains("app open"), "{text}");
     team.running.server.shutdown().await;
     Ok(())
 }

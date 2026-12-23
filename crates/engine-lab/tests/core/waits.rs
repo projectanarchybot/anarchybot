@@ -1,7 +1,9 @@
 //! What a bot leaves for later, and what a routine does besides running. The clock of the test is
 //! the time it gives: nothing here waits for a time to come.
 
-use anarchy_store::{Check, Item, PersonId, Place, Routine, RoutinePlan, TurnState, Wait, When};
+use anarchy_store::{
+    Away, Check, Item, PersonId, Place, Routine, RoutinePlan, TurnState, Wait, When,
+};
 use anyhow::Context;
 use engine_lab::FakePage;
 use jiff::{Timestamp, tz::TimeZone};
@@ -344,8 +346,12 @@ async fn a_run_with_nothing_new_leaves_only_its_history() -> Result<()> {
     events_until(&mut events, |event| matches!(event, Event::Workspace)).await?;
 
     let routine = kept(&team).await?;
-    let states: Vec<_> = routine.runs.iter().map(|run| run.status).collect();
-    assert_eq!(states, [TurnState::Done]);
+    let runs: Vec<_> = routine
+        .runs
+        .iter()
+        .map(|run| (run.status, run.quiet))
+        .collect();
+    assert_eq!(runs, [(TurnState::Done, true)]);
     let listed = team.core.conversations(team.project_id.clone()).await?;
     assert!(listed.is_empty(), "{listed:?}");
     Ok(())
@@ -400,8 +406,18 @@ async fn nobody_there_is_asked_once_and_then_the_routines_pause() -> Result<()> 
     assert_eq!(listed.len(), 0, "no assistant, no conversation to ask in");
     assert!(kept(&team).await?.plan.on);
 
+    let home = team.core.home(team.project_id.clone(), PersonId::owner());
+    let asked = Away {
+        days: 14,
+        routines: 1,
+        pauses_at: gone + DAY * 7,
+    };
+    assert_eq!(home.await?.away, Some(asked));
+
     team.core.run_due_routines(gone + 7 * DAY).await?;
     assert!(!kept(&team).await?.plan.on);
+    let home = team.core.home(team.project_id.clone(), PersonId::owner());
+    assert_eq!(home.await?.away, None);
 
     team.core.keep_routines(PersonId::owner(), true).await?;
     assert!(kept(&team).await?.plan.on);
@@ -445,11 +461,14 @@ async fn an_automation_takes_the_place_of_a_routine_only_with_a_yes() -> Result<
 
     let automations = team.core.automations(Some(PersonId::owner())).await?;
     let proposed = automations.first().context("nothing proposed")?;
+    assert_eq!(proposed.replaces.as_deref(), Some("Avisos"));
     team.core
         .set_automation(PersonId::owner(), proposed.plan.id.clone(), true)
         .await?;
 
     let routine = kept(&team).await?;
     assert_eq!((routine.plan.on, routine.next), (false, None));
+    let automations = team.core.automations(Some(PersonId::owner())).await?;
+    assert!(automations.iter().all(|one| one.replaces.is_none()));
     Ok(())
 }

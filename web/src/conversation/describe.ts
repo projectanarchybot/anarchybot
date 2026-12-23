@@ -42,15 +42,24 @@ export function lineOf(workspace: Workspace, agentId: string, state: BotState, s
   return state === 'working' || state === 'thinking' ? t.botState[state] : subject
 }
 
-/** The two lines of the pill: who is doing what, and the detail below. */
-export function describe(activity: Activity, agentOf: (agentId: string) => Agent, workspace?: Workspace): { title: string; detail: string } {
+/**
+ * The two lines of the pill: who is doing what, and the detail below. `coming`: whether words are
+ * coming, where the conversation on screen knows better than the server's last word of it.
+ */
+export function describe(
+  activity: Activity,
+  agentOf: (agentId: string) => Agent,
+  workspace?: Workspace,
+  coming?: boolean,
+): { title: string; detail: string } {
   const agent = agentOf(activity.agentId)
   const { name } = agent
   switch (activity.state) {
     case 'working': {
-      if (!activity.step) return { title: t.pill.working(name), detail: t.pill.writing }
+      const detail = partOf(workspace, activity.agentId) ?? ''
+      if (!activity.step) return { title: ((coming ?? activity.writing) ? t.pill.writing : t.pill.thinking)(name), detail }
       const what = doing(activity.step)
-      return { title: t.pill.doing(name, what.charAt(0).toLocaleLowerCase(t.language) + what.slice(1)), detail: partOf(workspace, activity.agentId) ?? '' }
+      return { title: t.pill.doing(name, what.charAt(0).toLocaleLowerCase(t.language) + what.slice(1)), detail }
     }
     case 'queued': {
       const after = activity.afterAgentId

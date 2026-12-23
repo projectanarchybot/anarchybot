@@ -151,7 +151,7 @@ async fn the_day_goes_after_the_message_and_only_to_who_may_see_it() -> Result<(
 }
 
 /// A team that summarizes a conversation of a thousand tokens after a moment of quiet.
-async fn restless(name: &str, after_ms: u64) -> Result<(Team, AgentId)> {
+pub(super) async fn restless(name: &str, after_ms: u64) -> Result<(Team, AgentId)> {
     let team = Team::start_with(fake(), 4, |settings| {
         settings.summaries = Summaries {
             after: Duration::from_millis(after_ms),
@@ -171,7 +171,7 @@ async fn session_of(team: &Team, agent: &AgentId, id: &ConversationId) -> Result
     Ok(session.to_owned())
 }
 
-async fn spent_past(team: &Team, usd: f64) -> Result<()> {
+pub(super) async fn spent_past(team: &Team, usd: f64) -> Result<()> {
     for _ in 0..500 {
         if team.core.spending().await?.used_usd > usd {
             return Ok(());

@@ -33,6 +33,24 @@ export function newPlan(id: string, agentId: string): AutomationPlan {
   return { id, name: '', event: 'mail_arrived', steps: [{ agentId, task: '', wait: false }], ask: 'outside', on: true }
 }
 
+/** One offered ready, of one bot and one step, from the words of the screen. */
+export function readyPlan(
+  id: string,
+  agentId: string,
+  event: AutomationEvent,
+  words: { name: string; task: string; condition?: string },
+  filters?: AutomationPlan['with'],
+): AutomationPlan {
+  return {
+    ...newPlan(id, agentId),
+    name: words.name,
+    event,
+    ...(filters && { with: filters }),
+    ...(words.condition && { onlyIf: { kind: 'sentence', text: words.condition } as const }),
+    steps: [{ agentId, task: words.task, wait: false }],
+  }
+}
+
 /** The three ready ones, in the order of their words. */
 const EXAMPLES: readonly { event: AutomationEvent; filters?: AutomationPlan['with'] }[] = [
   { event: 'telegram' },
@@ -43,16 +61,6 @@ const EXAMPLES: readonly { event: AutomationEvent; filters?: AutomationPlan['wit
 export function examples(id: string, agentIds: string[]): { plan: AutomationPlan; does: string }[] {
   return EXAMPLES.map(({ event, filters }, at) => {
     const words = t.automations.examples[at]!
-    return {
-      does: words.does,
-      plan: {
-        ...newPlan(id, agentIds[at % agentIds.length] ?? ''),
-        name: words.name,
-        event,
-        ...(filters && { with: filters }),
-        ...(words.condition && { onlyIf: { kind: 'sentence', text: words.condition } as const }),
-        steps: [{ agentId: agentIds[at % agentIds.length] ?? '', task: words.does, wait: false }],
-      },
-    }
+    return { does: words.does, plan: readyPlan(id, agentIds[at % agentIds.length] ?? '', event, { ...words, task: words.does }, filters) }
   })
 }
