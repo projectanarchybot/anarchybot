@@ -27,7 +27,7 @@ use serde::Serialize;
 pub use grid::Merge;
 pub(crate) use grid::column_name;
 pub(crate) use sheets::Cache;
-pub use sheets::{CellView, SheetView};
+pub use sheets::{CellSaved, CellView, Content, SheetView};
 
 use crate::{Core, CoreError, Event, Inner, items::ItemInput, now};
 

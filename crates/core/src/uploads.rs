@@ -32,7 +32,7 @@ pub struct Sending {
 /// What an upload became once it was whole.
 #[derive(Debug, Serialize)]
 #[serde(untagged)]
-pub enum Sent {
+pub enum Received {
     Attached(Attachment),
     Kept(Box<Item>),
 }
@@ -211,7 +211,7 @@ impl Core {
     /// # Errors
     ///
     /// Fails when pieces are missing, or it cannot be kept.
-    pub async fn finish_upload(&self, person: PersonId, id: String) -> Result<Sent, CoreError> {
+    pub async fn finish_upload(&self, person: PersonId, id: String) -> Result<Received, CoreError> {
         let (pending, received) = self.pending(person, id).await?;
         if u64::try_from(pending.bytes) != Ok(received) {
             return Err(CoreError::Invalid("pieces of the file are missing"));
@@ -227,8 +227,8 @@ impl Core {
         let upload =
             Upload::whole(conversation, pending.person, &pending.name, path, limit).await?;
         Ok(match pending.conversation_id {
-            Some(_) => Sent::Attached(self.attach(upload).await?),
-            None => Sent::Kept(Box::new(self.keep_upload(upload).await?)),
+            Some(_) => Received::Attached(self.attach(upload).await?),
+            None => Received::Kept(Box::new(self.keep_upload(upload).await?)),
         })
     }
 

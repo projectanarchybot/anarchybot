@@ -173,7 +173,7 @@ pub use signin::{
 };
 pub use sites::{Brought, Kept};
 pub use skills::import::{FoundSkill, ImportProblem};
-pub use uploads::{DEFAULT_LARGEST, Piece, Sending, Sent};
+pub use uploads::{DEFAULT_LARGEST, Piece, Received, Sending};
 pub use vault::{Secret, Vault};
 pub use warm::Ahead;
 pub use writing::{FilledForm, Make};

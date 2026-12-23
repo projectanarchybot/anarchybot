@@ -4,9 +4,9 @@
 
 use std::future::Future;
 
-use anarchy_store::{FileId, Sight};
+use anarchy_store::{FileId, Item, Sight};
 
-use crate::{Core, CoreError, Item, shelf::Hand};
+use crate::{Core, CoreError, shelf::Hand};
 
 /// A file as a service outside lists it.
 #[derive(Debug, Clone, PartialEq, Eq)]
