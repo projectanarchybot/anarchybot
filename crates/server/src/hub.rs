@@ -24,11 +24,15 @@ const KEPT_CHANGES: usize = 8192;
 const KEPT_BYTES: usize = 4 * 1024 * 1024;
 /// A tab that leaves this much unread is cut, and catches up when it comes back.
 const UNREAD_BYTES: usize = 8 * 1024 * 1024;
+/// A tab that leaves this much unread loses the sound that would come next.
+const SOUND_UNREAD_BYTES: usize = 1024 * 1024;
 
 /// What the hub asks of the writer of a tab.
 #[derive(Debug)]
 pub(crate) enum Out {
     Frame(Utf8Bytes),
+    /// The sound of a call, its first byte saying so.
+    Sound(Vec<u8>),
     /// The last thing: says goodbye, with a reason when there is one.
     Close(Option<u16>),
 }
@@ -305,6 +309,7 @@ impl Hub {
             | Event::Title { .. }
             | Event::Team { .. }
             | Event::Attachments { .. }
+            | Event::Calls { .. }
             | Event::Changes { .. }
             | Event::Gone { .. }
             | Event::Step { .. }
@@ -711,6 +716,17 @@ impl Sender {
     pub(crate) fn send(&self, frame: Utf8Bytes) {
         if let Some(tab) = self.hub.lock().tabs.get(&self.id) {
             tab.push(frame);
+        }
+    }
+
+    /// Sound not worth waiting for: a tab that is behind loses it.
+    pub(crate) fn sound(&self, frame: Vec<u8>) {
+        if let Some(tab) = self.hub.lock().tabs.get(&self.id)
+            && tab.unread.load(Ordering::Relaxed) < SOUND_UNREAD_BYTES
+        {
+            tab.unread.fetch_add(frame.len(), Ordering::Relaxed);
+            // Failing means the connection is ending.
+            let _ = tab.out.send(Out::Sound(frame));
         }
     }
 }

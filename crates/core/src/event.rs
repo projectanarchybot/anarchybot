@@ -1,5 +1,5 @@
 use anarchy_store::{
-    AgentId, AgentTurn, Approval, Attachment, Chosen, ConversationId, Failure, FailureKind,
+    AgentId, AgentTurn, Approval, Attachment, Call, Chosen, ConversationId, Failure, FailureKind,
     Message, MessageId, Step, StepKind, TurnState,
 };
 
@@ -84,6 +84,11 @@ pub enum Event {
     Activities {
         conversation_id: ConversationId,
         activities: Vec<Activity>,
+    },
+    /// Every ended call of the conversation.
+    Calls {
+        conversation_id: ConversationId,
+        calls: Vec<Call>,
     },
     /// Every file attached to the conversation.
     Attachments {

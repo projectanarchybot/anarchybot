@@ -86,6 +86,7 @@ text_ids!(
     ConnectorId,
     AttachmentId,
     ApprovalId,
+    CallId,
     RoutineId,
     PageId,
     NoteId,

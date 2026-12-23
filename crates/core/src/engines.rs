@@ -62,6 +62,8 @@ pub(crate) struct Told<'a> {
     /// What the session is told it is, above the prompt.
     pub(crate) briefing: &'a Briefing,
     pub(crate) prompt: &'a str,
+    /// Said in a call: the answer is heard, so it is not thought about for long.
+    pub(crate) in_call: bool,
 }
 
 pub(crate) struct Answer {
@@ -120,6 +122,7 @@ impl Engines {
             session,
             briefing,
             prompt,
+            in_call,
         } = told;
         if stop.is_cancelled() {
             return Ok(Answer {
@@ -147,6 +150,10 @@ impl Engines {
                     session_id,
                     resume: known.is_some(),
                     ..self.claude_options(access, &turn.agent, briefing, &turn.folder, files)
+                };
+                let options = ClaudeOptions {
+                    effort: in_call.then_some("low").or(options.effort),
+                    ..options
                 };
                 let mut conversation = self.claude.checkout(options)?;
                 let outcome = converse(&mut conversation, prompt, stop, draft).await?;
@@ -185,7 +192,10 @@ impl Engines {
                 // Balanced is the thread's own, and is only said to undo what was said before.
                 let own = options.provider.is_none() && options.resume.is_some();
                 let options = CodexOptions {
-                    effort: effort(turn.agent.profile.care).or(own.then_some("medium")),
+                    effort: in_call
+                        .then_some("low")
+                        .or_else(|| effort(turn.agent.profile.care))
+                        .or(own.then_some("medium")),
                     ..options
                 };
                 let server = self.codex(access).await?;

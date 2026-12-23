@@ -1,0 +1,547 @@
+//! One call from its beginning to its end. It takes what the person says, what the conversation
+//! does and what the browser tells, and decides what is said, shown and done.
+
+use std::{collections::VecDeque, sync::Arc, time::Duration};
+
+use anarchy_store::{AgentId, Answer, ApprovalId, CallId, ConversationId, MessageId, NewMessage};
+use anarchy_voice::{HEARD_RATE, Heard, Language, Listening, spoken};
+use tokio::{
+    sync::{broadcast, mpsc},
+    time::{Instant, sleep_until},
+};
+
+use super::{
+    CallControl, CallEnd, CallNews, CallState, Caller, Order, consent,
+    speaker::{Speaker, Voiced},
+    split::Splitter,
+};
+use crate::{ActivityState, Event, Inner, log, now};
+
+/// Sentences remembered, to tell how far one was heard.
+const REMEMBERED: usize = 64;
+/// Silence given to the hearing when the line falls, so that what was being said ends.
+const SILENT_FRAMES: usize = 10;
+
+/// What a call says by itself, in the language of the person.
+struct Lines {
+    anybody_there: &'static str,
+    ending_soon: &'static str,
+    needs_a_touch: &'static str,
+    may_it: &'static str,
+}
+
+fn lines(language: Language) -> Lines {
+    match language {
+        Language::Pt => Lines {
+            anybody_there: "Você ainda está aí?",
+            ending_soon: "Vamos encerrar esta ligação em cinco minutos.",
+            needs_a_touch: "Para isso eu preciso do seu toque na tela.",
+            may_it: "Posso fazer? Diga sim ou toque na tela.",
+        },
+        Language::En => Lines {
+            anybody_there: "Are you still there?",
+            ending_soon: "We will end this call in five minutes.",
+            needs_a_touch: "For that I need your touch on the screen.",
+            may_it: "May I? Say yes or touch the screen.",
+        },
+    }
+}
+
+/// A request waiting for the person.
+struct Asked {
+    id: ApprovalId,
+    /// Its card was seen on the screen.
+    shown: bool,
+}
+
+pub(super) struct Session {
+    inner: Arc<Inner>,
+    id: CallId,
+    conversation_id: ConversationId,
+    agent_id: AgentId,
+    caller: Caller,
+    events: broadcast::Receiver<Event>,
+    /// Absent while the line is down.
+    news: Option<mpsc::Sender<CallNews>>,
+    told: Option<CallState>,
+    speaker: Speaker,
+    /// Sentences given to be said and not yet made into sound.
+    queued: usize,
+    /// The browser still has sound to play.
+    sounding: bool,
+    number: u32,
+    sentences: VecDeque<(u32, String)>,
+    heard: u32,
+    /// The open message being said.
+    answer: Option<MessageId>,
+    splitter: Splitter,
+    /// The rest of this answer is not to be said.
+    hushed: bool,
+    /// The person said something that nothing answers yet.
+    awaiting: bool,
+    working: bool,
+    asked: Option<Asked>,
+    quiet_since: Instant,
+    /// Since when the bot asks whether anybody is there.
+    asking: Option<Instant>,
+    began: Instant,
+    warned: bool,
+    fallen: Option<Instant>,
+}
+
+impl Session {
+    pub(super) fn new(
+        inner: Arc<Inner>,
+        id: CallId,
+        conversation_id: ConversationId,
+        agent_id: AgentId,
+        caller: Caller,
+        news: mpsc::Sender<CallNews>,
+    ) -> Self {
+        let speaker = speaker_of(&inner, caller.language);
+        Self {
+            events: inner.events.subscribe(),
+            inner,
+            id,
+            conversation_id,
+            agent_id,
+            caller,
+            news: Some(news),
+            told: None,
+            speaker,
+            queued: 0,
+            sounding: false,
+            number: 0,
+            sentences: VecDeque::new(),
+            heard: 0,
+            answer: None,
+            splitter: Splitter::default(),
+            hushed: false,
+            awaiting: false,
+            working: false,
+            asked: None,
+            quiet_since: Instant::now(),
+            asking: None,
+            began: Instant::now(),
+            warned: false,
+            fallen: None,
+        }
+    }
+
+    pub(super) async fn run(mut self, mut orders: mpsc::Receiver<Order>, mut listening: Listening) {
+        self.tell(CallNews::State(CallState::Calling)).await;
+        let end = loop {
+            let state = self.state();
+            if self.told != Some(state) {
+                self.told = Some(state);
+                self.tell(CallNews::State(state)).await;
+            }
+            let busy = self.busy();
+            let deadline = self.deadline();
+            tokio::select! {
+                order = orders.recv() => match order {
+                    Some(order) => if let Some(end) = self.obey(order).await {
+                        break end;
+                    },
+                    None => break CallEnd::Gone,
+                },
+                heard = listening.next() => match heard {
+                    Some(Ok(heard)) => self.hear(heard).await,
+                    Some(Err(error)) => {
+                        log("the hearing of a call stopped", &error);
+                        break CallEnd::Gone;
+                    }
+                    None => break CallEnd::Gone,
+                },
+                event = self.events.recv() => match event {
+                    Ok(event) => if let Some(end) = self.see(event).await {
+                        break end;
+                    },
+                    Err(broadcast::error::RecvError::Lagged(_)) => {}
+                    Err(broadcast::error::RecvError::Closed) => break CallEnd::Gone,
+                },
+                Some(voiced) = self.speaker.voiced.recv() => self.voiced(voiced).await,
+                () = dropped(self.news.clone()) => self.fall(),
+                () = sleep_until(deadline) => if let Some(end) = self.time_passed() {
+                    break end;
+                },
+            }
+            // Quiet is counted from when the bot last did something.
+            if busy || self.busy() {
+                self.quiet_since = Instant::now();
+            }
+        };
+        self.finish(end).await;
+    }
+
+    fn busy(&self) -> bool {
+        self.working || self.awaiting || self.sounding || self.queued > 0
+    }
+
+    fn state(&self) -> CallState {
+        if self.news.is_none() {
+            CallState::OnHold
+        } else if self.asking.is_some() {
+            CallState::Asking
+        } else if self.sounding || self.queued > 0 {
+            CallState::Speaking
+        } else if self.awaiting || self.working {
+            CallState::Thinking
+        } else {
+            CallState::Listening
+        }
+    }
+
+    fn deadline(&self) -> Instant {
+        let times = self.inner.call_times;
+        let longest = match self.warned {
+            true => times.longest,
+            false => times.longest.saturating_sub(times.warn_before),
+        };
+        let longest = self.began + longest;
+        let other = if let Some(fallen) = self.fallen {
+            fallen + times.wait_for_line
+        } else if let Some(asking) = self.asking {
+            asking + times.end_after.saturating_sub(times.ask_after)
+        } else if self.busy() {
+            longest
+        } else {
+            self.quiet_since + times.ask_after
+        };
+        other.min(longest)
+    }
+
+    fn time_passed(&mut self) -> Option<CallEnd> {
+        let times = self.inner.call_times;
+        let passed = |since: Instant, long: Duration| since.elapsed() >= long;
+        if passed(self.began, times.longest) {
+            return Some(CallEnd::TooLong);
+        }
+        if let Some(fallen) = self.fallen {
+            if passed(fallen, times.wait_for_line) {
+                return Some(CallEnd::Lost);
+            }
+        } else if let Some(asking) = self.asking {
+            if passed(asking, times.end_after.saturating_sub(times.ask_after)) {
+                return Some(CallEnd::Silence);
+            }
+        } else if !self.busy() && passed(self.quiet_since, times.ask_after) {
+            self.asking = Some(Instant::now());
+            self.say(lines(self.caller.language).anybody_there.to_owned());
+        }
+        if !self.warned && passed(self.began, times.longest.saturating_sub(times.warn_before)) {
+            self.warned = true;
+            let minutes = times.warn_before.as_secs() / 60;
+            if let Some(news) = &self.news {
+                let _ = news.try_send(CallNews::EndingSoon { minutes });
+            }
+            self.say(lines(self.caller.language).ending_soon.to_owned());
+        }
+        None
+    }
+
+    async fn tell(&self, news: CallNews) {
+        let Some(to) = &self.news else {
+            return;
+        };
+        // Who is too slow loses its own sound, and nothing else waits for it.
+        if matches!(news, CallNews::Sound(_)) {
+            let _ = to.try_send(news);
+        } else {
+            let _ = to.send(news).await;
+        }
+    }
+
+    fn say(&mut self, sentence: String) {
+        if self.news.is_some() && self.speaker.sentences.try_send(sentence).is_ok() {
+            self.queued += 1;
+        }
+    }
+
+    async fn voiced(&mut self, voiced: Voiced) {
+        match voiced {
+            Voiced::Begins(text) => {
+                self.number += 1;
+                if self.sentences.len() == REMEMBERED {
+                    self.sentences.pop_front();
+                }
+                self.sentences.push_back((self.number, text.clone()));
+                let number = self.number;
+                self.tell(CallNews::Sentence { number, text }).await;
+            }
+            Voiced::Sound(sound) => {
+                self.sounding = true;
+                self.tell(CallNews::Sound(sound)).await;
+            }
+            Voiced::Ends => self.queued = self.queued.saturating_sub(1),
+        }
+    }
+
+    /// Drops what was being said and was about to be.
+    fn hush(&mut self) {
+        self.speaker = speaker_of(&self.inner, self.caller.language);
+        self.queued = 0;
+        self.sounding = false;
+        self.hushed = true;
+    }
+
+    /// The person spoke over the bot.
+    async fn interrupt(&mut self) {
+        self.hush();
+        self.tell(CallNews::Hush).await;
+        let heard = self
+            .sentences
+            .iter()
+            .find(|(number, _)| *number == self.heard)
+            .map(|(_, text)| text.clone());
+        self.inner.calls.interrupted(&self.id, heard);
+        if self.working {
+            let stopped = self
+                .inner
+                .stop_agent(self.conversation_id.clone(), self.agent_id.clone());
+            if let Err(error) = stopped.await {
+                log("could not stop an answer spoken over", &error);
+            }
+        }
+    }
+
+    async fn hear(&mut self, heard: Heard) {
+        self.asking = None;
+        self.quiet_since = Instant::now();
+        match heard {
+            Heard::Speech => {
+                if self.sounding || self.queued > 0 {
+                    self.interrupt().await;
+                }
+            }
+            Heard::Partial(text) => self.tell(CallNews::Heard { text, done: false }).await,
+            Heard::Said(text) => {
+                let said = CallNews::Heard {
+                    text: text.clone(),
+                    done: true,
+                };
+                self.tell(said).await;
+                self.take_in(text).await;
+            }
+        }
+    }
+
+    /// What the person said: a yes to what waits for them, or something said to the bot.
+    async fn take_in(&mut self, text: String) {
+        if let Some(asked) = &self.asked
+            && consent::is_yes(&text, self.caller.language)
+        {
+            if !self.inner.calls.speakable(&asked.id) {
+                self.say(lines(self.caller.language).needs_a_touch.to_owned());
+                return;
+            }
+            if asked.shown {
+                let by = self.caller.by.clone();
+                let answered = self
+                    .inner
+                    .answer_request(asked.id.clone(), Answer::Once, by);
+                if let Err(error) = answered.await {
+                    log("could not answer a request by voice", &error);
+                }
+                self.asked = None;
+                return;
+            }
+        }
+        let message = NewMessage {
+            id: MessageId::random(),
+            at: now(),
+            text,
+            answered: None,
+            by: self.caller.by.clone(),
+        };
+        self.awaiting = true;
+        self.hushed = false;
+        if let Err(error) = self.inner.send(self.conversation_id.clone(), message).await {
+            log("could not send what was said in a call", &error);
+            self.awaiting = false;
+        }
+    }
+
+    async fn obey(&mut self, order: Order) -> Option<CallEnd> {
+        match order {
+            Order::Control(CallControl::HangUp) => return Some(CallEnd::HungUp),
+            Order::Control(CallControl::Played { sentence, done }) => {
+                self.heard = sentence;
+                if done {
+                    self.sounding = false;
+                    self.quiet_since = Instant::now();
+                }
+            }
+            Order::Control(CallControl::CardShown(id)) => {
+                if let Some(asked) = &mut self.asked
+                    && asked.id == id
+                {
+                    asked.shown = true;
+                }
+            }
+            Order::Back(news) => {
+                self.news = Some(news);
+                self.told = None;
+                self.fallen = None;
+                self.quiet_since = Instant::now();
+                self.inner.calls.hold(&self.id, false);
+            }
+        }
+        None
+    }
+
+    /// The line fell: the call waits for it for a while, and what was being said to it ends.
+    fn fall(&mut self) {
+        self.news = None;
+        self.fallen = Some(Instant::now());
+        self.asking = None;
+        self.hush();
+        self.inner.calls.hold(&self.id, true);
+        for _ in 0..SILENT_FRAMES {
+            self.inner.calls.feed(&self.id, silence());
+        }
+    }
+
+    async fn see(&mut self, event: Event) -> Option<CallEnd> {
+        match event {
+            Event::Message {
+                conversation_id,
+                message,
+            } if conversation_id == self.conversation_id
+                && message.open
+                && message.agent_id.as_ref() == Some(&self.agent_id)
+                && self.answer.as_ref() != Some(&message.id) =>
+            {
+                self.answer = Some(message.id);
+                self.splitter = Splitter::default();
+                self.hushed = false;
+                self.awaiting = false;
+                self.take(&message.text).await;
+            }
+            Event::Text {
+                message_id, text, ..
+            } if self.answer.as_ref() == Some(&message_id) => self.take(&text).await,
+            Event::Closed { message_id, .. } if self.answer.as_ref() == Some(&message_id) => {
+                self.answer = None;
+                if !self.hushed {
+                    let shown = self.splitter.shown.len();
+                    for sentence in self.splitter.end() {
+                        self.say(sentence);
+                    }
+                    self.show(shown).await;
+                }
+            }
+            Event::Approval {
+                conversation_id,
+                approval,
+                ..
+            } if conversation_id == self.conversation_id => {
+                let asked = self.asked.as_ref().is_some_and(|one| one.id == approval.id);
+                if approval.answer.is_some() {
+                    if asked {
+                        self.asked = None;
+                    }
+                } else if !asked {
+                    let lines = lines(self.caller.language);
+                    let line = match self.inner.calls.speakable(&approval.id) {
+                        true => lines.may_it,
+                        false => lines.needs_a_touch,
+                    };
+                    self.asked = Some(Asked {
+                        id: approval.id,
+                        shown: false,
+                    });
+                    self.say(line.to_owned());
+                }
+            }
+            Event::Activities {
+                conversation_id,
+                activities,
+            } if conversation_id == self.conversation_id => {
+                let mine = activities.iter().find(|one| one.agent_id == self.agent_id);
+                self.working = matches!(
+                    mine.map(|one| &one.state),
+                    Some(ActivityState::Working { .. } | ActivityState::Queued { .. })
+                );
+                // Nothing will answer what one of these is told of.
+                if matches!(
+                    mine.map(|one| &one.state),
+                    Some(
+                        ActivityState::Limit { .. }
+                            | ActivityState::Failed(_)
+                            | ActivityState::Paused { .. }
+                            | ActivityState::Stopped
+                            | ActivityState::Done { .. }
+                    )
+                ) {
+                    self.awaiting = false;
+                }
+            }
+            Event::Removed { conversation_id } if conversation_id == self.conversation_id => {
+                return Some(CallEnd::Gone);
+            }
+            _ => {}
+        }
+        None
+    }
+
+    async fn take(&mut self, text: &str) {
+        if self.hushed {
+            return;
+        }
+        let shown = self.splitter.shown.len();
+        for sentence in self.splitter.push(text) {
+            if spoken::language_of(&sentence) == Some(Language::En) {
+                let inner = Arc::clone(&self.inner);
+                let text = sentence.clone();
+                self.inner
+                    .spawn(async move { inner.want_voice_of(&text).await });
+            }
+            self.say(sentence);
+        }
+        self.show(shown).await;
+    }
+
+    async fn show(&self, shown_before: usize) {
+        if self.splitter.shown.len() != shown_before {
+            self.tell(CallNews::Shown(self.splitter.shown.clone()))
+                .await;
+        }
+    }
+
+    async fn finish(mut self, end: CallEnd) {
+        self.hush();
+        let ended = self
+            .inner
+            .store
+            .end_call(self.id.clone(), now(), end.name());
+        if let Err(error) = ended.await {
+            log("could not keep the end of a call", &error);
+        }
+        self.inner.calls.remove(&self.id);
+        self.tell(CallNews::Ended(end)).await;
+        self.inner.tell_calls(self.conversation_id.clone()).await;
+        self.inner
+            .sum_up(self.id, self.conversation_id, self.caller.person)
+            .await;
+    }
+}
+
+/// Waits until who takes the news lets go of them; forever while the line is down.
+async fn dropped(news: Option<mpsc::Sender<CallNews>>) {
+    match news {
+        Some(news) => news.closed().await,
+        None => std::future::pending().await,
+    }
+}
+
+fn silence() -> Vec<u8> {
+    // A tenth of a second of 16-bit samples.
+    vec![0; HEARD_RATE as usize / 5]
+}
+
+fn speaker_of(inner: &Inner, language: Language) -> Speaker {
+    // A call only starts where there is a voice.
+    let client = inner.voice_client().ok().cloned();
+    Speaker::new(client, language)
+}

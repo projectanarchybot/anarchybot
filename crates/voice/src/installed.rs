@@ -14,21 +14,23 @@ use std::{
 
 use anarchy_platform::{files, machine};
 use anarchy_tools::{DownloadError, Http, download};
-use tokio::sync::mpsc::Sender;
+use tokio::sync::mpsc::{Receiver, Sender};
 use tokio_util::sync::CancellationToken;
 
 use crate::{
     archive,
-    catalogue::{File, HEARING, PROGRAM, SPEAKING},
+    catalogue::{ENGLISH, File, HEARING, LIVE, PROGRAM, SPEAKING},
     engine::Engine,
-    protocol::{Failure, Part, PartKind, State, Status, Unable},
+    protocol::{Failure, Heard, Language, Part, PartKind, State, Status, Unable},
     speaking::{PROGRAM_NAME, Speaker},
 };
 
 /// Written last, so that it being there says everything else is.
-pub(crate) const CONFIG: &str = "voice.yaml";
+const CONFIG: &str = "voice.yaml";
+/// The same, of English.
+const ENGLISH_CONFIG: &str = "voice-en.yaml";
 const LEAST_PROCESSORS: usize = 2;
-/// Both models together take about half of this.
+/// The models together take about half of this.
 const LEAST_MEMORY: u64 = 3 * 1000 * 1000 * 1000;
 /// Left free on the disk after everything is there.
 const SPARE_DISK: u64 = 500 * 1000 * 1000;
@@ -41,9 +43,13 @@ pub struct Installed {
     done: AtomicU64,
     installing: AtomicBool,
     failed: Mutex<Option<Failure>>,
-    speaker: tokio::sync::Mutex<Option<Speaker>>,
+    total: AtomicU64,
+    /// One for each language spoken so far.
+    speakers: tokio::sync::Mutex<[Option<Speaker>; 2]>,
     #[cfg(feature = "sherpa")]
     ears: Arc<Mutex<Option<crate::hearing::Ears>>>,
+    #[cfg(feature = "sherpa")]
+    live: Arc<Mutex<Option<Arc<crate::live::Live>>>>,
 }
 
 impl Installed {
@@ -54,9 +60,12 @@ impl Installed {
             done: AtomicU64::new(0),
             installing: AtomicBool::new(false),
             failed: Mutex::default(),
-            speaker: tokio::sync::Mutex::default(),
+            total: AtomicU64::new(0),
+            speakers: tokio::sync::Mutex::default(),
             #[cfg(feature = "sherpa")]
             ears: Arc::default(),
+            #[cfg(feature = "sherpa")]
+            live: Arc::default(),
         }
     }
 
@@ -64,11 +73,40 @@ impl Installed {
         self.folder.join(CONFIG).is_file()
     }
 
-    async fn fetch(&self, cancel: &CancellationToken) -> Result<(), Failure> {
+    fn has(&self, files: &[File]) -> bool {
+        let whole = |file: &File| {
+            fs::metadata(self.folder.join(file.name)).is_ok_and(|found| found.len() == file.bytes)
+        };
+        files.iter().all(whole)
+    }
+
+    fn parts(&self) -> Vec<Part> {
+        let weight = |files: &[File]| files.iter().map(|file| file.bytes).sum::<u64>();
+        let part = |kind, bytes, there| Part { kind, bytes, there };
+        let whole = self.whole();
+        vec![
+            part(PartKind::Hearing, weight(HEARING), whole),
+            part(
+                PartKind::Speaking,
+                weight(SPEAKING) + PROGRAM.map_or(0, |program| program.bytes),
+                whole,
+            ),
+            part(PartKind::Live, weight(LIVE), self.has(LIVE)),
+            part(
+                PartKind::English,
+                weight(ENGLISH),
+                self.folder.join(ENGLISH_CONFIG).is_file(),
+            ),
+        ]
+    }
+
+    async fn fetch(&self, english: bool, cancel: &CancellationToken) -> Result<(), Failure> {
         let program = PROGRAM.ok_or(Failure::Broken)?;
         fs::create_dir_all(&self.folder).map_err(|error| written(&error))?;
         let free = machine::free_space(&self.folder).map_err(|_| Failure::Disk)?;
-        let present: u64 = wanted()
+        let total: u64 = wanted(english).map(|file| file.bytes).sum();
+        self.total.store(total, Ordering::Relaxed);
+        let present: u64 = wanted(english)
             .filter_map(|file| {
                 let name = self.folder.join(file.name);
                 let part = self.folder.join(format!("{}.part", file.name));
@@ -78,11 +116,11 @@ impl Installed {
                     .map(|found| found.len().min(file.bytes))
             })
             .sum();
-        if free < total().saturating_sub(present) + SPARE_DISK {
+        if free < total.saturating_sub(present) + SPARE_DISK {
             return Err(Failure::Disk);
         }
         let http = Http::guarded().map_err(|_| Failure::Network)?;
-        for file in wanted() {
+        for file in wanted(english) {
             let into = self.folder.join(file.name);
             download(&http, file.wanted(), &into, &self.done, cancel)
                 .await
@@ -95,7 +133,10 @@ impl Installed {
         let folder = self.folder.clone();
         tokio::task::spawn_blocking(move || {
             unpack(&folder.join(program.name), &folder.join(PROGRAM_NAME))?;
-            configure(&folder)
+            if english {
+                configure(&folder, "english.yaml", ENGLISH_CONFIG, "en-")?;
+            }
+            configure(&folder, "portuguese.yaml", CONFIG, "")
         })
         .await
         .map_err(|_| Failure::Broken)?
@@ -104,26 +145,10 @@ impl Installed {
 }
 
 /// Everything that is downloaded.
-fn wanted() -> impl Iterator<Item = File> {
-    HEARING.iter().chain(SPEAKING).copied().chain(PROGRAM)
-}
-
-fn total() -> u64 {
-    wanted().map(|file| file.bytes).sum()
-}
-
-fn parts() -> Vec<Part> {
-    let weight = |files: &[File]| files.iter().map(|file| file.bytes).sum::<u64>();
-    vec![
-        Part {
-            kind: PartKind::Hearing,
-            bytes: weight(HEARING),
-        },
-        Part {
-            kind: PartKind::Speaking,
-            bytes: weight(SPEAKING) + PROGRAM.map_or(0, |program| program.bytes),
-        },
-    ]
+fn wanted(english: bool) -> impl Iterator<Item = File> {
+    let english = if english { ENGLISH } else { &[] };
+    let files = HEARING.iter().chain(SPEAKING).chain(LIVE).chain(english);
+    files.copied().chain(PROGRAM)
 }
 
 fn written(error: &io::Error) -> Failure {
@@ -152,13 +177,13 @@ fn unpack(archive: &Path, into: &Path) -> io::Result<()> {
     })
 }
 
-/// Points the configuration of the model at the files here, so that it asks the network nothing.
-fn configure(folder: &Path) -> io::Result<()> {
-    let given = fs::read_to_string(folder.join("portuguese.yaml"))?;
-    fs::write(folder.join(CONFIG), local(&given))
+/// Points the configuration of a model at the files here, so that it asks the network nothing.
+fn configure(folder: &Path, given: &str, into: &str, prefix: &str) -> io::Result<()> {
+    let given = fs::read_to_string(folder.join(given))?;
+    fs::write(folder.join(into), local(&given, prefix))
 }
 
-fn local(config: &str) -> String {
+fn local(config: &str, prefix: &str) -> String {
     const PLACES: [(&str, &str); 3] = [
         ("weights_path:", "model.safetensors"),
         ("weights_path_without_voice_cloning:", "model.safetensors"),
@@ -170,7 +195,7 @@ fn local(config: &str) -> String {
         match PLACES.iter().find(|(key, _)| trimmed.starts_with(key)) {
             Some((key, file)) => {
                 let indent = &line[..line.len() - trimmed.len()];
-                out.extend([indent, key, " ", file]);
+                out.extend([indent, key, " ", prefix, file]);
             }
             None => out.push_str(line),
         }
@@ -200,7 +225,7 @@ impl Engine for Installed {
         let state = if self.installing.load(Ordering::Relaxed) {
             State::Installing {
                 done: self.done.load(Ordering::Relaxed),
-                total: total(),
+                total: self.total.load(Ordering::Relaxed),
             }
         } else if let Some(why) = unable() {
             State::Unable { why }
@@ -213,12 +238,14 @@ impl Engine for Installed {
         };
         Status {
             state,
-            parts: parts(),
+            ready: self.whole() && unable().is_none(),
+            parts: self.parts(),
         }
     }
 
     fn install(
         self: Arc<Self>,
+        english: bool,
         cancel: CancellationToken,
     ) -> impl Future<Output = Result<(), Failure>> + Send + 'static {
         let already = self.installing.swap(true, Ordering::Relaxed);
@@ -233,7 +260,7 @@ impl Engine for Installed {
             // Cancelled by the person, it is no failure.
             let fetched = tokio::select! {
                 () = cancel.cancelled() => Ok(()),
-                fetched = self.fetch(&cancel) => fetched,
+                fetched = self.fetch(english, &cancel) => fetched,
             };
             let fetched = if cancel.is_cancelled() {
                 Ok(())
@@ -247,9 +274,12 @@ impl Engine for Installed {
     }
 
     async fn remove(&self) -> Result<(), Failure> {
-        self.speaker.lock().await.take();
+        *self.speakers.lock().await = [None, None];
         #[cfg(feature = "sherpa")]
-        lock(&self.ears).take();
+        {
+            lock(&self.ears).take();
+            lock(&self.live).take();
+        }
         *lock(&self.failed) = None;
         match tokio::fs::remove_dir_all(&self.folder).await {
             Err(error) if error.kind() != io::ErrorKind::NotFound => Err(written(&error)),
@@ -280,20 +310,67 @@ impl Engine for Installed {
         Err(Failure::Broken)
     }
 
-    async fn speak(&self, sentence: String, sound: Sender<Vec<u8>>) -> Result<(), Failure> {
+    async fn speak(
+        &self,
+        sentence: String,
+        language: Language,
+        sound: Sender<Vec<u8>>,
+    ) -> Result<(), Failure> {
         if !self.whole() {
             return Err(Failure::Off);
         }
+        // Without the voice of English, the one there is reads it.
+        let english = language == Language::En && self.folder.join(ENGLISH_CONFIG).is_file();
+        let (config, voice) = match english {
+            true => (ENGLISH_CONFIG, "en-eve.safetensors"),
+            false => (CONFIG, "eve.safetensors"),
+        };
         // One sentence at a time, as the model makes them.
-        let mut speaker = self.speaker.lock().await;
-        if !speaker.as_mut().is_some_and(Speaker::running) {
-            *speaker = None;
+        let mut speakers = self.speakers.lock().await;
+        let slot = &mut speakers[usize::from(english)];
+        if !slot.as_mut().is_some_and(Speaker::running) {
+            *slot = None;
         }
-        let speaker = match &mut *speaker {
+        let speaker = match slot {
             Some(speaker) => speaker,
-            other => other.insert(Speaker::start(&self.folder).await?),
+            other => other.insert(Speaker::start(&self.folder, config, voice).await?),
         };
         speaker.speak(&sentence, &sound).await
+    }
+
+    #[cfg(feature = "sherpa")]
+    async fn listen(
+        &self,
+        language: Language,
+        sound: Receiver<Vec<u8>>,
+        heard: Sender<Heard>,
+    ) -> Result<(), Failure> {
+        if !self.has(LIVE) {
+            return Err(Failure::Off);
+        }
+        let (folder, live) = (self.folder.clone(), Arc::clone(&self.live));
+        tokio::task::spawn_blocking(move || {
+            let live = {
+                let mut live = lock(&live);
+                match &*live {
+                    Some(live) => Arc::clone(live),
+                    None => Arc::clone(live.insert(Arc::new(crate::live::Live::load(&folder)?))),
+                }
+            };
+            live.listen(language, sound, &heard)
+        })
+        .await
+        .map_err(|_| Failure::Broken)?
+    }
+
+    #[cfg(not(feature = "sherpa"))]
+    async fn listen(
+        &self,
+        _: Language,
+        _: Receiver<Vec<u8>>,
+        _: Sender<Heard>,
+    ) -> Result<(), Failure> {
+        Err(Failure::Broken)
     }
 }
 
@@ -305,14 +382,14 @@ mod tests {
     fn the_configuration_points_at_the_files_here() {
         let given = "weights_path: hf://a/b@c\nflow_lm:\n  lookup_table:\n    tokenizer: tokenizers\n    tokenizer_path: hf://d/e@f\n";
         assert_eq!(
-            local(given),
+            local(given, ""),
             "weights_path: model.safetensors\nflow_lm:\n  lookup_table:\n    tokenizer: tokenizers\n    tokenizer_path: tokenizer.json\n",
         );
     }
 
     #[test]
     fn every_file_has_a_sum_and_an_encrypted_address() {
-        for file in wanted() {
+        for file in wanted(english) {
             assert_eq!(file.sha256.len(), 64, "{}", file.name);
             assert!(file.address.starts_with("https://"), "{}", file.name);
         }

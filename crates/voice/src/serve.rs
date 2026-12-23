@@ -6,7 +6,7 @@ use std::{
 };
 
 use tokio::{
-    io::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader},
+    io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader},
     sync::mpsc,
     task::JoinSet,
     time::timeout,
@@ -15,7 +15,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::{
     engine::Engine,
-    protocol::{Ask, Failure, Language, Reply, Request, Tell},
+    protocol::{Ask, Failure, Heard, Language, Reply, Request, Tell},
     spoken,
 };
 
@@ -23,6 +23,10 @@ use crate::{
 pub const IDLE: Duration = Duration::from_secs(10 * 60);
 /// Pieces of sound that may wait to be written before the model waits too.
 const PIECES: usize = 8;
+/// Frames of sound that may wait to be heard. Beyond them, the sound is lost rather than late.
+const FRAMES: usize = 64;
+/// More than any frame the server sends.
+const LARGEST_FRAME: usize = 64 * 1024;
 
 /// What goes out: a line, and the sound that follows it.
 type Out = (Reply, Vec<u8>);
@@ -52,7 +56,7 @@ pub async fn program<E: Engine>(name: &str, engine: impl FnOnce(PathBuf) -> E) -
 /// Fails when what comes in cannot be read or what goes out cannot be written.
 pub async fn serve<E: Engine>(
     engine: Arc<E>,
-    input: impl AsyncRead + Unpin,
+    input: impl AsyncRead + Unpin + Send + 'static,
     output: impl AsyncWrite + Unpin + Send + 'static,
     idle: Duration,
 ) -> io::Result<()> {
@@ -69,29 +73,37 @@ pub async fn serve<E: Engine>(
         Ok::<_, io::Error>(())
     });
 
-    let mut lines = BufReader::new(input).lines();
+    // A task of its own reads, so that waiting can be cut short without losing half a frame.
+    let (asked, mut requests) = mpsc::channel(PIECES);
+    let reader = tokio::spawn(read(input, asked));
+    let mut listening = HashMap::<u64, mpsc::Sender<Vec<u8>>>::new();
     let mut running = JoinSet::new();
     let mut stops = HashMap::<u64, CancellationToken>::new();
     let installing = Arc::new(std::sync::Mutex::new(CancellationToken::new()));
     loop {
-        let line = tokio::select! {
-            line = timeout(idle, lines.next_line()) => match line {
-                Ok(line) => line?,
+        let next = tokio::select! {
+            next = timeout(idle, requests.recv()) => match next {
+                Ok(next) => next,
                 // Left alone, unless something long is still being done.
                 Err(_) if running.is_empty() => break,
                 Err(_) => continue,
             },
             Some(_) = running.join_next(), if !running.is_empty() => continue,
         };
-        let Some(line) = line else { break };
-        let Ok(Request { id, ask }) = serde_json::from_str(&line) else {
-            continue;
+        let Some((Request { id, ask }, frame)) = next else {
+            break;
         };
         stops.retain(|_, stop| !stop.is_cancelled());
         let (engine, out) = (Arc::clone(&engine), out.clone());
         match ask {
             Ask::Status => tell(&out, id, Tell::Status(engine.status())).await,
+            Ask::Frames { of, .. } => {
+                if let Some(sound) = listening.get(&of) {
+                    let _ = sound.try_send(frame);
+                }
+            }
             Ask::Stop { of } => {
+                listening.remove(&of);
                 if let Some(stop) = stops.remove(&of) {
                     stop.cancel();
                 }
@@ -100,10 +112,10 @@ pub async fn serve<E: Engine>(
                 lock(&installing).cancel();
                 tell(&out, id, Tell::Done).await;
             }
-            Ask::Install => {
+            Ask::Install { english } => {
                 let cancel = CancellationToken::new();
                 lock(&installing).clone_from(&cancel);
-                let install = engine.install(cancel);
+                let install = engine.install(english, cancel);
                 running.spawn(async move {
                     tell(&out, id, finished(install.await)).await;
                 });
@@ -136,11 +148,61 @@ pub async fn serve<E: Engine>(
                     tell(&out, id, finished(done)).await;
                 });
             }
+            Ask::Listen { language } => {
+                let (sound, frames) = mpsc::channel(FRAMES);
+                listening.insert(id, sound);
+                running.spawn(async move {
+                    let (heard, mut told) = mpsc::channel(PIECES);
+                    let forward = async {
+                        while let Some(heard) = told.recv().await {
+                            let what = match heard {
+                                Heard::Speech => Tell::Speech,
+                                Heard::Partial(text) => Tell::Partial { text },
+                                Heard::Said(text) => Tell::Said { text },
+                            };
+                            tell(&out, id, what).await;
+                        }
+                    };
+                    let (done, ()) = tokio::join!(engine.listen(language, frames, heard), forward);
+                    tell(&out, id, finished(done)).await;
+                });
+            }
         }
     }
+    reader.abort();
+    listening.clear();
     running.shutdown().await;
     drop(out);
     writer.await.map_err(io::Error::other)?
+}
+
+/// The requests, each with the sound that follows it, until the input ends or makes no sense.
+async fn read(
+    input: impl AsyncRead + Unpin,
+    asked: mpsc::Sender<(Request, Vec<u8>)>,
+) -> io::Result<()> {
+    let mut input = BufReader::new(input);
+    let mut line = String::new();
+    loop {
+        line.clear();
+        if input.read_line(&mut line).await? == 0 {
+            return Ok(());
+        }
+        let Ok(request) = serde_json::from_str::<Request>(&line) else {
+            continue;
+        };
+        let mut frame = Vec::new();
+        if let Ask::Frames { bytes, .. } = request.ask {
+            if bytes > LARGEST_FRAME {
+                return Err(io::ErrorKind::InvalidData.into());
+            }
+            frame.resize(bytes, 0);
+            input.read_exact(&mut frame).await?;
+        }
+        if asked.send((request, frame)).await.is_err() {
+            return Ok(());
+        }
+    }
 }
 
 async fn speak<E: Engine>(
@@ -150,6 +212,7 @@ async fn speak<E: Engine>(
     text: &str,
     language: Language,
 ) -> Result<(), Failure> {
+    let language = spoken::language_of(text).unwrap_or(language);
     for sentence in spoken::sentences(text, language) {
         let (sound, mut pieces) = mpsc::channel::<Vec<u8>>(PIECES);
         let forward = async {
@@ -164,7 +227,7 @@ async fn speak<E: Engine>(
                 }
             }
         };
-        let (made, ()) = tokio::join!(engine.speak(sentence, sound), forward);
+        let (made, ()) = tokio::join!(engine.speak(sentence, language, sound), forward);
         made?;
     }
     Ok(())

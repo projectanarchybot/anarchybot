@@ -7,6 +7,8 @@ use serde::{Deserialize, Serialize};
 
 /// What is spoken comes as 16-bit samples of one channel, this many a second.
 pub const SAMPLE_RATE: u32 = 24_000;
+/// What is heard comes as 16-bit samples of one channel, this many a second.
+pub const HEARD_RATE: u32 = 16_000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -26,7 +28,11 @@ pub(crate) struct Request {
 #[serde(tag = "ask", rename_all = "camelCase")]
 pub(crate) enum Ask {
     Status,
-    Install,
+    Install {
+        /// The voice of English too.
+        #[serde(default)]
+        english: bool,
+    },
     CancelInstall,
     Remove,
     Hear {
@@ -35,7 +41,17 @@ pub(crate) enum Ask {
     },
     Speak {
         text: String,
+        /// Of who asks, for a text that does not show its own.
         language: Language,
+    },
+    /// Hears as the person speaks: the sound follows in `frames`, until `stop`.
+    Listen {
+        language: Language,
+    },
+    /// Followed by that many bytes of sound: 16-bit samples of one channel, at [`HEARD_RATE`].
+    Frames {
+        of: u64,
+        bytes: usize,
     },
     /// The sound of the request with this id is not wanted any more.
     Stop {
@@ -54,10 +70,26 @@ pub(crate) struct Reply {
 #[serde(tag = "tell", rename_all = "camelCase")]
 pub(crate) enum Tell {
     Status(Status),
-    Heard { texts: Vec<String> },
-    Sound { bytes: usize },
+    Heard {
+        texts: Vec<String>,
+    },
+    Sound {
+        bytes: usize,
+    },
+    /// The person has been speaking for a while: not a cough.
+    Speech,
+    /// What was understood so far of what is being said.
+    Partial {
+        text: String,
+    },
+    /// The person ended what they were saying.
+    Said {
+        text: String,
+    },
     Done,
-    Failed { why: Failure },
+    Failed {
+        why: Failure,
+    },
 }
 
 /// How the voice stands on this machine.
@@ -66,6 +98,8 @@ pub(crate) enum Tell {
 pub struct Status {
     #[serde(flatten)]
     pub state: State,
+    /// Whether it can speak and hear, which more being downloaded does not change.
+    pub ready: bool,
     /// What is downloaded, and what each part weighs.
     pub parts: Vec<Part>,
 }
@@ -93,6 +127,8 @@ pub enum State {
 pub struct Part {
     pub kind: PartKind,
     pub bytes: u64,
+    /// Already on this machine.
+    pub there: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -100,6 +136,9 @@ pub struct Part {
 pub enum PartKind {
     Hearing,
     Speaking,
+    /// The hearing of a call.
+    Live,
+    English,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -108,6 +147,15 @@ pub enum Unable {
     Platform,
     Processor,
     Memory,
+}
+
+/// What the live hearing tells.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Heard {
+    /// The person has been speaking for a while.
+    Speech,
+    Partial(String),
+    Said(String),
 }
 
 /// Why something asked did not happen, as far as the person can do anything about it.

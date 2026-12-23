@@ -128,6 +128,11 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::StopAwaitingMail { .. }
         | Command::SetAutomation { .. }
         | Command::Send { .. }
+        | Command::CallStart { .. }
+        | Command::CallBack { .. }
+        | Command::CallHangUp { .. }
+        | Command::CallPlayed { .. }
+        | Command::CallCardShown { .. }
         | Command::StartItem { .. }
         | Command::Steer { .. }
         | Command::Stop { .. }
@@ -190,7 +195,7 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::TestProvider { .. }
         | Command::UseAccount { .. }
         | Command::VoiceCancel
-        | Command::VoiceInstall
+        | Command::VoiceInstall { .. }
         | Command::VoiceRemove => Role::Owner,
     }
 }

@@ -680,10 +680,14 @@ impl Inner {
             None => told,
         };
         let told = with_answers(told, &turn.answered);
+        let call = self.calls.note(&turn.conversation_id, &turn.agent.id);
+        let in_call = call.is_some();
+        let call = call.unwrap_or_default();
         let news = with_interruption(told, interrupted, &turn.unfinished)
             + &self.files.told(&turn.conversation_id, &turn.files, false)
             + &changes
-            + &day;
+            + &day
+            + &call;
         let answer = self
             .engines
             .answer(
@@ -693,6 +697,7 @@ impl Inner {
                     session,
                     briefing: &began,
                     prompt: &news,
+                    in_call,
                 },
                 &files,
                 stop,
@@ -717,6 +722,7 @@ impl Inner {
                 with_interruption(story, interrupted, &turn.unfinished)
                     + &self.files.told(&turn.conversation_id, &turn.files, true)
                     + &day
+                    + &call
             }
             Err(error) => {
                 log("could not read the conversation again", &error);
@@ -735,6 +741,7 @@ impl Inner {
                     session: None,
                     briefing: &current,
                     prompt: &story,
+                    in_call,
                 },
                 &files,
                 stop,

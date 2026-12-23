@@ -19,7 +19,7 @@ use axum::extract::ws::{Utf8Bytes, close_code};
 use crate::{
     App, folders, http,
     hub::{Moment, Tab},
-    oauth, roles, settings,
+    oauth, roles, settings, talking,
     wire::{
         CallAddress, Change, ClientTyped, Command, Conversation, Doing, Findings, Listed, Notice,
         Older, Payload, Reason, Refusal, Shown, Stamped, Written, frame,
@@ -45,6 +45,8 @@ pub(crate) struct Session {
     /// Where its new conversations go.
     project: Option<ProjectId>,
     seen: Instant,
+    /// The call this tab is in.
+    pub(crate) call: Option<talking::Held>,
 }
 
 impl Drop for Session {
@@ -63,6 +65,7 @@ impl Session {
             origin,
             project: None,
             seen: Instant::now(),
+            call: None,
         }
     }
 
@@ -330,8 +333,13 @@ impl Session {
                 return self.settings_later(request, false, ready(done));
             }
             Command::AccountLimits => return self.account_limits(request),
+            command @ (Command::CallStart { .. }
+            | Command::CallBack { .. }
+            | Command::CallHangUp { .. }
+            | Command::CallPlayed { .. }
+            | Command::CallCardShown { .. }) => self.in_call(command).await,
             command @ (Command::Voice
-            | Command::VoiceInstall
+            | Command::VoiceInstall { .. }
             | Command::VoiceCancel
             | Command::VoiceRemove) => return self.voice(request, command),
             command @ (Command::Terminals
@@ -994,8 +1002,13 @@ impl Session {
             | Command::SetKeptPercent { .. }
             | Command::SetSpare { .. }
             | Command::AccountLimits
+            | Command::CallStart { .. }
+            | Command::CallBack { .. }
+            | Command::CallHangUp { .. }
+            | Command::CallPlayed { .. }
+            | Command::CallCardShown { .. }
             | Command::Voice
-            | Command::VoiceInstall
+            | Command::VoiceInstall { .. }
             | Command::VoiceCancel
             | Command::VoiceRemove
             | Command::Subscribe { .. }
@@ -1227,7 +1240,7 @@ impl Session {
         self.app.spawn(async move {
             let core = &app.core;
             let status = match command {
-                Command::VoiceInstall => core.voice_install().await,
+                Command::VoiceInstall { english } => core.voice_install(english).await,
                 Command::VoiceCancel => core.voice_cancel().await,
                 Command::VoiceRemove => core.voice_remove().await,
                 _ => core.voice_status().await,
@@ -1377,6 +1390,7 @@ fn snapshot(moment: &Moment, open: OpenConversation) -> Utf8Bytes {
         activities,
         attachments,
         changes,
+        calls,
     } = open;
     moment.settle(&mut latest.messages);
     let change = Change::Conversation {
@@ -1389,6 +1403,7 @@ fn snapshot(moment: &Moment, open: OpenConversation) -> Utf8Bytes {
             activities: activities.into_iter().map(Doing::from).collect(),
             attachments,
             changes,
+            calls,
         },
     };
     frame(&Stamped {

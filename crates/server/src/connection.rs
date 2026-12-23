@@ -96,6 +96,10 @@ async fn write(
                         unread.fetch_sub(frame.len(), Ordering::Relaxed);
                         sink.feed(Message::Text(frame)).await?;
                     }
+                    Out::Sound(sound) => {
+                        unread.fetch_sub(sound.len(), Ordering::Relaxed);
+                        sink.feed(Message::Binary(sound.into())).await?;
+                    }
                     Out::Close(code) => {
                         let reason = Utf8Bytes::default();
                         let goodbye = code.map(|code| CloseFrame { code, reason });
@@ -127,13 +131,14 @@ async fn read(
 ) -> Option<u16> {
     let first = tokio::select! {
         () = gone.cancelled() => return None,
-        first = timeout(START_WITHIN, incoming.next_text()) => first,
+        first = timeout(START_WITHIN, incoming.next()) => first,
     };
     let Ok(first) = first else {
         return Some(close_code::POLICY);
     };
     let text = match first {
-        Ok(text) => text,
+        Ok(Said::Text(text)) => text,
+        Ok(Said::Sound(_)) => return Some(close_code::POLICY),
         Err(code) => return code,
     };
     let Ok(Command::Start {
@@ -165,10 +170,16 @@ async fn read(
                 }
                 continue;
             }
-            next = incoming.next_text() => next,
+            next = incoming.next() => next,
         };
         let text = match next {
-            Ok(text) => text,
+            Ok(Said::Text(text)) => text,
+            Ok(Said::Sound(sound)) => {
+                if !session.sound(sound) {
+                    return Some(close_code::POLICY);
+                }
+                continue;
+            }
             Err(code) => return code,
         };
         let Ok(Request { request, command }) = serde_json::from_str(&text) else {
@@ -186,6 +197,13 @@ async fn read(
     }
 }
 
+/// A frame with something in it.
+enum Said {
+    Text(Utf8Bytes),
+    /// What a microphone takes, in a call.
+    Sound(Bytes),
+}
+
 struct Incoming {
     stream: SplitStream<WebSocket>,
     /// A tab that says nothing for this long, not even to answer a ping, is gone.
@@ -194,15 +212,16 @@ struct Incoming {
 
 impl Incoming {
     /// The next frame with something in it, or why there will be none.
-    async fn next_text(&mut self) -> Result<Utf8Bytes, Option<u16>> {
+    async fn next(&mut self) -> Result<Said, Option<u16>> {
         loop {
             // Pings and pongs count as signs of life.
             match timeout(self.silence, self.stream.next()).await {
-                Ok(Some(Ok(Message::Text(text)))) => return Ok(text),
+                Ok(Some(Ok(Message::Text(text)))) => return Ok(Said::Text(text)),
+                Ok(Some(Ok(Message::Binary(sound)))) => return Ok(Said::Sound(sound)),
                 Ok(Some(Ok(Message::Ping(_) | Message::Pong(_)))) => {}
                 Ok(Some(Ok(Message::Close(_))) | None) => return Err(None),
                 // A frame too big or out of the protocol.
-                Ok(Some(Ok(Message::Binary(_)) | Err(_))) => return Err(Some(close_code::POLICY)),
+                Ok(Some(Err(_))) => return Err(Some(close_code::POLICY)),
                 Err(_) => return Err(None),
             }
         }
