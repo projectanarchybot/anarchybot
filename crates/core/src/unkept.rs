@@ -7,7 +7,7 @@
 
 use std::{
     collections::HashMap,
-    sync::{PoisonError, RwLock},
+    sync::{Arc, PoisonError, RwLock},
 };
 
 use anarchy_store::{
@@ -110,7 +110,7 @@ impl Core {
 
 impl Inner {
     /// Ends the ones quiet since `before`, with everything they left.
-    pub(crate) async fn end_unkept(&self, before: i64) {
+    pub(crate) async fn end_unkept(self: &Arc<Self>, before: i64) {
         let ids = match self.store.unkept_idle_since(before).await {
             Ok(ids) => ids,
             Err(error) => {
@@ -125,7 +125,7 @@ impl Inner {
         }
     }
 
-    pub(crate) async fn end_idle_unkept(&self) {
+    pub(crate) async fn end_idle_unkept(self: &Arc<Self>) {
         self.end_unkept(now() - LEFT_FOR).await;
     }
 }

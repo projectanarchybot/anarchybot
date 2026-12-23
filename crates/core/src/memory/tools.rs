@@ -315,7 +315,7 @@ impl Desk {
                 item.id,
                 item.kind,
                 one_line(&item.title),
-                item.date.as_deref().unwrap_or_default()
+                item.day.as_deref().unwrap_or_default()
             );
         }
         for one in documents.into_iter().take(EACH) {
