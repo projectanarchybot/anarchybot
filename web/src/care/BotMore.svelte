@@ -9,8 +9,10 @@
   import { untilAt } from './hours'
   import RetireDialog from './RetireDialog.svelte'
 
-  type Props = { agent: Agent; main: boolean; onretired: () => void }
-  let { agent, main, onretired }: Props = $props()
+  type Item = { name: string; chosen: () => void }
+  /** `first` is what else the page of the bot offers, before what looks after it. */
+  type Props = { agent: Agent; main: boolean; first: Item[]; onretired: () => void }
+  let { agent, main, first, onretired }: Props = $props()
 
   const app = useApp()
   const hidden = $derived(app.order.hidden?.includes(agent.id) === true)
@@ -43,7 +45,7 @@
   )
 </script>
 
-<RowMenu label={t.care.more} size={44} {items} />
+<RowMenu label={t.care.more} size={44} items={[...first, ...items]} />
 {#if failure}<Alert>{failure}</Alert>{/if}
 {#if retiring}
   <RetireDialog

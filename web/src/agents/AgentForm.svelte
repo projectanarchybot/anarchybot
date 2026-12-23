@@ -1,3 +1,11 @@
+<script module lang="ts">
+  import { lazy } from '../lib/lazy'
+
+  // Only when a bot is taken elsewhere, or on the page where one is made.
+  const takeAlong = lazy(() => import('../sharing/TakeAlong.svelte'))
+  const fromFile = lazy(() => import('../sharing/FromFile.svelte'))
+</script>
+
 <script lang="ts">
   import { narrow, useApp } from '../lib/app.svelte'
   import { atWork, choosable } from '../lib/agents'
@@ -49,6 +57,7 @@
   let busy = $state(false)
   let justSaved = $state(false)
   let removing = $state(false)
+  let taking = $state(false)
   /** How the assistant talks with this person, which is of the person and not of the bot. */
   let persona = $state.raw<Persona>()
   let talk = $state<Talk>('warm')
@@ -167,7 +176,15 @@
         {#if narrow.current}<span class="flex-1"></span>{:else}<h1 class="min-w-0 flex-1 truncate text-18 font-semibold">{saved?.name || t.form.newAgent}</h1>{/if}
         {#if app.participates && !isNew}
           {@render talkTo()}
-          <BotMore {agent} main={assistant} onretired={() => location.replace(app.advanced ? AGENTS : CHATS)} />
+          <BotMore
+            {agent}
+            main={assistant}
+            first={[
+              { name: t.sharing.duplicate, chosen: () => (taking = true) },
+              { name: t.sharing.download, chosen: () => (taking = true) },
+            ]}
+            onretired={() => location.replace(app.advanced ? AGENTS : CHATS)}
+          />
         {/if}
         {#if app.participates && narrow.current}{@render saveButton()}{/if}
       </header>
@@ -185,6 +202,9 @@
         {/if}
         {#if saveFailure !== undefined}
           <Alert>{t.form.notSaved} {saveFailure}</Alert>
+        {/if}
+        {#if isNew && app.participates}
+          {#await fromFile() then { default: FromFile }}<FromFile elsewhere />{/await}
         {/if}
 
         <fieldset class="contents" disabled={!app.participates}>
@@ -293,6 +313,11 @@
   {/if}
 </main>
 
+{#if taking}
+  {#await takeAlong() then { default: TakeAlong }}
+    <TakeAlong {agentId} name={agent.name} onclose={() => (taking = false)} />
+  {/await}
+{/if}
 {#if removing}
   <Confirm
     icon="trash"

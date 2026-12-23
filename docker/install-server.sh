@@ -1,6 +1,7 @@
 #!/bin/sh
 # Puts anarchy-bot on a server of one's own, reached through HTTPS by a name of the internet or by
-# the address of the server itself, on Debian 12 and 13 and Ubuntu 22.04, 24.04 and 26.04. Running it again fixes what is not right.
+# the address of the server itself, on Debian 12 and 13 and Ubuntu 22.04, 24.04 and 26.04. Running
+# it again fixes what is not right.
 #
 #   sh install-server.sh [install] [--name team.example.com|203.0.113.5] [--yes]
 #   sh install-server.sh update
@@ -54,8 +55,8 @@ done
 
 installed() { [ -f "$home/current/sum" ]; }
 in_numbers() { printf '%s' "$1" | grep -Eqx '([0-9]{1,3}\.){3}[0-9]{1,3}'; }
-# The value of a line of the settings, or nothing.
-setting() { sed -n "s/^$1=//p" "$settings" 2>/dev/null; }
+# The value of a line of the settings, or nothing, also before there are settings.
+setting() { [ ! -f "$settings" ] || sed -n "s/^$1=//p" "$settings"; }
 compose() {
     # With no name there is no server in front: the program answers by itself.
     over=

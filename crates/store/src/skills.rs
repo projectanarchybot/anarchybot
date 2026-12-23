@@ -426,7 +426,7 @@ impl Store {
 
 /// Saves what a skill says, keeping what it was before. Saving what it already is changes nothing,
 /// so that sending a change again after a lost answer is harmless.
-fn write_skill(
+pub(crate) fn write_skill(
     connection: &Connection,
     draft: &SkillDraft,
     author: Option<&AgentId>,
