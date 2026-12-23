@@ -72,7 +72,7 @@ use std::{
 use rusqlite::Connection;
 
 pub use accounts::{Account, Choices, Provider, Via, model_of};
-pub use adjustments::{Adjusted, Adjusting, Adjustment, Held, Removal};
+pub use adjustments::{Adjusted, Adjusting, Adjustment, Held, Removable};
 pub use approvals::{Ask, Settled};
 pub use automations::{
     AFTER, Automation, AutomationPlan, AutomationRun, BEFORE, BOT_DONE, BOT_FAILED, BOT_WAITS,

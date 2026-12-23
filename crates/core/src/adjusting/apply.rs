@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use anarchy_store::{
     Agent, AnswerLength, AutomationId, FlowId, Manner, NoticeKinds, NoticeWay, Persona, Quiet,
-    Removal, Routine, RoutineId, StoreError, When,
+    Removable, Routine, RoutineId, StoreError, When,
 };
 use serde_json::{Value, json};
 
@@ -122,6 +122,20 @@ impl Inner {
         Ok(found.map(|agent| agent.profile.name).unwrap_or_default())
     }
 
+    /// The notice `target` names, with every kind of its way as it stands.
+    async fn notice_kinds<'a>(
+        &self,
+        target: Option<&'a str>,
+    ) -> Result<(NoticeWay, &'a str, NoticeKinds), CoreError> {
+        let (way, kind) = notice(target)?;
+        let preferences = self.store.notice_preferences().await?;
+        let kinds = match way {
+            NoticeWay::Push => preferences.push,
+            NoticeWay::Telegram => preferences.telegram,
+        };
+        Ok((way, kind, kinds))
+    }
+
     /// What a setting is now.
     pub(crate) async fn current(
         &self,
@@ -146,12 +160,7 @@ impl Inner {
                 Current::of(if advanced { "complete" } else { "simple" })
             }
             Setting::Notices => {
-                let (way, kind) = notice(target)?;
-                let preferences = self.store.notice_preferences().await?;
-                let mut kinds = match way {
-                    NoticeWay::Push => preferences.push,
-                    NoticeWay::Telegram => preferences.telegram,
-                };
+                let (_, kind, mut kinds) = self.notice_kinds(target).await?;
                 let on = kind_in(&mut kinds, kind).is_some_and(|on| *on);
                 Current {
                     name: target.map(str::to_owned),
@@ -238,17 +247,7 @@ impl Inner {
                     None => Current::of(REMOVED),
                 }
             }
-            Setting::Keys
-            | Setting::Accounts
-            | Setting::MailAccount
-            | Setting::People
-            | Setting::Terminal
-            | Setting::Autonomy
-            | Setting::Export
-            | Setting::Providers
-            | Setting::Connectors
-            | Setting::Models
-            | Setting::Spending => return Err(CoreError::Invalid("only the person does this")),
+            _ => return Err(CoreError::Invalid("only the person does this")),
         })
     }
 
@@ -282,12 +281,7 @@ impl Inner {
             }
             Setting::Mode => core.set_advanced(person, value == "complete").await?,
             Setting::Notices => {
-                let (way, kind) = notice(target)?;
-                let preferences = self.store.notice_preferences().await?;
-                let mut kinds = match way {
-                    NoticeWay::Push => preferences.push,
-                    NoticeWay::Telegram => preferences.telegram,
-                };
+                let (way, kind, mut kinds) = self.notice_kinds(target).await?;
                 if let Some(on) = kind_in(&mut kinds, kind) {
                     *on = value == "on";
                 }
@@ -312,7 +306,7 @@ impl Inner {
             | Setting::RoutineDays
             | Setting::RoutineBot => {
                 let Some(routine) = self.routine_of(of, target).await? else {
-                    return self.put_back(Removal::Routine, kept).await.map(|()| None);
+                    return self.put_back(Removable::Routine, kept).await.map(|()| None);
                 };
                 let mut plan = routine.plan;
                 match setting {
@@ -340,7 +334,7 @@ impl Inner {
                 let all = self.store.automations(person.clone()).await?;
                 let Some(automation) = all.into_iter().find(|one| one.plan.id == id) else {
                     return self
-                        .put_back(Removal::Automation, kept)
+                        .put_back(Removable::Automation, kept)
                         .await
                         .map(|()| None);
                 };
@@ -362,20 +356,10 @@ impl Inner {
                 if value == REMOVED {
                     core.remove_flow(id_of(target)?).await?;
                 } else {
-                    self.put_back(Removal::Flow, kept).await?;
+                    self.put_back(Removable::Flow, kept).await?;
                 }
             }
-            Setting::Keys
-            | Setting::Accounts
-            | Setting::MailAccount
-            | Setting::People
-            | Setting::Terminal
-            | Setting::Autonomy
-            | Setting::Export
-            | Setting::Providers
-            | Setting::Connectors
-            | Setting::Models
-            | Setting::Spending => return Err(CoreError::Invalid("only the person does this")),
+            _ => return Err(CoreError::Invalid("only the person does this")),
         }
         Ok(None)
     }
@@ -433,14 +417,14 @@ impl Inner {
             ))
     }
 
-    async fn put_back(&self, of: Removal, kept: Option<&Value>) -> Result<(), CoreError> {
+    async fn put_back(&self, of: Removable, kept: Option<&Value>) -> Result<(), CoreError> {
         let kept = kept.ok_or(CoreError::Invalid("what was removed was not kept"))?;
         self.store.put_back(of, kept.clone()).await?;
         self.rescheduled.notify_one();
         self.tell(match of {
-            Removal::Routine => Event::Routines,
-            Removal::Automation => Event::Automations,
-            Removal::Flow => Event::Flows,
+            Removable::Routine => Event::Routines,
+            Removable::Automation => Event::Automations,
+            Removable::Flow => Event::Flows,
         });
         Ok(())
     }

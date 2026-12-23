@@ -1,15 +1,10 @@
 import { expect } from '@playwright/test'
 import { problemsOf } from '../problems'
-import { composer, say, test } from './server'
+import { meetAssistant, say, test } from './server'
 
 test('the main bot changes the theme of this browser when asked, and it is undone', async ({ page, server }) => {
   const problems = problemsOf(page)
-  await page.goto(server.link)
-  await page.getByRole('textbox', { name: 'Nome', exact: true }).fill('Lia')
-  await page.getByRole('button', { name: 'Continuar' }).click()
-  await page.getByRole('button', { name: 'Escolher depois' }).click()
-  await page.getByRole('button', { name: 'Começar' }).click()
-  await expect(composer(page)).toBeVisible()
+  await meetAssistant(page, server)
 
   await say(page, 'tool settings_change {"what":"theme","to":"dark"}')
 

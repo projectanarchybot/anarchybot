@@ -10,7 +10,7 @@ use std::{
 
 use anarchy_engine::{Action, OfferedTool, ToolCall, ToolReply, text_property};
 use anarchy_store::{
-    Adjusting, Adjustment, Autonomy, ConversationId, Proposed, Removal, StartedTurn, TurnId, When,
+    Adjusting, Adjustment, Autonomy, ConversationId, Proposed, Removable, StartedTurn, TurnId, When,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -422,9 +422,9 @@ impl Adjuster {
         let inner = &self.inner;
         let target = plan.target.as_deref();
         let kept = match (setting, plan.to.as_str()) {
-            (Setting::Routine, "removed") => Some(Removal::Routine),
-            (Setting::Automation, "removed") => Some(Removal::Automation),
-            (Setting::Flow, _) => Some(Removal::Flow),
+            (Setting::Routine, "removed") => Some(Removable::Routine),
+            (Setting::Automation, "removed") => Some(Removable::Automation),
+            (Setting::Flow, _) => Some(Removable::Flow),
             _ => None,
         };
         let kept = match (kept, target) {

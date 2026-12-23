@@ -53,13 +53,13 @@ pub struct Adjusting {
 
 /// What a removal takes away, which is put back as it was.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Removal {
+pub enum Removable {
     Routine,
     Automation,
     Flow,
 }
 
-impl Removal {
+impl Removable {
     /// The tables that hold one, with the column that names it: its own row first.
     fn tables(self) -> &'static [(&'static str, &'static str)] {
         match self {
@@ -179,7 +179,7 @@ impl Store {
     /// # Errors
     ///
     /// Fails when the database cannot be read.
-    pub async fn snapshot(&self, of: Removal, id: String) -> Result<Option<Value>, StoreError> {
+    pub async fn snapshot(&self, of: Removable, id: String) -> Result<Option<Value>, StoreError> {
         self.read(move |connection| {
             let mut kept = Map::new();
             for &(table, column) in of.tables() {
@@ -190,7 +190,7 @@ impl Store {
                 kept.insert(table.to_owned(), rows.into());
             }
             // A flow that goes turns off the routines that ran it.
-            if of == Removal::Flow {
+            if of == Removable::Flow {
                 let rows = rows_of(connection, "routines", "flow_id", &id)?;
                 kept.insert("ran".to_owned(), rows.into());
             }
@@ -204,7 +204,7 @@ impl Store {
     /// # Errors
     ///
     /// Fails when something it needs, such as its bot, is gone.
-    pub async fn put_back(&self, of: Removal, kept: Value) -> Result<(), StoreError> {
+    pub async fn put_back(&self, of: Removable, kept: Value) -> Result<(), StoreError> {
         let change = move |connection: &Connection| {
             for &(table, _) in of.tables() {
                 for row in kept[table].as_array().into_iter().flatten() {

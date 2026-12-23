@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test'
 import { makeFolder, saveGroup } from '../organize'
 import { problemsOf } from '../problems'
-import { begin, createAgent, test, enter, startNew, composer } from './server'
+import { begin, createAgent, test, enter, startNew, composer, meetAssistant } from './server'
 
 /** Runs the flow on screen with what is asked of it. */
 async function runNow(page: Page, request: string) {
@@ -69,10 +69,7 @@ const PROPOSAL = {
 
 test('the flow a bot proposed is accepted, and the person chooses its way', async ({ page, server }) => {
   const problems = problemsOf(page)
-  await page.goto(server.link)
-  await page.getByRole('textbox', { name: 'Nome', exact: true }).fill('Lia')
-  await page.getByRole('button', { name: 'Continuar' }).click()
-  await page.getByRole('button', { name: 'Escolher depois' }).click()
+  await meetAssistant(page, server)
 
   await composer(page).fill(`tool flow_propose ${JSON.stringify(PROPOSAL)}`)
   await composer(page).press('Enter')
