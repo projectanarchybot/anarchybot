@@ -167,7 +167,8 @@ async function readIcons() {
   return Object.fromEntries(
     Object.entries(all).map(([name, svg]) => {
       if (svg.includes('class="sign"')) return [name, { sign: /<path d="([^"]*)"/.exec(svg)[1] }]
-      const part = (of) => new RegExp(`<path(?: class="${of}")? d="([^"]*)"`)
+      // The first path has no class and holds the parts that stand apart.
+      const part = (of) => new RegExp(`<path${of && ` class="${of}"`} d="([^"]*)"`)
       return [name, { parts: part('').exec(svg)[1], body: part('body').exec(svg)[1], piece: part('piece').exec(svg)[1], mark: part('mark').exec(svg)[1] }]
     }),
   )
