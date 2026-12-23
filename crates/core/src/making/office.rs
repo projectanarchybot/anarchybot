@@ -241,8 +241,8 @@ mod tests {
         assert!(part(&docx, "[Content_Types].xml")?.contains("wordprocessingml.numbering+xml"));
         let names: Vec<_> = ZipArchive::new(Cursor::new(&docx))?
             .file_names()
-            .map(str::to_owned)
-            .collect();
+            .map(|name| name.map(|name| name.into_owned()))
+            .collect::<Result<_, _>>()?;
         assert!(!names.iter().any(|name| name.contains("vba")), "{names:?}");
         Ok(())
     }

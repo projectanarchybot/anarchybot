@@ -42,6 +42,7 @@ const ENTER: &str = "/enter";
 const LIVE: &str = "/live";
 const SESSION: &str = "/session";
 const FILES: &str = "/files";
+const APPROVALS: &str = "/approvals";
 const DOCUMENTS: &str = "/documents";
 const TERMINAL: &str = "/terminal/";
 const HEAR: &str = "/hear";
@@ -199,6 +200,7 @@ async fn admit(app: &App, request: &mut Request, at: Option<Place>) -> Result<()
     let private = socket
         || path.starts_with(FILES)
         || path.starts_with(DOCUMENTS)
+        || path.starts_with(APPROVALS)
         || path == HEAR
         || path.starts_with(SPEAK)
         || path.starts_with(EXPORT)

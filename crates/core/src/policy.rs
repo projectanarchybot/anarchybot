@@ -782,6 +782,7 @@ mod tests {
                 on: String::new(),
                 at: String::new(),
                 needs,
+                last: None,
             };
             judge(autonomy, &ALL, Path::new("/"), Path::new("/none"), &action)
         };

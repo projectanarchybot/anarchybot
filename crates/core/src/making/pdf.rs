@@ -252,7 +252,7 @@ fn file(pages: &[String]) -> Vec<u8> {
     let count = objects.len() + 1;
     let _ = write!(written, "xref\n0 {count}\n0000000000 65535 f \n");
     for start in starts {
-        let _ = write!(written, "{start:010} 00000 n \n");
+        let _ = writeln!(written, "{start:010} 00000 n ");
     }
     let _ = write!(
         written,

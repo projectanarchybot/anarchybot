@@ -798,6 +798,7 @@ mod tests {
                     on: text("a"),
                     at: text("a"),
                     needs: Needs::Nothing,
+                    last: None,
                 },
             ),
             ("something", Action::Other),
