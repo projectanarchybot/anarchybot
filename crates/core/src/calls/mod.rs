@@ -223,6 +223,17 @@ impl std::fmt::Debug for Calls {
     }
 }
 
+/// The call in which this bot is heard in this conversation: in a meeting, every bot of it is.
+fn heard_by<'a>(
+    live: &'a mut HashMap<CallId, Live>,
+    conversation_id: &ConversationId,
+    agent_id: &AgentId,
+) -> Option<&'a mut Live> {
+    live.values_mut().find(|call| {
+        call.conversation_id == *conversation_id && (call.meeting || call.agent_id == *agent_id)
+    })
+}
+
 fn lock<T>(mutex: &sync::Mutex<T>) -> MutexGuard<'_, T> {
     // Nothing done under these locks can panic.
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
@@ -307,9 +318,7 @@ impl Calls {
         agent_id: &AgentId,
     ) -> Option<String> {
         let mut live = lock(&self.live);
-        let call = live.values_mut().find(|call| {
-            call.conversation_id == *conversation_id && (call.meeting || call.agent_id == *agent_id)
-        })?;
+        let call = heard_by(&mut live, conversation_id, agent_id)?;
         let mut note =
             "\n\nThe person is on a live call with you and hears your answer. Answer in \
             a few short sentences, made to be heard. Leave lists, tables, code and addresses for \
@@ -391,9 +400,7 @@ impl Calls {
         agent_id: &AgentId,
     ) -> Option<Arc<[u8]>> {
         let mut live = lock(&self.live);
-        let call = live.values_mut().find(|call| {
-            call.conversation_id == *conversation_id && (call.meeting || call.agent_id == *agent_id)
-        })?;
+        let call = heard_by(&mut live, conversation_id, agent_id)?;
         if !call.unseen {
             return None;
         }

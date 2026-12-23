@@ -1,9 +1,12 @@
-import type { CallListener, CallNews, CallState, Conversation, Question } from '../protocol'
+import type { CallListener, CallNews, CallState, Conversation, Phone, Question } from '../protocol'
 import { at } from './data'
 
-export const CALL_STATES = ['listening', 'thinking', 'speaking', 'onHold', 'asking'] as const satisfies CallState[]
-/** How a call of the demo stands, as asked for in the address. */
-export type CallScene = (typeof CALL_STATES)[number]
+const CALL_STATES = ['listening', 'thinking', 'speaking', 'onHold', 'asking'] as const satisfies CallState[]
+/** How a call of the demo stands, as asked for in the address: ringing, on another device, or here. */
+export const CALL_SCENES = [...CALL_STATES, 'ringing', 'elsewhere'] as const
+export type CallScene = (typeof CALL_SCENES)[number]
+/** As the drawing of the call on another device has it. */
+const ON_ELSEWHERE_MS = 192_000
 
 /** A conversation with one bot, with a call that was already made. */
 export const callConversation: Conversation = {
@@ -53,8 +56,16 @@ export class DemoCall {
     this.#listener = listener
   }
 
+  /** What the person is told of calls of theirs before making one. */
+  phone(): Phone {
+    const call = { id: 'demo-call', agentId: 'dora', conversationId: callConversation.id }
+    if (this.#scene === 'ringing') return { ringing: call }
+    if (this.#scene === 'elsewhere') return { ongoing: { ...call, since: Date.now() - ON_ELSEWHERE_MS, phone: false } }
+    return {}
+  }
+
   ask(type: Extract<Question['type'], `call${string}`>): string | undefined {
-    if (type !== 'callStart') {
+    if (type !== 'callStart' && type !== 'callAnswer' && type !== 'callTake') {
       if (type === 'callHangUp') this.#tell({ news: 'ended', why: 'hungUp' })
       return
     }
@@ -63,7 +74,8 @@ export class DemoCall {
   }
 
   #play(): void {
-    this.#tell({ news: 'state', state: this.#scene })
+    const state = this.#scene === 'ringing' || this.#scene === 'elsewhere' ? 'listening' : this.#scene
+    this.#tell({ news: 'state', state })
     this.#tell({ news: 'heard', text: this.#script.heard, done: true })
     if (this.#scene === 'asking') {
       this.#tell({ news: 'sentence', number: 1, text: 'Você ainda está aí?' })

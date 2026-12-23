@@ -6,37 +6,7 @@ import { choosable } from './agents'
 import { begin } from './begin'
 import { roughNow } from './clock.svelte'
 import { ConversationView, type MessageView } from './conversation.svelte'
-import type {
-  AccountLimit,
-  Agent,
-  Arrangeable,
-  Arrangement,
-  Connection,
-  DiffLine,
-  Found,
-  Item,
-  Link,
-  Message,
-  Move,
-  Question,
-  Quote,
-  Reason,
-  Refused,
-  ReplyTo,
-  LinkQuality,
-  ServerEvent,
-  Settings,
-  SettingsQuestion,
-  Sign,
-  BrowserEvents,
-  BrowserLine,
-  OpenBrowser,
-  TerminalEvents,
-  TerminalLine,
-  Workspace,
-  Sound,
-  CallListener,
-} from './protocol'
+import type { AccountLimit, Agent, Arrangeable, Arrangement, BrowserEvents, BrowserLine, CallListener, Connection, DiffLine, Found, Item, Link, LinkQuality, Message, Move, OpenBrowser, Phone, Question, Quote, Reason, Refused, ReplyTo, ServerEvent, Settings, SettingsQuestion, Sign, Sound, TerminalEvents, TerminalLine, Workspace } from './protocol'
 import { apps, menuOf, type AppKey } from './apps'
 import { Newest } from './newest'
 import { CHATS, composingIn, conversationHref, LIMITS, NEW_CONVERSATION, newId, panelHref, readRoute, type PanelName, type Route } from './route'
@@ -104,6 +74,8 @@ export class App {
   readonly canAttach: boolean
   /** The call of this tab, while there is one. */
   call = $state.raw<CallSession | undefined>()
+  /** The call that rings for the person, and the one they have on whichever device. */
+  phone = $state.raw<Phone>({})
 
   #connection: Connection
   #newestSettings = new Newest()
@@ -349,6 +321,11 @@ export class App {
 
   callSound(samples: ArrayBuffer): void {
     this.#connection.callSound?.(samples)
+  }
+
+  /** A JPEG of what the person shows in the call; an empty one ends the showing. */
+  callPicture(jpeg: Uint8Array): void {
+    this.#connection.callPicture?.(jpeg)
   }
 
   /** After the person entered. */
@@ -605,6 +582,10 @@ export class App {
     }
     if (event.type === 'appearance') return wear(event)
     if (event.type === 'arranged') return this.#arranged(event.order)
+    if (event.type === 'phone') {
+      this.phone = event.phone
+      return
+    }
     if (event.type === 'link') {
       const back = event.link.state === 'online' && this.link.state === 'offline'
       this.link = event.link

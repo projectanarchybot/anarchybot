@@ -21,7 +21,7 @@
   {#if lit}<Light />{/if}
   <!-- The island is as wide as what it holds, which a container cannot be. -->
   <div class={['pill', !island && '@container']}>
-    <div class={['flex items-center', island ? 'justify-center gap-2 px-6 py-4 max-mid:gap-1 max-mid:py-4.5' : 'h-16 gap-3 px-3']}>
+    <div class={['flex items-center', island ? 'justify-center gap-2 px-6 py-4 max-mid:gap-1 max-mid:py-4.5 max-[389px]:px-2' : 'h-16 gap-3 px-3']}>
       {#if children}
         {@render children()}
       {:else}

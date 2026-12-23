@@ -9,7 +9,7 @@ use anarchy_store::{
 
 use crate::{
     team_care::TeamCareCommand,
-    wire::{CareCommand, Command, GeneralCommand, MeetingCommand},
+    wire::{CallCommand, CareCommand, Command, GeneralCommand, MeetingCommand},
 };
 
 pub(crate) enum Thing<'a> {
@@ -97,9 +97,9 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
             conversation_id, ..
         }
         | Command::RemoveConversation { conversation_id }
-        | Command::CallStart {
+        | Command::Call(CallCommand::Start {
             conversation_id, ..
-        }
+        })
         | Command::Meeting(MeetingCommand::Plan {
             conversation_id, ..
         })
@@ -235,7 +235,7 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::RunRoutine { id }
         | Command::NewCallAddress { id } => vec![Routine(id)],
         Command::Answer { approval_id, .. }
-        | Command::CallCardShown { approval_id, .. }
+        | Command::Call(CallCommand::CardShown { approval_id, .. })
         | Command::WriteSignIn { approval_id, .. }
         | Command::WritePayment { approval_id, .. } => {
             vec![Approval(approval_id)]
@@ -322,12 +322,7 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::BackUp
         | Command::BotLater
         | Command::Calendars
-        | Command::CallAnswer { .. }
-        | Command::CallDecline { .. }
-        | Command::CallTake { .. }
-        | Command::CallBack { .. }
-        | Command::CallHangUp { .. }
-        | Command::CallPlayed { .. }
+        | Command::Call(_)
         | Command::Meeting(
             MeetingCommand::Save { .. }
             | MeetingCommand::Start { .. }

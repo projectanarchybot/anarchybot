@@ -5,6 +5,8 @@
     outline: 'surface',
     quiet: 'text-muted',
     strong: 'bg-strong text-on-strong',
+    /** On the dark of the island of a call. */
+    light: 'bg-white text-[#101214]',
     danger: 'bg-red-soft text-red-ink',
   }
 

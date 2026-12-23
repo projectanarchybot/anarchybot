@@ -1,7 +1,8 @@
-import type { App } from '../lib/app.svelte'
+import { touch, type App } from '../lib/app.svelte'
 import { t } from '../lib/page-texts'
-import type { CallListener, CallNews, CallState } from '../lib/protocol'
+import type { CallListener, CallNews, CallState, Phone } from '../lib/protocol'
 import { conversationHref, callHref } from '../lib/route'
+import { Showing, type Shows } from './showing'
 import soundWorklet from './sound.worklet.js?url&no-inline'
 
 /** A call whose line does not come back in this long is over. */
@@ -9,18 +10,33 @@ const LONGEST_FALL_MS = 2 * 60_000
 /** A muted microphone this loud, for this many pieces, is somebody speaking. */
 const SPEAKING = 0.15
 const SPEAKING_PIECES = 6
+/** How often what the person shows is looked at. */
+const LOOK_MS = 1000
 
 type Sentence = { number: number; text: string }
 type FromMicrophone = { samples: ArrayBuffer; level: number }
 type FromSpeaker = { playing?: number; level?: number; drained?: true }
 
+/** The call the tab takes, where it is not one it makes: the one that rings, or the one on another device. */
+type From = { ring: string } | { call: string; since: number }
+
 /** Calls the bot of a conversation, or goes back to the call that is on: a tab has one at a time. */
-export function startCall(app: App, conversationId: string, agentId: string): void {
+export function startCall(app: App, conversationId: string, agentId: string, from?: From): void {
   if (!app.call) {
-    app.call = new CallSession(app, conversationId, agentId)
+    app.call = new CallSession(app, conversationId, agentId, from)
     void app.call.start()
   }
   location.hash = callHref(app.call.conversationId)
+}
+
+/** Answers the call that rings. */
+export function answerCall(app: App, { id, conversationId, agentId }: NonNullable<Phone['ringing']>): void {
+  startCall(app, conversationId, agentId, { ring: id })
+}
+
+/** Brings to this device the call that is on another. */
+export function takeCall(app: App, { id, conversationId, agentId, since }: NonNullable<Phone['ongoing']>): void {
+  startCall(app, conversationId, agentId, { call: id, since })
 }
 
 /** The call this tab is in. It goes on while the person looks at other pages. */
@@ -38,6 +54,10 @@ export class CallSession implements CallListener {
   /** What of the answer is for reading, as markdown. */
   shown = $state('')
   endingSoon = $state<number>()
+  /** What the person is showing, while they hold it on. */
+  showing = $state.raw<Showing>()
+  /** The camera was refused. */
+  unseen = $state(false)
   /** Why the call could not be made. */
   problem = $state<string>()
   /** How loud the microphone and the bot are now, from 0 to 1. Read in the rhythm of who draws them. */
@@ -56,12 +76,15 @@ export class CallSession implements CallListener {
   #clock: ReturnType<typeof setInterval> | undefined
   #fallen: ReturnType<typeof setTimeout> | undefined
   #loud = 0
+  #looked = 0
   #over = false
+  #from: From | undefined
 
-  constructor(app: App, conversationId: string, agentId: string) {
+  constructor(app: App, conversationId: string, agentId: string, from?: From) {
     this.#app = app
     this.conversationId = conversationId
     this.agentId = agentId
+    this.#from = from
   }
 
   /** Asks for the microphone, which only a touch may lead to, and calls. */
@@ -77,11 +100,7 @@ export class CallSession implements CallListener {
     try {
       await this.#wire(this.#stream)
       this.#app.onCall(this)
-      this.#id = await this.#app.ask({
-        type: 'callStart',
-        conversationId: this.conversationId,
-        language: t.language.startsWith('pt') ? 'pt' : 'en',
-      })
+      this.#id = await this.#reach()
     } catch {
       this.#release()
       this.problem = t.call.failed
@@ -89,8 +108,21 @@ export class CallSession implements CallListener {
     }
     // The person may have hung up while the server was being reached.
     if (this.#over) return void this.#order('callHangUp')
-    const began = Date.now()
+    const began = this.#from && 'since' in this.#from ? this.#from.since : Date.now()
+    this.time = Math.max(0, Date.now() - began)
     this.#clock = setInterval(() => (this.time = Date.now() - began), 1000)
+  }
+
+  /** Makes the call, or takes the one there is, and says which it is. */
+  async #reach(): Promise<string> {
+    const from = this.#from
+    const how = { language: t.language.startsWith('pt') ? 'pt' : 'en', phone: touch.current } as const
+    if (!from) return this.#app.ask({ type: 'callStart', conversationId: this.conversationId, ...how })
+    if ('ring' in from) return this.#app.ask({ type: 'callAnswer', ringId: from.ring, ...how })
+    // What is told of the call may arrive before the answer to the asking.
+    this.#id = from.call
+    await this.#app.ask({ type: 'callTake', callId: from.call, ...how })
+    return from.call
   }
 
   async #wire(stream: MediaStream): Promise<void> {
@@ -106,6 +138,11 @@ export class CallSession implements CallListener {
 
   #took({ samples, level }: FromMicrophone): void {
     this.heardLevel = level
+    // By the pace of the microphone, which a tab out of sight keeps and a timer does not.
+    if (this.showing && Date.now() - this.#looked >= LOOK_MS) {
+      this.#looked = Date.now()
+      void this.showing.look()
+    }
     if (!this.muted) return this.#app.callSound(samples)
     this.#loud = level > SPEAKING ? this.#loud + 1 : 0
     if (this.#loud === SPEAKING_PIECES) this.unheard = true
@@ -142,9 +179,33 @@ export class CallSession implements CallListener {
       case 'endingSoon':
         this.endingSoon = news.minutes
         break
+      // The call went to another device, and goes on there.
+      case 'moved':
       case 'ended':
         this.#end()
     }
+  }
+
+  /** Starts showing the screen or the camera, or ends the showing. */
+  async show(kind: Shows): Promise<void> {
+    if (this.showing) return this.#hide()
+    this.unseen = false
+    try {
+      const showing = await Showing.of(kind, (jpeg) => this.#app.callPicture(jpeg), () => this.#hide())
+      if (this.#over) return showing.stop()
+      this.showing = showing
+      this.#looked = 0
+    } catch {
+      // Choosing no screen is not worth telling; a camera that is refused is.
+      this.unseen = kind === 'camera'
+    }
+  }
+
+  #hide(): void {
+    if (!this.showing) return
+    this.showing.stop()
+    this.showing = undefined
+    this.#app.callPicture(new Uint8Array())
   }
 
   sound(samples: ArrayBuffer): void {
@@ -180,6 +241,7 @@ export class CallSession implements CallListener {
     if (this.#id === undefined) return
     try {
       await this.#app.ask({ type: 'callBack', callId: this.#id })
+      this.showing?.forget()
     } catch {
       this.#end()
     }
@@ -192,6 +254,7 @@ export class CallSession implements CallListener {
   }
 
   #release(): void {
+    this.showing?.stop()
     for (const track of this.#stream?.getTracks() ?? []) track.stop()
     void this.#context?.close()
     this.#context = undefined

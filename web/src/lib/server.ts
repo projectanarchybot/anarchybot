@@ -20,6 +20,7 @@ import {
   type BrowserEvents,
   type CallListener,
   MICROPHONE_FRAME,
+  PICTURE_FRAME,
   SPEECH_FRAME,
   type BrowserLine,
   type OpenBrowser,
@@ -250,10 +251,18 @@ export class LiveServer implements Connection {
   }
 
   callSound(samples: ArrayBuffer): void {
+    this.#bytes(MICROPHONE_FRAME, new Uint8Array(samples))
+  }
+
+  callPicture(jpeg: Uint8Array): void {
+    this.#bytes(PICTURE_FRAME, jpeg)
+  }
+
+  #bytes(kind: number, rest: Uint8Array): void {
     if (this.#socket?.readyState !== WebSocket.OPEN) return
-    const frame = new Uint8Array(samples.byteLength + 1)
-    frame[0] = MICROPHONE_FRAME
-    frame.set(new Uint8Array(samples), 1)
+    const frame = new Uint8Array(rest.byteLength + 1)
+    frame[0] = kind
+    frame.set(rest, 1)
     this.#socket.send(frame)
   }
 
@@ -404,7 +413,7 @@ export class LiveServer implements Connection {
         this.#hearsAttached = frame.workspace.voice === 'on'
       }
       else if (frame.type === 'removed') this.#shown.delete(frame.conversationId)
-      else if (frame.type !== 'appearance' && frame.type !== 'arranged') this.#shown.set(frame.conversationId, frame.seq)
+      else if (frame.type !== 'appearance' && frame.type !== 'arranged' && frame.type !== 'phone') this.#shown.set(frame.conversationId, frame.seq)
       this.#emit(frame.type === 'workspace' && this.#me ? { ...frame, workspace: { ...frame.workspace, me: this.#me } } : frame)
     }
   }

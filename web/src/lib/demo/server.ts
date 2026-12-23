@@ -355,8 +355,10 @@ export class DemoServer implements Connection {
     this.#call?.listen(listener)
   }
 
-  /** What is said to the demo is not heard. */
+  /** What is said or shown to the demo is not heard or seen. */
   callSound(): void {}
+
+  callPicture(): void {}
 
   start(onEvent: (event: ServerEvent) => void): void {
     this.#emit = onEvent
@@ -373,6 +375,7 @@ export class DemoServer implements Connection {
     }
     onEvent({ type: 'arranged', order: this.#order })
     onEvent({ type: 'workspace', workspace: this.#workspace })
+    if (this.#call) onEvent({ type: 'phone', phone: this.#call.phone() })
     if (this.#scene === 'offline') onEvent({ type: 'link', link: { state: 'offline', retryAt: Date.now() + 3000 } })
   }
 
@@ -441,6 +444,13 @@ export class DemoServer implements Connection {
         // The call of a group is its meeting, which begins with it.
         if (this.#scene === 'meet') this.#meet({ type: 'meetingStart', id: 'segunda' })
         return this.#call?.ask(question.type)
+      case 'callAnswer':
+      case 'callTake':
+        // It is here now, neither ringing nor elsewhere.
+        this.#emit({ type: 'phone', phone: {} })
+        return this.#call?.ask(question.type)
+      case 'callDecline':
+        return this.#emit({ type: 'phone', phone: {} })
       case 'callBack':
       case 'callHangUp':
       case 'callPlayed':

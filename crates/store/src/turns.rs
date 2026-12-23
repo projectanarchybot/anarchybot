@@ -259,22 +259,7 @@ impl Store {
         agent_id: AgentId,
         at: i64,
     ) -> Result<(Option<TurnId>, Vec<Asked>), StoreError> {
-        let change = move |connection: &Connection| {
-            let sql = "UPDATE turns SET state = 'stopped', ended_at = ?3
-                WHERE conversation_id = ?1 AND agent_id = ?2
-                    AND state IN ('queued', 'waiting', 'limit', 'paused')";
-            connection.execute(sql, params![conversation_id, agent_id, at])?;
-            let cancelled = approvals::cancel(connection, Some(&conversation_id), &agent_id, at)?;
-            let sql = "SELECT id FROM turns
-                WHERE conversation_id = ?1 AND agent_id = ?2 AND state = 'running' ORDER BY aside";
-            let running = connection
-                .query_row(sql, params![conversation_id, agent_id], |row| row.get(0))
-                .optional()?
-                .map(TurnId);
-            board::settle(connection, at)?;
-            Ok((running, cancelled))
-        };
-        self.writer.write(change).await
+        self.halt(conversation_id, agent_id, at, false).await
     }
 
     /// As [`Store::stop`], of only what the agent says by itself: what was asked of it, or left to
@@ -289,16 +274,33 @@ impl Store {
         agent_id: AgentId,
         at: i64,
     ) -> Result<(Option<TurnId>, Vec<Asked>), StoreError> {
+        self.halt(conversation_id, agent_id, at, true).await
+    }
+
+    async fn halt(
+        &self,
+        conversation_id: ConversationId,
+        agent_id: AgentId,
+        at: i64,
+        talk_only: bool,
+    ) -> Result<(Option<TurnId>, Vec<Asked>), StoreError> {
         let change = move |connection: &Connection| {
-            let cancelled = approvals::cancel_talk(connection, &conversation_id, &agent_id, at)?;
+            let cancelled = if talk_only {
+                approvals::cancel_talk(connection, &conversation_id, &agent_id, at)?
+            } else {
+                approvals::cancel(connection, Some(&conversation_id), &agent_id, at)?
+            };
             let sql = "UPDATE turns SET state = 'stopped', ended_at = ?3
-                WHERE conversation_id = ?1 AND agent_id = ?2 AND asked = 0
+                WHERE conversation_id = ?1 AND agent_id = ?2 AND (asked = 0 OR ?4 = 0)
                     AND state IN ('queued', 'waiting', 'limit', 'paused')";
-            connection.execute(sql, params![conversation_id, agent_id, at])?;
+            connection.execute(sql, params![conversation_id, agent_id, at, talk_only])?;
             let sql = "SELECT id FROM turns
-                WHERE conversation_id = ?1 AND agent_id = ?2 AND state = 'running' AND asked = 0";
+                WHERE conversation_id = ?1 AND agent_id = ?2 AND (asked = 0 OR ?3 = 0)
+                    AND state = 'running' ORDER BY aside";
             let running = connection
-                .query_row(sql, params![conversation_id, agent_id], |row| row.get(0))
+                .query_row(sql, params![conversation_id, agent_id, talk_only], |row| {
+                    row.get(0)
+                })
                 .optional()?
                 .map(TurnId);
             board::settle(connection, at)?;

@@ -9,7 +9,7 @@
 
 <script lang="ts">
   import { untrack } from 'svelte'
-  import { narrow, useApp } from '../lib/app.svelte'
+  import { narrow, touch, useApp } from '../lib/app.svelte'
   import type { ConversationView } from '../lib/conversation.svelte'
   import { stopwatch } from '../lib/format'
   import { t } from '../lib/page-texts'
@@ -28,6 +28,7 @@
   import Markdown from '../ui/Markdown.svelte'
   import { more } from '../ui/moreIcons'
   import Pill from '../ui/Pill.svelte'
+  import Control from './Control.svelte'
   import Face from './Face.svelte'
   import type { CallSession } from './session.svelte'
 
@@ -64,6 +65,18 @@
   )
   const answering = $derived(conversation.activities.some((one) => one.agentId === speaker && one.state === 'working'))
 
+  /** A phone shows what its camera sees, a computer its screen, where the browser can. */
+  const shows = $derived(
+    touch.current ? 'camera' : 'getDisplayMedia' in (navigator.mediaDevices ?? {}) ? 'screen' : undefined,
+  )
+  /** A bot run by another tool, or by a model of another service, may not see pictures. */
+  const seen = $derived(
+    (meeting ? conversation.agentIds : [call.agentId]).some((id) => {
+      const one = app.agent(id)
+      return one.engine !== 'acp' && !one.model.startsWith('@')
+    }),
+  )
+
   function pass() {
     if (meeting) void app.ask({ type: 'meetingPass', id: meeting.id })
   }
@@ -94,11 +107,15 @@
 
 <svelte:window onkeydown={keys} />
 
-{#snippet control(icon: IconSource, label: string, press: () => void, look = 'bg-pill-field text-white', pressed?: boolean)}
-  <button type="button" class="flex w-21 flex-col items-center gap-1.5 max-mid:w-19" aria-pressed={pressed} onclick={press}>
-    <span class={['flex size-14 items-center justify-center rounded-full max-mid:size-15', look]}><Icon name={icon} size={22} /></span>
-    <span class="text-12 font-medium text-pill-muted">{label}</span>
-  </button>
+{#snippet warning(icon: IconSource, title: string, detail: string, action: string, press: () => void)}
+  <div class="flex h-15 w-full max-w-105 items-center gap-2.5 rounded-[30px] border-[1.5px] border-orange bg-panel pr-2 pl-4">
+    <span class="text-orange-ink"><Icon name={icon} size={20} /></span>
+    <p class="min-w-0 flex-1">
+      <span class="block truncate font-semibold">{title}</span>
+      <span class="block truncate text-13 text-muted">{detail}</span>
+    </p>
+    <Button look="strong" class="h-11 px-4.5" onclick={press}>{action}</Button>
+  </div>
 {/snippet}
 
 {#snippet cards()}
@@ -221,15 +238,29 @@
           {/key}
         </div>
       {/if}
-      {#if call.muted && call.unheard}
-        <div class="flex h-15 w-full max-w-105 items-center gap-3 rounded-[30px] border-[1.5px] border-orange bg-panel pr-2 pl-4">
-          <span class="text-orange-ink"><Icon name={more.micOff} size={20} /></span>
+      {#if call.showing}
+        {const { kind, stream } = $derived(call.showing!)}
+        <div class="card flex w-full max-w-105 items-center gap-3">
+          <video
+            class="h-20 w-28 flex-none rounded-xl bg-pill-field object-cover"
+            aria-label={t.call.showingPreview}
+            autoplay
+            muted
+            playsinline
+            {@attach (video) => void (video.srcObject = stream)}
+          ></video>
           <p class="min-w-0 flex-1">
-            <span class="block truncate font-semibold">{t.call.noSound}</span>
-            <span class="block truncate text-13 text-muted">{t.call.notHeard(agent.name)}</span>
+            <span class="block font-semibold">{kind === 'screen' ? t.call.showingScreen : t.call.showingCamera}</span>
+            <span class="block truncate text-13 text-muted">{t.call.seeing(agent.name)}</span>
           </p>
-          <Button look="strong" class="h-11 px-4.5" onclick={() => call.mute()}>{t.call.unmute}</Button>
+          <Button look="strong" class="h-11 px-4.5" onclick={() => call.show(kind)}>{t.call.stopShowing}</Button>
         </div>
+      {/if}
+      {#if call.unseen}
+        {@render warning(more.camera, t.call.noCamera, t.call.allowCamera, t.call.ok, () => (call.unseen = false))}
+      {/if}
+      {#if call.muted && call.unheard}
+        {@render warning(more.micOff, t.call.noSound, t.call.notHeard(agent.name), t.call.unmute, () => call.mute())}
       {/if}
       {#if writing}
         <div class="w-full">
@@ -245,16 +276,25 @@
       {/if}
       {#if !call.problem}
         <Pill lit island>
-          {@render control(
-            call.muted ? more.micOff : 'mic',
-            call.muted ? t.call.muted : t.call.mic,
-            () => call.mute(),
-            call.muted ? 'bg-white text-[#101214]' : undefined,
-            call.muted,
-          )}
-          {#if meeting}{@render control('hand', t.meetings.pass, pass)}{/if}
-          {@render control(more.keyboard, t.call.write, () => (writing = !writing), undefined, writing)}
-          {@render control(more.phoneOff, meeting ? t.meetings.finish : t.call.hangUp, finish, 'bg-red text-white')}
+          <Control
+            icon={call.muted ? more.micOff : 'mic'}
+            label={call.muted ? t.call.muted : t.call.mic}
+            press={() => call.mute()}
+            look={call.muted ? 'bg-white text-[#101214]' : undefined}
+            pressed={call.muted}
+          />
+          {#if meeting}<Control icon="hand" label={t.meetings.pass} press={pass} />{/if}
+          {#if shows && seen}
+            <Control
+              icon={shows === 'camera' ? more.camera : more.monitor}
+              label={shows === 'camera' ? t.call.camera : t.call.showScreen}
+              press={() => call.show(shows!)}
+              look={call.showing ? 'bg-white text-[#101214]' : undefined}
+              pressed={call.showing !== undefined}
+            />
+          {/if}
+          <Control icon={more.keyboard} label={t.call.write} press={() => (writing = !writing)} pressed={writing} />
+          <Control icon={more.phoneOff} label={meeting ? t.meetings.finish : t.call.hangUp} press={finish} look="bg-red text-white" />
         </Pill>
       {/if}
     </footer>

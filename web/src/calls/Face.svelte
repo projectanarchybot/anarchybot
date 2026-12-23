@@ -6,7 +6,7 @@
   import type { CallSession } from './session.svelte'
 
   /** `width` where other things share the screen with it, as in a meeting. */
-  type Props = { agent: Agent; call: CallSession; width?: number }
+  type Props = { agent: Agent; call: Pick<CallSession, 'state' | 'muted' | 'heardLevel' | 'spokenLevel'>; width?: number }
   let { agent, call, width }: Props = $props()
 
   const still = new MediaQuery('(prefers-reduced-motion: reduce)')

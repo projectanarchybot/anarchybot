@@ -430,12 +430,12 @@ struct UserLine<'a> {
 #[derive(Serialize)]
 struct UserMessage<'a> {
     role: &'static str,
-    content: Vec<Block<'a>>,
+    content: Vec<Part<'a>>,
 }
 
 #[derive(Serialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
-enum Block<'a> {
+enum Part<'a> {
     Text { text: Cow<'a, str> },
     Image { source: ImageSource<'a> },
 }
@@ -456,14 +456,14 @@ impl<'a> UserLine<'a> {
             uuid,
             message: UserMessage {
                 role: "user",
-                content: vec![Block::Text { text }],
+                content: vec![Part::Text { text }],
             },
         }
     }
 
     /// With a JPEG in base64 after the words.
     fn showing(mut self, picture: Option<&'a str>) -> Self {
-        let image = picture.map(|data| Block::Image {
+        let image = picture.map(|data| Part::Image {
             source: ImageSource {
                 kind: "base64",
                 media_type: "image/jpeg",

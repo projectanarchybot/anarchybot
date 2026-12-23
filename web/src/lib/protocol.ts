@@ -118,7 +118,13 @@ export type Profile = {
   team: Teamwork
   /** How much it thinks before it answers. */
   care?: 'fast' | 'balanced' | 'careful'
+  /** Who is heard in a call with it. Absent: `eve`. */
+  voice?: Voice
 }
+
+/** The voices a bot may speak with, all of them that may be: none is made from a copy of anyone. */
+export const VOICES = ['eve', 'mary', 'vera', 'charles', 'alba', 'caro_davy', 'peter_yearsley', 'bill_boerst', 'marius', 'javert'] as const
+export type Voice = (typeof VOICES)[number]
 
 /** Paths under the home folder come shortened with `~`. */
 export type Project = { id: string; name: string; path: string }
@@ -786,8 +792,17 @@ export type CallNews = { type: 'call'; callId: string } & (
   | { news: 'shown'; markdown: string }
   | { news: 'hush' }
   | { news: 'endingSoon'; minutes: number }
+  /** The call went on to another device, and this line is closed. */
+  | { news: 'moved' }
   | { news: 'ended'; why: CallEnd }
 )
+
+/** The calls of whoever the tab is: one that rings for them, and the one they are on anywhere. */
+export type Phone = {
+  ringing?: { id: string; agentId: string; conversationId: string }
+  /** `phone`: the device it is on is a phone. */
+  ongoing?: { id: string; agentId: string; conversationId: string; since: number; phone: boolean }
+}
 
 /** What takes the frames of the call of this tab. */
 export type CallListener = { news(news: CallNews): void; sound(samples: ArrayBuffer): void }
@@ -795,6 +810,8 @@ export type CallListener = { news(news: CallNews): void; sound(samples: ArrayBuf
 /** The first byte of a binary frame says what the rest is. */
 export const MICROPHONE_FRAME = 1
 export const SPEECH_FRAME = 2
+/** What the person shows, a JPEG; nothing after it ends the showing. */
+export const PICTURE_FRAME = 3
 
 /** The messages right before the ones the screen has. */
 export type VoiceStatus = {
@@ -889,6 +906,8 @@ export type RoutinePlan = {
   until?: string
   /** A run with nothing new to tell leaves no message. */
   onlyNews?: boolean
+  /** The bot calls the person when a run has something to tell. */
+  ring?: boolean
   /** When it does not hold, no turn begins. */
   check?: { when: WaitCondition; of: string }
   /** Looks, remembers what it saw and only tells what changed. A page or a price goes with `check`. */
@@ -1740,12 +1759,15 @@ export type Arrangement = {
 }
 
 export type Arranged = { type: 'arranged'; order: Arrangement }
+/** How the calls of whoever the tab is stand: sent as it opens, and again when they change. */
+export type Phoned = { type: 'phone'; phone: Phone }
 
 /** Where one thing is taken: ahead of `before`, or last. */
 export type Move = { pinned: boolean; before?: string }
 
 export type ServerEvent =
   | Arranged
+  | Phoned
   | { type: 'link'; link: Link }
   | { type: 'upload'; conversationId: string; upload: Upload }
   | Refused
@@ -1760,6 +1782,7 @@ export type ServerFrame =
   | WorkspaceEvent
   | CallNews
   | Arranged
+  | Phoned
   | Appearance
   | (ConversationEvent & { seq: number })
 
@@ -1812,7 +1835,12 @@ export type Question =
   | { type: 'voice' | 'voiceCancel' | 'voiceRemove' }
   /** `english`: the voice of English too. */
   | { type: 'voiceInstall'; english: boolean }
-  | { type: 'callStart'; conversationId: string; language: 'pt' | 'en' }
+  | { type: 'callStart'; conversationId: string; language: 'pt' | 'en'; phone: boolean }
+  /** Takes the call that rings. */
+  | { type: 'callAnswer'; ringId: string; language: 'pt' | 'en'; phone: boolean }
+  | { type: 'callDecline'; ringId: string }
+  /** Takes to this tab the call the person has on another device. */
+  | { type: 'callTake'; callId: string; language: 'pt' | 'en'; phone: boolean }
   | { type: 'callBack' | 'callHangUp'; callId: string }
   /** The latest sentence that began to sound, and whether all the sound has played. */
   | { type: 'callPlayed'; callId: string; sentence: number; done: boolean }
@@ -2046,6 +2074,8 @@ export type Item = {
   repeat?: Repeat
   remindAt?: number
   insist: boolean
+  /** Who the bot calls when its time comes. */
+  ring?: string
   doneAt?: number
   version: number
   /** A person, or the name of an agent. */
@@ -2081,6 +2111,8 @@ export type ItemInput = {
   repeat?: 'daily' | 'weekly' | 'monthly' | 'yearly' | 'none'
   weekdays?: number[]
   insist?: boolean
+  /** The bot calls whoever says so, at its time. */
+  ring?: boolean
   everybody?: boolean
   stage?: Stage
   /** The name of who does it, or `none`. */
@@ -2553,6 +2585,7 @@ export const ANSWERED_IN = {
   saveTool: 'tools',
   setNewBot: 'tools',
   callStart: 'callId',
+  callAnswer: 'callId',
   older: 'older',
   search: 'found',
   usage: 'usage',
@@ -2807,5 +2840,7 @@ export interface Connection {
   onCall?(listener?: CallListener): void
   /** What the microphone of the call took: dropped while there is no connection. */
   callSound?(samples: ArrayBuffer): void
+  /** What the person shows in the call, or nothing once they stop. */
+  callPicture?(jpeg: Uint8Array): void
   linkQuality?(): LinkQuality
 }

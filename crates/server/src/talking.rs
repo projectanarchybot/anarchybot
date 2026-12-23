@@ -15,7 +15,7 @@ use tokio_util::sync::{CancellationToken, DropGuard};
 use crate::{
     hub::Sender,
     session::Session,
-    wire::{Command, Payload, frame},
+    wire::{CallCommand, Payload, frame},
 };
 
 /// The first byte of a binary frame says what the rest is.
@@ -66,12 +66,15 @@ enum News {
 }
 
 impl Session {
-    pub(crate) async fn in_call(&mut self, command: Command) -> Result<Option<Payload>, CoreError> {
+    pub(crate) async fn in_call(
+        &mut self,
+        command: CallCommand,
+    ) -> Result<Option<Payload>, CoreError> {
         let app = Arc::clone(&self.app);
         let core = &app.core;
         let holder = self.who.browser.clone();
         let (id, control) = match command {
-            Command::CallStart {
+            CallCommand::Start {
                 conversation_id,
                 language,
                 phone,
@@ -81,7 +84,7 @@ impl Session {
                 self.hold(id.clone(), news);
                 return Ok(Some(Payload::CallId(id)));
             }
-            Command::CallAnswer {
+            CallCommand::Answer {
                 ring_id,
                 language,
                 phone,
@@ -91,11 +94,11 @@ impl Session {
                 self.hold(id.clone(), news);
                 return Ok(Some(Payload::CallId(id)));
             }
-            Command::CallDecline { ring_id } => {
+            CallCommand::Decline { ring_id } => {
                 core.decline_ring(&ring_id, &self.who.person).await?;
                 return Ok(None);
             }
-            Command::CallTake {
+            CallCommand::Take {
                 call_id,
                 language,
                 phone,
@@ -105,24 +108,23 @@ impl Session {
                 self.hold(call_id, news);
                 return Ok(None);
             }
-            Command::CallBack { call_id } => {
+            CallCommand::Back { call_id } => {
                 let news = core
                     .return_to_call(&call_id, &holder, self.tab.id())
                     .await?;
                 self.hold(call_id, news);
                 return Ok(None);
             }
-            Command::CallHangUp { call_id } => (call_id, CallControl::HangUp),
-            Command::CallPlayed {
+            CallCommand::HangUp { call_id } => (call_id, CallControl::HangUp),
+            CallCommand::Played {
                 call_id,
                 sentence,
                 done,
             } => (call_id, CallControl::Played { sentence, done }),
-            Command::CallCardShown {
+            CallCommand::CardShown {
                 call_id,
                 approval_id,
             } => (call_id, CallControl::CardShown(approval_id)),
-            _ => return Ok(None),
         };
         core.control_call(&id, &holder, control).await?;
         Ok(None)

@@ -408,14 +408,7 @@ impl Session {
             | Command::SetAutostart { .. }
             | Command::SetBotsFolder { .. }) => return self.setup(request, command).await,
             Command::AccountLimits => return self.account_limits(request),
-            command @ (Command::CallStart { .. }
-            | Command::CallAnswer { .. }
-            | Command::CallDecline { .. }
-            | Command::CallTake { .. }
-            | Command::CallBack { .. }
-            | Command::CallHangUp { .. }
-            | Command::CallPlayed { .. }
-            | Command::CallCardShown { .. }) => self.in_call(command).await,
+            Command::Call(command) => self.in_call(command).await,
             Command::Meeting(command) => self.meetings(command).await,
             command @ (Command::Voice
             | Command::VoiceInstall { .. }
@@ -1371,14 +1364,7 @@ impl Session {
             | Command::SetAutostart { .. }
             | Command::SetBotsFolder { .. }
             | Command::AccountLimits
-            | Command::CallStart { .. }
-            | Command::CallAnswer { .. }
-            | Command::CallDecline { .. }
-            | Command::CallTake { .. }
-            | Command::CallBack { .. }
-            | Command::CallHangUp { .. }
-            | Command::CallPlayed { .. }
-            | Command::CallCardShown { .. }
+            | Command::Call(_)
             | Command::Meeting(_)
             | Command::Voice
             | Command::VoiceInstall { .. }

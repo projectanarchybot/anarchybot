@@ -16,6 +16,7 @@
   // Only where there is a call, or one was made, or a meeting ended.
   const phoneButton = lazy(() => import('../calls/PhoneButton.svelte'))
   const callBar = lazy(() => import('../calls/CallBar.svelte'))
+  const elsewhere = lazy(() => import('../calls/Elsewhere.svelte'))
   const cardThread = lazy(() => import('./CardThread.svelte'))
   // Only in a group, which is where meetings are held.
   const meetingButton = lazy(() => import('../meetings/MeetingButton.svelte'))
@@ -328,6 +329,9 @@
       {#if app.call}
         {const call = $derived(app.call!)}
         {#await callBar() then { default: CallBar }}<CallBar {call} />{/await}
+      {:else if app.phone.ongoing}
+        {const ongoing = $derived(app.phone.ongoing!)}
+        {#await elsewhere() then { default: Elsewhere }}<Elsewhere {ongoing} />{/await}
       {/if}
       {#if conversation.uploads.length > 0}
         {#await uploads() then { default: Uploads }}<Uploads {conversation} />{/await}

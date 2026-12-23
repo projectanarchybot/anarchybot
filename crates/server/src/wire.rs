@@ -250,50 +250,6 @@ pub(crate) enum Command {
         english: bool,
     },
     VoiceCancel,
-    /// Calls the bot of a conversation, or joins the meeting of its group. The sound then comes
-    /// and goes in binary frames.
-    CallStart {
-        conversation_id: ConversationId,
-        language: SpokenLanguage,
-        #[serde(default)]
-        phone: bool,
-    },
-    /// Takes the call that rings for whoever the tab is.
-    CallAnswer {
-        ring_id: CallId,
-        language: SpokenLanguage,
-        #[serde(default)]
-        phone: bool,
-    },
-    /// Not now: what the call was about is told without it.
-    CallDecline {
-        ring_id: CallId,
-    },
-    /// Takes to this tab the call whoever it is has on another device.
-    CallTake {
-        call_id: CallId,
-        language: SpokenLanguage,
-        #[serde(default)]
-        phone: bool,
-    },
-    /// The line of this tab's call came back.
-    CallBack {
-        call_id: CallId,
-    },
-    CallHangUp {
-        call_id: CallId,
-    },
-    /// The latest sentence that began to sound, and whether all the sound has played.
-    CallPlayed {
-        call_id: CallId,
-        sentence: u32,
-        done: bool,
-    },
-    /// The card of a request is on the screen.
-    CallCardShown {
-        call_id: CallId,
-        approval_id: ApprovalId,
-    },
     /// Takes back what was downloaded.
     VoiceRemove,
     CreateAgent {
@@ -1127,6 +1083,60 @@ pub(crate) enum Command {
     TeamCare(TeamCareCommand),
     #[serde(untagged)]
     Meeting(MeetingCommand),
+    #[serde(untagged)]
+    Call(CallCommand),
+}
+
+/// What a tab asks of a call with a bot. The sound goes in binary frames.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(tag = "type", rename_all_fields = "camelCase")]
+pub(crate) enum CallCommand {
+    /// Calls the bot of a conversation, or joins the meeting of its group. The sound then comes
+    /// and goes in binary frames.
+    #[serde(rename = "callStart")]
+    Start {
+        conversation_id: ConversationId,
+        language: SpokenLanguage,
+        #[serde(default)]
+        phone: bool,
+    },
+    /// Takes the call that rings for whoever the tab is.
+    #[serde(rename = "callAnswer")]
+    Answer {
+        ring_id: CallId,
+        language: SpokenLanguage,
+        #[serde(default)]
+        phone: bool,
+    },
+    /// Not now: what the call was about is told without it.
+    #[serde(rename = "callDecline")]
+    Decline { ring_id: CallId },
+    /// Takes to this tab the call whoever it is has on another device.
+    #[serde(rename = "callTake")]
+    Take {
+        call_id: CallId,
+        language: SpokenLanguage,
+        #[serde(default)]
+        phone: bool,
+    },
+    /// The line of this tab's call came back.
+    #[serde(rename = "callBack")]
+    Back { call_id: CallId },
+    #[serde(rename = "callHangUp")]
+    HangUp { call_id: CallId },
+    /// The latest sentence that began to sound, and whether all the sound has played.
+    #[serde(rename = "callPlayed")]
+    Played {
+        call_id: CallId,
+        sentence: u32,
+        done: bool,
+    },
+    /// The card of a request is on the screen.
+    #[serde(rename = "callCardShown")]
+    CardShown {
+        call_id: CallId,
+        approval_id: ApprovalId,
+    },
 }
 
 /// What a tab asks of the meetings of a group. Each change is told to whoever follows the
