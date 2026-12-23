@@ -8,7 +8,9 @@ const go = (page: Page, hash: string) => page.evaluate((to) => (location.hash = 
 test('a list, an expense and a dose are written, counted and marked by the server', async ({ page, server }) => {
   await page.goto(server.link)
   await go(page, '#/listas')
-  await press(page, 'Usar Compras')
+  await press(page, 'Criar lista')
+  await page.getByRole('dialog', { name: 'Criar lista' }).getByLabel('Nome').fill('Compras')
+  await press(page, 'Salvar')
   const composer = page.getByRole('textbox', { name: 'Anotar em Compras' })
   await composer.fill('café, ovos')
   await composer.press('Enter')
@@ -30,8 +32,9 @@ test('a list, an expense and a dose are written, counted and marked by the serve
   await expect(said(page, 'Livraria')).toBeVisible()
 
   await go(page, '#/saude')
-  await press(page, 'Usar Remédio')
+  await press(page, 'Anotar')
   const medicine = page.getByRole('dialog', { name: 'Novo remédio' })
+  await medicine.getByLabel('Nome').fill('Remédio')
   await medicine.getByLabel('Outra hora').fill('07:30')
   await medicine.getByRole('button', { name: 'Salvar' }).click()
   const dose = page.getByRole('button', { name: 'Remédio das 07:30', exact: true })

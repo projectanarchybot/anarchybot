@@ -7,12 +7,9 @@
   import { latest } from '../lib/latest.svelte'
   import { t } from '../lib/page-texts'
   import type { Item, Workspace } from '../lib/protocol'
-  import { APPS } from '../lib/route'
-  import SectionPage from '../SectionPage.svelte'
-  import Alert from '../ui/Alert.svelte'
+    import Alert from '../ui/Alert.svelte'
   import Button from '../ui/Button.svelte'
   import Examples from '../ui/Examples.svelte'
-  import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
   import IconTile from '../ui/IconTile.svelte'
   import { more } from '../ui/moreIcons'
@@ -20,8 +17,9 @@
   import { categoryOf, lookOfCategory } from './categories'
   import { ago, dayStart, today } from './dates'
   import { dueLabel, moneyOf, textOf, written } from './describe'
-  import ItemForm, { type Start } from './ItemForm.svelte'
+  import type { Start } from './ItemForm.svelte'
   import type { KindName } from './kinds'
+  import ThingsPage from './ThingsPage.svelte'
   import { namesOf } from './me'
   import { homeCurrency } from './money'
 
@@ -233,17 +231,7 @@
   {/if}
 {/snippet}
 
-{#snippet actions()}
-  {#if app.participates}
-    {#if narrow.current}
-      <IconButton icon="plus" label={t.things.kinds.expense.add} size={44} look="strong" onclick={() => add()} />
-    {:else}
-      <Button look="strong" class="flex h-11 items-center gap-2 px-4.5" onclick={() => add()}><Icon name="plus" size={16} />{t.things.kinds.expense.add}</Button>
-    {/if}
-  {/if}
-{/snippet}
-
-<SectionPage app="dinheiro" back={narrow.current ? APPS : undefined} aside={actions} close>
+<ThingsPage app="dinheiro" add={t.things.kinds.expense.add} onadd={() => add()} besideLabel={t.things.toPay} {writing} onwritten={() => (writing = undefined)}>
   <div class="flex flex-col gap-5.5">
     {#if money.failure ?? bills.failure ?? doing.failure}<Alert>{money.failure ?? bills.failure ?? doing.failure}</Alert>{/if}
     {#if money.value}{@render total()}{/if}
@@ -258,15 +246,10 @@
     {#if narrow.current}{@render subscriptionsCard()}{/if}
     {@render latestSpent()}
   </div>
-</SectionPage>
 
-{#if !narrow.current}
-  <aside class="flex w-80 flex-none flex-col gap-3 overflow-y-auto wide:w-104" aria-label={t.things.toPay}>
+  {#snippet beside()}
     {@render toPay()}
     {@render subscriptionsCard()}
-  </aside>
-{/if}
+  {/snippet}
+</ThingsPage>
 
-{#if writing}
-  <ItemForm kinds={writing.kinds} item={writing.item} start={writing.start} onclose={() => (writing = undefined)} />
-{/if}

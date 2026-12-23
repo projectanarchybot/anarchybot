@@ -1,3 +1,4 @@
+import type { KindName, ReadyKind } from '../../../things/kinds'
 import type { Connector } from '../../protocol'
 
 const pt = {
@@ -1319,7 +1320,7 @@ const pt = {
       parcel: { name: 'Encomenda', add: 'Anotar uma encomenda', change: 'Mudar a encomenda', title: 'O que é' },
       upkeep: { name: 'Cuidado', add: 'Anotar um cuidado', change: 'Mudar o cuidado', title: 'Nome' },
       habit: { name: 'Hábito', add: 'Criar um hábito', change: 'Mudar o hábito', title: 'Nome' },
-    } as Record<string, { name: string; add: string; change: string; title: string; fields?: Record<string, string> }>,
+    } as Record<KindName, { name: string; add: string; change: string; title: string; fields?: Record<string, string> }>,
     fields: {
       amount: 'Quanto',
       category: 'Assunto',
@@ -1395,7 +1396,7 @@ const pt = {
     yours: 'Só você vê',
     with: (names: string[]) => `Com ${names.join(' e ')}`,
     lastBy: (did: string, when: string) => `, que ${did} ${when}`,
-    ready: { contact: 'Contatos', bookmark: 'Ler depois', parcel: 'Encomendas', upkeep: 'Carro e casa', habit: 'Hábitos' } as Record<string, string>,
+    ready: { contact: 'Contatos', bookmark: 'Ler depois', parcel: 'Encomendas', upkeep: 'Carro e casa', habit: 'Hábitos' } as Record<ReadyKind, string>,
     listMenu: 'Mudar a lista',
     composer: (list: string) => `Anotar em ${list}`,
     composerHint: 'Anote. Pode ser “café, ovos e pão”',

@@ -101,7 +101,7 @@ const searching = async (page: Page) => {
 
 /** The page of an app of the person is loaded once its own words are on screen. */
 const appLoaded = (app: string) => (page: Page) =>
-  expect(page.getByText(app === 'dinheiro' ? 'A vencer' : app === 'saude' ? 'Como você se sentiu' : 'Leite').first()).toBeVisible()
+  expect(page.getByText(app === 'dinheiro' ? 'A vencer' : app === 'saude' ? 'Como você se sentiu' : 'Mala para Recife').first()).toBeVisible()
 
 const noting = async (page: Page) => {
   await appLoaded('listas')(page)
@@ -321,7 +321,7 @@ const screens: Screen[] = [
     { name: `vazio-${app}`, path: `/?scene=day#/${app}`, setup: atDrawingHour },
     { name: `celular-vazio-${app}`, path: `/?scene=day#/${app}`, size: phone, setup: atDrawingHour },
   ]),
-  { name: 'celular-compras', path: '/?scene=things#/listas/Compras', size: phone, setup: atDrawingHour, prepare: appLoaded('listas') },
+  { name: 'celular-compras', path: '/?scene=things#/listas/Compras', size: phone, setup: atDrawingHour, prepare: (page) => expect(page.getByText('Leite')).toBeVisible() },
   { name: 'contatos', path: '/?scene=things#/listas/@contact', setup: atDrawingHour, prepare: appears('heading', 'Contatos') },
   { name: 'ler-depois', path: '/?scene=things#/listas/@bookmark', setup: atDrawingHour, prepare: appears('heading', 'Ler depois') },
   { name: 'encomendas', path: '/?scene=things#/listas/@parcel', setup: atDrawingHour, prepare: appears('heading', 'Encomendas') },

@@ -7,9 +7,7 @@
   import { latest } from '../lib/latest.svelte'
   import { t } from '../lib/page-texts'
   import type { Item, Workspace } from '../lib/protocol'
-  import { APPS } from '../lib/route'
-  import SectionPage from '../SectionPage.svelte'
-  import Alert from '../ui/Alert.svelte'
+    import Alert from '../ui/Alert.svelte'
   import Button from '../ui/Button.svelte'
   import Examples from '../ui/Examples.svelte'
   import Icon from '../ui/Icon.svelte'
@@ -21,8 +19,9 @@
   import { dayLabel, daysUntil } from './dates'
   import { textOf } from './describe'
   import { dosesOf, heightOf, valueOf, weekOf, type Week } from './health'
-  import ItemForm, { type Start } from './ItemForm.svelte'
+  import type { Start } from './ItemForm.svelte'
   import type { KindName } from './kinds'
+  import ThingsPage from './ThingsPage.svelte'
 
   type Props = { workspace: Workspace }
   let { workspace }: Props = $props()
@@ -126,7 +125,7 @@
       {const isToday = $derived(at === 6)}
       <li class="flex flex-1 flex-col items-center gap-1.5">
         {#if one.reading}
-          <button type="button" class="flex flex-col items-center gap-1.5" aria-label={`${dayShort(one.at, isToday)}: ${one.reading.title}`} onclick={() => open(one.reading!)}>
+          <button type="button" class="flex flex-col items-center gap-1.5" aria-label={`${valueOf(one.reading)}, ${dayShort(one.at, isToday)}: ${one.reading.title}`} onclick={() => open(one.reading!)}>
             <span class={['text-13 tabular-nums', isToday ? 'font-semibold' : 'text-muted']}>{valueOf(one.reading)}</span>
             <span class={['size-4 rounded-full', isToday ? 'bg-blue' : 'bg-outline']}></span>
           </button>
@@ -220,17 +219,7 @@
   {/if}
 {/snippet}
 
-{#snippet actions()}
-  {#if app.participates}
-    {#if narrow.current}
-      <IconButton icon="plus" label={t.things.note} size={44} look="strong" onclick={() => add()} />
-    {:else}
-      <Button look="strong" class="flex h-11 items-center gap-2 px-4.5" onclick={() => add()}><Icon name="plus" size={16} />{t.things.note}</Button>
-    {/if}
-  {/if}
-{/snippet}
-
-<SectionPage app="saude" back={narrow.current ? APPS : undefined} aside={actions} close>
+<ThingsPage app="saude" add={t.things.note} onadd={() => add()} besideLabel={t.things.aside} {writing} onwritten={() => (writing = undefined)}>
   <div class="flex flex-col gap-6.5 max-mid:gap-3">
     {#if medicines.failure ?? health.failure ?? doing.failure}<Alert>{medicines.failure ?? health.failure ?? doing.failure}</Alert>{/if}
     {#if nothing && app.participates && helper}
@@ -252,15 +241,13 @@
       <p class="text-13 text-muted">{t.things.notDiagnosis}</p>
     {/if}
   </div>
-</SectionPage>
 
-{#if !narrow.current}
-  <aside class="flex w-80 flex-none flex-col gap-3 overflow-y-auto wide:w-104" aria-label={t.things.aside}>
+  {#snippet beside()}
     {@render appointment()}
     {@render doctor()}
     <p class="px-5 text-13 text-muted">{t.things.notDiagnosis}</p>
-  </aside>
-{/if}
+  {/snippet}
+</ThingsPage>
 
 {#if readings && week}
   {const of = $derived(week)}
@@ -274,8 +261,4 @@
       {@render chart(of)}
     </div>
   </Modal>
-{/if}
-
-{#if writing}
-  <ItemForm kinds={writing.kinds} item={writing.item} start={writing.start} onclose={() => (writing = undefined)} />
 {/if}

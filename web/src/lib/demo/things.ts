@@ -62,7 +62,7 @@ const drawn = (): Item[] => [
   item('helena', 'contact', 'Helena', { owner: 'owner', data: { how_known: 'Sua mãe', birthday: `1960-${inDays(6).slice(5)}`, phones: ['11 90000-0001'] } }),
   ...many(3, (at) => item(`ler-${at}`, 'bookmark', `Para ler ${at + 1}`, { data: { address: 'https://exemplo.com' } })),
   item('suculentas', 'bookmark', 'Como cuidar de suculentas', { data: { address: 'https://exemplo.com', summary: '4 min. Pouca água e muita luz' } }),
-  item('livro', 'parcel', 'Livro', { day: inDays(-1), doneAt: yesterday(15, 0) }),
+  item('livro', 'parcel', 'Livro', { day: inDays(-1), doneAt: yesterday(15) }),
   item('fone', 'parcel', 'Fone de ouvido', { day: inDays(4) }),
   item('tenis', 'parcel', 'Tênis do Théo', { day: inDays(1), data: { last_state: 'Saiu de Curitiba' } }),
   ...many(4, (at) => item(`cuidado-${at}`, 'upkeep', `Cuidado ${at + 1}`)),
@@ -70,7 +70,7 @@ const drawn = (): Item[] => [
   item('revisao', 'upkeep', 'Revisão do carro', { data: { of: 'car', km: 40_000 } }),
   item('ler', 'habit', 'Ler antes de dormir', { owner: 'owner', data: { per_week: 7, marks: [0, 1, 2, 3, 4].map(ofWeek) } }),
   item('caminhar', 'habit', 'Caminhar', { owner: 'owner', data: { per_week: 5, marks: [0, 1, 2].map(ofWeek) } }),
-  expense('Novembro', 367_820, 'Mercado', monthStart(1)),
+  expense('Contas de novembro', 367_820, 'Mercado', monthStart(1)),
   expense('Material da casa', 89_000, 'Casa', monthStart()),
   expense('Supermercado', 117_150, 'Mercado', monthStart()),
   expense('Restaurante', 43_680, 'Comer fora', monthStart()),
@@ -90,8 +90,8 @@ const drawn = (): Item[] => [
   medicine('vitamina', 'Vitamina D', '1 cápsula', ['12:00'], { until: `${new Date().getFullYear() + 1}-01-10` }),
   medicine('losartana', 'Losartana', '1 comprimido', ['07:30', '19:30'], { marks: [`${inDays(0)} 07:30`] }),
   item('dentista-consulta', 'appointment', 'Dentista', { day: inDays(0), dueAt: at(14, 0), data: { where: 'Rua Augusta, 900', bring: 'Leve a carteirinha do plano.' } }),
-  ...[128, 134, 131, 126, 129, 122, 124].map((value, at) =>
-    item(`pressao-${at}`, 'health', at === 6 ? '12 por 8' : String(value), { day: inDays(at - 6), dueAt: undefined, data: { measure: 'pressão', value } }),
+  ...[128, 134, 131, 126, 129, 122, 124].map((value, index) =>
+    item(`pressao-${index}`, 'health', index === 6 ? '12 por 8' : String(value), { day: inDays(index - 6), dueAt: index === 6 ? at(7, 0) : undefined, data: { measure: 'pressão', value } }),
   ),
   item('sono', 'health', 'Dormiu mal, acordou às 4:00', { day: inDays(-2) }),
   item('cabeca', 'health', 'Dor de cabeça leve à tarde', { day: inDays(-1) }),
@@ -122,7 +122,7 @@ export class DemoThings {
       ? [
           past('done', 'Leite', Date.now(), 'Caio', entry('Compras', 'Leite')),
           past('added', 'Tomate', at(9, 20), 'Dora'),
-          past('removed', 'Açúcar', yesterday(18, 0), 'Marina', entry('Compras', 'Açúcar')),
+          past('removed', 'Açúcar', yesterday(18), 'Marina', entry('Compras', 'Açúcar')),
         ]
       : []
   }
