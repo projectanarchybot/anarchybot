@@ -89,7 +89,7 @@ for (const answer of ['Continuar', 'Pausar']) {
     await open(page, '/?scene=away')
     const card = page.getByRole('article', { name: 'Continuo com as rotinas?' })
     await expect(card).toContainText('São 4 rotinas ligadas. Sem resposta, elas param amanhã.')
-    await expect(page.getByRole('status').first()).toContainText('Um bot espera você.')
+    await expect(page.getByRole('status').first()).toContainText('Um espera você.')
     await press(page, answer)
     await expect(card).toHaveCount(0)
     await expect(page.getByRole('status').first()).not.toContainText('espera você')

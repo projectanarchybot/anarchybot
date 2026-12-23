@@ -2,7 +2,7 @@
  * What is offered ready once an account is linked. Each is made as the example of its app is, so
  * nothing here runs anything of its own.
  */
-import { newPlan as newAutomation } from '../automations/plan'
+import { readyPlan } from '../automations/plan'
 import { t } from '../lib/page-texts'
 import type { Agent, AgentColor, AutomationEvent, AutomationPlan, RoutinePlan, Workspace } from '../lib/protocol'
 import { newId } from '../lib/route'
@@ -35,17 +35,7 @@ export function offersFor(linked: 'email' | 'agenda', workspace: Workspace): Off
     agent: bot(color),
     name: words.name,
     when: words.when,
-    make: {
-      type: 'putAutomation',
-      automation: {
-        ...newAutomation(newId(), bot(color).id),
-        name: words.name,
-        event,
-        ...(filters && { with: filters }),
-        ...(words.condition && { onlyIf: { kind: 'sentence', text: words.condition } as const }),
-        steps: [{ agentId: bot(color).id, task: words.task, wait: false }],
-      },
-    },
+    make: { type: 'putAutomation', automation: readyPlan(newId(), bot(color).id, event, words, filters) },
   })
 
   const words = t.linking.offers

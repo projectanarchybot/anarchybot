@@ -6,7 +6,6 @@
   import { t } from '../lib/page-texts'
   import type { Agent, Home } from '../lib/protocol'
   import Alert from '../ui/Alert.svelte'
-  import Bot from '../ui/Bot.svelte'
   import Button from '../ui/Button.svelte'
   import WaitingCard from '../ui/WaitingCard.svelte'
 
@@ -16,20 +15,15 @@
 
   const app = useApp()
   const answering = new Asking()
-  const id = $props.id()
   const inDays = $derived(-daysBetween(away.pausesAt, now()))
 
   const answer = (keep: boolean) => void answering.run(() => app.ask({ type: 'keepRoutines', keep }))
 </script>
 
-<WaitingCard labelledby={id} {first}>
-  <div class="flex items-center gap-3">
-    <Bot {agent} size={44} state="waiting" />
-    <div class="min-w-0 flex-1">
-      <h2 class="text-16 font-semibold" {id}>{t.homePage.away.title}</h2>
-      <p class="text-13 font-medium text-orange-ink">{t.homePage.away.since(away.days)}</p>
-    </div>
-  </div>
+<WaitingCard {agent} title={t.homePage.away.title} {first}>
+  {#snippet lines()}
+    <p class="text-13 font-medium text-orange-ink">{t.homePage.away.since(away.days)}</p>
+  {/snippet}
   <p class="text-15">{t.homePage.away.text(away.routines, inDays)}</p>
   {#if answering.failure}<Alert>{answering.failure}</Alert>{/if}
   <div class="flex gap-2">

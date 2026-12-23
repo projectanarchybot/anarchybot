@@ -1,14 +1,19 @@
-import { expect } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
 import { problemsOf } from '../problems'
-import { begin, createAgent, test, enter } from './server'
+import { begin, createAgent, test, enter, type RealServer } from './server'
 
-test('a routine is run by hand and by a call to its address', async ({ page, server }) => {
-  const problems = problemsOf(page)
+/** Comes in, makes a bot and writes the form of a routine of it, not yet saved. */
+async function writeRoutine(page: Page, server: RealServer) {
   await enter(page, server)
   await createAgent(page, 'Nina')
   await page.evaluate(() => (location.hash = '#/rotinas/nova'))
   await page.getByRole('textbox', { name: 'Nome da rotina' }).fill('Avisos')
   await page.getByRole('textbox', { name: 'O que fazer' }).fill('echo Nada de novo.')
+}
+
+test('a routine is run by hand and by a call to its address', async ({ page, server }) => {
+  const problems = problemsOf(page)
+  await writeRoutine(page, server)
   await page.getByRole('radio', { name: 'Endereço' }).check()
   await page.getByRole('button', { name: 'Salvar' }).click()
   await expect(page.getByText('Copie agora')).toBeVisible()
@@ -30,11 +35,7 @@ test('a routine is run by hand and by a call to its address', async ({ page, ser
 
 test('a routine keeps its three rules after a reload, and what a bot left is cancelled', async ({ page, server }) => {
   const problems = problemsOf(page)
-  await enter(page, server)
-  await createAgent(page, 'Nina')
-  await page.evaluate(() => (location.hash = '#/rotinas/nova'))
-  await page.getByRole('textbox', { name: 'Nome da rotina' }).fill('Avisos')
-  await page.getByRole('textbox', { name: 'O que fazer' }).fill('echo Nada de novo.')
+  await writeRoutine(page, server)
   await page.getByRole('switch', { name: /Só falar quando houver novidade/ }).check()
   await page.getByRole('combobox', { name: 'Conferir antes' }).selectOption({ label: 'Se um arquivo existe' })
   await page.getByRole('textbox', { name: 'Arquivo' }).fill('sinal.txt')

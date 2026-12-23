@@ -5,7 +5,6 @@
   import { minutesUntil } from '../lib/page-format'
   import type { Request } from '../lib/protocol'
   import { t } from '../lib/page-texts'
-  import Bot from '../ui/Bot.svelte'
   import WaitingCard from '../ui/WaitingCard.svelte'
   import RequestAnswer from './RequestAnswer.svelte'
 
@@ -16,7 +15,6 @@
   const SOON = 15
 
   const app = useApp()
-  const id = $props.id()
   const agent = $derived(app.agent(request.agentId))
   const approval = $derived(request.approval)
   const out = $derived(sends(approval))
@@ -32,15 +30,11 @@
   const why = $derived(narrow.current ? undefined : approval.reason)
 </script>
 
-<WaitingCard labelledby={id} {first}>
-  <div class="flex items-center gap-3">
-    <Bot {agent} size={44} state="waiting" />
-    <div class="min-w-0 flex-1">
-      <h2 class="text-16 font-semibold" {id}>{asking(approval)}</h2>
-      <p class="truncate text-13 text-muted">{under}</p>
-      {#if left && (out || !narrow.current)}<p class="text-13 text-orange-ink">{left}</p>{/if}
-    </div>
-  </div>
+<WaitingCard {agent} title={asking(approval)} {first}>
+  {#snippet lines()}
+    <p class="truncate text-13 text-muted">{under}</p>
+    {#if left && (out || !narrow.current)}<p class="text-13 text-orange-ink">{left}</p>{/if}
+  {/snippet}
 
   {#if why || what}
     <div class="flex max-h-60 flex-col gap-2 overflow-y-auto rounded-[14px] bg-field px-4 py-3">

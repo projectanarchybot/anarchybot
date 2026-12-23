@@ -55,7 +55,7 @@ export const drawnWaits = (): Wait[] => [
 
 export const ruledWorkspace: Workspace = {
   ...dayWorkspace,
-  conversations: [...dayWorkspace.conversations, { id: 'contas', title: 'Contas de casa', agentIds: ['nina'] }],
+  conversations: [...dayWorkspace.conversations, { id: 'contas', title: 'Contas de casa', agentIds: ['nina'], latest: 'Vendo o boleto' }],
   requests: [],
   runs: [],
   live: [],

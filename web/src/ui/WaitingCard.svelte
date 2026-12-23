@@ -1,13 +1,26 @@
 <script lang="ts">
   import type { Snippet } from 'svelte'
+  import type { Agent } from '../lib/protocol'
+  import Bot from './Bot.svelte'
 
   /** `first` is the one that has waited the longest, drawn to be answered before the others. */
-  type Props = { labelledby: string; first: boolean; children: Snippet }
-  let { labelledby, first, children }: Props = $props()
+  type Props = { agent: Agent; title: string; first: boolean; lines: Snippet; children: Snippet }
+  let { agent, title, first, lines, children }: Props = $props()
+
+  const id = $props.id()
 </script>
 
 <!-- What waits for the person, answered where it is. -->
-<article class={['card', first && 'first']} aria-labelledby={labelledby}>{@render children()}</article>
+<article class={['card', first && 'first']} aria-labelledby={id}>
+  <div class="flex items-center gap-3">
+    <Bot {agent} size={44} state="waiting" />
+    <div class="min-w-0 flex-1">
+      <h2 class="text-16 font-semibold" {id}>{title}</h2>
+      {@render lines()}
+    </div>
+  </div>
+  {@render children()}
+</article>
 
 <style>
   .card {
