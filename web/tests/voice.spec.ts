@@ -1,14 +1,12 @@
 import { expect, test, type Page } from '@playwright/test'
 import { problemsOf } from './problems'
 import { composer } from './steer'
-import { answeredAloud, speak, TALK, VOICE } from './talking'
+import { answeredAloud, recorded, speak, TALK, VOICE } from './talking'
 
 const HEARD = 'Quero dar um presente para minha mãe até duzentos reais, ela gosta de planta.'
 
 const mic = (page: Page) => page.getByRole('button', { name: 'Falar' })
 const press = (page: Page, name: string) => page.getByRole('button', { name }).click()
-/** Once something was recorded: a press right away would send nothing. */
-const recorded = (page: Page) => expect(page.getByText('0:01')).toBeVisible()
 
 test('where the server cannot hear, there is no microphone and the arrow stays', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })

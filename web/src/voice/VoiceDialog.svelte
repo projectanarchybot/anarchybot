@@ -7,6 +7,7 @@
   import Button from '../ui/Button.svelte'
   import IconButton from '../ui/IconButton.svelte'
   import IconTile from '../ui/IconTile.svelte'
+  import Meter from '../ui/Meter.svelte'
   import Modal from '../ui/Modal.svelte'
   import Spinner from '../ui/Spinner.svelte'
   import { more } from '../ui/moreIcons'
@@ -54,8 +55,8 @@
   </header>
   <div class="flex min-h-0 flex-1 flex-col gap-4.5 overflow-y-auto px-4 pt-4 pb-7">
     <div class="relative mx-auto size-[200px] flex-none" aria-hidden="true">
-      <span class="absolute inset-0 scale-115 opacity-15"><Bot agent={face} size={200} bare /></span>
-      <span class="absolute inset-0 scale-108 opacity-25"><Bot agent={face} size={200} bare /></span>
+      <span class="absolute inset-0 text-violet scale-115 opacity-15"><Bot agent={face} size={200} bare /></span>
+      <span class="absolute inset-0 text-violet scale-108 opacity-25"><Bot agent={face} size={200} bare /></span>
       <span class="relative"><Bot agent={face} size={200} state="listening" /></span>
     </div>
     <div class="flex flex-col gap-1.5 text-center">
@@ -86,7 +87,9 @@
       {:else if status.state === 'unable'}
         <Alert>{t.voice.unable[status.why]}</Alert>
       {:else if status.state === 'installing'}
-        <progress class="h-2 w-full accent-blue" max={status.total || 1} value={status.done} aria-label={t.voice.downloads}></progress>
+        <div role="progressbar" aria-label={t.voice.downloads} aria-valuemin="0" aria-valuemax={status.total} aria-valuenow={status.done}>
+          <Meter value={status.done / (status.total || 1)} />
+        </div>
         <p class="text-center text-13 text-muted" role="status">{t.voice.getting(status.done, status.total)}</p>
         {#if app.owns}
           <Button

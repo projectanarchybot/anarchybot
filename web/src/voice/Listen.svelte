@@ -43,8 +43,11 @@
   {/if}
 {:else if current}
   <div class="flex h-11 items-center gap-3 self-start rounded-full border border-line bg-card pr-4 pl-1.5">
-    <span class="flex rounded-full bg-strong text-on-strong">
-      <IconButton icon={player.paused ? 'play' : more.pause} label={player.paused ? t.voice.resume : t.voice.pause} size={32} iconSize={15} onclick={toggle} />
+    <!-- Drawn at 32, pressed at 44. -->
+    <span class="relative flex size-8 flex-none rounded-full bg-strong text-on-strong">
+      <span class="absolute -inset-1.5 flex">
+        <IconButton icon={player.paused ? 'play' : more.pause} label={player.paused ? t.voice.resume : t.voice.pause} size={44} iconSize={15} onclick={toggle} />
+      </span>
     </span>
     <Wave levels={bars(14)} height={20} class="w-24 flex-none text-violet" />
     <span class="text-13 text-muted tabular-nums">{stopwatch(player.elapsed)}</span>

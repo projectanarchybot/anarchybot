@@ -3,9 +3,6 @@ name: Voice
 # By hand only: it downloads the real models, which the ordinary checks never do.
 on:
   workflow_dispatch:
-  # Only while the voice is first being built; taken out before it is merged.
-  push:
-    branches: [voz]
 
 permissions:
   contents: read

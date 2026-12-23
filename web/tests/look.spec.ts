@@ -7,7 +7,7 @@ import { makeFolder, saveGroup } from './organize'
 import { signedOut } from './signedOut'
 import { shareBill } from './sharing'
 import { composer, QUIET, say } from './steer'
-import { answeredAloud, holdMic, TALK, VOICE } from './talking'
+import { answeredAloud, holdMic, recorded, TALK, VOICE } from './talking'
 
 const phone = { width: 390, height: 844 }
 const tablet = { width: 1024, height: 768 }
@@ -279,8 +279,8 @@ function voiceScreens(): Screen[] {
   const off = '/?scene=still&voice=off#/conversa/agenda'
   const states: Screen[] = [
     { name: 'voice-composer', path: VOICE, prepare: (page) => expect(page.getByRole('button', { name: 'Falar' })).toBeVisible() },
-    { name: 'voice-recording', path: VOICE, prepare: holdMic },
-    { name: 'voice-dictating', path: VOICE, prepare: (page) => press(page, 'Falar') },
+    { name: 'voice-recording', path: VOICE, prepare: async (page) => holdMic(page).then(() => recorded(page)) },
+    { name: 'voice-dictating', path: VOICE, prepare: async (page) => press(page, 'Falar').then(() => recorded(page)) },
     { name: 'voice-spoken', path: VOICE, prepare: answeredAloud },
     { name: 'voice-listening', path: VOICE, prepare: async (page) => answeredAloud(page).then(() => press(page, 'Ouvir')) },
     { name: 'voice-denied', path: VOICE, setup: (page) => page.addInitScript(TALK.deny), prepare: (page) => press(page, 'Falar') },

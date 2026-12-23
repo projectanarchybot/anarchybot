@@ -17,10 +17,13 @@ export async function holdMic(page: Page): Promise<void> {
   await expect(page.getByText('Solte o dedo ou toque na seta para enviar.')).toBeVisible()
 }
 
+/** Waits until some of it was recorded: a press right away would send nothing. */
+export const recorded = (page: Page) => expect(page.getByText('0:01')).toBeVisible()
+
 /** Says something, and lets go once some of it is recorded. */
 export async function speak(page: Page): Promise<void> {
   await holdMic(page)
-  await expect(page.getByText('0:01')).toBeVisible()
+  await recorded(page)
   await page.mouse.up()
   await expect(page.getByRole('button', { name: 'Tocar o áudio' })).toBeVisible()
 }

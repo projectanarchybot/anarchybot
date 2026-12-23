@@ -445,4 +445,27 @@ mod tests {
         assert_eq!(files.name_at(&here, &attached, &other), None);
         assert_eq!(files.name_at(&here, &attached, "nota.txt"), None);
     }
+
+    #[test]
+    fn a_spoken_message_is_not_told_as_a_file_and_a_long_recording_asks_for_a_summary() {
+        let files = Files::new("/data/files".into());
+        let recording = |bytes, said_in: Option<&str>| Attached {
+            attachment: Attachment {
+                id: AttachmentId::random(),
+                name: "reuniao.wav".to_owned(),
+                bytes,
+                kind: AttachmentKind::Other,
+                extension: "wav".to_owned(),
+                heard: Some("Fica para sexta.".to_owned()),
+                said_in: said_in.and_then(|id| id.parse().ok()),
+            },
+            is_new: true,
+        };
+        let told = |file| files.told(&ConversationId::random(), &[file], false);
+
+        assert_eq!(told(recording(10, Some("a1"))), "");
+        let short = told(recording(10, None));
+        assert!(short.contains("Fica para sexta.") && !short.contains(LONG_RECORDING_ASKS));
+        assert!(told(recording(LONG_RECORDING + 1, None)).contains(LONG_RECORDING_ASKS));
+    }
 }
