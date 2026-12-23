@@ -64,25 +64,21 @@ async fn a_resumed_session_gets_the_same_beginning_and_a_change_as_a_note_once()
     Ok(())
 }
 
-/// Has a bot keep where the safe is, and returns another conversation, whose session was told it
-/// as it began.
-async fn told_the_safe(
-    team: &Team,
-    agent: &AgentId,
-    id: &ConversationId,
-) -> Result<ConversationId> {
-    keep(team, agent, id, "o cofre fica no quarto").await?;
-    let other = converse_and_wait(team, agent, "told").await?;
-    assert!(last_text(team, &other).await?.contains("cofre"));
-    Ok(other)
+/// A bot that keeps where the safe is, and another conversation of it, with the session that was
+/// told so as it began.
+async fn told_the_safe(engine: Engine) -> Result<(Team, AgentId, ConversationId, String)> {
+    let (team, nina, id, _) = told_once(engine).await?;
+    keep(&team, &nina, &id, "o cofre fica no quarto").await?;
+    let other = converse_and_wait(&team, &nina, "told").await?;
+    assert!(last_text(&team, &other).await?.contains("cofre"));
+    let session = session_of(&team, &nina, &other).await?;
+    Ok((team, nina, other, session))
 }
 
 #[tokio::test]
 async fn what_the_person_erases_is_in_no_kept_text() -> Result<()> {
     for engine in ENGINES {
-        let (team, nina, id, _) = told_once(engine).await?;
-        let other = told_the_safe(&team, &nina, &id).await?;
-        let session = say(&team, &nina, &other, "session").await?;
+        let (team, nina, other, session) = told_the_safe(engine).await?;
 
         let note = only_note(&team, &nina).await?;
         team.core
@@ -91,7 +87,7 @@ async fn what_the_person_erases_is_in_no_kept_text() -> Result<()> {
         // The new session is first told what was said, the bot's own words among it.
         say(&team, &nina, &other, "echo oi").await?;
         let after = say(&team, &nina, &other, "told").await?;
-        let session_after = say(&team, &nina, &other, "session").await?;
+        let session_after = session_of(&team, &nina, &other).await?;
 
         assert!(!after.contains("cofre"), "{engine:?} {after}");
         assert_ne!(session_after, session, "{engine:?}");
@@ -340,9 +336,7 @@ async fn only_note(team: &Team, agent: &AgentId) -> Result<NoteId> {
 #[tokio::test]
 async fn what_the_person_corrects_is_in_no_kept_text() -> Result<()> {
     for engine in ENGINES {
-        let (team, nina, id, _) = told_once(engine).await?;
-        let other = told_the_safe(&team, &nina, &id).await?;
-        let session = session_of(&team, &nina, &other).await?;
+        let (team, nina, other, session) = told_the_safe(engine).await?;
 
         let note = only_note(&team, &nina).await?;
         let owner = Some(PersonId::owner());
