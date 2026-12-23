@@ -2,7 +2,12 @@
 //! connections kept and reused, and nothing followed by itself, so that a key only ever goes to
 //! the address it was given for.
 
-use std::{net::IpAddr, str::FromStr, time::Duration};
+use std::{
+    net::IpAddr,
+    str::FromStr,
+    sync::{Arc, LazyLock},
+    time::Duration,
+};
 
 use http_body_util::{BodyExt, Full};
 use hyper::{Request, Response, Uri, body::Bytes, body::Incoming, header};
@@ -11,6 +16,7 @@ use hyper_util::{
     client::legacy::{Client, connect::HttpConnector},
     rt::TokioExecutor,
 };
+use rustls::{ClientConfig, RootCertStore};
 use tokio::time::timeout;
 
 use crate::{
@@ -255,6 +261,24 @@ pub fn provider() -> rustls::crypto::CryptoProvider {
     #[expect(deprecated)]
     let provider = rustls::crypto::ring::default_provider();
     provider
+}
+
+/// The encryption of a connection to a server, whose certificate is checked against the roots of
+/// the web. `None` when it cannot be set up.
+#[must_use]
+pub fn web_encryption() -> Option<Arc<ClientConfig>> {
+    static ENCRYPTION: LazyLock<Option<Arc<ClientConfig>>> = LazyLock::new(|| {
+        let roots = RootCertStore {
+            roots: webpki_roots::TLS_SERVER_ROOTS.to_vec(),
+        };
+        let config = ClientConfig::builder_with_provider(Arc::new(provider()))
+            .with_safe_default_protocol_versions()
+            .ok()?
+            .with_root_certificates(roots)
+            .with_no_client_auth();
+        Some(Arc::new(config))
+    });
+    ENCRYPTION.clone()
 }
 
 /// Reads at most `limit` bytes of a body. The flag says whether there was more.

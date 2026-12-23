@@ -1,21 +1,18 @@
 //! A connection to a server that speaks by lines: opened through the wall, encrypted, and
 //! bounded in size and time.
 
-use std::{sync::Arc, sync::LazyLock, time::Duration};
+use std::time::Duration;
 
 use tokio::{
     io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader},
     net::{TcpStream, lookup_host},
     time::timeout,
 };
-use tokio_rustls::{
-    TlsConnector,
-    rustls::{ClientConfig, RootCertStore, pki_types::ServerName},
-};
+use tokio_rustls::{TlsConnector, rustls::pki_types::ServerName};
 
 use super::{Endpoint, MailError};
 use crate::{
-    http::provider,
+    http::web_encryption,
     wall::{Reach, Resolver, may_fetch, reach},
 };
 
@@ -23,19 +20,6 @@ use crate::{
 const PATIENCE: Duration = Duration::from_secs(20);
 const CONNECT: Duration = Duration::from_secs(10);
 const LONGEST_LINE: u64 = 64 * 1024;
-
-/// The certificate of every server is checked against the roots of the web.
-static ENCRYPTION: LazyLock<Option<Arc<ClientConfig>>> = LazyLock::new(|| {
-    let roots = RootCertStore {
-        roots: webpki_roots::TLS_SERVER_ROOTS.to_vec(),
-    };
-    let config = ClientConfig::builder_with_provider(Arc::new(provider()))
-        .with_safe_default_protocol_versions()
-        .ok()?
-        .with_root_certificates(roots)
-        .with_no_client_auth();
-    Some(Arc::new(config))
-});
 
 pub(super) trait Stream: AsyncRead + AsyncWrite + Send + Unpin {}
 
@@ -114,7 +98,7 @@ impl Lines {
         if !self.stream.buffer().is_empty() {
             return Err(MailError::Insecure);
         }
-        let config = ENCRYPTION.clone().ok_or(MailError::Insecure)?;
+        let config = web_encryption().ok_or(MailError::Insecure)?;
         let name =
             ServerName::try_from(bare(&self.host).to_owned()).map_err(|_| MailError::Forbidden)?;
         let handshake = TlsConnector::from(config).connect(name, self.stream.into_inner());

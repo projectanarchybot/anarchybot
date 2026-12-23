@@ -10,7 +10,7 @@ use std::{
 };
 
 use anarchy_browser::{Browsers, Profile, Request, Use as Browsed, browser_tools};
-use anarchy_engine::{Action, OfferedTool, ToolCall, ToolReply, tool_use};
+use anarchy_engine::{Action, Deed, Needs, OfferedTool, ToolCall, ToolReply, tool_use};
 use anarchy_store::{
     Agent, Autonomy, Cause, ConnectorId, ConversationId, MessageId, PersonId, Sight, StartedTurn,
     StoreError, Tools, TurnId,
@@ -28,7 +28,7 @@ use crate::{
     flows::tools::{ChoiceRequest, Chooser, choose_tool},
     items::tools::{Counter, ThingsRequest, thing_tools},
     live_pages::tools::{Binder, PageRequest, page_tools},
-    log,
+    locating, log,
     long_results::{self, LONGEST, Wanted},
     mail::tools::{MailRequest, PostOffice, mail_tools},
     memory::tools::{self as memory, Desk, MemoryRequest, memory_tools},

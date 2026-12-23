@@ -2,17 +2,16 @@
 //! only ever a tunnel to an address already checked, so that it resolves no name and reaches
 //! nothing the wall would not: when it fails, nothing goes out.
 
-use std::{fmt, net::SocketAddr, sync::Arc, time::Duration};
+use std::{fmt, net::SocketAddr, time::Duration};
 
-use anarchy_tools::provider;
+use anarchy_tools::web_encryption;
 use base64::{Engine as _, engine::general_purpose::STANDARD};
-use rustls::{ClientConfig, RootCertStore, pki_types::ServerName};
 use tokio::{
     io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt},
     net::{TcpStream, lookup_host},
     time::timeout,
 };
-use tokio_rustls::TlsConnector;
+use tokio_rustls::{TlsConnector, rustls::pki_types::ServerName};
 
 use crate::address::{Place, place};
 
@@ -97,7 +96,8 @@ impl Proxy {
         let stream = TcpStream::connect(at).await.ok()?;
         let mut stream: Reached = if secured {
             let name = ServerName::try_from(host.to_owned()).ok()?;
-            Box::new(secure()?.connect(name, stream).await.ok()?)
+            let secure = TlsConnector::from(web_encryption()?);
+            Box::new(secure.connect(name, stream).await.ok()?)
         } else {
             Box::new(stream)
         };
@@ -128,18 +128,6 @@ impl Proxy {
         };
         !linked && !ip.is_multicast() && (self.local || place(ip) == Place::Public)
     }
-}
-
-fn secure() -> Option<TlsConnector> {
-    let roots = RootCertStore {
-        roots: webpki_roots::TLS_SERVER_ROOTS.to_vec(),
-    };
-    let config = ClientConfig::builder_with_provider(Arc::new(provider()))
-        .with_safe_default_protocol_versions()
-        .ok()?
-        .with_root_certificates(roots)
-        .with_no_client_auth();
-    Some(TlsConnector::from(Arc::new(config)))
 }
 
 #[cfg(test)]

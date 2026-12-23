@@ -43,7 +43,6 @@ dependencies = [
  "http-body-util",
  "hyper",
  "hyper-util",
- "rustls",
  "serde",
  "serde_json",
  "sysinfo",
@@ -53,7 +52,6 @@ dependencies = [
  "tokio-rustls",
  "tokio-util",
  "tracing",
- "webpki-roots 1.0.12",
 ]
 
 [[package]]

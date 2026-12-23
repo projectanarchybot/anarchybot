@@ -8,7 +8,7 @@ use std::{
     time::Duration,
 };
 
-use anarchy_browser::{Profile, Replaying, Request, Step, Target, Use};
+use anarchy_browser::{Replaying, Request, Step, Target, Use};
 use anarchy_engine::{Action, Needs};
 use anarchy_store::{AgentId, Autonomy, ConversationId, PersonId, Taught, TaughtId, Tools, Trust};
 use tokio::time::{Instant, sleep};

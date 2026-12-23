@@ -439,8 +439,11 @@ const repeating = async (page: Page) => {
   await expect(page.getByRole('region', { name: 'Baixar a conta de luz' })).toBeVisible()
 }
 
+/** Apart from the account of the same word, which the side of the screen lists. */
+const workProfile = (page: Page) => page.getByRole('region', { name: 'Navegador dos bots' }).getByRole('button', { name: /Trabalho/ })
+
 const profileOpened = async (page: Page) => {
-  await page.getByRole('button', { name: /Trabalho/ }).click()
+  await workProfile(page).click()
   await expect(page.getByRole('dialog', { name: 'Trabalho' })).toBeVisible()
 }
 
@@ -463,7 +466,7 @@ const browsing = (prefix: string, size?: Screen['size']): Screen[] => {
   ].map((screen) => ({ ...screen, path: '/?scene=still#/navegador/pix' }))
   const nearby: Screen[] = [
     { name: 'localizacao', path: '/?scene=nearby#/conversa/farmacia', prepare: (page) => expect(page.getByRole('heading', { name: 'Usar sua localização agora?' })).toBeVisible() },
-    { name: 'perfis', path: '/?scene=nearby#/configuracoes/senhas', prepare: (page) => expect(page.getByRole('button', { name: /Trabalho/ })).toBeVisible() },
+    { name: 'perfis', path: '/?scene=nearby#/configuracoes/senhas', prepare: (page) => expect(workProfile(page)).toBeVisible() },
     { name: 'perfil', path: '/?scene=nearby#/configuracoes/senhas', prepare: profileOpened },
   ]
   return [...own, ...nearby].map((screen) => ({ ...screen, name: `${prefix}${screen.name}`, size }))
