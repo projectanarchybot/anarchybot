@@ -80,3 +80,12 @@ jobs:
       - *install
       - *build
       - run: npm run speed
+      - name: Temporary, the long answer before and after on this machine
+        shell: bash
+        run: |
+          npx playwright test --project speed -g 'long answer: asIs' --repeat-each=5
+          git fetch --quiet --depth=1 origin 1157b6cf0e20abf01e3d877923d5ccc77a87f4cb
+          git checkout --quiet FETCH_HEAD -- src
+          npm run build > /dev/null
+          echo BEFORE
+          npx playwright test --project speed -g 'long answer: asIs' --repeat-each=5
