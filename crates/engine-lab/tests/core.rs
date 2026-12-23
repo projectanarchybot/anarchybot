@@ -333,6 +333,9 @@ async fn one_at_a_time(second: &str) -> Result<OneAtATime> {
 async fn ask(team: &Team, id: &ConversationId, agent: &AgentId, text: &str) -> Result<String> {
     let mut events = team.core.watch();
     team.send(id, text).await?;
+    // The end of the answer before may be told only now: what is waited for begins first.
+    let begun = |state: &ActivityState| !matches!(state, ActivityState::Done { .. });
+    until_state(&mut events, id, agent, begun).await?;
     until_done(&mut events, id, agent).await?;
     last_text(team, id).await
 }
