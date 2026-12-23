@@ -104,7 +104,7 @@ async fn ten_things_that_waited_are_all_done_after() -> Result<()> {
 async fn the_main_bot_is_not_retired() -> Result<()> {
     let (team, new) = started().await?;
 
-    let refused = team.core.retire(new.agent_id, None).await;
+    let refused = team.core.retire(new.bot.agent_id, None).await;
 
     let why = refused.err().context("it was retired")?.to_string();
     assert!(why.contains("main assistant"), "{why}");
