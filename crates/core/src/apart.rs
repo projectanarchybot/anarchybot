@@ -20,9 +20,7 @@ use tokio::time::timeout;
 use crate::{
     Core, CoreError, Event, Inner,
     engines::Access,
-    log,
-    notices::Happened,
-    now,
+    log, now,
     policy::{Verdict, judge, within_seen},
     prompt,
     turn::usage_of,
@@ -294,10 +292,7 @@ impl Inner {
                 usage.estimated,
             )
             .await?;
-        if let Some(cost) = usage.cost_usd.filter(|cost| *cost > 0.0) {
-            self.notices.happened(Happened::Spent(cost));
-            self.tell(Event::Workspace);
-        }
+        self.spent(usage.cost_usd);
         match outcome.status {
             TurnStatus::Failed(failure) if failure.kind == FailureKind::SignedOut => {
                 Err(CoreError::NotSignedIn)

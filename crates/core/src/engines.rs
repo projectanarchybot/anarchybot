@@ -417,18 +417,10 @@ impl Engines {
         files: &Path,
         offered: Arc<[OfferedTool]>,
     ) -> Result<ClaudeConversation, EngineError> {
-        self.make_files_folder(files, Engine::Claude)?;
-        self.prepare(access)
-            .map_err(|error| self.not_started(access.engine, error))?;
-        let session_id = Uuid::parse_str(&resting.session)
+        let session = Uuid::parse_str(&resting.session)
             .map_err(|error| self.not_started(access.engine, io::Error::other(error)))?;
-        // The one waiting with the session would hold it.
-        self.claude.end(session_id);
         let options = ClaudeOptions {
             offered,
-            session_id,
-            resume: true,
-            fork: true,
             ..self.claude_options(
                 access,
                 &resting.agent,
@@ -437,7 +429,7 @@ impl Engines {
                 files,
             )
         };
-        ClaudeConversation::start(options)
+        self.start_copy(access, files, Some(session), options)
     }
 
     /// A copy of the session a bot has in a conversation, or one of its own when there is none,
@@ -450,24 +442,38 @@ impl Engines {
         files: &Path,
         offered: Arc<[OfferedTool]>,
     ) -> Result<ClaudeConversation, EngineError> {
-        self.make_files_folder(files, Engine::Claude)?;
-        self.prepare(access)
-            .map_err(|error| self.not_started(access.engine, error))?;
         let session = apart
             .session
             .as_ref()
             .and_then(|session| Uuid::parse_str(&session.session).ok());
+        let options = ClaudeOptions {
+            offered,
+            ephemeral: true,
+            ..self.claude_options(access, &apart.agent, briefing, &apart.folder, files)
+        };
+        self.start_copy(access, files, session, options)
+    }
+
+    /// A process on a copy of `session`, or on one of its own without it.
+    fn start_copy(
+        &self,
+        access: &Access,
+        files: &Path,
+        session: Option<Uuid>,
+        options: ClaudeOptions,
+    ) -> Result<ClaudeConversation, EngineError> {
+        self.make_files_folder(files, Engine::Claude)?;
+        self.prepare(access)
+            .map_err(|error| self.not_started(access.engine, error))?;
         if let Some(session_id) = session {
             // The one waiting with the session would hold it.
             self.claude.end(session_id);
         }
         ClaudeConversation::start(ClaudeOptions {
-            offered,
             session_id: session.unwrap_or_else(Uuid::new_v4),
             resume: session.is_some(),
             fork: session.is_some(),
-            ephemeral: true,
-            ..self.claude_options(access, &apart.agent, briefing, &apart.folder, files)
+            ..options
         })
     }
 

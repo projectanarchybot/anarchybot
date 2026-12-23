@@ -6,24 +6,24 @@ use rusqlite::{Connection, OptionalExtension, params};
 use crate::{AgentId, ConversationId, Engine, Store, StoreError};
 
 /// Characters that make a token, near enough for an estimate.
-const CHARS_PER_TOKEN: u64 = 4;
+const CHARS_PER_TOKEN: u32 = 4;
 /// What a picture takes, near enough.
-const PICTURE_TOKENS: u64 = 1_500;
+const PICTURE_TOKENS: u32 = 1_500;
 /// What a page of a document takes, near enough.
-const PAGE_TOKENS: u64 = 700;
+const PAGE_TOKENS: u32 = 700;
 
 /// The fullest of the bots of a conversation, at the end of their last answers.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Room {
     pub agent_id: AgentId,
     /// Tokens taken.
-    pub used: u64,
+    pub used: u32,
     /// Tokens it reads at once.
-    pub window: u64,
+    pub window: u32,
     /// Of `used`, about how many are of what it was told about itself and of its memory.
-    pub memory: u64,
+    pub memory: u32,
     /// The same, of the files that came with the messages.
-    pub files: u64,
+    pub files: u32,
     /// The server can have the older part summarized when asked.
     pub summarizes: bool,
 }
@@ -44,25 +44,25 @@ impl Store {
                 WHERE s.session <> '' AND t.id IN (SELECT max(id) FROM turns
                     WHERE conversation_id = ?1 AND window_tokens > 0 GROUP BY agent_id)
                 ORDER BY t.context_tokens * 1.0 / t.window_tokens DESC LIMIT 1";
-            let told: Option<(AgentId, u64, u64, bool)> = connection
+            let told = connection
                 .prepare_cached(sql)?
                 .query_row(params![conversation_id, Engine::Claude], |row| {
-                    Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
+                    Ok(Room {
+                        agent_id: row.get(0)?,
+                        used: row.get(1)?,
+                        window: row.get(2)?,
+                        memory: 0,
+                        files: 0,
+                        summarizes: row.get(3)?,
+                    })
                 })
                 .optional()?;
-            let Some((agent_id, used, window, summarizes)) = told else {
+            let Some(mut room) = told else {
                 return Ok(None);
             };
-            let memory = told_of(connection, &conversation_id, &agent_id)?.min(used);
-            let files = files_of(connection, &conversation_id)?.min(used - memory);
-            Ok(Some(Room {
-                agent_id,
-                used,
-                window,
-                memory,
-                files,
-                summarizes,
-            }))
+            room.memory = told_of(connection, &conversation_id, &room.agent_id)?.min(room.used);
+            room.files = files_of(connection, &conversation_id)?.min(room.used - room.memory);
+            Ok(Some(room))
         })
         .await
     }
@@ -73,30 +73,30 @@ fn told_of(
     connection: &Connection,
     conversation_id: &ConversationId,
     agent_id: &AgentId,
-) -> rusqlite::Result<u64> {
+) -> rusqlite::Result<u32> {
     let sql = "SELECT ifnull(length(rules), 0) + ifnull(length(memory), 0) FROM sessions
         WHERE conversation_id = ?1 AND agent_id = ?2";
-    let chars: Option<u64> = connection
+    let chars: Option<u32> = connection
         .prepare_cached(sql)?
         .query_row(params![conversation_id, agent_id], |row| row.get(0))
         .optional()?;
     Ok(chars.unwrap_or_default() / CHARS_PER_TOKEN)
 }
 
-fn files_of(connection: &Connection, conversation_id: &ConversationId) -> rusqlite::Result<u64> {
+fn files_of(connection: &Connection, conversation_id: &ConversationId) -> rusqlite::Result<u32> {
     let sql = "SELECT kind, bytes, pages FROM attachments WHERE conversation_id = ?1";
     let mut query = connection.prepare_cached(sql)?;
     let mut rows = query.query([conversation_id])?;
-    let mut tokens = 0;
+    let mut tokens = 0_u32;
     while let Some(row) = rows.next()? {
         let kind: String = row.get(0)?;
-        let bytes: u64 = row.get(1)?;
-        let pages: Option<u64> = row.get(2)?;
-        tokens += match (kind.as_str(), pages) {
+        let bytes: u32 = row.get(1)?;
+        let pages: Option<u32> = row.get(2)?;
+        tokens = tokens.saturating_add(match (kind.as_str(), pages) {
             ("image", _) => PICTURE_TOKENS,
-            (_, Some(pages)) => pages * PAGE_TOKENS,
+            (_, Some(pages)) => pages.saturating_mul(PAGE_TOKENS),
             _ => bytes / CHARS_PER_TOKEN,
-        };
+        });
     }
     Ok(tokens)
 }

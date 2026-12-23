@@ -1036,8 +1036,8 @@ pub(crate) fn conclude(
         TurnStatus::Failed(failure) => TurnResult::Failed(translate(failure)),
     };
     TurnEnd {
-        context: outcome.context,
-        window: outcome.window,
+        context: tokens(outcome.context),
+        window: tokens(outcome.window),
         at,
         text,
         result,
@@ -1049,6 +1049,11 @@ pub(crate) fn conclude(
         down: None,
         spent: Times::default(),
     }
+}
+
+/// A count of tokens as it is kept: no tool reads at once more than it holds.
+fn tokens(count: u64) -> u32 {
+    u32::try_from(count).unwrap_or(u32::MAX)
 }
 
 /// What the answer used, for the checks on it.

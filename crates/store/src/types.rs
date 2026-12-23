@@ -1109,8 +1109,8 @@ pub struct Line {
 #[derive(Debug, Clone, PartialEq)]
 pub struct TurnEnd {
     /// Tokens the conversation takes, and those the bot reads at once. Zero when not told.
-    pub context: u64,
-    pub window: u64,
+    pub context: u32,
+    pub window: u32,
     pub at: i64,
     pub text: String,
     pub result: TurnResult,

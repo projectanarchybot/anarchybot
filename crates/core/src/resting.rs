@@ -136,11 +136,16 @@ impl Inner {
                 usage,
             )
             .await?;
-        if let Some(cost) = usage.cost_usd.filter(|cost| *cost > 0.0) {
+        self.spent(usage.cost_usd);
+        Ok(())
+    }
+
+    /// Tells the notices and the screens what something outside of a turn cost.
+    pub(crate) fn spent(&self, cost_usd: Option<f64>) {
+        if let Some(cost) = cost_usd.filter(|cost| *cost > 0.0) {
             self.notices.happened(Happened::Spent(cost));
             self.tell(Event::Workspace);
         }
-        Ok(())
     }
 
     /// Asks a copy of the session for its notes, with no tool allowed. `None` when the account

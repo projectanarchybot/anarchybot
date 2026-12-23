@@ -1170,6 +1170,7 @@ mod tests {
             ThreadUsage {
                 last: usage(last),
                 total: usage(total),
+                window: None,
             }
         };
         let mut meter = UsageMeter::default();
