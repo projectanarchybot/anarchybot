@@ -34,6 +34,7 @@ mod public;
 mod roles;
 mod session;
 mod settings;
+mod setup;
 mod space;
 mod tailnet;
 mod talking;
@@ -62,7 +63,12 @@ use axum::{
     http::{HeaderValue, Uri},
     serve::ListenerExt,
 };
-use tokio::{net::TcpListener, sync::Mutex, task::JoinHandle, time::timeout};
+use tokio::{
+    net::TcpListener,
+    sync::Mutex,
+    task::JoinHandle,
+    time::{sleep, timeout},
+};
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
 
 pub use anarchy_core::Programs;
@@ -70,6 +76,7 @@ pub use health::check;
 pub use https::{CertificateSource, Https};
 pub use links::{code, link};
 pub use moving::{Carried, Plan, PlanFolder};
+pub use setup::{Autostart, INTERNET};
 
 use access::{Access, Door};
 use backups::Backups;
@@ -161,6 +168,10 @@ pub struct Config {
     pub https: Option<Https>,
     /// The program of the private network, when not the one found on this computer.
     pub tailscale: Option<PathBuf>,
+    /// The program as it starts with the computer, where it may be made to.
+    pub autostart: Option<Autostart>,
+    /// What is reached to tell whether there is internet.
+    pub internet: Vec<String>,
 }
 
 /// How the program changes itself.
@@ -204,6 +215,12 @@ pub(crate) struct App {
     /// Where the database is, and where a new version is made ready.
     data: PathBuf,
     program: updating::Program,
+    /// The one of the bots, when the machine has one.
+    browser: Option<PathBuf>,
+    autostart: Option<Autostart>,
+    internet: Vec<String>,
+    /// Inside a container.
+    contained: bool,
     /// Pictures from outside are loaded without a touch.
     loads_outside: AtomicBool,
     seen: general::Seen,
@@ -340,6 +357,7 @@ impl Server {
             profiles: settings.browsing.profiles.clone(),
         };
         settings.voice = config.voice;
+        let browser = config.browser.clone();
         settings.browsing.program = config.browser;
         settings.browsing.sandbox = config.browser_sandbox;
         settings.browsing.find.clone_from(&config.find);
@@ -416,6 +434,10 @@ impl Server {
             folders,
             went,
             house,
+            browser,
+            autostart: config.autostart,
+            internet: config.internet,
+            contained,
         });
         let keeping = tokio::spawn(workspace::keep_current(
             Arc::clone(&app),
@@ -510,6 +532,16 @@ impl Server {
         for task in self.background {
             // Failing means it panicked, and then it holds nothing anymore.
             let _ = task.await;
+        }
+        // A connection that just ended may still be letting go of the server, and only the last to
+        // hold it closes the data: left open, what starts in its place cannot open it.
+        let alone = async {
+            while Arc::strong_count(&self.app) > 1 {
+                sleep(Duration::from_millis(5)).await;
+            }
+        };
+        if timeout(GOODBYE, alone).await.is_err() {
+            tracing::warn!("the data is still held, and is not closed");
         }
         if let Some(app) = Arc::into_inner(self.app) {
             app.core.shutdown().await;

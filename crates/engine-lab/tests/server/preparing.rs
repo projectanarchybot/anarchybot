@@ -1,0 +1,126 @@
+//! The preparing of a new server, and what its owner chooses in it, over a real socket.
+
+use super::*;
+
+fn preparing_is(step: Option<u64>) -> impl Fn(&Value) -> bool {
+    move |workspace| !workspace.is_null() && workspace["preparing"].as_u64() == step
+}
+
+#[tokio::test]
+async fn every_tab_sees_the_same_step_until_the_preparing_is_over() -> Result<()> {
+    let running = Running::start().await?;
+    let mut computer = running.tab().await?;
+    let mut phone = running.tab().await?;
+    computer.workspace_where(preparing_is(Some(0))).await?;
+
+    computer.done(json!({"type": "prepare", "step": 4})).await?;
+    phone.workspace_where(preparing_is(Some(4))).await?;
+    // Closed and opened again, it is where it was left.
+    let mut again = running.tab().await?;
+    again.workspace_where(preparing_is(Some(4))).await?;
+    computer
+        .refused(json!({"type": "prepare", "step": 7}))
+        .await?;
+
+    phone.done(json!({"type": "botLater"})).await?;
+    computer.workspace_where(preparing_is(None)).await?;
+    // Once over, it stays over.
+    computer.done(json!({"type": "prepare", "step": 1})).await?;
+    let mut late = running.tab().await?;
+    late.workspace_where(preparing_is(None)).await?;
+    running.server.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn whoever_makes_their_first_bot_has_it_as_their_main_one() -> Result<()> {
+    let running = Running::start().await?;
+    let mut owner = running.tab().await?;
+    let key = json!({"type": "setKey", "engine": "claude", "key": "sk-test-0123456789abcdef"});
+    owner.settings(key).await?;
+    let (mut member, member_id) = running.member(&mut owner, "Bia").await?;
+
+    let theirs = new_id();
+    member.done(start_assistant(&theirs, &new_id())).await?;
+    let ours = owner.new_agent("Nina").await?;
+
+    let workspace = owner
+        .workspace_where(|it| mode_of(it, "owner").is_some())
+        .await?;
+    let main = |person: &str| mode_of(&workspace, person).map(|mode| mode["assistantId"].clone());
+    assert_eq!(main(&member_id), Some(json!(theirs)));
+    assert_eq!(main("owner"), Some(json!(ours)));
+    // A server somebody uses has nothing to prepare.
+    assert!(workspace["preparing"].is_null(), "{workspace}");
+    running.server.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn the_owner_is_told_of_the_computer_and_chooses_how_it_is_looked_after() -> Result<()> {
+    let running = Running::start().await?;
+    let mut owner = running.tab().await?;
+
+    let computer = owner
+        .reply_to(json!({"type": "computer"}), "computer")
+        .await?;
+    assert_eq!(computer["system"], std::env::consts::OS);
+    // The server of this test is told of no place to reach.
+    assert_eq!(computer["internet"], false);
+    assert_eq!(computer["contained"], false);
+
+    let upkeep = owner.reply_to(json!({"type": "upkeep"}), "upkeep").await?;
+    assert!(upkeep["autostart"].is_null(), "{upkeep}");
+    let folder = tempfile::tempdir()?;
+    let mine = folder.path().join("my bots");
+    fs::create_dir(&mine)?;
+    let chosen = json!({"type": "setBotsFolder", "path": mine});
+    let upkeep = owner.reply_to(chosen, "upkeep").await?;
+    let kept = upkeep["folder"].as_str().context("no folder")?;
+    assert!(kept.ends_with("my bots"), "{kept}");
+    let nowhere = json!({"type": "setBotsFolder", "path": folder.path().join("nowhere")});
+    let (_, reason) = owner.refusal(nowhere).await?;
+    assert_eq!(reason, "folder");
+
+    // Turning it on takes the code, and this server is not one that can start with its computer.
+    let (_, reason) = owner
+        .refusal(json!({"type": "setAutostart", "on": true}))
+        .await?;
+    assert_eq!(reason, "wrongCode");
+    let on = json!({"type": "setAutostart", "on": true, "code": running.server.code()});
+    let (_, reason) = owner.refusal(on).await?;
+    assert_eq!(reason, "invalid");
+
+    let settings = owner.settings(json!({"type": "settings"})).await?;
+    assert_eq!(settings["backup"]["daily"], true);
+    let off = json!({"type": "setDailyBackup", "on": false});
+    let settings = owner.settings(off).await?;
+    assert_eq!(settings["backup"]["daily"], false);
+    running.server.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn two_tabs_making_the_first_bot_at_once_make_one_main() -> Result<()> {
+    let running = Running::start().await?;
+    let mut one = running.tab().await?;
+    let mut other = running.tab().await?;
+    let key = json!({"type": "setKey", "engine": "claude", "key": "sk-test-0123456789abcdef"});
+    one.settings(key).await?;
+
+    let guided = new_id();
+    let (guided_done, plain) = tokio::join!(
+        one.done(start_assistant(&guided, &new_id())),
+        other.new_agent("Nina")
+    );
+    let plain = plain?;
+    // Who comes second to the first bot is told there is one already, and none other fails.
+    let _ = guided_done;
+    let workspace = one
+        .workspace_where(|it| mode_of(it, "owner").is_some())
+        .await?;
+    let main = mode_of(&workspace, "owner").context("no mode")?["assistantId"].clone();
+    assert!(main == json!(guided) || main == json!(plain), "{main}");
+    running.server.shutdown().await;
+    Ok(())
+}

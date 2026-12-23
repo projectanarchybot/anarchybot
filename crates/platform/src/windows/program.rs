@@ -5,14 +5,26 @@
 
 use std::{
     env,
-    ffi::OsString,
-    fs, io,
+    ffi::{OsStr, OsString},
+    fs, io, iter,
+    os::windows::process::CommandExt,
     path::{Path, PathBuf},
-    process::Command,
+    process::{Command, Output},
 };
 
 const PROGRAMS: [&str; 2] = ["exe", "cmd"];
 const SCRIPTS: [&str; 3] = ["js", "cjs", "mjs"];
+
+/// Where Windows keeps what starts when the person signs in, and which of those they turned off
+/// in its settings. The installer writes the same value.
+const RUN: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
+const APPROVED: &str =
+    r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
+const VALUE: &str = "anarchy-bot";
+/// The longest line Windows runs from there.
+const LONGEST_RUN: usize = 260;
+/// Keeps a console from flashing on the screen.
+const NO_WINDOW: u32 = 0x0800_0000;
 
 /// What to run for a program given by name or path, with the arguments that go before the others.
 ///
@@ -126,28 +138,130 @@ pub fn browser(asked: Option<&Path>) -> Option<PathBuf> {
 ///
 /// Fails when it cannot be asked.
 pub fn open_in_browser(address: &str) -> io::Result<()> {
-    let system = env::var_os("SystemRoot").ok_or(io::ErrorKind::NotFound)?;
-    Command::new(Path::new(&system).join(r"System32\rundll32.exe"))
+    Command::new(of_system("rundll32.exe")?)
         .args(["url.dll,FileProtocolHandler", address])
         .spawn()
         .map(drop)
 }
 
-/// Here the installer offers it, and Windows turns it on and off.
+/// Runs `program` with `start` when the person signs in, or no longer does. The program with no
+/// window beside it is run, when there is one. Nothing runs `stop`: Windows ends it itself.
 ///
 /// # Errors
 ///
-/// Always.
+/// Fails when the registry cannot be written, or the line is longer than Windows runs.
 pub fn autostart(
-    _on: bool,
-    _program: &Path,
-    _start: &[OsString],
+    on: bool,
+    program: &Path,
+    start: &[OsString],
     _stop: &[OsString],
 ) -> io::Result<()> {
-    Err(io::Error::new(
-        io::ErrorKind::Unsupported,
-        "on Windows, the installer offers to start with it",
-    ))
+    if !on {
+        if query(RUN)?.status.success() {
+            registry(&["delete", RUN, "/v", VALUE, "/f"])?;
+        }
+        return Ok(());
+    }
+    let windowless = program.with_file_name("anarchy-botw.exe");
+    let program = if windowless.is_file() {
+        &windowless
+    } else {
+        program
+    };
+    let line = run_line(program, start);
+    if line.encode_utf16().count() > LONGEST_RUN {
+        return Err(io::Error::other(
+            "too many options to start with Windows: write them in options.txt",
+        ));
+    }
+    registry(&["add", RUN, "/v", VALUE, "/t", "REG_SZ", "/d", &line, "/f"])?;
+    // Turned off in the settings of Windows before, it would stay off.
+    if query(APPROVED)?.status.success() {
+        registry(&["delete", APPROVED, "/v", VALUE, "/f"])?;
+    }
+    Ok(())
+}
+
+/// Whether it starts when the person signs in.
+///
+/// # Errors
+///
+/// Fails when the registry cannot be asked.
+pub fn starts_with_computer() -> io::Result<bool> {
+    if !query(RUN)?.status.success() {
+        return Ok(false);
+    }
+    let approved = query(APPROVED)?;
+    let said = String::from_utf8_lossy(&approved.stdout);
+    Ok(!approved.status.success() || !turned_off(&said))
+}
+
+/// Windows marks one turned off in its settings with an odd first byte.
+fn turned_off(said: &str) -> bool {
+    let bytes = said
+        .lines()
+        .find_map(|line| line.split_once("REG_BINARY"))
+        .map(|(_, bytes)| bytes.trim());
+    let first = bytes.and_then(|bytes| bytes.get(..2));
+    first
+        .and_then(|first| u8::from_str_radix(first, 16).ok())
+        .is_some_and(|first| first % 2 == 1)
+}
+
+fn query(key: &str) -> io::Result<Output> {
+    Command::new(of_system("reg.exe")?)
+        .args(["query", key, "/v", VALUE])
+        .creation_flags(NO_WINDOW)
+        .output()
+}
+
+fn registry(args: &[&str]) -> io::Result<()> {
+    let done = Command::new(of_system("reg.exe")?)
+        .args(args)
+        .creation_flags(NO_WINDOW)
+        .output()?;
+    if done.status.success() {
+        Ok(())
+    } else {
+        let said = String::from_utf8_lossy(&done.stderr);
+        Err(io::Error::other(format!("reg.exe: {}", said.trim())))
+    }
+}
+
+fn of_system(program: &str) -> io::Result<PathBuf> {
+    let system = env::var_os("SystemRoot").ok_or(io::ErrorKind::NotFound)?;
+    Ok(Path::new(&system).join("System32").join(program))
+}
+
+/// The line Windows runs: the program, always quoted, and its words.
+fn run_line(program: &Path, words: &[OsString]) -> String {
+    let mut line = format!("\"{}\"", program.display());
+    for word in words {
+        line.push(' ');
+        line.push_str(&argument(word));
+    }
+    line
+}
+
+/// As a Windows program reads its command line back.
+fn argument(word: &OsStr) -> String {
+    let word = word.to_string_lossy();
+    if !word.is_empty() && !word.contains([' ', '\t', '"']) {
+        return word.into_owned();
+    }
+    let mut quoted = String::from('"');
+    let mut slashes = 0;
+    for c in word.chars() {
+        // Backslashes mean themselves, except before a quote, where each takes another.
+        if c == '"' {
+            quoted.extend(iter::repeat_n('\\', slashes + 1));
+        }
+        slashes = if c == '\\' { slashes + 1 } else { 0 };
+        quoted.push(c);
+    }
+    quoted.extend(iter::repeat_n('\\', slashes));
+    quoted.push('"');
+    quoted
 }
 
 /// The program of Tailscale: in `PATH`, or where its installer puts it.
@@ -232,6 +346,29 @@ mod tests {
     use anyhow::{Context, Result};
 
     use super::*;
+
+    #[test]
+    fn the_line_that_starts_it_is_read_back_word_by_word() {
+        let words = [
+            "start".into(),
+            "--data".into(),
+            r"C:\My things\".into(),
+            r#"a "quoted" \word"#.into(),
+        ];
+
+        let line = run_line(Path::new(r"C:\Program Files\anarchy-botw.exe"), &words);
+
+        assert_eq!(
+            line,
+            r#""C:\Program Files\anarchy-botw.exe" start --data "C:\My things\\" "a \"quoted\" \word""#
+        );
+    }
+
+    #[test]
+    fn what_windows_turned_off_is_told_apart() {
+        assert!(turned_off("    anarchy-bot    REG_BINARY    0300000000AB"));
+        assert!(!turned_off("    anarchy-bot    REG_BINARY    020000000000"));
+    }
 
     /// As npm 11 writes it.
     fn shim(target: &str) -> String {

@@ -3,8 +3,8 @@ use std::str::FromStr;
 use rusqlite::{Connection, OptionalExtension, Row, Statement, params, types::Type};
 
 use crate::{
-    Agent, AgentId, InvalidId, Profile, Project, Removal, Store, StoreError, Teamwork, Tools,
-    TurnId, approvals, board, preferences,
+    Agent, AgentId, InvalidId, PersonId, Profile, Project, Removal, Store, StoreError, Teamwork,
+    Tools, TurnId, approvals, board, preferences,
 };
 
 /// Every agent, or only one.
@@ -53,7 +53,8 @@ impl Store {
         .await
     }
 
-    /// Creating one that already exists changes nothing.
+    /// Creating one that already exists changes nothing. `maker` is the person who asked for it,
+    /// whose main one it becomes when they have none.
     ///
     /// # Errors
     ///
@@ -62,10 +63,17 @@ impl Store {
         &self,
         id: AgentId,
         profile: Profile,
+        maker: Option<PersonId>,
         at: i64,
     ) -> Result<(), StoreError> {
-        let change =
-            move |connection: &Connection| Ok(insert_agent(connection, &id, &profile, at)?);
+        let change = move |connection: &Connection| {
+            if insert_agent(connection, &id, &profile, at)?
+                && let Some(maker) = &maker
+            {
+                first_of(connection, maker, &id)?;
+            }
+            Ok(())
+        };
         self.writer.write(change).await
     }
 
@@ -172,13 +180,27 @@ impl Store {
     }
 }
 
-/// Creating one that already exists changes nothing.
+/// The first bot a person makes is their main one, and a server with a bot of somebody is
+/// prepared. Asked for in the one write that makes the bot, so that two made at once make one main.
+pub(crate) fn first_of(
+    connection: &Connection,
+    maker: &PersonId,
+    id: &AgentId,
+) -> rusqlite::Result<()> {
+    let sql = "INSERT INTO preferences (person_id, assistant_id) VALUES (?1, ?2)
+        ON CONFLICT (person_id) DO UPDATE SET assistant_id = ifnull(assistant_id, ?2)";
+    connection.execute(sql, params![maker, id])?;
+    connection.execute("UPDATE settings SET preparing = NULL", [])?;
+    Ok(())
+}
+
+/// Creating one that already exists changes nothing. Says whether it was made now.
 pub(crate) fn insert_agent(
     connection: &Connection,
     id: &AgentId,
     profile: &Profile,
     at: i64,
-) -> rusqlite::Result<()> {
+) -> rusqlite::Result<bool> {
     let sql = "INSERT INTO agents
         (name, role, instructions, engine, model, folder, shape, color, autonomy,
             tool_files, tool_commands, tool_web, limit_usd, delegates, calls, depth,
@@ -190,10 +212,11 @@ pub(crate) fn insert_agent(
     bind_profile(&mut insert, profile)?;
     insert.raw_bind_parameter(22, id)?;
     insert.raw_bind_parameter(23, at)?;
-    if insert.raw_execute()? > 0 {
+    let made = insert.raw_execute()? > 0;
+    if made {
         equip(connection, id, &profile.tools)?;
     }
-    Ok(())
+    Ok(made)
 }
 
 /// Sets which connectors and skills an agent uses. A connector that does not exist is refused; a

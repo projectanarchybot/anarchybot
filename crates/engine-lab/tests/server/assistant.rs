@@ -7,18 +7,11 @@ fn chosen_persona() -> Value {
         "subjects": ["agenda"]})
 }
 
-fn mode_of<'a>(workspace: &'a Value, person: &str) -> Option<&'a Value> {
-    let modes = workspace["modes"].as_array()?;
-    modes.iter().find(|mode| mode["personId"] == person)
-}
-
 #[tokio::test]
 async fn each_person_has_their_own_mode() -> Result<()> {
     let running = Running::start().await?;
     let mut owner = running.tab().await?;
-    let cookie = running.joined(&mut owner, "Bia", "member").await?;
-    let (mut member, me) = running.greeted(&cookie).await?;
-    let member_id = me["id"].as_str().context("no id")?.to_owned();
+    let (mut member, member_id) = running.member(&mut owner, "Bia").await?;
 
     owner
         .done(json!({"type": "setMode", "advanced": true}))
@@ -47,9 +40,7 @@ async fn the_first_use_gives_the_owner_an_assistant_that_stays() -> Result<()> {
     let running = Running::start().await?;
     let mut owner = running.tab().await?;
     let agent = new_id();
-    let start = json!({"type": "startAssistant", "agentId": agent, "conversationId": new_id(),
-        "messageId": new_id(), "name": "Lia", "shape": "shield", "color": "violet",
-        "persona": chosen_persona(), "greeting": "Oi, Marina!"});
+    let start = start_assistant(&agent, &new_id());
     let (_, reason) = owner.refusal(start.clone()).await?;
     assert_eq!(reason, "notSignedIn");
 
@@ -64,6 +55,8 @@ async fn the_first_use_gives_the_owner_an_assistant_that_stays() -> Result<()> {
         mode_of(&workspace, "owner").context("no owner")?["assistantId"],
         agent.as_str()
     );
+    let chosen = json!({"type": "setPersona", "persona": chosen_persona()});
+    owner.done(chosen).await?;
     let persona = owner
         .reply_to(json!({"type": "persona"}), "persona")
         .await?;

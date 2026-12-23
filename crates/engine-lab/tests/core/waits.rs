@@ -439,7 +439,7 @@ async fn nobody_there_is_asked_once_and_then_the_routines_pause() -> Result<()> 
 #[tokio::test]
 async fn the_answer_given_to_the_assistant_keeps_the_routines_on() -> Result<()> {
     let (team, new) = started().await?;
-    save(&team, &plan(&new.agent_id, "echo oi", When::Call)).await?;
+    save(&team, &plan(&new.bot.agent_id, "echo oi", When::Call)).await?;
     let gone = now() + 14 * DAY + MINUTE;
     team.core.run_due_routines(gone).await?;
     let listed = team.core.conversations(team.project_id.clone()).await?;
@@ -450,9 +450,9 @@ async fn the_answer_given_to_the_assistant_keeps_the_routines_on() -> Result<()>
         .context("nobody was asked")?;
 
     // The first answer there reads the question too; the next reads only what is new.
-    ask(&team, &asked, &new.agent_id, "echo sim").await?;
+    ask(&team, &asked, &new.bot.agent_id, "echo sim").await?;
     let answer = tool("routines_keep", &json!({"keep": true}));
-    let said = ask(&team, &asked, &new.agent_id, &answer).await?;
+    let said = ask(&team, &asked, &new.bot.agent_id, &answer).await?;
     team.core.run_due_routines(gone + 7 * DAY).await?;
 
     assert!(said.starts_with("ok: "), "{said}");
@@ -464,11 +464,11 @@ async fn the_answer_given_to_the_assistant_keeps_the_routines_on() -> Result<()>
 async fn an_automation_takes_the_place_of_a_routine_only_with_a_yes() -> Result<()> {
     let (team, new) = started().await?;
     let every = When::Every { minutes: 60 };
-    save(&team, &plan(&new.agent_id, "echo oi", every)).await?;
+    save(&team, &plan(&new.bot.agent_id, "echo oi", every)).await?;
     let proposal: Value = json!({"name": "Guardar recibo", "when": "file_arrived",
         "then": [{"bot": "lia", "do": "Anote"}], "replaces": "Avisos"});
 
-    propose(&team, &new.agent_id, &proposal).await?;
+    propose(&team, &new.bot.agent_id, &proposal).await?;
     assert!(kept(&team).await?.plan.on);
 
     let automations = team.core.automations(Some(PersonId::owner())).await?;

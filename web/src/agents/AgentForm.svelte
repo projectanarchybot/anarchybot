@@ -9,7 +9,7 @@
 <script lang="ts">
   import { narrow, useApp } from '../lib/app.svelte'
   import { atWork, choosable } from '../lib/agents'
-  import { nameProblem, newProfile, sameProfile, type NameProblem } from '../lib/page-agents'
+  import { nameProblem, type NameProblem, newProfile, roleOf, sameProfile } from '../lib/page-agents'
   import { now } from '../lib/clock.svelte'
   import { since } from '../lib/format'
   import type { Persona, Profile, Workspace } from '../lib/protocol'
@@ -107,15 +107,12 @@
   // The connectors to choose among. Without them the form still works.
   app.change({ type: 'settings' }).catch(() => {})
 
-  const roleOf = (does: string): string => does.split(/\n|(?<=[.!?])\s/)[0]!.trim().slice(0, 80)
-
   async function save() {
     if (!draft || busy) return
     draft.name = draft.name.trim()
     nameError = nameProblem(draft.name, workspace.agents, agentId)
     if (nameError) return
     const profile = $state.snapshot(draft)
-    // Who only says what it does gets the role from the first sentence of it.
     if (isNew && !app.advanced && profile.role === '') profile.role = roleOf(profile.instructions)
     const id = isNew ? newId() : agentId
     busy = true

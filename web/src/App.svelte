@@ -25,8 +25,9 @@
   // Only for who is not in yet, so it weighs nothing on who is.
   const entering = lazy(() => import('./entering/Entering.svelte'))
   const join = lazy(() => import('./entering/Join.svelte'))
-  // Only until there is a bot.
-  const firstUse = lazy(() => import('./first/FirstUse.svelte'))
+  // Only for a new server, and until there is a bot.
+  const preparing = lazy(() => import('./preparing/Preparing.svelte'))
+  const firstBot = lazy(() => import('./preparing/FirstBot.svelte'))
 
   // Not needed to show the first screen.
   const agentsPage = later(() => import('./agents/AgentsPage.svelte'))
@@ -71,13 +72,11 @@
     if (app.route.page === 'call' && !app.call) location.replace(conversationHref(app.route.id))
   })
 
-  /** Home and the conversations ask who the person talks to first. The other pages stay reachable. */
-  const starting = $derived(
-    (app.route.page === 'home' || app.route.page === 'chats') &&
-      workspace !== undefined &&
-      app.owns &&
-      choosable(workspace.agents).length === 0,
-  )
+  /** The step a new server is being prepared at, which only its owner sees. */
+  const step = $derived(app.owns ? workspace?.preparing : undefined)
+  const botless = $derived(workspace !== undefined && app.participates && choosable(workspace.agents).length === 0 && !app.botLater)
+  /** Home and the conversations prepare a new server, or ask for the first bot. The other pages stay reachable. */
+  const starting = $derived((app.route.page === 'home' || app.route.page === 'chats') && (step !== undefined || botless))
 
   $effect(() => {
     const id = app.currentId
@@ -187,8 +186,10 @@
     {#await entering() then { default: Entering }}<Entering {expired} />{/await}
   {/if}
 {:else if workspace}
-  {#if starting}
-    {#await firstUse() then { default: FirstUse }}<FirstUse />{/await}
+  {#if starting && step !== undefined}
+    {#await preparing() then { default: Preparing }}<Preparing {workspace} {step} />{/await}
+  {:else if starting}
+    {#await firstBot() then { default: FirstBot }}<FirstBot {workspace} />{/await}
   {:else if listing}
     <Contacts {workspace} />
   {:else}

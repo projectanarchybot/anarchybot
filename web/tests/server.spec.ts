@@ -86,7 +86,7 @@ test('a project with no agents shows the first steps, and the dialog can still m
   const server = await Server.on(page)
   await page.goto('/')
   await server.welcome({ ...workspace, agents: [], conversations: [] })
-  await expect(page.getByRole('heading', { level: 1, name: 'Quem vai estar com você?' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Crie o seu primeiro bot' })).toBeVisible()
   await page.evaluate(() => (location.hash = '#/nova'))
   const dialog = page.getByRole('dialog', { name: 'Nova conversa' })
   await dialog.getByRole('textbox', { name: 'O que você precisa' }).fill('@')
@@ -115,7 +115,7 @@ test('an agent is loaded from the server, saved, and a refusal is shown', async 
   }
   expect(await server.reply('profile', { profile })).toMatchObject({ agentId: 'nina' })
   const connectors = [{ id: 'github', name: 'GitHub', address: 'https://x', on: true }]
-  const backup = { days: [], folder: '~', copies: [] }
+  const backup = { daily: true, days: [], folder: '~', copies: [] }
   await server.reply('settings', { settings: { engines: [], accounts: [], providers: [], choices: { autoSwitch: false, autoWait: false }, connectors, secrets: [], backup, sessions: [], terminal: { on: true, needsCode: false }, linkCards: true, notices: emptySettings.notices } })
   await expect(page.getByRole('switch', { name: /GitHub/ })).toBeChecked()
   await expect(page.getByRole('textbox', { name: 'Instruções' })).toHaveValue('Leia antes.')

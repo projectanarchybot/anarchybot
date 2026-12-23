@@ -103,6 +103,8 @@
               {#await arrange() then { default: Arrange }}<Arrange kind="bot" id={agent.id} name={agent.name} conversationId={conversationWith(workspace, agent.id)?.id} />{/await}
             {/if}
           </li>
+        {:else}
+          <li class="px-2.5 py-1 text-13 text-muted">{t.noBots}</li>
         {/each}
       </ul>
 

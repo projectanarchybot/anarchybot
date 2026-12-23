@@ -9,8 +9,13 @@ use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::{
     AgentId, AutomationPlan, PersonId, Profile, ProjectId, RoutinePlan, SkillDraft, SkillId, Store,
-    StoreError, agents::insert_agent, automations::write_automation, memory::title_key,
-    routines::write_routine, secrets::Sealed, skills::write_skill,
+    StoreError,
+    agents::{first_of, insert_agent},
+    automations::write_automation,
+    memory::title_key,
+    routines::write_routine,
+    secrets::Sealed,
+    skills::write_skill,
 };
 
 /// A bot about to arrive. Its name may still change.
@@ -60,6 +65,7 @@ impl Store {
                 .query_map([], |row| row.get::<_, String>(0))?
                 .map(|name| name.map(|name| name.to_lowercase()))
                 .collect::<Result<_, _>>()?;
+            let first = arrival.bots.first().map(|bot| bot.id.clone());
             for bot in arrival.bots {
                 let mut profile = bot.profile;
                 profile.name = free(&profile.name, |name| {
@@ -77,6 +83,9 @@ impl Store {
                     plan.on = false;
                     write_routine(connection, plan, project_id.clone(), None, by.clone(), at)?;
                 }
+            }
+            if let Some(first) = first {
+                first_of(connection, &by, &first)?;
             }
             for draft in arrival.skills {
                 known_or_new(connection, draft, at)?;

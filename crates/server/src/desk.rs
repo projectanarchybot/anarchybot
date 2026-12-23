@@ -41,6 +41,15 @@ impl Session {
         }
     }
 
+    /// Turning on what opens the server more takes the code from anyone.
+    pub(crate) fn allowed_to_turn(&self, on: bool, code: Option<String>) -> Result<(), Refused> {
+        if on {
+            self.proven(code)
+        } else {
+            self.prove(code)
+        }
+    }
+
     pub(crate) fn answer(&self, request: u64, done: Result<Option<Payload>, Refused>) {
         self.tab.send(match done {
             Ok(payload) => reply(request, Ok(payload)),

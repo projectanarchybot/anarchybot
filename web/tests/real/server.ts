@@ -1,11 +1,12 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { openNewConversation } from '../organize'
+import { makeBot, toStep } from '../preparing'
 import { once } from 'node:events'
 import { copyFile, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
-import { test as base, expect, type Page } from '@playwright/test'
+import { test as base, expect, type Browser, type BrowserContext, type Page } from '@playwright/test'
 
 /** Where cargo leaves the programs. */
 export const PROGRAMS = resolve(process.env.PROGRAMS ?? '../target/debug')
@@ -31,18 +32,21 @@ export class RealServer {
   #voice: string | undefined
   /** The program of the private network, when the test is of it. */
   #tailscale: string | undefined
+  /** Keeps the home folder of who runs the test, where the computer looks for what starts with it. */
+  #ownHome = false
 
   private constructor(home: string) {
     this.home = home
   }
 
-  static async start(web?: string, { voice = false, tailscale = false } = {}): Promise<RealServer> {
+  static async start(web?: string, { voice = false, tailscale = false, tools = true, ownHome = false } = {}): Promise<RealServer> {
     const server = new RealServer(await mkdtemp(join(tmpdir(), 'anarchy-')))
     server.#web = web
+    server.#ownHome = ownHome
     if (voice) server.#voice = join(PROGRAMS, 'fake-voice')
     await mkdir(join(server.home, 'loja/src'), { recursive: true })
     await mkdir(join(server.home, 'site/.git'), { recursive: true })
-    for (const tool of ['claude', 'codex']) {
+    for (const tool of tools ? ['claude', 'codex'] : []) {
       await install(server.home, tool)
       // The mark by which the fake tool knows it has an account.
       await writeFile(join(server.home, `${tool}.signed-in`), '')
@@ -53,7 +57,7 @@ export class RealServer {
       await writeFile(join(server.home, 'tailscale.json'), JSON.stringify({ name: 'casa.exemplo.ts.net' }))
     }
     // Where the sign-in of Codex cannot be shared, the server has one of its own.
-    if (process.platform === 'win32') {
+    if (tools && process.platform === 'win32') {
       await mkdir(join(server.home, 'data/codex'), { recursive: true })
       await writeFile(join(server.home, 'data/codex/signed-in'), '')
     }
@@ -65,10 +69,17 @@ export class RealServer {
   async run(): Promise<void> {
     const at = (name: string) => join(this.home, name)
     const options = { port: this.#port, data: at('data'), project: at('loja'), claude: at('claude'), codex: at('codex'), ...(this.#web && { web: this.#web }), ...(this.#voice && { voice: this.#voice }), ...(this.#tailscale && { tailscale: this.#tailscale }) }
+    const args = Object.entries(options).flatMap(([name, value]) => [`--${name}`, value])
+    // What starts with Windows runs only a short line: the rest is written where the server reads
+    // it every time, as a person with much of it would.
+    if (this.#ownHome && process.platform === 'win32') {
+      await mkdir(at('data'), { recursive: true })
+      await writeFile(join(at('data'), 'options.txt'), args.join('\n'))
+    }
     const program = spawn(
       join(PROGRAMS, 'anarchy-bot'),
-      Object.entries(options).flatMap(([name, value]) => [`--${name}`, value]),
-      { env: { ...process.env, HOME: this.home, USERPROFILE: this.home }, stdio: ['ignore', 'pipe', 'inherit'] },
+      args,
+      { env: { ...process.env, ...(!this.#ownHome && { HOME: this.home, USERPROFILE: this.home }) }, stdio: ['ignore', 'pipe', 'inherit'] },
     )
     this.#process = program
     this.code = ''
@@ -140,12 +151,12 @@ export async function turnVoiceOn(page: Page, button: string): Promise<void> {
   await dialog.getByRole('button', { name: 'Voltar' }).click()
 }
 
-/** The first use, up to the main bot, `Lia`, with nobody else chosen. */
+/** The preparing of a new server, up to its first bot, `Lia`, which is the main one. */
 export async function meetAssistant(page: Page, server: RealServer): Promise<void> {
   await page.goto(server.link)
-  await page.getByRole('textbox', { name: 'Nome', exact: true }).fill('Lia')
-  await page.getByRole('button', { name: 'Continuar' }).click()
-  await page.getByRole('button', { name: 'Escolher depois' }).click()
+  await toStep(page, 7)
+  await makeBot(page, 'Lia')
+  await expect(composer(page)).toBeVisible()
 }
 
 /** Presses the button of exactly this name. */
@@ -198,4 +209,20 @@ export async function slowly(page: Page, server: RealServer): Promise<void> {
   await createAgent(page, 'Nina')
   await begin(page, 'slow')
   await expect(page.locator('article').last()).toContainText('...')
+}
+
+/** Invites Bia from the settings of the owner, who comes in by the link in a browser of their own. */
+export async function bringIn(page: Page, browser: Browser): Promise<{ bia: Page; context: BrowserContext }> {
+  await page.evaluate(() => (location.hash = '#/configuracoes/pessoas'))
+  await page.getByRole('textbox', { name: 'Nome ou e-mail' }).fill('bia@exemplo.com')
+  await page.getByRole('button', { name: 'Criar convite' }).click()
+  const link = await page.locator('code', { hasText: '#invite=' }).textContent()
+
+  const context = await browser.newContext()
+  const bia = await context.newPage()
+  await bia.goto(link ?? '')
+  await bia.getByRole('textbox', { name: 'Nome' }).fill('Bia')
+  await bia.getByRole('button', { name: 'Entrar' }).click()
+  await expect(bia).not.toHaveURL(/invite/)
+  return { bia, context }
 }

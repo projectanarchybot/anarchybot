@@ -9,6 +9,7 @@
   import Bot from '../ui/Bot.svelte'
   import Button from '../ui/Button.svelte'
   import IconButton from '../ui/IconButton.svelte'
+  import NoBot from '../ui/NoBot.svelte'
   import Switch from '../ui/Switch.svelte'
   import Tag from '../ui/Tag.svelte'
   import { examples } from './plan'
@@ -25,8 +26,9 @@
 
   const app = useApp()
   const words = $derived(t.automations)
+  const bots = $derived(choosable(workspace.agents).map((one) => one.id))
   // The bots that joined last are the ones with the least to do.
-  const ready = $derived(examples(newId(), choosable(workspace.agents).map((one) => one.id).reverse()))
+  const ready = $derived(examples(newId(), bots.toReversed()))
 </script>
 
 <main class="flex min-h-0 flex-1 flex-col mid:overflow-hidden mid:rounded-[24px] mid:surface">
@@ -37,7 +39,7 @@
       {#if !narrow.current}<p class="text-13 text-muted">{t.appNotes.automacoes}</p>{/if}
     </div>
     <!-- Whoever only reads adds nothing. -->
-    {#if app.participates}<IconButton icon="plus" label={words.add} look="strong" size={44} href={automationHref(NEW_AUTOMATION_ID)} />{/if}
+    {#if app.participates && bots.length > 0}<IconButton icon="plus" label={words.add} look="strong" size={44} href={automationHref(NEW_AUTOMATION_ID)} />{/if}
   </header>
 
   <div class="min-h-0 flex-1 overflow-y-auto px-3 pb-4">
@@ -59,11 +61,15 @@
           {/if}
         </li>
       {:else}
-        {#if automations}<li class="px-3 py-3 text-muted">{words.none}</li>{/if}
+        {#if automations && bots.length === 0}
+          <li><NoBot /></li>
+        {:else if automations}
+          <li class="px-3 py-3 text-muted">{words.none}</li>
+        {/if}
       {/each}
     </ul>
 
-    {#if app.participates}
+    {#if app.participates && bots.length > 0}
       <h2 class="px-2.5 pt-5 pb-1.5 text-13 font-medium text-muted">{words.examplesTitle}</h2>
       <ul class="flex flex-col">
         {#each ready as { plan, does } (plan.name)}

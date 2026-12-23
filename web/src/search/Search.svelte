@@ -1,6 +1,7 @@
 <script lang="ts">
   import { narrow, useApp } from '../lib/app.svelte'
   import { now } from '../lib/clock.svelte'
+  import { choosable } from '../lib/agents'
   import { writtenAt } from '../lib/page-format'
   import { latest } from '../lib/latest.svelte'
   import type { Found } from '../lib/protocol'
@@ -11,6 +12,7 @@
   import IconButton from '../ui/IconButton.svelte'
   import IconTile from '../ui/IconTile.svelte'
   import Modal from '../ui/Modal.svelte'
+  import NoBot from '../ui/NoBot.svelte'
   import Segmented from '../ui/Segmented.svelte'
   import { more } from '../ui/moreIcons'
 
@@ -115,6 +117,7 @@
     </div>
 
     {#if search.failure}<Alert>{search.failure}</Alert>{/if}
+    {#if choosable(app.workspace?.agents ?? []).length === 0}<NoBot onfollow={close} />{/if}
     <p class={['text-muted', found.length > 0 ? 'sr-only' : 'px-3 pb-2']} role="status">
       {search.value ? t.search.results(found.length) : ''}
     </p>

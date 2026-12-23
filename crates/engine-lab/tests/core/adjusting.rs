@@ -30,7 +30,7 @@ async fn unmet() -> Result<Assistant> {
     let (team, new) = started().await?;
     Ok(Assistant {
         team,
-        lia: new.agent_id,
+        lia: new.bot.agent_id,
         id: new.conversation_id,
     })
 }

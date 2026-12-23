@@ -35,6 +35,7 @@ const en: Words = {
   },
   botState: { resting: 'Resting', listening: 'Listening to you', thinking: 'Thinking', working: 'Working', waiting: 'Waiting for you', done: 'Finished' },
   yourBots: 'Your bots',
+  noBots: 'No bot yet.',
   createBot: 'Create bot',
   groupsTitle: 'Groups',
   olderSubjects: 'Other subjects',

@@ -51,7 +51,7 @@ pub(crate) async fn read(
         },
         connectors: connectors.into_iter().map(connector).collect(),
         secrets: secrets.into_iter().map(secret).collect(),
-        backup: app.backups.report(&app.home).await?,
+        backup: app.backups.report(&app.core, &app.home).await?,
         sessions: sessions.collect(),
         notices: notice_info(notices, true),
         terminal: TerminalSwitch {
@@ -104,6 +104,7 @@ async fn read_shared(app: &App, who: &Who) -> Result<Settings, CoreError> {
             .collect(),
         secrets: Vec::new(),
         backup: BackupReport {
+            daily: false,
             at: None,
             bytes: None,
             days: Vec::new(),

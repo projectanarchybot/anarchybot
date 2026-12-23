@@ -6,8 +6,8 @@
   import Alert from '../ui/Alert.svelte'
   import Button from '../ui/Button.svelte'
   import Command from '../ui/Command.svelte'
+  import DoneMark from '../ui/DoneMark.svelte'
   import GrabHandle from '../ui/GrabHandle.svelte'
-  import Icon from '../ui/Icon.svelte'
   import Modal from '../ui/Modal.svelte'
   import Segments from '../ui/Segments.svelte'
   import { tools } from './tools.svelte'
@@ -52,7 +52,7 @@
 
 {#snippet mark(at: number)}
   {#if at < step}
-    <span class="flex size-6 flex-none items-center justify-center rounded-full bg-green text-white"><Icon name="check" size={15} /></span>
+    <DoneMark />
   {:else if at === step}
     <span class="flex size-6 flex-none items-center justify-center rounded-full border-2 border-blue"><span class="size-2 rounded-full bg-blue"></span></span>
   {:else}

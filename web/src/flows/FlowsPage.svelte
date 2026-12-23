@@ -11,6 +11,7 @@
   import Bot from '../ui/Bot.svelte'
   import Button from '../ui/Button.svelte'
   import Examples from '../ui/Examples.svelte'
+  import NoBot from '../ui/NoBot.svelte'
   import IconButton from '../ui/IconButton.svelte'
   import Unsaved from '../ui/Unsaved.svelte'
   import { FlowDraft } from './draft.svelte'
@@ -92,10 +93,11 @@
     FLOW_EXAMPLES.flatMap((key) => {
       const flow = fromSample(workspace, key, key)
       const agent = app.agent(flow.steps[0]?.agentId ?? '')
-      return choosable(workspace.agents).length > 0 ? [{ key, agent, name: flow.name, detail: t.flows.steps(flow.steps.length) }] : []
+      return bots.length > 0 ? [{ key, agent, name: flow.name, detail: t.flows.steps(flow.steps.length) }] : []
     }),
   )
-  const main = $derived(choosable(workspace.agents).find((one) => one.id === app.assistantId) ?? choosable(workspace.agents)[0])
+  const bots = $derived(choosable(workspace.agents))
+  const main = $derived(bots.find((one) => one.id === app.assistantId) ?? bots[0])
 
   const latest = (list: Flow[]) => (flows = list)
 
@@ -129,7 +131,7 @@
 
 {#snippet add()}
   <!-- Whoever only reads adds nothing. -->
-  {#if app.participates}
+  {#if app.participates && main}
     {#if !narrow.current && ordered.length > 0}
       <Button class="h-11 px-4.5" aria-pressed={showing} onclick={() => (showing = !showing)}>{t.flows.examples}</Button>
     {/if}
@@ -183,7 +185,9 @@
           {/if}
         {:else}
           <div class="min-h-0 flex-1 overflow-y-auto p-6">
-            {#if flows && ordered.length === 0}<p class="pb-4 text-muted">{t.flows.none}</p>{/if}
+            {#if flows && ordered.length === 0}
+              {#if main}<p class="pb-4 text-muted">{t.flows.none}</p>{:else}<NoBot />{/if}
+            {/if}
             {#if flows}{@render ready()}{/if}
           </div>
         {/if}

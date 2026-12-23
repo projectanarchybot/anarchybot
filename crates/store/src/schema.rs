@@ -54,6 +54,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/042_sites.sql"),
     include_str!("../migrations/049_conversation.sql"),
     include_str!("../migrations/051_care.sql"),
+    include_str!("../migrations/066_first.sql"),
 ];
 
 /// The version this program writes, which is how many steps there are.
@@ -218,6 +219,33 @@ mod tests {
         let joined = "SELECT count(*) FROM turns WHERE joined IS NULL AND waited_ms IS NULL";
         let untouched: i64 = connection.query_row(joined, [], |row| row.get(0))?;
         assert_eq!(untouched, 2);
+        Ok(())
+    }
+
+    #[test]
+    fn only_a_server_nobody_has_used_is_prepared() -> Result<()> {
+        /// The migrations before the one of the preparing.
+        const BEFORE: usize = 46;
+        let cases = [
+            ("", Some(0)),
+            (
+                "INSERT INTO agents (id, name, role, instructions, engine, model, shape, color,
+                    autonomy, created_at)
+                    VALUES ('a', 'a', '', '', 'claude', 'm', 'leaf', 'blue', 'ask', 1)",
+                None,
+            ),
+            (
+                "INSERT INTO people (id, name, role, joined_at, seen_at)
+                    VALUES ('p', 'Bia', 'member', 1, 1)",
+                None,
+            ),
+        ];
+        for (rows, step) in cases {
+            let connection = upgraded(BEFORE, rows)?;
+            let sql = "SELECT preparing FROM settings";
+            let kept: Option<u8> = connection.query_row(sql, [], |row| row.get(0))?;
+            assert_eq!(kept, step, "{rows}");
+        }
         Ok(())
     }
 }

@@ -12,6 +12,7 @@
   import Button from '../ui/Button.svelte'
   import Command from '../ui/Command.svelte'
   import MoveOutDialog from './MoveOutDialog.svelte'
+  import SwitchRow from './general/SwitchRow.svelte'
   import SettingsCard from './SettingsCard.svelte'
 
   type Props = { backup: Backup; wanted: boolean }
@@ -43,6 +44,14 @@
     {backup.failed ? t.backup.failed : backup.at === undefined ? t.backup.none : t.backup.inARow(run)}
   </p>
   {#if asking.failure}<Alert>{asking.failure}</Alert>{/if}
+  <ul>
+    <SwitchRow
+      title={t.preparing.care.copy.name}
+      help={t.preparing.care.copy.help}
+      on={backup.daily}
+      set={(on) => void asking.run(() => app.change({ type: 'setDailyBackup', on }))}
+    />
+  </ul>
   <div class="flex flex-wrap gap-1">
     <Button class="h-10 px-3.5 max-mid:h-11" aria-busy={asking.busy} onclick={() => void asking.run(() => app.change({ type: 'backUp' }))}>
       {t.backup.now}

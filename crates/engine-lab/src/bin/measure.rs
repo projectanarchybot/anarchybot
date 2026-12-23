@@ -399,6 +399,8 @@ fn config(folder: &Path) -> Result<Config> {
         updates: Updates::default(),
         https: None,
         tailscale: None,
+        autostart: None,
+        internet: Vec::new(),
     })
 }
 

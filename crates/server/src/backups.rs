@@ -3,7 +3,7 @@
 use std::{
     path::{Path, PathBuf},
     sync::Arc,
-    time::{Duration, SystemTime, UNIX_EPOCH},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
 use anarchy_core::{Core, CoreError};
@@ -18,6 +18,7 @@ use crate::{
 };
 
 const DAY: u128 = 24 * 60 * 60 * 1000;
+const MOMENT_FOR: Duration = Duration::from_secs(24 * 60 * 60);
 /// How often it is looked whether a day went by: a machine that slept misses timers.
 const LOOK_EVERY: Duration = Duration::from_secs(60 * 60);
 
@@ -69,11 +70,12 @@ impl Backups {
     }
 
     /// The folder is shown with `~` for the home.
-    pub(crate) async fn report(&self, home: &Home) -> Result<BackupReport, CoreError> {
+    pub(crate) async fn report(&self, core: &Core, home: &Home) -> Result<BackupReport, CoreError> {
         let failed = *self.failed.lock().await;
         let kept = self.kept().await?;
         let latest = kept.last();
         Ok(BackupReport {
+            daily: core.daily_backup().await?,
             at: latest.map(|backup| backup.at),
             bytes: latest.map(|backup| backup.bytes),
             days: kept.iter().map(|backup| backup.at).collect(),
@@ -91,28 +93,40 @@ impl Backups {
     }
 }
 
-/// Makes one whenever the latest is a day old, until told to stop.
+/// Makes one whenever the latest is a day old, unless that was turned off, until told to stop.
 pub(crate) async fn daily(app: Arc<App>, stop: CancellationToken) {
     // Each run keeps the changes from a copy of its own, made here or with the copy of the day.
-    let mut first = true;
+    let mut began: Option<Instant> = None;
     loop {
-        match app.backups.kept().await {
-            Ok(kept) if kept.last().is_none_or(is_a_day_old) => {
+        match due(&app).await {
+            Ok(true) => {
                 app.backups.make(&app.core).await;
+                began = Some(Instant::now());
             }
-            Ok(_) if first => app.backups.begin_moment(&app.core).await,
-            Ok(_) => {}
+            // Without the copy of the day, the changes kept still begin again each day, or they
+            // would grow without end.
+            Ok(false) if began.is_none_or(|at| at.elapsed() >= MOMENT_FOR) => {
+                app.backups.begin_moment(&app.core).await;
+                began = Some(Instant::now());
+            }
+            Ok(false) => {}
             Err(error) => tracing::error!(
                 error = &error as &dyn std::error::Error,
                 "could not look at the backups"
             ),
         }
-        first = false;
         tokio::select! {
             () = stop.cancelled() => break,
             () = sleep(LOOK_EVERY) => {}
         }
     }
+}
+
+async fn due(app: &App) -> Result<bool, CoreError> {
+    if !app.core.daily_backup().await? {
+        return Ok(false);
+    }
+    Ok(app.backups.kept().await?.last().is_none_or(is_a_day_old))
 }
 
 fn copy(backup: &Backup) -> Copy {

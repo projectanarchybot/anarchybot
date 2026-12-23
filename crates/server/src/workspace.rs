@@ -46,6 +46,7 @@ struct Common {
     board_rev: u32,
     calendar_of: Vec<PersonId>,
     mail_of: Vec<PersonId>,
+    preparing: Option<u8>,
 }
 
 async fn common(app: &App) -> Result<Common, CoreError> {
@@ -65,6 +66,7 @@ async fn common(app: &App) -> Result<Common, CoreError> {
         mail_of,
         tools,
         new_bot,
+        preparing,
     ) = tokio::try_join!(
         app.core.project_uses(),
         app.core.agents(),
@@ -81,6 +83,7 @@ async fn common(app: &App) -> Result<Common, CoreError> {
         app.core.mail_people(),
         app.core.ready_tools(),
         app.core.new_bot(),
+        app.core.preparing(),
     )?;
     Ok(Common {
         projects,
@@ -88,6 +91,7 @@ async fn common(app: &App) -> Result<Common, CoreError> {
         modes,
         calendar_of,
         mail_of,
+        preparing,
         free_since,
         models: app.core.models(),
         new_bot: new_bot.map(|(engine, model)| ModelPick { engine, model }),
@@ -181,6 +185,7 @@ async fn read(app: &App, common: &Common, shown: &ProjectUse) -> Result<Utf8Byte
         voice: app.core.voice_on().map(|on| if on { "on" } else { "off" }),
         calls: app.core.calls_on(),
         loads_outside: app.loads_outside.load(Ordering::Relaxed),
+        preparing: common.preparing,
         project: listing(shown).project,
         projects: common.projects.iter().map(listing).collect(),
         agents: common
