@@ -42,6 +42,7 @@ import {
   type Keep,
   type Sound,
   type LinkQuality,
+  type MeetingQuestion,
 } from '../protocol'
 import { DemoTeamCare, teamCareConversations, teamCareOrder, teamCareWorkspace } from './team-care'
 import {
@@ -77,6 +78,7 @@ import { DemoComputer } from './computer'
 import { callConversation, DemoCall, type CallScene } from './call'
 import { DemoDesk } from './desk'
 import { DemoGeneral } from './general'
+import { DemoMeetings, meetingConversations, meetingWorkspace } from './meetings'
 import { DemoMemory } from './memory'
 import { asViewer, DemoPeople } from './people'
 import { bringing, DOWNLOAD, LEARNED } from './sharing'
@@ -132,7 +134,7 @@ type Started = Extract<Question, { type: 'startAssistant' }>
 const PHONE_AFTER_MS = 1500
 
 /** `things` has the money, the lists and the health of their drawings. `live` keeps going by itself. The others stand still, to be looked at and measured. `first` is a new server, before any choice, `keys` the same where only API keys are taken, `nobody` one prepared and with no bot yet, `viewer` is someone who only reads, `day` a day of the simple screens, `asks` the same when a bot asks for three things, `board` the same with what the drawings of its apps show, `crowd` a board with hundreds of cards, `hours` and `paths` the same as the drawings of Rotinas and Fluxos show it, `rules` as the one of the rules of a routine, `away` as the one of who comes back after long, `watch` with what is watched and compared, `sites` as the one of the passwords, `talk` as what is done with a message, `care` as looking after the bots, `sources` as an answer that says where it came from, and `life` with a calendar and e-mail linked, as those of Agenda and E-mail. */
-export type Scene = 'live' | 'still' | 'states' | 'limits' | 'offline' | 'hostile' | 'first' | 'keys' | 'nobody' | 'team' | 'viewer' | 'day' | 'asks' | 'board' | 'crowd' | 'hours' | 'paths' | 'life' | 'things' | 'rules' | 'away' | 'watch' | 'pages' | 'sources' | 'sites' | 'care' | 'talk'
+export type Scene = 'live' | 'still' | 'states' | 'limits' | 'offline' | 'hostile' | 'first' | 'keys' | 'nobody' | 'team' | 'viewer' | 'day' | 'asks' | 'board' | 'crowd' | 'hours' | 'paths' | 'life' | 'things' | 'rules' | 'away' | 'watch' | 'pages' | 'sources' | 'sites' | 'care' | 'talk' | 'meet'
 
 type Turn = { conversationId: string; agentId: string; text: string }
 
@@ -144,6 +146,7 @@ const COORDINATOR_MS = 800
 export class DemoServer implements Connection {
   #scene: Scene
   #teamCare = new DemoTeamCare()
+  #meetings = new DemoMeetings()
   #emit: (event: ServerEvent) => void = () => {}
   #flows = demoFlows
   #workspace: Workspace = workspace
@@ -221,6 +224,8 @@ export class DemoServer implements Connection {
                         ? talkConversations
                       : scene === 'care'
                         ? teamCareConversations
+                      : scene === 'meet'
+                        ? meetingConversations
                         : conversations
     this.#conversations = new Map(list.map((conversation) => [conversation.id, conversation]))
     const isNew = scene === 'first' || scene === 'keys' || scene === 'nobody'
@@ -244,6 +249,12 @@ export class DemoServer implements Connection {
       this.#workspace = talkWorkspace
       this.#flows = []
       this.#routines = dayRoutines
+      return
+    }
+    if (scene === 'meet') {
+      this.#workspace = meetingWorkspace
+      this.#flows = []
+      this.#routines = []
       return
     }
     if (scene === 'care') {
@@ -513,6 +524,14 @@ export class DemoServer implements Connection {
         if (change) this.#setWorkspace(change)
         return answer
       }
+      case 'meetingPlan':
+      case 'meetingSave':
+      case 'meetingStart':
+      case 'meetingPass':
+      case 'meetingEnd':
+      case 'meetingKeep':
+      case 'meetingConfirm':
+        return this.#meet(question)
       case 'arrange':
         return this.#arrange(arranged(this.#order, this.#workspace, question))
       case 'startMenu':
@@ -1351,6 +1370,15 @@ export class DemoServer implements Connection {
     this.#emit({ type: 'trips', conversationId: conversation.id, trips })
   }
 
+  #meet(question: MeetingQuestion): undefined {
+    const [group] = meetingConversations
+    const { meetings, said = [] } = this.#meetings.ask(question)
+    const conversation = this.#conversations.get(group!.id)!
+    this.#conversations.set(conversation.id, { ...conversation, meetings, messages: [...conversation.messages, ...said] })
+    this.#emit({ type: 'meetings', conversationId: conversation.id, meetings })
+    for (const message of said) this.#emit({ type: 'message', conversationId: conversation.id, message })
+  }
+
   #arrange(order: Arrangement): void {
     this.#order = order
     this.#emit({ type: 'arranged', order })
@@ -1372,7 +1400,7 @@ export class DemoServer implements Connection {
   }
 }
 
-const SCENES: readonly Scene[] = ['board', 'life', 'crowd', 'live', 'still', 'states', 'limits', 'offline', 'hostile', 'first', 'keys', 'nobody', 'team', 'viewer', 'day', 'asks', 'hours', 'paths', 'things', 'rules', 'away', 'watch', 'pages', 'sources', 'sites', 'care', 'talk']
+const SCENES: readonly Scene[] = ['board', 'life', 'crowd', 'live', 'still', 'states', 'limits', 'offline', 'hostile', 'first', 'keys', 'nobody', 'team', 'viewer', 'day', 'asks', 'hours', 'paths', 'things', 'rules', 'away', 'watch', 'pages', 'sources', 'sites', 'care', 'talk', 'meet']
 
 export function readScene(wanted: string): Scene {
   return SCENES.find((scene) => scene === wanted) ?? 'live'

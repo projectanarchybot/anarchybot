@@ -5,7 +5,7 @@ import { botList, contacts, groupList, itemOf, lineOf, moreOf, openMore } from '
 import { pictureFillsRoom } from './browserPicture'
 import { openPanel } from './conversationMenu'
 import { demoApp } from './demoApp'
-import { atCareHour, atDrawingHour } from './drawingDay'
+import { atCareHour, atDrawingHour, atMeetingDay } from './drawingDay'
 import { Server, showCart, workspace } from './imitated'
 import { jumpList, showTrip, trip } from './longScene'
 import { makeFolder, saveGroup } from './organize'
@@ -1073,6 +1073,49 @@ screens.push(
     { name: 'celular-equipe-pausar', path: '#/conversas', size: phone, prepare: careMenu('Pausar') },
     { name: 'celular-equipe-aposentar', path: '#/agentes/rui', size: phone, prepare: retireDialog },
   ].map((screen): Screen => ({ ...screen, path: `/?scene=care${screen.path}`, setup: atDrawingHour })),
+)
+
+/** The meeting of a group: marked, going on and ended, as the drawings show it. */
+const marked = (page: Page) => expect(page.getByText('Lia montou com o que ficou aberto na semana.')).toBeVisible()
+const going = async (page: Page) => {
+  await marked(page)
+  await press(page, 'Começar agora')
+  await expect(page.getByText('Próximos passos').or(page.getByRole('button', { name: 'Ver a pauta' })).first()).toBeVisible()
+}
+const held = async (page: Page) => {
+  await going(page)
+  await press(page, 'Encerrar')
+  await expect(page.getByRole('button', { name: 'Pôr 3 no Quadro' })).toBeVisible()
+}
+screens.push(
+  ...[
+    { name: 'reuniao-marcar', prepare: marked },
+    { name: 'tablet-reuniao-marcar', size: tablet, prepare: marked },
+    { name: 'celular-reuniao-marcar', size: phone, prepare: marked },
+    {
+      name: 'reuniao-assunto',
+      prepare: async (page: Page) => {
+        await marked(page)
+        await page.getByRole('button', { name: /Vendas da semana/ }).last().click()
+        await expect(page.getByRole('dialog', { name: 'Assunto' })).toBeVisible()
+      },
+    },
+    { name: 'reuniao', prepare: going },
+    { name: 'tablet-reuniao', size: tablet, prepare: going },
+    { name: 'celular-reuniao', size: phone, prepare: going },
+    {
+      name: 'celular-reuniao-pauta',
+      size: phone,
+      prepare: async (page: Page) => {
+        await going(page)
+        await press(page, 'Ver a pauta')
+        await expect(page.getByRole('dialog', { name: 'Pauta' })).toBeVisible()
+      },
+    },
+    { name: 'ata', prepare: held },
+    { name: 'tablet-ata', size: tablet, prepare: held },
+    { name: 'celular-ata', size: phone, prepare: held },
+  ].map((screen): Screen => ({ ...screen, path: '/?scene=meet#/reuniao/loja', setup: atMeetingDay })),
 )
 
 /** Takes the picture of what is on the page and finds what is wrong with it. */

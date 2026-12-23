@@ -2,7 +2,7 @@ import { onNextFrame } from './frames'
 import { MarkdownStream } from './markdown'
 import type { Block } from './markdown-blocks'
 import { portion } from './pace'
-import type { Activity, Adjustment, Approval, Attachment, Beside, Call, Changes, Conversation, Message, Quote, Reaction, Reason, Step, Upload } from './protocol'
+import type { Activity, Adjustment, Approval, Attachment, Beside, Call, Changes, Conversation, Meeting, Message, Quote, Reaction, Reason, Step, Upload } from './protocol'
 
 /** Messages loaded at a time: enough to fill a tall screen, few enough to open at once. */
 export const PAGE = 15
@@ -169,6 +169,12 @@ function lastLine(text: string): string {
 const put = <T extends { id: string }>(list: T[], one: T): T[] =>
   list.some((other) => other.id === one.id) ? list.map((other) => (other.id === one.id ? one : other)) : [...list, one]
 
+/** A meeting that began and ended, which has a record. */
+export type Held = Meeting & { startedAt: number; endedAt: number }
+
+const isHeld = (meeting: Meeting): meeting is Held =>
+  meeting.state === 'ended' && meeting.startedAt !== undefined && meeting.endedAt !== undefined
+
 export class ConversationView {
   readonly id: string
   title = $state('')
@@ -179,6 +185,12 @@ export class ConversationView {
   changes = $state.raw<Changes | undefined>()
   attachments = $state.raw<Attachment[]>([])
   calls = $state.raw<Call[]>([])
+  meetings = $state.raw<Meeting[]>([])
+  /** There is never more than one marked nor more than one going on. */
+  planned = $derived(this.meetings.find((one) => one.state === 'planned'))
+  going = $derived(this.meetings.find((one) => one.state === 'going'))
+  /** What stands in the thread as a card: the ended calls and meetings, the oldest first. */
+  cards = $derived([...this.calls, ...this.meetings.filter(isHeld)].toSorted((a, b) => a.startedAt - b.startedAt))
   beside = $state.raw<Beside>({})
   /** Files being sent from this tab, and the ones refused until the person has seen why. */
   uploads = $state.raw<Upload[]>([])
@@ -207,6 +219,7 @@ export class ConversationView {
     this.changes = conversation.changes
     this.attachments = conversation.attachments ?? []
     this.calls = conversation.calls ?? []
+    this.meetings = conversation.meetings ?? []
     const { recap, offer, from, trips } = conversation
     this.beside = { recap, offer, from, trips }
   }

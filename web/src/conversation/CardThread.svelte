@@ -1,24 +1,34 @@
-<!-- What a conversation with calls shows: each call as its card, with what was said under it when asked for. -->
+<!-- What a conversation with calls or ended meetings shows: each as its card, with what was said under it when asked for. -->
 <script lang="ts">
   import type { Snippet } from 'svelte'
   import { SvelteSet } from 'svelte/reactivity'
-  import type { ConversationView, MessageView } from '../lib/conversation.svelte'
+  import CallCard from '../calls/CallCard.svelte'
+  import type { ConversationView, Held, MessageView } from '../lib/conversation.svelte'
+  import { lazy } from '../lib/lazy'
+  import type { Call } from '../lib/protocol'
   import { thread } from '../lib/thread'
-  import CallCard from './CallCard.svelte'
 
   type Props = { conversation: ConversationView; row: Snippet<[MessageView]> }
   let { conversation, row }: Props = $props()
 
-  /** The calls whose messages are on screen. */
+  const recordCard = lazy(() => import('../meetings/RecordCard.svelte'))
+
+  /** The cards whose messages are on screen. */
   const opened = new SvelteSet<string>()
-  const rows = $derived(thread(conversation.messages, conversation.calls, opened, conversation.hasOlder))
+  const rows = $derived(thread(conversation.messages, conversation.cards, opened, conversation.hasOlder))
+  const toggle = (id: string) => (opened.has(id) ? opened.delete(id) : opened.add(id))
 </script>
 
-{#each rows as one (one.call?.id ?? one.message!.id)}
-  {#if one.call}
-    {const call = $derived(one.call)}
-    <CallCard {call} open={opened.has(call.id)} ontoggle={() => (opened.has(call.id) ? opened.delete(call.id) : opened.add(call.id))} />
-  {:else}
+{#each rows as one (one.card?.id ?? one.message!.id)}
+  {#if !one.card}
     {@render row(one.message!)}
+  {:else if 'agentId' in one.card}
+    {const call = $derived(one.card as Call)}
+    <CallCard {call} open={opened.has(call.id)} ontoggle={() => toggle(call.id)} />
+  {:else}
+    {const meeting = $derived(one.card as Held)}
+    {#await recordCard() then { default: RecordCard }}
+      <RecordCard {conversation} {meeting} open={opened.has(meeting.id)} ontoggle={() => toggle(meeting.id)} />
+    {/await}
   {/if}
 {/each}
