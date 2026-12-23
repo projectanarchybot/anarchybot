@@ -447,6 +447,8 @@ export type Approval = Doing & {
   by?: string
   /** What an `adjust` request would change. */
   change?: Proposed
+  /** Asked every time, so "always" is not offered. */
+  eachTime?: true
 }
 
 /** A request, with where it was made. */

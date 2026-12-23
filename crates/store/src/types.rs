@@ -837,6 +837,9 @@ pub struct Approval {
     /// Who of the people answered it, when it was not the owner.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub by: Option<PersonId>,
+    /// Asked every time: no answer of "always" stands for the next one.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub each_time: bool,
 }
 
 /// A request and where it was made, for the lists of all projects.

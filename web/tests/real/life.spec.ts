@@ -2,7 +2,7 @@ import { spawn, type ChildProcess } from 'node:child_process'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { expect, type Page } from '@playwright/test'
-import { PROGRAMS, test } from './server'
+import { begin, createAgent, PROGRAMS, test } from './server'
 
 /** The calendar and the e-mail that only pretend, and where they are. */
 async function pretended(): Promise<{ program: ChildProcess; at: Record<string, string> }> {
@@ -60,6 +60,12 @@ test('a calendar and an e-mail account are linked, written in and sent from', as
     await press(page, 'Enviar')
     await expect(page.getByRole('textbox', { name: 'Texto', exact: true })).toHaveCount(0)
     await expect(page.getByRole('alert')).toHaveCount(0)
+
+    // What leaves is asked every time, so its request offers no "always". The first bot has the calendar.
+    await createAgent(page, 'Nina')
+    await begin(page, `tool calendar_put {"title":"Jantar","start":"${new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10)}T20:00"}`)
+    await expect(page.getByRole('button', { name: 'Só neste pedido' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Sempre nesta conversa' })).toHaveCount(0)
   } finally {
     program.kill('SIGKILL')
   }

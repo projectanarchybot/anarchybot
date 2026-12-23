@@ -66,6 +66,9 @@ const pushRequest = commandRequest(
   12,
 )
 
+// `each` in the address: the first one is asked every time, as the server says of what reaches outside.
+if (typeof location !== 'undefined' && new URLSearchParams(location.search).has('each')) pushRequest.eachTime = true
+
 const installRequest = commandRequest(
   'instalar',
   'cargo add whatsapp-cloud',

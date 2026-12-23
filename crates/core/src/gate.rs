@@ -693,7 +693,7 @@ impl<'a> Draft<'a> {
                         return Decided::Now(wanted, Decision::Allow);
                     }
                     Ok(None) if self.gave_up => LATER,
-                    Ok(None) => match self.ask(&call, exact).await {
+                    Ok(None) => match self.ask(&call, exact, each_time).await {
                         Some((id, answer, until)) => {
                             return Decided::Asked(Open {
                                 inner: self.inner,
@@ -800,6 +800,7 @@ impl<'a> Draft<'a> {
         &mut self,
         call: &ToolCall,
         exact: Exact,
+        each_time: bool,
     ) -> Option<(ApprovalId, oneshot::Receiver<Answer>, Instant)> {
         let inner = self.inner;
         let at = now();
@@ -814,6 +815,7 @@ impl<'a> Draft<'a> {
             change: None,
             answer: None,
             by: None,
+            each_time,
         };
         let id = approval.id.clone();
         inner.calls.weigh(&self.turn.conversation_id, &id, call);
