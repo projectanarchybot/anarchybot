@@ -140,6 +140,7 @@ impl Store {
     }
 }
 
+/// The server does not know the apps of the screen, so it only holds their keys to a shape.
 fn is_key(id: &str) -> bool {
     (1..=LONGEST_KEY).contains(&id.len()) && id.bytes().all(|byte| byte.is_ascii_lowercase())
 }
