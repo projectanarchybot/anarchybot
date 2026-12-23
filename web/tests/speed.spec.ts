@@ -95,6 +95,26 @@ const switchTo = (page: Page, title: string) =>
     return performance.now() - start
   }, title)
 
+/** How long this machine takes for a fixed piece of work of the same kind: the same one takes twice as long from one run to the next. */
+const paceOf = (page: Page) =>
+  page.evaluate(() => {
+    const times = Array.from({ length: 9 }, () => {
+      const start = performance.now()
+      const list = document.createElement('ul')
+      for (let i = 0; i < 1500; i++) {
+        const row = document.createElement('li')
+        row.className = 'flex items-center gap-2 text-15'
+        row.append(`Linha ${i}`, document.createElement('span'))
+        list.append(row)
+      }
+      document.body.append(list)
+      void list.offsetHeight
+      list.remove()
+      return performance.now() - start
+    })
+    return times.toSorted((a, b) => a - b)[4] ?? Number.NaN
+  })
+
 test('changes conversation without a wait', async ({ page }) => {
   await page.goto('/?scene=still#/conversas')
   await expect(page.locator('article').first()).toBeVisible()
@@ -111,6 +131,7 @@ test('changes conversation without a wait', async ({ page }) => {
   for (let i = 0; i < 8; i++) {
     times.push(await switchTo(page, i % 2 ? 'Tela de agenda no celular' : 'Pix cobrado em dobro'))
   }
+  console.log(`pace of the machine: ${(await paceOf(page)).toFixed(1)} ms`)
   console.log(`switch: first time median ${median(firsts).toFixed(1)} ms (${show(firsts)}), then median ${median(times).toFixed(1)} ms (${show(times)})`)
   expect(median(firsts)).toBeLessThan(SWITCH_MS)
   expect(median(times)).toBeLessThan(SWITCH_MS)
