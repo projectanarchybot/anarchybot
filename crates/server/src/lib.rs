@@ -21,12 +21,12 @@ mod moving;
 mod oauth;
 mod people;
 mod preview;
-mod program;
 mod roles;
 mod session;
 mod settings;
 mod talking;
 mod terminal;
+mod updating;
 mod voice;
 mod wire;
 mod workspace;
@@ -172,7 +172,7 @@ pub(crate) struct App {
     ping_every: Duration,
     /// Where the database is, and where a new version is made ready.
     data: PathBuf,
-    program: program::Program,
+    program: updating::Program,
     /// Pictures from outside are loaded without a touch.
     loads_outside: AtomicBool,
 }
@@ -279,7 +279,7 @@ impl Server {
             None => std::env::current_exe()?,
         };
         let program =
-            program::Program::new(program, config.updates.releases, config.updates.contained)?;
+            updating::Program::new(program, config.updates.releases, config.updates.contained)?;
 
         let preview_port = bound_to(previews.as_ref())?;
         let pairs = preview_port.map_or_else(Vec::new, |preview_port| {
@@ -335,7 +335,7 @@ impl Server {
         // Not given up halfway when the server stops: it ends by itself once between copies.
         app.tasks
             .spawn(backups::daily(Arc::clone(&app), stop.clone()));
-        app.spawn(program::by_itself(Arc::clone(&app), stop.clone()));
+        app.spawn(updating::by_itself(Arc::clone(&app), stop.clone()));
 
         let previewing = previews.map(|listener| {
             let router = preview::router(Arc::clone(&app.preview));

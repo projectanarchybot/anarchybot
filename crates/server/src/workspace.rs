@@ -1,7 +1,11 @@
 //! The workspaces: the projects, the team and the conversations of one project. Each is read once
 //! for all the tabs that look at that project, and only for projects some tab looks at.
 
-use std::{collections::HashMap, sync::Arc, time::Duration};
+use std::{
+    collections::HashMap,
+    sync::{Arc, atomic::Ordering},
+    time::Duration,
+};
 
 use anarchy_core::{CoreError, Models};
 use anarchy_store::{

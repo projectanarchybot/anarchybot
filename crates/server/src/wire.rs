@@ -2,7 +2,7 @@
 
 use anarchy_core::{BotDefaults, Pace, Way};
 
-use crate::program::{Busy, Problem};
+use crate::updating::{Busy, Problem};
 use anarchy_core::{
     AccountLimit, Activity, ActivityState, Agenda, CalendarSummary, Changes, DiffLine, DraftInput,
     Event, EventInput, FoundSkill, ItemInput, Look, MailAccountSummary, MailList, MailMessage,

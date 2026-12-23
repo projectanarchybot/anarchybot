@@ -2,12 +2,11 @@
 
 use std::sync::{Arc, atomic::Ordering};
 
-use anarchy_core::CoreError;
+use anarchy_core::{CoreError, Who};
 use anarchy_store::{Looking, Role};
 
 use crate::{
     App,
-    browsing::Who,
     wire::{AtWork, Command, General, PaceState, RunningProgram, TimeState},
 };
 
