@@ -102,7 +102,12 @@ export class BrowserSession {
     if (said.type === 'state') this.page = this.app.participates ? said : { ...said, held: false }
     else if (said.type === 'text') this.text = said.text
     else if (said.type === 'notAddress') this.wrong = true
-    else if (said.type === 'teaching') this.teaching = said.steps ? { steps: said.steps, since: this.teaching?.since ?? Date.now() } : undefined
+    else if (said.type === 'teaching') {
+      this.teaching = said.steps ? { steps: said.steps, since: this.teaching?.since ?? Date.now() } : undefined
+      // It is taken over to be shown, and this is told before the state that says so: a press
+      // right away is not lost.
+      if (said.steps) this.page = { ...this.page, held: true }
+    }
     else if (said.type === 'learned') {
       this.taught = said
       this.teaching = undefined

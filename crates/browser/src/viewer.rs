@@ -282,12 +282,12 @@ impl Viewer {
         {
             lesson.push(Step::Back);
         }
-        if let Some(shown) = self.taken_over().await? {
-            if let Some(entry) = shown.page.entry(by).await? {
-                shown
-                    .page
-                    .tell("Page.navigateToHistoryEntry", json!({"entryId": entry}))?;
-            }
+        if let Some(shown) = self.taken_over().await?
+            && let Some(entry) = shown.page.entry(by).await?
+        {
+            shown
+                .page
+                .tell("Page.navigateToHistoryEntry", json!({"entryId": entry}))?;
         }
         Ok(())
     }

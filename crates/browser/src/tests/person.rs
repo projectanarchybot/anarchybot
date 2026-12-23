@@ -50,7 +50,7 @@ async fn shop() -> Result<Ground> {
         .route("/accept", get(|| async { Html(ONLY_ACCEPT) }))
         .route("/keeps", get(|| async { Html(KEEPS) }))
         .route("/shows", get(|| async { Html(SHOWS) }));
-    Ground::on(serve(router).await?)
+    Ground::on(serve(router).await?).await
 }
 
 /// The person, looking at the browser of `nina`, which already has a page.
