@@ -354,6 +354,7 @@ impl Session {
             text,
             answered: None,
             by: self.caller.by.clone(),
+            quotes: Vec::new(),
         };
         self.awaiting = true;
         self.hushed = false;

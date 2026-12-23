@@ -26,6 +26,7 @@ use crate::{
     engines::{Answer, Told},
     limits::{AtLimit, reset_of},
     log,
+    next_ask::NextAsk,
     notices::Happened,
     now, prices,
     prompt::{self, with_answers, with_interruption},
@@ -97,6 +98,8 @@ pub(crate) struct Draft<'a> {
     pub(crate) read_more: bool,
     pub(crate) signals: Signals,
     text: String,
+    /// Keeps back what the answer suggests asking next.
+    next: NextAsk,
     /// Absent while nothing was saved.
     saved: Option<Instant>,
     /// The steps of the answer by id, with when each began and in which message it is.
@@ -145,7 +148,14 @@ impl<'a> Draft<'a> {
         self.clock.enter(phase);
     }
 
-    pub(crate) fn add(&mut self, text: String) {
+    pub(crate) fn add(&mut self, piece: String) {
+        let text = self.next.pass(&piece);
+        if !text.is_empty() {
+            self.show(text);
+        }
+    }
+
+    fn show(&mut self, text: String) {
         self.text.push_str(&text);
         if let Some(whole) = &mut self.whole {
             whole.push_str(&text);
@@ -219,6 +229,7 @@ impl<'a> Draft<'a> {
         inner.tell(Event::Closed {
             conversation_id: self.turn.conversation_id.clone(),
             message_id,
+            next: None,
         });
         inner.tell(Event::Message {
             conversation_id: self.turn.conversation_id.clone(),
@@ -331,6 +342,7 @@ impl Inner {
             read_more: false,
             signals,
             text: String::new(),
+            next: NextAsk::default(),
             saved: None,
             steps: HashMap::new(),
             writing: HashMap::new(),
@@ -372,6 +384,10 @@ impl Inner {
             self.note_limits(&account.id, &draft.quota).await;
         }
         draft.toolbox.answer_ended();
+        let (left, next) = draft.next.end();
+        if !left.is_empty() {
+            draft.show(left);
+        }
         if let Some(together) = draft.together.take() {
             let (text, spent) = (draft.text, draft.clock.stop());
             self.end_together(&turn, together, asked.is_cancelled(), answer, text, spent)
@@ -490,6 +506,20 @@ impl Inner {
         if end.result == TurnResult::Done && turn.errand.is_none() && turn.step.is_none() {
             self.check(&turn, &end.text, used, at);
         }
+        // Of what a person asked and got an answer to.
+        let answers_person = end.result == TurnResult::Done
+            && turn.errand.is_none()
+            && turn.step.is_none()
+            && !turn.routine;
+        let next = next.filter(|_| answers_person);
+        if let Some(next) = &next
+            && let Err(error) = self
+                .store
+                .set_next_ask(answer_id.clone(), next.clone())
+                .await
+        {
+            log("could not keep what to ask next", &error);
+        }
         let engine = ran.agent.profile.engine;
         let session = end.session.clone();
         // So that the next answer of this conversation is never told before the end of this one.
@@ -519,9 +549,14 @@ impl Inner {
         self.tell(Event::Closed {
             conversation_id: conversation_id.clone(),
             message_id: answer_id,
+            next,
         });
         drop(order);
         self.end_watch(watch);
+        if answers_person {
+            let (inner, id) = (Arc::clone(self), conversation_id.clone());
+            self.spawn(async move { inner.name_by_subject(id).await });
+        }
         if let Some(task) = quiet {
             self.take_away(conversation_id, [task, turn.answer.id.clone()])
                 .await;

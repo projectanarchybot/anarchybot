@@ -30,6 +30,7 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::Flows
         | Command::Handoffs { .. }
         | Command::Topics { .. }
+        | Command::LinkCard { .. }
         | Command::ItemChanges { .. }
         | Command::ItemHistory { .. }
         | Command::ItemLists
@@ -153,6 +154,10 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::SortMail { .. }
         | Command::StopAwaitingMail { .. }
         | Command::Send { .. }
+        | Command::React { .. }
+        | Command::StopAndSend { .. }
+        | Command::TakeAside { .. }
+        | Command::BringBack { .. }
         | Command::KeepHere { .. }
         | Command::Separate { .. }
         | Command::CallStart { .. }
@@ -176,6 +181,7 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::WaitReset { .. } => Role::Member,
         // The accounts, the keys, the money, the computer and the people.
         Command::AccountLimits
+        | Command::SetLinkCards { .. }
         | Command::AddProject { .. }
         | Command::BackUp
         | Command::ExportPlan

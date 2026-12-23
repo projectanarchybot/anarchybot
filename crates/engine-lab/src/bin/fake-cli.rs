@@ -230,8 +230,14 @@ impl Turn<'_> {
     }
 
     /// A short request the server makes on its own: the first pair is taken to repeat, and a
-    /// text is split at its full stops.
+    /// text is split at its full stops. A chat is named only when what it says asks for it.
     fn short_request(&self, data: &str) {
+        if data.starts_with(NAMING) {
+            if data.contains("retitle") {
+                (self.call)("set_title", &json!({"title": "Assunto retitulado"}));
+            }
+            return;
+        }
         let (tool, input) = if data.starts_with("Pair 0:") {
             let pair = json!({"n": 0, "kind": "repeated", "joined": "Junto"});
             ("report_pairs", json!({"pairs": [pair]}))
@@ -849,6 +855,8 @@ fn claude_use(answers: &Answers, kind: &str, target: &str) -> bool {
 
 /// The name the engine gives the server of its tools.
 const SERVER: &str = "team";
+/// How the request that names a chat begins.
+const NAMING: &str = "Name this chat.";
 
 /// One message of the protocol of tools, over the control protocol.
 fn mcp(answers: &Answers, method: &str, id: Option<u64>, params: &Value) -> Value {
@@ -1006,13 +1014,16 @@ fn claude_turn(
             ("success", true, "You've hit your limit")
         }
     };
+    // Every chat is offered a name once, which costs nothing unless it takes one, so that what
+    // the tests spend stays what their turns spend.
+    let free = prompt.contains(NAMING) && !prompt.contains("retitle");
     let result = json!({
         "type": "result",
         "subtype": subtype,
         "is_error": is_error,
         "result": text,
         "api_error_status": matches!(end, End::Limited(_)).then_some(429),
-        "total_cost_usd": f64::from(given.number) * 0.5,
+        "total_cost_usd": if free { 0.0 } else { f64::from(given.number) * 0.5 },
         "usage": {
             "input_tokens": 2,
             "cache_creation_input_tokens": 3,

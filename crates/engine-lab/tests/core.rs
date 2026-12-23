@@ -18,6 +18,8 @@ mod cheaper;
 mod connectors;
 #[path = "core/conversations.rs"]
 mod conversations;
+#[path = "core/conversing.rs"]
+mod conversing;
 #[path = "core/cost.rs"]
 mod cost;
 #[path = "core/firm.rs"]

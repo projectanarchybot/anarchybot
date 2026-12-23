@@ -7,9 +7,9 @@ use crate::{
     MessageId, PersonId, Store, StoreError, TurnId, automations, conversations::is_removed,
 };
 
-const COLUMNS: &str = "id, name, bytes, kind, extension, heard, said_in";
+const COLUMNS: &str = "id, name, bytes, kind, extension, heard, said_in, pages";
 /// How many they are, for what is selected after them.
-const COUNT: usize = 7;
+const COUNT: usize = 8;
 
 /// What one conversation may hold.
 const MOST_FILES: u32 = 100;
@@ -22,8 +22,8 @@ pub(crate) fn insert(
     at: i64,
 ) -> rusqlite::Result<()> {
     let sql = "INSERT INTO attachments
-        (id, conversation_id, name, extension, kind, bytes, at, heard, said_in)
-        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)";
+        (id, conversation_id, name, extension, kind, bytes, at, heard, said_in, pages)
+        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)";
     connection.prepare_cached(sql)?.execute(params![
         attachment.id,
         conversation_id,
@@ -33,7 +33,8 @@ pub(crate) fn insert(
         attachment.bytes,
         at,
         attachment.heard,
-        attachment.said_in
+        attachment.said_in,
+        attachment.pages
     ])?;
     Ok(())
 }
@@ -167,11 +168,21 @@ pub(crate) fn of(
     connection: &Connection,
     conversation_id: &ConversationId,
 ) -> rusqlite::Result<Vec<Attachment>> {
-    let sql =
-        format!("SELECT {COLUMNS} FROM attachments WHERE conversation_id = ?1 ORDER BY at, rowid");
+    // With the message of a person that took each one along.
+    let sql = format!(
+        "SELECT {COLUMNS}, (SELECT m.id FROM messages m WHERE m.conversation_id = ?1
+                AND m.agent_id IS NULL AND m.routine IS NULL AND m.at >= attachments.at
+                ORDER BY m.seq LIMIT 1)
+        FROM attachments WHERE conversation_id = ?1 ORDER BY at, rowid"
+    );
     connection
         .prepare_cached(&sql)?
-        .query_map([conversation_id], read)?
+        .query_map([conversation_id], |row| {
+            Ok(Attachment {
+                message_id: row.get(COUNT)?,
+                ..read(row)?
+            })
+        })?
         .collect()
 }
 
@@ -233,5 +244,7 @@ fn read(row: &Row<'_>) -> rusqlite::Result<Attachment> {
         extension: row.get(4)?,
         heard: row.get(5)?,
         said_in: row.get(6)?,
+        message_id: None,
+        pages: row.get(7)?,
     })
 }

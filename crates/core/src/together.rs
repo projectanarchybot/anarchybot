@@ -231,6 +231,7 @@ impl Inner {
         self.tell(Event::Closed {
             conversation_id: conversation_id.clone(),
             message_id: turn.answer.id.clone(),
+            next: None,
         });
         drop(order);
         if let Some(task) = quiet {

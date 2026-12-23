@@ -68,6 +68,11 @@ impl Upload {
     pub(crate) async fn arrived(&mut self) -> Result<Attachment, CoreError> {
         self.file.flush().await?;
         let (kind, extension) = detect(&self.head);
+        let pages = if extension == "pdf" {
+            pages_of(&tokio::fs::read(&self.temporary.0).await?)
+        } else {
+            None
+        };
         Ok(Attachment {
             id: AttachmentId::random(),
             name: self.name.clone(),
@@ -76,6 +81,8 @@ impl Upload {
             extension: extension.to_owned(),
             heard: self.heard.take(),
             said_in: self.said_in.take(),
+            message_id: None,
+            pages,
         })
     }
 
@@ -238,7 +245,10 @@ impl Inner {
         Ok(())
     }
 
-    async fn tell_attachments(&self, conversation_id: ConversationId) -> Result<(), CoreError> {
+    pub(crate) async fn tell_attachments(
+        &self,
+        conversation_id: ConversationId,
+    ) -> Result<(), CoreError> {
         let _order = self.order.lock().await;
         let attachments = self.store.attachments(conversation_id.clone()).await?;
         self.tell(Event::Attachments {
@@ -424,6 +434,27 @@ fn detect(head: &[u8]) -> (AttachmentKind, &'static str) {
     }
 }
 
+/// How many pages a PDF says it has, by the marks of them left in the open. One that keeps them
+/// packed is shown without a number.
+fn pages_of(bytes: &[u8]) -> Option<u32> {
+    const MARK: &[u8] = b"/Type";
+    let mut pages = 0;
+    for at in bytes
+        .windows(MARK.len())
+        .enumerate()
+        .filter(|(_, part)| *part == MARK)
+    {
+        let rest = &bytes[at.0 + MARK.len()..];
+        let rest = rest.trim_ascii_start();
+        if let Some(after) = rest.strip_prefix(b"/Page")
+            && !after.first().is_some_and(u8::is_ascii_alphanumeric)
+        {
+            pages += 1;
+        }
+    }
+    (pages > 0).then_some(pages)
+}
+
 fn is_text(head: &[u8]) -> bool {
     let is_utf8 = match str::from_utf8(head) {
         Ok(_) => true,
@@ -436,6 +467,13 @@ fn is_text(head: &[u8]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_pages_of_a_pdf_are_counted_by_their_marks() {
+        let pdf = b"%PDF-1.7\n<< /Type /Pages /Count 2 >> << /Type/Page >> << /Type /Page>>";
+        assert_eq!(pages_of(pdf), Some(2));
+        assert_eq!(pages_of(b"%PDF-1.7 packed"), None);
+    }
 
     #[test]
     fn the_content_says_what_a_file_is() {

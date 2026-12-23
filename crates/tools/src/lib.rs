@@ -4,6 +4,7 @@
 
 pub mod archive;
 mod caldav;
+mod card;
 mod chat;
 mod download;
 mod fetch;
@@ -26,6 +27,7 @@ mod whatsapp;
 
 pub use anarchy_engine::{OfferedTool, ToolReply};
 pub use caldav::{Dav, DavCollection, DavResource};
+pub use card::{LinkCard, link_card};
 pub use chat::{
     Button, ChatError, Inbound, Messenger, OutFile, Said, SentFile, fits, pieces, within_limit,
 };

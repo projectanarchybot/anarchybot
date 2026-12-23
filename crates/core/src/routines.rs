@@ -587,6 +587,7 @@ fn firing(
             text: task,
             answered: None,
             by: None,
+            quotes: Vec::new(),
         },
         conversation_id: ConversationId::random(),
         next,
