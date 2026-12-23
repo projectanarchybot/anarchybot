@@ -1,0 +1,165 @@
+//! Bots that come in from a copy or a file, all of them or none.
+//!
+//! One change writes the bots, what they know and what they do without being asked. Names are
+//! chosen inside it, so that two arriving at once never take the same one.
+
+use std::collections::HashSet;
+
+use rusqlite::{Connection, OptionalExtension, params};
+
+use crate::{
+    AgentId, AutomationPlan, PersonId, Profile, ProjectId, RoutinePlan, SkillDraft, SkillId, Store,
+    StoreError, agents::insert_agent, automations::write_automation, memory::title_key,
+    routines::write_routine, secrets::Sealed, skills::write_skill,
+};
+
+/// A bot about to arrive. Its name may still change.
+#[derive(Debug, Clone)]
+pub struct Arriving {
+    pub id: AgentId,
+    pub profile: Profile,
+    pub skills: Vec<SkillDraft>,
+    /// Kept off, whatever they say.
+    pub routines: Vec<RoutinePlan>,
+}
+
+/// Everything that arrives together.
+#[derive(Debug, Clone, Default)]
+pub struct Arrival {
+    pub bots: Vec<Arriving>,
+    /// Skills of nobody yet.
+    pub skills: Vec<SkillDraft>,
+    /// Kept off, whatever they say. Their steps are of the bots above.
+    pub automations: Vec<AutomationPlan>,
+}
+
+impl Store {
+    /// Writes all of it, or nothing. A name that is taken gets a number; a skill already known
+    /// word for word is the same one. The bots that are already there are left as they are.
+    ///
+    /// # Errors
+    ///
+    /// Fails when there is no room, or the database cannot be written.
+    pub async fn take_in(
+        &self,
+        arrival: Arrival,
+        project_id: ProjectId,
+        by: PersonId,
+        at: i64,
+    ) -> Result<(), StoreError> {
+        let change = move |connection: &Connection| {
+            let sql = "SELECT EXISTS (SELECT 1 FROM agents WHERE id = ?1)";
+            if let Some(first) = arrival.bots.first()
+                && connection.query_row(sql, [&first.id], |row| row.get(0))?
+            {
+                return Ok(());
+            }
+            let sql = "SELECT name FROM agents WHERE removed_at IS NULL";
+            let mut names: HashSet<String> = connection
+                .prepare(sql)?
+                .query_map([], |row| row.get::<_, String>(0))?
+                .map(|name| name.map(|name| name.to_lowercase()))
+                .collect::<Result<_, _>>()?;
+            for bot in arrival.bots {
+                let mut profile = bot.profile;
+                profile.name = free(&profile.name, |name| {
+                    Ok(names.contains(&name.to_lowercase()))
+                })?;
+                names.insert(profile.name.to_lowercase());
+                insert_agent(connection, &bot.id, &profile, at)?;
+                for draft in bot.skills {
+                    let skill_id = known_or_new(connection, draft, at)?;
+                    let sql = "INSERT OR IGNORE INTO skill_agents (skill_id, agent_id)
+                        VALUES (?1, ?2)";
+                    connection.execute(sql, params![skill_id, bot.id])?;
+                }
+                for mut plan in bot.routines {
+                    plan.on = false;
+                    write_routine(connection, plan, project_id.clone(), None, by.clone(), at)?;
+                }
+            }
+            for draft in arrival.skills {
+                known_or_new(connection, draft, at)?;
+            }
+            for mut plan in arrival.automations {
+                plan.on = false;
+                write_automation(connection, &plan, &project_id, &by, None, at)?;
+            }
+            Ok(())
+        };
+        self.writer.write(change).await
+    }
+
+    /// Every value of the vault, sealed, so that none of them goes out in a file.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn sealed_secrets(&self) -> Result<Vec<(String, Sealed)>, StoreError> {
+        self.read(|connection| {
+            let sql = "SELECT id, nonce, value, tail FROM secrets";
+            let mut query = connection.prepare_cached(sql)?;
+            let secrets = query.query_map([], |row| {
+                let sealed = Sealed {
+                    nonce: row.get(1)?,
+                    value: row.get(2)?,
+                    tail: row.get(3)?,
+                };
+                Ok((row.get(0)?, sealed))
+            })?;
+            Ok(secrets.collect::<Result<_, _>>()?)
+        })
+        .await
+    }
+}
+
+/// The skill that says the same under this name, or a new one under a name nobody has.
+fn known_or_new(
+    connection: &Connection,
+    mut draft: SkillDraft,
+    at: i64,
+) -> Result<SkillId, StoreError> {
+    let sql = "SELECT id FROM skills WHERE name_key = ?1 AND about = ?2 AND text = ?3";
+    let same = params![title_key(&draft.name), draft.about, draft.text];
+    if let Some(id) = connection
+        .query_row(sql, same, |row| row.get(0))
+        .optional()?
+    {
+        return Ok(id);
+    }
+    draft.name = free(&draft.name, |name| {
+        let sql = "SELECT EXISTS (SELECT 1 FROM skills WHERE name_key = ?1)";
+        Ok(connection.query_row(sql, [title_key(name)], |row| row.get(0))?)
+    })?;
+    write_skill(connection, &draft, None, at)?;
+    Ok(draft.id)
+}
+
+/// The name, or the first of "name 2", "name 3" that `taken` does not have. The name is only
+/// shortened where the number would not fit what any name may be.
+///
+/// # Errors
+///
+/// Fails when `taken` does, or there are too many of the same name.
+pub fn free(
+    name: &str,
+    taken: impl Fn(&str) -> Result<bool, StoreError>,
+) -> Result<String, StoreError> {
+    if !taken(name)? {
+        return Ok(name.to_owned());
+    }
+    let longest = name.chars().count().max(ROOM);
+    for number in 2..=MOST_NAMESAKES {
+        let number = format!(" {number}");
+        let kept: String = name.chars().take(longest - number.len()).collect();
+        let numbered = format!("{}{number}", kept.trim_end());
+        if !taken(&numbered)? {
+            return Ok(numbered);
+        }
+    }
+    Err(StoreError::Taken)
+}
+
+/// The shortest limit a name of the program has, which a numbered one may always reach.
+const ROOM: usize = 40;
+const MOST_NAMESAKES: u32 = 999;

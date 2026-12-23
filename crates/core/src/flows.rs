@@ -166,10 +166,9 @@ impl Core {
 impl Inner {
     /// The steps of an automation, as they are kept.
     pub(crate) async fn check_steps(&self, steps: &mut [FlowStep]) -> Result<(), CoreError> {
-        counted(steps.len())?;
+        checked_steps(steps)?;
         let agents = self.store.agents().await?;
         for step in steps {
-            checked_task(&mut step.task)?;
             check_bot(&agents, &step.agent_id)?;
         }
         Ok(())
@@ -246,6 +245,14 @@ impl Inner {
         });
         self.tell_approval(asked).await;
     }
+}
+
+/// Everything of the steps but their bots, which may not be there yet.
+pub(crate) fn checked_steps(steps: &mut [FlowStep]) -> Result<(), CoreError> {
+    counted(steps.len())?;
+    steps
+        .iter_mut()
+        .try_for_each(|step| checked_task(&mut step.task))
 }
 
 fn counted(steps: usize) -> Result<(), CoreError> {

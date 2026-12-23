@@ -4,10 +4,11 @@ use anarchy_core::{BotDefaults, Pace, Way};
 
 use crate::updating::{Busy, Problem};
 use anarchy_core::{
-    AccountLimit, Activity, ActivityState, Agenda, CalendarSummary, Changes, DiffLine, DraftInput,
-    Event, EventInput, FilledForm, FoundSkill, ItemInput, LinkCard, Look, MailAccountSummary,
-    MailList, MailMessage, Make, NewCalendar, NewMailAccount, Offer, ProviderProblem, ReadyBot,
-    Secret, ServiceProblem, SpokenLanguage, VoiceStatus,
+    AccountLimit, Activity, ActivityState, Agenda, BotDownload, BotSource, BotsRead,
+    CalendarSummary, Changes, DiffLine, DraftInput, Event, EventInput, FilledForm, FoundSkill,
+    ItemInput, LearnedSkill, LinkCard, Look, MailAccountSummary, MailList, MailMessage, Make,
+    NewCalendar, NewMailAccount, Offer, ProviderProblem, ReadyBot, Secret, ServiceProblem,
+    SpokenLanguage, VoiceStatus,
 };
 use anarchy_store::{
     AccountId, Adjustment, Agent, AgentId, AgentSpending, Answer, Approval, ApprovalId,
@@ -272,6 +273,34 @@ pub(crate) enum Command {
     CreateAgent {
         agent_id: AgentId,
         profile: Profile,
+    },
+    /// The file of a bot, to be downloaded. `skills` and `tasks` say what goes with it.
+    BotFile {
+        agent_id: AgentId,
+        skills: bool,
+        tasks: bool,
+    },
+    DuplicateBot {
+        agent_id: AgentId,
+        new_id: AgentId,
+        skills: bool,
+        tasks: bool,
+    },
+    /// What files the person chose bring, to be read before anything is kept.
+    ReadBots {
+        files: Vec<BotSource>,
+    },
+    /// Brings what was chosen of those files.
+    AcceptBots {
+        files: Vec<BotSource>,
+        chosen: Vec<usize>,
+        /// The id of the first bot that arrives.
+        agent_id: AgentId,
+    },
+    /// Proposes a skill from an answer and what led to it. Nothing is kept.
+    LearnFrom {
+        conversation_id: ConversationId,
+        message_id: MessageId,
     },
     UpdateAgent {
         agent_id: AgentId,
@@ -1019,6 +1048,9 @@ impl Command {
     pub(crate) fn conversation(&self) -> Option<&ConversationId> {
         match self {
             Self::Open { conversation_id }
+            | Self::LearnFrom {
+                conversation_id, ..
+            }
             | Self::CallStart {
                 conversation_id, ..
             }
@@ -1253,6 +1285,9 @@ pub(crate) enum Payload {
     Answered(Vec<Asked>),
     Home(Home),
     ReadyBots(&'static [ReadyBot]),
+    BotDownload(BotDownload),
+    BotsRead(Box<BotsRead>),
+    LearnedSkill(LearnedSkill),
     Found(Vec<Found>),
     Usage(MonthUsage),
     Routines(Listed<Routine>),

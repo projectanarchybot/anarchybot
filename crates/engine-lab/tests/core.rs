@@ -46,6 +46,8 @@ mod paths;
 mod permissions;
 #[path = "core/routines.rs"]
 mod routines;
+#[path = "core/sharing.rs"]
+mod sharing;
 #[path = "core/skills.rs"]
 mod skills;
 #[path = "core/sources.rs"]

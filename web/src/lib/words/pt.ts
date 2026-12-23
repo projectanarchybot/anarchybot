@@ -50,7 +50,7 @@ const pt = {
   project: 'Projeto',
   waitingForYou: 'espera você',
   unread: 'Não lida',
-  messageMore: 'Mais',
+  messageOptions: 'Opções da mensagem',
   spendOf: (month: string) => `Gasto de ${month}`,
   outOf: (limit: string) => `de ${limit}`,
   estimated: (amount: string) => `${amount} (estimado)`,

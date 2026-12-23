@@ -119,7 +119,7 @@ test('on a phone each line of a table is a card, and the whole table is one pres
 
 test('the keyboard alone opens the menu of a message and gives a sign', async ({ page }) => {
   await open(page, 'dentista')
-  const more = messageOf(page, 'd1').getByRole('button', { name: 'Mais', exact: true })
+  const more = messageOf(page, 'd1').getByRole('button', { name: 'Opções da mensagem' })
   await more.focus()
   await page.keyboard.press('Enter')
   await expect(page.getByRole('button', { name: 'Reagir com 👍' })).toBeVisible()
@@ -135,7 +135,7 @@ test.describe('with a finger', () => {
 
   test('a held message opens its menu', async ({ page }) => {
     await open(page, 'dentista')
-    await expect(messageOf(page, 'd1').getByRole('button', { name: 'Mais', exact: true })).toBeAttached()
+    await expect(messageOf(page, 'd1').getByRole('button', { name: 'Opções da mensagem' })).toBeAttached()
     await messageOf(page, 'd1').getByRole('heading').dispatchEvent('pointerdown', { pointerType: 'touch' })
     await expect(page.getByRole('button', { name: 'Responder a esta' })).toBeVisible()
   })
@@ -156,7 +156,7 @@ test('the menu of a message is built only once it is asked for', async ({ page }
   await open(page, 'dentista')
   const asked = messageOf(page, 'd1')
   await expect(asked.locator('[popover]')).toHaveCount(0)
-  await asked.getByRole('button', { name: 'Mais', exact: true }).click()
+  await asked.getByRole('button', { name: 'Opções da mensagem' }).click()
   await expect(page.getByRole('button', { name: 'Responder a esta' })).toBeVisible()
   await expect(asked.locator('[popover]')).toHaveCount(1)
 })

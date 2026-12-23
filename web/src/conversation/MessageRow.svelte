@@ -78,7 +78,8 @@
 
   let row = $state<HTMLElement>()
 
-  const menuable = $derived(app.participates && !message.open && message.blocks.length > 0)
+  // Someone who only reads has it for listening, when that button is not already in sight.
+  const menuable = $derived(!message.open && message.blocks.length > 0 && (app.participates || (listens && !spoken)))
   // The menu is only built once asked for: in every row it would weigh on long conversations.
   let asked = $state<'press' | 'hold'>()
   let menu = $state<{ open: () => void }>()
@@ -117,20 +118,17 @@
       <h2 class="font-semibold">{agent.name}</h2>
       {#if app.advanced}<span class="text-13 text-muted max-mid:hidden">{engineName(agent, app.workspace)}</span>{/if}
       <time class="text-13 text-muted tabular-nums">{at}</time>
-      {#if listens}
-        {#await listen() then { default: Listen }}<Listen messageId={message.id} {spoken} menu />{/await}
-      {/if}
       {#if menuable}
         <!-- In sight when the pointer is on the message or the focus is in it, and always under fingers. -->
-        <span class="ml-auto flex flex-none opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 has-[:popover-open]:opacity-100 pointer-coarse:opacity-100">
+        <span class="-my-1 ml-auto flex flex-none opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 has-[:popover-open]:opacity-100 pointer-coarse:opacity-100">
           {#snippet more()}
-            <IconButton icon="ellipsis" label={t.messageMore} look="field" size={32} onclick={() => (asked = 'press')} />
+            <IconButton icon="ellipsis" label={t.messageOptions} look="field" size={32} onclick={() => (asked = 'press')} />
           {/snippet}
           {#if asked}
             {#await loadConversing()}
               {@render more()}
             {:then { MessageMenu }}
-              <MessageMenu bind:this={menu} {conversation} {message} row={row!} held={asked === 'hold'} />
+              <MessageMenu bind:this={menu} {agent} {conversation} {message} row={row!} listens={listens && !spoken} held={asked === 'hold'} />
             {/await}
           {:else}
             {@render more()}

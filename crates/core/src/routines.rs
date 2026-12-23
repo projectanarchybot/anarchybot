@@ -651,7 +651,7 @@ fn firing(
 }
 
 /// The plan as it is kept, with its time zone.
-fn checked(mut plan: RoutinePlan) -> Result<(RoutinePlan, TimeZone), CoreError> {
+pub(crate) fn checked(mut plan: RoutinePlan) -> Result<(RoutinePlan, TimeZone), CoreError> {
     plan.name = plan.name.trim().to_owned();
     // A watch only ever speaks of what is new.
     plan.rules.only_news |= plan.rules.watch.is_some();
