@@ -11,6 +11,8 @@ test('a command runs in a shell of the project, and what it wrote is there after
   await openPanel(page, 'Terminal')
   const written = page.locator('.xterm-rows')
   await expect(page.getByRole('textbox', { name: 'Comando do terminal' })).toBeFocused()
+  // The shell shows its prompt when it is up: PowerShell may take seconds, which are not the command's.
+  await expect(written).toContainText(/[$#>%]/, { timeout: 10_000 })
 
   // Written in two parts, so that what is typed is not taken for what the command wrote.
   const where = process.platform === 'win32' ? 'Split-Path -Leaf $PWD' : 'basename "$PWD"'
