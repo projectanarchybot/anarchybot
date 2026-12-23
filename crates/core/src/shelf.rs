@@ -178,7 +178,7 @@ impl Core {
         let kept = self.inner.store.shelf_file(sight, id).await?;
         let path = match &kept.conversation_id {
             Some(conversation) => {
-                self.reach(person, conversation)?;
+                self.reach(person, conversation).await?;
                 let name = format!("{}.{}", kept.id, kept.extension);
                 self.inner.files.of(conversation).join(name)
             }

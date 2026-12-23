@@ -125,7 +125,7 @@ impl Core {
         bytes: u64,
     ) -> Result<Sending, CoreError> {
         if let Some(conversation) = &conversation_id {
-            self.reach(&person, conversation)?;
+            self.reach(&person, conversation).await?;
         }
         if bytes > self.largest_file().await? {
             return Err(CoreError::TooBig);
@@ -217,7 +217,7 @@ impl Core {
             return Err(CoreError::Invalid("pieces of the file are missing"));
         }
         if let Some(conversation) = &pending.conversation_id {
-            self.reach(&pending.person, conversation)?;
+            self.reach(&pending.person, conversation).await?;
         }
         // Forgotten first: two asks keep it once.
         self.inner.store.remove_upload(pending.id.clone()).await?;
