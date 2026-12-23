@@ -1,19 +1,13 @@
 //! The program as its makers pack it for this system: a `.zip`.
 
-use std::{
-    fs::File,
-    io::{self, Read},
-    path::Path,
-};
+use std::{fs::File, io, path::Path};
 
 use zip::ZipArchive;
 
+use super::Take;
+
 /// Hands `take` the file called `name` inside `archive`, wherever it is in it.
-pub(crate) fn entry(
-    archive: &Path,
-    name: &str,
-    take: impl FnOnce(&mut dyn Read) -> io::Result<()>,
-) -> io::Result<()> {
+pub(crate) fn entry(archive: &Path, name: &str, take: Take<'_>) -> io::Result<()> {
     let mut archive = ZipArchive::new(File::open(archive)?).map_err(io::Error::other)?;
     for at in 0..archive.len() {
         let mut entry = archive.by_index(at).map_err(io::Error::other)?;
@@ -27,7 +21,7 @@ pub(crate) fn entry(
 
 #[cfg(test)]
 mod tests {
-    use std::io::Write as _;
+    use std::io::{Read as _, Write as _};
 
     use anyhow::{Result, ensure};
     use zip::{ZipWriter, write::SimpleFileOptions};
@@ -46,12 +40,12 @@ mod tests {
         zip.finish()?;
 
         let mut taken = String::new();
-        entry(&packed, "tool.exe", |entry| {
+        entry(&packed, "tool.exe", &mut |entry| {
             entry.read_to_string(&mut taken).map(drop)
         })?;
 
         ensure!(taken == "yes");
-        ensure!(entry(&packed, "other.exe", |_| Ok(())).is_err());
+        ensure!(entry(&packed, "other.exe", &mut |_| Ok(())).is_err());
         Ok(())
     }
 }

@@ -140,7 +140,7 @@ fn written(error: &io::Error) -> Failure {
 
 /// Takes the one program out of its archive, under a name of ours: no path comes from it.
 fn unpack(archive: &Path, into: &Path) -> io::Result<()> {
-    archive::entry(archive, PROGRAM_NAME, |entry| {
+    archive::entry(archive, PROGRAM_NAME, &mut |entry| {
         let mut program = files::private_options()
             .write(true)
             .create(true)
