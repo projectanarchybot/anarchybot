@@ -1,6 +1,7 @@
 //! The private network of Tailscale, when this computer has it: its name in that network, and its
 //! address over HTTPS that leads to the port of the server. Its program is the only thing used,
-//! and only its `serve` of our own port: never `funnel`, and no other setting.
+//! and only its `serve` of our own port, with the certificate that goes with it: never `funnel`,
+//! and no other setting.
 
 use std::{
     collections::HashMap,
@@ -20,6 +21,8 @@ use crate::access;
 /// Keeps the address turned on, for the next start. It is of this computer alone.
 const KEPT: &str = "private-network";
 const PATIENCE: Duration = Duration::from_secs(20);
+/// Making a certificate takes longer than all else.
+const CERTIFYING: Duration = Duration::from_secs(180);
 
 /// Why the private network is not as asked. The screen has words for each.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -206,6 +209,15 @@ impl Tailnet {
         Ok(origin)
     }
 
+    /// Has the certificate of an address made now. Without this the first page opened at it waits
+    /// for that, which looks like an address that does not work.
+    pub(crate) async fn certify(&self, name: &str) {
+        // Told to us and dropped here: nothing of it is written anywhere.
+        let args = ["cert", "--cert-file", "-", "--key-file", "-", name];
+        // When it does not work it is made as the first page is opened, and what it said is noted.
+        let _ = self.run_for(CERTIFYING, &args, Trouble::Failed).await;
+    }
+
     /// Turns the address off, when it is ours, and forgets it.
     pub(crate) async fn turn_off(&self) -> Result<(), Trouble> {
         match fs::remove_file(&self.kept) {
@@ -248,11 +260,20 @@ impl Tailnet {
 
     /// What its program prints, or why it did not do it: `late` when it takes too long.
     async fn run(&self, args: &[&str], late: Trouble) -> Result<Vec<u8>, Trouble> {
+        self.run_for(PATIENCE, args, late).await
+    }
+
+    async fn run_for(
+        &self,
+        patience: Duration,
+        args: &[&str],
+        late: Trouble,
+    ) -> Result<Vec<u8>, Trouble> {
         let found = self.given.clone().or_else(program::tailscale);
         let mut command = Command::new(found.ok_or(Trouble::Missing)?);
         command.args(args).stdin(Stdio::null()).kill_on_drop(true);
         process::without_window(&mut command);
-        let output = timeout(PATIENCE, command.output())
+        let output = timeout(patience, command.output())
             .await
             .map_err(|_| late)?;
         let output = output.map_err(|error| match error.kind() {

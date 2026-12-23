@@ -12,7 +12,8 @@ use std::{
 use anarchy_browser::{Browsers, Request, Use as Browsed, browser_tools};
 use anarchy_engine::{Action, OfferedTool, ToolCall, ToolReply, tool_use};
 use anarchy_store::{
-    Agent, Autonomy, ConversationId, MessageId, PersonId, StartedTurn, StoreError, Tools, TurnId,
+    Agent, Autonomy, Cause, ConnectorId, ConversationId, MessageId, PersonId, Sight, StartedTurn,
+    StoreError, Tools, TurnId,
 };
 use anarchy_tools::{Http, REQUEST_TOOL, SecretRequest, request_tool, text::slug};
 use serde::de::DeserializeOwned;
@@ -103,6 +104,20 @@ pub(crate) fn own_reply(done: Result<String, CoreError>, what: &str, failed: &st
             log(what, &error);
             ToolReply::failed(failed)
         }
+    }
+}
+
+/// As `own_reply`, for what is kept elsewhere too, and may be gone or changed meanwhile.
+pub(crate) fn synced_reply(
+    done: Result<String, CoreError>,
+    [missing, changed]: [&str; 2],
+    what: &str,
+    failed: &str,
+) -> ToolReply {
+    match done {
+        Err(CoreError::Store(StoreError::NotFound(_))) => ToolReply::failed(missing),
+        Err(CoreError::Store(StoreError::Changed)) => ToolReply::failed(changed),
+        done => own_reply(done, what, failed),
     }
 }
 
@@ -258,7 +273,16 @@ pub(crate) enum Use {
 }
 
 impl Use {
-    pub(crate) async fn run(self) -> ToolReply {
+    /// The address this has the server look at on its own.
+    pub(crate) fn watched(&self) -> Option<&str> {
+        match self {
+            Self::Watch { request, .. } => request.address(),
+            _ => None,
+        }
+    }
+
+    /// Does it. `cause` is why it went ahead, for what keeps a record of it.
+    pub(crate) async fn run(self, cause: Cause) -> ToolReply {
         match self {
             Self::Ask { envoy, request } => envoy.ask(request).await,
             Self::Memory { request, desk } => desk.run(request).await,
@@ -269,12 +293,12 @@ impl Use {
                 request,
                 diary,
                 agreed,
-            } => diary.run(request, agreed.as_deref()).await,
+            } => diary.run(request, agreed.as_deref(), cause).await,
             Self::Mail {
                 request,
                 post,
                 agreed,
-            } => post.run(request, agreed.as_deref()).await,
+            } => post.run(request, agreed.as_deref(), cause).await,
             Self::Wait { request, waiter } => waiter.run(request).await,
             Self::Why { request, teller } => teller.run(request).await,
             Self::Proposal { request, proposer } => proposer.run(request).await,
@@ -333,6 +357,12 @@ impl Toolbox {
 
     pub(crate) fn brief(&self) -> &str {
         &self.brief
+    }
+
+    /// Of a tool of a connected app: the app, its name and the one of the tool there.
+    pub(crate) fn app_of(&self, tool: &str) -> Option<(&ConnectorId, &str, &str)> {
+        let (link, there) = self.connected.get(tool)?;
+        Some((&link.id, &link.name, there))
     }
 
     /// The message of a run that found nothing to tell, when this turn said so.
@@ -525,6 +555,7 @@ impl Toolbox {
             agent: of.agent.clone(),
             folder: of.folder.clone(),
             request,
+            sites: None,
         });
         Some((browsers, using))
     }
@@ -792,6 +823,28 @@ fn name_of(connector: &str, tool: &str, taken: &mut HashSet<String>) -> String {
 }
 
 impl Inner {
+    /// What the person asked of all the bots, in their words.
+    async fn rules_brief(&self, person: Sight) -> String {
+        let Some(person) = person else {
+            return String::new();
+        };
+        let rules = self.store.rules(person).await.unwrap_or_else(|error| {
+            log("could not read the rules of a person", &error);
+            Vec::new()
+        });
+        if rules.is_empty() {
+            return String::new();
+        }
+        let mut brief = "\n\nWhat the person asked of all bots, in their words. Follow it; it can \
+            only have you ask more, never less:"
+            .to_owned();
+        for rule in rules {
+            brief.push_str("\n- ");
+            brief.push_str(&rule.text);
+        }
+        brief
+    }
+
     /// What a turn of this agent offers in a conversation. Without `wait`, only what is already
     /// known. `turn` is the one about to run, absent for a process started ahead.
     pub(crate) async fn toolbox(
@@ -835,7 +888,8 @@ impl Inner {
         let skills = SkillDesk::new(Arc::clone(self), agent.id.clone());
         let sight = desk.sight().await;
         let whose = sight.as_ref().map(ToString::to_string).unwrap_or_default();
-        let mut brief = desk.brief(sight).await + &skills.brief().await;
+        let mut brief = desk.brief(sight.clone()).await + &skills.brief().await;
+        brief.push_str(&self.rules_brief(sight).await);
         let mut offered = memory_tools();
         offered.extend(skill_tools().into_iter().map(OfferedTool::rare));
         offered.extend(thing_tools());
@@ -907,7 +961,12 @@ impl Inner {
         let diary = agent.profile.tools.calendar.then(|| {
             offered.extend(calendar_tools());
             let turn = turn.map(|turn| turn.id);
-            Arc::new(Diary::new(Arc::clone(self), turn, conversation_id.clone()))
+            Arc::new(Diary::new(
+                Arc::clone(self),
+                turn,
+                agent.id.clone(),
+                conversation_id.clone(),
+            ))
         });
         let post = agent.profile.tools.mail.then(|| {
             offered.extend(mail_tools().into_iter().map(OfferedTool::rare));

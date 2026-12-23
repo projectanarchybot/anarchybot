@@ -8,9 +8,11 @@
   import { t } from '../lib/page-texts'
   import { toolNames } from '../lib/texts'
   import { useApp } from '../lib/app.svelte'
+  import DeedsCard from '../deeds/DeedsCard.svelte'
   import LinkRow from '../ui/LinkRow.svelte'
   import { ADVANCED_GROUPS, groupLooks, SHARED_GROUPS } from './groups'
   import LanguageCard from './LanguageCard.svelte'
+  import RulesCard from './RulesCard.svelte'
   import ThemeCard from './ThemeCard.svelte'
   import VoiceCard from './VoiceCard.svelte'
 
@@ -68,4 +70,6 @@
 <LanguageCard />
 <VoiceCard />
 {@render general()}
+<RulesCard />
+<DeedsCard />
 {@render group(['pessoas', 'acesso', 'lugar'])}

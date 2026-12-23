@@ -21,6 +21,7 @@ use crate::{
     cdp::{Cdp, Event},
     dom::{Dom, Element},
     read,
+    sites::allows_site,
 };
 
 /// How long a page has to load before it is used as it is.
@@ -143,6 +144,8 @@ struct State {
     said: Vec<String>,
     /// Fields that were ever for the person alone: one shown as text later is still hidden.
     secrets: HashSet<i64>,
+    /// The only sites the page itself may load, while the bot uses it.
+    only: Option<Vec<String>>,
 }
 
 pub(crate) struct Page {
@@ -175,6 +178,7 @@ impl Page {
                 loading: false,
                 said: Vec::new(),
                 secrets: HashSet::new(),
+                only: None,
             }),
             changed: watch::Sender::new(()),
             frames: watch::Sender::new(None),
@@ -212,11 +216,14 @@ impl Page {
             )
             .await?;
         let session = text_of(&attached["sessionId"]);
-        let (size, casting) = {
+        let (size, casting, kept) = {
             let mut state = self.state();
             state.open.push((target, session.clone()));
-            (state.size, state.casting)
+            (state.size, state.casting, state.only.is_some())
         };
+        if kept {
+            self.intercept(&session, true).await?;
+        }
         let cdp = &self.cdp;
         let at = Some(session.as_str());
         cdp.call(at, "Page.enable", json!({})).await?;
@@ -250,6 +257,61 @@ impl Page {
         Ok(())
     }
 
+    /// Keeps the page itself to these sites: neither a link nor a redirect loads another. With
+    /// none, any is loaded again.
+    pub(crate) async fn keep_to(&self, sites: Option<&[String]>) -> Result<(), BrowserError> {
+        let (was, sessions): (bool, Vec<String>) = {
+            let mut state = self.state();
+            let was = state.only.is_some();
+            state.only = sites.map(<[String]>::to_vec);
+            let sessions = state.open.iter().map(|(_, session)| session.clone());
+            (was, sessions.collect())
+        };
+        if was || sites.is_some() {
+            for session in sessions {
+                self.intercept(&session, sites.is_some()).await?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Has each document asked of us before it is loaded, or no longer.
+    async fn intercept(&self, session: &str, on: bool) -> Result<(), BrowserError> {
+        let (method, params) = if on {
+            let documents = json!({"patterns": [{"resourceType": "Document"}]});
+            ("Fetch.enable", documents)
+        } else {
+            ("Fetch.disable", json!({}))
+        };
+        self.cdp.call(Some(session), method, params).await.map(drop)
+    }
+
+    /// Lets a document that was held be loaded, or not. What a page frames is part of what it
+    /// shows, so only where the page itself goes counts.
+    fn paused(&self, session: &str, params: &Value) {
+        let allowed = {
+            let state = self.state();
+            let window = state.open.iter().find(|(_, one)| one == session);
+            let Some((target, _)) = window else {
+                return;
+            };
+            let url = params["request"]["url"].as_str().unwrap_or_default();
+            params["frameId"].as_str() != Some(target.as_str())
+                || state
+                    .only
+                    .as_ref()
+                    .is_none_or(|sites| allows_site(sites, url))
+        };
+        let request = &params["requestId"];
+        let (method, answer) = if allowed {
+            ("Fetch.continueRequest", json!({"requestId": request}))
+        } else {
+            let answer = json!({"requestId": request, "errorReason": "BlockedByClient"});
+            ("Fetch.failRequest", answer)
+        };
+        self.cdp.tell(Some(session), method, answer);
+    }
+
     async fn follow(self: Arc<Self>, mut events: broadcast::Receiver<Arc<Event>>) {
         loop {
             match events.recv().await {
@@ -265,8 +327,12 @@ impl Page {
 
     async fn heard(&self, event: &Event) {
         let params = &event.params;
-        if event.session.is_none() {
+        let Some(session) = &event.session else {
             return self.heard_of_windows(event).await;
+        };
+        // Of any window of this page, shown or not.
+        if event.method == "Fetch.requestPaused" {
+            return self.paused(session, params);
         }
         let shown = self.session().ok();
         if event.session != shown {

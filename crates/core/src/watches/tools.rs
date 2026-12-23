@@ -88,6 +88,13 @@ impl WatchRequest {
         self.name.clone()
     }
 
+    /// The page looked at by code. News are searched by the bot.
+    pub(crate) fn address(&self) -> Option<&str> {
+        self.address
+            .as_deref()
+            .filter(|_| self.kind != WatchKind::News)
+    }
+
     fn below(&self) -> Option<Price> {
         let cents = (self.below? * 100.0).round();
         // A price no page asks is refused with the rest of what cannot be kept.
@@ -154,10 +161,7 @@ impl WatchRequest {
     }
 
     fn plan(&self, agent_id: AgentId, zone: String) -> RoutinePlan {
-        let check = self
-            .address
-            .clone()
-            .filter(|_| self.kind != WatchKind::News);
+        let check = self.address().map(str::to_owned);
         RoutinePlan {
             id: RoutineId::random(),
             name: self.name.clone(),

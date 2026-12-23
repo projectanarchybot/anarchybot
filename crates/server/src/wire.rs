@@ -5,23 +5,24 @@ use anarchy_core::{BotDefaults, Pace, Retiring, Way, now};
 use crate::updating::{Busy, Problem};
 use anarchy_core::{
     AccountLimit, Activity, ActivityState, Agenda, CalendarSummary, Changes, DiffLine, DraftInput,
-    Event, EventInput, FoundSkill, ItemInput, Look, MailAccountSummary, MailList, MailMessage,
-    NewCalendar, NewMailAccount, Offer, ProviderProblem, ReadyBot, Secret, ServiceProblem,
-    SpokenLanguage, VoiceStatus,
+    Event, EventInput, FilledForm, FoundSkill, ItemInput, Look, MailAccountSummary, MailList,
+    MailMessage, Make, NewCalendar, NewMailAccount, Offer, ProviderProblem, ReadyBot, Secret,
+    ServiceProblem, SpokenLanguage, VoiceStatus,
 };
 use anarchy_store::{
     AccountId, Adjustment, Agent, AgentId, AgentSpending, Answer, Approval, ApprovalId,
     Arrangeable, Arrangement, Asked, Attachment, AttachmentId, Automation, AutomationId,
     AutomationPlan, BrowserId, CalendarId, Call, CallId, Chosen, Color, ConnectorError,
-    ConnectorId, ConversationFolder, ConversationId, Document, Engine, Fact, FactSubject, Finding,
-    FindingId, Flow, FlowId, FlowRun, FlowRunId, FolderId, Former, Found, Group, GroupId, Handoff,
-    Home, InvitationId, Item, ItemChange, ItemId, KindCount, Language, ListChange, LivePage,
-    LivePageId, LivePageLine, Made, MailAccountId, MailAwaited, MailDraft, MailDraftId,
+    ConnectorId, ConversationFolder, ConversationId, Deed, Document, Engine, Fact, FactSubject,
+    Finding, FindingId, Flow, FlowId, FlowRun, FlowRunId, FolderId, Former, Found, Group, GroupId,
+    Handoff, Home, InvitationId, Item, ItemChange, ItemId, KindCount, Language, ListChange,
+    LivePage, LivePageId, LivePageLine, Made, MailAccountId, MailAwaited, MailDraft, MailDraftId,
     MemoryOverview, MemoryPage, Message, MessageId, Mode, Money, MonthUsage, Note, NoteId,
     NoticeKinds, NoticePreferences, NoticeWay, PageDraft, PageFound, PageId, PageVersion, PathStep,
     PersonId, PersonName, Persona, Profile, ProjectId, ProposalId, ProviderId, Quiet, Role,
-    Routine, RoutineId, RoutinePlan, SecretId, Shape, ShownSource, Skill, SkillDraft, SkillId,
-    SkillVersion, SkillsOverview, Spare, Stage, Step, StepKind, Teamwork, Verdict, Wait, WaitId,
+    Routine, RoutineId, RoutinePlan, Rule, SecretId, Shape, ShownSource, Skill, SkillDraft,
+    SkillId, SkillVersion, SkillsOverview, Spare, Stage, Step, StepKind, Teamwork, Trust, Verdict,
+    Wait, WaitId,
 };
 use axum::extract::ws::Utf8Bytes;
 use serde::{Deserialize, Serialize};
@@ -553,6 +554,34 @@ pub(crate) enum Command {
         id: ItemId,
     },
     /// Takes back what a bot changed, under one of its messages.
+    /// What a bot does without asking.
+    Trust {
+        agent_id: AgentId,
+    },
+    SetTrust {
+        agent_id: AgentId,
+        trust: Trust,
+    },
+    /// What the person asked of all bots, in their words.
+    Rules,
+    AddRule {
+        text: String,
+    },
+    RemoveRule {
+        id: String,
+    },
+    /// What the bots did for the person, of one bot or of all.
+    Deeds {
+        agent_id: Option<AgentId>,
+    },
+    UndoDeed {
+        id: String,
+    },
+    /// A sentence to fill the form of a new routine or automation with.
+    WriteFrom {
+        what: Make,
+        sentence: String,
+    },
     UndoAdjustment {
         id: String,
     },
@@ -1228,6 +1257,10 @@ pub(crate) enum Payload {
     Pairing(Pairing),
     /// Nothing was undone: it was changed since, and this is how it is now.
     ChangedSince(String),
+    Trust(Trust),
+    Rules(Vec<Rule>),
+    Deeds(Vec<Deed>),
+    FilledForm(FilledForm),
 }
 
 #[derive(Debug, Serialize)]
