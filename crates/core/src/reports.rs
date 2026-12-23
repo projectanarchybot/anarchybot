@@ -9,10 +9,7 @@ use std::{
 };
 
 use anarchy_engine::{Action, Deed, OfferedTool, ToolReply, text_property};
-use anarchy_store::{
-    Attachment, AttachmentId, AttachmentKind, ConversationId, Language, MadeFile, MessageId,
-    PersonId, Site, TurnId,
-};
+use anarchy_store::{ConversationId, Language, MessageId, PersonId, Site, TurnId};
 use anarchy_tools::Address;
 use jiff::Timestamp;
 use serde::Deserialize;
@@ -20,8 +17,13 @@ use serde_json::{Value, json};
 use tokio::time::Instant;
 
 use crate::{
-    CoreError, Inner, now,
-    toolbox::{asker_of, own_reply, own_use},
+    CoreError, Inner,
+    making::{
+        Written, csv_line, file_name,
+        tools::{Delivered, Delivery},
+    },
+    now,
+    toolbox::{own_reply, own_use},
 };
 
 const BEGIN: &str = "research_begin";
@@ -99,7 +101,7 @@ struct Row {
 }
 
 #[derive(Debug, Deserialize)]
-struct Source {
+pub(crate) struct Source {
     url: String,
     title: String,
 }
@@ -154,11 +156,7 @@ struct Going {
 /// What one turn has of research and where its files go.
 #[derive(Debug)]
 pub(crate) struct Researcher {
-    inner: Arc<Inner>,
-    /// Absent in a process started ahead.
-    turn: Option<TurnId>,
-    conversation_id: ConversationId,
-    answer: MessageId,
+    delivery: Delivery,
     going: Mutex<Option<Going>>,
 }
 
@@ -170,10 +168,12 @@ impl Researcher {
         answer: MessageId,
     ) -> Self {
         Self {
-            inner,
-            turn,
-            conversation_id,
-            answer,
+            delivery: Delivery {
+                inner,
+                turn,
+                conversation_id,
+                answer,
+            },
             going: Mutex::default(),
         }
     }
@@ -234,7 +234,7 @@ impl Researcher {
             ReportRequest::Deliver(report) => {
                 let (person, language, today) = self.reader().await?;
                 let file = written(&report, language, &today)?;
-                self.keep(person, file).await?;
+                self.delivery.keep(person, file).await?;
                 if let Some(going) = self.going().as_mut() {
                     going.delivered = true;
                 }
@@ -245,8 +245,8 @@ impl Researcher {
 
     /// Whom it is for, their language and the day there.
     async fn reader(&self) -> Result<(PersonId, Language, String), CoreError> {
-        let inner = &self.inner;
-        let person = asker_of(inner, self.turn, "nobody is known to have asked").await?;
+        let inner = &self.delivery.inner;
+        let person = self.delivery.person().await?;
         let language = inner.language_of(person.clone()).await?;
         let (zone, _) = inner.zone_of(Some(person.clone())).await?;
         let today = Timestamp::from_millisecond(now()).unwrap_or_default();
@@ -268,56 +268,24 @@ impl Researcher {
         }
         let delivered = async {
             let (person, language, _) = self.reader().await?;
-            self.keep(person, found(&question, said, read, language))
-                .await
+            let file = found(&question, said, read, language);
+            self.delivery.keep(person, file).await
         };
         if let Err(error) = delivered.await {
             crate::log("could not deliver what a research found", &error);
         }
     }
+}
 
-    async fn keep(&self, by: PersonId, file: File) -> Result<(), CoreError> {
-        let attachment = Attachment {
-            id: AttachmentId::random(),
-            name: file.name,
-            bytes: i64::try_from(file.content.len()).map_err(|_| CoreError::TooBig)?,
-            kind: AttachmentKind::Text,
-            extension: file.extension.to_owned(),
-            heard: None,
-            said_in: None,
-            made: Some(MadeFile {
-                message: self.answer.clone(),
-                detail: file.detail,
-                sources: file.sources,
-            }),
-        };
-        let conversation = self.conversation_id.clone();
-        self.inner
-            .keep_made(conversation, attachment, &file.content, by)
-            .await
+/// The pages named, checked.
+pub(crate) fn sites(named: &[Source]) -> Result<Vec<Site>, CoreError> {
+    if named.len() > MOST_SOURCES {
+        return Err(CoreError::Invalid("give the sources, 30 at the most"));
     }
-}
-
-/// A file ready to be kept.
-#[derive(Debug)]
-struct File {
-    name: String,
-    extension: &'static str,
-    content: String,
-    detail: String,
-    sources: Vec<Site>,
-}
-
-/// A title as the name of a file.
-fn file_name(title: &str, extension: &str) -> String {
-    let title: String = title
-        .chars()
-        .filter(|one| !one.is_control() && !matches!(one, '/' | '\\' | ':' | '"' | '<' | '>'))
-        .take(100)
-        .collect();
-    let title = title.trim();
-    let title = if title.is_empty() { "report" } else { title };
-    format!("{title}.{extension}")
+    let sites = named.iter().map(|one| site(&one.url, &one.title));
+    sites.collect::<Option<Vec<_>>>().ok_or(CoreError::Invalid(
+        "each source is an http or https address",
+    ))
 }
 
 /// The addresses that may be shown as sources: of the web, and nothing else a link could do.
@@ -351,19 +319,12 @@ fn words(language: Language) -> [&'static str; 6] {
     }
 }
 
-fn written(report: &Report, language: Language, today: &str) -> Result<File, CoreError> {
+fn written(report: &Report, language: Language, today: &str) -> Result<Delivered, CoreError> {
     let wrong = |why| Err(CoreError::Invalid(why));
-    if report.sources.is_empty() || report.sources.len() > MOST_SOURCES {
+    if report.sources.is_empty() {
         return wrong("give the sources, 30 at the most");
     }
-    let Some(sources) = report
-        .sources
-        .iter()
-        .map(|one| site(&one.url, &one.title))
-        .collect::<Option<Vec<_>>>()
-    else {
-        return wrong("each source is an http or https address");
-    };
+    let sources = sites(&report.sources)?;
     let pieces = report
         .claims
         .iter()
@@ -399,10 +360,10 @@ fn written(report: &Report, language: Language, today: &str) -> Result<File, Cor
         }
         (spreadsheet(report, &sources, language, today), "csv")
     };
-    Ok(File {
+    Ok(Delivered {
         name: file_name(&report.title, extension),
         extension,
-        content,
+        written: as_it_is(content),
         detail: crate::prompt::cut_line(&report.summary, 200),
         sources,
     })
@@ -438,11 +399,7 @@ fn research(report: &Report, sources: &[Site], language: Language) -> String {
 fn spreadsheet(report: &Report, sources: &[Site], language: Language, today: &str) -> String {
     let [.., site_column, date_column, _] = words(language);
     let mut text = String::new();
-    let mut line = |cells: &[&str]| {
-        let cells: Vec<_> = cells.iter().map(|one| cell(one)).collect();
-        text.push_str(&cells.join(","));
-        text.push('\n');
-    };
+    let mut line = |cells: &[&str]| text.push_str(&csv_line(cells));
     let mut header: Vec<_> = report.columns.iter().map(String::as_str).collect();
     header.extend([site_column, date_column]);
     line(&header);
@@ -454,20 +411,16 @@ fn spreadsheet(report: &Report, sources: &[Site], language: Language, today: &st
     text
 }
 
-/// One cell of a CSV file. What a spreadsheet would take for a formula is written as text.
-fn cell(written: &str) -> String {
-    let mut letters = written.chars();
-    let formula = match letters.next() {
-        Some('=' | '+' | '@' | '\t' | '\r') => true,
-        Some('-') => !letters.next().is_some_and(|next| next.is_ascii_digit()),
-        _ => false,
-    };
-    let kept = written.replace(['\n', '\r'], " ");
-    let quote = if formula { "'" } else { "" };
-    format!("\"{quote}{}\"", kept.replace('"', "\"\""))
+/// A file of words, written here.
+fn as_it_is(content: String) -> Written {
+    Written {
+        content: content.into_bytes(),
+        preview: None,
+        left_out: 0,
+    }
 }
 
-fn found(question: &str, said: &str, read: Vec<String>, language: Language) -> File {
+fn found(question: &str, said: &str, read: Vec<String>, language: Language) -> Delivered {
     let [_, listed, .., stopped] = words(language);
     let sources: Vec<_> = read
         .iter()
@@ -481,10 +434,10 @@ fn found(question: &str, said: &str, read: Vec<String>, language: Language) -> F
             let _ = writeln!(content, "- {}", source.url);
         }
     }
-    File {
+    Delivered {
         name: file_name(question, "md"),
         extension: "md",
-        content,
+        written: as_it_is(content),
         detail: stopped.to_owned(),
         sources,
     }
@@ -516,6 +469,10 @@ mod tests {
         assert!(size < 3_000, "{size}");
     }
 
+    fn words_of(file: &Delivered) -> String {
+        String::from_utf8_lossy(&file.written.content).into_owned()
+    }
+
     #[test]
     fn each_claim_goes_with_its_source_and_a_disagreement_is_said() -> Result<()> {
         let report = report(json!({
@@ -527,14 +484,11 @@ mod tests {
         let file = written(&report, Language::Pt, "23/12/2026")?;
 
         assert_eq!(file.name, "Pousadas.md");
-        assert!(file.content.contains(
+        assert!(words_of(&file).contains(
             "- Abre às 8 [[1]](https://um.example/a) [[2]](https://dois.example/b) \
              (as fontes discordam)"
         ));
-        assert!(
-            file.content
-                .contains("## Não consegui confirmar\n\n- O preço em fevereiro")
-        );
+        assert!(words_of(&file).contains("## Não consegui confirmar\n\n- O preço em fevereiro"));
         Ok(())
     }
 
@@ -570,7 +524,7 @@ mod tests {
 
         assert_eq!(file.name, "Preços ab.csv");
         assert_eq!(
-            file.content,
+            words_of(&file),
             "\"Item\",\"Preço\",\"Site\",\"Data\"\n\
              \"'=HYPERLINK(1)\",\"R$ 10,00\",\"https://um.example/a\",\"23/12/2026\"\n\
              \"Uma \"\"boa\"\"\",\"-5\",\"https://dois.example/b\",\"23/12/2026\"\n"
@@ -590,8 +544,8 @@ mod tests {
             Language::Pt,
         );
 
-        assert!(file.content.contains("Parado antes do fim"));
-        assert!(file.content.contains("A do Sol fica perto."));
+        assert!(words_of(&file).contains("Parado antes do fim"));
+        assert!(words_of(&file).contains("A do Sol fica perto."));
         assert_eq!(file.sources.len(), 1);
     }
 }

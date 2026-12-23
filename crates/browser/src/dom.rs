@@ -69,6 +69,27 @@ const SENDING_WORDS: &[&str] = &[
     "assinar",
     "transferir",
 ];
+/// With the words above, what a last button says: it books, signs or closes something.
+const BOOKING_WORDS: &[&str] = &[
+    "book",
+    "reserve",
+    "purchase",
+    "sign",
+    "schedule",
+    "register",
+    "finish",
+    "complete",
+    "reservar",
+    "agendar",
+    "contratar",
+    "encomendar",
+    "concluir",
+    "inscrever",
+];
+/// Getting in and out of a site sends nothing of what the person decides.
+const SIGNING_IN: &[&str] = &["sign in", "sign out", "sign-in", "sign-out", "log in"];
+/// Longer than this is a text that happens to say one of the words.
+const LONGEST_BUTTON: usize = 40;
 /// The characters of a label that are kept.
 const LONGEST_LABEL: usize = 60;
 /// The characters of a label that are read before it is taken as long enough.
@@ -365,6 +386,41 @@ impl<'a> Element<'a> {
             || (is_button && has_word(&control.label().to_lowercase(), SENDING_WORDS))
     }
 
+    /// Whether a press is the last of something: a button that says it sends, buys, books,
+    /// signs or takes away. A link that goes somewhere only shows another page.
+    pub(crate) fn is_last(self) -> bool {
+        let control = self.control();
+        let kind = control.attribute("type").map(str::to_ascii_lowercase);
+        let goes = control.name() == "A"
+            && control.attribute("onclick").is_none()
+            && control.attribute("role") != Some("button")
+            && control
+                .attribute("href")
+                .is_some_and(|to| !to.starts_with('#') && !to.starts_with("javascript:"));
+        let chooses = matches!(control.name(), "SELECT" | "TEXTAREA" | "LABEL")
+            || control.name() == "INPUT"
+                && !matches!(kind.as_deref(), Some("submit" | "button" | "image"));
+        if goes || chooses {
+            return false;
+        }
+        let label = control.whole_label().to_lowercase();
+        label.chars().count() <= LONGEST_BUTTON
+            && !SIGNING_IN.iter().any(|one| label.contains(one))
+            && (has_word(&label, SENDING_WORDS) || has_word(&label, BOOKING_WORDS))
+    }
+
+    /// The button a key would press in the form of this field, when it has one.
+    pub(crate) fn default_button(self) -> Option<Self> {
+        self.form()?.descendants().find(|one| {
+            let kind = one.attribute("type").map(str::to_ascii_lowercase);
+            match one.name() {
+                "BUTTON" => !matches!(kind.as_deref(), Some("button" | "reset")),
+                "INPUT" => matches!(kind.as_deref(), Some("submit" | "image")),
+                _ => false,
+            }
+        })
+    }
+
     /// Whether what is sent from here is a payment.
     pub(crate) fn pays(self) -> bool {
         self.control().form().is_some_and(|form| {
@@ -434,6 +490,36 @@ pub(crate) mod tests {
         }
         for backend in [9, 10, 11] {
             assert_eq!(secret(backend), None, "{backend}");
+        }
+    }
+
+    #[test]
+    fn a_last_button_is_told_from_a_step_and_from_a_link() {
+        let said = |backend, name: &str, attributes: &[&str], text: &str| {
+            let text =
+                json!({"backendNodeId": backend + 100, "nodeName": "#text", "nodeValue": text});
+            element(backend, name, attributes, vec![text])
+        };
+        let root = element(
+            1,
+            "#document",
+            &[],
+            vec![
+                said(2, "BUTTON", &[], "Reservar"),
+                said(3, "BUTTON", &[], "Continuar"),
+                said(4, "A", &["href", "/reservar"], "Reservar"),
+                said(5, "A", &["href", "#"], "Book now"),
+                said(6, "BUTTON", &[], "Sign in"),
+                said(7, "DIV", &["role", "button"], "Confirmar pedido"),
+                said(8, "LABEL", &[], "Enviar novidades"),
+            ],
+        );
+        let dom = Dom::read(&root);
+        let last = |backend| dom.element(backend).is_some_and(Element::is_last);
+
+        assert!(last(2) && last(5) && last(7));
+        for backend in [3, 4, 6, 8] {
+            assert!(!last(backend), "{backend}");
         }
     }
 

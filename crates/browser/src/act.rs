@@ -3,7 +3,7 @@
 
 use std::{path::Path, time::Duration};
 
-use anarchy_engine::{Deed, Needs};
+use anarchy_engine::{Deed, LastPress, Needs};
 use serde_json::{Value, json};
 use tokio::time::{Instant, sleep, timeout};
 
@@ -11,6 +11,7 @@ use crate::{
     BrowserError,
     cdp::Cdp,
     dom::{Dom, Element},
+    last,
     page::Page,
     read,
     sites::after_scheme,
@@ -27,6 +28,10 @@ pub(crate) const PERSONS: &str = "Nothing was done: passwords, codes and payment
     person, never by you. Hand the browser over to them.";
 const COVERED: &str = "Nothing was pressed: something else is over it. Read the page again.";
 const NOT_A_FIELD: &str = "Nothing was written: this is not a field of text.";
+const LAST: &str = "Nothing was done: this form ends by a button the person says yes to. Write \
+    without `submit`, then press that button itself with browser_click.";
+const NOT_A_LINK: &str = "Nothing was pressed: this is a button that sends or buys, not a link \
+    to a file. Press it with browser_click.";
 
 /// The focused element, through shadows and frames.
 const FOCUSED: &str = "(() => { let e = document.activeElement; for (;;) { \
@@ -61,6 +66,8 @@ pub struct Intent {
     pub needs: Needs,
     /// The site that it opens or acts on.
     pub(crate) site: Option<String>,
+    /// Of a press that needs [`Needs::Confirm`].
+    pub last: Option<Box<LastPress>>,
 }
 
 /// What an agent is answered: our words, and apart from them what a page says, which is data from
@@ -133,9 +140,20 @@ fn leads_to(element: Element<'_>, here: &str) -> Option<String> {
 fn pressing(element: Element<'_>) -> Needs {
     match (element.sends(), element.pays()) {
         (true, true) => Needs::Person,
+        _ if element.is_last() => Needs::Confirm,
         (true, false) => Needs::Sends,
         (false, _) => Needs::Nothing,
     }
+}
+
+/// The last button a key would press where the focus is.
+fn keyed<'a>(focused: Element<'a>, key: &str) -> Option<Element<'a>> {
+    let pressed = match key {
+        "Enter" if focused.name() == "INPUT" && !focused.sends() => focused.default_button(),
+        "Enter" | "Space" => Some(focused),
+        _ => None,
+    };
+    pressed.filter(|one| one.is_last())
 }
 
 /// What it takes to press a key where the focus is.
@@ -157,6 +175,7 @@ fn keying(focused: Option<Element<'_>>, key: &str) -> Needs {
     };
     match (submits, focused.pays()) {
         (true, true) => Needs::Person,
+        _ if keyed(focused, key).is_some() => Needs::Confirm,
         (true, false) => Needs::Sends,
         (false, _) => Needs::Nothing,
     }
@@ -179,6 +198,7 @@ pub(crate) async fn intend(
         at: here.to_owned(),
         needs: Needs::Nothing,
         site: None,
+        last: None,
     };
     match request {
         Request::Open { url } => {
@@ -217,16 +237,24 @@ pub(crate) async fn intend(
                 if let Some(element) = backend_of(r#ref).and_then(|at| dom.element(at)) {
                     intent.on = element.control().label_without(&page.known());
                     let secret = secrets.contains(&element.backend());
+                    // Writing and sending at once is refused when what it would send is the
+                    // last of something, so nothing is asked about it.
+                    let lasts = element.default_button().is_some_and(Element::is_last);
                     intent.needs = match request {
                         Request::Click { .. } => pressing(element),
                         Request::Download { .. } => Needs::Sends,
                         _ if secret => Needs::Person,
                         Request::Type { submit: true, .. } if element.pays() => Needs::Person,
+                        Request::Type { submit: true, .. } if lasts => Needs::Nothing,
                         Request::Type { submit: true, .. } => Needs::Sends,
                         _ => Needs::Nothing,
                     };
                     if let Some(other) = leads_to(element, here) {
                         intent.site = Some(other);
+                    }
+                    if intent.needs == Needs::Confirm {
+                        let button = element.control();
+                        intent.last = Some(Box::new(last::read(page, button).await?));
                     }
                 }
             }
@@ -236,7 +264,14 @@ pub(crate) async fn intend(
             intent.site = site_of(here);
             if let Some(page) = page {
                 let (dom, _) = page.dom().await?;
-                intent.needs = keying(focused(page, &dom).await?, key);
+                let now = focused(page, &dom).await?;
+                intent.needs = keying(now, key);
+                if intent.needs == Needs::Confirm
+                    && let Some(button) = now.and_then(|now| keyed(now, key))
+                {
+                    intent.on = button.label_without(&page.known());
+                    intent.last = Some(Box::new(last::read(page, button).await?));
+                }
             }
         }
     }
@@ -495,6 +530,9 @@ async fn type_in(
     if secrets.contains(&backend) || (submit && element.pays()) {
         return Ok((Done::failed(PERSONS), None));
     }
+    if submit && element.default_button().is_some_and(Element::is_last) {
+        return Ok((Done::failed(LAST), None));
+    }
     let area = area_of(page, backend).await?;
     if page
         .call("DOM.focus", json!({"backendNodeId": backend}))
@@ -605,7 +643,7 @@ async fn wait(page: &Page, text: Option<&str>, seconds: Option<u64>) -> Result<D
 /// With every field of the person hidden, every frame of another site, which may hold one, and
 /// every place that says a kept value. Done through the protocol, which no script of the page
 /// stands in the way of, and checked after: a picture that could show one is not given.
-async fn picture(page: &Page) -> Result<Done, BrowserError> {
+pub(crate) async fn picture(page: &Page) -> Result<Done, BrowserError> {
     let (dom, secrets) = page.dom().await?;
     let frames = dom
         .elements()
@@ -758,6 +796,11 @@ async fn download(
             Done::failed("The downloads folder is a link, and is not used."),
             None,
         ));
+    }
+    let (dom, _) = page.dom().await?;
+    let pressed = backend_of(mark).and_then(|at| dom.element(at));
+    if pressed.is_some_and(Element::is_last) {
+        return Ok((Done::failed(NOT_A_LINK), None));
     }
     let mut events = page.cdp.events();
     let _closing = NoMoreDownloads(&page.cdp);

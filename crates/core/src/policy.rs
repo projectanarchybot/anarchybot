@@ -179,7 +179,7 @@ fn browsing(autonomy: Autonomy, deed: Deed, needs: Needs) -> Verdict {
         _ if autonomy == Autonomy::Read && deed.changes() => Verdict::Refuse(READS_ONLY),
         Needs::Nothing => Verdict::Allow,
         Needs::NewSite | Needs::Sends => allow_if(autonomy == Autonomy::Act),
-        Needs::Person => Verdict::Ask,
+        Needs::Confirm | Needs::Person => Verdict::Ask,
     }
 }
 
@@ -803,6 +803,11 @@ mod tests {
         assert_eq!(
             judged(Autonomy::Act, Deed::Click, Needs::Sends),
             Verdict::Allow
+        );
+        // The last button is asked about even where the bot acts alone.
+        assert_eq!(
+            judged(Autonomy::Act, Deed::Click, Needs::Confirm),
+            Verdict::Ask
         );
         assert_eq!(
             judged(Autonomy::Read, Deed::Click, Needs::Nothing),

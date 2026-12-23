@@ -10,3 +10,6 @@ export async function opensWithSources(page: Page, sources: string, link: string
   await page.getByRole('button', { name: sources }).click()
   await expect(page.getByRole('link', { name: link })).toHaveAttribute('href', url)
 }
+
+/** The sheet a test stands for the server with. */
+export const SHEET = { contentType: 'text/csv', body: '"Pousada","Preço"\n"Pousada do Sol","R$ 370"\n' }

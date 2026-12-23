@@ -28,7 +28,7 @@ pub(super) async fn attach(team: &Team, id: &ConversationId) -> Result<PathBuf> 
     let attachment = team.core.attach(upload).await?;
     Ok(team
         .core
-        .attachment(&PersonId::owner(), attachment.id)
+        .attachment(&PersonId::owner(), attachment.id, false)
         .await?
         .1)
 }

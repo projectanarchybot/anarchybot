@@ -1,0 +1,33 @@
+import { expect } from '@playwright/test'
+import { say, test } from './server'
+import { withShop } from './shop'
+
+const PAGE = `<!doctype html><html lang="pt-BR"><title>Pousada</title>
+<form method="post">
+<label>Pessoas <input name="people" value="2 adultos" autofocus></label>
+<p>Total: R$ 1.480,00</p>
+<button>Reservar</button>
+</form>
+<p id="state">esperando</p>
+<script>
+document.forms[0].addEventListener('submit', (event) => {
+  event.preventDefault()
+  state.textContent = 'reservado'
+})
+</script></html>`
+
+test('the last button of a page is pressed only after the person sees what was filled in', async ({ page, server }) => {
+  await withShop(page, server, PAGE, 'esperando', async () => {
+    await say(page, 'tool browser_press {"key":"Enter","question":"Reservar o quarto?"}')
+    const asking = page.getByRole('region', { name: 'Reservar o quarto?' })
+    await expect(asking).toContainText('2 adultos')
+    await expect(asking).toContainText('R$ 1.480,00')
+    await asking.getByRole('button', { name: 'Ver a página' }).click()
+    const seen = page.getByRole('dialog', { name: 'A página' })
+    await expect.poll(() => seen.getByRole('img').evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0)
+    await seen.getByRole('button', { name: 'Fechar' }).click()
+
+    await asking.getByRole('button', { name: 'Reservar', exact: true }).click()
+    await expect(page.locator('article').last()).toContainText('reservado')
+  })
+})

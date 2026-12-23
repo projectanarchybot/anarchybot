@@ -398,6 +398,16 @@ const pt = {
     stopped: 'Parou de olhar',
     see: 'Ver a página',
   },
+  /** The last button of a site, asked about before it is pressed. */
+  confirm: {
+    title: (button: string) => `Apertar ${button}?`,
+    filled: 'Preenchi tudo. Falta só o último botão.',
+    see: 'Ver a página',
+    no: (button: string) => `Não ${button}`,
+    page: 'A página',
+    noPicture: 'Não há foto desta página.',
+    open: 'Abrir o navegador',
+  },
   made: {
     open: 'Abrir',
     save: (name: string) => `Baixar ${name}`,

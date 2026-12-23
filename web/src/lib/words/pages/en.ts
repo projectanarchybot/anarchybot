@@ -397,6 +397,15 @@ const en: PageWords = {
     stopped: 'No longer watching',
     see: 'See the page',
   },
+  confirm: {
+    title: (button) => `Press ${button}?`,
+    filled: 'I filled everything in. Only the last button is left.',
+    see: 'See the page',
+    no: (button) => `Don’t ${button}`,
+    page: 'The page',
+    noPicture: 'There is no picture of this page.',
+    open: 'Open the browser',
+  },
   made: {
     open: 'Open',
     save: (name: string) => `Download ${name}`,

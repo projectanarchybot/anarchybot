@@ -18,6 +18,7 @@ import { shareBill } from './sharing'
 import { PASSWORDS } from './sitesFile'
 import { composer, QUIET, say } from './steer'
 import { answeredAloud, holdMic, recorded, TALK, VOICE } from './talking'
+import { SHEET } from './madeFile'
 
 const phone = { width: 390, height: 844 }
 const tablet = { width: 1024, height: 768 }
@@ -475,6 +476,30 @@ function trustScreens(): Screen[] {
 const agendaLoaded = async (page: Page) => expect(page.getByRole('button', { name: /Dentista/ })).toBeVisible()
 const mailLoaded = async (page: Page) => expect(page.getByRole('link', { name: 'Correios', exact: true })).toBeVisible()
 
+/** The sheet, its card and the last button, as the drawing of the deliveries has them. */
+function bookingScreens(): Screen[] {
+  const path = '/?scene=booking#/conversa/recife'
+  const asked = (page: Page) => expect(page.getByRole('button', { name: 'Não reservar' })).toBeVisible()
+  const sheet = async (page: Page) => {
+    await asked(page)
+    await page.route('**/files/pousadas?read=1', (route) => route.fulfill(SHEET))
+    await press(page, 'Abrir')
+    await expect(page.getByRole('cell', { name: 'Pousada do Sol' })).toBeVisible()
+  }
+  const seeing = async (page: Page) => {
+    await asked(page)
+    await press(page, 'Ver a página')
+    await expect(page.getByRole('dialog', { name: 'A página' })).toContainText('Não há foto')
+  }
+  return (
+    [
+      { name: 'entregas', path, prepare: asked },
+      { name: 'entregas-arquivo', path, prepare: sheet },
+      { name: 'entregas-pagina', path, prepare: seeing },
+    ] satisfies Screen[]
+  ).flatMap(atEverySize)
+}
+
 /** The screens of the passwords, on a computer and on a phone. */
 function siteScreens(): Screen[] {
   const settings = '/?scene=sites#/configuracoes'
@@ -905,6 +930,7 @@ const screens: Screen[] = [
   ...careScreens(),
   ...voiceScreens(),
   ...siteScreens(),
+  ...bookingScreens(),
   ...callScreens(),
   ...(
     [

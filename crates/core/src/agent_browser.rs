@@ -2,13 +2,14 @@
 
 use std::{
     collections::{HashMap, HashSet},
+    mem::take,
     path::PathBuf,
     sync::{Arc, Mutex, PoisonError},
     time::Duration,
 };
 
 use anarchy_browser::{Browsers, IDLE, LocalPorts, Request, Setup, Use, Viewer};
-use anarchy_engine::{Deed, Needs, ToolReply};
+use anarchy_engine::{Deed, LastPress, Needs, ToolReply};
 use anarchy_store::{Answer, ConversationId, PersonId, StepKind};
 
 use crate::{Core, CoreError, prompt};
@@ -76,6 +77,8 @@ pub(crate) struct Browse {
     /// What it was judged to take, and where.
     pub(crate) needs: Needs,
     pub(crate) at: String,
+    /// What the page held when the person was asked about a last button.
+    pub(crate) stamp: Option<String>,
     pub(crate) readings: Arc<Readings>,
 }
 
@@ -141,7 +144,11 @@ fn changes(before: &str, now: &str) -> Option<String> {
 
 impl Browse {
     pub(crate) async fn run(self) -> ToolReply {
-        let mut done = self.browsers.act(self.using, self.needs, &self.at).await;
+        let stamp = self.stamp.as_deref();
+        let mut done = self
+            .browsers
+            .act(self.using, self.needs, &self.at, stamp)
+            .await;
         if let Some(page) = done.page {
             done.text.push('\n');
             done.text
@@ -155,6 +162,42 @@ impl Browse {
     }
 }
 
+/// The most rows the person is asked about.
+const MOST_ROWS: usize = 12;
+const LONGEST_ROW: usize = 200;
+
+/// Puts what the bot said of a last button into what is asked about it, and gives its question.
+/// The rows the bot wrote stand for those of the page, and the total the page shows stands for
+/// the one the bot wrote.
+pub(crate) fn told(input: &serde_json::Value, last: &mut LastPress) -> Option<String> {
+    let said = |name: &str| input.get(name).cloned().unwrap_or_default();
+    let rows: Vec<(String, String)> = serde_json::from_value(said("details")).unwrap_or_default();
+    let mut rows: Vec<_> = rows
+        .into_iter()
+        .filter(|(label, value)| !label.trim().is_empty() && !value.trim().is_empty())
+        .collect();
+    if rows.is_empty() {
+        rows = take(&mut last.rows);
+    }
+    rows.truncate(MOST_ROWS);
+    if let Some(total) = &last.total {
+        let named = |label: &str| label.to_lowercase().contains("total");
+        match rows.iter_mut().find(|(label, _)| named(label)) {
+            Some((_, value)) => value.clone_from(total),
+            None => rows.push(("Total".to_owned(), total.clone())),
+        }
+    }
+    let cut = |text: String| text.chars().take(LONGEST_ROW).collect::<String>();
+    last.rows = rows
+        .into_iter()
+        .map(|(label, value)| (cut(label), cut(value)))
+        .collect();
+    serde_json::from_value::<String>(said("question"))
+        .ok()
+        .map(cut)
+        .filter(|question| !question.trim().is_empty())
+}
+
 /// A use of a tool of the browser whose input makes no sense.
 pub(crate) fn misused(why: &str) -> ToolReply {
     ToolReply::failed(format!("The tool was not understood: {why}."))
@@ -162,8 +205,10 @@ pub(crate) fn misused(why: &str) -> ToolReply {
 
 /// What the step of a use of the browser is shown as.
 pub(crate) fn step_kind(deed: Deed, needs: Needs) -> StepKind {
-    if needs == Needs::Person {
-        return StepKind::Handover;
+    match needs {
+        Needs::Person => return StepKind::Handover,
+        Needs::Confirm => return StepKind::Confirm,
+        _ => {}
     }
     match deed {
         Deed::Open | Deed::Back => StepKind::Web,
@@ -233,6 +278,25 @@ mod tests {
     use anyhow::{Context, Result};
 
     use super::*;
+
+    #[test]
+    fn the_total_asked_about_is_the_one_the_page_shows() {
+        let input = serde_json::json!({
+            "question": "Book the room?",
+            "details": [["Dates", "12 to 16"], ["Total", "R$ 10,00"], ["", "empty"]],
+        });
+        let mut last = LastPress {
+            total: Some("R$ 1.480,00".to_owned()),
+            ..LastPress::default()
+        };
+
+        assert_eq!(told(&input, &mut last).as_deref(), Some("Book the room?"));
+        let row = |name: &str, value: &str| (name.to_owned(), value.to_owned());
+        assert_eq!(
+            last.rows,
+            [row("Dates", "12 to 16"), row("Total", "R$ 1.480,00")]
+        );
+    }
 
     #[test]
     fn a_page_read_again_tells_only_what_changed() -> Result<()> {

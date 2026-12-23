@@ -120,6 +120,21 @@ impl Files {
         self.of(conversation_id).join(attachment.file_name())
     }
 
+    /// Where what the screen reads of a made file is, when its bytes are not words. Named after
+    /// it, so that what sweeps the folder keeps both or neither.
+    fn preview(
+        &self,
+        conversation_id: &ConversationId,
+        attachment: &Attachment,
+    ) -> Option<PathBuf> {
+        let binary = attachment.made.is_some()
+            && matches!(attachment.extension.as_str(), "docx" | "xlsx" | "pdf");
+        binary.then(|| {
+            self.of(conversation_id)
+                .join(format!("{}.md", attachment.id))
+        })
+    }
+
     /// Gives a conversation a file of another. A link costs nothing, and neither side writes to it.
     pub(crate) async fn copy(
         &self,
@@ -127,9 +142,12 @@ impl Files {
         (to, copy): (&ConversationId, &Attachment),
     ) -> Result<(), CoreError> {
         make_folder(&self.of(to))?;
-        let (source, target) = (self.path(from, attachment), self.path(to, copy));
-        if tokio::fs::hard_link(&source, &target).await.is_err() {
-            tokio::fs::copy(&source, &target).await?;
+        let preview = self.preview(from, attachment).zip(self.preview(to, copy));
+        let files = std::iter::once((self.path(from, attachment), self.path(to, copy)));
+        for (source, target) in files.chain(preview) {
+            if tokio::fs::hard_link(&source, &target).await.is_err() {
+                tokio::fs::copy(&source, &target).await?;
+            }
         }
         Ok(())
     }
@@ -140,6 +158,9 @@ impl Files {
         conversation_id: &ConversationId,
         attachment: &Attachment,
     ) -> io::Result<()> {
+        if let Some(preview) = self.preview(conversation_id, attachment) {
+            remove_if_there(&preview).await?;
+        }
         remove_if_there(&self.path(conversation_id, attachment)).await
     }
 
@@ -256,20 +277,32 @@ impl Inner {
         &self,
         conversation_id: ConversationId,
         attachment: Attachment,
-        content: &str,
+        (content, preview): (&[u8], Option<&str>),
         by: PersonId,
     ) -> Result<(), CoreError> {
         make_folder(&self.files.of(&conversation_id))?;
         let path = self.files.path(&conversation_id, &attachment);
-        tokio::fs::write(&path, content).await?;
-        open_to_agents(&path, 0o644)?;
-        let added = self
-            .store
-            .add_attachment(conversation_id.clone(), attachment, by, now())
-            .await;
-        if let Err(error) = added {
-            tokio::fs::remove_file(&path).await?;
-            return Err(error.into());
+        let read = self
+            .files
+            .preview(&conversation_id, &attachment)
+            .zip(preview);
+        let written = async {
+            tokio::fs::write(&path, content).await?;
+            open_to_agents(&path, 0o644)?;
+            if let Some((path, preview)) = &read {
+                tokio::fs::write(path, preview).await?;
+                open_to_agents(path, 0o644)?;
+            }
+            let store = &self.store;
+            Ok::<_, CoreError>(
+                store
+                    .add_attachment(conversation_id.clone(), attachment.clone(), by, now())
+                    .await?,
+            )
+        };
+        if let Err(error) = written.await {
+            self.files.remove(&conversation_id, &attachment).await?;
+            return Err(error);
         }
         self.tell_attachments(conversation_id).await
     }
@@ -361,7 +394,8 @@ impl Core {
         Ok(attachment)
     }
 
-    /// An attachment and where its bytes are.
+    /// An attachment and where its bytes are. With `read`, a made file whose bytes are not
+    /// words is given as what the screen reads of it.
     ///
     /// # Errors
     ///
@@ -370,10 +404,22 @@ impl Core {
         &self,
         person: &PersonId,
         id: AttachmentId,
+        read: bool,
     ) -> Result<(Attachment, PathBuf), CoreError> {
-        let (conversation_id, attachment) = self.inner.store.attachment(id).await?;
+        let (conversation_id, mut attachment) = self.inner.store.attachment(id).await?;
         self.reach(person, &conversation_id)?;
-        let path = self.inner.files.path(&conversation_id, &attachment);
+        let files = &self.inner.files;
+        let preview = files
+            .preview(&conversation_id, &attachment)
+            .filter(|_| read);
+        let path = match preview {
+            Some(preview) => {
+                let bytes = tokio::fs::metadata(&preview).await?.len();
+                attachment.bytes = i64::try_from(bytes).map_err(|_| CoreError::TooBig)?;
+                preview
+            }
+            None => files.path(&conversation_id, &attachment),
+        };
         Ok((attachment, path))
     }
 

@@ -112,6 +112,7 @@ const pt = {
     signIn: ['Entrando em', 'Entrou em', 'Entrar em'],
     pay: ['Pagando em', 'Pagou em', 'Pagar em'],
     details: ['Preenchendo seus dados em', 'Preencheu seus dados em', 'Preencher seus dados em'],
+    confirm: ['Apertando o último botão:', 'Apertou o último botão:', 'Apertar o último botão:'],
   } as Record<StepKind, [string, string, string]>,
   requestNames: {
     step: 'Começar o passo',
@@ -130,6 +131,7 @@ const pt = {
     signIn: 'Entrar em um site',
     pay: 'Pagar em um site',
     details: 'Preencher seus dados',
+    confirm: 'Apertar o último botão',
   } as Record<StepKind, string>,
   panelNames: { terminal: 'Terminal', preview: 'Prévia do app', browser: 'Navegador' },
   refusal: {
