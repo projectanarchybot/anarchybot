@@ -1,13 +1,13 @@
 <script lang="ts">
   import { t } from '../lib/page-texts'
-  import type { ReadyBot } from '../lib/protocol'
+  import type { FirstBot } from '../lib/protocol'
   import Bot from '../ui/Bot.svelte'
   import Button from '../ui/Button.svelte'
   import Field from '../ui/Field.svelte'
   import Icon from '../ui/Icon.svelte'
   import type { Helpers } from './choices'
 
-  type Props = { main: string; ready: ReadyBot[]; helpers: Helpers; onback: () => void; onnext: () => void }
+  type Props = { main: string; ready: FirstBot[]; helpers: Helpers; onback: () => void; onnext: () => void }
   let { main, ready, helpers = $bindable(), onback, onnext }: Props = $props()
 
   const count = $derived(helpers.chosen.length + (helpers.own?.name.trim() ? 1 : 0))

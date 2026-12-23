@@ -1,0 +1,52 @@
+<script lang="ts">
+  import { choosable } from '../lib/agents'
+  import { useApp } from '../lib/app.svelte'
+  import { Asking } from '../lib/asking.svelte'
+  import { t } from '../lib/page-texts'
+  import type { ReadyBot, Workspace } from '../lib/protocol'
+  import { newConversationHref, newId } from '../lib/route'
+  import Alert from '../ui/Alert.svelte'
+  import Examples from '../ui/Examples.svelte'
+
+  type Props = { workspace: Workspace }
+  let { workspace }: Props = $props()
+
+  const app = useApp()
+  const making = new Asking()
+  let ready = $state.raw<Extract<ReadyBot, { later: true }>[]>([])
+
+  app.ask({ type: 'readyBots' }).then(
+    (bots) => (ready = bots.filter((bot) => bot.later)),
+    () => {},
+  )
+
+  // One that is already in the team, by its name, is not offered again.
+  const offered = $derived.by(() => {
+    const taken = new Set(choosable(workspace.agents).map((one) => one.name.toLowerCase()))
+    return ready.filter((bot) => !taken.has(t.laterBots.bots[bot.key].name.toLowerCase()))
+  })
+
+  async function make(key: string) {
+    const bot = offered.find((one) => one.key === key)!
+    const { name, job, instructions, first } = t.laterBots.bots[bot.key]
+    const agentId = newId()
+    const made = await making.run(() =>
+      app.ask({ type: 'addBot', agentId, ready: bot.key, name, role: job, instructions, shape: bot.shape, color: bot.color }),
+    )
+    if (!made) return
+    app.newRequest = first
+    location.hash = newConversationHref(agentId)
+  }
+</script>
+
+{#if offered.length > 0}
+  <section class="flex flex-col gap-2" aria-labelledby="ready-bots">
+    <h3 class="text-15 font-semibold" id="ready-bots">{t.laterBots.title}</h3>
+    {#if making.failure}<Alert>{making.failure}</Alert>{/if}
+    <Examples
+      label={t.laterBots.title}
+      examples={offered.map((bot) => ({ key: bot.key, agent: bot, name: t.laterBots.bots[bot.key].name, detail: t.laterBots.bots[bot.key].job }))}
+      onuse={(key) => void make(key)}
+    />
+  </section>
+{/if}
