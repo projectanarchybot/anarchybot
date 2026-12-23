@@ -613,6 +613,8 @@ function contactScreens(): Screen[] {
     await page.getByRole('radio', { name: 'Não lidas, 2' }).check()
     await page.getByRole('combobox', { name: 'Buscar nas conversas' }).fill('@do')
     await expect(page.getByRole('option')).toHaveCount(2)
+    // Only the chosen line shows what Enter does; the other's arrow is let go before the picture.
+    await expect(page.getByRole('option').last().locator('.icon')).toBeHidden()
   }
   const shelved = (page: Page) => expect(contacts(page).getByRole('list', { name: 'Casa' })).toBeVisible()
   return SIZES.flatMap(({ prefix, size }) =>
