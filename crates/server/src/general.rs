@@ -7,7 +7,7 @@ use anarchy_store::{Looking, Role};
 
 use crate::{
     App,
-    wire::{AtWork, Command, General, PaceState, RunningProgram, TimeState},
+    wire::{AtWork, General, GeneralCommand, PaceState, RunningProgram, TimeState},
 };
 
 /// What a person is shown of the general settings: all of them to who takes care of the
@@ -69,26 +69,26 @@ pub(crate) async fn read(app: &Arc<App>, who: &Who) -> Result<General, CoreError
 pub(crate) async fn change(
     app: &Arc<App>,
     who: &Who,
-    command: Command,
+    command: GeneralCommand,
 ) -> Result<General, CoreError> {
     match command {
-        Command::SetPace { pace } => {
+        GeneralCommand::SetPace { pace } => {
             app.core.set_pace(pace).await?;
             app.loads_outside
                 .store(!pace.outside_on_touch, Ordering::Relaxed);
         }
-        Command::SetTimeZone { zone } => {
+        GeneralCommand::SetTimeZone { zone } => {
             app.core.set_time_zone(who.person.clone(), zone).await?;
         }
-        Command::LookProgram => {
+        GeneralCommand::LookProgram => {
             app.look_for_program();
         }
-        Command::UpdateProgram => {
+        GeneralCommand::UpdateProgram => {
             if !app.update_program() {
                 return Err(CoreError::Busy);
             }
         }
-        Command::SetSelfUpdate { on } => {
+        GeneralCommand::SetSelfUpdate { on } => {
             let looking = app.core.looking().await?;
             app.core
                 .set_looking(Looking {
@@ -97,18 +97,18 @@ pub(crate) async fn change(
                 })
                 .await?;
         }
-        Command::Restart { at_once } => app.restart(at_once),
-        Command::StopProgram { pid } => {
+        GeneralCommand::Restart { at_once } => app.restart(at_once),
+        GeneralCommand::StopProgram { pid } => {
             let stopped = tokio::task::spawn_blocking(move || anarchy_engine::stop(pid)).await;
             if let Ok(Err(error)) = stopped {
                 tracing::warn!(%error, "could not stop a program");
             }
         }
-        Command::SetBotDefault { way, agents } => {
+        GeneralCommand::SetBotDefault { way, agents } => {
             app.core.set_bot_default(way, agents).await?;
         }
-        Command::UndoBotDefault => app.core.undo_bot_default().await?,
-        _ => {}
+        GeneralCommand::UndoBotDefault => app.core.undo_bot_default().await?,
+        GeneralCommand::Read => {}
     }
     read(app, who).await
 }

@@ -118,7 +118,7 @@ async fn updating(releases: &Releases) -> Result<(Running, Tab, PathBuf)> {
     fs::write(&program, OLD)?;
     let mut config = folders.config(PING_EVERY);
     config.updates = Updates {
-        program: program.clone(),
+        program: Some(program.clone()),
         releases: Some(releases.address.clone()),
         contained: false,
     };
@@ -149,6 +149,20 @@ impl Tab {
     }
 }
 
+/// Asks for an update from these releases, and returns the program as told once it settled,
+/// having checked that nothing of it was changed.
+async fn left_as_it_was(flaw: Flaw) -> Result<Value> {
+    let releases = Releases::serving(flaw).await?;
+    let (running, mut tab, program) = updating(&releases).await?;
+
+    tab.done(json!({"type": "updateProgram"})).await?;
+    let told = tab.settled().await?;
+
+    assert_eq!(fs::read_to_string(&program)?, OLD);
+    running.server.shutdown().await;
+    Ok(told)
+}
+
 #[tokio::test]
 async fn what_does_not_come_as_published_or_does_not_start_changes_nothing() -> Result<()> {
     for (flaw, problem) in [
@@ -156,34 +170,20 @@ async fn what_does_not_come_as_published_or_does_not_start_changes_nothing() -> 
         (Flaw::Cut, "unreachable"),
         (Flaw::Broken, "start"),
     ] {
-        let releases = Releases::serving(flaw).await?;
-        let (running, mut tab, program) = updating(&releases).await?;
-
-        tab.done(json!({"type": "updateProgram"})).await?;
-        let told = tab.settled().await?;
-
-        assert_eq!(told["problem"], problem);
-        assert_eq!(fs::read_to_string(&program)?, OLD);
-        running.server.shutdown().await;
+        assert_eq!(left_as_it_was(flaw).await?["problem"], problem);
     }
     Ok(())
 }
 
 #[tokio::test]
 async fn an_older_release_is_not_taken() -> Result<()> {
-    let releases = Releases::serving(Flaw::Older).await?;
-    let (running, mut tab, program) = updating(&releases).await?;
-
-    tab.done(json!({"type": "updateProgram"})).await?;
-    let told = tab.settled().await?;
+    let told = left_as_it_was(Flaw::Older).await?;
 
     assert!(
         told["latest"].is_null() && told["problem"].is_null(),
         "{told}"
     );
     assert!(told["lookedAt"].is_i64());
-    assert_eq!(fs::read_to_string(&program)?, OLD);
-    running.server.shutdown().await;
     Ok(())
 }
 

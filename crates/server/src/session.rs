@@ -23,8 +23,8 @@ use crate::{
     hub::{Moment, Tab},
     oauth, roles, settings, talking,
     wire::{
-        CallAddress, Change, ClientTyped, Command, Conversation, Doing, Findings, Listed, Notice,
-        Older, Payload, Reason, Refusal, Shown, Stamped, Written, frame,
+        CallAddress, Change, ClientTyped, Command, Conversation, Doing, Findings, GeneralCommand,
+        Listed, Notice, Older, Payload, Reason, Refusal, Shown, Stamped, Written, frame,
     },
     workspace,
     workspace::summaries,
@@ -168,16 +168,7 @@ impl Session {
                 until,
             } => return self.older(request, conversation_id, before, until).await,
             Command::Settings => return self.settings_later(request, true, ready(Ok(()))),
-            command @ (Command::General
-            | Command::SetPace { .. }
-            | Command::SetTimeZone { .. }
-            | Command::LookProgram
-            | Command::UpdateProgram
-            | Command::SetSelfUpdate { .. }
-            | Command::Restart { .. }
-            | Command::StopProgram { .. }
-            | Command::SetBotDefault { .. }
-            | Command::UndoBotDefault) => return self.general_later(request, command),
+            Command::General(command) => return self.general_later(request, command),
             Command::SetKey { engine, key } => {
                 let done = core.set_api_key(engine, key).await;
                 return self.settings_later(request, false, ready(done));
@@ -1038,16 +1029,7 @@ impl Session {
             Command::Start { .. }
             | Command::Older { .. }
             | Command::Settings
-            | Command::General
-            | Command::SetPace { .. }
-            | Command::SetTimeZone { .. }
-            | Command::LookProgram
-            | Command::UpdateProgram
-            | Command::SetSelfUpdate { .. }
-            | Command::Restart { .. }
-            | Command::StopProgram { .. }
-            | Command::SetBotDefault { .. }
-            | Command::UndoBotDefault
+            | Command::General(_)
             | Command::SetKey { .. }
             | Command::Connect { .. }
             | Command::PutAccount { .. }
@@ -1260,7 +1242,7 @@ impl Session {
     }
 
     /// Seeing what runs takes a while, and the tab goes on meanwhile.
-    fn general_later(&self, request: u64, command: Command) {
+    fn general_later(&self, request: u64, command: GeneralCommand) {
         let app = Arc::clone(&self.app);
         let sender = self.tab.sender();
         let who = self.who.clone();

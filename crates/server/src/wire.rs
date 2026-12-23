@@ -463,34 +463,6 @@ pub(crate) enum Command {
     Quiet {
         set: Option<Quiet>,
     },
-    /// The general settings. This and each command about them answers with [`General`].
-    General,
-    SetPace {
-        pace: Pace,
-    },
-    /// The zone the person picks over the one of their browser. Absent follows the browser.
-    SetTimeZone {
-        zone: Option<String>,
-    },
-    LookProgram,
-    UpdateProgram,
-    SetSelfUpdate {
-        on: bool,
-    },
-    /// Once no bot is at work, unless `atOnce`.
-    Restart {
-        at_once: bool,
-    },
-    StopProgram {
-        pid: u32,
-    },
-    SetBotDefault {
-        #[serde(flatten)]
-        way: Way,
-        #[serde(default)]
-        agents: Vec<AgentId>,
-    },
-    UndoBotDefault,
     /// The routines of the project of the tab. Each command about them answers with the list.
     Routines,
     Terminals,
@@ -813,6 +785,47 @@ pub(crate) enum Command {
     Rename {
         name: String,
     },
+    /// The general settings, apart so that they are one everywhere else.
+    #[serde(untagged)]
+    General(GeneralCommand),
+}
+
+/// What is asked about the general settings. Each is answered with [`General`].
+#[derive(Debug, Deserialize)]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub(crate) enum GeneralCommand {
+    #[serde(rename = "general")]
+    Read,
+    SetPace {
+        pace: Pace,
+    },
+    /// The zone the person picks over the one of their browser. Absent follows the browser.
+    SetTimeZone {
+        zone: Option<String>,
+    },
+    LookProgram,
+    UpdateProgram,
+    SetSelfUpdate {
+        on: bool,
+    },
+    /// Once no bot is at work, unless `atOnce`.
+    Restart {
+        at_once: bool,
+    },
+    StopProgram {
+        pid: u32,
+    },
+    SetBotDefault {
+        #[serde(flatten)]
+        way: Way,
+        #[serde(default)]
+        agents: Vec<AgentId>,
+    },
+    UndoBotDefault,
 }
 
 impl Command {

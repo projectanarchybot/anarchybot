@@ -342,7 +342,7 @@ impl App {
     /// Asks for the server to be started again, once no bot is at work unless `at_once`.
     pub(crate) fn restart(self: &Arc<Self>, at_once: bool) {
         let hurried = {
-            let mut hurried = self
+            let hurried = self
                 .program
                 .at_once
                 .lock()

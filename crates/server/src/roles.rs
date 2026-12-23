@@ -3,7 +3,10 @@
 use anarchy_core::Setting;
 use anarchy_store::Role;
 
-use crate::{browsing, wire::Command};
+use crate::{
+    browsing,
+    wire::{Command, GeneralCommand},
+};
 
 /// The least that may ask this. Without a wildcard, so that a new command does not build until
 /// someone decides. Each role's are kept by name.
@@ -57,8 +60,7 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::Unsubscribe
         | Command::Usage { .. }
         | Command::Voice
-        | Command::General
-        | Command::SetTimeZone { .. }
+        | Command::General(GeneralCommand::Read | GeneralCommand::SetTimeZone { .. })
         | Command::Waits
         | Command::SetDevice { .. }
         // The order of one's own lists, which changes nothing of the others: who only reads
@@ -208,14 +210,7 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::VoiceCancel
         | Command::VoiceInstall { .. }
         | Command::VoiceRemove
-        | Command::SetPace { .. }
-        | Command::LookProgram
-        | Command::UpdateProgram
-        | Command::SetSelfUpdate { .. }
-        | Command::Restart { .. }
-        | Command::StopProgram { .. }
-        | Command::SetBotDefault { .. }
-        | Command::UndoBotDefault => Role::Owner,
+        | Command::General(_) => Role::Owner,
     }
 }
 

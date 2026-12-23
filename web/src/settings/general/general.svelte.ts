@@ -1,3 +1,4 @@
+import { untrack } from 'svelte'
 import { useApp } from '../../lib/app.svelte'
 import { Asking } from '../../lib/asking.svelte'
 import type { General, GeneralQuestion } from '../../lib/protocol'
@@ -12,13 +13,15 @@ export class GeneralSettings {
   app = useApp()
   now = $state.raw<General | undefined>()
   asking = new Asking()
+  /** Apart, so that only its change, and not each answer, starts the asking again. */
+  #busy = $derived(this.now?.program?.busy !== undefined)
 
   constructor() {
     $effect(() => {
       // What is asked again tells nothing new of a failure.
       const read = () => void this.#ask({ type: 'general' }).catch(() => {})
-      read()
-      const every = setInterval(read, this.now?.program?.busy ? BUSY : RESTING)
+      const every = setInterval(read, this.#busy ? BUSY : RESTING)
+      untrack(read)
       return () => clearInterval(every)
     })
   }
