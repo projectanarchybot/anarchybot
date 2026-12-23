@@ -21,8 +21,13 @@ fn down(state: &ActivityState) -> bool {
     matches!(state, ActivityState::Paused { down: true, .. })
 }
 
-fn failed_as(state: &ActivityState, wanted: FailureKind) -> bool {
-    matches!(state, ActivityState::Failed(failure) if failure.kind == wanted)
+/// Asks for something and waits for it to fail this way.
+async fn until_it_fails(team: &Team, agent: &AgentId, text: &str, how: FailureKind) -> Result<()> {
+    let mut events = team.core.watch();
+    let id = team.converse(&[agent], text).await?;
+    let failed = |state: &ActivityState| matches!(state, ActivityState::Failed(failure) if failure.kind == how);
+    until_state(&mut events, &id, agent, failed).await?;
+    Ok(())
 }
 
 #[tokio::test]
@@ -47,13 +52,8 @@ async fn a_service_down_for_too_long_is_told() -> Result<()> {
         settings.retries.give_up_after = Duration::from_millis(300);
     })
     .await?;
-    let mut events = team.core.watch();
 
-    let id = team.converse(&[&nina], "down other").await?;
-
-    let failed = |state: &ActivityState| failed_as(state, FailureKind::Overloaded);
-    until_state(&mut events, &id, &nina, failed).await?;
-    Ok(())
+    until_it_fails(&team, &nina, "down other", FailureKind::Overloaded).await
 }
 
 #[tokio::test]
@@ -81,13 +81,7 @@ async fn an_engine_that_goes_silent_is_ended_and_told_what_stopped() -> Result<(
 #[tokio::test]
 async fn an_engine_silent_twice_is_told_to_the_person() -> Result<()> {
     let (team, nina) = hurried(|settings| settings.patience.model = SHORT).await?;
-    let mut events = team.core.watch();
-
-    let id = team.converse(&[&nina], "wait").await?;
-
-    let failed = |state: &ActivityState| failed_as(state, FailureKind::Silent);
-    until_state(&mut events, &id, &nina, failed).await?;
-    Ok(())
+    until_it_fails(&team, &nina, "wait", FailureKind::Silent).await
 }
 
 #[tokio::test]

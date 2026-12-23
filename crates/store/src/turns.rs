@@ -590,33 +590,15 @@ fn begin(
             switched.why
         ])?;
     }
-    let sql = "SELECT wake, EXISTS (SELECT 1 FROM routine_runs r
-            JOIN routines o ON o.id = r.routine_id WHERE r.turn = turns.id AND o.only_news),
-            resumes, cut_since, down_since, down_tries
-        FROM turns WHERE id = ?1";
-    let (wake, only_news, resumes, cut_since, down_since, down_tries): (
-        _,
-        _,
-        u32,
-        Option<i64>,
-        Option<i64>,
-        u32,
-    ) = connection.prepare_cached(sql)?.query_row([id.0], |row| {
-        Ok((
-            row.get(0)?,
-            row.get(1)?,
-            row.get(2)?,
-            row.get(3)?,
-            row.get(4)?,
-            row.get(5)?,
-        ))
-    })?;
-    let down = down_since.map(|since| Down {
-        since,
-        tries: down_tries,
-    });
+    let Began {
+        wake,
+        only_news,
+        resumes,
+        cut_since,
+        down,
+    } = began(connection, id)?;
     let cut_by = match &before {
-        _ if down.is_some() => down_since.map(|since| (CutBy::ServiceDown, since)),
+        _ if down.is_some() => down.map(|down| (CutBy::ServiceDown, down.since)),
         _ if resumes > 0 => cut_since.map(|since| (CutBy::ServerStopped, since)),
         Some(Cut {
             answer: Some(_),
@@ -694,6 +676,35 @@ fn begin(
         interrupted,
         unfinished,
         down,
+    })
+}
+
+/// What the row of a turn that begins already says of it.
+struct Began {
+    wake: Option<String>,
+    /// A routine that only speaks when there is news.
+    only_news: bool,
+    resumes: u32,
+    cut_since: Option<i64>,
+    down: Option<Down>,
+}
+
+fn began(connection: &Connection, id: TurnId) -> rusqlite::Result<Began> {
+    let sql = "SELECT wake, EXISTS (SELECT 1 FROM routine_runs r
+            JOIN routines o ON o.id = r.routine_id WHERE r.turn = turns.id AND o.only_news),
+            resumes, cut_since, down_since, down_tries
+        FROM turns WHERE id = ?1";
+    connection.prepare_cached(sql)?.query_row([id.0], |row| {
+        let tries = row.get(5)?;
+        Ok(Began {
+            wake: row.get(0)?,
+            only_news: row.get(1)?,
+            resumes: row.get(2)?,
+            cut_since: row.get(3)?,
+            down: row
+                .get::<_, Option<i64>>(4)?
+                .map(|since| Down { since, tries }),
+        })
     })
 }
 
@@ -788,19 +799,16 @@ fn interrupted(
         WHERE m.conversation_id = ?1 AND m.agent_id = ?2 AND m.at >= ?3 ORDER BY s.rowid";
     let mut query = connection.prepare_cached(sql)?;
     let steps = query.query_map(params![conversation_id, agent_id, since], |row| {
-        Ok((
-            row.get(0)?,
-            row.get(1)?,
-            row.get::<_, StepStatus>(2)? == StepStatus::Done,
-        ))
+        Ok((row.get(0)?, row.get(1)?, row.get(2)?))
     })?;
     let (mut done, mut unfinished) = (Vec::new(), Vec::new());
     for step in steps {
-        let (kind, target, ended) = step?;
-        if ended {
-            done.push((kind, target));
-        } else {
-            unfinished.push((kind, target));
+        let (kind, target, status) = step?;
+        match status {
+            StepStatus::Done => done.push((kind, target)),
+            StepStatus::Running | StepStatus::Failed => unfinished.push((kind, target)),
+            // The person said no to it.
+            StepStatus::Refused => {}
         }
     }
     // One that went down with the server is told even when it had only said something.

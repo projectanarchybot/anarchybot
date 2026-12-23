@@ -309,20 +309,16 @@ impl Inner {
             answer = self.answer(next, &stop, &mut draft).await;
         }
         // Who in the end was asked, which what it cost and the session it left are of.
-        let mut ran = spared.as_ref().unwrap_or(&turn);
-        let mut resumed = None;
-        if let Some(at) = draft.silent.take()
-            && !stop.is_cancelled()
-        {
-            resumed = self.after_silence(ran, at.clone(), &mut draft).await;
-            match &resumed {
-                Some(next) => {
-                    answer = self.answer(next, &stop, &mut draft).await;
-                    ran = next;
-                }
-                None => draft.silent = Some(at),
-            }
+        let ran = spared.as_ref().unwrap_or(&turn);
+        let resumed = match draft.silent.clone() {
+            Some(at) if !stop.is_cancelled() => self.after_silence(ran, at, &mut draft).await,
+            _ => None,
+        };
+        if let Some(next) = &resumed {
+            draft.silent = None;
+            answer = self.answer(next, &stop, &mut draft).await;
         }
+        let ran = resumed.as_ref().unwrap_or(ran);
         if let Via::Account(account) = &ran.via
             && !draft.quota_is_old
         {
@@ -525,6 +521,8 @@ impl Inner {
                     unfinished.push(what);
                 }
                 StepStatus::Failed => unfinished.push(what),
+                // The person said no to it.
+                StepStatus::Refused => {}
             }
         }
         for id in running {
