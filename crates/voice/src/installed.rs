@@ -100,6 +100,28 @@ impl Installed {
         ]
     }
 
+    /// The program that speaks a language, started when it is not running.
+    async fn speaker<'a>(
+        &self,
+        speakers: &'a mut [Option<Speaker>; 2],
+        language: Language,
+    ) -> Result<&'a mut Speaker, Failure> {
+        // Without the voice of English, the one there is reads it.
+        let english = language == Language::En && self.folder.join(ENGLISH_CONFIG).is_file();
+        let (config, voice) = match english {
+            true => (ENGLISH_CONFIG, "en-eve.safetensors"),
+            false => (CONFIG, "eve.safetensors"),
+        };
+        let slot = &mut speakers[usize::from(english)];
+        if !slot.as_mut().is_some_and(Speaker::running) {
+            *slot = None;
+        }
+        Ok(match slot {
+            Some(speaker) => speaker,
+            other => other.insert(Speaker::start(&self.folder, config, voice).await?),
+        })
+    }
+
     async fn fetch(&self, english: bool, cancel: &CancellationToken) -> Result<(), Failure> {
         let program = PROGRAM.ok_or(Failure::Broken)?;
         fs::create_dir_all(&self.folder).map_err(|error| written(&error))?;
@@ -120,7 +142,7 @@ impl Installed {
             return Err(Failure::Disk);
         }
         let http = Http::guarded().map_err(|_| Failure::Network)?;
-        for file in wanted(true) {
+        for file in wanted(english) {
             let into = self.folder.join(file.name);
             download(&http, file.wanted(), &into, &self.done, cancel)
                 .await
@@ -319,22 +341,9 @@ impl Engine for Installed {
         if !self.whole() {
             return Err(Failure::Off);
         }
-        // Without the voice of English, the one there is reads it.
-        let english = language == Language::En && self.folder.join(ENGLISH_CONFIG).is_file();
-        let (config, voice) = match english {
-            true => (ENGLISH_CONFIG, "en-eve.safetensors"),
-            false => (CONFIG, "eve.safetensors"),
-        };
         // One sentence at a time, as the model makes them.
         let mut speakers = self.speakers.lock().await;
-        let slot = &mut speakers[usize::from(english)];
-        if !slot.as_mut().is_some_and(Speaker::running) {
-            *slot = None;
-        }
-        let speaker = match slot {
-            Some(speaker) => speaker,
-            other => other.insert(Speaker::start(&self.folder, config, voice).await?),
-        };
+        let speaker = self.speaker(&mut speakers, language).await?;
         speaker.speak(&sentence, &sound).await
     }
 
@@ -348,8 +357,12 @@ impl Engine for Installed {
         if !self.has(LIVE) {
             return Err(Failure::Off);
         }
+        // The model of recordings is as big as the one of calls, and both at once are seldom needed.
+        if let Ok(mut ears) = self.ears.try_lock() {
+            ears.take();
+        }
         let (folder, live) = (self.folder.clone(), Arc::clone(&self.live));
-        tokio::task::spawn_blocking(move || {
+        let hearing = tokio::task::spawn_blocking(move || {
             let live = {
                 let mut live = lock(&live);
                 match &*live {
@@ -358,9 +371,14 @@ impl Engine for Installed {
                 }
             };
             live.listen(language, sound, &heard)
-        })
-        .await
-        .map_err(|_| Failure::Broken)?
+        });
+        // Who listens will soon answer. One that cannot start is told of when it has to speak.
+        let warming = async {
+            let mut speakers = self.speakers.lock().await;
+            let _ = self.speaker(&mut speakers, language).await;
+        };
+        let (heard, ()) = tokio::join!(hearing, warming);
+        heard.map_err(|_| Failure::Broken)?
     }
 
     #[cfg(not(feature = "sherpa"))]

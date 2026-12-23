@@ -29,12 +29,21 @@ process = subprocess.Popen([program, "--data", data], stdin=subprocess.PIPE, std
 last = 0
 
 
+writing = threading.Lock()
+
+
+def write(request, sound=b""):
+    with writing:
+        process.stdin.write(json.dumps(request).encode() + b"\n" + sound)
+        process.stdin.flush()
+
+
 def ask(**request):
     global last
     last += 1
-    process.stdin.write((json.dumps({"id": last, **request}) + "\n").encode())
-    process.stdin.flush()
-    return last
+    mine = last
+    write({"id": mine, **request})
+    return mine
 
 
 def answer(wanted):
@@ -129,47 +138,54 @@ for number, (text, language, expected) in enumerate(SENTENCES, 1):
         f"(loudness {loud:.0f}; without names: “{plain['texts'][0]}”)"
     )
 
-# A call: the first sentence as a microphone would take it, at its own pace, then quiet.
+# Calls: sentences as a microphone would take them, at its own pace, then quiet. In the first the
+# models are still to be loaded, as when somebody calls after a while.
 FRAME = 3200
-with wave.open(os.path.abspath(f"{data}/said-1.wav"), "rb") as file:
-    spoken = file.readframes(file.getnframes())
-listening = ask(ask="listen", language="pt")
-heard = []
+LOUD = 500
 
 
-def read_heard():
-    while True:
-        reply, _ = answer(listening)
-        if reply["tell"] == "said":
-            heard.append((time.monotonic(), reply["text"]))
-            return
+def call(number, spoken):
+    """Says a sentence into a call and answers it, telling when each thing came."""
+    listening = ask(ask="listen", language="pt")
+    came = {}
+
+    def take():
+        while True:
+            reply, _ = answer(listening)
+            if reply["tell"] == "said":
+                came["said"], came["text"] = time.monotonic(), reply["text"]
+                break
+        speaking = ask(ask="speak", text="Pronto, anotei.", language="pt")
+        answer(speaking)
+        came["sound"] = time.monotonic()
+        while answer(speaking)[0]["tell"] != "done":
+            pass
+
+    # Read as the sound goes, so that the time of what is told is true.
+    taker = threading.Thread(target=take, daemon=True)
+    taker.start()
+    samples = struct.unpack(f"<{len(spoken) // 2}h", spoken)
+    last_loud = max(at for at, one in enumerate(samples) if abs(one) > LOUD)
+    began = time.monotonic()
+    sound = spoken + bytes(FRAME * 30)
+    for at in range(0, len(sound), FRAME):
+        frame = sound[at : at + FRAME]
+        write({"id": 0, "ask": "frames", "of": listening, "bytes": len(frame)}, frame)
+        time.sleep(max(0, began + (at + FRAME) / 32_000 - time.monotonic()))
+    taker.join(timeout=60)
+    if "sound" not in came:
+        sys.exit("a call told of nothing said, or was not answered")
+    ask(ask="stop", of=listening)
+    ended = began + last_loud / 16_000
+    report.append(
+        f"Call {number}: heard “{came['text']}” {came['said'] - ended:.2f} s after the end of speech, "
+        f"first sound of a reply {came['sound'] - came['said']:.2f} s later, without the bot's time"
+    )
 
 
-# Read as the sound goes, so that the time of what is told is true.
-reader = threading.Thread(target=read_heard, daemon=True)
-reader.start()
-ended = None
-sound = spoken + bytes(FRAME * 30)
-for at in range(0, len(sound), FRAME):
-    frame = sound[at : at + FRAME]
-    request = json.dumps({"id": last + 1, "ask": "frames", "of": listening, "bytes": len(frame)})
-    process.stdin.write(request.encode() + b"\n" + frame)
-    process.stdin.flush()
-    time.sleep(len(frame) / 32_000)
-    if ended is None and at + FRAME >= len(spoken):
-        ended = time.monotonic()
-reader.join(timeout=60)
-if not heard:
-    sys.exit("the live hearing told of nothing said")
-said, text = heard[0]
-ask(ask="stop", of=listening)
-speaking = ask(ask="speak", text="Pronto, anotei.", language="pt")
-answer(speaking)
-first = time.monotonic()
-report.append(
-    f"In a call: heard “{text}” {said - ended:.2f} s after the end of speech, "
-    f"first sound of a reply {first - said:.2f} s later, without the time the bot takes to answer"
-)
+for number, recording in enumerate((1, 1, 2), 1):
+    with wave.open(os.path.abspath(f"{data}/said-{recording}.wav"), "rb") as file:
+        call(number, file.readframes(file.getnframes()))
 
 report.append(f"Word error over all: {100 * missed / total:.1f}%")
 report.append(f"Most memory held, MB: {peak_memory()}")
