@@ -9,8 +9,9 @@ use rusqlite::{
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    AgentId, ConversationId, FailureKind, FlowId, FlowRunId, MessageId, NewMessage, OffReason,
-    PersonId, Place, ProjectId, RoutineId, Sealed, Sent, Store, StoreError, TurnId, TurnState,
+    AgentId, ConversationId, FailureKind, FlowId, FlowRunId, MadeFile, MessageId, NewMessage, News,
+    OffReason, PersonId, Place, ProjectId, RoutineId, Sealed, Sent, Store, StoreError, TurnId,
+    TurnState, Watch, WatchState,
     conversations::{insert, receive},
     flows,
 };
@@ -50,12 +51,6 @@ pub enum When {
     Call,
 }
 
-impl FromSql for When {
-    fn column_result(value: ValueRef<'_>) -> FromSqlResult<Self> {
-        serde_json::from_str(value.as_str()?).map_err(FromSqlError::other)
-    }
-}
-
 /// A condition looked at by code before a routine runs.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Check {
@@ -63,11 +58,18 @@ pub struct Check {
     pub of: String,
 }
 
-impl FromSql for Check {
-    fn column_result(value: ValueRef<'_>) -> FromSqlResult<Self> {
-        serde_json::from_str(value.as_str()?).map_err(FromSqlError::other)
-    }
+/// Kept in a column as JSON.
+macro_rules! json_columns {
+    ($($name:ident),+) => {$(
+        impl FromSql for $name {
+            fn column_result(value: ValueRef<'_>) -> FromSqlResult<Self> {
+                serde_json::from_str(value.as_str()?).map_err(FromSqlError::other)
+            }
+        }
+    )+};
 }
+
+json_columns!(When, Check, Watch, WatchState, News, MadeFile);
 
 /// What a routine does besides running at its times.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -82,6 +84,9 @@ pub struct Rules {
     /// When it does not hold, no turn begins.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub check: Option<Check>,
+    /// With it, the routine is a watch: it runs only when what is watched changed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub watch: Option<Watch>,
 }
 
 /// What the person decides about a routine.
@@ -120,6 +125,9 @@ pub struct Routine {
     /// What the check before a run saw last.
     #[serde(skip)]
     pub seen: Option<String>,
+    /// Of a watch, what its last looks found.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub state: Option<WatchState>,
     /// The latest first.
     pub runs: Vec<RoutineRun>,
 }
@@ -166,6 +174,8 @@ pub struct Firing {
     pub delivery: Option<String>,
     /// Who asked for it by hand. Absent for the clock and for a call.
     pub runner: Option<PersonId>,
+    /// The change of what is watched that began it.
+    pub news: Option<News>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -215,6 +225,36 @@ impl Store {
         .await
     }
 
+    /// The routines a person saved, wherever they are.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn routines_of(&self, person: PersonId) -> Result<Vec<Routine>, StoreError> {
+        self.read(move |connection| Ok(select(connection, "person_id = ?1", [person])?))
+            .await
+    }
+
+    /// Has the times of a routine read in another zone, and says when it runs next.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn move_routine(
+        &self,
+        id: RoutineId,
+        zone: String,
+        next: Option<i64>,
+    ) -> Result<(), StoreError> {
+        let change = move |connection: &Connection| {
+            let sql = "UPDATE routines SET zone = ?2 WHERE id = ?1";
+            connection.execute(sql, params![id, zone])?;
+            set_next(connection, &id, next)?;
+            Ok(())
+        };
+        self.writer.write(change).await
+    }
+
     /// The next time any routine runs by the clock.
     ///
     /// # Errors
@@ -261,16 +301,20 @@ impl Store {
             let check = plan.rules.check.as_ref();
             // Only strings, which always become JSON.
             let check = check.and_then(|check| serde_json::to_string(check).ok());
+            let watch = plan.rules.watch.as_ref();
+            let watch = watch.and_then(|watch| serde_json::to_string(watch).ok());
             // Saved by the person, it starts over: no failures counted, and not paused.
             let sql = "INSERT INTO routines (id, project_id, agent_id, name, task, enabled,
                     schedule, zone, place, next_at, created_at, flow_id, person_id, ends_on,
-                    only_news, check_first)
-                VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)
+                    only_news, check_first, watch)
+                VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16,
+                    ?17)
                 ON CONFLICT (id) DO UPDATE SET person_id = iif(task = ?5 AND flow_id IS ?12,
                         person_id, ?13), agent_id = ?3, name = ?4, task = ?5, enabled = ?6,
                     off_reason = NULL, schedule = ?7, zone = ?8, place = ?9, next_at = ?10,
                     flow_id = ?12, ends_on = ?14, only_news = ?15, failures = 0, rested = 0,
-                    check_seen = iif(check_first IS ?16, check_seen, NULL), check_first = ?16";
+                    check_seen = iif(check_first IS ?16 AND watch IS ?17, check_seen, NULL),
+                    check_first = ?16, watch = ?17";
             connection.execute(
                 sql,
                 params![
@@ -289,7 +333,8 @@ impl Store {
                     by,
                     plan.rules.until,
                     plan.rules.only_news,
-                    check
+                    check,
+                    watch
                 ],
             )?;
             // Whoever saves a routine is there: nothing is left to be answered.
@@ -318,6 +363,22 @@ impl Store {
     pub async fn set_next_run(&self, id: RoutineId, next: Option<i64>) -> Result<(), StoreError> {
         let change = move |connection: &Connection| {
             set_next(connection, &id, next)?;
+            Ok(())
+        };
+        self.writer.write(change).await
+    }
+
+    /// Has a routine wait at least until then, when it has a time of its own.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn put_off_run(&self, id: RoutineId, until: i64) -> Result<(), StoreError> {
+        let change = move |connection: &Connection| {
+            connection.execute(
+                "UPDATE routines SET next_at = ?2 WHERE id = ?1 AND next_at < ?2",
+                params![id, until],
+            )?;
             Ok(())
         };
         self.writer.write(change).await
@@ -556,6 +617,7 @@ fn fire(connection: &Connection, firing: &Firing) -> Result<Fired, StoreError> {
         next,
         delivery,
         runner,
+        news,
     } = firing;
     let routine = one(connection, routine_id)?;
     if let Some(next) = next {
@@ -629,8 +691,10 @@ fn fire(connection: &Connection, firing: &Firing) -> Result<Fired, StoreError> {
         None => None,
     };
     // The first step of a flow may begin by waiting for the person, on a message of its own.
-    let sql = "INSERT INTO routine_runs (routine_id, at, agent_id, message, turn, run, asker)
-        SELECT ?1, ?2, ?3, m.seq, t.id, ?5, ?6 FROM messages m JOIN turns t
+    let news = news.as_ref();
+    let news = news.and_then(|news| serde_json::to_string(news).ok());
+    let sql = "INSERT INTO routine_runs (routine_id, at, agent_id, message, turn, run, asker, news)
+        SELECT ?1, ?2, ?3, m.seq, t.id, ?5, ?6, ?7 FROM messages m JOIN turns t
             ON t.conversation_id = m.conversation_id AND t.agent_id = ?3
                 AND t.state IN ('queued', 'waiting') AND t.run IS ?5
         WHERE m.id = ?4";
@@ -642,7 +706,8 @@ fn fire(connection: &Connection, firing: &Firing) -> Result<Fired, StoreError> {
             plan.agent_id,
             message.id,
             run_id,
-            asker
+            asker,
+            news
         ],
     )?;
     if let Some(delivery) = delivery {
@@ -694,13 +759,19 @@ fn select(
     let sql = format!(
         "SELECT id, name, agent_id, task, enabled, schedule, zone, place, project_id,
             conversation_id, next_at, off_reason, flow_id, ends_on, only_news, check_first,
-            check_seen
+            check_seen, watch
         FROM routines WHERE {filter}"
     );
     connection
         .prepare_cached(&sql)?
         .query_map(values, |row| {
             let id = row.get(0)?;
+            let watch: Option<Watch> = row.get(17)?;
+            // Only a watch keeps there what can be shown; other checks keep a mark of their own.
+            let state = match &watch {
+                Some(_) => row.get(16)?,
+                None => None,
+            };
             Ok(Routine {
                 runs: runs(connection, &id)?,
                 plan: RoutinePlan {
@@ -717,6 +788,7 @@ fn select(
                         until: row.get(13)?,
                         only_news: row.get(14)?,
                         check: row.get(15)?,
+                        watch,
                     },
                 },
                 project_id: row.get(8)?,
@@ -724,6 +796,7 @@ fn select(
                 next: row.get(10)?,
                 off: row.get(11)?,
                 seen: row.get(16)?,
+                state,
             })
         })?
         .collect()

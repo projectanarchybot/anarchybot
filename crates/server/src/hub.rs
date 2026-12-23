@@ -848,6 +848,7 @@ mod tests {
             switched: None,
             asked: None,
             adjustments: Vec::new(),
+            news: None,
             sourced: false,
         }
     }

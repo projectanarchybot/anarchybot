@@ -1,5 +1,8 @@
 //! What goes through the socket. The other side of it is `web/src/lib/protocol.ts`.
 
+use anarchy_core::{BotDefaults, Pace, Way};
+
+use crate::updating::{Busy, Problem};
 use anarchy_core::{
     AccountLimit, Activity, ActivityState, Agenda, CalendarSummary, Changes, DiffLine, DraftInput,
     Event, EventInput, FoundSkill, ItemInput, Look, MailAccountSummary, MailList, MailMessage,
@@ -445,8 +448,22 @@ pub(crate) enum Command {
         token: Secret,
         language: Language,
     },
+    /// A code for the chat of whoever asks, as the next one.
     NewTelegramCode,
     DisconnectTelegram,
+    ConnectWhatsapp {
+        token: Secret,
+        secret: Secret,
+        #[serde(rename = "phoneId")]
+        phone_id: String,
+        language: Language,
+    },
+    NewWhatsappCode,
+    DisconnectWhatsapp,
+    /// Unties the chat of whoever asks.
+    UntieChat {
+        way: NoticeWay,
+    },
     RemoveAttachment {
         conversation_id: ConversationId,
         id: AttachmentId,
@@ -873,6 +890,47 @@ pub(crate) enum Command {
     Rename {
         name: String,
     },
+    /// The general settings, apart so that they are one everywhere else.
+    #[serde(untagged)]
+    General(GeneralCommand),
+}
+
+/// What is asked about the general settings. Each is answered with [`General`].
+#[derive(Debug, Deserialize)]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub(crate) enum GeneralCommand {
+    #[serde(rename = "general")]
+    Read,
+    SetPace {
+        pace: Pace,
+    },
+    /// The zone the person picks over the one of their browser. Absent follows the browser.
+    SetTimeZone {
+        zone: Option<String>,
+    },
+    LookProgram,
+    UpdateProgram,
+    SetSelfUpdate {
+        on: bool,
+    },
+    /// Once no bot is at work, unless `atOnce`.
+    Restart {
+        at_once: bool,
+    },
+    StopProgram {
+        pid: u32,
+    },
+    SetBotDefault {
+        #[serde(flatten)]
+        way: Way,
+        #[serde(default)]
+        agents: Vec<AgentId>,
+    },
+    UndoBotDefault,
 }
 
 impl Command {
@@ -1083,7 +1141,7 @@ pub(crate) enum Payload {
     Handoffs(Vec<Handoff>),
     Topics(Vec<Topic>),
     Proposals(Vec<Profile>),
-    Settings(Settings),
+    Settings(Box<Settings>),
     AccountLimits(Vec<AccountLimit>),
     Voice(VoiceStatus),
     Tools(Tools),
@@ -1120,6 +1178,7 @@ pub(crate) enum Payload {
     ItemHistory(Vec<ItemChange>),
     Revealed(String),
     Quiet(Option<Quiet>),
+    General(General),
     Flows(Vec<Flow>),
     CallAddress(CallAddress),
     Memory(MemoryOverview),
@@ -1288,8 +1347,86 @@ pub(crate) struct Settings {
     pub(crate) spare: Option<Spare>,
 }
 
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct General {
+    pub(crate) time: TimeState,
+    /// This and what follows are of who takes care of the installation.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) program: Option<ProgramState>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) pace: Option<PaceState>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) defaults: Option<BotDefaults>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) at_work: Vec<AtWork>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) running: Vec<RunningProgram>,
+}
+
+#[derive(Debug, Serialize)]
+pub(crate) struct TimeState {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) fixed: Option<String>,
+    /// The one in use, when known.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) zone: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+pub(crate) struct PaceState {
+    #[serde(flatten)]
+    pub(crate) pace: Pace,
+    /// How many work at once when no number is picked.
+    pub(crate) automatic: usize,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ProgramState {
+    pub(crate) version: &'static str,
+    /// A newer one, when there is one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) latest: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) looked_at: Option<i64>,
+    pub(crate) self_update: bool,
+    pub(crate) contained: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) busy: Option<Busy>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) problem: Option<Problem>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct AtWork {
+    pub(crate) agent_id: AgentId,
+    pub(crate) title: String,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct RunningProgram {
+    pub(crate) pid: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) agent_id: Option<AgentId>,
+    pub(crate) seconds: u64,
+    pub(crate) command: String,
+}
+
 fn is_no_part(percent: &u8) -> bool {
     *percent == 0
+}
+
+/// How the chat of who asks stands with one service.
+#[derive(Debug, Serialize)]
+pub(crate) struct ChatInfo {
+    pub(crate) tied: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) code: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) error: Option<ConnectorError>,
 }
 
 /// How the notices stand, for the browser asking.
@@ -1302,16 +1439,42 @@ pub(crate) struct NoticeInfo {
     pub(crate) subscribed: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) bot: Option<BotInfo>,
+    /// The number of WhatsApp, when one is linked.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) number: Option<NumberInfo>,
 }
 
 #[derive(Debug, Serialize)]
 pub(crate) struct BotInfo {
     pub(crate) name: String,
-    pub(crate) tied: bool,
+    #[serde(flatten)]
+    pub(crate) chat: ChatInfo,
+}
+
+#[derive(Debug, Serialize)]
+pub(crate) struct NumberInfo {
+    pub(crate) number: String,
+    #[serde(flatten)]
+    pub(crate) chat: ChatInfo,
+    /// What the owner types at the service. Only they are told.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) code: Option<String>,
+    pub(crate) setup: Option<NumberSetup>,
+}
+
+#[derive(Debug, Serialize)]
+pub(crate) struct NumberSetup {
+    /// Where the service is to call, when the server has an address.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) error: Option<ConnectorError>,
+    pub(crate) address: Option<String>,
+    pub(crate) check: String,
+    pub(crate) templates: [Template; 2],
+}
+
+/// A message to have approved beforehand.
+#[derive(Debug, Serialize)]
+pub(crate) struct Template {
+    pub(crate) name: &'static str,
+    pub(crate) text: &'static str,
 }
 
 #[derive(Debug, Serialize)]
@@ -1465,6 +1628,9 @@ pub(crate) struct Workspace<'a> {
     /// What a call needs is there.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub(crate) calls: bool,
+    /// Pictures from outside are loaded without a touch.
+    #[serde(rename = "loadsOutside", skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) loads_outside: bool,
     pub(crate) conversations: Vec<Summary>,
     /// The saved groups of every project: a new conversation may be in another one.
     #[serde(skip_serializing_if = "<[_]>::is_empty")]

@@ -1,17 +1,13 @@
-//! What the person wants to be told about, where their browsers are reached, and the Telegram bot.
-//! Keys and tokens arrive here already encrypted.
+//! What the person wants to be told about and where their browsers are reached. Keys arrive here
+//! already encrypted.
 
-use rusqlite::{Connection, OptionalExtension, Row, params};
+use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
-use crate::{
-    ApprovalId, BrowserId, ConversationId, Language, NoticeWay, PersonId, Sealed, Store, StoreError,
-};
+use crate::{BrowserId, Language, NoticeWay, PersonId, Sealed, Store, StoreError, chats::sealed};
 
 /// Browsers told at once. The oldest gives way to a new one.
 const MOST_SUBSCRIPTIONS: u32 = 20;
-/// Messages of the bot remembered, for replies and buttons.
-const MOST_MESSAGES: u32 = 200;
 
 /// Which events one way tells about.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -31,6 +27,7 @@ pub struct NoticeKinds {
 pub struct NoticePreferences {
     pub push: NoticeKinds,
     pub telegram: NoticeKinds,
+    pub whatsapp: NoticeKinds,
     /// Whether a notice carries the beginning of what was said.
     pub with_text: bool,
 }
@@ -42,25 +39,6 @@ pub struct PushSubscription {
     pub p256dh: String,
     pub auth: String,
     pub language: Language,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct TelegramLink {
-    pub token: Sealed,
-    /// The user name of the bot.
-    pub bot: String,
-    /// The one chat and person it answers to, once tied.
-    pub tied: Option<(i64, i64)>,
-    pub language: Language,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct TelegramMessage {
-    pub message_id: i64,
-    pub conversation_id: Option<ConversationId>,
-    /// The request its buttons answer.
-    pub approval_id: Option<ApprovalId>,
-    pub replaceable: bool,
 }
 
 impl Store {
@@ -86,6 +64,7 @@ impl Store {
             Ok(NoticePreferences {
                 push: kinds(NoticeWay::Push)?,
                 telegram: kinds(NoticeWay::Telegram)?,
+                whatsapp: kinds(NoticeWay::Whatsapp)?,
                 with_text: connection.query_row(sql, [], |row| row.get(0))?,
             })
         })
@@ -249,181 +228,6 @@ impl Store {
         })
         .await
     }
-
-    /// # Errors
-    ///
-    /// Fails when the database cannot be read.
-    pub async fn telegram(&self) -> Result<Option<TelegramLink>, StoreError> {
-        self.read(|connection| {
-            let sql = "SELECT nonce, token, bot, chat_id, user_id, language FROM telegram";
-            Ok(connection
-                .prepare_cached(sql)?
-                .query_row([], |row| {
-                    let chat: Option<i64> = row.get(3)?;
-                    let user: Option<i64> = row.get(4)?;
-                    Ok(TelegramLink {
-                        token: sealed(row, 0)?,
-                        bot: row.get(2)?,
-                        tied: chat.zip(user),
-                        language: row.get(5)?,
-                    })
-                })
-                .optional()?)
-        })
-        .await
-    }
-
-    /// Connects a bot, tied to nobody yet.
-    ///
-    /// # Errors
-    ///
-    /// Fails when the database cannot be written.
-    pub async fn connect_telegram(
-        &self,
-        token: Sealed,
-        bot: String,
-        language: Language,
-    ) -> Result<(), StoreError> {
-        let change = move |connection: &Connection| {
-            connection.execute("DELETE FROM telegram_messages", [])?;
-            let sql = "INSERT OR REPLACE INTO telegram (id, nonce, token, bot, language)
-                VALUES (1, ?1, ?2, ?3, ?4)";
-            connection.execute(sql, params![token.nonce, token.value, bot, language])?;
-            Ok(())
-        };
-        self.writer.write(change).await
-    }
-
-    /// Ties the bot to a chat, when it is tied to none.
-    ///
-    /// # Errors
-    ///
-    /// Fails when the database cannot be written.
-    pub async fn tie_telegram(&self, chat: i64, user: i64) -> Result<bool, StoreError> {
-        let change = move |connection: &Connection| {
-            let sql = "UPDATE telegram SET chat_id = ?1, user_id = ?2 WHERE chat_id IS NULL";
-            Ok(connection.execute(sql, [chat, user])? > 0)
-        };
-        self.writer.write(change).await
-    }
-
-    /// Forgets the bot, and everything about it.
-    ///
-    /// # Errors
-    ///
-    /// Fails when the database cannot be written.
-    pub async fn disconnect_telegram(&self) -> Result<(), StoreError> {
-        let change = move |connection: &Connection| {
-            connection.execute("DELETE FROM telegram", [])?;
-            connection.execute("DELETE FROM telegram_messages", [])?;
-            Ok(())
-        };
-        self.writer.write(change).await
-    }
-
-    /// # Errors
-    ///
-    /// Fails when the database cannot be written.
-    pub async fn keep_telegram_message(&self, message: TelegramMessage) -> Result<(), StoreError> {
-        let change = move |connection: &Connection| {
-            let sql = "INSERT OR REPLACE INTO telegram_messages
-                (message_id, conversation_id, approval_id, replaceable) VALUES (?1, ?2, ?3, ?4)";
-            connection.execute(
-                sql,
-                params![
-                    message.message_id,
-                    message.conversation_id,
-                    message.approval_id,
-                    message.replaceable
-                ],
-            )?;
-            let sql = "DELETE FROM telegram_messages WHERE message_id IN (
-                SELECT message_id FROM telegram_messages
-                ORDER BY message_id DESC LIMIT -1 OFFSET ?1)";
-            connection.execute(sql, [MOST_MESSAGES])?;
-            Ok(())
-        };
-        self.writer.write(change).await
-    }
-
-    /// Forgets the notices of a conversation that a new one replaces, and returns their messages.
-    ///
-    /// # Errors
-    ///
-    /// Fails when the database cannot be written.
-    pub async fn take_replaced(
-        &self,
-        conversation_id: ConversationId,
-    ) -> Result<Vec<i64>, StoreError> {
-        let change = move |connection: &Connection| {
-            let sql = "DELETE FROM telegram_messages WHERE conversation_id = ?1 AND replaceable
-                RETURNING message_id";
-            let mut query = connection.prepare_cached(sql)?;
-            let messages = query.query_map([&conversation_id], |row| row.get(0))?;
-            Ok(messages.collect::<Result<_, _>>()?)
-        };
-        self.writer.write(change).await
-    }
-
-    /// Takes the buttons of a request from what is remembered, and returns its messages.
-    ///
-    /// # Errors
-    ///
-    /// Fails when the database cannot be written.
-    pub async fn take_buttons(&self, approval_id: ApprovalId) -> Result<Vec<i64>, StoreError> {
-        let change = move |connection: &Connection| {
-            let sql = "UPDATE telegram_messages SET approval_id = NULL WHERE approval_id = ?1
-                RETURNING message_id";
-            let mut query = connection.prepare_cached(sql)?;
-            let messages = query.query_map([&approval_id], |row| row.get(0))?;
-            Ok(messages.collect::<Result<_, _>>()?)
-        };
-        self.writer.write(change).await
-    }
-
-    /// The requests that still have buttons in the chat.
-    ///
-    /// # Errors
-    ///
-    /// Fails when the database cannot be read.
-    pub async fn telegram_requests(&self) -> Result<Vec<ApprovalId>, StoreError> {
-        self.read(|connection| {
-            let sql = "SELECT approval_id FROM telegram_messages WHERE approval_id IS NOT NULL";
-            let mut query = connection.prepare_cached(sql)?;
-            let requests = query.query_map([], |row| row.get(0))?;
-            Ok(requests.collect::<Result<_, _>>()?)
-        })
-        .await
-    }
-
-    /// The conversation a message of the bot is about, or without one, that of the latest.
-    ///
-    /// # Errors
-    ///
-    /// Fails when the database cannot be read.
-    pub async fn telegram_conversation(
-        &self,
-        message_id: Option<i64>,
-    ) -> Result<Option<ConversationId>, StoreError> {
-        self.read(move |connection| {
-            let sql = "SELECT conversation_id FROM telegram_messages
-                WHERE conversation_id IS NOT NULL AND (?1 IS NULL OR message_id = ?1)
-                ORDER BY message_id DESC LIMIT 1";
-            Ok(connection
-                .prepare_cached(sql)?
-                .query_row([message_id], |row| row.get(0))
-                .optional()?)
-        })
-        .await
-    }
-}
-
-fn sealed(row: &Row<'_>, first: usize) -> rusqlite::Result<Sealed> {
-    Ok(Sealed {
-        nonce: row.get(first)?,
-        value: row.get(first + 1)?,
-        tail: String::new(),
-    })
 }
 
 fn push_key(connection: &Connection) -> Result<Option<Sealed>, StoreError> {

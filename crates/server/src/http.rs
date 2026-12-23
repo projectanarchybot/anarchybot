@@ -1,6 +1,6 @@
 //! The door: what every request has to show, and what every answer carries.
 
-use std::sync::Arc;
+use std::sync::{Arc, atomic::Ordering};
 
 use anarchy_core::{CLIENT_PATH, RETURN_PATH, Who};
 use anarchy_store::{ConversationId, Role};
@@ -48,6 +48,8 @@ pub(crate) const HEALTH: &str = "/health";
 pub(crate) const CALL: &str = "/call";
 /// Where a phone subscribes to the things with a date of one person.
 pub(crate) const FEED: &str = "/feed";
+/// Where WhatsApp calls.
+const WHATSAPP: &str = "/whatsapp";
 
 /// What the page of the server may do, for someone at each of its addresses: the preview they
 /// see is the only other origin it may show.
@@ -77,6 +79,7 @@ pub(crate) fn router(app: Arc<App>) -> Router {
         .route(HEAR, post(voice::hear))
         .route("/speak/{id}", get(voice::speak))
         .route("/call/{id}", post(calls::call))
+        .route(WHATSAPP, get(calls::whatsapp_check).post(calls::whatsapp))
         .route("/feed/{file}", get(calls::feed))
         .route(
             "/p/{token}",
@@ -102,6 +105,10 @@ async fn guard(State(app): State<Arc<App>>, mut request: Request, next: Next) ->
             HeaderValue::from_static(CONTENT_SECURITY_POLICY),
             |(_, policy)| policy.clone(),
         );
+    let policy = match app.loads_outside.load(Ordering::Relaxed) {
+        true => with_pictures(policy),
+        false => policy,
+    };
     let mut response = match admit(&app, &mut request).await {
         Ok(()) => next.run(request).await,
         Err(refusal) => refusal,
@@ -125,6 +132,17 @@ async fn guard(State(app): State<Arc<App>>, mut request: Request, next: Next) ->
     response
 }
 
+/// The policy of a page that loads pictures from the web without a touch.
+fn with_pictures(policy: HeaderValue) -> HeaderValue {
+    let wider = policy
+        .to_str()
+        .ok()
+        .map(|policy| policy.replace("img-src 'self'", "img-src 'self' https:"));
+    wider
+        .and_then(|wider| HeaderValue::from_str(&wider).ok())
+        .unwrap_or(policy)
+}
+
 /// The page and its files are for anyone on this machine; the socket and the files of the person
 /// are only for who entered; a routine is called, and a calendar subscribed to, with its own secret.
 async fn admit(app: &App, request: &mut Request) -> Result<(), Response> {
@@ -134,14 +152,19 @@ async fn admit(app: &App, request: &mut Request) -> Result<(), Response> {
     let entering = path == SESSION && posting;
     let uploading = [FILES, DOCUMENTS, HEAR].contains(&path) && posting;
     let reading = matches!(*request.method(), Method::GET | Method::HEAD);
-    // A call comes from an outside service, and a subscription from a calendar of a phone, with no
-    // cookie and by whatever name they know the server. Each proves itself with a secret.
+    // A call and what WhatsApp sends come from an outside service, and a subscription from a
+    // calendar of a phone, with no cookie and by whatever name they know the server. Each proves
+    // itself with a secret.
     let under = |route: &str| {
         path.strip_prefix(route)
             .is_some_and(|rest| rest.starts_with('/'))
     };
     // So does whoever has the link of a page, whose routes look at no cookie.
-    if (posting && under(CALL)) || (reading && under(FEED)) || under(PUBLIC) {
+    if (posting && under(CALL))
+        || (reading && under(FEED))
+        || (path == WHATSAPP && (posting || reading))
+        || under(PUBLIC)
+    {
         return Ok(());
     }
     if !(entering || uploading || reading) {

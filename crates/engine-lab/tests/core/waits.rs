@@ -214,18 +214,30 @@ async fn a_file_is_awaited_until_it_is_there_or_changes() -> Result<()> {
     Ok(())
 }
 
+/// A bot that may search and open pages, without which it watches and researches nothing.
+pub(super) async fn online(team: &Team) -> Result<AgentId> {
+    team.agent_with("Nina", Engine::Claude, |profile| profile.tools.web = true)
+        .await
+}
+
+/// A team of one that may watch a page on this machine.
+pub(super) async fn watching() -> Result<(Team, AgentId, FakePage)> {
+    let page = FakePage::start().await?;
+    let watched = page.origin().to_owned();
+    let team = Team::start_with(fake(), 4, |settings| {
+        settings.watched_origin = Some(watched);
+    })
+    .await?;
+    let nina = online(&team).await?;
+    Ok((team, nina, page))
+}
+
 #[tokio::test]
 async fn an_address_is_awaited_and_what_it_says_comes_as_data() -> Result<()> {
     for (when, before) in [("page_answers", 503), ("page_changed", 200)] {
-        let page = FakePage::start().await?;
+        let (team, nina, page) = watching().await?;
         page.show(before, "antes")?;
         let origin = page.origin().to_owned();
-        let watched = origin.clone();
-        let team = Team::start_with(fake(), 4, |settings| {
-            settings.watched_origin = Some(watched);
-        })
-        .await?;
-        let nina = team.agent("Nina", Engine::Claude).await?;
         let asked = wait_for(when, &origin, "recite");
         let id = converse_and_wait(&team, &nina, &asked).await?;
         still_waits_at(&team, now() + 20 * MINUTE).await?;

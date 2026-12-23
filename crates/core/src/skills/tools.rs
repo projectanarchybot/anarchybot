@@ -23,7 +23,7 @@ use crate::{
 };
 
 const READ: &str = "read_skill";
-const PROPOSE: &str = "propose_skill";
+pub(crate) const PROPOSE: &str = "propose_skill";
 /// Bytes of names and lines an agent is told of.
 const BRIEF: usize = 1_500;
 const LONGEST_REASON: usize = 200;

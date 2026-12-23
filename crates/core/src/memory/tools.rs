@@ -33,7 +33,7 @@ use crate::{
 
 const SEARCH: &str = "search_memory";
 const READ: &str = "read_memory";
-const PROPOSE: &str = "propose_memory";
+pub(crate) const PROPOSE: &str = "propose_memory";
 /// Bytes of titles and notes an agent is told of, about 2 KB with what goes around them.
 const BRIEF: usize = 1_800;
 /// Characters of a note told to the agent. The rest is found by searching.

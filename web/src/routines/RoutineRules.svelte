@@ -44,8 +44,8 @@
   }
 </script>
 
-<!-- A flow always tells how it ended. -->
-{#if draft.flowId === undefined}
+<!-- A flow always tells how it ended, and a watch only what changed. -->
+{#if draft.flowId === undefined && !draft.watch}
   <SwitchLine
     name={t.routinesPage.onlyNews}
     help={t.routinesPage.onlyNewsHelp}
@@ -55,46 +55,48 @@
   />
 {/if}
 
-<div class="flex flex-col gap-2">
-  <span class="font-medium" aria-hidden="true">{t.routinesPage.check}</span>
-  <Select class="w-full" aria-label={t.routinesPage.check} value={draft.check?.when ?? ''} onchoose={watch}>
-    <option value="">{t.routinesPage.noCheck}</option>
-    {#each Object.entries(t.routinesPage.checks) as [when, name] (when)}
-      <option value={when}>{name}</option>
-    {/each}
-  </Select>
-  {#if draft.check && watched}
-    {#if watched === 'task' || watched === 'conversation'}
-      <Select
-        class="w-full"
-        aria-label={t.routinesPage.checkOf[watched]}
-        required
-        value={draft.check.of}
-        onchoose={(of) => (draft.check = { when: draft.check!.when, of })}
-      >
-        <option value="" disabled>{choices.empty}</option>
-        {#if gone}<option value={gone.value}>{gone.name}</option>{/if}
-        {#each choices.list as one (one.value)}
-          <option value={one.value}>{one.name}</option>
-        {/each}
-      </Select>
-    {:else}
-      <span class="relative flex">
-        {#if watched === 'page'}<Icon name="globe" class="pointer-events-none absolute top-3.75 left-4 text-muted" />{/if}
-        <input
-          class={['control h-12 max-mid:text-16', watched === 'page' && 'pl-11.5']}
+{#if !draft.watch}
+  <div class="flex flex-col gap-2">
+    <span class="font-medium" aria-hidden="true">{t.routinesPage.check}</span>
+    <Select class="w-full" aria-label={t.routinesPage.check} value={draft.check?.when ?? ''} onchoose={watch}>
+      <option value="">{t.routinesPage.noCheck}</option>
+      {#each Object.entries(t.routinesPage.checks) as [when, name] (when)}
+        <option value={when}>{name}</option>
+      {/each}
+    </Select>
+    {#if draft.check && watched}
+      {#if watched === 'task' || watched === 'conversation'}
+        <Select
+          class="w-full"
           aria-label={t.routinesPage.checkOf[watched]}
-          placeholder={watched === 'page' ? t.routinesPage.pagePlaceholder : t.routinesPage.filePlaceholder}
-          autocomplete="off"
-          spellcheck="false"
           required
-          bind:value={draft.check.of}
-        />
-      </span>
+          value={draft.check.of}
+          onchoose={(of) => (draft.check = { when: draft.check!.when, of })}
+        >
+          <option value="" disabled>{choices.empty}</option>
+          {#if gone}<option value={gone.value}>{gone.name}</option>{/if}
+          {#each choices.list as one (one.value)}
+            <option value={one.value}>{one.name}</option>
+          {/each}
+        </Select>
+      {:else}
+        <span class="relative flex">
+          {#if watched === 'page'}<Icon name="globe" class="pointer-events-none absolute top-3.75 left-4 text-muted" />{/if}
+          <input
+            class={['control h-12 max-mid:text-16', watched === 'page' && 'pl-11.5']}
+            aria-label={t.routinesPage.checkOf[watched]}
+            placeholder={watched === 'page' ? t.routinesPage.pagePlaceholder : t.routinesPage.filePlaceholder}
+            autocomplete="off"
+            spellcheck="false"
+            required
+            bind:value={draft.check.of}
+          />
+        </span>
+      {/if}
+      <p class="text-13 text-muted">{t.routinesPage.checkHelp(byChange(draft.check.when))}</p>
     {/if}
-    <p class="text-13 text-muted">{t.routinesPage.checkHelp(byChange(draft.check.when))}</p>
-  {/if}
-</div>
+  </div>
+{/if}
 
 <div class="flex flex-col gap-2">
   <span class="font-medium" aria-hidden="true">{t.routinesPage.until}</span>

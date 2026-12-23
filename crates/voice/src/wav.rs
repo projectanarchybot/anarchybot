@@ -1,5 +1,6 @@
 //! A recording as the page sends it: WAV, 16-bit, one channel, 16 kHz. Read a window at a time,
-//! cut where it is quietest, so that a long one never stands whole in memory.
+//! cut where it is quietest, so that a long one never stands whole in memory. And what is spoken,
+//! written as a WAV for whoever takes only files.
 
 use std::io::{self, Read};
 
@@ -95,6 +96,23 @@ impl<R: Read> Wav<R> {
     }
 }
 
+/// A WAV file of 16-bit sound of one channel, recorded at `rate`.
+#[must_use]
+pub fn wav_file(rate: u32, sound: &[u8]) -> Vec<u8> {
+    let bytes = u32::try_from(sound.len()).unwrap_or(u32::MAX);
+    let mut file = b"RIFF".to_vec();
+    file.extend(bytes.saturating_add(36).to_le_bytes());
+    file.extend(b"WAVEfmt ");
+    // The length of what follows, PCM of one channel, and two bytes of 16 bits for each sample.
+    for part in [16, 0x0001_0001, rate, rate.saturating_mul(2), 0x0010_0002] {
+        file.extend(u32::to_le_bytes(part));
+    }
+    file.extend(b"data");
+    file.extend(bytes.to_le_bytes());
+    file.extend_from_slice(sound);
+    file
+}
+
 /// The middle of the quietest block near the end.
 fn quietest(samples: &[f32]) -> usize {
     let from = samples.len() - SEEK;
@@ -130,15 +148,8 @@ mod tests {
     use super::*;
 
     fn wav(rate: u32, samples: &[i16]) -> Vec<u8> {
-        let bytes = u32::try_from(samples.len() * 2).unwrap_or_default();
-        let mut file = b"RIFF\0\0\0\0WAVEfmt ".to_vec();
-        for part in [16, 0x0001_0001, rate, rate * 2, 0x0010_0002] {
-            file.extend(u32::to_le_bytes(part));
-        }
-        file.extend(b"data");
-        file.extend(bytes.to_le_bytes());
-        file.extend(samples.iter().flat_map(|one| one.to_le_bytes()));
-        file
+        let sound: Vec<u8> = samples.iter().flat_map(|one| one.to_le_bytes()).collect();
+        wav_file(rate, &sound)
     }
 
     #[test]

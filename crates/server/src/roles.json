@@ -1,6 +1,9 @@
 {
   "viewer": [
     {"type": "persona"},
+    {"type": "newTelegramCode"},
+    {"type": "newWhatsappCode"},
+    {"type": "untieChat", "way": "telegram"},
     {"type": "setMode", "advanced": false},
     {"type": "start", "open": []},
     {"type": "open", "conversationId": "a"},
@@ -36,6 +39,8 @@
     {"type": "itemLists"},
     {"type": "itemChanges", "kind": "entry", "list": "a"},
     {"type": "quiet"},
+    {"type": "general"},
+    {"type": "setTimeZone", "zone": null},
     {"type": "setDevice", "look": {"theme": "dark", "language": "pt", "letters": "normal"}},
     {"type": "arrange", "kind": "bot", "id": "a", "pinned": true},
     {"type": "startMenu", "keys": ["quadro"]},
@@ -195,6 +200,14 @@
     {"type": "setTerminal", "on": true},
     {"type": "setNotices", "way": "push", "kinds": {"requests": true, "answers": true, "routines": true, "spending": true, "limit": true, "reminders": true}},
     {"type": "setNoticeText", "on": true},
+    {"type": "setPace", "pace": {"atOnce": null, "planFirst": true, "learns": true, "outsideOnTouch": true}},
+    {"type": "lookProgram"},
+    {"type": "updateProgram"},
+    {"type": "setSelfUpdate", "on": true},
+    {"type": "restart", "atOnce": false},
+    {"type": "stopProgram", "pid": 1},
+    {"type": "setBotDefault", "way": "web", "value": true},
+    {"type": "undoBotDefault"},
     {"type": "connectTelegram", "token": "t", "language": "en"},
     {"type": "invite", "label": "l", "role": "member"},
     {"type": "setRole", "id": "a", "role": "viewer"},
@@ -214,8 +227,9 @@
     {"type": "exportPlan"},
     {"type": "export"},
     {"type": "newCode"},
-    {"type": "newTelegramCode"},
     {"type": "disconnectTelegram"},
+    {"type": "connectWhatsapp", "token": "t", "secret": "s", "phoneId": "1", "language": "pt"},
+    {"type": "disconnectWhatsapp"},
     {"type": "people"}
   ]
 }

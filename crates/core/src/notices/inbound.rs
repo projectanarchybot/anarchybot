@@ -1,0 +1,712 @@
+//! What arrives from the chats. A chat nobody tied takes only the code that ties it; a tied one
+//! is its person, who may do there what they may at the screen, and nothing more. Everything
+//! else is ignored in silence.
+
+use std::{
+    sync::Arc,
+    time::{Duration, Instant},
+};
+
+use anarchy_store::{
+    AgentId, ApprovalId, Chat, ChatMessage, ConnectorError, ConversationId, Item, ItemFilter,
+    ItemId, Language, MessageId, NoticeWay, PersonId, Role, SEEN_FOR, StoreError, TELEGRAM,
+};
+use anarchy_tools::{ChatError, Inbound, Messenger, Said, SentFile, read_notification, signed_by};
+use serde_json::Map;
+use sha2::{Digest, Sha256};
+use tokio::{sync::oneshot, time::sleep};
+
+use super::{
+    buttons::{Meant, entry_buttons, meant},
+    chats::Service,
+    open_requests,
+    outbound::is_closed,
+    words,
+};
+use crate::{
+    Core, CoreError, Inner, LARGEST_FILE, Request, accepted, log, mention, now,
+    routines::with_data, vault::hex,
+};
+
+const FIRST_RETRY: Duration = Duration::from_secs(1);
+const LONGEST_RETRY: Duration = Duration::from_secs(5 * 60);
+/// Things of a list shown as buttons, which is what both services take.
+const MOST_ENTRIES: usize = 10;
+/// Older than this, what arrives is not done: what was done is remembered for longer.
+const OLDEST: i64 = SEEN_FOR - 24 * 60 * 60 * 1000;
+
+/// Takes the updates of the bot while there is one, backing off when that fails. Never ends by
+/// itself.
+pub(crate) async fn listen(inner: Arc<Inner>) {
+    let mut wait = FIRST_RETRY;
+    let mut offset = 0;
+    loop {
+        let changed = inner.notices.reconnected.notified();
+        let (bot, language) = match inner.telegram_bot().await {
+            Ok(Some((bot, kept))) => (bot, kept.language),
+            Ok(None) => {
+                changed.await;
+                offset = 0;
+                continue;
+            }
+            Err(error) => {
+                log("could not use the Telegram bot", &error);
+                // A token the vault no longer opens has to be typed again.
+                if matches!(error, CoreError::Crypto) {
+                    inner.telegram_fails(Some(ChatError::Refused));
+                }
+                tokio::select! {
+                    () = changed => {}
+                    () = sleep(LONGEST_RETRY) => {}
+                }
+                continue;
+            }
+        };
+        let updates = tokio::select! {
+            () = changed => {
+                offset = 0;
+                continue;
+            }
+            updates = bot.updates(offset) => updates,
+        };
+        match updates {
+            Ok(updates) => {
+                wait = FIRST_RETRY;
+                inner.telegram_fails(None);
+                let service = Service::Telegram(bot);
+                for (number, said) in updates {
+                    offset = offset.max(number.saturating_add(1));
+                    let Some(said) = said else { continue };
+                    if let Err(error) = inner.hear(&service, language, said).await {
+                        log("could not do what the Telegram chat asked", &error);
+                    }
+                }
+            }
+            Err(error) => {
+                inner.telegram_fails(Some(error));
+                tokio::select! {
+                    () = inner.notices.reconnected.notified() => offset = 0,
+                    () = sleep(wait) => {}
+                }
+                wait = (wait * 2).min(LONGEST_RETRY);
+            }
+        }
+    }
+}
+
+/// Whether a text asks to see what a message approved beforehand told of.
+fn asks_to_see(said: &Said) -> bool {
+    let Said::Text(text) = said else { return false };
+    let word = text.trim().trim_start_matches('/');
+    word.eq_ignore_ascii_case("ver") || word.eq_ignore_ascii_case("see")
+}
+
+/// What names a message of a person, the same each time the same one arrives, so that it is
+/// never sent to a conversation twice.
+fn message_id(way: NoticeWay, key: &str) -> Result<MessageId, CoreError> {
+    let id = match way {
+        NoticeWay::Telegram => format!("telegram-{key}"),
+        _ => format!("whatsapp-{}", hex(&Sha256::digest(key.as_bytes())[..16])),
+    };
+    id.parse()
+        .map_err(|_| CoreError::Invalid("this message cannot be used"))
+}
+
+/// Where a message of a person goes.
+enum Target {
+    Going(ConversationId),
+    /// One that begins with it.
+    New(ConversationId),
+}
+
+impl Target {
+    const fn id(&self) -> &ConversationId {
+        match self {
+            Self::Going(id) | Self::New(id) => id,
+        }
+    }
+}
+
+/// A message of a person, ready for its conversation.
+struct Written {
+    target: Target,
+    id: MessageId,
+    text: String,
+    /// It was spoken, and is answered by voice too.
+    voice: bool,
+}
+
+impl Inner {
+    fn telegram_fails(&self, error: Option<ChatError>) {
+        let error = error.map(|error| match error {
+            ChatError::Refused => ConnectorError::Refused,
+            _ => ConnectorError::Offline,
+        });
+        self.chats().set_error(NoticeWay::Telegram, error);
+    }
+
+    /// Says something of ours in a chat.
+    async fn say(&self, service: &Service, chat: &str, text: &str) {
+        if let Err(error) = service.send(chat, text, &[]).await {
+            log("could not say something in a chat", &error);
+        }
+    }
+
+    /// Does what arrived from a chat asks, when its person may, and only once.
+    async fn hear(
+        self: &Arc<Self>,
+        service: &Service,
+        language: Language,
+        said: Inbound,
+    ) -> Result<(), CoreError> {
+        let way = service.way();
+        let Some(chat) = self.store.chat_at(way, said.chat.clone()).await? else {
+            return self.tie(service, language, said).await;
+        };
+        let heard = &self.notices.heard;
+        if chat.user != said.user
+            || heard.admit(chat.person.as_str(), Instant::now()).is_err()
+            || self.store.seen(way, said.key.clone()).await?
+        {
+            return Ok(());
+        }
+        // WhatsApp sends again what it could not give, and anyone may who kept a signed copy.
+        if said.at.is_some_and(|at| now() - at > OLDEST) {
+            return Ok(());
+        }
+        let Some(role) = self.store.role_of(chat.person.clone()).await? else {
+            return Ok(());
+        };
+        let closed = is_closed(&chat);
+        let chat = Chat {
+            heard_at: now(),
+            ..chat
+        };
+        self.store
+            .heard_chat(way, chat.person.clone(), chat.heard_at)
+            .await?;
+        let asked_to_see = closed && asks_to_see(&said.said);
+        if !asked_to_see {
+            self.take(service, &chat, role, &said).await?;
+        }
+        self.store.mark_seen(way, said.key, now()).await?;
+        if closed {
+            self.show_requests(service, &chat).await?;
+        }
+        Ok(())
+    }
+
+    /// Ties a chat to whoever's code is typed in it.
+    async fn tie(
+        &self,
+        service: &Service,
+        language: Language,
+        said: Inbound,
+    ) -> Result<(), CoreError> {
+        let Said::Text(typed) = &said.said else {
+            return Ok(());
+        };
+        if said.forwarded {
+            return Ok(());
+        }
+        let way = service.way();
+        let Some(person) = self.chats().take_code(way, typed) else {
+            return Ok(());
+        };
+        let chat = Chat {
+            way,
+            person,
+            chat: said.chat.clone(),
+            user: said.user,
+            language,
+            fresh: false,
+            heard_at: now(),
+        };
+        if self.store.tie_chat(chat).await? {
+            self.store.mark_seen(way, said.key, now()).await?;
+            self.say(service, &said.chat, words::of(language).tied)
+                .await;
+        }
+        Ok(())
+    }
+
+    async fn take(
+        self: &Arc<Self>,
+        service: &Service,
+        chat: &Chat,
+        role: Role,
+        said: &Inbound,
+    ) -> Result<(), CoreError> {
+        let words = words::of(chat.language);
+        if let Said::Press { id, data } = &said.said {
+            let pressed = (id.as_str(), data.as_str());
+            return self.press(service, chat, role, said, pressed).await;
+        }
+        if let Said::Text(typed) = &said.said
+            && !said.forwarded
+            && typed.starts_with('/')
+        {
+            return self.command(service, chat, role, typed).await;
+        }
+        if role == Role::Viewer {
+            self.say(service, &chat.chat, words.read_only).await;
+            return Ok(());
+        }
+        let target = self.target(chat, said.replied.clone()).await?;
+        let id = message_id(chat.way, &said.key)?;
+        let (text, voice) = match &said.said {
+            Said::Text(text) => (text.clone(), false),
+            Said::File(file) => {
+                let Some(taken) = self.take_file(service, chat, &target, file, &id).await? else {
+                    return Ok(());
+                };
+                taken
+            }
+            Said::Press { .. } => return Ok(()),
+        };
+        // What another wrote and was passed on is read, never obeyed.
+        let text = if said.forwarded {
+            with_data(words.forwarded, text.as_bytes())
+        } else {
+            text
+        };
+        let written = Written {
+            target,
+            id,
+            text,
+            voice,
+        };
+        self.write(service, chat, said, written).await
+    }
+
+    async fn command(
+        &self,
+        service: &Service,
+        chat: &Chat,
+        role: Role,
+        typed: &str,
+    ) -> Result<(), CoreError> {
+        let words = words::of(chat.language);
+        let (name, rest) = typed.split_once(char::is_whitespace).unwrap_or((typed, ""));
+        match name.to_ascii_lowercase().as_str() {
+            "/nova" | "/new" => {
+                let said = if role == Role::Viewer {
+                    words.read_only
+                } else {
+                    let person = chat.person.clone();
+                    self.store.set_fresh(chat.way, person, true).await?;
+                    words.begins_anew
+                };
+                self.say(service, &chat.chat, said).await;
+            }
+            "/lista" | "/list" => {
+                let list = Some(rest.trim()).filter(|list| !list.is_empty());
+                let entries = self.open_entries(&chat.person, list).await?;
+                let said = if entries.is_empty() {
+                    words.nothing_listed
+                } else {
+                    words.listed
+                };
+                let buttons = entry_buttons(&entries, list.is_some());
+                if let Err(error) = service.send(&chat.chat, said, &buttons).await {
+                    log("could not send a list to a chat", &error);
+                }
+            }
+            // The button that opens a bot, and whatever else it does not know.
+            _ => {}
+        }
+        Ok(())
+    }
+
+    /// The things still to do on the lists of a person, or on one of them.
+    async fn open_entries(
+        &self,
+        person: &PersonId,
+        list: Option<&str>,
+    ) -> Result<Vec<Item>, CoreError> {
+        let filter = ItemFilter {
+            kind: Some("entry".to_owned()),
+            done: Some(false),
+            limit: 100,
+            ..ItemFilter::default()
+        };
+        let entries = self.store.items(Some(person.clone()), filter).await?;
+        let wanted = list.map(str::to_lowercase);
+        let on_it = |entry: &Item| {
+            wanted
+                .as_ref()
+                .is_none_or(|list| entry.list.to_lowercase() == *list)
+        };
+        Ok(entries
+            .into_iter()
+            .filter(on_it)
+            .take(MOST_ENTRIES)
+            .collect())
+    }
+
+    /// Where the next message of a chat goes: where the one it replies to is, or else where the
+    /// chat was last, or else a conversation that begins with it.
+    async fn target(&self, chat: &Chat, replied: Option<String>) -> Result<Target, CoreError> {
+        let conversation = |message| {
+            self.store
+                .chat_conversation(chat.way, chat.chat.clone(), message)
+        };
+        let mut going = match replied {
+            Some(message) => conversation(Some(message)).await?,
+            None => None,
+        };
+        if going.is_none() && !chat.fresh {
+            going = conversation(None).await?;
+        }
+        Ok(going.map_or_else(|| Target::New(ConversationId::random()), Target::Going))
+    }
+
+    /// Takes a file or a recording into the conversation, by the same limits as at the screen.
+    /// Returns what the message says, and whether it was spoken.
+    async fn take_file(
+        self: &Arc<Self>,
+        service: &Service,
+        chat: &Chat,
+        target: &Target,
+        file: &SentFile,
+        message_id: &MessageId,
+    ) -> Result<Option<(String, bool)>, CoreError> {
+        let words = words::of(chat.language);
+        if file.bytes.is_some_and(|bytes| bytes > LARGEST_FILE) {
+            self.say(service, &chat.chat, words.file_too_big).await;
+            return Ok(None);
+        }
+        let limit = usize::try_from(LARGEST_FILE).map_err(|_| CoreError::TooBig)?;
+        let bytes = match service.fetch(&file.id, limit).await {
+            Ok(bytes) => bytes,
+            Err(error) => {
+                log("could not fetch a file of a chat", &error);
+                self.say(service, &chat.chat, words.file_not_taken).await;
+                return Ok(None);
+            }
+        };
+        // Only this kind is heard here.
+        let recording = bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WAVE");
+        if file.voice && !(recording && self.voice_is_on()) {
+            self.say(service, &chat.chat, words.cannot_hear).await;
+            return Ok(None);
+        }
+        // Theirs is only what they see: the file is kept under a name of ours.
+        let name = file.name.as_deref();
+        let name = name.and_then(|name| name.rsplit(['/', '\\']).next());
+        let name = name
+            .filter(|name| !name.is_empty())
+            .unwrap_or(if file.voice { "audio.wav" } else { "file" });
+        let core = self.as_core();
+        let mut upload = core
+            .upload(target.id().clone(), name, chat.person.clone())
+            .await?;
+        upload.write(&bytes).await?;
+        if !file.voice {
+            core.attach(upload).await?;
+            let caption = Some(file.caption.trim()).filter(|caption| !caption.is_empty());
+            let text = caption.unwrap_or(words.sent_a_file);
+            return Ok(Some((text.to_owned(), false)));
+        }
+        match core.hear(upload, true, Some(message_id.clone())).await {
+            Ok((heard, _)) if !heard.trim().is_empty() => Ok(Some((heard, true))),
+            Ok(_) => {
+                self.say(service, &chat.chat, words.cannot_hear).await;
+                Ok(None)
+            }
+            Err(error) => {
+                log("could not hear a recording of a chat", &error);
+                self.say(service, &chat.chat, words.cannot_hear).await;
+                Ok(None)
+            }
+        }
+    }
+
+    /// Sends a message of a person to its conversation, as if written at the screen.
+    async fn write(
+        self: &Arc<Self>,
+        service: &Service,
+        chat: &Chat,
+        said: &Inbound,
+        written: Written,
+    ) -> Result<(), CoreError> {
+        let Written {
+            target,
+            id,
+            mut text,
+            voice,
+        } = written;
+        let (way, person) = (chat.way, chat.person.clone());
+        let agents = self.store.agents().await?;
+        // A bot called by its name at the start is the one that answers.
+        let called = agents
+            .iter()
+            .find(|agent| !agent.removed && mention::begins_with_name(&text, &agent.profile.name));
+        let called = called.map(|agent| agent.id.clone());
+        if called.is_some() {
+            text.insert(0, '@');
+        }
+        self.store.appeared(person.clone(), now()).await?;
+        if way == NoticeWay::Telegram && !said.forwarded {
+            let data = Map::from_iter([("text".to_owned(), text.as_str().into())]);
+            self.store
+                .note_event(TELEGRAM, person.clone(), said.key.clone(), data, now())
+                .await?;
+        }
+        self.rescheduled.notify_one();
+        let conversation_id = target.id().clone();
+        let settling = self.notices.settling.lock().await;
+        // Before it is sent, so that no answer comes first.
+        self.store
+            .await_answer(way, person.clone(), conversation_id.clone(), voice)
+            .await?;
+        self.devices.spoke(conversation_id.clone(), None);
+        let request = Request {
+            id,
+            text,
+            by: (person != PersonId::owner()).then(|| person.clone()),
+        };
+        let sent = match target {
+            Target::Going(id) => self.send(id, accepted(request)?).await,
+            Target::New(id) => self.begin(chat, id, called, request).await,
+        };
+        drop(settling);
+        if let Err(error) = sent {
+            log("could not take a message of a chat", &error);
+            let words = words::of(chat.language);
+            self.say(service, &chat.chat, words.no_conversation).await;
+            return Ok(());
+        }
+        if chat.fresh {
+            self.store.set_fresh(way, person, false).await?;
+        }
+        if let Some(message_id) = &said.message_id {
+            let message = ChatMessage {
+                message_id: message_id.clone(),
+                conversation_id: Some(conversation_id.clone()),
+                approval_id: None,
+                replaceable: false,
+            };
+            self.store
+                .keep_chat_message(way, chat.chat.clone(), message)
+                .await?;
+        }
+        if let Some((service, _)) = self.service(way).await? {
+            let (chat, theirs) = (chat.chat.clone(), said.message_id.clone());
+            self.keep_typing(service, chat, theirs, conversation_id);
+        }
+        Ok(())
+    }
+
+    /// Begins a conversation with a message: with the bot it calls, or with the assistant of the
+    /// person, where the chat was last.
+    async fn begin(
+        self: &Arc<Self>,
+        chat: &Chat,
+        id: ConversationId,
+        called: Option<AgentId>,
+        request: Request,
+    ) -> Result<(), CoreError> {
+        let agent = match called {
+            Some(agent) => Some(agent),
+            None => {
+                let modes = self.store.modes().await?;
+                let theirs = modes.into_iter().find(|mode| mode.person_id == chat.person);
+                let assistant = theirs.and_then(|mode| mode.assistant_id);
+                let agents = self.store.agents().await?;
+                let there =
+                    |id: &AgentId| agents.iter().any(|agent| agent.id == *id && !agent.removed);
+                assistant.filter(there).or_else(|| {
+                    let first = agents.iter().find(|agent| !agent.removed);
+                    first.map(|agent| agent.id.clone())
+                })
+            }
+        };
+        let last = self
+            .store
+            .chat_conversation(chat.way, chat.chat.clone(), None)
+            .await?;
+        let project = match last {
+            Some(last) => Some(self.store.conversation(last).await?.project_id),
+            None => {
+                let projects = self.store.projects().await?;
+                projects.into_iter().next().map(|project| project.id)
+            }
+        };
+        let (Some(agent), Some(project)) = (agent, project) else {
+            return Err(StoreError::NotFound("conversation").into());
+        };
+        self.as_core()
+            .create_conversation(id, project, vec![agent], request)
+            .await
+    }
+
+    /// A button, which counts only from the person of the chat and while what it asks for
+    /// stands.
+    async fn press(
+        self: &Arc<Self>,
+        service: &Service,
+        chat: &Chat,
+        role: Role,
+        said: &Inbound,
+        (press_id, data): (&str, &str),
+    ) -> Result<(), CoreError> {
+        let words = words::of(chat.language);
+        let Some(meant) = meant(data) else {
+            return Ok(());
+        };
+        if role == Role::Viewer {
+            // Failing only leaves the button turning for a while.
+            let _ = service
+                .acknowledge(&chat.chat, press_id, Some(words.read_only))
+                .await;
+            return Ok(());
+        }
+        let message_id = said.message_id.as_deref();
+        let (answer, done) = match meant {
+            Meant::Request(id, answer, way) => {
+                let open = open_requests(self).await?.contains(&id);
+                if open {
+                    if !self.sent(chat, &id).await? {
+                        return Ok(());
+                    }
+                    if let Some(to) = way {
+                        self.store.choose_way(id.clone(), to).await?;
+                    }
+                    let by = (chat.person != PersonId::owner()).then(|| chat.person.clone());
+                    self.answer_request(id, answer, by).await?;
+                }
+                ((!open).then_some(words.already_answered), !open)
+            }
+            Meant::Reminder(pressed, id, stamp) => {
+                let person = chat.person.clone();
+                let done = self.press_item(person, id, stamp.to_owned(), pressed);
+                let answer = match done.await {
+                    Ok(()) => words.noted,
+                    // Gone or moved since: the buttons no longer mean anything.
+                    Err(CoreError::Store(StoreError::Changed | StoreError::NotFound(_))) => {
+                        words.already_moved
+                    }
+                    Err(error) => return Err(error),
+                };
+                (Some(answer), true)
+            }
+            Meant::Entry { id, one_list } => {
+                let answer = self
+                    .mark_entry(service, chat, message_id, id, one_list)
+                    .await?;
+                (Some(answer), false)
+            }
+        };
+        let _ = service.acknowledge(&chat.chat, press_id, answer).await;
+        if let (true, Some(message_id)) = (done, message_id) {
+            let _ = service.unbutton(&chat.chat, message_id).await;
+        }
+        Ok(())
+    }
+
+    async fn sent(&self, chat: &Chat, id: &ApprovalId) -> Result<bool, CoreError> {
+        let sent = self
+            .store
+            .sent_request(chat.way, chat.chat.clone(), id.clone());
+        Ok(sent.await?)
+    }
+
+    /// Marks a thing of a list as done, and leaves in the message what is still to do. Returns
+    /// what to say of the press.
+    async fn mark_entry(
+        self: &Arc<Self>,
+        service: &Service,
+        chat: &Chat,
+        message_id: Option<&str>,
+        id: ItemId,
+        one_list: bool,
+    ) -> Result<&'static str, CoreError> {
+        let words = words::of(chat.language);
+        let entries = self.open_entries(&chat.person, None).await?;
+        let list = entries.into_iter().find(|entry| entry.id == id);
+        let list = list.map(|entry| entry.list);
+        let core = self.as_core();
+        match core.finish_item(chat.person.clone(), id, true).await {
+            Ok(()) => {}
+            Err(CoreError::Store(StoreError::NotFound(_))) => return Ok(words.already_moved),
+            Err(error) => return Err(error),
+        }
+        if let Some(message_id) = message_id {
+            let list = list.filter(|_| one_list);
+            let left = self.open_entries(&chat.person, list.as_deref()).await?;
+            let said = if left.is_empty() {
+                words.all_marked
+            } else {
+                words.listed
+            };
+            let buttons = entry_buttons(&left, one_list);
+            let rewritten = service.rewrite(&chat.chat, message_id, said, &buttons);
+            if let Err(error) = rewritten.await {
+                log("could not change a list of a chat", &error);
+            }
+        }
+        Ok(words.noted)
+    }
+}
+
+impl Core {
+    /// Answers what WhatsApp asks when the owner types the address of the server there.
+    ///
+    /// # Errors
+    ///
+    /// Fails when it does not give back the word made for it.
+    pub async fn whatsapp_check(
+        &self,
+        mode: &str,
+        word: &str,
+        challenge: &str,
+    ) -> Result<String, CoreError> {
+        let connected = self.inner.whatsapp_number().await?;
+        // Compared through their hashes, which tell nothing by how long it takes.
+        let right = connected.is_some_and(|(_, _, keys)| {
+            Sha256::digest(keys.check.as_bytes()) == Sha256::digest(word.as_bytes())
+        });
+        if mode == "subscribe" && right {
+            Ok(challenge.to_owned())
+        } else {
+            Err(CoreError::Denied)
+        }
+    }
+
+    /// Takes what WhatsApp sends to the server, when it signed it. Ends once it is done, so that
+    /// what is cut off in between is sent again.
+    ///
+    /// # Errors
+    ///
+    /// Fails when no number is connected or the signature is not of these bytes.
+    pub async fn whatsapp_notified(&self, signature: &str, body: &[u8]) -> Result<(), CoreError> {
+        let Some((cloud, number, keys)) = self.inner.whatsapp_number().await? else {
+            return Err(CoreError::Denied);
+        };
+        if !signed_by(&keys.secret, signature, body) {
+            return Err(CoreError::Denied);
+        }
+        let arrived = read_notification(body, &number.phone_id);
+        if arrived.is_empty() {
+            return Ok(());
+        }
+        let inner = Arc::clone(&self.inner);
+        let (done, ended) = oneshot::channel();
+        // Apart from the request, which may be given up in the middle.
+        self.inner.spawn(async move {
+            // One at a time, so that the same message is not done twice.
+            let _turn = inner.notices.incoming.lock().await;
+            let service = Service::Whatsapp(cloud);
+            for said in arrived {
+                if let Err(error) = inner.hear(&service, number.language, said).await {
+                    log("could not do what the WhatsApp chat asked", &error);
+                }
+            }
+            // Failing means whoever called stopped waiting.
+            let _ = done.send(());
+        });
+        let _ = ended.await;
+        Ok(())
+    }
+}

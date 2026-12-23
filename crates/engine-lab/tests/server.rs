@@ -8,12 +8,16 @@ mod backups;
 mod browser;
 #[path = "server/calls.rs"]
 mod calls;
+#[path = "server/chats.rs"]
+mod chats;
 #[path = "server/conversations.rs"]
 mod conversations;
 #[path = "server/entering.rs"]
 mod entering;
 #[path = "server/files.rs"]
 mod files;
+#[path = "server/general.rs"]
+mod general;
 #[path = "server/history.rs"]
 mod history;
 #[path = "server/items.rs"]
@@ -63,7 +67,7 @@ use anarchy_platform::{
     files::{canonicalize, symlink},
     program,
 };
-use anarchy_server::{Config, PING_EVERY, Programs, Server};
+use anarchy_server::{Config, PING_EVERY, Programs, Server, Updates};
 use anyhow::{Context, Result, bail, ensure};
 use engine_lab::{install_fake, wire_profile as profile};
 use futures_util::{SinkExt, StreamExt};
@@ -159,11 +163,13 @@ impl Folders {
             search_tools: false,
             ping_every,
             telegram_api: self.away.clone(),
+            whatsapp_api: self.away.clone(),
             push_service: self.away.clone(),
             browser: None,
             browser_data: None,
             browser_sandbox: true,
             voice: None,
+            updates: Updates::default(),
         }
     }
 }

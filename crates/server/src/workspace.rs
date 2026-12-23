@@ -1,7 +1,11 @@
 //! The workspaces: the projects, the team and the conversations of one project. Each is read once
 //! for all the tabs that look at that project, and only for projects some tab looks at.
 
-use std::{collections::HashMap, sync::Arc, time::Duration};
+use std::{
+    collections::HashMap,
+    sync::{Arc, atomic::Ordering},
+    time::Duration,
+};
 
 use anarchy_core::{CoreError, Models};
 use anarchy_store::{
@@ -176,6 +180,7 @@ async fn read(app: &App, common: &Common, shown: &ProjectUse) -> Result<Utf8Byte
         browser: app.core.has_browser(),
         voice: app.core.voice_on().map(|on| if on { "on" } else { "off" }),
         calls: app.core.calls_on(),
+        loads_outside: app.loads_outside.load(Ordering::Relaxed),
         project: listing(shown).project,
         projects: common.projects.iter().map(listing).collect(),
         agents: common

@@ -9,7 +9,7 @@ use crate::{
     agents::agent,
     approvals, asker, attachments, automations, board, briefing,
     conversations::{is_removed, touch},
-    flows, limits, resting, routines, spending, steering, team, together,
+    flows, limits, resting, routines, spending, steering, team, together, watches,
 };
 
 /// Times a turn cut by the server going down goes on by itself.
@@ -32,7 +32,9 @@ pub enum Next {
 }
 
 impl Store {
-    /// Takes the next turn out of the queue: the oldest one whose conversation is free.
+    /// Takes the next turn out of the queue: the oldest one whose conversation is free and whose
+    /// bot has not as many running as `of_one`, not counting those that wait for the person nor
+    /// what a teammate waits for.
     ///
     /// # Errors
     ///
@@ -41,6 +43,7 @@ impl Store {
         &self,
         answer_id: MessageId,
         at: i64,
+        of_one: u32,
     ) -> Result<Option<Next>, StoreError> {
         let change = move |connection: &Connection| {
             // What a teammate waits for starts beside it, but never beside who is speaking.
@@ -50,13 +53,17 @@ impl Store {
                     WHERE r.conversation_id = t.conversation_id AND r.state = 'running'
                         AND (r.aside = 0 OR r.agent_id = t.agent_id OR t.asked = 0))
                     AND (t.resets_at IS NULL OR t.resets_at <= ?1)
+                    AND (t.asked = 1 OR (SELECT count(*) FROM turns b
+                        WHERE b.agent_id = t.agent_id AND b.state = 'running' AND NOT EXISTS (
+                            SELECT 1 FROM approvals a
+                            WHERE a.turn = b.id AND a.answer IS NULL)) < ?2)
                     -- It waits to be answered with another, for as long as that one does.
                     AND NOT EXISTS (
                         SELECT 1 FROM turns l WHERE l.id = t.joined AND l.state = 'queued')
                 ORDER BY id LIMIT 1";
             let next = connection
                 .prepare_cached(sql)?
-                .query_row([at], |row| {
+                .query_row(params![at, of_one], |row| {
                     Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
                 })
                 .optional()?;
@@ -725,6 +732,7 @@ pub(crate) fn begin(
             switched,
             asked: team::asked_by(connection, answer_seq)?,
             adjustments: Vec::new(),
+            news: watches::news_in(connection, id)?.map(Box::new),
             sourced: false,
         },
         errand,

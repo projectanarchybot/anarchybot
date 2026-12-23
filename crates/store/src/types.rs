@@ -6,7 +6,7 @@ use rusqlite::{
 };
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de::Error};
 
-use crate::{Adjustment, KeptBriefing, Over, Recalled, StepBrief, Via};
+use crate::{Adjustment, KeptBriefing, News, Over, Recalled, StepBrief, Via};
 
 const LONGEST_ID: usize = 64;
 
@@ -351,6 +351,8 @@ text_enums! {
         Adjust = "adjust",
         /// A flow that asks before its next step.
         Step = "step",
+        /// A plan shown before a long work.
+        Plan = "plan",
     }
     StepStatus {
         Running = "running",
@@ -426,7 +428,7 @@ text_enums! {
     /// The language of who reads what the server writes by itself.
     Language { Pt = "pt", En = "en" }
     /// How the person is told of things while away.
-    NoticeWay { Push = "push", Telegram = "telegram" }
+    NoticeWay { Push = "push", Telegram = "telegram", Whatsapp = "whatsapp" }
     /// Told from the content of a file, never from its name.
     AttachmentKind { Image = "image", Text = "text", Other = "other" }
 }
@@ -726,6 +728,9 @@ pub struct Message {
     /// What was changed of the program in this answer, and the rows that go with it.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub adjustments: Vec<Adjustment>,
+    /// Of an answer of a watch, the change that began it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub news: Option<Box<News>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -968,6 +973,25 @@ pub struct Attachment {
     /// The message it is the voice of, when the person spoke instead of writing.
     #[serde(rename = "saidIn", skip_serializing_if = "Option::is_none")]
     pub said_in: Option<MessageId>,
+    /// Of a file a bot made.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub made: Option<MadeFile>,
+}
+
+/// Where a file a bot delivered belongs and where it came from.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MadeFile {
+    /// The answer it was delivered with.
+    pub message: MessageId,
+    /// What it is, in one line.
+    pub detail: String,
+    pub sources: Vec<Site>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Site {
+    pub url: String,
+    pub title: String,
 }
 
 impl Attachment {

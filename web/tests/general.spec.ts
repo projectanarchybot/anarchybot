@@ -1,0 +1,79 @@
+import { expect, test, type Page } from '@playwright/test'
+import { card, dialog } from './regions'
+
+
+async function openSettings(page: Page) {
+  await page.goto('/?scene=still#/configuracoes')
+  await expect(card(page, 'O programa')).toBeVisible()
+}
+
+test('the program says its version, is looked for and restarts once the bots end', async ({ page }) => {
+  await openSettings(page)
+  const program = card(page, 'O programa')
+  await expect(program).toContainText('Em dia')
+  await expect(program).toContainText('Versão 1.4')
+  await expect(program).toContainText('Procurada hoje, 6:00')
+
+  await program.getByRole('switch', { name: 'Atualizar sozinho' }).uncheck()
+  await expect(program.getByRole('switch', { name: 'Atualizar sozinho' })).not.toBeChecked()
+  await program.getByRole('button', { name: 'Procurar' }).click()
+  await expect(program).not.toContainText('Procurada hoje, 6:00')
+
+  await program.getByRole('button', { name: 'Reiniciar' }).click()
+  const asked = dialog(page, 'Reiniciar agora?')
+  await expect(asked).toContainText('Tobias está trabalhando em “conferindo os preços”')
+  await asked.getByRole('button', { name: 'Esperar' }).click()
+  await expect(asked).toHaveCount(0)
+  await expect(program).toContainText('Esperando os bots terminarem')
+})
+
+test('what runs behind is shown with its bot and stopped', async ({ page }) => {
+  await openSettings(page)
+  const running = card(page, 'Rodando por trás')
+  await expect(running).toContainText('Tobias, há 2 h')
+  await expect(running).toContainText('Dora, há 4 min')
+
+  await running.getByRole('button', { name: 'Parar Servidor da planilha' }).click()
+
+  await expect(running).not.toContainText('Servidor da planilha')
+  await expect(running).toContainText('Baixando as receitas')
+})
+
+test('the pace of the bots and the time zone are picked', async ({ page }) => {
+  await openSettings(page)
+  const pace = card(page, 'Ritmo dos bots')
+  await expect(pace).toContainText('Automático, 4 neste computador')
+
+  await pace.getByRole('button', { name: 'Mudar quantos ao mesmo tempo' }).click()
+  const form = dialog(page, 'Quantos ao mesmo tempo')
+  await form.getByRole('radio', { name: '2' }).check()
+  await form.getByRole('button', { name: 'Salvar' }).click()
+  await expect(pace).toContainText('2 de cada vez')
+
+  const plan = pace.getByRole('switch', { name: 'Plano antes do trabalho longo' })
+  await plan.uncheck()
+  await expect(plan).not.toBeChecked()
+
+  const zone = card(page, 'Horário').getByRole('combobox', { name: 'Fuso' })
+  await zone.selectOption('Asia/Tokyo')
+  await expect(zone).toHaveValue('Asia/Tokyo')
+})
+
+test('a default is changed for the followers, who has its own way is matched, and it is undone', async ({ page }) => {
+  await openSettings(page)
+  await page.getByRole('switch', { name: 'Modo avançado' }).check()
+  const defaults = card(page, 'Padrão dos bots')
+  await expect(defaults).toContainText('Seguido por 9 de 11')
+  await expect(defaults).toContainText('Seguido por 11 de 11')
+  await expect(defaults).toContainText('Seguido por 6 de 11')
+
+  await defaults.getByRole('button', { name: 'Ver: Mexer em arquivos' }).click()
+  const form = dialog(page, 'Mexer em arquivos')
+  await expect(form).toContainText('6 bots mudam agora.')
+  await form.getByRole('button', { name: 'Igualar Ivo' }).click()
+  await form.getByRole('button', { name: 'Mudar 7' }).click()
+
+  await expect(defaults).toContainText('Seguido por 10 de 11')
+  await defaults.getByRole('button', { name: 'Desfazer a última mudança' }).click()
+  await expect(defaults).toContainText('Seguido por 6 de 11')
+})
