@@ -1236,7 +1236,7 @@ impl Session {
             };
             sender.send(reply(
                 request,
-                settings.map(|it| Some(Payload::Settings(it))),
+                settings.map(|it| Some(Payload::Settings(Box::new(it)))),
             ));
         });
     }
@@ -1343,7 +1343,7 @@ impl Session {
         self.app.viewers.end_browser(&id);
         self.app.preview.end_browser(&id);
         let settings = settings::read(&self.app, &self.who, false).await;
-        let done = settings.map(|it| Some(Payload::Settings(it)));
+        let done = settings.map(|it| Some(Payload::Settings(Box::new(it))));
         let ended_itself = done.is_ok() && id == self.who.browser;
         self.tab.send(reply(request, done));
         // Its own tab goes only after it has the answer.

@@ -154,7 +154,7 @@ mod tests {
         assert!(buttons[0].data.len() <= 64, "{}", buttons[0].data);
         let chosen = Some(Meant::Request(id, Answer::Once, Some(11)));
         assert_eq!(meant(&buttons[0].data), chosen);
-        for wrong in ["", "a", "q:abc", "always:abc", "a:not valid", "x:no"] {
+        for wrong in ["", "a", "q:abc", "always:abc", "a:not valid", "x:not valid"] {
             assert_eq!(meant(wrong), None, "{wrong}");
         }
         let item = ItemId::random();

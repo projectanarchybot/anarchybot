@@ -975,7 +975,7 @@ pub(crate) enum Payload {
     Persona(Persona),
     Handoffs(Vec<Handoff>),
     Proposals(Vec<Profile>),
-    Settings(Settings),
+    Settings(Box<Settings>),
     AccountLimits(Vec<AccountLimit>),
     Voice(VoiceStatus),
     CallId(CallId),

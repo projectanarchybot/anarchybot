@@ -231,8 +231,11 @@ async fn a_service_that_refuses_or_is_flooded_does_not_stop_the_bot() -> Result<
     // Refused for good, it is not.
     fake.refuse("sendMessage", 403, json!({"ok": false}))?;
     told(&fake, typed(PERSON, "echo dois"), 4).await?;
+    // The answer did not go: a short notice that there is one is tried instead.
+    let notice = fake.called("sendMessage", 5).await?;
+    assert_eq!(notice["text"], "Nina: Respondeu");
     assert_eq!(
-        told(&fake, typed(PERSON, "echo tres"), 5).await?,
+        told(&fake, typed(PERSON, "echo tres"), 6).await?,
         "Nina: tres"
     );
 
@@ -267,29 +270,34 @@ async fn each_person_has_their_own_chat_until_they_leave() -> Result<()> {
         fake.hear("message", typed(BIA, "echo dela")),
     );
     mine.and(theirs)?;
+    // What another than the owner writes is told to the bot with their name, so the imitated
+    // tool repeats it whole.
+    let hers = |sent: &Value| sent.to_string().contains("echo dela");
     first_in(&fake, PERSON, |sent| sent["text"] == "Nina: meu").await?;
-    first_in(&fake, BIA, |sent| sent["text"] == "Nina: dela").await?;
+    first_in(&fake, BIA, hers).await?;
     // Whose house it is hears that there was an answer, never what another asked.
-    ensure!(!said(&fake, PERSON).contains(&"Nina: dela".to_owned()));
-    ensure!(!said(&fake, BIA).contains(&"Nina: meu".to_owned()));
+    let mentions = |who, word: &str| said(&fake, who).iter().any(|text| text.contains(word));
+    ensure!(!mentions(PERSON, "dela") && !mentions(BIA, "meu"));
     fake.hear("message", typed(STRANGER, "echo intruso"))
         .await?;
     assert_eq!(said(&fake, STRANGER), Vec::<String>::new());
 
-    // Put out of the house with a request waiting, nothing of theirs counts.
-    fake.hear("message", typed(BIA, "use bash make")).await?;
-    let (nth, asked) = first_in(&fake, BIA, with_buttons).await?;
+    // Put out of the house with a list in hand, nothing of theirs counts.
+    let item = json!({"kind": "entry", "title": "leite"});
+    team.tab
+        .done(json!({"type": "saveItem", "item": item}))
+        .await?;
+    fake.hear("message", typed(BIA, "/lista")).await?;
+    let (nth, list) = first_in(&fake, BIA, with_buttons).await?;
     let id = person(&mut team.tab, "Bia").await?;
     let remove = json!({"type": "removePerson", "id": id});
     team.tab.done(remove).await?;
     let so_far = said(&fake, BIA).len();
-    fake.hear(
-        "callback_query",
-        pressed(BIA, &json!(nth), &keys(&asked)[0]),
-    )
-    .await?;
-    fake.hear("message", typed(BIA, "echo voltei")).await?;
+    fake.hear("callback_query", pressed(BIA, &json!(nth), &keys(&list)[0]))
+        .await?;
+    fake.hear("message", typed(BIA, "/lista")).await?;
     assert_eq!(fake.calls("answerCallbackQuery"), Vec::<Value>::new());
+    assert_eq!(fake.calls("editMessageText"), Vec::<Value>::new());
     assert_eq!(said(&fake, BIA).len(), so_far);
     team.running.server.shutdown().await;
     Ok(())

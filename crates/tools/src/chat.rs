@@ -310,7 +310,7 @@ mod tests {
 
     #[test]
     fn a_long_answer_is_cut_where_paragraphs_end() {
-        let paragraph = "palavra ".repeat(300);
+        let paragraph = "palavra ".repeat(200);
         let long = [paragraph.trim(); 5].join("\n\n");
 
         let cut = pieces(&long);
