@@ -268,7 +268,11 @@ impl App {
         // Not given up halfway when the server stops: the files are changed whole or not at all.
         self.tasks.spawn(async move {
             match app.updated().await {
-                Ok(true) => app.program.restart.cancel(),
+                // The new one starts as any restart does: when no bot is at work.
+                Ok(true) => {
+                    app.program.done(None);
+                    app.restart(false);
+                }
                 Ok(false) => app.program.done(None),
                 Err(problem) => app.program.done(Some(problem)),
             }

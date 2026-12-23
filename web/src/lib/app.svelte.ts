@@ -1,6 +1,7 @@
 import { createContext, untrack } from 'svelte'
 import { MediaQuery, SvelteMap } from 'svelte/reactivity'
 import type { CallSession } from '../calls/session.svelte'
+import { outside } from './outside.svelte'
 import { choosable } from './agents'
 import { begin } from './begin'
 import { roughNow } from './clock.svelte'
@@ -561,6 +562,7 @@ export class App {
   #receive(event: ServerEvent): void {
     if (event.type === 'workspace') {
       this.workspace = event.workspace
+      outside.loads = event.workspace.loadsOutside === true
       return
     }
     if (event.type === 'appearance') return wear(event)

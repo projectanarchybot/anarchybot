@@ -105,6 +105,7 @@ const en: Words = {
     handover: ['Waiting for you at', 'Handed to you', 'Hand to you'],
     step: ['Beginning', 'Began', 'Begin'],
     adjust: ['Changing', 'Changed', 'Change'],
+    plan: ['Planning', 'Planned', 'Plan'],
   },
   requestNames: {
     step: 'Begin the step',
@@ -119,6 +120,7 @@ const en: Words = {
     fill: 'Write in the browser',
     handover: 'Hand the browser to you',
     adjust: 'Change a setting',
+    plan: 'Start a long work',
   },
   panelNames: { terminal: 'Terminal', preview: 'App preview', browser: 'Browser' },
   refusal: {

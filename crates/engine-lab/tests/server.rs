@@ -14,6 +14,8 @@ mod conversations;
 mod entering;
 #[path = "server/files.rs"]
 mod files;
+#[path = "server/general.rs"]
+mod general;
 #[path = "server/history.rs"]
 mod history;
 #[path = "server/items.rs"]
