@@ -6,9 +6,7 @@ use anyhow::{Context, Result};
 use engine_lab::{Team, request};
 use tokio::sync::broadcast::Receiver;
 
-use super::{
-    ENGINES, ask, last_text, messages, team_of_one, until_done, until_stopped, until_text,
-};
+use super::{ENGINES, ask, messages, team_of_one, until_done, until_stopped, until_text};
 
 /// A conversation with an agent that is in the middle of answering `first`.
 async fn answering(
@@ -95,8 +93,10 @@ async fn what_was_not_read_is_not_lost_by_a_restart() -> Result<()> {
     let team = team.restart().await?;
 
     let mut events = team.core.watch();
-    // The answer that goes on after the restart takes it in.
-    if !last_text(&team, &id).await?.contains("depois") {
+    // The answer that goes on after the restart takes it in: the words are the person's too.
+    let kept = messages(&team, &id).await?;
+    let answered = |last: &Message| last.agent_id.is_some() && last.text.contains("depois");
+    if !kept.last().is_some_and(answered) {
         until_done(&mut events, &id, &nina).await?;
     }
     assert_eq!(messages(&team, &id).await?.len(), 4);

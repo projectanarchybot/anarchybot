@@ -12,12 +12,14 @@ mod automations;
 mod away;
 mod backup;
 mod board;
+mod briefing;
 mod browsers;
 mod calendar;
 mod changes;
 mod checks;
 mod connectors;
 mod conversations;
+mod day;
 mod documents;
 mod error;
 mod facts;
@@ -38,6 +40,7 @@ mod people;
 mod preferences;
 mod proposals;
 mod readers;
+mod resting;
 mod routines;
 mod schema;
 mod search;
@@ -77,10 +80,12 @@ pub use automations::{
 };
 pub use backup::{Backup, back_up, backups, restore};
 pub use board::Start;
+pub use briefing::{Briefing, Kept as KeptBriefing};
 pub use browsers::Browser;
 pub use calendar::{CalendarObject, CalendarSource, CalendarSync, KeptObject};
 pub use connectors::Connector;
 pub use conversations::{Removed, Sent};
+pub use day::{Around, DayKept};
 pub use documents::{Document, DocumentFound};
 pub use error::StoreError;
 pub use facts::{Fact, Former, PIN_ROOM};
@@ -110,6 +115,7 @@ pub use proposals::{
     Kept, KeptNote, MemoryOverview, NewNote, Note, NoteCount, PageListing, Proposal,
     ProposalAnswer, ProposedPage,
 };
+pub use resting::{Recalled, Resting};
 pub use routines::{Check, Fired, Firing, Routine, RoutinePlan, RoutineRun, Rules, When};
 pub use schema::VERSION as SCHEMA_VERSION;
 pub use search::{Found, Within};
@@ -125,7 +131,7 @@ pub use turns::Next;
 pub use types::{
     AccountId, Agent, AgentId, AgentTurn, Answer, AnswerLength, Answered, Approval, ApprovalId,
     AskBefore, Asked, AskedBy, Attached, Attachment, AttachmentId, AttachmentKind, AutomationId,
-    AutomationState, Autonomy, Before, BrowserId, CalendarId, CalendarKind, Ceiling, Changed,
+    AutomationState, Autonomy, Before, BrowserId, CalendarId, CalendarKind, Care, Ceiling, Changed,
     Chosen, Color, ConnectorError, ConnectorId, Conversation, ConversationId, ConversationSummary,
     CutBy, DEEPEST, Down, Engine, Errand, Exact, FactSubject, Failure, FailureKind, FindingId,
     FindingKind, FlowId, FlowRunId, FolderId, GroupId, Guard, Interrupted, InvalidId, InvitationId,

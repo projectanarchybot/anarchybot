@@ -9,7 +9,7 @@ use serde::Serialize;
 
 use crate::{
     AgentId, ConversationId, FactSubject, Learned, NoteId, Sight, Source, Store, StoreError,
-    items::SEEN,
+    briefing::Told, items::SEEN,
 };
 
 const DAY: i64 = 24 * 60 * 60 * 1000;
@@ -107,6 +107,7 @@ impl Store {
                     pin_fits(connection, sight.as_ref(), &id, &text)?;
                 }
                 keep_former(connection, &id, &current.text, current.since, at)?;
+                current.told.forget(connection)?;
             }
             let sql = "UPDATE memory_notes SET text = ?2, subject = coalesce(?3, subject),
                     at = CASE WHEN text = ?2 THEN at ELSE ?4 END,
@@ -141,6 +142,10 @@ impl Store {
             let current = seen(connection, sight.as_ref(), &id)?;
             if pinned && !current.pinned {
                 pin_fits(connection, sight.as_ref(), &id, &current.text)?;
+            }
+            // The other bots are no longer told of it.
+            if current.pinned && !pinned && !current.everyone {
+                current.told.forget(connection)?;
             }
             let sql = "UPDATE memory_notes SET pinned = ?2, used_at = ?3,
                     archived_at = CASE WHEN ?2 THEN NULL ELSE archived_at END
@@ -295,6 +300,8 @@ pub(crate) struct Current {
     pub(crate) text: String,
     pub(crate) since: i64,
     pinned: bool,
+    everyone: bool,
+    pub(crate) told: Told,
 }
 
 pub(crate) fn seen(
@@ -302,7 +309,10 @@ pub(crate) fn seen(
     sight: Option<&crate::PersonId>,
     id: &NoteId,
 ) -> Result<Current, StoreError> {
-    let sql = format!("SELECT text, at, pinned FROM memory_notes WHERE id = ?2 AND {SEEN}");
+    let sql = format!(
+        "SELECT text, at, pinned, everyone, agent_id, owner, everyone OR pinned
+        FROM memory_notes WHERE id = ?2 AND {SEEN}"
+    );
     connection
         .prepare_cached(&sql)?
         .query_row(params![sight, id], |row| {
@@ -310,6 +320,8 @@ pub(crate) fn seen(
                 text: row.get(0)?,
                 since: row.get(1)?,
                 pinned: row.get(2)?,
+                everyone: row.get(3)?,
+                told: Told::read(row, 4)?,
             })
         })
         .optional()?

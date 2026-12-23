@@ -24,6 +24,7 @@ mod roles;
 mod session;
 mod settings;
 mod terminal;
+mod voice;
 mod wire;
 mod workspace;
 
@@ -111,6 +112,8 @@ pub struct Config {
     pub sign_in_with: Option<String>,
     /// The tools work with API keys alone, and signing in to them is not offered.
     pub keys_only: bool,
+    /// See [`anarchy_core::Settings::search_tools`].
+    pub search_tools: bool,
     /// How often an open tab is asked for a sign of life. [`PING_EVERY`] unless testing.
     pub ping_every: Duration,
     /// Another address of the Telegram bot API, to test with.
@@ -123,6 +126,8 @@ pub struct Config {
     pub browser_data: Option<PathBuf>,
     /// Off only inside a container.
     pub browser_sandbox: bool,
+    /// The program that hears and speaks. Without one, nothing is offered to talk with.
+    pub voice: Option<PathBuf>,
 }
 
 /// What the parts of a running server share.
@@ -218,6 +223,7 @@ impl Server {
         }
         settings.sign_in_with = config.sign_in_with;
         settings.keys_only = config.keys_only;
+        settings.search_tools = config.search_tools;
         settings.public_only = access.is_public();
         if let Some(profiles) = config.browser_data {
             settings.browsing.profiles = profiles;
@@ -235,6 +241,7 @@ impl Server {
             home: config.home.clone(),
             added: Vec::new(),
         };
+        settings.voice = config.voice;
         settings.browsing.program = config.browser;
         settings.browsing.sandbox = config.browser_sandbox;
         settings.browsing.find.clone_from(&config.find);

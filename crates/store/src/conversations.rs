@@ -49,6 +49,26 @@ impl Store {
         self.writer.write(change).await
     }
 
+    /// What a message says, to be spoken.
+    ///
+    /// # Errors
+    ///
+    /// Fails when there is no such message.
+    pub async fn message_text(
+        &self,
+        id: MessageId,
+    ) -> Result<(ConversationId, String), StoreError> {
+        self.read(move |connection| {
+            let sql = "SELECT conversation_id, text FROM messages WHERE id = ?1";
+            connection
+                .prepare_cached(sql)?
+                .query_row([&id], |row| Ok((row.get(0)?, row.get(1)?)))
+                .optional()?
+                .ok_or(StoreError::NotFound("message"))
+        })
+        .await
+    }
+
     /// Adds a message, and puts who answers in the queue.
     ///
     /// # Errors
@@ -504,7 +524,8 @@ pub(crate) fn remove(
         .prepare_cached(sql)?
         .query_map([id], |row| row.get(0).map(TurnId))?
         .collect::<rusqlite::Result<_>>()?;
-    let sql = "SELECT session FROM sessions WHERE conversation_id = ?1 AND engine = ?2";
+    let sql =
+        "SELECT session FROM sessions WHERE conversation_id = ?1 AND engine = ?2 AND session <> ''";
     let sessions = connection
         .prepare_cached(sql)?
         .query_map(params![id, Engine::Claude], |row| row.get(0))?

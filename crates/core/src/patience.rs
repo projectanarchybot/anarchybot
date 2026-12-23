@@ -31,6 +31,27 @@ impl Default for Patience {
     }
 }
 
+/// When a quiet conversation is summarized.
+#[derive(Debug, Clone, Copy)]
+pub struct Summaries {
+    /// How long it must have been quiet.
+    pub after: Duration,
+    /// Past this long quiet, the service may have forgotten the beginning.
+    pub too_late: Duration,
+    /// Only one at least this big pays for its summary.
+    pub least_tokens: u64,
+}
+
+impl Default for Summaries {
+    fn default() -> Self {
+        Self {
+            after: Duration::from_secs(45 * 60),
+            too_late: Duration::from_secs(58 * 60),
+            least_tokens: 40_000,
+        }
+    }
+}
+
 /// The growing pauses between tries while a service is down.
 #[derive(Debug, Clone, Copy)]
 pub struct Retries {

@@ -3,7 +3,7 @@ import type { IconSource } from '../ui/icons'
 import { more } from '../ui/moreIcons'
 
 /** Every card of the settings. The ones that are not a group show on a phone inside another screen. */
-export type CardName = SettingsGroup | 'aperto' | 'tema' | 'idioma' | 'onde' | 'instalar'
+export type CardName = SettingsGroup | 'aperto' | 'tema' | 'idioma' | 'onde' | 'instalar' | 'voz'
 
 type Look = { icon: IconSource; tone: 'blue' | 'violet' | 'green' | 'orange' }
 
@@ -28,4 +28,5 @@ export const groupLooks: Record<CardName, Look> = {
   aperto: { icon: more.lifeBuoy, tone: 'green' },
   tema: { icon: more.sunMoon, tone: 'violet' },
   idioma: { icon: more.languages, tone: 'green' },
+  voz: { icon: 'mic', tone: 'blue' },
 }

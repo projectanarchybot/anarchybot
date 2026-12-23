@@ -159,6 +159,7 @@ async fn read(app: &App, common: &Common, shown: &ProjectUse) -> Result<Utf8Byte
     let workspace = Workspace {
         people: &people,
         browser: app.core.has_browser(),
+        voice: app.core.voice_on().map(|on| if on { "on" } else { "off" }),
         project: listing(shown).project,
         projects: common.projects.iter().map(listing).collect(),
         agents: common

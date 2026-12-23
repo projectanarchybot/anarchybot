@@ -50,6 +50,7 @@
   const newConversation = later(() => import('./NewConversation.svelte'))
   const folderDialog = later(() => import('./projects/FolderDialog.svelte'))
   const assembleDialog = later(() => import('./team/AssembleDialog.svelte'))
+  const shareSheet = lazy(() => import('./share/ShareSheet.svelte'))
 
   onMount(fetchRest)
 
@@ -71,7 +72,7 @@
 
   /** The pages that show whom to talk to beside them. */
   const talking = $derived(
-    ['home', 'chats', 'conversation', 'browser', 'folder'].includes(app.route.page) || (app.route.page === 'agents' && !app.advanced),
+    ['home', 'share', 'chats', 'conversation', 'browser', 'folder'].includes(app.route.page) || (app.route.page === 'agents' && !app.advanced),
   )
   /** On a phone the contacts are a screen of their own. */
   const listing = $derived(narrow.current && app.route.page === 'chats')
@@ -168,7 +169,7 @@
         <AppBar />
         {#if talking}<Contacts {workspace} />{/if}
       {/if}
-      {#if app.route.page === 'home'}
+      {#if app.route.page === 'home' || app.route.page === 'share'}
         {#await homePage() then { default: HomePage }}<HomePage {workspace} />{/await}
       {:else if app.route.page === 'apps'}
         {@render appList(workspace)}
@@ -218,6 +219,9 @@
     </div>
   {/if}
 
+  {#if app.route.page === 'share' && app.participates}
+    {#await shareSheet() then { default: ShareSheet }}<ShareSheet {workspace} />{/await}
+  {/if}
   {#if app.composing && app.participates}
     {#await newConversation() then { default: NewConversation }}<NewConversation {workspace} />{/await}
   {/if}

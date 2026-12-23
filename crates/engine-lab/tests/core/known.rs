@@ -1,6 +1,7 @@
 //! What is known of the person: supposed marks, tidying, import and conversations that keep
 //! nothing.
 
+use anarchy_core::SpokenLanguage;
 use anarchy_store::{Fact, Learned, PersonId, ProjectId, Sight, Verdict};
 use anyhow::Context;
 use serde_json::json;
@@ -101,9 +102,15 @@ async fn tidying_asks_only_with_candidates_and_only_once_a_week() -> Result<()> 
     let finding = found.first().context("nothing found")?;
     assert_eq!(finding.suggestion, "Junto");
 
+    let before = ask(&team, &id, &nina, "session").await?;
     team.core
         .answer_finding(PersonId::owner(), finding.id.clone(), Verdict::Join)
         .await?;
+    let after = ask(&team, &id, &nina, "session").await?;
+    assert_ne!(
+        after.split_whitespace().last(),
+        before.split_whitespace().last()
+    );
     let joined = facts(&team).await?;
     assert_eq!(joined.len(), 1);
     assert_eq!(joined[0].text, "Junto");
@@ -182,6 +189,17 @@ async fn a_conversation_that_keeps_nothing_leaves_no_trace() -> Result<()> {
     assert_eq!(mine[0].conversation.title, "");
     let other = joined(&team, "Lia").await?;
     assert!(team.core.reach(&other, &id).is_err());
+    // Nor is it heard into nor spoken out for them.
+    let heard = team.core.upload(id.clone(), "voz.wav", other.clone()).await;
+    assert!(heard.is_err());
+    let said = team.core.open(id.clone(), 10).await?.latest.messages.pop();
+    let said = said.context("nothing said")?.id;
+    let spoken = team
+        .core
+        .speak(other.clone(), said, SpokenLanguage::Pt)
+        .await;
+    let refusal = spoken.err().context("spoken to another")?;
+    assert!(refusal.to_string().contains("conversation"), "{refusal}");
     assert!(
         team.core
             .unkept_conversations(project, other)

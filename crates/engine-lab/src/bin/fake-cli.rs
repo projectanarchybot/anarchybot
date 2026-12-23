@@ -13,7 +13,7 @@ use std::{
     process::{Command, Stdio, exit},
     sync::{
         Arc, Mutex, MutexGuard, PoisonError,
-        atomic::{AtomicBool, AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
         mpsc,
     },
     thread,
@@ -126,10 +126,11 @@ fn told(said: &mpsc::Receiver<Told>, stop: &AtomicBool) -> Option<Told> {
     None
 }
 
-/// What it was asked, without the line of the time that ends every turn, which no test can know.
-fn without_the_time(prompt: &str) -> &str {
-    let time = prompt.rsplit_once("\n\n[Now for the person: ");
-    time.map_or(prompt, |(asked, _)| asked)
+/// What it was asked, and apart from it what ends every turn: the day, which begins with the time
+/// no test can know.
+fn without_the_day(prompt: &str) -> (&str, &str) {
+    let day = prompt.rsplit_once("\n\n[Now for the person: ");
+    day.unwrap_or((prompt, ""))
 }
 
 /// Tells one use of a tool from another, in the whole process.
@@ -150,6 +151,8 @@ enum End {
 
 struct Turn<'a> {
     prompt: &'a str,
+    /// What it was told of the day.
+    day: &'a str,
     /// What the engine was told about the session: the flag and id, or the thread.
     session: &'a str,
     stop: &'a AtomicBool,
@@ -165,6 +168,8 @@ struct Turn<'a> {
     service: &'a str,
     /// The model it was told to answer with.
     model: &'a str,
+    /// How hard it was told to think.
+    effort: &'a str,
     /// Sends one piece of the answer.
     say: &'a dyn Fn(&str),
     /// Uses a tool on something, asking first. Returns whether it was allowed.
@@ -247,6 +252,26 @@ impl Turn<'_> {
             (self.say)(&format!("resumed: {}", self.session));
             return End::Completed;
         }
+        // The notes of a session that rests. Those of one called Tarda never end.
+        if self.prompt.starts_with("This conversation has gone quiet") {
+            while self.told.contains("You are Tarda,") && !self.stop.load(Ordering::Acquire) {
+                thread::sleep(Duration::from_millis(5));
+            }
+            let copy = std::env::args().any(|arg| arg == "--fork-session");
+            (self.say)(if copy {
+                "Notes of the copy."
+            } else {
+                "Notes of the session itself."
+            });
+            return End::Completed;
+        }
+        // What a summary left comes before the message: `recite` in it repeats all.
+        if self.prompt.starts_with("[Earlier in this conversation")
+            && self.prompt.contains("recite")
+        {
+            (self.say)(self.prompt);
+            return End::Completed;
+        }
         // Talks until stopped, also when it comes back after a restart, and not when the person
         // asks again.
         if self.prompt.contains(FOR_EVER)
@@ -324,7 +349,12 @@ impl Turn<'_> {
             // Uses one of them: `tool name {"an":"input"}`.
             "tool" => {
                 let (name, input) = argument.split_once(' ').unwrap_or((argument, "{}"));
-                let input = serde_json::from_str(input).unwrap_or_default();
+                // What is told after the message, as a change of the memory, is not part of it.
+                let input = serde_json::Deserializer::from_str(input)
+                    .into_iter()
+                    .next()
+                    .and_then(Result::ok)
+                    .unwrap_or_default();
                 let (text, ok) = (self.call)(name, &input);
                 (self.say)(&format!("{} {text}", if ok { "ok:" } else { "error:" }));
                 // Interrupted while the tool was still out, it ends as such.
@@ -374,7 +404,30 @@ impl Turn<'_> {
                 (self.say)(&format!("{} ", unix_nanos()));
             }),
             "flood" => (0..count).for_each(|_| (self.say)("word ")),
+            // What the request is made of, in characters.
+            "sizes" => {
+                (self.offered)();
+                let (rules, memory) = self
+                    .told
+                    .split_at(self.told.find("The team keeps").unwrap_or(self.told.len()));
+                let tools = LISTED.load(Ordering::Relaxed);
+                (self.say)(&format!(
+                    "{} {tools} {} {}",
+                    rules.len(),
+                    memory.len(),
+                    self.day.len()
+                ));
+            }
+            "effort" => (self.say)(&format!("effort: {}", self.effort)),
             "pid" => (self.say)(&std::process::id().to_string()),
+            // Says the conversation became this big, as Claude Code tells with each answer.
+            "big" => {
+                let message = json!({"content": [], "usage": {"input_tokens": count}});
+                let line =
+                    json!({"type": "assistant", "message": message, "parent_tool_use_id": null});
+                emit(&line.to_string());
+                (self.say)("ok");
+            }
             "env" => {
                 let names: Vec<_> = std::env::vars_os()
                     .map(|(name, _)| name.to_string_lossy().into_owned())
@@ -395,6 +448,7 @@ impl Turn<'_> {
             }
             "session" => (self.say)(self.session),
             "told" => (self.say)(self.told),
+            "day" => (self.say)(self.day),
             // Writes, deletes and commits as an agent with commands would.
             "sh" => (self.say)(if shell(self.folder, argument) {
                 "done"
@@ -584,6 +638,11 @@ fn claude() -> io::Result<()> {
         .find(|pair| pair[0] == "--model")
         .map(|pair| pair[1].clone())
         .unwrap_or_default();
+    let mut effort = args
+        .windows(2)
+        .find(|pair| pair[0] == "--effort")
+        .map(|pair| pair[1].clone())
+        .unwrap_or_default();
     let stop = Arc::new(AtomicBool::new(false));
     let answers = Answers::default();
     let mut turns = 0_u32;
@@ -602,6 +661,10 @@ fn claude() -> io::Result<()> {
                     Some(limits) => told = limits,
                     None => continue,
                 },
+                Some("apply_flag_settings") => {
+                    let level = &message["request"]["settings"]["effortLevel"];
+                    effort = level.as_str().unwrap_or_default().to_owned();
+                }
                 _ => stop.store(true, Ordering::Release),
             }
             let response = json!({
@@ -647,23 +710,24 @@ fn claude() -> io::Result<()> {
         let read_also = read_also.clone();
         let told = told.clone();
         let model = model.clone();
+        let effort = effort.clone();
         let answers = answers.clone();
         let (sender, said) = mpsc::channel();
         saying = Some(sender);
         running = Some(thread::spawn(move || {
-            let prompt = message["message"]["content"][0]["text"]
-                .as_str()
-                .map_or("", without_the_time);
+            let text = message["message"]["content"][0]["text"].as_str();
+            let (prompt, day) = without_the_day(text.unwrap_or_default());
             let given = ClaudeGiven {
                 session: &session,
                 read_also: &read_also,
                 told: &told,
                 model: &model,
+                effort: &effort,
                 number: turns,
                 has_tools,
                 said,
             };
-            claude_turn(prompt, &given, &stop, &answers);
+            claude_turn((prompt, day), &given, &stop, &answers);
         }));
     }
     Ok(())
@@ -724,12 +788,16 @@ fn mcp(answers: &Answers, method: &str, id: Option<u64>, params: &Value) -> Valu
 }
 
 /// Meets the server and lists its tools, as Claude Code does when it starts.
+/// How many characters the tools last listed take.
+static LISTED: AtomicUsize = AtomicUsize::new(0);
+
 fn claude_offered(answers: &Answers) -> Vec<String> {
     let hello = json!({"protocolVersion": "2025-11-25", "capabilities": {}});
     mcp(answers, "initialize", Some(0), &hello);
     mcp(answers, "notifications/initialized", None, &json!({}));
     let listed = mcp(answers, "tools/list", Some(1), &json!({}));
     let tools = listed["tools"].as_array().cloned().unwrap_or_default();
+    LISTED.store(listed["tools"].to_string().len(), Ordering::Relaxed);
     tools
         .iter()
         .filter_map(|tool| tool["name"].as_str().map(str::to_owned))
@@ -791,12 +859,18 @@ struct ClaudeGiven<'a> {
     read_also: &'a [String],
     told: &'a str,
     model: &'a str,
+    effort: &'a str,
     number: u32,
     has_tools: bool,
     said: mpsc::Receiver<Told>,
 }
 
-fn claude_turn(prompt: &str, given: &ClaudeGiven, stop: &AtomicBool, answers: &Answers) {
+fn claude_turn(
+    (prompt, day): (&str, &str),
+    given: &ClaudeGiven,
+    stop: &AtomicBool,
+    answers: &Answers,
+) {
     emit(&json!({"type": "system", "subtype": "init", "session_id": "fake"}).to_string());
     let say = |text: &str| {
         let delta = json!({"type": "text_delta", "text": text});
@@ -809,6 +883,7 @@ fn claude_turn(prompt: &str, given: &ClaudeGiven, stop: &AtomicBool, answers: &A
     let key = std::env::var("ANTHROPIC_API_KEY").ok();
     let end = Turn {
         prompt,
+        day,
         session: given.session,
         stop,
         folder: Path::new("."),
@@ -817,6 +892,7 @@ fn claude_turn(prompt: &str, given: &ClaudeGiven, stop: &AtomicBool, answers: &A
         told: given.told,
         service: "own",
         model: given.model,
+        effort: given.effort,
         say: &say,
         act: &|kind, target| claude_use(answers, kind, target),
         offered: &|| {
@@ -1111,11 +1187,11 @@ fn codex_turn(params: &Value, turn: &str, given: &Given, stop: &AtomicBool, answ
     let notify = |method: &str, params: Value| {
         emit(&json!({"method": method, "params": params}).to_string());
     };
-    let prompt = params["input"][0]["text"]
-        .as_str()
-        .map_or("", without_the_time);
+    let text = params["input"][0]["text"].as_str();
+    let (prompt, day) = without_the_day(text.unwrap_or_default());
     let end = Turn {
         prompt,
+        day,
         session: thread.as_str().unwrap_or_default(),
         stop,
         folder: Path::new(given.folder),
@@ -1125,6 +1201,7 @@ fn codex_turn(params: &Value, turn: &str, given: &Given, stop: &AtomicBool, answ
         service: given.service,
         // The last word of what the service of the thread is described by.
         model: given.service.rsplit(' ').next().unwrap_or_default(),
+        effort: params["effort"].as_str().unwrap_or_default(),
         say: &|text| {
             notify(
                 "item/agentMessage/delta",

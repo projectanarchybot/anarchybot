@@ -2,7 +2,10 @@
 
 use rusqlite::{Connection, OptionalExtension, Row, params, types::Type};
 
-use crate::{AgentId, PersonId, Persona, Store, StoreError};
+use crate::{
+    AgentId, PersonId, Persona, Store, StoreError,
+    briefing::{self, Whose},
+};
 
 /// How one person has the program.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
@@ -91,6 +94,18 @@ impl Store {
             StoreError::Sqlite(rusqlite::Error::ToSqlConversionFailure(error.into()))
         })?;
         let change = move |connection: &Connection| {
+            // What the person asked to be kept in mind and now takes out must not stay in mind.
+            let sql = "SELECT assistant_id, remember FROM preferences WHERE person_id = ?1";
+            let before: Option<(Option<AgentId>, String)> = connection
+                .query_row(sql, [&person_id], |row| Ok((row.get(0)?, row.get(1)?)))
+                .optional()?;
+            if let Some((Some(assistant), remembered)) = before
+                && remembered
+                    .lines()
+                    .any(|line| !persona.remember.lines().any(|kept| kept == line))
+            {
+                briefing::forget(connection, Whose::Agent(assistant.as_str()))?;
+            }
             let sql = "INSERT INTO preferences
                     (person_id, assistant_id, calls_me, manner, length, remember, subjects)
                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)

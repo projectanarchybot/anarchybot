@@ -1,0 +1,37 @@
+//! What the program does with a request. The real one is [`crate::Installed`]; tests have a fake
+//! one, so that no model is ever downloaded by them.
+
+use std::{future::Future, path::PathBuf, sync::Arc};
+
+use tokio::sync::mpsc::Sender;
+use tokio_util::sync::CancellationToken;
+
+use crate::protocol::{Failure, Status};
+
+pub trait Engine: Send + Sync + 'static {
+    fn status(&self) -> Status;
+
+    /// Downloads what is missing. [`Engine::status`] says it is doing so from the moment this
+    /// is called, and how far it is.
+    fn install(
+        self: Arc<Self>,
+        cancel: CancellationToken,
+    ) -> impl Future<Output = Result<(), Failure>> + Send + 'static;
+
+    fn remove(&self) -> impl Future<Output = Result<(), Failure>> + Send;
+
+    /// What was said in each recording, in the same order. `names` are of bots and people.
+    fn hear(
+        &self,
+        files: Vec<PathBuf>,
+        names: Vec<String>,
+    ) -> impl Future<Output = Result<Vec<String>, Failure>> + Send;
+
+    /// Sends the sound of one sentence, piece by piece as it is made. Ends early when nobody
+    /// takes it any more.
+    fn speak(
+        &self,
+        sentence: String,
+        sound: Sender<Vec<u8>>,
+    ) -> impl Future<Output = Result<(), Failure>> + Send;
+}

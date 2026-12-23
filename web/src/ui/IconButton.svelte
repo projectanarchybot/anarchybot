@@ -25,9 +25,11 @@
     pressed?: boolean
     /** The id of the popover it opens and closes. */
     popovertarget?: string
-    onclick?: () => void
+    onclick?: (event: MouseEvent) => void
+    /** For what is held down, as to talk. */
+    onpointerdown?: (event: PointerEvent) => void
   }
-  let { icon, label, look = 'bare', size = 40, iconSize = 18, href, type = 'button', disabled, pressed, popovertarget, onclick }: Props = $props()
+  let { icon, label, look = 'bare', size = 40, iconSize = 18, href, type = 'button', disabled, pressed, popovertarget, onclick, onpointerdown }: Props = $props()
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions (it is always a real link or a real button) -->
@@ -44,6 +46,9 @@
   aria-pressed={pressed}
   {popovertarget}
   {onclick}
+  {onpointerdown}
+  oncontextmenu={onpointerdown && ((event: Event) => event.preventDefault())}
+  style:touch-action={onpointerdown && 'none'}
 >
   <Icon name={icon} size={iconSize} />
 </svelte:element>

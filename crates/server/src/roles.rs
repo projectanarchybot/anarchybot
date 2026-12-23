@@ -43,6 +43,7 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::Subscribe { .. }
         | Command::Unsubscribe
         | Command::Usage { .. }
+        | Command::Voice
         | Command::Waits
         | Command::Watching { .. }
         | Command::WholeFile { .. } => Role::Viewer,
@@ -183,7 +184,10 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::SkillFolder { .. }
         | Command::Terminals
         | Command::TestProvider { .. }
-        | Command::UseAccount { .. } => Role::Owner,
+        | Command::UseAccount { .. }
+        | Command::VoiceCancel
+        | Command::VoiceInstall
+        | Command::VoiceRemove => Role::Owner,
     }
 }
 
@@ -229,7 +233,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 173);
+        assert_eq!(kinds.len(), 177);
         Ok(())
     }
 }

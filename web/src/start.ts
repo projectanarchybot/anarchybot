@@ -10,13 +10,15 @@ import { registerWorker } from './lib/worker'
 
 /** The made-up project is only downloaded when the address asks for one of its scenes. */
 async function connect(): Promise<Connection> {
-  const scene = new URLSearchParams(location.search).get('scene')
+  const address = new URLSearchParams(location.search)
+  const scene = address.get('scene')
   if (scene === null) {
     keepProgram()
     return new LiveServer(liveAddress(location))
   }
   const { DemoServer, readScene } = await import('./lib/demo/server')
-  return new DemoServer(readScene(scene))
+  const voice = address.get('voice')
+  return new DemoServer(readScene(scene), voice === 'off' || voice === 'on' || voice === 'unable' ? voice : undefined)
 }
 
 /** The service worker keeps the files of the program, and tells what was clicked in a notice. */

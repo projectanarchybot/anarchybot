@@ -314,10 +314,12 @@ impl Store {
                 keep_former(connection, &stays, &kept.text, kept.since, at)?;
                 let sql = "UPDATE memory_notes SET text = ?2, at = ?3 WHERE id = ?1";
                 connection.execute(sql, params![stays, suggestion, at])?;
+                kept.told.forget(connection)?;
             }
             let sql = "UPDATE memory_notes SET confirmed = 1, used_at = ?2 WHERE id = ?1";
             connection.execute(sql, params![stays, at])?;
             connection.execute("DELETE FROM memory_notes WHERE id = ?1", [&goes])?;
+            gone.told.forget(connection)?;
             let sql = "DELETE FROM memory_findings WHERE id = ?1";
             connection.execute(sql, [&id])?;
             Ok(())

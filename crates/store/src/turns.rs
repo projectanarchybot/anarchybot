@@ -2,13 +2,14 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 
 use crate::{
     Agent, AgentId, AgentTurn, Asked, ConversationId, CutBy, Down, Engine, Failure, FailureKind,
-    Interrupted, Line, Message, MessageId, ReadyToStart, StartedTurn, StepStatus, Store,
-    StoreError, SwitchWhy, Switched, TurnEnd, TurnId, TurnResult, TurnState, Via,
+    Interrupted, KeptBriefing, Line, Message, MessageId, PersonId, ReadyToStart, Recalled,
+    StartedTurn, StepStatus, Store, StoreError, SwitchWhy, Switched, TurnEnd, TurnId, TurnResult,
+    TurnState, Via,
     accounts::{self, model_of},
     agents::agent,
-    approvals, asker, attachments, automations, board,
+    approvals, asker, attachments, automations, board, briefing,
     conversations::{is_removed, touch},
-    flows, limits, routines, spending, steering, team,
+    flows, limits, resting, routines, spending, steering, team,
 };
 
 /// Times a turn cut by the server going down goes on by itself.
@@ -100,8 +101,10 @@ impl Store {
         &self,
         conversation_id: ConversationId,
         agent_id: AgentId,
+        person: PersonId,
         at: i64,
     ) -> Result<Option<ReadyToStart>, StoreError> {
+        let asker = person.to_string();
         self.read(move |connection| {
             let sql = "SELECT EXISTS (SELECT 1 FROM turns
                 WHERE conversation_id = ?1 AND state IN ('queued', 'running'))";
@@ -116,13 +119,17 @@ impl Store {
             }
             let agent = agent(connection, &agent_id)?;
             let via = via(connection, &agent)?;
-            let session = session(connection, &conversation_id, &agent, &via, None)?
-                .map(|(session, _)| session);
+            let (session, briefing) =
+                match session(connection, &conversation_id, &agent, &via, &asker, at)? {
+                    Some(kept) => (Some(kept.session), kept.briefing),
+                    None => (None, None),
+                };
             Ok(Some(ReadyToStart {
                 folder: folder(connection, &conversation_id, &agent)?,
                 agent,
                 via,
                 session,
+                briefing,
             }))
         })
         .await
@@ -133,7 +140,10 @@ impl Store {
     /// # Errors
     ///
     /// Fails when there is no such turn.
-    pub async fn whole_story(&self, turn: TurnId) -> Result<Vec<Line>, StoreError> {
+    pub async fn whole_story(
+        &self,
+        turn: TurnId,
+    ) -> Result<(Vec<Line>, Option<Recalled>), StoreError> {
         self.read(move |connection| {
             let sql = "SELECT conversation_id, agent_id, seen FROM turns WHERE id = ?1";
             let (conversation_id, agent_id, seen) = connection
@@ -141,7 +151,14 @@ impl Store {
                 .query_row([turn.0], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
                 .optional()?
                 .ok_or(StoreError::NotFound("turn"))?;
-            Ok(news(connection, &conversation_id, &agent_id, None, seen)?)
+            let asker = asker::now(connection, turn)?;
+            Ok(resting::from_the_start(
+                connection,
+                &conversation_id,
+                &agent_id,
+                &asker,
+                seen,
+            )?)
         })
         .await
     }
@@ -623,9 +640,19 @@ fn begin(
     let kept = if apart || anew {
         None
     } else {
-        session(connection, &conversation_id, &agent, &via, Some(&asker))?
+        session(connection, &conversation_id, &agent, &via, &asker, at)?
     };
-    let (session, seen) = kept.unzip();
+    let (session, seen, briefing) = match kept {
+        Some(kept) => (Some(kept.session), Some(kept.seen), kept.briefing),
+        None => (None, None, None),
+    };
+    // What a summary left stands in for the messages it covers.
+    let (news, recalled) = if session.is_none() && !apart {
+        resting::from_the_start(connection, &conversation_id, &agent_id, &asker, latest)?
+    } else {
+        let news = news(connection, &conversation_id, &agent_id, seen, 0, latest)?;
+        (news, None)
+    };
     let folder = folder(connection, &conversation_id, &agent)?;
     let files = attachments::for_turn(
         connection,
@@ -648,7 +675,8 @@ fn begin(
         id,
         routine,
         files,
-        news: news(connection, &conversation_id, &agent_id, seen, latest)?,
+        news,
+        recalled,
         answer: Message {
             by: None,
             id: answer_id,
@@ -673,6 +701,7 @@ fn begin(
         folder,
         via,
         session,
+        briefing,
         interrupted,
         unfinished,
         down,
@@ -821,21 +850,31 @@ fn interrupted(
     }))
 }
 
-/// The session to continue, and the last message it knows. One of another engine, account or
-/// service means nothing to this one.
+struct Session {
+    session: String,
+    /// The last message it knows.
+    seen: i64,
+    briefing: Option<KeptBriefing>,
+}
+
+/// The session to continue. One of another engine, account or service means nothing to this one.
 fn session(
     connection: &Connection,
     conversation_id: &ConversationId,
     agent: &Agent,
     via: &Via,
-    asker: Option<&str>,
-) -> rusqlite::Result<Option<(String, i64)>> {
+    asker: &str,
+    at: i64,
+) -> rusqlite::Result<Option<Session>> {
     // One that read the things of one person is not continued for another.
-    let sql = "SELECT session, seen FROM sessions
-        WHERE conversation_id = ?1 AND agent_id = ?2 AND engine = ?3 AND account = ?4
-            AND (?5 IS NULL OR asker = ?5)";
+    let sql = format!(
+        "SELECT session, seen, {} FROM sessions
+            WHERE conversation_id = ?1 AND agent_id = ?2 AND engine = ?3 AND account = ?4
+                AND session <> '' AND asker = ?5",
+        briefing::COLUMNS
+    );
     connection
-        .prepare_cached(sql)?
+        .prepare_cached(&sql)?
         .query_row(
             params![
                 conversation_id,
@@ -844,7 +883,13 @@ fn session(
                 via.id(),
                 asker
             ],
-            |row| Ok((row.get(0)?, row.get(1)?)),
+            |row| {
+                Ok(Session {
+                    session: row.get(0)?,
+                    seen: row.get(1)?,
+                    briefing: briefing::read(row, 2, at)?,
+                })
+            },
         )
         .optional()
 }
@@ -865,12 +910,14 @@ pub(crate) fn folder(
         .query_row([conversation_id], |row| row.get(0))
 }
 
-/// The latest messages up to `until`. After `seen`, the agent does not need its own.
-fn news(
+/// The latest messages up to `until`, after `after` when the agent is told from the start.
+/// After `seen`, it does not need its own.
+pub(crate) fn news(
     connection: &Connection,
     conversation_id: &ConversationId,
     agent_id: &AgentId,
     seen: Option<i64>,
+    after: i64,
     until: i64,
 ) -> rusqlite::Result<Vec<Line>> {
     // A person is named only while more than one ever entered; NULL is the owner.
@@ -878,7 +925,7 @@ fn news(
         FROM messages m LEFT JOIN agents a ON a.id = m.agent_id
             LEFT JOIN people p ON m.agent_id IS NULL AND p.id = ifnull(m.person_id, 'owner')
                 AND EXISTS (SELECT 1 FROM people WHERE role <> 'owner')
-        WHERE m.conversation_id = ?1 AND m.seq > ifnull(?3, 0) AND m.seq <= ?4 AND m.text <> ''
+        WHERE m.conversation_id = ?1 AND m.seq > ifnull(?3, ?6) AND m.seq <= ?4 AND m.text <> ''
             AND (?3 IS NULL OR m.agent_id IS NOT ?2 AND NOT (m.heard AND m.read_by IS ?2)
                 -- What it asked a teammate for, it was already given.
                 AND NOT EXISTS (SELECT 1 FROM handoffs
@@ -887,7 +934,7 @@ fn news(
     let mut lines = connection
         .prepare_cached(sql)?
         .query_map(
-            params![conversation_id, agent_id, seen, until, CATCH_UP],
+            params![conversation_id, agent_id, seen, until, CATCH_UP, after],
             |row| {
                 Ok(Line {
                     author: row.get(0)?,
@@ -971,10 +1018,10 @@ fn finish(
         return Ok(true);
     }
 
-    let sql = "SELECT quiet FROM turns WHERE id = ?1";
-    let quiet: bool = connection
+    let sql = "SELECT quiet, forgot FROM turns WHERE id = ?1";
+    let (quiet, forgot): (bool, bool) = connection
         .prepare_cached(sql)?
-        .query_row([turn.0], |row| row.get(0))?;
+        .query_row([turn.0], |row| Ok((row.get(0)?, row.get(1)?)))?;
     let quiet = quiet && state == TurnState::Done;
     let sql = "UPDATE steps SET status = 'failed' WHERE message = ?1 AND status = 'running'";
     connection.prepare_cached(sql)?.execute([answer])?;
@@ -989,12 +1036,17 @@ fn finish(
         state == TurnState::Stopped,
         end.session.is_some(),
     )?;
-    if let (Some(session), Some(account)) = (&end.session, &account) {
-        let sql = "INSERT INTO sessions
-                (conversation_id, agent_id, engine, session, seen, account, asker)
-            VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7) ON CONFLICT DO UPDATE
+    if let (Some(session), Some(account), false) = (&end.session, &account, forgot) {
+        let sql = "INSERT INTO sessions (conversation_id, agent_id, engine, session, seen,
+                account, asker, rules, memory, heard_rules, heard_memory, used_at, quiet_at)
+            VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13) ON CONFLICT DO UPDATE
             SET engine = excluded.engine, session = excluded.session, seen = excluded.seen,
-                account = excluded.account, asker = excluded.asker";
+                account = excluded.account, asker = excluded.asker, rules = excluded.rules,
+                memory = excluded.memory, heard_rules = excluded.heard_rules,
+                heard_memory = excluded.heard_memory, used_at = excluded.used_at,
+                quiet_at = excluded.quiet_at,
+                summary = CASE WHEN sessions.asker = excluded.asker THEN sessions.summary END";
+        let [rules, memory, heard_rules, heard_memory] = briefing::columns(end.briefing.as_ref());
         connection.prepare_cached(sql)?.execute(params![
             conversation_id,
             agent_id,
@@ -1002,7 +1054,13 @@ fn finish(
             session,
             seen,
             account,
-            asker
+            asker,
+            rules,
+            memory,
+            heard_rules,
+            heard_memory,
+            end.at,
+            end.summarize_at
         ])?;
     }
     touch(connection, &conversation_id, end.at)?;

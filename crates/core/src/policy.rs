@@ -20,8 +20,6 @@ pub(crate) enum Verdict {
     Refuse(&'static str),
 }
 
-const TOOL_OFF: &str = "This agent does not have this tool turned on. Do the part you can, or \
-    say what you would need.";
 const READS_ONLY: &str = "This agent only reads. Tell the person what should change instead.";
 const OUTSIDE: &str = "This agent only reads files inside its folder.";
 
@@ -68,6 +66,32 @@ const PROTECTED: &[&str] = &[
     ".vscode",
     ".idea",
 ];
+
+pub(crate) const TOOL_OFF: &str = "This agent does not have this tool turned on. Do the part you \
+    can, or say what you would need.";
+
+/// What an agent may still do of what it could when its turn began: a permission taken away
+/// holds from the next use of a tool, and one given holds from the next turn.
+pub(crate) fn still(
+    autonomy: Autonomy,
+    tools: &Tools,
+    now: (Autonomy, &Tools),
+) -> (Autonomy, Tools) {
+    let (autonomy_now, now) = now;
+    let mut connectors = tools.connectors.clone();
+    connectors.retain(|one| now.connectors.contains(one));
+    let tools = Tools {
+        files: tools.files && now.files,
+        commands: tools.commands && now.commands,
+        web: tools.web && now.web,
+        browser: tools.browser && now.browser,
+        calendar: tools.calendar && now.calendar,
+        mail: tools.mail && now.mail,
+        connectors,
+        skills: tools.skills.clone(),
+    };
+    (autonomy.min(autonomy_now), tools)
+}
 
 /// `attached` is where the files the person attached to this conversation are: reading there is
 /// what they asked for, at every level.

@@ -50,7 +50,12 @@ impl Core {
         // So that no turn begins between looking and starting.
         let _order = inner.order.lock().await;
         let ready = store
-            .ready_to_start(conversation_id.clone(), agent_id.clone(), now())
+            .ready_to_start(
+                conversation_id.clone(),
+                agent_id.clone(),
+                person.clone(),
+                now(),
+            )
             .await?;
         let Some(ready) = ready else {
             return Ok(());

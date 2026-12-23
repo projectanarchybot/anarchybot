@@ -3,6 +3,9 @@
 
   // Only while an agent asks for something.
   const approvalCard = later(() => import('./ApprovalCard.svelte'))
+  // Only where something was recorded, or the voice is on.
+  const audioMessage = later(() => import('../voice/AudioMessage.svelte'))
+  const listen = later(() => import('../voice/Listen.svelte'))
 </script>
 
 <script lang="ts">
@@ -32,6 +35,16 @@
   const shares = $derived(message.steps.some((step) => step.kind === 'ask'))
   const steps = $derived(shares ? message.steps.filter((step) => step.kind !== 'ask' || step.status !== 'done') : message.steps)
 
+  const recording = $derived(conversation.attachments.find((one) => one.saidIn === message.id))
+  // A bot is listened to once it is done writing. Asked aloud, the button is in sight.
+  const listens = $derived(app.voice === 'on' && agent !== undefined && !message.open && message.blocks.length > 0)
+  const spoken = $derived.by(() => {
+    if (!listens) return false
+    const before = conversation.messages.slice(0, conversation.messages.indexOf(message))
+    const asked = before.findLast((one) => one.agentId === undefined)?.id
+    return asked !== undefined && conversation.attachments.some((one) => one.saidIn === asked)
+  })
+
   let row = $state<HTMLElement>()
 
   function forgetApproval() {
@@ -46,7 +59,7 @@
 
 {#if agent}
   <article
-    class="grid grid-cols-[auto_1fr] gap-x-2 mid:gap-x-3.5"
+    class="group grid grid-cols-[auto_1fr] gap-x-2 mid:gap-x-3.5"
     id="message-{message.id}"
     data-found={found}
     tabindex="-1"
@@ -57,6 +70,9 @@
       <h2 class="font-semibold">{agent.name}</h2>
       {#if app.advanced}<span class="text-13 text-muted max-mid:hidden">{engineNames[agent.engine]}</span>{/if}
       <time class="text-13 text-muted tabular-nums">{at}</time>
+      {#if listens}
+        {#await listen() then { default: Listen }}<Listen messageId={message.id} {spoken} menu />{/await}
+      {/if}
     </header>
     <div class="flex min-w-0 flex-col gap-2.5 pt-2.5 max-mid:col-span-2">
       {#if message.switched}
@@ -71,6 +87,9 @@
         </Aside>
       {/if}
       {#if message.blocks.length > 0 || message.open}<Markdown blocks={message.blocks} caret={message.open} />{/if}
+      {#if listens}
+        {#await listen() then { default: Listen }}<Listen messageId={message.id} {spoken} />{/await}
+      {/if}
       {#if steps.length > 0}<Steps {steps} />{/if}
       {#if shares}<Plan {conversation} {message} />{/if}
       {#if message.approval && !joined}
@@ -89,12 +108,19 @@
     <div class="flex items-center justify-end gap-2.5 self-stretch">
       <!-- There from the start, so that screen readers hear the change. -->
       <span class="flex-none text-13 text-muted empty:hidden" role="status">{message.readBy ? t.readBy(app.agent(message.readBy).name) : ''}</span>
-      <p
+      <svelte:element
+        this={recording ? 'div' : 'p'}
         class={[
-          'max-w-[500px] rounded-[22px] rounded-br-lg px-4.5 py-[13px] text-15 [overflow-wrap:anywhere] whitespace-pre-wrap max-mid:max-w-[84%] max-mid:px-4 max-mid:py-3',
+          'max-w-[500px] rounded-[22px] rounded-br-lg px-4.5 py-[13px] text-15 [overflow-wrap:anywhere] max-mid:max-w-[84%] max-mid:px-4 max-mid:py-3',
+          !recording && 'whitespace-pre-wrap',
           message.readBy ? 'bg-blue-soft' : 'bg-field max-mid:bg-strong max-mid:text-on-strong',
         ]}
-      >{message.plainText}</p>
+      >
+        {#if recording}
+          {#await audioMessage() then { default: AudioMessage }}<AudioMessage {recording} />{/await}
+          <p class="whitespace-pre-wrap">{message.plainText}</p>
+        {:else}{message.plainText}{/if}
+      </svelte:element>
     </div>
     <ChosenLine {conversation} {message} {newest} />
   </article>

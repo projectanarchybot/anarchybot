@@ -28,6 +28,13 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
         if: ${{ !cancelled() }}
+      # Hearing is behind a feature, since it links a library of its own.
+      - name: Lint the hearing
+        if: ${{ !cancelled() }}
+        run: |
+          SHERPA_ONNX_LIB_DIR=$(docker/sherpa-lib "$RUNNER_TEMP/sherpa")
+          export SHERPA_ONNX_LIB_DIR
+          cargo clippy --package anarchy-voice --features sherpa --all-targets --locked -- -D warnings
 
   test:
     name: Test

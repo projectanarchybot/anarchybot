@@ -8,6 +8,7 @@ use serde::Serialize;
 use crate::{
     AgentId, ConversationId, FactSubject, Learned, NoteId, Origin, PageDraft, PageId, PersonId,
     ProjectId, ProposalId, Sight, Store, StoreError,
+    briefing::Told,
     fuzzy::{self, Vocabulary},
     items::SEEN,
     memory::{title_key, write_page},
@@ -510,8 +511,16 @@ impl Store {
     /// Fails when the database cannot be written.
     pub async fn remove_note(&self, sight: Sight, id: NoteId) -> Result<(), StoreError> {
         let change = move |connection: &Connection| {
-            let sql = format!("DELETE FROM memory_notes WHERE id = ?2 AND {SEEN}");
-            connection.execute(&sql, params![sight, id])?;
+            let sql = format!(
+                "DELETE FROM memory_notes WHERE id = ?2 AND {SEEN}
+                RETURNING agent_id, owner, everyone OR pinned"
+            );
+            let removed = connection
+                .query_row(&sql, params![sight, id], |row| Told::read(row, 0))
+                .optional()?;
+            if let Some(told) = removed {
+                told.forget(connection)?;
+            }
             Ok(())
         };
         self.writer.write(change).await

@@ -7,7 +7,7 @@ use anarchy_engine::{
     Conversation, Decision, EngineError, EngineEvent, FailureKind, OfferedTool, ToolReply,
     TurnOutcome, TurnStatus,
 };
-use anarchy_store::{Autonomy, Color, Engine, Profile, Shape, Teamwork, Tools};
+use anarchy_store::{Autonomy, Care, Color, Engine, Profile, Shape, Teamwork, Tools};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tokio::time::{Instant, sleep_until};
@@ -235,6 +235,7 @@ fn propose_tool() -> OfferedTool {
             }},
             "required": ["agents"],
         }),
+        rare: false,
     }
 }
 
@@ -307,6 +308,7 @@ impl Taker for Proposal {
                     delegates: proposed.delegates,
                     ..Teamwork::default()
                 },
+                care: Care::default(),
                 shape: SHAPES[number % SHAPES.len()],
                 color: COLORS[number % COLORS.len()],
                 ..Profile::new("Team", self.engine, &self.model)

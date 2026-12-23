@@ -28,6 +28,8 @@ pub enum CoreError {
     Offline,
     #[error("the file is too big")]
     TooBig,
+    #[error(transparent)]
+    Voice(#[from] anarchy_voice::ClientError),
     #[error("could not use the files of the server")]
     Files(#[from] std::io::Error),
     #[error("git did not do it: {0}")]

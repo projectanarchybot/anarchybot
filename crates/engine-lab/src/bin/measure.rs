@@ -9,6 +9,7 @@
 //! measure brief                                 characters of memory every turn carries
 //! measure claude <program> <model>              real turns: cold, live and prewarmed
 //! measure codex <program>                       real turns: first and following
+//! measure tool-search <program> <model>         a "hi" without and with the search for tools
 //! measure signed-out claude|codex <program>     checks the protocol of a real tool, signed out
 //! ```
 
@@ -18,6 +19,8 @@ mod brief;
 mod browser;
 #[path = "measure/search.rs"]
 mod search;
+#[path = "measure/tool_search.rs"]
+mod tool_search;
 
 use std::{
     hint::black_box,
@@ -65,6 +68,7 @@ async fn main() -> Result<()> {
         ["brief"] => brief::run(&fake_cli()?).await,
         ["claude", program, model] => claude(Path::new(program), model).await,
         ["codex", program] => codex(Path::new(program)).await,
+        ["tool-search", program, model] => tool_search::run(Path::new(program), model).await,
         ["signed-out", "claude", program] => signed_out_claude(Path::new(program)).await,
         ["signed-out", "codex", program] => signed_out_codex(Path::new(program)).await,
         _ => bail!("see the top of measure.rs for the commands"),
@@ -369,12 +373,14 @@ fn config(folder: &Path) -> Result<Config> {
         accounts: None,
         sign_in_with: None,
         keys_only: false,
+        search_tools: false,
         ping_every: PING_EVERY,
         telegram_api: None,
         push_service: None,
         browser: None,
         browser_data: None,
         browser_sandbox: true,
+        voice: None,
     })
 }
 

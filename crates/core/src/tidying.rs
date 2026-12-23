@@ -79,6 +79,7 @@ impl Core {
         store
             .answer_finding(person, id, verdict, crate::now())
             .await?;
+        self.inner.engines.forget_warm();
         self.inner.tell(Event::Memory);
         Ok(())
     }

@@ -1,0 +1,163 @@
+//! Talking and listening, through the voice program when the server has it.
+
+use std::{
+    path::PathBuf,
+    sync::atomic::{AtomicBool, Ordering},
+};
+
+use anarchy_store::{Attachment, MessageId, PersonId};
+use anarchy_voice::{Client, ClientError, Failure, Language, Speech, State, Status};
+
+use crate::{Core, CoreError, Event, Inner, Upload, log};
+
+#[derive(Debug)]
+pub(crate) struct Voice {
+    client: Option<Client>,
+    /// Whether it was last seen on, which the first screen asks without starting anything.
+    on: AtomicBool,
+}
+
+impl Voice {
+    pub(crate) fn new(program: Option<PathBuf>, data: PathBuf) -> Self {
+        Self {
+            client: program.map(|program| Client::new(program, data)),
+            on: AtomicBool::new(false),
+        }
+    }
+}
+
+impl Inner {
+    fn voice_client(&self) -> Result<&Client, CoreError> {
+        let client = self.voice.client.as_ref();
+        client.ok_or(CoreError::Voice(Failure::Off.into()))
+    }
+
+    /// Asks how it stands, and tells the screens when it came on or went off.
+    pub(crate) async fn voice_status(&self) -> Result<Status, CoreError> {
+        let status = self.voice_client()?.status().await?;
+        let on = status.state == State::On;
+        if self.voice.on.swap(on, Ordering::Relaxed) != on {
+            self.tell(Event::Workspace);
+        }
+        Ok(status)
+    }
+
+    pub(crate) async fn notice_voice(&self) {
+        if self.voice.client.is_some()
+            && let Err(error) = self.voice_status().await
+        {
+            log("could not ask the voice program", &error);
+        }
+    }
+}
+
+impl Core {
+    /// Whether the voice is on. Absent where the server has no way to run it.
+    #[must_use]
+    pub fn voice_on(&self) -> Option<bool> {
+        let voice = &self.inner.voice;
+        voice
+            .client
+            .is_some()
+            .then(|| voice.on.load(Ordering::Relaxed))
+    }
+
+    /// # Errors
+    ///
+    /// Fails when the voice program cannot be run.
+    pub async fn voice_status(&self) -> Result<Status, CoreError> {
+        self.inner.voice_status().await
+    }
+
+    /// Starts to download what the voice needs, and goes on by itself.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the voice program cannot be run.
+    pub async fn voice_install(&self) -> Result<Status, CoreError> {
+        let client = self.inner.voice_client()?.clone();
+        let inner = std::sync::Arc::clone(&self.inner);
+        let before = client.status().await?;
+        self.inner.spawn(async move {
+            // Why it did not come is part of how it stands.
+            if let Err(error) = client.install().await {
+                log("the voice was not downloaded", &error);
+            }
+            inner.notice_voice().await;
+        });
+        Ok(before)
+    }
+
+    /// # Errors
+    ///
+    /// Fails when the voice program cannot be run.
+    pub async fn voice_cancel(&self) -> Result<Status, CoreError> {
+        self.inner.voice_client()?.cancel_install().await?;
+        self.voice_status().await
+    }
+
+    /// Takes back what was downloaded.
+    ///
+    /// # Errors
+    ///
+    /// Fails when it cannot be removed.
+    pub async fn voice_remove(&self) -> Result<Status, CoreError> {
+        self.inner.voice_client()?.remove().await?;
+        self.voice_status().await
+    }
+
+    /// Writes down what a recording says. With `keep`, it then stays with its conversation, as
+    /// the voice of that message when one is named; without, it is forgotten.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the voice is off, the recording cannot be heard or cannot be kept.
+    pub async fn hear(
+        &self,
+        mut upload: Upload,
+        keep: bool,
+        said_in: Option<MessageId>,
+    ) -> Result<(String, Option<Attachment>), CoreError> {
+        let client = self.inner.voice_client()?;
+        let file = upload.path().await?;
+        let names = self.names().await?;
+        let mut heard = client.hear(vec![file], names).await?;
+        let heard = heard.pop().ok_or(ClientError::Gone)?;
+        let kept = if keep {
+            upload.heard = Some(heard.clone());
+            upload.said_in = said_in;
+            Some(self.attach(upload).await?)
+        } else {
+            None
+        };
+        Ok((heard, kept))
+    }
+
+    /// The names of the bots and of the people, for whoever writes speech down.
+    async fn names(&self) -> Result<Vec<String>, CoreError> {
+        let agents = self.inner.store.agents().await?;
+        let people = self.person_names();
+        let agents = agents.into_iter().filter(|agent| !agent.removed);
+        Ok(agents
+            .map(|agent| agent.profile.name)
+            .chain(people.iter().map(|person| person.name.clone()))
+            .collect())
+    }
+
+    /// The sound of a message, made as it is taken.
+    ///
+    /// # Errors
+    ///
+    /// Fails when there is no such message for that person or the voice cannot be run.
+    pub async fn speak(
+        &self,
+        person: PersonId,
+        id: MessageId,
+        language: Language,
+    ) -> Result<Speech, CoreError> {
+        let (conversation_id, text) = self.inner.store.message_text(id).await?;
+        self.reach(&person, &conversation_id)?;
+        let client = self.inner.voice_client()?;
+        Ok(client.speak(text, language).await?)
+    }
+}

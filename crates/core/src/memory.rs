@@ -64,6 +64,8 @@ impl Core {
         store
             .save_page(project_id.clone(), draft, Origin::default(), now())
             .await?;
+        // One that was renamed begins its sessions anew.
+        self.inner.engines.forget_warm();
         self.inner.tell(Event::Memory);
         Ok(store.page(project_id, id).await?)
     }
@@ -77,6 +79,7 @@ impl Core {
         id: PageId,
     ) -> Result<(), CoreError> {
         self.inner.store.remove_page(project_id, id).await?;
+        self.inner.engines.forget_warm();
         self.inner.tell(Event::Memory);
         Ok(())
     }
@@ -138,6 +141,7 @@ impl Core {
     /// Fails when the database cannot be written.
     pub async fn remove_memory_note(&self, sight: Sight, id: NoteId) -> Result<(), CoreError> {
         self.inner.store.remove_note(sight, id).await?;
+        self.inner.engines.forget_warm();
         self.inner.tell(Event::Memory);
         Ok(())
     }
@@ -208,6 +212,7 @@ impl Core {
     /// Fails when the person sees no such memory, or there is no room left among the pinned.
     pub async fn pin_fact(&self, sight: Sight, id: NoteId, pinned: bool) -> Result<(), CoreError> {
         self.inner.store.pin_fact(sight, id, pinned, now()).await?;
+        self.inner.engines.forget_warm();
         self.inner.tell(Event::Memory);
         Ok(())
     }

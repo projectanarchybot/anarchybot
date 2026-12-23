@@ -35,7 +35,9 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/030_limits.sql"),
     include_str!("../migrations/031_firm.sql"),
     include_str!("../migrations/032_mail_drafts.sql"),
-    include_str!("../migrations/033_memory.sql"),
+    include_str!("../migrations/033_cost.sql"),
+    include_str!("../migrations/034_voice.sql"),
+    include_str!("../migrations/035_memory.sql"),
 ];
 
 /// The version this program writes, which is how many steps there are.
@@ -91,6 +93,24 @@ mod tests {
     use anyhow::Result;
 
     use super::*;
+
+    #[test]
+    fn what_was_remembered_before_gets_an_owner_and_a_confirmation() -> Result<()> {
+        /// The migrations before the one of what is known of each person.
+        const BEFORE: usize = 34;
+        let connection = upgraded(
+            BEFORE,
+            "INSERT INTO agents (id, name, role, instructions, engine, model, shape, color,
+                autonomy, created_at)
+                VALUES ('a', 'Nina', '', '', 'claude', 'm', 'leaf', 'blue', 'ask', 1);
+            INSERT INTO memory_notes (id, agent_id, text, at) VALUES ('n', 'a', 'Mora longe', 7);",
+        )?;
+        let sql = "SELECT owner, confirmed, used_at FROM memory_notes";
+        let kept: (String, bool, i64) =
+            connection.query_row(sql, [], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?;
+        assert_eq!(kept, ("owner".to_owned(), true, 7));
+        Ok(())
+    }
 
     #[test]
     fn the_shapes_of_before_become_bodies() -> Result<()> {
