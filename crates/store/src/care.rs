@@ -209,7 +209,7 @@ impl Store {
     /// # Errors
     ///
     /// Fails when it is not retired.
-    pub async fn bring_back(&self, agent: AgentId) -> Result<(), StoreError> {
+    pub async fn unretire(&self, agent: AgentId) -> Result<(), StoreError> {
         let change = move |connection: &Connection| {
             let sql = "UPDATE agents SET retired_at = NULL
                 WHERE id = ?1 AND removed_at IS NULL AND retired_at IS NOT NULL";

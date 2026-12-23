@@ -67,7 +67,7 @@
     {"type": "pauseRun", "runId": "a", "paused": true},
     {"type": "retiring", "agentId": "a"},
     {"type": "retire", "agentId": "a", "heir": "b"},
-    {"type": "bringBack", "agentId": "a"},
+    {"type": "unretire", "agentId": "a"},
     {"type": "changeBots", "projectId": "a", "changes": []},
     {"type": "lineUp", "projectId": "a", "ids": ["a"]},
     {"type": "setTrust", "agentId": "a", "trust": {}},

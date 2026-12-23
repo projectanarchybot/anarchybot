@@ -26,7 +26,7 @@
 
   const items = $derived(
     agent.retired
-      ? [{ name: t.teamCare.bringBack, chosen: () => ask({ type: 'bringBack', agentId: agent.id }) }]
+      ? [{ name: t.teamCare.bringBack, chosen: () => ask({ type: 'unretire', agentId: agent.id }) }]
       : [
           agent.pausedUntil === undefined
             ? { name: t.teamCare.pauseTomorrow, chosen: () => ask({ type: 'pause', agentIds: [agent.id], until: untilAt('tomorrow', now()) }) }

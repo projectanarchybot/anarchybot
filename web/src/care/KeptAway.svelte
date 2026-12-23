@@ -31,5 +31,5 @@
   )}
 {/if}
 {#each retired as bot (bot.id)}
-  {@render row(t.teamCare.hasRetired, [bot], t.teamCare.bringBack, () => void app.ask({ type: 'bringBack', agentId: bot.id }))}
+  {@render row(t.teamCare.hasRetired, [bot], t.teamCare.bringBack, () => void app.ask({ type: 'unretire', agentId: bot.id }))}
 {/each}

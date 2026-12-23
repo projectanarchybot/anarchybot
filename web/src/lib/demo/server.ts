@@ -477,7 +477,7 @@ export class DemoServer implements Connection {
       case 'hide':
       case 'retiring':
       case 'retire':
-      case 'bringBack':
+      case 'unretire':
       case 'changeBots':
       case 'lineUp':
       case 'boardLine': {

@@ -1598,7 +1598,7 @@ export type TeamCareQuestion =
   | { type: 'pauseRun'; runId: string; paused: boolean }
   | { type: 'hide'; agentIds: string[]; hidden: boolean }
   | { type: 'retire'; agentId: string; heir?: string }
-  | { type: 'bringBack'; agentId: string }
+  | { type: 'unretire'; agentId: string }
   /** Has these cards of the board begin one after the other. None empties the line. */
   | { type: 'lineUp'; projectId: string; ids: string[] }
   | { type: 'retiring'; agentId: string }

@@ -33,7 +33,7 @@ pub(crate) enum TeamCareCommand {
         agent_id: AgentId,
         heir: Option<AgentId>,
     },
-    BringBack {
+    Unretire {
         agent_id: AgentId,
     },
     ChangeBots {
@@ -72,7 +72,7 @@ pub(crate) async fn run(
             return Ok(Some(Payload::Retiring(retiring)));
         }
         TeamCareCommand::Retire { agent_id, heir } => core.retire(agent_id, heir).await?,
-        TeamCareCommand::BringBack { agent_id } => core.bring_back(agent_id).await?,
+        TeamCareCommand::Unretire { agent_id } => core.unretire(agent_id).await?,
         TeamCareCommand::ChangeBots {
             project_id,
             changes,

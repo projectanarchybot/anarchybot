@@ -108,7 +108,7 @@ export class DemoTeamCare {
       }
       case 'retire':
         return agents([question.agentId], { removed: true, retired: true })
-      case 'bringBack':
+      case 'unretire':
         return agents([question.agentId], { removed: undefined, retired: undefined })
       case 'changeBots':
         return { answer: [] }

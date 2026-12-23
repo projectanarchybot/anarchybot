@@ -158,8 +158,8 @@ impl Core {
     /// # Errors
     ///
     /// Fails when it is not retired.
-    pub async fn bring_back(&self, id: AgentId) -> Result<(), CoreError> {
-        self.inner.store.bring_back(id).await?;
+    pub async fn unretire(&self, id: AgentId) -> Result<(), CoreError> {
+        self.inner.store.unretire(id).await?;
         self.inner.tell(Event::Workspace);
         Ok(())
     }
