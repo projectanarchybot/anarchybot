@@ -1,5 +1,5 @@
 import { writeFileSync } from 'node:fs'
-import { writeFile } from 'node:fs/promises'
+import { readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
@@ -86,6 +86,52 @@ test('a call: what is heard, spoken over, muted, minimized, written, a fall of t
     await expect(page.getByText('Ligação de menos de 1 min')).toBeVisible()
     await press(page, 'Ver o que foi dito')
     await expect(page.getByText(HEARD).or(page.getByText('por escrito')).first()).toBeVisible()
+  } finally {
+    await server.remove()
+  }
+})
+
+test('what is shown reaches the bot with what is said, and the call goes on in another tab', async ({ page }) => {
+  test.setTimeout(90_000)
+  const server = await RealServer.start(undefined, { voice: true })
+  try {
+    await page.addInitScript(TALK.screen)
+    await readyToCall(page, server)
+    await press(page, 'Ligar')
+    await press(page, 'Mostrar a tela')
+    await expect(page.getByText('Você está mostrando a tela')).toBeVisible()
+    // The bot works in the folder of the project, where the fake notes what it saw.
+    const seen = () => readFile(join(server.home, 'loja', 'seen-pictures'), 'utf8').catch(() => '')
+    await expect.poll(seen, { timeout: 30_000 }).toMatch(/^(copy|new) \/9j\//)
+
+    const second = await page.context().newPage()
+    await second.goto(page.url().replace(/#.*/, ''))
+    await expect(second.getByText('No computador')).toBeVisible()
+    await press(second, 'Trazer para cá')
+    await expect(second.getByRole('button', { name: 'Desligar' })).toBeVisible()
+    await expect(page).toHaveURL(/#\/conversa\//)
+    await press(second, 'Desligar')
+    await expect(second.getByRole('button', { name: 'Trazer para cá' })).toHaveCount(0)
+  } finally {
+    await server.remove()
+  }
+})
+
+test('a routine marked for it rings when it ends, and the call says so', async ({ page }) => {
+  test.setTimeout(90_000)
+  const server = await RealServer.start(undefined, { voice: true })
+  try {
+    await readyToCall(page, server)
+    await page.evaluate(() => (location.hash = '#/rotinas/nova'))
+    await page.getByRole('textbox', { name: 'Nome da rotina' }).fill('Avisos')
+    await page.getByRole('textbox', { name: 'O que fazer' }).fill('echo Nada de novo.')
+    await page.getByRole('switch', { name: /^Me ligar quando terminar/ }).check()
+    await press(page, 'Salvar')
+    await press(page, 'Fazer agora')
+    await expect(page.getByRole('dialog', { name: 'Nina está ligando' })).toBeVisible()
+    await press(page, 'Atender')
+    await expect(page.getByRole('button', { name: 'Desligar' })).toBeVisible()
+    await press(page, 'Desligar')
   } finally {
     await server.remove()
   }
