@@ -551,11 +551,7 @@ mod tests {
     }
 
     /// The origin and whether it is here.
-    fn at(
-        access: &Access,
-        host: &'static str,
-        door: impl Into<Option<Door>>,
-    ) -> Option<(String, bool)> {
+    fn at(access: &Access, host: &'static str, door: Option<Door>) -> Option<(String, bool)> {
         let place = access.place(&headers(host, false), door)?;
         Some((place.origin, place.here))
     }
