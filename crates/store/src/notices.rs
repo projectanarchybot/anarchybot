@@ -229,20 +229,21 @@ impl Store {
         &self,
         expired: i64,
         of: Option<PersonId>,
-    ) -> Result<Vec<PushSubscription>, StoreError> {
+    ) -> Result<Vec<(PersonId, PushSubscription)>, StoreError> {
         self.read(move |connection| {
-            let sql = "SELECT s.browser_id, s.endpoint, s.p256dh, s.auth, s.language
+            let sql = "SELECT s.browser_id, s.endpoint, s.p256dh, s.auth, s.language, b.person_id
                 FROM push_subscriptions s JOIN browsers b ON b.id = s.browser_id
                 WHERE b.seen_at > ?1 AND (?2 IS NULL OR b.person_id = ?2)";
             let mut query = connection.prepare_cached(sql)?;
             let subscriptions = query.query_map(params![expired, of], |row| {
-                Ok(PushSubscription {
+                let subscription = PushSubscription {
                     browser_id: row.get(0)?,
                     endpoint: row.get(1)?,
                     p256dh: row.get(2)?,
                     auth: row.get(3)?,
                     language: row.get(4)?,
-                })
+                };
+                Ok((row.get(5)?, subscription))
             })?;
             Ok(subscriptions.collect::<Result<_, _>>()?)
         })

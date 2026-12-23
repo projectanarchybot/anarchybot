@@ -3,7 +3,7 @@
 
 use std::{sync::Arc, time::Duration};
 
-use anarchy_store::{Advance, DueItem, PersonId, Quiet};
+use anarchy_store::{Advance, DueItem, Item, PersonId, Quiet};
 use jiff::tz::TimeZone;
 use tokio::{task::JoinSet, time::sleep};
 
@@ -66,6 +66,9 @@ pub(crate) async fn keep_time(inner: Arc<Inner>) {
         if let Err(error) = inner.remind_due(now()).await {
             log("could not tell the things that were due", &error);
         }
+        if let Err(error) = inner.tell_held(now()).await {
+            log("could not tell what the quiet hours held", &error);
+        }
         if let Err(error) = inner.run_automations(now()).await {
             log("could not run the automations", &error);
         }
@@ -95,11 +98,12 @@ async fn next_time(inner: &Inner) -> Result<Option<i64>, CoreError> {
     let automation = inner.next_automation_at().await?;
     let calendar = inner.next_calendar_at().await?;
     let mail = inner.next_mail_at().await?;
-    let (wait, away, tidying, unkept) = tokio::try_join!(
+    let (wait, away, tidying, unkept, held) = tokio::try_join!(
         inner.store.next_wait_at(),
         inner.store.next_away_at(AWAY_FOR, PATIENCE),
         inner.store.next_tidying(),
         inner.store.oldest_unkept(),
+        inner.store.next_held(),
     )?;
     let times = routine.into_iter().chain(item).chain(automation);
     Ok(times
@@ -108,6 +112,7 @@ async fn next_time(inner: &Inner) -> Result<Option<i64>, CoreError> {
         .chain(wait)
         .chain(away)
         .chain(tidying)
+        .chain(held)
         .chain(unkept.map(|last| last + LEFT_FOR))
         .min())
 }
@@ -152,6 +157,11 @@ impl Inner {
     }
 }
 
+/// Told whatever hour it is.
+pub(crate) fn insisting_medicine(item: &Item) -> bool {
+    item.insist && item.kind == MEDICINE
+}
+
 /// Where a thing stands once its time came at `at`.
 fn advance(due: DueItem, expected: i64, quiet: Option<&Quiet>, at: i64) -> Advance {
     let DueItem {
@@ -173,7 +183,7 @@ fn advance(due: DueItem, expected: i64, quiet: Option<&Quiet>, at: i64) -> Advan
         (day, due_at, told, first_told) = (Some(next_day), next_due, 0, None);
     }
     let following = next_of(&day, due_at).map(|(.., when)| when);
-    let insisting_medicine = item.insist && item.kind == MEDICINE;
+    let insisting_medicine = insisting_medicine(&item);
     let held = quiet
         .filter(|_| !insisting_medicine)
         .and_then(|quiet| schedule::quiet_until(quiet, at));
@@ -208,7 +218,7 @@ fn advance(due: DueItem, expected: i64, quiet: Option<&Quiet>, at: i64) -> Advan
 
 #[cfg(test)]
 mod tests {
-    use anarchy_store::{Item, ItemId, Period, Repeat};
+    use anarchy_store::{ItemId, Period, Repeat};
     use anyhow::{Context, Result};
     use serde_json::Map;
 

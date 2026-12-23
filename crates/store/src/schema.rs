@@ -39,6 +39,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/034_voice.sql"),
     include_str!("../migrations/035_memory.sql"),
     include_str!("../migrations/036_spent.sql"),
+    include_str!("../migrations/037_adjustments.sql"),
     include_str!("../migrations/039_calls.sql"),
 ];
 
@@ -111,6 +112,27 @@ mod tests {
         let kept: (String, bool, i64) =
             connection.query_row(sql, [], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?;
         assert_eq!(kept, ("owner".to_owned(), true, 7));
+        Ok(())
+    }
+
+    #[test]
+    fn a_database_already_used_gets_the_changes_of_the_bots() -> Result<()> {
+        /// The migrations before the one of the changes made by conversation.
+        const BEFORE: usize = 36;
+        let connection = upgraded(
+            BEFORE,
+            "INSERT INTO projects (id, name, path, created_at) VALUES ('p', 'p', '/p', 1);
+             INSERT INTO conversations (id, project_id, title, updated_at)
+                 VALUES ('c', 'p', 'Oi', 1);",
+        )?;
+        connection.execute_batch(
+            "INSERT INTO adjustments (id, person, conversation_id, message, setting, at)
+                 VALUES ('a', 'owner', 'c', 1, 'theme', 1);
+             DELETE FROM conversations WHERE id = 'c';",
+        )?;
+        let sql = "SELECT count(*) FROM adjustments";
+        let left: i64 = connection.query_row(sql, [], |row| row.get(0))?;
+        assert_eq!(left, 0, "gone with the conversation");
         Ok(())
     }
 

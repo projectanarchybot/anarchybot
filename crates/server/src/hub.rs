@@ -15,7 +15,7 @@ use axum::extract::ws::{Utf8Bytes, close_code};
 use tokio::sync::{broadcast, mpsc, watch};
 use tokio_util::sync::CancellationToken;
 
-use crate::wire::{Change, Doing, Live, Stamped, frame};
+use crate::wire::{Change, Doing, Live, Notice, Stamped, frame};
 
 /// Tabs open at the same time.
 const MOST_TABS: usize = 64;
@@ -314,7 +314,22 @@ impl Hub {
             | Event::Gone { .. }
             | Event::Step { .. }
             | Event::Marked { .. }
-            | Event::Approval { .. } => {}
+            | Event::Approval { .. }
+            | Event::Adjusted { .. } => {}
+            Event::Appearance {
+                browser,
+                setting,
+                value,
+            } => {
+                let told = frame(&Notice::Appearance { setting, value });
+                let there = state
+                    .tabs
+                    .values()
+                    .filter(|tab| tab.who.browser == *browser);
+                for tab in there {
+                    tab.push(told.clone());
+                }
+            }
         }
         if let Some((conversation_id, change)) = Change::of(event) {
             state.publish(conversation_id.clone(), &change);
@@ -813,6 +828,7 @@ mod tests {
             read_by: None,
             switched: None,
             asked: None,
+            adjustments: Vec::new(),
         }
     }
 

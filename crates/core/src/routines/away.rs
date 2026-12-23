@@ -55,7 +55,7 @@ impl Inner {
                 let subscriptions = self.store.subscriptions(0, Some(person.clone())).await?;
                 let language = subscriptions
                     .first()
-                    .map_or(Language::Pt, |one| one.language);
+                    .map_or(Language::Pt, |(_, one)| one.language);
                 let (title, question) = away_words(language);
                 let conversation = Conversation {
                     id: ConversationId::random(),

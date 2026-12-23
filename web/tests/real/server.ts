@@ -127,6 +127,14 @@ export async function turnVoiceOn(page: Page, button: string): Promise<void> {
   await dialog.getByRole('button', { name: 'Voltar' }).click()
 }
 
+/** The first use, up to the main bot, `Lia`, with nobody else chosen. */
+export async function meetAssistant(page: Page, server: RealServer): Promise<void> {
+  await page.goto(server.link)
+  await page.getByRole('textbox', { name: 'Nome', exact: true }).fill('Lia')
+  await page.getByRole('button', { name: 'Continuar' }).click()
+  await page.getByRole('button', { name: 'Escolher depois' }).click()
+}
+
 export const composer = (page: Page) => page.getByRole('textbox', { name: 'Peça, anote ou pergunte' })
 
 export async function createAgent(page: Page, name: string): Promise<void> {

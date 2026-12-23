@@ -1,6 +1,6 @@
 use anarchy_store::{
-    AgentId, AgentTurn, Approval, Attachment, Call, Chosen, ConversationId, Failure, FailureKind,
-    Message, MessageId, Step, StepKind, TurnState,
+    Adjustment, AgentId, AgentTurn, Approval, Attachment, BrowserId, Call, Chosen, ConversationId,
+    Failure, FailureKind, Message, MessageId, Step, StepKind, TurnState,
 };
 
 use crate::Changes;
@@ -94,6 +94,20 @@ pub enum Event {
     Attachments {
         conversation_id: ConversationId,
         attachments: Vec<Attachment>,
+    },
+    /// A bot changed a setting, opened a place or gave examples under a message, or a change was
+    /// undone.
+    Adjusted {
+        conversation_id: ConversationId,
+        message_id: MessageId,
+        adjustment: Adjustment,
+    },
+    /// What is of one browser is to look otherwise there, and nowhere else.
+    Appearance {
+        browser: BrowserId,
+        /// `theme`, `language` or `letters`.
+        setting: &'static str,
+        value: String,
     },
     /// What the conversation changed in the files. Absent when nothing differs.
     Changes {

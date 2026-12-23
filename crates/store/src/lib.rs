@@ -4,6 +4,7 @@
 //! rule that keeps the queue right lives in the database itself: see `migrations`.
 
 mod accounts;
+mod adjustments;
 mod agents;
 mod approvals;
 mod asked;
@@ -75,6 +76,7 @@ use anarchy_platform::files::private_options;
 use rusqlite::Connection;
 
 pub use accounts::{Account, Choices, Provider, Via, model_of};
+pub use adjustments::{Adjusted, Adjusting, Adjustment, Held, Removable};
 pub use approvals::{Ask, Settled};
 pub use asked::counting;
 pub use automations::{
@@ -143,10 +145,10 @@ pub use types::{
     FailureKind, FindingId, FindingKind, FlowId, FlowRunId, FolderId, GroupId, Guard, Interrupted,
     InvalidId, InvitationId, ItemId, Language, Learned, Line, MailAccountId, MailDraftId, Manner,
     Message, MessageId, NewMessage, NoteId, NoticeWay, OffReason, Page, PageId, PersonId, Persona,
-    Place, Profile, Project, ProjectId, ProposalId, ProviderId, ReadyToStart, Removal, Role,
-    RoutineId, RunState, SecretId, Shape, SkillIcon, SkillId, SourceError, Stage, StartedTurn,
-    Step, StepKind, StepStatus, Subject, SwitchWhy, Switched, Teamwork, Times, Tools, TurnEnd,
-    TurnId, TurnResult, TurnState, Usage, WaitId, Why,
+    Place, Profile, Project, ProjectId, ProposalId, Proposed, ProviderId, ReadyToStart, Removal,
+    Role, RoutineId, RunState, SecretId, Shape, SkillIcon, SkillId, SourceError, Stage,
+    StartedTurn, Step, StepKind, StepStatus, Subject, SwitchWhy, Switched, Teamwork, Times, Tools,
+    TurnEnd, TurnId, TurnResult, TurnState, Usage, WaitId, Why,
 };
 pub use usage::{AgentUsage, Month, MonthUsage, SourceUsage};
 pub use waits::{NewWait, Wait, Woken};

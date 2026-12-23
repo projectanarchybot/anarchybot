@@ -266,7 +266,7 @@ export type Workspace = {
   live: { conversationId: string; activity: Activity }[]
 }
 
-export type StepKind = 'read' | 'search' | 'edit' | 'command' | 'web' | 'tool' | 'ask' | 'press' | 'fill' | 'handover' | 'step'
+export type StepKind = 'read' | 'search' | 'edit' | 'command' | 'web' | 'tool' | 'ask' | 'press' | 'fill' | 'handover' | 'step' | 'adjust'
 
 /** What is being done, or asked to be done, to what: a file, a command, an address or a tool. The words are the screen's. */
 export type Doing = { kind: StepKind; target: string }
@@ -376,6 +376,8 @@ export type Approval = Doing & {
   answer?: Answer | 'expired'
   /** Who answered. Absent for the owner. */
   by?: string
+  /** What an `adjust` request would change. */
+  change?: Proposed
 }
 
 /** A request, with where it was made. */
@@ -413,6 +415,7 @@ export type Message = {
   by?: string
   steps?: Step[]
   approval?: Approval
+  adjustments?: Adjustment[]
   /** Still being written. */
   open?: boolean
   /** Who the server chose to answer a message that named nobody. */
@@ -1183,6 +1186,8 @@ export type ConversationEvent =
   | { type: 'closed'; conversationId: string; messageId: string }
   /** How a message of the person stands now: both replace what was there. */
   | { type: 'marked'; conversationId: string; messageId: string; answered?: Chosen; readBy?: string }
+  /** A row under a message: what a bot changed, a place to open or things to ask for, or a change undone. */
+  | { type: 'adjusted'; conversationId: string; messageId: string; adjustment: Adjustment }
   /** The whole list: it replaces the one before. */
   | { type: 'activities'; conversationId: string; activities: Activity[] }
   | { type: 'changes'; conversationId: string; changes?: Changes }
@@ -1191,11 +1196,24 @@ export type ConversationEvent =
 
 type WorkspaceEvent = { type: 'workspace'; workspace: Workspace }
 
+/** This browser is to look otherwise: a bot changed it when asked from here. */
+export type Appearance = { type: 'appearance'; setting: keyof Look; value: string }
+
+/** How the app looks in one browser. */
+export type Look = { theme: 'light' | 'dark' | 'system'; language: Language; letters: 'normal' | 'large' | 'larger' }
+
+/** One row under a message. With `before` and `after` it is a change; without, a place to open or, as `examples`, things to ask for. */
+export type Adjustment = { id: string; setting: string; name?: string; before?: string; after?: string; undone: boolean }
+
+/** A change that waits for a yes. */
+export type Proposed = { setting: string; name?: string; before: string; after: string }
+
 export type ServerEvent =
   | { type: 'link'; link: Link }
   | { type: 'upload'; conversationId: string; upload: Upload }
   | Refused
   | WorkspaceEvent
+  | Appearance
   | ConversationEvent
 
 /** A frame from the server. `seq` grows by one numbering for the whole run of the server. */
@@ -1204,6 +1222,7 @@ export type ServerFrame =
   | ({ type: 'reply'; request: number; error?: string; reason?: Reason } & Partial<ReplyData>)
   | WorkspaceEvent
   | CallNews
+  | Appearance
   | (ConversationEvent & { seq: number })
 
 export type NewMessage = Pick<Message, 'id' | 'text'>
@@ -1460,6 +1479,8 @@ export type ItemQuestion =
   /** Takes back the latest change of it. */
   | { type: 'undoItem'; id: string }
   | { type: 'itemHistory'; id: string }
+  /** Takes back what a bot changed. Answered with how it is now when somebody changed it since. */
+  | { type: 'undoAdjustment'; id: string }
   /** What a sealed field holds, asked for on purpose. */
   | { type: 'revealItemField'; id: string; field: string }
   /** Reads the quiet hours of the person, or sets them when `set` is given. */
@@ -1651,6 +1672,7 @@ type ReplyData = {
   exportPlan: MovePlan
   voice: VoiceStatus
   callId: string
+  changedSince: string
 }
 
 /** Where in its `reply` the answer to a question comes. The questions not listed here are only done or refused. */
@@ -1740,6 +1762,7 @@ export const ANSWERED_IN = {
   items: 'items',
   saveItem: 'item',
   itemHistory: 'itemHistory',
+  undoAdjustment: 'changedSince',
   money: 'money',
   itemLists: 'itemLists',
   itemChanges: 'itemChanges',
@@ -1791,6 +1814,8 @@ export type TabFrame =
   | (Command & { request: number })
   /** The conversation a visible tab shows. Nothing is sent about it meanwhile. */
   | { type: 'watching'; request: number; conversationId?: string }
+  /** How this browser looks, said again with each connection. */
+  | { type: 'setDevice'; request: number; look: Look }
 
 /** The way to the server. */
 export interface Connection {
@@ -1817,6 +1842,7 @@ export interface Connection {
   // Absent while the server cannot do it: the screen then does not offer it.
   typing?(conversationId: string, text: string): void
   watching?(conversationId?: string): void
+  device?(look: Look): void
   attach?(conversationId: string, files: File[]): void
   removeAttachment?(conversationId: string, id: string): void
   /** What was said in a recording, written down. */

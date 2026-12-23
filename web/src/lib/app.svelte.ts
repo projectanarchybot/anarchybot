@@ -31,6 +31,7 @@ import type {
 import { Newest } from './newest'
 import { CHATS, composingIn, conversationHref, LIMITS, NEW_CONVERSATION, newId, panelHref, readRoute, type PanelName, type Route } from './route'
 import { botState, type BotState } from './state'
+import { watchLook, wear } from './preferences'
 import { remembered } from './storage'
 import { t } from './texts'
 
@@ -143,6 +144,7 @@ export class App {
     this.#connection = connection
     this.canAttach = connection.attach !== undefined
     connection.start((event) => this.#receive(event))
+    watchLook((look) => connection.device?.(look))
   }
 
   /** An id the workspace does not know yet gets a stand-in, so the rest of the page still shows. */
@@ -488,6 +490,7 @@ export class App {
       this.workspace = event.workspace
       return
     }
+    if (event.type === 'appearance') return wear(event)
     if (event.type === 'link') {
       const back = event.link.state === 'online' && this.link.state === 'offline'
       this.link = event.link
@@ -535,6 +538,9 @@ export class App {
         break
       case 'approval':
         conversation.message(event.messageId)?.putApproval(event.approval)
+        break
+      case 'adjusted':
+        conversation.message(event.messageId)?.putAdjustment(event.adjustment)
         break
       case 'marked':
         conversation.mark(event.messageId, event)

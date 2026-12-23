@@ -1,6 +1,7 @@
 //! Decides who answers, runs the turns and tells what happens. It knows nothing about HTTP.
 
 mod accounts;
+mod adjusting;
 mod agent_browser;
 mod approvals;
 mod assemble;
@@ -93,6 +94,7 @@ use tokio_util::{
 };
 
 pub use accounts::{AccountStatus, Models};
+pub use adjusting::{Look, Setting};
 pub use agent_browser::Browsing;
 pub use anarchy_tools::ServiceProblem;
 pub use anarchy_voice::{
@@ -286,8 +288,9 @@ struct Signals {
 #[derive(Debug)]
 pub struct Core {
     inner: Arc<Inner>,
-    stop: DropGuard,
-    scheduler: JoinHandle<()>,
+    /// Absent in the handle our own tools use, which ends nothing.
+    stop: Option<DropGuard>,
+    scheduler: Option<JoinHandle<()>>,
 }
 
 #[derive(Debug)]
@@ -340,6 +343,8 @@ struct Inner {
     listeners: sync::Mutex<HashMap<ApprovalId, oneshot::Sender<Answer>>>,
     /// The open conversations that keep nothing.
     unkept: unkept::Unkept,
+    /// How each browser with the app open looks, and where each conversation was spoken from.
+    devices: adjusting::Devices,
     /// What was last seen of the usage limits of each account.
     quotas: quotas::Quotas,
     /// Running turns that wait for the person.
@@ -432,6 +437,7 @@ impl Core {
             stop: stop.clone(),
             listeners: sync::Mutex::default(),
             unkept: unkept::Unkept::default(),
+            devices: adjusting::Devices::default(),
             quotas: quotas::Quotas::new(settings.limits_answer_within, settings.limits_asked_every),
             waiting: AtomicUsize::new(0),
             approval_wait: settings.approval_wait,
@@ -457,8 +463,8 @@ impl Core {
         inner.spawn(async move { asked.notice_voice().await });
         let core = Self {
             inner,
-            stop: stop.drop_guard(),
-            scheduler,
+            stop: Some(stop.drop_guard()),
+            scheduler: Some(scheduler),
         };
         Ok((core, watched))
     }
@@ -466,8 +472,10 @@ impl Core {
     /// Cuts the running turns, which the next start sorts out, and closes the database.
     pub async fn shutdown(self) {
         drop(self.stop);
-        // Failing means it panicked, and then it holds nothing anymore.
-        let _ = self.scheduler.await;
+        if let Some(scheduler) = self.scheduler {
+            // Failing means it panicked, and then it holds nothing anymore.
+            let _ = scheduler.await;
+        }
         self.inner.connectors.stop().await;
         self.inner.calls.close();
         self.inner.tasks.close();
@@ -834,6 +842,7 @@ impl Inner {
                 switched: None,
                 asked: None,
                 by: message.by,
+                adjustments: Vec::new(),
             }),
         });
         if let Some(agent_ids) = team {

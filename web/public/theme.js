@@ -11,6 +11,12 @@ window.showTheme = (theme) => {
   }
 }
 
+window.showLetters = (letters) => {
+  const root = document.documentElement
+  if (letters === 'large' || letters === 'larger') root.dataset.letters = letters
+  else delete root.dataset.letters
+}
+
 /** A browser that keeps nothing follows the system. */
 const chosen = (key) => {
   try {
@@ -22,6 +28,7 @@ const chosen = (key) => {
 
 // Before the first paint, so that a chosen theme never flashes the other one.
 window.showTheme(chosen('theme'))
+window.showLetters(chosen('letters'))
 
 window.language = (chosen('language') ?? navigator.language ?? 'pt').startsWith('pt') ? 'pt' : 'en'
 // The build says where the words of each language are. Asked for now, they come along with the program.

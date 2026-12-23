@@ -41,7 +41,7 @@
     {#if app.createRefused}<Alert>{t.notStarted(t.refusal[app.createRefused])}</Alert>{/if}
     <div class="box">
       <MentionField
-        class="max-h-[40vh] min-h-16 w-full px-2.5 pt-2 text-16 leading-[26px] mid:text-[17px]"
+        class="max-h-[40vh] min-h-16 w-full px-2.5 pt-2 text-16 leading-[26px] mid:text-[calc(17px*var(--letters,1))]"
         rows={2}
         aria-label={t.request}
         placeholder={t.emptyPlaceholder}
