@@ -22,8 +22,10 @@ export class MarkdownStream {
     // The parser drops carriage returns, which would shift where each block ends.
     this.#tailText += piece.replaceAll('\r', '')
     const blocks = parse(this.#tailText)
-    let last = blocks.length - 1
-    while (last > 0 && blocks[last]?.type === 'space') last--
+    const before = (index: number) => blocks.slice(0, index).findLastIndex((block) => block.type !== 'space')
+    let last = before(blocks.length)
+    // A line still arriving may yet turn out to go on with what is above: `#` can become `#1`.
+    if (!blocks[last]?.raw.includes('\n')) last = before(last)
     if (last > 0) {
       const done = blocks.slice(0, last)
       const length = done.reduce((sum, block) => sum + block.raw.length, 0)

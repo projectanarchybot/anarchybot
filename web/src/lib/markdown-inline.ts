@@ -233,8 +233,8 @@ function runAt(text: string, at: number): Run {
   }
 }
 
-function pairs(opener: Run, closer: Run): boolean {
-  if (opener.sign !== closer.sign || !opener.opens) return false
+function pairs(opener: Piece | undefined, closer: Run): boolean {
+  if (opener?.type !== 'run' || opener.sign !== closer.sign || !opener.opens) return false
   if (opener.sign === '~') return opener.count === closer.count
   // `*a**b*` is one emphasis with two marks inside, not two that cross.
   const crossed = (opener.closes || closer.opens) && (opener.size + closer.size) % 3 === 0
@@ -243,38 +243,32 @@ function pairs(opener: Run, closer: Run): boolean {
 
 /** Pairs the marks, the innermost first. Those without a pair are words. */
 function emphasized(pieces: Piece[]): Inline[] {
+  const read: Piece[] = []
   /** Under this place there is nothing for a closing like this one: it was already looked for. */
   const searched = new Map<string, number>()
-  for (let at = 0; at < pieces.length; at++) {
-    const closer = pieces[at]
-    if (closer?.type !== 'run' || !closer.closes) continue
-    const kind = `${closer.sign}${closer.opens}${closer.sign === '~' ? closer.count : closer.size % 3}`
-    const floor = searched.get(kind) ?? 0
-    let from = at - 1
-    let opener: Run | undefined
-    for (; from >= floor; from--) {
-      const one = pieces[from]
-      if (one?.type === 'run' && pairs(one, closer)) {
-        opener = one
+  for (const piece of pieces) {
+    while (piece.type === 'run' && piece.closes && piece.count > 0) {
+      const kind = `${piece.sign}${piece.opens}${piece.sign === '~' ? piece.count : piece.size % 3}`
+      const floor = searched.get(kind) ?? 0
+      let from = read.length - 1
+      while (from >= floor && !pairs(read[from], piece)) from--
+      const opener = read[from]
+      if (from < floor || opener?.type !== 'run') {
+        searched.set(kind, read.length)
         break
       }
+      const marks = opener.sign === '~' ? piece.count : Math.min(opener.count, piece.count, 2)
+      const type = opener.sign === '~' ? 'del' : marks === 2 ? 'strong' : 'em'
+      const tokens = settled(read.splice(from + 1))
+      opener.count -= marks
+      piece.count -= marks
+      if (opener.count === 0) read.pop()
+      for (const [one, place] of searched) searched.set(one, Math.min(place, read.length))
+      read.push({ type, tokens })
     }
-    if (!opener) {
-      searched.set(kind, at)
-      continue
-    }
-    const marks = opener.sign === '~' ? closer.count : Math.min(opener.count, closer.count, 2)
-    const type = opener.sign === '~' ? 'del' : marks === 2 ? 'strong' : 'em'
-    pieces.splice(from + 1, at - from - 1, { type, tokens: settled(pieces.slice(from + 1, at)) })
-    for (const [one, place] of searched) if (place > from) searched.set(one, from + 1)
-    opener.count -= marks
-    closer.count -= marks
-    let place = from + 2
-    if (opener.count === 0) pieces.splice(--place - 1, 1)
-    if (closer.count === 0) pieces.splice(place, 1)
-    at = place - 1
+    if (piece.type !== 'run' || piece.count > 0) read.push(piece)
   }
-  return settled(pieces)
+  return settled(read)
 }
 
 /** The marks left become words, joined to the ones beside them. */
