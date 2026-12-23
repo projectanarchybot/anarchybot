@@ -1,6 +1,5 @@
 //! Where an answer came from: what was really given to it, and who may see which of it.
 
-use anarchy_core::ItemInput;
 use anarchy_store::{Item, PersonId, ShownSource, SourceKind};
 use anyhow::Context;
 use serde_json::json;
@@ -24,12 +23,7 @@ async fn mine(team: &Team, id: &ConversationId) -> Result<Vec<ShownSource>> {
 }
 
 async fn kept(team: &Team, kind: &str, title: &str) -> Result<Item> {
-    let input = ItemInput {
-        kind: Some(kind.to_owned()),
-        title: Some(title.to_owned()),
-        ..ItemInput::default()
-    };
-    Ok(team.core.save_item(PersonId::owner(), input).await?)
+    automations::note(team, json!({"kind": kind, "title": title})).await
 }
 
 fn finding(text: &str) -> String {
