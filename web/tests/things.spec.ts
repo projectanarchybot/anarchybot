@@ -35,6 +35,31 @@ test('many things are written at once, marked, cleared and brought back', async 
   expect(problems).toEqual([])
 })
 
+test('what the menu of the week asks for is put on the list, or put off', async ({ page }) => {
+  await open(page, '#/listas')
+  const card = page.getByRole('region', { name: 'Sugestão' })
+  await expect(card).toContainText('Arroz, frango e cenoura.')
+  await expect(card).toContainText('Dora comparou com a semana')
+  await card.getByRole('button', { name: 'Pôr na lista' }).click()
+  for (const one of ['Arroz', 'Frango', 'Cenoura']) await expect(page.getByRole('button', { name: `Marcar ${one}`, exact: true })).toBeVisible()
+  await expect(card).toHaveCount(0)
+
+  await page.reload()
+  await expect(card).toContainText('Arroz')
+  await card.getByRole('button', { name: 'Agora não' }).click()
+  await expect(card).toHaveCount(0)
+  await page.reload()
+  await expect(said(page, 'Tomate')).toBeVisible()
+  await expect(card).toHaveCount(0)
+})
+
+test('without a menu nothing is suggested', async ({ page }) => {
+  await open(page, '#/listas', 'day')
+  await press(page, 'Usar Compras')
+  await expect(heading(page, 'Compras')).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Sugestão' })).toHaveCount(0)
+})
+
 test('what a bot did to a list is undone from what changed', async ({ page }) => {
   await open(page, '#/listas')
   await expect(page.getByRole('button', { name: 'Marcar Tomate', exact: true })).toBeVisible()

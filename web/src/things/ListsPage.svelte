@@ -5,7 +5,7 @@
   import { latest } from '../lib/latest.svelte'
   import { t } from '../lib/page-texts'
   import type { Item, KindCount, Workspace } from '../lib/protocol'
-  import { APPS, listHref, newId, READY_LIST, taskHref } from '../lib/route'
+  import { APPS, conversationHref, listHref, newId, READY_LIST, taskHref } from '../lib/route'
   import SectionPage from '../SectionPage.svelte'
   import Alert from '../ui/Alert.svelte'
   import Examples from '../ui/Examples.svelte'
@@ -21,6 +21,7 @@
   import type { IconSource } from '../ui/icons'
   import { READY_KINDS, SCREEN_KINDS, type ReadyKind, type Tone } from './kinds'
   import ListView from './ListView.svelte'
+  import MenuCard from './MenuCard.svelte'
   import { namesOf } from './me'
   import Row from './Row.svelte'
 
@@ -100,7 +101,9 @@
 
   function goTo(item: Item) {
     words = ''
-    location.hash = item.kind === 'task' ? taskHref(item.id) : listHref(listOf(item))
+    // A meal has no list of its own: it is in the conversation that noted it.
+    if (item.kind === 'meal' && item.conversationId) location.hash = conversationHref(item.conversationId)
+    else location.hash = item.kind === 'task' ? taskHref(item.id) : listHref(listOf(item))
   }
 </script>
 
@@ -196,6 +199,7 @@
     {/if}
   </main>
   <aside class="flex w-72 flex-none flex-col gap-3 overflow-y-auto wide:w-90" aria-label={t.things.changed}>
+    {#if !readyKind && t.things.shopping.includes(name.toLowerCase())}<MenuCard list={name} everybody={count?.everybody ?? true} {rev} />{/if}
     <Changes changes={changes.value ?? []} />
   </aside>
 {/if}

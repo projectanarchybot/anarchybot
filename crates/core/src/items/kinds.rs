@@ -194,7 +194,7 @@ const fn kind(name: &'static str, fields: &'static [Field]) -> Kind {
     }
 }
 
-pub(crate) const KINDS: [Kind; 18] = [
+pub(crate) const KINDS: [Kind; 19] = [
     Kind {
         warns: Some(0),
         staged: true,
@@ -207,6 +207,11 @@ pub(crate) const KINDS: [Kind; 18] = [
     Kind {
         shared: true,
         ..kind("entry", &[field("quantity", Type::Text)])
+    },
+    // One of a menu, on its day: what it asks for is compared with the list of shopping.
+    Kind {
+        shared: true,
+        ..kind("meal", &[field("ingredients", Type::Texts)])
     },
     Kind {
         marks: true,

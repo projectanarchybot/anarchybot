@@ -21,6 +21,7 @@
   import { ago } from './dates'
   import { describe, doneToday, textOf } from './describe'
   import ItemForm from './ItemForm.svelte'
+  import MenuCard from './MenuCard.svelte'
   import type { KindName, ReadyKind } from './kinds'
   import { namesOf } from './me'
   import Talk from '../voice/Talk.svelte'
@@ -238,6 +239,7 @@
   <div class="flex min-h-0 flex-1 flex-col gap-2 px-3 max-mid:px-4">
     {#if items.failure ?? doing.failure}<Alert>{items.failure ?? doing.failure}</Alert>{/if}
     {#if subtitle && narrow.current}<p class="flex-none px-1 text-13 text-muted">{subtitle}</p>{/if}
+    {#if shopping && narrow.current && !ready}<MenuCard list={name} {everybody} {rev} />{/if}
     {#if !narrow.current}<div class="flex-none px-3 pb-0.5">{@render composer()}</div>{/if}
     {#if cleared.length > 0}
       <p class="flex flex-none items-center gap-3 px-3" role="status">
