@@ -88,3 +88,12 @@ pub fn helper(mut command: Command) -> io::Result<(Helper, ChildStdin, ChildStdo
 
 /// Keeps a program from opening a window of its own. There is no such window here.
 pub fn without_window(_command: &mut Command) {}
+
+/// What this program starts ends by itself here, when the pipes it reads are closed.
+///
+/// # Errors
+///
+/// Never here.
+pub fn end_all_with_this() -> io::Result<()> {
+    Ok(())
+}
