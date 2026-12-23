@@ -8,6 +8,7 @@
   import { newId } from '../lib/route'
   import { t } from '../lib/page-texts'
   import FolderField from '../projects/FolderField.svelte'
+  import FromFile from '../sharing/FromFile.svelte'
   import Alert from '../ui/Alert.svelte'
   import Dialog from '../ui/Dialog.svelte'
 
@@ -71,6 +72,8 @@
   {onclose}
   onsubmit={submit}
 >
+  <!-- A skill that came in a file is read whole, like a bot that did. -->
+  {#snippet aside()}<FromFile ondone={onclose} />{/snippet}
   <div class="flex flex-col gap-3">
     <FolderField
       bind:path={

@@ -113,7 +113,7 @@ fn contents(root: &Path, folder: &Path) -> Result<String, ImportProblem> {
     String::from_utf8(bytes).map_err(|_| ImportProblem::NotText)
 }
 
-fn fill(found: &mut FoundSkill, content: &str) {
+pub(crate) fn fill(found: &mut FoundSkill, content: &str) {
     let Parsed {
         name,
         description,

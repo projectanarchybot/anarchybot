@@ -72,6 +72,7 @@ import { DemoDesk } from './desk'
 import { DemoGeneral } from './general'
 import { DemoMemory } from './memory'
 import { asViewer, DemoPeople } from './people'
+import { bringing, DOWNLOAD, LEARNED } from './sharing'
 import { DemoSkills } from './skills'
 import { changeAutomations, demoAutomations, drawnAutomations } from './automations'
 import { arranged } from './arranging'
@@ -373,6 +374,25 @@ export class DemoServer implements Connection {
       case 'createAgent':
       case 'updateAgent':
         return this.#keepAgent(question.agentId, question.profile)
+      case 'botFile':
+        return { name: this.#profile(question.agentId).name, ...DOWNLOAD }
+      case 'duplicateBot':
+        return this.#arrive(question.newId, this.#profile(question.agentId))
+      case 'readBots':
+        return bringing(question.files)
+      case 'acceptBots': {
+        const { bots } = bringing(question.files)
+        question.chosen.forEach((at, order) => {
+          const bot = bots[at]
+          if (!bot) return
+          const { name, role, way: instructions, shape, color } = bot
+          const id = order === 0 ? question.agentId : this.#newId()
+          this.#arrive(id, { ...newProfile(this.#workspace, name), role, instructions, shape, color, autonomy: 'read' })
+        })
+        return
+      }
+      case 'learnFrom':
+        return LEARNED
       case 'persona':
         return this.#persona
       case 'setPersona':
@@ -882,6 +902,14 @@ export class DemoServer implements Connection {
     const main = this.#workspace.modes?.some((mode) => mode.assistantId === agentId)
     const profile = this.#profiles.get(agentId) ?? profileOf(agent, main)
     return { ...profile, tools: { ...profile.tools, skills: this.#skills.of(agentId) } }
+  }
+
+  /** A copy or a bot from a file: a name that is taken gets a number. */
+  #arrive(id: string, profile: Profile): void {
+    const taken = new Set(this.#workspace.agents.map((one) => one.name))
+    let name = profile.name
+    for (let number = 2; taken.has(name); number += 1) name = `${profile.name} ${number}`
+    this.#keepAgent(id, { ...profile, name })
   }
 
   #skillsChanged(): void {

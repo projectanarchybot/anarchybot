@@ -1578,6 +1578,7 @@ export type Question =
   | RunQuestion
   | MemoryQuestion
   | KnownQuestion
+  | SharingQuestion
   | SkillQuestion
   /** Ends the secret the address had. */
   | { type: 'newCallAddress'; id: string }
@@ -1914,6 +1915,52 @@ export type AutomationQuestion =
   | { type: 'testAutomation'; automation: AutomationPlan; conversationId: string }
 
 /** About the skills of the team. */
+/** One of the files the person chose, by its path inside what they chose. */
+export type BotSource = { path: string; text: string }
+/** Why nothing of what was chosen can be brought. */
+export type FileProblem = 'notOurs' | 'newer' | 'broken' | 'tooBig' | 'tooMany' | 'invalid'
+export type ShownSkill = { name: string; about: string; text: string }
+/** A routine, which has times, or an automation, which has what sets it off. */
+export type ShownTask = { name: string; when?: When; event?: string; tasks: string[] }
+export type ShownBot = {
+  name: string
+  role: string
+  shape: AgentShape
+  color: AgentColor
+  /** The way of talking, whole. */
+  way: string
+  skills: ShownSkill[]
+  routines: ShownTask[]
+  automations: ShownTask[]
+}
+/** What the chosen files bring, whole, and nothing of it kept yet. */
+export type BotsRead = {
+  problem?: FileProblem
+  bots: ShownBot[]
+  /** Skills of nobody. */
+  skills: ShownSkill[]
+  /** What another program kept about the person, as text. */
+  memories: string
+  /** What the files have that the program does not know and leaves out. */
+  ignored: string[]
+  /** Letters that show nothing were found: they are marked, and do not come. */
+  hidden: boolean
+  long: boolean
+}
+export type BotDownload = { name: string; text: string; skills: number; tasks: number }
+/** A proposal of skill from an answer. */
+export type LearnedSkill = { name: string; about: string; steps: string[] }
+
+/** Taking a bot elsewhere, receiving one and learning from an answer. */
+export type SharingQuestion =
+  /** `skills` and `tasks` say what goes along. */
+  | { type: 'botFile'; agentId: string; skills: boolean; tasks: boolean }
+  | { type: 'duplicateBot'; agentId: string; newId: string; skills: boolean; tasks: boolean }
+  | { type: 'readBots'; files: BotSource[] }
+  /** `chosen` counts over the bots first and then the skills of nobody. `agentId` is of the first bot. */
+  | { type: 'acceptBots'; files: BotSource[]; chosen: number[]; agentId: string }
+  | { type: 'learnFrom'; conversationId: string; messageId: string }
+
 export type SkillQuestion =
   | { type: 'skills' }
   | { type: 'skill'; id: string }
@@ -2061,6 +2108,9 @@ type ReplyData = {
   home: Home
   persona: Persona
   readyBots: ReadyBot[]
+  botDownload: BotDownload
+  botsRead: BotsRead
+  learnedSkill: LearnedSkill
   settings: Settings
   general: General
   places: Places
@@ -2160,6 +2210,9 @@ export const ANSWERED_IN = {
   home: 'home',
   persona: 'persona',
   readyBots: 'readyBots',
+  botFile: 'botDownload',
+  readBots: 'botsRead',
+  learnFrom: 'learnedSkill',
   settings: 'settings',
   general: 'general',
   setPace: 'general',

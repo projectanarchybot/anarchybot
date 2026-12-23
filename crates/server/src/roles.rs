@@ -123,6 +123,11 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::ChangeList { .. }
         | Command::Create { .. }
         | Command::CreateAgent { .. }
+        | Command::BotFile { .. }
+        | Command::DuplicateBot { .. }
+        | Command::ReadBots { .. }
+        | Command::AcceptBots { .. }
+        | Command::LearnFrom { .. }
         | Command::EndCalendarFeed
         | Command::FinishItem { .. }
         | Command::KeepRoutines { .. }
@@ -306,7 +311,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 248);
+        assert_eq!(kinds.len(), 253);
         Ok(())
     }
 }
