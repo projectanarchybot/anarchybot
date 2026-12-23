@@ -280,15 +280,15 @@ impl Window {
 
     /// The bot waits for nothing here anymore.
     pub(crate) fn rest(&self, agent: &str) {
-        let shown = {
-            let mut state = self.state();
-            if state.agent.as_deref() != Some(agent) {
-                return;
-            }
-            state.done = true;
-            state.shown.clone().filter(|_| state.watchers == 0)
-        };
-        if let Some(shown) = shown {
+        let mut state = self.state();
+        if state.agent.as_deref() != Some(agent) {
+            return;
+        }
+        state.done = true;
+        // Under the lock, so that who comes to look meanwhile does not find it stopped.
+        if state.watchers == 0
+            && let Some(shown) = &state.shown
+        {
             shown.page.rest(true);
         }
     }

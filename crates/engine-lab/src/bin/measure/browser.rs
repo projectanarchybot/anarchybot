@@ -33,11 +33,17 @@ const PAGE: &str = "<title>Measured</title><body style='margin:0;height:100vh' \
 const MOVING: &str = "<title>Moving</title><style>@keyframes go{to{translate:600px}}\
     div{width:200px;height:200px;margin:40px;background:#1f6feb;\
     animation:go 1s linear infinite alternate}</style><div></div><p>Moving</p>";
+/// Small letters all over it, which a picture takes many bytes to say.
+const DETAILED: &str = "<title>Detailed</title><style>@keyframes go{to{translate:0 -300px}}\
+    body{font:13px sans-serif;overflow:hidden}p{animation:go 1s linear infinite alternate}\
+    </style><p></p><script>document.querySelector('p').textContent = \
+    Array.from({length: 2000}, (_, at) => 'word ' + at).join(' ')</script>";
 
 pub(crate) async fn run(limit: Option<Duration>) -> Result<()> {
     let folder = tempfile::tempdir()?;
     std::fs::write(folder.path().join("index.html"), PAGE)?;
     std::fs::write(folder.path().join("moving.html"), MOVING)?;
+    std::fs::write(folder.path().join("detailed.html"), DETAILED)?;
     let (_site, url) = serve_folder(folder.path()).await?;
     let mut config = config(folder.path())?;
     config.browser = Some(anarchy_browser::find(None).context("no browser to measure")?);
@@ -68,7 +74,13 @@ pub(crate) async fn run(limit: Option<Duration>) -> Result<()> {
         &delays,
         &[50, 95, 99],
     )?;
-    moving(&mut watching, &url, 0).await?;
+    moving(
+        &mut watching,
+        &url,
+        ("moving.html", "Moving"),
+        "moving, 0 ms away",
+    )
+    .await?;
     drop(watching);
 
     for round_trip in FAR {
@@ -81,7 +93,8 @@ pub(crate) async fn run(limit: Option<Duration>) -> Result<()> {
         let delays = presses(&mut watching, FAR_PRESSES, quiet).await?;
         let name = format!("browser: a press, {round_trip} ms away");
         report_percentiles(&name, &delays, &[50, 95])?;
-        moving(&mut watching, &url, round_trip).await?;
+        let name = format!("moving, {round_trip} ms away");
+        moving(&mut watching, &url, ("moving.html", "Moving"), &name).await?;
     }
 
     taken(&profiles, "one page").await?;
@@ -97,6 +110,16 @@ pub(crate) async fn run(limit: Option<Duration>) -> Result<()> {
         }
     }
     taken(&profiles, "four pages").await?;
+    // On a screen of twice as many points, where a far line is given lighter pictures.
+    for round_trip in [0, FAR[2]] {
+        let via = delayed(tab.host(), Duration::from_millis(round_trip / 2)).await?;
+        let mut watching = tab.watch_via(&via, "measured").await?;
+        held(&mut watching, "Moving").await?;
+        let size = json!({"type": "size", "width": 800, "height": 600, "scale": 2});
+        watching.say(size).await?;
+        let name = format!("detailed, {round_trip} ms away");
+        moving(&mut watching, &url, ("detailed.html", "Detailed"), &name).await?;
+    }
     server.shutdown().await;
     within(p95, limit)
 }
@@ -154,8 +177,13 @@ async fn presses(watching: &mut Watching, many: usize, quiet: Duration) -> Resul
 }
 
 /// How many pictures of a page that moves come in a second, and how large they are.
-async fn moving(watching: &mut Watching, url: &str, round_trip: u64) -> Result<()> {
-    go(watching, url, "moving.html", "Moving").await?;
+async fn moving(
+    watching: &mut Watching,
+    url: &str,
+    (path, title): (&str, &str),
+    name: &str,
+) -> Result<()> {
+    go(watching, url, path, title).await?;
     let started = Instant::now();
     let (mut pictures, mut bytes): (u32, usize) = (0, 0);
     while let Some(left) = MOVING_FOR.checked_sub(started.elapsed()) {
@@ -167,9 +195,7 @@ async fn moving(watching: &mut Watching, url: &str, round_trip: u64) -> Result<(
     }
     let a_second = f64::from(pictures) / MOVING_FOR.as_secs_f64();
     let each = bytes / usize::try_from(pictures.max(1))?;
-    println!(
-        "browser: moving, {round_trip} ms away: {a_second:.1} pictures a second, {each} bytes each"
-    );
+    println!("browser: {name}: {a_second:.1} pictures a second, {each} bytes each");
     Ok(())
 }
 
