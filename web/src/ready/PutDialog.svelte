@@ -34,7 +34,7 @@
     void asking.run(async () => {
       const id = newId()
       await app.ask(card.put(workspace, id, $state.snapshot(chosen)))
-      onclose()
+      // Going to what was put takes this page and its dialog away.
       location.hash = card.href(id)
     })
 </script>

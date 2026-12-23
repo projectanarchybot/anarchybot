@@ -21,7 +21,7 @@ test('the things are found by subject and by name, and each says what it may do'
   await accessible(page)
   await page.getByRole('radio', { name: 'Saúde' }).check()
   await expect(cards(page)).toHaveText(['Hora do remédio'])
-  await page.getByRole('radio', { name: 'Tudo' }).check()
+  await page.getByRole('radio', { name: 'Tudo', exact: true }).check()
   await page.getByRole('searchbox', { name: 'Buscar' }).fill('faculdade')
   await expect(cards(page)).toHaveText(['Trabalho da faculdade'])
   await page.getByRole('searchbox', { name: 'Buscar' }).fill('nada disto')
