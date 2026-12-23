@@ -33,6 +33,7 @@
   import LimitCard from './LimitCard.svelte'
   import LookPicker from './LookPicker.svelte'
   import ModelChoice from './ModelChoice.svelte'
+  import ReadyBots from './ReadyBots.svelte'
   import SkillList from './SkillList.svelte'
   import TeamFields from './TeamFields.svelte'
   import ToolList from './ToolList.svelte'
@@ -275,6 +276,7 @@
                 <TeamFields team={draft.team} {others} onchange={(team) => (draft!.team = team)} />
               </section>
             {/if}
+            {#if isNew && app.participates}<ReadyBots {workspace} />{/if}
             <span class="flex-1"></span>
             <div class="flex flex-wrap items-center justify-end gap-2">
               <span class="text-13 text-muted" role="status">{justSaved && !dirty ? t.form.saved : ''}</span>

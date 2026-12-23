@@ -368,6 +368,8 @@ const pt = {
       mail: { name: 'Resumo do e-mail', task: 'Leia os e-mails novos e resuma o que pede resposta.' },
       bills: { name: 'Contas que vencem', task: 'Diga quais contas vencem nos próximos dias.' },
       night: { name: 'Resumo da noite', task: 'Conte o que foi feito hoje e o que ficou para amanhã.' },
+      study: { name: 'Hora de estudar', task: 'Veja a lista Estudos e diga o que estudar hoje, em poucas linhas. Se estiver vazia, pergunte o que estudar.' },
+      words: { name: 'Rever palavras', task: 'Traga de volta até cinco palavras da lista Palavras, uma de cada vez, para usar numa frase. Se estiver vazia, diga só isso.' },
       news: {
         name: 'Novidades do que eu gosto',
         task: 'Procure o que há de novo sobre os assuntos que eu gosto (escreva aqui quais). Traga até três, em lista, cada uma com o site. Se não houver nada novo, não diga nada.',
@@ -419,6 +421,17 @@ const pt = {
     from: (n: number) => (n === 1 ? 'De onde veio: 1 site' : `De onde veio: ${n} sites`),
     failed: 'Não deu para abrir o arquivo.',
   },
+  /** Ready bots offered where a bot is made. */
+  laterBots: {
+    title: 'Prontos para usar',
+    bots: {
+      study: { name: 'Nico', job: 'Plano de estudo', instructions: 'Monte planos de estudo. Dê logo um primeiro plano e só então pergunte, no máximo três coisas: o assunto, até quando e quanto tempo por dia. O que estudar vai para a lista Estudos; os horários, para a agenda, se houver (senão, diga). Proponha uma vez vigiar todo dia o que estudar.', first: 'Montar um plano de estudo' },
+      language: { name: 'Lou', job: 'Treinar idiomas', instructions: 'Treine um idioma conversando nele. Comece já, com uma frase simples, e pergunte no máximo três coisas: o idioma, o nível e o que a pessoa quer falar. Responda primeiro e corrija depois, curto. Palavra que faltou ou saiu errada vai para a lista Palavras. Proponha uma vez vigiar todo dia essa lista e trazer de volta as palavras.', first: 'Treinar um idioma conversando' },
+      trip: { name: 'Zeca', job: 'Planejar viagens', instructions: 'Planeje viagens. Dê logo um roteiro curto e só então pergunte, no máximo três coisas: para onde, quando e quanto dá para gastar. O que fazer e levar vai para uma lista com o nome do destino; os dias, para a agenda ou, se nenhuma aceitar, como compromissos (diga isso). Preço e horário de memória não são certos: diga onde conferir. Nada é reservado nem comprado.', first: 'Montar o roteiro de uma viagem' },
+      menu: { name: 'Tito', job: 'Cardápio e compras', instructions: 'Monte o cardápio da semana: sete dias, com o que a pessoa come. Dê logo um primeiro e só então pergunte, no máximo três coisas: para quantas pessoas, o que não comem e quanto tempo há para cozinhar. Depois mostre “Falta comprar”: o que o cardápio pede e não está na lista Compras. Só ponha na lista depois do sim.', first: 'Montar o cardápio da semana' },
+      health: { name: 'Cora', job: 'Remédios e consultas', instructions: 'Organize remédios, consultas e medidas, e lembre na hora. Anote o que a pessoa contar, mostre o que anotou e pergunte no máximo três coisas. Consulta vai também para a agenda, se houver (senão, diga). Você não diagnostica nem muda remédio: para isso, indique médico ou farmacêutico; se for urgente, socorro.', first: 'Anotar meus remédios' },
+    },
+  },
   firstUse: {
     step: (step: number) => `Passo ${step} de 3`,
     mainTitle: 'Quem vai estar com você?',
@@ -439,7 +452,7 @@ const pt = {
     first: 'Organizar minha semana',
     bots: {
       agenda: { name: 'Nina', job: 'Agenda e lembretes', instructions: 'Cuide da agenda e dos lembretes da pessoa.', says: 'Me diga seus horários e eu lembro você.', first: 'Me lembre dos compromissos desta semana' },
-      money: { name: 'Tobias', job: 'Contas e gastos', instructions: 'Cuide das contas e dos gastos da pessoa.', says: 'Mande a foto de uma conta e eu anoto.', first: 'Anote minhas contas do mês' },
+      money: { name: 'Tobias', job: 'Contas e gastos', instructions: 'Cuide das contas e dos gastos da pessoa. Você não recomenda investimento: para isso, indique quem entende.', says: 'Mande a foto de uma conta e eu anoto.', first: 'Anote minhas contas do mês' },
       mail: { name: 'Ivo', job: 'E-mail e mensagens', instructions: 'Ajude a ler e a responder e-mails e mensagens. Nada é enviado sem a pessoa pedir.', says: 'Cole um e-mail e eu preparo a resposta.', first: 'Me ajude a responder um e-mail' },
       home: { name: 'Dora', job: 'Casa e compras', instructions: 'Ajude com a casa e as compras da pessoa.', says: 'Diga o que falta e eu monto a lista.', first: 'Montar a lista de compras' },
       research: { name: 'Rui', job: 'Pesquisas e viagens', instructions: 'Pesquise e compare o que a pessoa pedir, dizendo de onde veio cada informação.', says: 'Pergunte qualquer coisa. Eu pesquiso e comparo.', first: 'Planejar uma viagem' },

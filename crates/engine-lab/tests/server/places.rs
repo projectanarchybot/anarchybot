@@ -128,6 +128,15 @@ async fn the_private_network_is_turned_on_and_off_with_the_code() -> Result<()> 
     let off = tab.places(set_private(false, None)).await?;
     assert_eq!(off["private"]["on"], false);
     assert_eq!(running.named(NAME, &origin).await?, 403);
+    // The certificate is asked for behind, so that nobody waits for it.
+    let certificate = format!("cert --cert-file - --key-file - {NAME}");
+    timeout(PATIENCE, async {
+        while !running.asked_of_tailscale()?.contains(&certificate) {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        anyhow::Ok(())
+    })
+    .await??;
     let asked = running.asked_of_tailscale()?;
     assert!(asked.contains(&format!("serve --bg --https=443 http://127.0.0.1:{port}")));
     assert!(asked.contains("serve --https=443 --set-path=/ off"));

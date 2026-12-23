@@ -104,11 +104,16 @@ import { DemoPlaces, type PlacesStart } from './places'
 import { DemoVoice, HEARD, type VoiceStart } from './voice'
 
 const READY_BOTS: ReadyBot[] = [
-  { key: 'agenda', shape: 'arch', color: 'orange' },
-  { key: 'money', shape: 'clover', color: 'blue' },
-  { key: 'mail', shape: 'leaf', color: 'green' },
-  { key: 'home', shape: 'shield', color: 'pink' },
-  { key: 'research', shape: 'burst', color: 'yellow' },
+  { key: 'agenda', shape: 'arch', color: 'orange', later: false },
+  { key: 'money', shape: 'clover', color: 'blue', later: false },
+  { key: 'mail', shape: 'leaf', color: 'green', later: false },
+  { key: 'home', shape: 'shield', color: 'pink', later: false },
+  { key: 'research', shape: 'burst', color: 'yellow', later: false },
+  { key: 'study', shape: 'clover', color: 'violet', later: true },
+  { key: 'language', shape: 'leaf', color: 'yellow', later: true },
+  { key: 'trip', shape: 'burst', color: 'blue', later: true },
+  { key: 'menu', shape: 'arch', color: 'green', later: true },
+  { key: 'health', shape: 'shield', color: 'orange', later: true },
 ]
 
 type Started = Extract<Question, { type: 'startAssistant' }>
