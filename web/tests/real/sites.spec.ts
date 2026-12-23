@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
+import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { expect } from '@playwright/test'
@@ -28,6 +29,8 @@ const SERVE = `require('node:http')
   .listen(0, '127.0.0.1', function () { console.log(String(this.address().port)) })`
 
 test('a password written in the request reaches the page and nothing else', async ({ page, server }) => {
+  // The program runs with a home of its own, and Chrome on Windows looks for these folders in a home.
+  await Promise.all(['AppData/Local', 'AppData/Roaming'].map((folder) => mkdir(join(server.home, folder), { recursive: true })))
   // A bot reaches the pages of this computer that its project serves: the program works in its folder.
   const site = spawn(process.execPath, ['-e', SERVE], {
     cwd: join(server.home, 'loja'),
