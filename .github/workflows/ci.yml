@@ -64,6 +64,8 @@ jobs:
         run: target/release/measure search 50000
       - name: From a press on a page to its picture, through the browser and the server
         run: target/release/measure browser 150000
+      - name: What the memory adds to each turn
+        run: target/release/measure brief
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: measure

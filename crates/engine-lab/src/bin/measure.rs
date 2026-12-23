@@ -6,11 +6,14 @@
 //! measure server [max p95 in microseconds]      what everything adds, up to the browser
 //! measure search [max p95 in microseconds]      searching a hundred thousand messages
 //! measure browser [max p95 in microseconds]     from a press on a page to its picture
+//! measure brief                                 characters of memory every turn carries
 //! measure claude <program> <model>              real turns: cold, live and prewarmed
 //! measure codex <program>                       real turns: first and following
 //! measure signed-out claude|codex <program>     checks the protocol of a real tool, signed out
 //! ```
 
+#[path = "measure/brief.rs"]
+mod brief;
 #[path = "measure/browser.rs"]
 mod browser;
 #[path = "measure/search.rs"]
@@ -59,6 +62,7 @@ async fn main() -> Result<()> {
         ["search", limit] => search::run(Some(Duration::from_micros(limit.parse()?))).await,
         ["browser"] => browser::run(None).await,
         ["browser", limit] => browser::run(Some(Duration::from_micros(limit.parse()?))).await,
+        ["brief"] => brief::run(&fake_cli()?).await,
         ["claude", program, model] => claude(Path::new(program), model).await,
         ["codex", program] => codex(Path::new(program)).await,
         ["signed-out", "claude", program] => signed_out_claude(Path::new(program)).await,
