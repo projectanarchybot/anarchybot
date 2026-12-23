@@ -130,7 +130,9 @@ impl Inner {
         let (zone, _) = self.zone_of(Some(person.clone())).await?;
         let date =
             schedule::local(&zone, now()).map(|now| now.strftime("%Y-%m-%dT%H:%M").to_string());
-        let title = format!("{}: {}", awaited.recipient, awaited.subject);
+        let who = [&awaited.name, &awaited.recipient];
+        let who = who.into_iter().find(|one| !one.is_empty());
+        let title = format!("{}: {}", who.map_or("", String::as_str), awaited.subject);
         let reminder = ItemInput {
             kind: Some("reminder".to_owned()),
             title: Some(cut_line(&title, TITLE)),

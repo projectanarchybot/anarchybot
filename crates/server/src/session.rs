@@ -676,6 +676,9 @@ impl Session {
                 core.refresh_calendars(self.who.person.clone()).await?;
                 return self.calendars().await;
             }
+            Command::PutEvent { event } => {
+                core.put_event(self.who.person.clone(), event).await?;
+            }
             Command::MailAccounts => return self.mail_accounts().await,
             Command::AddMailAccount { account } => {
                 core.add_mail_account(self.who.person.clone(), account)

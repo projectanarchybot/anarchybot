@@ -70,6 +70,7 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::OpenPreview { .. }
         | Command::PreviewPorts
         | Command::PutAutomation { .. }
+        | Command::PutEvent { .. }
         | Command::PutFlow { .. }
         | Command::PutFolder { .. }
         | Command::PutGroup { .. }

@@ -9,8 +9,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::{
-    Happening, MAIL_ARRIVED, MailAccountId, MailDraftId, PersonId, Sealed, SourceError, Store,
-    StoreError, automations,
+    AgentId, ConversationId, Happening, MAIL_ARRIVED, MailAccountId, MailDraftId, PersonId, Sealed,
+    SourceError, Store, StoreError, automations,
     items::{json, written},
 };
 
@@ -60,6 +60,14 @@ pub struct MailDraft {
     pub in_reply_to: Option<String>,
     #[serde(skip)]
     pub references: Vec<String>,
+    /// The id of the message it answers, as the lists tell it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub answers: Option<String>,
+    /// The agent who wrote it last, and the conversation where it did.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub agent_id: Option<AgentId>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub conversation_id: Option<ConversationId>,
     pub changed_at: i64,
 }
 
@@ -77,6 +85,9 @@ pub struct MailAwaited {
     pub account_id: MailAccountId,
     pub message_id: String,
     pub recipient: String,
+    /// The name written beside their address, empty when there was none.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub name: String,
     pub subject: String,
     pub sent_at: i64,
     pub chase_at: i64,
@@ -112,7 +123,7 @@ const ACCOUNT: &str = "SELECT id, person_id, name, address, user, imap_host, ima
     smtp_port, password_nonce, password, uid_validity, last_uid, error FROM mail_accounts";
 
 const DRAFT: &str = "SELECT id, person_id, account_id, recipients, subject, text, in_reply_to,
-    refs, changed_at FROM mail_drafts WHERE person_id = ?1";
+    refs, changed_at, answers, agent_id, conversation_id FROM mail_drafts WHERE person_id = ?1";
 
 impl Store {
     /// # Errors
@@ -264,6 +275,16 @@ impl Store {
         self.writer.write(change).await
     }
 
+    /// Who has an e-mail account.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn mail_people(&self) -> Result<Vec<PersonId>, StoreError> {
+        self.people_of("SELECT DISTINCT person_id FROM mail_accounts ORDER BY 1")
+            .await
+    }
+
     /// The drafts of a person, the latest first.
     ///
     /// # Errors
@@ -314,11 +335,12 @@ impl Store {
             let refs = written(&draft.references);
             let sql = "INSERT INTO mail_drafts
                     (id, person_id, account_id, recipients, subject, text, in_reply_to, refs,
-                     changed_at)
-                SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9
+                     changed_at, answers, agent_id, conversation_id)
+                SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12
                 WHERE EXISTS (SELECT 1 FROM mail_accounts WHERE id = ?3 AND person_id = ?2)
                 ON CONFLICT (id) DO UPDATE SET account_id = ?3, recipients = ?4, subject = ?5,
-                    text = ?6, in_reply_to = ?7, refs = ?8, changed_at = ?9
+                    text = ?6, in_reply_to = ?7, refs = ?8, changed_at = ?9,
+                    answers = ?10, agent_id = ?11, conversation_id = ?12
                 WHERE person_id = ?2";
             let changed = connection.execute(
                 sql,
@@ -331,7 +353,10 @@ impl Store {
                     draft.text,
                     draft.in_reply_to,
                     refs,
-                    draft.changed_at
+                    draft.changed_at,
+                    draft.answers,
+                    draft.agent_id,
+                    draft.conversation_id
                 ],
             )?;
             match changed {
@@ -366,8 +391,8 @@ impl Store {
     pub async fn await_mail(&self, awaited: MailAwaited) -> Result<(), StoreError> {
         let change = move |connection: &Connection| {
             let sql = "INSERT OR REPLACE INTO mail_awaited
-                    (account_id, message_id, recipient, subject, sent_at, chase_at)
-                VALUES (?1, ?2, ?3, ?4, ?5, ?6)";
+                    (account_id, message_id, recipient, subject, sent_at, chase_at, name)
+                VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)";
             connection.execute(
                 sql,
                 params![
@@ -376,7 +401,8 @@ impl Store {
                     awaited.recipient,
                     awaited.subject,
                     awaited.sent_at,
-                    awaited.chase_at
+                    awaited.chase_at,
+                    awaited.name
                 ],
             )?;
             Ok(())
@@ -392,7 +418,7 @@ impl Store {
     pub async fn mail_awaited(&self, person: PersonId) -> Result<Vec<MailAwaited>, StoreError> {
         self.read(move |connection| {
             let sql = "SELECT w.account_id, w.message_id, w.recipient, w.subject, w.sent_at,
-                    w.chase_at
+                    w.chase_at, w.name
                 FROM mail_awaited w JOIN mail_accounts a ON a.id = w.account_id
                 WHERE a.person_id = ?1 ORDER BY w.sent_at, w.message_id";
             Ok(connection
@@ -437,7 +463,7 @@ impl Store {
     ) -> Result<Vec<MailAwaited>, StoreError> {
         let change = move |connection: &Connection| {
             let sql = "DELETE FROM mail_awaited WHERE account_id = ?1 AND chase_at <= ?2
-                RETURNING account_id, message_id, recipient, subject, sent_at, chase_at";
+                RETURNING account_id, message_id, recipient, subject, sent_at, chase_at, name";
             Ok(connection
                 .prepare_cached(sql)?
                 .query_map(params![account, at], awaited_of)?
@@ -548,6 +574,9 @@ fn draft_of(row: &Row<'_>) -> rusqlite::Result<MailDraft> {
         in_reply_to: row.get(6)?,
         references: json(row, 7)?.unwrap_or_default(),
         changed_at: row.get(8)?,
+        answers: row.get(9)?,
+        agent_id: row.get(10)?,
+        conversation_id: row.get(11)?,
     })
 }
 
@@ -559,5 +588,6 @@ fn awaited_of(row: &Row<'_>) -> rusqlite::Result<MailAwaited> {
         subject: row.get(3)?,
         sent_at: row.get(4)?,
         chase_at: row.get(5)?,
+        name: row.get(6)?,
     })
 }

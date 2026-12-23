@@ -224,7 +224,7 @@ impl Diary {
                     return Err(StoreError::Changed.into());
                 }
                 self.inner
-                    .write_event(planned, self.conversation_id.clone())
+                    .write_event(planned, Some(self.conversation_id.clone()))
                     .await?;
                 Ok(format!("Done.\n{}", marked(shown)))
             }

@@ -2,8 +2,8 @@
 
 use anarchy_core::{
     AccountLimit, Activity, ActivityState, Agenda, CalendarSummary, Changes, DiffLine, DraftInput,
-    Event, FoundSkill, ItemInput, MailAccountSummary, MailList, MailMessage, NewCalendar,
-    NewMailAccount, ProviderProblem, ReadyBot, Secret, ServiceProblem,
+    Event, EventInput, FoundSkill, ItemInput, MailAccountSummary, MailList, MailMessage,
+    NewCalendar, NewMailAccount, ProviderProblem, ReadyBot, Secret, ServiceProblem,
 };
 use anarchy_store::{
     AccountId, Agent, AgentId, AgentSpending, Answer, Approval, ApprovalId, Asked, Attachment,
@@ -470,6 +470,10 @@ pub(crate) enum Command {
         id: CalendarId,
     },
     RefreshCalendars,
+    /// Makes, changes or removes an event of a calendar that can be written.
+    PutEvent {
+        event: EventInput,
+    },
     /// The e-mail accounts of the person. Each command that changes them answers with the list.
     MailAccounts,
     AddMailAccount {
@@ -1113,6 +1117,11 @@ pub(crate) struct Workspace<'a> {
     /// The folders of every project, by name.
     #[serde(skip_serializing_if = "<[_]>::is_empty")]
     pub(crate) folders: &'a [ConversationFolder],
+    /// Who has a calendar linked, and who an e-mail account: their apps are in the bar.
+    #[serde(rename = "calendarOf", skip_serializing_if = "<[_]>::is_empty")]
+    pub(crate) calendar_of: &'a [PersonId],
+    #[serde(rename = "mailOf", skip_serializing_if = "<[_]>::is_empty")]
+    pub(crate) mail_of: &'a [PersonId],
     /// The runs of flows the conversations of this project show.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub(crate) runs: Vec<FlowRun>,

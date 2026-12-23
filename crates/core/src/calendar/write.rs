@@ -16,7 +16,7 @@ use super::{
     refused,
     sync::{Linked, news},
 };
-use crate::{CoreError, Inner, items::schedule, now};
+use crate::{Core, CoreError, Inner, items::schedule, now};
 
 const HOUR: i64 = 60 * 60 * 1000;
 const LONGEST_TEXT: usize = 4_000;
@@ -24,21 +24,21 @@ const LONGEST_TEXT: usize = 4_000;
 /// An event as it is to be written: what is left out stays as it was.
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
-pub(crate) struct EventInput {
+pub struct EventInput {
     /// Of one there is.
-    pub(crate) id: Option<String>,
+    pub id: Option<String>,
     /// The name of the calendar of a new one.
-    pub(crate) calendar: Option<String>,
-    pub(crate) title: Option<String>,
+    pub calendar: Option<String>,
+    pub title: Option<String>,
     /// `YYYY-MM-DD` for a whole day, or `YYYY-MM-DDTHH:MM`.
-    pub(crate) start: Option<String>,
+    pub start: Option<String>,
     /// The last day, or the hour it ends.
-    pub(crate) end: Option<String>,
-    pub(crate) place: Option<String>,
-    pub(crate) notes: Option<String>,
-    pub(crate) remove: bool,
+    pub end: Option<String>,
+    pub place: Option<String>,
+    pub notes: Option<String>,
+    pub remove: bool,
     /// Every time of one that repeats, and not only the one of the id.
-    pub(crate) all: bool,
+    pub all: bool,
 }
 
 /// A write worked out and not yet done.
@@ -342,10 +342,11 @@ impl Inner {
     }
 
     /// Writes what was planned, on the server first and then in the copy.
+    /// `conversation` is where an agent wrote it, absent when the person did.
     pub(super) async fn write_event(
         self: &Arc<Self>,
         planned: Planned,
-        conversation: ConversationId,
+        conversation: Option<ConversationId>,
     ) -> Result<(), CoreError> {
         let Planned {
             source,
@@ -362,7 +363,7 @@ impl Inner {
         let mut sync = CalendarSync {
             mark: source.mark.clone(),
             through: source.through,
-            conversation: Some(conversation),
+            conversation,
             ..CalendarSync::default()
         };
         match calendar {
@@ -392,6 +393,20 @@ impl Inner {
         self.store.save_calendar_sync(&source, sync, now()).await?;
         self.calendar_changed().await;
         Ok(())
+    }
+}
+
+impl Core {
+    /// Makes, changes or removes an event as the person asked on the screen, which needs no
+    /// other yes.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the calendar is only read, the event or its times cannot be written, or the
+    /// server does not take it.
+    pub async fn put_event(&self, person: PersonId, event: EventInput) -> Result<(), CoreError> {
+        let planned = self.inner.plan_event(person, &event).await?;
+        self.inner.write_event(planned, None).await
     }
 }
 

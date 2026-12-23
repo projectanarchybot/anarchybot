@@ -42,6 +42,7 @@
     {"type": "addCalendar", "calendar": {"kind": "ics", "address": "a"}},
     {"type": "removeCalendar", "id": "a"},
     {"type": "refreshCalendars"},
+    {"type": "putEvent", "event": {"title": "a", "start": "2026-12-22"}},
     {"type": "addMailAccount", "account": {"address": "a@example.com", "password": "p"}},
     {"type": "removeMailAccount", "id": "a"},
     {"type": "refreshMail"},

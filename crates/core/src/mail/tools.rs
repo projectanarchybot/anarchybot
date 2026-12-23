@@ -4,7 +4,9 @@
 use std::{fmt::Write, sync::Arc};
 
 use anarchy_engine::{OfferedTool, ToolReply, text_property};
-use anarchy_store::{MailDraft, MailDraftId, PersonId, StoreError, TurnId};
+use anarchy_store::{
+    AgentId, ConversationId, MailDraft, MailDraftId, PersonId, StoreError, TurnId,
+};
 use jiff::{Timestamp, tz::TimeZone};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -181,11 +183,24 @@ pub(crate) struct PostOffice {
     inner: Arc<Inner>,
     /// Absent in a process started ahead, which uses nothing before its turn.
     turn: Option<TurnId>,
+    /// Who writes the drafts, and where.
+    agent_id: AgentId,
+    conversation_id: ConversationId,
 }
 
 impl PostOffice {
-    pub(crate) fn new(inner: Arc<Inner>, turn: Option<TurnId>) -> Self {
-        Self { inner, turn }
+    pub(crate) fn new(
+        inner: Arc<Inner>,
+        turn: Option<TurnId>,
+        agent_id: AgentId,
+        conversation_id: ConversationId,
+    ) -> Self {
+        Self {
+            inner,
+            turn,
+            agent_id,
+            conversation_id,
+        }
     }
 
     /// Whose e-mail this turn reaches: of whoever wrote what it is answering.
@@ -302,8 +317,10 @@ impl PostOffice {
                     subject,
                     text,
                     reply_to,
+                    follows: None,
                 };
-                let draft = inner.write_draft(person.clone(), input).await?;
+                let by = (self.agent_id.clone(), self.conversation_id.clone());
+                let draft = inner.write_draft(person.clone(), input, Some(by)).await?;
                 let (_, shown) = self.to_send(person, draft.id.clone(), None).await?;
                 Ok(format!("Draft {} kept.\n{}", draft.id, marked(&shown)))
             }

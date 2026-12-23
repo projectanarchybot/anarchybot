@@ -588,7 +588,12 @@ impl Inner {
         let post = allowed.then(|| {
             offered.extend(mail_tools());
             let turn = turn.map(|turn| turn.id);
-            Arc::new(PostOffice::new(Arc::clone(self), turn))
+            Arc::new(PostOffice::new(
+                Arc::clone(self),
+                turn,
+                agent.id.clone(),
+                conversation_id.clone(),
+            ))
         });
         let proposer = agent.persona.is_some().then(|| {
             offered.extend(proposing_tools());

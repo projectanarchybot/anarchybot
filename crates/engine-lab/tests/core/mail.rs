@@ -407,6 +407,51 @@ async fn what_nobody_answered_is_chased_once_and_what_was_answered_is_not() -> R
 }
 
 #[tokio::test]
+async fn what_is_chased_goes_to_the_same_person_and_is_waited_for_once() -> Result<()> {
+    let (team, _, server) = with_mail(Engine::Claude).await?;
+    let owner = PersonId::owner;
+    let first = draft(&team, "Oficina <oficina@example.com>", "Orçamento").await?;
+    send(&team, first, Some(3)).await?;
+    let waited = team.core.mail_awaited(owner()).await?;
+    let waited = waited.first().context("nothing awaited")?;
+    assert_eq!(waited.name, "Oficina");
+
+    let chasing = DraftInput {
+        follows: Some(waited.message_id.clone()),
+        text: Some("Conseguiu ver?".to_owned()),
+        ..DraftInput::default()
+    };
+    let chasing = team.core.put_mail_draft(owner(), chasing).await?;
+    assert_eq!(chasing.to, ["Oficina <oficina@example.com>"]);
+    assert_eq!(chasing.subject, "Re: Orçamento");
+    send(&team, chasing, Some(3)).await?;
+
+    let now: Vec<_> = team.core.mail_awaited(owner()).await?;
+    assert_eq!(now.len(), 1);
+    assert_eq!(now[0].subject, "Re: Orçamento");
+    let (_, message) = server.sent().remove(1);
+    assert!(message.contains("In-Reply-To: <"), "{message}");
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_draft_says_who_wrote_it_and_what_it_answers() -> Result<()> {
+    let (team, nina, server) = with_mail(Engine::Claude).await?;
+    server.arrives(&message("escola@example.com", "Passeio", "", "Confirme."));
+    let answered = newest(&team).await?;
+    let input = json!({"reply_to": answered, "text": "Confirmo."});
+
+    let conversation = converse_and_wait(&team, &nina, &tool("mail_draft", &input)).await?;
+
+    let drafts = team.core.mail_drafts(PersonId::owner()).await?;
+    let made = drafts.first().context("no draft")?;
+    assert_eq!(made.answers.as_deref(), Some(answered.as_str()));
+    assert_eq!(made.agent_id, Some(nina));
+    assert_eq!(made.conversation_id, Some(conversation));
+    Ok(())
+}
+
+#[tokio::test]
 async fn a_message_that_arrives_sets_an_automation_off_once() -> Result<()> {
     let (team, nina) = team_of_one(Engine::Claude, 4).await?;
     let server = FakeMail::start().await?;

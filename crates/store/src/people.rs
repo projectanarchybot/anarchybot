@@ -54,6 +54,17 @@ pub struct Invitation {
 }
 
 impl Store {
+    /// The people a query of one column names.
+    pub(crate) async fn people_of(&self, sql: &'static str) -> Result<Vec<PersonId>, StoreError> {
+        self.read(move |connection| {
+            Ok(connection
+                .prepare_cached(sql)?
+                .query_map([], |row| row.get(0))?
+                .collect::<Result<_, _>>()?)
+        })
+        .await
+    }
+
     /// Everyone who ever entered, the owner first. Empty while the owner is the only one, when
     /// there is nobody to tell apart.
     ///

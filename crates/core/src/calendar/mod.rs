@@ -11,6 +11,8 @@ pub(crate) mod tools;
 mod write;
 mod zones;
 
+pub use write::EventInput;
+
 use std::{
     collections::HashMap,
     sync::{Arc, Mutex, PoisonError},
@@ -257,6 +259,15 @@ impl Inner {
 }
 
 impl Core {
+    /// Who has a calendar linked.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn calendar_people(&self) -> Result<Vec<PersonId>, CoreError> {
+        Ok(self.inner.store.calendar_people().await?)
+    }
+
     /// The calendars of a person.
     ///
     /// # Errors
@@ -297,9 +308,12 @@ impl Core {
         let name = new.name.filter(|name| !name.trim().is_empty());
         if new.kind == CalendarKind::Ics {
             let name = name.as_deref().unwrap_or(address.host());
-            return inner
+            inner
                 .link_calendar(person, new.kind, name, &address, String::new(), None)
-                .await;
+                .await?;
+            // The pages learn that there is a calendar, even one that holds nothing yet.
+            inner.tell(Event::Calendar);
+            return Ok(());
         }
         let user = new.user.unwrap_or_default().trim().to_owned();
         let password = new.password.unwrap_or_else(|| Secret::new(String::new()));
