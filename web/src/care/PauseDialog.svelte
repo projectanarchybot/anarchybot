@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { atWork, choosable } from '../lib/agents'
+  import { atWork, changeable } from '../lib/agents'
   import { useApp } from '../lib/app.svelte'
   import { now } from '../lib/clock.svelte'
   import { foldersOf } from '../folders/folders'
@@ -20,7 +20,7 @@
   const CHOSEN = 'chosen'
 
   const app = useApp()
-  const bots = $derived(choosable(workspace.agents))
+  const bots = $derived(changeable(workspace.agents))
   /** The first folders with bots in their conversations: more would not fit in the choice. */
   const folders = $derived(
     foldersOf(workspace)

@@ -140,7 +140,7 @@ impl Core {
         let profile = checked(profile).await?;
         let store = &self.inner.store;
         store
-            .create_agent(agent_id.clone(), profile, Some(person_id), now())
+            .create_agent(agent_id.clone(), profile, Some(person_id.clone()), now())
             .await?;
         let project_id = match new.project_id {
             Some(id) => id,
@@ -153,7 +153,13 @@ impl Core {
             agent_ids: vec![agent_id],
         };
         store
-            .open_with_greeting(conversation, new.message_id, new.greeting, now())
+            .open_with_greeting(
+                person_id.clone(),
+                conversation,
+                new.message_id,
+                new.greeting,
+                now(),
+            )
             .await?;
         self.inner.tell(Event::Workspace);
         Ok(())
@@ -164,7 +170,7 @@ impl Core {
     /// # Errors
     ///
     /// Fails when no account is connected or what was chosen is not valid.
-    pub async fn add_bot(&self, maker: PersonId, new: NewBot) -> Result<(), CoreError> {
+    pub async fn add_bot(&self, owner: PersonId, new: NewBot) -> Result<(), CoreError> {
         let mut profile = self.described(&new).await?;
         profile.team = Teamwork::default();
         let ready = ready_of(&new);
@@ -173,7 +179,7 @@ impl Core {
         let profile = checked(profile).await?;
         self.inner
             .store
-            .create_agent(new.agent_id, profile, Some(maker), now())
+            .create_agent(new.agent_id, profile, Some(owner), now())
             .await?;
         self.inner.tell(Event::Workspace);
         Ok(())

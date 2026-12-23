@@ -59,6 +59,7 @@ impl Store {
                 connection,
                 &project_id,
                 Some(&person),
+                Some(&person),
             )?)
         })
         .await

@@ -357,7 +357,12 @@ impl App {
         }
         let app = Arc::clone(self);
         self.spawn(async move {
-            while app.core.at_work().await.is_ok_and(|bots| !bots.is_empty()) {
+            while app
+                .core
+                .at_work(None)
+                .await
+                .is_ok_and(|bots| !bots.is_empty())
+            {
                 tokio::select! {
                     () = hurried.cancelled() => break,
                     () = tokio::time::sleep(WAIT) => {}
@@ -384,7 +389,11 @@ pub(crate) async fn by_itself(app: Arc<App>, stop: CancellationToken) {
         }
         let waiting = app.program.state().newer.is_some();
         let unused = app.hub.present().is_empty()
-            && app.core.at_work().await.is_ok_and(|bots| bots.is_empty());
+            && app
+                .core
+                .at_work(None)
+                .await
+                .is_ok_and(|bots| bots.is_empty());
         if looking.self_update && waiting && unused {
             app.update_program();
         }

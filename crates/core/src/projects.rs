@@ -2,7 +2,7 @@
 
 use std::{collections::HashMap, path::Path};
 
-use anarchy_store::{AgentId, ProjectId, ProjectUse, StoreError};
+use anarchy_store::{AgentId, ProjectId, ProjectUse, Sight, StoreError};
 
 use crate::{Core, CoreError, existing_folder, now};
 
@@ -47,8 +47,8 @@ impl Core {
     /// # Errors
     ///
     /// Fails when the database cannot be read.
-    pub async fn project_uses(&self) -> Result<Vec<ProjectUse>, CoreError> {
-        Ok(self.inner.store.project_uses().await?)
+    pub async fn project_uses(&self, sight: Sight) -> Result<Vec<ProjectUse>, CoreError> {
+        Ok(self.inner.store.project_uses(sight).await?)
     }
 
     /// When the latest turn of each agent ended.

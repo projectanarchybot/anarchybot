@@ -4,7 +4,9 @@ use rusqlite::{Connection, OptionalExtension, Row, Statement, params, types::Typ
 
 use crate::{
     Agent, AgentId, InvalidId, PersonId, Profile, Project, Removal, Store, StoreError, Teamwork,
-    Tools, TurnId, approvals, board, preferences,
+    Tools, TurnId,
+    access::{owner_of_new, used},
+    approvals, board, preferences,
 };
 
 /// Every agent, or only one.
@@ -53,24 +55,28 @@ impl Store {
         .await
     }
 
-    /// Creating one that already exists changes nothing. `maker` is the person who asked for it,
-    /// whose main one it becomes when they have none.
+    /// Creating one that already exists changes nothing. It is `owner`'s: one made by whoever
+    /// takes care of the installation is everybody's to use, one of another person is theirs. The first one
+    /// a person makes is their main one.
     ///
     /// # Errors
     ///
-    /// Fails with [`StoreError::Taken`] when another agent has this name.
+    /// Fails with [`StoreError::Taken`] when a bot `owner` uses has this name.
     pub async fn create_agent(
         &self,
         id: AgentId,
         profile: Profile,
-        maker: Option<PersonId>,
+        owner: Option<PersonId>,
         at: i64,
     ) -> Result<(), StoreError> {
         let change = move |connection: &Connection| {
-            if insert_agent(connection, &id, &profile, at)?
-                && let Some(maker) = &maker
+            // One of nobody in particular is looked after by whoever takes care of the installation.
+            let named_by = owner.clone().unwrap_or_else(PersonId::owner);
+            free_name(connection, &profile.name, &id, &named_by)?;
+            if insert_agent(connection, owner.as_ref(), &id, &profile, at)?
+                && let Some(owner) = &owner
             {
-                first_of(connection, maker, &id)?;
+                first_of(connection, owner, &id)?;
             }
             Ok(())
         };
@@ -86,6 +92,13 @@ impl Store {
         let change = move |connection: &Connection| {
             // A Codex thread keeps what it was allowed when it began.
             let before = agent(connection, &id).optional()?;
+            let sql = "SELECT ifnull(owner, 'owner') FROM agents WHERE id = ?1";
+            if let Some(owner) = connection
+                .query_row(sql, [&id], |row| row.get(0))
+                .optional()?
+            {
+                free_name(connection, &profile.name, &id, &owner)?;
+            }
             let changed = before.is_some_and(|before| {
                 let before = before.profile;
                 (before.autonomy, &before.tools, &before.folder)
@@ -194,9 +207,11 @@ pub(crate) fn first_of(
     Ok(())
 }
 
-/// Creating one that already exists changes nothing. Says whether it was made now.
+/// Creating one that already exists changes nothing. It is of `owner`, or of everybody for who
+/// shares what they make. Says whether it was made now.
 pub(crate) fn insert_agent(
     connection: &Connection,
+    owner: Option<&PersonId>,
     id: &AgentId,
     profile: &Profile,
     at: i64,
@@ -204,14 +219,21 @@ pub(crate) fn insert_agent(
     let sql = "INSERT INTO agents
         (name, role, instructions, engine, model, folder, shape, color, autonomy,
             tool_files, tool_commands, tool_web, limit_usd, delegates, calls, depth,
-            fallback, tool_browser, tool_calendar, tool_mail, care, id, created_at)
+            fallback, tool_browser, tool_calendar, tool_mail, care, id, created_at, owner,
+            audience)
         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16,
-            ?17, ?18, ?19, ?20, ?21, ?22, ?23)
+            ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25)
         ON CONFLICT (id) DO NOTHING";
     let mut insert = connection.prepare(sql)?;
     bind_profile(&mut insert, profile)?;
     insert.raw_bind_parameter(22, id)?;
     insert.raw_bind_parameter(23, at)?;
+    insert.raw_bind_parameter(24, owner)?;
+    let audience = match owner.map(|owner| owner_of_new(connection, owner)) {
+        Some(kept) if kept?.is_some() => "mine",
+        _ => "everybody",
+    };
+    insert.raw_bind_parameter(25, audience)?;
     let made = insert.raw_execute()? > 0;
     if made {
         equip(connection, id, &profile.tools)?;
@@ -339,4 +361,24 @@ fn read_agent(row: &Row<'_>) -> rusqlite::Result<Agent> {
             None => None,
         },
     })
+}
+
+/// Two bots one person uses never have the same name. What another keeps to themselves does not
+/// count, or the name would tell that it exists.
+fn free_name(
+    connection: &Connection,
+    name: &str,
+    id: &AgentId,
+    owner: &PersonId,
+) -> Result<(), StoreError> {
+    let used = used("a", "?3");
+    let sql = format!(
+        "SELECT EXISTS (SELECT 1 FROM agents a
+            WHERE a.name = ?1 AND a.id <> ?2 AND a.removed_at IS NULL AND {used})"
+    );
+    let taken: bool = connection.query_row(&sql, params![name, id, owner], |row| row.get(0))?;
+    match taken {
+        true => Err(StoreError::Taken),
+        false => Ok(()),
+    }
 }

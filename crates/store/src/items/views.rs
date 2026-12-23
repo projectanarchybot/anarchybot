@@ -7,7 +7,8 @@ use std::collections::HashMap;
 use rusqlite::{Connection, params};
 use serde::Serialize;
 
-use super::{COLUMNS, Item, SEEN, Sight, item_of, json, seen};
+use super::{COLUMNS, Item, Sight, item_of, json, seen};
+use crate::access::SEEN;
 use crate::{ItemId, Store, StoreError};
 
 /// The expenses of a month shown with its total.

@@ -19,8 +19,8 @@ use std::{
 
 use anarchy_store::{
     AgentId, ApprovalId, Asked, BrowserId, ConnectorError, ConversationId, FailureKind, Item,
-    ItemId, Language, NoticeKinds, NoticePreferences, NoticeWay, PersonId, Proposed,
-    PushSubscription, Sealed, StepKind,
+    ItemId, Language, Named, NoticeKinds, NoticePreferences, NoticeWay, PersonId, Proposed,
+    PushSubscription, RoutineId, Sealed, StepKind,
 };
 use anarchy_tools::{Delivery, Http, PushMessage, Subscription, VapidKey, text::clean};
 use jiff::{Timestamp, civil::DateTime};
@@ -28,7 +28,7 @@ use sha2::{Digest, Sha256};
 use tokio::sync::{Notify, mpsc};
 
 pub(crate) use inbound::listen;
-pub(crate) use words::{away_words, news_words};
+pub(crate) use words::{away_words, news_words, note_words};
 
 use crate::{
     Core, CoreError, Inner, Limit,
@@ -71,6 +71,7 @@ pub(crate) enum Happened {
     },
     /// A routine turned itself off.
     RoutineOff {
+        routine_id: RoutineId,
         name: String,
         conversation_id: Option<ConversationId>,
     },
@@ -80,7 +81,17 @@ pub(crate) enum Happened {
         conversation_id: Option<ConversationId>,
     },
     /// An automation turned itself off.
-    AutomationOff { name: String, too_often: bool },
+    AutomationOff {
+        name: String,
+        too_often: bool,
+        person: PersonId,
+    },
+    /// A path stopped because who it runs for no longer uses one of its bots.
+    NoAccess {
+        name: String,
+        conversation_id: ConversationId,
+        person: PersonId,
+    },
     /// A routine failed three times in a row and turned itself off.
     RoutineGaveUp {
         name: String,
@@ -106,6 +117,7 @@ enum Kind {
     WatchStopped,
     AutomationOff,
     TooOften,
+    NoAccess,
     GaveUp(FailureKind),
     Away,
     NearLimit,
@@ -125,6 +137,7 @@ impl Kind {
             | Self::WatchStopped
             | Self::AutomationOff
             | Self::TooOften
+            | Self::NoAccess
             | Self::GaveUp(_)
             | Self::Away => kinds.routines,
             Self::NearLimit | Self::LimitReached | Self::DiskFilling => kinds.limit,
@@ -138,6 +151,8 @@ impl Kind {
 struct Notice {
     kind: Kind,
     conversation_id: Option<ConversationId>,
+    /// The routine it is of, when that decides who hears of it before there is a conversation.
+    routine_id: Option<RoutineId>,
     /// The agent, the routine or the program.
     who: String,
     /// What was said or asked.
@@ -149,6 +164,8 @@ struct Notice {
     change: Option<Proposed>,
     /// Only the person at the screen does what is asked.
     by_hand: bool,
+    /// The only one to hear of it, when it is of something of theirs.
+    person: Option<PersonId>,
 }
 
 /// Whether only the person at the screen does what is asked: a password, a code, a payment or a
@@ -180,12 +197,14 @@ impl Notice {
         Self {
             kind,
             conversation_id: None,
+            routine_id: None,
             who: who.into(),
             about: String::new(),
             approval_id: None,
             item: None,
             change: None,
             by_hand: false,
+            person: None,
         }
     }
 
@@ -381,10 +400,12 @@ impl Inner {
                 }
             }
             Happened::RoutineOff {
+                routine_id,
                 name,
                 conversation_id,
             } => Notice {
                 conversation_id,
+                routine_id: Some(routine_id),
                 ..Notice::of(Kind::RoutineFailed, name)
             },
             Happened::WatchStopped {
@@ -394,14 +415,30 @@ impl Inner {
                 conversation_id,
                 ..Notice::of(Kind::WatchStopped, name)
             },
-            Happened::AutomationOff { name, too_often } => {
+            Happened::AutomationOff {
+                name,
+                too_often,
+                person,
+            } => {
                 let kind = if too_often {
                     Kind::TooOften
                 } else {
                     Kind::AutomationOff
                 };
-                Notice::of(kind, name)
+                Notice {
+                    person: Some(person),
+                    ..Notice::of(kind, name)
+                }
             }
+            Happened::NoAccess {
+                name,
+                conversation_id,
+                person,
+            } => Notice {
+                conversation_id: Some(conversation_id),
+                person: Some(person),
+                ..Notice::of(Kind::NoAccess, name)
+            },
             Happened::RoutineGaveUp {
                 name,
                 conversation_id,
@@ -415,7 +452,7 @@ impl Inner {
                 ..Notice::of(Kind::Away, PROGRAM)
             },
             Happened::Spent(cost) => {
-                let spending = self.store.spending(now()).await?;
+                let spending = self.store.spending(now(), None).await?;
                 let limit = spending.limit_usd.unwrap_or(f64::INFINITY);
                 let Some(kind) = reached(spending.used_usd - cost, spending.used_usd, limit) else {
                     return Ok(());
@@ -476,6 +513,8 @@ impl Inner {
         if chats.is_empty() {
             return Ok(());
         }
+        let people = chats.iter().map(|chat| chat.person.clone()).collect();
+        let hearing = self.hearing(notice, people).await?;
         let asker = match &notice.conversation_id {
             Some(id) => self.store.conversation_asker(id.clone()).await?,
             None => None,
@@ -491,6 +530,7 @@ impl Inner {
                 .any(|(way, person)| *way == chat.way && *person == chat.person);
             if notice.kind.wanted(kinds)
                 && !told
+                && hearing.contains(&chat.person)
                 && concerns(notice, &chat.person, asker.as_ref())
                 && !self
                     .held_by_quiet(notice, chat.person.clone(), chat.way.as_str())
@@ -501,6 +541,20 @@ impl Inner {
             }
         }
         Ok(())
+    }
+
+    /// Those of `people` who may hear of a notice: what it is about is theirs to see.
+    async fn hearing(
+        &self,
+        notice: &Notice,
+        people: Vec<PersonId>,
+    ) -> Result<Vec<PersonId>, CoreError> {
+        let thing = match (&notice.conversation_id, &notice.routine_id) {
+            (Some(id), _) => Named::Conversation(id.clone()),
+            (None, Some(id)) => Named::Routine(id.clone()),
+            (None, None) => return Ok(people),
+        };
+        Ok(self.store.seeing(thing, people).await?)
     }
 
     /// Whether the quiet hours of this person hold the notice for later, and then it is counted.
@@ -579,14 +633,21 @@ impl Inner {
         with_text: bool,
         only: Option<PersonId>,
     ) -> Result<(), CoreError> {
-        let of = only.or_else(|| notice.item.as_ref().and_then(|item| item.owner.clone()));
+        let of = only
+            .or_else(|| notice.person.clone())
+            .or_else(|| notice.item.as_ref().and_then(|item| item.owner.clone()));
         let subscriptions = self.store.subscriptions(now() - IDLE_END, of).await?;
         if subscriptions.is_empty() {
             return Ok(());
         }
+        let people = subscriptions.iter().map(|(person, _)| person.clone());
+        let hearing = self.hearing(notice, people.collect()).await?;
         let key = Arc::new(self.push_identity().await?);
         let mut quiet = HashMap::new();
         for (person, subscription) in subscriptions {
+            if !hearing.contains(&person) {
+                continue;
+            }
             // Counted once for a person, however many browsers they have.
             let held = match quiet.get(&person) {
                 Some(held) => *held,
@@ -670,9 +731,11 @@ impl Inner {
     }
 }
 
-/// Whether a notice is for a person who has a chat: the owner hears of everything but what is
-/// another's alone, and anyone else only of their own things and of what they asked.
+/// Whether a notice is for a person who has a chat: the owner hears of everything they see, and anyone else only of their own things and of what they asked.
 fn concerns(notice: &Notice, person: &PersonId, asker: Option<&PersonId>) -> bool {
+    if let Some(of) = &notice.person {
+        return of == person;
+    }
     if let Some(item) = &notice.item {
         return item.owner.as_ref().is_none_or(|owner| owner == person);
     }
@@ -702,6 +765,7 @@ fn body(notice: &Notice, with_text: bool, words: &words::Words) -> String {
         Kind::WatchStopped => words.watch_stopped,
         Kind::AutomationOff => words.automation_off,
         Kind::TooOften => words.too_often,
+        Kind::NoAccess => words.no_access,
         Kind::GaveUp(failure) => words.gave_up_over(failure),
         Kind::Away => words.away,
         Kind::NearLimit => words.near_limit,

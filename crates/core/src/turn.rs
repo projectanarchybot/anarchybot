@@ -10,9 +10,9 @@ use anarchy_engine::{
     TurnStatus, acp::AUTH_REQUIRED,
 };
 use anarchy_store::{
-    Autonomy, ConversationId, CutBy, Down, Engine, Failure, FailureKind, Guard, Interrupted,
-    KeptBriefing, Message, MessageId, Next, StartedTurn, Step, StepKind, StepStatus, StoreError,
-    SwitchWhy, Switched, Times, TurnEnd, TurnResult, Usage, Via, is_not_so, model_of,
+    Autonomy, Barred, ConversationId, CutBy, Down, Engine, Failure, FailureKind, Guard,
+    Interrupted, KeptBriefing, Message, MessageId, Next, StartedTurn, Step, StepKind, StepStatus,
+    StoreError, SwitchWhy, Switched, Times, TurnEnd, TurnResult, Usage, Via, is_not_so, model_of,
 };
 use tokio::{
     task::JoinSet,
@@ -268,6 +268,10 @@ impl Inner {
                     });
                     return Ok(Some(*turn));
                 }
+                Some(Next::Barred(barred)) => {
+                    drop(order);
+                    self.stopped_without_access(barred).await;
+                }
                 Some(Next::OverLimit(conversation_id)) => {
                     drop(order);
                     self.turns_ended();
@@ -277,6 +281,29 @@ impl Inner {
                 None => return Ok(None),
             }
         }
+    }
+
+    /// Tells of a turn that did not begin, and who had a path going is told why.
+    async fn stopped_without_access(&self, barred: Barred) {
+        let Barred {
+            conversation_id,
+            person,
+            path,
+        } = barred;
+        self.turns_ended();
+        self.after_step(&conversation_id).await;
+        self.tell_activities(&conversation_id, None).await;
+        if let Some(name) = path {
+            for event in [Event::Routines, Event::Automations, Event::Flows] {
+                self.tell(event);
+            }
+            self.notices.happened(Happened::NoAccess {
+                name,
+                conversation_id,
+                person,
+            });
+        }
+        self.tell(Event::Workspace);
     }
 
     /// How long until a request expires or a limit comes back, when anything waits for either.

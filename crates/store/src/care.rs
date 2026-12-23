@@ -5,7 +5,8 @@ use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::{
     AgentId, ApprovalId, ConversationId, FlowRunId, ItemId, MessageId, PersonId, ProjectId,
-    Removal, Store, StoreError, TurnId, approvals, board, conversations, team,
+    Removal, Store, StoreError, TurnId, access::seen, approvals, audience::turn_off_barred, board,
+    conversations, team,
 };
 
 /// More than the question is ever about.
@@ -147,15 +148,18 @@ impl Store {
         self.writer.write(change).await
     }
 
-    /// How many routines a bot keeps.
+    /// How many routines a bot keeps that `person` sees.
     ///
     /// # Errors
     ///
     /// Fails when the database cannot be read.
-    pub async fn routines_kept(&self, agent: AgentId) -> Result<u32, StoreError> {
+    pub async fn routines_kept(&self, agent: AgentId, person: PersonId) -> Result<u32, StoreError> {
         self.read(move |connection| {
-            let sql = "SELECT count(*) FROM routines WHERE agent_id = ?1";
-            Ok(connection.query_row(sql, [&agent], |row| row.get(0))?)
+            let sql = format!(
+                "SELECT count(*) FROM routines r WHERE agent_id = ?2 AND {}",
+                seen("r", 1)
+            );
+            Ok(connection.query_row(&sql, params![person, agent], |row| row.get(0))?)
         })
         .await
     }
@@ -183,6 +187,8 @@ impl Store {
                 Some(heir) => bequeath(connection, &agent, heir)?,
                 None => switch_off(connection, &agent, at)?,
             };
+            // What went to the heir for who does not use it stays off.
+            turn_off_barred(connection)?;
             let sql = "SELECT conversation_id FROM turns WHERE agent_id = ?1 AND state = 'queued'";
             let left_line = ids(connection, sql, &agent)?;
             let sql = "UPDATE turns SET state = 'stopped', ended_at = ?2
@@ -233,7 +239,8 @@ impl Store {
         person: PersonId,
     ) -> Result<Vec<Record>, StoreError> {
         self.read(move |connection| {
-            let sql = "SELECT k, i, n, d, at, date(at / 1000, 'unixepoch') FROM (
+            let sql = format!(
+                "SELECT k, i, n, d, at, date(at / 1000, 'unixepoch') FROM (
                 SELECT 'routine' AS k, o.id AS i, o.name AS n, o.task AS d, r.at AS at FROM routine_runs r
                     JOIN routines o ON o.id = r.routine_id
                     WHERE r.agent_id = ?1 AND o.person_id = ?2
@@ -254,7 +261,7 @@ impl Store {
                 SELECT 'yes', p.id, p.tool || ' ' || p.target, ifnull(p.answer, 'not answered'),
                         p.asked_at
                     FROM approvals p JOIN conversations v ON v.id = p.conversation_id
-                    WHERE p.agent_id = ?1 AND (v.unkept_of IS NULL OR v.unkept_of = ?2)
+                    WHERE p.agent_id = ?1 AND (v.unkept_of IS NULL OR v.unkept_of = ?2) AND {seen}
                 UNION ALL
                 SELECT 'request', m.id, substr(m.text, 1, 200), '', m.at
                     FROM turns t
@@ -263,9 +270,11 @@ impl Store {
                         WHERE conversation_id = t.conversation_id AND seq <= t.seen
                             AND agent_id IS NULL AND routine IS NULL)
                     WHERE t.agent_id = ?1 AND t.run IS NULL AND t.asked = 0
-                        AND (v.unkept_of IS NULL OR v.unkept_of = ?2)
-            ) ORDER BY at DESC LIMIT ?3";
-            let mut query = connection.prepare_cached(sql)?;
+                        AND (v.unkept_of IS NULL OR v.unkept_of = ?2) AND {seen}
+            ) ORDER BY at DESC LIMIT ?3",
+                seen = seen("v", 2)
+            );
+            let mut query = connection.prepare_cached(&sql)?;
             let records = query.query_map(params![agent, person, MOST_RECORDS], |row| {
                 Ok(Record {
                     kind: row.get(0)?,

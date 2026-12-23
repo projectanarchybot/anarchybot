@@ -294,6 +294,9 @@ async fn browser_of(
     upgrade: WebSocketUpgrade,
 ) -> Response {
     let acts = who.role >= roles::least_in_browser(&browsing::Command::Take);
+    if app.core.reach(&who.person, &conversation).await.is_err() {
+        return StatusCode::NOT_FOUND.into_response();
+    }
     let Ok(viewer) = app.core.watch_browser(conversation.clone(), acts).await else {
         return StatusCode::NOT_FOUND.into_response();
     };

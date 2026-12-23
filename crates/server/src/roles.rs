@@ -83,7 +83,9 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::Rules
         | Command::Deeds { .. }
         | Command::Watching { .. }
-        | Command::WholeFile { .. } => Role::Viewer,
+        | Command::WholeFile { .. }
+        | Command::BotPeople { .. }
+        | Command::Shares => Role::Viewer,
         // Giving orders to the team.
         Command::AcceptFlow { .. }
         | Command::AddCalendar { .. }
@@ -208,17 +210,35 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::UndoDeed { .. }
         | Command::WriteFrom { .. }
         | Command::WaitReset { .. }
+        // Whose a bot is says who uses it, which is looked at where it is done.
+        | Command::SetBotPeople { .. }
+        | Command::SetShare { .. }
         // One's own first bot, which someone invited makes too, or leaves for later.
         | Command::StartAssistant { .. }
         | Command::BotLater => Role::Member,
-        // The accounts, the keys, the money, the computer and the people.
+        // The people and how the bots work for everybody, without seeing what is private.
+        Command::AddBot { .. }
+        | Command::Invite { .. }
+        | Command::InviteLink { .. }
+        | Command::People
+        | Command::PutRole { .. }
+        | Command::RemoveInvite { .. }
+        | Command::RemovePerson { .. }
+        | Command::RemoveRole { .. }
+        | Command::Rename { .. }
+        | Command::SetRole { .. }
+        | Command::General(
+            GeneralCommand::SetPace { .. }
+            | GeneralCommand::SetBotDefault { .. }
+            | GeneralCommand::UndoBotDefault,
+        ) => Role::Admin,
+        // The accounts, the keys, the money and the computer.
         Command::AccountLimits
         | Command::SetLinkCards { .. }
         | Command::AddProject { .. }
         | Command::BackUp
         | Command::ExportPlan
         | Command::Export { .. }
-        | Command::AddBot { .. }
         | Command::Computer
         | Command::Upkeep
         | Command::SetAutostart { .. }
@@ -234,23 +254,17 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::FinishSignIn { .. }
         | Command::Folders { .. }
         | Command::InstallTool { .. }
-        | Command::Invite { .. }
-        | Command::InviteLink { .. }
         | Command::NewCode
         | Command::OpenTerminal { .. }
-        | Command::People
         | Command::PutAccount { .. }
         | Command::PutConnector { .. }
         | Command::PutProvider { .. }
         | Command::PutSecret { .. }
         | Command::RemoveAccount { .. }
         | Command::RemoveConnector { .. }
-        | Command::RemoveInvite { .. }
-        | Command::RemovePerson { .. }
         | Command::RemoveProvider { .. }
         | Command::RemoveSecret { .. }
         | Command::RemoveTool { .. }
-        | Command::Rename { .. }
         | Command::ResizeTerminal { .. }
         | Command::SaveTool { .. }
         | Command::SetAccountChoices { .. }
@@ -259,7 +273,6 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::SetKey { .. }
         | Command::SetLimit { .. }
         | Command::SetNewBot { .. }
-        | Command::SetRole { .. }
         | Command::SetSpare { .. }
         | Command::SetTerminal { .. }
         | Command::Places
@@ -283,6 +296,17 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::Care(_) => Role::Owner,
         Command::TeamCare(command) => command.role(),
     }
+}
+
+/// Whether it says yes or no to what a bot asks, which not every role does.
+pub(crate) fn is_answer(command: &Command) -> bool {
+    matches!(
+        command,
+        Command::Answer { .. }
+            | Command::CallCardShown { .. }
+            | Command::WriteSignIn { .. }
+            | Command::WritePayment { .. }
+    )
 }
 
 /// The same for the socket of a browser of an agent: looking is a viewer's, anything done in it,
@@ -327,7 +351,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 289);
+        assert_eq!(kinds.len(), 295);
         Ok(())
     }
 }

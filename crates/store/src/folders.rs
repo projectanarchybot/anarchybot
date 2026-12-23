@@ -3,7 +3,10 @@
 use rusqlite::{Connection, params};
 use serde::Serialize;
 
-use crate::{ConversationId, FolderId, ProjectId, Store, StoreError};
+use crate::{
+    ConversationId, FolderId, PersonId, ProjectId, Sight, Store, StoreError,
+    access::{SEEN, owner_of_new},
+};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -14,17 +17,19 @@ pub struct ConversationFolder {
 }
 
 impl Store {
-    /// The folders of every project, by name.
+    /// The folders of every project that `sight` sees, by name.
     ///
     /// # Errors
     ///
     /// Fails when the database cannot be read.
-    pub async fn folders(&self) -> Result<Vec<ConversationFolder>, StoreError> {
-        self.read(|connection| {
-            let sql = "SELECT id, project_id, name FROM conversation_folders
-                ORDER BY name COLLATE NOCASE, id";
-            let mut query = connection.prepare_cached(sql)?;
-            let folders = query.query_map([], |row| {
+    pub async fn folders(&self, sight: Sight) -> Result<Vec<ConversationFolder>, StoreError> {
+        self.read(move |connection| {
+            let sql = format!(
+                "SELECT id, project_id, name FROM conversation_folders WHERE {SEEN}
+                ORDER BY name COLLATE NOCASE, id"
+            );
+            let mut query = connection.prepare_cached(&sql)?;
+            let folders = query.query_map([sight], |row| {
                 Ok(ConversationFolder {
                     id: row.get(0)?,
                     project_id: row.get(1)?,
@@ -36,17 +41,23 @@ impl Store {
         .await
     }
 
-    /// Creates the folder, or renames it. It stays in its project.
+    /// Creates the folder of `owner`, or renames it. It stays in its project.
     ///
     /// # Errors
     ///
     /// Fails when there is no such project.
-    pub async fn put_folder(&self, folder: ConversationFolder) -> Result<(), StoreError> {
+    pub async fn put_folder(
+        &self,
+        folder: ConversationFolder,
+        owner: PersonId,
+    ) -> Result<(), StoreError> {
         let change = move |connection: &Connection| {
-            let sql = "INSERT INTO conversation_folders (id, project_id, name)
-                VALUES (?1, ?2, ?3)
+            let sql = "INSERT INTO conversation_folders (id, project_id, name, owner)
+                VALUES (?1, ?2, ?3, ?4)
                 ON CONFLICT (id) DO UPDATE SET name = excluded.name";
-            connection.execute(sql, params![folder.id, folder.project_id, folder.name])?;
+            let owner = owner_of_new(connection, &owner)?;
+            let values = params![folder.id, folder.project_id, folder.name, owner];
+            connection.execute(sql, values)?;
             Ok(())
         };
         self.writer.write(change).await

@@ -1,6 +1,6 @@
 //! Folders of conversations.
 
-use anarchy_store::{ConversationFolder, ConversationId, FolderId, ProjectId};
+use anarchy_store::{ConversationFolder, ConversationId, FolderId, PersonId, ProjectId, Sight};
 
 use crate::{Core, CoreError, Event, named};
 
@@ -10,11 +10,11 @@ impl Core {
     /// # Errors
     ///
     /// Fails when the database cannot be read.
-    pub async fn folders(&self) -> Result<Vec<ConversationFolder>, CoreError> {
-        Ok(self.inner.store.folders().await?)
+    pub async fn folders(&self, sight: Sight) -> Result<Vec<ConversationFolder>, CoreError> {
+        Ok(self.inner.store.folders(sight).await?)
     }
 
-    /// Creates a folder in a project, or renames it.
+    /// Creates a folder of `owner` in a project, or renames it.
     ///
     /// # Errors
     ///
@@ -24,13 +24,14 @@ impl Core {
         project_id: ProjectId,
         id: FolderId,
         name: &str,
+        owner: PersonId,
     ) -> Result<(), CoreError> {
         let folder = ConversationFolder {
             id,
             project_id,
             name: named(name)?,
         };
-        self.inner.store.put_folder(folder).await?;
+        self.inner.store.put_folder(folder, owner).await?;
         self.inner.tell(Event::Workspace);
         Ok(())
     }

@@ -1,5 +1,6 @@
-//! The workspaces: the projects, the team and the conversations of one project. Each is read once
-//! for all the tabs that look at that project, and only for projects some tab looks at.
+//! The workspaces: the projects, the team and the conversations of one project, as one person
+//! sees them. Each is read once for all the tabs of that person that look at that project, and
+//! only for those some tab looks at.
 
 use std::{
     collections::HashMap,
@@ -7,10 +8,10 @@ use std::{
     time::Duration,
 };
 
-use anarchy_core::{CoreError, Models};
+use anarchy_core::{CoreError, Models, Who};
 use anarchy_store::{
-    Agent, AgentId, Asked, ConversationFolder, ConversationSummary, Group, Mode, PersonId,
-    ProjectId, ProjectUse, Spending, StoreError,
+    Agent, AgentId, ConversationSummary, Group, Mode, PersonId, ProjectId, ProjectUse, Spending,
+    StoreError,
 };
 use axum::extract::ws::Utf8Bytes;
 use tokio::{sync::watch, time::sleep};
@@ -28,7 +29,7 @@ use crate::{
 /// Changes this close together are read once.
 const JOIN_CHANGES: Duration = Duration::from_millis(15);
 
-/// What the workspaces of all projects have in common.
+/// What the workspaces of all projects and people have in common.
 struct Common {
     projects: Vec<ProjectUse>,
     agents: Vec<Agent>,
@@ -38,11 +39,8 @@ struct Common {
     providers: Vec<ProviderModels>,
     tools: Vec<ProviderModels>,
     new_bot: Option<ModelPick>,
-    requests: Vec<Asked>,
     groups: Vec<Group>,
-    folders: Vec<ConversationFolder>,
     spending: Spending,
-    skill_proposals: u32,
     board_rev: u32,
     calendar_of: Vec<PersonId>,
     mail_of: Vec<PersonId>,
@@ -54,12 +52,9 @@ async fn common(app: &App) -> Result<Common, CoreError> {
         projects,
         agents,
         free_since,
-        requests,
         spending,
         providers,
-        skill_proposals,
         groups,
-        folders,
         board_rev,
         modes,
         calendar_of,
@@ -68,15 +63,13 @@ async fn common(app: &App) -> Result<Common, CoreError> {
         new_bot,
         preparing,
     ) = tokio::try_join!(
-        app.core.project_uses(),
+        // Every project is there, whoever's the conversations are.
+        app.core.project_uses(None),
         app.core.agents(),
         app.core.last_turn_ends(),
-        app.core.requests(),
-        app.core.spending(),
+        app.core.spending(None),
         app.core.providers(),
-        app.core.skill_proposals_waiting(),
         app.core.groups(),
-        app.core.folders(),
         app.core.board_rev(),
         app.core.modes(),
         app.core.calendar_people(),
@@ -111,11 +104,8 @@ async fn common(app: &App) -> Result<Common, CoreError> {
                 models: tool.models,
             })
             .collect(),
-        requests,
         groups,
-        folders,
         spending,
-        skill_proposals,
         board_rev,
     })
 }
@@ -157,12 +147,31 @@ pub(crate) fn summaries(conversations: Vec<ConversationSummary>, agents: &[Agent
         .collect()
 }
 
-async fn read(app: &App, common: &Common, shown: &ProjectUse) -> Result<Utf8Bytes, CoreError> {
-    let (conversations, proposals, runs) = tokio::try_join!(
-        app.core.conversations(shown.project.id.clone()),
-        app.core.proposals_waiting(shown.project.id.clone()),
-        app.core.flow_runs(shown.project.id.clone()),
+async fn read(
+    app: &App,
+    common: &Common,
+    shown: &ProjectUse,
+    who: &Who,
+) -> Result<Utf8Bytes, CoreError> {
+    let (person, project) = (Some(who.person.clone()), &shown.project.id);
+    let own_spending = async {
+        match who.spends() {
+            Some(person) => app.core.spending(Some(person)).await.map(Some),
+            None => Ok(None),
+        }
+    };
+    let (conversations, proposals, runs, uses, requests, folders, skill_proposals, limits, own) = tokio::try_join!(
+        app.core.conversations(project.clone(), person.clone()),
+        app.core.proposals_waiting(project.clone(), who.sight()),
+        app.core.flow_runs(project.clone(), person.clone()),
+        app.core.project_uses(person.clone()),
+        app.core.requests(person.clone()),
+        app.core.folders(person.clone()),
+        app.core.skill_proposals_waiting(who.sight()),
+        app.core.bot_limits(&who.person),
+        own_spending,
     )?;
+    let spending = own.as_ref().unwrap_or(&common.spending);
     let conversations = summaries(conversations, &common.agents);
     let mut live = app.hub.working();
     live.retain(|live| {
@@ -170,6 +179,45 @@ async fn read(app: &App, common: &Common, shown: &ProjectUse) -> Result<Utf8Byte
             .iter()
             .any(|one| one.id == live.conversation_id)
     });
+    // A bot they do not use is named only where something they see was said by it.
+    let named = |agent: &&Agent| {
+        !limits.unused.contains(&agent.id)
+            || conversations
+                .iter()
+                .any(|one| one.agent_ids.contains(&agent.id))
+    };
+    let groups: Vec<Group> = common
+        .groups
+        .iter()
+        .filter_map(|group| {
+            let mut group = group.clone();
+            group.agent_ids.retain(|id| !limits.unused.contains(id));
+            (!group.agent_ids.is_empty()).then_some(group)
+        })
+        .collect();
+    let mine = |people: &[PersonId]| -> Vec<PersonId> {
+        people
+            .iter()
+            .filter(|one| **one == who.person)
+            .cloned()
+            .collect()
+    };
+    let (calendar_of, mail_of) = (mine(&common.calendar_of), mine(&common.mail_of));
+    // Of another's, only whether they use the advanced way: the rest is what is known of them.
+    let modes: Vec<Mode> = common
+        .modes
+        .iter()
+        .map(|mode| match mode.person_id == who.person {
+            true => mode.clone(),
+            false => Mode {
+                person_id: mode.person_id.clone(),
+                advanced: mode.advanced,
+                assistant_id: None,
+                calls_me: String::new(),
+                later: false,
+            },
+        })
+        .collect();
     let listing = |one: &ProjectUse| ProjectListing {
         project: Project {
             id: one.project.id.clone(),
@@ -179,6 +227,10 @@ async fn read(app: &App, common: &Common, shown: &ProjectUse) -> Result<Utf8Byte
         conversations: one.conversations,
     };
     let people = app.core.person_names();
+    let shown = uses
+        .iter()
+        .find(|one| one.project.id == shown.project.id)
+        .unwrap_or(shown);
     let workspace = Workspace {
         people: &people,
         browser: app.core.has_browser(),
@@ -187,20 +239,21 @@ async fn read(app: &App, common: &Common, shown: &ProjectUse) -> Result<Utf8Byte
         loads_outside: app.loads_outside.load(Ordering::Relaxed),
         preparing: common.preparing,
         project: listing(shown).project,
-        projects: common.projects.iter().map(listing).collect(),
+        projects: uses.iter().map(listing).collect(),
         agents: common
             .agents
             .iter()
+            .filter(named)
             .map(|agent| {
-                let spent = common
-                    .spending
+                let spent = spending
                     .agents
                     .iter()
                     .find(|spent| spent.agent_id == agent.id);
-                Member::new(agent, common.free_since.get(&agent.id).copied(), spent)
+                let free_since = common.free_since.get(&agent.id).copied();
+                Member::new(agent, free_since, spent, &limits)
             })
             .collect(),
-        modes: &common.modes,
+        modes: &modes,
         models: Choices {
             claude: common.models.claude,
             codex: &common.models.codex,
@@ -209,13 +262,13 @@ async fn read(app: &App, common: &Common, shown: &ProjectUse) -> Result<Utf8Byte
             new_bot: common.new_bot.as_ref(),
         },
         conversations,
-        groups: &common.groups,
-        folders: &common.folders,
-        calendar_of: &common.calendar_of,
-        mail_of: &common.mail_of,
+        groups: &groups,
+        folders: &folders,
+        calendar_of: &calendar_of,
+        mail_of: &mail_of,
         runs,
         live,
-        requests: &common.requests,
+        requests: &requests,
         // What was written, and what an agent's work moved.
         items_rev: app.hub.items_rev().wrapping_add(common.board_rev),
         pages_rev: app.hub.pages_rev(),
@@ -227,12 +280,12 @@ async fn read(app: &App, common: &Common, shown: &ProjectUse) -> Result<Utf8Byte
         memory_rev: app.hub.memory_rev(),
         proposals,
         skills_rev: app.hub.skills_rev(),
-        skill_proposals: common.skill_proposals,
+        skill_proposals,
         connectors_rev: app.hub.connectors_rev(),
         spend: Spend {
-            used_usd: common.spending.used_usd,
-            estimated: common.spending.agents.iter().any(|one| one.estimated),
-            limit_usd: common.spending.limit_usd,
+            used_usd: spending.used_usd,
+            estimated: spending.agents.iter().any(|one| one.estimated),
+            limit_usd: spending.limit_usd,
         },
     };
     Ok(frame(&Notice::Workspace { workspace }))
@@ -243,6 +296,7 @@ async fn read(app: &App, common: &Common, shown: &ProjectUse) -> Result<Utf8Byte
 pub(crate) async fn switch(
     app: &App,
     tab: &Tab,
+    who: &Who,
     wanted: Option<&ProjectId>,
 ) -> Result<ProjectId, CoreError> {
     // So that no change is read between the choice and the tab being known to look there.
@@ -254,21 +308,28 @@ pub(crate) async fn switch(
         .find(|one| Some(&one.project.id) == wanted)
         .or_else(|| common.projects.iter().max_by_key(|one| one.used_at))
         .ok_or(StoreError::NotFound("project"))?;
-    tab.watch(shown.project.id.clone(), read(app, &common, shown).await?);
+    tab.watch(
+        shown.project.id.clone(),
+        read(app, &common, shown, who).await?,
+    );
     Ok(shown.project.id.clone())
 }
 
 async fn refresh(app: &App) -> Result<(), CoreError> {
     let _showing = app.showing.lock().await;
-    let watched = app.hub.watched_projects();
+    let watched = app.hub.watched();
     if watched.is_empty() {
         return Ok(());
     }
     let common = common(app).await?;
-    for shown in &common.projects {
-        if watched.contains(&shown.project.id) {
-            let workspace = read(app, &common, shown).await?;
-            app.hub.show_workspace(&shown.project.id, workspace);
+    for (project, who) in &watched {
+        if let Some(shown) = common
+            .projects
+            .iter()
+            .find(|one| one.project.id == *project)
+        {
+            let workspace = read(app, &common, shown, who).await?;
+            app.hub.show_workspace(project, &who.person, workspace);
         }
     }
     Ok(())

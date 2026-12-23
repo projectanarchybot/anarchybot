@@ -6,7 +6,7 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde::Serialize;
 
 use crate::{
-    AgentId, ConversationId, PersonId, ProjectId, Store, StoreError, TurnId, WaitId,
+    AgentId, ConversationId, PersonId, ProjectId, Sight, Store, StoreError, TurnId, WaitId,
     conversations::{join, touch},
     turns,
 };
@@ -226,8 +226,9 @@ impl Store {
         &self,
         project: ProjectId,
         title: String,
+        sight: Sight,
     ) -> Result<ConversationId, StoreError> {
-        let conversations = self.conversations(project).await?;
+        let conversations = self.conversations(project, sight).await?;
         let title = title.trim().to_lowercase();
         conversations
             .into_iter()

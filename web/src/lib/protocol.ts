@@ -34,6 +34,8 @@ export type Agent = {
   freeSince?: number
   /** Still signs its old messages, but can no longer be chosen or called. */
   removed?: true
+  /** The person talks to it and does not change it. */
+  useOnly?: true
 }
 
 /** `read` changes nothing, `ask` asks before what cannot be taken back, `act` never asks. */
@@ -142,8 +144,11 @@ export type ConversationSummary = {
 /** `estimated`: part of what was used was worked out from tokens. */
 export type Spend = { usedUsd: number; limitUsd?: number; estimated?: true }
 
-/** Each may do all of the one before it: only read, give orders to the team, or decide everything. */
-export type Role = 'viewer' | 'member' | 'owner'
+/**
+ * Each may do all of the one before it: only read, give orders to the team, also see to the people
+ * and the bots, or decide everything.
+ */
+export type Role = 'viewer' | 'member' | 'admin' | 'owner'
 
 /** Who is at this tab. */
 export type Me = { id: string; role: Role }
@@ -153,18 +158,42 @@ export type Person = {
   /** Empty while the owner has written none. */
   name: string
   role: Role
+  /** The role with a name they were given. */
+  roleId?: string
   /** Absent while the person is here. */
   seenAt?: number
   /** The title of the conversation the person has on screen. */
   at?: string
 }
 
-export type Invitation = { id: string; label: string; role: Role; endsAt: number }
+/** With `places` over one it is a link for several, `used` of which came in. */
+export type Invitation = { id: string; label: string; role: Role; endsAt: number; places: number; used: number }
+
+/** A role with a name: a level, whether it says yes to what bots ask and the only bots it talks to. */
+export type NamedRole = {
+  id: string
+  name: string
+  role: Role
+  answers: boolean
+  bots?: string[]
+}
+
+/** Who uses a bot besides whose it is. `sets`: the person asking says who does. */
+export type BotPeople = {
+  owner?: string
+  sets: boolean
+  audience: 'mine' | 'everybody' | 'chosen'
+  people: { id: string; changes: boolean }[]
+}
+
+/** Something of one's own that may be divided with the house. */
+export type Share = 'shopping' | 'calendar' | 'bills' | 'spending'
 
 export type People = {
   you: string
   people: Person[]
   invitations: Invitation[]
+  roles: NamedRole[]
   /** Whether a link works on other computers. */
   public: boolean
 }
@@ -834,7 +863,7 @@ export type Routine = RoutinePlan & {
   conversationId?: string
   next?: number
   /** Why it turned itself off. */
-  off?: 'agent' | 'folder' | 'flow' | 'retired'
+  off?: 'agent' | 'folder' | 'flow' | 'retired' | 'access'
   /** Of a watch that looked at least once. */
   state?: WatchState
   /** The latest first. */
@@ -895,7 +924,7 @@ export type Automation = AutomationPlan & {
   /** The name of the routine that turns off when this one is turned on. */
   replaces?: string
   /** Why it turned itself off. */
-  off?: 'agent' | 'folder' | 'often'
+  off?: 'agent' | 'folder' | 'often' | 'access'
   /** Where it was proposed. */
   conversationId?: string
   times: number
@@ -1817,11 +1846,20 @@ export type ToolTrial = { answered: boolean; signedIn: boolean; asks?: boolean }
 
 export type PeopleQuestion =
   | { type: 'people' }
-  | { type: 'invite'; label: string; role: Role }
+  /** With `places` and `endsAt`, a link for that many people. */
+  | { type: 'invite'; label: string; role: Role; places?: number; endsAt?: number }
   /** Another link for an invitation that waits, which ends the older one. */
   | { type: 'inviteLink'; id: string }
   | { type: 'removeInvite'; id: string }
-  | { type: 'setRole'; id: string; role: Role }
+  | { type: 'setRole'; id: string; role: Role; roleId?: string }
+  /** Makes or changes a role with a name. Who has it is held to it at once. */
+  | { type: 'putRole'; named: NamedRole }
+  | { type: 'removeRole'; id: string }
+  | { type: 'botPeople'; agentId: string }
+  | ({ type: 'setBotPeople'; agentId: string } & Pick<BotPeople, 'audience' | 'people'>)
+  /** What the person asking divides with the house. */
+  | { type: 'shares' }
+  | { type: 'setShare'; share: Share; on: boolean }
   | { type: 'removePerson'; id: string }
   /** The name of who asks. */
   | { type: 'rename'; name: string }
@@ -2366,6 +2404,8 @@ type ReplyData = {
   proposals: Profile[]
   signIn: SignInNext
   people: People
+  botPeople: BotPeople
+  shares: Share[]
   link: string
   exportPlan: MovePlan
   voice: VoiceStatus
@@ -2580,6 +2620,12 @@ export const ANSWERED_IN = {
   setRole: 'people',
   removePerson: 'people',
   rename: 'people',
+  putRole: 'people',
+  removeRole: 'people',
+  botPeople: 'botPeople',
+  setBotPeople: 'botPeople',
+  shares: 'shares',
+  setShare: 'shares',
 } as const
 
 export type ReplyTo<T extends Question['type']> = T extends keyof CareAnswers

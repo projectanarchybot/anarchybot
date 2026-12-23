@@ -122,6 +122,16 @@ function anywhereScreens(): Screen[] {
 }
 
 const peopleLoaded = appears('heading', 'Quem tem acesso')
+const severalLink = async (page: Page) => {
+  await page.getByRole('radio', { name: 'Várias' }).check()
+  await press(page, 'Criar link')
+  await expect(page.getByRole('button', { name: 'Copiar', exact: true })).toBeVisible()
+}
+const roleOpened = async (page: Page) => {
+  await press(page, /^Filhos/)
+  await expect(page.getByRole('dialog', { name: 'Filhos' })).toBeVisible()
+}
+const house = '/?scene=house#/configuracoes/pessoas'
 const inviting = async (page: Page) => {
   await page.getByRole('textbox', { name: 'Nome ou e-mail' }).fill('rita@exemplo.com')
   await press(page, 'Criar convite')
@@ -792,6 +802,14 @@ const screens: Screen[] = [
   { name: 'tablet-pessoas', path: people, size: tablet, prepare: peopleLoaded },
   { name: 'celular-pessoas', path: people, size: phone, prepare: peopleLoaded },
   { name: 'pessoas-convite', path: people, prepare: inviting },
+  // Who shares the house, as drawn: what is divided, the roles, the link for several and who uses a bot.
+  ...[
+    { name: 'pessoas-casa', path: house, prepare: showing('O que vocês dividem') },
+    { name: 'pessoas-papeis', path: house, prepare: showing('Papéis') },
+    { name: 'pessoas-varias', path: house, prepare: severalLink },
+    { name: 'pessoas-papel', path: house, prepare: roleOpened },
+    { name: 'quem-usa', path: '/?scene=house#/agentes/dora', prepare: showing('Quem usa Dora') },
+  ].flatMap(atEverySize),
   { name: 'so-ve', path: '/?scene=viewer#/conversas' },
   { name: 'celular-so-ve', path: '/?scene=viewer', size: phone },
   { name: 'convite', path: '/#invite=demo', setup: signedOut, prepare: joining, expected: REFUSED_SESSION },

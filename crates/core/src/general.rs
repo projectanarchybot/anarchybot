@@ -3,7 +3,7 @@
 
 use std::sync::atomic::Ordering;
 
-use anarchy_store::{AgentId, Looking, Pace, PersonId, PersonTime};
+use anarchy_store::{AgentId, Looking, Pace, PersonId, PersonTime, Sight};
 use jiff::tz::TimeZone;
 
 use crate::{Core, CoreError, Event};
@@ -25,8 +25,8 @@ impl Core {
     /// # Errors
     ///
     /// Fails when the database cannot be read.
-    pub async fn at_work(&self) -> Result<Vec<(AgentId, String)>, CoreError> {
-        Ok(self.inner.store.at_work().await?)
+    pub async fn at_work(&self, sight: Sight) -> Result<Vec<(AgentId, String)>, CoreError> {
+        Ok(self.inner.store.at_work(sight).await?)
     }
 
     /// # Errors

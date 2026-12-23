@@ -6,7 +6,7 @@ pub(crate) mod tools;
 
 use anarchy_store::{
     Agent, AgentId, ApprovalId, Asked, Askers, ConversationId, Flow, FlowId, FlowRun, FlowRunId,
-    FlowStep, Message, PathStep, ProjectId, Starting, next_in_line,
+    FlowStep, Message, PathStep, ProjectId, Sight, Starting, next_in_line,
 };
 
 use crate::{
@@ -33,8 +33,12 @@ impl Core {
     /// # Errors
     ///
     /// Fails when the database cannot be read.
-    pub async fn flow_runs(&self, project_id: ProjectId) -> Result<Vec<FlowRun>, CoreError> {
-        Ok(self.inner.store.flow_runs(project_id).await?)
+    pub async fn flow_runs(
+        &self,
+        project_id: ProjectId,
+        sight: Sight,
+    ) -> Result<Vec<FlowRun>, CoreError> {
+        Ok(self.inner.store.flow_runs(project_id, sight).await?)
     }
 
     /// Creates a flow in a project, or changes it.

@@ -285,7 +285,7 @@ async fn a_model_of_a_service_runs_through_codex_and_its_cost_is_not_known() -> 
     let folder = root(&team)?.join("accounts").join(service.to_string());
     assert_eq!(last_text(&team, &id).await?, folder.to_string_lossy());
 
-    let spending = team.core.spending().await?;
+    let spending = team.core.spending(None).await?;
     assert!(spending.agents.iter().all(|one| !one.estimated));
     assert!(spending.used_usd.abs() < f64::EPSILON);
 

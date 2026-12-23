@@ -7,8 +7,8 @@ use std::{
 };
 
 use anarchy_store::{
-    Conversation, ConversationId, MessageId, NewMessage, Origin, PageDraft, PageId, Project,
-    ProjectId, Store,
+    Conversation, ConversationId, MessageId, NewMessage, Origin, PageDraft, PageId, PersonId,
+    Project, ProjectId, Store, StoreError,
 };
 use anyhow::{Result, ensure};
 use futures_util::future::try_join_all;
@@ -118,16 +118,8 @@ pub(crate) async fn run(limit: Option<Duration>) -> Result<()> {
             Some(large.id.clone()),
         ),
     ] {
-        let mut times = Vec::with_capacity(TIMES);
-        for _ in 0..TIMES {
-            let started = Instant::now();
-            let found = store.search(&text, project_id.clone()).await?;
-            times.push(started.elapsed());
-            ensure!(!found.is_empty(), "{name}: nothing found");
-        }
-        times.sort_unstable();
-        let what = format!("search: {name}");
-        slowest = slowest.max(report_percentiles(&what, &times, &[50, 95])?);
+        let search = || store.search(&text, project_id.clone(), Some(PersonId::owner()));
+        slowest = slowest.max(timed(&format!("search: {name}"), search).await?);
     }
     mistyped(&store).await?;
     slowest = slowest.max(memory(&store, &large).await?);
@@ -142,16 +134,25 @@ pub(crate) async fn run(limit: Option<Duration>) -> Result<()> {
 /// Reported apart: it is only paid when the words as typed find little.
 async fn mistyped(store: &Store) -> Result<()> {
     let text = format!("{}x", spelled(WORDS - 7));
+    let search = || store.search(&text, None, Some(PersonId::owner()));
+    timed("search: a mistyped word", search).await?;
+    Ok(())
+}
+
+/// Searches many times, always finding something, and returns the 95th percentile.
+async fn timed<T, F>(what: &str, search: impl Fn() -> F) -> Result<Duration>
+where
+    F: Future<Output = Result<Vec<T>, StoreError>>,
+{
     let mut times = Vec::with_capacity(TIMES);
     for _ in 0..TIMES {
         let started = Instant::now();
-        let found = store.search(&text, None).await?;
+        let found = search().await?;
         times.push(started.elapsed());
-        ensure!(!found.is_empty(), "a mistyped word: nothing found");
+        ensure!(!found.is_empty(), "{what}: nothing found");
     }
     times.sort_unstable();
-    report_percentiles("search: a mistyped word", &times, &[50, 95])?;
-    Ok(())
+    report_percentiles(what, &times, &[50, 95])
 }
 
 /// Searches the pages of a project, and returns the slowest 95th percentile.
@@ -175,16 +176,8 @@ async fn memory(store: &Store, project: &Project) -> Result<Duration> {
         ("a rare word", spelled(WORDS - 100)),
         ("one letter", "b".to_owned()),
     ] {
-        let mut times = Vec::with_capacity(TIMES);
-        for _ in 0..TIMES {
-            let started = Instant::now();
-            let found = store.search_pages(project.id.clone(), &text).await?;
-            times.push(started.elapsed());
-            ensure!(!found.is_empty(), "{name}: nothing found");
-        }
-        times.sort_unstable();
-        let what = format!("memory: {name}");
-        slowest = slowest.max(report_percentiles(&what, &times, &[50, 95])?);
+        let search = || store.search_pages(project.id.clone(), &text, Some(PersonId::owner()));
+        slowest = slowest.max(timed(&format!("memory: {name}"), search).await?);
     }
     Ok(slowest)
 }

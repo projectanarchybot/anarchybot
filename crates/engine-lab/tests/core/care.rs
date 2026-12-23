@@ -58,7 +58,7 @@ async fn a_pause_neither_answers_nor_loses_a_request() -> Result<()> {
 
     pause(&team, &nina).await?;
 
-    let requests = team.core.requests().await?;
+    let requests = team.core.requests(Some(PersonId::owner())).await?;
     assert_eq!(requests.len(), 1, "{requests:?}");
     assert_eq!(requests[0].approval.id, asked.id);
     assert_eq!(requests[0].approval.answer, None);
@@ -139,7 +139,10 @@ async fn a_mission_whose_bot_retired_halfway_stops() -> Result<()> {
 
     team.core.retire(ivo, None).await?;
 
-    let runs = team.core.flow_runs(team.project_id.clone()).await?;
+    let runs = team
+        .core
+        .flow_runs(team.project_id.clone(), Some(PersonId::owner()))
+        .await?;
     assert!(
         runs.iter().all(|run| run.state != RunState::Running),
         "{runs:?}"

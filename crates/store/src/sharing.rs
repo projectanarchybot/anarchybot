@@ -10,6 +10,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 use crate::{
     AgentId, AutomationPlan, PersonId, Profile, ProjectId, RoutinePlan, SkillDraft, SkillId, Store,
     StoreError,
+    access::used,
     agents::{first_of, insert_agent},
     automations::write_automation,
     memory::title_key,
@@ -59,10 +60,12 @@ impl Store {
             {
                 return Ok(());
             }
-            let sql = "SELECT name FROM agents WHERE removed_at IS NULL";
+            // What another keeps to themselves takes no name, or a number would tell of it.
+            let used = used("a", "?1");
+            let sql = format!("SELECT a.name FROM agents a WHERE a.removed_at IS NULL AND {used}");
             let mut names: HashSet<String> = connection
-                .prepare(sql)?
-                .query_map([], |row| row.get::<_, String>(0))?
+                .prepare(&sql)?
+                .query_map([&by], |row| row.get::<_, String>(0))?
                 .map(|name| name.map(|name| name.to_lowercase()))
                 .collect::<Result<_, _>>()?;
             let first = arrival.bots.first().map(|bot| bot.id.clone());
@@ -72,7 +75,7 @@ impl Store {
                     Ok(names.contains(&name.to_lowercase()))
                 })?;
                 names.insert(profile.name.to_lowercase());
-                insert_agent(connection, &bot.id, &profile, at)?;
+                insert_agent(connection, Some(&by), &bot.id, &profile, at)?;
                 for draft in bot.skills {
                     let skill_id = known_or_new(connection, draft, at)?;
                     let sql = "INSERT OR IGNORE INTO skill_agents (skill_id, agent_id)

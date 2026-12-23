@@ -6,11 +6,11 @@ use std::{fs, path::Path};
 use rusqlite::{Connection, params};
 
 use crate::{
-    PersonId, Store, StoreError,
+    PersonId, Store, StoreError, audience,
     backup::{self, back_up, backups, with_suffix},
     conversations,
     moments::{moments, moments_folder, rebuild},
-    people, schema,
+    people, schema, shares,
 };
 
 /// A moment worth a name.
@@ -21,18 +21,52 @@ pub struct RestorePoint {
     pub name: String,
 }
 
-/// What of the database of today is kept as it is when going back: who may enter, what bots may do
-/// without asking, and every key and link that lets something in or out. Each one that was there at the moment and is not there
+/// What of the database of today is kept as it is when going back: who may enter, who sees and uses
+/// what, what bots may do without asking, and every key and link that lets something in or out. Each one that was there at the moment and is not there
 /// today is dropped, and one that was changed since stays changed.
 const AS_TODAY: &str = "
 DELETE FROM main.browsers;
 DELETE FROM main.invitations;
 DELETE FROM main.push_subscriptions;
 
-UPDATE main.people SET role = n.role FROM today.people n WHERE n.id = main.people.id;
+UPDATE main.people SET role = n.role, role_id = n.role_id, answers = n.answers,
+        keeps_private = n.keeps_private, shares = n.shares
+    FROM today.people n WHERE n.id = main.people.id;
+DELETE FROM main.roles;
+INSERT INTO main.roles SELECT * FROM today.roles;
+
 -- The key of push messages: whatever was made of it since stays.
 UPDATE main.settings SET vapid_nonce = n.vapid_nonce, vapid_key = n.vapid_key
     FROM today.settings n WHERE n.id = main.settings.id;
+
+-- Whose each bot is and who uses it.
+UPDATE main.agents SET owner = n.owner, audience = n.audience
+    FROM today.agents n WHERE n.id = main.agents.id;
+DELETE FROM main.agent_people;
+INSERT INTO main.agent_people
+    SELECT * FROM today.agent_people WHERE agent_id IN (SELECT id FROM main.agents);
+
+-- A thing that was somebody's then or is today is theirs.
+UPDATE main.conversations SET owner = coalesce(n.owner, main.conversations.owner)
+    FROM today.conversations n WHERE n.id = main.conversations.id;
+UPDATE main.conversation_folders SET owner = coalesce(n.owner, main.conversation_folders.owner)
+    FROM today.conversation_folders n WHERE n.id = main.conversation_folders.id;
+UPDATE main.memory_pages SET owner = coalesce(n.owner, main.memory_pages.owner)
+    FROM today.memory_pages n WHERE n.id = main.memory_pages.id;
+UPDATE main.skill_proposals SET owner = coalesce(n.owner, main.skill_proposals.owner)
+    FROM today.skill_proposals n WHERE n.id = main.skill_proposals.id;
+UPDATE main.routines SET owner = coalesce(n.owner, main.routines.owner)
+    FROM today.routines n WHERE n.id = main.routines.id;
+UPDATE main.items SET owner = coalesce(n.owner, main.items.owner)
+    FROM today.items n WHERE n.id = main.items.id;
+UPDATE main.pages SET owner = n.owner, everybody = main.pages.everybody AND n.everybody
+    FROM today.pages n WHERE n.id = main.pages.id;
+
+-- Nothing is done in the name of who only reads.
+UPDATE main.automations SET enabled = 0
+    WHERE person_id IN (SELECT id FROM main.people WHERE role = 'viewer');
+UPDATE main.routines SET enabled = 0, next_at = NULL
+    WHERE person_id IN (SELECT id FROM main.people WHERE role = 'viewer');
 
 -- How far each bot goes by itself, whether it is paused and the rules of each person: none of it
 -- loosens again.
@@ -205,7 +239,16 @@ fn keep_today(built: &Path, today: &Path, now: i64) -> Result<(), StoreError> {
     for person in gone {
         people::take_out(&transaction, &person, now)?;
     }
+    // Before the people of today replace those of then, which say what was divided.
+    shares::give_back_gone(&transaction)?;
     transaction.execute_batch(AS_TODAY)?;
+    audience::turn_off_barred(&transaction)?;
+    // What waits to be done for someone who may no longer have it done does not begin.
+    let barred = audience::barred();
+    let sql = format!(
+        "UPDATE turns SET state = 'stopped', ended_at = ?1 WHERE id IN (SELECT t.id {barred})"
+    );
+    transaction.execute(&sql, [now])?;
     // What only an app wrote goes with its key, as when the person takes it away.
     // Of no key at all is not the same: with no key left, `NOT IN` is true even of NULL.
     let without = "app_key IS NOT NULL AND app_key NOT IN (SELECT id FROM main.app_keys)";
