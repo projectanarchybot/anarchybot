@@ -62,6 +62,7 @@ pub(crate) async fn schedule(inner: Arc<Inner>, stop: CancellationToken) {
                         inner.run(turn).await;
                         // The bot waits for nothing in its browser anymore.
                         inner.browsers.rest(&conversation, &agent);
+                        inner.places.forget(&conversation);
                     });
                 }
                 Ok(None) => break,

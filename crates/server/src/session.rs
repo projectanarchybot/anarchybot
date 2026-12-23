@@ -1199,6 +1199,15 @@ impl Session {
                 return Ok(Some(Payload::Skill(skill)));
             }
             Command::RefuseSkillProposal { id } => core.refuse_skill_proposal(id).await?,
+            Command::ShareLocation {
+                approval_id,
+                latitude,
+                longitude,
+            } => {
+                let person = self.who.person.clone();
+                core.share_location(approval_id, person, latitude, longitude)
+                    .await?;
+            }
             command @ (Command::People
             | Command::Invite { .. }
             | Command::InviteLink { .. }

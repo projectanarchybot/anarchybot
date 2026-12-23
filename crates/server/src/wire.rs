@@ -442,6 +442,12 @@ pub(crate) enum Command {
     RemoveBrowserProfile {
         id: ProfileId,
     },
+    /// Where the person is, said by their browser for the request that asked.
+    ShareLocation {
+        approval_id: ApprovalId,
+        latitude: f64,
+        longitude: f64,
+    },
     /// What the person keeps to be written into pages.
     KeptForPages,
     PutSitePassword {

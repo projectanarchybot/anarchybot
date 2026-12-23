@@ -164,7 +164,7 @@ pub(crate) struct Toolbox {
     /// Absent when the agent asks nobody, and in a process started ahead.
     envoy: Option<Arc<Envoy>>,
     /// The browser of the agent here, when it has one.
-    browsing: Option<(Arc<Browsers>, BrowserOf)>,
+    browsing: Option<(Arc<Browsers>, BrowserOf, Arc<Inner>)>,
     /// What the pages read in this turn said.
     readings: Arc<Readings>,
     /// What is written into a page for the person, when the agent may change what is in one.
@@ -257,6 +257,11 @@ pub(crate) enum Use {
         toolbox: Arc<Toolbox>,
     },
     Browse(Box<Browse>),
+    /// Where the person is, once they said.
+    Locate {
+        inner: Arc<Inner>,
+        conversation: String,
+    },
     Site {
         request: SiteRequest,
         desk: Arc<SiteDesk>,
@@ -334,6 +339,13 @@ impl Use {
                 ToolReply::done("Nobody is waiting to approve it. Go on with it.")
             }
             Self::Browse(browse) => browse.run().await,
+            Self::Locate {
+                inner,
+                conversation,
+            } => match inner.places.told(&conversation) {
+                Some(place) => ToolReply::done(place),
+                None => ToolReply::failed("The person did not say where they are."),
+            },
             Self::Site {
                 request,
                 desk,
@@ -440,6 +452,22 @@ impl Toolbox {
 
     async fn describe_own(&self, call: &mut ToolCall) {
         if call.action != Action::Other {
+            return;
+        }
+        if let Some((inner, conversation)) = self.locating(&call.tool) {
+            if let Ok(wanted) = locating::parse(&call.input) {
+                let needs = match inner.places.has(&conversation) {
+                    true => Needs::Nothing,
+                    false => Needs::Person,
+                };
+                call.action = Action::Browser {
+                    deed: Deed::Locate,
+                    on: wanted.why.clone(),
+                    at: wanted.precision.name().to_owned(),
+                    needs,
+                };
+                call.reason = Some(wanted.why);
+            }
             return;
         }
         if let Some((browsers, using)) = self.browsing(&call.tool, &call.input) {
@@ -554,13 +582,19 @@ impl Toolbox {
         }
     }
 
+    /// For the tool that asks where the person is, when the agent has a browser.
+    fn locating(&self, tool: &str) -> Option<(Arc<Inner>, String)> {
+        let (_, of, inner) = self.browsing.as_ref()?;
+        (tool == locating::LOCATE).then(|| (Arc::clone(inner), of.conversation.clone()))
+    }
+
     /// What a tool of the browser was asked, when the agent has one.
     fn browsing(
         &self,
         tool: &str,
         input: &Value,
     ) -> Option<(&Arc<Browsers>, Result<Browsed, String>)> {
-        let (browsers, of) = self.browsing.as_ref()?;
+        let (browsers, of, _) = self.browsing.as_ref()?;
         let using = agent_browser::parse(tool, input)?.map(|request| Browsed {
             conversation: of.conversation.clone(),
             agent: of.agent.clone(),
@@ -641,6 +675,13 @@ impl Toolbox {
 
     /// What a use would do, or why it cannot be done.
     pub(crate) fn prepare(self: &Arc<Self>, call: &ToolCall) -> Result<Use, ToolReply> {
+        if let Some((inner, conversation)) = self.locating(&call.tool) {
+            locating::parse(&call.input).map_err(|why| agent_browser::misused(&why))?;
+            return Ok(Use::Locate {
+                inner,
+                conversation,
+            });
+        }
         if let Some((browsers, using)) = self.browsing(&call.tool, &call.input) {
             let using = using.map_err(|why| agent_browser::misused(&why))?;
             // Described just before, from the same input.
@@ -1069,6 +1110,7 @@ impl Inner {
         let browsing = profile.map(|profile| {
             let changes = agent.profile.autonomy != Autonomy::Read;
             offered.extend(browser_tools(changes).into_iter().map(OfferedTool::rare));
+            offered.push(locating::locate_tool().rare());
             // A process started ahead only offers the tools: it uses none before its turn.
             let folder = turn.map_or_else(PathBuf::new, |turn| PathBuf::from(&turn.folder));
             let of = BrowserOf {
@@ -1077,7 +1119,7 @@ impl Inner {
                 folder,
                 profile,
             };
-            (Arc::clone(&self.browsers), of)
+            (Arc::clone(&self.browsers), of, Arc::clone(self))
         });
         let mut taken: HashSet<_> = offered.iter().map(|tool| tool.name.clone()).collect();
         if !secrets.is_empty() {

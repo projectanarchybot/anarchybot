@@ -41,6 +41,7 @@ mod learning;
 mod limit;
 mod limits;
 mod live_pages;
+mod locating;
 mod logins;
 mod long;
 mod long_results;
@@ -362,6 +363,7 @@ struct Inner {
     acp: AcpTools,
     connectors: Connectors,
     browsers: Arc<anarchy_browser::Browsers>,
+    places: locating::Places,
     notices: Notices,
     voice: voice::Voice,
     calls: calls::Calls,
@@ -500,6 +502,7 @@ impl Core {
             wake: Notify::new(),
             ended: watch::Sender::new(()),
             browsers: settings.browsing.start()?,
+            places: locating::Places::default(),
             rescheduled: Notify::new(),
             noted_through: AtomicI64::new(i64::MIN),
             signals: Mutex::default(),

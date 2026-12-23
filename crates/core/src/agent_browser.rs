@@ -167,6 +167,9 @@ pub(crate) fn misused(why: &str) -> ToolReply {
 
 /// What the step of a use of the browser is shown as.
 pub(crate) fn step_kind(deed: Deed, needs: Needs) -> StepKind {
+    if deed == Deed::Locate {
+        return StepKind::Location;
+    }
     if needs == Needs::Person {
         return StepKind::Handover;
     }
@@ -176,6 +179,7 @@ pub(crate) fn step_kind(deed: Deed, needs: Needs) -> StepKind {
         Deed::Click | Deed::Choose | Deed::Key | Deed::Download => StepKind::Press,
         Deed::Type => StepKind::Fill,
         Deed::HandOver => StepKind::Handover,
+        Deed::Locate => StepKind::Location,
     }
 }
 

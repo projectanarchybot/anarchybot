@@ -156,7 +156,7 @@ struct Notice {
 fn by_hand(asked: &Asked) -> bool {
     matches!(
         asked.approval.kind,
-        StepKind::Handover | StepKind::SignIn | StepKind::Pay
+        StepKind::Handover | StepKind::Location | StepKind::SignIn | StepKind::Pay
     )
 }
 

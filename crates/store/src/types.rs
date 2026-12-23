@@ -365,6 +365,8 @@ text_enums! {
         Fill = "fill",
         /// What only the person does in the browser.
         Handover = "handover",
+        /// Where the person is, which their browser says.
+        Location = "location",
         /// A change of the program, shown as before and after.
         Adjust = "adjust",
         /// A flow that asks before its next step.

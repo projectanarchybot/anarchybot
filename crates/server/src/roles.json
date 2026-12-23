@@ -118,6 +118,7 @@
     {"type": "waitReset", "conversationId": "a", "agentId": "a"},
     {"type": "answer", "approvalId": "a", "answer": "once"},
     {"type": "keptForPages"},
+    {"type": "shareLocation", "approvalId": "a", "latitude": 1.0, "longitude": 1.0},
     {"type": "browserProfiles"},
     {"type": "putBrowserProfile", "id": "a", "name": "a", "color": "blue", "private": false, "agentIds": []},
     {"type": "removeBrowserProfile", "id": "a"},

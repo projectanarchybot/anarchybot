@@ -176,7 +176,7 @@ pub(crate) fn command_of(call: &ToolCall, folder: &Path) -> Option<String> {
         Action::Outside { shown } => Some(clean(shown).into_owned()),
         Action::Browser {
             at,
-            deed: Deed::HandOver,
+            deed: Deed::HandOver | Deed::Locate,
             ..
         } => Some(at.clone()),
         // Where it is done, and what would be sent there.

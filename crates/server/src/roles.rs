@@ -88,7 +88,8 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::AddCalendar { .. }
         | Command::AddMailAccount { .. }
         | Command::Answer { .. }
-        // What is written in a request answers it.
+        // What is written in a request answers it, as saying where one is does.
+        | Command::ShareLocation { .. }
         | Command::WriteSignIn { .. }
         | Command::WritePayment { .. }
         // The profiles of the browser, each seen as the one who asks sees it.
@@ -327,7 +328,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 270);
+        assert_eq!(kinds.len(), 271);
         Ok(())
     }
 }
