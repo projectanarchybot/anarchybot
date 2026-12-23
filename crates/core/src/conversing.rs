@@ -3,7 +3,7 @@
 //! the name a conversation gets by what it is about.
 
 use anarchy_engine::{OfferedTool, ToolReply};
-use anarchy_store::{AgentId, ConversationId, MessageId, NewMessage, PersonId, Reacted, Sign};
+use anarchy_store::{AgentId, ConversationId, MessageId, PersonId, Reacted, Sign};
 use anarchy_tools::{Address, LinkCard, link_card};
 use serde::Deserialize;
 use serde_json::{Value, json};
