@@ -32,6 +32,7 @@ use crate::{
 };
 
 mod filling;
+mod person;
 
 const FORM: &str = r#"<title>Orders</title><h1>Orders</h1>
 <a href="/next">Next page</a>
