@@ -1410,6 +1410,8 @@ const pt = {
     },
   },
   shelf: {
+    stopSending: (name: string) => `Cancelar o envio de ${name}`,
+    cancel: 'Cancelar',
     sent: 'Enviado.',
     seeConversation: 'Ver na conversa',
     gone: 'Este arquivo não está mais aqui.',
@@ -2544,6 +2546,7 @@ const pt = {
   changeWho: 'Trocar quem responde',
   care: {
     space: {
+      largest: 'Maior arquivo',
       of: (used: string, total: string) => `${used} de ${total}`,
       files: 'Arquivos e fotos',
       backups: 'Backups',

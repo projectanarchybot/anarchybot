@@ -59,6 +59,8 @@
   let naming = $state<{ folder?: FileFolder }>()
   let elsewhere = $state<string>()
   let input = $state<HTMLInputElement>()
+  /** The big file going in pieces, with how much of it went. */
+  let sending = $state<{ name: string; bytes: number; sent: number; stop: AbortController }>()
 
   async function save(name: string) {
     const changed = naming?.folder
@@ -78,10 +80,15 @@
   async function bring(files: File[]) {
     const into = folder?.id
     for (const file of files) {
+      const stop = new AbortController()
       await doing.run(async () => {
-        const { id } = await app.keepFile(file)
+        const progress = (sent: number) => (sending = { name: file.name, bytes: file.size, sent, stop })
+        const { id } = await app.keepFile(file, { signal: stop.signal, progress })
         if (into) await app.ask({ type: 'moveFile', fileId: id, folderId: into })
       })
+      sending = undefined
+      // Given up: it is no failure, and the others are given up with it.
+      if (stop.signal.aborted) return void (doing.failure = undefined)
     }
   }
 </script>
@@ -176,6 +183,13 @@
 {/snippet}
 
 {#snippet list()}
+  {#if sending}
+    <div class="mb-1 flex min-h-11 items-center gap-2 rounded-full bg-field pr-1 pl-3.5 text-13">
+      <span class="min-w-0 flex-1 truncate">{sending.name}</span>
+      <progress class="h-1.5 w-24 accent-blue" max={sending.bytes || 1} value={sending.sent} aria-label={sending.name}></progress>
+      <Button look="quiet" class="h-11 px-3" onclick={() => sending?.stop.abort()}>{t.shelf.cancel}</Button>
+    </div>
+  {/if}
   {#if doing.failure ?? all.failure ?? found.failure}<Alert>{doing.failure ?? all.failure ?? found.failure}</Alert>{/if}
   {#if openId !== undefined && all.value && !opened}<p class="px-3 py-2 text-muted" role="status">{t.shelf.gone}</p>{/if}
   {#if all.value && shown.length === 0 && (words.trim() === '' || found.value)}

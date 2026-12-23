@@ -22,3 +22,11 @@ test('a sheet brought to the files is changed, kept in a folder and still there 
   await expect(page.getByRole('gridcell', { name: '655', exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: /^Viagem 1$/ })).toBeVisible()
 })
+
+test('a big file goes in pieces and is listed once it is whole', async ({ page, server }) => {
+  await enter(page, server)
+  await go(page, '#/arquivos')
+  const bytes = Buffer.alloc(9 * 1024 * 1024, 1)
+  await page.locator('input[type=file]').setInputFiles({ name: 'grande.bin', mimeType: 'application/octet-stream', buffer: bytes })
+  await expect(page.getByRole('link', { name: /^grande/ })).toBeVisible()
+})

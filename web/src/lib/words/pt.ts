@@ -150,7 +150,7 @@ const pt = {
     invalid: 'Confira o que você digitou.',
     busy: 'A última vez ainda não terminou.',
     server: 'O servidor não conseguiu fazer isso.',
-    tooBig: 'Grande demais: o máximo é 25 MB.',
+    tooBig: 'Grande demais para este servidor.',
     full: 'A conversa já tem arquivos demais.',
     noSession: 'Sua sessão terminou: entre de novo.',
     noSpace: 'Sem espaço no disco.',

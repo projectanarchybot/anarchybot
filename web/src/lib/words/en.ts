@@ -149,7 +149,7 @@ const en: Words = {
     invalid: 'Check what you typed.',
     busy: 'The last run has not finished yet.',
     server: 'The server could not do this.',
-    tooBig: 'Too big: 25 MB at most.',
+    tooBig: 'Too big for this server.',
     full: 'The conversation already has too many files.',
     noSession: 'Your session ended: enter again.',
     noSpace: 'No space left on the disk.',

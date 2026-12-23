@@ -1403,6 +1403,8 @@ const en: PageWords = {
     },
   },
   shelf: {
+    stopSending: (name: string) => `Cancel sending ${name}`,
+    cancel: 'Cancel',
     sent: 'Sent.',
     seeConversation: 'See in the conversation',
     gone: 'This file is no longer here.',
@@ -2536,6 +2538,7 @@ const en: PageWords = {
   changeWho: 'Change who answers',
   care: {
     space: {
+      largest: 'Largest file',
       of: (used, total) => `${used} of ${total}`,
       files: 'Files and photos',
       backups: 'Backups',

@@ -1,5 +1,6 @@
 /** What the server and the screen say to each other. The Rust side follows the same contract: change both together. */
 
+import type { Following } from './pieces'
 import type { Language } from './preferences'
 
 export type AgentShape = 'petals' | 'arch' | 'clover' | 'leaf' | 'shield' | 'burst'
@@ -307,6 +308,8 @@ export type Workspace = {
   requests: Request[]
   /** Another one means the pages are to be asked for again. */
   pagesRev?: number
+  /** What one file may weigh. */
+  largestFile?: number
   /** Another one means the things are to be asked for again. */
   itemsRev?: number
   /** The same for the files. */
@@ -608,11 +611,11 @@ export type Attachment = {
   made?: { message: string; detail: string; sources: { url: string; title: string }[] }
 }
 
-/** What one file may weigh. The server holds to the same. */
+/** What every server lets in; the one in front may let in more, which it says in the workspace. */
 export const LARGEST_FILE = 25 * 1024 * 1024
 
 /** A file on its way to the server, as this tab sees it. */
-export type Upload = { id: number; name: string; bytes: number; sent: number; refusal?: Reason; done?: true }
+export type Upload = { id: number; name: string; bytes: number; sent: number; refusal?: Reason; done?: true; stoppable?: true }
 
 /** Where the person stopped, told when they come back after days. */
 export type Recap = { text: string; at: number; /** The last message it covers: what follows is new. */ after: string }
@@ -2288,6 +2291,7 @@ export type SettingsQuestion =
   | { type: 'settings' }
   /** Whether links are looked at for their cards. */
   | { type: 'setLinkCards'; on: boolean }
+  | { type: 'setLargestFile'; bytes: number }
   | { type: 'setDailyBackup'; on: boolean }
   /** Without a key, removes the one there is. */
   | { type: 'setKey'; engine: CliEngine; key?: string }
@@ -2618,6 +2622,7 @@ export const ANSWERED_IN = {
   removeCard: 'kept',
   putPersonalData: 'kept',
   setLinkCards: 'settings',
+  setLargestFile: 'settings',
   linkCard: 'linkCard',
   terminals: 'terminals',
   openTerminal: 'terminals',
@@ -2688,7 +2693,10 @@ export interface Connection {
   /** The files go along: the agents find them when they answer. */
   create(conversationId: string, agentIds: string[], message: Message, files?: File[], folderId?: string, keepsNothing?: boolean): void
   /** Keeps a file as a document of the person, outside any conversation. */
-  keepFile(file: File): Promise<Item>
+  /** `following` tells how far a big one is and gives it up. */
+  keepFile(file: File, following?: Following): Promise<Item>
+  /** Gives up a file on its way. */
+  cancelUpload?(id: number): void
   send(conversationId: string, message: Message): void
   steer(conversationId: string, message: Message, agentId: string): void
   reassign(conversationId: string, messageId: string, agentId: string): void

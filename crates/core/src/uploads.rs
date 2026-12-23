@@ -16,7 +16,7 @@ use tokio::{fs::File, io::AsyncWriteExt};
 use crate::{Core, CoreError, Event, Upload, attachments::INCOMING, now};
 
 /// What one file may weigh while the owner chose nothing.
-pub const DEFAULT_LARGEST: u64 = 2 * 1024 * 1024 * 1024;
+pub const DEFAULT_LARGEST: u64 = 2_000_000_000;
 /// What the owner may choose from.
 const CHOICES: std::ops::RangeInclusive<u64> = 1024 * 1024..=64 * 1024 * 1024 * 1024;
 

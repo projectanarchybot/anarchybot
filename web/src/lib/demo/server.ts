@@ -662,6 +662,9 @@ export class DemoServer implements Connection {
         this.#filesChanged()
         return answer
       }
+      case 'setLargestFile':
+        this.#setWorkspace({ largestFile: question.bytes })
+        return this.#settings
       case 'documentFiles':
         return this.#memory.known.answer(question)
       case 'correctFact':
