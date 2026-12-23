@@ -101,10 +101,21 @@ fn is_device(name: &str) -> bool {
     })
 }
 
+/// A junction, made without any special right, as anything running as the person can.
+#[cfg(test)]
+pub(super) fn junction(link: &Path, target: &Path) -> anyhow::Result<()> {
+    let made = std::process::Command::new("cmd")
+        .args(["/c", "mklink", "/J"])
+        .arg(link)
+        .arg(target)
+        .stdout(std::process::Stdio::null())
+        .status()?;
+    anyhow::ensure!(made.success(), "no junction");
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
-    use std::process::{Command, Stdio};
-
     use anyhow::{Result, ensure};
     use tempfile::TempDir;
 
@@ -112,18 +123,6 @@ mod tests {
         super::{Place, bare_project, is_plain, place, stays_below},
         *,
     };
-
-    /// Made without any special right, as anything running as the person can.
-    fn junction(link: &Path, target: &Path) -> Result<()> {
-        let made = Command::new("cmd")
-            .args(["/c", "mklink", "/J"])
-            .arg(link)
-            .arg(target)
-            .stdout(Stdio::null())
-            .status()?;
-        ensure!(made.success(), "no junction");
-        Ok(())
-    }
 
     /// A project with a repository and a secret beside it.
     fn project() -> Result<(TempDir, PathBuf)> {

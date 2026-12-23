@@ -35,6 +35,7 @@ sysinfo = { workspace = true, features = ["system"] }
 [dev-dependencies]
 anyhow.workspace = true
 tempfile.workspace = true
+tokio = { workspace = true, features = ["macros", "rt"] }
 
 [lints]
 workspace = true

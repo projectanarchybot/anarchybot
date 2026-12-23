@@ -81,6 +81,10 @@ fn working_in(folder: &Path, listeners: &[(u32, u16)]) -> Vec<u16> {
 
 #[cfg(test)]
 mod tests {
+    use std::net::TcpListener;
+
+    use anyhow::Result;
+
     use super::*;
 
     #[test]
@@ -93,5 +97,18 @@ mod tests {
             UDP    0.0.0.0:53        *:*                       15\r\n";
 
         assert_eq!(listeners(table), [(11, 5173), (12, 8080)]);
+    }
+
+    #[tokio::test]
+    async fn the_port_of_a_process_working_in_the_folder_is_found() -> Result<()> {
+        let server = TcpListener::bind("127.0.0.1:0")?;
+        let port = server.local_addr()?.port();
+        let here = files::canonicalize(&env::current_dir()?)?;
+        let elsewhere = tempfile::tempdir()?;
+
+        assert!(listening(Path::new(""), &here).await.contains(&port));
+        let found = listening(Path::new(""), elsewhere.path()).await;
+        assert!(!found.contains(&port), "{found:?}");
+        Ok(())
     }
 }

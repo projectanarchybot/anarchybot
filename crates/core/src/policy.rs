@@ -9,6 +9,9 @@ mod system;
 
 use std::path::{Component, Path, PathBuf};
 
+#[cfg(all(test, windows))]
+pub(crate) use system::junction;
+
 use anarchy_engine::{Action, Deed, Needs};
 use anarchy_store::{Autonomy, Tools};
 

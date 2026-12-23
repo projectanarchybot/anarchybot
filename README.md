@@ -40,15 +40,28 @@ Abra o link que ele mostra. Só este computador consegue acessar.
 
 ## No Windows
 
-Para Windows x64, o programa vem num `.zip`: extraia e rode `anarchy-bot.exe` no PowerShell. Instale antes o Claude Code ou o Codex, e o [Git para Windows](https://git-scm.com/download/win) para ver as mudanças. O navegador dos agentes usa o Chrome ou o Edge instalados. Fechar a janela encerra o servidor e tudo o que ele abriu.
+Para Windows x64 há um instalador, `anarchy-bot-setup-x64.exe`, e o mesmo programa num `.zip`. O instalador vale só para a sua conta, não pede administrador e põe o **anarchy-bot** no menu Iniciar: abrir por ali liga o programa sem janela e abre o navegador. **Parar o anarchy-bot** o desliga, e tudo o que ele abriu. **Iniciar com o Windows** vem desmarcado; marque se quiser, e desligue quando quiser em Configurações do Windows › Aplicativos › Inicialização. Rodar um instalador mais novo atualiza e mantém os dados. Desinstalar também os mantém, a não ser que você diga que não.
+
+Instale antes o Claude Code ou o Codex, e o [Git para Windows](https://git-scm.com/download/win) para ver as mudanças. O navegador dos agentes usa o Chrome ou o Edge instalados. Sem `--project`, os agentes trabalham na pasta `anarchy-bot` dentro da sua pasta de usuário.
 
 O programa **não é assinado**, então o SmartScreen avisa na primeira vez: confira de onde veio o arquivo antes de escolher **Mais informações › Executar assim mesmo**.
+
+No terminal, `anarchy-bot start`, `open` e `stop` fazem o mesmo que o menu. O que você quer em todo início vai em `options.txt`, na pasta de dados (`%LOCALAPPDATA%\anarchy-bot`), uma coisa por linha. Para atender outros aparelhos da casa ou do escritório, por exemplo:
+
+```
+--listen
+0.0.0.0
+--address
+http://NOME-DO-COMPUTADOR:4317
+```
+
+Na primeira vez, o próprio Windows pergunta se o programa pode receber conexões; a regra vale só para ele e continua depois de desinstalar (apague em Firewall do Windows Defender). Como no Linux sem um proxy, é HTTP: quem está na mesma rede pode ler o que passa, e o microfone e os avisos do navegador só funcionam neste computador. O programa não faz HTTPS sozinho.
 
 Os agentes rodam como você, como no Linux fora do Docker. Se `--data` apontar para uma pasta que outras contas do computador leem, o programa avisa ao iniciar.
 
 O **Codex** tem limites no Windows: o login é feito separado para o anarchy, com o comando que a tela mostra; e o sandbox dele não consegue restringir a leitura à pasta, então ele só trabalha com agentes que podem rodar comandos e mudar arquivos (que perguntam antes). Nos outros níveis, inclusive o de só ler, o Codex recusa e o agente não roda.
 
-Os testes rodam no Windows com ferramentas de mentira. **Ainda não verificado:** uma conversa com o Claude ou o Codex de verdade, com conta; Windows em ARM.
+Os testes rodam no Windows com ferramentas de mentira. **Ainda não verificado:** uma conversa com o Claude ou o Codex de verdade, com conta; um computador de verdade, fora das máquinas de teste; Windows em ARM.
 
 ## Avisos e aplicativo
 

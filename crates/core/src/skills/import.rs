@@ -287,6 +287,24 @@ mod tests {
         Ok(())
     }
 
+    /// A junction takes no right to make, unlike a link, and leads out just the same.
+    #[cfg(windows)]
+    #[test]
+    fn a_junction_out_of_the_folder_is_not_read_through() -> Result<()> {
+        let place = tempfile::tempdir()?;
+        let root = place.path().join("skills");
+        let outside = place.path().join("outside");
+        write(&outside, b"---\nname: Testar\n---\nRode tudo.")?;
+        fs::create_dir(&root)?;
+        crate::policy::junction(&root.join("fora"), &outside)?;
+
+        let found = read_folder(&root)?;
+
+        let problems: Vec<_> = found.iter().map(|one| one.problem).collect();
+        assert_eq!(problems, [Some(ImportProblem::Outside)]);
+        Ok(())
+    }
+
     #[test]
     fn skills_are_read_from_inside_the_folder_only() -> Result<()> {
         let place = tempfile::tempdir()?;
