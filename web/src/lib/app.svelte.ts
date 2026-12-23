@@ -135,6 +135,8 @@ export class App {
   /** Absent where the server cannot hear and speak. */
   voice = $derived(this.workspace?.voice)
   owns = $derived(this.workspace?.me === undefined)
+  /** Takes care of the people and of how the bots work, as the owner does. */
+  manages = $derived(this.owns || this.workspace?.me?.role === 'admin')
   #mode = $derived(this.workspace?.modes?.find((one) => one.personId === (this.workspace?.me?.id ?? OWNER)))
   /** This person asked to see everything the program has. */
   advanced = $derived(this.#mode?.advanced ?? false)

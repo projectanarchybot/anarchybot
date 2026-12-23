@@ -265,6 +265,14 @@ impl Browsers {
         }
     }
 
+    /// Closes the browser of an agent, which keeps what it was signed in to.
+    pub async fn close(&self, agent: &str) {
+        let mut running = self.running.lock().await;
+        if let Some(one) = running.remove(agent) {
+            self.end(&one).await;
+        }
+    }
+
     /// Closes the browser of an agent and erases what it was signed in to.
     ///
     /// # Errors

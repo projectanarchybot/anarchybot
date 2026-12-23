@@ -28,6 +28,8 @@ mod cost;
 mod firm;
 #[path = "core/flows.rs"]
 mod flows;
+#[path = "core/house.rs"]
+mod house;
 #[path = "core/in_day.rs"]
 mod in_day;
 #[path = "core/items.rs"]
@@ -42,6 +44,8 @@ mod long;
 mod mail;
 #[path = "core/memory.rs"]
 mod memory;
+#[path = "core/notes.rs"]
+mod notes;
 #[path = "core/oauth.rs"]
 mod oauth;
 #[path = "core/paths.rs"]
@@ -152,7 +156,7 @@ async fn unkept(team: &Team, agent: &AgentId, text: &str) -> Result<Conversation
 /// Another person of the server, a member.
 async fn joined(team: &Team, name: &str) -> Result<PersonId> {
     let (invited, browser) = ([1; 32], [2; 32]);
-    team.core.invite(name, Role::Member, invited).await?;
+    team.core.invite(name, Role::Member, None, invited).await?;
     let entered = team
         .core
         .accept_invitation(invited, name, browser, "browser".to_owned())

@@ -163,7 +163,7 @@ impl Inner {
         let store = &inner.store;
         let (conversation, agents, last) = tokio::try_join!(
             store.conversation(conversation_id.clone()),
-            store.agents(),
+            inner.team_of(Some(person.clone())),
             store.last_asked(conversation_id.clone()),
         )?;
         let (called, _) = answering(text, &agents, &conversation.agent_ids, last.as_ref());

@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use anarchy_store::{
     Agent, AgentId, AnswerLength, AutomationId, FlowId, Manner, NoticeKinds, NoticeWay, PersonId,
-    Persona, Quiet, Removable, Routine, RoutineId, StoreError, When,
+    Persona, Quiet, Removable, Routine, RoutineId, When,
 };
 use jiff::Timestamp;
 use serde_json::{Value, json};
@@ -116,11 +116,11 @@ impl Inner {
         target: Option<&str>,
     ) -> Result<Option<Routine>, CoreError> {
         let id: RoutineId = id_of(target)?;
-        match self.store.routine(id).await {
-            Ok(routine) => Ok((routine.project_id == of.project).then_some(routine)),
-            Err(StoreError::NotFound(_)) => Ok(None),
-            Err(error) => Err(error.into()),
-        }
+        let routines = self
+            .store
+            .routines(of.project.clone(), Some(of.person.clone()))
+            .await?;
+        Ok(routines.into_iter().find(|routine| routine.plan.id == id))
     }
 
     async fn bot_name(&self, id: &AgentId) -> Result<String, CoreError> {
@@ -266,7 +266,7 @@ impl Inner {
             }
             Setting::PlanFirst => Current::of(switched(self.store.pace().await?.plan_first)),
             Setting::Learns => Current::of(switched(self.store.pace().await?.learns)),
-            Setting::Pause => self.paused_now(target).await?,
+            Setting::Pause => self.paused_now(&of.person, target).await?,
             Setting::Hide => {
                 let id: AgentId = id_of(target)?;
                 let hidden = self.store.arrangement(of.person.clone()).await?.hidden;
@@ -343,7 +343,7 @@ impl Inner {
                         return Ok(None);
                     }
                     Setting::Routine => plan.on = value == "on",
-                    Setting::RoutineBot => plan.agent_id = self.bot_named(value).await?,
+                    Setting::RoutineBot => plan.agent_id = self.bot_named(&person, value).await?,
                     _ => {
                         let When::Clock { days, at, .. } = &mut plan.when else {
                             return Err(CoreError::Invalid("this routine does not run at an hour"));
@@ -367,7 +367,7 @@ impl Inner {
                         .map(|()| None);
                 };
                 if setting == Setting::AutomationBot {
-                    let bot = self.bot_named(value).await?;
+                    let bot = self.bot_named(&person, value).await?;
                     let mut plan = automation.plan;
                     for step in &mut plan.steps {
                         step.agent_id = bot.clone();
@@ -413,21 +413,35 @@ impl Inner {
         Ok(None)
     }
 
-    /// The bots a pause is asked of: the one named, or everyone at work.
-    async fn pausable(&self, target: Option<&str>) -> Result<Vec<Agent>, CoreError> {
+    /// The bots a pause is asked of: the one named, or everyone at work that `person` changes.
+    async fn pausable(
+        &self,
+        person: &PersonId,
+        target: Option<&str>,
+    ) -> Result<Vec<Agent>, CoreError> {
         let one: Option<AgentId> = target
             .filter(|target| *target != ALL_BOTS)
             .and_then(|target| target.parse().ok());
-        let agents = self.store.agents().await?;
+        let (agents, limits) = tokio::try_join!(
+            self.store.agents(),
+            self.store.bot_limits(Some(person.clone()))
+        )?;
         Ok(agents
             .into_iter()
             .filter(|agent| !agent.removed && one.as_ref().is_none_or(|one| agent.id == *one))
+            .filter(|agent| {
+                !limits.unused.contains(&agent.id) && !limits.use_only.contains(&agent.id)
+            })
             .collect())
     }
 
     /// On when all of them are paused. What is kept are the hours of those which were.
-    async fn paused_now(&self, target: Option<&str>) -> Result<Current, CoreError> {
-        let bots = self.pausable(target).await?;
+    async fn paused_now(
+        &self,
+        person: &PersonId,
+        target: Option<&str>,
+    ) -> Result<Current, CoreError> {
+        let bots = self.pausable(person, target).await?;
         let held: Vec<_> = bots
             .iter()
             .filter_map(|bot| Some((bot.id.clone(), bot.paused_until.filter(|at| *at > now())?)))
@@ -455,7 +469,7 @@ impl Inner {
         let core = self.as_core();
         let held: Option<Vec<(AgentId, i64)>> =
             kept.and_then(|kept| serde_json::from_value(kept.clone()).ok());
-        let bots = self.pausable(target).await?;
+        let bots = self.pausable(&of.person, target).await?;
         let ids = bots.into_iter().map(|bot| bot.id);
         if value == "on" && held.is_none() {
             let until = self.tomorrow_morning(&of.person).await?;
@@ -523,9 +537,13 @@ impl Inner {
         })
     }
 
-    pub(crate) async fn bot_named(&self, name: &str) -> Result<AgentId, CoreError> {
+    pub(crate) async fn bot_named(
+        &self,
+        person: &PersonId,
+        name: &str,
+    ) -> Result<AgentId, CoreError> {
         let name = name.trim().to_lowercase();
-        let agents = self.store.agents().await?;
+        let agents = self.team_of(Some(person.clone())).await?;
         agents
             .into_iter()
             .find(|agent| !agent.removed && agent.profile.name.to_lowercase() == name)

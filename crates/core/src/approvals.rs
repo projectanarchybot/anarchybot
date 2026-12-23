@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use anarchy_store::{Answer, ApprovalId, Asked, PersonId, Spending, StepKind, StoreError};
+use anarchy_store::{Answer, ApprovalId, Asked, PersonId, Sight, Spending, StepKind, StoreError};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 
 use crate::{Core, CoreError, Event, Inner, amount, log, notices::Happened, now};
@@ -48,7 +48,7 @@ impl Core {
         let missing = || CoreError::from(StoreError::NotFound("picture"));
         let found = self.inner.store.approval_picture(id).await?;
         let (conversation_id, picture) = found.ok_or_else(missing)?;
-        self.reach(person, &conversation_id)?;
+        self.reach(person, &conversation_id).await?;
         STANDARD.decode(picture).map_err(|_| missing())
     }
 
@@ -57,8 +57,8 @@ impl Core {
     /// # Errors
     ///
     /// Fails when the database cannot be read.
-    pub async fn requests(&self) -> Result<Vec<Asked>, CoreError> {
-        Ok(self.inner.store.waiting_requests().await?)
+    pub async fn requests(&self, sight: Sight) -> Result<Vec<Asked>, CoreError> {
+        Ok(self.inner.store.seen_requests(sight).await?)
     }
 
     /// The latest requests answered or expired, the newest first.
@@ -66,8 +66,12 @@ impl Core {
     /// # Errors
     ///
     /// Fails when the database cannot be read.
-    pub async fn answered(&self) -> Result<Vec<Asked>, CoreError> {
-        Ok(self.inner.store.settled_requests(SHOWN_ANSWERED).await?)
+    pub async fn answered(&self, sight: Sight) -> Result<Vec<Asked>, CoreError> {
+        Ok(self
+            .inner
+            .store
+            .settled_requests(SHOWN_ANSWERED, sight)
+            .await?)
     }
 
     /// What was spent this month, and the limit of the whole workspace.
@@ -75,8 +79,8 @@ impl Core {
     /// # Errors
     ///
     /// Fails when the database cannot be read.
-    pub async fn spending(&self) -> Result<Spending, CoreError> {
-        Ok(self.inner.store.spending(now()).await?)
+    pub async fn spending(&self, sight: Sight) -> Result<Spending, CoreError> {
+        Ok(self.inner.store.spending(now(), sight).await?)
     }
 
     /// Sets what the whole workspace may spend in a month.

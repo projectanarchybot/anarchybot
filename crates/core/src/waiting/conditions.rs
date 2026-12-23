@@ -106,9 +106,11 @@ pub(crate) async fn target(
             item.id.to_string()
         }
         Of::Conversation => {
-            let found = inner
-                .store
-                .conversation_titled(project.clone(), of.to_owned());
+            let found = inner.store.conversation_titled(
+                project.clone(),
+                of.to_owned(),
+                Some(person.clone()),
+            );
             found.await?.to_string()
         }
         Of::File | Of::Page => of.to_owned(),

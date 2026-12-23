@@ -4,7 +4,8 @@ use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
 
 use crate::{
-    AgentId, ConversationId, MessageId, ProjectId, Store, StoreError,
+    AgentId, ConversationId, MessageId, ProjectId, Sight, Store, StoreError,
+    access::seen,
     fuzzy::{self, Vocabulary},
 };
 
@@ -60,6 +61,8 @@ const READ_OF_EACH: u32 = 1_000;
 /// Which conversations a search looks in.
 #[derive(Debug, Clone, Default)]
 pub struct Within {
+    /// Who searches: their conversations and everybody's. `None` finds only everybody's.
+    pub sight: Sight,
     pub project_id: Option<ProjectId>,
     pub except: Option<ConversationId>,
     /// Only those this agent took part in.
@@ -78,8 +81,10 @@ impl Store {
         &self,
         text: &str,
         project_id: Option<ProjectId>,
+        sight: Sight,
     ) -> Result<Vec<Found>, StoreError> {
         let within = Within {
+            sight,
             project_id,
             ..Within::default()
         };
@@ -99,7 +104,9 @@ impl Store {
         let text = text.to_owned();
         self.read(move |connection| {
             // The index leads and goes from the newest back, which it does without sorting.
-            let sql = "SELECT conversation_id, project_id, title, id, agent_id, at, piece FROM (
+            let seen = seen("c", 10);
+            let sql = format!(
+                "SELECT conversation_id, project_id, title, id, agent_id, at, piece FROM (
                     SELECT m.seq, m.conversation_id, c.project_id, c.title, m.id, m.agent_id, m.at,
                         snippet(message_words, 0, ?3, ?4, '…', ?5) AS piece,
                         bm25(message_words) AS score
@@ -107,13 +114,14 @@ impl Store {
                     CROSS JOIN messages m ON m.seq = message_words.rowid
                     CROSS JOIN conversations c ON c.id = m.conversation_id
                     WHERE message_words MATCH ?1 AND (?2 IS NULL OR c.project_id = ?2)
-                        AND c.removed_at IS NULL AND c.unkept_of IS NULL
+                        AND c.removed_at IS NULL AND c.unkept_of IS NULL AND {seen}
                         AND (?8 IS NULL OR c.id <> ?8)
                         AND (?9 IS NULL OR EXISTS (SELECT 1 FROM participants
                             WHERE conversation_id = c.id AND agent_id = ?9))
                     ORDER BY message_words.rowid DESC LIMIT ?6
-                ) ORDER BY score, seq DESC LIMIT ?7";
-            let mut statement = connection.prepare_cached(sql)?;
+                ) ORDER BY score, seq DESC LIMIT ?7"
+            );
+            let mut statement = connection.prepare_cached(&sql)?;
             let mut run = |wanted: &str| {
                 let parameters = params![
                     wanted,
@@ -124,7 +132,8 @@ impl Store {
                     RANKED,
                     MOST,
                     within.except,
-                    within.of
+                    within.of,
+                    within.sight
                 ];
                 statement
                     .query_map(parameters, |row| {
@@ -206,15 +215,18 @@ impl Store {
         within: Within,
     ) -> Result<Option<Transcript>, StoreError> {
         self.read(move |connection| {
-            let sql = "SELECT title FROM conversations c
+            let seen = seen("c", 4);
+            let sql = format!(
+                "SELECT title FROM conversations c
                 WHERE id = ?1 AND (?2 IS NULL OR project_id = ?2)
-                    AND removed_at IS NULL AND unkept_of IS NULL
+                    AND removed_at IS NULL AND unkept_of IS NULL AND {seen}
                     AND (?3 IS NULL OR EXISTS (SELECT 1 FROM participants
-                        WHERE conversation_id = c.id AND agent_id = ?3))";
+                        WHERE conversation_id = c.id AND agent_id = ?3))"
+            );
             let title: Option<String> = connection
-                .prepare_cached(sql)?
+                .prepare_cached(&sql)?
                 .query_row(
-                    params![conversation_id, within.project_id, within.of],
+                    params![conversation_id, within.project_id, within.of, within.sight],
                     |row| row.get(0),
                 )
                 .optional()?;

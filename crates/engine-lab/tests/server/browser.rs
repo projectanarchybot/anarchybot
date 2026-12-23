@@ -49,31 +49,38 @@ async fn an_agent_browses_and_the_person_watches_and_takes_over() -> Result<()> 
 
     let watcher = Browser::open(&running.server).await?;
     let mut watching = watcher.watch(&conversation).await?;
-    let state = watching.state(|state| state["title"] == "Orders").await?;
+    let state = watching.state(|state| state["title"] == "Orders").await;
+    let state = state.context("the page was not shown")?;
     assert_eq!(
         (&state["agentId"], &state["open"]),
         (&json!(agent), &json!(true))
     );
     let size = json!({"type": "size", "width": 600, "height": 400, "scale": 1});
     watching.say(size).await?;
-    assert!(watching.picture().await?.starts_with(&[0xff, 0xd8]));
+    let picture = watching.picture().await.context("no picture came")?;
+    assert!(picture.starts_with(&[0xff, 0xd8]));
 
     // What only the person does is told in words, and giving the browser back answers it.
     tab.until(|told| told["activities"][0]["state"] == "done")
-        .await?;
+        .await
+        .context("the opening did not end")?;
     let hand = r#"tool browser_hand_over {"task": "Sign in"}"#;
     tab.done(send(&conversation, hand)).await?;
     let asked = |it: &Value| it["requests"][0]["approval"]["kind"] == "handover";
-    let workspace = tab.workspace_where(asked).await?;
+    let workspace = tab.workspace_where(asked).await;
+    let workspace = workspace.context("nothing was handed over")?;
     let approval = &workspace["requests"][0]["approval"];
     assert_eq!(approval["reason"], "Sign in");
     assert_eq!(approval["command"], url);
     watching.say(json!({"type": "take"})).await?;
-    watching.state(|state| state["held"] == true).await?;
+    let taken = watching.state(|state| state["held"] == true).await;
+    taken.context("it was not taken")?;
     watching.say(json!({"type": "give"})).await?;
-    watching.state(|state| state["held"] == false).await?;
+    let given = watching.state(|state| state["held"] == false).await;
+    given.context("it was not given back")?;
     tab.workspace_where(|it| it["requests"] == json!([]))
-        .await?;
+        .await
+        .context("the request stayed")?;
 
     // Only who entered, from the page of the server, and only a conversation there is.
     let origin = format!("http://{}", running.host);

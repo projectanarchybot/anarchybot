@@ -9,7 +9,7 @@ use std::{
     sync::Arc,
 };
 
-use anarchy_browser::{Browsers, Request, Use as Browsed, browser_tools};
+use anarchy_browser::{Request, browser_tools};
 use anarchy_engine::{Action, OfferedTool, ToolCall, ToolReply, tool_use};
 use anarchy_store::{
     Agent, Autonomy, Cause, ConnectorId, ConversationId, MessageId, PersonId, Sight, StartedTurn,
@@ -22,9 +22,10 @@ use serde_json::Value;
 use crate::{
     CoreError, Inner,
     adjusting::{AdjustRequest, Adjuster, adjusting_tools},
-    agent_browser::{self, Browse, Readings},
+    agent_browser::{self, Browse, BrowserOf, Readings},
     calendar::tools::{CalendarRequest, Diary, calendar_tools},
     connectors::Link,
+    family_note::{Messenger, NoteRequest, note_tool},
     flows::tools::{ChoiceRequest, Chooser, choose_tool},
     items::tools::{Counter, ThingsRequest, thing_tools},
     live_pages::tools::{Binder, PageRequest, page_tools},
@@ -149,6 +150,8 @@ pub(crate) struct Toolbox {
     diary: Option<Arc<Diary>>,
     /// The same of the e-mail.
     post: Option<Arc<PostOffice>>,
+    /// Absent when there is nobody to leave a note for.
+    messenger: Option<Arc<Messenger>>,
     waiter: Arc<Waiter>,
     teller: Arc<Teller>,
     /// Where the files it makes go.
@@ -178,19 +181,11 @@ pub(crate) struct Toolbox {
     /// Absent when the agent asks nobody, and in a process started ahead.
     envoy: Option<Arc<Envoy>>,
     /// The browser of the agent here, when it has one.
-    browsing: Option<(Arc<Browsers>, BrowserOf)>,
+    browsing: Option<BrowserOf>,
     /// What the pages read in this turn said.
     readings: Arc<Readings>,
     /// What is written into a page for the person, when the agent may change what is in one.
     sites: Option<Arc<SiteDesk>>,
-}
-
-/// Whose browser a turn uses, and from where.
-#[derive(Debug)]
-struct BrowserOf {
-    conversation: String,
-    agent: String,
-    folder: PathBuf,
 }
 
 /// One use of one of these tools, ready to be done.
@@ -224,6 +219,12 @@ pub(crate) enum Use {
     Mail {
         request: MailRequest,
         post: Arc<PostOffice>,
+        /// What the person was shown, and said yes to.
+        agreed: Option<String>,
+    },
+    Note {
+        request: NoteRequest,
+        messenger: Arc<Messenger>,
         /// What the person was shown, and said yes to.
         agreed: Option<String>,
     },
@@ -323,6 +324,11 @@ impl Use {
                 post,
                 agreed,
             } => post.run(request, agreed.as_deref(), cause).await,
+            Self::Note {
+                request,
+                messenger,
+                agreed,
+            } => messenger.run(request, agreed.as_deref()).await,
             Self::Wait { request, waiter } => waiter.run(request).await,
             Self::Why { request, teller } => teller.run(request).await,
             Self::Proposal { request, proposer } => proposer.run(request).await,
@@ -470,9 +476,11 @@ impl Toolbox {
         if call.action != Action::Other {
             return;
         }
-        if let Some((browsers, using)) = self.browsing(&call.tool, &call.input) {
-            if let Ok(using) = using {
-                let intent = browsers.inspect(&using).await;
+        if let Some((of, request)) = self.browsing(&call.tool, &call.input) {
+            if let Ok(request) = request
+                && let Ok(using) = of.using(request).await
+            {
+                let intent = of.inner.browsers.inspect(&using).await;
                 if let Request::HandOver { task } = using.request {
                     call.reason = Some(task);
                 }
@@ -522,6 +530,13 @@ impl Toolbox {
         {
             call.action = match request {
                 Ok(request) => judged(post.would_send(&request).await, request.about()),
+                Err(_) => judged(None, String::new()),
+            };
+        } else if let Some(messenger) = &self.messenger
+            && let Some(request) = NoteRequest::parse(&call.tool, &call.input)
+        {
+            call.action = match request {
+                Ok(request) => judged(messenger.would_leave(&request).await, request.about()),
                 Err(_) => judged(None, String::new()),
             };
         } else if let Some((watcher, _)) = &self.web
@@ -597,20 +612,9 @@ impl Toolbox {
     }
 
     /// What a tool of the browser was asked, when the agent has one.
-    fn browsing(
-        &self,
-        tool: &str,
-        input: &Value,
-    ) -> Option<(&Arc<Browsers>, Result<Browsed, String>)> {
-        let (browsers, of) = self.browsing.as_ref()?;
-        let using = agent_browser::parse(tool, input)?.map(|request| Browsed {
-            conversation: of.conversation.clone(),
-            agent: of.agent.clone(),
-            folder: of.folder.clone(),
-            request,
-            sites: None,
-        });
-        Some((browsers, using))
+    fn browsing(&self, tool: &str, input: &Value) -> Option<(&BrowserOf, Result<Request, String>)> {
+        let of = self.browsing.as_ref()?;
+        Some((of, agent_browser::parse(tool, input)?))
     }
 
     /// What a tool that writes into a page was asked, when the agent has them.
@@ -685,8 +689,8 @@ impl Toolbox {
 
     /// What a use would do, or why it cannot be done.
     pub(crate) fn prepare(self: &Arc<Self>, call: &ToolCall) -> Result<Use, ToolReply> {
-        if let Some((browsers, using)) = self.browsing(&call.tool, &call.input) {
-            let using = using.map_err(|why| agent_browser::misused(&why))?;
+        if let Some((of, request)) = self.browsing(&call.tool, &call.input) {
+            let request = request.map_err(|why| agent_browser::misused(&why))?;
             // Described just before, from the same input.
             let Action::Browser {
                 at, needs, last, ..
@@ -695,8 +699,9 @@ impl Toolbox {
                 return Err(agent_browser::misused("it was not looked at"));
             };
             return Ok(Use::Browse(Box::new(Browse {
-                browsers: Arc::clone(browsers),
-                using,
+                of: of.clone(),
+                request,
+                sites: None,
                 needs: *needs,
                 at: at.clone(),
                 stamp: last.as_ref().map(|last| last.stamp.clone()),
@@ -779,6 +784,15 @@ impl Toolbox {
             return Ok(Use::Mail {
                 request: request.map_err(ToolReply::failed)?,
                 post: Arc::clone(post),
+                agreed: agreed_in(&call.action),
+            });
+        }
+        if let Some(messenger) = &self.messenger
+            && let Some(request) = NoteRequest::parse(&call.tool, &call.input)
+        {
+            return Ok(Use::Note {
+                request: request.map_err(ToolReply::failed)?,
+                messenger: Arc::clone(messenger),
                 agreed: agreed_in(&call.action),
             });
         }
@@ -974,9 +988,10 @@ impl Inner {
             turn_id,
             ahead,
         );
-        let skills = SkillDesk::new(Arc::clone(self), agent.id.clone());
+        let skills = SkillDesk::new(Arc::clone(self), agent.id.clone(), conversation_id.clone());
         let sight = desk.sight().await;
         let whose = sight.as_ref().map(ToString::to_string).unwrap_or_default();
+        let whose_bots = sight.clone();
         let mut brief = desk.brief(sight.clone()).await + &skills.brief().await;
         brief.push_str(&self.rules_brief(sight).await);
         let mut offered = memory_tools();
@@ -1072,6 +1087,27 @@ impl Inner {
                 conversation_id.clone(),
             ))
         });
+        // Only where there is someone else to write to, who uses this bot.
+        let targets = match &whose_bots {
+            Some(person) => {
+                let targets = self.store.note_targets(person.clone(), agent.id.clone());
+                targets.await.unwrap_or_else(|error| {
+                    log("could not read who can be written to", &error);
+                    Vec::new()
+                })
+            }
+            None => Vec::new(),
+        };
+        let messenger = (!targets.is_empty()).then(|| {
+            offered.push(note_tool(&targets).rare());
+            let turn = turn.map(|turn| turn.id);
+            Arc::new(Messenger::new(
+                Arc::clone(self),
+                turn,
+                agent.id.clone(),
+                conversation_id.clone(),
+            ))
+        });
         let proposer = agent.persona.is_some().then(|| {
             offered.extend(proposing_tools().into_iter().map(OfferedTool::rare));
             let turn = turn.map(|turn| turn.id);
@@ -1126,7 +1162,7 @@ impl Inner {
         });
         // Nothing is read for an agent that asks nobody.
         let mates = match agent.profile.team.delegates {
-            true => match self.store.agents().await {
+            true => match self.team_of(whose_bots).await {
                 Ok(agents) => Mates::of(agent, &agents),
                 Err(error) => {
                     log("could not read the team", &error);
@@ -1158,12 +1194,13 @@ impl Inner {
             offered.extend(browser_tools(changes).into_iter().map(OfferedTool::rare));
             // A process started ahead only offers the tools: it uses none before its turn.
             let folder = turn.map_or_else(PathBuf::new, |turn| PathBuf::from(&turn.folder));
-            let of = BrowserOf {
-                conversation: conversation_id.to_string(),
-                agent: agent.id.to_string(),
+            BrowserOf {
+                inner: Arc::clone(self),
+                turn: turn.map(|turn| turn.id),
+                conversation: conversation_id.clone(),
+                agent: agent.id.clone(),
                 folder,
-            };
-            (Arc::clone(&self.browsers), of)
+            }
         });
         let mut taken: HashSet<_> = offered.iter().map(|tool| tool.name.clone()).collect();
         if !secrets.is_empty() {
@@ -1203,6 +1240,7 @@ impl Inner {
             pages: Arc::new(pages),
             diary,
             post,
+            messenger,
             waiter: Arc::new(waiter),
             teller: Arc::new(Teller::new(Arc::clone(self), turn_id, agent.id.clone())),
             delivery: Arc::new(delivery),

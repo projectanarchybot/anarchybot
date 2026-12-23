@@ -297,7 +297,9 @@ impl Desk {
         let sight = self.sight().await;
         let project = self.project().await?;
         let (zone, _) = self.inner.zone_of(sight.clone()).await?;
-        let pages = store.search_pages(project.clone(), query).await?;
+        let pages = store
+            .search_pages(project.clone(), query, sight.clone())
+            .await?;
         let notes = store
             .search_notes(self.agent_id.clone(), sight.clone(), query)
             .await?;
@@ -317,6 +319,7 @@ impl Desk {
             .search_said(self.conversation_id.clone(), self.agent_id.clone(), query)
             .await?;
         let within = Within {
+            sight: sight.clone(),
             project_id: Some(project),
             except: Some(self.conversation_id.clone()),
             of: (!self.assistant).then(|| self.agent_id.clone()),
@@ -489,7 +492,10 @@ impl Desk {
 
     async fn read(&self, title: &str) -> Result<String, CoreError> {
         let store = &self.inner.store;
-        let page = store.page_named(self.project().await?, title).await?;
+        let sight = self.sight().await;
+        let page = store
+            .page_named(self.project().await?, title, sight)
+            .await?;
         let Some(page) = page else {
             let opened = self.open(title).await?;
             return Ok(opened.unwrap_or_else(|| NOTHING_THERE.to_owned()));
@@ -523,6 +529,7 @@ impl Desk {
             return Ok(None);
         };
         let within = Within {
+            sight: sight.clone(),
             project_id: Some(self.project().await?),
             except: None,
             of: (!self.assistant).then(|| self.agent_id.clone()),
@@ -577,6 +584,7 @@ impl Desk {
         let origin = Origin {
             agent_id: Some(self.agent_id.clone()),
             conversation_id: Some(self.conversation_id.clone()),
+            person: None,
         };
         let project = self.project().await?;
         self.inner

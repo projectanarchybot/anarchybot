@@ -8,11 +8,11 @@ use serde::Serialize;
 use crate::{
     AgentId, ConversationId, FactSubject, Learned, NoteId, Origin, PageDraft, PageId, PersonId,
     ProjectId, ProposalId, Sight, Store, StoreError,
+    access::{SEEN, seen},
     briefing::Told,
     facts,
     fuzzy::{self, Vocabulary},
-    items::SEEN,
-    memory::{title_key, write_page},
+    memory::{named, title_key, write_page, written_for},
     search::MOST,
 };
 
@@ -123,11 +123,14 @@ impl Store {
         sight: Sight,
     ) -> Result<MemoryOverview, StoreError> {
         self.read(move |connection| {
-            let sql = "SELECT id, folder, title FROM memory_pages WHERE project_id = ?1
-                ORDER BY folder, title_key";
+            let theirs = seen("p", 2);
+            let sql = format!(
+                "SELECT id, folder, title FROM memory_pages p WHERE project_id = ?1 AND {theirs}
+                ORDER BY folder, substr(title_key, instr(title_key, char(31)) + 1)"
+            );
             let pages = connection
-                .prepare_cached(sql)?
-                .query_map([&project_id], |row| {
+                .prepare_cached(&sql)?
+                .query_map(params![project_id, sight], |row| {
                     Ok(PageListing {
                         id: row.get(0)?,
                         folder: row.get(1)?,
@@ -135,10 +138,11 @@ impl Store {
                     })
                 })?
                 .collect::<Result<_, _>>()?;
+            let mine = seen("n", 1);
             let sql = format!(
                 "SELECT n.agent_id, count(*) FROM memory_notes n
                 JOIN agents a ON a.id = n.agent_id AND a.removed_at IS NULL
-                WHERE {SEEN} AND n.archived_at IS NULL
+                WHERE {mine} AND n.archived_at IS NULL
                 GROUP BY n.agent_id ORDER BY min(a.created_at)"
             );
             let notes = connection
@@ -160,19 +164,23 @@ impl Store {
         .await
     }
 
-    /// How many proposals wait in a project. The number is told to all alike, so while there are
-    /// more people than the owner what is one person's is not counted.
+    /// How many proposals wait in a project for `sight`.
     ///
     /// # Errors
     ///
     /// Fails when the database cannot be read.
-    pub async fn proposals_waiting(&self, project_id: ProjectId) -> Result<u32, StoreError> {
+    pub async fn proposals_waiting(
+        &self,
+        project_id: ProjectId,
+        sight: Sight,
+    ) -> Result<u32, StoreError> {
         self.read(move |connection| {
-            let sql = "SELECT count(*) FROM memory_proposals WHERE project_id = ?1
-                AND (owner IS NULL OR NOT EXISTS (SELECT 1 FROM people WHERE role <> 'owner'))";
+            let seen = seen("r", 2);
+            let sql =
+                format!("SELECT count(*) FROM memory_proposals r WHERE project_id = ?1 AND {seen}");
             Ok(connection
-                .prepare_cached(sql)?
-                .query_row([project_id], |row| row.get(0))?)
+                .prepare_cached(&sql)?
+                .query_row(params![project_id, sight], |row| row.get(0))?)
         })
         .await
     }
@@ -194,7 +202,8 @@ impl Store {
     ) -> Result<(), StoreError> {
         let change = move |connection: &Connection| {
             let key = title_key(&page.title);
-            let current = named(connection, &project_id, &key)?;
+            let owner = written_for(connection, &origin)?;
+            let current = named(connection, &project_id, &page.title, owner.as_ref())?;
             let version = current.as_ref().map_or(0, |(_, version, _)| *version);
             if version != page.version {
                 return Err(StoreError::Changed);
@@ -215,12 +224,12 @@ impl Store {
                 return write_page(connection, &project_id, &draft, &origin, at);
             }
             let sql = "DELETE FROM memory_proposals
-                WHERE project_id = ?1 AND agent_id = ?2 AND title_key = ?3";
-            connection.execute(sql, params![project_id, origin.agent_id, key])?;
+                WHERE project_id = ?1 AND agent_id = ?2 AND title_key = ?3 AND owner IS ?4";
+            connection.execute(sql, params![project_id, origin.agent_id, key, owner])?;
             make_room(connection, "memory_proposals", origin.agent_id.as_ref())?;
             let sql = "INSERT INTO memory_proposals (id, project_id, agent_id, conversation_id,
-                    at, page_id, base_version, folder, title, title_key, text)
-                VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)";
+                    at, page_id, base_version, folder, title, title_key, text, owner)
+                VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)";
             connection.execute(
                 sql,
                 params![
@@ -234,7 +243,8 @@ impl Store {
                     folder,
                     page.title,
                     key,
-                    page.text
+                    page.text,
+                    owner
                 ],
             )?;
             Ok(())
@@ -405,7 +415,7 @@ impl Store {
                     (Some(title), Some(key)) => {
                         let current = match &proposal.page_id {
                             Some(page) => versioned(connection, page)?,
-                            None => named(connection, &project_id, &key)?
+                            None => named(connection, &project_id, &key, owner.as_ref())?
                                 .map(|(id, version, _)| (id, version)),
                         };
                         let version = current.as_ref().map_or(0, |(_, version)| *version);
@@ -422,6 +432,7 @@ impl Store {
                         let origin = Origin {
                             agent_id: Some(proposal.agent_id),
                             conversation_id,
+                            person: owner,
                         };
                         write_page(connection, &project_id, &draft, &origin, at)?;
                     }
@@ -541,11 +552,14 @@ impl Store {
         sight: Sight,
     ) -> Result<Kept, StoreError> {
         self.read(move |connection| {
-            let sql = "SELECT title FROM memory_pages WHERE project_id = ?1
-                ORDER BY changed_at DESC LIMIT ?2";
+            let seen = seen("p", 3);
+            let sql = format!(
+                "SELECT title FROM memory_pages p WHERE project_id = ?1 AND {seen}
+                ORDER BY changed_at DESC LIMIT ?2"
+            );
             let titles = connection
-                .prepare_cached(sql)?
-                .query_map(params![project_id, BRIEF_PAGES], |row| row.get(0))?
+                .prepare_cached(&sql)?
+                .query_map(params![project_id, BRIEF_PAGES, sight], |row| row.get(0))?
                 .collect::<Result<_, _>>()?;
             let sql = format!(
                 "SELECT text, pinned, confirmed FROM memory_notes
@@ -584,7 +598,8 @@ pub struct ProposalAnswer {
 const PROPOSAL: &str = "r.id, r.agent_id, r.at, r.page_id, r.folder, r.title, r.text,
     r.subject, r.origin, r.title IS NOT NULL AND r.base_version != ifnull(
         (SELECT p.version FROM memory_pages p WHERE p.id = r.page_id OR r.page_id IS NULL
-            AND p.project_id = r.project_id AND p.title_key = r.title_key), 0)";
+            AND p.project_id = r.project_id AND p.title_key IN
+            (r.title_key, r.owner || char(31) || r.title_key) ORDER BY p.owner IS NULL LIMIT 1), 0)";
 
 fn waiting(
     connection: &Connection,
@@ -624,20 +639,6 @@ fn read_note(row: &Row<'_>) -> rusqlite::Result<Note> {
 }
 
 /// The page of a title: its id, version and folder.
-fn named(
-    connection: &Connection,
-    project_id: &ProjectId,
-    key: &str,
-) -> rusqlite::Result<Option<(PageId, u32, String)>> {
-    let sql = "SELECT id, version, folder FROM memory_pages
-        WHERE project_id = ?1 AND title_key = ?2";
-    connection
-        .query_row(sql, params![project_id, key], |row| {
-            Ok((row.get(0)?, row.get(1)?, row.get(2)?))
-        })
-        .optional()
-}
-
 fn versioned(connection: &Connection, id: &PageId) -> rusqlite::Result<Option<(PageId, u32)>> {
     let sql = "SELECT id, version FROM memory_pages WHERE id = ?1";
     connection

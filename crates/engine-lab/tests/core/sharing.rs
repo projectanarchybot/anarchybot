@@ -121,7 +121,7 @@ async fn the_file_of_a_bot_holds_nothing_of_anyones() -> Result<()> {
         .import_memory(owner.clone(), project.clone(), notes)
         .await?;
     team.core.answer_imports(owner.clone(), true).await?;
-    let routines = team.core.routines(project).await?;
+    let routines = team.core.routines(project, Some(PersonId::owner())).await?;
     let called = routines.first().context("no routine")?.plan.id.clone();
     let address = team.core.new_call_secret(called, owner.clone()).await?;
 
@@ -190,8 +190,15 @@ async fn the_same_file_accepted_twice_makes_two_bots_that_may_only_read() -> Res
     };
     assert_eq!(arrived.tools, none);
     // The skill said the same, and is one.
-    assert_eq!(team.core.skills().await?.skills.len(), 1);
-    let routines = team.core.routines(project).await?;
+    assert_eq!(
+        team.core
+            .skills(Some(PersonId::owner()))
+            .await?
+            .skills
+            .len(),
+        1
+    );
+    let routines = team.core.routines(project, Some(PersonId::owner())).await?;
     assert_eq!(routines.len(), 3);
     assert_eq!(routines.iter().filter(|one| one.plan.on).count(), 1);
     let automations = team.core.automations(Some(owner)).await?;
@@ -302,7 +309,13 @@ async fn a_bot_at_work_is_duplicated_without_its_work() -> Result<()> {
     assert_eq!(copy.profile.autonomy, original.autonomy);
     assert_eq!(copy.profile.tools.skills, original.tools.skills);
     assert!(!copy.profile.tools.calendar && !copy.profile.tools.mail);
-    assert_eq!(team.core.routines(project).await?.len(), 2);
+    assert_eq!(
+        team.core
+            .routines(project, Some(PersonId::owner()))
+            .await?
+            .len(),
+        2
+    );
     assert_eq!(messages(&team, &id).await?.len(), 2);
     Ok(())
 }
@@ -322,7 +335,13 @@ async fn an_answer_that_went_well_teaches_a_skill_the_person_still_has_to_save()
 
     assert_eq!(learned.name, "Conferir a conta de luz");
     assert_eq!(learned.steps.len(), 2);
-    assert!(team.core.skills().await?.skills.is_empty());
+    assert!(
+        team.core
+            .skills(Some(PersonId::owner()))
+            .await?
+            .skills
+            .is_empty()
+    );
     skill(&team, &learned.name, Some(&lia)).await?;
     let again = team.core.learn(owner, id, answer.id).await?;
     assert_eq!(again.name, "Conferir a conta de luz 2");

@@ -26,7 +26,7 @@ fn age(team: &Team, by: i64) -> Result<()> {
 async fn coming_back_after_days_is_told_where_one_stopped() -> Result<()> {
     let (team, nina) = restless("Nina", 100).await?;
     let id = converse_and_wait(&team, &nina, "big 50000").await?;
-    let turn = team.core.spending().await?.used_usd;
+    let turn = team.core.spending(None).await?.used_usd;
     spent_past(&team, turn).await?;
 
     let view = team.core.long_view(id.clone(), PersonId::owner()).await?;

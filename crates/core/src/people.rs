@@ -3,13 +3,28 @@
 use std::sync::{Arc, PoisonError};
 
 use anarchy_store::{
-    Browser, BrowserId, Invitation, InvitationId, Person, PersonId, PersonName, Role,
+    AgentId, Audience, BotUsers, Browser, BrowserId, Invitation, InvitationId, NamedRole, Person,
+    PersonId, PersonName, Role, RoleId, Share, UsesBot,
 };
 
-use crate::{Core, CoreError, Event, IDLE_END, Inner, LONGEST_TITLE, forges, named, now, trimmed};
+use crate::{
+    CallControl, Core, CoreError, Event, IDLE_END, Inner, LONGEST_TITLE, calls::Order, forges,
+    named, now, trimmed,
+};
 
 /// How long the link of an invitation is good.
 const INVITED_FOR: i64 = 7 * 24 * 60 * 60 * 1000;
+/// The latest end of a link for several, from now.
+const LATEST_END: i64 = 90 * 24 * 60 * 60 * 1000;
+/// The most one link lets in.
+const MOST_PLACES: u32 = 50;
+
+/// What makes a link one for several.
+#[derive(Debug, Clone, Copy)]
+pub struct Several {
+    pub places: u32,
+    pub ends_at: i64,
+}
 
 impl Core {
     /// What to call each one who ever entered, while there is more than the owner: kept in
@@ -29,24 +44,51 @@ impl Core {
         Ok(self.inner.store.people(now()).await?)
     }
 
-    /// Makes an invitation that the holder of the token with this hash can use once.
+    /// Makes an invitation that the holder of the token with this hash can use: once, or by
+    /// as many as `several` says.
     ///
     /// # Errors
     ///
-    /// Fails when the label or the role cannot be used, or too many invitations wait.
+    /// Fails when the label, the role, the places or the end cannot be used, or too many
+    /// invitations wait.
     pub async fn invite(
         &self,
         label: &str,
         role: Role,
+        several: Option<Several>,
         token_hash: [u8; 32],
     ) -> Result<(), CoreError> {
-        let label = trimmed(label, LONGEST_TITLE)?;
         let at = now();
+        // A link for several is of no one in particular.
+        let label = match several {
+            Some(_) if label.trim().is_empty() => String::new(),
+            _ => trimmed(label, LONGEST_TITLE)?,
+        };
+        let role = given(role)?;
+        let (places, ends_at) = match several {
+            Some(Several { places, ends_at }) => {
+                if role == Role::Admin {
+                    return Err(CoreError::Invalid(
+                        "a link for several gives no administrator",
+                    ));
+                }
+                if !(2..=MOST_PLACES).contains(&places) {
+                    return Err(CoreError::Invalid("choose between 2 and 50 people"));
+                }
+                if ends_at <= at || ends_at > at + LATEST_END {
+                    return Err(CoreError::Invalid("choose an end in the next 90 days"));
+                }
+                (places, ends_at)
+            }
+            None => (1, at + INVITED_FOR),
+        };
         let invitation = Invitation {
             id: InvitationId::random(),
             label,
-            role: given(role)?,
-            ends_at: at + INVITED_FOR,
+            role,
+            ends_at,
+            places,
+            used: 0,
         };
         Ok(self
             .inner
@@ -111,13 +153,105 @@ impl Core {
         Ok(accepted)
     }
 
-    /// Returns the browsers of the person, which have to start again.
+    /// Gives a person a level, or a role with a name. Returns the level they are held to and
+    /// their browsers, which have to start again.
     ///
     /// # Errors
     ///
     /// Fails when the role cannot be given, or there is no such person besides the owner.
-    pub async fn set_role(&self, id: PersonId, role: Role) -> Result<Vec<BrowserId>, CoreError> {
-        Ok(self.inner.store.set_role(id, given(role)?).await?)
+    pub async fn set_role(
+        &self,
+        id: PersonId,
+        role: Role,
+        named: Option<RoleId>,
+    ) -> Result<(Role, Vec<BrowserId>), CoreError> {
+        let ended = self.inner.store.set_role(id, given(role)?, named).await?;
+        self.inner.stop_barred().await?;
+        Ok(ended)
+    }
+
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn named_roles(&self) -> Result<Vec<NamedRole>, CoreError> {
+        Ok(self.inner.store.named_roles().await?)
+    }
+
+    /// Makes or changes a role with a name. Returns who has it, each with their browsers, which
+    /// have to start again.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the name or the level cannot be used, or too many roles are kept.
+    pub async fn put_named_role(
+        &self,
+        role: NamedRole,
+    ) -> Result<Vec<(PersonId, Vec<BrowserId>)>, CoreError> {
+        let role = NamedRole {
+            name: person_name(&role.name)?,
+            role: given(role.role)?,
+            ..role
+        };
+        let ended = self.inner.store.put_named_role(role, now()).await?;
+        self.inner.stop_barred().await?;
+        Ok(ended)
+    }
+
+    /// # Errors
+    ///
+    /// Fails when somebody has the role.
+    pub async fn remove_named_role(&self, id: RoleId) -> Result<(), CoreError> {
+        Ok(self.inner.store.remove_named_role(id).await?)
+    }
+
+    /// # Errors
+    ///
+    /// Fails when there is no such bot.
+    pub async fn bot_users(&self, id: AgentId, by: PersonId) -> Result<BotUsers, CoreError> {
+        Ok(self.inner.store.bot_users(id, by).await?)
+    }
+
+    /// Says who uses a bot. Whoever stops may not even finish what they had it doing.
+    ///
+    /// # Errors
+    ///
+    /// Fails when there is no such bot, or `by` does not say who uses it.
+    pub async fn set_bot_users(
+        &self,
+        id: AgentId,
+        by: PersonId,
+        audience: Audience,
+        people: Vec<UsesBot>,
+    ) -> Result<(), CoreError> {
+        let store = &self.inner.store;
+        store.set_bot_users(id, by, audience, people).await?;
+        self.inner.stop_barred().await?;
+        self.inner.tell(Event::Workspace);
+        Ok(())
+    }
+
+    /// What a person divides with the house.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn shares(&self, person: PersonId) -> Result<Vec<Share>, CoreError> {
+        Ok(self.inner.store.shares(person).await?)
+    }
+
+    /// # Errors
+    ///
+    /// Fails when there is no such person.
+    pub async fn set_share(
+        &self,
+        person: PersonId,
+        share: Share,
+        on: bool,
+    ) -> Result<(), CoreError> {
+        let store = &self.inner.store;
+        store.set_share(person, share, on, now()).await?;
+        self.inner.items_changed();
+        Ok(())
     }
 
     /// Returns the browsers that ended with the person.
@@ -126,7 +260,11 @@ impl Core {
     ///
     /// Fails when there is no such person besides the owner.
     pub async fn remove_person(&self, id: PersonId) -> Result<Vec<BrowserId>, CoreError> {
-        Ok(self.inner.store.remove_person(id, now()).await?)
+        let ended = self.inner.store.remove_person(id.clone(), now()).await?;
+        self.inner.stop_barred().await?;
+        // What they signed in to goes with them.
+        self.inner.forget_browsers(|pair| pair.person == id).await?;
+        Ok(ended)
     }
 
     /// # Errors
@@ -142,6 +280,21 @@ impl Core {
 }
 
 impl Inner {
+    /// Stops at once what bots do for who may no longer have them do it: the answers, the
+    /// calls and the browsers.
+    async fn stop_barred(&self) -> Result<(), CoreError> {
+        for (conversation_id, agent_id) in self.store.barred_turns().await? {
+            self.stop_agent(conversation_id, agent_id).await?;
+        }
+        let pairs = self.store.bots_by_person().await?;
+        for orders in self.calls.of_those_kept_from(&pairs) {
+            // Failing means it has just ended.
+            let _ = orders.send(Order::Control(CallControl::HangUp)).await;
+        }
+        self.close_browsers(&pairs).await;
+        Ok(())
+    }
+
     /// Reads the names again after one was added or changed, and has the screens told.
     pub(crate) async fn read_people(&self) -> Result<(), CoreError> {
         let names = self.store.person_names().await?.into();
@@ -154,7 +307,7 @@ impl Inner {
 /// A role that can be given to whoever is not the owner.
 fn given(role: Role) -> Result<Role, CoreError> {
     match role {
-        Role::Viewer | Role::Member => Ok(role),
+        Role::Viewer | Role::Member | Role::Admin => Ok(role),
         Role::Owner => Err(CoreError::Invalid("there is only one owner")),
     }
 }

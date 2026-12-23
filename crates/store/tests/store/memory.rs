@@ -39,6 +39,7 @@ impl Fixture {
         Origin {
             agent_id: Some(self.nina.clone()),
             conversation_id: Some(self.conversation.id.clone()),
+            person: None,
         }
     }
 
@@ -158,7 +159,7 @@ async fn a_page_tells_who_mentions_it_and_another_project_sees_nothing() -> Resu
     assert_eq!(page.mentions[0].id, rules);
     let found = fixture
         .store
-        .search_pages(fixture.project(), "COBRANCA")
+        .search_pages(fixture.project(), "COBRANCA", Some(PersonId::owner()))
         .await?;
     assert_eq!(found.first().map(|one| &one.id), Some(&pix), "{found:?}");
 
@@ -172,7 +173,7 @@ async fn a_page_tells_who_mentions_it_and_another_project_sees_nothing() -> Resu
     assert!(store.page(other.id.clone(), pix.clone()).await.is_err());
     assert!(
         store
-            .search_pages(other.id.clone(), "cobranca")
+            .search_pages(other.id.clone(), "cobranca", Some(PersonId::owner()))
             .await?
             .is_empty()
     );
@@ -190,7 +191,7 @@ async fn a_page_tells_who_mentions_it_and_another_project_sees_nothing() -> Resu
     assert!(fixture.page(&pix).await.is_err());
     assert!(
         store
-            .search_pages(fixture.project(), "pagina")
+            .search_pages(fixture.project(), "pagina", Some(PersonId::owner()))
             .await?
             .is_empty()
     );

@@ -105,12 +105,14 @@ impl Inner {
         Ok(match kind {
             Arrangeable::Bot => {
                 let main = self.assistant_of(&of.person).await?;
+                let unused = self.store.bot_limits(Some(of.person.clone())).await?.unused;
                 let mut spots: Vec<Spot> = self
                     .store
                     .agents()
                     .await?
                     .into_iter()
-                    .filter(|one| !one.removed && Some(one.id.as_str()) != main.as_deref())
+                    .filter(|one| !one.removed && !unused.contains(&one.id))
+                    .filter(|one| Some(one.id.as_str()) != main.as_deref())
                     .map(|one| {
                         let id = one.id.to_string();
                         let pinned = arrangement
@@ -134,7 +136,8 @@ impl Inner {
                 }
             }
             Arrangeable::Group => {
-                let conversations = self.store.conversations(of.project.clone()).await?;
+                let person = Some(of.person.clone());
+                let conversations = self.store.conversations(of.project.clone(), person).await?;
                 let mut spots: Vec<Spot> = conversations
                     .into_iter()
                     .filter(|one| one.folder_id.is_none() && one.conversation.agent_ids.len() > 1)

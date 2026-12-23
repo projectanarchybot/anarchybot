@@ -15,6 +15,8 @@ pub struct Who {
     pub browser: BrowserId,
     pub person: PersonId,
     pub role: Role,
+    /// Whether they say yes or no to what a bot asks.
+    pub answers: bool,
 }
 
 impl Who {
@@ -28,6 +30,13 @@ impl Who {
     #[must_use]
     pub fn sight(&self) -> Sight {
         (self.role != Role::Viewer).then(|| self.person.clone())
+    }
+
+    /// Whose spending they are shown: all of it, without one, for who takes care of the
+    /// installation.
+    #[must_use]
+    pub fn spends(&self) -> Sight {
+        (self.role < Role::Admin).then(|| self.person.clone())
     }
 }
 
@@ -89,7 +98,7 @@ impl Core {
             .store
             .browser(token_hash, now() - IDLE_END)
             .await?;
-        let Some((browser, role)) = found else {
+        let Some((browser, role, answers)) = found else {
             return Ok(None);
         };
         // Looked at first, so that most requests write nothing.
@@ -100,6 +109,7 @@ impl Core {
             browser: browser.id,
             person: browser.person_id,
             role,
+            answers,
         }))
     }
 

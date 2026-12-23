@@ -9,7 +9,7 @@ use std::{
 
 use anarchy_store::{
     Answer, ApprovalId, Asked, Awaiting, Chat, ChatMessage, ConnectorError, ConversationId,
-    Language, NoticeWay, PersonId, Role,
+    Language, NoticeWay, PersonId,
 };
 use anarchy_tools::{Button, ChatError, Messenger, OutFile, pieces, within_limit};
 use anarchy_voice::{SAMPLE_RATE, spoken, wav_file};
@@ -149,11 +149,6 @@ impl Inner {
         Ok((text, buttons))
     }
 
-    async fn may_decide(&self, person: &PersonId) -> Result<bool, CoreError> {
-        let role = self.store.role_of(person.clone()).await?;
-        Ok(matches!(role, Some(Role::Member | Role::Owner)))
-    }
-
     /// Sends the notice to a chat, in the place of the one before about the same conversation.
     pub(super) async fn notify_chat(
         &self,
@@ -165,7 +160,7 @@ impl Inner {
             return Ok(());
         };
         let words = words::of(chat.language);
-        let may = self.may_decide(&chat.person).await?;
+        let may = self.store.answers(chat.person.clone()).await?;
         let asked = notice
             .approval_id
             .as_ref()
@@ -217,8 +212,8 @@ impl Inner {
         chat: &Chat,
     ) -> Result<(), CoreError> {
         let words = words::of(chat.language);
-        let may = self.may_decide(&chat.person).await?;
-        for asked in self.store.waiting_requests().await? {
+        let may = self.store.answers(chat.person.clone()).await?;
+        for asked in self.store.seen_requests(Some(chat.person.clone())).await? {
             let asker = self.store.conversation_asker(asked.conversation_id.clone());
             let theirs =
                 chat.person == PersonId::owner() || asker.await?.as_ref() == Some(&chat.person);

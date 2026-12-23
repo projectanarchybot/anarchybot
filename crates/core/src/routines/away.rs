@@ -72,7 +72,13 @@ impl Inner {
                 let id = conversation.id.clone();
                 let message = MessageId::random();
                 self.store
-                    .open_with_greeting(conversation, message, question.to_owned(), at)
+                    .open_with_greeting(
+                        person.clone(),
+                        conversation,
+                        message,
+                        question.to_owned(),
+                        at,
+                    )
                     .await?;
                 Some(id)
             }

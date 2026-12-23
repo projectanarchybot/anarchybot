@@ -414,7 +414,7 @@ impl Core {
         name: &str,
         by: PersonId,
     ) -> Result<Upload, CoreError> {
-        self.reach(&by, &conversation_id)?;
+        self.reach(&by, &conversation_id).await?;
         self.receive(Some(conversation_id), name, by).await
     }
 
@@ -506,7 +506,7 @@ impl Core {
         read: bool,
     ) -> Result<(Attachment, PathBuf), CoreError> {
         let (conversation_id, mut attachment) = self.inner.store.attachment(id).await?;
-        self.reach(person, &conversation_id)?;
+        self.reach(person, &conversation_id).await?;
         let files = &self.inner.files;
         let preview = files
             .preview(&conversation_id, &attachment)

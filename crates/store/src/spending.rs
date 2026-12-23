@@ -2,7 +2,24 @@
 
 use rusqlite::{Connection, OptionalExtension, params};
 
-use crate::{AgentId, Store, StoreError};
+use crate::{AgentId, Sight, Store, StoreError};
+
+/// What a turn has to be to count for who is shown, bound as `?{at}`: theirs. Without a person,
+/// any.
+pub(crate) fn counted(at: u32) -> String {
+    format!("(?{at} IS NULL OR asker = ?{at})")
+}
+
+/// The rows of `spent` of who is shown, bound as `?{at}`. What no turn holds is nobody's.
+pub(crate) fn spent(at: u32) -> String {
+    format!(
+        "(SELECT started_at, ended_at, agent_id, cost_usd, cost_estimated FROM turns WHERE {}
+            UNION ALL
+            SELECT ended_at, ended_at, NULL, cost_usd, cost_estimated FROM assemblies
+                WHERE ?{at} IS NULL)",
+        counted(at)
+    )
+}
 
 /// The turns that ended in the month of a time.
 const THIS_MONTH: &str = "ended_at >= unixepoch(?1 / 1000, 'unixepoch', 'start of month') * 1000";
@@ -40,19 +57,22 @@ pub struct AgentSpending {
 }
 
 impl Store {
+    /// The month so far, of one person or, without one, of all.
+    ///
     /// # Errors
     ///
     /// Fails when the database cannot be read.
-    pub async fn spending(&self, at: i64) -> Result<Spending, StoreError> {
+    pub async fn spending(&self, at: i64, sight: Sight) -> Result<Spending, StoreError> {
         self.read(move |connection| {
             let sql = format!(
-                "SELECT agent_id, sum(cost_usd), max(cost_estimated) FROM spent
-                    WHERE {THIS_MONTH} AND cost_usd > 0 GROUP BY agent_id"
+                "SELECT agent_id, sum(cost_usd), max(cost_estimated) FROM {}
+                    WHERE {THIS_MONTH} AND cost_usd > 0 GROUP BY agent_id",
+                spent(2)
             );
             let mut used_usd = 0.0;
             let mut agents = Vec::new();
             let mut query = connection.prepare_cached(&sql)?;
-            let mut rows = query.query([at])?;
+            let mut rows = query.query(params![at, sight])?;
             while let Some(row) = rows.next()? {
                 let cost: f64 = row.get(1)?;
                 used_usd += cost;
@@ -67,7 +87,11 @@ impl Store {
             }
             Ok(Spending {
                 used_usd,
-                limit_usd: limit(connection)?,
+                // The limit is of the installation, which only who sees all of it is told.
+                limit_usd: match sight {
+                    Some(_) => None,
+                    None => limit(connection)?,
+                },
                 agents,
             })
         })

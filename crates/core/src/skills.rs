@@ -5,7 +5,7 @@ pub(crate) mod tools;
 
 use std::path::PathBuf;
 
-use anarchy_store::{ProposalId, Skill, SkillDraft, SkillId, SkillVersion, SkillsOverview};
+use anarchy_store::{ProposalId, Sight, Skill, SkillDraft, SkillId, SkillVersion, SkillsOverview};
 
 use self::import::FoundSkill;
 use crate::{Core, CoreError, Event, memory::fits, now};
@@ -22,15 +22,15 @@ impl Core {
     /// # Errors
     ///
     /// Fails when the database cannot be read.
-    pub async fn skills(&self) -> Result<SkillsOverview, CoreError> {
-        Ok(self.inner.store.skills().await?)
+    pub async fn skills(&self, sight: Sight) -> Result<SkillsOverview, CoreError> {
+        Ok(self.inner.store.skills(sight).await?)
     }
 
     /// # Errors
     ///
     /// Fails when the database cannot be read.
-    pub async fn skill_proposals_waiting(&self) -> Result<u32, CoreError> {
-        Ok(self.inner.store.skill_proposals_waiting().await?)
+    pub async fn skill_proposals_waiting(&self, sight: Sight) -> Result<u32, CoreError> {
+        Ok(self.inner.store.skill_proposals_waiting(sight).await?)
     }
 
     /// # Errors
