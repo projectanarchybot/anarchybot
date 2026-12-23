@@ -8,8 +8,7 @@ use std::{
 };
 
 use anarchy_core::{
-    Accepted, Along, CoreError, NewAssistant, NewBot, OpenConversation, READY_BOTS, Request,
-    Secret, Who,
+    Accepted, Along, CoreError, NewAssistant, OpenConversation, READY_BOTS, Request, Secret, Who,
 };
 use anarchy_store::{
     AgentId, BrowserId, Choices, ConnectorId, ConversationId, Engine, ItemFilter, LongView,
@@ -24,7 +23,7 @@ use crate::{
     access::Place,
     folders, general, http,
     hub::{Moment, Tab},
-    oauth, roles, settings, talking, tools,
+    oauth, roles, settings, talking, team_care, tools,
     wire::{
         CallAddress, CameFrom, Change, ClientTyped, Command, Conversation, Doing, Findings,
         GeneralCommand, Listed, Notice, Older, Payload, Reason, Recap, Refusal, Shown, Stamped,
@@ -379,6 +378,14 @@ impl Session {
                 let done = core.set_spare(spare).await;
                 return self.settings_later(request, false, ready(done));
             }
+            Command::SetDailyBackup { on } => {
+                let done = core.set_daily_backup(on).await;
+                return self.settings_later(request, false, ready(done));
+            }
+            command @ (Command::Computer
+            | Command::Upkeep
+            | Command::SetAutostart { .. }
+            | Command::SetBotsFolder { .. }) => return self.setup(request, command).await,
             Command::AccountLimits => return self.account_limits(request),
             command @ (Command::CallStart { .. }
             | Command::CallBack { .. }
@@ -639,6 +646,48 @@ impl Session {
                 conversation_id,
                 title,
             } => core.rename_conversation(conversation_id, &title).await?,
+            Command::React {
+                conversation_id,
+                message_id,
+                sign,
+                say,
+            } => {
+                let person = self.who.person.clone();
+                let say = say.map(|say| self.said(say));
+                core.react(conversation_id, message_id, person, sign, say)
+                    .await?;
+            }
+            Command::StopAndSend {
+                conversation_id,
+                agent_id,
+                message,
+            } => {
+                core.spoke_from(conversation_id.clone(), Some(self.who.browser.clone()));
+                core.stop_and_send(conversation_id, self.said(message), agent_id)
+                    .await?;
+            }
+            Command::TakeAside {
+                conversation_id,
+                message_id,
+                new_conversation_id,
+            } => {
+                let to = new_conversation_id.clone();
+                core.take_aside(conversation_id, message_id, to).await?;
+                self.show_made(new_conversation_id).await?;
+            }
+            Command::BringBack {
+                conversation_id,
+                message_id,
+            } => core.bring_back(conversation_id, message_id).await?,
+            Command::LinkCard {
+                conversation_id,
+                message_id,
+                url,
+            } => {
+                let card = core.link_card(conversation_id, message_id, url).await?;
+                return Ok(Some(Payload::LinkCard(card)));
+            }
+            Command::SetLinkCards { on } => core.set_link_cards(on).await?,
             Command::RemoveConversation { conversation_id } => {
                 core.remove_conversation(conversation_id).await?;
             }
@@ -723,12 +772,15 @@ impl Session {
                 });
             }
             Command::CreateAgent { agent_id, profile } => {
-                core.create_agent(agent_id, self.typed(profile)).await?;
+                let maker = Some(self.who.person.clone());
+                core.create_agent(agent_id, self.typed(profile), maker)
+                    .await?;
             }
             Command::UpdateAgent { agent_id, profile } => {
                 core.update_agent(agent_id, self.typed(profile)).await?;
             }
             Command::RemoveAgent { agent_id } => core.remove_agent(agent_id).await?,
+            Command::TeamCare(command) => return team_care::run(core, &self.who, command).await,
             command @ (Command::BotFile { .. }
             | Command::DuplicateBot { .. }
             | Command::ReadBots { .. }
@@ -768,49 +820,27 @@ impl Session {
                 core.set_persona(self.who.person.clone(), persona).await?;
             }
             Command::ReadyBots => return Ok(Some(Payload::ReadyBots(&READY_BOTS))),
-            Command::AddBot {
-                agent_id,
-                ready,
-                name,
-                role,
-                instructions,
-                shape,
-                color,
-            } => {
-                let new = NewBot {
-                    agent_id,
-                    ready,
-                    name,
-                    role,
-                    instructions,
-                    shape,
-                    color,
-                };
-                core.add_bot(new).await?;
-            }
+            Command::AddBot { bot } => core.add_bot(self.who.person.clone(), bot).await?,
             Command::StartAssistant {
-                agent_id,
+                bot,
                 conversation_id,
                 message_id,
-                name,
-                shape,
-                color,
-                persona,
                 greeting,
             } => {
                 let new = NewAssistant {
-                    agent_id,
+                    bot,
                     conversation_id: conversation_id.clone(),
                     message_id,
                     project_id: self.project.clone(),
-                    name,
-                    shape,
-                    color,
-                    persona,
                     greeting,
                 };
                 core.start_assistant(self.who.person.clone(), new).await?;
                 self.show(&[conversation_id]).await?;
+            }
+            Command::Prepare { step } => core.prepare(step).await?,
+            Command::BotLater => {
+                let owner = self.who.role == Role::Owner;
+                core.bot_later(self.who.person.clone(), owner).await?;
             }
             Command::RemoveAttachment {
                 conversation_id,
@@ -1270,6 +1300,11 @@ impl Session {
             | Command::SetDayLimit { .. }
             | Command::SetKeptPercent { .. }
             | Command::SetSpare { .. }
+            | Command::SetDailyBackup { .. }
+            | Command::Computer
+            | Command::Upkeep
+            | Command::SetAutostart { .. }
+            | Command::SetBotsFolder { .. }
             | Command::AccountLimits
             | Command::CallStart { .. }
             | Command::CallBack { .. }
@@ -1309,10 +1344,11 @@ impl Session {
     }
 
     /// What the tab wrote, from whoever it is.
-    fn said(&self, Written { id, text }: Written) -> Request {
+    fn said(&self, Written { id, text, quotes }: Written) -> Request {
         Request {
             id,
             text,
+            quotes,
             by: self.who.other_than_owner(),
         }
     }
@@ -1731,6 +1767,7 @@ fn snapshot(moment: &Moment, open: OpenConversation, beside: LongView) -> Utf8By
             }),
             offer: beside.offer,
             from: beside.from.map(|(id, title)| CameFrom { id, title }),
+            trips: beside.trips,
         },
     };
     frame(&Stamped {

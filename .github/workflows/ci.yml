@@ -109,6 +109,21 @@ jobs:
           if answers; then echo "still up after the unit stopped" && exit 1; fi
           "$program" autostart off --data "$HOME/own"
           if systemctl --user is-enabled anarchy-bot; then exit 1; fi
+      - name: Start with the computer, by the registry of a person
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          cargo build --locked --bin anarchy-bot
+          $program = "$PWD\target\debug\anarchy-bot.exe"
+          $run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+          $data = "$env:RUNNER_TEMP\own data"
+          & $program autostart on --data $data
+          if ($LASTEXITCODE -ne 0) { throw 'it was not turned on' }
+          $said = (Get-ItemProperty $run -Name anarchy-bot).'anarchy-bot'
+          if ($said -ne "`"$program`" start --data `"$data`"") { throw "it wrote $said" }
+          & $program autostart off --data $data
+          if ($LASTEXITCODE -ne 0) { throw 'it was not turned off' }
+          if (Get-ItemProperty $run -Name anarchy-bot -ErrorAction SilentlyContinue) { throw 'still on' }
 
   measure:
     name: Measure on ${{ matrix.os }}

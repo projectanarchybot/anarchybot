@@ -33,6 +33,7 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::Flows
         | Command::Handoffs { .. }
         | Command::Topics { .. }
+        | Command::LinkCard { .. }
         | Command::ItemChanges { .. }
         | Command::ItemHistory { .. }
         | Command::ItemLists
@@ -182,6 +183,10 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::SortMail { .. }
         | Command::StopAwaitingMail { .. }
         | Command::Send { .. }
+        | Command::React { .. }
+        | Command::StopAndSend { .. }
+        | Command::TakeAside { .. }
+        | Command::BringBack { .. }
         | Command::KeepHere { .. }
         | Command::Separate { .. }
         | Command::CallStart { .. }
@@ -207,15 +212,24 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::RemoveRule { .. }
         | Command::UndoDeed { .. }
         | Command::WriteFrom { .. }
-        | Command::WaitReset { .. } => Role::Member,
+        | Command::WaitReset { .. }
+        // One's own first bot, which someone invited makes too, or leaves for later.
+        | Command::StartAssistant { .. }
+        | Command::BotLater => Role::Member,
         // The accounts, the keys, the money, the computer and the people.
         Command::AccountLimits
+        | Command::SetLinkCards { .. }
         | Command::AddProject { .. }
         | Command::BackUp
         | Command::ExportPlan
         | Command::Export { .. }
         | Command::AddBot { .. }
-        | Command::StartAssistant { .. }
+        | Command::Computer
+        | Command::Upkeep
+        | Command::SetAutostart { .. }
+        | Command::SetBotsFolder { .. }
+        | Command::Prepare { .. }
+        | Command::SetDailyBackup { .. }
         | Command::CloseTerminal { .. }
         | Command::Connect { .. }
         | Command::ConnectTelegram { .. }
@@ -272,6 +286,7 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::VoiceRemove
         | Command::General(_)
         | Command::Care(_) => Role::Owner,
+        Command::TeamCare(command) => command.role(),
     }
 }
 
@@ -328,7 +343,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 271);
+        assert_eq!(kinds.len(), 293);
         Ok(())
     }
 }

@@ -7,13 +7,13 @@ use std::{
     env,
     ffi::OsString,
     fs::{self, File},
-    path::{Path, PathBuf},
+    path::{self, Path, PathBuf},
     process::ExitCode,
     time::Duration,
 };
 
 use anarchy_platform::{files::create_private_folder, program, signals, start_apart};
-use anarchy_server::{check, code, link};
+use anarchy_server::{Autostart, check, code, link};
 use anyhow::{Context, Result, bail};
 
 const OPTIONS: &str = "options.txt";
@@ -26,6 +26,31 @@ const LOOK_EVERY: Duration = Duration::from_millis(100);
 const LOOKS: u32 = 600;
 /// What `stop` ends with when no server was running, which the installer asks.
 const NONE_RUNNING: u8 = 2;
+/// The options that take nothing, those that take a path, and those that take the name of a
+/// program or its path.
+const FLAGS: [&str; 3] = ["--no-browser-sandbox", "--keys-only", "--search-tools"];
+const PATHS: [&str; 10] = [
+    "--data",
+    "--files",
+    "--project",
+    "--assistant",
+    "--web",
+    "--browser-data",
+    "--certificate",
+    "--certificate-key",
+    "--tools",
+    "--accounts",
+];
+const PROGRAMS: [&str; 8] = [
+    "--browser",
+    "--voice",
+    "--tailscale",
+    "--run-tools-with",
+    "--shell",
+    "--find",
+    "--claude",
+    "--codex",
+];
 
 pub(crate) async fn run(args: &[OsString]) -> Option<ExitCode> {
     let (verb, given) = args.split_first()?;
@@ -169,16 +194,61 @@ fn autostart(given: &[OsString]) -> Result<()> {
         Some("off") => false,
         _ => bail!("say on or off"),
     };
-    let start: Vec<OsString> = [OsString::from("start")]
-        .into_iter()
-        .chain(options.iter().cloned())
-        .collect();
-    let stop: Vec<OsString> = [OsString::from("stop")]
-        .into_iter()
-        .chain(options.iter().cloned())
-        .collect();
-    program::autostart(on, &env::current_exe()?, &start, &stop)
+    let kept = Autostart {
+        program: env::current_exe()?,
+        options: options.to_vec(),
+    };
+    kept.turn(on)
         .context("could not change what starts with the computer")
+}
+
+/// The options the server runs with, as starting with the computer keeps them: what holds from
+/// any folder, without what `start` says by itself.
+pub(crate) fn kept_options(given: &[OsString]) -> Result<Vec<OsString>> {
+    let written = said(&written(&data_of(given)?.join(OPTIONS))?);
+    let default_data = program::default_data();
+    let default_project = program::home_folder().map(|home| home.join(PROJECT));
+    let mut kept = Vec::new();
+    for (name, value) in said(given) {
+        let option = name.to_str().unwrap_or_default();
+        // The data folder is where the options file is, so it is said whenever it is not the
+        // usual one.
+        let repeated = written.contains(&(name.clone(), value.clone()));
+        if repeated && option != "--data" {
+            continue;
+        }
+        let Some(mut value) = value else {
+            kept.push(name);
+            continue;
+        };
+        let names_a_path = PATHS.contains(&option)
+            || PROGRAMS.contains(&option) && Path::new(&value).components().count() > 1;
+        if names_a_path {
+            value = path::absolute(&value)?.into_os_string();
+        }
+        let usual = match option {
+            "--data" => default_data.as_deref(),
+            "--project" => default_project.as_deref(),
+            _ => None,
+        };
+        if usual != Some(Path::new(&value)) {
+            kept.extend([name, value]);
+        }
+    }
+    Ok(kept)
+}
+
+/// Each option with what it was last said to be. The ones that take nothing have none.
+fn said(args: &[OsString]) -> Vec<(OsString, Option<OsString>)> {
+    let mut said: Vec<(OsString, Option<OsString>)> = Vec::new();
+    let mut args = args.iter();
+    while let Some(name) = args.next() {
+        let alone = FLAGS.iter().any(|flag| name == flag);
+        let value = if alone { None } else { args.next().cloned() };
+        said.retain(|(earlier, _)| earlier != name);
+        said.push((name.clone(), value));
+    }
+    said
 }
 
 async fn stop(given: &[OsString]) -> Result<ExitCode> {

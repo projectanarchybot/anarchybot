@@ -73,7 +73,7 @@
       <IconTile icon="check" tone="pillGreen" size={40} />
     {:else if activity.state === 'stopped'}
       {@render action(t.pill.resume, 'play', app.participates ? resume : undefined)}
-    {:else if activity.state === 'paused'}
+    {:else if activity.state === 'paused' || activity.state === 'held'}
       {@render action(t.pill.cancel, 'x', app.participates ? stop : undefined)}
     {:else if activity.state === 'failed' && activity.resetsAt !== undefined}
       {@render action(t.pill.waitReset, 'clock', app.participates ? () => app.waitReset(conversationId, activity.agentId) : undefined)}

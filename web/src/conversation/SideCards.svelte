@@ -4,6 +4,7 @@
   import { roughNow } from '../lib/clock.svelte'
   import type { ConversationView } from '../lib/conversation.svelte'
   import { since } from '../lib/format'
+  import MissionCard from '../care/MissionCard.svelte'
   import type { AnsweredRequest } from '../lib/protocol'
   import { agentHref } from '../lib/route'
   import { STATE_TINTS, type BotState } from '../lib/state'
@@ -85,6 +86,18 @@
 {#snippet heading(title: string, id: string)}
   <h2 class="flex-1 text-16 font-semibold" {id}>{title}</h2>
 {/snippet}
+
+<!-- A flow where the person decides along the way. -->
+{#if run?.steps.some((step) => step.agentId === undefined)}
+  <MissionCard
+    {run}
+    onsee={() => {
+      const answer = document.querySelector<HTMLElement>('main [data-safe]')
+      answer?.scrollIntoView({ block: 'center' })
+      answer?.focus()
+    }}
+  />
+{/if}
 
 <section class="flex flex-none flex-col gap-1 rounded-3xl surface p-4" aria-labelledby="present">
   <header class="flex items-center">

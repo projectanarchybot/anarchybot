@@ -131,6 +131,16 @@ impl Viewer {
         self.page.as_ref().map(|looked| &looked.shown)
     }
 
+    /// The page, taken over by the person, whom no list of sites holds.
+    async fn taken_over(&self) -> Result<Option<&Shown>, BrowserError> {
+        let Some(shown) = self.shown() else {
+            return Ok(None);
+        };
+        self.window.take_over();
+        shown.page.keep_to(None).await?;
+        Ok(Some(shown))
+    }
+
     /// The last picture was received, and the next may come.
     pub fn received(&self, frame: &Frame) {
         if let Some(shown) = self.shown() {
@@ -189,6 +199,7 @@ impl Viewer {
         {
             tracing::debug!(%error, "could not note what was shown");
         }
+        shown.page.keep_to(None).await?;
         shown.page.input(input).await
     }
 
@@ -253,8 +264,7 @@ impl Viewer {
             let url = without_secrets(&address);
             lesson.push(Step::Open { url });
         }
-        if let Some(shown) = self.shown() {
-            self.window.take_over();
+        if let Some(shown) = self.taken_over().await? {
             // Not waited for: the pictures show it loading.
             shown.page.tell("Page.navigate", json!({"url": address}))?;
         }
@@ -272,8 +282,7 @@ impl Viewer {
         {
             lesson.push(Step::Back);
         }
-        if let Some(shown) = self.shown() {
-            self.window.take_over();
+        if let Some(shown) = self.taken_over().await? {
             if let Some(entry) = shown.page.entry(by).await? {
                 shown
                     .page
@@ -324,11 +333,8 @@ impl Viewer {
     ///
     /// When the browser does not answer.
     pub async fn new_tab(&self) -> Result<bool, BrowserError> {
-        match self.shown() {
-            Some(shown) => {
-                self.window.take_over();
-                shown.page.new_tab().await
-            }
+        match self.taken_over().await? {
+            Some(shown) => shown.page.new_tab().await,
             None => Ok(true),
         }
     }
@@ -339,11 +345,8 @@ impl Viewer {
     ///
     /// When the browser does not answer.
     pub async fn switch_tab(&self, tab: &str) -> Result<(), BrowserError> {
-        match self.shown() {
-            Some(shown) => {
-                self.window.take_over();
-                shown.page.switch_tab(tab).await
-            }
+        match self.taken_over().await? {
+            Some(shown) => shown.page.switch_tab(tab).await,
             None => Ok(()),
         }
     }
@@ -354,11 +357,8 @@ impl Viewer {
     ///
     /// When the browser does not answer.
     pub async fn close_tab(&self, tab: &str) -> Result<(), BrowserError> {
-        match self.shown() {
-            Some(shown) => {
-                self.window.take_over();
-                shown.page.close_tab(tab).await
-            }
+        match self.taken_over().await? {
+            Some(shown) => shown.page.close_tab(tab).await,
             None => Ok(()),
         }
     }

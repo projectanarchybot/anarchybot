@@ -11,6 +11,7 @@ const LONGEST_KEY: usize = 40;
 /// A file is told apart by its conversation and its path.
 const LONGEST_MADE: usize = 400;
 const MADE_ROOM: usize = 100;
+const UNREAD_ROOM: usize = 200;
 
 /// What can be put in order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -21,6 +22,8 @@ pub enum Arrangeable {
     App,
     /// A page or a file a bot made: only pinned or not.
     Made,
+    /// A conversation left for later: `pinned` while it is.
+    Unread,
 }
 
 impl Arrangeable {
@@ -30,6 +33,7 @@ impl Arrangeable {
             Self::Group => "group",
             Self::App => "app",
             Self::Made => "made",
+            Self::Unread => "unread",
         }
     }
 }
@@ -50,9 +54,15 @@ pub struct Arrangement {
     pub groups: Vec<String>,
     /// The apps of the menu. Empty until the person chooses.
     pub apps: Vec<String>,
+    /// The bots this person does not list. They go on working.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub hidden: Vec<String>,
     /// What the bots made and the person keeps on top.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub made: Vec<String>,
+    /// The conversations the person marked as not read.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub unread: Vec<String>,
 }
 
 /// One thing taken to another place.
@@ -86,9 +96,14 @@ impl Store {
                     }),
                     "group" => arrangement.groups.push(id),
                     "made" => arrangement.made.push(id),
+                    "unread" => arrangement.unread.push(id),
                     _ => arrangement.apps.push(id),
                 }
             }
+            let sql = "SELECT agent_id FROM hidden_bots WHERE person = ?1 ORDER BY agent_id";
+            let mut query = connection.prepare_cached(sql)?;
+            let hidden = query.query_map([&person], |row| row.get(0))?;
+            arrangement.hidden = hidden.collect::<rusqlite::Result<_>>()?;
             Ok(arrangement)
         })
         .await
@@ -109,6 +124,9 @@ impl Store {
                 Arrangeable::Group => is_group(connection, &moved.id)?,
                 Arrangeable::App => is_key(&moved.id) && before.len() < MENU_ROOM,
                 Arrangeable::Made => moved.id.len() <= LONGEST_MADE && before.len() < MADE_ROOM,
+                Arrangeable::Unread => {
+                    is_conversation(connection, &moved.id)? && before.len() < UNREAD_ROOM
+                }
             };
             if !known {
                 return Ok(false);
@@ -161,6 +179,12 @@ fn is_group(connection: &Connection, id: &str) -> rusqlite::Result<bool> {
     let sql = "SELECT EXISTS (SELECT 1 FROM conversations c
         WHERE c.id = ?1 AND c.removed_at IS NULL AND c.unkept_of IS NULL
             AND (SELECT count(*) FROM participants p WHERE p.conversation_id = c.id) > 1)";
+    connection.query_row(sql, [id], |row| row.get(0))
+}
+
+fn is_conversation(connection: &Connection, id: &str) -> rusqlite::Result<bool> {
+    let sql = "SELECT EXISTS (SELECT 1 FROM conversations
+        WHERE id = ?1 AND removed_at IS NULL AND unkept_of IS NULL)";
     connection.query_row(sql, [id], |row| row.get(0))
 }
 

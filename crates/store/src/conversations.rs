@@ -1,9 +1,11 @@
-use rusqlite::{Connection, OptionalExtension, params, types::Type};
+use rusqlite::{Connection, OptionalExtension, Row, params, types::Type};
+use serde::de::DeserializeOwned;
 
 use crate::{
     AgentId, Attachment, Chosen, Conversation, ConversationId, ConversationSummary, Engine,
     Message, MessageId, NewMessage, News, Page, PersonId, ProjectId, Store, StoreError, SwitchWhy,
-    Switched, TurnId, Why, approvals, attachments, board, long, steps, team, turns::enqueue,
+    Switched, TurnId, Why, approvals, attachments, board, conversing, long, steps, team,
+    turns::enqueue,
 };
 
 /// How much of the last message a summary carries.
@@ -103,7 +105,7 @@ impl Store {
         title: String,
     ) -> Result<(), StoreError> {
         let change = move |connection: &Connection| {
-            let sql = "UPDATE conversations SET title = ?2 WHERE id = ?1 AND removed_at IS NULL";
+            let sql = "UPDATE conversations SET title = ?2, titled = 1 WHERE id = ?1 AND removed_at IS NULL";
             match connection.execute(sql, params![id, title])? {
                 0 => Err(missing(connection, &id)?),
                 _ => Ok(()),
@@ -183,6 +185,12 @@ impl Store {
             let sql = "SELECT m.id, m.agent_id, m.at, m.text, t.id IS NOT NULL, m.seq, m.routine,
                     m.answered_by, m.answered_why, m.read_by, m.switched_to, m.switched_why,
                     m.person_id, m.automation,
+                    (SELECT json_group_array(json_object('messageId', q.quoted, 'piece', q.piece))
+                        FROM (SELECT * FROM quotes WHERE message = m.seq ORDER BY place) q),
+                    (SELECT json_group_array(json_object('by', nullif(r.person, 'owner'),
+                            'sign', r.sign))
+                        FROM (SELECT * FROM reactions WHERE message = m.seq ORDER BY person) r),
+                    m.next_ask,
                     (SELECT json_group_array(json_object('id', a.id, 'setting', a.setting,
                             'name', a.name, 'before', a.before, 'after', a.after, 'undone',
                             json(iif(a.undone_at IS NULL, 'false', 'true'))))
@@ -218,7 +226,7 @@ impl Store {
                     agent_id: row.get(1)?,
                     routine: row.get(6)?,
                     automation: row.get(13)?,
-                    app: row.get(17)?,
+                    app: row.get(20)?,
                     at: row.get(2)?,
                     text: row.get(3)?,
                     open: row.get(4)?,
@@ -228,14 +236,13 @@ impl Store {
                     read_by: row.get(9)?,
                     switched: switched(row.get(10)?, row.get(11)?),
                     asked: team::asked_by(connection, seq)?,
-                    sourced: row.get(16)?,
+                    sourced: row.get(19)?,
                     by: row.get(12)?,
-                    news: row.get::<_, Option<News>>(15)?.map(Box::new),
-                    adjustments: serde_json::from_str(&row.get::<_, String>(14)?).map_err(
-                        |error| {
-                            rusqlite::Error::FromSqlConversionFailure(14, Type::Text, error.into())
-                        },
-                    )?,
+                    adjustments: listed(row, 17)?,
+                    quotes: listed(row, 14)?,
+                    reactions: listed(row, 15)?,
+                    next: row.get(16)?,
+                    news: row.get::<_, Option<News>>(18)?.map(Box::new),
                 });
             }
             messages.reverse();
@@ -257,6 +264,13 @@ impl Store {
             Ok(())
         });
     }
+}
+
+/// A list the database wrote as JSON.
+fn listed<T: DeserializeOwned>(row: &Row<'_>, column: usize) -> rusqlite::Result<Vec<T>> {
+    serde_json::from_str(&row.get::<_, String>(column)?).map_err(|error| {
+        rusqlite::Error::FromSqlConversionFailure(column, Type::Text, error.into())
+    })
 }
 
 /// Makes a conversation with its first message. One of `unkept_of` keeps nothing.
@@ -487,6 +501,9 @@ pub(crate) fn receive(
     if added == 0 {
         return Ok(Sent::Repeated);
     }
+    let seq = connection.last_insert_rowid();
+    conversing::add_quotes(connection, conversation_id, seq, &message.quotes)?;
+    conversing::claim(connection, conversation_id, seq, asker)?;
     touch(connection, conversation_id, message.at)?;
     // Whoever is put in line reads what waited too.
     long::close_offer(connection, conversation_id)?;

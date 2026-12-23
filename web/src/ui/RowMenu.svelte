@@ -19,6 +19,9 @@
     trigger?: Snippet<[string]>
     /** What the menu is of, said at the top of it where it rises from below. */
     header?: Snippet
+    /** What goes above the items, given the way to close the menu. */
+    above?: Snippet<[() => void]>
+    width?: number
     /** Before it shows, for items that depend on how things stand then. */
     onopen?: () => void
     /** Where it hangs, when not under its button. */
@@ -38,6 +41,8 @@
     items,
     trigger,
     header,
+    above,
+    width = 224,
     onopen,
     place = hangUnder,
     stays = false,
@@ -77,7 +82,7 @@
 </span>
 <Popover
   {id}
-  style="--width: 224px"
+  style="--width: {width}px"
   sheet
   bind:element={menu}
   popover={stays ? 'manual' : 'auto'}
@@ -90,6 +95,7 @@
   onkeydown={stays ? (event) => event.key === 'Escape' && menu?.hidePopover() : undefined}
 >
   {#if header && narrow.current}<div class="px-3.5 pb-3">{@render header()}</div>{/if}
+  {@render above?.(() => menu?.hidePopover())}
   <ul class="flex flex-col gap-1">
     {#each items as item (item.name)}
       <li>

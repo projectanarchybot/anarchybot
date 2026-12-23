@@ -8,6 +8,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 use crate::{
     AgentId, ConversationId, Line, MessageId, NewMessage, Sent, Store, StoreError, TurnId,
     conversations::{author, receive},
+    conversing,
     turns::{ATTEMPTS, close_answer, enqueue},
 };
 
@@ -63,7 +64,7 @@ impl Store {
     /// Fails when the database cannot be written.
     pub async fn take_steers(&self, turn: TurnId) -> Result<Vec<(MessageId, Line)>, StoreError> {
         let change = move |connection: &Connection| {
-            let sql = "SELECT m.id, nullif(p.name, ''), m.text
+            let sql = "SELECT m.id, nullif(p.name, ''), m.text, m.seq
                 FROM steers s JOIN messages m ON m.seq = s.message
                     LEFT JOIN people p ON p.id = ifnull(m.person_id, 'owner')
                         AND EXISTS (SELECT 1 FROM people WHERE role <> 'owner')
@@ -71,11 +72,12 @@ impl Store {
             let waiting = connection
                 .prepare_cached(sql)?
                 .query_map([turn.0], |row| {
-                    let line = Line {
+                    let mut line = Line {
                         author: row.get(1)?,
                         by_person: true,
                         text: row.get(2)?,
                     };
+                    conversing::with_asides(connection, row.get(3)?, &mut line.text)?;
                     Ok((row.get(0)?, line))
                 })?
                 .collect::<Result<Vec<_>, _>>()?;

@@ -354,6 +354,7 @@ impl Session {
             text,
             answered: None,
             by: self.caller.by.clone(),
+            quotes: Vec::new(),
         };
         self.awaiting = true;
         self.hushed = false;
@@ -472,6 +473,7 @@ impl Session {
                         ActivityState::Limit { .. }
                             | ActivityState::Failed(_)
                             | ActivityState::Paused { .. }
+                            | ActivityState::Held { .. }
                             | ActivityState::Stopped
                             | ActivityState::Done { .. }
                     )

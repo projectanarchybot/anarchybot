@@ -19,6 +19,7 @@
   import { loadBoard } from './load'
   import { STAGE_CHOSEN } from './look'
   import PickDialog from './PickDialog.svelte'
+  import NoBot from '../ui/NoBot.svelte'
   import TaskDialog from './TaskDialog.svelte'
 
   type Props = { workspace: Workspace }
@@ -33,6 +34,25 @@
     return () => loadBoard(app, Date.now())
   })
   const bots = $derived(choosable(workspace.agents))
+
+  /** The cards that wait for one another, the next first. */
+  let line = $state.raw<string[]>([])
+  $effect(() => {
+    void rev
+    app.ask({ type: 'boardLine' }).then(
+      (ids) => (line = ids),
+      () => {},
+    )
+  })
+
+  function lineUp(ids: string[]) {
+    const project = workspace.project?.id
+    if (!project) return
+    void doing.run(async () => {
+      await app.ask({ type: 'lineUp', projectId: project, ids })
+      line = ids
+    })
+  }
 
   /** Whose cards are shown; without one, everybody's. */
   let only = $state<string>()
@@ -107,12 +127,22 @@
 {/snippet}
 
 {#snippet card(item: Item)}
-  <Card {workspace} {item} column={columns[item.stage ?? 'todo']} onmove={move} onpick={pick} onremove={(one) => (removing = one)} />
+  <Card
+    {workspace}
+    {item}
+    column={columns[item.stage ?? 'todo']}
+    place={line.indexOf(item.id)}
+    online={(on) => lineUp(on ? [...line, item.id] : line.filter((id) => id !== item.id))}
+    onmove={move}
+    onpick={pick}
+    onremove={(one) => (removing = one)}
+  />
 {/snippet}
 
 <!-- A board with nothing at all shows how to begin. -->
 {#snippet examples()}
   {#if cards.value?.length === 0 && app.participates}
+    {#if bots.length === 0}<NoBot />{/if}
     <ul class="flex flex-col gap-2" aria-label={t.board.examplesTitle}>
       {#each t.board.examples as title (title)}
         <li class="flex items-center gap-3 rounded-[20px] border border-line bg-card p-4">

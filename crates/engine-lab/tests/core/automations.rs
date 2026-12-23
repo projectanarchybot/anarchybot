@@ -371,7 +371,7 @@ async fn the_assistant_proposes_and_the_person_turns_it_on() -> Result<()> {
     let proposal = json!({"name": "Guardar recibo", "when": "file_arrived",
         "with": {"type": "image"}, "then": [{"bot": "lia", "do": "Anote o valor"}]});
 
-    let conversation = propose(&team, &new.agent_id, &proposal).await?;
+    let conversation = propose(&team, &new.bot.agent_id, &proposal).await?;
     let owner = Some(PersonId::owner());
     let automations = team.core.automations(owner).await?;
     let [proposed] = automations.as_slice() else {

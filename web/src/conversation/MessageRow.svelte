@@ -12,8 +12,6 @@
   // Only where something was recorded, or the voice is on.
   const audioMessage = later(() => import('../voice/AudioMessage.svelte'))
   const listen = later(() => import('../voice/Listen.svelte'))
-  // What can be done with an answer, behind its menu.
-  const answerMenu = later(() => import('./AnswerMenu.svelte'))
   // Only under an answer that read something of somebody.
   const sourceRows = lazy(() => import('./Sources.svelte'))
   // Only under a message whose answerer the server chose.
@@ -32,10 +30,13 @@
   import { timeOfDay } from '../lib/format'
   import { engineName, t } from '../lib/texts'
   import Bot from '../ui/Bot.svelte'
+  import IconButton from '../ui/IconButton.svelte'
   import Icon from '../ui/Icon.svelte'
   import Markdown from '../ui/Markdown.svelte'
   import Tag from '../ui/Tag.svelte'
   import Aside from './Aside.svelte'
+  import { holding } from './holding'
+  import { loadConversing } from './loadConversing'
   import { loadLong } from './loadLong'
   import Steps from './Steps.svelte'
 
@@ -58,8 +59,6 @@
   const recording = $derived(conversation.attachments.find((one) => one.saidIn === message.id))
   // A bot is listened to once it is done writing. Asked aloud, the button is in sight.
   const listens = $derived(app.voice === 'on' && agent !== undefined && !message.open && message.blocks.length > 0)
-  // Whether the menu of an answer has anything to offer, once it is done.
-  const answered = $derived(agent !== undefined && !message.open && message.blocks.length > 0)
   const spoken = $derived.by(() => {
     if (!listens) return false
     const before = conversation.messages.slice(0, conversation.messages.indexOf(message))
@@ -79,6 +78,21 @@
 
   let row = $state<HTMLElement>()
 
+  // Someone who only reads has it for listening, when that button is not already in sight.
+  const menuable = $derived(!message.open && message.blocks.length > 0 && (app.participates || (listens && !spoken)))
+  // The menu is only built once asked for: in every row it would weigh on long conversations.
+  let asked = $state<'press' | 'hold'>()
+  let menu = $state<{ open: () => void }>()
+  const held = holding(() => {
+    if (!menuable) return
+    if (menu) menu.open()
+    else asked = 'hold'
+  })
+
+  // Never while it is being written, nor in a conversation that keeps nothing.
+  const link = $derived(message.open || conversation.title === '' ? undefined : /https?:\/\/[^\s<>()[\]"'`|*]+/.exec(message.said)?.[0].replace(/[.,;:!?]+$/, ''))
+  const files = $derived(conversation.attachments.filter((one) => one.messageId === message.id && !one.saidIn))
+
   function forgetApproval() {
     // The button that had the focus is going away with the card.
     const hadFocus = row?.contains(document.activeElement)
@@ -97,16 +111,29 @@
     data-open={message.open || undefined}
     tabindex="-1"
     bind:this={row}
+    {...held}
   >
     <div class="flex items-start mid:row-span-2"><Bot {agent} size={narrow.current ? 30 : 40} state={face} /></div>
     <header class="flex min-h-[30px] items-center gap-2 mid:min-h-6">
       <h2 class="font-semibold">{agent.name}</h2>
       {#if app.advanced}<span class="text-13 text-muted max-mid:hidden">{engineName(agent, app.workspace)}</span>{/if}
       <time class="text-13 text-muted tabular-nums">{at}</time>
-      {#if answered && (app.participates || (listens && !spoken))}
-        {#await answerMenu() then { default: AnswerMenu }}
-          <AnswerMenu {agent} {conversation} messageId={message.id} listens={listens && !spoken} />
-        {/await}
+      {#if menuable}
+        <!-- In sight when the pointer is on the message or the focus is in it, and always under fingers. -->
+        <span class="-my-1 ml-auto flex flex-none opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 has-[:popover-open]:opacity-100 pointer-coarse:opacity-100">
+          {#snippet more()}
+            <IconButton icon="ellipsis" label={t.messageOptions} look="field" size={32} onclick={() => (asked = 'press')} />
+          {/snippet}
+          {#if asked}
+            {#await loadConversing()}
+              {@render more()}
+            {:then { MessageMenu }}
+              <MessageMenu bind:this={menu} {agent} {conversation} {message} row={row!} listens={listens && !spoken} held={asked === 'hold'} />
+            {/await}
+          {:else}
+            {@render more()}
+          {/if}
+        </span>
       {/if}
     </header>
     <div class="flex min-w-0 flex-col gap-2.5 pt-2.5 max-mid:col-span-2">
@@ -124,7 +151,15 @@
       {#if mayFold}
         {#await loadLong() then { LongAnswer }}<LongAnswer {conversation} {message} />{/await}
       {:else if message.blocks.length > 0}
-        <Markdown blocks={message.blocks} caret={message.open && message.coming ? `var(--${agent.color})` : undefined} fresh={message.fresh} />
+        <Markdown blocks={message.blocks} caret={message.open && message.coming ? `var(--${agent.color})` : undefined} fresh={message.fresh} cards />
+      {/if}
+      {#if link}
+        {#key link}
+          {#await loadConversing() then { LinkCard }}<LinkCard {conversation} messageId={message.id} url={link} />{/await}
+        {/key}
+      {/if}
+      {#if message.reactions.length > 0}
+        {#await loadConversing() then { Signs }}<Signs reactions={message.reactions} />{/await}
       {/if}
       {#if message.open && !message.approval}
         {#await answering() then { default: Answering }}<Answering {message} />{/await}
@@ -162,6 +197,9 @@
     <h2 class={writer ? 'text-13 text-muted' : 'sr-only'}>{writer ?? t.you}, {at}</h2>
     {#if message.routine !== undefined}<Tag><Icon name="calendarClock" size={14} />{t.fromRoutine(message.routine)}</Tag>{/if}
     {#if message.app !== undefined}<Tag><Icon name="plug" size={14} />{t.fromApp(message.app)}</Tag>{/if}
+    {#if message.quotes.length > 0}
+      {#await loadConversing() then { QuotedAbove }}<QuotedAbove quotes={message.quotes} />{/await}
+    {/if}
     <div class="flex items-center justify-end gap-2.5 self-stretch">
       <!-- There from the start, so that screen readers hear the change. -->
       <span class="flex-none text-13 text-muted empty:hidden" role="status">{message.readBy ? t.readBy(app.agent(message.readBy).name) : ''}</span>
@@ -179,6 +217,9 @@
         {:else}{message.plainText}{/if}
       </svelte:element>
     </div>
+    {#if files.length > 0}
+      {#await loadConversing() then { SentFiles }}<SentFiles {files} />{/await}
+    {/if}
     {#if message.answered}
       {#await chosenLine() then { default: ChosenLine }}<ChosenLine {conversation} {message} {newest} />{/await}
     {/if}

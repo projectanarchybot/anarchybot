@@ -40,6 +40,9 @@ export function nameProblem(name: string, agents: Pick<Agent, 'id' | 'name' | 'r
   return choosable(agents).some((other) => other.id !== ownId && other.name.toLowerCase() === lower) ? 'taken' : undefined
 }
 
+/** Who only says what a bot does gets its role from the first sentence of it. */
+export const roleOf = (does: string): string => does.split(/\n|(?<=[.!?])\s/)[0]!.trim().slice(0, 80)
+
 /** Whether there is nothing to save. The order in which fields were filled does not matter. */
 export function sameProfile(a: Profile, b: Profile): boolean {
   return written(a) === written(b)

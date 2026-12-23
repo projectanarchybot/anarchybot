@@ -1,5 +1,6 @@
 <script lang="ts">
   import { useApp } from '../lib/app.svelte'
+  import { choosable } from '../lib/agents'
   import { now } from '../lib/clock.svelte'
   import type { Flow, Routine, Workspace } from '../lib/protocol'
   import { flowHref } from '../lib/route'
@@ -7,6 +8,7 @@
   import { t } from '../lib/page-texts'
   import { standing } from '../routines/words'
   import BotStack from '../ui/BotStack.svelte'
+  import NoBot from '../ui/NoBot.svelte'
   import Tag from '../ui/Tag.svelte'
 
   type Props = { workspace: Workspace; flows: Flow[]; routines: Routine[]; selected?: string }
@@ -48,8 +50,12 @@
       </a>
     </li>
   {:else}
-    <li class="flex flex-col items-start gap-3 rounded-[26px] border border-line bg-card p-6">
-      <p class="text-muted">{t.flows.none}</p>
-    </li>
+    {#if choosable(workspace.agents).length === 0}
+      <li><NoBot /></li>
+    {:else}
+      <li class="flex flex-col items-start gap-3 rounded-[26px] border border-line bg-card p-6">
+        <p class="text-muted">{t.flows.none}</p>
+      </li>
+    {/if}
   {/each}
 </ul>

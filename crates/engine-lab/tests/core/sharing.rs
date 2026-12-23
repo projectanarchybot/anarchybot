@@ -59,7 +59,7 @@ async fn skill(team: &Team, name: &str, agent: Option<&AgentId>) -> Result<()> {
 /// The bot of the first use, with a skill, a routine and an automation.
 async fn taught() -> Result<(Team, AgentId)> {
     let (team, new) = started().await?;
-    let lia = new.agent_id;
+    let lia = new.bot.agent_id;
     skill(&team, "Conferir a luz", Some(&lia)).await?;
     save_routine(&team, &routine(&lia, "Veja a conta", When::Call)).await?;
     let step = anarchy_store::FlowStep {
@@ -299,7 +299,7 @@ async fn a_bot_at_work_is_duplicated_without_its_work() -> Result<()> {
 #[tokio::test]
 async fn an_answer_that_went_well_teaches_a_skill_the_person_still_has_to_save() -> Result<()> {
     let (team, new) = started().await?;
-    let lia = new.agent_id;
+    let lia = new.bot.agent_id;
     let owner = PersonId::owner();
     let id = converse_and_wait(&team, &lia, "echo A conta subiu").await?;
     let answer = messages(&team, &id).await?.pop().context("no answer")?;

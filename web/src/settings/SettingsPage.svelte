@@ -104,7 +104,7 @@
     {:else if name === 'lugar'}
       <AnywhereCard wanted={group === name} />
     {:else}
-      <AccessCard sessions={settings.sessions} terminal={settings.terminal} wanted={group === name} />
+      <AccessCard sessions={settings.sessions} terminal={settings.terminal} linkCards={settings.linkCards} wanted={group === name} />
       <LinkCard />
       {#if app.owns}<AppsCard />{/if}
     {/if}

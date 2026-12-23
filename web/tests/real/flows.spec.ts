@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test'
 import { makeFolder, saveGroup } from '../organize'
 import { problemsOf } from '../problems'
-import { begin, createAgent, test, enter, startNew, composer, meetAssistant } from './server'
+import { begin, createAgent, test, enter, startNew, composer, meetAssistant, settled } from './server'
 
 /** Runs the flow on screen with what is asked of it. */
 async function runNow(page: Page, request: string) {
@@ -24,15 +24,20 @@ test('a group, a folder and a flow of three steps that waits', async ({ page, se
   await page.keyboard.press('Escape')
 
   await begin(page, 'echo Oi.')
+  // An answer that came after the next subject would make this one the latest again.
+  await settled(page, 2)
   // Touching the bot opens its latest subject; the one before it is in the list, and can be kept.
   await begin(page, 'echo Outra.')
   const list = page.getByRole('navigation', { name: 'Conversas' })
   await makeFolder(page, 'Site', list)
-  // The folder pushes the conversation down as it arrives.
-  await expect(list.getByRole('button', { name: /^Site/ })).toBeVisible()
-  // The row of the bot may still name it too, until what was said last arrives.
-  await list.getByRole('link', { name: 'echo Oi.', exact: true }).dragTo(list.getByRole('button', { name: /^Site/ }))
-  await expect(list.getByRole('button', { name: /^Site/ })).toContainText('1')
+  const folder = list.getByRole('button', { name: /^Site/ })
+  await expect(folder).toBeVisible()
+  // The list moves while the answers arrive, and what is dragged may then be let go of.
+  await expect(async () => {
+    // The row of the bot may still name it too, until what was said last arrives.
+    await list.getByRole('link', { name: 'echo Oi.', exact: true }).dragTo(folder, { timeout: 3000 })
+    await expect(folder).toContainText('1', { timeout: 3000 })
+  }).toPass()
 
   await page.evaluate(() => (location.hash = '#/fluxos/novo'))
   await page.getByRole('textbox', { name: 'Nome do fluxo' }).fill('Publicar')

@@ -1,22 +1,32 @@
+<script module lang="ts">
+  import type { ReadyBot } from '../lib/protocol'
+
+  export type PickedBot = ReadyBot & { name: string; job: string; instructions: string }
+</script>
+
 <script lang="ts">
   import { choosable } from '../lib/agents'
   import { useApp } from '../lib/app.svelte'
   import { Asking } from '../lib/asking.svelte'
   import { t } from '../lib/page-texts'
-  import type { ReadyBot, Workspace } from '../lib/protocol'
+  import type { Workspace } from '../lib/protocol'
   import { newConversationHref, newId } from '../lib/route'
   import Alert from '../ui/Alert.svelte'
   import Examples from '../ui/Examples.svelte'
 
-  type Props = { workspace: Workspace }
-  let { workspace }: Props = $props()
+  type Props = {
+    workspace: Workspace
+    /** Takes the one chosen to fill a form with, instead of making it at once. */
+    onpick?: (bot: PickedBot) => void
+  }
+  let { workspace, onpick }: Props = $props()
 
   const app = useApp()
   const making = new Asking()
-  let ready = $state.raw<Extract<ReadyBot, { later: true }>[]>([])
+  let ready = $state.raw<ReadyBot[]>([])
 
   app.ask({ type: 'readyBots' }).then(
-    (bots) => (ready = bots.filter((bot) => bot.later)),
+    (bots) => (ready = bots),
     () => {},
   )
 
@@ -29,6 +39,7 @@
   async function make(key: string) {
     const bot = offered.find((one) => one.key === key)!
     const { name, job, instructions, first } = t.laterBots.bots[bot.key]
+    if (onpick) return onpick({ ...bot, name, job, instructions })
     const agentId = newId()
     const made = await making.run(() =>
       app.ask({ type: 'addBot', agentId, ready: bot.key, name, role: job, instructions, shape: bot.shape, color: bot.color }),

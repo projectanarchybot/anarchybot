@@ -68,6 +68,20 @@ Check (Healthy) 'an update starts again what was running'
 Check (AutoStarts) 'an update keeps the start with Windows'
 Check ((Get-Content "$data\kept") -eq 'mine') 'an update keeps the data'
 
+# Turned off and on as the screen of the program does, an update keeps it so.
+& $program autostart off
+Check ($LASTEXITCODE -eq 0 -and -not (AutoStarts)) 'the program no longer starts with Windows'
+Install @()
+Check (-not (AutoStarts)) 'an update leaves it off'
+& $program autostart on
+Check ($LASTEXITCODE -eq 0 -and (AutoStarts)) 'the program starts with Windows again'
+$said = (Get-ItemProperty $run -Name anarchy-bot).'anarchy-bot'
+Check ($said -eq "`"$app\anarchy-botw.exe`" start") 'with the line the installer writes'
+Install @()
+Check (AutoStarts) 'an update leaves it on'
+for ($i = 0; $i -lt 100 -and -not (Healthy); $i++) { Start-Sleep -Milliseconds 200 }
+Check (Healthy) 'it is well again'
+
 & $program stop
 Check ($LASTEXITCODE -eq 0) 'it stopped'
 Check (-not (Healthy)) 'nothing answers'

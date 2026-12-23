@@ -4,13 +4,14 @@
 use std::sync::Arc;
 
 use anarchy_store::{
-    Agent, AnswerLength, AutomationId, FlowId, Manner, NoticeKinds, NoticeWay, Persona, Quiet,
-    Removable, Routine, RoutineId, StoreError, When,
+    Agent, AgentId, AnswerLength, AutomationId, FlowId, Manner, NoticeKinds, NoticeWay, PersonId,
+    Persona, Quiet, Removable, Routine, RoutineId, StoreError, When,
 };
+use jiff::Timestamp;
 use serde_json::{Value, json};
 
 use super::{Of, Setting};
-use crate::{Core, CoreError, Event, Inner};
+use crate::{Core, CoreError, Event, Inner, items::schedule::instant, now};
 
 /// A value and the name of what it is of, when there are many.
 #[derive(Debug, Clone, Default)]
@@ -31,6 +32,7 @@ impl Current {
 }
 
 const REMOVED: &str = "removed";
+pub(super) const ALL_BOTS: &str = "all";
 const OFF: &str = "off";
 /// What the computer or the browser says, rather than a choice.
 pub(super) const AUTO: &str = "auto";
@@ -121,7 +123,7 @@ impl Inner {
         }
     }
 
-    async fn bot_name(&self, id: &anarchy_store::AgentId) -> Result<String, CoreError> {
+    async fn bot_name(&self, id: &AgentId) -> Result<String, CoreError> {
         let agents: Vec<Agent> = self.store.agents().await?;
         let found = agents.into_iter().find(|agent| agent.id == *id);
         Ok(found.map(|agent| agent.profile.name).unwrap_or_default())
@@ -264,6 +266,15 @@ impl Inner {
             }
             Setting::PlanFirst => Current::of(switched(self.store.pace().await?.plan_first)),
             Setting::Learns => Current::of(switched(self.store.pace().await?.learns)),
+            Setting::Pause => self.paused_now(target).await?,
+            Setting::Hide => {
+                let id: AgentId = id_of(target)?;
+                let hidden = self.store.arrangement(of.person.clone()).await?.hidden;
+                Current {
+                    name: Some(self.bot_name(&id).await?),
+                    ..Current::of(switched(hidden.contains(&id.to_string())))
+                }
+            }
             _ => return Err(CoreError::Invalid("only the person does this")),
         })
     }
@@ -376,6 +387,11 @@ impl Inner {
                     self.put_back(Removable::Flow, kept).await?;
                 }
             }
+            Setting::Pause => self.set_paused(of, target, value, kept).await?,
+            Setting::Hide => {
+                core.hide(person, vec![id_of(target)?], value == "on")
+                    .await?;
+            }
             Setting::Pin | Setting::Place => {
                 self.move_placed(setting, of, target, value, kept).await?;
             }
@@ -397,10 +413,79 @@ impl Inner {
         Ok(None)
     }
 
+    /// The bots a pause is asked of: the one named, or everyone at work.
+    async fn pausable(&self, target: Option<&str>) -> Result<Vec<Agent>, CoreError> {
+        let one: Option<AgentId> = target
+            .filter(|target| *target != ALL_BOTS)
+            .and_then(|target| target.parse().ok());
+        let agents = self.store.agents().await?;
+        Ok(agents
+            .into_iter()
+            .filter(|agent| !agent.removed && one.as_ref().is_none_or(|one| agent.id == *one))
+            .collect())
+    }
+
+    /// On when all of them are paused. What is kept are the hours of those which were.
+    async fn paused_now(&self, target: Option<&str>) -> Result<Current, CoreError> {
+        let bots = self.pausable(target).await?;
+        let held: Vec<_> = bots
+            .iter()
+            .filter_map(|bot| Some((bot.id.clone(), bot.paused_until.filter(|at| *at > now())?)))
+            .collect();
+        let name = match bots.as_slice() {
+            [bot] if target != Some(ALL_BOTS) => Some(bot.profile.name.clone()),
+            _ => None,
+        };
+        Ok(Current {
+            value: switched(!bots.is_empty() && held.len() == bots.len()).to_owned(),
+            name,
+            kept: Some(json!(held)),
+        })
+    }
+
+    /// Pauses until tomorrow morning or lets go on. Giving a change back, `kept` says until when
+    /// each one was paused.
+    async fn set_paused(
+        self: &Arc<Self>,
+        of: &Of,
+        target: Option<&str>,
+        value: &str,
+        kept: Option<&Value>,
+    ) -> Result<(), CoreError> {
+        let core = self.as_core();
+        let held: Option<Vec<(AgentId, i64)>> =
+            kept.and_then(|kept| serde_json::from_value(kept.clone()).ok());
+        let bots = self.pausable(target).await?;
+        let ids = bots.into_iter().map(|bot| bot.id);
+        if value == "on" && held.is_none() {
+            let until = self.tomorrow_morning(&of.person).await?;
+            return core.pause(ids.collect(), Some(until)).await;
+        }
+        let held = held.unwrap_or_default();
+        let free = ids.filter(|id| held.iter().all(|(kept, _)| kept != id));
+        core.pause(free.collect(), None).await?;
+        for (id, until) in held {
+            if until > now() {
+                core.pause(vec![id], Some(until)).await?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Seven in the morning of the next day where the person is.
+    async fn tomorrow_morning(&self, person: &PersonId) -> Result<i64, CoreError> {
+        let zone = self.zone_of(Some(person.clone())).await?.0;
+        let today = Timestamp::now().to_zoned_datetime(zone.clone()).date();
+        let morning = today.tomorrow().ok().map(|day| day.at(7, 0, 0, 0));
+        morning
+            .and_then(|morning| instant(&zone, morning))
+            .ok_or(CoreError::Invalid("that hour does not exist there"))
+    }
+
     /// The quiet hours `value` asks for, keeping the days there were.
     async fn quiet_of(
         &self,
-        person: &anarchy_store::PersonId,
+        person: &PersonId,
         value: &str,
         kept: Option<&Value>,
     ) -> Result<Quiet, CoreError> {
@@ -438,7 +523,7 @@ impl Inner {
         })
     }
 
-    pub(crate) async fn bot_named(&self, name: &str) -> Result<anarchy_store::AgentId, CoreError> {
+    pub(crate) async fn bot_named(&self, name: &str) -> Result<AgentId, CoreError> {
         let name = name.trim().to_lowercase();
         let agents = self.store.agents().await?;
         agents

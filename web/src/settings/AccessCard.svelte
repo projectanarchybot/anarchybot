@@ -11,13 +11,14 @@
   import Button from '../ui/Button.svelte'
   import Confirm from '../ui/Confirm.svelte'
   import RemoveButton from '../ui/RemoveButton.svelte'
+  import SwitchLine from '../ui/SwitchLine.svelte'
   import Tag from '../ui/Tag.svelte'
   import ItemRow from './ItemRow.svelte'
   import SettingsCard from './SettingsCard.svelte'
   import TerminalSwitch from './TerminalSwitch.svelte'
 
-  type Props = { sessions: Session[]; terminal: Settings['terminal']; wanted: boolean }
-  let { sessions, terminal, wanted }: Props = $props()
+  type Props = { sessions: Session[]; terminal: Settings['terminal']; linkCards: boolean; wanted: boolean }
+  let { sessions, terminal, linkCards, wanted }: Props = $props()
 
   const app = useApp()
   const asking = new Asking()
@@ -64,6 +65,13 @@
         <p class="text-28 font-semibold tracking-widest tabular-nums">{code}</p>
       {/if}
     </div>
+    <SwitchLine
+      name={t.conversing.cards}
+      help={t.conversing.cardsNote}
+      largerHelp
+      get={() => linkCards}
+      set={(on) => void asking.run(() => app.change({ type: 'setLinkCards', on }))}
+    />
     {#if app.advanced}<TerminalSwitch {terminal} />{/if}
     <Button class="h-10 w-full px-4.5 max-mid:h-11" onclick={() => (pairing = true)}>{t.places.pair}</Button>
     <Button class="h-10 w-full px-4.5 max-mid:h-11" onclick={() => (confirming = true)}>{t.access.changeCode}</Button>

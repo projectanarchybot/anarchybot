@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte'
+  import { t } from '../lib/texts'
   import Dots from '../ui/Dots.svelte'
   import { pinMark } from './arrange'
 
@@ -15,12 +16,14 @@
     answering?: boolean
     /** Kept on top of the list, which a small pin beside the hour says. */
     pinned?: boolean
+    /** Marked by the person to be read later. */
+    unread?: boolean
     /** Under the name, with what follows it. */
     children: Snippet
     draggable?: boolean
     ondragstart?: (event: DragEvent) => void
   }
-  let { href, current, lead, name, when, answering = false, pinned, children, draggable, ondragstart }: Props = $props()
+  let { href, current, lead, name, when, answering = false, pinned, unread, children, draggable, ondragstart }: Props = $props()
 </script>
 
 <!-- One bot or one group, as a person in a chat. -->
@@ -39,6 +42,7 @@
       {#if answering}
         <span class="flex-none" data-when><Dots size={4} class="py-1 text-green-ink" /></span>
       {:else if when}<span class="flex-none text-12 text-muted tabular-nums" data-when>{when}</span>{/if}
+      {#if unread}<span class="size-2.5 flex-none rounded-full bg-orange"><span class="sr-only">{t.unread}</span></span>{/if}
     </span>
     <span class="flex items-center gap-1.5">{@render children()}</span>
   </span>

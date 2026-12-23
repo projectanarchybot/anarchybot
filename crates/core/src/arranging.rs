@@ -43,7 +43,11 @@ impl Core {
         self.tell_arranged(person, changed).await
     }
 
-    async fn tell_arranged(&self, person: PersonId, changed: bool) -> Result<(), CoreError> {
+    pub(crate) async fn tell_arranged(
+        &self,
+        person: PersonId,
+        changed: bool,
+    ) -> Result<(), CoreError> {
         if changed {
             let arrangement = self.inner.store.arrangement(person.clone()).await?;
             self.inner.tell(Event::Arranged {

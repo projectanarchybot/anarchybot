@@ -18,6 +18,9 @@ pub struct Mode {
     /// What their assistant calls them. Empty for no name.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub calls_me: String,
+    /// They said they make their first bot later.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub later: bool,
 }
 
 impl Store {
@@ -28,8 +31,8 @@ impl Store {
     /// Fails when the database cannot be read.
     pub async fn modes(&self) -> Result<Vec<Mode>, StoreError> {
         self.read(|connection| {
-            let sql = "SELECT person_id, advanced, assistant_id, calls_me FROM preferences
-                ORDER BY person_id";
+            let sql = "SELECT person_id, advanced, assistant_id, calls_me, bot_later
+                FROM preferences ORDER BY person_id";
             let mut query = connection.prepare_cached(sql)?;
             let modes = query.query_map([], |row| {
                 Ok(Mode {
@@ -37,6 +40,7 @@ impl Store {
                     advanced: row.get(1)?,
                     assistant_id: row.get(2)?,
                     calls_me: row.get(3)?,
+                    later: row.get(4)?,
                 })
             })?;
             Ok(modes.collect::<Result<_, _>>()?)

@@ -19,6 +19,10 @@ export type Agent = {
   color: AgentColor
   /** It has a browser of its own. */
   browses?: true
+  /** Comes with `removed`: it may be brought back. */
+  retired?: true
+  /** Until when it starts nothing. */
+  pausedUntil?: number
   /** This month. */
   spentUsd?: number
   /** Part of `spentUsd` was worked out from tokens. */
@@ -206,6 +210,8 @@ export type RunStep = Omit<PathStep, 'ways'> & {
   /** The way the run left it by. */
   taken?: number
   tookMs?: number
+  /** When it was done. */
+  doneAt?: number
 }
 
 /** A run of a flow as its conversation shows it. */
@@ -219,6 +225,8 @@ export type FlowRun = {
   step: number
   /** Its step waits for the person. */
   waiting: boolean
+  /** The person holds it where it is. */
+  paused?: boolean
   steps: RunStep[]
 }
 
@@ -233,13 +241,12 @@ export type Persona = {
   subjects: string[]
 }
 
-/** A bot offered ready on the first use. Its name and job are words of the screen. */
-/** The ones with `later` are offered where a bot is made, the others on the first use. */
-export type ReadyBot = { shape: AgentShape; color: AgentColor } & (
-  | { key: 'agenda' | 'money' | 'mail' | 'home' | 'research'; later: false }
-  | { key: 'study' | 'language' | 'trip' | 'menu' | 'health'; later: true }
-)
-export type FirstBot = Extract<ReadyBot, { later: false }>
+/** A bot offered ready to whoever makes one. Its name and job are words of the screen. */
+export type ReadyBot = {
+  key: 'agenda' | 'money' | 'mail' | 'home' | 'research' | 'study' | 'language' | 'trip' | 'menu' | 'health'
+  shape: AgentShape
+  color: AgentColor
+}
 
 /** How one person has the program. Whoever is not listed has the simple screens. */
 export type Mode = {
@@ -249,6 +256,8 @@ export type Mode = {
   assistantId?: string
   /** What their assistant calls them. */
   callsMe?: string
+  /** They left their first bot for later. */
+  later?: true
 }
 
 export type Workspace = {
@@ -273,6 +282,11 @@ export type Workspace = {
   calls?: true
   /** Pictures from outside are loaded without a touch. */
   loadsOutside?: true
+  /**
+   * The step the preparing of a new server is at: the five steps from 0, then the server ready and
+   * the first bot. Absent once it is over.
+   */
+  preparing?: number
   agents: Agent[]
   /** Of everyone who chose something. Absent while nobody did. */
   modes?: Mode[]
@@ -503,7 +517,24 @@ export type Message = {
   switched?: Switched
   /** Set on an answer a teammate asked for. `insteadOf` is who was asked and could not answer. */
   asked?: { agentId: string; task: string; insteadOf?: string }
+  /** The pieces of earlier messages it is about. */
+  quotes?: Quote[]
+  /** The signs people gave it. */
+  reactions?: Reaction[]
+  /** What it suggests the person ask next. */
+  next?: string
 }
+
+export type Quote = { messageId: string; piece: string }
+/** The signs a message can be given. */
+export const SIGNS = ['👍', '🎉', '😂', '🤔', '👎'] as const
+export type Sign = (typeof SIGNS)[number]
+/** `by` is absent for the owner. */
+export type Reaction = { by?: string; sign: Sign }
+/** A line that says a piece went to a side subject (`left`) or came back. It sits under `after`. */
+export type Trip = { kind: 'left' | 'back'; conversationId: string; title: string; at: number; after?: string; summary?: string }
+/** What a page says of itself. */
+export type LinkCard = { title: string; description: string }
 
 /** `last` was asked last, `role` is who the words call for, `only` is alone in the conversation. */
 /** The answer is the first of another account than the one before, whose session does not go along. */
@@ -518,6 +549,8 @@ export type Activity = { agentId: string } & (
   /** `writing`: some of the answer was already written. */
   | { state: 'working'; since: number; step?: Doing; writing?: true }
   | { state: 'queued'; position: number; afterAgentId?: string }
+  /** The person paused the bot. */
+  | { state: 'held'; until: number }
   | { state: 'waiting'; since: number; messageId: string; approval: Doing }
   | { state: 'done'; tookMs: number }
   | { state: 'stopped' }
@@ -561,6 +594,10 @@ export type Attachment = {
   heard?: string
   /** The message that is this recording written down. */
   saidIn?: string
+  /** The message it went with. */
+  messageId?: string
+  /** Of a PDF. */
+  pages?: number
   /** Of a file a bot made: the answer it is under, what is in it and where it came from. */
   made?: { message: string; detail: string; sources: { url: string; title: string }[] }
 }
@@ -583,6 +620,7 @@ export type Beside = {
   offer?: string
   /** The conversation this one was separated from. */
   from?: { id: string; title: string }
+  trips?: Trip[]
 }
 
 export type Conversation = Beside & {
@@ -792,7 +830,7 @@ export type Routine = RoutinePlan & {
   conversationId?: string
   next?: number
   /** Why it turned itself off. */
-  off?: 'agent' | 'folder' | 'flow'
+  off?: 'agent' | 'folder' | 'flow' | 'retired'
   /** Of a watch that looked at least once. */
   state?: WatchState
   /** The latest first. */
@@ -1173,7 +1211,7 @@ export class Refusal extends Error {
 }
 
 /** A message the server did not take, given back so that nothing typed is lost. */
-export type Refused = { type: 'refused'; command: 'create' | 'send' | 'steer'; conversationId: string; message: NewMessage; reason: Reason }
+export type Refused = { type: 'refused'; command: 'create' | 'send' | 'steer' | 'stopAndSend'; conversationId: string; message: NewMessage; reason: Reason }
 
 export type EngineInfo = {
   engine: CliEngine
@@ -1228,6 +1266,8 @@ export type SignInNext = { path: string; host: string } | { redirect: string }
 export type Secret = { id: string; name: string; end: string; agentIds: string[] }
 
 export type Backup = {
+  /** Whether one is made every day. */
+  daily: boolean
   at?: number
   bytes?: number
   /** The times of the copies of the last 14 days. */
@@ -1421,6 +1461,39 @@ export type Pairing = { code: string; seconds: number; url?: string }
 /** Turning the private network or the one of the house on takes the code of the program, always. */
 export type PlacesQuestion = { type: 'places' } | { type: 'setPrivate' | 'setNetwork'; on: boolean; code?: string } | { type: 'pair' }
 
+/** What the computer of the server has. */
+export type Computer = {
+  system: 'linux' | 'macos' | 'windows'
+  /** In bytes, as `free`. */
+  memory?: number
+  free?: number
+  internet: boolean
+  /** The one the bots use. */
+  browser?: string
+  /** A container, where what is of the computer is not the program's to change. */
+  contained: boolean
+}
+
+/** What keeps the program running. */
+export type Upkeep = {
+  /** Whether it starts with the computer. Absent where it cannot be made to. */
+  autostart?: boolean
+  /** Where new bots work. */
+  folder: string
+  /** Turning it off takes the code of the program. */
+  needsCode: boolean
+}
+
+/** The preparing of a new server, of its owner, and the first bot of anyone, left for later. */
+export type PreparingQuestion =
+  | { type: 'computer' }
+  | { type: 'upkeep' }
+  /** Turning it on takes the code of the program, always. */
+  | { type: 'setAutostart'; on: boolean; code?: string }
+  | { type: 'setBotsFolder'; path: string }
+  | { type: 'prepare'; step: number }
+  | { type: 'botLater' }
+
 /** The disk of the server, in bytes. `voice`: with the browsers, without what can be cleaned. */
 export type Space = { total: number; used: number; files: number; backups: number; voice: number; cleanable: number }
 
@@ -1499,6 +1572,8 @@ export type Settings = {
   notices: Notices
   /** `needsCode`: turning it on takes the code of the program. */
   terminal: { on: boolean; needsCode: boolean }
+  /** Whether the cards of links are made. */
+  linkCards: boolean
 }
 
 /** What changes inside one conversation. */
@@ -1516,7 +1591,10 @@ export type ConversationEvent =
   | { type: 'text'; conversationId: string; messageId: string; text: string }
   | { type: 'step'; conversationId: string; messageId: string; step: Step }
   | { type: 'approval'; conversationId: string; messageId: string; approval: Approval }
-  | { type: 'closed'; conversationId: string; messageId: string }
+  | { type: 'closed'; conversationId: string; messageId: string; next?: string }
+  | { type: 'reacted'; conversationId: string; messageId: string; reactions: Reaction[] }
+  /** Every line: it replaces the ones before. */
+  | { type: 'trips'; conversationId: string; trips: Trip[] }
   /** How a message of the person stands now: both replace what was there. */
   | { type: 'marked'; conversationId: string; messageId: string; answered?: Chosen; readBy?: string }
   /** A row under a message: what a bot changed, a place to open or things to ask for, or a change undone. */
@@ -1549,7 +1627,7 @@ export type Adjustment = { id: string; setting: string; name?: string; before?: 
 export type Proposed = { setting: string; name?: string; before: string; after: string }
 
 /** What can be put in order. */
-export type Arrangeable = 'bot' | 'group' | 'app' | 'made'
+export type Arrangeable = 'bot' | 'group' | 'app' | 'made' | 'unread'
 
 /** The order of one person, each list in it. */
 export type Arrangement = {
@@ -1559,8 +1637,12 @@ export type Arrangement = {
   groups: string[]
   /** The apps of the menu. Empty until the person chooses. */
   apps: string[]
+  /** The bots this person does not list. They go on working. */
+  hidden?: string[]
   /** What was pinned of what the bots made. */
   made?: string[]
+  /** The conversations the person marked as not read. */
+  unread?: string[]
 }
 
 export type Arranged = { type: 'arranged'; order: Arrangement }
@@ -1587,10 +1669,31 @@ export type ServerFrame =
   | Appearance
   | (ConversationEvent & { seq: number })
 
-export type NewMessage = Pick<Message, 'id' | 'text'>
+export type NewMessage = Pick<Message, 'id' | 'text' | 'quotes'>
 
 /** A command whose answer, or whose refusal, the screen waits for, because the person can do something about it. */
+/** What is done to the bots, and the line of the board: the screen waits to say it could not. */
+export type TeamCareQuestion =
+  /** Without an hour, they go on. */
+  | { type: 'pause'; agentIds: string[]; until?: number }
+  | { type: 'pauseRun'; runId: string; paused: boolean }
+  | { type: 'hide'; agentIds: string[]; hidden: boolean }
+  | { type: 'retire'; agentId: string; heir?: string }
+  | { type: 'unretire'; agentId: string }
+  /** Has these cards of the board begin one after the other. None empties the line. */
+  | { type: 'lineUp'; projectId: string; ids: string[] }
+  | { type: 'retiring'; agentId: string }
+  /** Answered with the bots left as they were, changed by somebody else meanwhile. */
+  | { type: 'changeBots'; projectId: string; changes: BotChange[] }
+  | { type: 'boardLine' }
+
 export type Question =
+  /** A piece of an answer goes to a side subject, a new conversation. */
+  | { type: 'takeAside'; conversationId: string; messageId: string; newConversationId: string }
+  /** What a side subject found goes back to the conversation it left. */
+  | { type: 'bringBack'; conversationId: string; messageId: string }
+  | { type: 'linkCard'; conversationId: string; messageId: string; url: string }
+  | TeamCareQuestion
   /** Where an answer came from. */
   | { type: 'sources'; conversationId: string; messageId: string }
   /** `until` is an older message that has to come, with everything in between. */
@@ -1643,16 +1746,18 @@ export type Question =
   | { type: 'readyBots' }
   /** Makes a bot without asking about engines: a ready one, or one the person described. */
   | { type: 'addBot'; agentId: string; ready?: string; name: string; role: string; instructions: string; shape: AgentShape; color: AgentColor }
-  /** The end of the first use: the assistant, and the conversation where it greets. */
+  /** The first bot of whoever asks, and the conversation where it greets them. */
   | {
       type: 'startAssistant'
       agentId: string
       conversationId: string
       messageId: string
+      ready?: string
       name: string
+      role: string
+      instructions: string
       shape: AgentShape
       color: AgentColor
-      persona: Persona
       greeting: string
     }
   | { type: 'setPersona'; persona: Persona }
@@ -1670,6 +1775,7 @@ export type Question =
   | { type: 'stopAssembly' }
   | SettingsQuestion
   | PlacesQuestion
+  | PreparingQuestion
   | CareQuestion
   | ToolQuestion
   | GeneralQuestion
@@ -2150,6 +2256,9 @@ export type KeptQuestion =
 /** Each of these is answered with how the settings stand after it. */
 export type SettingsQuestion =
   | { type: 'settings' }
+  /** Whether links are looked at for their cards. */
+  | { type: 'setLinkCards'; on: boolean }
+  | { type: 'setDailyBackup'; on: boolean }
   /** Without a key, removes the one there is. */
   | { type: 'setKey'; engine: CliEngine; key?: string }
   /** Opens the login of the tool on the computer of the server; answered when it ends. */
@@ -2200,6 +2309,10 @@ export type Order =
   | { type: 'renameConversation'; conversationId: string; title: string }
   | { type: 'removeConversation'; conversationId: string }
   | { type: 'removeAttachment'; conversationId: string; id: string }
+  /** `sign` absent takes it back. With `say`, a 👍 on a plain question is sent as that message. */
+  | { type: 'react'; conversationId: string; messageId: string; sign?: Sign; say?: NewMessage }
+  /** The bot stops and is told this in the place of what it was doing. */
+  | { type: 'stopAndSend'; conversationId: string; agentId: string; message: NewMessage }
   /** The person began to write: whoever is going to answer gets ready. */
   | { type: 'typing'; conversationId: string; text: string }
 
@@ -2224,6 +2337,14 @@ export type BrowserQuestion =
   | { type: 'putBrowserProfile'; id: string; name: string; color: AgentColor; private: boolean; proxy?: string; proxyUser?: string; password?: string; agentIds: string[] }
   | { type: 'removeBrowserProfile'; id: string }
 
+/** Who could keep the routines of a bot that is retired, and how many there are. */
+export type Retiring = { routines: number; heirs: { agentId: string; lacks: string[] }[] }
+
+/** One thing to change of one bot, only while it still is as `from` says. */
+export type BotChange =
+  | { what: 'autonomy'; agentId: string; from: Autonomy; to: Autonomy }
+  | { what: 'time'; agentId: string; routineId: string; from: string; to: string }
+
 export type Command = Order | Question
 
 type ReplyData = {
@@ -2243,6 +2364,8 @@ type ReplyData = {
   general: General
   places: Places
   pairing: Pairing
+  computer: Computer
+  upkeep: Upkeep
   care: CareAnswers[keyof CareAnswers]
   service: ServiceReport
   code: string
@@ -2311,7 +2434,12 @@ type ReplyData = {
   toolTrial: ToolTrial
   callId: string
   changedSince: string
+  retiring: Retiring
+  unchanged: string[]
+  boardLine: string[]
   kept: Kept
+  /** Null when there is nothing to show. */
+  linkCard: LinkCard | null
 }
 
 /** Where in its `reply` the answer to a question comes. The questions not listed here are only done or refused. */
@@ -2358,6 +2486,11 @@ export const ANSWERED_IN = {
   setPrivate: 'places',
   setNetwork: 'places',
   pair: 'pairing',
+  computer: 'computer',
+  upkeep: 'upkeep',
+  setAutostart: 'upkeep',
+  setBotsFolder: 'upkeep',
+  setDailyBackup: 'settings',
   space: 'care',
   cleanSpace: 'care',
   moments: 'care',
@@ -2450,6 +2583,9 @@ export const ANSWERED_IN = {
   saveItem: 'item',
   itemHistory: 'itemHistory',
   undoAdjustment: 'changedSince',
+  retiring: 'retiring',
+  changeBots: 'unchanged',
+  boardLine: 'boardLine',
   trust: 'trust',
   rules: 'rules',
   deeds: 'deeds',
@@ -2471,6 +2607,8 @@ export const ANSWERED_IN = {
   putCard: 'kept',
   removeCard: 'kept',
   putPersonalData: 'kept',
+  setLinkCards: 'settings',
+  linkCard: 'linkCard',
   terminals: 'terminals',
   openTerminal: 'terminals',
   closeTerminal: 'terminals',
@@ -2538,6 +2676,10 @@ export interface Connection {
   steer(conversationId: string, message: Message, agentId: string): void
   reassign(conversationId: string, messageId: string, agentId: string): void
   stop(conversationId: string, agentId: string): void
+  /** Stops the bot at work and says this in its place. */
+  stopAndSend(conversationId: string, message: Message, agentId: string): void
+  /** Without `sign` the one given is taken back. */
+  react(conversationId: string, messageId: string, sign?: Sign, say?: NewMessage): void
   resume(conversationId: string, agentId: string): void
   /** Lets a turn stopped by a limit go on by itself when the limit resets. */
   waitReset(conversationId: string, agentId: string): void

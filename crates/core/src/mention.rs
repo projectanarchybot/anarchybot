@@ -63,6 +63,8 @@ pub(crate) mod tests {
                 care: Care::default(),
             },
             removed: false,
+            retired: false,
+            paused_until: None,
             persona: None,
         }
     }

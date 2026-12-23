@@ -15,6 +15,7 @@
   import Bot from '../ui/Bot.svelte'
   import IconButton from '../ui/IconButton.svelte'
   import IconTile from '../ui/IconTile.svelte'
+  import NoBot from '../ui/NoBot.svelte'
   import Strip from '../ui/Strip.svelte'
   import Icon from '../ui/Icon.svelte'
   import { more } from '../ui/moreIcons'
@@ -65,7 +66,7 @@
   }
 
   const bots = $derived(
-    choosable(workspace.agents).toSorted((a, b) => Number(b.id === app.assistantId) - Number(a.id === app.assistantId)),
+    choosable(workspace.agents).filter((one) => !app.order.hidden?.includes(one.id) || app.stateOf(one.id) === 'waiting').toSorted((a, b) => Number(b.id === app.assistantId) - Number(a.id === app.assistantId)),
   )
   const main = $derived(bots[0])
   // On a phone the main bot is already at the top: the row is of the others, whoever waits first.
@@ -156,6 +157,8 @@
           <p class="text-16 text-muted max-mid:text-15" role="status">{t.homePage.summary(narrow.current && waiting > 0 ? 0 : working, waiting)}</p>
         </div>
       </header>
+
+      {#if !main}<NoBot />{/if}
 
       {#if narrow.current}
         <ul class="flex flex-none gap-3 overflow-x-auto" aria-label={t.yourBots}>

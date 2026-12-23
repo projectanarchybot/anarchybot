@@ -552,7 +552,9 @@ impl Inner {
         Err(match reason {
             OffReason::Folder => CoreError::Folder,
             OffReason::Flow => StoreError::NotFound("flow").into(),
-            OffReason::Agent | OffReason::Often => StoreError::NotFound("agent").into(),
+            OffReason::Agent | OffReason::Often | OffReason::Retired => {
+                StoreError::NotFound("agent").into()
+            }
         })
     }
 
@@ -640,6 +642,7 @@ fn firing(
             text: task,
             answered: None,
             by: None,
+            quotes: Vec::new(),
         },
         conversation_id: ConversationId::random(),
         next,

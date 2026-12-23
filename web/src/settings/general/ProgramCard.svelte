@@ -1,9 +1,14 @@
 <script lang="ts">
+  import { onMount } from 'svelte'
+  import AutostartSwitch from '../../preparing/AutostartSwitch.svelte'
+  import BotsFolderDialog from '../../preparing/BotsFolderDialog.svelte'
+  import { useApp } from '../../lib/app.svelte'
+  import { Asking } from '../../lib/asking.svelte'
   import { now as clock } from '../../lib/clock.svelte'
   import { timeOfDay } from '../../lib/format'
   import { dayOf } from '../../lib/page-format'
   import { t } from '../../lib/page-texts'
-  import type { ProgramState } from '../../lib/protocol'
+  import type { ProgramState, Upkeep } from '../../lib/protocol'
   import Alert from '../../ui/Alert.svelte'
   import Button from '../../ui/Button.svelte'
   import Tag from '../../ui/Tag.svelte'
@@ -17,7 +22,16 @@
   type Props = { general: GeneralSettings; program: ProgramState }
   let { general, program }: Props = $props()
 
+  const app = useApp()
+  const words = $derived(t.preparing.care)
+
   let asking = $state(false)
+  /** What the preparing of the server asked about, changed here afterwards. */
+  let upkeep = $state.raw<Upkeep>()
+  let choosing = $state(false)
+  // Apart from the changes of the other cards, which are dropped while one of their asking is on its way.
+  const looking = new Asking()
+  onMount(() => void looking.run(async () => (upkeep = await app.ask({ type: 'upkeep' }))))
 
   const updating = $derived(program.busy === 'updating')
   const restarting = $derived(program.busy === 'restarting')
@@ -36,8 +50,8 @@
   }
 </script>
 
-{#snippet small(label: string, act: () => void, busy = false)}
-  <Button class="h-11 px-4" aria-busy={busy} onclick={act}>{label}</Button>
+{#snippet small(label: string, act: () => void, busy = false, named?: string)}
+  <Button class="h-11 px-4" aria-label={named} aria-busy={busy} onclick={act}>{label}</Button>
 {/snippet}
 
 <SettingsCard group="programa">
@@ -50,7 +64,7 @@
       <Tag tone="green"><span class="size-2 flex-none rounded-full bg-green" aria-hidden="true"></span>{t.general.upToDate}</Tag>
     {/if}
   {/snippet}
-  {#if general.asking.failure}<Alert>{general.asking.failure}</Alert>{/if}
+  {#if general.asking.failure ?? looking.failure}<Alert>{general.asking.failure ?? looking.failure}</Alert>{/if}
   <ul class="flex flex-col gap-3">
     {#if !program.contained}
       <SwitchRow
@@ -59,6 +73,18 @@
         on={program.selfUpdate}
         set={(on) => void general.change({ type: 'setSelfUpdate', on })}
       />
+      <Rule />
+    {/if}
+    {#if upkeep}
+      {const known = $derived(upkeep)}
+      {#if known.autostart !== undefined}
+        <ItemRow title={words.start.name} detail={words.start.help} wrap>
+          {#snippet end()}<AutostartSwitch upkeep={known} label={words.start.name} onchange={(kept) => (upkeep = kept)} />{/snippet}
+        </ItemRow>
+      {/if}
+      <ItemRow title={words.folder} detail={upkeep.folder} wrap>
+        {#snippet end()}{@render small(words.change, () => (choosing = true), false, words.changeFolder)}{/snippet}
+      </ItemRow>
       <Rule />
     {/if}
     <ItemRow title={t.general.version(program.version)} {detail} wrong={program.problem !== undefined} wrap>
@@ -84,6 +110,10 @@
     </ItemRow>
   </ul>
 </SettingsCard>
+
+{#if choosing && upkeep}
+  <BotsFolderDialog folder={upkeep.folder} onclose={() => (choosing = false)} onchange={(kept) => (upkeep = kept)} />
+{/if}
 
 {#if asking}
   <RestartDialog {general} onclose={() => (asking = false)} />

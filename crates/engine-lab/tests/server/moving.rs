@@ -109,6 +109,8 @@ async fn lived_in() -> Result<(Running, Tab)> {
         let path = root.join(project);
         tab.add_project(path.to_str().context("a path")?).await?;
     }
+    // The first bot somebody makes is their main one, whose folder goes by a name of its own.
+    tab.new_agent("Lia").await?;
     let nina = tab.new_agent("Nina").await?;
     let mut own = profile("Nina", "claude");
     own["folder"] = root.join("own").to_str().context("a path")?.into();

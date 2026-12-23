@@ -34,8 +34,10 @@ UPDATE main.people SET role = n.role FROM today.people n WHERE n.id = main.peopl
 UPDATE main.settings SET vapid_nonce = n.vapid_nonce, vapid_key = n.vapid_key
     FROM today.settings n WHERE n.id = main.settings.id;
 
--- How far each bot goes by itself and the rules of each person: none of it loosens again.
-UPDATE main.agents SET autonomy = n.autonomy FROM today.agents n WHERE n.id = main.agents.id;
+-- How far each bot goes by itself, whether it is paused and the rules of each person: none of it
+-- loosens again.
+UPDATE main.agents SET autonomy = n.autonomy, paused_until = n.paused_until
+    FROM today.agents n WHERE n.id = main.agents.id;
 DELETE FROM main.trust;
 INSERT INTO main.trust SELECT * FROM today.trust WHERE agent_id IN (SELECT id FROM main.agents);
 DELETE FROM main.rules;

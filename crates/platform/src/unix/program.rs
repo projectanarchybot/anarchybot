@@ -8,7 +8,7 @@ use std::{
     process::{Command, Stdio},
 };
 
-pub use super::autostart::autostart;
+pub use super::autostart::{autostart, starts_with_computer};
 
 /// What to run for a program given by name or path, with the arguments that go before the others.
 ///

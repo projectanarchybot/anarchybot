@@ -3,6 +3,7 @@ use std::{
     fmt::Write,
 };
 
+use crate::next_ask::HOW_TO_SUGGEST;
 use anarchy_store::{
     Agent, AnswerLength, Answered, Autonomy, Briefing, CutBy, Guard, Interrupted, Line, Manner,
     MessageId, NOT_SO, Persona, Profile, Recalled, StepBrief, StepKind, Subject,
@@ -79,10 +80,11 @@ pub(crate) fn instructions(agent: &Agent) -> String {
     let Agent {
         profile, persona, ..
     } = agent;
-    match persona {
+    let who = match persona {
         Some(persona) => assistant(profile, persona),
         None => teammate(profile),
-    }
+    };
+    format!("{}\n{HOW_TO_SUGGEST}", who.trim_end())
 }
 
 fn teammate(profile: &Profile) -> String {
@@ -171,6 +173,11 @@ fn assistant(profile: &Profile, persona: &Persona) -> String {
     }
     if !persona.remember.is_empty() {
         let _ = writeln!(told, "Always keep in mind:\n{}", persona.remember);
+    }
+    // Whoever made it may have said what it does only here.
+    // One that is the beginning of the instructions is read there.
+    if !profile.instructions.starts_with(&profile.role) {
+        let _ = writeln!(told, "Your part: {}.", profile.role);
     }
     if !profile.instructions.is_empty() {
         let _ = write!(told, "\n{}", profile.instructions);

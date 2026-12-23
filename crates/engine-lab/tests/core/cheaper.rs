@@ -164,8 +164,8 @@ async fn routines_answered_together_change_no_setting() -> Result<()> {
     let change = json!({"what": "mode", "to": "complete"});
     let task = format!("tool settings_change {change}");
     let plans = [
-        at_noon(&new.agent_id, "a", "echo um"),
-        at_noon(&new.agent_id, "b", &task),
+        at_noon(&new.bot.agent_id, "a", "echo um"),
+        at_noon(&new.bot.agent_id, "b", &task),
     ];
     let mut events = team.core.watch();
 
@@ -299,14 +299,14 @@ async fn the_next_conversation_of_the_assistant_takes_the_spare_engine() -> Resu
     let starts = Starts::record(Path::new(&folder))?;
 
     // Without word of the memory, nothing is kept for later.
-    converse_and_wait(&team, &new.agent_id, "echo oi").await?;
+    converse_and_wait(&team, &new.bot.agent_id, "echo oi").await?;
     sleep(SETTLED).await;
     assert_eq!(starts.ids()?.len(), 1);
 
     team.memory_to_spare(true);
-    converse_and_wait(&team, &new.agent_id, "echo oi").await?;
+    converse_and_wait(&team, &new.bot.agent_id, "echo oi").await?;
     let ids = starts.until(3).await?;
-    let next = converse_and_wait(&team, &new.agent_id, "pid").await?;
+    let next = converse_and_wait(&team, &new.bot.agent_id, "pid").await?;
 
     assert_eq!(last_text(&team, &next).await?, ids[2]);
     Ok(())

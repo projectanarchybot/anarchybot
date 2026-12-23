@@ -16,6 +16,8 @@
 
   // Only under an answer that shows blocks of a page.
   const shownBlocks = lazy(() => import('../live-pages/Shown.svelte'))
+  // Only under an answer that says why something was done.
+  const whyRow = lazy(() => import('../care/WhyRow.svelte'))
 
   const app = useApp()
   /** How each one that could not be undone is now. */
@@ -49,7 +51,9 @@
 
 {#each adjustments as one (one.id)}
   {const { setting, name, before, after } = $derived(one)}
-  {#if before !== undefined && after !== undefined}
+  {#if setting.startsWith('why:')}
+    {#await whyRow() then { default: WhyRow }}<WhyRow shown={one} />{/await}
+  {:else if before !== undefined && after !== undefined}
     {const now = $derived(since[one.id])}
     {@render row(
       setting,

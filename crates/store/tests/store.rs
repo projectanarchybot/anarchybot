@@ -59,6 +59,7 @@ fn message(text: &str) -> NewMessage {
         text: text.to_owned(),
         answered: None,
         by: None,
+        quotes: Vec::new(),
     }
 }
 
@@ -106,8 +107,12 @@ impl Fixture {
         };
         let (nina, ivo) = (AgentId::random(), AgentId::random());
         store.add_project(project.clone(), 1).await?;
-        store.create_agent(nina.clone(), profile("Nina"), 1).await?;
-        store.create_agent(ivo.clone(), profile("Ivo"), 2).await?;
+        store
+            .create_agent(nina.clone(), profile("Nina"), None, 1)
+            .await?;
+        store
+            .create_agent(ivo.clone(), profile("Ivo"), None, 2)
+            .await?;
         let conversation = Conversation {
             id: ConversationId::random(),
             project_id: project.id,
@@ -533,7 +538,7 @@ async fn names_are_unique_until_the_agent_is_removed() -> Result<()> {
     let create = |name: &str| {
         fixture
             .store
-            .create_agent(AgentId::random(), profile(name), 3)
+            .create_agent(AgentId::random(), profile(name), None, 3)
     };
     assert!(matches!(create("NINA").await, Err(StoreError::Taken)));
 
@@ -888,6 +893,8 @@ async fn a_backup_shares_the_files_that_did_not_change() -> Result<()> {
         extension: "txt".to_owned(),
         heard: None,
         said_in: None,
+        message_id: None,
+        pages: None,
         made: None,
     };
     let file = files.join(id.to_string()).join(attachment.file_name());

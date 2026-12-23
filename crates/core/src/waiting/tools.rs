@@ -21,6 +21,7 @@ use crate::{
 const COME_BACK: &str = "come_back";
 const WAIT: &str = "wait_for";
 const NOTHING_NEW: &str = "nothing_new";
+const STAY_QUIET: &str = "stay_quiet";
 const KEEP: &str = "routines_keep";
 const LONGEST_NOTE: usize = 2_000;
 
@@ -66,6 +67,17 @@ pub(crate) fn nothing_new_tool() -> OfferedTool {
     )
 }
 
+/// Offered only where another bot already answered what the person said.
+pub(crate) fn stay_quiet_tool() -> OfferedTool {
+    OfferedTool::new(
+        STAY_QUIET,
+        "Call this when another already answered and you have nothing to add: you then post no \
+         message. Never write that you have nothing to add.",
+        &[],
+        &[],
+    )
+}
+
 /// Offered only where the person was asked about their routines.
 pub(crate) fn keep_tool() -> OfferedTool {
     OfferedTool::new(
@@ -89,6 +101,8 @@ pub(crate) enum WaitRequest {
     },
     #[serde(rename = "nothing_new")]
     NothingNew {},
+    #[serde(rename = "stay_quiet")]
+    StayQuiet {},
     #[serde(rename = "routines_keep")]
     Keep { keep: bool },
 }
@@ -96,8 +110,18 @@ pub(crate) enum WaitRequest {
 impl WaitRequest {
     /// `None` for another tool.
     pub(crate) fn parse(tool: &str, input: &Value) -> Option<Result<Self, String>> {
-        own_use(&[COME_BACK, WAIT, NOTHING_NEW, KEEP], tool, input)
+        own_use(
+            &[COME_BACK, WAIT, NOTHING_NEW, STAY_QUIET, KEEP],
+            tool,
+            input,
+        )
     }
+}
+
+/// What a turn that says nothing leaves behind: of a routine, the message that asked goes too.
+#[derive(Debug, Clone)]
+pub(crate) struct Quiet {
+    pub(crate) task: Option<MessageId>,
 }
 
 /// Where one turn leaves things from.
@@ -108,8 +132,8 @@ pub(crate) struct Waiter {
     turn: Option<TurnId>,
     agent_id: AgentId,
     conversation_id: ConversationId,
-    /// The message of the run that had nothing to tell, once it said so.
-    quiet: OnceLock<MessageId>,
+    /// What goes with a turn that had nothing to tell or to add, once it said so.
+    quiet: OnceLock<Quiet>,
 }
 
 impl Waiter {
@@ -128,7 +152,7 @@ impl Waiter {
         }
     }
 
-    pub(crate) fn quiet(&self) -> Option<MessageId> {
+    pub(crate) fn quiet(&self) -> Option<Quiet> {
         self.quiet.get().cloned()
     }
 
@@ -149,7 +173,12 @@ impl Waiter {
         match request {
             WaitRequest::NothingNew {} => {
                 let task = self.inner.store.go_quiet(turn).await?;
-                let _ = self.quiet.set(task);
+                let _ = self.quiet.set(Quiet { task: Some(task) });
+                Ok("End your answer now.".to_owned())
+            }
+            WaitRequest::StayQuiet {} => {
+                self.inner.store.stay_silent(turn).await?;
+                let _ = self.quiet.set(Quiet { task: None });
                 Ok("End your answer now.".to_owned())
             }
             WaitRequest::ComeBack { at, note } => {

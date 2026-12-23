@@ -132,7 +132,7 @@ impl Team {
         };
         adjust(&mut profile);
         let id = AgentId::random();
-        self.core.create_agent(id.clone(), profile).await?;
+        self.core.create_agent(id.clone(), profile, None).await?;
         Ok(id)
     }
 
@@ -170,6 +170,7 @@ pub fn request(text: &str) -> Request {
         id: MessageId::random(),
         text: text.to_owned(),
         by: None,
+        quotes: Vec::new(),
     }
 }
 

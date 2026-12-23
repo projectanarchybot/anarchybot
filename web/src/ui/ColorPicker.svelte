@@ -3,8 +3,8 @@
   import type { AgentColor } from '../lib/protocol'
   import { t } from '../lib/page-texts'
 
-  type Props = { color: AgentColor; colors?: readonly AgentColor[] }
-  let { color = $bindable(), colors = COLORS }: Props = $props()
+  type Props = { color?: AgentColor; colors?: readonly AgentColor[]; large?: boolean }
+  let { color = $bindable(), colors = COLORS, large = false }: Props = $props()
 
   const name = $props.id()
 </script>
@@ -13,7 +13,7 @@
   {#each colors as option (option)}
     <label class="relative flex size-11 items-center justify-center">
       <input type="radio" class="absolute inset-0 cursor-pointer appearance-none rounded-full checked:border-2 checked:border-ink" {name} value={option} aria-label={t.form.colors[option]} bind:group={color} />
-      <span class="pointer-events-none size-8 rounded-full" style:background="var(--{option})"></span>
+      <span class={['pointer-events-none rounded-full', large ? 'size-9' : 'size-8']} style:background="var(--{option})"></span>
     </label>
   {/each}
 </div>

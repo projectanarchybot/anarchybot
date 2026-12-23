@@ -11,13 +11,14 @@ test('a command runs in a shell of the project, and what it wrote is there after
   await openPanel(page, 'Terminal')
   const written = page.locator('.xterm-rows')
   await expect(page.getByRole('textbox', { name: 'Comando do terminal' })).toBeFocused()
-  // The shell shows its prompt when it is up: PowerShell may take seconds, which are not the command's.
+  // The shell shows its prompt when it is up: PowerShell may take seconds, which are not the command's,
+  // and a few more until it follows what is typed.
   await expect(written).toContainText(/[$#>%]/, { timeout: 10_000 })
 
   // Written in two parts, so that what is typed is not taken for what the command wrote.
   const where = process.platform === 'win32' ? 'Split-Path -Leaf $PWD' : 'basename "$PWD"'
   await page.keyboard.type(`echo mar''ker; ${where}\n`)
-  await expect(written).toContainText('marker')
+  await expect(written).toContainText('marker', { timeout: 15_000 })
   await expect(written).toContainText('loja')
 
   await page.reload()
