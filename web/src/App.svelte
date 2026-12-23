@@ -43,10 +43,6 @@
   const usagePage = later(() => import('./usage/UsagePage.svelte'))
   const limitsView = later(() => import('./limits/LimitsView.svelte'))
   const appsPage = later(() => import('./apps/AppsPage.svelte'))
-  const moneyPage = later(() => import('./things/MoneyPage.svelte'))
-  const listsPage = later(() => import('./things/ListsPage.svelte'))
-  const healthPage = later(() => import('./things/HealthPage.svelte'))
-  const quickNote = later(() => import('./things/QuickNote.svelte'))
   const homePage = later(() => import('./home/HomePage.svelte'))
   const browserPage = later(() => import('./browser/BrowserPage.svelte'))
   const search = later(() => import('./search/Search.svelte'))
@@ -55,6 +51,11 @@
   const folderDialog = later(() => import('./projects/FolderDialog.svelte'))
   const assembleDialog = later(() => import('./team/AssembleDialog.svelte'))
   const shareSheet = lazy(() => import('./share/ShareSheet.svelte'))
+  // Only for who opens them: their apps are off the bar until put there.
+  const moneyPage = lazy(() => import('./things/MoneyPage.svelte'))
+  const listsPage = lazy(() => import('./things/ListsPage.svelte'))
+  const healthPage = lazy(() => import('./things/HealthPage.svelte'))
+  const quickNote = lazy(() => import('./things/QuickNote.svelte'))
 
   onMount(fetchRest)
 
