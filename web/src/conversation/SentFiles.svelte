@@ -2,7 +2,6 @@
   import type { Attachment } from '../lib/protocol'
   import { t } from '../lib/page-texts'
   import Icon from '../ui/Icon.svelte'
-  import { icons } from '../ui/icons'
 
   /** The photos and the PDFs that went with a message, seen without being downloaded. */
   let { files }: { files: Attachment[] } = $props()
@@ -44,7 +43,7 @@
       <li class="min-w-0 flex-1">
         <a class={['flex h-23 items-center justify-center overflow-hidden rounded-[14px]', tile.ground]} href="/files/{photo.id}" target="_blank" rel="noopener">
           {#if broken.includes(photo.id)}
-            <Icon name={icons.image} color={tile.color} size={24} />
+            <Icon name="image" color={tile.color} size={24} />
             <span class="sr-only">{photo.name}</span>
           {:else}
             <img class="size-full object-cover" src="/files/{photo.id}" alt={photo.name} loading="lazy" onerror={() => broken.push(photo.id)} />

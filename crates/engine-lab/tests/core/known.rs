@@ -1,6 +1,8 @@
 //! What is known of the person: supposed marks, tidying, import and conversations that keep
 //! nothing.
 
+use std::time::Duration;
+
 use anarchy_core::SpokenLanguage;
 use anarchy_store::{Fact, Learned, PersonId, ProjectId, Sight, Verdict};
 use anyhow::Context;
