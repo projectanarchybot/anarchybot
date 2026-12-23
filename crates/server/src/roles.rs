@@ -245,6 +245,7 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::SetTerminal { .. }
         | Command::Places
         | Command::SetPrivate { .. }
+        | Command::SetNetwork { .. }
         | Command::Pair
         | Command::SignIn { .. }
         | Command::SignOut { .. }
@@ -305,7 +306,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 247);
+        assert_eq!(kinds.len(), 248);
         Ok(())
     }
 }
