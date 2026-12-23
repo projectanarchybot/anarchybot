@@ -81,7 +81,7 @@ async fn at_the_last_page(ground: &Ground) -> Result<String> {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_price_that_changed_after_the_yes_is_asked_again() -> Result<()> {
-    let ground = Ground::on(site().await?)?;
+    let ground = Ground::on(site().await?).await?;
     let page = at_the_last_page(&ground).await?;
     let button = mark(&page, "\"Reservar\"")?;
     let (using, at, last) = asked(&ground, button.clone()).await?;
@@ -119,7 +119,7 @@ async fn a_price_that_changed_after_the_yes_is_asked_again() -> Result<()> {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_key_does_not_go_around_the_last_button() -> Result<()> {
-    let ground = Ground::on(site().await?)?;
+    let ground = Ground::on(site().await?).await?;
     let page = at_the_last_page(&ground).await?;
     let written = Request::Type {
         r#ref: mark(&page, "\"Pessoas\"")?,
@@ -145,7 +145,7 @@ async fn a_key_does_not_go_around_the_last_button() -> Result<()> {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_login_in_the_middle_or_a_closed_browser_presses_nothing() -> Result<()> {
-    let ground = Ground::on(site().await?)?;
+    let ground = Ground::on(site().await?).await?;
     let page = at_the_last_page(&ground).await?;
     let (using, at, last) = asked(&ground, mark(&page, "\"Reservar\"")?).await?;
     // The site asks who it is before the person answers.

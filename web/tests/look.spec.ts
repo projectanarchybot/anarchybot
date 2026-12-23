@@ -1112,7 +1112,7 @@ const retireDialog = async (page: Page) => {
 }
 screens.push(
   ...[
-    { name: 'equipe-missao', path: '#/conversa/mudanca', prepare: appears('heading', 'Mudar de casa') },
+    { name: 'equipe-missao', path: '#/conversa/mudanca', prepare: (page: Page) => expect(page.getByRole('region', { name: 'Missão: Mudar de casa' })).toBeVisible() },
     { name: 'equipe-porque', path: '#/conversa/promocoes', prepare: (page: Page) => expect(page.getByText('Arquiva o que é propaganda')).toBeVisible() },
     { name: 'equipe-pausar', path: '#/conversa/mudanca', prepare: careMenu('Pausar') },
     { name: 'equipe-mudar-varios', path: '#/conversa/mudanca', prepare: careMenu('Mudar vários') },
