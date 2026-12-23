@@ -205,6 +205,15 @@ const opening = (button: string | RegExp) => async (page: Page) => {
   await expect(page.getByRole('dialog')).toBeVisible()
 }
 
+/** The ready things as their drawing has them: one of the bots the person already has. */
+const readyPut = async (page: Page) => {
+  await press(page, 'Pôr Estudo')
+  await press(page, 'Aceitar')
+  await expect(page.getByRole('textbox', { name: 'Nome' })).toBeAttached()
+  await page.evaluate(() => (location.hash = '#/prontos'))
+  await expect(page.getByText('Você já tem')).toBeVisible()
+}
+
 const picking = opening('Pôr outra ferramenta')
 const consenting = async (page: Page) => {
   await picking(page)
@@ -917,6 +926,12 @@ const screens: Screen[] = [
     { name: 'config-limite-dia', path: '/?scene=still#/configuracoes', prepare: opening('Mudar limite') },
   ].map((screen): Screen => ({ ...screen, setup: limitsDay })),
   { name: 'apps', path: '/?scene=still#/apps' },
+  // As the drawing has it, with one of them already put.
+  { name: 'prontos', path: '/?scene=still#/prontos', prepare: readyPut },
+  { name: 'tablet-prontos', path: '/?scene=still#/prontos', size: tablet, prepare: readyPut },
+  { name: 'celular-prontos', path: '/?scene=still#/prontos', size: phone, prepare: readyPut },
+  { name: 'pronto-bot', path: '/?scene=still#/prontos', prepare: opening('Pôr Viagens') },
+  { name: 'celular-pronto-fluxo', path: '/?scene=still#/prontos', size: phone, prepare: opening('Pôr Responder clientes') },
   { name: 'tablet-apps', path: '/?scene=still#/apps', size: tablet },
   { name: 'celular-apps', path: '/?scene=still#/apps', size: phone },
   { name: 'celular-conversas', path: '/?scene=still#/conversas', size: phone },

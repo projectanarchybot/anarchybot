@@ -60,8 +60,8 @@
   )
 
   const OWN_TONES: Tone[] = ['violet', 'blue', 'pink', 'green', 'orange', 'yellow']
-  const ownLook = (name: string, at: number) => ({
-    icon: t.things.shopping.includes(name.toLowerCase()) ? more.shoppingBasket : at % 3 === 1 ? more.luggage : more.gift,
+  const ownLook = (name: string, at: number): { icon: IconSource; tone: Tone } => ({
+    icon: t.things.shopping.includes(name.toLowerCase()) ? 'shoppingBasket' : at % 3 === 1 ? more.luggage : more.gift,
     tone: OWN_TONES[at % OWN_TONES.length]!,
   })
 

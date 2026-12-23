@@ -24,6 +24,7 @@ const pt = {
     listas: 'Listas',
     saude: 'Saúde',
     paginas: 'Páginas',
+    prontos: 'Prontos',
     apps: 'Apps',
     sobre: 'Sobre você',
     memoria: 'Memória',

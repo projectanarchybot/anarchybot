@@ -10,8 +10,8 @@
   import Bot from '../ui/Bot.svelte'
   import Button from '../ui/Button.svelte'
   import Count from '../ui/Count.svelte'
-  import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
+  import SearchField from '../ui/SearchField.svelte'
   import Tag from '../ui/Tag.svelte'
 
   type Props = { workspace: Workspace }
@@ -139,10 +139,7 @@
         <h1 class="text-28 font-semibold">{t.apps.apps}</h1>
         <p class="text-15 text-muted max-mid:hidden">{t.appsPage.note}</p>
       </div>
-      <label class="flex h-11 w-75 items-center gap-2.5 rounded-full border border-outline px-4 text-muted max-mid:order-last max-mid:w-full">
-        <Icon name="search" size={17} />
-        <input class="min-w-0 flex-1 bg-transparent text-ink outline-none placeholder:text-muted max-mid:text-16" type="search" aria-label={t.appsPage.search} placeholder={t.appsPage.search} bind:value={query} />
-      </label>
+      <SearchField class="w-75 max-mid:order-last max-mid:w-full" label={t.appsPage.search} bind:value={query} />
       <Button look="quiet" class="h-11 px-3" aria-pressed={arranging} onclick={() => (arranging = !arranging)}>{arranging ? t.appsPage.arranged : t.appsPage.arrange}</Button>
       {#if narrow.current}<IconButton icon="settings" label={t.settings} size={44} href={SETTINGS} />{/if}
     </header>

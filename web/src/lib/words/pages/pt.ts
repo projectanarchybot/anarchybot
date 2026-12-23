@@ -1401,6 +1401,7 @@ const pt = {
   },
   appNotes: {
     paginas: 'O que os bots montam e mantêm em dia para você',
+    prontos: 'Bots, rotinas e fluxos prontos para usar',
     inicio: '',
     conversas: 'Fale com um bot, ou com vários juntos',
     quadro: 'Veja o que falta, o que anda e o que espera você',

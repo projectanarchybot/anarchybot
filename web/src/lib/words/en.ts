@@ -23,6 +23,7 @@ const en: Words = {
     listas: 'Lists',
     saude: 'Health',
     paginas: 'Pages',
+    prontos: 'Ready-made',
     apps: 'Apps',
     sobre: 'About you',
     memoria: 'Memory',

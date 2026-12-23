@@ -51,5 +51,12 @@ export function bringing(files: BotSource[]): BotsRead {
     return { ...NOTHING, bots: [HELPER('Ajudante da casa', 'Cuida da casa', 2), HELPER('Revisor de textos', 'Revisa o que você escreve', 0)], memories }
   }
   if (files.some((file) => /"anarchyBots"\s*:\s*(?!1\b)\d/.test(file.text))) return { ...NOTHING, problem: 'newer', bots: [] }
-  return { ...NOTHING, bots: [DORA] }
+  const own = files.flatMap((file) => written(file.text))
+  return { ...NOTHING, bots: own.length > 0 ? own : [DORA] }
+}
+
+/** The bots a file of ours names, as a ready thing is one; the other files of the demo are empty. */
+function written(text: string): ShownBot[] {
+  const { bots = [] } = JSON.parse(text) as { bots?: (Pick<ShownBot, 'name' | 'role' | 'shape' | 'color'> & { instructions?: string })[] }
+  return bots.map(({ instructions = '', ...bot }) => ({ ...bot, way: instructions, skills: [], routines: [], automations: [] }))
 }

@@ -30,7 +30,7 @@
     { area: 'calendar', icon: 'calendar', tone: 'red' },
     { area: 'mail', icon: 'mail', tone: 'blue' },
     { area: 'messages', icon: 'messageCircle', tone: 'green' },
-    { area: 'purchases', icon: more.shoppingBasket, tone: 'orange' },
+    { area: 'purchases', icon: 'shoppingBasket', tone: 'orange' },
     { area: 'files', icon: more.fileText, tone: 'violet' },
   ]
   const LEVELS = (['looks', 'prepares', 'does'] as const).map((value) => ({ value, label: t.trust.levels[value] }))

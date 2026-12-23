@@ -64,7 +64,7 @@ export const SCREEN_KINDS = {
   medicine: { icon: more.pill, tone: 'red', insists: true, fields: [text('dose'), { name: 'times', type: 'times', needed: true }] },
   appointment: { icon: 'calendar', tone: 'red', day: 'when', fields: [text('where'), text('bring')] },
   health: { icon: more.notebookPen, tone: 'field', day: 'when', fields: [text('measure'), { name: 'value', type: 'number' }] },
-  entry: { icon: more.shoppingBasket, tone: 'violet', fields: [text('quantity')] },
+  entry: { icon: 'shoppingBasket', tone: 'violet', fields: [text('quantity')] },
   reminder: { icon: more.bell, tone: 'blue', day: 'when', fields: [] },
   contact: {
     icon: more.contact,

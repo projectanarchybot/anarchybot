@@ -158,7 +158,7 @@ pub use notices::{NoticeStatus, TelegramStatus, WhatsappStatus};
 pub use patience::{Patience, Retries, Summaries};
 pub use providers::ProviderProblem;
 pub use quotas::{AccountLimit, LimitState, WindowLimit};
-pub use ready_bots::{READY_BOTS, ReadyBot};
+pub use ready_bots::{READY_BOTS, ReadyBot, Shelf};
 pub use routines::Proof;
 pub use sharing::{Accepted, Along, BotDownload, BotsRead, ShownBot, ShownSkill, ShownTask};
 pub use signin::{
