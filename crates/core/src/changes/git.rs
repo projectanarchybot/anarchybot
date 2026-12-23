@@ -80,6 +80,8 @@ pub(super) struct Entry {
     pub(super) path: String,
     /// The mode and blob on the first side. Absent when it was not there.
     pub(super) before: Option<(u32, String)>,
+    /// The blob on the second side. Absent when it is not there.
+    pub(super) after: Option<String>,
 }
 
 /// A repository folder of our own for one piece of work, removed with it.
@@ -200,7 +202,7 @@ impl Git {
             let mut meta = meta.trim_start_matches(':').split(' ');
             let mode = |text: Option<&str>| text.and_then(|text| u32::from_str_radix(text, 8).ok());
             let (old, new) = (mode(meta.next()), mode(meta.next()));
-            let id = meta.next();
+            let (was, is) = (meta.next(), meta.next());
             if old == Some(GITLINK) || new == Some(GITLINK) {
                 continue;
             }
@@ -208,8 +210,12 @@ impl Git {
             let Ok(path) = String::from_utf8(path.to_owned()) else {
                 continue;
             };
-            let before = old.filter(|mode| *mode != 0).zip(id.map(str::to_owned));
-            entries.push(Entry { path, before });
+            let there = |mode: &u32| *mode != 0;
+            entries.push(Entry {
+                path,
+                before: old.filter(there).zip(was.map(str::to_owned)),
+                after: new.filter(there).and(is.map(str::to_owned)),
+            });
         }
         Ok(entries)
     }
