@@ -128,6 +128,13 @@ impl Call {
         }
     }
 
+    /// Ends the call by hand, as the person does.
+    async fn hang_up(&mut self) -> Result<()> {
+        self.control(CallControl::HangUp).await?;
+        assert_eq!(self.ended().await?, CallEnd::HungUp);
+        Ok(())
+    }
+
     async fn control(&self, control: CallControl) -> Result<()> {
         let core = &self.team.core;
         Ok(core.control_call(&self.id, &self.holder, control).await?)
@@ -367,9 +374,7 @@ async fn a_call_waits_for_a_line_that_fell_and_only_its_browser_takes_it_up() ->
         .return_to_call(&call.id, &call.holder, TAB)
         .await?;
     call.state(CallState::Listening).await?;
-    call.control(CallControl::HangUp).await?;
-    assert_eq!(call.ended().await?, CallEnd::HungUp);
-    Ok(())
+    call.hang_up().await
 }
 
 #[tokio::test]
@@ -602,9 +607,7 @@ async fn a_limit_of_use_reached_in_a_call_leaves_it_listening() -> Result<()> {
     call.speak();
     call.state(CallState::Thinking).await?;
     call.state(CallState::Listening).await?;
-    call.control(CallControl::HangUp).await?;
-    assert_eq!(call.ended().await?, CallEnd::HungUp);
-    Ok(())
+    call.hang_up().await
 }
 
 #[tokio::test]
@@ -643,9 +646,7 @@ async fn a_call_is_taken_to_another_device_as_its_line_falls() -> Result<()> {
     let ongoing = core.phone(&PersonId::owner()).ongoing.context("no call")?;
     assert!(ongoing.phone);
     call.holder = phone;
-    call.control(CallControl::HangUp).await?;
-    assert_eq!(call.ended().await?, CallEnd::HungUp);
-    Ok(())
+    call.hang_up().await
 }
 
 #[tokio::test]
@@ -668,9 +669,7 @@ async fn of_two_devices_that_take_a_call_only_the_last_has_it() -> Result<()> {
         .control_call(&call.id, &first, CallControl::HangUp);
     assert!(refused.await.is_err());
     call.holder = second;
-    call.control(CallControl::HangUp).await?;
-    assert_eq!(call.ended().await?, CallEnd::HungUp);
-    Ok(())
+    call.hang_up().await
 }
 
 /// The person has a tab of the app open.

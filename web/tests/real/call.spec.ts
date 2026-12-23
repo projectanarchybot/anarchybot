@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
 import { TALK } from '../talking'
-import { begin, composer, createAgent, enter, RealServer, turnVoiceOn } from './server'
+import { begin, composer, createAgent, enter, RealServer, turnVoiceOn, writeRoutine } from './server'
 
 const HEARD = 'Lembra de pagar a conta de luz sexta.'
 const RATE = 48_000
@@ -122,9 +122,7 @@ test('a routine marked for it rings when it ends, and the call says so', async (
   const server = await RealServer.start(undefined, { voice: true })
   try {
     await readyToCall(page, server)
-    await page.evaluate(() => (location.hash = '#/rotinas/nova'))
-    await page.getByRole('textbox', { name: 'Nome da rotina' }).fill('Avisos')
-    await page.getByRole('textbox', { name: 'O que fazer' }).fill('echo Nada de novo.')
+    await writeRoutine(page, 'Avisos', 'echo Nada de novo.')
     await page.getByRole('switch', { name: /^Me ligar quando terminar/ }).check()
     await press(page, 'Salvar')
     await press(page, 'Fazer agora')
