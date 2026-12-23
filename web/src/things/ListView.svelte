@@ -157,7 +157,7 @@
 
 {#snippet endOf(item: Item)}
   {#if item.kind === 'contact' && (item.data.phones as string[] | undefined)?.[0]}
-    <a class="flex size-10 flex-none items-center justify-center rounded-full" href="tel:{(item.data.phones as string[])[0]}" aria-label={t.things.call(item.title)}><Icon name="phone" size={17} /></a>
+    <a class="flex size-10 flex-none items-center justify-center rounded-full" href="tel:{(item.data.phones as string[])[0]}" aria-label={t.things.call(item.title)}><Icon name={more.phone} size={17} /></a>
   {:else if item.kind === 'bookmark' && textOf(item, 'address').startsWith('http')}
     <a class="flex size-10 flex-none items-center justify-center rounded-full text-muted" href={textOf(item, 'address')} target="_blank" rel="noreferrer" aria-label={t.things.openNamed(item.title)}><Icon name={more.arrowUpRight} /></a>
   {/if}

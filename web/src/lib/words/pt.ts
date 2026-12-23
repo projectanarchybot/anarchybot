@@ -42,7 +42,6 @@ const pt = {
   newGroup: 'Novo grupo',
   conversations: 'Conversas',
   newSubject: 'Novo assunto',
-  phone: 'Ligar',
   newConversation: 'Nova conversa',
   newFolder: 'Nova pasta',
   openSearch: 'Buscar',

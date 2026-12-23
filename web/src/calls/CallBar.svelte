@@ -20,7 +20,7 @@
   {#snippet lead()}<Bot {agent} size={40} state="listening" />{/snippet}
   {#snippet end()}
     <span class="flex text-white">
-      <IconButton icon="phone" label={t.call.back} size={44} href={callHref(call.conversationId)} />
+      <IconButton icon={more.phone} label={t.call.back} size={44} href={callHref(call.conversationId)} />
       <IconButton icon={more.phoneOff} label={t.call.hangUp} size={44} onclick={() => call.hangUp()} />
     </span>
   {/snippet}

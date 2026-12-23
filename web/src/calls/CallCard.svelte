@@ -6,6 +6,7 @@
   import Button from '../ui/Button.svelte'
   import Icon from '../ui/Icon.svelte'
   import IconTile from '../ui/IconTile.svelte'
+  import { more } from '../ui/moreIcons'
 
   type Props = { call: Call; open: boolean; ontoggle: () => void }
   let { call, open, ontoggle }: Props = $props()
@@ -16,7 +17,7 @@
 
 <section class="flex w-full flex-col gap-3 rounded-[22px] surface p-4" aria-label={title}>
   <div class="flex items-center gap-3">
-    <IconTile icon="phone" tone="violet" size={40} />
+    <IconTile icon={more.phone} tone="violet" size={40} />
     <div class="min-w-0">
       <h3 class="text-16 font-semibold">{title}</h3>
       <p class="text-13 text-muted">{writtenAt(call.startedAt, roughNow(), false)}</p>

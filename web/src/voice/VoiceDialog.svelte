@@ -21,7 +21,7 @@
   const looks = {
     hearing: { icon: 'mic', tone: 'blue', name: t.voice.hearing, by: t.voice.hearingBy },
     speaking: { icon: more.volume, tone: 'violet', name: t.voice.speaking, by: t.voice.speakingBy },
-    live: { icon: 'phone', tone: 'green', name: t.voice.live, by: t.voice.liveBy },
+    live: { icon: more.phone, tone: 'green', name: t.voice.live, by: t.voice.liveBy },
     english: { icon: more.languages, tone: 'orange', name: t.voice.english, by: t.voice.englishBy },
   } as const
 

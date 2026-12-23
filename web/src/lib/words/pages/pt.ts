@@ -90,6 +90,7 @@ const pt = {
     unspeakable: 'Não consegui falar isso agora.',
   },
   call: {
+    phone: 'Ligar',
     title: (name: string) => `Ligação com ${name}`,
     minimize: 'Voltar à conversa sem desligar',
     states: {

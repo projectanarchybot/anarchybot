@@ -89,6 +89,7 @@ const en: PageWords = {
     unspeakable: 'I could not say this now.',
   },
   call: {
+    phone: 'Call',
     title: (name) => `Call with ${name}`,
     minimize: 'Back to the conversation without hanging up',
     states: {
