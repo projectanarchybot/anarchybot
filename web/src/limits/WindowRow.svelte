@@ -1,6 +1,7 @@
 <script lang="ts">
   import { now } from '../lib/clock.svelte'
-  import { daysBetween, shortDay, timeOfDay } from '../lib/format'
+  import { daysBetween, timeOfDay } from '../lib/format'
+  import { shortDay } from '../lib/page-format'
   import type { LimitWindow } from '../lib/protocol'
   import { t } from '../lib/page-texts'
   import Meter from '../ui/Meter.svelte'

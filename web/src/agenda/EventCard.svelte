@@ -1,6 +1,7 @@
 <script lang="ts">
   import { roughNow } from '../lib/clock.svelte'
-  import { dayOf, daysBetween, shortDay, weekdayName } from '../lib/format'
+  import { daysBetween } from '../lib/format'
+  import { dayOf, shortDay, weekdayName } from '../lib/page-format'
   import { t } from '../lib/page-texts'
   import Button from '../ui/Button.svelte'
   import Icon from '../ui/Icon.svelte'

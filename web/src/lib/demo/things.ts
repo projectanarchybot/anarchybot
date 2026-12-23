@@ -1,5 +1,5 @@
 /** The money, the lists and the health of the drawings, and what asking about them does in the demo. */
-import { dateOf } from '../format'
+import { dateOf } from '../page-format'
 import { Refusal, type Item, type ItemQuestion, type KindCount, type ListChange, type Money, type MoneyMonth, type Workspace } from '../protocol'
 import { newId } from '../route'
 import { thing } from './board'

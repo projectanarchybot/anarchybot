@@ -1,7 +1,7 @@
 <script lang="ts">
   import LookPicker from '../agents/LookPicker.svelte'
   import TalkPicker from '../agents/TalkPicker.svelte'
-  import type { NameProblem } from '../lib/agents'
+  import type { NameProblem } from '../lib/page-agents'
   import { t } from '../lib/page-texts'
   import Bot from '../ui/Bot.svelte'
   import Button from '../ui/Button.svelte'

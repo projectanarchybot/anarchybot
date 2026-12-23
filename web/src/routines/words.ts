@@ -1,4 +1,5 @@
-import { daysBetween, list, minutesUntil, timeOfDay } from '../lib/format'
+import { daysBetween, list, timeOfDay } from '../lib/format'
+import { minutesUntil } from '../lib/page-format'
 import type { Routine, When } from '../lib/protocol'
 import { t } from '../lib/page-texts'
 

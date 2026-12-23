@@ -2,7 +2,6 @@
   import { onMount, untrack } from 'svelte'
   import ActivityPill from './conversation/ActivityPill.svelte'
   import Conversation from './conversation/Conversation.svelte'
-  import EmptyProject from './EmptyProject.svelte'
   import LinkPill from './conversation/LinkPill.svelte'
   import { choosable } from './lib/agents'
   import { narrow, provideApp, type App } from './lib/app.svelte'
@@ -46,6 +45,7 @@
   const homePage = later(() => import('./home/HomePage.svelte'))
   const browserPage = later(() => import('./browser/BrowserPage.svelte'))
   const search = later(() => import('./search/Search.svelte'))
+  const emptyProject = lazy(() => import('./EmptyProject.svelte'))
   const openFolder = later(() => import('./folders/FolderPage.svelte'))
   const newConversation = later(() => import('./NewConversation.svelte'))
   const folderDialog = later(() => import('./projects/FolderDialog.svelte'))
@@ -113,6 +113,8 @@
 />
 <svelte:document onvisibilitychange={() => (visible = document.visibilityState === 'visible')} />
 <svelte:head><title>{title ? `${title} | anarchy` : 'anarchy'}</title></svelte:head>
+
+{#snippet blank()}<main class="flex-1 mid:rounded-[24px] mid:surface"></main>{/snippet}
 
 {#snippet routines(shown: NonNullable<typeof workspace>)}
   {#await routinesPage() then { default: RoutinesPage }}<RoutinesPage workspace={shown} />{/await}
@@ -232,9 +234,14 @@
       {:else if app.current}
         <Conversation conversation={app.current} />
       {:else if workspace.project && workspace.conversations.length === 0 && app.participates}
-        <EmptyProject workspace={{ ...workspace, project: workspace.project }} />
+        {const shown = $derived({ ...workspace, project: workspace.project })}
+        {#await emptyProject()}
+          {@render blank()}
+        {:then { default: EmptyProject }}
+          <EmptyProject workspace={shown} />
+        {/await}
       {:else}
-        <main class="flex-1 mid:rounded-[24px] mid:surface"></main>
+        {@render blank()}
       {/if}
     </div>
   {/if}

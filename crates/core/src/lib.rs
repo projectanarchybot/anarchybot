@@ -29,6 +29,7 @@ mod import;
 mod items;
 mod limits;
 mod logins;
+mod long_results;
 mod mail;
 mod memory;
 mod mention;
@@ -48,10 +49,12 @@ mod routines;
 mod secrets;
 mod signin;
 mod skills;
+mod spent;
 mod steering;
 mod steps;
 mod team;
 mod tidying;
+mod together;
 mod toolbox;
 mod triggers;
 mod turn;
@@ -118,6 +121,7 @@ pub use signin::{
 };
 pub use skills::import::{FoundSkill, ImportProblem};
 pub use vault::{Secret, Vault};
+pub use warm::Ahead;
 
 use accounts::Accounts;
 use attachments::Files;
@@ -162,6 +166,8 @@ pub struct Settings {
     pub keys_only: bool,
     /// Claude Code is told of the tools seldom used only when it looks for them.
     pub search_tools: bool,
+    /// When a tool is started before anyone asked for it.
+    pub ahead: Ahead,
     /// How long a turn waits, with its process alive, for the person to answer a request.
     pub approval_wait: Duration,
     /// How long a request can be answered.
@@ -216,6 +222,7 @@ impl Settings {
             sign_in_with: None,
             keys_only: false,
             search_tools: false,
+            ahead: Ahead::default(),
             files: files_in(&data),
             assistant: data.join("assistant"),
             browsing: Browsing::none(&data),
@@ -279,6 +286,7 @@ pub struct Core {
 #[derive(Debug)]
 struct Inner {
     store: Store,
+    ahead: Ahead,
     /// See [`Core::person_names`].
     people: sync::RwLock<Arc<[PersonName]>>,
     engines: Engines,
@@ -375,6 +383,7 @@ impl Core {
             watched_origin: settings.watched_origin,
             store,
             people,
+            ahead: settings.ahead,
             engines: Engines::new(
                 settings.programs,
                 settings.codex_home,

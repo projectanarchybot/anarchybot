@@ -1,5 +1,5 @@
 import type { App } from './app.svelte'
-import { writtenAt } from './format'
+import { writtenAt } from './page-format'
 import { t } from './page-texts'
 
 /** Who changed something and when. `you`: how the person is named where it is said. */

@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Approval } from '../lib/protocol'
-  import { t } from '../lib/texts'
+  import { t } from '../lib/page-texts'
   import IconTile from '../ui/IconTile.svelte'
   import AnswerButtons from './AnswerButtons.svelte'
 

@@ -542,6 +542,7 @@ pub(crate) fn remove(
         "DELETE FROM messages WHERE conversation_id = ?1",
         "DELETE FROM participants WHERE conversation_id = ?1",
         "DELETE FROM sessions WHERE conversation_id = ?1",
+        "DELETE FROM kept_results WHERE conversation_id = ?1",
         "DELETE FROM attachments WHERE conversation_id = ?1",
         "DELETE FROM changes WHERE conversation_id = ?1",
         // The next run starts another.

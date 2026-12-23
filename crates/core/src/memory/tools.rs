@@ -23,7 +23,9 @@ use super::{LONGEST_NOTE, LONGEST_PAGE, fits, foldered, named};
 use crate::{
     CoreError, Event, Inner,
     items::schedule,
-    log, now,
+    log,
+    long_results::{self, Wanted},
+    now,
     prompt::{fitting, marked, one_line, outside_data},
     toolbox::{WAITS, own_reply, own_use},
 };
@@ -149,8 +151,20 @@ impl MemoryRequest {
         own_use(&[SEARCH, READ, PROPOSE], tool, input)
     }
 
+    /// The answer kept that a search asks for the rest of.
+    pub(crate) fn kept(&self) -> Option<(u32, Wanted)> {
+        match self {
+            Self::Search { query, .. } => long_results::asked(query),
+            _ => None,
+        }
+    }
+
     /// The words, the title or the note, as the person is told.
     pub(crate) fn about(&self) -> String {
+        // Going on with what a tool answered is no search of the person's things.
+        if self.kept().is_some() {
+            return String::new();
+        }
         match self {
             Self::Search { query, .. } => query,
             Self::Read { title } => title,
@@ -207,6 +221,11 @@ impl Desk {
 
     pub(crate) fn agent_id(&self) -> &AgentId {
         &self.agent_id
+    }
+
+    /// Absent for a process started ahead.
+    pub(crate) fn turn(&self) -> Option<TurnId> {
+        self.turn
     }
 
     /// Whose memory this reaches now: of whoever wrote what is being answered, and nobody's when

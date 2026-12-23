@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { amountIn, timeOfDay } from '../lib/format'
+  import { timeOfDay } from '../lib/format'
+  import { amountIn } from '../lib/page-format'
   import type { Item } from '../lib/protocol'
   import { t } from '../lib/page-texts'
   import Button from '../ui/Button.svelte'

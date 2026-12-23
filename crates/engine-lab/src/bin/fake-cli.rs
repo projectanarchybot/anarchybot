@@ -244,12 +244,43 @@ impl Turn<'_> {
         (self.call)(tool, &input);
     }
 
+    /// Routines answered in one request, each under the line shown above it. `tangle` leaves
+    /// its line out, so that the answers cannot be told apart.
+    fn answer_each(&self) -> End {
+        let mut requests: Vec<(&str, &str)> = Vec::new();
+        let mut lines = self.prompt.lines();
+        while let Some(line) = lines.next() {
+            if line.starts_with("=== answer ") {
+                let mark = line.trim_end_matches(" (news only)");
+                requests.push((mark, lines.next().unwrap_or_default()));
+            }
+        }
+        for (mark, task) in requests {
+            if task.contains("signed-out") {
+                return End::SignedOut;
+            }
+            if task.contains("tangle") {
+                continue;
+            }
+            (self.say)(&format!("{mark}\n"));
+            match task.strip_prefix("echo ") {
+                Some(text) => (self.say)(text),
+                None => (self.say)("NOTHING"),
+            }
+            (self.say)("\n");
+        }
+        End::Completed
+    }
+
     fn run(&self) -> End {
         if self.prompt.starts_with("<outside-data-")
             && let Some(data) = outside(self.prompt)
         {
             self.short_request(data);
             return End::Completed;
+        }
+        if self.prompt.contains("requests came due at the same time") {
+            return self.answer_each();
         }
         // What it is told after a limit cut it: the session says whether it is the same one.
         if self.prompt.contains("cut by a usage limit") {

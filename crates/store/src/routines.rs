@@ -1,5 +1,7 @@
 //! What the team does without being asked: when each routine runs, and how its runs went.
 
+use std::collections::HashMap;
+
 use rusqlite::{
     Connection, OptionalExtension, Row, ToSql, params,
     types::{FromSql, FromSqlError, FromSqlResult, ValueRef},
@@ -496,6 +498,51 @@ impl Store {
         let change = move |connection: &Connection| fire(connection, &firing);
         self.writer.write(change).await
     }
+
+    /// [`Store::fire_routine`] for routines of one agent whose time came together, those of one
+    /// owner in one project to be answered in one request.
+    ///
+    /// # Errors
+    ///
+    /// Fails when there is no such routine.
+    pub async fn fire_routines_together(
+        &self,
+        firings: Vec<Firing>,
+    ) -> Result<Vec<Fired>, StoreError> {
+        let change = move |connection: &Connection| fire_together(connection, &firings);
+        self.writer.write(change).await
+    }
+}
+
+/// Fires each, and has those of one owner in one project answered together: the turn of the first
+/// answers the others too.
+fn fire_together(connection: &Connection, firings: &[Firing]) -> Result<Vec<Fired>, StoreError> {
+    let mut leads = HashMap::new();
+    let mut fired = Vec::with_capacity(firings.len());
+    for firing in firings {
+        let one = fire(connection, firing)?;
+        if let Fired::Started {
+            conversation_id, ..
+        } = &one
+        {
+            let sql = "SELECT r.project_id, r.person_id, t.id FROM routines r
+                JOIN turns t ON t.conversation_id = ?2 AND t.state = 'queued' WHERE r.id = ?1";
+            let (project, owner, turn): (ProjectId, PersonId, i64) = connection
+                .prepare_cached(sql)?
+                .query_row(params![firing.routine_id, conversation_id], |row| {
+                    Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+                })?;
+            let lead = *leads.entry((project, owner)).or_insert(turn);
+            if lead != turn {
+                let sql = "UPDATE turns SET joined = ?2 WHERE id = ?1";
+                connection
+                    .prepare_cached(sql)?
+                    .execute(params![turn, lead])?;
+            }
+        }
+        fired.push(one);
+    }
+    Ok(fired)
 }
 
 fn fire(connection: &Connection, firing: &Firing) -> Result<Fired, StoreError> {

@@ -15,6 +15,7 @@ use anarchy_store::{
     Profile, ProjectId, ProposalAnswer, ProviderId, PushSubscription, Role, RoutineId, StoreError,
 };
 use axum::extract::ws::{Utf8Bytes, close_code};
+use tokio_util::task::AbortOnDropHandle;
 
 use crate::{
     App, folders, http,
@@ -45,6 +46,8 @@ pub(crate) struct Session {
     /// Where its new conversations go.
     project: Option<ProjectId>,
     seen: Instant,
+    /// The engine being started for the conversation on screen, given up when the tab looks away.
+    opening: Option<AbortOnDropHandle<()>>,
 }
 
 impl Drop for Session {
@@ -63,6 +66,7 @@ impl Session {
             origin,
             project: None,
             seen: Instant::now(),
+            opening: None,
         }
     }
 
@@ -491,8 +495,12 @@ impl Session {
                 self.tab.watching(conversation_id.clone());
                 // Notices go to the owner, and only what the owner has on screen holds them.
                 if self.who.role == Role::Owner {
-                    core.watching(self.tab.id(), conversation_id);
+                    core.watching(self.tab.id(), conversation_id.clone());
                 }
+                // Who only reads asks for nothing.
+                self.opening = conversation_id
+                    .filter(|_| self.who.role != Role::Viewer)
+                    .map(|id| core.open_ahead(id, self.who.person.clone()));
             }
             Command::Home => {
                 let home = core.home(self.project()?, self.who.person.clone()).await?;

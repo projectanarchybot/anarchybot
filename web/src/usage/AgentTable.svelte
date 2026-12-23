@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { modelName } from '../lib/agents'
-  import { workTime } from '../lib/format'
+  import { modelName } from '../lib/page-agents'
+  import { workTime } from '../lib/page-format'
   import { t } from '../lib/page-texts'
   import { engineNames } from '../lib/texts'
   import Meter from '../ui/Meter.svelte'

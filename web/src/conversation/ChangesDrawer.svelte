@@ -12,6 +12,7 @@
   import Button from '../ui/Button.svelte'
   import ChangeMeter from '../ui/ChangeMeter.svelte'
   import Icon from '../ui/Icon.svelte'
+  import { more } from '../ui/moreIcons'
   import IconButton from '../ui/IconButton.svelte'
   import LineCount from '../ui/LineCount.svelte'
   import { modal } from '../ui/modal'
@@ -143,7 +144,7 @@
       {#each changes.files as file (file.path)}
         <section class="flex-none overflow-hidden rounded-[18px] surface">
           <h3 class="flex h-13 items-center gap-2.5 px-4 font-medium">
-            <Icon name="fileCode" class="text-muted" />
+            <Icon name={more.fileCode} class="text-muted" />
             <FileName {file} />
             <ChangeMeter added={file.added} removed={file.removed} />
           </h3>
