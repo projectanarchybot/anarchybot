@@ -248,25 +248,6 @@ const en: PageWords = {
       },
     },
   },
-  /** Routines offered ready, for the person to switch on. */
-  readyRoutines: {
-    morning: {
-      name: 'Morning summary',
-      task: 'Tell me what I have today: the events of the calendar, what is due and what is late. Begin with what has an hour and be brief.',
-    },
-    evening: {
-      name: 'Evening summary',
-      task: 'Tell me what was done today, what was left behind and what I have tomorrow. Be brief.',
-    },
-    week: {
-      name: 'Plan the week',
-      task: 'Look at the calendar and at what is due in the next seven days. Point out the full days, the clashes and the free time, and suggest when to do what is pending.',
-    },
-    meetings: {
-      name: 'Prepare for meetings',
-      task: 'Look at the meetings of today. For each one, say the time, the place and what to prepare, with what you already know about the matter. If there is none, say only that.',
-    },
-  },
   /** Takes a ready one to begin from. */
   use: 'Use',
   useNamed: (name: string) => `Use ${name}`,
@@ -367,6 +348,8 @@ const en: PageWords = {
       mail: { name: 'E-mail summary', task: 'Read the new e-mail and sum up what asks for an answer.' },
       bills: { name: 'Bills coming due', task: 'Say which bills come due in the next days.' },
       night: { name: 'Evening summary', task: 'Tell what was done today and what was left for tomorrow.' },
+      week: { name: 'Plan the week', task: 'Look at the calendar and at what is due in the next seven days. Point out the full days, the clashes and the free time, and suggest when to do what is pending.' },
+      meetings: { name: 'Prepare for meetings', task: 'Look at the meetings of today. For each one, say the time, the place and what to prepare, with what you already know about the matter. If there is none, say only that.' },
       study: { name: 'Time to study', task: 'Look at the Study list and say what to study today, in a few lines. If it is empty, ask what to study.' },
       words: { name: 'Words to review', task: 'Bring back up to five words of the Words list, one at a time, to use in a sentence. If it is empty, say only that.' },
       news: {

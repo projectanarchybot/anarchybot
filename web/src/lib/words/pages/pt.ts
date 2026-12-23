@@ -249,25 +249,6 @@ const pt = {
       },
     },
   },
-  /** Routines offered ready, for the person to switch on. */
-  readyRoutines: {
-    morning: {
-      name: 'Resumo da manhã',
-      task: 'Diga o que tenho hoje: os eventos da agenda, o que vence e o que ficou atrasado. Comece pelo que tem hora marcada e seja breve.',
-    },
-    evening: {
-      name: 'Resumo da noite',
-      task: 'Diga o que foi feito hoje, o que ficou para trás e o que tenho amanhã. Seja breve.',
-    },
-    week: {
-      name: 'Planejar a semana',
-      task: 'Olhe a agenda e o que vence nos próximos sete dias. Aponte os dias cheios, os conflitos e o tempo livre, e sugira quando fazer o que está pendente.',
-    },
-    meetings: {
-      name: 'Preparar reuniões',
-      task: 'Veja as reuniões de hoje. Para cada uma, diga a hora, o lugar e o que preparar, com o que você já sabe do assunto. Se não houver nenhuma, diga só isso.',
-    },
-  },
   /** Takes a ready one to begin from. */
   use: 'Usar',
   useNamed: (name: string) => `Usar ${name}`,
@@ -368,6 +349,8 @@ const pt = {
       mail: { name: 'Resumo do e-mail', task: 'Leia os e-mails novos e resuma o que pede resposta.' },
       bills: { name: 'Contas que vencem', task: 'Diga quais contas vencem nos próximos dias.' },
       night: { name: 'Resumo da noite', task: 'Conte o que foi feito hoje e o que ficou para amanhã.' },
+      week: { name: 'Planejar a semana', task: 'Olhe a agenda e o que vence nos próximos sete dias. Aponte os dias cheios, os conflitos e o tempo livre, e sugira quando fazer o que está pendente.' },
+      meetings: { name: 'Preparar reuniões', task: 'Veja as reuniões de hoje. Para cada uma, diga a hora, o lugar e o que preparar, com o que você já sabe do assunto. Se não houver nenhuma, diga só isso.' },
       study: { name: 'Hora de estudar', task: 'Veja a lista Estudos e diga o que estudar hoje, em poucas linhas. Se estiver vazia, pergunte o que estudar.' },
       words: { name: 'Rever palavras', task: 'Traga de volta até cinco palavras da lista Palavras, uma de cada vez, para usar numa frase. Se estiver vazia, diga só isso.' },
       news: {
