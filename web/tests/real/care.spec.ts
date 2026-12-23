@@ -7,15 +7,18 @@ import { begin, createAgent, enter, go, test } from './server'
 const card = (page: Page, name: string) => page.getByRole('region', { name })
 const dialog = (page: Page, name: string | RegExp) => page.getByRole('dialog', { name })
 
+/** The checks start programs of the system, slow on a busy one. */
+const CHECKED = { timeout: 20_000 }
+
 test('the disk, the checks and the tools are told by the real server', async ({ page, server }) => {
   const problems = problemsOf(page)
   await enter(page, server)
   await go(page, '#/configuracoes')
   await expect(card(page, 'Espaço')).toContainText('Só sai o que dá para fazer de novo.')
-  await expect(card(page, 'Tudo certo?')).toContainText('em ordem')
+  await expect(card(page, 'Tudo certo?')).toContainText('em ordem', CHECKED)
   await expect(card(page, 'Ferramentas em dia')).toContainText('Claude Code 9.9')
   await card(page, 'Tudo certo?').getByRole('button', { name: 'Verificar' }).click()
-  await expect(card(page, 'Tudo certo?')).toContainText('em ordem')
+  await expect(card(page, 'Tudo certo?')).toContainText('em ordem', CHECKED)
   expect(problems).toEqual([])
 })
 
