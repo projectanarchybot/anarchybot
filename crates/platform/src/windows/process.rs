@@ -1,14 +1,7 @@
 //! A program and everything it starts, ended together: here, a Job Object that kills what is in
 //! it when closed. The program is in the job before it runs, so nothing it starts escapes.
 
-use std::{
-    ffi::OsString,
-    fs::File,
-    io,
-    os::windows::process::CommandExt,
-    path::Path,
-    process::{ExitStatus, Stdio},
-};
+use std::{io, os::windows::process::CommandExt, process::ExitStatus};
 
 use process_wrap::tokio::{ChildWrapper, CommandWrap, CreationFlags, JobObject, KillOnDrop};
 use tokio::process::{ChildStderr, ChildStdin, ChildStdout, Command};
@@ -115,22 +108,7 @@ pub fn end_all_with_this() -> io::Result<()> {
     Ok(())
 }
 
-/// Starts a program that goes on after this one: no window, no console of this one, nothing typed
-/// here reaching it. What it says goes wrong is written to `errors`.
-///
-/// # Errors
-///
-/// Fails when it cannot be started.
-pub fn start_apart(
-    program: &Path,
-    args: &[OsString],
-    errors: File,
-) -> io::Result<std::process::Child> {
-    std::process::Command::new(program)
-        .args(args)
-        .creation_flags(CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(errors)
-        .spawn()
+/// Has a program that is to go on after this one have no window and no console of this one.
+pub(crate) fn apart(command: &mut std::process::Command) {
+    command.creation_flags(CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP);
 }

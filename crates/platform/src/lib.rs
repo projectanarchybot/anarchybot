@@ -7,7 +7,9 @@ mod system;
 
 pub use system::{chromium, files, machine, process, program, signals};
 
+pub use apart::start_apart;
 pub use driven::Driven;
 
+mod apart;
 mod driven;
 pub mod env;

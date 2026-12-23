@@ -93,6 +93,16 @@ async fn serving(folders: Folders, https: &Https) -> Result<Running> {
     Running::configured(folders, config).await
 }
 
+/// A server with a certificate of the person, good until long after the test.
+async fn with_own_files() -> Result<(Signer, Leaf, Https, Running)> {
+    let signer = Signer::new()?;
+    let folders = Folders::new()?;
+    let leaf = signer.leaf(NAME, (2020, 2090))?;
+    let https = settings(files(&folders, &leaf)?)?;
+    let running = serving(folders, &https).await?;
+    Ok((signer, leaf, https, running))
+}
+
 /// The files of a certificate of the person, in the folder of a test.
 fn files(folders: &Folders, leaf: &Leaf) -> Result<CertificateSource> {
     let chain = folders.root.path().join("chain.pem");
@@ -219,10 +229,7 @@ impl Running {
 
 #[tokio::test]
 async fn the_program_serves_https_and_each_port_its_own_address() -> Result<()> {
-    let signer = Signer::new()?;
-    let folders = Folders::new()?;
-    let https = settings(files(&folders, &signer.leaf(NAME, (2020, 2090))?)?)?;
-    let running = serving(folders, &https).await?;
+    let (signer, _, https, running) = with_own_files().await?;
     let secure = trusting(&signer.der)?;
     let name = format!("{NAME}:{}", https.port);
     let origin = format!("https://{name}");
@@ -291,10 +298,7 @@ async fn closed(mut stream: impl AsyncRead + Unpin, patience: Duration) -> Resul
 
 #[tokio::test]
 async fn strangers_cost_little() -> Result<()> {
-    let signer = Signer::new()?;
-    let folders = Folders::new()?;
-    let https = settings(files(&folders, &signer.leaf(NAME, (2020, 2090))?)?)?;
-    let running = serving(folders, &https).await?;
+    let (signer, _, https, running) = with_own_files().await?;
     let secure = trusting(&signer.der)?;
     let tcp = async || TcpStream::connect((Ipv4Addr::LOCALHOST, https.port)).await;
 
@@ -332,11 +336,7 @@ async fn strangers_cost_little() -> Result<()> {
 
 #[tokio::test]
 async fn files_that_change_are_read_again() -> Result<()> {
-    let signer = Signer::new()?;
-    let folders = Folders::new()?;
-    let first = signer.leaf(NAME, (2020, 2090))?;
-    let https = settings(files(&folders, &first)?)?;
-    let running = serving(folders, &https).await?;
+    let (signer, first, https, running) = with_own_files().await?;
     assert_eq!(served(https.port).await?, first.der);
 
     let second = signer.leaf(NAME, (2021, 2091))?;

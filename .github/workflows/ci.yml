@@ -76,7 +76,7 @@ jobs:
           cd "$folder"
           curl -sSfLO "https://github.com/letsencrypt/pebble/releases/download/v2.10.3/$asset"
           echo "$sum  $asset" | sha256sum --check
-          if [[ $asset == *.zip ]]; then unzip -q "$asset"; else tar -xzf "$asset"; fi
+          if [[ $asset == *.zip ]]; then 7z x "$asset" > /dev/null; else tar -xzf "$asset"; fi
           program=$(find "$folder" -type f \( -name pebble -o -name pebble.exe \))
           if [[ $RUNNER_OS == Windows ]]; then program=$(cygpath -w "$program"); fi
           echo "PEBBLE=$program" >> "$GITHUB_ENV"

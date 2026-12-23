@@ -12,7 +12,7 @@ use std::{
     time::Duration,
 };
 
-use anarchy_platform::{files::create_private_folder, process, program, signals};
+use anarchy_platform::{files::create_private_folder, program, signals, start_apart};
 use anarchy_server::{check, link};
 use anyhow::{Context, Result, bail};
 
@@ -120,7 +120,7 @@ fn start(asked: &Asked) -> Result<()> {
         fs::create_dir_all(&project)?;
         args.extend(["--project".into(), project.into()]);
     }
-    let mut server = process::start_apart(&env::current_exe()?, &args, errors)?;
+    let mut server = start_apart(&env::current_exe()?, &args, errors)?;
     for _ in 0..LOOKS {
         if check(asked.port).is_ok() {
             return Ok(());

@@ -12,7 +12,7 @@ use std::{
 use anarchy_platform::files;
 use anarchy_tools::provider;
 use anyhow::{Context, Result};
-use jiff::{Timestamp, civil::DateTime, tz::TimeZone};
+use jiff::{civil::DateTime, tz::TimeZone};
 use rcgen::{CertificateParams, CustomExtension, KeyPair};
 use rustls::{
     ServerConfig,
@@ -368,8 +368,7 @@ fn time(tag: u8, written: &[u8]) -> Option<SystemTime> {
     };
     let whole = format!("{century}{written}");
     let time = DateTime::strptime("%Y%m%d%H%M%SZ", whole).ok()?;
-    let time: Timestamp = TimeZone::UTC.to_timestamp(time).ok()?;
-    Some(time.into())
+    TimeZone::UTC.to_timestamp(time).ok()?.try_into().ok()
 }
 
 #[cfg(test)]
