@@ -7,15 +7,15 @@
   import Agreed from './Agreed.svelte'
   import Controls from './Controls.svelte'
 
-  /** `controls` where nothing else on the screen passes the word on or ends it. */
-  type Props = { meeting: Meeting; controls?: boolean }
-  let { meeting, controls = true }: Props = $props()
+  /** `controls` where nothing else passes the word on or ends it, `headed` where the agenda is not already named above. */
+  type Props = { meeting: Meeting; controls?: boolean; headed?: boolean }
+  let { meeting, controls = true, headed = true }: Props = $props()
 
   const shown = $derived((meeting.shown ?? []).map((body, at) => ({ id: at + 1, body })))
 </script>
 
 <section class="aside-card gap-0.5!" aria-labelledby="meeting-agenda">
-  <h2 class="flex h-8 items-center text-16 font-semibold" id="meeting-agenda">{t.meetings.agenda}</h2>
+  <h2 class={headed ? 'flex h-8 items-center text-16 font-semibold' : 'sr-only'} id="meeting-agenda">{t.meetings.agenda}</h2>
   <Agenda {meeting} />
 </section>
 {#if shown.length > 0}

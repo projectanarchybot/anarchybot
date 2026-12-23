@@ -1129,6 +1129,15 @@ screens.push(
     { name: 'reuniao-voz', prepare: speaking },
     { name: 'tablet-reuniao-voz', size: tablet, prepare: speaking },
     { name: 'celular-reuniao-voz', size: phone, prepare: speaking },
+    {
+      name: 'celular-reuniao-voz-pauta',
+      size: phone,
+      prepare: async (page: Page) => {
+        await speaking(page)
+        await press(page, 'Ver a pauta')
+        await expect(page.getByRole('region', { name: 'Pauta' })).toBeVisible()
+      },
+    },
   ].map((screen): Screen => ({ ...screen, path: '/?scene=meet&voice=on&call=speaking#/reuniao/loja', setup: atMeetingDay })),
 )
 

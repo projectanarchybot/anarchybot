@@ -11,6 +11,9 @@ export function placeOf(meeting: Meeting): string {
   return at < 0 ? meeting.title : t.meetings.place(meeting.topics[at]!.title, at + 1, meeting.topics.length)
 }
 
+/** The minutes of the agenda that are still to come. */
+export const minutesLeft = (meeting: Meeting): number => meeting.topics.filter((topic) => topic.state !== 'done').reduce((sum, topic) => sum + topic.minutes, 0)
+
 /** A day due, as said after a name: "hoje", "quarta", or the date when far. `day` is `YYYY-MM-DD`. */
 export function dueDay(day: string, now: number): string {
   const at = dayStart(day)

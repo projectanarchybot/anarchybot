@@ -4,7 +4,6 @@
   // Only in the call of a group, which is its meeting.
   const round = lazy(() => import('../meetings/Round.svelte'))
   const side = lazy(() => import('../meetings/Side.svelte'))
-  const agendaDialog = lazy(() => import('../meetings/AgendaDialog.svelte'))
   const openPoint = lazy(() => import('../meetings/OpenPoint.svelte'))
 </script>
 
@@ -15,7 +14,7 @@
   import { stopwatch } from '../lib/format'
   import { t } from '../lib/page-texts'
   import { conversationHref } from '../lib/route'
-  import { placeOf } from '../meetings/words'
+  import { minutesLeft, placeOf } from '../meetings/words'
   import ApprovalCard from '../conversation/ApprovalCard.svelte'
   import Composer from '../conversation/Composer.svelte'
   import { describe, doing } from '../conversation/describe'
@@ -51,7 +50,9 @@
   const speaker = $derived(meeting ? (spoke ?? meeting.chair) : call.agentId)
   const agent = $derived(app.agent(speaker))
   const asks = $derived(meeting?.asking ? meeting.points.findLast((point) => point.kind === 'open') : undefined)
+  /** On a phone the agenda takes the place of who speaks. */
   let seeing = $state(false)
+  const agenda = $derived(narrow.current && seeing ? meeting : undefined)
   const back = $derived(conversationHref(conversation.id))
   let writing = $state(false)
   let field = $state<HTMLTextAreaElement>()
@@ -146,11 +147,13 @@
         <IconButton icon="chevronDown" label={t.call.minimize} size={44} iconSize={22} href={back} />
       {/if}
       <div class="min-w-0 flex-1 max-mid:text-center">
-        <p class="truncate text-18 font-semibold max-mid:text-16">{meeting?.title ?? agent.name}</p>
-        <p class="truncate text-13 text-muted">{narrow.current ? (meeting ? placeOf(meeting) : stopwatch(call.time)) : conversation.title}</p>
+        <p class="truncate text-18 font-semibold max-mid:text-16">{agenda ? t.meetings.agenda : (meeting?.title ?? agent.name)}</p>
+        <p class="truncate text-13 text-muted">
+          {#if agenda}{t.meetings.left(minutesLeft(agenda))}{:else if narrow.current}{meeting ? placeOf(meeting) : stopwatch(call.time)}{:else}{conversation.title}{/if}
+        </p>
       </div>
       {#if narrow.current && meeting}
-        <IconButton icon="menu" label={t.meetings.seeAgenda} size={44} onclick={() => (seeing = true)} />
+        <IconButton icon="menu" label={t.meetings.seeAgenda} size={44} pressed={seeing} onclick={() => (seeing = !seeing)} />
       {:else if narrow.current}
         <span class="size-11 flex-none"></span>
       {:else}
@@ -161,7 +164,12 @@
 
     <!-- svelte-ignore a11y_no_noninteractive_tabindex (reachable by keyboard so it can be scrolled) -->
     <div class="flex min-h-0 flex-1 flex-col items-center gap-5 overflow-y-auto px-7" role="region" aria-label={t.call.title(agent.name)} tabindex="0">
-      <div class="my-auto flex w-full flex-col items-center gap-5 py-3">
+      {#if agenda}
+        <div class="-mx-3 flex w-[calc(100%+24px)] flex-col gap-3 pb-3">
+          {#await side() then { default: Side }}<Side meeting={agenda!} controls={false} headed={false} />{/await}
+        </div>
+      {/if}
+      <div class={['my-auto w-full flex-col items-center gap-5 py-3', agenda ? 'hidden' : 'flex']}>
         <Face {agent} {call} width={meeting ? (narrow.current ? 250 : 290) : undefined} />
         {#if meeting}
           <p class="text-14 text-muted">{agent.role ? t.meetings.named(agent.name, agent.role.toLocaleLowerCase(t.language)) : agent.name}</p>
@@ -176,21 +184,23 @@
           {#if call.state === 'calling' || call.state === 'onHold'}
             <p class="text-13 font-medium text-muted" aria-hidden="true">{t.call.states[call.state]}</p>
           {/if}
-          <!-- Read by the eyes only: the voice is saying it. -->
-          <div class="w-full max-w-150 text-center text-[24px] leading-[34px] font-medium max-mid:text-20 max-mid:leading-7" aria-hidden="true">
-            {#if call.current}
-              <p>{call.current.text}</p>
-            {:else if narrow.current}
-              <p>{call.said}</p>
-            {/if}
-            {#if call.next}<p class="text-outline">{call.next.text}</p>{/if}
-          </div>
-          {#if call.endingSoon !== undefined}<p class="text-13 text-muted">{t.call.endingSoon(call.endingSoon)}</p>{/if}
+          <!-- What only the person can settle takes the place of what is being said. -->
           {#if asks}
-            <div class="w-full max-w-105">
+            <div class="w-full max-w-150">
               {#await openPoint() then { default: OpenPoint }}<OpenPoint {conversation} point={asks!} centered />{/await}
             </div>
+          {:else}
+            <!-- Read by the eyes only: the voice is saying it. -->
+            <div class="w-full max-w-150 text-center text-[24px] leading-[34px] font-medium max-mid:text-20 max-mid:leading-7" aria-hidden="true">
+              {#if call.current}
+                <p>{call.current.text}</p>
+              {:else if narrow.current}
+                <p>{call.said}</p>
+              {/if}
+              {#if call.next}<p class="text-outline">{call.next.text}</p>{/if}
+            </div>
           {/if}
+          {#if call.endingSoon !== undefined}<p class="text-13 text-muted">{t.call.endingSoon(call.endingSoon)}</p>{/if}
         {/if}
       </div>
       {#if narrow.current && !meeting}
@@ -230,7 +240,7 @@
           />
         </div>
       {/if}
-      {#if meeting && !call.problem}
+      {#if meeting && !call.problem && !agenda}
         {#await round() then { default: Round }}<Round {conversation} {meeting} {speaker} />{/await}
       {/if}
       {#if !call.problem}
@@ -258,6 +268,3 @@
   {/if}
 </div>
 
-{#if seeing && meeting}
-  {#await agendaDialog() then { default: AgendaDialog }}<AgendaDialog {meeting} onclose={() => (seeing = false)} />{/await}
-{/if}
