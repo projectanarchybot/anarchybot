@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { useApp } from '../lib/app.svelte'
+  import { narrow, useApp } from '../lib/app.svelte'
   import { Asking } from '../lib/asking.svelte'
   import type { BotDownload } from '../lib/protocol'
   import { agentHref, newId } from '../lib/route'
@@ -56,7 +56,8 @@
   <LockNote text={t.sharing.never} />
   {#if asking.failure}<Alert>{asking.failure}</Alert>{/if}
   {#snippet actions()}
-    <Button look="quiet" onclick={onclose}>{t.cancel}</Button>
+    <!-- A phone has no room for the three: the sheet closes by a touch outside, as the other dialogs do. -->
+    {#if !narrow.current}<Button look="quiet" onclick={onclose}>{t.cancel}</Button>{/if}
     <Button aria-busy={asking.busy} onclick={duplicate}>{t.sharing.duplicate}</Button>
     <Button look="strong" class="h-10 px-4.5" aria-busy={asking.busy} onclick={download}>{t.sharing.download}</Button>
   {/snippet}
