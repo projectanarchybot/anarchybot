@@ -615,6 +615,9 @@ impl Session {
             } => {
                 let (id, project) = (conversation_id.clone(), self.project()?);
                 core.spoke_from(id.clone(), Some(self.who.browser.clone()));
+                if message.driving {
+                    core.driving(id.clone());
+                }
                 let request = self.said(message);
                 if keeps_nothing {
                     let person = self.who.person.clone();

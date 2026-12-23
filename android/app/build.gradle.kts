@@ -68,6 +68,12 @@ dependencies {
     implementation(libs.zxing)
     implementation(libs.unifiedpush)
     implementation(libs.profileinstaller)
+    implementation(libs.media3.session)
+    implementation(libs.media3.exoplayer)
+    implementation(libs.media3.okhttp)
+    implementation(libs.car.app)
+    implementation(libs.car.app.projected)
+    implementation(libs.telecom)
     baselineProfile(project(":benchmark"))
 
     androidTestImplementation(platform(libs.compose.bom))

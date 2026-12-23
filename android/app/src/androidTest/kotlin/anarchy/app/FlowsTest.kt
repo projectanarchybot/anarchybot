@@ -3,6 +3,7 @@
 // `adb reverse` brings it to the port `behind` of the device.
 package anarchy.app
 
+import anarchy.app.notify.Alive
 import android.Manifest
 import android.app.ActivityManager
 import android.content.Intent
@@ -53,7 +54,7 @@ class FlowsTest {
 
     @get:Rule
     val notices: GrantPermissionRule =
-        GrantPermissionRule.grant(Manifest.permission.POST_NOTIFICATIONS)
+        GrantPermissionRule.grant(Manifest.permission.POST_NOTIFICATIONS, Manifest.permission.RECORD_AUDIO)
 
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val arguments = InstrumentationRegistry.getArguments()
@@ -142,6 +143,7 @@ class FlowsTest {
             turning()
             largeLetters()
             answeringFromANotice()
+            inTheCar()
             leaving()
         }
     }
@@ -265,29 +267,45 @@ class FlowsTest {
         }
     }
 
-    private fun answeringFromANotice() {
-        instrumentation.runOnMainSync { graph.choices.keepOpen(true) }
+    /** The link kept while the app is not seen, so that notices are the way. */
+    private fun keepOpen(on: Boolean) =
         instrumentation.runOnMainSync {
-            anarchy.app.notify.Alive
-                .start(context)
+            graph.choices.keepOpen(on)
+            if (on) Alive.start(context) else Alive.stop(context)
         }
+
+    private fun leaveTheScreen() {
+        device.pressHome()
+        // The screen takes its time to leave, and a request seen on it makes no notice.
+        until("the app is still in front") { !graph.visible }
+    }
+
+    /** Back to the screen that was there, not to a second one over it. */
+    private fun comeBack() =
+        context.startActivity(
+            Intent(context, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+        )
+
+    private fun firstTalk() =
+        requireNotNull(
+            graph.session
+                ?.state
+                ?.value
+                ?.workspace
+                ?.conversations
+                ?.firstOrNull(),
+        ).id
+
+    private fun answeringFromANotice() {
+        keepOpen(true)
         tap(hasText(words.apps["conversas"]!!))
         tap(hasText("Nina"))
         say("echo pronto")
         await(hasText("pronto"))
-        device.pressHome()
-        // The screen takes its time to leave, and a request seen on it makes no notice.
-        until("the app is still in front") { !graph.visible }
+        leaveTheScreen()
         // Asked when nobody is looking.
-        val talk =
-            requireNotNull(
-                graph.session
-                    ?.state
-                    ?.value
-                    ?.workspace
-                    ?.conversations
-                    ?.firstOrNull(),
-            ).id
+        val talk = firstTalk()
         graph.tell { send(talk, "use bash make") }
         device.openNotification()
         val button =
@@ -296,16 +314,22 @@ class FlowsTest {
         requireNotNull(button) { "no notice with a button to answer" }.click()
         until("the request was not answered") { stillAsked()?.isEmpty() == true }
         device.pressBack()
-        // Back to the screen that was there, not to a second one over it.
-        context.startActivity(
-            Intent(context, MainActivity::class.java)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
-        )
-        instrumentation.runOnMainSync {
-            graph.choices.keepOpen(false)
-            anarchy.app.notify.Alive
-                .stop(context)
-        }
+        comeBack()
+        keepOpen(false)
+        await(tag("ask"))
+    }
+
+    private fun inTheCar() {
+        val car = FromTheCar(instrumentation, ::until)
+        val talk = firstTalk()
+        car.playsWhatThereIsToHear()
+        car.calls(talk, "Nina")
+        graph.driving = { true }
+        keepOpen(true)
+        leaveTheScreen()
+        car.answersNotices(talk)
+        comeBack()
+        keepOpen(false)
         await(tag("ask"))
     }
 

@@ -202,3 +202,35 @@ data class Home(
     val ready: List<Ready> = emptyList(),
     val coming: List<Coming> = emptyList(),
 )
+
+/** One thing to hear, spoken by the server at `/listen/{id}`. */
+@Serializable
+data class Piece(
+    val id: String,
+    val title: String = "",
+    val agentId: String? = null,
+)
+
+@Serializable
+data class HeardGroup(
+    val kind: String,
+    val at: Long = 0,
+    val pieces: List<Piece> = emptyList(),
+)
+
+@Serializable
+data class Listening(
+    /** Whether the server can speak them. */
+    val voice: Boolean = false,
+    val groups: List<HeardGroup> = emptyList(),
+)
+
+/** What the server tells of the call of this app. Its sound comes apart, in binary frames. */
+@Serializable
+data class CallNews(
+    val callId: String,
+    val news: String,
+    val state: String? = null,
+    val number: Int = 0,
+    val text: String = "",
+)

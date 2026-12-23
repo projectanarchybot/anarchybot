@@ -21,6 +21,10 @@ sealed interface Frame {
         val body: JsonObject,
     ) : Frame
 
+    class Call(
+        val news: CallNews,
+    ) : Frame
+
     class Look(
         val setting: String,
         val value: String,
@@ -104,6 +108,7 @@ val EVENTS_READ =
         "reply",
         "appearance",
         "workspace",
+        "call",
         "conversation",
         "team",
         "title",
@@ -142,6 +147,7 @@ fun frameOf(text: String): Frame? {
             )
         "appearance" -> Frame.Look(json.need("setting"), json.need("value"))
         "workspace" -> Frame.Teams(json.read("workspace", Workspace.serializer()))
+        "call" -> Frame.Call(Wire.decodeFromJsonElement(CallNews.serializer(), json))
         null -> null
         else -> changeOf(type, json)
     }

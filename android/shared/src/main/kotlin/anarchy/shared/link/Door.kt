@@ -73,6 +73,9 @@ class Door(
         path: String,
     ): Request.Builder = Request.Builder().url("$origin$path").header("Origin", origin)
 
+    /** What proves who asks, for whoever fetches from the server by another client. */
+    fun proof(server: Server): Map<String, String> = mapOf("Origin" to server.origin, "Cookie" to server.cookie)
+
     private fun headers(server: Server) = Headers.headersOf("Origin", server.origin, "Cookie", server.cookie)
 
     fun request(
