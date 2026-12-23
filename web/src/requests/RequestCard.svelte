@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { lineOf } from '../conversation/adjusted'
   import { asking, sends } from '../conversation/describe'
   import { narrow, useApp } from '../lib/app.svelte'
   import { now } from '../lib/clock.svelte'
@@ -28,7 +29,7 @@
     return left ? `${agent.name}, ${left.toLowerCase()}` : agent.name
   })
   // What will be done is read before saying yes: a phone leaves out only the reason.
-  const what = $derived(out ? approval.command : (approval.command ?? approval.target))
+  const what = $derived(approval.change ? lineOf(approval.change) : out ? approval.command : (approval.command ?? approval.target))
   const why = $derived(narrow.current ? undefined : approval.reason)
 </script>
 

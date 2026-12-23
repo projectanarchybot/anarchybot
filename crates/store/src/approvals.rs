@@ -483,6 +483,15 @@ fn many(connection: &Connection, which: &str, params: impl Params) -> rusqlite::
 }
 
 fn read_asked(row: &Row<'_>) -> rusqlite::Result<Asked> {
+    let kind = row.get(7)?;
+    let mut command: Option<String> = row.get(9)?;
+    let mut change = None;
+    // A change of the program is kept where a command is, and told apart.
+    if kind == StepKind::Adjust {
+        change = command
+            .take()
+            .and_then(|written| serde_json::from_str(&written).ok());
+    }
     Ok(Asked {
         project_id: row.get(0)?,
         title: row.get(1)?,
@@ -492,9 +501,10 @@ fn read_asked(row: &Row<'_>) -> rusqlite::Result<Asked> {
         at: row.get(5)?,
         approval: Approval {
             id: row.get(6)?,
-            kind: row.get(7)?,
+            kind,
             target: row.get(8)?,
-            command: row.get(9)?,
+            command,
+            change,
             reason: row.get(10)?,
             expires_at: row.get(11)?,
             answer: row.get(12)?,

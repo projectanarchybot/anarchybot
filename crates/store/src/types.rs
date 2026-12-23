@@ -6,7 +6,7 @@ use rusqlite::{
 };
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de::Error};
 
-use crate::{KeptBriefing, Over, Recalled, StepBrief, Via};
+use crate::{Adjustment, KeptBriefing, Over, Recalled, StepBrief, Via};
 
 const LONGEST_ID: usize = 64;
 
@@ -328,6 +328,8 @@ text_enums! {
         Fill = "fill",
         /// What only the person does in the browser.
         Handover = "handover",
+        /// A change of the program, shown as before and after.
+        Adjust = "adjust",
         /// A flow that asks before its next step.
         Step = "step",
     }
@@ -696,6 +698,9 @@ pub struct Message {
     /// Who of the people wrote it. Absent for the owner, and for what nobody of them wrote.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub by: Option<PersonId>,
+    /// What was changed of the program in this answer, and the rows that go with it.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub adjustments: Vec<Adjustment>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -729,6 +734,16 @@ pub struct Step {
     pub removed: Option<u32>,
 }
 
+/// A change of the program that waits for a yes: what, which one and from what to what.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Proposed {
+    pub setting: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    pub before: String,
+    pub after: String,
+}
+
 /// A request for permission, as the person sees it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -739,6 +754,9 @@ pub struct Approval {
     /// The whole command, never cut: it is what gets allowed.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub command: Option<String>,
+    /// Of a change of the program, which is shown in its own way in place of a command.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub change: Option<Proposed>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
     pub expires_at: i64,

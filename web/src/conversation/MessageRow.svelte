@@ -3,6 +3,8 @@
 
   // Only while an agent asks for something.
   const approvalCard = later(() => import('./ApprovalCard.svelte'))
+  // Only under an answer that changed a setting, or offers to.
+  const adjustmentRows = later(() => import('./Adjustments.svelte'))
   // Only where something was recorded, or the voice is on.
   const audioMessage = later(() => import('../voice/AudioMessage.svelte'))
   const listen = later(() => import('../voice/Listen.svelte'))
@@ -93,6 +95,9 @@
       {/if}
       {#if steps.length > 0}<Steps {steps} />{/if}
       {#if shares}<Plan {conversation} {message} />{/if}
+      {#if message.adjustments.length > 0}
+        {#await adjustmentRows() then { default: Adjustments }}<Adjustments {conversation} adjustments={message.adjustments} />{/await}
+      {/if}
       {#if message.approval && !joined}
         {#key message.approval.id}
           {#await approvalCard() then { default: ApprovalCard }}

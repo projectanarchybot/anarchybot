@@ -46,7 +46,7 @@
               <Pill lit title={agent.name} detail={working.step ? doing(working.step) : (working.title ?? t.agentState.working)}>
                 {#snippet lead()}<Bot {agent} size={40} state={app.stateOf(agent.id)} />{/snippet}
                 {#snippet end()}
-                  <span class="pr-1 text-[17px] font-medium text-pill-green tabular-nums">{stopwatch(now() - working.since)}</span>
+                  <span class="pr-1 text-[calc(17px*var(--letters,1))] font-medium text-pill-green tabular-nums">{stopwatch(now() - working.since)}</span>
                 {/snippet}
               </Pill>
             {:else}

@@ -471,6 +471,7 @@ fn did(kind: StepKind) -> &'static str {
         StepKind::Fill => "wrote in",
         StepKind::Handover => "handed the person",
         StepKind::Step => "began the step",
+        StepKind::Adjust => "changed a setting",
     }
 }
 

@@ -152,7 +152,7 @@ export const elsewhere: Record<string, ConversationSummary[]> = {
 export const workspace: Workspace = {
   project: { id: 'agenda', name: 'agenda-facil', path: '~/projetos/agenda-facil' },
   projects: [
-    { id: 'agenda', name: 'agenda-facil', path: '~/projetos/agenda-facil', conversations: 4 },
+    { id: 'agenda', name: 'agenda-facil', path: '~/projetos/agenda-facil', conversations: 5 },
     { id: 'loja', name: 'loja-da-ana', path: '~/projetos/loja-da-ana', conversations: 1 },
     { id: 'site', name: 'site-pessoal', path: '~/sites/site-pessoal', conversations: 0 },
   ],
@@ -166,6 +166,7 @@ export const workspace: Workspace = {
     { id: 'whatsapp', title: 'Lembrete por WhatsApp', agentIds: ['tobias'], latest: 'Tobias quer instalar algo', waiting: 1 },
     { id: 'agenda', title: 'Tela de agenda no celular', agentIds: ['dora', 'ivo'], latest: 'Dora terminou ontem', waiting: 0 },
     { id: 'dependencias', title: 'Atualizar dependências', agentIds: ['tobias'], latest: 'Tobias terminou na sexta', waiting: 0 },
+    { id: 'ajustes', title: 'Mudar pela conversa', agentIds: ['nina'], latest: 'Nina mostra antes de mudar', waiting: 0 },
   ],
   spend: { usedUsd: 18.4, limitUsd: 50 },
   requests,
@@ -366,7 +367,43 @@ const vitrine: Conversation = {
   attachments: [],
 }
 
-export const conversations: Conversation[] = [pix, whatsapp, agenda, dependencias, vitrine]
+const change = (id: string, setting: string, before: string, after: string) => ({ id, setting, before, after, undone: false })
+
+/** Changing the program by asking: at once, on a yes, only on the screen, and what there is to ask. */
+const ajustes: Conversation = {
+  id: 'ajustes',
+  title: 'Mudar pela conversa',
+  agentIds: ['nina'],
+  hasOlder: false,
+  messages: [
+    { id: 'aj-1', at: at(9, 0), text: 'muda pro tema escuro' },
+    { id: 'aj-2', agentId: 'nina', at: at(9, 0), text: 'Pronto, está escuro neste aparelho.', adjustments: [change('aj-tema', 'theme', 'light', 'dark')] },
+    { id: 'aj-3', at: at(9, 1), text: 'não me avisa nada depois das 22h' },
+    { id: 'aj-4', agentId: 'nina', at: at(9, 1), text: 'Fechado. Só passa o que for urgente.', adjustments: [change('aj-silencio', 'quiet', 'off', '22:00-07:00')] },
+    { id: 'aj-5', at: at(9, 2), text: 'troca a senha do meu e-mail' },
+    { id: 'aj-6', agentId: 'nina', at: at(9, 2), text: 'Senha não passa pela conversa. Abri o lugar certo para você.', adjustments: [{ id: 'aj-email', setting: 'mail_account', undone: false }] },
+    { id: 'aj-7', at: at(9, 3), text: 'o que posso mudar por aqui?' },
+    { id: 'aj-8', agentId: 'nina', at: at(9, 3), text: 'Quase tudo de Configurações. Toque em um ou me peça:', adjustments: [{ id: 'aj-exemplos', setting: 'examples', undone: false }] },
+    { id: 'aj-9', at: at(9, 4), text: 'liga o resumo da manhã' },
+    {
+      id: 'aj-10',
+      agentId: 'nina',
+      at: at(9, 4),
+      text: 'Posso ligar. Confira antes:',
+      approval: {
+        id: 'aj-ligar',
+        kind: 'adjust',
+        target: 'settings_change',
+        change: { setting: 'routine', name: 'Resumo da manhã', before: 'off', after: 'on' },
+        expiresAt: inMinutes(60),
+      },
+    },
+  ],
+  activities: [],
+  attachments: [],
+}
+
+export const conversations: Conversation[] = [pix, whatsapp, agenda, dependencias, vitrine, ajustes]
 
 export function olderThan(messageId: string, until?: string): { messages: Message[]; hasOlder: boolean } {
   const end = history.findIndex((message) => message.id === messageId)

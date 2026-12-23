@@ -1,7 +1,7 @@
 import type { Token } from 'marked'
 import { onNextFrame } from './frames'
 import { MarkdownStream } from './markdown'
-import type { Activity, Approval, Attachment, Changes, Conversation, Message, Reason, Step, Upload } from './protocol'
+import type { Activity, Adjustment, Approval, Attachment, Changes, Conversation, Message, Reason, Step, Upload } from './protocol'
 
 /** Messages loaded at a time: enough to fill a tall screen, few enough to open at once. */
 export const PAGE = 15
@@ -25,6 +25,7 @@ export class MessageView {
   approval = $state.raw<Approval | undefined>()
   #asked: boolean
   open = $state(false)
+  adjustments = $state.raw<Adjustment[]>([])
   answered = $state.raw<Message['answered']>()
   readBy = $state<string | undefined>()
   #markdown = new MarkdownStream()
@@ -44,6 +45,7 @@ export class MessageView {
     this.approval = message.approval?.answer ? undefined : message.approval
     this.#asked = message.approval !== undefined
     this.open = message.open ?? false
+    this.adjustments = message.adjustments ?? []
     this.answered = message.answered
     this.readBy = message.readBy
     this.#hasText = message.text !== ''
@@ -56,7 +58,7 @@ export class MessageView {
 
   /** Nothing to show: the answer ended before saying or doing anything. */
   get isEmpty(): boolean {
-    return !this.#hasText && this.steps.length === 0 && !this.#asked
+    return !this.#hasText && this.steps.length === 0 && !this.#asked && this.adjustments.length === 0
   }
 
   write(piece: string): void {
@@ -81,8 +83,11 @@ export class MessageView {
   }
 
   putStep(step: Step): void {
-    const known = this.steps.some((other) => other.id === step.id)
-    this.steps = known ? this.steps.map((other) => (other.id === step.id ? step : other)) : [...this.steps, step]
+    this.steps = put(this.steps, step)
+  }
+
+  putAdjustment(adjustment: Adjustment): void {
+    this.adjustments = put(this.adjustments, adjustment)
   }
 
   /** A request answered while on screen stays for a moment, to show what was decided. */
@@ -95,6 +100,10 @@ export class MessageView {
     this.blocks = [...this.#markdown.settled, ...this.#markdown.tail]
   }
 }
+
+/** The list with this one in the place of what had its id, or at the end. */
+const put = <T extends { id: string }>(list: T[], one: T): T[] =>
+  list.some((other) => other.id === one.id) ? list.map((other) => (other.id === one.id ? one : other)) : [...list, one]
 
 export class ConversationView {
   readonly id: string
