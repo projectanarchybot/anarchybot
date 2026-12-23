@@ -1,7 +1,7 @@
 //! The browser of an agent through the whole server: the agent asks to open a page, the person
 //! allows it, watches it, takes it over and gives it back.
 
-use engine_lab::{Browser, serve_folder};
+use engine_lab::{Browser, Came, Watching, serve_folder};
 use tokio::process::Child;
 
 use super::*;
@@ -94,6 +94,157 @@ async fn an_agent_browses_and_the_person_watches_and_takes_over() -> Result<()> 
         403
     );
     assert_eq!(refused("none", &running.cookie, &origin).await?, 404);
+    running.server.shutdown().await;
+    Ok(())
+}
+
+/// A button that takes all of the corner, so that where to press it is known.
+const BUTTON: &str = "<title>Orders</title><body style='margin:0'>\
+    <button style='width:200px;height:100px' onclick=\"document.title = 'Pressed'\">Greet</button>";
+
+/// The next thing of this kind the browser socket says.
+async fn told(watching: &mut Watching, kind: &str) -> Result<Value> {
+    loop {
+        if let Came::Told(said) = watching.next().await?
+            && said["type"] == kind
+        {
+            return Ok(said);
+        }
+    }
+}
+
+#[tokio::test]
+async fn what_the_person_shows_is_kept_repeated_and_forgotten() -> Result<()> {
+    let (running, _site, url) = with_site(BUTTON).await?;
+    let mut tab = running.tab().await?;
+    let (_, conversation, workspace) = asked_to_open(&mut tab, &url).await?;
+    let approval_id = workspace["requests"][0]["approval"]["id"].clone();
+    tab.done(json!({"type": "answer", "approvalId": approval_id, "answer": "once"}))
+        .await?;
+    tab.until(|told| told["activities"][0]["state"] == "done")
+        .await?;
+    let watcher = Browser::open(&running.server).await?;
+    let mut watching = watcher.watch(&conversation).await?;
+    watching.state(|state| state["title"] == "Orders").await?;
+
+    watching.say(json!({"type": "teach"})).await?;
+    told(&mut watching, "teaching").await?;
+    let press = |kind: &str| {
+        json!({"type": "input", "input":
+            {"type": "mouse", "kind": kind, "x": 100, "y": 50, "button": "left", "count": 1}})
+    };
+    watching.say(press("down")).await?;
+    let noted = told(&mut watching, "teaching").await?;
+    assert_eq!(noted["steps"][1]["target"]["name"], "Greet", "{noted}");
+    watching.say(press("up")).await?;
+    watching.state(|state| state["title"] == "Pressed").await?;
+    watching
+        .say(json!({"type": "taught", "name": "Greet"}))
+        .await?;
+    let learned = told(&mut watching, "learned").await?;
+    assert_eq!(learned["learned"][0]["name"], "Greet", "{learned}");
+    let id = learned["learned"][0]["id"].clone();
+
+    watching.say(json!({"type": "reload"})).await?;
+    watching.state(|state| state["title"] == "Orders").await?;
+    watching.say(json!({"type": "copy"})).await?;
+    assert_eq!(told(&mut watching, "copied").await?["text"], "");
+    watching.say(json!({"type": "newTab"})).await?;
+    let state = watching
+        .state(|state| state["tabs"].as_array().is_some_and(|tabs| tabs.len() == 2))
+        .await?;
+    let other = state["tabs"][1]["id"].clone();
+    watching
+        .say(json!({"type": "closeTab", "id": other}))
+        .await?;
+    watching
+        .state(|state| state["tabs"].as_array().is_some_and(|tabs| tabs.len() == 1))
+        .await?;
+    watching.say(json!({"type": "give"})).await?;
+    watching.state(|state| state["held"] == false).await?;
+
+    watching.say(json!({"type": "repeat", "id": id})).await?;
+    loop {
+        let said = told(&mut watching, "state").await?;
+        if said["title"] == "Pressed" && said["replay"].is_null() {
+            break;
+        }
+        match said["replay"]["waiting"]["for"].as_str() {
+            Some("yes") => watching.say(json!({"type": "allow", "yes": true})).await?,
+            Some(_) => bail!("it waits for the person: {said}"),
+            None => {}
+        }
+    }
+
+    watching.say(json!({"type": "forget", "id": id})).await?;
+    let learned = told(&mut watching, "learned").await?;
+    assert_eq!(learned["learned"], json!([]));
+    running.server.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn profiles_of_the_browser_are_named_used_and_removed() -> Result<()> {
+    let (running, _site, _) = with_site(PAGE).await?;
+    let mut tab = running.tab().await?;
+    let agent = tab.new_agent("Nina").await?;
+    let id = new_id();
+    let wanted = |private: bool, proxy: Option<&str>| {
+        json!({"type": "putBrowserProfile", "id": id, "name": "Work", "color": "blue",
+            "private": private, "proxy": proxy, "proxyUser": "ana",
+            "password": "s3cret-word", "agentIds": [agent]})
+    };
+    let address = "http://127.0.0.1:9";
+    let profiles = tab
+        .reply_to(wanted(true, Some(address)), "browserProfiles")
+        .await?;
+    let [first, work] = profiles.as_array().context("no profiles")?.as_slice() else {
+        bail!("{profiles}");
+    };
+    assert_eq!(
+        (&first["private"], &work["name"], &work["proxy"]),
+        (&json!(false), &json!("Work"), &json!(address))
+    );
+    assert_eq!(work["agentIds"], json!([agent]));
+    assert_eq!(work["hasPassword"], true);
+    assert!(!profiles.to_string().contains("s3cret-word"), "{profiles}");
+
+    // An address that is not of a proxy is not kept.
+    tab.refused(wanted(true, Some("ftp://elsewhere"))).await?;
+
+    let remove = json!({"type": "removeBrowserProfile", "id": id});
+    let profiles = tab.reply_to(remove, "browserProfiles").await?;
+    assert_eq!(profiles.as_array().map(Vec::len), Some(1), "{profiles}");
+    running.server.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn where_the_person_is_is_asked_in_their_browser_and_rounded() -> Result<()> {
+    let (running, _site, _) = with_site(PAGE).await?;
+    let mut tab = running.tab().await?;
+    let mut wanted = profile("Nina", "claude");
+    wanted["tools"]["browser"] = true.into();
+    let (agent, conversation) = (new_id(), new_id());
+    tab.done(create_agent(&agent, &wanted)).await?;
+    let ask = r#"tool browser_locate {"why": "what is near", "precision": "city"}"#;
+    let mut view = View::default();
+    view.take_all(
+        &conversation,
+        &tab.done(create(&conversation, &agent, ask)).await?,
+    );
+    let asked = |it: &Value| it["requests"][0]["approval"]["kind"] == "location";
+    let workspace = tab.workspace_where(asked).await?;
+    let share = json!({"type": "shareLocation",
+        "approvalId": workspace["requests"][0]["approval"]["id"],
+        "latitude": -23.55052, "longitude": -46.633308});
+    view.take_all(&conversation, &tab.done(share).await?);
+    tab.whole(&conversation, &mut view, 2).await?;
+    let answer = view.answer().context("no answer")?;
+    assert!(
+        answer.contains("-23.6") && !answer.contains("23.55"),
+        "{answer}"
+    );
     running.server.shutdown().await;
     Ok(())
 }
