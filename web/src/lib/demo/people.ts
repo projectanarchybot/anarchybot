@@ -68,7 +68,7 @@ export class DemoPeople {
     }
   }
 
-  answer(question: PeopleQuestion): People | BotPeople | Share[] | string | undefined {
+  answer(question: PeopleQuestion): People | BotPeople | Share[] | string {
     const { people, invitations, roles } = this.#report
     switch (question.type) {
       case 'invite': {

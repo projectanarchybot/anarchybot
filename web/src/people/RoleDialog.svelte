@@ -11,6 +11,9 @@
   import Segmented from '../ui/Segmented.svelte'
   import SwitchLine from '../ui/SwitchLine.svelte'
 
+  /** What a role with a name can be, from the least. */
+  const LEVELS = ['viewer', 'member', 'admin'] as const
+
   type Props = {
     named: NamedRole | 'admin' | 'new'
     people: Person[]
@@ -26,7 +29,7 @@
   const builtIn = untrack(() => named === 'admin')
 
   let name = $state(role?.name ?? '')
-  let level = $state<NamedRole['role']>(role?.role ?? 'member')
+  let level = $state((role?.role ?? 'member') as (typeof LEVELS)[number])
   let answers = $state(role?.answers ?? true)
   let every = $state(!role?.bots)
   let chosen = $state.raw(role?.bots ?? [])
@@ -84,7 +87,7 @@
         </Field>
         <div class="flex flex-col gap-2">
           <h3 class="font-medium">{t.namedRoles.level}</h3>
-          <Segmented label={t.namedRoles.level} fill options={(['viewer', 'member', 'admin'] as const).map((value) => ({ value, label: t.people.roles[value] }))} bind:value={level} />
+          <Segmented label={t.namedRoles.level} fill options={LEVELS.map((value) => ({ value, label: t.people.roles[value] }))} bind:value={level} />
         </div>
         {#if level !== 'viewer'}
           <SwitchLine name={t.namedRoles.answers} get={() => answers} set={(on) => (answers = on)} />
