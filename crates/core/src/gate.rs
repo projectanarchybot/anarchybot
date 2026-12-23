@@ -14,7 +14,9 @@ use anarchy_engine::{
     Action, Conversation, Decision, EngineError, EngineEvent, TokenUsage, ToolCall, ToolReply,
     TurnOutcome, TurnStatus,
 };
-use anarchy_store::{Answer, Approval, ApprovalId, Ask, Exact, Guard, StepKind, StepStatus};
+use anarchy_store::{
+    Answer, Approval, ApprovalId, Ask, Autonomy, Exact, Guard, StepKind, StepStatus, Tools,
+};
 use serde_json::Value;
 use tokio::{
     sync::oneshot,
@@ -25,7 +27,7 @@ use tokio_util::{sync::CancellationToken, task::TaskTracker};
 
 use crate::{
     Inner, Patience, log, now,
-    policy::{Verdict, judge},
+    policy::{self, TOOL_OFF, Verdict, judge},
     steps::{command_of, cut, kind_of, target_of},
     toolbox::{self, Use},
     turn::Draft,
@@ -489,15 +491,22 @@ impl Wanted {
 
 impl<'a> Draft<'a> {
     async fn decide(&mut self, mut wanted: Wanted, call: ToolCall) -> Decided<'a> {
-        let profile = &self.turn.agent.profile;
         let attached = self.inner.files.of(&self.turn.conversation_id);
-        let verdict = judge(
-            profile.autonomy,
-            &profile.tools,
-            self.folder(),
-            &attached,
-            &call.action,
-        );
+        let verdict = match self.may().await {
+            None => Verdict::Refuse(TOOL_OFF),
+            Some((autonomy, tools)) => {
+                let is_assistant = self.turn.agent.persona.is_some();
+                if self
+                    .toolbox
+                    .withdrawn(&call.tool, &tools, is_assistant)
+                    .await
+                {
+                    Verdict::Refuse(TOOL_OFF)
+                } else {
+                    judge(autonomy, &tools, self.folder(), &attached, &call.action)
+                }
+            }
+        };
         let guard = self.turn.step.as_ref().and_then(|step| step.guard);
         let refusal = match guarded(guard, &call, verdict) {
             Verdict::Allow => return Decided::Now(wanted, Decision::Allow),
@@ -542,6 +551,22 @@ impl<'a> Draft<'a> {
         };
         self.refuse_step(&call.id).await;
         Decided::Now(wanted, Decision::Deny(refusal.to_owned()))
+    }
+
+    /// What the agent may do at this very moment. `None` when it cannot be read, and then
+    /// nothing is done.
+    async fn may(&self) -> Option<(Autonomy, Tools)> {
+        let profile = &self.turn.agent.profile;
+        match self.inner.store.agent(self.turn.agent.id.clone()).await {
+            Ok(agent) => {
+                let now = (agent.profile.autonomy, &agent.profile.tools);
+                Some(policy::still(profile.autonomy, &profile.tools, now))
+            }
+            Err(error) => {
+                log("could not read what the agent may do", &error);
+                None
+            }
+        }
     }
 
     /// Puts a request to the person. Returns how the answer arrives, and until when it is waited.

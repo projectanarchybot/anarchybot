@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     AgentId, ConversationId, PageId, ProjectId, Store, StoreError,
+    briefing::{self, Whose},
     search::{AROUND, END, MOST, RANKED, START, parts, query},
 };
 
@@ -113,7 +114,9 @@ impl Store {
     pub async fn remove_page(&self, project_id: ProjectId, id: PageId) -> Result<(), StoreError> {
         let change = move |connection: &Connection| {
             let sql = "DELETE FROM memory_pages WHERE id = ?1 AND project_id = ?2";
-            connection.execute(sql, params![id, project_id])?;
+            if connection.execute(sql, params![id, project_id])? > 0 {
+                briefing::forget(connection, Whose::Project(project_id.as_str()))?;
+            }
             Ok(())
         };
         self.writer.write(change).await
@@ -269,20 +272,22 @@ pub(crate) fn write_page(
         text,
         version,
     } = draft;
-    let sql = "SELECT project_id, version, folder = ?2 AND title = ?3 AND text = ?4
+    let sql = "SELECT project_id, version, folder = ?2 AND title = ?3 AND text = ?4, title <> ?3
         FROM memory_pages WHERE id = ?1";
-    let current: Option<(ProjectId, u32, bool)> = connection
+    let current: Option<(ProjectId, u32, bool, bool)> = connection
         .query_row(sql, params![id, folder, title, text], |row| {
-            Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+            Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
         })
         .optional()?;
+    // The old title is gone, and a kept text may hold it.
+    let renamed = matches!(current, Some((.., true)));
     let next = match current {
         None if *version == 0 => 1,
         None => return Err(StoreError::NotFound("page")),
         Some((of, ..)) if of != *project_id => return Err(StoreError::NotFound("page")),
-        Some((.., true)) => return Ok(()),
-        Some((_, current, _)) if current != *version => return Err(StoreError::Changed),
-        Some((_, current, _)) => {
+        Some((.., true, _)) => return Ok(()),
+        Some((_, current, ..)) if current != *version => return Err(StoreError::Changed),
+        Some((_, current, ..)) => {
             let sql = "INSERT INTO memory_versions
                 SELECT id, version, folder, title, text, agent_id, changed_at
                 FROM memory_pages WHERE id = ?1";
@@ -313,6 +318,9 @@ pub(crate) fn write_page(
             at
         ],
     )?;
+    if renamed {
+        briefing::forget(connection, Whose::Project(project_id.as_str()))?;
+    }
     connection.execute("DELETE FROM memory_links WHERE page_id = ?1", [id])?;
     let sql = "INSERT OR IGNORE INTO memory_links VALUES (?1, ?2)";
     let mut link = connection.prepare_cached(sql)?;

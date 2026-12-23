@@ -102,6 +102,7 @@ impl Core {
             .store
             .set_persona(person_id, None, persona)
             .await?;
+        self.inner.engines.forget_warm();
         self.inner.tell(Event::Workspace);
         Ok(())
     }

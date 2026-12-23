@@ -142,6 +142,10 @@ impl Desk {
         }
     }
 
+    pub(crate) fn agent_id(&self) -> &AgentId {
+        &self.agent_id
+    }
+
     /// What the agent is told is kept. Empty when nothing is.
     pub(crate) async fn brief(&self) -> String {
         let kept = async {

@@ -161,6 +161,16 @@ impl Store {
         self.writer.write(change).await
     }
 
+    /// One agent as it is now.
+    ///
+    /// # Errors
+    ///
+    /// Fails when there is no such agent.
+    pub async fn agent(&self, id: AgentId) -> Result<Agent, StoreError> {
+        self.read(move |connection| Ok(agent(connection, &id)?))
+            .await
+    }
+
     /// Every agent, removed ones included, oldest first.
     ///
     /// # Errors

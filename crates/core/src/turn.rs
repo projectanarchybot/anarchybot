@@ -11,8 +11,8 @@ use anarchy_engine::{
 };
 use anarchy_store::{
     Autonomy, ConversationId, CutBy, Down, Engine, Failure, FailureKind, Guard, Interrupted,
-    Message, MessageId, Next, StartedTurn, Step, StepKind, StepStatus, StoreError, SwitchWhy,
-    Switched, TurnEnd, TurnResult, Usage, Via, is_not_so, model_of,
+    KeptBriefing, Message, MessageId, Next, StartedTurn, Step, StepKind, StepStatus, StoreError,
+    SwitchWhy, Switched, TurnEnd, TurnResult, Usage, Via, is_not_so, model_of,
 };
 use tokio::{
     task::JoinSet,
@@ -105,6 +105,8 @@ pub(crate) struct Draft<'a> {
     pub(crate) silent: Option<String>,
     /// Our own tools this turn offers.
     pub(crate) toolbox: Arc<Toolbox>,
+    /// What the session is told it is, kept with it.
+    briefing: Option<KeptBriefing>,
     /// How much of the usage limits was used, when the tool said.
     pub(crate) quota: Vec<QuotaWindow>,
     /// It was said before this turn, by a process that serves many.
@@ -296,6 +298,7 @@ impl Inner {
             steps: HashMap::new(),
             gave_up: false,
             silent: None,
+            briefing: None,
             toolbox: self
                 .toolbox(&turn.agent, &turn.conversation_id, true, Some(&turn))
                 .await,
@@ -333,9 +336,11 @@ impl Inner {
         let used = used_by(&draft.steps);
         let silent = draft.silent.filter(|_| !stop.is_cancelled());
         let (text, gave_up, answer_id) = (draft.text, draft.gave_up, draft.answer_id);
+        let briefing = draft.briefing;
 
         let at = now();
         let mut end = conclude(ran, answer, text, at);
+        end.briefing = briefing;
         if let Some(message) = silent {
             end.result = TurnResult::Failed(Failure {
                 kind: FailureKind::Silent,
@@ -655,9 +660,20 @@ impl Inner {
             (None, None, None) => prompt::prompt(&turn.news),
         };
         let time = self.time_line(turn.id).await;
+        let current = prompt::briefing(&turn.agent, draft.toolbox.brief());
+        let kept = session.and(turn.briefing.as_ref());
+        let (began, changes) = match kept {
+            Some(kept) => (kept.began.clone(), prompt::changes(&kept.heard, &current)),
+            None => (current.clone(), String::new()),
+        };
+        draft.briefing = Some(KeptBriefing {
+            began: began.clone(),
+            heard: current.clone(),
+        });
         let told = with_answers(told, &turn.answered);
         let news = with_interruption(told, interrupted, &turn.unfinished)
             + &self.files.told(&turn.conversation_id, &turn.files, false)
+            + &changes
             + &time;
         let answer = self
             .engines
@@ -666,6 +682,7 @@ impl Inner {
                 &access,
                 Told {
                     session,
+                    briefing: &began,
                     prompt: &news,
                 },
                 &files,
@@ -693,12 +710,17 @@ impl Inner {
                 return answer;
             }
         };
+        draft.briefing = Some(KeptBriefing {
+            began: current.clone(),
+            heard: current.clone(),
+        });
         self.engines
             .answer(
                 turn,
                 &access,
                 Told {
                     session: None,
+                    briefing: &current,
                     prompt: &story,
                 },
                 &files,
@@ -784,6 +806,7 @@ fn conclude(
                 text,
                 result: TurnResult::Failed(failure),
                 session: None,
+                briefing: None,
                 usage: Usage::default(),
                 retried: false,
                 down: None,
@@ -806,6 +829,7 @@ fn conclude(
         text,
         result,
         session,
+        briefing: None,
         usage,
         retried: false,
         down: None,

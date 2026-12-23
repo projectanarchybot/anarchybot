@@ -60,6 +60,7 @@ fn end(text: &str, result: TurnResult) -> TurnEnd {
         text: text.to_owned(),
         result,
         session: None,
+        briefing: None,
         usage: Usage::default(),
         retried: false,
         down: None,

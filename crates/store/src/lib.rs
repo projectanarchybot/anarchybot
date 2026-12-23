@@ -12,6 +12,7 @@ mod automations;
 mod away;
 mod backup;
 mod board;
+mod briefing;
 mod browsers;
 mod calendar;
 mod changes;
@@ -72,6 +73,7 @@ pub use automations::{
 };
 pub use backup::{Backup, back_up, backups, restore};
 pub use board::Start;
+pub use briefing::{Briefing, Kept as KeptBriefing};
 pub use browsers::Browser;
 pub use calendar::{CalendarObject, CalendarSource, CalendarSync, KeptObject};
 pub use connectors::Connector;

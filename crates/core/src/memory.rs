@@ -60,6 +60,8 @@ impl Core {
         store
             .save_page(project_id.clone(), draft, Origin::default(), now())
             .await?;
+        // One that was renamed begins its sessions anew.
+        self.inner.engines.forget_warm();
         self.inner.tell(Event::Memory);
         Ok(store.page(project_id, id).await?)
     }
@@ -73,6 +75,7 @@ impl Core {
         id: PageId,
     ) -> Result<(), CoreError> {
         self.inner.store.remove_page(project_id, id).await?;
+        self.inner.engines.forget_warm();
         self.inner.tell(Event::Memory);
         Ok(())
     }
@@ -130,6 +133,7 @@ impl Core {
     /// Fails when the database cannot be written.
     pub async fn remove_memory_note(&self, id: NoteId) -> Result<(), CoreError> {
         self.inner.store.remove_note(id).await?;
+        self.inner.engines.forget_warm();
         self.inner.tell(Event::Memory);
         Ok(())
     }

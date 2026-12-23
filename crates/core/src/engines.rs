@@ -15,7 +15,7 @@ use anarchy_engine::{
     codex::{CodexAccess, CodexOptions, CodexServer},
 };
 use anarchy_store::{
-    Agent, AgentId, Autonomy, ConversationId, Engine, Profile, ReadyToStart, StartedTurn,
+    Agent, AgentId, Autonomy, Briefing, ConversationId, Engine, Profile, ReadyToStart, StartedTurn,
     make_folder, model_of,
 };
 use tokio::sync::Mutex;
@@ -57,6 +57,8 @@ pub(crate) struct Engines {
 /// What a tool is given to answer, and the session of the tool that goes on.
 pub(crate) struct Told<'a> {
     pub(crate) session: Option<&'a str>,
+    /// What the session is told it is, above the prompt.
+    pub(crate) briefing: &'a Briefing,
     pub(crate) prompt: &'a str,
 }
 
@@ -106,7 +108,11 @@ impl Engines {
         stop: &CancellationToken,
         draft: &mut Draft<'_>,
     ) -> Result<Answer, EngineError> {
-        let Told { session, prompt } = told;
+        let Told {
+            session,
+            briefing,
+            prompt,
+        } = told;
         if stop.is_cancelled() {
             return Ok(Answer {
                 outcome: stopped(),
@@ -128,10 +134,10 @@ impl Engines {
                 let session_id = known.or(warmed).unwrap_or_else(Uuid::new_v4);
                 let options = ClaudeOptions {
                     offered: draft.toolbox.offered(),
-                    memory: draft.toolbox.brief().to_owned(),
                     ..self.claude_options(
                         access,
                         &turn.agent,
+                        briefing,
                         &turn.folder,
                         files,
                         session_id,
@@ -169,12 +175,7 @@ impl Engines {
                 let options = CodexOptions {
                     offered: draft.toolbox.offered(),
                     provider: access.provider.clone(),
-                    ..codex_options(
-                        &turn.agent,
-                        draft.toolbox.brief(),
-                        kept.map(|(thread, _)| thread),
-                        files,
-                    )
+                    ..codex_options(&turn.agent, briefing, kept.map(|(thread, _)| thread), files)
                 };
                 let server = self.codex(access).await?;
                 let mut limits = server.quota();
@@ -268,6 +269,7 @@ impl Engines {
             agent,
             folder,
             session,
+            briefing,
             ..
         } = ready;
         if !has_room(&mut self.warmed(), &conversation_id, &agent.id) {
@@ -280,12 +282,16 @@ impl Engines {
                 self.prepare(access)
                     .map_err(|error| self.not_started(access.engine, error))?;
                 let session_id = session.unwrap_or_else(Uuid::new_v4);
+                let briefing = briefing.map_or_else(
+                    || prompt::briefing(&agent, toolbox.brief()),
+                    |kept| kept.began,
+                );
                 let options = ClaudeOptions {
                     offered: toolbox.offered(),
-                    memory: toolbox.brief().to_owned(),
                     ..self.claude_options(
                         access,
                         &agent,
+                        &briefing,
                         &folder,
                         files,
                         session_id,
@@ -319,6 +325,15 @@ impl Engines {
         warm.swap_remove(at).session
     }
 
+    /// Ends every process started ahead, when what it was told must no longer be told.
+    pub(crate) fn forget_warm(&self) {
+        for warm in self.warmed().drain(..) {
+            if let Some(session_id) = warm.session {
+                self.claude.end(session_id);
+            }
+        }
+    }
+
     fn warmed(&self) -> MutexGuard<'_, Vec<Warm>> {
         // Nothing done under this lock can panic.
         self.warm.lock().unwrap_or_else(PoisonError::into_inner)
@@ -328,6 +343,7 @@ impl Engines {
         &self,
         access: &Access,
         agent: &Agent,
+        briefing: &Briefing,
         folder: &str,
         files: &Path,
         session_id: Uuid,
@@ -337,8 +353,8 @@ impl Engines {
         ClaudeOptions {
             launch: self.claude_launch(access, folder),
             model: profile.model.clone(),
-            system_prompt: prompt::instructions(agent),
-            memory: String::new(),
+            system_prompt: briefing.rules.clone(),
+            memory: briefing.memory.clone(),
             tools: claude_tools(profile),
             offered: Arc::default(),
             // Given from the start, so that a first attachment restarts no process.
@@ -385,7 +401,12 @@ fn claude_tools(profile: &Profile) -> Vec<String> {
 }
 
 /// Codex reads files with commands, so reading needs its shell too.
-fn codex_options(agent: &Agent, memory: &str, session: Option<&str>, files: &Path) -> CodexOptions {
+fn codex_options(
+    agent: &Agent,
+    briefing: &Briefing,
+    session: Option<&str>,
+    files: &Path,
+) -> CodexOptions {
     let profile = &agent.profile;
     let tools = &profile.tools;
     let changes = profile.autonomy != Autonomy::Read;
@@ -398,7 +419,7 @@ fn codex_options(agent: &Agent, memory: &str, session: Option<&str>, files: &Pat
     };
     CodexOptions {
         model: Some(model_of(&profile.model).1.to_owned()),
-        instructions: Some(prompt::instructions(agent) + memory),
+        instructions: Some(format!("{}{}", briefing.rules, briefing.memory)),
         resume: session.map(str::to_owned),
         access,
         shell: tools.files || (tools.commands && changes),

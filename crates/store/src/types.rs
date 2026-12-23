@@ -6,7 +6,7 @@ use rusqlite::{
 };
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de::Error};
 
-use crate::{Over, StepBrief, Via};
+use crate::{KeptBriefing, Over, StepBrief, Via};
 
 const LONGEST_ID: usize = 64;
 
@@ -820,6 +820,8 @@ pub struct StartedTurn {
     pub via: Via,
     /// The session to continue, when it was made with that account.
     pub session: Option<String>,
+    /// What that session was told it is.
+    pub briefing: Option<KeptBriefing>,
     /// The answer before this one was cut by a usage limit, with what it had already done.
     pub interrupted: Option<Interrupted>,
     /// What the person allowed and may not have finished, as `tool target`.
@@ -851,6 +853,7 @@ pub struct ReadyToStart {
     pub via: Via,
     pub folder: String,
     pub session: Option<String>,
+    pub briefing: Option<KeptBriefing>,
 }
 
 /// An answer the agent has not heard of.
@@ -927,6 +930,8 @@ pub struct TurnEnd {
     /// The session that now knows everything up to this answer. Without one, the next turn
     /// starts from what was known before.
     pub session: Option<String>,
+    /// What `session` was told it is, kept with it.
+    pub briefing: Option<KeptBriefing>,
     pub usage: Usage,
     /// The turn is put back in line right away, with another account: a flow it is a step of
     /// does not stop for it.

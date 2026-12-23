@@ -12,6 +12,8 @@ mod calendar;
 mod connectors;
 #[path = "core/conversations.rs"]
 mod conversations;
+#[path = "core/cost.rs"]
+mod cost;
 #[path = "core/firm.rs"]
 mod firm;
 #[path = "core/flows.rs"]
@@ -299,6 +301,17 @@ async fn converse_and_wait(team: &Team, agent: &AgentId, text: &str) -> Result<C
     let id = team.converse(&[agent], text).await?;
     until_done(&mut events, &id, agent).await?;
     Ok(id)
+}
+
+async fn send_and_wait(
+    team: &Team,
+    conversation: &ConversationId,
+    agent: &AgentId,
+    text: &str,
+) -> Result<()> {
+    let mut events = team.core.watch();
+    team.send(conversation, text).await?;
+    until_done(&mut events, conversation, agent).await
 }
 
 /// A team whose tool writes down every process it starts, after Nina has answered once.

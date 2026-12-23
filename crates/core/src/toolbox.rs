@@ -12,7 +12,7 @@ use std::{
 use anarchy_browser::{Browsers, Request, Use as Browsed, browser_tools};
 use anarchy_engine::{Action, OfferedTool, ToolCall, ToolReply, tool_use};
 use anarchy_store::{
-    Agent, Autonomy, ConversationId, MessageId, PersonId, StartedTurn, StoreError, TurnId,
+    Agent, Autonomy, ConversationId, MessageId, PersonId, StartedTurn, StoreError, Tools, TurnId,
 };
 use anarchy_tools::{Http, REQUEST_TOOL, SecretRequest, request_tool, text::slug};
 use serde::de::DeserializeOwned;
@@ -261,6 +261,32 @@ impl Toolbox {
             tool.input_schema.to_string().hash(&mut hasher);
         }
         format!("{:016x}", hasher.finish())
+    }
+
+    /// Whether what a use of one of these tools needs was taken from the agent since the turn
+    /// began. `tools` is what it may still use.
+    pub(crate) async fn withdrawn(&self, tool: &str, tools: &Tools, is_assistant: bool) -> bool {
+        if let Some((link, _)) = self.connected.get(tool) {
+            return !tools.connectors.contains(&link.id);
+        }
+        let calendar = self.diary.is_some() && CalendarRequest::parse(tool, &Value::Null).is_some();
+        let mail = self.post.is_some() && MailRequest::parse(tool, &Value::Null).is_some();
+        if calendar || mail {
+            return !is_assistant && !(calendar && tools.calendar) && !(mail && tools.mail);
+        }
+        if !self.is_request(tool) {
+            return false;
+        }
+        match self.inner.store.granted(self.desk.agent_id().clone()).await {
+            Ok(granted) => !self
+                .secrets
+                .iter()
+                .all(|(name, _)| granted.iter().any(|(_, kept, _)| kept == name)),
+            Err(error) => {
+                log("could not read the secrets of an agent", &error);
+                true
+            }
+        }
     }
 
     /// Says what a use of one of these tools does, in the words the policy judges. Any other is
