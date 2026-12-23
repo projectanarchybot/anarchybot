@@ -220,8 +220,8 @@ export class ConversationView {
     this.attachments = conversation.attachments ?? []
     this.calls = conversation.calls ?? []
     this.pins = conversation.pins ?? []
-    const { recap, offer, from, trips } = conversation
-    this.beside = { recap, offer, from, trips }
+    const { recap, offer, from, trips, modelChanges } = conversation
+    this.beside = { recap, offer, from, trips, modelChanges }
   }
 
   /** One that arrived is listed with the attachments, by the server. */
@@ -247,7 +247,7 @@ export class ConversationView {
     if (!known) {
       // Where the person stopped is behind them, and what waited is read with this.
       const written = message.agentId === undefined && message.routine === undefined && message.app === undefined
-      if (written && (this.beside.recap || this.beside.offer)) this.beside = { from: this.beside.from, trips: this.beside.trips }
+      if (written && (this.beside.recap || this.beside.offer)) this.beside = { ...this.beside, recap: undefined, offer: undefined }
       this.messages = [...this.messages, new MessageView(message)]
     } else if (message.answered) known.answered = message.answered
   }

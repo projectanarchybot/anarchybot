@@ -7,8 +7,8 @@
   import { homeCurrency } from '../things/money'
   import Alert from '../ui/Alert.svelte'
   import Button from '../ui/Button.svelte'
+  import Dialog from '../ui/Dialog.svelte'
   import Select from '../ui/Select.svelte'
-  import TitledModal from '../ui/TitledModal.svelte'
 
   /** A table a person makes for one bot: a name and its columns. */
   type Props = { agentId: string; onclose: () => void }
@@ -35,16 +35,10 @@
   }
 </script>
 
-<TitledModal title={t.tables.make} {onclose}>
-  <form
-    class="flex min-h-0 flex-col gap-4"
-    onsubmit={(event) => {
-      event.preventDefault()
-      void create()
-    }}
-  >
+<Dialog title={t.tables.make} submitLabel={t.tables.create} width={420} {onclose} onsubmit={() => void create()}>
+  <div class="flex flex-col gap-4">
     <input class="control h-11 max-mid:text-16" autocomplete="off" required aria-label={t.tables.name} placeholder={t.tables.name} bind:value={name} />
-    <ul class="flex min-h-0 flex-col gap-2 overflow-y-auto">
+    <ul class="flex flex-col gap-2">
       {#each columns as column, place (place)}
         <li class="flex gap-2">
           <input class="control h-11 min-w-0 flex-1 max-mid:text-16" autocomplete="off" required aria-label={t.tables.column(place + 1)} placeholder={t.tables.column(place + 1)} bind:value={column.name} />
@@ -58,9 +52,5 @@
       <Button class="h-11 flex-none self-start px-4" onclick={() => columns.push({ name: '', kind: 'text' })}>{t.tables.addColumn}</Button>
     {/if}
     {#if failure}<Alert>{failure}</Alert>{/if}
-    <div class="flex justify-end gap-2">
-      <Button look="quiet" onclick={onclose}>{t.cancel}</Button>
-      <Button look="strong" type="submit">{t.tables.create}</Button>
-    </div>
-  </form>
-</TitledModal>
+  </div>
+</Dialog>

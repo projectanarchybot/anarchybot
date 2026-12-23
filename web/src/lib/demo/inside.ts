@@ -8,16 +8,17 @@ import {
   type InsideQuestion,
   type Made,
   type Message,
+  type ModelChange,
   type Pin,
   type ServerEvent,
   type TableRow,
   type Workspace,
 } from '../protocol'
-import { at, DAY, models, yesterday } from './data'
+import { at, DAY, yesterday } from './data'
 import { routine } from './routines'
 import { replaced, without } from './settings'
 
-const nina: Agent = { id: 'nina', name: 'Nina', role: 'Agenda e lembretes', shape: 'arch', color: 'orange', engine: 'claude', model: 'Sonnet 5.6', spentUsd: 4.1 }
+const nina: Agent = { id: 'nina', name: 'Nina', role: 'Agenda e lembretes', shape: 'arch', color: 'orange', engine: 'claude', model: 'Sonnet', spentUsd: 4.1 }
 const tobias: Agent = { id: 'tobias', name: 'Tobias', role: 'Contas e gastos', shape: 'clover', color: 'blue', engine: 'claude', model: 'Sonnet 5.6' }
 
 const said = (id: string, when: number, text: string, agentId?: string, more: Partial<Message> = {}): Message => ({ id, at: when, text, agentId, ...more })
@@ -66,7 +67,7 @@ export const insideConversations: Conversation[] = [
 export const insideWorkspace: Workspace = {
   project: { id: 'casa', name: 'assistant', path: '~/assistant' },
   projects: [],
-  models,
+  models: { claude: ['Opus', 'Sonnet', 'Haiku'], codex: ['GPT-5.6 Sol', 'GPT-5.6 Luna'] },
   agents: [nina, tobias],
   modes: [{ personId: 'owner', advanced: false, assistantId: 'nina', callsMe: 'Marina' }],
   conversations: insideConversations.map(({ id, title, agentIds, messages }) => {
@@ -134,6 +135,16 @@ export class DemoInside {
 
   ask(question: InsideQuestion): Inside {
     switch (question.type) {
+      // The bot itself is changed by the server around this.
+      case 'setModel': {
+        const { conversationId, agentId, model } = question
+        if (conversationId === undefined) return {}
+        const conversation = this.#found(conversationId)
+        const change: ModelChange = { agentId, model, at: Date.now() }
+        const modelChanges = [...(conversation.modelChanges ?? []), change]
+        this.#conversations.set(conversationId, { ...conversation, modelChanges })
+        return { events: [{ type: 'modelChanges', conversationId, modelChanges }] }
+      }
       case 'offered':
         return {
           answer: {

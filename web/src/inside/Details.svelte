@@ -2,7 +2,7 @@
   import { narrow, useApp } from '../lib/app.svelte'
   import { usd } from '../lib/format'
   import { latest } from '../lib/latest.svelte'
-  import { modelName } from '../lib/page-agents'
+  import { answersWith } from '../lib/page-agents'
   import { t } from '../lib/page-texts'
   import { why } from '../lib/refusal'
   import {
@@ -19,7 +19,6 @@
     tablesHref,
     USAGE,
   } from '../lib/route'
-  import { engineName } from '../lib/texts'
   import Alert from '../ui/Alert.svelte'
   import Bot from '../ui/Bot.svelte'
   import Icon from '../ui/Icon.svelte'
@@ -30,11 +29,15 @@
   import DetailGroup from './DetailGroup.svelte'
   import type { Group, Line } from './details'
   import FoldersDialog from './FoldersDialog.svelte'
+  import ModelDialog from './ModelDialog.svelte'
   import NoticeDialog from './NoticeDialog.svelte'
   import { subjectsOf } from './subjects'
 
-  /** What a bot is, knows, does and holds to, each line leading to the place that exists for it. */
-  let { agentId, onclose }: { agentId: string; onclose: () => void } = $props()
+  /**
+   * What a bot is, knows, does and holds to, each line leading to the place that exists for it. `conversationId`: the one
+   * it was opened from.
+   */
+  let { agentId, conversationId, onclose }: { agentId: string; conversationId: string; onclose: () => void } = $props()
 
   const app = useApp()
   const agent = $derived(app.agent(agentId))
@@ -70,7 +73,7 @@
   let kept = $state<{ folders?: string[]; about?: 'all' | 'waiting' | 'nothing' }>({})
   const folders = $derived(kept.folders ?? rules.value?.folders)
   const about = $derived(kept.about ?? rules.value?.about)
-  let choosing = $state<'folders' | 'about' | 'taking' | 'removing'>()
+  let choosing = $state<'model' | 'folders' | 'about' | 'taking' | 'removing'>()
   let failure = $state<string>()
 
   // Removed here or elsewhere, there is nothing left to tell of it.
@@ -93,9 +96,8 @@
       icon: more.cpu,
       tone: 'violet',
       name: t.inside.model,
-      value: modelName(agent.model) || engineName(agent, app.workspace),
-      // The page of the bot shows the choice of model only with everything shown.
-      href: app.advanced ? agentPartHref(agentId, 'model') : undefined,
+      value: answersWith(agent, app.workspace),
+      onclick: () => (choosing = 'model'),
     },
     { icon: more.repeat, tone: 'blue', name: t.inside.ifLimit, value: ifLimit, href: app.owns ? settingsHref('limite') : undefined },
   ])
@@ -196,7 +198,9 @@
   {/if}
 </div>
 
-{#if choosing === 'folders' && folders}
+{#if choosing === 'model'}
+  <ModelDialog {agentId} name={agent.name} {conversationId} onclose={() => (choosing = undefined)} />
+{:else if choosing === 'folders' && folders}
   <FoldersDialog {agentId} name={agent.name} {folders} onsaved={(saved) => (kept = { ...kept, folders: saved })} onclose={() => (choosing = undefined)} />
 {:else if choosing === 'about' && about}
   <NoticeDialog {agentId} {about} onchosen={(chosen) => (kept = { ...kept, about: chosen })} onclose={() => (choosing = undefined)} />

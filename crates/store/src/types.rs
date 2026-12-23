@@ -786,6 +786,37 @@ pub struct Message {
     pub news: Option<Box<News>>,
 }
 
+impl Message {
+    /// One with nothing in it yet, which whoever makes it fills in with what it has.
+    pub fn blank(id: MessageId, agent_id: Option<AgentId>, at: i64) -> Self {
+        Self {
+            id,
+            agent_id,
+            routine: None,
+            automation: None,
+            app: None,
+            at,
+            text: String::new(),
+            open: false,
+            steps: Vec::new(),
+            approval: None,
+            answered: None,
+            read_by: None,
+            asked: None,
+            switched: None,
+            sourced: false,
+            by: None,
+            adjustments: Vec::new(),
+            quotes: Vec::new(),
+            uses: Vec::new(),
+            took_ms: None,
+            reactions: Vec::new(),
+            next: None,
+            news: None,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Switched {
     /// The name of the account it goes on with, empty when the person gave it none.

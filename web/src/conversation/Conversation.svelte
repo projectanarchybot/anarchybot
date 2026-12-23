@@ -52,6 +52,7 @@
   import DayLine from './DayLine.svelte'
   import { yesOrNo } from './describe'
   import { loadConversing } from './loadConversing'
+  import { loadHappened } from './loadHappened'
   import { loadLong } from './loadLong'
   import { Follower, whenNear } from './follow.svelte'
   import MessageRow from './MessageRow.svelte'
@@ -88,7 +89,7 @@
     return told && (conversation.message(told.after)?.id ?? '')
   })
 
-  const marked = $derived(marks(conversation.messages, conversation.hasOlder))
+  const marked = $derived(marks(conversation.messages, conversation.hasOlder, conversation.beside.modelChanges))
   const follower = new Follower(() => untrack(() => conversation.messages[0]?.id))
 
   const run = $derived(app.workspace?.runs?.find((one) => one.conversationId === conversation.id))
@@ -304,11 +305,19 @@
               {/if}
             {/snippet}
             {@render recap('')}
+            {@render modelLines('')}
             {#snippet messageRow(message: MessageView)}
               {#if marked.days.has(message.id)}<DayLine at={message.at} />{/if}
               <MessageRow {conversation} {message} newest={message.id === newest} joined={joined.some((one) => one.approval.id === message.approval?.id)} ended={marked.ended.get(message.id)} />
+              {@render modelLines(message.id)}
               {@render tripLines(message.id)}
               {@render recap(message.id)}
+            {/snippet}
+            {#snippet modelLines(under: string)}
+              {const changes = $derived(marked.models.get(under))}
+              {#if changes}
+                {#await loadHappened() then { ModelLines }}<ModelLines {changes} />{/await}
+              {/if}
             {/snippet}
             {#snippet tripLines(after: string | undefined)}
               {const here = $derived(trips.filter((trip) => trip.after === after))}
@@ -396,7 +405,7 @@
 
 {#snippet details(agentId: string)}
   {#await botDetails() then { default: Details }}
-    {#key agentId}<Details {agentId} onclose={() => (app.details = undefined)} />{/key}
+    {#key agentId}<Details {agentId} conversationId={conversation.id} onclose={() => (app.details = undefined)} />{/key}
   {/await}
 {/snippet}
 

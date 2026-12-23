@@ -1267,6 +1267,7 @@ impl Session {
             | Command::InstallTool { .. }
             | Command::General(_)
             | Command::Care(_)
+            | Command::Inside(_)
             | Command::SetKey { .. }
             | Command::Connect { .. }
             | Command::PutAccount { .. }
@@ -1773,6 +1774,7 @@ fn snapshot(moment: &Moment, open: OpenConversation, beside: LongView) -> Utf8By
             offer: beside.offer,
             from: beside.from.map(|(id, title)| CameFrom { id, title }),
             trips: beside.trips,
+            model_changes: beside.model_changes,
             pins: beside.pins,
         },
     };

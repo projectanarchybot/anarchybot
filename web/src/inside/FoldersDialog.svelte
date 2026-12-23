@@ -38,19 +38,26 @@
       </li>
     {/each}
   </ul>
-  <form
-    class="flex gap-2"
-    onsubmit={(event) => {
-      event.preventDefault()
-      add()
-    }}
-  >
-    <input class="control h-11 min-w-0 flex-1 max-mid:text-16" autocomplete="off" aria-label={t.inside.folderPath} placeholder={t.inside.folderPath} list={listId} bind:value={written} />
+  <div class="flex gap-2">
+    <!-- Enter adds the folder, and does not save the card yet. -->
+    <input
+      class="control h-11 min-w-0 flex-1 max-mid:text-16"
+      autocomplete="off"
+      aria-label={t.inside.folderPath}
+      placeholder={t.inside.folderPath}
+      list={listId}
+      bind:value={written}
+      onkeydown={(event) => {
+        if (event.key !== 'Enter') return
+        event.preventDefault()
+        add()
+      }}
+    />
     <datalist id={listId}>
       {#each app.workspace?.projects ?? [] as project (project.id)}
         <option value={project.path}></option>
       {/each}
     </datalist>
-    <Button class="h-11 px-4" type="submit">{t.inside.addFolder}</Button>
-  </form>
+    <Button class="h-11 px-4" onclick={add}>{t.inside.addFolder}</Button>
+  </div>
 </SaveDialog>

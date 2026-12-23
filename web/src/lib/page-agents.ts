@@ -3,7 +3,7 @@
 import { ALONE, choosable, COLORS, SHAPES } from './agents'
 import { t } from './page-texts'
 import type { Agent, Engine, Profile, Workspace } from './protocol'
-import { engineNames } from './texts'
+import { engineName, engineNames } from './texts'
 
 /** Most of the time it is the same people again. */
 export function latestTeam({ agents, conversations }: Workspace): string[] {
@@ -61,6 +61,10 @@ function written(one: Profile): string {
 
 /** A model as the person knows it: one of a service is written with the service before it. */
 export const modelName = (model: string): string => model.replace(/^@[^:]+:/, '')
+
+/** What a bot answers with, as it is said: its model, or else the program. */
+export const answersWith = (agent: Pick<Agent, 'engine' | 'model'>, workspace?: Pick<Workspace, 'models'>): string =>
+  modelName(agent.model) || engineName(agent, workspace)
 
 export type ModelGroup = { name: string; own: boolean; options: { engine: Engine; model: string; label: string }[] }
 

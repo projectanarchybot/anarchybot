@@ -5,8 +5,8 @@ use std::{collections::BTreeMap, sync::Arc};
 
 use anarchy_core::{Aside, CoreError, Offered};
 use anarchy_store::{
-    About, AgentId, BotRow, BotTable, BotTableId, Column, ConversationId, Language, MessageId, Pin,
-    Room, RowChange,
+    About, AgentId, BotRow, BotTable, BotTableId, Care, Column, ConversationId, Engine, Language,
+    MessageId, Pin, Room, RowChange,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -86,6 +86,14 @@ pub(crate) enum InsideCommand {
         id: BotTableId,
         language: Language,
     },
+    /// Gives a bot another model from a conversation, which then says so.
+    SetModel {
+        agent_id: AgentId,
+        engine: Engine,
+        model: String,
+        care: Care,
+        conversation_id: Option<ConversationId>,
+    },
 }
 
 /// A row as a tab writes it: values by the place of their columns. Without an id it is new.
@@ -107,6 +115,9 @@ impl InsideCommand {
             | Self::AskApart {
                 conversation_id, ..
             } => Some(conversation_id),
+            Self::SetModel {
+                conversation_id, ..
+            } => conversation_id.as_ref(),
             Self::Offered { .. }
             | Self::KeepApart { .. }
             | Self::BotRules { .. }
@@ -295,6 +306,17 @@ impl Session {
             }
             InsideCommand::RemoveRows { table_id, ids } => {
                 core.remove_rows(table_id, ids).await?;
+                return Ok(None);
+            }
+            InsideCommand::SetModel {
+                agent_id,
+                engine,
+                model,
+                care,
+                conversation_id,
+            } => {
+                core.set_model(agent_id, engine, model, care, conversation_id)
+                    .await?;
                 return Ok(None);
             }
         };

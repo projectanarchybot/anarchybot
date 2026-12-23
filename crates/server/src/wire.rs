@@ -18,9 +18,9 @@ use anarchy_store::{
     Finding, FindingId, Flow, FlowId, FlowRun, FlowRunId, FolderId, Former, Found, Group, GroupId,
     Handoff, Home, InvitationId, Item, ItemChange, ItemId, KindCount, Language, ListChange,
     LivePage, LivePageId, LivePageLine, Made, MailAccountId, MailAwaited, MailDraft, MailDraftId,
-    MemoryOverview, MemoryPage, Message, MessageId, Mode, Money, MonthUsage, Note, NoteId,
-    NoticeKinds, NoticePreferences, NoticeWay, PageDraft, PageFound, PageId, PageVersion, PathStep,
-    PersonId, PersonName, Persona, PersonalData, Picked, Profile, ProjectId, ProposalId,
+    MemoryOverview, MemoryPage, Message, MessageId, Mode, ModelChange, Money, MonthUsage, Note,
+    NoteId, NoticeKinds, NoticePreferences, NoticeWay, PageDraft, PageFound, PageId, PageVersion,
+    PathStep, PersonId, PersonName, Persona, PersonalData, Picked, Profile, ProjectId, ProposalId,
     ProviderId, Quiet, Quote, Reaction, Role, Routine, RoutineId, RoutinePlan, Rule, SecretId,
     Shape, ShownSource, Sign, SitePasswordId, Skill, SkillDraft, SkillId, SkillVersion,
     SkillsOverview, Spare, Stage, Step, StepKind, Teamwork, Trip, Trust, Verdict, Wait, WaitId,
@@ -1434,8 +1434,6 @@ pub(crate) enum Payload {
     Unchanged(Vec<AgentId>),
     BoardLine(Vec<ItemId>),
     Care(Care),
-    #[serde(untagged)]
-    Inside(Inside),
     Flows(Vec<Flow>),
     CallAddress(CallAddress),
     Memory(MemoryOverview),
@@ -1471,6 +1469,8 @@ pub(crate) enum Payload {
     Rules(Vec<Rule>),
     Deeds(Vec<Deed>),
     FilledForm(FilledForm),
+    #[serde(untagged)]
+    Inside(Inside),
 }
 
 #[derive(Debug, Serialize)]
@@ -2140,6 +2140,8 @@ pub(crate) struct Conversation {
     pub(crate) from: Option<CameFrom>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub(crate) trips: Vec<Trip>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) model_changes: Vec<ModelChange>,
     /// The pinned messages, the latest said first.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub(crate) pins: Vec<MessageId>,
@@ -2412,6 +2414,10 @@ pub(crate) enum Change {
         conversation_id: ConversationId,
         trips: Vec<Trip>,
     },
+    ModelChanges {
+        conversation_id: ConversationId,
+        model_changes: Vec<ModelChange>,
+    },
     Gone {
         conversation_id: ConversationId,
         message_id: MessageId,
@@ -2562,6 +2568,16 @@ impl Change {
                     conversation_id,
                     message_id,
                     reactions,
+                },
+            ),
+            Event::ModelChanges {
+                conversation_id,
+                model_changes,
+            } => (
+                conversation_id.clone(),
+                Self::ModelChanges {
+                    conversation_id,
+                    model_changes,
                 },
             ),
             Event::Trips {

@@ -331,6 +331,7 @@ impl Hub {
             | Event::Pins { .. }
             | Event::Reacted { .. }
             | Event::Trips { .. }
+            | Event::ModelChanges { .. }
             | Event::Approval { .. }
             | Event::Adjusted { .. }
             | Event::Sourced { .. } => {}
@@ -847,29 +848,9 @@ mod tests {
 
     fn message(id: &MessageId, text: &str, open: bool) -> Message {
         Message {
-            id: id.clone(),
-            agent_id: Some(AgentId::random()),
-            routine: None,
-            automation: None,
-            by: None,
-            at: 1,
             text: text.to_owned(),
             open,
-            steps: Vec::new(),
-            approval: None,
-            answered: None,
-            read_by: None,
-            switched: None,
-            asked: None,
-            adjustments: Vec::new(),
-            quotes: Vec::new(),
-            uses: Vec::new(),
-            took_ms: None,
-            reactions: Vec::new(),
-            next: None,
-            news: None,
-            app: None,
-            sourced: false,
+            ..Message::blank(id.clone(), Some(AgentId::random()), 1)
         }
     }
 

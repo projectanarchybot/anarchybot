@@ -1,16 +1,19 @@
 <script lang="ts">
   import { narrow, useApp } from '../lib/app.svelte'
   import type { ConversationView } from '../lib/conversation.svelte'
+  import { answersWith } from '../lib/page-agents'
   import { t } from '../lib/page-texts'
   import type { Agent, ConversationSummary } from '../lib/protocol'
   import { conversationHref, newConversationHref, subjectsHref } from '../lib/route'
   import Bot from '../ui/Bot.svelte'
   import Button from '../ui/Button.svelte'
-  import { hangFrom } from '../ui/hang'
+  import { hangBeside, hangFrom } from '../ui/hang'
   import Icon from '../ui/Icon.svelte'
   import MenuItem from '../ui/MenuItem.svelte'
   import { more } from '../ui/moreIcons'
   import Popover from '../ui/Popover.svelte'
+  import ModelDialog from './ModelDialog.svelte'
+  import ModelList from './ModelList.svelte'
   import { subjectsOf } from './subjects'
 
   /** The name of a conversation with one bot, which opens its other subjects. */
@@ -18,11 +21,15 @@
 
   /** Subjects the menu shows under the main conversation; all of them have a page. */
   const SHOWN = 2
+  const MODELS_WIDTH = 380
 
   const app = useApp()
   const id = $props.id()
   let menu = $state<HTMLElement>()
   let opener = $state<HTMLElement>()
+  let models = $state<HTMLElement>()
+  /** Where the models are open: beside the menu, or on a sheet of their own once it left. */
+  let choosing = $state<'beside' | 'sheet'>()
   const subjects = $derived(subjectsOf(app.workspace?.conversations ?? [], agent.id))
   // The one open is always among those shown.
   const shown = $derived.by(() => {
@@ -32,6 +39,16 @@
   })
 
   const close = () => menu?.hidePopover()
+  function chooseModel() {
+    if (narrow.current) {
+      close()
+      choosing = 'sheet'
+    } else if (menu && models) {
+      hangBeside(models, menu, MODELS_WIDTH)
+      models.togglePopover(true)
+      models.focus()
+    }
+  }
   function details() {
     close()
     app.details = agent.id
@@ -61,7 +78,16 @@
       <Button class="h-11 px-4" onclick={details}>{t.inside.details}</Button>
     </div>
   {/if}
-  <ul class={['flex flex-col gap-0.5', narrow.current && 'border-t border-line pt-1.5']}>
+  <ul class="flex flex-col gap-0.5">
+    <MenuItem
+      name={t.inside.model}
+      icon={more.cpu}
+      count={answersWith(agent, app.workspace)}
+      after={more.chevronRight}
+      expanded={choosing === 'beside'}
+      onclick={chooseModel}
+    />
+    <li><hr class="mx-3 my-1.5 border-line" /></li>
     {#if subjects.main}{@render subject(subjects.main, t.inside.main)}{/if}
     {#each shown as one (one.id)}
       {@render subject(one, one.title)}
@@ -72,4 +98,20 @@
     <MenuItem name={t.inside.allSubjects} icon={more.messages} count={subjects.count} after={narrow.current ? more.chevronRight : undefined} ruled={!app.participates} href={subjectsHref(agent.id)} onclick={close} />
     {#if !narrow.current}<MenuItem name={t.inside.detailsOf(agent.name)} icon={more.user} onclick={details} />{/if}
   </ul>
+  <!-- Inside the menu, so that using it does not close the menu. -->
+  <Popover
+    id="{id}-models"
+    style="--width: {MODELS_WIDTH}px"
+    role="dialog"
+    aria-label={t.inside.modelOf(agent.name)}
+    tabindex={-1}
+    bind:element={models}
+    onbeforetoggle={(event) => (choosing = event.newState === 'open' ? 'beside' : undefined)}
+  >
+    {#if choosing === 'beside'}<ModelList agentId={agent.id} conversationId={conversation.id} />{/if}
+  </Popover>
 </Popover>
+
+{#if choosing === 'sheet'}
+  <ModelDialog agentId={agent.id} name={agent.name} conversationId={conversation.id} onclose={() => (choosing = undefined)} />
+{/if}

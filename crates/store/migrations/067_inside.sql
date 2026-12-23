@@ -70,3 +70,13 @@ CREATE TABLE bot_rows (
     cells TEXT NOT NULL,
     PRIMARY KEY (table_id, id)
 ) STRICT, WITHOUT ROWID;
+
+-- Where in a conversation a bot was given another model.
+CREATE TABLE model_changes (
+    conversation_id TEXT NOT NULL REFERENCES conversations (id) ON DELETE CASCADE,
+    agent_id TEXT NOT NULL REFERENCES agents (id) ON DELETE CASCADE,
+    model TEXT NOT NULL,
+    at INTEGER NOT NULL
+) STRICT;
+
+CREATE INDEX model_changes_of_conversation ON model_changes (conversation_id, at);

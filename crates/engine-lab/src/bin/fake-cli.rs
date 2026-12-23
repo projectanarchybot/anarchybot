@@ -372,9 +372,12 @@ impl Turn<'_> {
             );
             return End::Completed;
         }
-        // What a summary left comes before the message: `recite` in it repeats all.
-        if self.prompt.starts_with("[Earlier in this conversation")
-            && self.prompt.contains("recite")
+        // What a summary left, or what a new session is told, comes before the message: `recite`
+        // in it repeats all. So does the copy that answers a question apart, to show what it read.
+        let told_before = self.prompt.starts_with("[Earlier in this conversation")
+            || self.prompt.starts_with("<message ");
+        if told_before && self.prompt.contains("recite")
+            || self.prompt.contains("The person asks this apart")
         {
             (self.say)(self.prompt);
             return End::Completed;

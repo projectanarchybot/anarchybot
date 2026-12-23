@@ -470,6 +470,13 @@ export class DemoServer implements Connection {
         return this.#showProject(question.projectId)
       case 'profile':
         return this.#profile(question.agentId)
+      case 'setModel': {
+        const { agentId, engine, model, care } = question
+        const before = this.#profile(agentId)
+        this.#keepAgent(agentId, { ...before, engine, model, care })
+        // Only another model is said in the conversation, not how much it thinks.
+        return before.engine === engine && before.model === model ? undefined : this.#told(this.#inside.ask(question))
+      }
       case 'offered':
       case 'room':
       case 'summarizeNow':

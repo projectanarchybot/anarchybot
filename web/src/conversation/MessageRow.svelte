@@ -16,8 +16,6 @@
   const sourceRows = lazy(() => import('./Sources.svelte'))
   // Only under a message whose answerer the server chose.
   const chosenLine = lazy(() => import('./ChosenLine.svelte'))
-  // Only under an answer that took steps, asked another bot or ended a routine.
-  const happened = later(() => import('../inside/happened'))
   // Only under an answer of a watch, or one with a file the bot made.
   const newsCard = lazy(() => import('./NewsCard.svelte'))
   const madeFiles = lazy(() => import('./MadeFiles.svelte'))
@@ -41,6 +39,7 @@
   import Aside from './Aside.svelte'
   import { holding } from './holding'
   import { loadConversing } from './loadConversing'
+  import { loadHappened } from './loadHappened'
   import { loadLong } from './loadLong'
   import Steps from './Steps.svelte'
 
@@ -168,11 +167,11 @@
       {/if}
       {#if summed && agent}
         {#if steps.length > 0}
-          {#await happened() then { Thought }}<Thought tookMs={message.tookMs!} {steps} />{/await}
+          {#await loadHappened() then { Thought }}<Thought tookMs={message.tookMs!} {steps} />{/await}
         {/if}
         {@render parts()}
         {#each told as name (name)}
-          {#await happened() then { Happened }}
+          {#await loadHappened() then { Happened }}
             <Happened agent={app.workspace?.agents.find((one) => one.name === name)} text={words.inside.told(agent.name)} strong={name} />
           {/await}
         {/each}
@@ -220,7 +219,7 @@
         {/key}
       {/if}
       {#if ended !== undefined && !message.open}
-        {#await happened() then { Happened }}<Happened icon="alarmClock" text={words.inside.routineDone} strong={ended} />{/await}
+        {#await loadHappened() then { Happened }}<Happened icon="alarmClock" text={words.inside.routineDone} strong={ended} />{/await}
       {/if}
     </div>
   </article>

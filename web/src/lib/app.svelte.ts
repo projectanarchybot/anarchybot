@@ -682,6 +682,9 @@ export class App {
         if (message) message.reactions = event.reactions
         break
       }
+      case 'modelChanges':
+        conversation.beside = { ...conversation.beside, modelChanges: event.modelChanges }
+        break
       case 'trips':
         conversation.beside = { ...conversation.beside, trips: event.trips }
         break

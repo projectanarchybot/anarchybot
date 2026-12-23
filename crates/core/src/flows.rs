@@ -221,29 +221,12 @@ impl Inner {
         self.tell(Event::Message {
             conversation_id: asked.conversation_id.clone(),
             message: Box::new(Message {
-                id: asked.message_id.clone(),
-                agent_id: Some(asked.agent_id.clone()),
-                routine: None,
-                automation: None,
-                at: asked.at,
-                text: String::new(),
-                open: false,
-                steps: Vec::new(),
                 approval: Some(asked.approval.clone()),
-                answered: None,
-                read_by: None,
-                switched: None,
-                asked: None,
-                by: None,
-                adjustments: Vec::new(),
-                quotes: Vec::new(),
-                uses: Vec::new(),
-                took_ms: None,
-                reactions: Vec::new(),
-                next: None,
-                news: None,
-                app: None,
-                sourced: false,
+                ..Message::blank(
+                    asked.message_id.clone(),
+                    Some(asked.agent_id.clone()),
+                    asked.at,
+                )
             }),
         });
         self.tell_approval(asked).await;

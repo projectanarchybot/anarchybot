@@ -24,7 +24,7 @@
         >
           <IconTile icon={line.icon} tone={line.tone} size={narrow.current ? 28 : 24} />
           <span class="min-w-0 flex-1 truncate text-16 font-medium mid:text-14">{line.name}</span>
-          {#if line.value}<span class="max-w-1/2 truncate text-14 text-muted tabular-nums">{line.value}</span>{/if}
+          {#if line.value}<span class="max-w-1/2 truncate text-14 text-muted tabular-nums first-letter:uppercase">{line.value}</span>{/if}
           {#if line.href || line.onclick}<Icon name={more.chevronRight} size={16} class="text-muted" />{/if}
         </svelte:element>
         {#if narrow.current && index < lines.length - 1}<span class="ml-13.5 block h-px bg-line"></span>{/if}

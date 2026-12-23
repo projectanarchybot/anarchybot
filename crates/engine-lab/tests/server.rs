@@ -24,6 +24,8 @@ mod general;
 mod history;
 #[path = "server/https.rs"]
 mod https;
+#[path = "server/inside.rs"]
+mod inside;
 #[path = "server/items.rs"]
 mod items;
 #[path = "server/memory.rs"]

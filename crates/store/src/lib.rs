@@ -52,6 +52,7 @@ mod logins;
 mod long;
 mod mail;
 mod memory;
+mod model_changes;
 mod moments;
 mod moving;
 mod notice_choices;
@@ -156,6 +157,7 @@ pub use live_pages::{
 pub use long::{LongView, Recap, SoFar, Topic};
 pub use mail::{MailAccount, MailAwaited, MailDraft, MailLook, MailMove, MailNews, MailServer};
 pub use memory::{MemoryPage, Origin, PageDraft, PageFound, PageName, PageVersion, Source};
+pub use model_changes::ModelChange;
 pub use moments::moments_folder;
 pub use moving::{Forget, ToMove, TypedAgain, copy_to_move, to_move};
 pub use notice_choices::About;

@@ -323,7 +323,9 @@ fn inside(command: &InsideCommand) -> Role {
         | InsideCommand::PutTable { .. }
         | InsideCommand::RemoveTable { .. }
         | InsideCommand::PutRows { .. }
-        | InsideCommand::RemoveRows { .. } => Role::Member,
+        | InsideCommand::RemoveRows { .. }
+        // As whoever may change the page of the bot.
+        | InsideCommand::SetModel { .. } => Role::Member,
         // What a bot sees of the server is for whoever keeps it.
         InsideCommand::SetBotFolders { .. } => Role::Owner,
     }
@@ -354,7 +356,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 306);
+        assert_eq!(kinds.len(), 307);
         Ok(())
     }
 }

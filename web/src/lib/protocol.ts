@@ -555,6 +555,8 @@ export type Sign = (typeof SIGNS)[number]
 /** `by` is absent for the owner. */
 export type Reaction = { by?: string; sign: Sign }
 /** A line that says a piece went to a side subject (`left`) or came back. It sits under `after`. */
+/** From `at` on the bot of this conversation answers with `model`. */
+export type ModelChange = { agentId: string; model: string; at: number }
 export type Trip = { kind: 'left' | 'back'; conversationId: string; title: string; at: number; after?: string; summary?: string }
 /** What a page says of itself. */
 export type LinkCard = { title: string; description: string }
@@ -644,6 +646,7 @@ export type Beside = {
   /** The conversation this one was separated from. */
   from?: { id: string; title: string }
   trips?: Trip[]
+  modelChanges?: ModelChange[]
 }
 
 export type Conversation = Beside & {
@@ -1582,6 +1585,7 @@ export type ConversationEvent =
   | { type: 'reacted'; conversationId: string; messageId: string; reactions: Reaction[] }
   /** Every line: it replaces the ones before. */
   | { type: 'trips'; conversationId: string; trips: Trip[] }
+  | { type: 'modelChanges'; conversationId: string; modelChanges: ModelChange[] }
   /** How a message of the person stands now: both replace what was there. */
   | { type: 'marked'; conversationId: string; messageId: string; answered?: Chosen; readBy?: string }
   /** A row under a message: what a bot changed, a place to open or things to ask for, or a change undone. */
@@ -1809,6 +1813,8 @@ export type InsideQuestion =
   | { type: 'putRows'; tableId: string; rows: { id?: number; values: [number, Cell][] }[] }
   | { type: 'removeRows'; tableId: string; ids: number[] }
   | { type: 'tableCsv'; id: string; language: Language }
+  /** What the page of the bot changes too; the conversation it was changed in says so. */
+  | { type: 'setModel'; agentId: string; engine: Engine; model: string; care: NonNullable<Profile['care']>; conversationId?: string }
 
 export type Offered = {
   skills: Pick<SkillCard, 'id' | 'name' | 'about' | 'icon' | 'color'>[]

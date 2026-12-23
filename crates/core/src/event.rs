@@ -1,7 +1,7 @@
 use anarchy_store::{
     Adjustment, AgentId, AgentTurn, Approval, Arrangement, Attachment, BrowserId, Call, Chosen,
-    ConversationId, Failure, FailureKind, Message, MessageId, PersonId, Reaction, Step, StepKind,
-    Trip, TurnState,
+    ConversationId, Failure, FailureKind, Message, MessageId, ModelChange, PersonId, Reaction,
+    Step, StepKind, Trip, TurnState,
 };
 
 use crate::{Changes, Offer};
@@ -95,6 +95,11 @@ pub enum Event {
         conversation_id: ConversationId,
         message_id: MessageId,
         reactions: Vec<Reaction>,
+    },
+    /// Every change of model told in the conversation.
+    ModelChanges {
+        conversation_id: ConversationId,
+        model_changes: Vec<ModelChange>,
     },
     /// Every line of what left the conversation and came back.
     Trips {
