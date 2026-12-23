@@ -17,6 +17,10 @@
 
   const app = useApp()
   const sending = new Asking()
+  // Pressing Send leaves the box first, which saves: the sending waits for that instead of being refused by it.
+  const keeping = new Asking()
+  let saving: Promise<unknown> | undefined
+  let kept: MailDraft | undefined
 
   /** What the person typed, and over which version of the draft. */
   let edited = $state.raw<{ text: string; over: number }>()
@@ -32,14 +36,15 @@
 
   const put = (words: string) => app.ask({ type: 'putMailDraft', draft: { id: draft.id, text: words } })
 
-  async function keep() {
-    if (!conflict && text !== draft.text) await sending.run(() => put(text))
+  function keep() {
+    if (!conflict && text !== draft.text) saving = keeping.run(async () => (kept = await put(text)))
   }
 
   async function send() {
     const sent = await sending.run(async () => {
+      await saving
       // What goes is what is on the screen.
-      const seen = text === draft.text ? draft : await put(text)
+      const seen = text === draft.text ? draft : kept?.text === text ? kept : await put(text)
       await app.ask({ type: 'sendMailDraft', id: draft.id, changedAt: seen.changedAt, ...(!reply && { chaseDays: CHASE_DAYS }) })
     })
     if (sent) onsent()
@@ -81,9 +86,9 @@
     aria-label={t.mailPage.text}
     readonly={!app.participates}
     bind:value={() => text, (next) => (edited = { text: next, over: edited?.over ?? draft.changedAt })}
-    onchange={() => void keep()}></textarea>
+    onchange={keep}></textarea>
   {#if writing}<p class="text-13 text-muted" role="status">{t.mailPage.writing(bot!.name)}</p>{/if}
-  {#if sending.failure}<Alert>{sending.failure}</Alert>{/if}
+  {#if sending.failure || keeping.failure}<Alert>{sending.failure ?? keeping.failure}</Alert>{/if}
   {#if app.participates}
     {#if bot && draft.conversationId}
       <div class="flex gap-2">

@@ -703,6 +703,7 @@ const pt = {
     linked: 'Já ligadas',
     removeTitle: (name: string) => `Desligar ${name}?`,
     removeText: 'Nada é apagado na conta: ela só deixa de aparecer aqui.',
+    unlink: 'Desligar',
     remove: (name: string) => `Desligar ${name}`,
     errors: {
       offline: 'Não respondeu. Confira a internet e tente de novo.',

@@ -59,7 +59,7 @@
                     <span class="truncate font-semibold">{one.name}</span>
                     <span class="truncate text-13 text-muted">{one.detail}</span>
                   </span>
-                  <Button class="h-11 px-4" aria-label={t.linking.remove(one.name)} onclick={() => (unlinking = one)}>{t.agendaPage.takeOut}</Button>
+                  <Button class="h-11 px-4" aria-label={t.linking.remove(one.name)} onclick={() => (unlinking = one)}>{t.linking.unlink}</Button>
                 </div>
                 {#if one.error}
                   <p class="text-13 text-orange-ink">{t.linking.errors[one.error]}</p>

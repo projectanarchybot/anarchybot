@@ -698,6 +698,7 @@ const en: PageWords = {
     linked: 'Already linked',
     removeTitle: (name: string) => `Unlink ${name}?`,
     removeText: 'Nothing is deleted in the account: it only stops showing here.',
+    unlink: 'Unlink',
     remove: (name: string) => `Unlink ${name}`,
     errors: {
       offline: 'It did not answer. Check the internet and try again.',

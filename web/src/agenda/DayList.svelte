@@ -45,11 +45,11 @@
       type="button"
       class={['flex h-15 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-[18px]', day === from && 'bg-strong text-on-strong']}
       aria-pressed={day === from}
-      aria-label={dayTitle(day)}
       onclick={() => onfrom(day)}
     >
-      <span class={['text-12 leading-4', day !== from && 'text-muted']}>{narrowWeekday(day)}</span>
-      <span class="text-16 font-semibold tabular-nums">{new Date(day).getDate()}</span>
+      <span class={['text-12 leading-4', day !== from && 'text-muted']} aria-hidden="true">{narrowWeekday(day)}</span>
+      <span class="text-16 font-semibold tabular-nums" aria-hidden="true">{new Date(day).getDate()}</span>
+      <span class="sr-only">{dayTitle(day)}</span>
     </button>
   {/each}
 </div>
