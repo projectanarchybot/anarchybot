@@ -55,7 +55,8 @@
     <Tag>{t.people.roles.owner}</Tag>
     {#if you}<IconButton icon="pencil" label={t.people.rename} onclick={onrename} />{/if}
   {:else}
-    <Select class="w-37.5 flex-none max-mid:w-30 [&>select]:h-10 [&>select]:w-full max-mid:[&>select]:h-11 max-mid:[&>select]:pr-8 max-mid:[&>select]:pl-3" aria-label={t.people.roleOf(name)} value={person.roleId ? `role:${person.roleId}` : person.role} onchoose={give}>
+    <!-- On a phone it grows past its width only for a role whose name would be cut. -->
+    <Select class="w-37.5 flex-none max-mid:w-auto max-mid:max-w-37.5 max-mid:min-w-30 [&>select]:h-10 [&>select]:w-full max-mid:[&>select]:field-sizing-content max-mid:[&>select]:h-11 max-mid:[&>select]:pr-8 max-mid:[&>select]:pl-3" aria-label={t.people.roleOf(name)} value={person.roleId ? `role:${person.roleId}` : person.role} onchoose={give}>
       <RoleOptions named={roles} />
     </Select>
     <RowMenu label={t.people.more(name)} items={[{ name: t.people.remove, danger: true, chosen: () => (removing = true) }]} />
