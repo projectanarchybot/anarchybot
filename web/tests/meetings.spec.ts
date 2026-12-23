@@ -99,9 +99,13 @@ test('where calls can be made it is held by voice: who speaks in the middle, the
   await press(page, 'Passar a vez')
   await expect(page.getByText('Tobias, dinheiro')).toBeVisible()
 
+  // A touch gives the floor, as saying the name does.
+  await round.getByRole('button', { name: /^Rui/ }).click()
+
   // Left in the middle, it goes on, and the person can come back to it.
   await page.getByRole('link', { name: 'Voltar à conversa sem desligar' }).click()
   await expect(page).toHaveURL(/#\/conversa\/loja$/)
+  await expect(page.getByText('@Rui, sua vez.')).toBeVisible()
   await page.getByRole('link', { name: 'Voltar à ligação' }).click()
 
   await press(page, 'Encerrar')

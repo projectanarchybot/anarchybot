@@ -205,6 +205,8 @@ const pt = {
     conductor: 'Conduz',
     takesNotes: 'Anota',
     wantsToSpeak: 'Quer falar',
+    callOn: (name: string) => `Dar a vez a ${name}`,
+    turnOf: (name: string) => `@${name}, sua vez.`,
     join: 'Entrar na reunião',
     going: 'Reunião',
     now: (name: string) => `${name}, agora`,

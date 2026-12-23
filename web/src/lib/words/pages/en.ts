@@ -204,6 +204,8 @@ const en: PageWords = {
     conductor: 'Leads',
     takesNotes: 'Takes notes',
     wantsToSpeak: 'Wants to speak',
+    callOn: (name: string) => `Give ${name} the floor`,
+    turnOf: (name: string) => `@${name}, your turn.`,
     join: 'Join the meeting',
     going: 'Meeting',
     now: (name: string) => `${name}, now`,

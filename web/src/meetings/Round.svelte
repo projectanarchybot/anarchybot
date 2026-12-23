@@ -1,4 +1,5 @@
-<!-- Who takes part in a meeting by voice besides who is speaking, and who of them wants to. -->
+<!-- Who takes part in a meeting by voice besides who is speaking, and who of them wants to. A
+touch on one gives it the floor, as saying its name does. -->
 <script lang="ts">
   import { narrow, useApp } from '../lib/app.svelte'
   import type { ConversationView } from '../lib/conversation.svelte'
@@ -38,14 +39,16 @@
   {/if}
   {#each others as agent (agent.id)}
     {const hand = $derived(meeting.hands.includes(agent.id))}
-    <li class="flex w-32 flex-col items-center gap-1.5 max-mid:w-18.5">
-      <span class="relative flex">
-        <Bot {agent} {size} state={hand ? 'waiting' : 'resting'} />
-        {#if hand}
-          <span class="absolute -top-1.5 -right-1.5 flex size-7 items-center justify-center rounded-full bg-orange text-[#101214]"><Icon name="hand" size={16} /></span>
-        {/if}
-      </span>
-      {@render name(agent.name, hand ? t.meetings.wantsToSpeak : under(agent.id, agent.role), hand ? 'font-medium text-orange-ink' : undefined)}
+    <li class="w-32 max-mid:w-18.5">
+      <button type="button" class="flex w-full flex-col items-center gap-1.5" title={t.meetings.callOn(agent.name)} disabled={!app.participates} onclick={() => app.send(conversation, t.meetings.turnOf(agent.name))}>
+        <span class="relative flex">
+          <Bot {agent} {size} state={hand ? 'waiting' : 'resting'} />
+          {#if hand}
+            <span class="absolute -top-1.5 -right-1.5 flex size-7 items-center justify-center rounded-full bg-orange text-[#101214]"><Icon name="hand" size={16} /></span>
+          {/if}
+        </span>
+        {@render name(agent.name, hand ? t.meetings.wantsToSpeak : under(agent.id, agent.role), hand ? 'font-medium text-orange-ink' : undefined)}
+      </button>
     </li>
   {/each}
 </ul>
