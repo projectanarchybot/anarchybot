@@ -14,22 +14,11 @@ use serde_json::{Value, json};
 use super::{
     items::tool,
     routines::{kept, plan, save},
+    waits::watching,
     *,
 };
 
 const HOUR: i64 = 60 * 60 * 1000;
-
-/// A team of one that may watch a page on this machine.
-async fn watching() -> Result<(Team, AgentId, FakePage)> {
-    let page = FakePage::start().await?;
-    let watched = page.origin().to_owned();
-    let team = Team::start_with(fake(), 4, |settings| {
-        settings.watched_origin = Some(watched);
-    })
-    .await?;
-    let nina = team.agent("Nina", Engine::Claude).await?;
-    Ok((team, nina, page))
-}
 
 fn ticket(reais: u32) -> String {
     format!("<main><h1>Passagem para Recife</h1><p>R$ {reais}</p></main>")
@@ -55,6 +44,14 @@ fn price_watch(nina: &AgentId, address: &str) -> RoutinePlan {
     plan
 }
 
+/// A ticket of R$ 842 already being watched, and not yet looked at.
+async fn watched_ticket() -> Result<(Team, FakePage)> {
+    let (team, nina, page) = watching().await?;
+    page.show(200, &ticket(842))?;
+    save(&team, &price_watch(&nina, page.origin())).await?;
+    Ok((team, page))
+}
+
 /// Has the watch look the given number of times later, and waits for what it says.
 async fn look(team: &Team, time: i64) -> Result<Routine> {
     let mut events = team.core.watch();
@@ -78,9 +75,7 @@ fn reais(reais: i64) -> Price {
 
 #[tokio::test]
 async fn only_a_real_change_of_price_is_told_across_a_restart() -> Result<()> {
-    let (team, nina, page) = watching().await?;
-    page.show(200, &ticket(842))?;
-    save(&team, &price_watch(&nina, page.origin())).await?;
+    let (team, page) = watched_ticket().await?;
 
     assert_eq!(look(&team, 1).await?.runs.len(), 0);
     let dated = format!(
@@ -112,9 +107,7 @@ async fn only_a_real_change_of_price_is_told_across_a_restart() -> Result<()> {
 
 #[tokio::test]
 async fn a_source_that_is_gone_is_noted_and_nothing_is_asked_of_the_bot() -> Result<()> {
-    let (team, nina, page) = watching().await?;
-    page.show(200, &ticket(842))?;
-    save(&team, &price_watch(&nina, page.origin())).await?;
+    let (team, page) = watched_ticket().await?;
     look(&team, 1).await?;
 
     page.show(404, "")?;

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { opensWithSources } from './madeFile'
 
 const name = (page: Page) => page.getByRole('textbox', { name: 'Nome da rotina' })
 const task = (page: Page) => page.getByRole('textbox', { name: 'O que fazer' })
@@ -128,11 +129,5 @@ test('a file a bot made is opened under its answer, with where it came from', as
   await page.route('**/files/pousadas', (route) => route.fulfill({ contentType: 'text/csv', body: '"Pousada","Preço"\n"Pousada do Sol","R$ 370"\n' }))
   await page.goto('/?scene=watch#/conversa/viagem')
 
-  await page.getByRole('button', { name: 'Abrir', exact: true }).click()
-  const opened = page.getByRole('dialog', { name: 'Pousadas em Recife' })
-  await expect(opened.getByRole('cell', { name: 'Pousada do Sol' })).toBeVisible()
-  await opened.getByRole('button', { name: 'Fechar' }).click()
-
-  await page.getByRole('button', { name: 'De onde veio: 4 sites' }).click()
-  await expect(page.getByRole('link', { name: 'Guia de Boa Viagem' })).toHaveAttribute('href', 'https://exemplo.example/2')
+  await opensWithSources(page, 'De onde veio: 4 sites', 'Guia de Boa Viagem', 'https://exemplo.example/2')
 })

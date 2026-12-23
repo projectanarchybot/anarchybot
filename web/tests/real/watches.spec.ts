@@ -1,4 +1,5 @@
 import { expect } from '@playwright/test'
+import { opensWithSources } from '../madeFile'
 import { problemsOf } from '../problems'
 import { begin, createAgent, enter, test } from './server'
 
@@ -32,11 +33,6 @@ test('a report of a research is under the answer, opens and tells where it came 
   }
   await begin(page, `all ${call('research_begin', { question: 'Pousadas em Recife' })} && ${call('report_deliver', report)}`)
 
-  await page.getByRole('button', { name: 'Abrir', exact: true }).click()
-  const opened = page.getByRole('dialog', { name: 'Pousadas em Recife' })
-  await expect(opened.getByRole('cell', { name: 'Pousada do Sol' })).toBeVisible()
-  await opened.getByRole('button', { name: 'Fechar' }).click()
-  await page.getByRole('button', { name: 'De onde veio: 1 site' }).click()
-  await expect(page.getByRole('link', { name: 'Guia' })).toHaveAttribute('href', 'https://exemplo.example/guia')
+  await opensWithSources(page, 'De onde veio: 1 site', 'Guia', 'https://exemplo.example/guia')
   expect(problems).toEqual([])
 })

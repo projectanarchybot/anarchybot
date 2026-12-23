@@ -315,7 +315,6 @@ impl Core {
             head: Vec::new(),
             heard: None,
             said_in: None,
-            made: None,
         })
     }
 
