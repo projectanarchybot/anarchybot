@@ -5,7 +5,6 @@
   const folderList = later(() => import('../folders/FolderList.svelte'))
   const folderCards = later(() => import('../folders/FolderCards.svelte'))
   // Only for who turned the advanced mode on.
-  const projectMenu = lazy(() => import('../projects/ProjectMenu.svelte'))
   const spendCard = lazy(() => import('../ui/SpendCard.svelte'))
 </script>
 
@@ -22,6 +21,7 @@
   import type { Workspace } from '../lib/protocol'
   import { newAgentHref, NEW_CONVERSATION } from '../lib/route'
   import { t } from '../lib/texts'
+  import ProjectMenu from '../projects/ProjectMenu.svelte'
   import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
   import IconTile from '../ui/IconTile.svelte'
@@ -82,7 +82,7 @@
         </span>
         <Icon name="chevronsUpDown" size={16} class="text-muted" />
       </button>
-      {#await projectMenu() then { default: ProjectMenu }}<ProjectMenu {workspace} id={PROJECTS} top={narrow.current ? 110 : 144} />{/await}
+      <ProjectMenu {workspace} id={PROJECTS} top={narrow.current ? 110 : 144} />
     {/if}
 
     <!-- Letting a conversation go outside every folder takes it out of the one it was in. -->
