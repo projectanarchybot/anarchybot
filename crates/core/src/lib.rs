@@ -843,7 +843,7 @@ impl Core {
         )?;
         let order = inner.order.lock().await;
         // What is said in a meeting is of it, whatever it seems to be about.
-        let meeting = store.going_meeting(id.clone()).await?;
+        let meeting = inner.store.going_meeting(id.clone()).await?;
         if meeting.is_none() && inner.held_apart(&conversation, &agents, &message).await? {
             return Ok(());
         }
