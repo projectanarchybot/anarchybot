@@ -8,10 +8,10 @@ use std::{
     time::Duration,
 };
 
-use anarchy_browser::{Area, Did, Frame, Input, Seen, Size, TabSeen, View, Viewer};
+use anarchy_browser::{Area, Did, Frame, Input, Replay, Seen, Size, Step, TabSeen, View, Viewer};
 use anarchy_core::Who;
 use anarchy_engine::Deed;
-use anarchy_store::{BrowserId, ConversationId};
+use anarchy_store::{AgentId, BrowserId, ConversationId, TaughtId};
 use axum::extract::ws::{Message, WebSocket};
 use futures_util::{SinkExt, StreamExt};
 use serde::{Deserialize, Serialize};
@@ -79,6 +79,24 @@ pub(crate) enum Command {
     Whole {
         on: bool,
     },
+    /// Begins to note what the person does, to be repeated.
+    Teach,
+    /// Ends it: kept under a name, or thrown away without one.
+    Taught {
+        name: Option<String>,
+    },
+    /// Repeats what the person taught the bot.
+    Repeat {
+        id: TaughtId,
+    },
+    StopRepeat,
+    Forget {
+        id: TaughtId,
+    },
+    /// The answer to what a repeating waits a yes for.
+    Allow {
+        yes: bool,
+    },
     Input {
         input: Input,
     },
@@ -106,6 +124,16 @@ enum Told<'a> {
         log: Vec<Line<'a>>,
         tabs: &'a [TabSeen],
         whole: bool,
+        replay: Option<&'a Replay>,
+    },
+    /// What was noted of what is being shown. None once it ends.
+    Teaching {
+        steps: Option<&'a [Step]>,
+    },
+    /// What the person taught the bot of this page.
+    Learned {
+        agent_id: &'a str,
+        learned: Vec<Learnt>,
     },
     Copied {
         text: String,
@@ -117,6 +145,37 @@ enum Told<'a> {
     NotAddress,
     /// The role of who asked does not allow it.
     Refused,
+}
+
+#[derive(Serialize)]
+struct Learnt {
+    id: TaughtId,
+    name: String,
+    steps: Vec<Step>,
+}
+
+fn teaching(viewer: &Viewer) -> Message {
+    let steps = viewer.lesson();
+    Message::Text(wire::frame(&Told::Teaching { steps }))
+}
+
+/// What the person taught a bot, to be listed.
+async fn learned(app: &App, agent: &AgentId, who: &Who) -> Option<Message> {
+    let taught = app.core.taught(who.person.clone(), agent.clone()).await;
+    let taught = taught
+        .inspect_err(|error| tracing::warn!(%error, "could not read what was taught"))
+        .ok()?;
+    let learned = taught
+        .into_iter()
+        .map(|(one, steps)| Learnt {
+            id: one.id,
+            name: one.name,
+            steps,
+        })
+        .collect();
+    let agent_id = &agent.to_string();
+    let told = Told::Learned { agent_id, learned };
+    Some(Message::Text(wire::frame(&told)))
 }
 
 #[derive(Serialize)]
@@ -155,6 +214,7 @@ fn state(view: &View) -> Message {
         log: view.log.iter().map(Line::from).collect(),
         tabs: &view.tabs,
         whole: view.whole,
+        replay: view.replay.as_ref(),
     }))
 }
 
@@ -261,6 +321,7 @@ async fn obey(
     viewer: &mut Viewer,
     pictures: &mut Pictures,
     who: &Who,
+    agent: Option<&AgentId>,
     command: Command,
 ) -> Option<Message> {
     if who.role < roles::least_in_browser(&command) {
@@ -297,7 +358,59 @@ async fn obey(
             Ok(text) => return Some(Message::Text(wire::frame(&Told::Text { text }))),
             Err(error) => Err(error),
         },
-        Command::Input { input } => viewer.input(input).await,
+        Command::Input { input } => {
+            let noted = viewer.lesson().map(<[Step]>::len);
+            let done = viewer.input(input).await;
+            if viewer.lesson().map(<[Step]>::len) != noted {
+                return Some(teaching(viewer));
+            }
+            done
+        }
+        Command::Teach => match viewer.teach().await {
+            Ok(()) => return Some(teaching(viewer)),
+            Err(error) => Err(error),
+        },
+        Command::Taught { name } => {
+            let steps = viewer.taught().await.unwrap_or_default();
+            if let (Some(name), Some(agent)) = (name, agent) {
+                let person = who.person.clone();
+                let kept = app.core.keep_taught(person, agent.clone(), &name, &steps);
+                if let Err(error) = kept.await {
+                    tracing::warn!(%error, "could not keep what was taught");
+                }
+                return learned(app, agent, who).await;
+            }
+            return Some(teaching(viewer));
+        }
+        Command::Repeat { id } => {
+            if let Some(agent) = agent {
+                let (conversation, person) = (conversation.clone(), who.person.clone());
+                let repeating = app
+                    .core
+                    .repeat_taught(conversation, person, agent.clone(), id);
+                if let Err(error) = repeating.await {
+                    tracing::warn!(%error, "could not repeat");
+                }
+            }
+            Ok(())
+        }
+        Command::StopRepeat => {
+            viewer.stop_replay();
+            Ok(())
+        }
+        Command::Allow { yes } => {
+            viewer.answer(yes);
+            Ok(())
+        }
+        Command::Forget { id } => {
+            if let Err(error) = app.core.forget_taught(who.person.clone(), id).await {
+                tracing::warn!(%error, "could not forget what was taught");
+            }
+            return match agent {
+                Some(agent) => learned(app, agent, who).await,
+                None => None,
+            };
+        }
         Command::Copy => match viewer.copy().await {
             Ok(text) => return Some(Message::Text(wire::frame(&Told::Copied { text }))),
             Err(error) => Err(error),
@@ -341,11 +454,24 @@ pub(crate) async fn serve(
     let silence: Duration = ping_every * 5 / 2;
     let mut heard = Instant::now();
     let serving = async {
+        // The bot of the page shown, whose learning is listed.
+        let mut agent: Option<AgentId> = None;
         loop {
+            let mut also = None;
             let due = pictures.due();
             let message = tokio::select! {
                 seen = viewer.next() => match seen {
-                    Seen::View(view) => Some(state(&view)),
+                    Seen::View(view) => {
+                        let now = view.agent.as_deref().and_then(|one| one.parse().ok());
+                        if now != agent {
+                            agent = now;
+                            also = match &agent {
+                                Some(agent) => learned(&app, agent, &who).await,
+                                None => None,
+                            };
+                        }
+                        Some(state(&view))
+                    }
                     Seen::Frame(frame) => pictures.came(&viewer, frame),
                 },
                 received = stream.next() => {
@@ -353,7 +479,8 @@ pub(crate) async fn serve(
                     match received {
                         Some(Ok(Message::Text(text))) => match serde_json::from_str(&text) {
                             Ok(command) => {
-                                obey(&app, &conversation, &mut viewer, &mut pictures, &who, command).await
+                                let agent = agent.as_ref();
+                                obey(&app, &conversation, &mut viewer, &mut pictures, &who, agent, command).await
                             }
                             Err(_) => break,
                         },
@@ -371,10 +498,10 @@ pub(crate) async fn serve(
                     Some(Message::Ping(Default::default()))
                 }
             };
-            if let Some(message) = message
-                && sink.send(message).await.is_err()
-            {
-                break;
+            for message in [message, also].into_iter().flatten() {
+                if sink.send(message).await.is_err() {
+                    return;
+                }
             }
         }
     };

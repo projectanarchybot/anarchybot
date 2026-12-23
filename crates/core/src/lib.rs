@@ -59,6 +59,7 @@ mod proposing;
 mod providers;
 mod quotas;
 mod ready_bots;
+mod repeating;
 mod reports;
 mod resting;
 mod routines;

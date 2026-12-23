@@ -6,7 +6,8 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde::Serialize;
 
 use crate::{
-    AgentId, Color, PersonId, ProfileId, Sealed, Store, StoreError, TaughtId, secrets::granted_to,
+    AgentId, Color, ConversationId, PersonId, ProfileId, Sealed, Store, StoreError, TaughtId,
+    secrets::granted_to, turns::folder,
 };
 
 /// A profile of the browser, without the password of its other address.
@@ -232,6 +233,21 @@ impl Store {
             }
         };
         self.writer.write(change).await
+    }
+
+    /// The folder a bot works in when it is in a conversation.
+    ///
+    /// # Errors
+    ///
+    /// Fails when there is no such conversation or bot.
+    pub async fn work_folder(
+        &self,
+        conversation_id: ConversationId,
+        agent_id: AgentId,
+    ) -> Result<String, StoreError> {
+        let agent = self.agent(agent_id).await?;
+        self.read(move |connection| Ok(folder(connection, &conversation_id, &agent)?))
+            .await
     }
 
     /// What this person taught the bot.

@@ -31,11 +31,11 @@ const COVERED: &str = "Nothing was pressed: something else is over it. Read the 
 const NOT_A_FIELD: &str = "Nothing was written: this is not a field of text.";
 
 /// The focused element, through shadows and frames.
-const FOCUSED: &str = "(() => { let e = document.activeElement; for (;;) { \
+pub(crate) const FOCUSED: &str = "(() => { let e = document.activeElement; for (;;) { \
     const i = e?.shadowRoot?.activeElement ?? e?.contentDocument?.activeElement; \
     if (!i || i === e.contentDocument?.body) return e; e = i } })()";
 /// The element a press at a point would reach, through shadows and frames.
-const AT_POINT: &str = "((x, y) => { let e = document.elementFromPoint(x, y); for (;;) { \
+pub(crate) const AT_POINT: &str = "((x, y) => { let e = document.elementFromPoint(x, y); for (;;) { \
     let i = e?.shadowRoot?.elementFromPoint(x, y); \
     if ((!i || i === e) && e?.contentDocument) { const r = e.getBoundingClientRect(); \
     x -= r.x; y -= r.y; i = e.contentDocument.elementFromPoint(x, y) } \
@@ -447,7 +447,7 @@ pub(crate) fn without_secrets(url: &str) -> String {
     format!("{start}?{}", query.join("&"))
 }
 
-async fn area_of(page: &Page, backend: i64) -> Result<Option<Area>, BrowserError> {
+pub(crate) async fn area_of(page: &Page, backend: i64) -> Result<Option<Area>, BrowserError> {
     // Failing means it is not drawn.
     let node = json!({"backendNodeId": backend});
     let _ = page.call("DOM.scrollIntoViewIfNeeded", node.clone()).await;

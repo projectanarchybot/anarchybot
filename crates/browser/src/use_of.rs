@@ -3,6 +3,7 @@
 use std::{path::PathBuf, sync::Arc, time::Duration};
 
 use anarchy_engine::{Deed, Needs};
+use serde_json::json;
 use tokio::{sync::watch, time::sleep};
 
 use crate::{
@@ -12,6 +13,7 @@ use crate::{
     pool::{Browsers, key_of},
     profile::Profile,
     sites::allows_site,
+    teach::{self, Target},
     tools::Request,
     window::{Shown, Window},
 };
@@ -127,6 +129,31 @@ impl Browsers {
             done.text = format!("{TAKEN_AND_SEEN} {}", done.text);
         }
         Ok(done)
+    }
+
+    /// The mark of the thing a taught step is about, on the page as it is now, when exactly one
+    /// thing is it. One `focus`ed is where a key then goes.
+    ///
+    /// # Errors
+    ///
+    /// When the browser does not answer.
+    pub async fn locate(
+        &self,
+        using: &Use,
+        target: &Target,
+        focus: bool,
+    ) -> Result<Option<String>, BrowserError> {
+        let Some(shown) = self.window(&using.conversation).shown_to(using) else {
+            return Ok(None);
+        };
+        let _busy = shown.running.busy();
+        shown.page.to_bot().await?;
+        let found = teach::find(&shown.page, target).await?;
+        if focus && let Some(backend) = found {
+            let node = json!({"backendNodeId": backend});
+            shown.page.call("DOM.focus", node).await?;
+        }
+        Ok(found.map(|backend| format!("e{backend}")))
     }
 
     /// Judges it again from the page as it is now, and does it.

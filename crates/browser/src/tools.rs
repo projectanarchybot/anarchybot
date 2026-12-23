@@ -84,6 +84,26 @@ impl Request {
         Some(tool_use(name, input))
     }
 
+    /// The name it is offered by.
+    #[must_use]
+    pub fn tool(&self) -> &'static str {
+        match self {
+            Self::Open { .. } => "browser_open",
+            Self::Read { .. } => "browser_read",
+            Self::Click { .. } => "browser_click",
+            Self::Type { .. } => "browser_type",
+            Self::Choose { .. } => "browser_choose",
+            Self::Press { .. } => "browser_press",
+            Self::Scroll { .. } => "browser_scroll",
+            Self::Back {} => "browser_back",
+            Self::Wait { .. } => "browser_wait",
+            Self::Picture {} => "browser_picture",
+            Self::Download { .. } => "browser_download",
+            Self::HandOver { .. } => "browser_hand_over",
+            Self::Fill { .. } => "browser_fill",
+        }
+    }
+
     #[must_use]
     pub fn deed(&self) -> Deed {
         match self {

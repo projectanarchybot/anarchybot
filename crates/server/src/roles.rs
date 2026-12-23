@@ -292,7 +292,13 @@ pub(crate) fn least_in_browser(command: &browsing::Command) -> Role {
         | Asked::NewTab
         | Asked::SwitchTab { .. }
         | Asked::CloseTab { .. }
-        | Asked::Whole { .. } => Role::Member,
+        | Asked::Whole { .. }
+        | Asked::Teach
+        | Asked::Taught { .. }
+        | Asked::Repeat { .. }
+        | Asked::StopRepeat
+        | Asked::Forget { .. }
+        | Asked::Allow { .. } => Role::Member,
     }
 }
 

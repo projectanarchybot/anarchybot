@@ -9,9 +9,10 @@ use tokio::sync::watch;
 
 use crate::{
     BrowserError,
-    act::site_of,
+    act::{site_of, without_secrets},
     page::{Frame, Input, Size},
     pool::Browsers,
+    teach::{Recording, Step},
     window::{Seen, Shown, Window},
 };
 
@@ -35,6 +36,8 @@ pub struct Viewer {
     size: Option<Size>,
     /// Something changed and was not told yet.
     pending: bool,
+    /// What they are showing, to be repeated.
+    lesson: Option<Recording>,
 }
 
 impl Browsers {
@@ -52,6 +55,7 @@ impl Browsers {
             page: None,
             size: None,
             pending: true,
+            lesson: None,
         }
     }
 }
@@ -171,14 +175,64 @@ impl Viewer {
     /// # Errors
     ///
     /// When the browser does not take it.
-    pub async fn input(&self, input: Input) -> Result<(), BrowserError> {
-        match self.shown() {
-            Some(shown) if self.window.is_held() => {
-                shown.running.touch();
-                shown.page.input(input).await
-            }
-            _ => Ok(()),
+    pub async fn input(&mut self, input: Input) -> Result<(), BrowserError> {
+        let Some(looked) = &self.page else {
+            return Ok(());
+        };
+        if !self.window.is_held() {
+            return Ok(());
         }
+        let shown = &looked.shown;
+        shown.running.touch();
+        if let Some(lesson) = &mut self.lesson
+            && let Err(error) = lesson.before(&shown.page, &input).await
+        {
+            tracing::debug!(%error, "could not note what was shown");
+        }
+        shown.page.input(input).await
+    }
+
+    /// Begins to note what the person does, to be repeated, which takes the browser over.
+    ///
+    /// # Errors
+    ///
+    /// When the browser does not answer.
+    pub async fn teach(&mut self) -> Result<(), BrowserError> {
+        if let Some(shown) = self.shown() {
+            self.window.take_over();
+            self.lesson = Some(Recording::begin(&shown.page).await?);
+        }
+        Ok(())
+    }
+
+    /// What was noted so far, while something is being shown.
+    #[must_use]
+    pub fn lesson(&self) -> Option<&[Step]> {
+        self.lesson.as_ref().map(|lesson| lesson.steps.as_slice())
+    }
+
+    /// Ends the showing and gives what was noted.
+    ///
+    /// # Errors
+    ///
+    /// When the browser does not answer.
+    pub async fn taught(&mut self) -> Result<Vec<Step>, BrowserError> {
+        let Some(mut lesson) = self.lesson.take() else {
+            return Ok(Vec::new());
+        };
+        if let Some(looked) = &self.page {
+            lesson.flush(&looked.shown.page).await?;
+        }
+        Ok(lesson.steps)
+    }
+
+    /// The person's answer to what a replay waits a yes for.
+    pub fn answer(&self, yes: bool) {
+        self.window.answer(yes);
+    }
+
+    pub fn stop_replay(&self) {
+        self.window.stop_replay();
     }
 
     /// Goes where the person wrote, which takes the browser over. False when it is no web address.
@@ -186,7 +240,7 @@ impl Viewer {
     /// # Errors
     ///
     /// When the browser does not answer.
-    pub async fn go(&self, address: &str) -> Result<bool, BrowserError> {
+    pub async fn go(&mut self, address: &str) -> Result<bool, BrowserError> {
         let address = address.trim();
         let address = match address.contains("://") {
             true => address.to_owned(),
@@ -194,6 +248,10 @@ impl Viewer {
         };
         if site_of(&address).is_none() {
             return Ok(false);
+        }
+        if let Some(lesson) = &mut self.lesson {
+            let url = without_secrets(&address);
+            lesson.push(Step::Open { url });
         }
         if let Some(shown) = self.shown() {
             self.window.take_over();
@@ -208,7 +266,12 @@ impl Viewer {
     /// # Errors
     ///
     /// When the browser does not answer.
-    pub async fn travel(&self, by: i64) -> Result<(), BrowserError> {
+    pub async fn travel(&mut self, by: i64) -> Result<(), BrowserError> {
+        if by < 0
+            && let Some(lesson) = &mut self.lesson
+        {
+            lesson.push(Step::Back);
+        }
         if let Some(shown) = self.shown() {
             self.window.take_over();
             if let Some(entry) = shown.page.entry(by).await? {

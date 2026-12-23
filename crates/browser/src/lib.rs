@@ -16,6 +16,7 @@ mod process;
 mod profile;
 mod read;
 mod sites;
+mod teach;
 #[cfg(test)]
 mod tests;
 mod tools;
@@ -31,11 +32,12 @@ pub use page::{Frame, Input, MouseButton, MouseKind, Place, Size, TabSeen};
 pub use pool::{AT_ONCE, Browsers, IDLE, Setup};
 pub use profile::{Profile, Proxy, proxy_address};
 pub use sites::{allows_site, site_named};
+pub use teach::{Step, Target};
 pub use tools::{Direction, Field, Request, browser_tools};
 pub use use_of::Use;
 pub use viewer::Viewer;
 pub use wall::LocalPorts;
-pub use window::{Did, Seen, View};
+pub use window::{Did, Replay, Replaying, Seen, View, Waiting};
 
 /// Why the browser could not do what was asked.
 #[derive(Debug, thiserror::Error)]

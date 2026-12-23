@@ -9,6 +9,11 @@ use std::{
 
 use anarchy_engine::{Deed, Needs};
 use tokio::{sync::watch, time::Instant};
+use tokio_util::sync::CancellationToken;
+
+mod replay;
+
+pub use replay::{Replay, Replaying, Waiting};
 
 use crate::{
     act::{Area, Intent, site_of},
@@ -46,6 +51,7 @@ pub struct View {
     /// Where the agent last acted.
     pub mark: Option<Area>,
     pub tabs: Vec<TabSeen>,
+    pub replay: Option<Replay>,
     /// Whether everything is fetched at the site shown, advertising included.
     pub whole: bool,
     pub log: Vec<Did>,
@@ -87,6 +93,8 @@ struct State {
     unattended: Option<Instant>,
     /// Whether the turn that last used it ended.
     done: bool,
+    /// What is being repeated, with what stops it.
+    replay: Option<(Replay, CancellationToken)>,
 }
 
 pub(crate) struct Window {
@@ -94,6 +102,8 @@ pub(crate) struct Window {
     pub(crate) held: watch::Sender<bool>,
     /// Told when anything of what is seen changes, the page aside.
     pub(crate) changed: watch::Sender<()>,
+    /// What the person answered to the replay.
+    answered: watch::Sender<Option<bool>>,
 }
 
 impl Default for Window {
@@ -102,6 +112,7 @@ impl Default for Window {
             state: Mutex::default(),
             held: watch::Sender::new(false),
             changed: watch::Sender::new(()),
+            answered: watch::Sender::new(None),
         }
     }
 }
@@ -344,6 +355,7 @@ impl Window {
                 .as_ref()
                 .filter(|(_, at)| *at == place.url)
                 .map(|(area, _)| *area),
+            replay: state.replay.as_ref().map(|(replay, _)| replay.clone()),
             log: state.log.clone(),
             whole: shown.as_ref().is_some_and(|shown| {
                 site_of(&place.url).is_some_and(|site| shown.running.rule.whole.has(&site))

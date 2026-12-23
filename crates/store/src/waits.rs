@@ -201,6 +201,35 @@ impl Store {
         self.writer.write(change).await
     }
 
+    /// Puts a turn of a bot in line in a conversation, told `wake`, for this person, and gives
+    /// the bots of the conversation.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn tell_bot(
+        &self,
+        conversation_id: ConversationId,
+        agent_id: AgentId,
+        person_id: PersonId,
+        wake: String,
+        at: i64,
+    ) -> Result<Vec<AgentId>, StoreError> {
+        let change = move |connection: &Connection| {
+            let team = start(
+                connection,
+                &conversation_id,
+                &agent_id,
+                &person_id,
+                &wake,
+                None,
+                at,
+            )?;
+            Ok(team)
+        };
+        self.writer.write(change).await
+    }
+
     /// Whether anyone works, waits in line or waits for the person there. One deleted is over.
     ///
     /// # Errors
@@ -328,20 +357,17 @@ fn fire(connection: &Connection, id: &WaitId, wake: &str, at: i64) -> rusqlite::
         marks,
         ..
     } = wait;
-    join(connection, &conversation_id, &agent_id)?;
-    turns::enqueue(connection, &conversation_id, &agent_id, person_id.as_str())?;
-    let sql = "UPDATE turns SET wake = ?3, wake_marks = ?4
-        WHERE conversation_id = ?1 AND agent_id = ?2 AND state = 'queued' AND asked = 0";
-    connection
-        .prepare_cached(sql)?
-        .execute(params![conversation_id, agent_id, wake, marks])?;
+    let marks = Some(marks);
+    let team = start(
+        connection,
+        &conversation_id,
+        &agent_id,
+        &person_id,
+        wake,
+        marks,
+        at,
+    )?;
     connection.prepare_cached(delete)?.execute([id])?;
-    touch(connection, &conversation_id, at)?;
-    let sql = "SELECT agent_id FROM participants WHERE conversation_id = ?1 ORDER BY position";
-    let team = connection
-        .prepare_cached(sql)?
-        .query_map([&conversation_id], |row| row.get(0))?
-        .collect::<rusqlite::Result<_>>()?;
     Ok(Woken::Started(team))
 }
 
@@ -368,4 +394,29 @@ fn read(row: &Row<'_>) -> rusqlite::Result<Wait> {
         marks: row.get(10)?,
         created_at: row.get(11)?,
     })
+}
+
+/// Puts a turn of a bot in line, told `wake`, and gives the bots of the conversation.
+fn start(
+    connection: &Connection,
+    conversation_id: &ConversationId,
+    agent_id: &AgentId,
+    person_id: &PersonId,
+    wake: &str,
+    marks: Option<u32>,
+    at: i64,
+) -> rusqlite::Result<Vec<AgentId>> {
+    join(connection, conversation_id, agent_id)?;
+    turns::enqueue(connection, conversation_id, agent_id, person_id.as_str())?;
+    let sql = "UPDATE turns SET wake = ?3, wake_marks = ?4
+        WHERE conversation_id = ?1 AND agent_id = ?2 AND state = 'queued' AND asked = 0";
+    connection
+        .prepare_cached(sql)?
+        .execute(params![conversation_id, agent_id, wake, marks])?;
+    touch(connection, conversation_id, at)?;
+    let sql = "SELECT agent_id FROM participants WHERE conversation_id = ?1 ORDER BY position";
+    connection
+        .prepare_cached(sql)?
+        .query_map([conversation_id], |row| row.get(0))?
+        .collect()
 }

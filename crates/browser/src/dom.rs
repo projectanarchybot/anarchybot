@@ -273,7 +273,7 @@ impl<'a> Element<'a> {
         .unwrap_or_else(|| self.name().to_ascii_lowercase())
     }
 
-    fn is_typed_in(self) -> bool {
+    pub(crate) fn is_typed_in(self) -> bool {
         let editable = matches!(self.attribute("contenteditable"), Some("" | "true"));
         let kind = self
             .attribute("type")
