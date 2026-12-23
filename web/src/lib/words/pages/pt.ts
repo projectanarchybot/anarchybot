@@ -402,6 +402,8 @@ const pt = {
     quiet: 'Sem novidade',
     onlyNews: 'Só falar quando houver novidade',
     onlyNewsHelp: 'Se nada mudou, o bot fica em silêncio.',
+    ringMe: 'Me ligar quando terminar',
+    ringMeHelp: 'O bot liga para contar, fora do não perturbe.',
     check: 'Conferir antes',
     noCheck: 'Não conferir',
     checks: {
@@ -2480,6 +2482,8 @@ const pt = {
     yearly: 'Por ano',
     insist: 'Insistir até eu marcar',
     insistHelp: 'De novo em 10, 30 e 60 minutos',
+    ringMe: 'Me ligar na hora',
+    ringMeHelp: 'Um bot liga para lembrar, fora do não perturbe',
     usePhoto: 'Usar a foto da nota',
     photoRequest: 'Anote o gasto desta nota. Vou anexar a foto.',
     removeText: 'Dá para desfazer em "O que mudou" ou pedindo a um bot.',

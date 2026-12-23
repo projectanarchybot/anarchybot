@@ -49,6 +49,7 @@
   let title = $state(opened?.title ?? given.title ?? '')
   let day = $state(opened?.day ?? given.date ?? today())
   let insist = $state(opened?.insist ?? false)
+  let ring = $state(opened?.ring !== undefined)
   let removing = $state(false)
   /** The time being added to those of a medicine. */
   let another = $state('')
@@ -86,6 +87,7 @@
       data: fields,
       ...(dated && day !== (opened?.day ?? '') && { date: day }),
       ...(look.insists && { insist }),
+      ...(look.rings && ring !== (opened?.ring !== undefined) && { ring }),
     }
     const thing = opened
       ? { ...written, id: opened.id, version: opened.version }
@@ -197,6 +199,9 @@
     {#if look.day && look.fields[0]?.type !== 'money'}{@render when()}{/if}
     {#if look.insists}
       <SwitchLine name={t.things.insist} help={t.things.insistHelp} get={() => insist} set={(on) => (insist = on)} />
+    {/if}
+    {#if look.rings && app.workspace?.calls}
+      <SwitchLine name={t.things.ringMe} help={t.things.ringMeHelp} get={() => ring} set={(on) => (ring = on)} />
     {/if}
     {#if kind === 'expense' && !opened}
       <Button class="flex h-11 w-full items-center justify-center gap-2" onclick={photo}>

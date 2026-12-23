@@ -47,6 +47,8 @@ export type ScreenKind = {
   day?: 'when' | 'due'
   /** It is told again until marked, when the person says so. */
   insists?: true
+  /** A bot can call at its time, when the person says so. */
+  rings?: true
 }
 
 const text = (name: FieldName): FormField => ({ name, type: 'text' })
@@ -65,7 +67,7 @@ export const SCREEN_KINDS = {
   appointment: { icon: 'calendar', tone: 'red', day: 'when', fields: [text('where'), text('bring')] },
   health: { icon: more.notebookPen, tone: 'field', day: 'when', fields: [text('measure'), { name: 'value', type: 'number' }] },
   entry: { icon: 'shoppingBasket', tone: 'violet', fields: [text('quantity')] },
-  reminder: { icon: more.bell, tone: 'blue', day: 'when', fields: [] },
+  reminder: { icon: more.bell, tone: 'blue', day: 'when', rings: true, fields: [] },
   contact: {
     icon: more.contact,
     tone: 'blue',

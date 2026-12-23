@@ -401,6 +401,8 @@ const en: PageWords = {
     quiet: 'Nothing new',
     onlyNews: 'Only speak when there is news',
     onlyNewsHelp: 'If nothing changed, the bot stays silent.',
+    ringMe: 'Call me when it ends',
+    ringMeHelp: 'The bot calls to tell you, outside do not disturb.',
     check: 'Check before',
     noCheck: 'Do not check',
     checks: {
@@ -2471,6 +2473,8 @@ const en: PageWords = {
     yearly: 'Yearly',
     insist: 'Insist until I mark it',
     insistHelp: 'Again in 10, 30 and 60 minutes',
+    ringMe: 'Call me at its time',
+    ringMeHelp: 'A bot calls to remind you, outside do not disturb',
     usePhoto: 'Use a photo of the receipt',
     photoRequest: 'Note the expense on this receipt. I will attach the photo.',
     removeText: 'It can be undone in "What changed", or by asking a bot.',
