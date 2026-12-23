@@ -24,7 +24,6 @@
   import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
   import { more } from '../ui/moreIcons'
-  import RowMenu from '../ui/RowMenu.svelte'
   import Segmented from '../ui/Segmented.svelte'
   import Select from '../ui/Select.svelte'
   import Unsaved from '../ui/Unsaved.svelte'
@@ -41,6 +40,7 @@
   import TrustCards from './TrustCards.svelte'
   import { TALKS, talkOf, type Talk } from './talk'
   import TalkPicker from './TalkPicker.svelte'
+  import BotMore from '../care/BotMore.svelte'
 
   /** The page shows one form per agent, made again for another one. */
   type Props = { workspace: Workspace; agentId: string; suggestedName?: string }
@@ -176,13 +176,14 @@
         {#if narrow.current}<span class="flex-1"></span>{:else}<h1 class="min-w-0 flex-1 truncate text-18 font-semibold">{saved?.name || t.form.newAgent}</h1>{/if}
         {#if app.participates && !isNew}
           {@render talkTo()}
-          <RowMenu
-            label={t.sharing.more}
-            size={44}
-            items={[
+          <BotMore
+            {agent}
+            main={assistant}
+            first={[
               { name: t.sharing.duplicate, chosen: () => (taking = true) },
               { name: t.sharing.download, chosen: () => (taking = true) },
             ]}
+            onretired={() => location.replace(app.advanced ? AGENTS : CHATS)}
           />
         {/if}
         {#if app.participates && narrow.current}{@render saveButton()}{/if}

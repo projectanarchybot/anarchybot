@@ -37,6 +37,7 @@ mod settings;
 mod space;
 mod tailnet;
 mod talking;
+mod team_care;
 mod terminal;
 mod tools;
 mod updating;

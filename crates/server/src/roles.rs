@@ -273,6 +273,7 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::VoiceRemove
         | Command::General(_)
         | Command::Care(_) => Role::Owner,
+        Command::TeamCare(command) => command.role(),
     }
 }
 
@@ -318,7 +319,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 273);
+        assert_eq!(kinds.len(), 282);
         Ok(())
     }
 }

@@ -473,6 +473,7 @@ impl Session {
                         ActivityState::Limit { .. }
                             | ActivityState::Failed(_)
                             | ActivityState::Paused { .. }
+                            | ActivityState::Held { .. }
                             | ActivityState::Stopped
                             | ActivityState::Done { .. }
                     )

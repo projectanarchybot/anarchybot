@@ -24,7 +24,7 @@ use crate::{
     access::Place,
     folders, general, http,
     hub::{Moment, Tab},
-    oauth, roles, settings, talking, tools,
+    oauth, roles, settings, talking, team_care, tools,
     wire::{
         CallAddress, CameFrom, Change, ClientTyped, Command, Conversation, Doing, Findings,
         GeneralCommand, Listed, Notice, Older, Payload, Reason, Recap, Refusal, Shown, Stamped,
@@ -771,6 +771,7 @@ impl Session {
                 core.update_agent(agent_id, self.typed(profile)).await?;
             }
             Command::RemoveAgent { agent_id } => core.remove_agent(agent_id).await?,
+            Command::TeamCare(command) => return team_care::run(core, &self.who, command).await,
             command @ (Command::BotFile { .. }
             | Command::DuplicateBot { .. }
             | Command::ReadBots { .. }

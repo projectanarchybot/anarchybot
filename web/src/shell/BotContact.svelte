@@ -2,7 +2,7 @@
   import { lineOf } from '../conversation/describe'
   import { useApp } from '../lib/app.svelte'
   import { atWork, conversationWith } from '../lib/agents'
-  import { since } from '../lib/format'
+  import { comingAt, since } from '../lib/format'
   import { roughNow } from '../lib/clock.svelte'
   import type { Agent, Workspace } from '../lib/protocol'
   import { conversationHref, newConversationHref } from '../lib/route'
@@ -23,6 +23,7 @@
 
   /** What it does now, or what it last finished. Its role only where there is nothing to say. */
   const line = $derived.by(() => {
+    if (waiting.length === 0 && (agent.pausedUntil ?? 0) > roughNow()) return t.pill.pausedLine(comingAt(agent.pausedUntil!, roughNow()))
     const idle = state === 'listening' && agent.id === app.assistantId
     return lineOf(workspace, agent.id, state, idle ? t.askMe : conversation?.title) ?? (agent.role || t.botState[state])
   })

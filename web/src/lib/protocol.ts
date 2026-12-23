@@ -19,6 +19,10 @@ export type Agent = {
   color: AgentColor
   /** It has a browser of its own. */
   browses?: true
+  /** Comes with `removed`: it may be brought back. */
+  retired?: true
+  /** Until when it starts nothing. */
+  pausedUntil?: number
   /** This month. */
   spentUsd?: number
   /** Part of `spentUsd` was worked out from tokens. */
@@ -206,6 +210,8 @@ export type RunStep = Omit<PathStep, 'ways'> & {
   /** The way the run left it by. */
   taken?: number
   tookMs?: number
+  /** When it was done. */
+  doneAt?: number
 }
 
 /** A run of a flow as its conversation shows it. */
@@ -219,6 +225,8 @@ export type FlowRun = {
   step: number
   /** Its step waits for the person. */
   waiting: boolean
+  /** The person holds it where it is. */
+  paused?: boolean
   steps: RunStep[]
 }
 
@@ -535,6 +543,8 @@ export type Activity = { agentId: string } & (
   /** `writing`: some of the answer was already written. */
   | { state: 'working'; since: number; step?: Doing; writing?: true }
   | { state: 'queued'; position: number; afterAgentId?: string }
+  /** The person paused the bot. */
+  | { state: 'held'; until: number }
   | { state: 'waiting'; since: number; messageId: string; approval: Doing }
   | { state: 'done'; tookMs: number }
   | { state: 'stopped' }
@@ -814,7 +824,7 @@ export type Routine = RoutinePlan & {
   conversationId?: string
   next?: number
   /** Why it turned itself off. */
-  off?: 'agent' | 'folder' | 'flow'
+  off?: 'agent' | 'folder' | 'flow' | 'retired'
   /** Of a watch that looked at least once. */
   state?: WatchState
   /** The latest first. */
@@ -1546,6 +1556,8 @@ export type Arrangement = {
   groups: string[]
   /** The apps of the menu. Empty until the person chooses. */
   apps: string[]
+  /** The bots this person does not list. They go on working. */
+  hidden?: string[]
   /** What was pinned of what the bots made. */
   made?: string[]
   /** The conversations the person marked as not read. */
@@ -1579,12 +1591,28 @@ export type ServerFrame =
 export type NewMessage = Pick<Message, 'id' | 'text' | 'quotes'>
 
 /** A command whose answer, or whose refusal, the screen waits for, because the person can do something about it. */
+/** What is done to the bots, and the line of the board: the screen waits to say it could not. */
+export type TeamCareQuestion =
+  /** Without an hour, they go on. */
+  | { type: 'pause'; agentIds: string[]; until?: number }
+  | { type: 'pauseRun'; runId: string; paused: boolean }
+  | { type: 'hide'; agentIds: string[]; hidden: boolean }
+  | { type: 'retire'; agentId: string; heir?: string }
+  | { type: 'bringBack'; agentId: string }
+  /** Has these cards of the board begin one after the other. None empties the line. */
+  | { type: 'lineUp'; projectId: string; ids: string[] }
+  | { type: 'retiring'; agentId: string }
+  /** Answered with the bots left as they were, changed by somebody else meanwhile. */
+  | { type: 'changeBots'; projectId: string; changes: BotChange[] }
+  | { type: 'boardLine' }
+
 export type Question =
   /** A piece of an answer goes to a side subject, a new conversation. */
   | { type: 'takeAside'; conversationId: string; messageId: string; newConversationId: string }
   /** What a side subject found goes back to the conversation it left. */
   | { type: 'bringBack'; conversationId: string; messageId: string }
   | { type: 'linkCard'; conversationId: string; messageId: string; url: string }
+  | TeamCareQuestion
   /** Where an answer came from. */
   | { type: 'sources'; conversationId: string; messageId: string }
   /** `until` is an older message that has to come, with everything in between. */
@@ -2200,6 +2228,14 @@ export type Order =
   /** The person began to write: whoever is going to answer gets ready. */
   | { type: 'typing'; conversationId: string; text: string }
 
+/** Who could keep the routines of a bot that is retired, and how many there are. */
+export type Retiring = { routines: number; heirs: { agentId: string; lacks: string[] }[] }
+
+/** One thing to change of one bot, only while it still is as `from` says. */
+export type BotChange =
+  | { what: 'autonomy'; agentId: string; from: Autonomy; to: Autonomy }
+  | { what: 'time'; agentId: string; routineId: string; from: string; to: string }
+
 export type Command = Order | Question
 
 type ReplyData = {
@@ -2286,6 +2322,9 @@ type ReplyData = {
   toolTrial: ToolTrial
   callId: string
   changedSince: string
+  retiring: Retiring
+  unchanged: string[]
+  boardLine: string[]
   kept: Kept
   /** Null when there is nothing to show. */
   linkCard: LinkCard | null
@@ -2427,6 +2466,9 @@ export const ANSWERED_IN = {
   saveItem: 'item',
   itemHistory: 'itemHistory',
   undoAdjustment: 'changedSince',
+  retiring: 'retiring',
+  changeBots: 'unchanged',
+  boardLine: 'boardLine',
   trust: 'trust',
   rules: 'rules',
   deeds: 'deeds',

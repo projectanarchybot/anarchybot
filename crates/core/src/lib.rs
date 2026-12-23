@@ -15,6 +15,7 @@ mod botfile;
 mod browsers;
 mod calendar;
 mod calls;
+mod care;
 mod changes;
 mod cheap;
 mod checks;
@@ -87,6 +88,7 @@ mod voice;
 mod waiting;
 mod warm;
 mod watches;
+mod why;
 mod writing;
 
 use std::{
@@ -135,6 +137,7 @@ pub use botfile::{BotSource, FileProblem, Warnings};
 pub use browsers::Who;
 pub use calendar::{Agenda, CalendarEvent, CalendarSummary, EventInput, NewCalendar};
 pub use calls::{CallControl, CallEnd, CallNews, CallState, CallTimes, Caller};
+pub use care::{Change, Heir, Retiring};
 pub use changes::{Changes, DiffLine, FileChange, LineKind};
 pub use choose::choose;
 pub use defaults::{Account, BotDefaults, BotWays, FileUse, Followers, Way, Ways};
@@ -643,11 +646,7 @@ impl Core {
     ///
     /// Fails when there is no such agent, or it is the assistant of someone.
     pub async fn remove_agent(&self, id: AgentId) -> Result<(), CoreError> {
-        let modes = self.inner.store.modes().await?;
-        if modes
-            .iter()
-            .any(|mode| mode.assistant_id.as_ref() == Some(&id))
-        {
+        if self.inner.is_main(&id).await? {
             return Err(CoreError::Invalid("the main assistant cannot be removed"));
         }
         let removal = self.inner.store.remove_agent(id.clone(), now()).await?;
@@ -1029,11 +1028,22 @@ fn answering(
     }
     let there: Vec<&Agent> = present
         .iter()
-        .filter_map(|id| agents.iter().find(|agent| agent.id == *id))
+        .filter_map(|id| {
+            agents
+                .iter()
+                .find(|agent| agent.id == *id && !agent.removed)
+        })
         .collect();
     match choose(text, &there, last) {
         Some(chosen) => (vec![chosen.agent_id.clone()], Some(chosen)),
-        None => (present.first().cloned().into_iter().collect(), None),
+        None => (
+            there
+                .first()
+                .map(|agent| agent.id.clone())
+                .into_iter()
+                .collect(),
+            None,
+        ),
     }
 }
 

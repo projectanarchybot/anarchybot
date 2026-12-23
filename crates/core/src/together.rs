@@ -235,7 +235,7 @@ impl Inner {
         });
         drop(order);
         if let Some(task) = quiet {
-            self.take_away(conversation_id, [task, turn.answer.id.clone()])
+            self.take_away(conversation_id, vec![task, turn.answer.id.clone()])
                 .await;
         }
         self.rescheduled.notify_one();

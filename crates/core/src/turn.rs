@@ -302,6 +302,7 @@ impl Inner {
     /// Ends the requests nobody answered and goes on with what waited for a limit.
     async fn attend(self: &Arc<Self>) {
         self.expire().await;
+        self.end_pauses().await;
         self.rest();
         match self.store.resume_due(now()).await {
             Ok(resumed) => {
@@ -581,9 +582,9 @@ impl Inner {
             let (inner, id) = (Arc::clone(self), conversation_id.clone());
             self.spawn(async move { inner.name_by_subject(id).await });
         }
-        if let Some(task) = quiet {
-            self.take_away(conversation_id, [task, turn.answer.id.clone()])
-                .await;
+        if let Some(quiet) = quiet {
+            let gone = quiet.task.into_iter().chain([turn.answer.id.clone()]);
+            self.take_away(conversation_id, gone.collect()).await;
         }
         if turn.step.is_some() {
             self.after_step(conversation_id).await;
@@ -597,6 +598,7 @@ impl Inner {
             self.go_on_with(account, conversation_id, &turn.agent.id)
                 .await;
         }
+        self.advance_line().await;
         let answered = done.is_some();
         self.tell_activities(conversation_id, done).await;
         self.tell(Event::Workspace);
@@ -749,7 +751,7 @@ impl Inner {
     pub(crate) async fn take_away(
         self: &Arc<Self>,
         conversation_id: &ConversationId,
-        gone: [MessageId; 2],
+        gone: Vec<MessageId>,
     ) {
         for message_id in gone {
             self.tell(Event::Gone {

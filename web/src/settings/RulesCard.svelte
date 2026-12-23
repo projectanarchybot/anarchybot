@@ -16,11 +16,13 @@
   let written = $state('')
 
   const load = () => app.ask({ type: 'rules' }).then((told) => (rules = told))
-  void changing.run(load)
+  const opening = changing.run(load)
 
   async function add() {
     const text = written.trim()
     if (!text) return
+    // Written before the list came, it waits for it instead of being lost.
+    await opening
     const done = await changing.run(async () => {
       await app.ask({ type: 'addRule', text })
       await load()

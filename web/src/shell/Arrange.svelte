@@ -41,10 +41,14 @@
       { name: t.board.up, to: moves.up, pins: false },
       { name: t.board.down, to: moves.down, pins: false },
     ].flatMap(({ name, to, pins }) => (to ? [{ name, chosen: () => move(to, pins) }] : []))
-    if (conversationId === undefined) return
-    const unread = app.order.unread?.includes(conversationId) ?? false
-    const mark = () => void app.arrange('unread', conversationId, { pinned: !unread })
-    items = [...items, { name: unread ? t.arrange.seen : t.arrange.unread, chosen: mark }]
+    if (conversationId !== undefined) {
+      const unread = app.order.unread?.includes(conversationId) ?? false
+      const mark = () => void app.arrange('unread', conversationId, { pinned: !unread })
+      items = [...items, { name: unread ? t.arrange.seen : t.arrange.unread, chosen: mark }]
+    }
+    if (kind === 'bot' && app.participates) {
+      items = [...items, { name: t.teamCare.hide, chosen: () => void app.ask({ type: 'hide', agentIds: [id], hidden: true }) }]
+    }
   }
 
   /** Beside the icon of the bar, or under the button of a line, and always whole on screen. */

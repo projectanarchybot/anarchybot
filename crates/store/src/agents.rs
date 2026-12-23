@@ -9,14 +9,15 @@ use crate::{
 
 /// Every agent, or only one.
 const SELECT_AGENTS: &str = "SELECT id, name, role, instructions, engine, model, folder, shape,
-    color, autonomy, tool_files, tool_commands, tool_web, limit_usd, removed_at IS NOT NULL,
+    color, autonomy, tool_files, tool_commands, tool_web, limit_usd,
+    removed_at IS NOT NULL OR retired_at IS NOT NULL,
     (SELECT group_concat(connector_id ORDER BY connector_id) FROM agent_connectors
         WHERE agent_id = agents.id),
     delegates, calls, depth, fallback,
     (SELECT group_concat(skill_id ORDER BY skill_id) FROM skill_agents
         WHERE agent_id = agents.id),
     tool_browser, chosen.calls_me, chosen.manner, chosen.length, chosen.remember, chosen.subjects,
-    tool_calendar, tool_mail, care
+    tool_calendar, tool_mail, care, retired_at IS NOT NULL, paused_until
     FROM agents LEFT JOIN preferences AS chosen ON chosen.assistant_id = agents.id
     WHERE ?1 IS NULL OR id = ?1 ORDER BY created_at, id";
 
@@ -308,6 +309,8 @@ fn read_agent(row: &Row<'_>) -> rusqlite::Result<Agent> {
             care: row.get(29)?,
         },
         removed: row.get(14)?,
+        retired: row.get(30)?,
+        paused_until: row.get(31)?,
         persona: match row.get::<_, Option<String>>(22)? {
             Some(_) => Some(preferences::read_persona(row, 22)?),
             None => None,

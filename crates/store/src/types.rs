@@ -427,6 +427,8 @@ text_enums! {
         Flow = "flow",
         /// An automation that ran too many times in an hour.
         Often = "often",
+        /// Its bot was retired with nobody to keep it.
+        Retired = "retired",
     }
     /// When an automation asks the person: before the bot starts and at every change, or only
     /// for what a bot at `ask` would. `never` asks as `outside`: nothing leaves without a yes.
@@ -654,8 +656,12 @@ impl Default for Tools {
 pub struct Agent {
     pub id: AgentId,
     pub profile: Profile,
-    /// A removed agent takes no more turns, but still signs its old messages.
+    /// A removed agent takes no more turns, but still signs its old messages. So does a retired
+    /// one, which may be brought back.
     pub removed: bool,
+    pub retired: bool,
+    /// Until when it starts nothing, in Unix milliseconds. It may be in the past.
+    pub paused_until: Option<i64>,
     /// Present in the one that is the assistant of a person.
     pub persona: Option<Persona>,
 }
@@ -890,6 +896,8 @@ pub struct AgentTurn {
     pub step: Option<(StepKind, String)>,
     /// The limit that kept it from starting, while it still holds.
     pub over: Option<Over>,
+    /// Until when the person paused it, while that holds.
+    pub held_until: Option<i64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

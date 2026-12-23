@@ -1,5 +1,7 @@
 {
   "viewer": [
+    {"type": "hide", "agentIds": ["a"], "hidden": true},
+    {"type": "boardLine"},
     {"type": "persona"},
     {"type": "trust", "agentId": "a"},
     {"type": "rules"},
@@ -61,6 +63,13 @@
     {"type": "endSession", "id": "a"}
   ],
   "member": [
+    {"type": "pause", "agentIds": ["a"], "until": 1},
+    {"type": "pauseRun", "runId": "a", "paused": true},
+    {"type": "retiring", "agentId": "a"},
+    {"type": "retire", "agentId": "a", "heir": "b"},
+    {"type": "bringBack", "agentId": "a"},
+    {"type": "changeBots", "projectId": "a", "changes": []},
+    {"type": "lineUp", "projectId": "a", "ids": ["a"]},
     {"type": "setTrust", "agentId": "a", "trust": {}},
     {"type": "addRule", "text": "x"},
     {"type": "removeRule", "id": "a"},

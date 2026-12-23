@@ -7,6 +7,9 @@
   // Only for who turned the advanced mode on.
   const projectMenu = lazy(() => import('../projects/ProjectMenu.svelte'))
   const spendCard = lazy(() => import('../ui/SpendCard.svelte'))
+  // What is done to several bots, and the way back of those out of the list.
+  const listMore = later(() => import('../care/ListMore.svelte'))
+  const keptAway = lazy(() => import('../care/KeptAway.svelte'))
 </script>
 
 <script lang="ts">
@@ -35,12 +38,13 @@
   const folders = $derived(foldersOf(workspace))
   // The assistant first, then as the person put them.
   const bots = $derived(
-    inOrder(choosable(workspace.agents), (one) => one.id, app.order.bots.map((one) => one.id)).toSorted(
+    inOrder(choosable(workspace.agents).filter((one) => !app.order.hidden?.includes(one.id)), (one) => one.id, app.order.bots.map((one) => one.id)).toSorted(
       (a, b) => Number(b.id === app.assistantId) - Number(a.id === app.assistantId),
     ),
   )
   const pinned = $derived(new Set([...app.order.bots.filter((one) => one.pinned).map((one) => one.id), ...app.order.groups]))
   const loose = $derived(keptIn(workspace))
+  const away = $derived(Boolean(app.order.hidden?.length) || workspace.agents.some((one) => one.retired))
   const groups = $derived(inOrder(loose.filter((one) => one.agentIds.length > 1), (one) => one.id, app.order.groups))
   /** The subjects of one bot that touching it does not open. */
   const older = $derived.by(() => {
@@ -85,6 +89,9 @@
     >
       <div class="flex h-9 flex-none items-center px-2.5">
         {@render heading(t.yourBots, 'bots')}
+        {#if app.participates}
+          {#await listMore() then { default: ListMore }}<ListMore {workspace} />{/await}
+        {/if}
         {#if app.participates}<IconButton icon="plus" label={t.createBot} size={32} iconSize={17} href={newAgentHref()} />{/if}
       </div>
       <ul class="flex flex-none flex-col gap-0.5" aria-labelledby="bots">
@@ -98,6 +105,10 @@
           </li>
         {/each}
       </ul>
+
+      {#if away}
+        {#await keptAway() then { default: KeptAway }}<KeptAway {workspace} />{/await}
+      {/if}
 
       <div class="flex h-9 flex-none items-center px-2.5">
         {@render heading(t.groupsTitle, 'groups')}

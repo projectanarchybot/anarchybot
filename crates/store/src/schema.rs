@@ -53,6 +53,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/059_care.sql"),
     include_str!("../migrations/042_sites.sql"),
     include_str!("../migrations/049_conversation.sql"),
+    include_str!("../migrations/051_care.sql"),
 ];
 
 /// The version this program writes, which is how many steps there are.

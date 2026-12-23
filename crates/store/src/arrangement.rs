@@ -54,6 +54,9 @@ pub struct Arrangement {
     pub groups: Vec<String>,
     /// The apps of the menu. Empty until the person chooses.
     pub apps: Vec<String>,
+    /// The bots this person does not list. They go on working.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub hidden: Vec<String>,
     /// What the bots made and the person keeps on top.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub made: Vec<String>,
@@ -97,6 +100,10 @@ impl Store {
                     _ => arrangement.apps.push(id),
                 }
             }
+            let sql = "SELECT agent_id FROM hidden_bots WHERE person = ?1 ORDER BY agent_id";
+            let mut query = connection.prepare_cached(sql)?;
+            let hidden = query.query_map([&person], |row| row.get(0))?;
+            arrangement.hidden = hidden.collect::<rusqlite::Result<_>>()?;
             Ok(arrangement)
         })
         .await

@@ -299,6 +299,8 @@ fn choose_who_answers() -> Result<()> {
                 id: AgentId::random(),
                 profile,
                 removed: false,
+                retired: false,
+                paused_until: None,
                 persona: None,
             })
         })

@@ -219,7 +219,10 @@ impl Store {
     /// Fails when the database cannot be read.
     pub async fn due_routines(&self, at: i64) -> Result<Vec<Routine>, StoreError> {
         self.read(move |connection| {
-            let filter = "next_at <= ?1 ORDER BY next_at";
+            // One of a paused bot waits, and runs once when the pause ends, as after a program
+            // that was off.
+            let filter = "next_at <= ?1 AND agent_id NOT IN
+                (SELECT id FROM agents WHERE paused_until IS NOT NULL) ORDER BY next_at";
             Ok(select(connection, filter, [at])?)
         })
         .await
@@ -262,7 +265,8 @@ impl Store {
     /// Fails when the database cannot be read.
     pub async fn next_routine_at(&self) -> Result<Option<i64>, StoreError> {
         self.read(|connection| {
-            let sql = "SELECT min(next_at) FROM routines WHERE next_at IS NOT NULL";
+            let sql = "SELECT min(next_at) FROM routines WHERE next_at IS NOT NULL
+                AND agent_id NOT IN (SELECT id FROM agents WHERE paused_until IS NOT NULL)";
             Ok(connection
                 .prepare_cached(sql)?
                 .query_row([], |row| row.get(0))?)
@@ -860,7 +864,8 @@ pub(crate) fn write_routine(
             .optional()?
             .ok_or(StoreError::NotFound("flow"))?;
     }
-    let sql = "SELECT EXISTS (SELECT 1 FROM agents WHERE id = ?1 AND removed_at IS NULL)";
+    let sql = "SELECT EXISTS (SELECT 1 FROM agents WHERE id = ?1 AND removed_at IS NULL
+        AND retired_at IS NULL)";
     if !connection.query_row(sql, [&plan.agent_id], |row| row.get::<_, bool>(0))? {
         return Err(StoreError::NotFound("agent"));
     }

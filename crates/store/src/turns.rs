@@ -7,7 +7,7 @@ use crate::{
     TurnState, Via,
     accounts::{self, model_of},
     agents::agent,
-    approvals, apps, asker, attachments, automations, board, briefing,
+    approvals, apps, asker, attachments, automations, board, briefing, care,
     conversations::{is_removed, touch},
     conversing, flows, limits, resting, routines, spending, steering, team, together, watches,
 };
@@ -57,6 +57,11 @@ impl Store {
                         WHERE b.agent_id = t.agent_id AND b.state = 'running' AND NOT EXISTS (
                             SELECT 1 FROM approvals a
                             WHERE a.turn = b.id AND a.answer IS NULL)) < ?2)
+                    -- The one place that says whether a bot may start: not while it is paused or
+                    -- retired, nor a step of a mission that is held.
+                    AND NOT EXISTS (SELECT 1 FROM agents g WHERE g.id = t.agent_id
+                        AND (g.paused_until > ?1 OR g.retired_at IS NOT NULL))
+                    AND NOT EXISTS (SELECT 1 FROM flow_runs f WHERE f.id = t.run AND f.paused)
                     -- It waits to be answered with another, for as long as that one does.
                     AND NOT EXISTS (
                         SELECT 1 FROM turns l WHERE l.id = t.joined AND l.state = 'queued')
@@ -381,6 +386,8 @@ impl Store {
                 SELECT min(resets_at) AS due FROM turns INDEXED BY turns_paused
                     WHERE state = 'paused'
                 UNION ALL
+                SELECT min(paused_until) FROM agents WHERE paused_until > ?1
+                UNION ALL
                 SELECT min(resets_at) FROM turns INDEXED BY turns_apart
                     WHERE state IN ('queued', 'running') AND resets_at IS NOT NULL
                         AND state = 'queued' AND resets_at > ?1)";
@@ -401,8 +408,8 @@ impl Store {
     ) -> Result<Vec<AgentTurn>, StoreError> {
         self.read(move |connection| {
             let sql = "SELECT t.agent_id, t.state, t.started_at, t.failure, t.failure_message,
-                    m.id, a.asked_at, a.kind, a.target, s.kind, s.target, t.resets_at
-                FROM participants p JOIN turns t ON t.id = ifnull(
+                    m.id, a.asked_at, a.kind, a.target, s.kind, s.target, t.resets_at, g.paused_until
+                FROM participants p JOIN agents g ON g.id = p.agent_id JOIN turns t ON t.id = ifnull(
                     (SELECT id FROM turns INDEXED BY turns_running
                         WHERE conversation_id = p.conversation_id AND agent_id = p.agent_id
                         AND state = 'running'),
@@ -441,6 +448,7 @@ impl Store {
                     waiting,
                     step,
                     over,
+                    held_until: row.get::<_, Option<i64>>(12)?.filter(|until| *until > at),
                 })
             })?;
             Ok(turns.collect::<Result<_, _>>()?)
@@ -1085,10 +1093,11 @@ fn finish(
         return Ok(true);
     }
 
-    let sql = "SELECT quiet, forgot FROM turns WHERE id = ?1";
-    let (quiet, forgot): (bool, bool) = connection
+    let sql = "SELECT quiet, forgot, silent FROM turns WHERE id = ?1";
+    let (quiet, forgot, silent): (bool, bool, bool) = connection
         .prepare_cached(sql)?
-        .query_row([turn.0], |row| Ok((row.get(0)?, row.get(1)?)))?;
+        .query_row([turn.0], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?;
+    let silent = silent && state == TurnState::Done;
     let quiet = quiet && state == TurnState::Done;
     let sql = "UPDATE steps SET status = 'failed' WHERE message = ?1 AND status = 'running'";
     connection.prepare_cached(sql)?.execute([answer])?;
@@ -1106,7 +1115,8 @@ fn finish(
         state == TurnState::Stopped,
         end.session.is_some(),
     )?;
-    if let (Some(session), Some(account), false) = (&end.session, &account, forgot) {
+    // What it read of the others is read again next time, with what it did not say.
+    if let (Some(session), Some(account), false, false) = (&end.session, &account, forgot, silent) {
         let sql = "INSERT INTO sessions (conversation_id, agent_id, engine, session, seen,
                 account, asker, rules, memory, heard_rules, heard_memory, used_at, quiet_at)
             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13) ON CONFLICT DO UPDATE
@@ -1138,6 +1148,9 @@ fn finish(
     if quiet {
         // Nothing happened that anyone is to hear of.
         routines::leave_quietly(connection, turn)?;
+        board::settle(connection, end.at)?;
+    } else if silent {
+        care::leave_silently(connection, turn)?;
         board::settle(connection, end.at)?;
     } else if !end.retried {
         board::settle(connection, end.at)?;
