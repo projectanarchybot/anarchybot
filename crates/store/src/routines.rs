@@ -9,7 +9,7 @@ use rusqlite::{
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    AgentId, ConversationId, FailureKind, FlowId, FlowRunId, Made, MessageId, NewMessage, News,
+    AgentId, ConversationId, FailureKind, FlowId, FlowRunId, MadeFile, MessageId, NewMessage, News,
     OffReason, PersonId, Place, ProjectId, RoutineId, Sealed, Sent, Store, StoreError, TurnId,
     TurnState, Watch, WatchState,
     conversations::{insert, receive},
@@ -69,7 +69,7 @@ macro_rules! json_columns {
     )+};
 }
 
-json_columns!(When, Check, Watch, WatchState, News, Made);
+json_columns!(When, Check, Watch, WatchState, News, MadeFile);
 
 /// What a routine does besides running at its times.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]

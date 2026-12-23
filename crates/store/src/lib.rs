@@ -153,7 +153,7 @@ pub use types::{
     Changed, Chosen, Color, ConnectorError, ConnectorId, Conversation, ConversationId,
     ConversationSummary, CutBy, DEEPEST, Down, Engine, Errand, Exact, FactSubject, Failure,
     FailureKind, FindingId, FindingKind, FlowId, FlowRunId, FolderId, GroupId, Guard, Interrupted,
-    InvalidId, InvitationId, ItemId, Language, Learned, Line, LivePageId, Made, MailAccountId,
+    InvalidId, InvitationId, ItemId, Language, Learned, Line, LivePageId, MadeFile, MailAccountId,
     MailDraftId, Manner, Message, MessageId, NewMessage, NoteId, NoticeWay, OffReason, Page,
     PageId, PersonId, Persona, Place, Profile, Project, ProjectId, ProposalId, Proposed,
     ProviderId, ReadyToStart, Removal, Role, RoutineId, RunState, SecretId, Shape, Site, SkillIcon,

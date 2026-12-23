@@ -10,8 +10,8 @@ use std::{
 
 use anarchy_engine::{Action, Deed, OfferedTool, ToolReply, text_property};
 use anarchy_store::{
-    Attachment, AttachmentId, AttachmentKind, ConversationId, Language, Made, MessageId, PersonId,
-    Site, TurnId,
+    Attachment, AttachmentId, AttachmentKind, ConversationId, Language, MadeFile, MessageId,
+    PersonId, Site, TurnId,
 };
 use anarchy_tools::Address;
 use jiff::Timestamp;
@@ -285,7 +285,7 @@ impl Researcher {
             extension: file.extension.to_owned(),
             heard: None,
             said_in: None,
-            made: Some(Made {
+            made: Some(MadeFile {
                 message: self.answer.clone(),
                 detail: file.detail,
                 sources: file.sources,

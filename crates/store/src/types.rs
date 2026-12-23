@@ -950,12 +950,12 @@ pub struct Attachment {
     pub said_in: Option<MessageId>,
     /// Of a file a bot made.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub made: Option<Made>,
+    pub made: Option<MadeFile>,
 }
 
 /// Where a file a bot delivered belongs and where it came from.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Made {
+pub struct MadeFile {
     /// The answer it was delivered with.
     pub message: MessageId,
     /// What it is, in one line.
