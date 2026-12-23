@@ -13,9 +13,10 @@ struct Calling {
     running: Running,
     tab: Tab,
     conversation: String,
+    id: String,
 }
 
-/// A server with the imitated voice, on, and a conversation with one bot.
+/// A server with the imitated voice, on, and a call just answered.
 async fn calling() -> Result<Calling> {
     let folders = Folders::new()?;
     let mut config = folders.config(PING_EVERY);
@@ -28,10 +29,13 @@ async fn calling() -> Result<Calling> {
     let nina = tab.new_agent("Nina").await?;
     let conversation = new_id();
     tab.done(create(&conversation, &nina, "echo oi")).await?;
+    let started = tab.reply_to(call(&conversation), "callId").await?;
+    let id = started.as_str().context("no call")?.to_owned();
     Ok(Calling {
         running,
         tab,
         conversation,
+        id,
     })
 }
 
@@ -65,18 +69,17 @@ async fn a_call_goes_over_the_socket_and_is_shown_after_it_ends() -> Result<()> 
     let Calling {
         running,
         mut tab,
-        conversation,
+        id,
+        ..
     } = calling().await?;
-    let started = tab.reply_to(call(&conversation), "callId").await?;
-    let id = started.as_str().context("no call")?;
     say_something(&mut tab).await?;
     tab.until(|frame| frame["news"] == "heard" && frame["done"] == true)
         .await?;
     tab.until(told("sentence")).await?;
-    tab.done(hang_up(id)).await?;
+    tab.done(hang_up(&id)).await?;
     let frames = tab.until(|frame| frame["type"] == "calls").await?;
     let kept = &frames.last().context("no frame")?["calls"];
-    assert_eq!(kept[0]["id"], id);
+    assert_eq!(kept[0]["id"], id.as_str());
     running.server.shutdown().await;
     Ok(())
 }
@@ -85,11 +88,10 @@ async fn a_call_goes_over_the_socket_and_is_shown_after_it_ends() -> Result<()> 
 async fn only_the_tab_of_the_call_is_heard_and_only_its_browser_commands_it() -> Result<()> {
     let Calling {
         running,
-        mut tab,
+        tab,
         conversation,
+        id,
     } = calling().await?;
-    let started = tab.reply_to(call(&conversation), "callId").await?;
-    let id = started.as_str().context("no call")?.to_owned();
 
     let mut second = running.tab().await?;
     second.refused(call(&conversation)).await?;
@@ -125,10 +127,9 @@ async fn sound_too_fast_is_dropped_and_a_frame_no_page_sends_ends_the_tab() -> R
     let Calling {
         running,
         mut tab,
-        conversation,
+        id,
+        ..
     } = calling().await?;
-    let started = tab.reply_to(call(&conversation), "callId").await?;
-    let id = started.as_str().context("no call")?.to_owned();
     for _ in 0..100 {
         say_something(&mut tab).await?;
     }

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { roughNow } from '../lib/clock.svelte'
-  import { writtenAt } from '../lib/format'
+  import { writtenAt } from '../lib/page-format'
   import { t } from '../lib/page-texts'
   import type { Call } from '../lib/protocol'
   import Button from '../ui/Button.svelte'
