@@ -381,7 +381,7 @@ export class App {
    * Sends a recording as a message: kept, written down, and its words sent. `to` is the
    * conversation, or the bot a new one is with. `false` when nothing was understood.
    */
-  async say(recording: File, to: ConversationView | string, answering?: string): Promise<boolean> {
+  async sendRecording(recording: File, to: ConversationView | string, answering?: string): Promise<boolean> {
     const conversationId = typeof to === 'string' ? newId() : to.id
     const messageId = newId()
     const text = (await this.#connection.hear?.(recording, { conversationId, messageId }))?.trim()

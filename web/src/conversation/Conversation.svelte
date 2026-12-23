@@ -127,7 +127,7 @@
   function speak(recording: File) {
     const now = when === 'now' && conversation.uploads.length === 0
     follower.toEnd()
-    return app.say(recording, conversation, now ? answering : undefined)
+    return app.sendRecording(recording, conversation, now ? answering : undefined)
   }
 
   /** Starts a sentence for the person to finish, keeping what they had written. */

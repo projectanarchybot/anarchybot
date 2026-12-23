@@ -22,7 +22,7 @@
   }
 </script>
 
-<Talk ondictate={write} onspeak={(recording) => app.say(recording, who)}>
+<Talk ondictate={write} onspeak={(recording) => app.sendRecording(recording, who)}>
   {#snippet children(end, talking)}
     <form
       class={[talking ? 'hidden' : 'flex', 'flex-none items-end gap-2 rounded-[30px] bg-card p-2.5 outline-1 -outline-offset-1 outline-outline focus-within:outline-2 focus-within:-outline-offset-2 focus-within:outline-blue']}
