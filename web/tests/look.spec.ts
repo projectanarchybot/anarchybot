@@ -1118,6 +1118,20 @@ screens.push(
   ].map((screen): Screen => ({ ...screen, path: '/?scene=meet#/reuniao/loja', setup: atMeetingDay })),
 )
 
+/** The same meeting by voice, with who speaks in the middle. */
+const speaking = async (page: Page) => {
+  await marked(page)
+  await press(page, 'Começar agora')
+  await expect(page.getByText('Sugiro comprar para duas semanas, não para o mês.')).toBeVisible()
+}
+screens.push(
+  ...[
+    { name: 'reuniao-voz', prepare: speaking },
+    { name: 'tablet-reuniao-voz', size: tablet, prepare: speaking },
+    { name: 'celular-reuniao-voz', size: phone, prepare: speaking },
+  ].map((screen): Screen => ({ ...screen, path: '/?scene=meet&voice=on&call=speaking#/reuniao/loja', setup: atMeetingDay })),
+)
+
 /** Takes the picture of what is on the page and finds what is wrong with it. */
 async function looked(page: Page, name: string, problems: string[], expected?: RegExp): Promise<void> {
   await page.evaluate(() => document.fonts.ready)

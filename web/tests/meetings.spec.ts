@@ -82,6 +82,34 @@ test('it goes on in the conversation and ends in a record, of which only what is
   expect(problems).toEqual([])
 })
 
+test('where calls can be made it is held by voice: who speaks in the middle, the others around', async ({ page }) => {
+  const problems = problemsOf(page)
+  await atMeetingDay(page)
+  await page.goto('/?scene=meet&voice=on&call=speaking#/reuniao/loja')
+  await press(page, 'Começar agora')
+  await expect(page).toHaveURL(/#\/ligacao\/loja$/)
+  await expect(page.getByRole('heading', { level: 1, name: 'Reunião de segunda' })).toBeAttached()
+  await expect(page.getByText('Dora, estoque e compras')).toBeVisible()
+  await expect(page.getByText('O café acaba na quarta.')).toBeVisible()
+  const round = page.getByRole('list', { name: 'Quem participa' })
+  await expect(round.getByRole('listitem').filter({ hasText: 'Tobias' })).toContainText('Quer falar')
+  await expect(round.getByRole('listitem').filter({ hasText: 'Lia' })).toContainText('Anota')
+  await expect(page.getByRole('region', { name: 'Pauta' })).toContainText('Dora, agora')
+
+  await press(page, 'Passar a vez')
+  await expect(page.getByText('Tobias, dinheiro')).toBeVisible()
+
+  // Left in the middle, it goes on, and the person can come back to it.
+  await page.getByRole('link', { name: 'Voltar à conversa sem desligar' }).click()
+  await expect(page).toHaveURL(/#\/conversa\/loja$/)
+  await page.getByRole('link', { name: 'Voltar à ligação' }).click()
+
+  await press(page, 'Encerrar')
+  await expect(page).toHaveURL(/#\/conversa\/loja$/)
+  await expect(page.getByRole('button', { name: 'Pôr 3 no Quadro' })).toBeVisible()
+  expect(problems).toEqual([])
+})
+
 test('on a phone the agenda of the meeting going on is one touch away', async ({ page }) => {
   const problems = problemsOf(page)
   await page.setViewportSize({ width: 390, height: 844 })

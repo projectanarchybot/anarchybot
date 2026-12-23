@@ -1,4 +1,11 @@
 <!-- Where the meeting of a group is marked: what is talked about, when, and who takes part. -->
+<script module lang="ts">
+  import { lazy } from '../lib/lazy'
+
+  // Only where a meeting can be held by voice.
+  const session = lazy(() => import('../calls/session.svelte'))
+</script>
+
 <script lang="ts">
   import { tick, untrack } from 'svelte'
   import { useApp } from '../lib/app.svelte'
@@ -117,13 +124,15 @@
     void tick().then(() => grip.focus())
   }
 
-  async function begin() {
+  /** By voice where calls can be made, in writing otherwise. */
+  function begin() {
     if (!planned) return
-    const { id } = planned
-    const href = conversationHref(conversation.id)
+    const { id, chair } = planned
+    const conversationId = conversation.id
     tell(async () => {
+      if (app.workspace?.calls) return (await session()).startCall(app, conversationId, chair)
       await app.ask({ type: 'meetingStart', id })
-      location.hash = href
+      location.hash = conversationHref(conversationId)
     })
   }
 </script>

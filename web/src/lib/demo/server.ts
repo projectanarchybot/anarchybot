@@ -78,7 +78,7 @@ import { DemoComputer } from './computer'
 import { callConversation, DemoCall, type CallScene } from './call'
 import { DemoDesk } from './desk'
 import { DemoGeneral } from './general'
-import { DemoMeetings, meetingConversations, meetingWorkspace } from './meetings'
+import { DemoMeetings, meetingCall, meetingConversations, meetingWorkspace } from './meetings'
 import { DemoMemory } from './memory'
 import { asViewer, DemoPeople } from './people'
 import { bringing, DOWNLOAD, LEARNED } from './sharing'
@@ -197,7 +197,7 @@ export class DemoServer implements Connection {
   constructor(scene: Scene, voice?: VoiceStart, call?: CallScene, places?: PlacesStart) {
     this.#scene = scene
     this.#places = new DemoPlaces(places)
-    if (call) this.#call = new DemoCall(call)
+    if (call) this.#call = new DemoCall(call, scene === 'meet' ? meetingCall : undefined)
     if (voice) this.#voice = new DemoVoice(voice, (voice) => this.#setWorkspace({ voice }))
     const shownFirst = scene === 'states' ? states : scene === 'limits' ? limits : undefined
     const list = shownFirst
@@ -348,7 +348,8 @@ export class DemoServer implements Connection {
       const calls = parts.some((part) => part.kind === 'live' && part.there) || undefined
       this.#workspace = { ...this.#workspace, voice: state === 'on' ? 'on' : 'off', calls }
     }
-    if (this.#call) {
+    // The group of a meeting is called by itself, with no other conversation beside it.
+    if (this.#call && this.#scene !== 'meet') {
       this.#conversations.set(callConversation.id, callConversation)
       const { id, title, agentIds } = callConversation
       this.#workspace = { ...this.#workspace, conversations: [{ id, title, agentIds, latest: title }, ...this.#workspace.conversations] }
@@ -420,6 +421,9 @@ export class DemoServer implements Connection {
       case 'voiceRemove':
         return this.#voice?.ask(question.type)
       case 'callStart':
+        // The call of a group is its meeting, which begins with it.
+        if (this.#scene === 'meet') this.#meet({ type: 'meetingStart', id: 'segunda' })
+        return this.#call?.ask(question.type)
       case 'callBack':
       case 'callHangUp':
       case 'callPlayed':
@@ -1377,6 +1381,7 @@ export class DemoServer implements Connection {
     this.#conversations.set(conversation.id, { ...conversation, meetings, messages: [...conversation.messages, ...said] })
     this.#emit({ type: 'meetings', conversationId: conversation.id, meetings })
     for (const message of said) this.#emit({ type: 'message', conversationId: conversation.id, message })
+    if (question.type === 'meetingEnd') this.#call?.ask('callHangUp')
   }
 
   #arrange(order: Arrangement): void {

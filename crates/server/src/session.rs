@@ -1300,6 +1300,7 @@ impl Session {
             | Command::CallHangUp { .. }
             | Command::CallPlayed { .. }
             | Command::CallCardShown { .. }
+            | Command::Meeting(_)
             | Command::Voice
             | Command::VoiceInstall { .. }
             | Command::VoiceCancel

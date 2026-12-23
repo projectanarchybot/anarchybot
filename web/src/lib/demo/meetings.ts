@@ -2,6 +2,7 @@
 import type { Agent, Conversation, Meeting, MeetingPoint, MeetingQuestion, MeetingTopic, Message, Workspace } from '../protocol'
 import { at, DAY, models } from './data'
 import { dateOf } from '../page-format'
+import type { CallScript } from './call'
 
 const bot = (id: string, name: string, role: string, shape: Agent['shape'], color: Agent['color']): Agent => ({
   id,
@@ -33,7 +34,7 @@ export const meetingWorkspace: Workspace = {
   projects: [{ id: 'casa', name: 'Casa', path: '~/casa', conversations: 1 }],
   models,
   agents: meetingAgents,
-  modes: [{ personId: 'owner', advanced: false, assistantId: 'lia' }],
+  modes: [{ personId: 'owner', advanced: false, assistantId: 'lia', callsMe: 'Marina' }],
   conversations: [{ id: GROUP, title: 'Equipe da loja', agentIds: meetingConversations[0]!.agentIds, latest: 'Equipe da loja', waiting: 0 }],
   requests: [],
   live: [],
@@ -133,6 +134,12 @@ function going(meeting: Meeting): Meeting {
   }
 }
 
+/** The call of the drawing, where Dora speaks. */
+export const meetingCall: CallScript = {
+  heard: 'Pode seguir.',
+  sentences: ['O café acaba na quarta. O fornecedor subiu nove por cento.', 'Sugiro comprar para duas semanas, não para o mês.'],
+}
+
 const said: Message[] = [
   { id: 'dito-1', agentId: 'ivo', at: at(9, 1), text: 'As vendas subiram nesta semana. A promoção de quinta puxou o resto.' },
   { id: 'dito-2', agentId: 'dora', at: at(9, 4), text: 'O café acaba na quarta. O fornecedor subiu nove por cento. Sugiro comprar para duas semanas, não para o mês.' },
@@ -183,6 +190,7 @@ export class DemoMeetings {
         break
       }
       case 'meetingStart':
+        if (meeting.state === 'going') break
         this.#meeting = going(meeting)
         return { meetings: [this.#meeting], said }
       case 'meetingPass': {

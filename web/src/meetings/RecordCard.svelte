@@ -17,6 +17,7 @@
   import IconTile from '../ui/IconTile.svelte'
   import { more } from '../ui/moreIcons'
   import Switch from '../ui/Switch.svelte'
+  import OpenPoint from './OpenPoint.svelte'
   import { dueDay } from './words'
 
   type Props = { conversation: ConversationView; meeting: Held; open: boolean; ontoggle: () => void }
@@ -89,16 +90,7 @@
       {@render heading(t.meetings.needsYou)}
       <ul class="flex flex-col gap-3">
         {#each of('open') as point (point.id)}
-          <li class="flex flex-col gap-2">
-            <span class="[overflow-wrap:anywhere]">{point.text}</span>
-            {#if app.participates && point.options}
-              <div class="flex flex-wrap gap-2.5">
-                {#each point.options as option, at (at)}
-                  <Button look={at === 0 ? 'strong' : 'outline'} class="h-12 px-4.5 max-mid:flex-1" onclick={() => app.send(conversation, `${point.text} ${option}`)}>{option}</Button>
-                {/each}
-              </div>
-            {/if}
-          </li>
+          <li><OpenPoint {conversation} {point} /></li>
         {/each}
       </ul>
     </div>

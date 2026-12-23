@@ -161,6 +161,19 @@ impl Core {
         self.inner.begin_meeting(&meeting, false, by_voice).await
     }
 
+    /// The meeting a call of a group is: the one going on, or else the one marked.
+    pub(crate) async fn meeting_to_call(
+        &self,
+        conversation_id: &ConversationId,
+    ) -> Result<Meeting, CoreError> {
+        let meetings = self.inner.store.meetings(conversation_id.clone()).await?;
+        let of = |state| meetings.iter().find(|one| one.state == state);
+        of(MeetingState::Going)
+            .or_else(|| of(MeetingState::Planned))
+            .cloned()
+            .ok_or(CoreError::Invalid("there is no meeting to call"))
+    }
+
     /// Gives the floor to the next.
     ///
     /// # Errors
@@ -168,9 +181,7 @@ impl Core {
     /// Fails when there is no such meeting of the person going on.
     pub async fn pass_meeting(&self, id: MeetingId, by: PersonId) -> Result<(), CoreError> {
         let meeting = self.meeting_of(&id, &by).await?;
-        let stopped = self.inner.store.pass_meeting(id, now()).await?;
-        self.inner.moved(&meeting.conversation_id, stopped).await;
-        Ok(())
+        self.inner.pass_floor(&meeting).await
     }
 
     /// Ends it: the record is written first, and asked again it ends at once.
@@ -282,6 +293,45 @@ impl Inner {
         self.wake.notify_one();
         self.tell_meetings(conversation_id).await;
         self.tell_activities(conversation_id, None).await;
+    }
+
+    /// Begins by voice the meeting of a group, or takes it up again, or leaves it to go on in
+    /// writing.
+    pub(crate) async fn voice_meeting(
+        self: &Arc<Self>,
+        meeting: &Meeting,
+        heard: bool,
+    ) -> Result<(), CoreError> {
+        if heard && meeting.state == MeetingState::Planned {
+            return self.begin_meeting(meeting, false, true).await;
+        }
+        let conversation_id = meeting.conversation_id.clone();
+        self.store
+            .hear_meeting(conversation_id, heard, now())
+            .await?;
+        self.moved(&meeting.conversation_id, Vec::new()).await;
+        Ok(())
+    }
+
+    /// Holds the next speaker while the one before is still heard.
+    /// Gives the floor of a meeting to the next, whoever asked.
+    pub(crate) async fn pass_floor(self: &Arc<Self>, meeting: &Meeting) -> Result<(), CoreError> {
+        let stopped = self.store.pass_meeting(meeting.id.clone(), now()).await?;
+        self.moved(&meeting.conversation_id, stopped).await;
+        Ok(())
+    }
+
+    /// Holds the next speaker while the one before is still heard.
+    pub(crate) async fn hold_meeting(
+        self: &Arc<Self>,
+        conversation_id: &ConversationId,
+        held: bool,
+    ) -> Result<(), CoreError> {
+        self.store
+            .hold_meeting(conversation_id.clone(), held, now())
+            .await?;
+        self.moved(conversation_id, Vec::new()).await;
+        Ok(())
     }
 
     async fn begin_meeting(

@@ -141,10 +141,13 @@ mod tests {
         }
     }
 
+    /// What the case shows, what differs in it from the floor above, and who is next.
+    type Case = (&'static str, Box<dyn Fn(&mut Floor)>, Next);
+
     #[test]
     fn the_turn_goes_by_the_table() {
         let speak = |name: &str| Next::Speak(agent(name));
-        let table: Vec<(&str, Box<dyn Fn(&mut Floor)>, Next)> = vec![
+        let table: Vec<Case> = vec![
             ("the owner of the topic", Box::new(|_| {}), speak("ivo")),
             (
                 "the named one before the owner",

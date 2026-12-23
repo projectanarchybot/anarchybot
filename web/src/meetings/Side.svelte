@@ -7,8 +7,9 @@
   import Agreed from './Agreed.svelte'
   import Controls from './Controls.svelte'
 
-  type Props = { meeting: Meeting }
-  let { meeting }: Props = $props()
+  /** `controls` where nothing else on the screen passes the word on or ends it. */
+  type Props = { meeting: Meeting; controls?: boolean }
+  let { meeting, controls = true }: Props = $props()
 
   const shown = $derived((meeting.shown ?? []).map((body, at) => ({ id: at + 1, body })))
 </script>
@@ -27,4 +28,4 @@
   <h2 class="flex h-8 items-center text-16 font-semibold" id="meeting-agreed">{t.meetings.agreed}</h2>
   <Agreed {meeting} />
 </section>
-<Controls {meeting} />
+{#if controls}<Controls {meeting} />{/if}
