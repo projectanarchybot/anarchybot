@@ -69,16 +69,16 @@ export class RealServer {
   async run(): Promise<void> {
     const at = (name: string) => join(this.home, name)
     const options = { port: this.#port, data: at('data'), project: at('loja'), claude: at('claude'), codex: at('codex'), ...(this.#web && { web: this.#web }), ...(this.#voice && { voice: this.#voice }), ...(this.#tailscale && { tailscale: this.#tailscale }) }
-    const said = Object.entries(options).flatMap(([name, value]) => [`--${name}`, value])
+    const args = Object.entries(options).flatMap(([name, value]) => [`--${name}`, value])
     // What starts with Windows runs only a short line: the rest is written where the server reads
     // it every time, as a person with much of it would.
     if (this.#ownHome && process.platform === 'win32') {
       await mkdir(at('data'), { recursive: true })
-      await writeFile(join(at('data'), 'options.txt'), said.join('\n'))
+      await writeFile(join(at('data'), 'options.txt'), args.join('\n'))
     }
     const program = spawn(
       join(PROGRAMS, 'anarchy-bot'),
-      said,
+      args,
       { env: { ...process.env, ...(!this.#ownHome && { HOME: this.home, USERPROFILE: this.home }) }, stdio: ['ignore', 'pipe', 'inherit'] },
     )
     this.#process = program
