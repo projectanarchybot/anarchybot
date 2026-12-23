@@ -80,15 +80,6 @@ fn profile_name(agent: &AgentId, made: bool, person: Option<&PersonId>) -> Strin
     }
 }
 
-/// The same of the window of a conversation, which each person has their own of.
-fn window_name(conversation: &ConversationId, person: Option<&PersonId>) -> String {
-    match person {
-        Some(person) if person.is_owner() => conversation.to_string(),
-        Some(person) => format!("{conversation}@{person}"),
-        None => format!("{conversation}@"),
-    }
-}
-
 /// The bot of a profile name.
 #[must_use]
 pub fn bot_of_profile(name: &str) -> &str {
@@ -113,12 +104,12 @@ impl BrowserOf {
             Some(turn) => self.inner.store.turn_asker(turn).await?,
             None => None,
         };
-        let (conversation, agent) = self
+        let agent = self
             .inner
-            .browser_names(&self.conversation, &self.agent, person.as_ref())
+            .browser_profile(&self.agent, person.as_ref())
             .await?;
         Ok(Use {
-            conversation,
+            conversation: self.conversation.to_string(),
             agent,
             folder: self.folder.clone(),
             request,
@@ -128,20 +119,17 @@ impl BrowserOf {
 }
 
 impl Inner {
-    /// The names under which the browser keeps the window of a conversation and the profile of a
-    /// bot, for one person.
-    pub(crate) async fn browser_names(
+    /// The name under which the browser keeps the profile of a bot for one person.
+    pub(crate) async fn browser_profile(
         &self,
-        conversation: &ConversationId,
         agent: &AgentId,
         person: Option<&PersonId>,
-    ) -> Result<(String, String), CoreError> {
+    ) -> Result<String, CoreError> {
         let made = match person {
             Some(person) => self.store.maker_of(agent.clone()).await? == *person,
             None => false,
         };
-        let window = window_name(conversation, person);
-        Ok((window, profile_name(agent, made, person)))
+        Ok(profile_name(agent, made, person))
     }
 
     /// Erases every profile of the bots and people `of` picks.
@@ -302,8 +290,7 @@ impl Core {
         self.inner.browsers.available()
     }
 
-    /// The browser of a conversation as it is for `person`, for them to look at, and to take
-    /// over when `acts`.
+    /// The browser of a conversation, for the person to look at, and to take over when `acts`.
     ///
     /// # Errors
     ///
@@ -311,13 +298,24 @@ impl Core {
     pub async fn watch_browser(
         &self,
         conversation_id: ConversationId,
-        person: &PersonId,
         acts: bool,
     ) -> Result<Viewer, CoreError> {
         let browsers = &self.inner.browsers;
-        let viewer = browsers.watch(&window_name(&conversation_id, Some(person)), acts);
+        let viewer = browsers.watch(&conversation_id.to_string(), acts);
         self.inner.store.conversation(conversation_id).await?;
         Ok(viewer)
+    }
+
+    /// Whether a browser shown under this profile has what `person` signed in to.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn browses_as(&self, profile: &str, person: &PersonId) -> Result<bool, CoreError> {
+        let Ok(agent) = bot_of_profile(profile).parse::<AgentId>() else {
+            return Ok(false);
+        };
+        Ok(self.inner.browser_profile(&agent, Some(person)).await? == profile)
     }
 
     /// The person gives the browser back, which answers whoever waited for them to do something

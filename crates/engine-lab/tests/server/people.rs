@@ -497,10 +497,12 @@ async fn each_person_of_a_shared_bot_browses_apart() -> Result<()> {
     let mut of_owner = Watching::open(&running.host, &his, &running.cookie).await?;
     of_owner.state(|state| state["title"] == "First").await?;
 
-    // The same conversation, seen by Bia, has no page of the owner.
+    // The same conversation, seen by Bia, has no page of the owner, nor a way to take it over.
     let mut beside = Watching::open(&running.host, &his, &cookie).await?;
     let state = beside.state(|_| true).await?;
     assert_eq!((&state["open"], &state["url"]), (&json!(false), &json!("")));
+    beside.say(json!({"type": "take"})).await?;
+    told(&mut beside, "refused").await?;
 
     // Bia's browser never was there, and what Bia does is out of the owner's sight.
     let hers = new_id();

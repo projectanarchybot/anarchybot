@@ -132,10 +132,9 @@ impl SiteDesk {
     /// The window and the profile of the browser this turn uses now.
     async fn names(&self) -> Result<(String, String), String> {
         let person = self.person().await?;
-        self.inner
-            .browser_names(&self.conversation, &self.agent, Some(&person))
-            .await
-            .map_err(|error| format!("Nothing was done: {error}."))
+        let profile = self.inner.browser_profile(&self.agent, Some(&person)).await;
+        let profile = profile.map_err(|error| format!("Nothing was done: {error}."))?;
+        Ok((self.conversation.to_string(), profile))
     }
 
     async fn person(&self) -> Result<PersonId, String> {
