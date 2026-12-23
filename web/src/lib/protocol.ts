@@ -1529,8 +1529,6 @@ export type Order =
   | { type: 'removeAttachment'; conversationId: string; id: string }
   /** The person began to write: whoever is going to answer gets ready. */
   | { type: 'typing'; conversationId: string; text: string }
-  /** How this browser looks. */
-  | { type: 'setDevice'; look: Look }
 
 export type Command = Order | Question
 
@@ -1732,6 +1730,8 @@ export type TabFrame =
   | (Command & { request: number })
   /** The conversation a visible tab shows. Nothing is sent about it meanwhile. */
   | { type: 'watching'; request: number; conversationId?: string }
+  /** How this browser looks, said again with each connection. */
+  | { type: 'setDevice'; request: number; look: Look }
 
 /** The way to the server. */
 export interface Connection {

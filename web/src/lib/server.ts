@@ -341,7 +341,7 @@ export class LiveServer implements Connection {
         this.#hearsAttached = frame.workspace.voice === 'on'
       }
       else if (frame.type === 'removed') this.#shown.delete(frame.conversationId)
-      else this.#shown.set(frame.conversationId, frame.seq)
+      else if (frame.type !== 'appearance') this.#shown.set(frame.conversationId, frame.seq)
       this.#emit(frame.type === 'workspace' && this.#me ? { ...frame, workspace: { ...frame.workspace, me: this.#me } } : frame)
     }
   }
