@@ -106,7 +106,7 @@ import { drawnWatches, watchConversations } from './watches'
 import { changeFlows, demoFlows, startedRun } from './flows'
 import { limitsOf } from './limits'
 import { usageOf } from './usage'
-import { DemoPlaces, type PlacesStart } from './places'
+import { DemoPlaces, type PlacesStart, WINDOW_CODE } from './places'
 import { DemoVoice, HEARD, type VoiceStart } from './voice'
 
 const READY_BOTS: ReadyBot[] = [
@@ -349,8 +349,10 @@ export class DemoServer implements Connection {
       case 'setNetwork':
         return this.#places.ask(question)
       case 'pair':
-        if (this.#workspace.preparing !== undefined) setTimeout(() => this.#phoneComesIn(), PHONE_AFTER_MS)
-        return this.#places.ask(question)
+        if (this.#workspace.preparing === undefined) return this.#places.ask(question)
+        setTimeout(() => this.#phoneComesIn(), PHONE_AFTER_MS)
+        // The drawing of the preparing shows another code than the one of Configurações.
+        return this.#places.ask(question, WINDOW_CODE)
       case 'computer':
       case 'upkeep':
       case 'setAutostart':
