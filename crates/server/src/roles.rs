@@ -29,6 +29,7 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::EndSession { .. }
         | Command::Flows
         | Command::Handoffs { .. }
+        | Command::Topics { .. }
         | Command::ItemChanges { .. }
         | Command::ItemHistory { .. }
         | Command::ItemLists
@@ -44,6 +45,9 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::Profile { .. }
         | Command::Project { .. }
         | Command::Routines
+        | Command::LivePages
+        | Command::LivePage { .. }
+        | Command::MadeBy { .. }
         | Command::Search { .. }
         | Command::SearchMemory { .. }
         | Command::Settings
@@ -59,6 +63,10 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::Voice
         | Command::Waits
         | Command::SetDevice { .. }
+        // The order of one's own lists, which changes nothing of the others: who only reads
+        // arranges theirs too.
+        | Command::Arrange { .. }
+        | Command::StartMenu { .. }
         // Whose change it is, and the role it takes, are looked at where it is done.
         | Command::UndoAdjustment { .. }
         | Command::Watching { .. }
@@ -73,14 +81,19 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::AnswerImports { .. }
         | Command::ConfirmFact { .. }
         | Command::CorrectFact { .. }
+        | Command::DocumentFiles
         | Command::FactHistory { .. }
         | Command::Facts { .. }
         | Command::ImportMemory { .. }
         | Command::KeepDocument { .. }
+        | Command::KeepPage { .. }
+        | Command::LinkPage { .. }
         | Command::MemoryFindings
         | Command::PinFact { .. }
         | Command::PrivateConversations
+        | Command::RemovePage { .. }
         | Command::RestoreFact { .. }
+        | Command::RestorePage { .. }
         | Command::SetTidying { .. }
         | Command::Assemble { .. }
         | Command::CancelWait { .. }
@@ -132,18 +145,28 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::RunRoutine { .. }
         | Command::SaveItem { .. }
         | Command::SendMailDraft { .. }
+        | Command::SharePage { .. }
         | Command::SortMail { .. }
         | Command::StopAwaitingMail { .. }
         | Command::Send { .. }
+        | Command::KeepHere { .. }
+        | Command::Separate { .. }
+        | Command::CallStart { .. }
+        | Command::CallBack { .. }
+        | Command::CallHangUp { .. }
+        | Command::CallPlayed { .. }
+        | Command::CallCardShown { .. }
         | Command::StartItem { .. }
         | Command::Steer { .. }
         | Command::Stop { .. }
         | Command::StopAssembly
         | Command::StopFlow { .. }
         | Command::TestAutomation { .. }
+        | Command::TickPage { .. }
         | Command::Typing { .. }
         | Command::UndoItem { .. }
         | Command::UndoMailSort
+        | Command::UnlinkPage { .. }
         | Command::UnsubscribeMail { .. }
         | Command::UpdateAgent { .. }
         | Command::WaitReset { .. } => Role::Member,
@@ -197,7 +220,7 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::TestProvider { .. }
         | Command::UseAccount { .. }
         | Command::VoiceCancel
-        | Command::VoiceInstall
+        | Command::VoiceInstall { .. }
         | Command::VoiceRemove => Role::Owner,
     }
 }
@@ -244,7 +267,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 186);
+        assert_eq!(kinds.len(), 207);
         Ok(())
     }
 }

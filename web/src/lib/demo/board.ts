@@ -110,6 +110,11 @@ export class DemoBoard {
     return this.#items.find((one) => one.id === id)
   }
 
+  /** The tasks still to do, on the board or not. */
+  tasks(): Item[] {
+    return this.#items.filter((one) => one.kind === 'task' && one.doneAt === undefined)
+  }
+
   /** The things with a date in these days. */
   dated(from: string, to: string): Item[] {
     return this.#items.filter((one) => one.day !== undefined && one.day >= from && one.day <= to && one.doneAt === undefined)

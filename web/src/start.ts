@@ -17,11 +17,14 @@ async function connect(): Promise<Connection> {
     return new LiveServer(liveAddress(location))
   }
   const { DemoServer, readScene } = await import('./lib/demo/server')
+  const { CALL_STATES } = await import('./lib/demo/call')
   const voice = address.get('voice')
+  const call = CALL_STATES.find((state) => state === address.get('call'))
   const places = address.get('places')
   return new DemoServer(
     readScene(scene),
-    voice === 'off' || voice === 'on' || voice === 'unable' ? voice : undefined,
+    voice === 'off' || voice === 'on' || voice === 'old' || voice === 'unable' ? voice : undefined,
+    call,
     places === 'on' || places === 'failing' || places === 'missing' ? places : undefined,
   )
 }

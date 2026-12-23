@@ -1,7 +1,8 @@
 //! The things of the assistant: whose they are, and their history.
 
 use anarchy_store::{
-    Author, ConversationId, Item, ItemFilter, ItemId, PersonId, Sight, Store, StoreError, Undo,
+    AttachmentKind, Author, ConversationId, Document, Item, ItemFilter, ItemId, PersonId, Sight,
+    Store, StoreError, Undo,
 };
 use anyhow::{Context, Result, ensure};
 use serde_json::Map;
@@ -247,5 +248,57 @@ async fn only_what_was_done_since_a_moment_is_found() -> Result<()> {
         found.iter().map(|item| &item.title).collect::<Vec<_>>(),
         ["depois"]
     );
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_removed_document_keeps_its_file_while_the_removal_can_be_undone() -> Result<()> {
+    let things = things()?;
+    let ana = Some(things.ana.clone());
+    let paper = |id: &ItemId| Document {
+        item_id: id.clone(),
+        name: "papel.pdf".to_owned(),
+        extension: "pdf".to_owned(),
+        kind: AttachmentKind::Other,
+        bytes: 8,
+    };
+    let store = &things.store;
+
+    let back = things.add(Some(&things.ana), "carro").await?;
+    store.keep_document(paper(&back), String::new(), AT).await?;
+    things.change(ana.clone(), &back, |_| None).await?;
+    assert_eq!(store.documents(ana.clone()).await?, []);
+    assert_eq!(store.documents_gone().await?, []);
+    store
+        .undo_items(ana.clone(), Undo::Item(back.clone()), |_| {})
+        .await?;
+    assert_eq!(
+        store.document(ana.clone(), back.clone()).await?,
+        paper(&back)
+    );
+
+    // Undoing the making leaves nothing to bring back.
+    let made = things.add(Some(&things.ana), "multa").await?;
+    store.keep_document(paper(&made), String::new(), AT).await?;
+    store
+        .undo_items(ana.clone(), Undo::Item(made.clone()), |_| {})
+        .await?;
+    assert_eq!(
+        store.documents_gone().await?,
+        [(made.clone(), "pdf".to_owned())]
+    );
+    store.documents_deleted(vec![made]);
+
+    // A removal too old to be undone: any later change lets the file go.
+    things.change(ana.clone(), &back, |_| None).await?;
+    let later = AT + 91 * 24 * 60 * 60 * 1000;
+    let next = ItemId::random();
+    let new = item(&next, Some(&things.ana), "depois");
+    store
+        .change_items(ana.clone(), vec![next], author(), later, move |_, _| {
+            Ok(Some(new.clone()))
+        })
+        .await?;
+    assert_eq!(store.documents_gone().await?, [(back, "pdf".to_owned())]);
     Ok(())
 }

@@ -3,7 +3,7 @@ use rusqlite::{Connection, OptionalExtension, params, types::Type};
 use crate::{
     AgentId, Attachment, Chosen, Conversation, ConversationId, ConversationSummary, Engine,
     Message, MessageId, NewMessage, Page, PersonId, ProjectId, Store, StoreError, SwitchWhy,
-    Switched, TurnId, Why, approvals, attachments, board, steps, team, turns::enqueue,
+    Switched, TurnId, Why, approvals, attachments, board, long, steps, team, turns::enqueue,
 };
 
 /// How much of the last message a summary carries.
@@ -478,6 +478,8 @@ pub(crate) fn receive(
         return Ok(Sent::Repeated);
     }
     touch(connection, conversation_id, message.at)?;
+    // Whoever is put in line reads what waited too.
+    long::close_offer(connection, conversation_id)?;
     let mut joined = Vec::new();
     for agent_id in answering {
         if join(connection, conversation_id, agent_id)? {
@@ -565,6 +567,10 @@ pub(crate) fn remove(
         "UPDATE memory_proposals SET conversation_id = NULL WHERE conversation_id = ?1",
         "UPDATE items SET conversation_id = NULL WHERE conversation_id = ?1",
         "UPDATE item_changes SET conversation = NULL WHERE conversation = ?1",
+        // What was only shown goes, and the pages kept stay.
+        "DELETE FROM pages WHERE conversation_id = ?1 AND NOT kept",
+        "UPDATE pages SET conversation_id = NULL WHERE conversation_id = ?1",
+        "UPDATE conversations SET carried = NULL WHERE id = ?1",
     ] {
         connection.execute(sql, [id])?;
     }

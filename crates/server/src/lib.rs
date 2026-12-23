@@ -16,16 +16,19 @@ mod http;
 mod https;
 mod hub;
 mod links;
+mod live_pages;
 mod lockout;
 mod moving;
 mod oauth;
 mod people;
 mod places;
 mod preview;
+mod public;
 mod roles;
 mod session;
 mod settings;
 mod tailnet;
+mod talking;
 mod terminal;
 mod voice;
 mod wire;
@@ -149,6 +152,7 @@ pub(crate) struct App {
     /// Where the links made beside the server wait.
     links: PathBuf,
     calls: calls::Limit,
+    guesses: public::Guesses,
     home: Home,
     screen: Screen,
     terminals: Arc<Terminals>,
@@ -319,6 +323,7 @@ impl Server {
             moving: Moving::new(moving),
             links: data.join(links::FOLDER),
             calls: calls::Limit::default(),
+            guesses: public::Guesses::default(),
             home: Home::new(config.home),
             screen,
             run: uuid::Uuid::new_v4().simple().to_string(),

@@ -10,6 +10,8 @@ mod assistant;
 mod automations;
 #[path = "core/calendar.rs"]
 mod calendar;
+#[path = "core/calls.rs"]
+mod calls;
 #[path = "core/cheaper.rs"]
 mod cheaper;
 #[path = "core/connectors.rs"]
@@ -28,6 +30,8 @@ mod items;
 mod known;
 #[path = "core/limits.rs"]
 mod limits;
+#[path = "core/long.rs"]
+mod long;
 #[path = "core/mail.rs"]
 mod mail;
 #[path = "core/memory.rs"]
@@ -580,9 +584,12 @@ async fn an_answer_cut_by_a_shutdown_again_and_again_is_left_for_the_person() ->
     let id = team.converse(&[&nina], FOR_EVER).await?;
     until_text(&mut events, &id).await?;
 
-    // Twice it goes on by itself.
-    let team = restart_at_work(team, &id, &nina).await?;
-    let team = restart_at_work(team, &id, &nina).await?;
+    // Twice it goes on by itself. Cut before its first word, it would not count as having gone on.
+    let mut team = team;
+    for _ in 0..2 {
+        team = restart_at_work(team, &id, &nina).await?;
+        until_text(&mut team.core.watch(), &id).await?;
+    }
     let (team, opened) = restart_cut(team, &id).await?;
 
     assert_kept(&opened.latest.messages);

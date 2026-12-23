@@ -1,7 +1,7 @@
-/** What the drawings of Rotinas and Fluxos show: the routines of a day, and three flows, one of
- * them going on and one waiting for the person. */
+/** What the drawings of Rotinas and Fluxos show: the routines of a day, what they and the bots are
+ * to come back to, and three flows, one of them going on and one waiting for the person. */
 import { nextInLine } from '../../flows/path'
-import type { Approval, Conversation, Flow, FlowRun, Routine, Workspace } from '../protocol'
+import type { Approval, Conversation, Flow, FlowRun, Home, Routine, Wait, Workspace } from '../protocol'
 import { at, DAY } from './data'
 import { dayConversations, dayWorkspace } from './day'
 import { ran, routine } from './routines'
@@ -29,6 +29,45 @@ export const drawnRoutines = (): Routine[] => [
   atHour('noite', 'Resumo da noite', 'nina', '21:00'),
   atHour('voos', 'Promoções de voo', 'rui', '09:00', [1], { on: false, next: undefined, runs: [] }),
 ]
+
+/** The drawing of the rules of a routine: one of them has all three, and found nothing new today. */
+export const ruledRoutines = (): Routine[] => [
+  atHour('emails', 'Resumo do e-mail', 'ivo', '08:40', [1, 2, 3, 4, 5]),
+  atHour('passagem', 'Preço da passagem', 'rui', '09:00', DAILY, {
+    task: 'Veja o preço da passagem para Recife no feriado.',
+    onlyNews: true,
+    check: { when: 'page_changed', of: 'viagens.example/recife' },
+    until: '2027-02-14',
+    runs: [{ ...ran(at(9, 0), 'done', 'viagem'), quiet: true }],
+  }),
+  atHour('contas', 'Contas que vencem', 'tobias', '12:00'),
+  atHour('falta', 'O que falta em casa', 'dora', '17:00', [2, 5]),
+]
+
+const left = (id: string, agentId: string, note: string, until: number, more: Partial<Wait> = {}): Wait => ({ id, conversationId: 'casa', agentId, note, until, createdAt: at(9, 0), ...more })
+
+/** What the same drawing shows the bots will come back to. */
+export const drawnWaits = (): Wait[] => [
+  left('boleto', 'nina', 'Ver se o boleto chegou', at(18, 0), { conversationId: 'contas' }),
+  left('inscricao', 'rui', 'Avisar quando abrir a inscrição', at(9, 0) + 24 * DAY, { when: 'page_changed', of: 'curso.example/inscricao' }),
+  left('compras', 'ivo', 'Contar quando a lista de compras acabar', at(9, 0) + 5 * DAY, { when: 'conversation_ended', of: 'Lista de compras' }),
+]
+
+export const ruledWorkspace: Workspace = {
+  ...dayWorkspace,
+  conversations: [...dayWorkspace.conversations, { id: 'contas', title: 'Contas de casa', agentIds: ['nina'], latest: 'Vendo o boleto' }],
+  requests: [],
+  runs: [],
+  live: [],
+}
+
+/** The drawing of the question after long with nobody there: every bot rests. */
+export const awayWorkspace: Workspace = {
+  ...ruledWorkspace,
+  agents: ['lia', 'ivo', 'tobias', 'dora', 'rui', 'nina'].map((id) => ({ ...dayWorkspace.agents.find((one) => one.id === id)!, freeSince: undefined })),
+}
+
+export const drawnAway = (): NonNullable<Home['away']> => ({ days: 14, routines: 4, pausesAt: at(10, 0) + DAY })
 
 export const drawnFlows: Flow[] = [
   {

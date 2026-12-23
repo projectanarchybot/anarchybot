@@ -40,6 +40,10 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/035_memory.sql"),
     include_str!("../migrations/036_spent.sql"),
     include_str!("../migrations/037_adjustments.sql"),
+    include_str!("../migrations/039_calls.sql"),
+    include_str!("../migrations/038_arrangement.sql"),
+    include_str!("../migrations/041_long.sql"),
+    include_str!("../migrations/045_pages.sql"),
 ];
 
 /// The version this program writes, which is how many steps there are.
@@ -132,6 +136,27 @@ mod tests {
         let sql = "SELECT count(*) FROM adjustments";
         let left: i64 = connection.query_row(sql, [], |row| row.get(0))?;
         assert_eq!(left, 0, "gone with the conversation");
+        Ok(())
+    }
+
+    #[test]
+    fn a_database_already_used_can_be_arranged() -> Result<()> {
+        /// The migrations before the one of the order.
+        const BEFORE: usize = 36;
+        let connection = upgraded(
+            BEFORE,
+            "INSERT INTO agents (id, name, role, instructions, engine, model, shape, color,
+                autonomy, created_at)
+                VALUES ('a', 'Nina', '', '', 'claude', 'm', 'leaf', 'blue', 'ask', 1);",
+        )?;
+        connection.execute_batch(
+            "INSERT INTO arrangement (person, kind, id, place, pinned)
+                 VALUES ('owner', 'bot', 'a', 0, 1);
+             UPDATE agents SET removed_at = 2 WHERE id = 'a';",
+        )?;
+        let sql = "SELECT count(*) FROM arrangement";
+        let left: i64 = connection.query_row(sql, [], |row| row.get(0))?;
+        assert_eq!(left, 0, "gone with the bot");
         Ok(())
     }
 

@@ -24,11 +24,15 @@ const KEPT_CHANGES: usize = 8192;
 const KEPT_BYTES: usize = 4 * 1024 * 1024;
 /// A tab that leaves this much unread is cut, and catches up when it comes back.
 const UNREAD_BYTES: usize = 8 * 1024 * 1024;
+/// A tab that leaves this much unread loses the sound that would come next.
+const SOUND_UNREAD_BYTES: usize = 1024 * 1024;
 
 /// What the hub asks of the writer of a tab.
 #[derive(Debug)]
 pub(crate) enum Out {
     Frame(Utf8Bytes),
+    /// The sound of a call, its first byte saying so.
+    Sound(Vec<u8>),
     /// The last thing: says goodbye, with a reason when there is one.
     Close(Option<u16>),
 }
@@ -100,6 +104,8 @@ struct State {
     closed: bool,
     /// Grows whenever a thing of the assistant changes.
     items_rev: u32,
+    /// Grows whenever a page changes.
+    pages_rev: u32,
     /// Grows whenever a calendar or what it holds changes.
     calendar_rev: u32,
     /// Grows whenever mail arrives, or an account, a draft or what waits changes.
@@ -209,6 +215,10 @@ impl Hub {
         let mut workspace_changed = false;
         match &event {
             Event::Workspace => workspace_changed = true,
+            Event::Pages => {
+                state.pages_rev += 1;
+                workspace_changed = true;
+            }
             Event::Items => {
                 state.items_rev += 1;
                 workspace_changed = true;
@@ -305,12 +315,21 @@ impl Hub {
             | Event::Title { .. }
             | Event::Team { .. }
             | Event::Attachments { .. }
+            | Event::Calls { .. }
             | Event::Changes { .. }
             | Event::Gone { .. }
             | Event::Step { .. }
             | Event::Marked { .. }
+            | Event::Offer { .. }
             | Event::Approval { .. }
             | Event::Adjusted { .. } => {}
+            Event::Arranged {
+                person,
+                arrangement,
+            } => {
+                let told = frame(&Notice::Arranged { order: arrangement });
+                state.send_where(&told, |tab| tab.who.person == *person);
+            }
             Event::Appearance {
                 browser,
                 setting,
@@ -427,6 +446,10 @@ impl Hub {
 
     pub(crate) fn items_rev(&self) -> u32 {
         self.lock().items_rev
+    }
+
+    pub(crate) fn pages_rev(&self) -> u32 {
+        self.lock().pages_rev
     }
 
     pub(crate) fn routines_rev(&self) -> u32 {
@@ -728,6 +751,17 @@ impl Sender {
             tab.push(frame);
         }
     }
+
+    /// Sound not worth waiting for: a tab that is behind loses it.
+    pub(crate) fn sound(&self, frame: Vec<u8>) {
+        if let Some(tab) = self.hub.lock().tabs.get(&self.id)
+            && tab.unread.load(Ordering::Relaxed) < SOUND_UNREAD_BYTES
+        {
+            tab.unread.fetch_add(frame.len(), Ordering::Relaxed);
+            // Failing means the connection is ending.
+            let _ = tab.out.send(Out::Sound(frame));
+        }
+    }
 }
 
 /// Sends the kept changes that come after the number `after` gives for their conversation.
@@ -741,7 +775,7 @@ fn replay(kept: &VecDeque<Kept>, tab: &Follower, after: impl Fn(&ConversationId)
 
 #[cfg(test)]
 mod tests {
-    use anarchy_store::AgentId;
+    use anarchy_store::{AgentId, Arrangement};
     use anyhow::{Context, Result};
     use serde_json::Value;
 
@@ -939,6 +973,32 @@ mod tests {
 
         assert!(watcher.inbox.gone.is_cancelled());
         assert!(hub.lock().tabs.is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn the_order_of_a_person_reaches_only_their_tabs() -> Result<()> {
+        let hub = Hub::new();
+        let mut owner = Watcher::join(&hub)?;
+        let bia = Who {
+            browser: BrowserId::random(),
+            person: PersonId::random(),
+            role: Role::Viewer,
+        };
+        let person = bia.person.clone();
+        let (_tab, mut inbox) = hub.join("".into(), bia).context("no room")?;
+
+        hub.apply(Event::Arranged {
+            person,
+            arrangement: Arrangement::default(),
+        });
+
+        assert!(owner.read()?.is_empty());
+        let mut told = String::new();
+        while let Ok(Out::Frame(frame)) = inbox.out.try_recv() {
+            told.push_str(&frame);
+        }
+        assert!(told.contains(r#""type":"arranged""#), "{told}");
         Ok(())
     }
 

@@ -8,8 +8,8 @@
   import LinkPage from './LinkPage.svelte'
   import PasswordHelp from './PasswordHelp.svelte'
 
-  type Props = { calendars: Calendar[] }
-  let { calendars }: Props = $props()
+  type Props = { calendars: Calendar[]; onlinked: () => void }
+  let { calendars, onlinked }: Props = $props()
 
   const app = useApp()
   const linking = new Asking()
@@ -22,7 +22,9 @@
   async function link() {
     const calendar = other ? { kind: 'caldav' as const, address, user, password } : { kind: 'ics' as const, address }
     const linked = await linking.run(() => app.ask({ type: 'addCalendar', calendar }))
-    if (linked) location.hash = AGENDA
+    if (!linked) return
+    onlinked()
+    location.hash = AGENDA
   }
 </script>
 

@@ -1,6 +1,8 @@
 /** The memory of the approved drawing, and what asking about it does in the demo. */
-import { Refusal, type Fact, type KnownQuestion, type Memory, type MemoryPage, type MemoryQuestion, type Note, type PageFound, type PageVersion, type Proposal } from '../protocol'
+import { Refusal, type FactSubject, type Memory, type MemoryPage, type MemoryQuestion, type Note, type PageFound, type PageVersion, type Proposal } from '../protocol'
+import { newId } from '../route'
 import { at, yesterday } from './data'
+import { DemoKnown } from './known'
 import { plain } from './search'
 import { replaced, without } from './settings'
 
@@ -64,24 +66,18 @@ const demoProposals: Proposal[] = [
   },
 ]
 
-const fact = (id: string, text: string, subject: Fact['subject'], confirmed: boolean): Fact => ({
-  id,
-  agentId: 'nina',
-  text,
-  subject,
-  origin: confirmed ? 'told' : 'guess',
-  confirmed,
-  pinned: false,
-  everyone: true,
-  shared: false,
-  archived: false,
-  at: yesterday(10),
-})
-
-const demoFacts: Fact[] = [
-  fact('fato-cafe', 'Prefere café sem açúcar.', 'way', true),
-  fact('fato-reuniao', 'A reunião da equipe é às segundas de manhã.', 'work', false),
+/** The one that waits beside, in the drawing of what is known of the person. */
+const drawnProposals = (): Proposal[] => [
+  { id: 'cha', agentId: 'lia', at: at(9, 12), folder: '', text: 'Você troca o café por chá depois das 16:00.', subject: 'way', origin: 'guess' },
 ]
+
+/** What a sentence brought from elsewhere is about, as far as its words say. */
+function subjectOf(text: string): FactSubject {
+  const words = plain(text)
+  if (/cachorro|filh|mae|pai/.test(words)) return 'family'
+  if (/carro|casa|mora/.test(words)) return 'home'
+  return /gosta|prefere|estuda/.test(words) ? 'way' : 'other'
+}
 
 const noted = (agentId: string, count: number): [string, Note[]] => [
   agentId,
@@ -92,10 +88,14 @@ export class DemoMemory {
   #pages: Page[]
   #proposals: Proposal[]
   #notes: Map<string, Note[]>
+  /** What is known of the person, and what they keep. */
+  readonly known: DemoKnown
 
-  constructor(empty: boolean) {
+  /** `day` is the scene of the drawing. */
+  constructor(empty: boolean, day: boolean) {
     this.#pages = empty ? [] : demoPages()
-    this.#proposals = empty ? [] : demoProposals
+    this.#proposals = empty ? [] : day ? drawnProposals() : demoProposals
+    this.known = new DemoKnown(empty, day)
     this.#notes = new Map(empty ? [] : [noted('nina', 8), noted('ivo', 5), noted('tobias', 2)])
   }
 
@@ -103,24 +103,18 @@ export class DemoMemory {
     return this.#proposals.length
   }
 
-  /** What is known of the person, invented. Nothing about them changes in the demonstration. */
-  known(question: KnownQuestion): unknown {
-    switch (question.type) {
-      case 'facts':
-        return question.archived || question.page ? [] : demoFacts
-      case 'memoryFindings':
-        return { list: [], off: false }
-      case 'privateConversations':
-      case 'factHistory':
-        return []
-      case 'importMemory':
-        return 0
-      // It would answer with the thing made of a file, and the demonstration keeps no files.
-      case 'keepDocument':
-        throw new Refusal('invalid')
-      default:
-        return undefined
-    }
+  /** Each line of what was pasted waits to be reviewed. Says how many came. */
+  import(text: string): number {
+    const lines = text.split('\n').map((line) => line.replace(/^[\s*•-]+/, '').trim()).filter(Boolean)
+    this.#proposals = [
+      ...this.#proposals,
+      ...lines.map((line) => ({ id: newId(), agentId: 'lia', at: Date.now(), folder: '', text: line, subject: subjectOf(line), origin: 'imported' as const })),
+    ]
+    return lines.length
+  }
+
+  answerImports(keep: boolean): void {
+    for (const one of this.#proposals.filter((proposal) => proposal.origin === 'imported')) this.#decide(one.id, keep)
   }
 
   answer(question: MemoryQuestion): unknown {
@@ -151,7 +145,7 @@ export class DemoMemory {
         for (const [agentId, notes] of this.#notes) this.#notes.set(agentId, without(notes, question.id))
         return
       case 'answerProposal':
-        return this.#decide(question.id, question.keep, question.text)
+        return this.#decide(question.id, question.keep, question.text, question.everyone)
     }
   }
 
@@ -203,13 +197,14 @@ export class DemoMemory {
     })
   }
 
-  #decide(id: string, keep: boolean, text?: string): void {
+  #decide(id: string, keep: boolean, text?: string, everyone = true): void {
     const proposal = this.#proposals.find((one) => one.id === id)
     if (!proposal) return
     if (keep) {
       const { agentId, pageId, folder, title } = proposal
       const written = text ?? proposal.text
       if (title === undefined) {
+        this.known.learn({ ...proposal, text: written }, everyone)
         const notes = this.#notes.get(agentId) ?? []
         this.#notes.set(agentId, [{ id, text: written, at: Date.now() }, ...notes])
       } else {

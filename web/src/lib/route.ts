@@ -6,7 +6,12 @@ export type Route =
   | { page: 'conversation'; id: string }
   /** The browser of a conversation. */
   | { page: 'browser'; id: string }
-  | { page: 'agents'; id?: string; suggestedName?: string }
+  /** The call with the bot of a conversation, while it is on. */
+  | { page: 'call'; id: string }
+  /** `made` shows what the bot of `id` already made, in place of its profile. */
+  | { page: 'agents'; id?: string; suggestedName?: string; made?: true }
+  /** The pages the bots keep: `id` is absent on the list alone. */
+  | { page: 'paginas'; id?: string }
   /** `id` is absent on the list alone and `NEW_ROUTINE_ID` on the form of a new one. */
   | { page: 'routines'; id?: string }
   /** The board: `id` is a task being changed, `NEW_TASK_ID` a new one. */
@@ -22,6 +27,8 @@ export type Route =
    * `mode` shows the whole text: `change` with the suggestion written in it.
    */
   | { page: 'skills'; id?: string; mode?: 'open' | 'change' }
+  /** What the bots know of the person and what they keep, in its parts. */
+  | { page: 'about'; part: AboutPart }
   /** A folder of conversations, a screen of its own on a phone. */
   | { page: 'folder'; id: string }
   | { page: 'usage' }
@@ -66,6 +73,9 @@ export const AGENDA = '#/agenda'
 export const EMAIL = '#/email'
 /** In the place of an id: where a calendar or an account is linked. */
 export const LINK_ID = 'ligar'
+export const ABOUT = '#/sobre'
+export const ABOUT_PARTS = { known: ABOUT, documents: `${ABOUT}/documentos`, forgotten: `${ABOUT}/esquecidas` } as const
+export type AboutPart = keyof typeof ABOUT_PARTS
 export const MEMORY = '#/memoria'
 export const NEW_PAGE_ID = 'nova'
 export const SKILLS = '#/skills'
@@ -75,6 +85,8 @@ export const USAGE = '#/uso'
 export const LIMITS = '#/limites'
 export const CHATS = '#/conversas'
 export const APPS = '#/apps'
+export const PAGES = '#/paginas'
+export const livePageHref = (id: string): string => `${PAGES}/${encodeURIComponent(id)}`
 export const MONEY = '#/dinheiro'
 export const LISTS = '#/listas'
 export const HEALTH = '#/saude'
@@ -98,6 +110,7 @@ export const panelHref = (name: PanelName) => `#/painel/${name}`
 export const settingsHref = (group: SettingsGroup): string => `${SETTINGS}/${group}`
 export const conversationHref = (id: string): string => `#/conversa/${encodeURIComponent(id)}`
 export const browserHref = (id: string): string => `#/navegador/${encodeURIComponent(id)}`
+export const callHref = (id: string): string => `#/ligacao/${encodeURIComponent(id)}`
 export const folderHref = (id: string): string => `#/pasta/${encodeURIComponent(id)}`
 export const routineHref = (id: string): string => `${ROUTINES}/${encodeURIComponent(id)}`
 export const mailHref = (id: string): string => `${EMAIL}/${encodeURIComponent(id)}`
@@ -112,6 +125,7 @@ const SKILL_MODES = { open: 'abrir', change: 'mudar' } as const
 export const skillHref = (id: string, mode?: keyof typeof SKILL_MODES): string =>
   `${SKILLS}/${encodeURIComponent(id)}` + (mode ? `/${SKILL_MODES[mode]}` : '')
 export const agentHref = (id: string): string => `${AGENTS}/${encodeURIComponent(id)}`
+export const madeHref = (agentId: string): string => `${agentHref(agentId)}/feito`
 export const CHART = agentHref(CHART_ID)
 /** The form of a new agent, with the name the person was looking for. */
 export const newAgentHref = (name = ''): string => agentHref(NEW_AGENT_ID) + (name && `?nome=${encodeURIComponent(name)}`)
@@ -121,6 +135,8 @@ export function readRoute(hash: string): Route {
   if (conversation) return { page: 'conversation', id: decodeURIComponent(conversation) }
   const browser = /^#\/navegador\/(.+)$/.exec(hash)?.[1]
   if (browser) return { page: 'browser', id: decodeURIComponent(browser) }
+  const call = /^#\/ligacao\/(.+)$/.exec(hash)?.[1]
+  if (call) return { page: 'call', id: decodeURIComponent(call) }
   const folder = /^#\/pasta\/(.+)$/.exec(hash)?.[1]
   if (folder) return { page: 'folder', id: decodeURIComponent(folder) }
   if (hash === USAGE) return { page: 'usage' }
@@ -138,8 +154,8 @@ export function readRoute(hash: string): Route {
   if (routines) return { page: 'routines', id: routines[1] && decodeURIComponent(routines[1]) }
   const flows = /^#\/fluxos(?:\/(.+))?$/.exec(hash)
   if (flows) return { page: 'flows', id: flows[1] && decodeURIComponent(flows[1]) }
-  const own = /^#\/(agenda|email)(?:\/(.+))?$/.exec(hash)
-  if (own) return { page: own[1] as 'agenda' | 'email', id: own[2] && decodeURIComponent(own[2]) }
+  const own = /^#\/(agenda|email|paginas)(?:\/(.+))?$/.exec(hash)
+  if (own) return { page: own[1] as 'agenda' | 'email' | 'paginas', id: own[2] && decodeURIComponent(own[2]) }
   const board = /^#\/quadro(?:\/(.+))?$/.exec(hash)
   if (board) return { page: 'board', id: board[1] && decodeURIComponent(board[1]) }
   const automations = /^#\/automacoes(?:\/(.+))?$/.exec(hash)
@@ -149,6 +165,8 @@ export function readRoute(hash: string): Route {
     const [, id, mode] = skills
     return { page: 'skills', id: id && decodeURIComponent(id), mode: mode ? (mode === SKILL_MODES.open ? 'open' : 'change') : undefined }
   }
+  const about = Object.entries(ABOUT_PARTS).find(([, href]) => href === hash)?.[0]
+  if (about) return { page: 'about', part: about as AboutPart }
   const notes = /^#\/memoria\/notas\/(.+)$/.exec(hash)?.[1]
   if (notes) return { page: 'memory', notes: decodeURIComponent(notes) }
   const memory = /^#\/memoria(?:\/([^?]+))?(?:\?titulo=(.*))?$/.exec(hash)
@@ -158,10 +176,11 @@ export function readRoute(hash: string): Route {
   }
   const settings = /^#\/configuracoes(?:\/(.+))?$/.exec(hash)
   if (settings) return { page: 'settings', group: SETTINGS_GROUPS.find((group) => group === settings[1]) }
-  const agents = /^#\/agentes(?:\/([^?]+))?(?:\?nome=(.*))?$/.exec(hash)
+  const agents = /^#\/agentes(?:\/([^/?]+)(\/feito)?)?(?:\?nome=(.*))?$/.exec(hash)
   if (!agents) return { page: 'home' }
-  const [, id, name] = agents
-  return { page: 'agents', id: id && decodeURIComponent(id), suggestedName: name && decodeURIComponent(name) }
+  const [, id, made, name] = agents
+  const asked = { page: 'agents' as const, id: id && decodeURIComponent(id), suggestedName: name && decodeURIComponent(name) }
+  return made ? { ...asked, made: true } : asked
 }
 
 /** `crypto.randomUUID` only exists on HTTPS and localhost. */

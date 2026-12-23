@@ -3,7 +3,10 @@
 
 use std::fs;
 
-use super::*;
+use super::{
+    pages::{Made, path_of},
+    *,
+};
 
 const NAME: &str = "house.example.ts.net";
 
@@ -232,5 +235,31 @@ async fn the_private_address_holds_after_a_restart() -> Result<()> {
     let origin = format!("https://{NAME}");
     assert_ne!(running.named(NAME, &origin).await?, 403);
     running.server.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_link_of_a_page_holds_only_while_the_program_is_reached_from_outside() -> Result<()> {
+    let mut made = Made::over(with_tailscale(json!({"name": NAME})).await?).await?;
+    assert_eq!(made.page().await?["linkable"], false);
+    let code = made.running.server.code();
+    made.tab.places(set_private(true, Some(&code))).await?;
+
+    let path = path_of(&made.link(None).await?, &format!("https://{NAME}"))?;
+
+    // As the private network passes it on, with no cookie.
+    let headers = [("Host", NAME), ("x-forwarded-for", "100.64.0.9")];
+    let body = json!({"password": null}).to_string();
+    let shown = made.running.request("POST", &path, &headers, &body).await?;
+    assert_eq!(shown.status, 200);
+    assert!(shown.body.contains("leite"), "{}", shown.body);
+
+    made.tab.places(set_private(false, None)).await?;
+    let gone = made.running.request("POST", &path, &headers, &body).await?;
+    assert_eq!(gone.status, 404);
+    let command = json!({"type": "linkPage", "id": made.id(), "days": 7});
+    let why = made.tab.refused(command).await?;
+    assert!(why.contains("only on this machine"), "{why}");
+    made.running.server.shutdown().await;
     Ok(())
 }

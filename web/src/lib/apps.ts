@@ -4,7 +4,7 @@
  */
 import type { IconName } from '../ui/icons'
 import type { AgentColor } from './protocol'
-import { AGENDA, APPS, AGENTS, AUTOMATIONS, BOARD, CHATS, EMAIL, FLOWS, HEALTH, LISTS, MEMORY, MONEY, panelHref, ROUTINES, settingsHref, SKILLS, USAGE, type Route } from './route'
+import { ABOUT, AGENDA, APPS, AGENTS, AUTOMATIONS, BOARD, CHATS, EMAIL, FLOWS, HEALTH, LISTS, MEMORY, MONEY, PAGES, panelHref, ROUTINES, settingsHref, SKILLS, USAGE, type Route } from './route'
 
 export type AppKey =
   | 'inicio'
@@ -18,8 +18,10 @@ export type AppKey =
   | 'dinheiro'
   | 'listas'
   | 'saude'
+  | 'paginas'
   | 'apps'
   | 'sobre'
+  | 'memoria'
   | 'agentes'
   | 'skills'
   | 'uso'
@@ -46,7 +48,7 @@ export type AppEntry = {
 
 export const apps: readonly AppEntry[] = [
   { key: 'inicio', icon: 'house', color: 'blue', group: 'fixed', href: '#/', pages: ['home'] },
-  { key: 'conversas', icon: 'messageCircle', color: 'green', group: 'fixed', href: CHATS, pages: ['chats', 'conversation', 'browser', 'folder'] },
+  { key: 'conversas', icon: 'messageCircle', color: 'green', group: 'fixed', href: CHATS, pages: ['chats', 'conversation', 'call', 'browser', 'folder'] },
   { key: 'quadro', icon: 'squareKanban', color: 'violet', group: 'work', href: BOARD, pages: ['board'], starts: true },
   { key: 'rotinas', icon: 'alarmClock', color: 'blue', group: 'work', href: ROUTINES, pages: ['routines'], starts: true },
   { key: 'automacoes', icon: 'zap', color: 'orange', group: 'work', href: AUTOMATIONS, pages: ['automations'], starts: true },
@@ -56,9 +58,11 @@ export const apps: readonly AppEntry[] = [
   { key: 'dinheiro', icon: 'wallet', color: 'green', group: 'life', href: MONEY, pages: ['money'] },
   { key: 'listas', icon: 'listChecks', color: 'yellow', group: 'life', href: LISTS, pages: ['lists'] },
   { key: 'saude', icon: 'heartPulse', color: 'red', group: 'life', href: HEALTH, pages: ['health'] },
-  { key: 'sobre', icon: 'bookHeart', color: 'pink', group: 'life', href: MEMORY, pages: ['memory'] },
+  { key: 'paginas', icon: 'appWindow', color: 'orange', group: 'life', href: PAGES, pages: ['paginas'] },
+  { key: 'sobre', icon: 'bookHeart', color: 'pink', group: 'life', href: ABOUT, pages: ['about'] },
   { key: 'agentes', icon: 'users', color: 'violet', group: 'more', href: AGENTS, pages: ['agents'], advanced: true, starts: true },
   { key: 'uso', icon: 'chartColumn', color: 'blue', group: 'more', href: USAGE, pages: ['usage', 'limits'], advanced: true, starts: true },
+  { key: 'memoria', icon: 'bookOpen', color: 'violet', group: 'more', href: MEMORY, pages: ['memory'], advanced: true },
   { key: 'skills', icon: 'sparkle', color: 'violet', group: 'more', href: SKILLS, pages: ['skills'], advanced: true },
   { key: 'conectores', icon: 'plug', color: 'green', group: 'more', href: settingsHref('conectores'), pages: [], advanced: true },
   { key: 'terminal', icon: 'squareTerminal', color: 'orange', group: 'more', href: panelHref('terminal'), pages: [], advanced: true },
@@ -69,9 +73,21 @@ export const apps: readonly AppEntry[] = [
 /** The apps there are with the mode on screen. */
 export const appsFor = (advanced: boolean): AppEntry[] => apps.filter((one) => advanced || !one.advanced)
 
-/** Which apps the bar holds, in the order of the table. `chosen` is absent before the person chose. */
-export const inBar = (advanced: boolean, chosen?: readonly string[]): AppEntry[] =>
-  appsFor(advanced).filter((one) => one.group === 'fixed' || (chosen ? chosen.includes(one.key) : one.starts))
+/**
+ * Which apps the bar holds. `chosen` is absent before the person chose. One with `conversas` in
+ * it is in the order the person gave, between home and the page of apps; one without it is of
+ * before there was an order, and keeps the order of the table.
+ */
+export function inBar(advanced: boolean, chosen?: readonly string[]): AppEntry[] {
+  const held = appsFor(advanced).filter((one) => one.group === 'fixed' || (chosen ? chosen.includes(one.key) : one.starts))
+  if (!chosen?.includes('conversas')) return held
+  const rank = ({ key }: AppEntry) => (key === 'inicio' ? -1 : key === 'apps' ? chosen.length : chosen.indexOf(key))
+  return held.toSorted((a, b) => rank(a) - rank(b))
+}
+
+/** The apps of the menu that can be moved, whether or not they are in view now. */
+export const menuOf = (chosen?: readonly string[]): AppKey[] =>
+  inBar(true, chosen).flatMap(({ key }) => (key === 'inicio' || key === 'apps' ? [] : [key]))
 
 export const appOfPage = (page: Route['page']): AppEntry | undefined => apps.find((one) => one.pages.includes(page))
 

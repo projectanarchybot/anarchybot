@@ -105,6 +105,9 @@ pub struct Automation {
     /// A bot proposed it and it waits to be turned on.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub proposed: bool,
+    /// The name of the routine that turns off when this one is turned on.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub replaces: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub off: Option<OffReason>,
     /// Where it was proposed.
@@ -1059,7 +1062,8 @@ fn select(
 ) -> rusqlite::Result<Vec<Automation>> {
     let sql = format!(
         "SELECT id, name, event, fields, only_if, steps, ask, enabled, project_id, person_id,
-            proposed, off_reason, conversation_id, times, last_at
+            proposed, off_reason, conversation_id, times, last_at,
+            (SELECT name FROM routines WHERE id = replaces AND enabled)
         FROM automations WHERE {filter}"
     );
     connection
@@ -1085,6 +1089,7 @@ fn select(
                 conversation_id: row.get(12)?,
                 times: row.get(13)?,
                 last_at: row.get(14)?,
+                replaces: row.get(15)?,
             })
         })?
         .collect()

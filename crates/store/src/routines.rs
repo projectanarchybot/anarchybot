@@ -148,6 +148,9 @@ pub struct RoutineRun {
     pub spent_usd: Option<f64>,
     pub conversation_id: ConversationId,
     pub message_id: MessageId,
+    /// It found nothing to tell: its messages are gone.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub quiet: bool,
 }
 
 /// One run about to happen.
@@ -742,7 +745,7 @@ fn runs(connection: &Connection, id: &RoutineId) -> rusqlite::Result<Vec<Routine
                 ELSE f.ended_at - f.started_at END,
             CASE WHEN f.id IS NULL THEN t.cost_usd
                 ELSE (SELECT sum(cost_usd) FROM turns WHERE run = f.id) END,
-            m.conversation_id, m.id
+            m.conversation_id, m.id, 0
         FROM routine_runs r JOIN messages m ON m.seq = r.message
         LEFT JOIN flow_runs f ON f.id = r.run
         LEFT JOIN turns t ON t.id = (
@@ -757,7 +760,7 @@ fn runs(connection: &Connection, id: &RoutineId) -> rusqlite::Result<Vec<Routine
         .prepare_cached(sql)?
         .query_map(params![id, SHOWN_RUNS], read_run)?
         .collect::<rusqlite::Result<Vec<_>>>()?;
-    let sql = "SELECT at, 'done', took_ms, cost_usd, conversation_id, message_id
+    let sql = "SELECT at, 'done', took_ms, cost_usd, conversation_id, message_id, 1
         FROM quiet_runs WHERE routine_id = ?1 ORDER BY rowid DESC LIMIT ?2";
     let mut query = connection.prepare_cached(sql)?;
     for run in query.query_map(params![id, SHOWN_RUNS], read_run)? {
@@ -800,6 +803,7 @@ fn read_run(row: &Row<'_>) -> rusqlite::Result<RoutineRun> {
         spent_usd: row.get(3)?,
         conversation_id: row.get(4)?,
         message_id: row.get(5)?,
+        quiet: row.get(6)?,
     })
 }
 

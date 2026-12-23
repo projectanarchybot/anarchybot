@@ -7,6 +7,7 @@ mod accounts;
 mod adjustments;
 mod agents;
 mod approvals;
+mod arrangement;
 mod asked;
 mod asker;
 mod attachments;
@@ -17,6 +18,7 @@ mod board;
 mod briefing;
 mod browsers;
 mod calendar;
+mod calls;
 mod changes;
 mod checks;
 mod connectors;
@@ -32,7 +34,9 @@ mod fuzzy;
 mod groups;
 mod items;
 mod limits;
+mod live_pages;
 mod logins;
+mod long;
 mod mail;
 mod memory;
 mod moving;
@@ -77,6 +81,7 @@ use rusqlite::Connection;
 pub use accounts::{Account, Choices, Provider, Via, model_of};
 pub use adjustments::{Adjusted, Adjusting, Adjustment, Held, Removable};
 pub use approvals::{Ask, Settled};
+pub use arrangement::{Arrangeable, Arrangement, Move, Placed};
 pub use asked::counting;
 pub use automations::{
     AFTER, Automation, AutomationPlan, AutomationRun, BEFORE, BOT_DONE, BOT_FAILED, BOT_WAITS,
@@ -89,6 +94,7 @@ pub use board::Start;
 pub use briefing::{Briefing, Kept as KeptBriefing};
 pub use browsers::Browser;
 pub use calendar::{CalendarObject, CalendarSource, CalendarSync, KeptObject};
+pub use calls::{Call, CallStart, Said};
 pub use connectors::Connector;
 pub use conversations::{Removed, Sent};
 pub use day::{Around, DayKept};
@@ -108,20 +114,25 @@ pub use items::{
     MoneyMonth, Period, Progress, Repeat, Sight, Subscriptions, Undo, Undone,
 };
 pub use limits::{LimitChoices, Spare, Spent};
+pub use live_pages::{
+    Block, Body, CheckLine, LinkRow, LinkState, LivePage, LivePageChange, LivePageLine, Made,
+    MadeKind, NewLivePage, Number, Opened as OpenedLink, Tone,
+};
+pub use long::{LongView, Recap, SoFar, Topic};
 pub use mail::{MailAccount, MailAwaited, MailDraft, MailLook, MailMove, MailNews, MailServer};
 pub use memory::{MemoryPage, Origin, PageDraft, PageFound, PageName, PageVersion, Source};
 pub use moving::{Forget, ToMove, TypedAgain, copy_to_move, to_move};
 pub use notices::{
     NoticeKinds, NoticePreferences, PushSubscription, TelegramLink, TelegramMessage,
 };
-pub use overview::{Coming, Home, ProjectUse, Ready};
+pub use overview::{Away, Coming, Home, ProjectUse, Ready};
 pub use people::{Invitation, Person, PersonName, PersonTime, Quiet};
 pub use preferences::Mode;
 pub use proposals::{
     Kept, KeptNote, MemoryOverview, NewNote, Note, NoteCount, PageListing, Proposal,
     ProposalAnswer, ProposedPage,
 };
-pub use resting::{Recalled, Resting};
+pub use resting::{Notes, Recalled, Resting};
 pub use routines::{Check, Fired, Firing, Routine, RoutinePlan, RoutineRun, Rules, When};
 pub use schema::VERSION as SCHEMA_VERSION;
 pub use search::{Found, Within};
@@ -137,16 +148,16 @@ pub use turns::Next;
 pub use types::{
     AccountId, Agent, AgentId, AgentTurn, Answer, AnswerLength, Answered, Approval, ApprovalId,
     AskBefore, Asked, AskedBy, Attached, Attachment, AttachmentId, AttachmentKind, AutomationId,
-    AutomationState, Autonomy, Before, BrowserId, CalendarId, CalendarKind, Care, Ceiling, Changed,
-    Chosen, Color, ConnectorError, ConnectorId, Conversation, ConversationId, ConversationSummary,
-    CutBy, DEEPEST, Down, Engine, Errand, Exact, FactSubject, Failure, FailureKind, FindingId,
-    FindingKind, FlowId, FlowRunId, FolderId, GroupId, Guard, Interrupted, InvalidId, InvitationId,
-    ItemId, Language, Learned, Line, MailAccountId, MailDraftId, Manner, Message, MessageId,
-    NewMessage, NoteId, NoticeWay, OffReason, Page, PageId, PersonId, Persona, Place, Profile,
-    Project, ProjectId, ProposalId, Proposed, ProviderId, ReadyToStart, Removal, Role, RoutineId,
-    RunState, SecretId, Shape, SkillIcon, SkillId, SourceError, Stage, StartedTurn, Step, StepKind,
-    StepStatus, Subject, SwitchWhy, Switched, Teamwork, Times, Tools, TurnEnd, TurnId, TurnResult,
-    TurnState, Usage, WaitId, Why,
+    AutomationState, Autonomy, Before, BrowserId, CalendarId, CalendarKind, CallId, Care, Ceiling,
+    Changed, Chosen, Color, ConnectorError, ConnectorId, Conversation, ConversationId,
+    ConversationSummary, CutBy, DEEPEST, Down, Engine, Errand, Exact, FactSubject, Failure,
+    FailureKind, FindingId, FindingKind, FlowId, FlowRunId, FolderId, GroupId, Guard, Interrupted,
+    InvalidId, InvitationId, ItemId, Language, Learned, Line, LivePageId, MailAccountId,
+    MailDraftId, Manner, Message, MessageId, NewMessage, NoteId, NoticeWay, OffReason, Page,
+    PageId, PersonId, Persona, Place, Profile, Project, ProjectId, ProposalId, Proposed,
+    ProviderId, ReadyToStart, Removal, Role, RoutineId, RunState, SecretId, Shape, SkillIcon,
+    SkillId, SourceError, Stage, StartedTurn, Step, StepKind, StepStatus, Subject, SwitchWhy,
+    Switched, Teamwork, Times, Tools, TurnEnd, TurnId, TurnResult, TurnState, Usage, WaitId, Why,
 };
 pub use usage::{AgentUsage, Month, MonthUsage, SourceUsage};
 pub use waits::{NewWait, Wait, Woken};

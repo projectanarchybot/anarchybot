@@ -1,5 +1,7 @@
 //! The rules of the queue and of what is kept, on a real database file.
 
+#[path = "store/arranged.rs"]
+mod arranged;
 #[path = "store/automations.rs"]
 mod automations;
 #[path = "store/firm.rs"]
@@ -10,6 +12,10 @@ mod history;
 mod items;
 #[path = "store/known.rs"]
 mod known;
+#[path = "store/live_pages.rs"]
+mod live_pages;
+#[path = "store/long.rs"]
+mod long;
 #[path = "store/memory.rs"]
 mod memory;
 #[path = "store/team.rs"]

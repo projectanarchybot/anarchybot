@@ -1,13 +1,17 @@
-//! The files the person keeps. Each is a copy of an attachment, tied to a thing of kind
-//! `document`, and leaves with it.
+//! The files the person keeps, sent for that or copied from a conversation. Each is tied to a
+//! thing of kind `document`, and leaves with it.
 
-use std::{io, path::PathBuf};
-
-use anarchy_store::{
-    AttachmentId, AttachmentKind, Document, Item, ItemId, PersonId, Sight, StoreError, make_folder,
+use std::{
+    io,
+    path::{Path, PathBuf},
 };
 
-use crate::{Core, CoreError, Inner, items::ItemInput, log, now};
+use anarchy_store::{
+    Attachment, AttachmentId, AttachmentKind, Document, Item, ItemId, PersonId, Sight, StoreError,
+    make_folder,
+};
+
+use crate::{Core, CoreError, Inner, Upload, items::ItemInput, log, now};
 
 /// Bytes of the text of a document that are searched.
 const LONGEST_TEXT: u64 = 200_000;
@@ -34,32 +38,70 @@ impl Core {
             .files
             .of(&conversation_id)
             .join(attachment.file_name());
-        let text = match attachment.kind {
-            AttachmentKind::Text => read_start(source.clone()).await?,
+        let title = title.unwrap_or_else(|| attachment.name.clone());
+        self.file_away(by, title, attachment, &source).await
+    }
+
+    /// Keeps a file that arrived whole as a document of the person, called as the file is.
+    ///
+    /// # Errors
+    ///
+    /// Fails when it cannot be saved.
+    pub async fn keep_upload(&self, mut upload: Upload) -> Result<Item, CoreError> {
+        let file = upload.arrived().await?;
+        let title = Path::new(&file.name).file_stem().map_or_else(
+            || file.name.clone(),
+            |stem| stem.to_string_lossy().into_owned(),
+        );
+        let source = upload.path().await?;
+        self.file_away(upload.by.clone(), title, file, &source)
+            .await
+    }
+
+    /// Makes the thing of a document, and puts a copy of its file beside it.
+    async fn file_away(
+        &self,
+        by: PersonId,
+        title: String,
+        file: Attachment,
+        source: &Path,
+    ) -> Result<Item, CoreError> {
+        let inner = &self.inner;
+        let text = match file.kind {
+            AttachmentKind::Text => read_start(source.to_owned()).await?,
             AttachmentKind::Image | AttachmentKind::Other => String::new(),
         };
         let input = ItemInput {
             kind: Some("document".to_owned()),
-            title: Some(title.unwrap_or_else(|| attachment.name.clone())),
+            title: Some(title),
             ..ItemInput::default()
         };
         let item = self.save_item(by, input).await?;
         make_folder(&inner.documents)?;
         let target = inner
             .documents
-            .join(Document::file_name(&item.id, &attachment.extension));
-        if tokio::fs::hard_link(&source, &target).await.is_err() {
-            tokio::fs::copy(&source, &target).await?;
+            .join(Document::file_name(&item.id, &file.extension));
+        if tokio::fs::hard_link(source, &target).await.is_err() {
+            tokio::fs::copy(source, &target).await?;
         }
         let document = Document {
             item_id: item.id.clone(),
-            name: attachment.name,
-            extension: attachment.extension,
-            kind: attachment.kind,
-            bytes: attachment.bytes,
+            name: file.name,
+            extension: file.extension,
+            kind: file.kind,
+            bytes: file.bytes,
         };
         inner.store.keep_document(document, text, now()).await?;
         Ok(item)
+    }
+
+    /// The documents of the things the person sees.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn documents(&self, sight: Sight) -> Result<Vec<Document>, CoreError> {
+        Ok(self.inner.store.documents(sight).await?)
     }
 
     /// The file of a document the person sees, and where it is.

@@ -160,6 +160,7 @@ async fn read(app: &App, common: &Common, shown: &ProjectUse) -> Result<Utf8Byte
         people: &people,
         browser: app.core.has_browser(),
         voice: app.core.voice_on().map(|on| if on { "on" } else { "off" }),
+        calls: app.core.calls_on(),
         project: listing(shown).project,
         projects: common.projects.iter().map(listing).collect(),
         agents: common
@@ -190,6 +191,7 @@ async fn read(app: &App, common: &Common, shown: &ProjectUse) -> Result<Utf8Byte
         requests: &common.requests,
         // What was written, and what an agent's work moved.
         items_rev: app.hub.items_rev().wrapping_add(common.board_rev),
+        pages_rev: app.hub.pages_rev(),
         calendar_rev: app.hub.calendar_rev(),
         mail_rev: app.hub.mail_rev(),
         routines_rev: app.hub.routines_rev(),

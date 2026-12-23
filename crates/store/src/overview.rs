@@ -19,6 +19,20 @@ pub struct Home {
     pub ready: Vec<Ready>,
     /// The routines next in line, the soonest first.
     pub coming: Vec<Coming>,
+    /// The question about keeping the routines on, while it waits for an answer.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub away: Option<Away>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Away {
+    /// How long nobody had come when it was asked.
+    pub days: i64,
+    /// How many of the person's routines are on.
+    pub routines: u32,
+    /// When they pause for lack of an answer.
+    pub pauses_at: i64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -126,6 +140,7 @@ impl Store {
                 calls_me,
                 ready,
                 coming: coming.collect::<Result<_, _>>()?,
+                away: None,
             })
         })
         .await

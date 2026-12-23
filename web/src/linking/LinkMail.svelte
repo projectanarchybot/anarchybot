@@ -8,8 +8,8 @@
   import LinkPage from './LinkPage.svelte'
   import PasswordHelp from './PasswordHelp.svelte'
 
-  type Props = { accounts: MailAccount[] }
-  let { accounts }: Props = $props()
+  type Props = { accounts: MailAccount[]; onlinked: () => void }
+  let { accounts, onlinked }: Props = $props()
 
   const app = useApp()
   const linking = new Asking()
@@ -28,7 +28,9 @@
     const servers = other ? { imap: server(imapHost, imapPort), smtp: server(smtpHost, smtpPort) } : {}
     const account: NewMailAccount = { address: address.trim(), password, ...servers }
     const linked = await linking.run(() => app.ask({ type: 'addMailAccount', account }))
-    if (linked) location.hash = EMAIL
+    if (!linked) return
+    onlinked()
+    location.hash = EMAIL
   }
 </script>
 

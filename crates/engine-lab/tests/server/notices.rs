@@ -395,6 +395,8 @@ async fn what_the_quiet_hours_held_waits_across_a_restart_and_is_told_once() -> 
     tab.done(json!({"type": "quiet", "set": none})).await?;
     let held = fake.called("sendMessage", 2).await?;
     assert_eq!(held["text"], TWO_HELD);
+    // What was told is written after it is sent.
+    tokio::time::sleep(SETTLED).await;
 
     running.server.shutdown().await;
     let running = Running::over(running.folders, PING_EVERY).await?;
@@ -430,7 +432,8 @@ async fn a_change_asked_on_telegram_works_the_same() -> Result<()> {
     fake.hear("message", typed(PERSON, &message)).await?;
     let answer = fake.called("sendMessage", 3).await?;
     let text = answer["text"].as_str().context("no text")?;
-    assert!(text.contains("ok: Done"), "{text}");
+    let sent = fake.calls("sendMessage");
+    assert!(text.contains("ok: Done"), "{sent:?}");
 
     // The chat is no device: there is no theme to change.
     let change = json!({"what": "theme", "to": "dark"});

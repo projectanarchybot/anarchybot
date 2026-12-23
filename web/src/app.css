@@ -207,6 +207,23 @@
   background-color: var(--card);
 }
 
+/* A card that stands beside or inside a page: what waits for the person, or a part with its own title. */
+@utility aside-card {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 12px;
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  background-color: var(--card);
+
+  @variant max-mid {
+    padding: 16px;
+    border-radius: 22px;
+  }
+}
+
 /* A command or a path, to be read exactly as it is. */
 @utility command {
   overflow: auto;

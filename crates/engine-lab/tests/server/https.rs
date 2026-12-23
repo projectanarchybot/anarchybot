@@ -25,7 +25,10 @@ use tokio_rustls::{
     },
 };
 
-use super::*;
+use super::{
+    pages::{Made, path_of},
+    *,
+};
 
 const NAME: &str = "team.example.com";
 
@@ -283,6 +286,44 @@ async fn the_program_serves_https_and_each_port_its_own_address() -> Result<()> 
     let location = format!("location: {origin}/a/page?x=1");
     assert!(moved.head.contains(&location), "{}", moved.head);
     running.server.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn the_link_of_a_page_is_of_the_domain_and_opens_nothing_else() -> Result<()> {
+    let (signer, _, https, running) = with_own_files().await?;
+    let screen = running.folders.root.path().join("web/share.html");
+    fs::write(screen, PAGE)?;
+    let mut made = Made::over(running).await?;
+    let name = format!("{NAME}:{}", https.port);
+    let secure = trusting(&signer.der)?;
+    let asks = async |method: &str, path: &str, body: &str| {
+        let stream = greet(&secure, https.port, NAME).await?;
+        exchange_over(stream, &name, method, path, &[], body.as_bytes()).await
+    };
+
+    let path = path_of(&made.link(None).await?, &format!("https://{name}"))?;
+
+    assert_eq!(asks("GET", &path, "").await?.status, 200);
+    let body = json!({"password": null}).to_string();
+    let shown = asks("POST", &path, &body).await?;
+    assert_eq!(shown.status, 200);
+    assert!(shown.body.contains("leite"), "{}", shown.body);
+    assert!(!shown.head.contains("set-cookie"), "{}", shown.head);
+    // Whoever has only the link reaches nothing else.
+    for other in [
+        "/session",
+        "/live",
+        "/terminal/1",
+        "/browser/1",
+        "/files/1",
+        "/documents/1",
+        "/export/1",
+    ] {
+        assert_eq!(asks("GET", other, "").await?.status, 401, "{other}");
+    }
+    assert_eq!(asks("POST", "/", "").await?.status, 405);
+    made.running.server.shutdown().await;
     Ok(())
 }
 

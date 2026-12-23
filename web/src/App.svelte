@@ -1,6 +1,5 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte'
-  import ActivityPill from './conversation/ActivityPill.svelte'
   import Conversation from './conversation/Conversation.svelte'
   import LinkPill from './conversation/LinkPill.svelte'
   import { choosable } from './lib/agents'
@@ -8,6 +7,7 @@
   import { refuseStrayFiles } from './lib/files'
   import { fetchRest, later, lazy } from './lib/lazy'
   import { panelPart } from './panels/load'
+  import { conversationHref } from './lib/route'
   import { t } from './lib/texts'
   import { appOfPage } from './lib/apps'
   import AppBar from './shell/AppBar.svelte'
@@ -38,6 +38,7 @@
   const agendaPage = later(() => import('./agenda/AgendaPage.svelte'))
   const mailPage = later(() => import('./mail/MailPage.svelte'))
   const memoryPage = later(() => import('./memory/MemoryPage.svelte'))
+  const aboutPage = later(() => import('./about/AboutPage.svelte'))
   const settingsPage = later(() => import('./settings/SettingsPage.svelte'))
   const usagePage = later(() => import('./usage/UsagePage.svelte'))
   const limitsView = later(() => import('./limits/LimitsView.svelte'))
@@ -52,12 +53,23 @@
   const assembleDialog = later(() => import('./team/AssembleDialog.svelte'))
   const shareSheet = lazy(() => import('./share/ShareSheet.svelte'))
   // Only for who opens them: their apps are off the bar until put there.
-  const moneyPage = lazy(() => import('./things/MoneyPage.svelte'))
-  const listsPage = lazy(() => import('./things/ListsPage.svelte'))
-  const healthPage = lazy(() => import('./things/HealthPage.svelte'))
+  const ofLife = {
+    money: lazy(() => import('./things/MoneyPage.svelte')),
+    lists: lazy(() => import('./things/ListsPage.svelte')),
+    health: lazy(() => import('./things/HealthPage.svelte')),
+    paginas: lazy(() => import('./live-pages/PagesPage.svelte')),
+  }
   const quickNote = lazy(() => import('./things/QuickNote.svelte'))
 
+  const callScreen = lazy(() => import('./calls/CallScreen.svelte'))
+  const callBar = lazy(() => import('./calls/CallBar.svelte'))
+
   onMount(fetchRest)
+
+  // The call of an address that was kept, or loaded again, is no longer there.
+  $effect(() => {
+    if (app.route.page === 'call' && !app.call) location.replace(conversationHref(app.route.id))
+  })
 
   /** Home and the conversations ask who the person talks to first. The other pages stay reachable. */
   const starting = $derived(
@@ -205,14 +217,13 @@
         {@render agenda(workspace)}
       {:else if app.route.page === 'email'}
         {@render mail(workspace)}
-      {:else if app.route.page === 'memory'}
+      {:else if app.route.page === 'about' && app.participates}
+        {#await aboutPage() then { default: AboutPage }}<AboutPage {workspace} part={app.route.part} />{/await}
+      {:else if app.route.page === 'memory' || app.route.page === 'about'}
+        <!-- Who only reads is not told what is known of anybody, and reads the pages. -->
         {@render memory(workspace)}
-      {:else if app.route.page === 'money'}
-        {#await moneyPage() then { default: MoneyPage }}<MoneyPage {workspace} />{/await}
-      {:else if app.route.page === 'lists'}
-        {#await listsPage() then { default: ListsPage }}<ListsPage {workspace} />{/await}
-      {:else if app.route.page === 'health'}
-        {#await healthPage() then { default: HealthPage }}<HealthPage {workspace} />{/await}
+      {:else if app.route.page === 'money' || app.route.page === 'lists' || app.route.page === 'health' || app.route.page === 'paginas'}
+        {#await ofLife[app.route.page]() then { default: Page }}<Page {workspace} />{/await}
       {:else if app.route.page === 'folder' && narrow.current}
         {#await openFolder() then { default: FolderPage }}<FolderPage {workspace} id={app.route.id} />{/await}
       {:else if app.route.page === 'settings'}
@@ -228,9 +239,12 @@
       {:else if app.route.page === 'browser'}
         {#if app.current}
           {#await browserPage() then { default: BrowserPage }}
-            {#key app.current}<BrowserPage conversation={app.current} Pill={ActivityPill} />{/key}
+            {#key app.current}<BrowserPage conversation={app.current} />{/key}
           {/await}
         {/if}
+      {:else if app.route.page === 'call' && app.call && app.current}
+        {const call = $derived(app.call!)}
+        {#await callScreen() then { default: CallScreen }}<CallScreen conversation={app.current} {call} />{/await}
       {:else if app.current}
         <Conversation conversation={app.current} />
       {:else if workspace.project && workspace.conversations.length === 0 && app.participates}
@@ -246,6 +260,13 @@
     </div>
   {/if}
 
+  <!-- Pages with no field of their own still say a call is on. -->
+  {#if app.call && !['call', 'conversation'].includes(app.route.page)}
+    {const call = $derived(app.call!)}
+    <div class="fixed inset-x-3 bottom-3 z-10 mx-auto max-w-105">
+      {#await callBar() then { default: CallBar }}<CallBar {call} />{/await}
+    </div>
+  {/if}
   {#if app.route.page === 'share' && app.participates}
     {#await shareSheet() then { default: ShareSheet }}<ShareSheet {workspace} />{/await}
   {/if}

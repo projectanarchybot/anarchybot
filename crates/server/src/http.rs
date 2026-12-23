@@ -20,6 +20,7 @@ use crate::{
     moving::{self, EXPORT},
     oauth,
     preview::Preview,
+    public::{self, PUBLIC},
     roles, terminal, voice,
     wire::{Me, Notice, frame},
 };
@@ -41,6 +42,7 @@ const ENTER: &str = "/enter";
 const LIVE: &str = "/live";
 const SESSION: &str = "/session";
 const FILES: &str = "/files";
+const DOCUMENTS: &str = "/documents";
 const TERMINAL: &str = "/terminal/";
 const HEAR: &str = "/hear";
 const SPEAK: &str = "/speak/";
@@ -77,11 +79,18 @@ pub(crate) fn router(app: Arc<App>) -> Router {
         // Read as it arrives and held to its own limit.
         .route(FILES, post(attachments::upload))
         .route("/files/{id}", get(attachments::download))
+        .route(DOCUMENTS, post(attachments::keep_document))
         .route("/documents/{id}", get(attachments::document))
         .route(HEAR, post(voice::hear))
         .route("/speak/{id}", get(voice::speak))
         .route("/call/{id}", post(calls::call))
         .route("/feed/{file}", get(calls::feed))
+        .route(
+            "/p/{token}",
+            get(public::screen)
+                .post(public::open)
+                .layer(DefaultBodyLimit::max(LARGEST_BODY)),
+        )
         .route(&format!("{EXPORT}/{{secret}}"), get(moving::download))
         .route(oauth::GO, get(oauth::go))
         .route(RETURN_PATH, get(oauth::returned))
@@ -134,7 +143,7 @@ async fn admit(app: &App, request: &mut Request, at: Option<Place>) -> Result<()
     let path = request.uri().path();
     let posting = *request.method() == Method::POST;
     let entering = path == SESSION && posting;
-    let uploading = (path == FILES || path == HEAR) && posting;
+    let uploading = [FILES, DOCUMENTS, HEAR].contains(&path) && posting;
     let reading = matches!(*request.method(), Method::GET | Method::HEAD);
     // A call comes from an outside service, and a subscription from a calendar of a phone, with no
     // cookie and by whatever name they know the server. Each proves itself with a secret.
@@ -142,7 +151,8 @@ async fn admit(app: &App, request: &mut Request, at: Option<Place>) -> Result<()
         path.strip_prefix(route)
             .is_some_and(|rest| rest.starts_with('/'))
     };
-    if (posting && under(CALL)) || (reading && under(FEED)) {
+    // So does whoever has the link of a page, whose routes look at no cookie.
+    if (posting && under(CALL)) || (reading && under(FEED)) || under(PUBLIC) {
         return Ok(());
     }
     if !(entering || uploading || reading) {
@@ -155,6 +165,7 @@ async fn admit(app: &App, request: &mut Request, at: Option<Place>) -> Result<()
     // that browser has, which is judged where it is read: the session is not sent from another site.
     let private = socket
         || path.starts_with(FILES)
+        || path.starts_with(DOCUMENTS)
         || path == HEAR
         || path.starts_with(SPEAK)
         || path.starts_with(EXPORT)
