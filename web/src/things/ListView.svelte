@@ -172,7 +172,7 @@
 
 {#snippet row(line: Line)}
   {#if line.kind === 'title'}
-    <div class={['flex h-9 items-center px-2.5 max-mid:px-1', line.clear && 'max-mid:h-12 max-mid:items-end']}>
+    <div class={['flex h-9 items-center px-2.5 max-mid:px-1', line.clear && 'max-mid:h-12 max-mid:pt-2']}>
       <h2 class="flex-1 text-13 font-medium text-muted">{line.title}</h2>
       {#if line.clear}<Button look="quiet" class="h-9 px-2.5 max-mid:h-11" onclick={() => (clearing = true)}>{t.things.clear}</Button>{/if}
     </div>
