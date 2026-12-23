@@ -126,7 +126,7 @@ pub use acp_tools::{
     AddedTool, InstallFailure, InstallStep, Installation, ToolOffer, ToolTrial, ToolsStatus,
 };
 pub use adjusting::{Look, Setting};
-pub use agent_browser::Browsing;
+pub use agent_browser::{Browsing, bot_of_profile};
 pub use anarchy_store::{Looking, Pace};
 pub use anarchy_tools::{LinkCard, ServiceProblem};
 pub use anarchy_voice::{
@@ -669,9 +669,14 @@ impl Core {
             self.inner.signals(turn).await.stop.cancel();
         }
         self.inner.turns_ended();
-        // What it was signed in to goes with it.
-        if let Err(error) = self.inner.browsers.forget(&id.to_string()).await {
-            log("could not erase the browser of an agent", &error);
+        // What it was signed in to goes with it, for everyone.
+        self.inner
+            .forget_browsers(|pair| pair.agent_id == id)
+            .await?;
+        for name in [id.to_string(), format!("{id}@")] {
+            if let Err(error) = self.inner.browsers.forget(&name).await {
+                log("could not erase the browser of an agent", &error);
+            }
         }
         // The line moved where nothing was running for it to tell by itself.
         for conversation_id in removal.left_line {

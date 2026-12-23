@@ -129,8 +129,13 @@ fn new_password() -> Option<Secret> {
 }
 
 impl SiteDesk {
-    fn names(&self) -> (String, String) {
-        (self.conversation.to_string(), self.agent.to_string())
+    /// The window and the profile of the browser this turn uses now.
+    async fn names(&self) -> Result<(String, String), String> {
+        let person = self.person().await?;
+        self.inner
+            .browser_names(&self.conversation, &self.agent, Some(&person))
+            .await
+            .map_err(|error| format!("Nothing was done: {error}."))
     }
 
     async fn person(&self) -> Result<PersonId, String> {
@@ -140,13 +145,13 @@ impl SiteDesk {
     }
 
     async fn site(&self) -> Result<String, String> {
-        let (conversation, agent) = self.names();
+        let (conversation, agent) = self.names().await?;
         let shown = self.inner.browsers.site_shown(&conversation, &agent).await;
         shown.ok_or_else(|| NO_PAGE.to_owned())
     }
 
     async fn survey(&self, site: &str, want: Want) -> Result<anarchy_browser::Survey, String> {
-        let (conversation, agent) = self.names();
+        let (conversation, agent) = self.names().await?;
         let browsers = &self.inner.browsers;
         browsers
             .survey(&conversation, &agent, site, want)
@@ -155,7 +160,7 @@ impl SiteDesk {
     }
 
     async fn fill(&self, site: &str, fill: Fill<'_>) -> Result<Filled, String> {
-        let (conversation, agent) = self.names();
+        let (conversation, agent) = self.names().await?;
         let browsers = &self.inner.browsers;
         browsers
             .fill(&conversation, &agent, site, fill)
@@ -279,7 +284,7 @@ impl SiteDesk {
         };
         // What was typed in the form of the request is in the page already.
         if ask == SiteAsk::Form {
-            let (conversation, agent) = self.names();
+            let (conversation, agent) = self.names().await?;
             let reading = self.inner.browsers.reading(&conversation, &agent).await;
             return Ok((
                 "The person filled it in. The page now:",

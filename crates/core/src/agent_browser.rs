@@ -9,9 +9,9 @@ use std::{
 
 use anarchy_browser::{Browsers, IDLE, LocalPorts, Request, Setup, Use, Viewer};
 use anarchy_engine::{Deed, Needs, ToolReply};
-use anarchy_store::{Answer, ConversationId, PersonId, StepKind};
+use anarchy_store::{AgentId, Answer, ConversationId, Paired, PersonId, StepKind, TurnId};
 
-use crate::{Core, CoreError, prompt};
+use crate::{Core, CoreError, Inner, log, prompt};
 
 /// What the browser of the agents is run with.
 #[derive(Debug, Clone)]
@@ -69,10 +69,113 @@ impl Browsing {
     }
 }
 
+/// The name under which the browser keeps the profile of a bot for one person: who made the bot
+/// has the bare one, and whoever else its own, so that what one signs in to no other sees. Without
+/// a person, as in an answer that mixes what several said, it is one with nobody's sign-ins.
+fn profile_name(agent: &AgentId, made: bool, person: Option<&PersonId>) -> String {
+    match person {
+        Some(_) if made => agent.to_string(),
+        Some(person) => format!("{agent}@{person}"),
+        None => format!("{agent}@"),
+    }
+}
+
+/// The same of the window of a conversation, which each person has their own of.
+fn window_name(conversation: &ConversationId, person: Option<&PersonId>) -> String {
+    match person {
+        Some(person) if person.is_owner() => conversation.to_string(),
+        Some(person) => format!("{conversation}@{person}"),
+        None => format!("{conversation}@"),
+    }
+}
+
+/// The bot of a profile name.
+#[must_use]
+pub fn bot_of_profile(name: &str) -> &str {
+    name.split_once('@').map_or(name, |(agent, _)| agent)
+}
+
+/// Whose browser a turn uses, and from where.
+#[derive(Debug, Clone)]
+pub(crate) struct BrowserOf {
+    pub(crate) inner: Arc<Inner>,
+    /// Absent in a process started ahead, which uses nothing before its turn.
+    pub(crate) turn: Option<TurnId>,
+    pub(crate) conversation: ConversationId,
+    pub(crate) agent: AgentId,
+    pub(crate) folder: PathBuf,
+}
+
+impl BrowserOf {
+    /// A use of it, for whom the turn answers right now.
+    pub(crate) async fn using(&self, request: Request) -> Result<Use, CoreError> {
+        let person = match self.turn {
+            Some(turn) => self.inner.store.turn_asker(turn).await?,
+            None => None,
+        };
+        let (conversation, agent) = self
+            .inner
+            .browser_names(&self.conversation, &self.agent, person.as_ref())
+            .await?;
+        Ok(Use {
+            conversation,
+            agent,
+            folder: self.folder.clone(),
+            request,
+            sites: None,
+        })
+    }
+}
+
+impl Inner {
+    /// The names under which the browser keeps the window of a conversation and the profile of a
+    /// bot, for one person.
+    pub(crate) async fn browser_names(
+        &self,
+        conversation: &ConversationId,
+        agent: &AgentId,
+        person: Option<&PersonId>,
+    ) -> Result<(String, String), CoreError> {
+        let made = match person {
+            Some(person) => self.store.maker_of(agent.clone()).await? == *person,
+            None => false,
+        };
+        let window = window_name(conversation, person);
+        Ok((window, profile_name(agent, made, person)))
+    }
+
+    /// Erases every profile of the bots and people `of` picks.
+    pub(crate) async fn forget_browsers(
+        &self,
+        of: impl Fn(&Paired) -> bool,
+    ) -> Result<(), CoreError> {
+        for pair in self.store.bots_by_person().await? {
+            if !of(&pair) {
+                continue;
+            }
+            let name = profile_name(&pair.agent_id, pair.made, Some(&pair.person));
+            if let Err(error) = self.browsers.forget(&name).await {
+                log("could not erase the browser of a bot", &error);
+            }
+        }
+        Ok(())
+    }
+
+    /// Closes what runs for who may no longer have the bot work. What they signed in to is kept.
+    pub(crate) async fn close_browsers(&self, pairs: &[Paired]) {
+        for pair in pairs.iter().filter(|pair| pair.kept_from) {
+            let name = profile_name(&pair.agent_id, pair.made, Some(&pair.person));
+            self.browsers.close(&name).await;
+        }
+    }
+}
+
 /// One use of the browser, ready to be done.
 pub(crate) struct Browse {
-    pub(crate) browsers: Arc<Browsers>,
-    pub(crate) using: Use,
+    pub(crate) of: BrowserOf,
+    pub(crate) request: Request,
+    /// The only sites it may be at. Absent: any.
+    pub(crate) sites: Option<Vec<String>>,
     /// What it was judged to take, and where.
     pub(crate) needs: Needs,
     pub(crate) at: String,
@@ -141,7 +244,20 @@ fn changes(before: &str, now: &str) -> Option<String> {
 
 impl Browse {
     pub(crate) async fn run(self) -> ToolReply {
-        let mut done = self.browsers.act(self.using, self.needs, &self.at).await;
+        let mut using = match self.of.using(self.request).await {
+            Ok(using) => using,
+            Err(error) => {
+                log("could not say whose browser a turn uses", &error);
+                return ToolReply::failed("The browser could not be used.");
+            }
+        };
+        using.sites = self.sites;
+        let mut done = self
+            .of
+            .inner
+            .browsers
+            .act(using, self.needs, &self.at)
+            .await;
         if let Some(page) = done.page {
             done.text.push('\n');
             done.text
@@ -186,7 +302,8 @@ impl Core {
         self.inner.browsers.available()
     }
 
-    /// The browser of a conversation, for the person to look at, and to take over when `acts`.
+    /// The browser of a conversation as it is for `person`, for them to look at, and to take
+    /// over when `acts`.
     ///
     /// # Errors
     ///
@@ -194,10 +311,11 @@ impl Core {
     pub async fn watch_browser(
         &self,
         conversation_id: ConversationId,
+        person: &PersonId,
         acts: bool,
     ) -> Result<Viewer, CoreError> {
         let browsers = &self.inner.browsers;
-        let viewer = browsers.watch(&conversation_id.to_string(), acts);
+        let viewer = browsers.watch(&window_name(&conversation_id, Some(person)), acts);
         self.inner.store.conversation(conversation_id).await?;
         Ok(viewer)
     }

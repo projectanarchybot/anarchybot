@@ -102,6 +102,64 @@ impl Store {
     }
 }
 
+/// A bot with one person: what the browser keeps one profile for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Paired {
+    pub agent_id: AgentId,
+    pub person: PersonId,
+    /// This person made the bot, or takes care of the installation where nobody is kept as
+    /// having made it.
+    pub made: bool,
+    /// They may not have it work: gone, only reading, or not among who uses it.
+    pub kept_from: bool,
+}
+
+impl Store {
+    /// Every bot with every person there ever was, gone ones too.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn bots_by_person(&self) -> Result<Vec<Paired>, StoreError> {
+        self.read(|connection| {
+            let used = used("a", "p.id");
+            let sql = format!(
+                "SELECT a.id, p.id, ifnull(a.owner, 'owner') = p.id,
+                        p.removed_at IS NOT NULL OR p.role = 'viewer' OR NOT {used}
+                    FROM agents a, people p"
+            );
+            let mut query = connection.prepare_cached(&sql)?;
+            let pairs = query.query_map([], |row| {
+                Ok(Paired {
+                    agent_id: row.get(0)?,
+                    person: row.get(1)?,
+                    made: row.get(2)?,
+                    kept_from: row.get(3)?,
+                })
+            })?;
+            Ok(pairs.collect::<Result<_, _>>()?)
+        })
+        .await
+    }
+
+    /// Who made a bot.
+    ///
+    /// # Errors
+    ///
+    /// Fails when there is no such bot.
+    pub async fn maker_of(&self, id: AgentId) -> Result<PersonId, StoreError> {
+        self.read(move |connection| {
+            let sql = "SELECT ifnull(owner, 'owner') FROM agents WHERE id = ?1";
+            connection
+                .prepare_cached(sql)?
+                .query_row([&id], |row| row.get(0))
+                .optional()?
+                .ok_or(StoreError::NotFound("agent"))
+        })
+        .await
+    }
+}
+
 /// The turns those are, as the end of a query, each as `t`, with who it is run for as
 /// `t.person`. A step of a path is run for who began it, whoever answered along the way.
 pub(crate) fn barred() -> String {

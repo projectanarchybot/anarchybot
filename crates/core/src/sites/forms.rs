@@ -99,8 +99,13 @@ impl Inner {
     }
 
     async fn write_form(&self, form: &Form, fill: Fill<'_>) -> Result<(), CoreError> {
-        let conversation = form.asked.conversation_id.to_string();
-        let agent = form.asked.agent_id.to_string();
+        let (conversation, agent) = self
+            .browser_names(
+                &form.asked.conversation_id,
+                &form.asked.agent_id,
+                Some(&form.person),
+            )
+            .await?;
         let browsers = &self.browsers;
         browsers
             .fill(&conversation, &agent, &form.site, fill)

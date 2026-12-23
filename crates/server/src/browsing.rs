@@ -9,7 +9,7 @@ use std::{
 };
 
 use anarchy_browser::{Area, Did, Frame, Input, Seen, Size, View, Viewer};
-use anarchy_core::Who;
+use anarchy_core::{Who, bot_of_profile};
 use anarchy_engine::Deed;
 use anarchy_store::{BrowserId, ConversationId};
 use axum::extract::ws::{Message, WebSocket};
@@ -112,7 +112,7 @@ impl<'a> From<&'a Did> for Line<'a> {
 
 fn state(view: &View) -> Message {
     Message::Text(wire::frame(&Told::State {
-        agent_id: view.agent.as_deref(),
+        agent_id: view.agent.as_deref().map(bot_of_profile),
         url: &view.place.url,
         title: &view.place.title,
         can_back: view.place.back,

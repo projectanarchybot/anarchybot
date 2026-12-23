@@ -14,7 +14,10 @@ use std::{
 };
 
 use anarchy_engine::ToolCall;
-use anarchy_store::{AgentId, ApprovalId, BrowserId, CallId, CallStart, ConversationId, PersonId};
+use anarchy_store::{
+    AgentId, ApprovalId, BrowserId, CallId, CallStart, ConversationId, May, Named, Paired,
+    PersonId, StoreError,
+};
 use anarchy_voice::{Failure, Language, Microphone, PartKind};
 use tokio::sync::mpsc;
 
@@ -128,7 +131,7 @@ pub enum CallControl {
     CardShown(ApprovalId),
 }
 
-enum Order {
+pub(crate) enum Order {
     Control(CallControl),
     /// The line came back.
     Back(mpsc::Sender<CallNews>),
@@ -222,6 +225,19 @@ impl Calls {
             .ok_or(CoreError::Invalid("there is no such call"))
     }
 
+    /// The lines of the calls with a bot its person may no longer have work.
+    pub(crate) fn of_those_kept_from(&self, pairs: &[Paired]) -> Vec<mpsc::Sender<Order>> {
+        lock(&self.live)
+            .values()
+            .filter(|call| {
+                pairs.iter().any(|pair| {
+                    pair.kept_from && pair.person == call.person && pair.agent_id == call.agent_id
+                })
+            })
+            .map(|call| call.orders.clone())
+            .collect()
+    }
+
     fn hold(&self, id: &CallId, on_hold: bool) {
         if let Some(call) = lock(&self.live).get_mut(id) {
             call.on_hold = on_hold;
@@ -274,6 +290,10 @@ impl Core {
         let [agent_id] = conversation.agent_ids.as_slice() else {
             return Err(CoreError::Invalid("a call is with one bot"));
         };
+        let bot = vec![Named::Agent(agent_id.clone())];
+        if self.may(&caller.person, bot).await?.first() == Some(&May::Nothing) {
+            return Err(StoreError::NotFound("agent").into());
+        }
         let agent = inner.store.agent(agent_id.clone()).await?;
         if agent.removed || agent.paused_until.is_some_and(|until| until > now()) {
             return Err(CoreError::Invalid("this bot is paused or retired"));
