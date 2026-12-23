@@ -19,7 +19,7 @@
 
   const app = useApp()
   const loading = new Asking()
-  if (!app.settings) void loading.run(() => app.change({ type: 'settings' }))
+  const known = app.settings ? undefined : loading.run(() => app.change({ type: 'settings' }))
 
   let step = $state(1)
   let main = $state<Main>({ name: t.firstUse.mainName, shape: SHAPES[0]!, color: COLORS[0]!, talk: 'warm', callsMe: '' })
@@ -38,10 +38,12 @@
     if (!nameError) step = 2
   }
 
-  /** With an account already there is nothing left to ask. */
-  function afterHelpers() {
-    if (connected) void finish()
-    else step = 3
+  /** With an account already there is nothing left to ask, even when that is only known later. */
+  async function afterHelpers() {
+    if (!connected) step = 3
+    const here = step
+    await known
+    if (connected && step === here) void finish()
   }
 
   const asking = new Asking()

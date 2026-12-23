@@ -96,8 +96,8 @@ export class RealServer {
 
   async remove(): Promise<void> {
     await this.stop('SIGKILL')
-    // Windows holds a program for some seconds after it was killed, when it had only begun.
-    await rm(this.home, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
+    // Windows holds a folder for a moment after the processes in it were killed.
+    await rm(this.home, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 })
   }
 }
 
