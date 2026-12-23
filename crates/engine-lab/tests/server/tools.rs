@@ -68,7 +68,7 @@ impl Tooled {
     /// What it answered to a message, once the answer is whole.
     async fn answer(&mut self, text: &str) -> Result<String> {
         let (id, mut view) = self.say(text).await?;
-        self.tab.whole(&id, &mut view, 2).await?;
+        self.whole(&id, &mut view).await?;
         Ok(view.answer().context("no answer")?.to_owned())
     }
 
@@ -81,10 +81,18 @@ impl Tooled {
         matches: impl Fn(&Value) -> bool,
     ) -> Result<()> {
         while !matches(&self.tab.workspace) {
-            let frame = self.tab.next().await?;
+            let waiting = &self.tab.workspace["requests"];
+            let frame = self.tab.next().await;
+            let frame = frame.with_context(|| format!("following {view:?}, asked {waiting}"))?;
             view.take(id, &frame);
         }
         Ok(())
+    }
+
+    /// Follows a conversation until its answer is whole.
+    async fn whole(&mut self, id: &str, view: &mut View) -> Result<()> {
+        let whole = self.tab.whole(id, view, 2).await;
+        whole.with_context(|| format!("waiting for {view:?} of {id}"))
     }
 
     /// Answers the request that waits, and returns it.
@@ -123,7 +131,7 @@ impl Tooled {
 async fn a_tool_answers_a_whole_conversation() -> Result<()> {
     let mut tooled = Tooled::start().await?;
     let (id, mut view) = tooled.say("echo bom dia").await?;
-    tooled.tab.whole(&id, &mut view, 2).await?;
+    tooled.whole(&id, &mut view).await?;
     assert_eq!(view.answer(), Some("bom dia"));
 
     let next = send(&id, "echo boa noite");
@@ -140,13 +148,13 @@ async fn what_a_tool_asks_waits_for_the_person() -> Result<()> {
 
     let (id, mut view) = tooled.say("bash make").await?;
     let asked = tooled.decide(&id, &mut view, "once").await?;
-    tooled.tab.whole(&id, &mut view, 2).await?;
+    tooled.whole(&id, &mut view).await?;
     assert_eq!(asked["command"], "make");
     assert_eq!(view.answer(), Some("yes "));
 
     let (id, mut view) = tooled.say("write made.txt").await?;
     tooled.decide(&id, &mut view, "refuse").await?;
-    tooled.tab.whole(&id, &mut view, 2).await?;
+    tooled.whole(&id, &mut view).await?;
     assert_eq!(view.answer(), Some("no "));
     assert!(!tooled.project().join("made.txt").exists());
     tooled.stop().await;
@@ -162,12 +170,12 @@ async fn files_and_commands_go_through_the_same_rules() -> Result<()> {
 
     let (id, mut view) = tooled.say("read ../secret.txt").await?;
     tooled.decide(&id, &mut view, "refuse").await?;
-    tooled.tab.whole(&id, &mut view, 2).await?;
+    tooled.whole(&id, &mut view).await?;
     assert_eq!(view.answer(), Some("refused"));
 
     let (id, mut view) = tooled.say("save out.txt").await?;
     tooled.decide(&id, &mut view, "once").await?;
-    tooled.tab.whole(&id, &mut view, 2).await?;
+    tooled.whole(&id, &mut view).await?;
     assert_eq!(view.answer(), Some("saved"));
     assert_eq!(
         fs::read_to_string(tooled.project().join("out.txt"))?,
@@ -176,7 +184,7 @@ async fn files_and_commands_go_through_the_same_rules() -> Result<()> {
 
     let (id, mut view) = tooled.say("run mkdir made; echo over").await?;
     tooled.decide(&id, &mut view, "once").await?;
-    tooled.tab.whole(&id, &mut view, 2).await?;
+    tooled.whole(&id, &mut view).await?;
     assert!(view.answer().context("no answer")?.ends_with("over"));
     assert!(tooled.project().join("made").is_dir());
     tooled.stop().await;

@@ -17,6 +17,10 @@ use crate::report;
 const INSTALL: Duration = Duration::from_secs(5 * 60);
 
 pub(crate) async fn run(ids: &[&str]) -> Result<()> {
+    // Why one did not open is only in the log.
+    tracing_subscriber::fmt()
+        .with_writer(std::io::stderr)
+        .init();
     let folder = tempfile::tempdir()?;
     // The two other programs are not started here.
     let programs = Programs {

@@ -46,8 +46,8 @@ fn lock(asked: &Asked) -> MutexGuard<'_, Vec<Value>> {
 
 /// What the person said last, of a request of Chat Completions.
 fn said(request: &Value) -> String {
-    let messages = request["messages"].as_array().into_iter().flatten();
-    let last = messages.filter(|message| message["role"] == "user").last();
+    let mut messages = request["messages"].as_array().into_iter().flatten();
+    let last = messages.rfind(|message| message["role"] == "user");
     last.map(|message| message["content"].to_string())
         .unwrap_or_default()
 }

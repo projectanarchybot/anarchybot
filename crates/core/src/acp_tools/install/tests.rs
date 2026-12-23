@@ -1,7 +1,9 @@
 use std::{collections::HashMap, sync::atomic::AtomicU64};
 
 use anarchy_store::Store;
-use anyhow::{Context, Result, ensure};
+#[cfg(unix)]
+use anyhow::Context;
+use anyhow::{Result, ensure};
 use sha2::{Digest, Sha256};
 use tokio::{
     io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
@@ -26,6 +28,7 @@ const TOOL: Listed = Listed {
 };
 
 /// Answers the greeting and the opening of a conversation, as a tool of the protocol does.
+#[cfg(unix)]
 const ANSWERS: &str = r#"#!/bin/sh
 read -r greeting
 echo '{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1}}'

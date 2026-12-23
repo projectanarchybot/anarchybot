@@ -497,7 +497,8 @@ const screens: Screen[] = [
       name: `${name}${state}`,
       path: '/?scene=still#/configuracoes/ferramentas',
       size,
-      prepare: prepare ?? appears('heading', 'Outras ferramentas'),
+      // On a phone the group is named by the screen and, unseen, by its only card.
+      prepare: prepare ?? (async (page: Page) => expect(page.getByRole('heading', { level: 2, name: 'Outras ferramentas' })).toBeVisible()),
     })),
   ),
   ...(['modelos', 'servicos', 'limite', 'avisos', 'conectores', 'cofre', 'backup', 'acesso'] as const).map(

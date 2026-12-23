@@ -58,7 +58,7 @@
       {/snippet}
     </Field>
     <p class="flex items-start gap-2 text-13 empty:hidden" role="status">
-      {#if seen}<Icon name={seen.good ? 'check' : more.triangleAlert} class={['flex-none', seen.good ? 'text-green-ink' : 'text-orange-ink']} />{seen.said}{/if}
+      {#if seen}<Icon name={seen.good ? 'check' : more.triangleAlert} class={seen.good ? 'flex-none text-green-ink' : 'flex-none text-orange-ink'} />{seen.said}{/if}
     </p>
     {#if tool}<RemoveTool {tool} onremoved={onclose} />{/if}
   </div>
