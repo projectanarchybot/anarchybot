@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { AgentColor } from '../lib/protocol'
   import Count from './Count.svelte'
   import Icon from './Icon.svelte'
   import IconTile from './IconTile.svelte'
@@ -8,7 +9,7 @@
   type Props = {
     href: string
     icon: IconSource
-    tone: 'blue' | 'violet' | 'green' | 'orange' | 'pink'
+    tone: AgentColor
     title: string
     /** How it stands, without opening it. */
     note: string

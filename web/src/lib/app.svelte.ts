@@ -20,7 +20,6 @@ import type {
   Message,
   Move,
   Question,
-  Quote,
   Reason,
   Refused,
   ReplyTo,

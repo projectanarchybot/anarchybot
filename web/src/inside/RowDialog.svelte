@@ -49,7 +49,7 @@
         <label class="flex flex-col gap-1.5 text-13 font-medium">
           {column.name}
           {#if column.kind === 'yesno'}
-            <Select value={values[place]} onchoose={(chosen) => (values[place] = chosen)}>
+            <Select value={values[place] ?? ''} onchoose={(chosen) => (values[place] = chosen)}>
               <option value=""></option>
               <option value="yes">{t.tables.yes}</option>
               <option value="no">{t.tables.no}</option>

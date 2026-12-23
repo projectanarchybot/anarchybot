@@ -17,12 +17,20 @@
     opened?: boolean
   }
   let { icon, agent, text, strong, onclick, opened }: Props = $props()
+
+  const LOOK = 'flex min-h-7.5 items-center gap-2 text-left text-13'
 </script>
 
 <!-- What happened, in a thin line, from what was recorded of it. -->
-<svelte:element this={onclick ? 'button' : 'p'} class="flex min-h-7.5 items-center gap-2 text-left text-13" type={onclick ? 'button' : undefined} aria-expanded={onclick ? opened : undefined} {onclick}>
+{#snippet line()}
   {#if agent}<Bot {agent} size={22} />{:else if icon}<Icon name={icon} size={16} class="text-muted" />{/if}
   <span class="text-muted">{text}</span>
   <span class="min-w-0 truncate font-semibold">{strong}</span>
   {#if onclick}<Icon name={more.chevronRight} size={14} class={opened ? 'rotate-90 text-muted' : 'text-muted'} />{/if}
-</svelte:element>
+{/snippet}
+
+{#if onclick}
+  <button type="button" class={LOOK} aria-expanded={opened} {onclick}>{@render line()}</button>
+{:else}
+  <p class={LOOK}>{@render line()}</p>
+{/if}

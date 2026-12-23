@@ -863,6 +863,8 @@ mod tests {
             asked: None,
             adjustments: Vec::new(),
             quotes: Vec::new(),
+            uses: Vec::new(),
+            took_ms: None,
             reactions: Vec::new(),
             next: None,
             news: None,

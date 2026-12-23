@@ -74,6 +74,7 @@ export const insideWorkspace: Workspace = {
     return { id, title, agentIds, latest: text, updatedAt, ...(id === 'nina-main' && { first: true as const }) }
   }),
   requests: [],
+  live: [],
 }
 
 /** The order of the list, with what was not read yet. */

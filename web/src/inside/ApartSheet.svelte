@@ -74,7 +74,7 @@
   {#if narrow.current}<GrabHandle />{/if}
   <header class="flex flex-none items-start gap-3 px-5.5 pt-4.5 pb-2.5">
     <div class="min-w-0 flex-1">
-      <h2 class="text-16 font-semibold max-mid:text-20" id={titleId}>{t.inside.apart}</h2>
+      <h2 class="text-16 font-semibold max-mid:text-20" id={titleId}>{t.conversationMenu.apart}</h2>
       <p class="text-13 text-muted">{t.inside.apartNote(name)}</p>
     </div>
     {#if !narrow.current}<IconButton icon="x" label={t.close} iconSize={18} onclick={onclose} />{/if}

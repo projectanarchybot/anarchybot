@@ -14,7 +14,7 @@ use anarchy_engine::{
     TurnOutcome, TurnStatus,
     acp::{AcpConversation, AcpOptions, AcpPool},
     claude::{ClaudeConversation, ClaudeOptions},
-    codex::{CodexAccess, CodexOptions, CodexServer},
+    codex::{CodexAccess, CodexConversation, CodexOptions, CodexServer},
 };
 use anarchy_store::{
     Agent, AgentId, Apart, Autonomy, Briefing, Care, ConversationId, Engine, Profile, ReadyToStart,

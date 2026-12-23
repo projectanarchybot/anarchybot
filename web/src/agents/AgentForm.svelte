@@ -19,7 +19,7 @@
   import Bot from '../ui/Bot.svelte'
   import Alert from '../ui/Alert.svelte'
   import Button from '../ui/Button.svelte'
-  import Confirm from '../ui/Confirm.svelte'
+  import RemoveBot from './RemoveBot.svelte'
   import Field from '../ui/Field.svelte'
   import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
@@ -321,13 +321,6 @@
   {/await}
 {/if}
 {#if removing}
-  <Confirm
-    icon="trash"
-    title={t.form.removeTitle(agent.name)}
-    text={t.form.removeText}
-    confirmLabel={t.form.removeConfirm(agent.name)}
-    onconfirm={() => void remove()}
-    oncancel={() => (removing = false)}
-  />
+  <RemoveBot name={agent.name} onconfirm={() => void remove()} oncancel={() => (removing = false)} />
 {/if}
 <Unsaved {dirty} />

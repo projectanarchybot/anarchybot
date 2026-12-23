@@ -4,6 +4,7 @@
   import type { ColumnKind } from '../lib/protocol'
   import { why } from '../lib/refusal'
   import { newId, tableHref } from '../lib/route'
+  import { homeCurrency } from '../things/money'
   import Alert from '../ui/Alert.svelte'
   import Button from '../ui/Button.svelte'
   import Select from '../ui/Select.svelte'
@@ -15,7 +16,6 @@
 
   const KINDS: ColumnKind[] = ['text', 'number', 'money', 'date', 'yesno']
   const MOST_COLUMNS = 20
-  const currency = t.language === 'pt-BR' ? 'BRL' : 'USD'
 
   const app = useApp()
   let name = $state('')
@@ -26,7 +26,7 @@
     failure = undefined
     const id = newId()
     try {
-      const sent = columns.map((column) => (column.kind === 'money' ? { ...column, currency } : column))
+      const sent = columns.map((column) => (column.kind === 'money' ? { ...column, currency: homeCurrency() } : column))
       await app.ask({ type: 'putTable', id, agentId, name, columns: sent })
       location.hash = tableHref(id)
     } catch (error) {

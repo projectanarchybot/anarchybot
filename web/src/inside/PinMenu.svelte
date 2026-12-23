@@ -4,6 +4,7 @@
   import type { ConversationView } from '../lib/conversation.svelte'
   import { t } from '../lib/page-texts'
   import { more } from '../ui/moreIcons'
+  import { openOnArrival } from '../ui/openOnArrival'
   import RowMenu from '../ui/RowMenu.svelte'
   import { pinItem } from './pin'
 
@@ -17,13 +18,7 @@
 
   export const open = () => menu?.open()
 
-  // Built when it is first asked for, so it opens as it arrives.
-  onMount(() => {
-    if (held) return open()
-    const button = own?.querySelector<HTMLButtonElement>('button[popovertarget]')
-    button?.focus({ preventScroll: true })
-    button?.click()
-  })
+  onMount(() => openOnArrival(held, open, own))
 </script>
 
 <span class="contents" bind:this={own}>

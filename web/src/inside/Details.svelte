@@ -22,10 +22,10 @@
   import { engineName } from '../lib/texts'
   import Alert from '../ui/Alert.svelte'
   import Bot from '../ui/Bot.svelte'
-  import Confirm from '../ui/Confirm.svelte'
   import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
   import { more } from '../ui/moreIcons'
+  import RemoveBot from '../agents/RemoveBot.svelte'
   import TakeAlong from '../sharing/TakeAlong.svelte'
   import DetailGroup from './DetailGroup.svelte'
   import type { Group, Line } from './details'
@@ -203,12 +203,5 @@
 {:else if choosing === 'taking'}
   <TakeAlong {agentId} name={agent.name} onclose={() => (choosing = undefined)} />
 {:else if choosing === 'removing'}
-  <Confirm
-    icon="trash"
-    title={t.form.removeTitle(agent.name)}
-    text={t.form.removeText}
-    confirmLabel={t.form.removeConfirm(agent.name)}
-    onconfirm={() => void remove()}
-    oncancel={() => (choosing = undefined)}
-  />
+  <RemoveBot name={agent.name} onconfirm={() => void remove()} oncancel={() => (choosing = undefined)} />
 {/if}

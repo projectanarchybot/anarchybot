@@ -10,6 +10,7 @@
   import { pinItem } from '../inside/pin'
   import IconButton from '../ui/IconButton.svelte'
   import { more } from '../ui/moreIcons'
+  import { openOnArrival } from '../ui/openOnArrival'
   import RowMenu from '../ui/RowMenu.svelte'
   import { listenTo } from '../voice/listen'
   import QuotePicker from './QuotePicker.svelte'
@@ -77,14 +78,7 @@
 
   export const open = () => menu?.open()
 
-  // Built when it is first asked for, so it opens as it arrives.
-  onMount(() => {
-    if (held) return open()
-    // Pressed, not shown: the menu then comes after its button for the keyboard.
-    const button = own?.querySelector<HTMLButtonElement>('button[popovertarget]')
-    button?.focus({ preventScroll: true })
-    button?.click()
-  })
+  onMount(() => openOnArrival(held, open, own))
 </script>
 
 <span class="contents" bind:this={own}>

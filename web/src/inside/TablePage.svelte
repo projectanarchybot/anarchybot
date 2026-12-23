@@ -36,10 +36,10 @@
 
   const back = $derived(table ? tablesHref(table.agentId) : CHATS)
 
-  async function download(name: string) {
+  async function download() {
     failure = undefined
     try {
-      const file = await app.ask({ type: 'tableCsv', id: name, language: t.language })
+      const file = await app.ask({ type: 'tableCsv', id, language: window.language })
       const link = document.createElement('a')
       link.href = URL.createObjectURL(new Blob([file.text], { type: 'text/csv;charset=utf-8' }))
       link.download = file.name
@@ -67,7 +67,7 @@
     <RowMenu
       label={t.conversationMenu.more}
       items={[
-        { name: t.tables.download, icon: more.download, chosen: () => void download(id) },
+        { name: t.tables.download, icon: more.download, chosen: () => void download() },
         ...(app.participates ? [{ name: t.tables.remove, icon: 'trash' as const, danger: true, chosen: () => (removing = true) }] : []),
       ]}
     />
