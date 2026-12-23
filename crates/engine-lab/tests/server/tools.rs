@@ -67,8 +67,19 @@ impl Tooled {
 
     /// What it answered to a message, once the answer is whole.
     async fn answer(&mut self, text: &str) -> Result<String> {
+        let (id, view) = self.say(text).await?;
+        self.finish(&id, view).await
+    }
+
+    /// What it asked and answered to a message, its request decided by the person.
+    async fn decided(&mut self, text: &str, decision: &str) -> Result<(Value, String)> {
         let (id, mut view) = self.say(text).await?;
-        self.whole(&id, &mut view).await?;
+        let asked = self.decide(&id, &mut view, decision).await?;
+        Ok((asked, self.finish(&id, view).await?))
+    }
+
+    async fn finish(&mut self, id: &str, mut view: View) -> Result<String> {
+        self.whole(id, &mut view).await?;
         Ok(view.answer().context("no answer")?.to_owned())
     }
 
@@ -146,20 +157,16 @@ async fn a_tool_answers_a_whole_conversation() -> Result<()> {
 async fn what_a_tool_asks_waits_for_the_person() -> Result<()> {
     let mut tooled = Tooled::start().await?;
 
-    let (id, mut view) = tooled.say("bash make").await?;
-    let asked = tooled.decide(&id, &mut view, "once").await?;
-    tooled.whole(&id, &mut view).await?;
+    let (asked, answered) = tooled.decided("bash make", "once").await?;
     assert_eq!(asked["command"], "make");
-    assert_eq!(view.answer(), Some("yes "));
+    assert_eq!(answered, "yes ");
 
     // Writing inside the folder of the conversation is let by; outside it, the person is asked.
     assert_eq!(tooled.answer("write made.txt").await?, "yes ");
     assert!(tooled.project().join("made.txt").is_file());
 
-    let (id, mut view) = tooled.say("write ../made.txt").await?;
-    tooled.decide(&id, &mut view, "refuse").await?;
-    tooled.whole(&id, &mut view).await?;
-    assert_eq!(view.answer(), Some("no "));
+    let refused = tooled.decided("write ../made.txt", "refuse").await?;
+    assert_eq!(refused.1, "no ");
     assert!(!tooled.project().join("../made.txt").exists());
     tooled.stop().await;
     Ok(())
@@ -172,15 +179,10 @@ async fn files_and_commands_go_through_the_same_rules() -> Result<()> {
 
     assert_eq!(tooled.answer("read note.txt").await?, "kept here");
 
-    let (id, mut view) = tooled.say("read ../secret.txt").await?;
-    tooled.decide(&id, &mut view, "refuse").await?;
-    tooled.whole(&id, &mut view).await?;
-    assert_eq!(view.answer(), Some("refused"));
-
-    let (id, mut view) = tooled.say("save ../out.txt").await?;
-    tooled.decide(&id, &mut view, "refuse").await?;
-    tooled.whole(&id, &mut view).await?;
-    assert_eq!(view.answer(), Some("refused"));
+    for outside in ["read ../secret.txt", "save ../out.txt"] {
+        let refused = tooled.decided(outside, "refuse").await?;
+        assert_eq!(refused.1, "refused", "{outside}");
+    }
     assert!(!tooled.project().join("../out.txt").exists());
 
     assert_eq!(tooled.answer("save out.txt").await?, "saved");
@@ -189,10 +191,8 @@ async fn files_and_commands_go_through_the_same_rules() -> Result<()> {
         "saved"
     );
 
-    let (id, mut view) = tooled.say("run mkdir made; echo over").await?;
-    tooled.decide(&id, &mut view, "once").await?;
-    tooled.whole(&id, &mut view).await?;
-    assert!(view.answer().context("no answer")?.ends_with("over"));
+    let ran = tooled.decided("run mkdir made; echo over", "once").await?;
+    assert!(ran.1.ends_with("over"), "{}", ran.1);
     assert!(tooled.project().join("made").is_dir());
     tooled.stop().await;
     Ok(())
