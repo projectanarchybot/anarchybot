@@ -38,9 +38,9 @@ impl Watching {
     /// # Errors
     ///
     /// Fails when the server does not let it in.
-    pub async fn open(host: &str, conversation_id: &str, cookie: &str) -> Result<Self> {
+    pub async fn open(host: &str, via: &str, conversation_id: &str, cookie: &str) -> Result<Self> {
         let path = format!("browser/{conversation_id}");
-        let socket = connect(host, &path, cookie).await?;
+        let socket = connect(host, via, &path, cookie).await?;
         Ok(Self { socket })
     }
 

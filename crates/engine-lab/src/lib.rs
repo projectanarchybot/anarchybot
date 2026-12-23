@@ -3,6 +3,7 @@
 mod away;
 mod browser;
 mod calendar;
+mod delay;
 pub mod fake_acp;
 mod mail;
 mod mcp;
@@ -33,6 +34,7 @@ use uuid::Uuid;
 pub use away::{FakeAway, Pushed};
 pub use browser::Browser;
 pub use calendar::FakeCalendar;
+pub use delay::delayed;
 pub use mail::FakeMail;
 pub use mcp::FakeMcp;
 pub use oauth::{Deeds, FakeSignIn, Ways};
