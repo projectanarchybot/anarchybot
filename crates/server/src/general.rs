@@ -1,14 +1,56 @@
 //! The general settings: what is shown of them to each person, and the changes of them.
 
-use std::sync::{Arc, atomic::Ordering};
+use std::{
+    sync::{
+        Arc, Mutex, PoisonError,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::Duration,
+};
 
 use anarchy_core::{CoreError, Who};
+use anarchy_engine::Program;
 use anarchy_store::{Looking, Role};
+use tokio::time::timeout;
 
 use crate::{
     App,
     wire::{AtWork, General, GeneralCommand, PaceState, RunningProgram, TimeState},
 };
+
+/// How long what runs is waited for. Some systems take seconds to tell, and the rest of the
+/// settings does not wait for them.
+const LOOK_WITHIN: Duration = Duration::from_millis(500);
+
+/// The programs of the bots, as last seen.
+#[derive(Default)]
+pub(crate) struct Seen {
+    programs: Mutex<Vec<Program>>,
+    looking: AtomicBool,
+}
+
+impl Seen {
+    fn programs(&self) -> std::sync::MutexGuard<'_, Vec<Program>> {
+        self.programs.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+/// What runs now, or what was last seen when the system is slow to tell.
+async fn running(app: &Arc<App>) -> Vec<Program> {
+    if !app.seen.looking.swap(true, Ordering::Relaxed) {
+        let looked = Arc::clone(app);
+        let look = tokio::task::spawn_blocking(move || {
+            match anarchy_engine::programs() {
+                Ok(programs) => *looked.seen.programs() = programs,
+                Err(error) => tracing::warn!(%error, "could not see what runs"),
+            }
+            looked.seen.looking.store(false, Ordering::Relaxed);
+        });
+        // It goes on by itself when it takes longer.
+        let _ = timeout(LOOK_WITHIN, look).await;
+    }
+    app.seen.programs().clone()
+}
 
 /// What a person is shown of the general settings: all of them to who takes care of the
 /// installation, and their own clock to anyone.
@@ -34,16 +76,7 @@ pub(crate) async fn read(app: &Arc<App>, who: &Who) -> Result<General, CoreError
         automatic: app.core.automatic_at_once(),
     };
     let at_work = app.core.at_work().await?;
-    // Asking the system what runs takes a while.
-    let running = tokio::task::spawn_blocking(anarchy_engine::programs).await;
-    let running = match running {
-        Ok(Ok(programs)) => programs,
-        Ok(Err(error)) => {
-            tracing::warn!(%error, "could not see what runs");
-            Vec::new()
-        }
-        Err(_) => Vec::new(),
-    };
+    let running = running(app).await;
     Ok(General {
         time,
         program: Some(app.program.report(looking)),
@@ -100,8 +133,10 @@ pub(crate) async fn change(
         GeneralCommand::Restart { at_once } => app.restart(at_once),
         GeneralCommand::StopProgram { pid } => {
             let stopped = tokio::task::spawn_blocking(move || anarchy_engine::stop(pid)).await;
-            if let Ok(Err(error)) = stopped {
-                tracing::warn!(%error, "could not stop a program");
+            match stopped {
+                Ok(Ok(true)) => app.seen.programs().retain(|program| program.pid != pid),
+                Ok(Err(error)) => tracing::warn!(%error, "could not stop a program"),
+                _ => {}
             }
         }
         GeneralCommand::SetBotDefault { way, agents } => {

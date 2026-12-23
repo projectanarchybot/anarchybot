@@ -175,6 +175,7 @@ pub(crate) struct App {
     program: updating::Program,
     /// Pictures from outside are loaded without a touch.
     loads_outside: AtomicBool,
+    seen: general::Seen,
 }
 
 impl App {
@@ -324,6 +325,7 @@ impl Server {
             data,
             program,
             loads_outside,
+            seen: general::Seen::default(),
         });
         let keeping = tokio::spawn(workspace::keep_current(
             Arc::clone(&app),
