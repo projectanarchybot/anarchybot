@@ -17,7 +17,7 @@ const INSIDE: &str = r#"<button onclick="parent.said.textContent = 'inside'">Ins
 
 /// Notes that it was stopped.
 const STILL: &str = "<title>Still</title><script>\
-    document.addEventListener('freeze', () => window.froze = 'yes')</script>";
+    document.addEventListener('freeze', () => document.body.dataset.froze = 'yes')</script>";
 
 /// A notice with both ways out, which says which one was taken.
 const NOTICE: &str = r#"<title>Notice</title><p id="said">nothing</p>
@@ -198,7 +198,8 @@ async fn tabs_are_listed_frozen_when_unseen_and_the_bot_keeps_its_own() -> Resul
     // It was stopped, and is going again once it is shown.
     viewer.switch_tab(&tabs[1].id).await?;
     sleep(Duration::from_millis(500)).await;
-    assert_eq!(run_script(&ground, "window.froze ?? 'no'").await?, "yes");
+    let froze = "document.body.dataset.froze ?? 'no'";
+    assert_eq!(run_script(&ground, froze).await?, "yes");
     assert_eq!(run_script(&ground, VISIBILITY).await?, "visible");
     viewer.close_tab(&tabs[1].id).await?;
     assert_eq!(view_of(&ground).await.tabs.len(), 2);
@@ -229,7 +230,8 @@ async fn a_page_that_rested_goes_on_for_the_bot_and_for_the_person() -> Result<(
         r#ref: mark(&page, "\"Add\"")?,
     };
     let done = ground.run("nina", add).await;
-    assert!(done.page.context("no reading")?.contains("bread"));
+    let said = run_script(&ground, "said.textContent").await?;
+    assert_eq!(said, "bread", "{}: {:?}", done.text, done.page);
     assert_eq!(run_script(&ground, VISIBILITY).await?, "visible");
 
     window.rest("nina");

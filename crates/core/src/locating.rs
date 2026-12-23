@@ -144,7 +144,8 @@ impl Core {
         let conversation = asked.conversation_id.to_string();
         self.inner.places.all().insert(conversation, place);
         let by = Some(person).filter(|by| *by != PersonId::owner());
-        self.inner.answer_request(approval, Answer::Once, by).await
+        // Who may give it was judged above: a plain yes is refused for this request.
+        self.inner.settle_request(approval, Answer::Once, by).await
     }
 }
 

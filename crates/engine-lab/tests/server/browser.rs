@@ -126,7 +126,8 @@ async fn what_the_person_shows_is_kept_repeated_and_forgotten() -> Result<()> {
     let noted = watching.told("teaching").await?;
     assert_eq!(noted["steps"][1]["target"]["name"], "Greet", "{noted}");
     watching.say(press("up")).await?;
-    watching.state(|state| state["title"] == "Pressed").await?;
+    let pressed = watching.state(|state| state["title"] == "Pressed").await;
+    pressed.context("after the press")?;
     watching
         .say(json!({"type": "taught", "name": "Greet"}))
         .await?;
@@ -135,22 +136,26 @@ async fn what_the_person_shows_is_kept_repeated_and_forgotten() -> Result<()> {
     let id = learned["learned"][0]["id"].clone();
 
     watching.say(json!({"type": "reload"})).await?;
-    watching.state(|state| state["title"] == "Orders").await?;
+    let reloaded = watching.state(|state| state["title"] == "Orders").await;
+    reloaded.context("after the reload")?;
     watching.say(json!({"type": "copy"})).await?;
     assert_eq!(watching.told("copied").await?["text"], "");
     watching.say(json!({"type": "newTab"})).await?;
     let state = watching
         .state(|state| state["tabs"].as_array().is_some_and(|tabs| tabs.len() == 2))
-        .await?;
+        .await
+        .context("after the new tab")?;
     let other = state["tabs"][1]["id"].clone();
     watching
         .say(json!({"type": "closeTab", "id": other}))
         .await?;
     watching
         .state(|state| state["tabs"].as_array().is_some_and(|tabs| tabs.len() == 1))
-        .await?;
+        .await
+        .context("after closing the tab")?;
     watching.say(json!({"type": "give"})).await?;
-    watching.state(|state| state["held"] == false).await?;
+    let given = watching.state(|state| state["held"] == false).await;
+    given.context("after giving it back")?;
 
     watching.say(json!({"type": "repeat", "id": id})).await?;
     loop {
@@ -159,7 +164,8 @@ async fn what_the_person_shows_is_kept_repeated_and_forgotten() -> Result<()> {
                 state["replay"]["waiting"]["for"].is_string()
                     || state["title"] == "Pressed" && state["replay"].is_null()
             })
-            .await?;
+            .await
+            .context("while repeating")?;
         match said["replay"]["waiting"]["for"].as_str() {
             Some("yes") => watching.say(json!({"type": "allow", "yes": true})).await?,
             Some(_) => bail!("it waits for the person: {said}"),

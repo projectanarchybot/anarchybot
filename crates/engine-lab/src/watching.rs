@@ -101,7 +101,8 @@ impl Watching {
     ///
     /// Fails when the connection fell, or it does not come.
     pub async fn told(&mut self, kind: &str) -> Result<Value> {
-        self.until(|said| said["type"] == kind).await
+        let said = self.until(|said| said["type"] == kind).await;
+        said.with_context(|| format!("waiting for {kind:?}"))
     }
 
     /// The next state that is as expected.
