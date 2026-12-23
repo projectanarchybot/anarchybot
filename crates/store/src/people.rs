@@ -3,7 +3,10 @@
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
-use crate::{Browser, BrowserId, InvitationId, PersonId, Role, Store, StoreError, browsers, chats};
+use crate::{
+    Browser, BrowserId, InvitationId, PersonId, Role, RoleId, Store, StoreError, audience,
+    browsers, chats, named_roles,
+};
 
 /// Invitations waiting at the same time.
 const MOST_INVITATIONS: u32 = 20;
@@ -15,6 +18,8 @@ pub struct Person {
     /// Empty while the owner has written none.
     pub name: String,
     pub role: Role,
+    /// The role with a name they were given.
+    pub role_id: Option<RoleId>,
     pub seen_at: i64,
 }
 
@@ -54,6 +59,10 @@ pub struct Invitation {
     pub label: String,
     pub role: Role,
     pub ends_at: i64,
+    /// How many it lets in: more than one is a link for several.
+    pub places: u32,
+    /// How many it already did.
+    pub used: u32,
 }
 
 impl Store {
@@ -98,7 +107,7 @@ impl Store {
     /// Fails when the database cannot be read.
     pub async fn people(&self, at: i64) -> Result<(Vec<Person>, Vec<Invitation>), StoreError> {
         self.read(move |connection| {
-            let sql = "SELECT id, name, role, seen_at FROM people WHERE removed_at IS NULL
+            let sql = "SELECT id, name, role, seen_at, role_id FROM people WHERE removed_at IS NULL
                 ORDER BY joined_at, id";
             let people = connection
                 .prepare_cached(sql)?
@@ -108,11 +117,12 @@ impl Store {
                         name: row.get(1)?,
                         role: row.get(2)?,
                         seen_at: row.get(3)?,
+                        role_id: row.get(4)?,
                     })
                 })?
                 .collect::<Result<_, _>>()?;
-            let sql = "SELECT id, label, role, ends_at FROM invitations WHERE ends_at > ?1
-                ORDER BY ends_at, id";
+            let sql = "SELECT id, label, role, ends_at, places, used FROM invitations
+                WHERE ends_at > ?1 ORDER BY ends_at, id";
             let invitations = connection
                 .prepare_cached(sql)?
                 .query_map([at], |row| {
@@ -121,6 +131,8 @@ impl Store {
                         label: row.get(1)?,
                         role: row.get(2)?,
                         ends_at: row.get(3)?,
+                        places: row.get(4)?,
+                        used: row.get(5)?,
                     })
                 })?
                 .collect::<Result<_, _>>()?;
@@ -223,22 +235,25 @@ impl Store {
             if waiting >= MOST_INVITATIONS {
                 return Err(StoreError::NoRoom("invitations"));
             }
-            let sql = "INSERT INTO invitations (id, label, role, token_hash, ends_at)
-                VALUES (?1, ?2, ?3, ?4, ?5)";
+            let sql = "INSERT INTO invitations (id, label, role, token_hash, ends_at, places)
+                VALUES (?1, ?2, ?3, ?4, ?5, ?6)";
             let Invitation {
                 id,
                 label,
                 role,
                 ends_at,
+                places,
+                used: _,
             } = invitation;
-            connection.execute(sql, params![id, label, role, token_hash, ends_at])?;
+            let kept = params![id, label, role, token_hash, ends_at, places];
+            connection.execute(sql, kept)?;
             Ok(())
         };
         self.writer.write(change).await
     }
 
-    /// Gives an invitation still good at `at` another token, which ends the older link, and
-    /// another end.
+    /// Gives an invitation still good at `at` another token, which ends the older link. One for a
+    /// single person gets another end; one for several keeps the date it was given.
     ///
     /// # Errors
     ///
@@ -251,7 +266,8 @@ impl Store {
         at: i64,
     ) -> Result<(), StoreError> {
         let change = move |connection: &Connection| {
-            let sql = "UPDATE invitations SET token_hash = ?2, ends_at = ?3
+            let sql = "UPDATE invitations
+                SET token_hash = ?2, ends_at = iif(places > 1, ends_at, ?3)
                 WHERE id = ?1 AND ends_at > ?4";
             let renewed = connection.execute(sql, params![id, token_hash, ends_at, at])?;
             found(renewed, "invitation")
@@ -270,8 +286,9 @@ impl Store {
         self.writer.write(change).await
     }
 
-    /// Spends the invitation with this token on a new person and their first browser, all or
-    /// nothing. `false` when no invitation good at `at` has it: ended, used or unknown.
+    /// Spends one place of the invitation with this token on a new person and their first
+    /// browser, all or nothing. `false` when no invitation good at `at` has it: ended, full or
+    /// unknown.
     ///
     /// # Errors
     ///
@@ -286,7 +303,9 @@ impl Store {
     ) -> Result<bool, StoreError> {
         let change = move |connection: &Connection| {
             let at = browser.seen_at;
-            let sql = "DELETE FROM invitations WHERE token_hash = ?1 AND ends_at > ?2
+            // Writes go one at a time, so no two take the last place.
+            let sql = "UPDATE invitations SET used = used + 1
+                WHERE token_hash = ?1 AND ends_at > ?2 AND used < places
                 RETURNING role";
             let role: Option<Role> = connection
                 .query_row(sql, params![invited, at], |row| row.get(0))
@@ -294,6 +313,7 @@ impl Store {
             let Some(role) = role else {
                 return Ok(false);
             };
+            connection.execute("DELETE FROM invitations WHERE used >= places", [])?;
             let sql = "INSERT INTO people (id, name, role, joined_at, seen_at)
                 VALUES (?1, ?2, ?3, ?4, ?4)";
             connection.execute(sql, params![browser.person_id, name, role, at])?;
@@ -303,23 +323,26 @@ impl Store {
         self.writer.write(change).await
     }
 
-    /// Changes what a person other than the owner may do. Returns their browsers, whose tabs
-    /// have to start again.
+    /// Changes what a person other than the owner may do: to `role`, or to what the role with a
+    /// name `named` says. Returns the level they are held to and their browsers, whose tabs have
+    /// to start again.
     ///
     /// # Errors
     ///
-    /// Fails when there is no such person.
-    pub async fn set_role(&self, id: PersonId, role: Role) -> Result<Vec<BrowserId>, StoreError> {
+    /// Fails when there is no such person or role.
+    pub async fn set_role(
+        &self,
+        id: PersonId,
+        role: Role,
+        named: Option<RoleId>,
+    ) -> Result<(Role, Vec<BrowserId>), StoreError> {
         let change = move |connection: &Connection| {
-            let sql = "UPDATE people SET role = ?2
-                WHERE id = ?1 AND role <> 'owner' AND removed_at IS NULL";
-            found(connection.execute(sql, params![id, role])?, "person")?;
-            // Who only reads has nothing done in their name.
-            if role == Role::Viewer {
-                let sql = "UPDATE automations SET enabled = 0 WHERE person_id = ?1";
-                connection.execute(sql, [&id])?;
-            }
-            Ok(browsers::of(connection, &id)?)
+            let (role, answers) = match &named {
+                Some(named) => named_roles::level(connection, named)?,
+                None => (role, true),
+            };
+            held_to(connection, &id, role, answers, named.as_ref())?;
+            Ok((role, browsers::of(connection, &id)?))
         };
         self.writer.write(change).await
     }
@@ -338,6 +361,8 @@ impl Store {
             let ended = browsers::of(connection, &id)?;
             connection.execute("DELETE FROM browsers WHERE person_id = ?1", [&id])?;
             connection.execute("DELETE FROM automations WHERE person_id = ?1", [&id])?;
+            let sql = "UPDATE routines SET enabled = 0, next_at = NULL WHERE person_id = ?1";
+            connection.execute(sql, [&id])?;
             connection.execute("DELETE FROM calendar_sources WHERE person_id = ?1", [&id])?;
             connection.execute("DELETE FROM calendar_feeds WHERE person_id = ?1", [&id])?;
             // Its drafts, what it waited for and what it moved go with it.
@@ -358,6 +383,32 @@ impl Store {
         };
         self.writer.write(change).await
     }
+}
+
+/// Holds a person other than the owner to a role.
+pub(crate) fn held_to(
+    connection: &Connection,
+    id: &PersonId,
+    role: Role,
+    answers: bool,
+    named: Option<&RoleId>,
+) -> Result<(), StoreError> {
+    let sql = "UPDATE people SET role = ?2, answers = ?3, role_id = ?4
+        WHERE id = ?1 AND role <> 'owner' AND removed_at IS NULL";
+    found(
+        connection.execute(sql, params![id, role, answers, named])?,
+        "person",
+    )?;
+    // Who only reads has nothing done in their name.
+    if role == Role::Viewer {
+        for sql in [
+            "UPDATE automations SET enabled = 0 WHERE person_id = ?1",
+            "UPDATE routines SET enabled = 0, next_at = NULL WHERE person_id = ?1",
+        ] {
+            connection.execute(sql, [id])?;
+        }
+    }
+    Ok(audience::turn_off_barred(connection)?)
 }
 
 fn found(changed: usize, what: &'static str) -> Result<(), StoreError> {

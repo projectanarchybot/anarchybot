@@ -11,18 +11,18 @@ use anarchy_core::{
 };
 use anarchy_store::{
     AccountId, Adjustment, Agent, AgentId, AgentSpending, Answer, Approval, ApprovalId,
-    Arrangeable, Arrangement, Asked, Attachment, AttachmentId, Automation, AutomationId,
-    AutomationPlan, BotLimits, BrowserId, CalendarId, Call, CallId, Chosen, Color, ConnectorError,
-    ConnectorId, ConversationFolder, ConversationId, Deed, Document, Engine, Fact, FactSubject,
-    Finding, FindingId, Flow, FlowId, FlowRun, FlowRunId, FolderId, Former, Found, Group, GroupId,
-    Handoff, Home, InvitationId, Item, ItemChange, ItemId, KindCount, Language, ListChange,
-    LivePage, LivePageId, LivePageLine, Made, MailAccountId, MailAwaited, MailDraft, MailDraftId,
-    MemoryOverview, MemoryPage, Message, MessageId, Mode, Money, MonthUsage, Note, NoteId,
-    NoticeKinds, NoticePreferences, NoticeWay, PageDraft, PageFound, PageId, PageVersion, PathStep,
-    PersonId, PersonName, Persona, Profile, ProjectId, ProposalId, ProviderId, Quiet, Role,
-    Routine, RoutineId, RoutinePlan, Rule, SecretId, Shape, ShownSource, Skill, SkillDraft,
-    SkillId, SkillVersion, SkillsOverview, Spare, Stage, Step, StepKind, Teamwork, Trust, Verdict,
-    Wait, WaitId,
+    Arrangeable, Arrangement, Asked, Attachment, AttachmentId, Audience, Automation, AutomationId,
+    AutomationPlan, BotLimits, BotUsers, BrowserId, CalendarId, Call, CallId, Chosen, Color,
+    ConnectorError, ConnectorId, ConversationFolder, ConversationId, Deed, Document, Engine, Fact,
+    FactSubject, Finding, FindingId, Flow, FlowId, FlowRun, FlowRunId, FolderId, Former, Found,
+    Group, GroupId, Handoff, Home, InvitationId, Item, ItemChange, ItemId, KindCount, Language,
+    ListChange, LivePage, LivePageId, LivePageLine, Made, MailAccountId, MailAwaited, MailDraft,
+    MailDraftId, MemoryOverview, MemoryPage, Message, MessageId, Mode, Money, MonthUsage,
+    NamedRole, Note, NoteId, NoticeKinds, NoticePreferences, NoticeWay, PageDraft, PageFound,
+    PageId, PageVersion, PathStep, PersonId, PersonName, Persona, Profile, ProjectId, ProposalId,
+    ProviderId, Quiet, Role, RoleId, Routine, RoutineId, RoutinePlan, Rule, SecretId, Shape, Share,
+    ShownSource, Skill, SkillDraft, SkillId, SkillVersion, SkillsOverview, Spare, Stage, Step,
+    StepKind, Teamwork, Trust, UsesBot, Verdict, Wait, WaitId,
 };
 use axum::extract::ws::Utf8Bytes;
 use serde::{Deserialize, Serialize};
@@ -913,6 +913,9 @@ pub(crate) enum Command {
     Invite {
         label: String,
         role: Role,
+        /// With `ends_at`, a link for that many people.
+        places: Option<u32>,
+        ends_at: Option<i64>,
     },
     /// Another link for an invitation that waits, which ends the older one.
     InviteLink {
@@ -921,9 +924,33 @@ pub(crate) enum Command {
     RemoveInvite {
         id: InvitationId,
     },
+    /// A level, or with `role_id` what that role with a name says.
     SetRole {
         id: PersonId,
         role: Role,
+        role_id: Option<RoleId>,
+    },
+    /// Makes or changes a role with a name. Who has it is held to it at once.
+    PutRole {
+        named: NamedRole,
+    },
+    RemoveRole {
+        id: RoleId,
+    },
+    /// Who uses a bot.
+    BotPeople {
+        agent_id: AgentId,
+    },
+    SetBotPeople {
+        agent_id: AgentId,
+        audience: Audience,
+        people: Vec<UsesBot>,
+    },
+    /// What the person asking divides with the house.
+    Shares,
+    SetShare {
+        share: Share,
+        on: bool,
     },
     RemovePerson {
         id: PersonId,
@@ -1175,6 +1202,8 @@ pub(crate) enum Payload {
     ExportPlan(Plan),
     Places(Places),
     Pairing(Pairing),
+    BotPeople(BotUsers),
+    Shares(Vec<Share>),
     /// Nothing was undone: it was changed since, and this is how it is now.
     ChangedSince(String),
     Trust(Trust),
@@ -1197,6 +1226,8 @@ pub(crate) struct PeopleReport {
     pub(crate) you: PersonId,
     pub(crate) people: Vec<PersonInfo>,
     pub(crate) invitations: Vec<InvitationInfo>,
+    /// The roles with a name, in the order they were made.
+    pub(crate) roles: Vec<NamedRole>,
     /// The link of an invitation works from other computers.
     pub(crate) public: bool,
 }
@@ -1207,6 +1238,8 @@ pub(crate) struct PersonInfo {
     pub(crate) id: PersonId,
     pub(crate) name: String,
     pub(crate) role: Role,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) role_id: Option<RoleId>,
     /// Absent while some tab of theirs is open.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) seen_at: Option<i64>,
@@ -1222,6 +1255,9 @@ pub(crate) struct InvitationInfo {
     pub(crate) label: String,
     pub(crate) role: Role,
     pub(crate) ends_at: i64,
+    /// More than one for a link for several.
+    pub(crate) places: u32,
+    pub(crate) used: u32,
 }
 
 /// What a service of models said when it was tried.

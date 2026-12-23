@@ -303,7 +303,7 @@ impl Store {
             let kept = format!(
                 "SELECT 1 FROM flow_steps s JOIN agents a ON a.id = s.agent_id
                     WHERE s.flow_id = ?1 AND NOT {} LIMIT 1",
-                used("a", 2)
+                used("a", "?2")
             );
             let mut query = connection.prepare_cached(&kept)?;
             if query.exists(params![flow_id, owner])? {

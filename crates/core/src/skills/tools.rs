@@ -11,7 +11,7 @@ use std::{
 };
 
 use anarchy_engine::{OfferedTool, ToolReply, text_property};
-use anarchy_store::{AgentId, AgentSkill, ProposedSkill, SkillId, StoreError};
+use anarchy_store::{AgentId, AgentSkill, ConversationId, ProposedSkill, SkillId, StoreError};
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -94,15 +94,21 @@ impl SkillRequest {
 pub(crate) struct SkillDesk {
     inner: Arc<Inner>,
     agent_id: AgentId,
+    conversation_id: ConversationId,
     /// The skills this turn has read, so that each counts once.
     read: Mutex<HashSet<SkillId>>,
 }
 
 impl SkillDesk {
-    pub(crate) fn new(inner: Arc<Inner>, agent_id: AgentId) -> Self {
+    pub(crate) fn new(
+        inner: Arc<Inner>,
+        agent_id: AgentId,
+        conversation_id: ConversationId,
+    ) -> Self {
         Self {
             inner,
             agent_id,
+            conversation_id,
             read: Mutex::default(),
         }
     }

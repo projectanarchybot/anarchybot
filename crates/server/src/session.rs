@@ -1173,6 +1173,12 @@ impl Session {
             | Command::InviteLink { .. }
             | Command::RemoveInvite { .. }
             | Command::SetRole { .. }
+            | Command::PutRole { .. }
+            | Command::RemoveRole { .. }
+            | Command::BotPeople { .. }
+            | Command::SetBotPeople { .. }
+            | Command::Shares
+            | Command::SetShare { .. }
             | Command::RemovePerson { .. }
             | Command::Rename { .. }) => return self.people(command).await,
             Command::SkillFolder { path } => {

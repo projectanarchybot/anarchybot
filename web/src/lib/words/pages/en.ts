@@ -777,7 +777,7 @@ const en: PageWords = {
     trust: 'Whoever takes part gives orders to bots that run on this computer. Invite only people you trust.',
     withAccess: 'Who has access',
     count: (n) => (n === 1 ? '1 person' : `${n} people`),
-    roles: { viewer: 'Watches', member: 'Takes part', owner: 'Owner' },
+    roles: { viewer: 'Watches', member: 'Takes part', admin: 'Administrator', owner: 'Owner' },
     here: 'Now',
     hereAt: (title) => `Now, in ${title}`,
     roleOf: (name) => `Role of ${name}`,

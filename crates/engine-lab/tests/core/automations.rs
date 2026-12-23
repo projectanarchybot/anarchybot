@@ -345,7 +345,7 @@ async fn a_thing_of_another_person_never_sets_it_off() -> Result<()> {
     team.core
         .save_automation(project, theirs, bia.clone())
         .await?;
-    team.core.set_role(bia.clone(), Role::Viewer).await?;
+    team.core.set_role(bia.clone(), Role::Viewer, None).await?;
     let of_bia = team.core.automations(Some(bia.clone())).await?;
     assert_eq!((of_bia.len(), of_bia[0].plan.on), (1, false));
     Ok(())

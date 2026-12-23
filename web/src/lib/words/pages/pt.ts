@@ -783,7 +783,7 @@ const pt = {
     trust: 'Quem participa dá ordens a bots que rodam neste computador. Convide só quem é de confiança.',
     withAccess: 'Quem tem acesso',
     count: (n: number) => (n === 1 ? '1 pessoa' : `${n} pessoas`),
-    roles: { viewer: 'Só vê', member: 'Participa', owner: 'Dono' },
+    roles: { viewer: 'Só vê', member: 'Participa', admin: 'Administrador', owner: 'Dono' },
     here: 'Agora',
     hereAt: (title: string) => `Agora, em ${title}`,
     roleOf: (name: string) => `Papel de ${name}`,

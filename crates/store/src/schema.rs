@@ -183,7 +183,7 @@ mod tests {
                 VALUES ('a', 'Nina', '', '', 'claude', 'm', 'leaf', 'blue', 'ask', 1);
              INSERT INTO items (id, kind, owner, list, title, text, data, zone, insist, version,
                 made_by, created_at, changed_at)
-                VALUES ('shared', 'entry', NULL, '', 'Arroz', '', '{}', 'UTC', 0, 1, 'bia', 1, 1),
+                VALUES ('shared', 'entry', NULL, '', 'Arroz', '', '{}', 'UTC', 0, 1, 'Bia', 1, 1),
                        ('own', 'task', 'bia', '', 'Dentista', '', '{}', 'UTC', 0, 1, 'Nina', 1, 1);",
         )?;
         let shared: (i64, i64) = connection.query_row(
@@ -196,7 +196,7 @@ mod tests {
         let sql = "SELECT group_concat(author, ' ') FROM (SELECT author FROM items ORDER BY id)";
         let authors: String = connection.query_row(sql, [], |row| row.get(0))?;
         assert_eq!(authors, "bia bia", "each thing goes back to who it is of");
-        let sql = "SELECT count(*) FROM people WHERE shares = 7 AND answers";
+        let sql = "SELECT count(*) FROM people WHERE shares = 3 AND answers";
         let divided: i64 = connection.query_row(sql, [], |row| row.get(0))?;
         assert_eq!(divided, 2);
         Ok(())

@@ -146,7 +146,7 @@ impl Core {
             .create_agent(person_id.clone(), new.agent_id.clone(), profile, now())
             .await?;
         store
-            .set_persona(person_id, Some(new.agent_id.clone()), persona)
+            .set_persona(person_id.clone(), Some(new.agent_id.clone()), persona)
             .await?;
         let project_id = match new.project_id {
             Some(id) => id,

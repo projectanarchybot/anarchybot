@@ -301,7 +301,15 @@ impl Store {
                     return Err(StoreError::NotFound("item"));
                 }
                 let after = change(index, before.clone())?;
+                let new = before.is_none();
                 ended.push(apply(connection, id, before, after, &author, at)?);
+                // Whose it is, even while everybody sees it.
+                if new && let Some(person) = &sight {
+                    let sql = "UPDATE items SET author = ?2 WHERE id = ?1";
+                    connection
+                        .prepare_cached(sql)?
+                        .execute(params![id, person])?;
+                }
             }
             let sql = "DELETE FROM item_changes WHERE at < ?1";
             connection

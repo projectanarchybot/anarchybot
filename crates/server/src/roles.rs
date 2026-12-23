@@ -82,7 +82,9 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::Rules
         | Command::Deeds { .. }
         | Command::Watching { .. }
-        | Command::WholeFile { .. } => Role::Viewer,
+        | Command::WholeFile { .. }
+        | Command::BotPeople { .. }
+        | Command::Shares => Role::Viewer,
         // Giving orders to the team.
         Command::AcceptFlow { .. }
         | Command::AddCalendar { .. }
@@ -186,13 +188,18 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::RemoveRule { .. }
         | Command::UndoDeed { .. }
         | Command::WriteFrom { .. }
-        | Command::WaitReset { .. } => Role::Member,
+        | Command::WaitReset { .. }
+        // Whose a bot is says who uses it, which is looked at where it is done.
+        | Command::SetBotPeople { .. }
+        | Command::SetShare { .. } => Role::Member,
         // The people and how the bots work for everybody, without seeing what is private.
         Command::People
         | Command::Invite { .. }
         | Command::InviteLink { .. }
         | Command::RemoveInvite { .. }
         | Command::SetRole { .. }
+        | Command::PutRole { .. }
+        | Command::RemoveRole { .. }
         | Command::RemovePerson { .. }
         | Command::Rename { .. }
         | Command::AddBot { .. }
@@ -308,7 +315,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 238);
+        assert_eq!(kinds.len(), 244);
         Ok(())
     }
 }

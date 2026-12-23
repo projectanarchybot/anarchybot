@@ -43,17 +43,18 @@ ALTER TABLE people ADD COLUMN role_id TEXT;
 ALTER TABLE people ADD COLUMN answers INTEGER NOT NULL DEFAULT 1;
 
 -- What a person divides with the house, a bit for each: 1 shopping list, 2 calendar, 4 bills,
--- 8 spending. Who is already in goes on as it was; who comes in begins with nothing divided.
+-- 8 spending. Who is already in goes on as it was, with the shopping list and what is marked as of
+-- the house; who comes in begins with nothing divided.
 ALTER TABLE people ADD COLUMN shares INTEGER NOT NULL DEFAULT 0;
-UPDATE people SET shares = 7;
+UPDATE people SET shares = 3;
 
 -- Who a thing is of, even while everybody sees it: what stops being divided goes back to them.
 ALTER TABLE items ADD COLUMN author TEXT NOT NULL DEFAULT 'owner';
 UPDATE items SET author = owner WHERE owner IS NOT NULL;
-UPDATE items SET author = made_by
-    WHERE owner IS NULL AND made_by IN (SELECT id FROM people);
+UPDATE items SET author =
+    coalesce((SELECT id FROM people WHERE name = made_by AND name <> '' LIMIT 1), 'owner')
+    WHERE owner IS NULL;
 
 -- A link for several: how many it lets in, and how many it did.
 ALTER TABLE invitations ADD COLUMN places INTEGER NOT NULL DEFAULT 1 CHECK (places > 0);
 ALTER TABLE invitations ADD COLUMN used INTEGER NOT NULL DEFAULT 0;
-ALTER TABLE invitations ADD COLUMN role_id TEXT;

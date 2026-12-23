@@ -352,8 +352,13 @@ impl Inner {
         conversation_id: Option<ConversationId>,
     ) -> Result<Writing, StoreError> {
         let (zone, zone_name) = self.zone_of(sight.clone()).await?;
+        let divides = match &sight {
+            Some(person) => Some(self.store.shares(person.clone()).await?),
+            None => None,
+        };
         Ok(Writing {
             sight,
+            divides,
             zone,
             zone_name,
             now: now(),

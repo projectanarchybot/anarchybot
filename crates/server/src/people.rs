@@ -1,10 +1,10 @@
 //! What the owner asks about the people.
 
-use anarchy_core::CoreError;
-use anarchy_store::Role;
+use anarchy_core::{CoreError, Several};
+use anarchy_store::{BrowserId, PersonId, Role};
 
 use crate::{
-    access,
+    App, access,
     session::Session,
     wire::{Command, InvitationInfo, Payload, PeopleReport, PersonInfo},
 };
@@ -15,9 +15,19 @@ impl Session {
         let app = &self.app;
         let core = &app.core;
         match command {
-            Command::Invite { label, role } => {
+            Command::Invite {
+                label,
+                role,
+                places,
+                ends_at,
+            } => {
+                let several = match (places, ends_at) {
+                    (Some(places), Some(ends_at)) => Some(Several { places, ends_at }),
+                    (None, None) => None,
+                    _ => return Err(CoreError::Invalid("say how many and until when")),
+                };
                 let (link, token_hash) = access::invitation(app)?;
-                core.invite(&label, role, token_hash).await?;
+                core.invite(&label, role, several, token_hash).await?;
                 return Ok(Some(Payload::Link(link)));
             }
             Command::InviteLink { id } => {
@@ -26,16 +36,41 @@ impl Session {
                 return Ok(Some(Payload::Link(link)));
             }
             Command::RemoveInvite { id } => core.remove_invitation(id).await?,
-            Command::SetRole { id, role } => {
-                let browsers = core.set_role(id.clone(), role).await?;
-                for browser in &browsers {
-                    // It opens again, held to what the role is now.
-                    app.viewers.end_browser(browser);
-                    if role < Role::Member {
-                        app.preview.revoke(browser);
-                    }
+            Command::SetRole { id, role, role_id } => {
+                let (held, browsers) = core.set_role(id.clone(), role, role_id).await?;
+                held_anew(app, &id, held, &browsers);
+            }
+            Command::PutRole { named } => {
+                let role = named.role;
+                for (person, browsers) in core.put_named_role(named).await? {
+                    held_anew(app, &person, role, &browsers);
                 }
-                app.hub.change_role(&id, role);
+            }
+            Command::RemoveRole { id } => core.remove_named_role(id).await?,
+            Command::BotPeople { agent_id } => {
+                let users = core.bot_users(agent_id, self.who.person.clone()).await?;
+                return Ok(Some(Payload::BotPeople(users)));
+            }
+            Command::SetBotPeople {
+                agent_id,
+                audience,
+                people,
+            } => {
+                let by = self.who.person.clone();
+                core.set_bot_users(agent_id.clone(), by.clone(), audience, people)
+                    .await?;
+                return Ok(Some(Payload::BotPeople(
+                    core.bot_users(agent_id, by).await?,
+                )));
+            }
+            Command::Shares => {
+                let shares = core.shares(self.who.person.clone()).await?;
+                return Ok(Some(Payload::Shares(shares)));
+            }
+            Command::SetShare { share, on } => {
+                core.set_share(self.who.person.clone(), share, on).await?;
+                let shares = core.shares(self.who.person.clone()).await?;
+                return Ok(Some(Payload::Shares(shares)));
             }
             Command::RemovePerson { id } => {
                 let browsers = core.remove_person(id).await?;
@@ -75,6 +110,7 @@ impl Session {
                 id: person.id,
                 name: person.name,
                 role: person.role,
+                role_id: person.role_id,
             });
         }
         Ok(PeopleReport {
@@ -87,9 +123,23 @@ impl Session {
                     label: invitation.label,
                     role: invitation.role,
                     ends_at: invitation.ends_at,
+                    places: invitation.places,
+                    used: invitation.used,
                 })
                 .collect(),
+            roles: core.named_roles().await?,
             public: self.app.access.is_public(),
         })
     }
+}
+
+/// Has every browser of a person open again, held to what their role is now.
+fn held_anew(app: &App, person: &PersonId, role: Role, browsers: &[BrowserId]) {
+    for browser in browsers {
+        app.viewers.end_browser(browser);
+        if role < Role::Member {
+            app.preview.revoke(browser);
+        }
+    }
+    app.hub.change_role(person, role);
 }

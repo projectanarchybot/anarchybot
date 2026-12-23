@@ -18,15 +18,15 @@ pub(crate) fn seen(table: &str, at: u32) -> String {
     format!("({table}.owner IS NULL OR {table}.owner = ?{at})")
 }
 
-/// The condition for the bot of `table` to be used by the person bound as `?{at}`: it is theirs,
-/// everybody's or one of those chosen for them, and their role does not keep them from it.
-pub(crate) fn used(table: &str, at: u32) -> String {
+/// The condition for the bot of `table` to be used by `person`, a bound value or a column: it is
+/// theirs, everybody's or one of those chosen for them, and their role does not keep them from it.
+pub(crate) fn used(table: &str, person: &str) -> String {
     format!(
-        "(({table}.owner = ?{at} OR {table}.audience = 'everybody'
+        "(({table}.owner = {person} OR {table}.audience = 'everybody'
             OR ({table}.audience = 'chosen' AND EXISTS (SELECT 1 FROM agent_people chosen
-                WHERE chosen.agent_id = {table}.id AND chosen.person_id = ?{at})))
+                WHERE chosen.agent_id = {table}.id AND chosen.person_id = {person})))
         AND NOT EXISTS (SELECT 1 FROM people held JOIN roles named ON named.id = held.role_id
-            WHERE held.id = ?{at} AND named.bots IS NOT NULL
+            WHERE held.id = {person} AND named.bots IS NOT NULL
                 AND {table}.id NOT IN (SELECT value FROM json_each(named.bots))))"
     )
 }
@@ -121,7 +121,7 @@ impl Store {
     /// Fails when the database cannot be read.
     pub async fn bot_limits(&self, person: Sight) -> Result<BotLimits, StoreError> {
         self.read(move |connection| {
-            let (used, changes) = (used("a", 1), changes("a", 1));
+            let (used, changes) = (used("a", "?1"), changes("a", 1));
             let sql = format!(
                 "SELECT a.id, {used}, {changes} FROM agents a WHERE NOT ({used} AND {changes})"
             );
@@ -193,7 +193,7 @@ fn may(connection: &Connection, person: &PersonId, thing: &Named) -> rusqlite::R
 }
 
 fn may_bot(connection: &Connection, person: &PersonId, id: &AgentId) -> rusqlite::Result<May> {
-    let (used, changes) = (used("a", 2), changes("a", 2));
+    let (used, changes) = (used("a", "?2"), changes("a", 2));
     let sql = format!("SELECT {used}, {changes} FROM agents a WHERE a.id = ?1");
     let found: Option<(bool, bool)> = connection
         .prepare_cached(&sql)?

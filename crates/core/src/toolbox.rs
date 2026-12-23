@@ -865,7 +865,7 @@ impl Inner {
             turn_id,
             ahead,
         );
-        let skills = SkillDesk::new(Arc::clone(self), agent.id.clone());
+        let skills = SkillDesk::new(Arc::clone(self), agent.id.clone(), conversation_id.clone());
         let sight = desk.sight().await;
         let whose = sight.as_ref().map(ToString::to_string).unwrap_or_default();
         let whose_bots = sight.clone();

@@ -98,6 +98,7 @@ text_ids!(
     SkillId,
     PersonId,
     InvitationId,
+    RoleId,
     GroupId,
     FolderId,
     FlowId,
@@ -177,6 +178,12 @@ impl Engine {
 }
 
 text_enums! {
+    /// Who uses a bot besides whoever made it.
+    Audience {
+        Mine = "mine",
+        Everybody = "everybody",
+        Chosen = "chosen",
+    }
     /// What a memory is about. The screen says each in words.
     FactSubject {
         Family = "family",

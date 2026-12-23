@@ -211,6 +211,8 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::RemoveAgent { agent_id }
         | Command::SetTrust { agent_id, .. } => vec![ChangedBot(agent_id)],
         Command::Profile { agent_id }
+        | Command::BotPeople { agent_id }
+        | Command::SetBotPeople { agent_id, .. }
         | Command::MadeBy { agent_id }
         | Command::MemoryNotes { agent_id }
         | Command::Trust { agent_id } => vec![Bot(agent_id)],
@@ -220,6 +222,7 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         Command::PutGroup { agent_ids, .. } | Command::PutSecret { agent_ids, .. } => {
             vec![Bots(agent_ids)]
         }
+        Command::PutRole { named } => named.bots.iter_mut().map(Bots).collect(),
         Command::PutSkill { skill, answers } => {
             let mut things = vec![Bots(&mut skill.agent_ids)];
             things.extend(answers.iter_mut().map(SkillProposal));
@@ -402,6 +405,9 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::RemoveInvite { .. }
         | Command::SetRole { .. }
         | Command::RemovePerson { .. }
+        | Command::RemoveRole { .. }
+        | Command::Shares
+        | Command::SetShare { .. }
         | Command::Rename { .. }
         | Command::General(
             GeneralCommand::Read
@@ -488,6 +494,7 @@ mod tests {
         "inviteLink",
         "removeInvite",
         "removePerson",
+        "removeRole",
         "putAccount",
         "useAccount",
         "removeAccount",

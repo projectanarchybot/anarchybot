@@ -1,6 +1,8 @@
 {
   "viewer": [
     {"type": "persona"},
+    {"type": "botPeople", "agentId": "a"},
+    {"type": "shares"},
     {"type": "trust", "agentId": "a"},
     {"type": "rules"},
     {"type": "deeds", "agentId": null},
@@ -60,6 +62,8 @@
     {"type": "endSession", "id": "a"}
   ],
   "member": [
+    {"type": "setBotPeople", "agentId": "a", "audience": "chosen", "people": [{"id": "a", "changes": true}]},
+    {"type": "setShare", "share": "shopping", "on": true},
     {"type": "setTrust", "agentId": "a", "trust": {}},
     {"type": "addRule", "text": "x"},
     {"type": "removeRule", "id": "a"},
@@ -171,6 +175,8 @@
     {"type": "refuseSkillProposal", "id": "a"}
   ],
   "admin": [
+    {"type": "putRole", "named": {"id": "a", "name": "n", "role": "member", "answers": false, "bots": ["a"]}},
+    {"type": "removeRole", "id": "a"},
     {"type": "addBot", "agentId": "a", "ready": null, "name": "a", "role": "a", "instructions": "a", "shape": "arch", "color": "blue"},
     {"type": "invite", "label": "l", "role": "member"},
     {"type": "setRole", "id": "a", "role": "viewer"},

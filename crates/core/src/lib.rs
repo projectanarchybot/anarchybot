@@ -141,6 +141,7 @@ pub use mail::{
 };
 pub use notices::{NoticeStatus, TelegramStatus, WhatsappStatus};
 pub use patience::{Patience, Retries, Summaries};
+pub use people::Several;
 pub use providers::ProviderProblem;
 pub use quotas::{AccountLimit, LimitState, WindowLimit};
 pub use ready_bots::{READY_BOTS, ReadyBot};

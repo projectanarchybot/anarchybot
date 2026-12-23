@@ -173,7 +173,7 @@ impl Core {
     ) -> Result<(String, Option<Attachment>), CoreError> {
         let client = self.inner.voice_client()?;
         let file = upload.path().await?;
-        let names = self.names(&person).await?;
+        let names = self.names(&upload.by).await?;
         let mut heard = client.hear(vec![file], names).await?;
         let heard = heard.pop().ok_or(ClientError::Gone)?;
         let kept = if keep {

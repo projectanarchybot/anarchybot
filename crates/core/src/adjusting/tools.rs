@@ -10,7 +10,8 @@ use std::{
 
 use anarchy_engine::{Action, OfferedTool, ToolCall, ToolReply, text_property};
 use anarchy_store::{
-    Adjusting, Adjustment, Autonomy, ConversationId, Proposed, Removable, StartedTurn, TurnId, When,
+    Adjusting, Adjustment, Autonomy, ConversationId, PersonId, Proposed, Removable, StartedTurn,
+    TurnId, When,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
