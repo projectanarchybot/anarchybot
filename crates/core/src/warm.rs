@@ -153,6 +153,34 @@ impl Inner {
             .map_err(|error| not_ahead(&error))
     }
 
+    /// Starts the browser of an agent about to be asked, when it has one and used it here before.
+    pub(crate) fn ready_browser(
+        self: &Arc<Self>,
+        conversation_id: ConversationId,
+        agent_id: AgentId,
+        person: Option<PersonId>,
+    ) {
+        if !self.browsers.available() || !self.ahead.has_memory() {
+            return;
+        }
+        let inner = Arc::clone(self);
+        self.spawn(async move {
+            let ready = async {
+                let agent = inner.store.agent(agent_id.clone()).await?;
+                if !agent.profile.tools.browser {
+                    return Ok(());
+                }
+                let profile = inner.browser_profile(agent_id.clone(), person).await?;
+                let (conversation, agent) = (conversation_id.to_string(), agent_id.to_string());
+                inner.browsers.ahead(&conversation, &agent, &profile).await;
+                Ok::<_, CoreError>(())
+            };
+            if let Err(error) = ready.await {
+                log("could not start a browser ahead", &error);
+            }
+        });
+    }
+
     async fn warm(
         self: &Arc<Self>,
         conversation_id: ConversationId,
@@ -170,6 +198,11 @@ impl Inner {
         let Some(agent_id) = called.into_iter().next() else {
             return Ok(());
         };
+        // Something is being written; a conversation that only stays open says nothing.
+        if !text.is_empty() {
+            let asker = Some(person.clone());
+            inner.ready_browser(conversation_id.clone(), agent_id.clone(), asker);
+        }
         // So that no turn begins between looking and starting.
         let _order = inner.order.lock().await;
         let ready = store

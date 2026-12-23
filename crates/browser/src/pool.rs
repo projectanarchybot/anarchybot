@@ -7,7 +7,7 @@ use std::{
     path::PathBuf,
     sync::{
         Arc, Mutex, MutexGuard, PoisonError,
-        atomic::{AtomicUsize, Ordering},
+        atomic::{AtomicBool, AtomicUsize, Ordering},
     },
     time::Duration,
 };
@@ -31,6 +31,8 @@ use crate::{
 pub const AT_ONCE: usize = 2;
 /// How long one left alone is kept.
 pub const IDLE: Duration = Duration::from_secs(5 * 60);
+/// How long one started ahead of its use is kept, when no use comes.
+const AHEAD: Duration = Duration::from_secs(60);
 const CLOSE_WITHIN: Duration = Duration::from_secs(2);
 
 /// What the browsers are run with.
@@ -61,6 +63,8 @@ pub(crate) struct Running {
     /// Uses of the tools under way in it.
     busy: AtomicUsize,
     used: Mutex<Instant>,
+    /// Started ahead, and nothing has used it yet.
+    unused: AtomicBool,
     /// How many tabs its pages hold.
     pub(crate) tabs: Arc<AtomicUsize>,
     chromium: tokio::sync::Mutex<Chromium>,
@@ -84,6 +88,7 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 
 impl Running {
     pub(crate) fn busy(self: &Arc<Self>) -> Busy {
+        self.unused.store(false, Ordering::Relaxed);
         self.busy.fetch_add(1, Ordering::Relaxed);
         Busy(Arc::clone(self))
     }
@@ -98,6 +103,10 @@ impl Running {
 
     fn idle_for(&self) -> Duration {
         lock(&self.used).elapsed()
+    }
+
+    fn is_unused(&self) -> bool {
+        self.unused.load(Ordering::Relaxed)
     }
 }
 
@@ -176,6 +185,27 @@ impl Browsers {
         })
     }
 
+    /// Starts the browser of an agent before it is asked for, when it used one in this
+    /// conversation. No other is closed to make room for it, and it is closed if not used soon.
+    pub async fn ahead(&self, conversation: &str, agent: &str, profile: &Profile) {
+        let window = lock(&self.windows).get(conversation).cloned();
+        if !window.is_some_and(|window| window.was_of(agent)) {
+            return;
+        }
+        let key = key_of(agent, profile);
+        let mut running = self.running.lock().await;
+        if running.len() >= AT_ONCE || running.contains_key(&key) {
+            return;
+        }
+        match self.start(&key, profile).await {
+            Ok(started) => {
+                started.unused.store(true, Ordering::Relaxed);
+                running.insert(key, Arc::new(started));
+            }
+            Err(error) => tracing::warn!(%error, "could not start a browser ahead"),
+        }
+    }
+
     /// The browser of a profile of an agent, started if it is not running.
     pub(crate) async fn running_for(
         &self,
@@ -197,8 +227,11 @@ impl Browsers {
             let oldest = running
                 .iter()
                 .filter(|(_, one)| one.is_free())
-                // One nobody looks at goes before one somebody does.
-                .min_by_key(|(_, one)| (self.is_watched(one), std::cmp::Reverse(one.idle_for())))
+                // One started ahead goes first, then one nobody looks at.
+                .min_by_key(|(_, one)| {
+                    let idle = std::cmp::Reverse(one.idle_for());
+                    (!one.is_unused(), self.is_watched(one), idle)
+                })
                 .map(|(agent, _)| agent.clone())
                 .ok_or(BrowserError::Busy)?;
             if let Some(oldest) = running.remove(&oldest) {
@@ -255,6 +288,7 @@ impl Browsers {
             rule,
             busy: AtomicUsize::new(0),
             used: Mutex::new(Instant::now()),
+            unused: AtomicBool::new(false),
             tabs: Arc::default(),
             chromium: tokio::sync::Mutex::new(chromium),
             _wall: wall,
@@ -280,8 +314,12 @@ impl Browsers {
         let idle: Vec<_> = running
             .iter()
             .filter(|(_, one)| {
+                let kept = match one.is_unused() {
+                    true => AHEAD.min(self.setup.idle),
+                    false => self.setup.idle,
+                };
                 one.cdp.is_gone()
-                    || (one.is_free() && one.idle_for() >= self.setup.idle && !self.is_watched(one))
+                    || (one.is_free() && one.idle_for() >= kept && !self.is_watched(one))
             })
             .map(|(agent, _)| agent.clone())
             .collect();

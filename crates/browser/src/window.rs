@@ -133,6 +133,11 @@ impl Window {
         shown.filter(|shown| shown.page.is_open() && !shown.running.cdp.is_gone())
     }
 
+    /// Whether this agent is the last that had a page here.
+    pub(crate) fn was_of(&self, agent: &str) -> bool {
+        self.state().agent.as_deref() == Some(agent)
+    }
+
     /// The page of this agent.
     pub(crate) fn shown_of(&self, agent: &str) -> Option<Shown> {
         let is_theirs = self.state().agent.as_deref() == Some(agent);

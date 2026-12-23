@@ -51,12 +51,16 @@ pub(crate) async fn run(limit: Option<Duration>) -> Result<()> {
     let create =
         json!({"type": "createAgent", "request": 1, "agentId": "nina", "profile": profile});
     tab.say(&create).await?;
+    let started = Instant::now();
     open(&mut tab, "measured", &url).await?;
     // Watched once it is there: the answers are to the agent and to the conversation.
     tab.next("reply").await?;
     tab.next("reply").await?;
 
     let mut watching = tab.watch("measured").await?;
+    watching.state(|state| state["title"] == "Measured").await?;
+    // What starting the browser ahead saves is the difference to the second conversation.
+    shown_after("browser not running", started);
     held(&mut watching, "Measured").await?;
     let delays = presses(&mut watching, PRESSES, QUIET).await?;
     let p95 = report_percentiles(
@@ -83,14 +87,23 @@ pub(crate) async fn run(limit: Option<Duration>) -> Result<()> {
     taken(&profiles, "one page").await?;
     let mut tab = tab.again().await?;
     for conversation in ["second", "third", "fourth"] {
+        let started = Instant::now();
         open(&mut tab, conversation, &format!("{url}moving.html")).await?;
         tab.next("reply").await?;
         let mut watching = tab.watch(conversation).await?;
         watching.state(|state| state["title"] == "Moving").await?;
+        if conversation == "second" {
+            shown_after("browser running", started);
+        }
     }
     taken(&profiles, "four pages").await?;
     server.shutdown().await;
     within(p95, limit)
+}
+
+fn shown_after(how: &str, started: Instant) {
+    let took = started.elapsed().as_millis();
+    println!("browser: asked to its page, {how}: {took} ms");
 }
 
 /// A conversation whose first message has the bot open an address.
