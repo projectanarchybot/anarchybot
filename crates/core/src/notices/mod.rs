@@ -423,7 +423,9 @@ impl Inner {
         if notice.kind.wanted(preferences.telegram)
             && !answered_on_telegram
             && !of_another
-            && !self.held(notice, PersonId::owner(), "telegram").await?
+            && !self
+                .held_by_quiet(notice, PersonId::owner(), "telegram")
+                .await?
         {
             self.notify_on_telegram(notice, preferences.with_text)
                 .await?;
@@ -433,7 +435,7 @@ impl Inner {
 
     /// Whether the quiet hours of this person hold the notice for later, and then it is counted.
     /// A request waiting for their yes is never held.
-    async fn held(
+    async fn held_by_quiet(
         &self,
         notice: &Notice,
         person: PersonId,
@@ -513,7 +515,7 @@ impl Inner {
             let held = match quiet.get(&person) {
                 Some(held) => *held,
                 None => {
-                    let held = self.held(notice, person.clone(), "push").await?;
+                    let held = self.held_by_quiet(notice, person.clone(), "push").await?;
                     quiet.insert(person, held);
                     held
                 }

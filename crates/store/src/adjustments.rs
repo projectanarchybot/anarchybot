@@ -316,11 +316,7 @@ fn rows_of(
 ) -> rusqlite::Result<Vec<Value>> {
     // Both names are ours, from the list above.
     let mut query = connection.prepare(&format!("SELECT * FROM {table} WHERE {column} = ?1"))?;
-    let names: Vec<String> = query
-        .column_names()
-        .into_iter()
-        .map(str::to_owned)
-        .collect();
+    let names: Vec<String> = query.column_names().map(str::to_owned).collect();
     let rows = query.query_map([id], |row| {
         let mut kept = Map::new();
         for (index, name) in names.iter().enumerate() {

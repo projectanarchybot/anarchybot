@@ -784,6 +784,7 @@ impl Inner {
             post,
             waiter: Arc::new(waiter),
             proposer,
+            adjuster,
             chooser,
             brief,
             whose,
