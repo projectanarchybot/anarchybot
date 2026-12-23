@@ -171,6 +171,7 @@ pub fn plain_claude(program: &Path, cwd: &Path, model: &str) -> ClaudeOptions {
         resume: false,
         fork: false,
         effort: None,
+        search_tools: false,
     }
 }
 

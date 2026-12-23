@@ -28,6 +28,8 @@ use crate::{
 
 /// The name our server of tools goes by.
 const SERVER: &str = "team";
+/// The tool of Claude Code that finds the ones it was not told of.
+const TOOL_SEARCH: &str = "ToolSearch";
 /// The lengths of the windows of a subscription, in minutes.
 const FIVE_HOURS: u64 = 5 * 60;
 const SEVEN_DAYS: u64 = 7 * 24 * 60;
@@ -54,6 +56,8 @@ pub struct ClaudeOptions {
     /// How hard it thinks: `low`, `medium` or `high`. Absent, the tool chooses. A live process is
     /// told of a change and is not started again.
     pub effort: Option<&'static str>,
+    /// Whether it is told of the rare tools only when it looks for them.
+    pub search_tools: bool,
 }
 
 impl ClaudeOptions {
@@ -126,13 +130,23 @@ impl ClaudeConversation {
             launch.env.push((name.into(), value.into()));
         }
         let session_id = options.session_id.to_string();
-        let tools = options.tools.join(",");
+        let mut tools = options.tools.clone();
+        if options.search_tools {
+            tools.push(TOOL_SEARCH.to_owned());
+        }
+        let tools = tools.join(",");
         // Left alone, the tool runs what it takes for harmless without asking: `cat` of any file
         // on the machine among it. Asked for by name, every use comes here.
         let mut permissions = json!({"ask": options.tools});
         // Ours are judged when their use is asked of us, so the tool does not ask before.
-        if !options.offered.is_empty() {
-            permissions["allow"] = json!([format!("mcp__{SERVER}")]);
+        // Looking for one changes nothing, and is not asked about either.
+        let allowed: Vec<_> = (!options.offered.is_empty())
+            .then(|| format!("mcp__{SERVER}"))
+            .into_iter()
+            .chain(options.search_tools.then(|| TOOL_SEARCH.to_owned()))
+            .collect();
+        if !allowed.is_empty() {
+            permissions["allow"] = json!(allowed);
         }
         let settings = json!({"permissions": permissions}).to_string();
         let session_flag = if options.resume {
@@ -201,6 +215,7 @@ impl ClaudeConversation {
         }
         let parser = Parser {
             offered: Arc::clone(&options.offered),
+            search_tools: options.search_tools,
             ..Parser::default()
         };
         Ok(Self {
@@ -504,6 +519,10 @@ fn mcp_response(request_id: &str, reply: &Value) -> Value {
 struct Parser {
     /// What this process has cost so far. The CLI only reports the running total.
     spent_usd: f64,
+    /// See [`ClaudeOptions::search_tools`].
+    search_tools: bool,
+    /// Uses of the tool that looks for tools, which are not shown.
+    hidden: HashSet<String>,
     /// Error code of the last assistant message, which the final result does not repeat.
     failure: Option<String>,
     /// How big the conversation was at the last answer of the turn.
@@ -541,6 +560,10 @@ impl Parser {
                     }
                     for block in message.content {
                         if let Block::ToolUse { id, name, input } = block {
+                            if name == TOOL_SEARCH {
+                                self.hidden.insert(id);
+                                continue;
+                            }
                             self.tools.insert(id.clone());
                             let call = tool_call(id, name, input, None);
                             self.events.push_back(EngineEvent::StepStarted(call));
@@ -589,6 +612,9 @@ impl Parser {
             else {
                 continue;
             };
+            if self.hidden.remove(&tool_use_id) {
+                continue;
+            }
             let ok = !is_error.unwrap_or_default();
             self.tools.remove(&tool_use_id);
             self.events.push_back(EngineEvent::StepEnded {
@@ -648,11 +674,15 @@ impl Parser {
                     .offered
                     .iter()
                     .map(|tool| {
-                        json!({
+                        let mut told = json!({
                             "name": tool.name,
                             "description": tool.description,
                             "inputSchema": tool.input_schema,
-                        })
+                        });
+                        if self.search_tools && !tool.rare {
+                            told["_meta"] = json!({"anthropic/alwaysLoad": true});
+                        }
+                        told
                     })
                     .collect();
                 json!({"tools": tools})
@@ -1276,12 +1306,38 @@ mod tests {
     }
 
     #[test]
+    fn with_a_search_only_the_tools_of_every_day_are_told_up_front() {
+        let tool = |name: &str| OfferedTool::new(name, "It does.", &[], &[]);
+        let mut parser = Parser {
+            offered: Arc::new([tool("daily"), tool("seldom").rare()]),
+            search_tools: true,
+            ..Parser::default()
+        };
+        let listed = r#"{"type":"control_request","request_id":"a","request":{"subtype":"mcp_message","server_name":"team","message":{"jsonrpc":"2.0","id":1,"method":"tools/list"}}}"#;
+        let looked = r#"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"toolu_1","name":"ToolSearch","input":{}}]}}"#;
+        let found = r#"{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"toolu_1"}]}}"#;
+
+        let listed = parser.apply(listed.as_bytes(), false);
+        parser.apply(looked.as_bytes(), false);
+        parser.apply(found.as_bytes(), false);
+
+        let listed = String::from_utf8_lossy(&listed.unwrap_or_default()).into_owned();
+        assert_eq!(
+            listed.matches("anthropic/alwaysLoad").count(),
+            1,
+            "{listed}"
+        );
+        assert_eq!(parser.events.pop_front(), None);
+    }
+
+    #[test]
     fn serves_our_tools_over_the_control_protocol() -> Result<(), String> {
         let mut parser = Parser {
             offered: Arc::new([OfferedTool {
                 name: "echo".to_owned(),
                 description: "Says it back.".to_owned(),
                 input_schema: json!({"type": "object"}),
+                rare: false,
             }]),
             ..Parser::default()
         };

@@ -573,7 +573,7 @@ impl Inner {
         let skills = SkillDesk::new(Arc::clone(self), agent.id.clone());
         let mut brief = desk.brief().await + &skills.brief().await;
         let mut offered = memory_tools();
-        offered.extend(skill_tools());
+        offered.extend(skill_tools().into_iter().map(OfferedTool::rare));
         offered.extend(thing_tools());
         let things = Counter::new(
             Arc::clone(self),
@@ -581,7 +581,7 @@ impl Inner {
             conversation_id.clone(),
             agent.profile.name.clone(),
         );
-        offered.extend(waiting_tools());
+        offered.extend(waiting_tools().into_iter().map(OfferedTool::rare));
         if turn.is_some_and(|turn| turn.only_news) {
             offered.push(nothing_new_tool());
         }
@@ -612,12 +612,12 @@ impl Inner {
         });
         let allowed = agent.persona.is_some() || agent.profile.tools.mail;
         let post = allowed.then(|| {
-            offered.extend(mail_tools());
+            offered.extend(mail_tools().into_iter().map(OfferedTool::rare));
             let turn = turn.map(|turn| turn.id);
             Arc::new(PostOffice::new(Arc::clone(self), turn))
         });
         let proposer = agent.persona.is_some().then(|| {
-            offered.extend(proposing_tools());
+            offered.extend(proposing_tools().into_iter().map(OfferedTool::rare));
             let turn = turn.map(|turn| turn.id);
             Arc::new(Proposer::new(
                 Arc::clone(self),
@@ -646,7 +646,7 @@ impl Inner {
         let has_browser = agent.profile.tools.browser && self.browsers.available();
         let browsing = has_browser.then(|| {
             let changes = agent.profile.autonomy != Autonomy::Read;
-            offered.extend(browser_tools(changes));
+            offered.extend(browser_tools(changes).into_iter().map(OfferedTool::rare));
             // A process started ahead only offers the tools: it uses none before its turn.
             let folder = turn.map_or_else(PathBuf::new, |turn| PathBuf::from(&turn.folder));
             let of = BrowserOf {
@@ -659,7 +659,7 @@ impl Inner {
         let mut taken: HashSet<_> = offered.iter().map(|tool| tool.name.clone()).collect();
         if !secrets.is_empty() {
             let names: Vec<_> = secrets.iter().map(|(name, _)| name.as_str()).collect();
-            offered.push(request_tool(&names));
+            offered.push(request_tool(&names).rare());
             taken.insert(REQUEST_TOOL.to_owned());
         }
         let mut connected = HashMap::new();
@@ -675,6 +675,7 @@ impl Inner {
                     name: name.clone(),
                     description: format!("[{}] {}", link.name, tool.description),
                     input_schema: tool.input_schema.clone(),
+                    rare: true,
                 });
                 connected.insert(name, (Arc::clone(&link), tool.name.clone()));
             }

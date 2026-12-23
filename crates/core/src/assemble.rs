@@ -226,6 +226,7 @@ fn propose_tool() -> OfferedTool {
             }},
             "required": ["agents"],
         }),
+        rare: false,
     }
 }
 

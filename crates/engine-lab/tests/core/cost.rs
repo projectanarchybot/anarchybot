@@ -266,3 +266,17 @@ async fn how_much_a_bot_thinks_changes_without_starting_the_tool_again() -> Resu
     }
     Ok(())
 }
+
+#[tokio::test]
+async fn claude_code_looks_for_tools_only_when_the_server_says_so() -> Result<()> {
+    for search in [false, true] {
+        let team = Team::start_with(fake(), 4, |settings| settings.search_tools = search).await?;
+        let nina = team.agent("Nina", Engine::Claude).await?;
+
+        let id = converse_and_wait(&team, &nina, "args").await?;
+
+        let args = last_text(&team, &id).await?;
+        assert_eq!(args.contains("ToolSearch"), search, "{args}");
+    }
+    Ok(())
+}

@@ -44,6 +44,8 @@ pub struct Programs {
 /// The engines, with whatever they keep alive between turns.
 #[derive(Debug)]
 pub(crate) struct Engines {
+    /// See [`Settings::search_tools`](crate::Settings::search_tools).
+    search_tools: bool,
     pub(crate) programs: Programs,
     /// Where Codex keeps its own things, apart from the person's.
     codex_home: PathBuf,
@@ -69,8 +71,14 @@ pub(crate) struct Answer {
 }
 
 impl Engines {
-    pub(crate) fn new(programs: Programs, codex_home: PathBuf, accounts: AccountFolders) -> Self {
+    pub(crate) fn new(
+        programs: Programs,
+        codex_home: PathBuf,
+        accounts: AccountFolders,
+        search_tools: bool,
+    ) -> Self {
         Self {
+            search_tools,
             programs,
             codex_home,
             accounts,
@@ -241,6 +249,7 @@ impl Engines {
                     resume: false,
                     fork: false,
                     effort: None,
+                    search_tools: false,
                 };
                 let mut conversation = ClaudeConversation::start(options)?;
                 coordinate(&mut conversation, goal, proposal, stop).await
@@ -404,6 +413,7 @@ impl Engines {
             resume,
             fork: false,
             effort: effort(profile.care),
+            search_tools: self.search_tools,
         }
     }
 

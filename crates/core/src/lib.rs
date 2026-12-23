@@ -150,6 +150,8 @@ pub struct Settings {
     pub sign_in_with: Option<String>,
     /// The tools work with API keys alone, and signing in to them is not offered.
     pub keys_only: bool,
+    /// Claude Code is told of the tools seldom used only when it looks for them.
+    pub search_tools: bool,
     /// How long a turn waits, with its process alive, for the person to answer a request.
     pub approval_wait: Duration,
     /// How long a request can be answered.
@@ -201,6 +203,7 @@ impl Settings {
             },
             sign_in_with: None,
             keys_only: false,
+            search_tools: false,
             files: files_in(&data),
             assistant: data.join("assistant"),
             browsing: Browsing::none(&data),
@@ -360,6 +363,7 @@ impl Core {
                     path: std::path::absolute(&settings.accounts.path)?,
                     ..settings.accounts
                 },
+                settings.search_tools,
             ),
             accounts: Accounts::new(vault, settings.sign_in_with, settings.keys_only),
             connectors: Connectors::new(
