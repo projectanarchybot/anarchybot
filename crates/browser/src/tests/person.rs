@@ -1,6 +1,8 @@
 //! What the person does in the browser while they have it: tabs, showing how something is done,
 //! copying. And what is done for them: notices about cookies and profiles.
 
+use serde_json::json;
+
 use super::*;
 use crate::{Input, MouseButton, MouseKind, Step, Target, Viewer, page::Page, window::View};
 
@@ -381,9 +383,9 @@ async fn probe_waking() -> Result<()> {
         let drew = run_script(&ground, "document.body.dataset.raf ?? 'no'").await?;
         run_script(&ground, "delete document.body.dataset.raf; ''").await?;
         let seen = run_script(&ground, VISIBILITY).await?;
-        let started = std::time::Instant::now();
+        let started = tokio::time::Instant::now();
         let moved = json!({"type": "mouseMoved", "x": 5, "y": 5});
-        let moved = tokio::time::timeout(
+        let moved = timeout(
             Duration::from_secs(5),
             page.call("Input.dispatchMouseEvent", moved),
         )
