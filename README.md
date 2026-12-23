@@ -146,3 +146,15 @@ ANARCHY_WEB="$PWD/web/dist" cargo build --release --bin anarchy-bot
 ```
 
 Compilação, testes e medições de cada mudança rodam no GitHub Actions.
+
+## Licença
+
+Copyright 2026 RFL. O código está sob a [FSL-1.1-ALv2](LICENSE.md) (Functional Source License). Em palavras simples:
+
+- **Pode, de graça:** usar em casa ou dentro da sua empresa, estudar, modificar, repassar e prestar serviço para quem usa.
+- **Não pode:** pôr o anarchy, ou algo feito dele, num produto ou serviço comercial que concorra com ele.
+- **Depois de 2 anos,** cada versão passa a valer também sob a Apache 2.0.
+
+Isto é só um resumo: o que vale é o texto da licença. O nome e a marca não fazem parte dela.
+
+*Free to use, study, change and share, but not to offer a competing commercial product or service. Each version also becomes Apache 2.0 two years after it is released. The text of the license is what counts.*
