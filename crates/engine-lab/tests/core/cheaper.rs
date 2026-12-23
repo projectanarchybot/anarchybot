@@ -343,8 +343,10 @@ async fn the_times_of_an_answer_add_up_to_what_it_took() -> Result<()> {
     })
     .await?;
 
+    // The time of the start is read just before the database puts its own on the line: one taken up
+    // at once may have started a moment before it was put in line, and waited nothing.
     let apart = "SELECT count(*) FROM turns WHERE waited_ms + opened_ms + thought_ms + tools_ms
-        + wrote_ms <> ended_at - queued_at";
+        + wrote_ms <> ended_at - min(queued_at, started_at)";
     assert_eq!(count(&team, apart)?, 0);
     let waited = "SELECT max(waited_ms) FROM turns";
     assert!(count(&team, waited)? >= 200);
