@@ -142,15 +142,9 @@ impl Engines {
                 let session_id = known.or(warmed).unwrap_or_else(Uuid::new_v4);
                 let options = ClaudeOptions {
                     offered: draft.toolbox.offered(),
-                    ..self.claude_options(
-                        access,
-                        &turn.agent,
-                        briefing,
-                        &turn.folder,
-                        files,
-                        session_id,
-                        known.is_some(),
-                    )
+                    session_id,
+                    resume: known.is_some(),
+                    ..self.claude_options(access, &turn.agent, briefing, &turn.folder, files)
                 };
                 let mut conversation = self.claude.checkout(options)?;
                 let outcome = converse(&mut conversation, prompt, stop, draft).await?;
@@ -292,6 +286,8 @@ impl Engines {
         self.claude.end(session_id);
         let options = ClaudeOptions {
             offered,
+            session_id,
+            resume: true,
             fork: true,
             ..self.claude_options(
                 access,
@@ -299,8 +295,6 @@ impl Engines {
                 &resting.briefing.began,
                 &resting.folder,
                 files,
-                session_id,
-                true,
             )
         };
         ClaudeConversation::start(options)
@@ -338,15 +332,9 @@ impl Engines {
                 );
                 let options = ClaudeOptions {
                     offered: toolbox.offered(),
-                    ..self.claude_options(
-                        access,
-                        &agent,
-                        &briefing,
-                        &folder,
-                        files,
-                        session_id,
-                        session.is_some(),
-                    )
+                    session_id,
+                    resume: session.is_some(),
+                    ..self.claude_options(access, &agent, &briefing, &folder, files)
                 };
                 self.claude.prewarm(options)?;
                 session.is_none().then_some(session_id)
@@ -396,8 +384,6 @@ impl Engines {
         briefing: &Briefing,
         folder: &str,
         files: &Path,
-        session_id: Uuid,
-        resume: bool,
     ) -> ClaudeOptions {
         let profile = &agent.profile;
         ClaudeOptions {
@@ -409,8 +395,9 @@ impl Engines {
             offered: Arc::default(),
             // Given from the start, so that a first attachment restarts no process.
             read_also: vec![files.to_owned()],
-            session_id,
-            resume,
+            // A new one, unless the caller continues one.
+            session_id: Uuid::new_v4(),
+            resume: false,
             fork: false,
             effort: effort(profile.care),
             search_tools: self.search_tools,

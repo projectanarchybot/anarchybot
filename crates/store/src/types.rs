@@ -419,6 +419,13 @@ pub struct Project {
     pub path: String,
 }
 
+impl Care {
+    /// What most bots keep, which is not worth saying.
+    fn is_balanced(&self) -> bool {
+        *self == Self::Balanced
+    }
+}
+
 /// What the person decides about an agent.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -440,7 +447,7 @@ pub struct Profile {
     pub limit_usd: Option<f64>,
     #[serde(default)]
     pub team: Teamwork,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Care::is_balanced")]
     pub care: Care,
 }
 
