@@ -13,7 +13,8 @@
   import Select from '../ui/Select.svelte'
   import SideForm from '../ui/SideForm.svelte'
   import CallSecret from './CallSecret.svelte'
-  import { newPlan, planOf } from './plan'
+  import { newPlan, planOf, withRules } from './plan'
+  import RoutineRules from './RoutineRules.svelte'
   import RunList from './RunList.svelte'
   import WhenPicker from './WhenPicker.svelte'
 
@@ -36,7 +37,7 @@
 
   /** As the server has it, or as a new one starts. The page makes another form for another routine. */
   // svelte-ignore state_referenced_locally
-  let saved = $state.raw<RoutinePlan>(routine ? planOf(routine) : (example ?? newPlan(workspace, newId())))
+  let saved = $state.raw<RoutinePlan>(withRules(routine ? planOf(routine) : (example ?? newPlan(workspace, newId()))))
   // svelte-ignore state_referenced_locally
   let draft = $state<RoutinePlan>(structuredClone(saved))
   let replacing = $state(false)
@@ -52,8 +53,11 @@
   })
 
   function choose(target: 'agent' | 'flow') {
-    if (target === 'flow') draft.flowId = flows[0]?.id ?? ''
-    else delete draft.flowId
+    if (target === 'flow') {
+      draft.flowId = flows[0]?.id ?? ''
+      // A flow always tells how it ended.
+      draft.onlyNews = undefined
+    } else delete draft.flowId
   }
 
   const agent = $derived(app.agent(draft.agentId))
@@ -172,6 +176,7 @@
       {/each}
     </Select>
   </label>
+  <RoutineRules {workspace} bind:draft />
   {#snippet after()}
     {#if routine && routine.runs.length > 0}
       <section class="flex flex-col gap-1">

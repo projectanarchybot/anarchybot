@@ -16,6 +16,7 @@ export const dayName = (day: number): string => longName(day).replace('-feira', 
 export const dayLetter = weekday('narrow')
 const shortName = weekday('short')
 const date = new Intl.DateTimeFormat(t.language, { day: 'numeric', month: 'short' })
+const longDate = new Intl.DateTimeFormat(t.language, { day: 'numeric', month: 'long' })
 
 const capitalized = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1)
 
@@ -25,6 +26,13 @@ export function moment(at: number, now: number): string {
   const near: Record<number, string> = { [-1]: t.tomorrow, 0: t.today, 1: t.yesterday }
   const day = near[ago] ?? (Math.abs(ago) < 7 ? dayName(((new Date(at).getDay() + 6) % 7) + 1) : date.format(at))
   return `${capitalized(day)}, ${timeOfDay(at)}`
+}
+
+/** How long a bot waits for something to happen, in a few words: "Até hoje", "Até domingo", "Até 15 de janeiro". */
+export function waitEnds(until: number, now: number): string {
+  const ahead = -daysBetween(until, now)
+  const near = ahead === 0 ? t.today : ahead === 1 ? t.tomorrow : ahead < 7 ? dayName(((new Date(until).getDay() + 6) % 7) + 1) : longDate.format(until)
+  return t.routinesPage.waitUntil(near)
 }
 
 /** A time of day as typed, `HH:MM`, without the zero before the hour. */
@@ -46,7 +54,6 @@ export function describeWhen(when: When): string {
   return t.routinesPage.someDays(capitalized(list(days.map(shortName))), time)
 }
 
-const longDate = new Intl.DateTimeFormat(t.language, { day: 'numeric', month: 'long' })
 /** "Terça, 22 de dezembro". */
 export const todayName = (now: number): string => `${capitalized(dayName(((new Date(now).getDay() + 6) % 7) + 1))}, ${longDate.format(now)}`
 
@@ -78,7 +85,7 @@ export function cardStanding(routine: Routine, now: number): Standing {
   if (!routine.on) return say(t.routinesPage.paused)
   if (status === 'failed' || status === 'limit') return say(t.routinesPage.status[status], 'failed')
   if (status === 'stopped') return say(t.routinesPage.status[status])
-  if (latest && daysBetween(latest.at, now) === 0) return say(t.routinesPage.doneToday)
+  if (latest && daysBetween(latest.at, now) === 0) return say(latest.quiet ? t.routinesPage.quietToday : t.routinesPage.doneToday)
   const { next } = routine
   if (next === undefined) return say(t.routinesPage.waiting)
   if (daysBetween(next, now) !== 0) return say(moment(next, now))
