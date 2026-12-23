@@ -104,6 +104,8 @@ struct State {
     closed: bool,
     /// Grows whenever a thing of the assistant changes.
     items_rev: u32,
+    /// Grows whenever a page changes.
+    pages_rev: u32,
     /// Grows whenever a calendar or what it holds changes.
     calendar_rev: u32,
     /// Grows whenever mail arrives, or an account, a draft or what waits changes.
@@ -213,6 +215,10 @@ impl Hub {
         let mut workspace_changed = false;
         match &event {
             Event::Workspace => workspace_changed = true,
+            Event::Pages => {
+                state.pages_rev += 1;
+                workspace_changed = true;
+            }
             Event::Items => {
                 state.items_rev += 1;
                 workspace_changed = true;
@@ -440,6 +446,10 @@ impl Hub {
 
     pub(crate) fn items_rev(&self) -> u32 {
         self.lock().items_rev
+    }
+
+    pub(crate) fn pages_rev(&self) -> u32 {
+        self.lock().pages_rev
     }
 
     pub(crate) fn routines_rev(&self) -> u32 {

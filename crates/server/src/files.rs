@@ -51,8 +51,13 @@ pub(crate) async fn file(State(app): State<Arc<App>>, uri: Uri, asked: HeaderMap
     let Some(name) = name(uri.path()) else {
         return StatusCode::NOT_FOUND.into_response();
     };
+    named(&app, name, &asked).await
+}
+
+/// One file of the screen by its name.
+pub(crate) async fn named(app: &App, name: &str, asked: &HeaderMap) -> Response {
     // The build leaves a compressed copy beside every file that gains from it.
-    let packed = if takes_brotli(&asked) {
+    let packed = if takes_brotli(asked) {
         app.screen.read(&format!("{name}.br")).await
     } else {
         None

@@ -26,6 +26,8 @@ mod moving;
 mod notices;
 #[path = "server/oauth.rs"]
 mod oauth;
+#[path = "server/pages.rs"]
+mod pages;
 #[path = "server/people.rs"]
 mod people;
 #[path = "server/permissions.rs"]

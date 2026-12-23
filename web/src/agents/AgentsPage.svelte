@@ -6,6 +6,7 @@
   import TeamChart from '../team/TeamChart.svelte'
   import AgentForm from './AgentForm.svelte'
   import AgentList from './AgentList.svelte'
+  import Made from '../live-pages/Made.svelte'
 
   type Props = { workspace: Workspace }
   let { workspace }: Props = $props()
@@ -31,7 +32,11 @@
   {/if}
   {#if route?.id !== undefined}
     {#key route.id}
-      <AgentForm {workspace} agentId={route.id} suggestedName={route.suggestedName} />
+      {#if route.made}
+        <Made agentId={route.id} />
+      {:else}
+        <AgentForm {workspace} agentId={route.id} suggestedName={route.suggestedName} />
+      {/if}
     {/key}
   {/if}
 {/if}

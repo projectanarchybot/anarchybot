@@ -1,6 +1,7 @@
 <script lang="ts">
   import { useApp } from '../lib/app.svelte'
   import type { ConversationView } from '../lib/conversation.svelte'
+  import { lazy } from '../lib/lazy'
   import { t } from '../lib/page-texts'
   import type { Adjustment } from '../lib/protocol'
   import { why } from '../lib/refusal'
@@ -12,6 +13,9 @@
 
   type Props = { conversation: ConversationView; adjustments: Adjustment[] }
   let { conversation, adjustments }: Props = $props()
+
+  // Only under an answer that shows blocks of a page.
+  const shownBlocks = lazy(() => import('../live-pages/Shown.svelte'))
 
   const app = useApp()
   /** How each one that could not be undone is now. */
@@ -54,6 +58,8 @@
       one.undone || now !== undefined || !app.participates ? undefined : { label: t.adjust.undo, press: () => undo(one) },
       name,
     )}
+  {:else if setting === 'page'}
+    {#await shownBlocks() then { default: Shown }}<Shown {conversation} id={one.id} />{/await}
   {:else if setting === 'examples'}
     <div class="flex flex-col gap-2" role="group" aria-label={t.adjust.examplesLabel}>
       {#each t.adjust.examples as example (example)}

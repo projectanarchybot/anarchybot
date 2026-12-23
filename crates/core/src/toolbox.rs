@@ -26,6 +26,7 @@ use crate::{
     connectors::Link,
     flows::tools::{ChoiceRequest, Chooser, choose_tool},
     items::tools::{Counter, ThingsRequest, thing_tools},
+    live_pages::tools::{Binder, PageRequest, page_tools},
     log,
     long_results::{self, LONGEST, Wanted},
     mail::tools::{MailRequest, PostOffice, mail_tools},
@@ -116,6 +117,7 @@ pub(crate) struct Toolbox {
     things: Arc<Counter>,
     /// Of whoever reaches the web: what they watch and research.
     web: Option<(Arc<Watcher>, Arc<Researcher>)>,
+    pages: Arc<Binder>,
     /// Of the main assistant and of whoever the person allowed.
     diary: Option<Arc<Diary>>,
     /// The same of the e-mail.
@@ -170,6 +172,10 @@ pub(crate) enum Use {
     Things {
         request: ThingsRequest,
         counter: Arc<Counter>,
+    },
+    Page {
+        request: PageRequest,
+        binder: Arc<Binder>,
     },
     Calendar {
         request: CalendarRequest,
@@ -237,6 +243,7 @@ impl Use {
             Self::Memory { request, desk } => desk.run(request).await,
             Self::Skill { request, desk } => desk.run(request).await,
             Self::Things { request, counter } => counter.run(request).await,
+            Self::Page { request, binder } => binder.run(request).await,
             Self::Calendar {
                 request,
                 diary,
@@ -452,8 +459,11 @@ impl Toolbox {
             call.action = Action::Own {
                 about: about.unwrap_or_default(),
             };
-        } else if WaitRequest::parse(&call.tool, &call.input).is_some() {
-            // Its note is the person's: the steps of a conversation are seen by all who open it.
+        } else if WaitRequest::parse(&call.tool, &call.input).is_some()
+            || PageRequest::parse(&call.tool, &call.input).is_some()
+        {
+            // What it writes or notes is the person's: the steps of a conversation are seen by
+            // all who open it.
             call.action = Action::Own {
                 about: String::new(),
             };
@@ -506,6 +516,7 @@ impl Toolbox {
             && (MemoryRequest::parse(tool, input).is_some()
                 || SkillRequest::parse(tool, input).is_some()
                 || ThingsRequest::parse(tool, input).is_some()
+                || PageRequest::parse(tool, input).is_some()
                 || MailRequest::parse(tool, input).is_some()
                 || WaitRequest::parse(tool, input).is_some()
                 || ProposeRequest::parse(tool, input).is_some()
@@ -594,6 +605,12 @@ impl Toolbox {
             return Ok(Use::Things {
                 request: request.map_err(ToolReply::failed)?,
                 counter: Arc::clone(&self.things),
+            });
+        }
+        if let Some(request) = PageRequest::parse(&call.tool, &call.input) {
+            return Ok(Use::Page {
+                request: request.map_err(ToolReply::failed)?,
+                binder: Arc::clone(&self.pages),
             });
         }
         if let Some(diary) = &self.diary
@@ -780,6 +797,13 @@ impl Inner {
             agent.profile.name.clone(),
         );
         offered.extend(waiting_tools().into_iter().map(OfferedTool::rare));
+        offered.extend(page_tools().into_iter().map(OfferedTool::rare));
+        let pages = Binder::new(
+            Arc::clone(self),
+            turn.map(|turn| turn.id),
+            conversation_id.clone(),
+            agent.id.clone(),
+        );
         // One that answers several says which had nothing to tell in its answer.
         if turn.is_some_and(|turn| turn.only_news && turn.joined.is_empty()) {
             offered.push(nothing_new_tool());
@@ -914,6 +938,7 @@ impl Inner {
             skills: Arc::new(skills),
             things: Arc::new(things),
             web,
+            pages: Arc::new(pages),
             diary,
             post,
             waiter: Arc::new(waiter),

@@ -10,7 +10,7 @@
     "dev": "vite",
     "check": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
     "test": "vitest run",
-    "build": "vite build",
+    "build": "vite build && vite build -c vite.share.config.ts",
     "size": "node tests/size.js",
     "browser": "playwright test --project screen",
     "real": "playwright test --project real",

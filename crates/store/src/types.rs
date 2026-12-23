@@ -88,6 +88,7 @@ text_ids!(
     ApprovalId,
     CallId,
     RoutineId,
+    LivePageId,
     PageId,
     NoteId,
     FindingId,

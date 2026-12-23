@@ -100,7 +100,7 @@ impl Store {
                 .query_row(sql, [new.turn.0], |row| {
                     Ok((row.get(0)?, row.get(1)?, row.get(2)?))
                 })?;
-            let sql = "DELETE FROM adjustments WHERE at < ?1";
+            let sql = "DELETE FROM adjustments WHERE at < ?1 AND setting <> 'page'";
             connection.execute(sql, [new.at - KEPT_FOR])?;
             let sql = "INSERT INTO adjustments (id, person, conversation_id, message, setting,
                     target, name, before, after, kept, browser, at)
