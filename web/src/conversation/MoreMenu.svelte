@@ -72,7 +72,7 @@
   </span>
 {/if}
 
-<Popover {id} style="--width: 224px" sheet bind:element={menu} onbeforetoggle={place}>
+<Popover {id} style="--width: 260px" sheet bind:element={menu} onbeforetoggle={place}>
   <ul class="flex flex-col gap-0.5">
     {#if browses}
       <MenuItem name={t.panelNames.browser} icon="globe" onclick={() => choose(() => (location.hash = browserHref(conversation.id)))} />
