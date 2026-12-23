@@ -150,3 +150,13 @@ test('a PDF and its photos are seen in the message, and a photo that will not op
   await expect(sent.getByRole('link', { name: 'quarto.jpg' })).toBeVisible()
   await expect(sent.getByRole('img', { name: 'quarto.jpg' })).toHaveCount(0)
 })
+
+// In every line it would weigh on a long conversation.
+test('the menu of a message is built only once it is asked for', async ({ page }) => {
+  await open(page, 'dentista')
+  const asked = messageOf(page, 'd1')
+  await expect(asked.locator('[popover]')).toHaveCount(0)
+  await asked.getByRole('button', { name: 'Mais', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Responder a esta' })).toBeVisible()
+  await expect(asked.locator('[popover]')).toHaveCount(1)
+})
