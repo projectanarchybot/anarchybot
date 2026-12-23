@@ -1,19 +1,46 @@
 #!/usr/bin/env bash
-# What runs while the emulator is up: the flows with their pictures, the profile of the start and
-# the measures. GRADLE_FLAGS, FLOWS_CODE and MEASURE_CODE come from the workflow.
+# What runs while an emulator is up: `flows`, with their pictures, or `measures`, with the profile of
+# the start. GRADLE_FLAGS, FLOWS_CODE and MEASURE_CODE come from the workflow. Each run of Gradle has
+# a limit of its own, short of the one of the step, so that the script ends and says what held it.
 set -uo pipefail
 cd android || exit 1
 failed=0
 runner=-Pandroid.testInstrumentationRunnerArguments
 read -r -a flags <<< "${GRADLE_FLAGS:-}"
+out=build/ci
+mkdir -p "$out"
+adb logcat -v time > "$out/logcat-$1.txt" &
+logcat=$!
 
-# The flows listen at 4111 on the device themselves, and reach the server behind it at 9111.
-adb reverse tcp:9111 tcp:4111
-./gradlew :app:connectedDebugAndroidTest "${flags[@]}" \
-  "$runner.port=4111" "$runner.behind=9111" "$runner.code=$FLOWS_CODE" || failed=1
+# `try` is given the minutes it may take and what to give Gradle.
+try() {
+  local minutes=$1
+  shift
+  timeout --kill-after=30s "${minutes}m" ./gradlew "$@" "${flags[@]}" && return
+  failed=1
+  # What the screen showed and the pictures taken until then, which only a whole run would bring.
+  local name="$out/${1//:/}"
+  timeout 30s adb exec-out screencap -p > "$name.png"
+  timeout 60s adb pull /sdcard/Android/media "$name-media"
+}
 
-adb reverse tcp:4121 tcp:4121
-measure=("$runner.port=4121" "$runner.code=$MEASURE_CODE")
-./gradlew :app:generateReleaseBaselineProfile "${flags[@]}" "${measure[@]}" || failed=1
-./gradlew :benchmark:connectedBenchmarkReleaseAndroidTest "${flags[@]}" "${measure[@]}" || failed=1
+case $1 in
+  flows)
+    # The flows listen at 4111 on the device themselves, and reach the server behind it at 9111.
+    adb reverse tcp:9111 tcp:4111
+    try 15 :app:connectedDebugAndroidTest "$runner.port=4111" "$runner.behind=9111" \
+      "$runner.code=$FLOWS_CODE" "$runner.timeout_msec=420000"
+    ;;
+  measures)
+    adb reverse tcp:4121 tcp:4121
+    measure=("$runner.port=4121" "$runner.code=$MEASURE_CODE" "$runner.timeout_msec=900000")
+    try 14 :app:generateReleaseBaselineProfile "${measure[@]}"
+    try 18 :benchmark:connectedBenchmarkReleaseAndroidTest "${measure[@]}"
+    ;;
+  *)
+    echo "flows or measures" >&2
+    failed=2
+    ;;
+esac
+kill "$logcat"
 exit "$failed"

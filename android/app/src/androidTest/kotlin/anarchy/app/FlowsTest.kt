@@ -5,8 +5,10 @@ package anarchy.app
 
 import android.Manifest
 import android.app.ActivityManager
+import android.content.Intent
 import android.graphics.Bitmap
 import android.os.ParcelFileDescriptor
+import android.os.SystemClock
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -39,6 +41,7 @@ import java.io.File
 
 private const val PATIENCE_MS = 30_000L
 private const val SHOWN_MS = 10_000L
+private const val LOOK_MS = 100L
 
 @RunWith(AndroidJUnit4::class)
 class FlowsTest {
@@ -231,6 +234,13 @@ class FlowsTest {
         shell("settings put system font_scale 1.0")
     }
 
+    private fun stillAsked() =
+        graph.session
+            ?.state
+            ?.value
+            ?.workspace
+            ?.requests
+
     private fun answeringFromANotice() {
         instrumentation.runOnMainSync { graph.choices.keepOpen(true) }
         instrumentation.runOnMainSync {
@@ -259,17 +269,17 @@ class FlowsTest {
             device.wait(Until.findObject(By.text(words.authorize)), SHOWN_MS)
                 ?: device.wait(Until.findObject(By.text(words.authorize.uppercase())), SHOWN_MS)
         requireNotNull(button) { "no notice with a button to answer" }.click()
-        compose.waitUntil(PATIENCE_MS) {
-            graph.session
-                ?.state
-                ?.value
-                ?.workspace
-                ?.requests
-                ?.isEmpty() == true
+        // Not asked of Compose: with the app out of sight, its wait for a still screen has no end.
+        val end = SystemClock.uptimeMillis() + PATIENCE_MS
+        while (stillAsked()?.isEmpty() != true) {
+            assertTrue("the request was not answered", SystemClock.uptimeMillis() < end)
+            SystemClock.sleep(LOOK_MS)
         }
         device.pressBack()
+        // Back to the screen that was there, not to a second one over it.
         context.startActivity(
-            context.packageManager.getLaunchIntentForPackage(context.packageName)!!,
+            Intent(context, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
         )
         instrumentation.runOnMainSync {
             graph.choices.keepOpen(false)
