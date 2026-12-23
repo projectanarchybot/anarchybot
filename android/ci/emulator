@@ -11,8 +11,8 @@ out=build/ci
 mkdir -p "$out"
 # A system app that is slow on the emulator must not put its box over what is being tried.
 adb shell settings put global hide_error_dialogs 1
-adb logcat -v time > "$out/logcat-$1.txt" &
-logcat=$!
+# Kept in the device and read at the end: written out as it comes, it would be measured with the app.
+adb logcat -G 16M
 
 # `try` is given the minutes it may take and what to give Gradle.
 try() {
@@ -52,5 +52,5 @@ case $1 in
     failed=2
     ;;
 esac
-kill "$logcat"
+timeout 60s adb logcat -d -v time > "$out/logcat-$1.txt"
 exit "$failed"

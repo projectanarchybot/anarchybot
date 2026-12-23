@@ -41,6 +41,8 @@ fun UiDevice.fillAConversation() {
     repeat(SAID) { number ->
         find("ask").text = "echo " + "uma linha comprida de resposta $number ".repeat(12)
         find("send").click()
+        // The first one leaves home for the conversation, which has a box of its own.
+        find("messages")
         waitForIdle()
     }
 }
