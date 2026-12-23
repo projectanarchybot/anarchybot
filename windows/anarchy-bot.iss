@@ -28,6 +28,10 @@ pt.AutoStart=Iniciar o anarchy-bot junto com o Windows
 en.AutoStart=Start anarchy-bot with Windows
 pt.StopIt=Parar o anarchy-bot
 en.StopIt=Stop anarchy-bot
+pt.SeeCode=Ver o código do anarchy-bot
+en.SeeCode=See the code of anarchy-bot
+pt.CodeUse=Digite este código na tela do anarchy-bot. Vale por cinco minutos, uma vez. Enter fecha esta janela.
+en.CodeUse=Type this code on the screen of anarchy-bot. It is good for five minutes, once. Enter closes this window.
 pt.OpenNow=Abrir o anarchy-bot agora
 en.OpenNow=Open anarchy-bot now
 pt.DeleteData=Apagar também as conversas, os backups e as chaves guardadas em %1? Não há como desfazer.
@@ -47,6 +51,7 @@ Source: "{#Build}\NOTICES.txt"; DestDir: "{app}"; Flags: ignoreversion
 [Icons]
 Name: "{group}\anarchy-bot"; Filename: "{app}\anarchy-botw.exe"; Parameters: "open"; IconFilename: "{app}\anarchy-bot.exe"
 Name: "{group}\{cm:StopIt}"; Filename: "{app}\anarchy-botw.exe"; Parameters: "stop"; IconFilename: "{app}\anarchy-bot.exe"
+Name: "{group}\{cm:SeeCode}"; Filename: "{app}\anarchy-bot.exe"; Parameters: "code --wait ""{cm:CodeUse}"""
 
 [Registry]
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "anarchy-bot"; ValueData: """{app}\anarchy-botw.exe"" start"; Tasks: autostart; Flags: uninsdeletevalue

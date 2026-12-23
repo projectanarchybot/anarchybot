@@ -39,6 +39,7 @@
     {/if}
   {/if}
   <CodeField bind:code label={t.places.windowCode} />
+  <p class="text-13 text-muted">{t.places.noWindow}</p>
   {#if failure}<Alert>{failure}</Alert>{/if}
   {#snippet actions()}
     <Button look="quiet" onclick={onclose}>{t.places.notNow}</Button>
