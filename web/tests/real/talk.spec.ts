@@ -39,13 +39,17 @@ test('a side subject comes back, and the suggestion is written but not sent', as
 
   await chooseIn(page, answers(page).nth(1), 'Levar para outra conversa')
   await expect(page).not.toHaveURL(first)
-  await say(page, 'echo 3 passeios escolhidos\n<next>Reserve o mais barato</next>')
+  // The first message of a new conversation is told along with what was brought to it, which the
+  // fake tool does not read a command in.
+  await say(page, 'bom dia')
   await settled(page, 3)
+  await say(page, 'echo 3 passeios escolhidos\n<next>Reserve o mais barato</next>')
+  await settled(page, 5)
   await page.getByRole('button', { name: 'Usar a sugestão: Reserve o mais barato' }).click()
   await expect(composer(page)).toHaveValue('Reserve o mais barato')
   await composer(page).fill('')
 
-  await chooseIn(page, answers(page).nth(2), 'Voltar com isto')
+  await chooseIn(page, answers(page).nth(4), 'Voltar com isto')
   await expect(page).toHaveURL(first)
   await expect(page.getByText('3 passeios escolhidos')).toBeVisible()
   await expect(page.getByRole('link', { name: 'Ver', exact: true })).toBeVisible()
@@ -60,7 +64,7 @@ test('a table with thirty columns stays readable on a phone', async ({ page, ser
 
   await page.setViewportSize({ width: 390, height: 844 })
   await expect(page.getByRole('heading', { name: 'v0' })).toBeVisible()
-  await expect(page.getByText('v29')).toBeVisible()
+  await expect(answers(page).nth(1).getByText('v29')).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)
   expect(problems).toEqual([])
 })

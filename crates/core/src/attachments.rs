@@ -514,6 +514,8 @@ mod tests {
             extension: "txt".to_owned(),
             heard: None,
             said_in: None,
+            message_id: None,
+            pages: None,
         };
         let path = |conversation| files.path(conversation, &attachment).display().to_string();
         let (known, other) = (path(&here), path(&elsewhere));
@@ -539,6 +541,8 @@ mod tests {
                 extension: "wav".to_owned(),
                 heard: Some("Fica para sexta.".to_owned()),
                 said_in: said_in.and_then(|id| id.parse().ok()),
+                message_id: None,
+                pages: None,
             },
             is_new: true,
         };
