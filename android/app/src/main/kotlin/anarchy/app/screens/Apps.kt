@@ -27,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 
@@ -44,7 +45,7 @@ fun AppsScreen(
                 Title(w.apps["apps"].orEmpty(), Modifier.weight(1f))
                 IconButton(Icons.settings, w.settings, { way.go(Place.Settings) })
             }
-            Say(w.appsPage_work, size = LetterSizes.s16)
+            Say(w.appsPage_work, size = LetterSizes.s16, weight = FontWeight.SemiBold)
             // Four columns as on the web: one app for now.
             val look = AppLooks.getValue("conversas")
             Column(
@@ -57,7 +58,7 @@ fun AppsScreen(
                 Alignment.CenterHorizontally,
             ) {
                 Icon(look.icon, colors.named(look.color), size = 64.dp, lit = true)
-                Say(w.apps["conversas"].orEmpty(), size = LetterSizes.s13, align = TextAlign.Center, lines = 1)
+                Say(w.apps["conversas"].orEmpty(), size = LetterSizes.s13, weight = FontWeight.SemiBold, align = TextAlign.Center, lines = 1)
             }
         }
         Tabs(way, waiting)

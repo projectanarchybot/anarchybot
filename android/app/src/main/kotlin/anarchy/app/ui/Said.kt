@@ -9,6 +9,8 @@ import android.text.format.DateUtils
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
 import java.util.Date
+import java.util.Locale
+import kotlin.math.roundToInt
 
 fun Words.step(
     kind: String,
@@ -18,6 +20,17 @@ fun Words.step(
 fun Words.doing(step: Doing): String = "${step(step.kind)} ${step.target}".trim()
 
 fun Words.request(kind: String): String = if (kind == "press") mayISend else requestNames[kind] ?: kind
+
+/** How long a step took, as the web writes it. */
+fun took(ms: Long): String {
+    val total = (ms / 1000.0).roundToInt()
+    return when {
+        ms < 10_000 -> String.format(Locale.getDefault(), "%.1f s", ms / 1000.0)
+        total < 60 -> "$total s"
+        total % 60 == 0 -> "${total / 60} min"
+        else -> "${total / 60} min ${total % 60} s"
+    }
+}
 
 /** The hour for today, "ontem" for the day before and the date for the rest. */
 @Composable

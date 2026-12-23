@@ -6,6 +6,7 @@ import anarchy.app.MainActivity
 import anarchy.app.ui.Markdown
 import anarchy.app.ui.Say
 import anarchy.app.ui.step
+import anarchy.app.ui.took
 import anarchy.app.ui.whenOf
 import anarchy.shared.contract.Message
 import anarchy.shared.contract.Step
@@ -17,6 +18,12 @@ import anarchy.shared.look.LocalColors
 import anarchy.shared.look.LocalWords
 import anarchy.shared.look.named
 import anarchy.shared.state.TeamState
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -27,7 +34,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.runtime.Composable
@@ -38,7 +46,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
@@ -86,7 +98,7 @@ fun MessageRow(
     }
 }
 
-/** "3 passos", which open into what each one was. */
+/** "3 passos", which open into what each one was. One step alone is shown as it is. */
 @Composable
 private fun Steps(
     messageId: String,
@@ -95,6 +107,17 @@ private fun Steps(
     val colors = LocalColors.current
     val w = LocalWords.current
     var open by rememberSaveable(messageId) { mutableStateOf(false) }
+    if (steps.size == 1) {
+        val shape = RoundedCornerShape(16.dp)
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .background(colors.panel, shape)
+                .border(1.dp, colors.line, shape)
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+        ) { StepLine(steps.first()) }
+        return
+    }
     val shape = RoundedCornerShape(18.dp)
     Column(
         Modifier
@@ -108,22 +131,48 @@ private fun Steps(
                 .fillMaxWidth()
                 .heightIn(min = 48.dp)
                 .clickable(role = Role.Button) { open = !open }
-                .padding(horizontal = 16.dp),
+                .padding(horizontal = 14.dp),
             Arrangement.spacedBy(10.dp),
             Alignment.CenterVertically,
         ) {
-            val running = steps.any { it.status == "running" }
-            Icon(Icons.check, if (running) colors.muted else colors.green)
+            StepMark(steps.last().status)
             Say(w.stepsDone(steps.size), Modifier.weight(1f))
             Icon(Icons.chevronDown, colors.muted, size = 16.dp)
         }
         if (!open) return@Column
-        steps.forEach { step ->
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), Arrangement.spacedBy(8.dp)) {
-                val form = if (step.status == "running") 0 else 1
-                Say("${w.step(step.kind, form)} ${step.target}", Modifier.weight(1f), LetterSizes.s13)
-                Say(w.stepStatus[step.status] ?: step.status, Modifier.widthIn(min = 48.dp), LetterSizes.s13, colors.muted)
-            }
+        Column(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 10.dp), Arrangement.spacedBy(2.dp)) {
+            steps.forEach { StepLine(it) }
+        }
+    }
+}
+
+@Composable
+private fun StepLine(step: Step) {
+    val w = LocalWords.current
+    Row(Modifier.fillMaxWidth().heightIn(min = 28.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+        StepMark(step.status)
+        Say("${w.step(step.kind, if (step.status == "running") 0 else 1)} ${step.target}", Modifier.weight(1f))
+        step.tookMs?.let { Say(took(it), size = LetterSizes.s13, color = LocalColors.current.muted) }
+    }
+}
+
+/** A ring that turns while the step runs, then how it ended. */
+@Composable
+private fun StepMark(status: String) {
+    val colors = LocalColors.current
+    val said = LocalWords.current.stepStatus[status] ?: status
+    val named = Modifier.size(20.dp).semantics { contentDescription = said }
+    if (status == "running") {
+        val turn by rememberInfiniteTransition(label = "step").animateFloat(
+            0f,
+            360f,
+            infiniteRepeatable(tween(900, easing = LinearEasing)),
+            label = "turn",
+        )
+        Canvas(named.padding(2.dp)) { drawArc(colors.blue, turn, 270f, useCenter = false, style = Stroke(2.dp.toPx())) }
+    } else {
+        Box(named.background(if (status == "done") colors.green else colors.red, CircleShape), Alignment.Center) {
+            Icon(if (status == "done") Icons.check else Icons.x, Color.White, size = 13.dp)
         }
     }
 }

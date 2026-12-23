@@ -259,7 +259,7 @@ fun Header(
         Arrangement.spacedBy(4.dp),
         Alignment.CenterVertically,
     ) {
-        IconButton(Icons.arrowLeft, LocalWords.current.back, onBack)
+        IconButton(Icons.chevronLeft, LocalWords.current.back, onBack, size = 44.dp, drawn = 22.dp)
         Column(Modifier.weight(1f)) {
             Say(title, Modifier.semantics { heading() }, LetterSizes.s16, weight = FontWeight.SemiBold, lines = 2)
             if (under.isNotEmpty()) Say(under, size = LetterSizes.s13, color = LocalColors.current.muted, lines = 1)
