@@ -2,7 +2,7 @@ import { spawn, type ChildProcess } from 'node:child_process'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { expect, type Page } from '@playwright/test'
-import { begin, createAgent, PROGRAMS, test } from './server'
+import { begin, createAgent, enter, PROGRAMS, test } from './server'
 
 /** The calendar and the e-mail that only pretend, and where they are. */
 async function pretended(): Promise<{ program: ChildProcess; at: Record<string, string> }> {
@@ -24,7 +24,7 @@ const PASSWORD = 'senha-do-app'
 test('a calendar and an e-mail account are linked, written in and sent from', async ({ page, server }) => {
   const { program, at } = await pretended()
   try {
-    await page.goto(server.link)
+    await enter(page, server)
     await page.evaluate(() => (location.hash = '#/agenda'))
     await press(page, 'Outro servidor')
     await page.getByLabel('Endereço do servidor').fill(at.calendar!)
