@@ -1,7 +1,7 @@
 //! The pages: who reaches them, changes of one block, versions and the link to look.
 
 use anarchy_store::{
-    Body, Check, LinkRow, LivePage, LivePageChange, LivePageId, NewLivePage, PersonId,
+    Body, CheckLine, LinkRow, LivePage, LivePageChange, LivePageId, NewLivePage, PersonId,
 };
 
 use super::*;
@@ -138,7 +138,7 @@ async fn what_was_shown_is_ticked_then_kept_and_goes_with_its_conversation() -> 
     let fixture = Fixture::new().await?;
     let list = Body::Checklist {
         title: Some("Compras".to_owned()),
-        items: vec![Check {
+        items: vec![CheckLine {
             text: "Leite".to_owned(),
             done: false,
         }],

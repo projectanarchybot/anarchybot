@@ -1,11 +1,8 @@
 import { expect, test, type Page } from '@playwright/test'
 import { atDrawingHour } from './drawingDay'
+import { dialog, heading, press } from './named'
 import { problemsOf } from './problems'
 import { publicCopy } from './publicCopy'
-
-const press = (page: Page, name: string) => page.getByRole('button', { name, exact: true }).click()
-const heading = (page: Page, name: string) => page.getByRole('heading', { name, exact: true })
-const dialog = (page: Page, name: string) => page.getByRole('dialog', { name, exact: true })
 
 async function open(page: Page, address: string, scene = 'pages') {
   await atDrawingHour(page)

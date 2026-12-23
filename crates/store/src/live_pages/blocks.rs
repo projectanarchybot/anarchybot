@@ -54,7 +54,7 @@ pub enum Body {
     Checklist {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         title: Option<String>,
-        items: Vec<Check>,
+        items: Vec<CheckLine>,
     },
     /// Asks the bot of the page to do something, after the person says yes to what it does.
     Button {
@@ -96,7 +96,7 @@ pub enum Tone {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct Check {
+pub struct CheckLine {
     pub text: String,
     #[serde(default)]
     pub done: bool,

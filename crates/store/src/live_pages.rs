@@ -12,7 +12,7 @@ use serde::Serialize;
 
 use crate::{AgentId, ConversationId, LivePageId, PersonId, Sight, Store, StoreError};
 
-pub use blocks::{Block, Body, Check, Number, Tone};
+pub use blocks::{Block, Body, CheckLine, Number, Tone};
 pub use links::{LinkRow, LinkState, Opened};
 pub use made::{Made, MadeKind};
 
@@ -198,30 +198,28 @@ impl Store {
         change: LivePageChange,
         at: i64,
     ) -> Result<LivePage, StoreError> {
-        let write = move |connection: &Connection| {
-            let sight = Some(person.clone());
-            let page = select(connection, &sight, &id)?;
+        let work = move |connection: &Connection, page: &LivePage, _: &PersonId| {
             let versioned = !matches!(change, LivePageChange::Tick { .. });
             // What was only shown is answered by touch by whoever takes part.
-            if !(page.mine || !page.kept && !versioned) {
+            if !page.mine && (page.kept || versioned) {
                 let why = "only who keeps the page changes it".to_owned();
                 return Err(StoreError::Refused(why));
             }
-            let (title, blocks) = changed(connection, &page, change)?;
+            let (title, blocks) = changed(connection, page, change)?;
             if versioned {
                 blocks::check(&blocks).map_err(StoreError::Refused)?;
                 // Those it had stay, even when their conversation is gone.
                 let new = blocks.iter().filter(|block| !page.blocks.contains(block));
                 pictures_of(connection, new, page.conversation_id.as_ref())?;
-                keep_version(connection, &page)?;
+                keep_version(connection, page)?;
             }
             let sql = "UPDATE pages SET title = ?2, blocks = ?3, version = version + ?4,
                     changed_at = ?5 WHERE id = ?1";
             let step = u32::from(versioned);
-            connection.execute(sql, params![id, title, json(&blocks)?, step, at])?;
-            select(connection, &sight, &id)
+            connection.execute(sql, params![page.id, title, json(&blocks)?, step, at])?;
+            Ok(())
         };
-        self.writer.write(write).await
+        self.on_live_page(person, id, work).await
     }
 
     /// Puts among the pages what was only shown, as one of `person`.
@@ -235,16 +233,31 @@ impl Store {
         id: LivePageId,
         at: i64,
     ) -> Result<LivePage, StoreError> {
-        let write = move |connection: &Connection| {
-            let sight = Some(person.clone());
-            let page = select(connection, &sight, &id)?;
+        let work = move |connection: &Connection, page: &LivePage, person: &PersonId| {
             if !page.kept {
-                room(connection, &person)?;
+                room(connection, person)?;
                 let title = page.blocks.iter().find_map(|block| block.body.title());
                 let sql = "UPDATE pages SET kept = 1, owner = ?2, title = ?3, changed_at = ?4
                     WHERE id = ?1";
-                connection.execute(sql, params![id, person, title.unwrap_or_default(), at])?;
+                let title = title.unwrap_or_default();
+                connection.execute(sql, params![page.id, person, title, at])?;
             }
+            Ok(())
+        };
+        self.on_live_page(person, id, work).await
+    }
+
+    /// Does `work` to a page `person` sees and tells how it stands then, all at once.
+    async fn on_live_page(
+        &self,
+        person: PersonId,
+        id: LivePageId,
+        work: impl FnOnce(&Connection, &LivePage, &PersonId) -> Result<(), StoreError> + Send + 'static,
+    ) -> Result<LivePage, StoreError> {
+        let write = move |connection: &Connection| {
+            let sight = Some(person.clone());
+            let page = select(connection, &sight, &id)?;
+            work(connection, &page, &person)?;
             select(connection, &sight, &id)
         };
         self.writer.write(write).await
