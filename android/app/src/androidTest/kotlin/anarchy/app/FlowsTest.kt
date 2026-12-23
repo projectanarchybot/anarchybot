@@ -12,6 +12,7 @@ import android.os.SystemClock
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
@@ -19,12 +20,14 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.printToLog
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -73,8 +76,17 @@ class FlowsTest {
         }
 
     private fun await(matcher: SemanticsMatcher) {
-        compose.waitUntil(PATIENCE_MS) { compose.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty() }
+        try {
+            compose.waitUntil(PATIENCE_MS) { compose.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty() }
+        } catch (never: ComposeTimeoutException) {
+            // What was on screen instead, which is gone by the time the run is over.
+            device.takeScreenshot(File(outputs(), "stuck.png"))
+            compose.onAllNodes(isRoot()).printToLog("stuck")
+            throw AssertionError("never ${matcher.description}", never)
+        }
     }
+
+    private fun outputs() = File(arguments.getString("additionalTestOutputDir") ?: context.filesDir.path).apply { mkdirs() }
 
     private fun awaitGone(matcher: SemanticsMatcher) {
         compose.waitUntil(PATIENCE_MS) { compose.onAllNodes(matcher).fetchSemanticsNodes().isEmpty() }
@@ -96,7 +108,7 @@ class FlowsTest {
 
     /** Light and dark, beside which the pictures of the web at the same width are looked at. */
     private fun picture(name: String) {
-        val folder = File(arguments.getString("additionalTestOutputDir") ?: context.filesDir.path).apply { mkdirs() }
+        val folder = outputs()
         for (theme in listOf("light", "dark")) {
             instrumentation.runOnMainSync { graph.choices.theme(theme) }
             compose.waitForIdle()
