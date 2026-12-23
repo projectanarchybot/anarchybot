@@ -213,6 +213,39 @@ async fn a_team_in_one_file_arrives_whole_or_not_at_all() -> Result<()> {
 }
 
 #[tokio::test]
+async fn a_folder_of_another_program_arrives_with_what_was_chosen() -> Result<()> {
+    let (team, _) = started().await?;
+    let source = |path: &str, text: &str| BotSource {
+        path: path.to_owned(),
+        text: text.to_owned(),
+    };
+    let skill = "---\nname: Conferir\ndescription: Confere\n---\nConfira.";
+    let folder = vec![
+        source("casa/AGENTS.md", "# Ajudante da casa\nAjude."),
+        source("casa/skills/conta/SKILL.md", skill),
+        source("textos/AGENTS.md", "# Revisor\nRevise."),
+        source("MEMORY.md", "- Gosta de planta"),
+    ];
+    let read = team.core.read_bots(folder.clone()).await?;
+    assert_eq!(read.problem, None);
+    assert_eq!(read.memories, "- Gosta de planta\n");
+
+    accept(&team, folder, &[0]).await?;
+
+    let mut names: Vec<_> = agents(&team)
+        .await?
+        .into_iter()
+        .map(|agent| agent.profile.name)
+        .collect();
+    names.sort_unstable();
+    assert_eq!(names, ["Ajudante da casa", "Lia"]);
+    let arrived = agent_named(&team, "Ajudante da casa").await?;
+    assert_eq!(arrived.profile.autonomy, Autonomy::Read);
+    assert_eq!(arrived.profile.tools.skills.len(), 1);
+    Ok(())
+}
+
+#[tokio::test]
 async fn letters_that_show_nothing_are_told_and_do_not_arrive() -> Result<()> {
     let (team, _) = started().await?;
     let hidden = "{\"anarchyBots\":1,\"bots\":[{\"name\":\"Dora\",\"autonomy\":\"act\",\
