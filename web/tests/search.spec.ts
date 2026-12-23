@@ -55,7 +55,8 @@ test('the arrows choose, the project narrows, and a result of another project ta
   await expect(results(page)).toContainText(['Vitrine nova'])
   await page.getByRole('radio', { name: 'Este projeto' }).check()
   await expect(page.getByRole('dialog').getByRole('status')).toContainText('Nada encontrado')
-  await page.getByRole('radio', { name: 'Tudo' }).check()
+  // Where to look, not what to show, which has a "Tudo" of its own.
+  await page.getByRole('radiogroup', { name: 'Onde buscar' }).getByRole('radio', { name: 'Tudo' }).check()
   await results(page).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Vitrine nova' })).toBeVisible()
   await expect(page.getByRole('button', { name: /^Projeto loja-da-ana/ })).toBeVisible()

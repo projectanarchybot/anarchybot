@@ -4,6 +4,7 @@
   import type { ConversationFolder, Workspace } from '../lib/protocol'
   import { t } from '../lib/texts'
   import { remembered } from '../lib/storage'
+  import { takesBot } from '../shell/arranging'
   import Icon from '../ui/Icon.svelte'
   import { more } from '../ui/moreIcons'
   import ConversationLink from './ConversationLink.svelte'
@@ -34,7 +35,11 @@
 {#each folders as folder (folder.id)}
   {const inside = $derived(keptIn(workspace, folder.id))}
   {const shown = $derived(open.has(folder.id))}
-  <li {@attach takesConversation((id) => app.moveConversation(id, folder.id))} class="rounded-[14px] data-dropping:bg-blue-soft">
+  <li
+    {@attach takesConversation((id) => app.moveConversation(id, folder.id))}
+    {@attach takesBot(folder.id)}
+    class="rounded-[14px] data-dropping:bg-blue-soft"
+  >
     <div class="group flex h-10 items-center">
       <button
         type="button"

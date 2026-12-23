@@ -8,7 +8,7 @@ use std::{collections::HashMap, path::Path, sync::Arc};
 
 use anarchy_store::{
     AgentId, AutomationId, ConversationId, Fired, Firing, MessageId, NewMessage, News, OffReason,
-    PersonId, Place, ProjectId, Routine, RoutineId, RoutinePlan, StoreError, When,
+    PersonId, Place, ProjectId, Routine, RoutineId, RoutinePlan, Sight, StoreError, When,
 };
 use hmac::{Hmac, KeyInit, Mac};
 use jiff::{Timestamp, civil::Date, tz::TimeZone};
@@ -48,8 +48,12 @@ impl Core {
     /// # Errors
     ///
     /// Fails when the database cannot be read.
-    pub async fn routines(&self, project_id: ProjectId) -> Result<Vec<Routine>, CoreError> {
-        Ok(self.inner.store.routines(project_id).await?)
+    pub async fn routines(
+        &self,
+        project_id: ProjectId,
+        sight: Sight,
+    ) -> Result<Vec<Routine>, CoreError> {
+        Ok(self.inner.store.routines(project_id, sight).await?)
     }
 
     /// Creates a routine in a project, or changes it.
@@ -551,13 +555,14 @@ impl Inner {
             .await?;
         self.tell(Event::Routines);
         self.notices.happened(Happened::RoutineOff {
+            routine_id: routine.plan.id.clone(),
             name: routine.plan.name.clone(),
             conversation_id: routine.conversation_id.clone(),
         });
         Err(match reason {
             OffReason::Folder => CoreError::Folder,
             OffReason::Flow => StoreError::NotFound("flow").into(),
-            OffReason::Agent | OffReason::Often | OffReason::Retired => {
+            OffReason::Agent | OffReason::Often | OffReason::Retired | OffReason::Access => {
                 StoreError::NotFound("agent").into()
             }
         })

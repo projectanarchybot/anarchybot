@@ -44,7 +44,7 @@
     senhas: t.sites.listNote,
     dados: t.sites.dataNote,
     backup: settings.backup.at === undefined ? t.backup.none : `${dayOf(settings.backup.at, now())}, ${timeOfDay(settings.backup.at)}`,
-    pessoas: t.people.note,
+    pessoas: app.manages ? t.people.note : t.divides.title,
     acesso: t.access.count(settings.sessions.length),
     lugar: t.places.note,
   })

@@ -103,37 +103,6 @@ pub(crate) struct RowGiven {
     values: Vec<(usize, Value)>,
 }
 
-impl InsideCommand {
-    pub(crate) fn conversation(&self) -> Option<&ConversationId> {
-        match self {
-            Self::Room { conversation_id }
-            | Self::SummarizeNow { conversation_id }
-            | Self::Pins { conversation_id }
-            | Self::Pin {
-                conversation_id, ..
-            }
-            | Self::AskApart {
-                conversation_id, ..
-            } => Some(conversation_id),
-            Self::SetModel {
-                conversation_id, ..
-            } => conversation_id.as_ref(),
-            Self::Offered { .. }
-            | Self::KeepApart { .. }
-            | Self::BotRules { .. }
-            | Self::SetBotFolders { .. }
-            | Self::SetNoticeChoice { .. }
-            | Self::Tables { .. }
-            | Self::Table { .. }
-            | Self::PutTable { .. }
-            | Self::RemoveTable { .. }
-            | Self::PutRows { .. }
-            | Self::RemoveRows { .. }
-            | Self::TableCsv { .. } => None,
-        }
-    }
-}
-
 /// The room of a conversation as a tab draws it.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -236,7 +205,7 @@ impl Session {
             // Answered apart, above.
             InsideCommand::AskApart { .. } => return Ok(None),
             InsideCommand::Offered { agent_ids } => {
-                Inside::Offered(core.offered(&agent_ids).await?)
+                Inside::Offered(core.offered(person, &agent_ids).await?)
             }
             InsideCommand::Room { conversation_id } => {
                 Inside::Room(core.room(conversation_id).await?.map(RoomView::from))

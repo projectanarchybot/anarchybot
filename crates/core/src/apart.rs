@@ -13,7 +13,8 @@ use anarchy_engine::{
     TurnOutcome, TurnStatus,
 };
 use anarchy_store::{
-    AgentId, Apart, Autonomy, Briefing, ConversationId, Engine, MessageId, NewMessage, PersonId,
+    AgentId, Apart, Autonomy, Briefing, ConversationId, Engine, MessageId, Named, NewMessage,
+    PersonId,
 };
 use tokio::time::timeout;
 
@@ -113,7 +114,18 @@ impl Core {
                 .position(|one| one.person == person && one.id == id);
             at.and_then(|at| held.answered.remove(at))
         };
-        let answered = answered.ok_or(CoreError::Invalid("this answer is no longer here"))?;
+        const GONE: CoreError = CoreError::Invalid("this answer is no longer here");
+        let answered = answered.ok_or(GONE)?;
+        // Who lost sight of the conversation meanwhile puts nothing in it.
+        let thing = Named::Conversation(answered.conversation_id.clone());
+        if inner
+            .store
+            .seeing(thing, vec![person.clone()])
+            .await?
+            .is_empty()
+        {
+            return Err(GONE);
+        }
         let by = (person != PersonId::owner()).then_some(person);
         let question = NewMessage {
             id: MessageId::random(),
@@ -225,19 +237,30 @@ impl Inner {
         question: &str,
     ) -> Result<Aside, CoreError> {
         let store = &self.store;
-        let (conversation, page) = tokio::try_join!(
+        let (conversation, page, team) = tokio::try_join!(
             store.conversation(conversation_id.clone()),
             store.messages(conversation_id.clone(), None, None, 20),
+            self.team_of(Some(person.clone())),
         )?;
-        // Who answered last, among those still there.
+        // Who answered last, among those there that the person uses.
+        let answers = |id: &AgentId| {
+            conversation.agent_ids.contains(id)
+                && team.iter().any(|agent| agent.id == *id && !agent.removed)
+        };
         let latest = page
             .messages
             .iter()
             .rev()
             .filter_map(|message| message.agent_id.clone())
-            .find(|id| conversation.agent_ids.contains(id));
+            .find(|id| answers(id));
         let agent_id = latest
-            .or_else(|| conversation.agent_ids.first().cloned())
+            .or_else(|| {
+                conversation
+                    .agent_ids
+                    .iter()
+                    .find(|id| answers(id))
+                    .cloned()
+            })
             .ok_or(CoreError::Invalid("there is no bot here"))?;
         if store.is_spent_by(agent_id.clone(), now()).await? {
             return Err(CoreError::OverLimit);

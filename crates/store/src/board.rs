@@ -4,8 +4,10 @@
 use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::{
-    AgentId, ConversationId, ITEM_DONE, Item, ItemId, NewMessage, ProjectId, Sight, Stage, Store,
-    StoreError, TurnState, care,
+    AgentId, ConversationId, ITEM_DONE, Item, ItemId, May, NewMessage, ProjectId, Sight, Stage,
+    Store, StoreError, TurnState,
+    access::may_bot,
+    care,
     conversations::{insert, receive},
     flows, items,
 };
@@ -66,6 +68,11 @@ impl Store {
                 .optional()?;
             let (agent, given, working) = card.ok_or(StoreError::NotFound("item"))?;
             let agent = agent.ok_or_else(|| refused("give the task an agent first"))?;
+            if let Some(person) = &sight
+                && may_bot(connection, person, &agent)? == May::Nothing
+            {
+                return Err(StoreError::NotFound("agent"));
+            }
             if !given {
                 return Err(refused(
                     "only a task that does not repeat is given to an agent",
@@ -81,6 +88,7 @@ impl Store {
                 &start.project_id,
                 &start.title,
                 at,
+                sight.as_ref(),
             )?;
             let asker = sight.as_ref().map_or("", |person| person.as_str());
             let answering = std::slice::from_ref(&agent);

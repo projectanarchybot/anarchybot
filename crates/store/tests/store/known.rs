@@ -184,10 +184,19 @@ async fn a_search_forgives_a_letter_and_finds_the_exact_first() -> Result<()> {
         .send("a cobrança do condomínio", &fixture.nina)
         .await?;
     for wrong in ["cobranca condominio", "cobrnaca", "condomimio"] {
-        let found = fixture.store.search(wrong, None).await?;
+        let found = fixture
+            .store
+            .search(wrong, None, Some(PersonId::owner()))
+            .await?;
         assert_eq!(found.len(), 1, "{wrong}");
     }
-    assert!(fixture.store.search("zzzzzz", None).await?.is_empty());
+    assert!(
+        fixture
+            .store
+            .search("zzzzzz", None, Some(PersonId::owner()))
+            .await?
+            .is_empty()
+    );
 
     let person = PersonId::owner();
     fixture
@@ -220,8 +229,19 @@ async fn a_conversation_that_keeps_nothing_is_only_listed_to_its_owner() -> Resu
         )
         .await?;
 
-    assert!(store.search("girassol", None).await?.is_empty());
-    assert_eq!(store.conversations(project.clone()).await?.len(), 1);
+    assert!(
+        store
+            .search("girassol", None, Some(PersonId::owner()))
+            .await?
+            .is_empty()
+    );
+    assert_eq!(
+        store
+            .conversations(project.clone(), Some(PersonId::owner()))
+            .await?
+            .len(),
+        1
+    );
     let own = store
         .unkept_conversations(project.clone(), PersonId::owner())
         .await?;

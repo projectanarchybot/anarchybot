@@ -207,8 +207,11 @@ impl Store {
                     AND m.agent_id IS NOT NULL AND m.text <> ''";
             let (agent, text, project): (AgentId, String, String) =
                 of_message(connection, sql, &message_id, &conversation_id)?;
-            let sql = "INSERT INTO conversations (id, project_id, title, updated_at, came_from)
-                VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT (id) DO NOTHING";
+            // The side subject is of whom the conversation it left is.
+            let sql = "INSERT INTO conversations
+                    (id, project_id, title, updated_at, came_from, owner)
+                SELECT ?1, ?2, ?3, ?4, id, owner FROM conversations WHERE id = ?5
+                ON CONFLICT (id) DO NOTHING";
             let title = first_line(&text);
             if connection.execute(sql, params![to, project, title, at, conversation_id])? == 0 {
                 return Err(StoreError::Taken);

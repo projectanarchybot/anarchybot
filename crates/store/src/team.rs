@@ -4,8 +4,8 @@ use rusqlite::{Connection, OptionalExtension, Params, params};
 use serde::Serialize;
 
 use crate::{
-    AgentId, AskedBy, Ceiling, ConversationId, Errand, FailureKind, ProjectId, Store, StoreError,
-    TurnId, TurnState, approvals, conversations::join, limits, spending,
+    AgentId, AskedBy, Ceiling, ConversationId, Errand, FailureKind, ProjectId, Sight, Store,
+    StoreError, TurnId, TurnState, access::seen, approvals, conversations::join, limits, spending,
 };
 
 /// The requests one turn may make.
@@ -259,16 +259,19 @@ impl Store {
     /// # Errors
     ///
     /// Fails when the database cannot be read.
-    pub async fn handoffs(&self, since: i64) -> Result<Vec<Handoff>, StoreError> {
+    pub async fn handoffs(&self, since: i64, sight: Sight) -> Result<Vec<Handoff>, StoreError> {
         self.read(move |connection| {
-            let sql = "SELECT h.from_agent, t.agent_id, substr(h.task, 1, ?2), t.state, h.at,
+            let seen = seen("c", 4);
+            let sql = format!(
+                "SELECT h.from_agent, t.agent_id, substr(h.task, 1, ?2), t.state, h.at,
                     c.id, c.project_id
                 FROM handoffs h JOIN turns t ON t.id = h.turn
                 JOIN conversations c ON c.id = t.conversation_id AND c.removed_at IS NULL
-                    AND c.unkept_of IS NULL
-                WHERE h.at >= ?1 AND h.waited = 1 ORDER BY h.at DESC, h.turn DESC LIMIT ?3";
-            let mut query = connection.prepare_cached(sql)?;
-            let found = query.query_map(params![since, SHOWN_TASK, MOST_SHOWN], |row| {
+                    AND c.unkept_of IS NULL AND {seen}
+                WHERE h.at >= ?1 AND h.waited = 1 ORDER BY h.at DESC, h.turn DESC LIMIT ?3"
+            );
+            let mut query = connection.prepare_cached(&sql)?;
+            let found = query.query_map(params![since, SHOWN_TASK, MOST_SHOWN, sight], |row| {
                 Ok(Handoff {
                     from: row.get(0)?,
                     to: row.get(1)?,

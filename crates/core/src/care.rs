@@ -54,6 +54,12 @@ pub enum Change {
 }
 
 impl Change {
+    pub fn agent_id_mut(&mut self) -> &mut AgentId {
+        match self {
+            Self::Autonomy { agent_id, .. } | Self::Time { agent_id, .. } => agent_id,
+        }
+    }
+
     fn loosens(&self) -> bool {
         matches!(self, Self::Autonomy { from, to, .. } if to > from)
     }
@@ -103,14 +109,18 @@ impl Core {
         self.tell_arranged(person, true).await
     }
 
+    /// What `person` is shown of retiring a bot: their routines, and the bots they use.
+    ///
     /// # Errors
     ///
     /// Fails when there is no such bot.
-    pub async fn retiring(&self, id: AgentId) -> Result<Retiring, CoreError> {
+    pub async fn retiring(&self, person: PersonId, id: AgentId) -> Result<Retiring, CoreError> {
         let inner = &self.inner;
         let agent = inner.store.agent(id.clone()).await?;
-        let (agents, routines) =
-            tokio::try_join!(inner.store.agents(), inner.store.routines_kept(id.clone()))?;
+        let (agents, routines) = tokio::try_join!(
+            inner.team_of(Some(person.clone())),
+            inner.store.routines_kept(id.clone(), person)
+        )?;
         let heirs = agents
             .iter()
             .filter(|one| !one.removed && one.id != id)

@@ -12,7 +12,7 @@
 
   const app = useApp()
   const hidden = $derived(workspace.agents.filter((one) => !one.removed && app.order.hidden?.includes(one.id)))
-  const retired = $derived(workspace.agents.filter((one) => one.retired))
+  const retired = $derived(workspace.agents.filter((one) => one.retired && !one.useOnly))
 
   const names = (bots: Agent[]) => new Intl.ListFormat(t.language).format(bots.map((one) => one.name))
 </script>

@@ -7,7 +7,8 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    AgentId, ConversationId, PageId, ProjectId, Store, StoreError,
+    AgentId, ConversationId, PageId, PersonId, ProjectId, Sight, Store, StoreError,
+    access::{owner_of_new, seen},
     briefing::{self, Whose},
     fuzzy::{self, Vocabulary},
     search::{AROUND, END, MOST, RANKED, START, parts},
@@ -32,6 +33,8 @@ pub struct PageDraft {
 pub struct Origin {
     pub agent_id: Option<AgentId>,
     pub conversation_id: Option<ConversationId>,
+    /// Who writes outside a conversation: a new page is theirs.
+    pub person: Option<PersonId>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -134,7 +137,8 @@ impl Store {
         .await
     }
 
-    /// The page of a title, however it is written.
+    /// The page of a title that `sight` sees, however it is written: their own before one of
+    /// everybody.
     ///
     /// # Errors
     ///
@@ -143,11 +147,14 @@ impl Store {
         &self,
         project_id: ProjectId,
         title: &str,
+        sight: Sight,
     ) -> Result<Option<MemoryPage>, StoreError> {
-        let key = title_key(title);
+        let title = title.to_owned();
         self.read(move |connection| {
-            let filter = "p.title_key = ?2";
-            Ok(select_page(connection, &project_id, filter, &key)?)
+            let Some((id, ..)) = named(connection, &project_id, &title, sight.as_ref())? else {
+                return Ok(None);
+            };
+            Ok(select_page(connection, &project_id, "p.id = ?2", &id)?)
         })
         .await
     }
@@ -206,8 +213,8 @@ impl Store {
         self.writer.write(change).await
     }
 
-    /// The pages with all the words of `text`, the last one by how it begins, the best first. With
-    /// few of those, also the ones with words close to them.
+    /// The pages `sight` sees with all the words of `text`, the last one by how it begins, the best
+    /// first. With few of those, also the ones with words close to them.
     ///
     /// # Errors
     ///
@@ -216,20 +223,24 @@ impl Store {
         &self,
         project_id: ProjectId,
         text: &str,
+        sight: Sight,
     ) -> Result<Vec<PageFound>, StoreError> {
         let text = text.to_owned();
         self.read(move |connection| {
             // A word in the title counts for much more than one in the text.
-            let sql = "SELECT id, title, piece FROM (
+            let seen = seen("p", 8);
+            let sql = format!(
+                "SELECT id, title, piece FROM (
                     SELECT p.id, p.title,
                         snippet(memory_page_words, 1, ?3, ?4, '…', ?5) AS piece,
                         bm25(memory_page_words, 10.0, 1.0) AS score
                     FROM memory_page_words
                     CROSS JOIN memory_pages p ON p.seq = memory_page_words.rowid
-                    WHERE memory_page_words MATCH ?1 AND p.project_id = ?2
+                    WHERE memory_page_words MATCH ?1 AND p.project_id = ?2 AND {seen}
                     ORDER BY memory_page_words.rowid DESC LIMIT ?6
-                ) ORDER BY score, title LIMIT ?7";
-            let mut statement = connection.prepare_cached(sql)?;
+                ) ORDER BY score, title LIMIT ?7"
+            );
+            let mut statement = connection.prepare_cached(&sql)?;
             let run = |wanted: &str| {
                 let parameters = params![
                     wanted,
@@ -238,7 +249,8 @@ impl Store {
                     END.to_string(),
                     AROUND,
                     RANKED,
-                    MOST
+                    MOST,
+                    sight
                 ];
                 statement
                     .query_map(parameters, |row| {
@@ -278,20 +290,24 @@ pub(crate) fn write_page(
         text,
         version,
     } = draft;
-    let sql = "SELECT project_id, version, folder = ?2 AND title = ?3 AND text = ?4, title <> ?3
+    let sql = "SELECT project_id, version, folder = ?2 AND title = ?3 AND text = ?4, title <> ?3,
+            owner
         FROM memory_pages WHERE id = ?1";
-    let current: Option<(ProjectId, u32, bool, bool)> = connection
-        .query_row(sql, params![id, folder, title, text], |row| {
-            Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
-        })
+    let current: Option<(ProjectId, u32, bool, bool, Option<PersonId>)> = connection
+        .query_row(sql, params![id, folder, title, text], |row| row.try_into())
         .optional()?;
+    // A page stays whose it was; a new one is of whom the conversation it came from is.
+    let owner = match &current {
+        Some((.., owner)) => owner.clone(),
+        None => written_for(connection, origin)?,
+    };
     // The old title is gone, and a kept text may hold it.
-    let renamed = matches!(current, Some((.., true)));
+    let renamed = matches!(current, Some((.., true, _)));
     let next = match current {
         None if *version == 0 => 1,
         None => return Err(StoreError::NotFound("page")),
         Some((of, ..)) if of != *project_id => return Err(StoreError::NotFound("page")),
-        Some((.., true, _)) => return Ok(()),
+        Some((_, _, true, ..)) => return Ok(()),
         Some((_, current, ..)) if current != *version => return Err(StoreError::Changed),
         Some((_, current, ..)) => {
             let sql = "INSERT INTO memory_versions
@@ -304,8 +320,8 @@ pub(crate) fn write_page(
         }
     };
     let sql = "INSERT INTO memory_pages (id, project_id, folder, title, title_key, text, version,
-            agent_id, conversation_id, changed_at)
-        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
+            agent_id, conversation_id, changed_at, owner)
+        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
         ON CONFLICT (id) DO UPDATE SET folder = ?3, title = ?4, title_key = ?5, text = ?6,
             version = ?7, agent_id = ?8, conversation_id = coalesce(?9, conversation_id),
             changed_at = ?10";
@@ -316,12 +332,13 @@ pub(crate) fn write_page(
             project_id,
             folder,
             title,
-            title_key(title),
+            stored_key(title, owner.as_ref()),
             text,
             next,
             origin.agent_id,
             origin.conversation_id,
-            at
+            at,
+            owner
         ],
     )?;
     if renamed {
@@ -336,9 +353,54 @@ pub(crate) fn write_page(
     Ok(())
 }
 
-/// The title as pages are told apart by it.
+/// The title as links name it.
 pub(crate) fn title_key(title: &str) -> String {
     title.trim().to_lowercase()
+}
+
+/// The title as pages are told apart by it: a person's own pages are apart from those of the same
+/// name that are not theirs, so that a name taken never tells of a page one may not see.
+fn stored_key(title: &str, owner: Option<&PersonId>) -> String {
+    match owner {
+        Some(owner) => format!("{owner}\u{1f}{}", title_key(title)),
+        None => title_key(title),
+    }
+}
+
+/// Whom a new page is of.
+pub(crate) fn written_for(
+    connection: &Connection,
+    origin: &Origin,
+) -> rusqlite::Result<Option<PersonId>> {
+    let Some(conversation_id) = &origin.conversation_id else {
+        return match &origin.person {
+            Some(person) => owner_of_new(connection, person),
+            None => Ok(None),
+        };
+    };
+    let sql = "SELECT owner FROM conversations WHERE id = ?1";
+    Ok(connection
+        .query_row(sql, [conversation_id], |row| row.get(0))
+        .optional()?
+        .flatten())
+}
+
+/// The id, version and folder of the page of a title that `person` sees, their own first.
+pub(crate) fn named(
+    connection: &Connection,
+    project_id: &ProjectId,
+    title: &str,
+    person: Option<&PersonId>,
+) -> rusqlite::Result<Option<(PageId, u32, String)>> {
+    let sql = "SELECT id, version, folder FROM memory_pages
+        WHERE project_id = ?1 AND title_key IN (?2, ?3) ORDER BY owner IS NULL";
+    connection
+        .prepare_cached(sql)?
+        .query_row(
+            params![project_id, stored_key(title, person), title_key(title)],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+        )
+        .optional()
 }
 
 /// The titles a text mentions as `[[Title]]`.
@@ -357,23 +419,29 @@ fn select_page(
 ) -> rusqlite::Result<Option<MemoryPage>> {
     let sql = format!(
         "SELECT p.id, p.folder, p.title, p.text, p.version, p.agent_id, p.changed_at,
-            c.id, c.title, p.title_key
+            c.id, c.title, p.owner
         FROM memory_pages p LEFT JOIN conversations c ON c.id = p.conversation_id
         WHERE p.project_id = ?1 AND {filter}"
     );
     let found = connection
         .prepare_cached(&sql)?
         .query_row(params![project_id, value], |row| {
-            Ok((read_page(row)?, row.get::<_, String>(9)?))
+            Ok((read_page(row)?, row.get::<_, Option<PersonId>>(9)?))
         })
         .optional()?;
-    let Some((mut page, key)) = found else {
+    let Some((mut page, owner)) = found else {
         return Ok(None);
     };
-    let sql = "SELECT p.id, p.title FROM memory_links l JOIN memory_pages p ON p.id = l.page_id
-        WHERE l.target_key = ?1 AND p.project_id = ?2 AND p.id != ?3 ORDER BY p.title_key";
-    let mut statement = connection.prepare_cached(sql)?;
-    let mentions = statement.query_map(params![key, project_id, page.id], |row| {
+    // Only those whoever sees this page sees too.
+    let seen = seen("p", 4);
+    let sql = format!(
+        "SELECT p.id, p.title FROM memory_links l JOIN memory_pages p ON p.id = l.page_id
+        WHERE l.target_key = ?1 AND p.project_id = ?2 AND p.id != ?3 AND {seen}
+        ORDER BY p.title COLLATE NOCASE"
+    );
+    let mut statement = connection.prepare_cached(&sql)?;
+    let key = title_key(&page.title);
+    let mentions = statement.query_map(params![key, project_id, page.id, owner], |row| {
         Ok(PageName {
             id: row.get(0)?,
             title: row.get(1)?,

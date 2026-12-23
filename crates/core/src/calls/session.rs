@@ -336,7 +336,8 @@ impl Session {
                 self.say(lines(self.caller.language).needs_a_touch.to_owned());
                 return;
             }
-            if asked.shown {
+            let person = self.caller.person.clone();
+            if asked.shown && self.inner.store.answers(person).await.unwrap_or(false) {
                 let by = self.caller.by.clone();
                 let answered = self
                     .inner

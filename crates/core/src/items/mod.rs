@@ -354,8 +354,13 @@ impl Inner {
         conversation_id: Option<ConversationId>,
     ) -> Result<Writing, StoreError> {
         let (zone, zone_name) = self.zone_of(sight.clone()).await?;
+        let divides = match &sight {
+            Some(person) => Some(self.store.shares(person.clone()).await?),
+            None => None,
+        };
         Ok(Writing {
             sight,
+            divides,
             zone,
             zone_name,
             now: now(),
@@ -374,7 +379,7 @@ impl Inner {
         for input in &mut inputs {
             let id = input.id.clone().unwrap_or_else(ItemId::random);
             self.seal(&writing.sight, &id, input).await?;
-            self.find_agent(input).await?;
+            self.find_agent(&writing.sight, input).await?;
             ids.push(id);
         }
         let (sight, author, at) = (writing.sight.clone(), writing.author(), writing.now);
@@ -392,14 +397,14 @@ impl Inner {
     }
 
     /// Finds the agent a task is given to by its name.
-    async fn find_agent(&self, input: &mut ItemInput) -> Result<(), CoreError> {
+    async fn find_agent(&self, sight: &Sight, input: &mut ItemInput) -> Result<(), CoreError> {
         let Some(name) = input.agent.as_deref() else {
             return Ok(());
         };
         input.agent_id = Some(match name {
             "none" => None,
             name => {
-                let agents = self.store.agents().await?;
+                let agents = self.team_of(sight.clone()).await?;
                 let found = agents
                     .into_iter()
                     .find(|agent| !agent.removed && same_name(&agent.profile.name, name));

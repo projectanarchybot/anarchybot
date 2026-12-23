@@ -4,6 +4,7 @@
 use anarchy_core::CoreError;
 
 use crate::{
+    named,
     session::Session,
     wire::{Command, Payload},
 };
@@ -58,6 +59,11 @@ impl Session {
             }
             _ => {}
         }
-        Ok(Some(Payload::Kept(core.kept_for_pages(person).await?)))
+        let unused = core.bot_limits(&person).await?.unused;
+        let mut kept = core.kept_for_pages(person).await?;
+        for site in &mut kept.sites {
+            named::out_of_sight(&mut site.agent_ids, &unused);
+        }
+        Ok(Some(Payload::Kept(kept)))
     }
 }

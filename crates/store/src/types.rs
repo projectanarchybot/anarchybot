@@ -102,6 +102,7 @@ text_ids!(
     SkillId,
     PersonId,
     InvitationId,
+    RoleId,
     GroupId,
     FolderId,
     FlowId,
@@ -181,6 +182,12 @@ impl Engine {
 }
 
 text_enums! {
+    /// Who uses a bot besides whoever made it.
+    Audience {
+        Mine = "mine",
+        Everybody = "everybody",
+        Chosen = "chosen",
+    }
     /// What a memory is about. The screen says each in words.
     FactSubject {
         Family = "family",
@@ -246,6 +253,8 @@ text_enums! {
         Viewer = "viewer",
         /// Gives orders to the agents.
         Member = "member",
+        /// Also looks after the people and the general settings, without seeing what is private.
+        Admin = "admin",
         /// Also holds the accounts, the keys and the computer.
         Owner = "owner",
     }
@@ -434,6 +443,8 @@ text_enums! {
         Often = "often",
         /// Its bot was retired with nobody to keep it.
         Retired = "retired",
+        /// Whose it is no longer uses its bot.
+        Access = "access",
     }
     /// When an automation asks the person: before the bot starts and at every change, or only
     /// for what a bot at `ask` would. `never` asks as `outside`: nothing leaves without a yes.
@@ -787,16 +798,16 @@ pub struct Message {
 }
 
 impl Message {
-    /// One with nothing in it yet, which whoever makes it fills in with what it has.
-    pub fn blank(id: MessageId, agent_id: Option<AgentId>, at: i64) -> Self {
+    /// One that is whole, with words alone.
+    #[must_use]
+    pub fn plain(id: MessageId, agent_id: Option<AgentId>, at: i64, text: String) -> Self {
         Self {
             id,
             agent_id,
             routine: None,
             automation: None,
-            app: None,
             at,
-            text: String::new(),
+            text,
             open: false,
             steps: Vec::new(),
             approval: None,
@@ -813,6 +824,7 @@ impl Message {
             reactions: Vec::new(),
             next: None,
             news: None,
+            app: None,
         }
     }
 }

@@ -1,13 +1,13 @@
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
 use crate::{
-    Agent, AgentId, AgentTurn, Asked, ConversationId, CutBy, Down, Engine, Failure, FailureKind,
-    Interrupted, KeptBriefing, Line, Message, MessageId, PersonId, ReadyToStart, Recalled,
-    StartedTurn, StepStatus, Store, StoreError, SwitchWhy, Switched, TurnEnd, TurnId, TurnResult,
-    TurnState, Via,
+    Agent, AgentId, AgentTurn, Asked, Barred, ConversationId, CutBy, Down, Engine, Failure,
+    FailureKind, Interrupted, KeptBriefing, Line, Message, MessageId, PersonId, ReadyToStart,
+    Recalled, StartedTurn, StepStatus, Store, StoreError, SwitchWhy, Switched, TurnEnd, TurnId,
+    TurnResult, TurnState, Via,
     accounts::{self, model_of},
     agents::agent,
-    approvals, apps, asker, attachments, automations, board, briefing, care,
+    approvals, apps, asker, attachments, audience, automations, board, briefing, care,
     conversations::{is_removed, touch},
     conversing, flows, limits, resting, routines, seen_folders, spending, steering, team, together,
     watches,
@@ -30,6 +30,8 @@ pub enum Next {
     Started(Box<StartedTurn>),
     /// A limit keeps the agent from starting.
     OverLimit(ConversationId),
+    /// Who it is for does not use the bot.
+    Barred(Barred),
 }
 
 impl Store {
@@ -76,6 +78,9 @@ impl Store {
             let Some((id, conversation_id, agent_id, asked)): Option<(_, _, _, bool)> = next else {
                 return Ok(None);
             };
+            if let Some(barred) = audience::bar(connection, TurnId(id), at)? {
+                return Ok(Some(Next::Barred(barred)));
+            }
             if spending::over(connection, Some(&agent_id), at)?.is_some() {
                 let sql = "UPDATE turns SET state = 'limit' WHERE id = ?1";
                 connection.prepare_cached(sql)?.execute([TurnId(id).0])?;
@@ -740,7 +745,7 @@ pub(crate) fn begin(
             switched,
             asked: team::asked_by(connection, answer_seq)?,
             news: watches::news_in(connection, id)?.map(Box::new),
-            ..Message::blank(answer_id, Some(agent_id.clone()), at)
+            ..Message::plain(answer_id, Some(agent_id.clone()), at, String::new())
         },
         errand,
         step,

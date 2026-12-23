@@ -1,5 +1,6 @@
 //! Decides who answers, runs the turns and tells what happens. It knows nothing about HTTP.
 
+mod access;
 mod accounts;
 mod acp_tools;
 mod adjusting;
@@ -22,6 +23,7 @@ mod cheap;
 mod checks;
 mod choose;
 mod connectors;
+mod contacts;
 mod conversations;
 mod conversing;
 mod day;
@@ -31,6 +33,7 @@ mod documents;
 mod engines;
 mod error;
 mod event;
+mod family_note;
 mod flows;
 mod folders;
 mod gate;
@@ -114,7 +117,7 @@ use anarchy_platform::files;
 use anarchy_store::{
     Agent, AgentId, Answer, ApprovalId, Askers, Attachment, Call, Chosen, Conversation,
     ConversationId, ConversationSummary, DEEPEST, Engine, MessageId, NewMessage, Page, PersonId,
-    PersonName, Picked, Profile, Project, ProjectId, Quote, Sent, Store, StoreError, TurnId,
+    PersonName, Picked, Profile, Project, ProjectId, Quote, Sent, Sight, Store, StoreError, TurnId,
     model_of,
 };
 use anarchy_tools::{Fetcher, Http, TELEGRAM_API, WHATSAPP_API, text::is_hidden};
@@ -132,7 +135,7 @@ pub use acp_tools::{
     AddedTool, InstallFailure, InstallStep, Installation, ToolOffer, ToolTrial, ToolsStatus,
 };
 pub use adjusting::{Look, Setting};
-pub use agent_browser::Browsing;
+pub use agent_browser::{Browsing, bot_of_profile};
 pub use anarchy_store::{Looking, Pace};
 pub use anarchy_tools::{LinkCard, ServiceProblem};
 pub use anarchy_voice::{
@@ -150,6 +153,7 @@ pub use calls::{CallControl, CallEnd, CallNews, CallState, CallTimes, Caller};
 pub use care::{Change, Heir, Retiring};
 pub use changes::{Changes, DiffLine, FileChange, LineKind};
 pub use choose::choose;
+pub use contacts::MuteSpan;
 pub use defaults::{Account, BotDefaults, BotWays, FileUse, Followers, Way, Ways};
 pub use engines::{AccountFolders, Programs};
 pub use error::CoreError;
@@ -166,6 +170,7 @@ pub use mail::{
 pub use notices::{NoticeStatus, TelegramStatus, WhatsappStatus};
 pub use offered::{Offered, OfferedSkill};
 pub use patience::{Patience, Retries, Summaries};
+pub use people::Several;
 pub use providers::ProviderProblem;
 pub use quotas::{AccountLimit, LimitState, WindowLimit};
 pub use ready_bots::{READY_BOTS, ReadyBot, Shelf};
@@ -632,8 +637,8 @@ impl Core {
         Ok(self.inner.store.agents().await?)
     }
 
-    /// The caller makes the id, so that asking again after a lost answer is harmless. `maker` is
-    /// the person who asked for it.
+    /// A bot of `owner`. The caller makes the id, so that asking again after a lost answer is
+    /// harmless.
     ///
     /// # Errors
     ///
@@ -642,11 +647,11 @@ impl Core {
         &self,
         id: AgentId,
         profile: Profile,
-        maker: Option<PersonId>,
+        owner: Option<PersonId>,
     ) -> Result<(), CoreError> {
         let profile = checked(profile).await?;
         let store = &self.inner.store;
-        store.create_agent(id, profile, maker, now()).await?;
+        store.create_agent(id, profile, owner, now()).await?;
         self.inner.tell(Event::Workspace);
         Ok(())
     }
@@ -683,9 +688,14 @@ impl Core {
             self.inner.signals(turn).await.stop.cancel();
         }
         self.inner.turns_ended();
-        // What it was signed in to goes with it.
-        if let Err(error) = self.inner.browsers.forget(&id.to_string()).await {
-            log("could not erase the browser of an agent", &error);
+        // What it was signed in to goes with it, for everyone.
+        self.inner
+            .forget_browsers(|pair| pair.agent_id == id)
+            .await?;
+        for name in [id.to_string(), format!("{id}@")] {
+            if let Err(error) = self.inner.browsers.forget(&name).await {
+                log("could not erase the browser of an agent", &error);
+            }
         }
         // The line moved where nothing was running for it to tell by itself.
         for conversation_id in removal.left_line {
@@ -703,8 +713,9 @@ impl Core {
     pub async fn conversations(
         &self,
         project_id: ProjectId,
+        sight: Sight,
     ) -> Result<Vec<ConversationSummary>, CoreError> {
-        Ok(self.inner.store.conversations(project_id).await?)
+        Ok(self.inner.store.conversations(project_id, sight).await?)
     }
 
     /// A conversation with its latest messages.
@@ -782,10 +793,14 @@ impl Core {
         unkept_of: Option<PersonId>,
     ) -> Result<(), CoreError> {
         let message = accepted(request)?;
-        let agents = self.inner.store.agents().await?;
+        let agents = self.inner.team_of(Some(sender(&message))).await?;
         agent_ids.retain(|id| agents.iter().any(|agent| agent.id == *id && !agent.removed));
         let (answering, answered) = answering(&message.text, &agents, &agent_ids, None);
-        let uses = self.inner.picked(&agents, &agent_ids, message.uses).await?;
+        let person = Some(sender(&message));
+        let uses = self
+            .inner
+            .picked(person, &agents, &agent_ids, message.uses)
+            .await?;
         let message = NewMessage {
             answered,
             uses,
@@ -837,9 +852,10 @@ impl Core {
     pub async fn send_typed(&self, id: ConversationId, request: Request) -> Result<(), CoreError> {
         let message = accepted(request)?;
         let inner = &self.inner;
-        let store = &inner.store;
-        let (conversation, agents) =
-            tokio::try_join!(store.conversation(id.clone()), store.agents())?;
+        let (conversation, agents) = tokio::try_join!(
+            inner.store.conversation(id.clone()),
+            inner.team_of(Some(sender(&message))),
+        )?;
         let order = inner.order.lock().await;
         if inner.held_apart(&conversation, &agents, &message).await? {
             return Ok(());
@@ -919,26 +935,32 @@ impl Inner {
     async fn answerers(
         &self,
         id: &ConversationId,
-        text: &str,
+        message: &NewMessage,
     ) -> Result<(Conversation, (Vec<AgentId>, Option<Chosen>)), CoreError> {
         let store = &self.store;
         let (conversation, agents, last) = tokio::try_join!(
             store.conversation(id.clone()),
-            store.agents(),
+            self.team_of(Some(sender(message))),
             store.last_asked(id.clone()),
         )?;
-        let who = answering(text, &agents, &conversation.agent_ids, last.as_ref());
+        let who = answering(
+            &message.text,
+            &agents,
+            &conversation.agent_ids,
+            last.as_ref(),
+        );
         Ok((conversation, who))
     }
 
     async fn send(&self, id: ConversationId, message: NewMessage) -> Result<(), CoreError> {
         let store = &self.store;
-        let (conversation, (answering, answered)) = self.answerers(&id, &message.text).await?;
+        let (conversation, (answering, answered)) = self.answerers(&id, &message).await?;
         let uses = if message.uses.is_empty() {
             message.uses
         } else {
-            let agents = store.agents().await?;
-            self.picked(&agents, &conversation.agent_ids, message.uses)
+            let person = Some(sender(&message));
+            let agents = self.team_of(person.clone()).await?;
+            self.picked(person, &agents, &conversation.agent_ids, message.uses)
                 .await?
         };
         let message = NewMessage {
@@ -979,12 +1001,11 @@ impl Inner {
             message: Box::new(anarchy_store::Message {
                 routine,
                 automation,
-                text: message.text,
                 answered: message.answered,
                 by: message.by,
                 quotes: message.quotes,
                 uses: message.uses,
-                ..anarchy_store::Message::blank(message.id, None, message.at)
+                ..anarchy_store::Message::plain(message.id, None, message.at, message.text)
             }),
         });
         if let Some(agent_ids) = team {
@@ -1069,6 +1090,11 @@ fn answering(
             None,
         ),
     }
+}
+
+/// Who sent a message: the one who takes care of the installation says nothing of themselves.
+fn sender(message: &NewMessage) -> PersonId {
+    message.by.clone().unwrap_or_else(PersonId::owner)
 }
 
 fn accepted(

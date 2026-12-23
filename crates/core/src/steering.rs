@@ -2,7 +2,7 @@
 //! change it.
 
 use anarchy_engine::{Conversation, EngineError};
-use anarchy_store::{AgentId, ConversationId, Line, MessageId, NewMessage, Sent};
+use anarchy_store::{AgentId, ConversationId, Line, MessageId, NewMessage, PersonId, Sent};
 
 use crate::{Core, CoreError, Event, Request, accepted, log, mention, prompt, turn::Draft};
 
@@ -22,8 +22,11 @@ impl Core {
         let inner = &self.inner;
         let message = accepted(request)?;
         let store = &inner.store;
-        let (conversation, agents) =
-            tokio::try_join!(store.conversation(id.clone()), store.agents())?;
+        let by = message.by.clone().unwrap_or_else(PersonId::owner);
+        let (conversation, agents) = tokio::try_join!(
+            store.conversation(id.clone()),
+            inner.team_of(Some(by.clone())),
+        )?;
         if !agents
             .iter()
             .any(|agent| agent.id == agent_id && !agent.removed)
@@ -36,7 +39,7 @@ impl Core {
         }
         called.retain(|called| *called != agent_id);
         let uses = inner
-            .picked(&agents, &conversation.agent_ids, message.uses)
+            .picked(Some(by), &agents, &conversation.agent_ids, message.uses)
             .await?;
         let message = NewMessage { uses, ..message };
 

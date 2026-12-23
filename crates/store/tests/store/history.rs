@@ -27,18 +27,34 @@ async fn messages_are_found_without_case_or_accents_and_by_the_start_of_the_last
         .await?;
 
     for text in ["cobranca", "Cobrança sai", "duas cobr", "vezes c"] {
-        let found = fixture.store.search(text, None).await?;
+        let found = fixture
+            .store
+            .search(text, None, Some(PersonId::owner()))
+            .await?;
         assert_eq!(found.len(), 1, "{text}");
     }
     for text in ["cobr duas", "", " - "] {
-        assert!(fixture.store.search(text, None).await?.is_empty(), "{text}");
+        assert!(
+            fixture
+                .store
+                .search(text, None, Some(PersonId::owner()))
+                .await?
+                .is_empty(),
+            "{text}"
+        );
     }
     // A letter too many or too few is forgiven, since nothing is found as typed.
     for text in ["cobrancas", "obranca"] {
-        let found = fixture.store.search(text, None).await?;
+        let found = fixture
+            .store
+            .search(text, None, Some(PersonId::owner()))
+            .await?;
         assert_eq!(words(&found), ["COBRANÇA"], "{text}");
     }
-    let found = fixture.store.search("cobranca", None).await?;
+    let found = fixture
+        .store
+        .search("cobranca", None, Some(PersonId::owner()))
+        .await?;
     let one = found.first().context("nothing")?;
     assert_eq!(
         (
@@ -77,10 +93,16 @@ async fn a_search_can_stay_in_one_project_and_the_newest_come_first() -> Result<
         .create_conversation(other, later, Vec::new())
         .await?;
 
-    let everywhere = fixture.store.search("prim", None).await?;
+    let everywhere = fixture
+        .store
+        .search("prim", None, Some(PersonId::owner()))
+        .await?;
     let titles: Vec<_> = everywhere.iter().map(|one| one.title.as_str()).collect();
     assert_eq!(titles, ["Loja", "Pix"]);
-    let here = fixture.store.search("prim", Some(elsewhere.id)).await?;
+    let here = fixture
+        .store
+        .search("prim", Some(elsewhere.id), Some(PersonId::owner()))
+        .await?;
     assert_eq!(here.len(), 1);
     Ok(())
 }
@@ -91,9 +113,20 @@ async fn an_answer_is_found_as_it_is_written_and_as_it_ends() -> Result<()> {
     let turn = fixture.writing("rascunho").await?;
     fixture.finish(&turn, done("resposta pronta")).await?;
 
-    assert!(fixture.store.search("rascunho", None).await?.is_empty());
+    assert!(
+        fixture
+            .store
+            .search("rascunho", None, Some(PersonId::owner()))
+            .await?
+            .is_empty()
+    );
     assert_eq!(
-        words(&fixture.store.search("pront", None).await?),
+        words(
+            &fixture
+                .store
+                .search("pront", None, Some(PersonId::owner()))
+                .await?
+        ),
         ["pronta"]
     );
     Ok(())
@@ -103,7 +136,10 @@ async fn an_answer_is_found_as_it_is_written_and_as_it_ends() -> Result<()> {
 async fn a_message_found_long_ago_comes_with_everything_after_it() -> Result<()> {
     let fixture = Fixture::new().await?;
     let latest = fixture.two_latest_after_five().await?;
-    let found = fixture.store.search("primeiro", None).await?;
+    let found = fixture
+        .store
+        .search("primeiro", None, Some(PersonId::owner()))
+        .await?;
     let through = found.first().map(|one| one.message_id.clone());
 
     let older = fixture.before(&latest, through, 1).await?;
@@ -135,7 +171,7 @@ async fn a_month_is_summed_by_day_and_by_agent_where_the_person_is() -> Result<(
         offset_minutes,
     };
 
-    let utc = fixture.store.usage(month("2026-12", 0)).await?;
+    let utc = fixture.store.usage(month("2026-12", 0), None).await?;
     assert_eq!(utc.days.len(), 31);
     assert_eq!(utc.days[..3], [1.0, 6.0, 0.0]);
     assert!((utc.spent_usd - 7.0).abs() < 1e-9);
@@ -145,12 +181,12 @@ async fn a_month_is_summed_by_day_and_by_agent_where_the_person_is() -> Result<(
     // Each one began at 15 and ended when told.
     assert_eq!(nina.took_ms, 3 * FIRST_OF_DECEMBER + 2 * DAY - 45);
 
-    let behind = fixture.store.usage(month("2026-12", -180)).await?;
+    let behind = fixture.store.usage(month("2026-12", -180), None).await?;
     assert_eq!(behind.days[..2], [6.0, 0.0]);
-    let november = fixture.store.usage(month("2026-11", -180)).await?;
+    let november = fixture.store.usage(month("2026-11", -180), None).await?;
     assert_eq!(november.days.len(), 30);
     assert_eq!(november.days[29], 1.0);
-    let empty = fixture.store.usage(month("2025-02", 0)).await?;
+    let empty = fixture.store.usage(month("2025-02", 0), None).await?;
     assert_eq!((empty.days.len(), empty.agents.len()), (28, 0));
     assert_eq!(empty.cached_share, None);
     Ok(())

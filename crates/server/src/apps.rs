@@ -117,12 +117,8 @@ async fn used(
 ) -> Result<ToolReply, CoreError> {
     match name {
         "bots" => {
-            let bots = app.core.agents().await?;
-            let names: Vec<_> = bots
-                .iter()
-                .filter(|bot| !bot.removed && key.bots.contains(&bot.id))
-                .map(|bot| bot.profile.name.as_str())
-                .collect();
+            let bots = app.core.app_bots(&key).await?;
+            let names: Vec<_> = bots.iter().map(|bot| bot.profile.name.as_str()).collect();
             Ok(ToolReply::done(names.join("\n")))
         }
         "ask" => {
@@ -130,10 +126,11 @@ async fn used(
             let (Some(asked), Some(text)) = (asked, text) else {
                 return Ok(ToolReply::failed("Say which bot, and what."));
             };
-            let bots = app.core.agents().await?;
+            // Among those of the key: a name is one only for who sees the bots.
+            let bots = app.core.app_bots(&key).await?;
             let bot = bots
                 .into_iter()
-                .find(|bot| !bot.removed && bot.profile.name.eq_ignore_ascii_case(asked))
+                .find(|bot| bot.profile.name.eq_ignore_ascii_case(asked))
                 .map(|bot| bot.id);
             let ending = app.core.turns_ending();
             let done = app

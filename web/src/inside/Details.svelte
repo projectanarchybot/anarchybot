@@ -41,6 +41,8 @@
 
   const app = useApp()
   const agent = $derived(app.agent(agentId))
+  // Taking it elsewhere and removing it are for who may change it.
+  const mayChange = $derived(app.participates && !agent.useOnly)
   const profile = latest(() => {
     const id = agentId
     return () => app.ask({ type: 'profile', agentId: id })
@@ -123,7 +125,7 @@
     { icon: 'alarmClock', tone: 'blue', name: t.inside.routines, value: count(routines.value?.list.filter((one) => one.agentId === agentId).length), href: agentPartHref(agentId, 'routines') },
     { icon: 'appWindow', tone: 'violet', name: t.inside.pages, value: count(pages.length), href: pages.length === 1 ? livePageHref(pages[0]!.id) : PAGES },
     { icon: 'wallet', tone: 'green', name: t.inside.spent, value: usd(agent.spentUsd ?? 0, agent.spentEstimated), href: USAGE },
-    ...(app.participates ? [{ icon: more.externalLink, tone: 'orange' as const, name: t.inside.takeAlong, onclick: () => (choosing = 'taking') }] : []),
+    ...(mayChange ? [{ icon: more.externalLink, tone: 'orange' as const, name: t.inside.takeAlong, onclick: () => (choosing = 'taking') }] : []),
   ])
   const holds = $derived<Line[]>([
     {
@@ -191,7 +193,7 @@
   {#each groups as group (group.title)}
     <DetailGroup {...group} />
   {/each}
-  {#if app.participates}
+  {#if mayChange}
     <button type="button" class="mt-2 flex h-13.5 flex-none items-center gap-3 rounded-[22px] bg-field px-4 text-left text-16 font-medium text-red-ink mid:h-11 mid:text-14" onclick={() => (choosing = 'removing')}>
       <Icon name="trash" size={20} />{t.form.removeConfirm(agent.name)}
     </button>

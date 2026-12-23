@@ -73,7 +73,7 @@
 </script>
 
 <!-- Who may not change the bot sees how it stands; the server refuses them too. -->
-<fieldset class="flex min-w-0 flex-col" disabled={!app.participates || !profile.value}>
+<fieldset class="flex min-w-0 flex-col" disabled={!app.participates || agent.useOnly || !profile.value}>
   <div class="flex flex-col" role="radiogroup" aria-label={t.inside.modelOf(agent.name)}>
     {#each groups as group (group.name)}
       <h3 class="px-2.5 pt-3 pb-1 text-13 font-medium text-muted">{group.name}</h3>

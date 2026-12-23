@@ -34,13 +34,8 @@ CREATE VIEW spent (started_at, ended_at, agent_id, cost_usd, cost_estimated) AS
     UNION ALL
     SELECT ended_at, ended_at, agent_id, cost_usd, cost_estimated FROM assemblies;
 
--- What a person is told of a bot. Without a row, everything. A request is told whatever it says.
-CREATE TABLE notice_choices (
-    person_id TEXT NOT NULL,
-    agent_id TEXT NOT NULL REFERENCES agents (id) ON DELETE CASCADE,
-    about TEXT NOT NULL CHECK (about IN ('waiting', 'nothing')),
-    PRIMARY KEY (person_id, agent_id)
-) STRICT, WITHOUT ROWID;
+-- "Avisar sobre" of a bot is that bot muted for good, in whole or only of its answers.
+ALTER TABLE mutes ADD COLUMN waiting INTEGER NOT NULL DEFAULT 0;
 
 -- The folders a bot is kept to. Without a row it works as its level says.
 CREATE TABLE agent_folders (

@@ -1,7 +1,7 @@
 //! What is inside a conversation: pinned messages, a question apart, what a person chose of a
 //! bot, its folders and tables, and the model changed from it.
 
-use super::*;
+use super::{people::Joined, *};
 
 fn pin(conversation: &str, message: &str, pinned: bool) -> Value {
     json!({"type": "pin", "conversationId": conversation, "messageId": message, "pinned": pinned})
@@ -166,5 +166,44 @@ async fn another_program_still_knows_what_was_said() -> Result<()> {
     let heard = &view.messages[3].1;
     assert!(heard.contains("o azul"), "{heard}");
     team.running.server.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn what_a_person_does_not_see_or_use_answers_nothing_inside_it() -> Result<()> {
+    let Joined {
+        running,
+        mut owner,
+        mut bia,
+        ..
+    } = Running::with_bia().await?;
+    // What Bia keeps to themselves.
+    let dora = bia.new_agent("Dora").await?;
+    let (table, conversation) = (new_id(), new_id());
+    let columns = json!([{"name": "y", "kind": "text"}]);
+    bia.done(
+        json!({"type": "putTable", "id": table, "agentId": dora, "name": "x", "columns": columns}),
+    )
+    .await?;
+    bia.done(create(&conversation, &dora, "echo ok")).await?;
+
+    for asked in [
+        json!({"type": "table", "id": table}),
+        json!({"type": "removeRows", "tableId": table, "ids": [1]}),
+        json!({"type": "pins", "conversationId": conversation}),
+    ] {
+        assert_eq!(owner.refusal(asked.clone()).await?.1, "missing", "{asked}");
+    }
+    let tables = json!({"type": "tables", "agentId": dora});
+    assert_eq!(owner.reply_to(tables, "tables").await?, json!([]));
+
+    // A bot of the owner that Bia does not use is not changed from anywhere.
+    let nina = owner.new_agent("Nina").await?;
+    owner
+        .done(json!({"type": "setBotPeople", "agentId": nina, "audience": "mine", "people": []}))
+        .await?;
+    let model = json!({"type": "setModel", "agentId": nina, "engine": "claude", "model": "haiku", "care": "fast"});
+    assert_eq!(bia.refusal(model).await?.1, "missing");
+    running.server.shutdown().await;
     Ok(())
 }

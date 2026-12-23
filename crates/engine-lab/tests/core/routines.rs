@@ -34,7 +34,10 @@ pub(super) async fn save(team: &Team, plan: &RoutinePlan) -> Result<()> {
 }
 
 pub(super) async fn kept(team: &Team) -> Result<Routine> {
-    let mut routines = team.core.routines(team.project_id.clone()).await?;
+    let mut routines = team
+        .core
+        .routines(team.project_id.clone(), Some(PersonId::owner()))
+        .await?;
     routines.pop().context("no routine")
 }
 

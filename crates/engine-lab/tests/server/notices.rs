@@ -224,6 +224,32 @@ async fn a_request_and_a_message_go_through_telegram() -> Result<()> {
 }
 
 #[tokio::test]
+async fn a_muted_bot_tells_nothing_but_what_it_asks() -> Result<()> {
+    let (fake, mut team) = away_and_tied().await?;
+    let nina = team.nina.clone();
+    let mute =
+        |lasting: Value| json!({"type": "mute", "kind": "bot", "id": nina, "lasting": lasting});
+    team.tab.done(mute(json!("hour"))).await?;
+    team.answered("echo calado").await?;
+    tokio::time::sleep(SETTLED).await;
+
+    team.tab.done(mute(Value::Null)).await?;
+    team.answered("echo de volta").await?;
+    // Notices go one at a time, in order: the first after the tying is of the second answer.
+    let told = fake.called("sendMessage", 2).await?;
+    assert_eq!(told["text"], "Nina: Respondeu");
+
+    team.tab.done(mute(json!("always"))).await?;
+    team.tab
+        .done(create(&new_id(), &team.nina, "use bash make"))
+        .await?;
+    let asked = fake.called("sendMessage", 3).await?;
+    ensure!(asked["reply_markup"].is_object(), "{asked}");
+    team.running.server.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test]
 async fn nothing_is_sent_about_what_a_tab_shows() -> Result<()> {
     let (fake, mut team) = away_and_tied().await?;
     let watched = new_id();

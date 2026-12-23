@@ -77,14 +77,14 @@ impl Store {
         &self,
         token_hash: [u8; 32],
         expired: i64,
-    ) -> Result<Option<(Browser, Role)>, StoreError> {
+    ) -> Result<Option<(Browser, Role, bool)>, StoreError> {
         self.read(move |connection| {
-            let sql = "SELECT b.id, b.name, b.seen_at, b.person_id, p.role
+            let sql = "SELECT b.id, b.name, b.seen_at, b.person_id, p.role, p.answers
                 FROM browsers b JOIN people p ON p.id = b.person_id
                 WHERE b.token_hash = ?1 AND b.seen_at > ?2 AND p.removed_at IS NULL";
             let mut query = connection.prepare_cached(sql)?;
             let found = query.query_row(params![token_hash, expired], |row| {
-                Ok((read_browser(row)?, row.get(4)?))
+                Ok((read_browser(row)?, row.get(4)?, row.get(5)?))
             });
             Ok(found.optional()?)
         })

@@ -86,9 +86,43 @@ begin
   Result := Running;
 end;
 
+{ Whether this program runs: it cannot be written over then. }
+function InUse(Name: String): Boolean;
+var
+  Path: String;
+  Held: TFileStream;
+begin
+  Result := False;
+  Path := ExpandConstant('{app}\') + Name;
+  if FileExists(Path) then
+    try
+      Held := TFileStream.Create(Path, fmOpenReadWrite or fmShareExclusive);
+      Held.Free;
+    except
+      Result := True;
+    end;
+end;
+
+{ Stops the server, waiting for one that is still starting, which is not there to be stopped yet.
+  True when one was running. }
+function StopWhatRuns(): Boolean;
+var
+  Left: Integer;
+begin
+  Result := Stop();
+  for Left := 1 to 50 do
+  begin
+    if not (InUse('anarchy-bot.exe') or InUse('anarchy-botw.exe')) then
+      Break;
+    Sleep(300);
+    if Stop() then
+      Result := True;
+  end;
+end;
+
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
-  Running := Stop();
+  Running := StopWhatRuns();
   Result := '';
 end;
 
@@ -108,7 +142,7 @@ var
 begin
   if Step = usUninstall then
   begin
-    Stop();
+    StopWhatRuns();
     RegDeleteValue(HKCU, RunKey, 'anarchy-bot');
   end;
   if Step = usPostUninstall then

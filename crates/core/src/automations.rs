@@ -224,10 +224,11 @@ impl Inner {
         let agents: Vec<_> = plan.steps.iter().map(|step| &step.agent_id).collect();
         if let Some(reason) = self.gone(agents, &project_id).await? {
             self.store.turn_off_automation(id, reason).await?;
-            self.automation_off(name, false);
+            self.automation_off(name, false, person_id);
             return Ok(());
         }
         let conversation_id = ConversationId::random();
+        let owner = person_id.clone();
         let opened = self
             .opened(project_id, person_id, plan, conversation_id.clone(), &data)
             .await?;
@@ -244,16 +245,19 @@ impl Inner {
             Taken::Gone => {}
             Taken::TooOften => {
                 drop(order);
-                self.automation_off(name, true);
+                self.automation_off(name, true, owner);
             }
         }
         Ok(())
     }
 
-    fn automation_off(&self, name: String, too_often: bool) {
+    fn automation_off(&self, name: String, too_often: bool, person: PersonId) {
         self.tell(Event::Automations);
-        self.notices
-            .happened(Happened::AutomationOff { name, too_often });
+        self.notices.happened(Happened::AutomationOff {
+            name,
+            too_often,
+            person,
+        });
     }
 
     /// A run about to begin: its message, and a copy of the file the event is about.

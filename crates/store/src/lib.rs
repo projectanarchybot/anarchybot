@@ -3,6 +3,7 @@
 //! One thread writes and groups what arrives together; reads use connections of their own. Every
 //! rule that keeps the queue right lives in the database itself: see `migrations`.
 
+mod access;
 mod accounts;
 mod acp_tools;
 mod adjustments;
@@ -14,6 +15,7 @@ mod arrangement;
 mod asked;
 mod asker;
 mod attachments;
+mod audience;
 mod automations;
 mod away;
 mod backup;
@@ -29,6 +31,7 @@ mod chats;
 mod checks;
 mod connector_use;
 mod connectors;
+mod contacts;
 mod conversations;
 mod conversing;
 mod day;
@@ -37,6 +40,7 @@ mod documents;
 mod engine_versions;
 mod error;
 mod facts;
+mod family_notes;
 mod files;
 mod flows;
 mod folders;
@@ -55,7 +59,7 @@ mod memory;
 mod model_changes;
 mod moments;
 mod moving;
-mod notice_choices;
+mod named_roles;
 mod notices;
 mod overview;
 mod people;
@@ -72,6 +76,7 @@ mod schema;
 mod search;
 mod secrets;
 mod seen_folders;
+mod shares;
 mod sharing;
 mod sites;
 mod skills;
@@ -102,6 +107,7 @@ use std::{
 use anarchy_platform::files::private_options;
 use rusqlite::Connection;
 
+pub use access::{BotLimits, BotList, May, Named};
 pub use accounts::{Account, Choices, Provider, Via, model_of};
 pub use acp_tools::{AcpRelease, AcpTool};
 pub use adjustments::{Adjusted, Adjusting, Adjustment, Held, Removable};
@@ -110,6 +116,7 @@ pub use approvals::{Ask, Settled};
 pub use apps::{AppAnswer, AppAsk, AppKey};
 pub use arrangement::{Arrangeable, Arrangement, Move, Placed};
 pub use asked::counting;
+pub use audience::{Barred, BotUsers, Paired, UsesBot};
 pub use automations::{
     AFTER, Automation, AutomationPlan, AutomationRun, BEFORE, BOT_DONE, BOT_FAILED, BOT_WAITS,
     CALLED, Compared, Condition, EVENT_CHANGED, EVENT_SOON, FILE_ARRIVED, HOURLY, Happening,
@@ -127,6 +134,7 @@ pub use care::{Held as PausedTurns, NextCard, Record, Retired};
 pub use chats::{Awaiting, Chat, ChatMessage, SEEN_FOR, TelegramBot, WhatsappNumber};
 pub use connector_use::ConnectorUse;
 pub use connectors::Connector;
+pub use contacts::{About, Muted, MutedKind, Shelved};
 pub use conversations::{Removed, Sent};
 pub use conversing::{Picked, Quote, Reacted, Reaction, Sign, Trip, TripKind, Unnamed, UseKind};
 pub use day::{Around, DayKept};
@@ -135,6 +143,7 @@ pub use documents::{Document, DocumentFound};
 pub use engine_versions::EngineVersion;
 pub use error::StoreError;
 pub use facts::{Fact, Former, PIN_ROOM};
+pub use family_notes::FamilyNote;
 pub use files::{make_folder, open_to_agents};
 pub use flows::{
     Flow, FlowRun, FlowStep, NOT_SO, PathStep, RunStep, Starting, StepBrief, StepState, Way,
@@ -160,7 +169,7 @@ pub use memory::{MemoryPage, Origin, PageDraft, PageFound, PageName, PageVersion
 pub use model_changes::ModelChange;
 pub use moments::moments_folder;
 pub use moving::{Forget, ToMove, TypedAgain, copy_to_move, to_move};
-pub use notice_choices::About;
+pub use named_roles::NamedRole;
 pub use notices::{NoticeKinds, NoticePreferences, PushSubscription};
 pub use overview::{Away, Coming, Home, ProjectUse, Ready};
 pub use people::{Invitation, Person, PersonName, PersonTime, Quiet};
@@ -176,6 +185,7 @@ pub use routines::{Check, Fired, Firing, Routine, RoutinePlan, RoutineRun, Rules
 pub use schema::VERSION as SCHEMA_VERSION;
 pub use search::{Found, Transcript, Within};
 pub use secrets::{Sealed, SecretSummary};
+pub use shares::Share;
 pub use sharing::{Arrival, Arriving, free as free_name};
 pub use sites::{CardKept, PersonalData, SitePassword, SiteSecret};
 pub use skills::{
@@ -189,18 +199,18 @@ pub use trust::{Area, Level, Reach, Rule, Trust};
 pub use turns::Next;
 pub use types::{
     AccountId, Agent, AgentId, AgentTurn, Answer, AnswerLength, Answered, Approval, ApprovalId,
-    AskBefore, Asked, AskedBy, Attached, Attachment, AttachmentId, AttachmentKind, AutomationId,
-    AutomationState, Autonomy, Before, BotTableId, BrowserId, CalendarId, CalendarKind, CallId,
-    Care, Cause, Ceiling, Changed, Chosen, Color, ConnectorError, ConnectorId, Conversation,
-    ConversationId, ConversationSummary, CutBy, DEEPEST, Down, Engine, Errand, Exact, FactSubject,
-    Failure, FailureKind, FindingId, FindingKind, FlowId, FlowRunId, FolderId, GroupId, Guard,
-    Interrupted, InvalidId, InvitationId, ItemId, Language, Learned, Line, LivePageId, MadeFile,
-    MailAccountId, MailDraftId, Manner, Message, MessageId, NewMessage, NoteId, NoticeWay,
-    OffReason, Page, PageId, PersonId, Persona, Place, Profile, Project, ProjectId, ProposalId,
-    Proposed, ProviderId, ReadyToStart, Removal, Role, RoutineId, RunState, SecretId, Shape, Site,
-    SitePasswordId, SkillIcon, SkillId, SourceError, SourceKind, Stage, StartedTurn, Step,
-    StepKind, StepStatus, Subject, SwitchWhy, Switched, Teamwork, Times, Tools, TurnEnd, TurnId,
-    TurnResult, TurnState, Usage, WaitId, Why,
+    AskBefore, Asked, AskedBy, Attached, Attachment, AttachmentId, AttachmentKind, Audience,
+    AutomationId, AutomationState, Autonomy, Before, BotTableId, BrowserId, CalendarId,
+    CalendarKind, CallId, Care, Cause, Ceiling, Changed, Chosen, Color, ConnectorError,
+    ConnectorId, Conversation, ConversationId, ConversationSummary, CutBy, DEEPEST, Down, Engine,
+    Errand, Exact, FactSubject, Failure, FailureKind, FindingId, FindingKind, FlowId, FlowRunId,
+    FolderId, GroupId, Guard, Interrupted, InvalidId, InvitationId, ItemId, Language, Learned,
+    Line, LivePageId, MadeFile, MailAccountId, MailDraftId, Manner, Message, MessageId, NewMessage,
+    NoteId, NoticeWay, OffReason, Page, PageId, PersonId, Persona, Place, Profile, Project,
+    ProjectId, ProposalId, Proposed, ProviderId, ReadyToStart, Removal, Role, RoleId, RoutineId,
+    RunState, SecretId, Shape, Site, SitePasswordId, SkillIcon, SkillId, SourceError, SourceKind,
+    Stage, StartedTurn, Step, StepKind, StepStatus, Subject, SwitchWhy, Switched, Teamwork, Times,
+    Tools, TurnEnd, TurnId, TurnResult, TurnState, Usage, WaitId, Why,
 };
 pub use usage::{AgentUsage, Month, MonthUsage, SourceUsage};
 pub use waits::{NewWait, Wait, Woken};

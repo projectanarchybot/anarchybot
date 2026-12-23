@@ -9,7 +9,8 @@ use std::{
 
 use anarchy_store::{
     AgentId, ApprovalId, Chat, ChatMessage, ConnectorError, ConversationId, Item, ItemFilter,
-    ItemId, Language, MessageId, NoticeWay, PersonId, Role, SEEN_FOR, StoreError, TELEGRAM,
+    ItemId, Language, May, MessageId, Named, NoticeWay, PersonId, Role, SEEN_FOR, StoreError,
+    TELEGRAM,
 };
 use anarchy_tools::{ChatError, Inbound, Messenger, Said, SentFile, read_notification, signed_by};
 use serde_json::Map;
@@ -437,7 +438,7 @@ impl Inner {
             voice,
         } = written;
         let (way, person) = (chat.way, chat.person.clone());
-        let agents = self.store.agents().await?;
+        let agents = self.team_of(Some(person.clone())).await?;
         // A bot called by its name at the start is the one that answers.
         let called = agents
             .iter()
@@ -515,7 +516,7 @@ impl Inner {
                 let modes = self.store.modes().await?;
                 let theirs = modes.into_iter().find(|mode| mode.person_id == chat.person);
                 let assistant = theirs.and_then(|mode| mode.assistant_id);
-                let agents = self.store.agents().await?;
+                let agents = self.team_of(Some(chat.person.clone())).await?;
                 let there =
                     |id: &AgentId| agents.iter().any(|agent| agent.id == *id && !agent.removed);
                 assistant.filter(there).or_else(|| {
@@ -566,6 +567,9 @@ impl Inner {
         }
         let message_id = said.message_id.as_deref();
         let (answer, done) = match meant {
+            Meant::Request(id, ..) if !self.may_press(&chat.person, &id).await? => {
+                (Some(words.read_only), false)
+            }
             Meant::Request(id, answer, way) => {
                 let open = open_requests(self).await?.contains(&id);
                 if open {
@@ -605,6 +609,13 @@ impl Inner {
             let _ = service.unbutton(&chat.chat, message_id).await;
         }
         Ok(())
+    }
+
+    /// A button stays where it was sent: what the person may do is asked again as it is pressed.
+    async fn may_press(&self, person: &PersonId, id: &ApprovalId) -> Result<bool, CoreError> {
+        let things = vec![Named::Approval(id.clone())];
+        let may = self.store.may(person.clone(), things).await?;
+        Ok(may.first() != Some(&May::Nothing) && self.store.answers(person.clone()).await?)
     }
 
     async fn sent(&self, chat: &Chat, id: &ApprovalId) -> Result<bool, CoreError> {

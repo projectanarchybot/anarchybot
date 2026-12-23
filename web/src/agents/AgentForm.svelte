@@ -30,6 +30,7 @@
   import DeedsCard from '../deeds/DeedsCard.svelte'
   import MadeTabs from '../live-pages/MadeTabs.svelte'
   import BotRoutines from './BotRoutines.svelte'
+  import BotUseCard from './BotUseCard.svelte'
   import LimitCard from './LimitCard.svelte'
   import LookPicker from './LookPicker.svelte'
   import ModelChoice from './ModelChoice.svelte'
@@ -67,6 +68,8 @@
   const others = $derived(choosable(workspace.agents).filter((other) => other.id !== agentId))
   const working = $derived(atWork(workspace, agentId))
   const assistant = $derived(agentId === app.assistantId)
+  /** A bot lent only to be used is not changed, as who only reads changes none. */
+  const mayChange = $derived(app.participates && !agent.useOnly)
   const talked = $derived(persona !== undefined && talk !== talkOf(persona))
   const dirty = $derived(saved !== undefined && draft !== undefined && (talked || !sameProfile(draft, saved)))
   const latest = $derived(workspace.conversations.find((one) => one.agentIds.length === 1 && one.agentIds[0] === agentId))
@@ -176,8 +179,8 @@
         <IconButton icon={more.arrowLeft} label={t.back} size={44} iconSize={20} href={back} />
         <!-- A phone says the name under the header, beside the face. -->
         {#if narrow.current}<span class="flex-1"></span>{:else}<h1 class="min-w-0 flex-1 truncate text-18 font-semibold">{saved?.name || t.form.newAgent}</h1>{/if}
-        {#if app.participates && !isNew}
-          {@render talkTo()}
+        {#if app.participates && !isNew}{@render talkTo()}{/if}
+        {#if mayChange && !isNew}
           <BotMore
             {agent}
             main={assistant}
@@ -188,7 +191,7 @@
             onretired={() => location.replace(app.advanced ? AGENTS : CHATS)}
           />
         {/if}
-        {#if app.participates && narrow.current}{@render saveButton()}{/if}
+        {#if mayChange && narrow.current}{@render saveButton()}{/if}
       </header>
       {#if !isNew}<MadeTabs {agentId} shown="profile" />{/if}
 
@@ -209,7 +212,7 @@
           {#await fromFile() then { default: FromFile }}<FromFile elsewhere />{/await}
         {/if}
 
-        <fieldset class="contents" disabled={!app.participates}>
+        <fieldset class="contents" disabled={!mayChange}>
         <div class="flex flex-none flex-col gap-8 @min-[760px]:flex-1 @min-[760px]:flex-row">
           <div class="flex min-w-0 flex-col gap-4.5 @min-[760px]:w-105 @min-[760px]:flex-none">
             <section class="flex flex-col items-center gap-4.5 rounded-[28px] bg-field p-6 max-mid:p-4">
@@ -268,6 +271,9 @@
               />
             {/if}
             <ToolList bind:tools={draft.tools} connectors={app.settings?.connectors ?? []} />
+            {#if !isNew && workspace.people}
+              <BotUseCard {workspace} {agentId} name={saved?.name || agent.name} />
+            {/if}
             {#if !isNew}
               <div data-part="routines" {@attach sought}><BotRoutines {agentId} /></div>
               <DeedsCard {agentId} />
@@ -297,10 +303,10 @@
             <span class="flex-1"></span>
             <div class="flex flex-wrap items-center justify-end gap-2">
               <span class="text-13 text-muted" role="status">{justSaved && !dirty ? t.form.saved : ''}</span>
-              {#if app.participates && !isNew}
+              {#if mayChange && !isNew}
                 <Button look="quiet" class="h-11 px-4" onclick={() => (removing = true)}>{t.form.removeConfirm(agent.name)}</Button>
               {/if}
-              {#if app.participates && !narrow.current}{@render saveButton()}{/if}
+              {#if mayChange && !narrow.current}{@render saveButton()}{/if}
             </div>
           </div>
         </div>
