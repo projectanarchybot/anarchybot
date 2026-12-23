@@ -2,11 +2,20 @@ import type { Attachment } from 'svelte/attachments'
 
 const NEAR_THE_END = 48
 
+/** Holds what is being read in its place while what is above it changes height. */
+export type Keeper = {
+  /** `false` when it has nothing to hold on to. */
+  restore(): boolean
+  hold(message: HTMLElement): void
+}
+
 /**
  * Keeps the end of the conversation in view while text arrives, until the person scrolls up to read.
  * Runs after the browser has measured the page and before it paints, so it never forces a second measure.
  */
 export class Follower {
+  /** Only in a long conversation, where messages take their height as they come into sight. */
+  keeper: Keeper | undefined
   #pinned = $state(true)
   #height = 0
   #top = 0
@@ -33,6 +42,7 @@ export class Follower {
   show(message: HTMLElement): void {
     this.#pinned = false
     message.scrollIntoView({ block: 'center' })
+    this.keeper?.hold(message)
     if (!this.#scroller) return
     // What is above it is already in place: nothing is left to make up for.
     this.#first = this.#firstNow()
@@ -50,7 +60,7 @@ export class Follower {
       const height = scroller.scrollHeight
       const first = this.#firstNow()
       if (this.#pinned) scroller.scrollTop = height
-      else if (first !== this.#first) scroller.scrollTop += height - this.#height
+      else if (!this.keeper?.restore() && first !== this.#first) scroller.scrollTop += height - this.#height
       this.#first = first
       this.#height = height
     }

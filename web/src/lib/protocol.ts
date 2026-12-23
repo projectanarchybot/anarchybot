@@ -501,7 +501,21 @@ export const LARGEST_FILE = 25 * 1024 * 1024
 /** A file on its way to the server, as this tab sees it. */
 export type Upload = { id: number; name: string; bytes: number; sent: number; refusal?: Reason; done?: true }
 
-export type Conversation = {
+/** Where the person stopped, told when they come back after days. */
+export type Recap = { text: string; at: number; /** The last message it covers: what follows is new. */ after: string }
+/** A place of a conversation one can jump to. */
+export type Topic = { messageId: string; at: number; text: string }
+
+/** What a long conversation has beside its messages. */
+export type Beside = {
+  recap?: Recap
+  /** The message that waits for the person to say whether it is of another subject. */
+  offer?: string
+  /** The conversation this one was separated from. */
+  from?: { id: string; title: string }
+}
+
+export type Conversation = Beside & {
   id: string
   title: string
   agentIds: string[]
@@ -1236,6 +1250,8 @@ export type ConversationEvent =
   | { type: 'removed'; conversationId: string }
   /** A message taken away: the run that wrote it found nothing to tell. */
   | { type: 'gone'; conversationId: string; messageId: string }
+  /** A message was offered to be taken apart, to whoever wrote it (`by`), or no longer waits for that. */
+  | { type: 'offer'; conversationId: string; messageId: string; state: 'open' | 'kept' | 'separated'; by?: string }
   | { type: 'message'; conversationId: string; message: Message }
   | { type: 'text'; conversationId: string; messageId: string; text: string }
   | { type: 'step'; conversationId: string; messageId: string; step: Step }
@@ -1257,7 +1273,13 @@ type WorkspaceEvent = { type: 'workspace'; workspace: Workspace }
 export type Appearance = { type: 'appearance'; setting: keyof Look; value: string }
 
 /** How the app looks in one browser. */
-export type Look = { theme: 'light' | 'dark' | 'system'; language: Language; letters: 'normal' | 'large' | 'larger' }
+export type Look = {
+  theme: 'light' | 'dark' | 'system'
+  language: Language
+  letters: 'normal' | 'large' | 'larger'
+  /** The apps of the menu as this browser shows it. */
+  menu?: string[]
+}
 
 /** One row under a message. With `before` and `after` it is a change; without, a place to open or, as `examples`, things to ask for. */
 export type Adjustment = { id: string; setting: string; name?: string; before?: string; after?: string; undone: boolean }
@@ -1265,7 +1287,26 @@ export type Adjustment = { id: string; setting: string; name?: string; before?: 
 /** A change that waits for a yes. */
 export type Proposed = { setting: string; name?: string; before: string; after: string }
 
+/** What can be put in order. */
+export type Arrangeable = 'bot' | 'group' | 'app'
+
+/** The order of one person, each list in it. */
+export type Arrangement = {
+  /** Every bot but the main one, the pinned first. Empty until the person moves one. */
+  bots: { id: string; pinned?: boolean }[]
+  /** The pinned groups only: the others go by when they were last used. */
+  groups: string[]
+  /** The apps of the menu. Empty until the person chooses. */
+  apps: string[]
+}
+
+export type Arranged = { type: 'arranged'; order: Arrangement }
+
+/** Where one thing is taken: ahead of `before`, or last. */
+export type Move = { pinned: boolean; before?: string }
+
 export type ServerEvent =
+  | Arranged
   | { type: 'link'; link: Link }
   | { type: 'upload'; conversationId: string; upload: Upload }
   | Refused
@@ -1279,6 +1320,7 @@ export type ServerFrame =
   | ({ type: 'reply'; request: number; error?: string; reason?: Reason } & Partial<ReplyData>)
   | WorkspaceEvent
   | CallNews
+  | Arranged
   | Appearance
   | (ConversationEvent & { seq: number })
 
@@ -1314,6 +1356,10 @@ export type Question =
   | { type: 'removeAgent'; agentId: string }
   /** Everything the program has, or the simple screens, for whoever asks. */
   | { type: 'setMode'; advanced: boolean }
+  /** `pinned` keeps a bot or a group on top, and for an app says whether it is in the menu. */
+  | ({ type: 'arrange'; kind: Arrangeable; id: string } & Move)
+  /** The menu this browser already had, taken when the person has none on the server. */
+  | { type: 'startMenu'; keys: string[] }
   | { type: 'wholeFile'; conversationId: string; path: string }
   /** `way` is the step of a flow to go to, where the person has to choose. */
   | { type: 'answer'; approvalId: string; answer: Answer; text?: string; way?: number }
@@ -1341,6 +1387,11 @@ export type Question =
   | { type: 'testProvider'; id?: string; address: string; key?: string }
   /** What agents asked of one another since `since`, newest first. */
   | { type: 'handoffs'; since: number }
+  | { type: 'topics'; conversationId: string }
+  /** The message offered apart is answered where it was written. */
+  | { type: 'keepHere'; conversationId: string; messageId: string }
+  /** The message offered apart goes to a conversation of its own, and is answered there. */
+  | { type: 'separate'; conversationId: string; messageId: string; newConversationId: string }
   /** A coordinator proposes agents for `goal`. None of them exists until the person creates it. */
   | { type: 'assemble'; goal: string; engine: Engine; model: string }
   | { type: 'stopAssembly' }
@@ -1724,6 +1775,7 @@ type ReplyData = {
   skillVersions: SkillVersion[]
   skillFolder: FoundSkill[]
   handoffs: Handoff[]
+  topics: Topic[]
   proposals: Profile[]
   signIn: SignInNext
   people: People
@@ -1855,6 +1907,7 @@ export const ANSWERED_IN = {
   skillVersions: 'skillVersions',
   skillFolder: 'skillFolder',
   handoffs: 'handoffs',
+  topics: 'topics',
   assemble: 'proposals',
   people: 'people',
   invite: 'link',

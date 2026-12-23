@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { MarkdownStream } from '../lib/markdown'
+  import { parse } from '../lib/markdown-blocks'
   import { t } from '../lib/page-texts'
   import type { Attachment } from '../lib/protocol'
   import { tableOf } from '../lib/table'
@@ -18,10 +18,7 @@
     const answer = await fetch(`/files/${of.id}`)
     if (!answer.ok) throw new Error(String(answer.status))
     const written = await answer.text()
-    const markdown = new MarkdownStream()
-    markdown.push(of.name.endsWith('.csv') ? tableOf(written) : written)
-    markdown.close()
-    return markdown.settled
+    return parse(of.name.endsWith('.csv') ? tableOf(written) : written)
   }
 
   const read = $derived(blocks(file))

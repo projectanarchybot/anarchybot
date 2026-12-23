@@ -4,6 +4,7 @@ mod accounts;
 mod adjusting;
 mod agent_browser;
 mod approvals;
+mod arranging;
 mod assemble;
 mod assistant;
 mod attachments;
@@ -31,6 +32,7 @@ mod import;
 mod items;
 mod limits;
 mod logins;
+mod long;
 mod long_results;
 mod mail;
 mod memory;
@@ -114,6 +116,7 @@ pub use engines::{AccountFolders, Programs};
 pub use error::CoreError;
 pub use event::{Activity, ActivityState, Event};
 pub use items::{ItemInput, forget_sealed};
+pub use long::Offer;
 pub use mail::{
     Contact, DraftInput, MailAccountSummary, MailHead, MailList, MailMessage, NewMailAccount,
 };
@@ -317,6 +320,9 @@ struct Inner {
     watched_origin: Option<String>,
     /// Held from a change until it is told, so that events come in the order things happened.
     order: Mutex<()>,
+    /// Held while the order of a person is changed or read and then told, so that what is told
+    /// last is what is kept.
+    arranging: Mutex<()>,
     /// Something new may be waiting in the queue.
     wake: Notify,
     /// Where the coordinator, which has no project, runs.
@@ -422,6 +428,7 @@ impl Core {
             ),
             events: broadcast::Sender::new(EVENT_QUEUE),
             order: Mutex::default(),
+            arranging: Mutex::default(),
             wake: Notify::new(),
             ended: watch::Sender::new(()),
             browsers: settings.browsing.start()?,
@@ -715,6 +722,26 @@ impl Core {
         self.inner.send(id, accepted(request)?).await
     }
 
+    /// [`Core::send`] of what was just typed: in a long conversation, one that seems to be of
+    /// another subject waits for the person to say where it is answered.
+    ///
+    /// # Errors
+    ///
+    /// Fails as [`Core::send`] does.
+    pub async fn send_typed(&self, id: ConversationId, request: Request) -> Result<(), CoreError> {
+        let message = accepted(request)?;
+        let inner = &self.inner;
+        let store = &inner.store;
+        let (conversation, agents) =
+            tokio::try_join!(store.conversation(id.clone()), store.agents())?;
+        let order = inner.order.lock().await;
+        if inner.held_apart(&conversation, &agents, &message).await? {
+            return Ok(());
+        }
+        drop(order);
+        inner.send(id, message).await
+    }
+
     /// Stops what an agent is doing in a conversation, and what it was going to do.
     ///
     /// # Errors
@@ -782,19 +809,25 @@ impl Inner {
         Ok(())
     }
 
-    async fn send(&self, id: ConversationId, message: NewMessage) -> Result<(), CoreError> {
+    /// Who is to answer what is written in a conversation now, as [`answering`] says it.
+    async fn answerers(
+        &self,
+        id: &ConversationId,
+        text: &str,
+    ) -> Result<(Conversation, (Vec<AgentId>, Option<Chosen>)), CoreError> {
         let store = &self.store;
         let (conversation, agents, last) = tokio::try_join!(
             store.conversation(id.clone()),
             store.agents(),
             store.last_asked(id.clone()),
         )?;
-        let (answering, answered) = answering(
-            &message.text,
-            &agents,
-            &conversation.agent_ids,
-            last.as_ref(),
-        );
+        let who = answering(text, &agents, &conversation.agent_ids, last.as_ref());
+        Ok((conversation, who))
+    }
+
+    async fn send(&self, id: ConversationId, message: NewMessage) -> Result<(), CoreError> {
+        let store = &self.store;
+        let (conversation, (answering, answered)) = self.answerers(&id, &message.text).await?;
         let message = NewMessage {
             answered,
             ..message

@@ -134,6 +134,15 @@ impl Files {
         Ok(())
     }
 
+    /// Takes away the file of an attachment that went elsewhere.
+    pub(crate) async fn remove(
+        &self,
+        conversation_id: &ConversationId,
+        attachment: &Attachment,
+    ) -> io::Result<()> {
+        remove_if_there(&self.path(conversation_id, attachment)).await
+    }
+
     /// What the person called the file at a path, when it is one of these.
     pub(crate) fn name_at<'a>(
         &self,

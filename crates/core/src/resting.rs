@@ -15,7 +15,7 @@ use std::{
 use anarchy_engine::{
     Conversation, Decision, EngineError, EngineEvent, ToolReply, TurnOutcome, TurnStatus,
 };
-use anarchy_store::{Engine, Resting, StartedTurn, StoreError, TurnResult, Via};
+use anarchy_store::{Engine, Notes, Resting, StartedTurn, StoreError, TurnResult, Via};
 use tokio::time::timeout;
 
 use crate::{Event, Inner, log, notices::Happened, now, turn::usage_of};
@@ -23,7 +23,15 @@ use crate::{Event, Inner, log, notices::Happened, now, turn::usage_of};
 const ASK: &str = "This conversation has gone quiet. Write the notes you would need to take it up \
     again later, for yourself: what is being worked on, what was found out, what is still open, and \
     the names, numbers and dates that matter. What you did and what the person answered are kept \
-    apart, so do not retell them at length. Use no tool. At most 600 words.";
+    apart, so do not retell them at length. Use no tool. At most 600 words. Then write a line \
+    with only === FOR THE PERSON ===, and after it, for the person to read on coming back, at \
+    most two short sentences in the language they write in, plain and without formatting: what \
+    was settled and what is still open.";
+
+/// What separates the notes from what the person reads of them.
+const FOR_THE_PERSON: &str = "=== FOR THE PERSON ===";
+/// Longer than two short lines is not what was asked for.
+const RECAP_CHARS: usize = 240;
 
 fn millis(time: Duration) -> i64 {
     i64::try_from(time.as_millis()).unwrap_or(i64::MAX)
@@ -114,7 +122,7 @@ impl Inner {
     async fn write_notes(
         self: &Arc<Self>,
         resting: &Resting,
-    ) -> Result<Option<(Option<String>, TurnOutcome)>, EngineError> {
+    ) -> Result<Option<(Option<Notes>, TurnOutcome)>, EngineError> {
         let Some(access) = self.access_of(&resting.via) else {
             return Ok(None);
         };
@@ -141,10 +149,25 @@ impl Inner {
                 }
                 EngineEvent::Done(outcome) => {
                     let whole = outcome.status == TurnStatus::Completed && !notes.trim().is_empty();
-                    return Ok(Some((whole.then_some(notes), outcome)));
+                    return Ok(Some((whole.then(|| apart(&notes)), outcome)));
                 }
                 _ => {}
             }
         }
+    }
+}
+
+fn apart(written: &str) -> Notes {
+    let (own, rest) = written.split_once(FOR_THE_PERSON).unwrap_or((written, ""));
+    let lines: Vec<&str> = rest
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .take(2)
+        .collect();
+    let recap: String = lines.join(" ").chars().take(RECAP_CHARS).collect();
+    Notes {
+        own: own.trim_end().to_owned(),
+        recap: Some(recap).filter(|recap| !recap.is_empty()),
     }
 }

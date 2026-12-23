@@ -20,6 +20,9 @@ pub struct Look {
     pub language: String,
     /// `normal`, `large` or `larger`.
     pub letters: String,
+    /// The apps its menu shows before the person arranges it, which only the screen knows.
+    #[serde(default)]
+    pub menu: Vec<String>,
 }
 
 #[derive(Debug, Default)]

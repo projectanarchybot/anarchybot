@@ -6,13 +6,14 @@
   import { conversationHref } from '../lib/route'
   import ApprovalCard from '../conversation/ApprovalCard.svelte'
   import Composer from '../conversation/Composer.svelte'
+  import { describe, doing } from '../conversation/describe'
   import Alert from '../ui/Alert.svelte'
   import Bot from '../ui/Bot.svelte'
   import Button from '../ui/Button.svelte'
   import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
   import type { IconSource } from '../ui/icons'
-  import { parsePage } from '../lib/markdown'
+  import { parse } from '../lib/markdown-blocks'
   import Markdown from '../ui/Markdown.svelte'
   import { more } from '../ui/moreIcons'
   import Pill from '../ui/Pill.svelte'
@@ -28,7 +29,7 @@
   let writing = $state(false)
   let field = $state<HTMLTextAreaElement>()
 
-  const shown = $derived(parsePage(call.shown))
+  const shown = $derived(parse(call.shown))
   /** Who else is at work while these two talk. */
   const others = $derived(
     conversation.activities.filter((one) => one.state === 'working' && one.agentId !== call.agentId),
@@ -71,13 +72,14 @@
         {const other = $derived(app.agent(activity.agentId))}
         <div class="flex items-center gap-3">
           <Bot agent={other} size={40} state="working" />
-          {const doing = $derived((activity.state === 'working' && activity.step?.target) || other.role)}
           <p class="min-w-0 flex-1">
             {#if narrow.current}
-              <span class="block truncate text-13">{doing}</span>
+              <span class="block truncate text-13">{describe(activity, (id) => app.agent(id)).title}</span>
             {:else}
               <span class="block truncate font-semibold">{other.name}</span>
-              <span class="block truncate text-13 text-green-ink">{doing}</span>
+              <span class="block truncate text-13 text-green-ink">
+                {activity.state === 'working' && activity.step ? doing(activity.step) : other.role}
+              </span>
             {/if}
           </p>
         </div>

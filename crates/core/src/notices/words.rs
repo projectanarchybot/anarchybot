@@ -48,9 +48,11 @@ pub(super) struct Words {
     /// What quiet hours held: one, and after the number of many.
     held: [&'static str; 2],
     /// The settings a bot shows before changing, each by its key.
-    settings: [(&'static str, &'static str); 16],
+    settings: [(&'static str, &'static str); 18],
     /// The values that are words, each as it is kept.
-    values: [(&'static str, &'static str); 14],
+    values: [(&'static str, &'static str); 15],
+    /// Ahead of the name of what something is taken to be before.
+    ahead: &'static str,
     /// Monday first.
     days: [&'static str; 7],
 }
@@ -83,6 +85,12 @@ impl Words {
                     .filter_map(day)
                     .collect::<Vec<_>>()
                     .join(", ");
+            }
+            if let Some(place) = value.strip_prefix("at:") {
+                return format!("{place}º");
+            }
+            if let Some(name) = value.strip_prefix("before:") {
+                return format!("{}{name}", self.ahead);
             }
             let word = self.values.iter().find(|(kept, _)| *kept == value);
             capitalized(word.map_or(value, |(_, word)| word))
@@ -204,6 +212,8 @@ const PT: Words = Words {
         ("routine_bot", "Bot"),
         ("automation", "Automação"),
         ("automation_bot", "Bot"),
+        ("pin", "Fixar"),
+        ("place", "Ordem"),
     ],
     values: [
         ("on", "ligado"),
@@ -220,7 +230,9 @@ const PT: Words = Words {
         ("direct", "direto"),
         ("close", "próximo"),
         ("formal", "formal"),
+        ("last", "por último"),
     ],
+    ahead: "Antes de ",
     days: ["seg", "ter", "qua", "qui", "sex", "sáb", "dom"],
 };
 
@@ -284,6 +296,8 @@ const EN: Words = Words {
         ("routine_bot", "Bot"),
         ("automation", "Automation"),
         ("automation_bot", "Bot"),
+        ("pin", "Pin"),
+        ("place", "Order"),
     ],
     values: [
         ("on", "on"),
@@ -300,7 +314,9 @@ const EN: Words = Words {
         ("direct", "direct"),
         ("close", "close"),
         ("formal", "formal"),
+        ("last", "last"),
     ],
+    ahead: "Ahead of ",
     days: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
 };
 

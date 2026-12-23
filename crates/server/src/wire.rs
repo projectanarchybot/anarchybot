@@ -3,21 +3,22 @@
 use anarchy_core::{
     AccountLimit, Activity, ActivityState, Agenda, CalendarSummary, Changes, DiffLine, DraftInput,
     Event, EventInput, FoundSkill, ItemInput, Look, MailAccountSummary, MailList, MailMessage,
-    NewCalendar, NewMailAccount, ProviderProblem, ReadyBot, Secret, ServiceProblem, SpokenLanguage,
-    VoiceStatus,
+    NewCalendar, NewMailAccount, Offer, ProviderProblem, ReadyBot, Secret, ServiceProblem,
+    SpokenLanguage, VoiceStatus,
 };
 use anarchy_store::{
-    AccountId, Adjustment, Agent, AgentId, AgentSpending, Answer, Approval, ApprovalId, Asked,
-    Attachment, AttachmentId, Automation, AutomationId, AutomationPlan, BrowserId, CalendarId,
-    Call, CallId, Chosen, Color, ConnectorError, ConnectorId, ConversationFolder, ConversationId,
-    Document, Engine, Fact, FactSubject, Finding, FindingId, Flow, FlowId, FlowRun, FlowRunId,
-    FolderId, Former, Found, Group, GroupId, Handoff, Home, InvitationId, Item, ItemChange, ItemId,
-    KindCount, Language, ListChange, MailAccountId, MailAwaited, MailDraft, MailDraftId,
-    MemoryOverview, MemoryPage, Message, MessageId, Mode, Money, MonthUsage, Note, NoteId,
-    NoticeKinds, NoticePreferences, NoticeWay, PageDraft, PageFound, PageId, PageVersion, PathStep,
-    PersonId, PersonName, Persona, Profile, ProjectId, ProposalId, ProviderId, Quiet, Role,
-    Routine, RoutineId, RoutinePlan, SecretId, Shape, Skill, SkillDraft, SkillId, SkillVersion,
-    SkillsOverview, Spare, Stage, Step, StepKind, Teamwork, Verdict, Wait, WaitId,
+    AccountId, Adjustment, Agent, AgentId, AgentSpending, Answer, Approval, ApprovalId,
+    Arrangeable, Arrangement, Asked, Attachment, AttachmentId, Automation, AutomationId,
+    AutomationPlan, BrowserId, CalendarId, Call, CallId, Chosen, Color, ConnectorError,
+    ConnectorId, ConversationFolder, ConversationId, Document, Engine, Fact, FactSubject, Finding,
+    FindingId, Flow, FlowId, FlowRun, FlowRunId, FolderId, Former, Found, Group, GroupId, Handoff,
+    Home, InvitationId, Item, ItemChange, ItemId, KindCount, Language, ListChange, MailAccountId,
+    MailAwaited, MailDraft, MailDraftId, MemoryOverview, MemoryPage, Message, MessageId, Mode,
+    Money, MonthUsage, Note, NoteId, NoticeKinds, NoticePreferences, NoticeWay, PageDraft,
+    PageFound, PageId, PageVersion, PathStep, PersonId, PersonName, Persona, Profile, ProjectId,
+    ProposalId, ProviderId, Quiet, Role, Routine, RoutineId, RoutinePlan, SecretId, Shape, Skill,
+    SkillDraft, SkillId, SkillVersion, SkillsOverview, Spare, Stage, Step, StepKind, Teamwork,
+    Verdict, Wait, WaitId,
 };
 use axum::extract::ws::Utf8Bytes;
 use serde::{Deserialize, Serialize};
@@ -67,6 +68,21 @@ pub(crate) enum Command {
     Send {
         conversation_id: ConversationId,
         message: Written,
+    },
+    /// The places of a conversation one can jump to.
+    Topics {
+        conversation_id: ConversationId,
+    },
+    /// The message offered apart is answered where it was written.
+    KeepHere {
+        conversation_id: ConversationId,
+        message_id: MessageId,
+    },
+    /// The message offered apart goes, with its files, to a conversation of its own.
+    Separate {
+        conversation_id: ConversationId,
+        message_id: MessageId,
+        new_conversation_id: ConversationId,
     },
     /// Said to an agent without stopping it.
     Steer {
@@ -438,6 +454,18 @@ pub(crate) enum Command {
     SetDevice {
         look: Look,
     },
+    /// Takes one bot, group or app of whoever asks to another place: ahead of `before`, or last.
+    /// `pinned` keeps a bot or a group on top, and for an app says whether it is in the menu.
+    Arrange {
+        kind: Arrangeable,
+        id: String,
+        pinned: bool,
+        before: Option<String>,
+    },
+    /// The menu a browser already had, taken when whoever asks has none here.
+    StartMenu {
+        keys: Vec<String>,
+    },
     /// What a sealed field holds.
     RevealItemField {
         id: ItemId,
@@ -782,6 +810,13 @@ impl Command {
             | Self::Older {
                 conversation_id, ..
             }
+            | Self::Topics { conversation_id }
+            | Self::KeepHere {
+                conversation_id, ..
+            }
+            | Self::Separate {
+                conversation_id, ..
+            }
             | Self::Create {
                 conversation_id, ..
             }
@@ -897,6 +932,10 @@ pub(crate) enum Notice<'a> {
     Workspace {
         workspace: Workspace<'a>,
     },
+    /// The order of whoever the tab is: sent as it opens, and again when it changes.
+    Arranged {
+        order: &'a Arrangement,
+    },
     /// This browser is to look otherwise: a bot changed it when asked from here.
     Appearance {
         setting: &'a str,
@@ -962,6 +1001,7 @@ pub(crate) enum Payload {
     Profile(Profile),
     Persona(Persona),
     Handoffs(Vec<Handoff>),
+    Topics(Vec<Topic>),
     Proposals(Vec<Profile>),
     Settings(Settings),
     AccountLimits(Vec<AccountLimit>),
@@ -1533,6 +1573,56 @@ pub(crate) struct Conversation {
     /// The ended calls, the oldest first.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub(crate) calls: Vec<Call>,
+    /// Where the person stopped, when they come back after days.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) recap: Option<Recap>,
+    /// The message that waits for the person to say whether it is of another subject.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) offer: Option<MessageId>,
+    /// The conversation this one was separated from.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) from: Option<CameFrom>,
+}
+
+#[derive(Debug, Serialize)]
+pub(crate) struct Recap {
+    pub(crate) text: String,
+    pub(crate) at: i64,
+    pub(crate) after: MessageId,
+}
+
+#[derive(Debug, Serialize)]
+pub(crate) struct CameFrom {
+    pub(crate) id: ConversationId,
+    pub(crate) title: String,
+}
+
+/// A place of a conversation one can jump to.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Topic {
+    pub(crate) message_id: MessageId,
+    pub(crate) at: i64,
+    pub(crate) text: String,
+}
+
+impl From<anarchy_store::Topic> for Topic {
+    fn from(topic: anarchy_store::Topic) -> Self {
+        Self {
+            message_id: topic.message_id,
+            at: topic.at,
+            text: topic.text,
+        }
+    }
+}
+
+/// How the offer to take a message apart stands.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum OfferState {
+    Open,
+    Kept,
+    Separated,
 }
 
 /// What an agent is doing.
@@ -1724,6 +1814,14 @@ pub(crate) enum Change {
         #[serde(skip_serializing_if = "Option::is_none")]
         read_by: Option<AgentId>,
     },
+    Offer {
+        conversation_id: ConversationId,
+        message_id: MessageId,
+        state: OfferState,
+        /// Whose it is, when not the owner's: only they are asked.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        by: Option<PersonId>,
+    },
     Title {
         conversation_id: ConversationId,
         title: String,
@@ -1784,6 +1882,7 @@ impl Change {
             | Event::Memory
             | Event::Skills
             | Event::Connectors
+            | Event::Arranged { .. }
             | Event::Appearance { .. } => return None,
             Event::Adjusted {
                 conversation_id,
@@ -1853,6 +1952,26 @@ impl Change {
                     read_by,
                 },
             ),
+            Event::Offer {
+                conversation_id,
+                message_id,
+                offer,
+            } => {
+                let (state, by) = match offer {
+                    Offer::Open { by } => (OfferState::Open, by),
+                    Offer::Kept => (OfferState::Kept, None),
+                    Offer::Separated => (OfferState::Separated, None),
+                };
+                (
+                    conversation_id.clone(),
+                    Self::Offer {
+                        conversation_id,
+                        message_id,
+                        state,
+                        by,
+                    },
+                )
+            }
             Event::Title {
                 conversation_id,
                 title,

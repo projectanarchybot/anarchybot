@@ -12,8 +12,8 @@
   import Count from '../ui/Count.svelte'
   import ContactRow from './ContactRow.svelte'
 
-  type Props = { workspace: Workspace; agent: Agent }
-  let { workspace, agent }: Props = $props()
+  type Props = { workspace: Workspace; agent: Agent; pinned: boolean }
+  let { workspace, agent, pinned }: Props = $props()
 
   const app = useApp()
   const state = $derived(app.stateOf(agent.id))
@@ -27,7 +27,6 @@
     return lineOf(workspace, agent.id, state, idle ? t.askMe : conversation?.title) ?? (agent.role || t.botState[state])
   })
   const when = $derived.by(() => {
-    if (working) return t.now
     const at = waiting[0]?.at ?? agent.freeSince
     return at === undefined ? undefined : since(at, roughNow())
   })
@@ -38,6 +37,8 @@
   current={conversation !== undefined && conversation.id === app.currentId}
   name={agent.name}
   {when}
+  answering={working !== undefined}
+  {pinned}
 >
   {#snippet lead()}<Bot {agent} size={44} {state} />{/snippet}
   <span class={['min-w-0 flex-1 truncate text-13', STATE_TINTS[state]]}>

@@ -1,6 +1,6 @@
-import { Lexer } from 'marked'
 import { describe, expect, it } from 'vitest'
 import { decodeEntities, MarkdownStream, safeHref } from './markdown'
+import { parse, type Block } from './markdown-blocks'
 
 const ANSWER = `Achei a causa. São **duas** coisas:
 
@@ -33,10 +33,7 @@ Título antigo
 Fim, com \`código\` e [link](https://example.com).
 `
 
-const shape = (tokens: { type: string; raw: string }[]) =>
-  tokens.filter((token) => token.type !== 'space').map((token) => [token.type, token.raw.trimEnd()])
-
-const whole = (text: string) => shape(new Lexer({ gfm: true, breaks: true }).lex(text))
+const shape = (blocks: Block[]) => blocks.filter((block) => block.type !== 'space').map((block) => [block.type, block.raw.trimEnd()])
 
 describe('MarkdownStream', () => {
   it.each([1, 2, 3, 7, 40, 5000])('ends equal to parsing the whole answer, in pieces of %i', (size) => {
@@ -45,7 +42,7 @@ describe('MarkdownStream', () => {
     stream.close()
 
     expect(stream.text).toBe(ANSWER)
-    expect(shape(stream.settled)).toEqual(whole(ANSWER))
+    expect(shape(stream.settled)).toEqual(shape(parse(ANSWER)))
   })
 
   it('never changes a block it already settled', () => {

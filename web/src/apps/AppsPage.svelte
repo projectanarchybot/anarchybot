@@ -1,6 +1,6 @@
 <script lang="ts">
   import { narrow, useApp } from '../lib/app.svelte'
-  import { apps, appsFor, inBar, type AppEntry, type AppKey } from '../lib/apps'
+  import { appsFor, inBar, type AppEntry, type AppKey } from '../lib/apps'
   import type { Routine, Workspace } from '../lib/protocol'
   import { monthName, usd } from '../lib/format'
   import { SETTINGS } from '../lib/route'
@@ -86,11 +86,6 @@
     }
     return undefined
   }
-
-  function keep(key: AppKey, inIt: boolean) {
-    const chosen = apps.filter((one) => one.group !== 'fixed' && shown.has(one.key)).map((one) => one.key)
-    app.chooseBar(inIt ? [...chosen, key] : chosen.filter((other) => other !== key))
-  }
 </script>
 
 {#snippet card(one: AppEntry)}
@@ -113,7 +108,7 @@
           <Button
             class="h-10 px-4.5"
             aria-label={t.appsPage[shown.has(one.key) ? 'takeOutNamed' : 'putNamed'](t.apps[one.key])}
-            onclick={() => keep(one.key, !shown.has(one.key))}
+            onclick={() => app.putInMenu(one.key, !shown.has(one.key))}
           >
             {shown.has(one.key) ? t.appsPage.takeOut : t.appsPage.put}
           </Button>

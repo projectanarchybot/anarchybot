@@ -1,10 +1,15 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
+import type { Doing, Workspace } from '../src/lib/protocol'
+import { botList, groupList, itemOf, lineOf, moreOf, openMore } from './arranged'
 import { pictureFillsRoom } from './browserPicture'
 import { openPanel } from './conversationMenu'
 import { demoApp } from './demoApp'
 import { atDrawingHour } from './drawingDay'
+import { Server, showCart, workspace } from './imitated'
+import { jumpList, showTrip, trip } from './longScene'
 import { makeFolder, saveGroup } from './organize'
+import { problemsOf } from './problems'
 import { signedOut } from './signedOut'
 import { shareBill } from './sharing'
 import { composer, QUIET, say } from './steer'
@@ -419,6 +424,30 @@ function callScreens(): Screen[] {
   return states.flatMap((one) => [one, { ...one, name: `${one.name}-phone`, size: phone }])
 }
 
+const menuOfTobias = (page: Page): Promise<void> => openMore(page, botList(page), 'Tobias')
+
+/** A bot and a group kept on top. */
+async function pinning(page: Page): Promise<void> {
+  await openMore(page, botList(page), 'Tobias')
+  await itemOf(page, 'Fixar no topo').click()
+  await openMore(page, groupList(page), 'Casa')
+  await itemOf(page, 'Fixar no topo').click()
+  await page.mouse.move(0, 0)
+}
+
+/** A bot in the hand, over the place it would land. */
+async function dragging(page: Page): Promise<void> {
+  await expect(moreOf(page, 'Dora')).toBeAttached()
+  const from = (await lineOf(botList(page), 'Dora').boundingBox())!
+  const to = (await lineOf(botList(page), 'Ivo').boundingBox())!
+  await page.mouse.move(from.x + 40, from.y + 30)
+  await page.mouse.down()
+  await page.mouse.move(to.x + 70, to.y + 16, { steps: 8 })
+  // A browser says where the pointer is over and over; here only a move does.
+  await page.mouse.move(to.x + 70, to.y + 12)
+  await expect(page.locator('[data-in-hand]')).toBeVisible()
+}
+
 const screens: Screen[] = [
   // The day of the drawings, to be compared with them.
   ...[
@@ -430,6 +459,9 @@ const screens: Screen[] = [
       prepare: (page: Page) => expect(page.getByRole('button', { name: 'Parar o fluxo' })).toBeVisible(),
     },
     { name: 'dia-bot', path: '/?scene=day#/agentes/ivo' },
+    { name: 'arrumar-menu', path: '/?scene=day#/conversas', prepare: menuOfTobias },
+    { name: 'arrumar-fixados', path: '/?scene=day#/conversas', prepare: pinning },
+    { name: 'arrumar-arrastando', path: '/?scene=day#/conversas', prepare: dragging },
     { name: 'dia-apps', path: '/?scene=day#/apps' },
     { name: 'dia-rotinas', path: '/?scene=hours#/rotinas' },
     { name: 'dia-fluxos', path: '/?scene=paths#/fluxos/viagem', prepare: choosingLastStep },
@@ -698,12 +730,21 @@ const screens: Screen[] = [
   ).map((screen): Screen => ({ ...screen, path: `/?scene=day#/sobre${screen.path}`, setup: atDrawingHour })),
 ]
 
+/** Takes the picture of what is on the page and finds what is wrong with it. */
+async function looked(page: Page, name: string, problems: string[], expected?: RegExp): Promise<void> {
+  await page.evaluate(() => document.fonts.ready)
+  await page.screenshot({ path: `shots/${name}.png` })
+
+  const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze()
+  expect(violations.map((one) => `${one.id}: ${one.nodes.map((node) => `${node.html} ${node.failureSummary}`).join('\n')}`)).toEqual([])
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 'nothing overflows sideways').toBeLessThanOrEqual(0)
+  expect(problems.filter((problem) => !expected?.test(problem))).toEqual([])
+}
+
 for (const theme of ['light', 'dark'] as const) {
   for (const screen of screens) {
     test(`${screen.name}, ${theme}`, async ({ page }) => {
-      const problems: string[] = []
-      page.on('console', (message) => message.type() === 'error' && problems.push(message.text()))
-      page.on('pageerror', (error) => problems.push(error.message))
+      const problems = problemsOf(page)
 
       await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
       if (screen.size) await page.setViewportSize(screen.size)
@@ -711,13 +752,98 @@ for (const theme of ['light', 'dark'] as const) {
       await page.goto(screen.path)
       await expect(page.getByRole('main')).toBeVisible()
       await screen.prepare?.(page)
-      await page.evaluate(() => document.fonts.ready)
-      await page.screenshot({ path: `shots/${screen.name}-${theme}.png` })
-
-      const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze()
-      expect(violations.map((one) => `${one.id}: ${one.nodes.map((node) => `${node.html} ${node.failureSummary}`).join('\n')}`)).toEqual([])
-      expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 'nothing overflows sideways').toBeLessThanOrEqual(0)
-      expect(problems.filter((problem) => !screen.expected?.test(problem))).toEqual([])
+      await looked(page, `${screen.name}-${theme}`, problems, screen.expected)
     })
+  }
+}
+
+/** The moments of an answer on its way, as the drawings of it show them. */
+const MOMENTS = ['pensando', 'fazendo', 'escrevendo', 'pronto', 'lista'] as const
+
+/** Before the hour of the drawings, so that what is said of time reads the same at each run. */
+const BEFORE_THE_HOUR = Date.parse('2026-12-22T09:40:57-03:00')
+
+/** The workspace where Nina is at work in the conversation of the cart. */
+const atWorkNow = (step?: Doing): Workspace => ({
+  ...workspace,
+  live: [{ conversationId: 'c1', activity: { agentId: 'nina', state: 'working', since: BEFORE_THE_HOUR, step } }],
+})
+
+async function moment(page: Page, server: Server, which: (typeof MOMENTS)[number]): Promise<void> {
+  const since = BEFORE_THE_HOUR
+  const tell = (event: Parameters<Server['tell']>[0]) => server.tell(event)
+  const words = (text: string) => tell({ type: 'text', conversationId: 'c1', messageId: 'r1', text })
+  const step = (status: 'running' | 'done') =>
+    tell({ type: 'step', conversationId: 'c1', messageId: 'r1', step: { id: 's', kind: 'read', target: 'os gastos', status } })
+
+  await say(page, '@Nina quanto gastei no mercado?')
+  const { message } = await server.reply('send')
+  tell({ type: 'message', conversationId: 'c1', message: { ...message, at: since } })
+  tell({ type: 'message', conversationId: 'c1', message: { id: 'r1', agentId: 'nina', at: since, text: '', open: true } })
+  server.activities({ agentId: 'nina', state: 'working', since })
+  server.send({ type: 'workspace', workspace: atWorkNow() })
+  await expect(page.locator('.visor')).toBeVisible()
+  if (which === 'pensando') return
+  if (which === 'fazendo') {
+    step('running')
+    const doing: Doing = { kind: 'read', target: 'os gastos' }
+    server.activities({ agentId: 'nina', state: 'working', since, step: doing })
+    server.send({ type: 'workspace', workspace: atWorkNow(doing) })
+    await expect(page.locator('article').last().getByText('Lendo os gastos')).toHaveCount(2)
+    return
+  }
+  step('running')
+  step('done')
+  words('Você gastou R$ 1.204,00 no mercado neste mês. É um pouco menos que no mês passado.')
+  await expect(page.getByText('mês passado.')).toBeVisible()
+  if (which === 'escrevendo') return
+  tell({ type: 'closed', conversationId: 'c1', messageId: 'r1' })
+  server.activities({ agentId: 'nina', state: 'done', tookMs: 8000 })
+  server.send({ type: 'workspace', workspace })
+  await expect(page.locator('article').last().locator('.bot.done')).toBeVisible()
+}
+
+for (const theme of ['light', 'dark'] as const) {
+  for (const size of [undefined, phone]) {
+    for (const which of MOMENTS) {
+      const name = `${size ? 'celular-' : ''}espera-${which}-${theme}`
+      test(name, async ({ page }) => {
+        const problems = problemsOf(page)
+        await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
+        if (size) await page.setViewportSize(size)
+        await atDrawingHour(page)
+        const server = await Server.on(page)
+        const list = which === 'lista'
+        await page.goto(list ? '/#/conversas' : '/#/conversa/c1')
+        await server.welcome(list ? atWorkNow() : workspace)
+        // A phone shows the list alone; with room, the conversation is open beside it.
+        if (!list || !size) await showCart(server, page, BEFORE_THE_HOUR)
+        if (list) await expect(page.locator('.dots').first()).toBeVisible()
+        else await moment(page, server, which)
+        await looked(page, name, problems)
+      })
+    }
+  }
+}
+
+// The long conversation, to be compared with its drawings.
+for (const theme of ['light', 'dark'] as const) {
+  for (const size of [undefined, phone]) {
+    for (const list of [false, true]) {
+      const name = `${size ? 'celular-' : ''}longa${list ? '-pular' : ''}`
+      test(`${name}, ${theme}`, async ({ page }) => {
+        const problems = problemsOf(page)
+        await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
+        if (size) await page.setViewportSize(size)
+        const server = await Server.on(page)
+        await page.goto('/#/conversa/c1')
+        await server.welcome()
+        await showTrip(server, page, trip())
+        await expect(page.getByRole('button', { name: 'Ver tudo' })).toBeVisible()
+        if (list) await jumpList(server, page)
+        else server.tell({ type: 'offer', conversationId: 'c1', messageId: 'q2', state: 'open' })
+        await looked(page, `${name}-${theme}`, problems)
+      })
+    }
   }
 }

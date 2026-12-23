@@ -1,9 +1,12 @@
 <script module lang="ts">
-  import { later } from '../lib/lazy'
+  import { later, lazy } from '../lib/lazy'
 
   // Only for who keeps folders.
   const folderList = later(() => import('../folders/FolderList.svelte'))
   const folderCards = later(() => import('../folders/FolderCards.svelte'))
+  // Only for who turned the advanced mode on.
+  const projectMenu = lazy(() => import('../projects/ProjectMenu.svelte'))
+  const spendCard = lazy(() => import('../ui/SpendCard.svelte'))
 </script>
 
 <script lang="ts">
@@ -14,15 +17,13 @@
   import NewGroupButton from '../folders/NewGroupButton.svelte'
   import { narrow, useApp } from '../lib/app.svelte'
   import { choosable } from '../lib/agents'
-  import { parentFolder } from '../lib/folders'
+  import { inOrder } from '../lib/arranged'
   import type { Workspace } from '../lib/protocol'
   import { newAgentHref, NEW_CONVERSATION } from '../lib/route'
   import { t } from '../lib/texts'
-  import ProjectMenu from '../projects/ProjectMenu.svelte'
   import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
-  import IconTile from '../ui/IconTile.svelte'
-  import SpendCard from '../ui/SpendCard.svelte'
+  import { arrange } from './arrange'
   import BotContact from './BotContact.svelte'
   import GroupContact from './GroupContact.svelte'
   import Tabs from './Tabs.svelte'
@@ -31,14 +32,16 @@
   let { workspace }: Props = $props()
 
   const app = useApp()
-  const PROJECTS = 'projects'
   const folders = $derived(foldersOf(workspace))
-  // The assistant first.
+  // The assistant first, then as the person put them.
   const bots = $derived(
-    choosable(workspace.agents).toSorted((a, b) => Number(b.id === app.assistantId) - Number(a.id === app.assistantId)),
+    inOrder(choosable(workspace.agents), (one) => one.id, app.order.bots.map((one) => one.id)).toSorted(
+      (a, b) => Number(b.id === app.assistantId) - Number(a.id === app.assistantId),
+    ),
   )
+  const pinned = $derived(new Set([...app.order.bots.filter((one) => one.pinned).map((one) => one.id), ...app.order.groups]))
   const loose = $derived(keptIn(workspace))
-  const groups = $derived(loose.filter((one) => one.agentIds.length > 1))
+  const groups = $derived(inOrder(loose.filter((one) => one.agentIds.length > 1), (one) => one.id, app.order.groups))
   /** The subjects of one bot that touching it does not open. */
   const older = $derived.by(() => {
     const latest = new Set(bots.map((bot) => workspace.conversations.find((one) => one.agentIds.length === 1 && one.agentIds[0] === bot.id)?.id))
@@ -67,16 +70,11 @@
       <Icon name="search" size={17} />{t.openSearch}
     </button>
     {#if app.advanced}
-      <button type="button" class="flex h-13 flex-none items-center gap-3 rounded-[18px] surface px-3 text-left" popovertarget={PROJECTS}>
-        <IconTile icon="folder" tone="field" />
-        <span class="flex min-w-0 flex-1 flex-col">
-          <span class="sr-only">{t.project}</span>
-          <span class="truncate leading-5 font-semibold">{workspace.project?.name ?? t.projects.open}</span>
-          {#if workspace.project}<span class="truncate text-12 text-muted">{parentFolder(workspace.project.path)}</span>{/if}
-        </span>
-        <Icon name="chevronsUpDown" size={16} class="text-muted" />
-      </button>
-      <ProjectMenu {workspace} id={PROJECTS} top={narrow.current ? 110 : 144} />
+      {#await projectMenu()}
+        <div class="h-13 flex-none rounded-[18px] surface"></div>
+      {:then { default: ProjectMenu }}
+        <ProjectMenu {workspace} />
+      {/await}
     {/if}
 
     <!-- Letting a conversation go outside every folder takes it out of the one it was in. -->
@@ -91,7 +89,13 @@
       </div>
       <ul class="flex flex-none flex-col gap-0.5" aria-labelledby="bots">
         {#each bots as agent (agent.id)}
-          <li><BotContact {workspace} {agent} /></li>
+          {const moves = $derived(agent.id !== app.assistantId)}
+          <li class="relative flex flex-col gap-0.5" data-arrange={moves ? agent.id : undefined} data-pinned={pinned.has(agent.id) ? '' : undefined}>
+            <BotContact {workspace} {agent} pinned={pinned.has(agent.id)} />
+            {#if moves}
+              {#await arrange() then { default: Arrange }}<Arrange kind="bot" id={agent.id} name={agent.name} />{/await}
+            {/if}
+          </li>
         {/each}
       </ul>
 
@@ -105,7 +109,10 @@
       </div>
       <ul class="flex flex-none flex-col gap-0.5" aria-labelledby="groups">
         {#each groups as conversation (conversation.id)}
-          <li><GroupContact {conversation} /></li>
+          <li class="relative flex flex-col gap-0.5" data-arrange={conversation.id} data-pinned={pinned.has(conversation.id) ? '' : undefined}>
+            <GroupContact {conversation} pinned={pinned.has(conversation.id)} />
+            {#await arrange() then { default: Arrange }}<Arrange kind="group" id={conversation.id} name={conversation.title} />{/await}
+          </li>
         {/each}
       </ul>
 
@@ -129,7 +136,9 @@
       {/if}
     </nav>
 
-    {#if app.advanced && workspace.spend}<SpendCard spend={workspace.spend} brief={narrow.current} />{/if}
+    {#if app.advanced && workspace.spend}
+      {#await spendCard() then { default: SpendCard }}<SpendCard spend={workspace.spend} brief={narrow.current} />{/await}
+    {/if}
   </svelte:element>
   {#if narrow.current}<Tabs />{/if}
 </div>

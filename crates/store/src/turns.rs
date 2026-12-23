@@ -1085,7 +1085,8 @@ fn finish(
                 memory = excluded.memory, heard_rules = excluded.heard_rules,
                 heard_memory = excluded.heard_memory, used_at = excluded.used_at,
                 quiet_at = excluded.quiet_at,
-                summary = CASE WHEN sessions.asker = excluded.asker THEN sessions.summary END";
+                summary = CASE WHEN sessions.asker = excluded.asker THEN sessions.summary END,
+                recap = CASE WHEN sessions.asker = excluded.asker THEN sessions.recap END";
         let [rules, memory, heard_rules, heard_memory] = briefing::columns(end.briefing.as_ref());
         connection.prepare_cached(sql)?.execute(params![
             conversation_id,
