@@ -19,6 +19,7 @@ use crate::{
     EngineError, ExitInfo,
     lines::{LineReader, LineWriter},
     lock,
+    running::{BOT_VARIABLE, Listing},
 };
 
 /// Tool results can carry whole images, so the limit is generous. It only stops runaway output.
@@ -113,6 +114,8 @@ pub(crate) fn command<S: AsRef<OsStr>>(launch: &Launch, args: &[S]) -> io::Resul
 #[derive(Debug)]
 pub(crate) struct CliProcess {
     tree: Tree,
+    /// Listed among the engines while this is alive.
+    _listing: Option<Listing>,
     stderr: StderrTail,
     pub(crate) stdout: LineReader<ChildStdout>,
     pub(crate) stdin: LineWriter,
@@ -128,7 +131,13 @@ impl CliProcess {
         let (stdin, stdout, stderr) = tree
             .take_pipes()
             .ok_or_else(|| spawn_error(io::Error::other("a pipe is missing")))?;
+        let bot = launch
+            .env
+            .iter()
+            .find(|(name, _)| name == BOT_VARIABLE)
+            .map(|(_, value)| value.to_string_lossy().into_owned());
         Ok(Self {
+            _listing: tree.id().map(|pid| Listing::new(pid, bot)),
             tree,
             stderr: StderrTail::start(stderr),
             stdout: LineReader::new(stdout, LINE_LIMIT),

@@ -7,6 +7,7 @@
 
 <script lang="ts">
   import { untrack } from 'svelte'
+  import AnywhereCard from '../anywhere/AnywhereCard.svelte'
   import { narrow, useApp } from '../lib/app.svelte'
   import { Asking } from '../lib/asking.svelte'
   import type { Workspace } from '../lib/protocol'
@@ -20,6 +21,12 @@
   import AccessCard from './AccessCard.svelte'
   import BackupCard from './BackupCard.svelte'
   import ConnectorsCard from './ConnectorsCard.svelte'
+  import DefaultsCard from './general/DefaultsCard.svelte'
+  import { GeneralSettings } from './general/general.svelte'
+  import PaceCard from './general/PaceCard.svelte'
+  import ProgramCard from './general/ProgramCard.svelte'
+  import RunningCard from './general/RunningCard.svelte'
+  import TimeCard from './general/TimeCard.svelte'
   import GroupList from './GroupList.svelte'
   import { ADVANCED_GROUPS, groupLooks, SHARED_GROUPS } from './groups'
   import InstallCard from './InstallCard.svelte'
@@ -42,6 +49,7 @@
 
   const app = useApp()
   const loading = new Asking()
+  const general = new GeneralSettings()
   // What changed in another tab since the last visit is seen too.
   void loading.run(() => app.change({ type: 'settings' }))
 
@@ -80,10 +88,38 @@
       <VaultCard secrets={settings.secrets} agents={workspace.agents} wanted={group === name} />
     {:else if name === 'backup'}
       <BackupCard backup={settings.backup} wanted={group === name} />
+    {:else if name === 'lugar'}
+      <AnywhereCard wanted={group === name} />
     {:else}
       <AccessCard sessions={settings.sessions} terminal={settings.terminal} wanted={group === name} />
     {/if}
   {/if}
+{/snippet}
+
+{#snippet time()}
+  {#if general.now}<TimeCard {general} time={general.now.time} />{/if}
+{/snippet}
+
+{#snippet defaults()}
+  {#if app.advanced && general.now?.defaults}<DefaultsCard {general} defaults={general.now.defaults} {workspace} />{/if}
+{/snippet}
+
+{#snippet pace()}
+  {#if general.now?.pace}<PaceCard {general} state={general.now.pace} />{/if}
+{/snippet}
+
+{#snippet program()}
+  {#if general.now?.program}
+    <ProgramCard {general} program={general.now.program} />
+    <RunningCard {general} running={general.now.running ?? []} />
+  {/if}
+{/snippet}
+
+{#snippet allGeneral()}
+  {@render time()}
+  {@render pace()}
+  {@render defaults()}
+  {@render program()}
 {/snippet}
 
 {#snippet kept()}
@@ -104,20 +140,23 @@
     {:else if alone}
       <div class="flex flex-col gap-3">{@render card(alone)}</div>
     {:else if narrow.current}
-      <div class="flex flex-col gap-3"><ModeCard /><GroupList {settings} {used} {estimated} /></div>
+      <div class="flex flex-col gap-3"><ModeCard /><GroupList {settings} {used} {estimated} general={allGeneral} /></div>
     {:else}
       <div class="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] items-start gap-3.5">
         <div class="flex flex-col gap-3.5">
           {@render card('modelos')}
+          {@render defaults()}
           {@render card('servicos')}
           {@render card('ferramentas')}
           {@render card('conectores')}
           <LanguageCard />
+          {@render time()}
           <VoiceCard />
         </div>
         <div class="flex flex-col gap-3.5">
           {@render card('avisos')}
           {@render card('limite')}
+          {@render pace()}
           {@render card('cofre')}
           <RulesCard />
           <DeedsCard />
@@ -125,6 +164,7 @@
         <div class="flex flex-col gap-3.5">
           <ThemeCard />
           <ModeCard />
+          {@render program()}
           {@render card('backup')}
           {#if app.owns}
             <div class="flex-none rounded-3xl surface">
@@ -132,6 +172,7 @@
             </div>
           {/if}
           {@render card('acesso')}
+          {@render card('lugar')}
         </div>
       </div>
     {/if}

@@ -14,6 +14,9 @@ first() {
     iptables --check "$chain" "$@" 2>/dev/null || iptables --insert "$chain" "$@"
 }
 
+# Docker keeps the rules of this chain; after a restart of the machine this may run before it.
+iptables --list DOCKER-USER >/dev/null 2>&1 || iptables --new-chain DOCKER-USER
+
 for network in $near; do
     first DOCKER-USER --in-interface "$bridge" ! --out-interface "$bridge" --destination "$network" --jump REJECT
 done

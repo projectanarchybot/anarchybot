@@ -76,6 +76,7 @@ impl Upload {
             extension: extension.to_owned(),
             heard: self.heard.take(),
             said_in: self.said_in.take(),
+            made: None,
         })
     }
 
@@ -165,8 +166,8 @@ impl Files {
     ) -> String {
         let mut told = String::new();
         for Attached { attachment, .. } in files.iter().filter(|file| all || file.is_new) {
-            // What the person spoke is the message itself.
-            if attachment.said_in.is_some() {
+            // What the person spoke is the message itself, and what a bot made is not given.
+            if attachment.said_in.is_some() || attachment.made.is_some() {
                 continue;
             }
             if told.is_empty() {
@@ -246,6 +247,31 @@ impl Inner {
             attachments,
         });
         Ok(())
+    }
+}
+
+impl Inner {
+    /// Keeps a file a bot made as one of its conversation, and tells who has it open.
+    pub(crate) async fn keep_made(
+        &self,
+        conversation_id: ConversationId,
+        attachment: Attachment,
+        content: &str,
+        by: PersonId,
+    ) -> Result<(), CoreError> {
+        make_folder(&self.files.of(&conversation_id))?;
+        let path = self.files.path(&conversation_id, &attachment);
+        tokio::fs::write(&path, content).await?;
+        open_to_agents(&path, 0o644)?;
+        let added = self
+            .store
+            .add_attachment(conversation_id.clone(), attachment, by, now())
+            .await;
+        if let Err(error) = added {
+            tokio::fs::remove_file(&path).await?;
+            return Err(error.into());
+        }
+        self.tell_attachments(conversation_id).await
     }
 }
 
@@ -476,6 +502,7 @@ mod tests {
             extension: "txt".to_owned(),
             heard: None,
             said_in: None,
+            made: None,
         };
         let path = |conversation| files.path(conversation, &attachment).display().to_string();
         let (known, other) = (path(&here), path(&elsewhere));
@@ -501,6 +528,7 @@ mod tests {
                 extension: "wav".to_owned(),
                 heard: Some("Fica para sexta.".to_owned()),
                 said_in: said_in.and_then(|id| id.parse().ok()),
+                made: None,
             },
             is_new: true,
         };

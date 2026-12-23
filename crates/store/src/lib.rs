@@ -7,6 +7,7 @@ mod accounts;
 mod acp_tools;
 mod adjustments;
 mod agents;
+mod answer_sources;
 mod approvals;
 mod arrangement;
 mod asked;
@@ -21,6 +22,7 @@ mod browsers;
 mod calendar;
 mod calls;
 mod changes;
+mod chats;
 mod checks;
 mod connectors;
 mod conversations;
@@ -33,6 +35,7 @@ mod files;
 mod flows;
 mod folders;
 mod fuzzy;
+mod general;
 mod groups;
 mod items;
 mod limits;
@@ -67,6 +70,7 @@ mod types;
 mod unkept;
 mod usage;
 mod waits;
+mod watches;
 mod writer;
 
 use std::{
@@ -84,6 +88,7 @@ use rusqlite::Connection;
 pub use accounts::{Account, Choices, Provider, Via, model_of};
 pub use acp_tools::{AcpRelease, AcpTool};
 pub use adjustments::{Adjusted, Adjusting, Adjustment, Held, Removable};
+pub use answer_sources::{AnswerSource, ShownSource};
 pub use approvals::{Ask, Settled};
 pub use arrangement::{Arrangeable, Arrangement, Move, Placed};
 pub use asked::counting;
@@ -99,6 +104,7 @@ pub use briefing::{Briefing, Kept as KeptBriefing};
 pub use browsers::Browser;
 pub use calendar::{CalendarObject, CalendarSource, CalendarSync, KeptObject};
 pub use calls::{Call, CallStart, Said};
+pub use chats::{Awaiting, Chat, ChatMessage, SEEN_FOR, TelegramBot, WhatsappNumber};
 pub use connectors::Connector;
 pub use conversations::{Removed, Sent};
 pub use day::{Around, DayKept};
@@ -113,6 +119,7 @@ pub use flows::{
 };
 pub use folders::ConversationFolder;
 pub use fuzzy::plain;
+pub use general::{KeptDefaults, Looking, Pace};
 pub use groups::Group;
 pub use items::{
     Advance, Author, DueItem, Item, ItemChange, ItemFilter, KindCount, ListChange, Money,
@@ -127,9 +134,7 @@ pub use long::{LongView, Recap, SoFar, Topic};
 pub use mail::{MailAccount, MailAwaited, MailDraft, MailLook, MailMove, MailNews, MailServer};
 pub use memory::{MemoryPage, Origin, PageDraft, PageFound, PageName, PageVersion, Source};
 pub use moving::{Forget, ToMove, TypedAgain, copy_to_move, to_move};
-pub use notices::{
-    NoticeKinds, NoticePreferences, PushSubscription, TelegramLink, TelegramMessage,
-};
+pub use notices::{NoticeKinds, NoticePreferences, PushSubscription};
 pub use overview::{Away, Coming, Home, ProjectUse, Ready};
 pub use people::{Invitation, Person, PersonName, PersonTime, Quiet};
 pub use preferences::Mode;
@@ -140,7 +145,7 @@ pub use proposals::{
 pub use resting::{Notes, Recalled, Resting};
 pub use routines::{Check, Fired, Firing, Routine, RoutinePlan, RoutineRun, Rules, When};
 pub use schema::VERSION as SCHEMA_VERSION;
-pub use search::{Found, Within};
+pub use search::{Found, Transcript, Within};
 pub use secrets::{Sealed, SecretSummary};
 pub use skills::{
     AgentSkill, ProposedSkill, Skill, SkillCard, SkillDraft, SkillProposal, SkillVersion,
@@ -158,15 +163,17 @@ pub use types::{
     Ceiling, Changed, Chosen, Color, ConnectorError, ConnectorId, Conversation, ConversationId,
     ConversationSummary, CutBy, DEEPEST, Down, Engine, Errand, Exact, FactSubject, Failure,
     FailureKind, FindingId, FindingKind, FlowId, FlowRunId, FolderId, GroupId, Guard, Interrupted,
-    InvalidId, InvitationId, ItemId, Language, Learned, Line, LivePageId, MailAccountId,
+    InvalidId, InvitationId, ItemId, Language, Learned, Line, LivePageId, MadeFile, MailAccountId,
     MailDraftId, Manner, Message, MessageId, NewMessage, NoteId, NoticeWay, OffReason, Page,
     PageId, PersonId, Persona, Place, Profile, Project, ProjectId, ProposalId, Proposed,
-    ProviderId, ReadyToStart, Removal, Role, RoutineId, RunState, SecretId, Shape, SkillIcon,
-    SkillId, SourceError, Stage, StartedTurn, Step, StepKind, StepStatus, Subject, SwitchWhy,
-    Switched, Teamwork, Times, Tools, TurnEnd, TurnId, TurnResult, TurnState, Usage, WaitId, Why,
+    ProviderId, ReadyToStart, Removal, Role, RoutineId, RunState, SecretId, Shape, Site, SkillIcon,
+    SkillId, SourceError, SourceKind, Stage, StartedTurn, Step, StepKind, StepStatus, Subject,
+    SwitchWhy, Switched, Teamwork, Times, Tools, TurnEnd, TurnId, TurnResult, TurnState, Usage,
+    WaitId, Why,
 };
 pub use usage::{AgentUsage, Month, MonthUsage, SourceUsage};
 pub use waits::{NewWait, Wait, Woken};
+pub use watches::{News, Price, Trouble, Watch, WatchKind, WatchState};
 
 use readers::Readers;
 use writer::Writer;

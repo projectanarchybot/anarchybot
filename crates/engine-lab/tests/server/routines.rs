@@ -37,7 +37,7 @@ impl Tab {
     }
 }
 
-fn signature(secret: &str, body: &str) -> Result<String> {
+pub(super) fn signature(secret: &str, body: &str) -> Result<String> {
     let mac = Hmac::<Sha256>::new_from_slice(secret.as_bytes())?;
     let bytes = mac.chain_update(body).finalize().into_bytes();
     Ok(bytes.iter().fold("sha256=".to_owned(), |text, byte| {

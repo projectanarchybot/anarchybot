@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { opensWithSources } from './madeFile'
 
 const name = (page: Page) => page.getByRole('textbox', { name: 'Nome da rotina' })
 const task = (page: Page) => page.getByRole('textbox', { name: 'O que fazer' })
@@ -92,4 +93,41 @@ test('on a phone a routine opens on a screen of its own', async ({ page }) => {
   await expect(page.getByRole('heading', { level: 1, name: 'Rotinas' })).toHaveCount(0)
   await page.getByRole('link', { name: 'Voltar' }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Rotinas' })).toBeVisible()
+})
+
+const kept = (page: Page) => page.getByRole('region', { name: 'De olho' })
+
+test('what is watched has its own card, is turned off there and a new one is made', async ({ page }) => {
+  await page.goto('/?scene=watch#/rotinas')
+  await expect(kept(page).getByRole('listitem')).toContainText(['R$ 612 hoje. Avisa abaixo de R$ 550', 'Até três por dia', 'Página da escola. Nada mudou'])
+
+  await page.getByRole('switch', { name: 'Ligar Notícias de jardinagem' }).click()
+  await expect(page.getByRole('switch', { name: 'Ligar Notícias de jardinagem' })).not.toBeChecked()
+
+  await page.getByRole('button', { name: 'Vigiar algo' }).click()
+  await name(page).fill('Geladeira')
+  await task(page).fill('Me avise do preço.')
+  await page.getByRole('textbox', { name: 'Endereço da página' }).fill('loja.example/geladeira')
+  await page.getByRole('spinbutton', { name: 'Avisar só abaixo de (opcional)' }).fill('2500')
+  await save(page)
+  await expect(kept(page).getByRole('listitem').filter({ hasText: 'Geladeira' })).toContainText('Ainda não olhou. Avisa abaixo de R$ 2.500')
+  await expect(inList(page, 'Geladeira')).toHaveCount(1)
+})
+
+test('news of a watch is told in the conversation, where the watching can be stopped', async ({ page }) => {
+  await page.goto('/?scene=watch#/conversa/viagem')
+  await expect(page.getByText('A passagem caiu para R$ 534')).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Ver a página' })).toHaveAttribute('href', 'https://passagens.example/recife')
+
+  await page.getByRole('button', { name: 'Parar de olhar' }).click()
+  await expect(page.getByRole('button', { name: 'Parou de olhar' })).toBeVisible()
+  await page.getByRole('link', { name: 'Rotinas' }).click()
+  await expect(page.getByRole('switch', { name: 'Ligar Passagem para Recife' })).not.toBeChecked()
+})
+
+test('a file a bot made is opened under its answer, with where it came from', async ({ page }) => {
+  await page.route('**/files/pousadas', (route) => route.fulfill({ contentType: 'text/csv', body: '"Pousada","Preço"\n"Pousada do Sol","R$ 370"\n' }))
+  await page.goto('/?scene=watch#/conversa/viagem')
+
+  await opensWithSources(page, 'De onde veio: 4 sites', 'Guia de Boa Viagem', 'https://exemplo.example/2')
 })

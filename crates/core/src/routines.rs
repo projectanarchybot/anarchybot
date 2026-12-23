@@ -7,7 +7,7 @@ pub(crate) mod calendar;
 use std::{collections::HashMap, path::Path, sync::Arc};
 
 use anarchy_store::{
-    AgentId, AutomationId, ConversationId, Fired, Firing, MessageId, NewMessage, OffReason,
+    AgentId, AutomationId, ConversationId, Fired, Firing, MessageId, NewMessage, News, OffReason,
     PersonId, Place, ProjectId, Routine, RoutineId, RoutinePlan, StoreError, When,
 };
 use hmac::{Hmac, KeyInit, Mac};
@@ -63,9 +63,15 @@ impl Core {
         plan: RoutinePlan,
         by: PersonId,
     ) -> Result<(), CoreError> {
+        let store = &self.inner.store;
+        let mut plan = plan;
+        // The zone the person picked wins over the one of the browser that saves.
+        if let Some(fixed) = store.person_time(by.clone()).await?.fixed {
+            plan.zone = fixed;
+        }
         let (plan, zone) = checked(plan)?;
         self.inner.check_rules(&plan)?;
-        let store = &self.inner.store;
+        self.inner.check_watch(&plan, &by).await?;
         let at = now();
         let before = store.routine(plan.id.clone()).await.ok();
         // Saving what did not change does not move the time of the next run.
@@ -108,9 +114,10 @@ impl Core {
     pub async fn run_routine(&self, id: RoutineId, by: PersonId) -> Result<(), CoreError> {
         let routine = self.inner.store.routine(id).await?;
         let task = routine.plan.task.clone();
+        let found = Found::default();
         match self
             .inner
-            .fire(&routine, task, None, None, Some(by))
+            .fire(&routine, task, found, None, None, Some(by))
             .await?
         {
             Fired::Started { .. } => Ok(()),
@@ -198,13 +205,14 @@ impl Core {
             return Err(CoreError::Busy);
         }
         // What is checked first may spare the run, which the caller need not know.
-        let Some(seen) = self.inner.check_first(&routine).await? else {
+        let Some(mut found) = self.inner.check_first(&routine, now()).await? else {
             return Ok(());
         };
+        let seen = found.seen.take();
         let task = with_data(&routine.plan.task, body);
         match self
             .inner
-            .fire(&routine, task, None, delivery, None)
+            .fire(&routine, task, found, None, delivery, None)
             .await?
         {
             Fired::Started { .. } => self.inner.checked(&routine, seen).await,
@@ -263,6 +271,7 @@ impl Inner {
                 self.store.set_next_run(id.clone(), next).await?;
             }
             let shares = check.is_none()
+                && routine.plan.rules.watch.is_none()
                 && routine.plan.flow_id.is_none()
                 && routine.plan.place == Place::New;
             if shares {
@@ -280,7 +289,7 @@ impl Inner {
             });
             let inner = Arc::clone(self);
             let running = async move {
-                if let Err(error) = inner.run_by_clock(routine, with_run, over).await {
+                if let Err(error) = inner.run_by_clock(routine, at, with_run, over).await {
                     log("could not run a routine", &error);
                 }
             };
@@ -293,7 +302,7 @@ impl Inner {
         for group in together.into_values() {
             let ran = match <[Due; 1]>::try_from(group) {
                 Ok([one]) => {
-                    self.run_by_clock(one.routine, Some(one.next), one.over)
+                    self.run_by_clock(one.routine, at, Some(one.next), one.over)
                         .await
                 }
                 Err(several) => self.run_together(several).await,
@@ -317,7 +326,7 @@ impl Inner {
                 Err(error) => return Err(error),
             }
             let task = one.routine.plan.task.clone();
-            let firing = firing(&one.routine, task, Some(one.next), None, None);
+            let firing = firing(&one.routine, task, Some(one.next), None, None, None);
             written.push((one.routine.plan.name.clone(), firing.message.clone()));
             firings.push(firing);
         }
@@ -350,13 +359,15 @@ impl Inner {
     async fn run_by_clock(
         &self,
         routine: Routine,
+        at: i64,
         next: Option<Option<i64>>,
         over: bool,
     ) -> Result<(), CoreError> {
         let id = routine.plan.id.clone();
-        if let Some(seen) = self.check_first(&routine).await? {
+        if let Some(mut found) = self.check_first(&routine, at).await? {
+            let seen = found.seen.take();
             let task = routine.plan.task.clone();
-            match self.fire(&routine, task, next, None, None).await {
+            match self.fire(&routine, task, found, next, None, None).await {
                 Ok(Fired::Started { .. }) => self.checked(&routine, seen).await?,
                 // Or it turned itself off, which the list tells.
                 Ok(_) | Err(CoreError::Folder | CoreError::Store(StoreError::NotFound(_))) => {}
@@ -375,6 +386,27 @@ impl Inner {
         Ok(())
     }
 
+    /// Has the routines of a person follow their zone.
+    pub(crate) async fn move_routines(
+        &self,
+        person: PersonId,
+        name: &str,
+    ) -> Result<(), CoreError> {
+        let Ok(zone) = TimeZone::get(name) else {
+            return Ok(());
+        };
+        let at = now();
+        for routine in self.store.routines_of(person).await? {
+            if routine.plan.zone == name {
+                continue;
+            }
+            let next = moved(&routine.plan, routine.next, &zone, at);
+            let id = routine.plan.id;
+            self.store.move_routine(id, name.to_owned(), next).await?;
+        }
+        Ok(())
+    }
+
     /// Keeps what the check of a routine saw, once it has been acted on.
     async fn checked(&self, routine: &Routine, seen: Option<String>) -> Result<(), CoreError> {
         if routine.plan.rules.check.is_some() {
@@ -384,11 +416,14 @@ impl Inner {
     }
 
     /// Whether the routine has a reason to run: `None` when what it checks does not hold, and
-    /// otherwise what was seen. Costs no model.
-    async fn check_first(&self, routine: &Routine) -> Result<Option<Option<String>>, CoreError> {
+    /// otherwise what was found. Costs no model.
+    async fn check_first(&self, routine: &Routine, at: i64) -> Result<Option<Found>, CoreError> {
         let plan = &routine.plan;
+        if plan.rules.watch.is_some() {
+            return self.look_at_watch(routine, at).await;
+        }
         let Some(check) = &plan.rules.check else {
-            return Ok(Some(None));
+            return Ok(Some(Found::default()));
         };
         let condition = Condition::named(&check.when)?;
         let (person, folder) = tokio::try_join!(
@@ -413,7 +448,10 @@ impl Inner {
             self.store.keep_check(plan.id.clone(), look.seen).await?;
             return Ok(None);
         }
-        Ok(Some(look.seen))
+        Ok(Some(Found {
+            seen: look.seen,
+            ..Found::default()
+        }))
     }
 
     /// Where an agent works in a project.
@@ -460,13 +498,18 @@ impl Inner {
         &self,
         routine: &Routine,
         task: String,
+        found: Found,
         next: Option<Option<i64>>,
         delivery: Option<String>,
         runner: Option<PersonId>,
     ) -> Result<Fired, CoreError> {
         let plan = &routine.plan;
         self.check_still_possible(routine).await?;
-        let firing = firing(routine, task, next, delivery, runner);
+        let task = match &found.data {
+            Some(data) => with_data(&task, data.as_bytes()),
+            None => task,
+        };
+        let firing = firing(routine, task, next, delivery, runner, found.news);
         let message = firing.message.clone();
         let order = self.order.lock().await;
         let fired = self.store.fire_routine(firing).await?;
@@ -564,6 +607,15 @@ impl Inner {
     }
 }
 
+/// What the check before a run found: what to keep as seen, the change to show under the answer
+/// and what the bot is told of it.
+#[derive(Debug, Default)]
+pub(crate) struct Found {
+    pub(crate) seen: Option<String>,
+    pub(crate) news: Option<News>,
+    pub(crate) data: Option<String>,
+}
+
 /// A routine whose time came, with when it runs again and whether this was its last.
 struct Due {
     routine: Routine,
@@ -578,6 +630,7 @@ fn firing(
     next: Option<Option<i64>>,
     delivery: Option<String>,
     runner: Option<PersonId>,
+    news: Option<News>,
 ) -> Firing {
     Firing {
         routine_id: routine.plan.id.clone(),
@@ -592,12 +645,15 @@ fn firing(
         next,
         delivery,
         runner,
+        news,
     }
 }
 
 /// The plan as it is kept, with its time zone.
 fn checked(mut plan: RoutinePlan) -> Result<(RoutinePlan, TimeZone), CoreError> {
     plan.name = plan.name.trim().to_owned();
+    // A watch only ever speaks of what is new.
+    plan.rules.only_news |= plan.rules.watch.is_some();
     if !(1..=LONGEST_NAME).contains(&plan.name.chars().count())
         || plan.name.contains(char::is_control)
     {
@@ -628,6 +684,16 @@ fn checked(mut plan: RoutinePlan) -> Result<(RoutinePlan, TimeZone), CoreError> 
     match TimeZone::get(&plan.zone) {
         Ok(zone) if possible => Ok((plan, zone)),
         _ => Err(CoreError::Invalid("this time cannot be used")),
+    }
+}
+
+/// When a routine that was to run at `due` runs in another zone. One whose time has come still
+/// runs.
+fn moved(plan: &RoutinePlan, due: Option<i64>, zone: &TimeZone, at: i64) -> Option<i64> {
+    match due {
+        Some(due) if due <= at => Some(due),
+        Some(_) => calendar::next(&plan.when, zone, at).filter(|next| within(plan, zone, *next)),
+        None => None,
     }
 }
 
@@ -737,6 +803,29 @@ mod tests {
             let at = at.parse::<Timestamp>()?.as_millisecond();
             assert_eq!(within(&plan, &zone, at), inside, "{at}");
         }
+        Ok(())
+    }
+
+    #[test]
+    fn a_routine_that_is_due_still_runs_after_its_zone_changes() -> anyhow::Result<()> {
+        let plan = RoutinePlan {
+            id: RoutineId::random(),
+            name: "Avisos".to_owned(),
+            agent_id: AgentId::random(),
+            flow_id: None,
+            task: "echo oi".to_owned(),
+            on: true,
+            when: When::Every { minutes: 60 },
+            zone: "America/Sao_Paulo".to_owned(),
+            place: Place::Same,
+            rules: Rules::default(),
+        };
+        let zone = TimeZone::get("Asia/Tokyo")?;
+        let at = 1_000 * 60 * 60 * 1000;
+
+        assert_eq!(moved(&plan, Some(at - 1), &zone, at), Some(at - 1));
+        assert!(moved(&plan, Some(at + 1), &zone, at).is_some_and(|next| next > at));
+        assert_eq!(moved(&plan, None, &zone, at), None);
         Ok(())
     }
 }

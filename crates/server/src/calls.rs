@@ -1,67 +1,33 @@
-//! What outside services ask with a secret alone: calls to the routines and subscriptions to the
-//! calendar of a person. What can be refused without reading anything is refused before it.
+//! What outside services ask with a secret alone: calls to the routines, subscriptions to the
+//! calendar of a person and what WhatsApp sends. What can be refused without reading anything is
+//! refused before it.
 
 use std::{
-    collections::hash_map::RandomState,
-    hash::BuildHasher,
-    sync::{Arc, Mutex, PoisonError},
+    sync::Arc,
     time::{Duration, Instant},
 };
 
 use anarchy_core::{CoreError, Proof};
 use axum::{
-    body::to_bytes,
-    extract::{Path, Request, State},
+    body::{Body, Bytes, to_bytes},
+    extract::{Path, Query, Request, State},
     http::{HeaderMap, StatusCode, header},
     response::{IntoResponse, Response},
 };
+use serde::Deserialize;
 use tokio::time::timeout;
 
 use crate::App;
 
 const LARGEST_BODY: usize = 64 * 1024;
+/// What WhatsApp tells at once of several messages.
+const LARGEST_NOTIFICATION: usize = 256 * 1024;
 /// How long a caller has to send its body.
 const BODY_WITHIN: Duration = Duration::from_secs(10);
-const A_MINUTE: Duration = Duration::from_secs(60);
-const CALLS_A_MINUTE: u32 = 30;
-const COUNTS: usize = 256;
+pub(crate) const CALLS_A_MINUTE: u32 = 30;
 /// The names services give to the id of one delivery, which they repeat when they try again.
 const DELIVERY_IDS: [&str; 3] = ["idempotency-key", "webhook-id", "x-github-delivery"];
 const SIGNATURES: [&str; 2] = ["x-signature-256", "x-hub-signature-256"];
-
-/// Counts the calls of each address. The counts are a fixed number, shared by hash: whoever makes
-/// addresses up takes no more memory, and learns nothing about which exist.
-#[derive(Debug)]
-pub(crate) struct Limit {
-    hasher: RandomState,
-    counts: Mutex<[Option<(Instant, u32)>; COUNTS]>,
-}
-
-impl Default for Limit {
-    fn default() -> Self {
-        Self {
-            hasher: RandomState::new(),
-            counts: Mutex::new([None; COUNTS]),
-        }
-    }
-}
-
-impl Limit {
-    /// Counts one more call, or says how long until there may be one.
-    fn admit(&self, id: &str, now: Instant) -> Result<(), Duration> {
-        let at = usize::try_from(self.hasher.hash_one(id) % COUNTS as u64).unwrap_or_default();
-        // Nothing done under this lock can panic halfway.
-        let mut counts = self.counts.lock().unwrap_or_else(PoisonError::into_inner);
-        let (since, count) = counts[at]
-            .filter(|(since, _)| now.duration_since(*since) < A_MINUTE)
-            .unwrap_or((now, 0));
-        if count >= CALLS_A_MINUTE {
-            return Err(A_MINUTE - now.duration_since(since));
-        }
-        counts[at] = Some((since, count + 1));
-        Ok(())
-    }
-}
 
 /// Counts one more use of the address told apart by `id`, or answers that there were too many.
 fn limited(app: &App, id: &str) -> Result<(), Response> {
@@ -113,15 +79,69 @@ pub(crate) async fn call(
     let Some(proof) = proof(&parts.headers) else {
         return StatusCode::UNAUTHORIZED.into_response();
     };
-    let body = match timeout(BODY_WITHIN, to_bytes(body, LARGEST_BODY)).await {
-        Ok(Ok(body)) => body,
-        Ok(Err(_)) => return StatusCode::PAYLOAD_TOO_LARGE.into_response(),
-        Err(_) => return StatusCode::REQUEST_TIMEOUT.into_response(),
+    let body = match bounded(body, LARGEST_BODY).await {
+        Ok(body) => body,
+        Err(refusal) => return refusal.into_response(),
     };
     let delivery = DELIVERY_IDS.iter().find_map(|name| text(name));
     let done = app.core.call(id.parse().ok(), proof, &body, delivery).await;
+    answered(done, StatusCode::ACCEPTED)
+}
+
+/// What WhatsApp asks when the address is typed there.
+#[derive(Deserialize)]
+pub(crate) struct Check {
+    #[serde(rename = "hub.mode")]
+    mode: String,
+    #[serde(rename = "hub.verify_token")]
+    word: String,
+    #[serde(rename = "hub.challenge")]
+    challenge: String,
+}
+
+/// `GET /whatsapp`: the word given back proves who typed the address.
+pub(crate) async fn whatsapp_check(
+    State(app): State<Arc<App>>,
+    Query(check): Query<Check>,
+) -> Response {
+    let Check {
+        mode,
+        word,
+        challenge,
+    } = check;
+    match app.core.whatsapp_check(&mode, &word, &challenge).await {
+        Ok(challenge) => challenge.into_response(),
+        Err(error) => answered(Err(error), StatusCode::OK),
+    }
+}
+
+/// `POST /whatsapp`: what was written to the number, signed over its bytes.
+pub(crate) async fn whatsapp(State(app): State<Arc<App>>, request: Request) -> Response {
+    let (parts, body) = request.into_parts();
+    let signature = parts.headers.get(SIGNATURES[1]);
+    let Some(signature) = signature.and_then(|value| value.to_str().ok()) else {
+        return StatusCode::UNAUTHORIZED.into_response();
+    };
+    let body = match bounded(body, LARGEST_NOTIFICATION).await {
+        Ok(body) => body,
+        Err(refusal) => return refusal.into_response(),
+    };
+    let done = app.core.whatsapp_notified(signature, &body).await;
+    answered(done, StatusCode::OK)
+}
+
+/// The body of a request, when it is not too large nor too slow to come.
+async fn bounded(body: Body, largest: usize) -> Result<Bytes, StatusCode> {
+    match timeout(BODY_WITHIN, to_bytes(body, largest)).await {
+        Ok(Ok(body)) => Ok(body),
+        Ok(Err(_)) => Err(StatusCode::PAYLOAD_TOO_LARGE),
+        Err(_) => Err(StatusCode::REQUEST_TIMEOUT),
+    }
+}
+
+fn answered(done: Result<(), CoreError>, accepted: StatusCode) -> Response {
     match done {
-        Ok(()) => StatusCode::ACCEPTED,
+        Ok(()) => accepted,
         Err(CoreError::Denied) => StatusCode::UNAUTHORIZED,
         Err(CoreError::Busy) => StatusCode::CONFLICT,
         Err(error) => {
@@ -142,22 +162,4 @@ fn proof(headers: &HeaderMap) -> Option<Proof<'_>> {
         let signature = SIGNATURES.iter().find_map(|name| text(name))?;
         signature.strip_prefix("sha256=").map(Proof::Signature)
     })
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn thirty_a_minute_for_each_address() {
-        let limit = Limit::default();
-        let now = Instant::now();
-        for _ in 0..CALLS_A_MINUTE {
-            assert_eq!(limit.admit("one", now), Ok(()));
-        }
-
-        let later = now + Duration::from_secs(45);
-        assert_eq!(limit.admit("one", later), Err(Duration::from_secs(15)));
-        assert_eq!(limit.admit("one", now + A_MINUTE), Ok(()));
-    }
 }

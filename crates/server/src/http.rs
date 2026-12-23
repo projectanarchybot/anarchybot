@@ -1,20 +1,22 @@
 //! The door: what every request has to show, and what every answer carries.
 
-use std::sync::Arc;
+use std::sync::{Arc, atomic::Ordering};
 
 use anarchy_core::{CLIENT_PATH, RETURN_PATH, Who};
 use anarchy_store::{ConversationId, Role};
 use axum::{
     Extension, Router,
     extract::{DefaultBodyLimit, Path, Request, State, WebSocketUpgrade},
-    http::{HeaderMap, HeaderValue, Method, StatusCode, header},
+    http::{HeaderValue, Method, StatusCode, header},
     middleware::{self, Next},
     response::{IntoResponse, Response},
     routing::{get, post},
 };
 
 use crate::{
-    App, access, attachments, browsing, calls, connection, entry, files,
+    App,
+    access::{self, Encrypted, Place},
+    attachments, browsing, calls, connection, entry, files,
     moving::{self, EXPORT},
     oauth,
     preview::Preview,
@@ -29,6 +31,8 @@ const LARGEST_FRAME: usize = 1024 * 1024;
 const LARGEST_TYPED: usize = 64 * 1024;
 /// The biggest body of a request besides a file: only a code is ever sent.
 const LARGEST_BODY: usize = 1024;
+/// A browser that came over HTTPS once does not come back without it for a year.
+const KEEP_ENCRYPTED: HeaderValue = HeaderValue::from_static("max-age=31536000");
 
 /// The same file the screen is tested with.
 const CONTENT_SECURITY_POLICY: &str =
@@ -48,16 +52,21 @@ pub(crate) const HEALTH: &str = "/health";
 pub(crate) const CALL: &str = "/call";
 /// Where a phone subscribes to the things with a date of one person.
 pub(crate) const FEED: &str = "/feed";
+/// Where WhatsApp calls.
+const WHATSAPP: &str = "/whatsapp";
 
 /// What the page of the server may do, for someone at each of its addresses: the preview they
 /// see is the only other origin it may show.
-pub(crate) fn policies(origins: &[String], preview: &Preview) -> Vec<(String, HeaderValue)> {
+pub(crate) fn policies<'a>(
+    origins: impl Iterator<Item = &'a String>,
+    preview: &Preview,
+) -> Vec<(String, HeaderValue)> {
     let policy = |origin: &String| {
         let frames = preview.origin_for(origin)?;
         let policy = format!("{CONTENT_SECURITY_POLICY}; frame-src {frames}");
         Some((origin.clone(), HeaderValue::from_str(&policy).ok()?))
     };
-    origins.iter().filter_map(policy).collect()
+    origins.filter_map(policy).collect()
 }
 
 pub(crate) fn router(app: Arc<App>) -> Router {
@@ -77,6 +86,7 @@ pub(crate) fn router(app: Arc<App>) -> Router {
         .route(HEAR, post(voice::hear))
         .route("/speak/{id}", get(voice::speak))
         .route("/call/{id}", post(calls::call))
+        .route(WHATSAPP, get(calls::whatsapp_check).post(calls::whatsapp))
         .route("/feed/{file}", get(calls::feed))
         .route(
             "/p/{token}",
@@ -94,15 +104,20 @@ pub(crate) fn router(app: Arc<App>) -> Router {
 }
 
 async fn guard(State(app): State<Arc<App>>, mut request: Request, next: Next) -> Response {
-    let policy = app
-        .access
-        .origin(request.headers())
-        .and_then(|origin| app.policies.iter().find(|(known, _)| known == origin))
+    let encrypted = request.extensions().get::<Encrypted>().is_some();
+    let at = app.access.place(request.headers(), encrypted);
+    let policy = at
+        .as_ref()
+        .and_then(|at| app.policies.iter().find(|(known, _)| *known == at.origin))
         .map_or(
             HeaderValue::from_static(CONTENT_SECURITY_POLICY),
             |(_, policy)| policy.clone(),
         );
-    let mut response = match admit(&app, &mut request).await {
+    let policy = match app.loads_outside.load(Ordering::Relaxed) {
+        true => with_pictures(policy),
+        false => policy,
+    };
+    let mut response = match admit(&app, &mut request, at).await {
         Ok(()) => next.run(request).await,
         Err(refusal) => refusal,
     };
@@ -122,26 +137,45 @@ async fn guard(State(app): State<Arc<App>>, mut request: Request, next: Next) ->
     headers
         .entry(header::CACHE_CONTROL)
         .or_insert(HeaderValue::from_static("no-cache"));
+    if encrypted {
+        headers.insert(header::STRICT_TRANSPORT_SECURITY, KEEP_ENCRYPTED);
+    }
     response
+}
+
+/// The policy of a page that loads pictures from the web without a touch.
+fn with_pictures(policy: HeaderValue) -> HeaderValue {
+    let wider = policy
+        .to_str()
+        .ok()
+        .map(|policy| policy.replace("img-src 'self'", "img-src 'self' https:"));
+    wider
+        .and_then(|wider| HeaderValue::from_str(&wider).ok())
+        .unwrap_or(policy)
 }
 
 /// The page and its files are for anyone on this machine; the socket and the files of the person
 /// are only for who entered; a routine is called, and a calendar subscribed to, with its own secret.
-async fn admit(app: &App, request: &mut Request) -> Result<(), Response> {
+async fn admit(app: &App, request: &mut Request, at: Option<Place>) -> Result<(), Response> {
     let refuse = |status: StatusCode, why: &'static str| Err((status, why).into_response());
     let path = request.uri().path();
     let posting = *request.method() == Method::POST;
     let entering = path == SESSION && posting;
     let uploading = [FILES, DOCUMENTS, HEAR].contains(&path) && posting;
     let reading = matches!(*request.method(), Method::GET | Method::HEAD);
-    // A call comes from an outside service, and a subscription from a calendar of a phone, with no
-    // cookie and by whatever name they know the server. Each proves itself with a secret.
+    // A call and what WhatsApp sends come from an outside service, and a subscription from a
+    // calendar of a phone, with no cookie and by whatever name they know the server. Each proves
+    // itself with a secret.
     let under = |route: &str| {
         path.strip_prefix(route)
             .is_some_and(|rest| rest.starts_with('/'))
     };
     // So does whoever has the link of a page, whose routes look at no cookie.
-    if (posting && under(CALL)) || (reading && under(FEED)) || under(PUBLIC) {
+    if (posting && under(CALL))
+        || (reading && under(FEED))
+        || (path == WHATSAPP && (posting || reading))
+        || under(PUBLIC)
+    {
         return Ok(());
     }
     if !(entering || uploading || reading) {
@@ -160,13 +194,13 @@ async fn admit(app: &App, request: &mut Request) -> Result<(), Response> {
         || path.starts_with(EXPORT)
         || path == oauth::GO;
     let headers = request.headers();
-    let Some(here) = app.access.origin(headers) else {
+    let Some(at) = at else {
         return refuse(StatusCode::FORBIDDEN, "Unknown host.");
     };
     // Browsers send cookies to sockets opened by any page, but always say which page it was.
-    let from_here = headers
+    let from_page = headers
         .get(header::ORIGIN)
-        .is_some_and(|origin| origin == here);
+        .is_some_and(|origin| origin == at.origin.as_str());
     if private {
         let who = access::browser(&app.core, headers)
             .await
@@ -179,9 +213,10 @@ async fn admit(app: &App, request: &mut Request) -> Result<(), Response> {
         }
         request.extensions_mut().insert(who);
     }
-    if from_page_only && !from_here {
+    if from_page_only && !from_page {
         return refuse(StatusCode::FORBIDDEN, "Unknown origin.");
     }
+    request.extensions_mut().insert(at);
     Ok(())
 }
 
@@ -199,10 +234,9 @@ fn least(path: &str, uploading: bool) -> Role {
 async fn live(
     State(app): State<Arc<App>>,
     Extension(who): Extension<Who>,
-    headers: HeaderMap,
+    Extension(at): Extension<Place>,
     upgrade: WebSocketUpgrade,
 ) -> Response {
-    let origin = app.access.origin(&headers).unwrap_or_default().to_owned();
     let me = (!who.person.is_owner()).then_some(Me {
         id: &who.person,
         role: who.role,
@@ -216,7 +250,7 @@ async fn live(
         .max_message_size(LARGEST_FRAME)
         .max_frame_size(LARGEST_FRAME)
         .on_upgrade(move |socket| async move {
-            connection::serve(app, socket, tab, inbox, who, origin).await;
+            connection::serve(app, socket, tab, inbox, who, at).await;
             drop(tracked);
         })
 }

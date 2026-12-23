@@ -16,6 +16,28 @@ const AUTHOR: &str = "coalesce((SELECT asker FROM routine_runs WHERE message = m
     m.person_id, 'owner')";
 
 impl Store {
+    /// Whose conversation this is for now: who wrote its latest message, or had it written.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn conversation_asker(
+        &self,
+        conversation_id: ConversationId,
+    ) -> Result<Option<PersonId>, StoreError> {
+        self.read(move |connection| {
+            let sql = format!(
+                "SELECT {AUTHOR} FROM messages m WHERE m.conversation_id = ?1
+                    AND m.agent_id IS NULL ORDER BY m.seq DESC LIMIT 1"
+            );
+            Ok(connection
+                .prepare_cached(&sql)?
+                .query_row([&conversation_id], |row| row.get(0))
+                .optional()?)
+        })
+        .await
+    }
+
     /// Whom the answer of a turn acts for right now.
     ///
     /// # Errors

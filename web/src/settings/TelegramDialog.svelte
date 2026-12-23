@@ -4,14 +4,11 @@
   import type { Notices, SettingsQuestion } from '../lib/protocol'
   import { t } from '../lib/page-texts'
   import Alert from '../ui/Alert.svelte'
-  import Button from '../ui/Button.svelte'
   import Dialog from '../ui/Dialog.svelte'
   import Field from '../ui/Field.svelte'
   import RemoveButton from '../ui/RemoveButton.svelte'
   import SecretInput from '../ui/SecretInput.svelte'
-
-  /** How often the server is asked whether the code was typed to the bot. */
-  const ASK_AGAIN_MS = 2000
+  import ChatTie from './ChatTie.svelte'
 
   type Props = { bot: Notices['bot']; onclose: () => void }
   let { bot, onclose }: Props = $props()
@@ -21,13 +18,6 @@
 
   /** Lives only while the dialog is open. */
   let token = $state('')
-  const waiting = $derived(bot !== undefined && !bot.tied)
-
-  $effect(() => {
-    if (!waiting) return
-    const timer = setInterval(() => void app.change({ type: 'settings' }).catch(() => {}), ASK_AGAIN_MS)
-    return () => clearInterval(timer)
-  })
 
   const change = (question: SettingsQuestion) => asking.run(() => app.change(question))
 
@@ -50,22 +40,17 @@
       </Field>
     {:else}
       {#if bot.error}<Alert>{t.notices.errors[bot.error]}</Alert>{/if}
-      {#if bot.tied}
-        <p>{t.notices.chatWith(bot.name)}</p>
-      {:else}
-        <div role="status">
-          {#if bot.code}
-            <p>{t.notices.sendCode(bot.name)}</p>
-            <p class="text-28 font-semibold tracking-widest">{bot.code}</p>
-          {:else}
-            <p>{t.notices.codeGone}</p>
-          {/if}
-        </div>
-        <Button class="h-10 w-full px-4.5 max-mid:h-11" onclick={() => void change({ type: 'newTelegramCode' })}>{t.notices.newCode}</Button>
-      {/if}
+      <ChatTie
+        way="telegram"
+        tied={bot.tied}
+        code={bot.code}
+        chatting={t.notices.chatWith(bot.name)}
+        sending={t.notices.sendCode(bot.name)}
+        change={(question) => void change(question)}
+      />
     {/if}
     <p class="text-13 text-muted">{t.notices.shown}</p>
-    {#if bot}
+    {#if bot && app.owns}
       <RemoveButton
         label={t.notices.disconnect}
         title={t.notices.disconnectTitle}

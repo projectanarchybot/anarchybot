@@ -50,6 +50,8 @@ pub(crate) struct Doing<'a> {
     /// Of a tool of a connected app: which app, its name and the one of the tool there.
     pub(crate) app: Option<(&'a ConnectorId, &'a str, &'a str)>,
     pub(crate) folder: &'a Path,
+    /// An address the server itself goes on to look at, which the action does not tell.
+    pub(crate) watched: Option<&'a str>,
 }
 
 impl Doing<'_> {
@@ -164,7 +166,7 @@ impl Doing<'_> {
                 at,
                 ..
             } => Some(at),
-            _ => None,
+            _ => self.watched,
         }
     }
 }
@@ -268,6 +270,17 @@ mod tests {
     const ASK: Verdict = Verdict::Ask;
     const NO: Verdict = Verdict::Refuse("");
 
+    /// A use of one of the engine's or our own tools.
+    fn doing<'a>(tool: &'a str, action: &'a Action) -> Doing<'a> {
+        Doing {
+            tool,
+            action,
+            app: None,
+            folder: Path::new("/nowhere"),
+            watched: None,
+        }
+    }
+
     /// What is judged of a use at each level, with what was chosen of one area or of none. The
     /// verdict of the level alone is the one of `judge`, given here.
     fn judged(
@@ -280,12 +293,7 @@ mod tests {
             areas: chosen.into_iter().collect(),
             ..Trust::default()
         };
-        let doing = Doing {
-            tool,
-            action,
-            app: None,
-            folder: Path::new("/nowhere"),
-        };
+        let doing = doing(tool, action);
         std::array::from_fn(|at| match trusted(base[at], LEVELS[at], &trust, &doing) {
             Verdict::Refuse(_) => NO,
             other => other,
@@ -403,10 +411,8 @@ mod tests {
         let allowed = |tool: &str, action: &Action| {
             let app = matches!(action, Action::Connector { .. }).then_some((&id, "Loja", tool));
             let doing = Doing {
-                tool,
-                action,
                 app,
-                folder: Path::new("/nowhere"),
+                ..doing(tool, action)
             };
             !matches!(
                 trusted(YES, Autonomy::Act, &trust, &doing),
@@ -428,6 +434,17 @@ mod tests {
         assert!(!allowed("WebFetch", &fetch("https://outro.example/")));
         assert!(allowed("request", &request("GET https://banco.example/")));
         assert!(!allowed("request", &request("GET https://outro.example/")));
+        let card = Action::Outside {
+            shown: String::new(),
+        };
+        let watch = Doing {
+            watched: Some("https://outro.example/preco"),
+            ..doing("watch_start", &card)
+        };
+        assert!(matches!(
+            trusted(YES, Autonomy::Act, &trust, &watch),
+            Verdict::Refuse(_)
+        ));
         assert!(allowed("list_items", &app));
         assert!(allowed("create_item", &app));
         assert!(!allowed("delete_item", &app));
@@ -439,12 +456,7 @@ mod tests {
         let write = Action::Write {
             paths: vec!["a.txt".to_owned()],
         };
-        let doing = Doing {
-            tool: "Write",
-            action: &write,
-            app: None,
-            folder: Path::new("/nowhere"),
-        };
+        let doing = doing("Write", &write);
         let kept = |level| Trust {
             areas: [(Area::Files, level)].into(),
             ..Trust::default()

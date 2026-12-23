@@ -322,7 +322,8 @@ impl Hub {
             | Event::Marked { .. }
             | Event::Offer { .. }
             | Event::Approval { .. }
-            | Event::Adjusted { .. } => {}
+            | Event::Adjusted { .. }
+            | Event::Sourced { .. } => {}
             Event::Arranged {
                 person,
                 arrangement,
@@ -847,6 +848,8 @@ mod tests {
             switched: None,
             asked: None,
             adjustments: Vec::new(),
+            news: None,
+            sourced: false,
         }
     }
 

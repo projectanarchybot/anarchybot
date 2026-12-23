@@ -5,7 +5,10 @@ use std::{
     ffi::OsString,
     io,
     path::{Path, PathBuf},
+    process::{Command, Stdio},
 };
+
+pub use super::autostart::autostart;
 
 /// What to run for a program given by name or path, with the arguments that go before the others.
 ///
@@ -58,6 +61,37 @@ pub fn browser(asked: Option<&Path>) -> Option<PathBuf> {
             .find_map(|name| find(Path::new(name)))
             .or_else(|| APPLICATIONS.iter().map(PathBuf::from).find_map(there)),
     }
+}
+
+/// Opens an address or a file as a click on it would.
+///
+/// # Errors
+///
+/// Fails when the system cannot open it.
+pub fn open_in_browser(what: &str) -> io::Result<()> {
+    let opener = if cfg!(target_os = "macos") {
+        "open"
+    } else {
+        "xdg-open"
+    };
+    let opened = Command::new(opener)
+        .arg(what)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .status()?;
+    if opened.success() {
+        Ok(())
+    } else {
+        Err(io::Error::other(format!("{opener} could not open it")))
+    }
+}
+
+/// The program of Tailscale: in `PATH`, or inside its app.
+#[must_use]
+pub fn tailscale() -> Option<PathBuf> {
+    let app = cfg!(target_os = "macos")
+        .then(|| PathBuf::from("/Applications/Tailscale.app/Contents/MacOS/Tailscale"));
+    find(Path::new("tailscale")).or_else(|| app.filter(|program| program.is_file()))
 }
 
 #[must_use]

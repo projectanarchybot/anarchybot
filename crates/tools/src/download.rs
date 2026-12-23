@@ -41,6 +41,8 @@ pub struct Wanted<'a> {
 pub enum DownloadError {
     #[error("the download did not come through")]
     Network,
+    #[error("there is nothing at this address")]
+    Missing,
     #[error("what was downloaded is not what was expected")]
     Checksum,
     #[error("the download was cancelled")]
@@ -206,6 +208,7 @@ async fn open(
         }
         return match status {
             StatusCode::OK | StatusCode::PARTIAL_CONTENT => Ok((status, response.into_body())),
+            StatusCode::NOT_FOUND => Err(DownloadError::Missing),
             _ => Err(DownloadError::Network),
         };
     }

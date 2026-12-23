@@ -24,7 +24,7 @@ pub(crate) fn called(text: &str, agents: &[Agent]) -> Vec<AgentId> {
     called
 }
 
-fn begins_with_name(text: &str, name: &str) -> bool {
+pub(crate) fn begins_with_name(text: &str, name: &str) -> bool {
     let mut text = text.chars();
     let matches = name.chars().all(|expected| {
         text.next()

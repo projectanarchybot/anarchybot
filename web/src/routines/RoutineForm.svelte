@@ -17,6 +17,7 @@
   import { newPlan, planOf, withRules } from './plan'
   import RoutineRules from './RoutineRules.svelte'
   import RunList from './RunList.svelte'
+  import WatchFields from './WatchFields.svelte'
   import WhenPicker from './WhenPicker.svelte'
 
   type Props = {
@@ -119,19 +120,24 @@
   run={routine && { label: t.routinesPage.runNow, chosen: () => void runNow() }}
   removal={routine && { name: saved.name, text: t.routinesPage.removeText, confirmed: () => void remove() }}
 >
-  {#if !routine && app.participates}<WriteCard what="routine" onuse={fill} />{/if}
-  <div class="flex flex-col gap-2">
-    <span class="font-medium" aria-hidden="true">{t.routinesPage.target}</span>
-    <Segmented
-      label={t.routinesPage.target}
-      options={[
-        { value: 'agent', label: t.routinesPage.targets.agent },
-        { value: 'flow', label: t.routinesPage.targets.flow },
-      ]}
-      fill
-      bind:value={() => (runsFlow ? 'flow' : 'agent'), choose}
-    />
-  </div>
+  {#if !routine && !draft.watch && app.participates}<WriteCard what="routine" onuse={fill} />{/if}
+  <!-- A watch is told by a bot: it runs no flow. -->
+  {#if !draft.watch}
+    <div class="flex flex-col gap-2">
+      <span class="font-medium" aria-hidden="true">{t.routinesPage.target}</span>
+      <Segmented
+        label={t.routinesPage.target}
+        options={[
+          { value: 'agent', label: t.routinesPage.targets.agent },
+          { value: 'flow', label: t.routinesPage.targets.flow },
+        ]}
+        fill
+        bind:value={() => (runsFlow ? 'flow' : 'agent'), choose}
+      />
+    </div>
+  {:else if draft.check}
+    <WatchFields bind:draft />
+  {/if}
   {#if runsFlow}
     <label class="flex flex-col gap-2 font-medium">
       {t.routinesPage.flow}

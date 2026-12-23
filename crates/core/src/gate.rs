@@ -31,6 +31,7 @@ use crate::{
     policy::{
         self, Doing, Ground, NEVER, TOOL_OFF, Verdict, is_never, judge, kept_to, trusted_by_all,
     },
+    reports::CEILING,
     steps::{command_of, cut, kind_of, target_of},
     together::APART,
     toolbox::{Toolbox, Use},
@@ -587,16 +588,30 @@ impl<'a> Draft<'a> {
         stop: &CancellationToken,
     ) -> Decided<'a> {
         let toolbox = Arc::clone(&self.toolbox);
+        let watched = wanted
+            .run
+            .as_ref()
+            .and_then(Use::watched)
+            .map(str::to_owned);
         let doing = Doing {
             tool: &call.tool,
             action: &call.action,
             app: toolbox.app_of(&call.tool),
             folder: self.folder(),
+            watched: watched.as_deref(),
         };
         let (verdict, sites) = self.judged(&toolbox, &doing).await;
         if let Some(Use::Browse(browse)) = &mut wanted.run {
             browse.using.sites = sites;
         }
+        let verdict = match toolbox.researcher() {
+            Some(researcher)
+                if !matches!(verdict, Verdict::Refuse(_)) && !researcher.allows(&call.action) =>
+            {
+                Verdict::Refuse(CEILING)
+            }
+            _ => verdict,
+        };
         wanted.deed = doing.deed();
         let changes = doing.changes();
         let guard = self.turn.step.as_ref().and_then(|step| step.guard);

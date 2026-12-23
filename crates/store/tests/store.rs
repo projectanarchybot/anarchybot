@@ -18,6 +18,8 @@ mod live_pages;
 mod long;
 #[path = "store/memory.rs"]
 mod memory;
+#[path = "store/sources.rs"]
+mod sources;
 #[path = "store/team.rs"]
 mod team;
 #[path = "store/trust.rs"]
@@ -159,7 +161,11 @@ impl Fixture {
     }
 
     async fn next(&self) -> Result<Option<StartedTurn>> {
-        match self.store.next_turn(MessageId::random(), 15).await? {
+        match self
+            .store
+            .next_turn(MessageId::random(), 15, u32::MAX)
+            .await?
+        {
             Some(Next::Started(turn)) => Ok(Some(*turn)),
             Some(Next::OverLimit(_)) => bail!("over the limit"),
             None => Ok(None),
@@ -760,7 +766,10 @@ async fn a_spent_limit_keeps_a_turn_from_starting_until_raised() -> Result<()> {
     fixture.store.set_limit(Some(1.5)).await?;
     fixture.send("outra", &fixture.nina).await?;
 
-    let held = fixture.store.next_turn(MessageId::random(), 25).await?;
+    let held = fixture
+        .store
+        .next_turn(MessageId::random(), 25, u32::MAX)
+        .await?;
 
     assert!(matches!(held, Some(Next::OverLimit(_))));
     let over = fixture.turns().await?.remove(0).over.context("no limit")?;
@@ -879,6 +888,7 @@ async fn a_backup_shares_the_files_that_did_not_change() -> Result<()> {
         extension: "txt".to_owned(),
         heard: None,
         said_in: None,
+        made: None,
     };
     let file = files.join(id.to_string()).join(attachment.file_name());
     std::fs::create_dir_all(files.join(id.to_string()))?;

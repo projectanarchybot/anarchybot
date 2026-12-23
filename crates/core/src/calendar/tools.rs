@@ -17,6 +17,7 @@ use crate::{
     now,
     prompt::{cut_line, marked},
     routines::calendar::time_of_day,
+    sources,
     toolbox::{asker_of, own_use, synced_reply},
 };
 
@@ -195,7 +196,10 @@ impl Diary {
                         .to_string(),
                 };
                 let (start, end) = days(&zone, &from, &to)?;
-                let mut events = self.inner.events_between(person, &zone, start, end).await?;
+                let mut events = self
+                    .inner
+                    .events_between(person.clone(), &zone, start, end)
+                    .await?;
                 if let Some(text) = text {
                     let wanted = text.to_lowercase();
                     events.retain(|one| {
@@ -204,6 +208,9 @@ impl Diary {
                             .any(|field| field.to_lowercase().contains(&wanted))
                     });
                 }
+                let given = events.iter().take(MOST_FOUND);
+                let given = given.map(|event| sources::of_event(event, &zone, &person));
+                self.inner.note_sources(self.turn, given.collect()).await;
                 Ok(told(&zone, &events))
             }
             CalendarRequest::Free {

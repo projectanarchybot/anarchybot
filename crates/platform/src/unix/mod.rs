@@ -1,3 +1,4 @@
+mod autostart;
 pub mod chromium;
 pub mod env;
 pub mod files;

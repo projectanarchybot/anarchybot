@@ -93,6 +93,26 @@ impl Store {
         .await
     }
 
+    /// The text taken from the document of a thing the person sees, empty when none was.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn document_text(&self, sight: Sight, item_id: ItemId) -> Result<String, StoreError> {
+        self.read(move |connection| {
+            let sql = format!(
+                "SELECT d.text FROM documents d JOIN items i ON i.id = d.item_id
+                WHERE {SEEN} AND d.item_id = ?2"
+            );
+            let text = connection
+                .prepare_cached(&sql)?
+                .query_row(params![sight, item_id], |row| row.get(0))
+                .optional()?;
+            Ok(text.unwrap_or_default())
+        })
+        .await
+    }
+
     /// The documents of the things the person sees.
     ///
     /// # Errors

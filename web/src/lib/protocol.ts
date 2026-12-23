@@ -266,6 +266,8 @@ export type Workspace = {
   voice?: 'off' | 'on'
   /** What a call needs is there. */
   calls?: true
+  /** Pictures from outside are loaded without a touch. */
+  loadsOutside?: true
   agents: Agent[]
   /** Of everyone who chose something. Absent while nobody did. */
   modes?: Mode[]
@@ -309,7 +311,7 @@ export type Workspace = {
   live: { conversationId: string; activity: Activity }[]
 }
 
-export type StepKind = 'read' | 'search' | 'edit' | 'command' | 'web' | 'tool' | 'ask' | 'press' | 'fill' | 'handover' | 'step' | 'adjust'
+export type StepKind = 'read' | 'search' | 'edit' | 'command' | 'web' | 'tool' | 'ask' | 'press' | 'fill' | 'handover' | 'step' | 'adjust' | 'plan'
 
 /** What is being done, or asked to be done, to what: a file, a command, an address or a tool. The words are the screen's. */
 export type Doing = { kind: StepKind; target: string }
@@ -450,6 +452,21 @@ export type Home = {
   away?: { days: number; routines: number; pausesAt: number }
 }
 
+/** A piece an answer was read from, as the one looking may see it now. */
+export type AnswerSource = {
+  kind: 'document' | 'mail' | 'conversation' | 'thing' | 'event' | 'page' | 'note'
+  /** What it points to. */
+  id: string
+  title: string
+  /** `YYYY-MM-DD`, when the piece has a date. */
+  day?: string
+  /** Of a thing: its kind and list, which say where it lives. */
+  itemKind?: string
+  list?: string
+  /** It was deleted after. */
+  gone?: boolean
+}
+
 export type Message = {
   id: string
   /** Absent when the person wrote it. */
@@ -460,8 +477,12 @@ export type Message = {
   /** Who wrote it, when it was one of the people and not the owner. */
   by?: string
   steps?: Step[]
+  /** What a watch brought, told by this answer. */
+  news?: News
   approval?: Approval
   adjustments?: Adjustment[]
+  /** The answer read something of somebody, asked for with the `sources` question. */
+  sourced?: boolean
   /** Still being written. */
   open?: boolean
   /** Who the server chose to answer a message that named nobody. */
@@ -533,6 +554,8 @@ export type Attachment = {
   heard?: string
   /** The message that is this recording written down. */
   saidIn?: string
+  /** Of a file a bot made: the answer it is under, what is in it and where it came from. */
+  made?: { message: string; detail: string; sources: { url: string; title: string }[] }
 }
 
 /** What one file may weigh. The server holds to the same. */
@@ -699,6 +722,42 @@ export type RoutinePlan = {
   onlyNews?: boolean
   /** When it does not hold, no turn begins. */
   check?: { when: WaitCondition; of: string }
+  /** Looks, remembers what it saw and only tells what changed. A page or a price goes with `check`. */
+  watch?: Watch
+}
+
+export type Price = { cents: number; currency: string }
+
+export type Watch = {
+  kind: 'price' | 'page' | 'news'
+  /** Words of the page near what matters. */
+  lookFor?: string
+  /** Of a price: told only under this. */
+  below?: Price
+  /** How a sentence about it begins: "A passagem". */
+  subject?: string
+  /** What tells it apart, in a few words. */
+  detail?: string
+}
+
+/** What a watch knows, from its last look. */
+export type WatchState = {
+  price?: Price
+  looked?: number
+  changed?: number
+  /** Why the last look saw nothing. */
+  trouble?: 'refused' | 'gone' | 'unanswered' | 'missing'
+}
+
+/** What a watch brought, under the answer that tells of it. */
+export type News = {
+  routineId: string
+  name: string
+  watch: Watch
+  address: string
+  before?: Price
+  after?: Price
+  beforeAt: number
 }
 
 /** What can be awaited, or checked before a routine runs. */
@@ -727,6 +786,8 @@ export type Routine = RoutinePlan & {
   next?: number
   /** Why it turned itself off. */
   off?: 'agent' | 'folder' | 'flow'
+  /** Of a watch that looked at least once. */
+  state?: WatchState
   /** The latest first. */
   runs: Run[]
 }
@@ -1173,7 +1234,7 @@ export type Backup = {
 /** `by` is whose browser it is, absent for the owner. */
 export type Session = { id: string; name: string; at: number; current?: true; by?: string }
 
-export type NoticeWay = 'push' | 'telegram'
+export type NoticeWay = 'push' | 'telegram' | 'whatsapp'
 
 /** What is worth a notice. */
 export type NoticeKinds = { requests: boolean; answers: boolean; routines: boolean; limit: boolean; reminders: boolean }
@@ -1181,6 +1242,7 @@ export type NoticeKinds = { requests: boolean; answers: boolean; routines: boole
 export type Notices = {
   push: NoticeKinds
   telegram: NoticeKinds
+  whatsapp: NoticeKinds
   /** Whether a notice carries the beginning of what was said. */
   withText: boolean
   /** What a browser subscribes with. */
@@ -1189,6 +1251,15 @@ export type Notices = {
   subscribed: boolean
   /** Absent while no bot is connected. `code` is what to type to it while it is tied to nobody. */
   bot?: { name: string; tied: boolean; code?: string; error?: 'offline' | 'refused' }
+  /** The number of WhatsApp, when one is linked. */
+  number?: {
+    number: string
+    tied: boolean
+    code?: string
+    error?: 'offline' | 'refused'
+    /** What is typed at the service, which only the owner is told. */
+    setup?: { address?: string; check: string; templates: { name: string; text: string }[] }
+  }
 }
 
 /** The terminals this browser has in the project of the tab, the oldest first. */
@@ -1268,9 +1339,35 @@ export type MovePlan = {
   links: number
   unreadable: number
   /** The names of what was sealed with the key that stays. */
-  typedAgain: { secrets: string[]; services: string[]; connectors: string[]; routines: string[]; bot?: string | null; items: string[]; calendars: string[]; mail: string[] }
+  typedAgain: { secrets: string[]; services: string[]; connectors: string[]; routines: string[]; bot?: string | null; number?: string | null; items: string[]; calendars: string[]; mail: string[] }
   needsCode: boolean
 }
+
+/** Why the private network is not as asked. */
+export type NetworkTrouble = 'missing' | 'signedOut' | 'httpsOff' | 'denied' | 'taken' | 'gone' | 'failed'
+
+/** Why the certificate of the server is not being replaced. */
+export type CertificateProblem = 'port' | 'name' | 'refused' | 'unreachable' | 'files'
+
+/** Where the server is reached from. */
+export type Places = {
+  /** At its own computer. */
+  local: string
+  /** `name`: the address in the private network, when it can be told. */
+  private: { on: boolean; name?: string; trouble?: NetworkTrouble }
+  /** The name given at the start, of a server of one's own. */
+  own?: string
+  /** Of the certificate the program takes care of. `days` until it ends. */
+  certificate?: { days?: number; problem?: CertificateProblem }
+  /** Turning the private network off takes the code of the program. */
+  needsCode: boolean
+}
+
+/** What brings another device in, once. `url` only when it can reach the server. */
+export type Pairing = { code: string; seconds: number; url?: string }
+
+/** Turning the private network on takes the code of the program, always. */
+export type PlacesQuestion = { type: 'places' } | { type: 'setPrivate'; on: boolean; code?: string } | { type: 'pair' }
 
 export type Settings = {
   engines: EngineInfo[]
@@ -1311,6 +1408,7 @@ export type ConversationEvent =
   | { type: 'marked'; conversationId: string; messageId: string; answered?: Chosen; readBy?: string }
   /** A row under a message: what a bot changed, a place to open or things to ask for, or a change undone. */
   | { type: 'adjusted'; conversationId: string; messageId: string; adjustment: Adjustment }
+  | { type: 'sourced'; conversationId: string; messageId: string }
   /** The whole list: it replaces the one before. */
   | { type: 'activities'; conversationId: string; activities: Activity[] }
   | { type: 'changes'; conversationId: string; changes?: Changes }
@@ -1380,6 +1478,8 @@ export type NewMessage = Pick<Message, 'id' | 'text'>
 
 /** A command whose answer, or whose refusal, the screen waits for, because the person can do something about it. */
 export type Question =
+  /** Where an answer came from. */
+  | { type: 'sources'; conversationId: string; messageId: string }
   /** `until` is an older message that has to come, with everything in between. */
   | { type: 'older'; conversationId: string; before: string; until?: string }
   | { type: 'search'; text: string; projectId?: string }
@@ -1448,7 +1548,9 @@ export type Question =
   | { type: 'assemble'; goal: string; engine: Engine; model: string }
   | { type: 'stopAssembly' }
   | SettingsQuestion
+  | PlacesQuestion
   | ToolQuestion
+  | GeneralQuestion
   | RoutineQuestion
   | LivePageQuestion
   | WaitQuestion
@@ -1706,6 +1808,74 @@ export type ItemQuestion =
   /** Reads the quiet hours of the person, or sets them when `set` is given. */
   | { type: 'quiet'; set?: Quiet }
 
+/** How the bots go about their work, as picked for the whole installation. */
+export type Pace = {
+  /** How many work at the same time. Null: what the computer can take. */
+  atOnce: number | null
+  planFirst: boolean
+  learns: boolean
+  outsideOnTouch: boolean
+}
+
+export type FileUse = 'none' | 'read' | 'careful' | 'ask' | 'act'
+
+/** What a bot has, of what has a default for all of them. */
+export type BotWays = { account: { engine: Engine; model: string }; web: boolean; files: FileUse }
+
+/** One thing of a bot and what it is to be. */
+export type BotWay =
+  | { way: 'account'; value: BotWays['account'] }
+  | { way: 'web'; value: boolean }
+  | { way: 'files'; value: FileUse }
+
+export type BotDefaults = {
+  current: BotWays
+  /** How many bots have the same as the default, thing by thing. */
+  follow: Record<BotWay['way'], number>
+  bots: ({ agentId: string } & BotWays)[]
+  canUndo: boolean
+}
+
+export type ProgramState = {
+  version: string
+  /** A newer one, when there is one. */
+  latest?: string
+  lookedAt?: number
+  selfUpdate: boolean
+  /** Changed with the image of its container, not by itself. */
+  contained: boolean
+  busy?: 'looking' | 'updating' | 'restarting'
+  problem?: 'unreachable' | 'checksum' | 'start' | 'write'
+}
+
+/** A program a bot started that is still running. */
+export type RunningProgram = { pid: number; agentId?: string; seconds: number; command: string }
+
+/** The general settings. All but the clock are only told to who takes care of the installation. */
+export type General = {
+  time: { fixed?: string; zone?: string }
+  program?: ProgramState
+  pace?: Pace & { automatic: number }
+  defaults?: BotDefaults
+  /** The bots at work, which a restart waits for. */
+  atWork?: { agentId: string; title: string }[]
+  running?: RunningProgram[]
+}
+
+/** Each of these is answered with the general settings as they stand after it. */
+export type GeneralQuestion =
+  | { type: 'general' }
+  | { type: 'setPace'; pace: Pace }
+  /** Null follows the browser. */
+  | { type: 'setTimeZone'; zone: string | null }
+  | { type: 'lookProgram' }
+  | { type: 'updateProgram' }
+  | { type: 'setSelfUpdate'; on: boolean }
+  | { type: 'restart'; atOnce: boolean }
+  | { type: 'stopProgram'; pid: number }
+  | ({ type: 'setBotDefault'; agents: string[] } & BotWay)
+  | { type: 'undoBotDefault' }
+
 /** Each of these is answered with the routines of the project as they stand after it. */
 export type RoutineQuestion =
   | { type: 'routines' }
@@ -1809,6 +1979,10 @@ export type SettingsQuestion =
   | { type: 'connectTelegram'; token: string; language: Language }
   | { type: 'newTelegramCode' }
   | { type: 'disconnectTelegram' }
+  | { type: 'connectWhatsapp'; token: string; secret: string; phoneId: string; language: Language }
+  | { type: 'newWhatsappCode' }
+  | { type: 'disconnectWhatsapp' }
+  | { type: 'untieChat'; way: NoticeWay }
   | { type: 'setTerminal'; on: boolean; code?: string }
 
 /** A command the screen does not wait for: what happened comes back as events. */
@@ -1840,6 +2014,9 @@ type ReplyData = {
   persona: Persona
   readyBots: ReadyBot[]
   settings: Settings
+  general: General
+  places: Places
+  pairing: Pairing
   service: ServiceReport
   code: string
   found: Found[]
@@ -1857,6 +2034,7 @@ type ReplyData = {
   mailAccounts: MailAccount[]
   mail: MailList
   mailMessage: MailMessage
+  sources: AnswerSource[]
   mailDrafts: MailDraft[]
   mailDraft: MailDraft
   mailAwaited: MailAwaited[]
@@ -1934,6 +2112,19 @@ export const ANSWERED_IN = {
   persona: 'persona',
   readyBots: 'readyBots',
   settings: 'settings',
+  general: 'general',
+  setPace: 'general',
+  setTimeZone: 'general',
+  lookProgram: 'general',
+  updateProgram: 'general',
+  setSelfUpdate: 'general',
+  restart: 'general',
+  stopProgram: 'general',
+  setBotDefault: 'general',
+  undoBotDefault: 'general',
+  places: 'places',
+  setPrivate: 'places',
+  pair: 'pairing',
   setKey: 'settings',
   connect: 'settings',
   putAccount: 'settings',
@@ -1964,6 +2155,10 @@ export const ANSWERED_IN = {
   connectTelegram: 'settings',
   newTelegramCode: 'settings',
   disconnectTelegram: 'settings',
+  connectWhatsapp: 'settings',
+  newWhatsappCode: 'settings',
+  disconnectWhatsapp: 'settings',
+  untieChat: 'settings',
   newCode: 'code',
   exportPlan: 'exportPlan',
   export: 'link',
@@ -1996,6 +2191,7 @@ export const ANSWERED_IN = {
   removeMailDraft: 'mailDrafts',
   sendMailDraft: 'mailDrafts',
   mailAwaited: 'mailAwaited',
+  sources: 'sources',
   stopAwaitingMail: 'mailAwaited',
   automations: 'automations',
   waits: 'waits',

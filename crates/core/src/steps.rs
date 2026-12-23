@@ -7,7 +7,7 @@ use anarchy_platform::files;
 use anarchy_store::{MessageId, Step, StepKind, StepStatus};
 use anarchy_tools::text::clean;
 
-use crate::{Event, adjusting, agent_browser, log, policy::resolve, turn::Draft};
+use crate::{Event, adjusting, agent_browser, log, planning, policy::resolve, turn::Draft};
 
 /// Characters kept of what a step was about.
 const LONGEST_TARGET: usize = 500;
@@ -28,6 +28,9 @@ impl Draft<'_> {
             call.id.clone(),
             (step.clone(), Instant::now(), message_id.clone()),
         );
+        if let Action::Write { paths } = &call.action {
+            self.writing.insert(call.id.clone(), paths.clone());
+        }
         self.put_step(message_id, step).await;
     }
 
@@ -45,7 +48,26 @@ impl Draft<'_> {
         attached.map_or_else(|| target_of(call, self.folder()), str::to_owned)
     }
 
+    /// Keeps which files a step wrote, of those inside where the agent works.
+    fn keep_written(&mut self, paths: &[String]) {
+        let folder = self.folder();
+        let Some(root) = resolve(folder, ".") else {
+            return;
+        };
+        for path in paths {
+            let inside = resolve(folder, path).filter(|path| path.starts_with(&root));
+            if let Some(path) = inside.filter(|path| !self.made.contains(path)) {
+                self.made.push(path);
+            }
+        }
+    }
+
     pub(crate) async fn end_step(&mut self, id: &str, ok: bool, changes: Option<LineChanges>) {
+        if let Some(paths) = self.writing.remove(id)
+            && ok
+        {
+            self.keep_written(&paths);
+        }
         let Some((step, began, message_id)) = self.steps.get_mut(id) else {
             return;
         };
@@ -97,6 +119,7 @@ pub(crate) fn kind_of(call: &ToolCall) -> StepKind {
     match &call.action {
         // Its request is shown as a change, before and after.
         Action::Outside { .. } if call.tool == adjusting::CHANGE => StepKind::Adjust,
+        Action::Outside { .. } if call.tool == planning::PLAN => StepKind::Plan,
         Action::Read { .. } => StepKind::Read,
         Action::Search { .. } => StepKind::Search,
         Action::Write { .. } => StepKind::Edit,

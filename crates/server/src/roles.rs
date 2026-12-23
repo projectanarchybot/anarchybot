@@ -3,7 +3,10 @@
 use anarchy_core::Setting;
 use anarchy_store::Role;
 
-use crate::{browsing, wire::Command};
+use crate::{
+    browsing,
+    wire::{Command, GeneralCommand},
+};
 
 /// The least that may ask this. Without a wildcard, so that a new command does not build until
 /// someone decides. Each role's are kept by name.
@@ -54,6 +57,7 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::Skill { .. }
         | Command::SkillVersions { .. }
         | Command::Skills
+        | Command::Sources { .. }
         | Command::Persona
         | Command::ReadyBots
         | Command::Start { .. }
@@ -61,8 +65,13 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::Unsubscribe
         | Command::Usage { .. }
         | Command::Voice
+        | Command::General(GeneralCommand::Read | GeneralCommand::SetTimeZone { .. })
         | Command::Waits
         | Command::SetDevice { .. }
+        // Each person ties and unties their own chat, and is shown only what is theirs.
+        | Command::NewTelegramCode
+        | Command::NewWhatsappCode
+        | Command::UntieChat { .. }
         // The order of one's own lists, which changes nothing of the others: who only reads
         // arranges theirs too.
         | Command::Arrange { .. }
@@ -190,13 +199,14 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::Connect { .. }
         | Command::ConnectTelegram { .. }
         | Command::DisconnectTelegram
+        | Command::ConnectWhatsapp { .. }
+        | Command::DisconnectWhatsapp
         | Command::FinishSignIn { .. }
         | Command::Folders { .. }
         | Command::InstallTool { .. }
         | Command::Invite { .. }
         | Command::InviteLink { .. }
         | Command::NewCode
-        | Command::NewTelegramCode
         | Command::OpenTerminal { .. }
         | Command::People
         | Command::PutAccount { .. }
@@ -222,6 +232,9 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::SetRole { .. }
         | Command::SetSpare { .. }
         | Command::SetTerminal { .. }
+        | Command::Places
+        | Command::SetPrivate { .. }
+        | Command::Pair
         | Command::SignIn { .. }
         | Command::SignOut { .. }
         | Command::SkillFolder { .. }
@@ -234,7 +247,8 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::UseAccount { .. }
         | Command::VoiceCancel
         | Command::VoiceInstall { .. }
-        | Command::VoiceRemove => Role::Owner,
+        | Command::VoiceRemove
+        | Command::General(_) => Role::Owner,
     }
 }
 
@@ -280,7 +294,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 220);
+        assert_eq!(kinds.len(), 238);
         Ok(())
     }
 }

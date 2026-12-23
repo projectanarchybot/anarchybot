@@ -380,7 +380,9 @@ fn failure_of(error: &DownloadError) -> InstallFailure {
     match error {
         DownloadError::Checksum => InstallFailure::Checksum,
         DownloadError::Write(error) => written(error),
-        DownloadError::Network | DownloadError::Cancelled => InstallFailure::Network,
+        DownloadError::Network | DownloadError::Missing | DownloadError::Cancelled => {
+            InstallFailure::Network
+        }
     }
 }
 

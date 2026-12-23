@@ -1,0 +1,156 @@
+//! What was chosen for the installation as a whole: the pace of the bots, the program itself and
+//! what a bot has by default.
+
+use rusqlite::params;
+
+use crate::{AgentId, Store, StoreError};
+
+/// How the bots go about their work.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Pace {
+    /// How many work at the same time. Absent: what the computer can take.
+    #[serde(default)]
+    pub at_once: Option<u8>,
+    /// A long work is shown as a plan before it begins.
+    pub plan_first: bool,
+    /// The bots propose what to remember and new ways of working by themselves.
+    pub learns: bool,
+    /// Pictures and links from outside are opened only by a touch.
+    pub outside_on_touch: bool,
+}
+
+/// What is kept about looking for a new version of the program.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Looking {
+    /// It changes to a new one by itself when nobody uses it.
+    pub self_update: bool,
+    pub looked_at: Option<i64>,
+}
+
+/// What a bot has by default, and what the last change of it replaced, as the core writes them.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct KeptDefaults {
+    pub current: Option<String>,
+    pub undo: Option<String>,
+}
+
+impl Store {
+    /// The bots running a turn that waits for nobody, each with the name of its conversation.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn at_work(&self) -> Result<Vec<(AgentId, String)>, StoreError> {
+        self.read(|connection| {
+            let sql = "SELECT t.agent_id, c.title FROM turns t
+                JOIN conversations c ON c.id = t.conversation_id
+                WHERE t.state = 'running' AND NOT EXISTS (
+                    SELECT 1 FROM approvals a WHERE a.turn = t.id AND a.answer IS NULL)
+                ORDER BY t.id";
+            let mut query = connection.prepare_cached(sql)?;
+            let bots = query.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
+            Ok(bots.collect::<Result<_, _>>()?)
+        })
+        .await
+    }
+
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn pace(&self) -> Result<Pace, StoreError> {
+        self.read(|connection| {
+            let sql = "SELECT at_once, plan_first, learns, outside_on_touch FROM settings";
+            let pace = connection.prepare_cached(sql)?.query_row([], |row| {
+                Ok(Pace {
+                    at_once: row.get(0)?,
+                    plan_first: row.get(1)?,
+                    learns: row.get(2)?,
+                    outside_on_touch: row.get(3)?,
+                })
+            })?;
+            Ok(pace)
+        })
+        .await
+    }
+
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn set_pace(&self, pace: Pace) -> Result<(), StoreError> {
+        self.writer
+            .write(move |connection| {
+                let sql = "UPDATE settings SET at_once = ?1, plan_first = ?2, learns = ?3,
+                    outside_on_touch = ?4";
+                let values = params![
+                    pace.at_once,
+                    pace.plan_first,
+                    pace.learns,
+                    pace.outside_on_touch
+                ];
+                connection.execute(sql, values)?;
+                Ok(())
+            })
+            .await
+    }
+
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn looking(&self) -> Result<Looking, StoreError> {
+        self.read(|connection| {
+            let sql = "SELECT self_update, looked_at FROM settings";
+            let looking = connection.prepare_cached(sql)?.query_row([], |row| {
+                Ok(Looking {
+                    self_update: row.get(0)?,
+                    looked_at: row.get(1)?,
+                })
+            })?;
+            Ok(looking)
+        })
+        .await
+    }
+
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn set_looking(&self, looking: Looking) -> Result<(), StoreError> {
+        self.writer
+            .write(move |connection| {
+                let sql = "UPDATE settings SET self_update = ?1, looked_at = ?2";
+                connection.execute(sql, params![looking.self_update, looking.looked_at])?;
+                Ok(())
+            })
+            .await
+    }
+
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn bot_defaults(&self) -> Result<KeptDefaults, StoreError> {
+        self.read(|connection| {
+            let sql = "SELECT bot_default, bot_default_undo FROM settings";
+            let kept = connection.prepare_cached(sql)?.query_row([], |row| {
+                Ok(KeptDefaults {
+                    current: row.get(0)?,
+                    undo: row.get(1)?,
+                })
+            })?;
+            Ok(kept)
+        })
+        .await
+    }
+
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn set_bot_defaults(&self, kept: KeptDefaults) -> Result<(), StoreError> {
+        self.writer
+            .write(move |connection| {
+                let sql = "UPDATE settings SET bot_default = ?1, bot_default_undo = ?2";
+                connection.execute(sql, params![kept.current, kept.undo])?;
+                Ok(())
+            })
+            .await
+    }
+}

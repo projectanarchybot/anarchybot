@@ -2,6 +2,7 @@ mod access;
 
 use std::{
     collections::HashMap,
+    ffi::OsString,
     io,
     path::{Path, PathBuf},
     sync::{self, Arc, MutexGuard, PoisonError},
@@ -9,8 +10,8 @@ use std::{
 };
 
 use anarchy_engine::{
-    ClaudePool, EngineError, FailureKind, OfferedTool, TokenUsage, TurnFailure, TurnOutcome,
-    TurnStatus,
+    BOT_VARIABLE, ClaudePool, EngineError, FailureKind, OfferedTool, TokenUsage, TurnFailure,
+    TurnOutcome, TurnStatus,
     acp::{AcpConversation, AcpOptions, AcpPool},
     claude::{ClaudeConversation, ClaudeOptions},
     codex::{CodexAccess, CodexOptions, CodexServer},
@@ -272,12 +273,13 @@ impl Engines {
                 }
                 self.prepare(access)
                     .map_err(|error| self.not_started(access.engine, error))?;
-                let options = AcpOptions {
+                let mut options = AcpOptions {
                     offered: draft.toolbox.offered(),
                     instructions: format!("{}{}", briefing.rules, briefing.memory),
                     resume: session.map(str::to_owned),
                     ..self.acp_options(access, &turn.folder, &profile.model)
                 };
+                options.launch.env.push(told_as(&turn.agent.id));
                 let mut conversation = self.acp.checkout(options).await?;
                 let session = conversation.session_id().to_owned();
                 let outcome = converse(&mut conversation, prompt, stop, draft).await?;
@@ -546,8 +548,10 @@ impl Engines {
         files: &Path,
     ) -> ClaudeOptions {
         let profile = &agent.profile;
+        let mut launch = self.claude_launch(access, folder);
+        launch.env.push(told_as(&agent.id));
         ClaudeOptions {
-            launch: self.claude_launch(access, folder),
+            launch,
             model: profile.model.clone(),
             system_prompt: briefing.rules.clone(),
             memory: briefing.memory.clone(),
@@ -581,6 +585,11 @@ impl Engines {
         };
         EngineError::Spawn { program, source }
     }
+}
+
+/// What an engine leaves running is told as of this bot.
+fn told_as(bot: &AgentId) -> (OsString, OsString) {
+    (BOT_VARIABLE.into(), bot.to_string().into())
 }
 
 /// How hard a tool is asked to think. Balanced leaves it to the tool.

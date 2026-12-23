@@ -25,6 +25,8 @@ flate2 = "1"
 futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
 getrandom = "0.4"
 hmac = "0.13"
+# The protocol of Let's Encrypt, from who keeps rustls, over the client and the encryption already here.
+instant-acme = { version = "0.8", default-features = false, features = ["rcgen", "ring"] }
 # Time zones read from the system, and nothing else: no database of its own inside the program.
 jiff = { version = "1", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo"] }
 http-body-util = "0.1"
@@ -36,6 +38,8 @@ mail-parser = "1"
 memchr = "2"
 # The answers of calendar servers. It reads no document type and expands no entity of its own.
 quick-xml = "0.42"
+# The key of a certificate, what asks for it and what answers the check of its name.
+rcgen = { version = "0.14", default-features = false, features = ["crypto", "pem", "ring"] }
 # Already under rustls: the encryption and signature of Web Push.
 ring = "0.17"
 nix = { version = "0.31", default-features = false, features = ["signal"] }

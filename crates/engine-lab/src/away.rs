@@ -1,7 +1,8 @@
-//! What reaches a person who is away, on this machine: the Bot API of Telegram and the push
-//! service of a browser.
+//! What reaches a person who is away, on this machine: the Bot API of Telegram, the WhatsApp
+//! Cloud API and the push service of a browser.
 
 use std::{
+    collections::HashMap,
     sync::{Arc, Mutex, MutexGuard, PoisonError},
     time::{Duration, Instant},
 };
@@ -13,7 +14,7 @@ use axum::{
     extract::{Path, State},
     http::{HeaderMap, StatusCode, header},
     response::{IntoResponse, Response},
-    routing::post,
+    routing::{get, post},
 };
 use serde_json::{Value, json};
 use tokio::time::sleep;
@@ -22,6 +23,10 @@ use crate::serving::Serving;
 
 /// The one bot token the fake takes.
 const TOKEN: &str = "123456:good-token";
+/// The one key of a number of WhatsApp it takes, and how it names that number.
+const KEY: &str = "good-key";
+const PHONE_ID: &str = "100200300";
+const NUMBER: &str = "+55 11 90000-0000";
 const PATIENCE: Duration = Duration::from_secs(20);
 
 /// One message a push service was given.
@@ -41,8 +46,13 @@ struct Kept {
     /// The highest offset the bot asked from.
     offset: i64,
     last_message: i64,
-    /// The calls of the bot besides `getMe` and `getUpdates`: the method and what was sent.
+    /// What was asked of the chat services, besides for who they are and what arrived: the
+    /// method and what was sent.
     calls: Vec<(String, Value)>,
+    /// What is answered to the next call of a method instead of doing it, once each.
+    refusals: Vec<(String, StatusCode, Value)>,
+    /// What people sent, by the id a chat service gave it.
+    files: HashMap<String, Vec<u8>>,
     pushed: Vec<Pushed>,
 }
 
@@ -53,6 +63,41 @@ impl Shared {
     fn kept(&self) -> MutexGuard<'_, Kept> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
+
+    /// Notes a call, and gives the answer that takes the place of doing it, when one was set.
+    fn noted(&self, method: &str, body: Value) -> Option<Response> {
+        let mut kept = self.kept();
+        kept.calls.push((method.to_owned(), body));
+        let at = kept.refusals.iter().position(|one| one.0 == method)?;
+        let (_, status, answer) = kept.refusals.remove(at);
+        Some(json_answer(status, &answer))
+    }
+
+    /// The number of a new message.
+    fn next_message(&self) -> i64 {
+        let mut kept = self.kept();
+        kept.last_message += 1;
+        kept.last_message
+    }
+
+    fn file(&self, id: &str) -> Response {
+        let kept = self.kept().files.get(id).cloned();
+        kept.map_or_else(
+            || StatusCode::NOT_FOUND.into_response(),
+            IntoResponse::into_response,
+        )
+    }
+}
+
+fn json_answer(status: StatusCode, answer: &Value) -> Response {
+    let headers = [(header::CONTENT_TYPE, "application/json")];
+    (status, headers, answer.to_string()).into_response()
+}
+
+/// What was sent, read as JSON, or else as text.
+fn read(body: &Bytes) -> Value {
+    let text = || String::from_utf8_lossy(body).into_owned().into();
+    serde_json::from_slice(body).unwrap_or_else(|_| text())
 }
 
 /// Waits until there is something.
@@ -83,12 +128,17 @@ impl FakeAway {
         let router = Router::new()
             .route("/push/{way}", post(take_push))
             .route("/{bot}/{method}", post(answer_bot))
+            .route("/file/{bot}/docs/{id}", get(bot_file))
+            .route("/v23.0/{id}", get(look_up))
+            .route("/v23.0/{id}/messages", post(take_message))
+            .route("/v23.0/{id}/media", post(take_media))
+            .route("/media/{id}", get(download))
             .with_state(shared.clone());
         let serving = Serving::start(router).await?;
         Ok(Self { serving, shared })
     }
 
-    /// The address of both services.
+    /// The address of every service.
     #[must_use]
     pub fn origin(&self) -> &str {
         &self.serving.origin
@@ -98,6 +148,30 @@ impl FakeAway {
     #[must_use]
     pub const fn token() -> &'static str {
         TOKEN
+    }
+
+    /// The key and the id of the number of WhatsApp it takes.
+    #[must_use]
+    pub const fn number_keys() -> (&'static str, &'static str) {
+        (KEY, PHONE_ID)
+    }
+
+    /// Keeps a file a person sent. A media nobody kept is said to be on another host.
+    pub fn keep_file(&self, id: &str, bytes: &[u8]) {
+        let mut kept = self.shared.kept();
+        kept.files.insert(id.to_owned(), bytes.to_vec());
+    }
+
+    /// Answers the next call of a method with this instead of doing it.
+    ///
+    /// # Errors
+    ///
+    /// Fails when it is not a status.
+    pub fn refuse(&self, method: &str, status: u16, answer: Value) -> Result<()> {
+        let status = StatusCode::from_u16(status)?;
+        let refusal = (method.to_owned(), status, answer);
+        self.shared.kept().refusals.push(refusal);
+        Ok(())
     }
 
     /// The address of a subscription that behaves in one way.
@@ -192,7 +266,7 @@ async fn answer_bot(
     if bot.strip_prefix("bot") != Some(TOKEN) {
         return StatusCode::UNAUTHORIZED.into_response();
     }
-    let body: Value = serde_json::from_slice(&body).unwrap_or_default();
+    let body = read(&body);
     let result = match method.as_str() {
         "getMe" => json!({"username": "team_bot"}),
         "getUpdates" => {
@@ -212,13 +286,91 @@ async fn answer_bot(
             Value::Array(shared.kept().updates.clone())
         }
         _ => {
-            let mut kept = shared.kept();
-            kept.last_message += 1;
-            let message_id = kept.last_message;
-            kept.calls.push((method, body));
-            json!({"message_id": message_id})
+            let file = body["file_id"].as_str().map(str::to_owned);
+            if let Some(refused) = shared.noted(&method, body) {
+                return refused;
+            }
+            match method.as_str() {
+                "sendMessage" | "sendDocument" => json!({"message_id": shared.next_message()}),
+                "getFile" => json!({"file_path": format!("docs/{}", file.unwrap_or_default())}),
+                _ => Value::Bool(true),
+            }
         }
     };
-    let answer = json!({"ok": true, "result": result}).to_string();
-    ([(header::CONTENT_TYPE, "application/json")], answer).into_response()
+    json_answer(StatusCode::OK, &json!({"ok": true, "result": result}))
+}
+
+async fn bot_file(State(shared): State<Shared>, Path((_, id)): Path<(String, String)>) -> Response {
+    shared.file(&id)
+}
+
+/// The refusal of whoever does not come with the key.
+fn without_key(headers: &HeaderMap) -> Option<Response> {
+    let given = headers.get(header::AUTHORIZATION);
+    let right = given.is_some_and(|given| *given == format!("Bearer {KEY}"));
+    let refusal = || json_answer(StatusCode::UNAUTHORIZED, &json!({"error": {"code": 190}}));
+    (!right).then(refusal)
+}
+
+/// The number itself, or where a media is.
+async fn look_up(
+    State(shared): State<Shared>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+) -> Response {
+    if let Some(refused) = without_key(&headers) {
+        return refused;
+    }
+    if id == PHONE_ID {
+        return json_answer(StatusCode::OK, &json!({"display_phone_number": NUMBER}));
+    }
+    let host = headers
+        .get(header::HOST)
+        .and_then(|host| host.to_str().ok());
+    let mut host = host.unwrap_or_default().to_owned();
+    if !shared.kept().files.contains_key(&id) {
+        host = host.replace("127.0.0.1", "localhost");
+    }
+    let url = format!("http://{host}/media/{id}");
+    json_answer(StatusCode::OK, &json!({"url": url}))
+}
+
+async fn download(
+    State(shared): State<Shared>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+) -> Response {
+    if let Some(refused) = without_key(&headers) {
+        return refused;
+    }
+    let refused = shared.noted("download", id.as_str().into());
+    refused.unwrap_or_else(|| shared.file(&id))
+}
+
+/// A message to send, noted as `messages`, or what was read, noted as `read`.
+async fn take_message(State(shared): State<Shared>, headers: HeaderMap, body: Bytes) -> Response {
+    if let Some(refused) = without_key(&headers) {
+        return refused;
+    }
+    let body = read(&body);
+    let marks = body["status"] == "read";
+    let method = if marks { "read" } else { "messages" };
+    if let Some(refused) = shared.noted(method, body) {
+        return refused;
+    }
+    let answer = if marks {
+        json!({"success": true})
+    } else {
+        let id = format!("wamid.{}", shared.next_message());
+        json!({"messages": [{"id": id}]})
+    };
+    json_answer(StatusCode::OK, &answer)
+}
+
+async fn take_media(State(shared): State<Shared>, headers: HeaderMap, body: Bytes) -> Response {
+    if let Some(refused) = without_key(&headers) {
+        return refused;
+    }
+    let refused = shared.noted("media", read(&body));
+    refused.unwrap_or_else(|| json_answer(StatusCode::OK, &json!({"id": "uploaded"})))
 }

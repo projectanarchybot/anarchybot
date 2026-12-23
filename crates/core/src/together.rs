@@ -211,6 +211,7 @@ impl Inner {
                         failed: false,
                         routine: true,
                         text: text.clone(),
+                        made: Vec::new(),
                     }),
                 };
                 let spent = (cost > 0.0).then_some(Happened::Spent(cost));

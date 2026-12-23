@@ -47,6 +47,8 @@ pub struct TypedAgain {
     pub routines: Vec<String>,
     /// The Telegram bot.
     pub bot: Option<String>,
+    /// The number on WhatsApp.
+    pub number: Option<String>,
     /// Calendars of the person who moves it: their address and password were sealed.
     pub calendars: Vec<String>,
     /// E-mail accounts of the person who moves it: their password was sealed.
@@ -66,7 +68,11 @@ const LEFT_HERE: &str = "
     DELETE FROM invitations;
     DELETE FROM connector_logins;
     DELETE FROM telegram;
-    DELETE FROM telegram_messages;
+    DELETE FROM whatsapp;
+    DELETE FROM chats;
+    DELETE FROM chat_messages;
+    DELETE FROM chat_awaiting;
+    DELETE FROM chat_seen;
     UPDATE settings SET vapid_nonce = NULL, vapid_key = NULL;
     UPDATE secrets SET nonce = x'', value = x'', tail = '';
     UPDATE providers SET nonce = NULL, value = NULL, tail = '';
@@ -125,6 +131,7 @@ pub fn to_move(database: &Path, forget: Forget) -> Result<ToMove, StoreError> {
                     WHERE secret IS NOT NULL AND person_id = 'owner' ORDER BY name",
             )?,
             bot: names("SELECT bot FROM telegram")?.pop(),
+            number: names("SELECT number FROM whatsapp")?.pop(),
             calendars: names(
                 "SELECT name FROM calendar_sources WHERE person_id = 'owner' ORDER BY name",
             )?,
@@ -283,7 +290,7 @@ mod tests {
     use crate::schema::migrate;
 
     /// Sealed values and hashes of tokens, which `LEFT_HERE` empties or takes with their rows.
-    const LEFT: [&str; 27] = [
+    const LEFT: [&str; 29] = [
         "accounts.nonce",
         "accounts.value",
         "automations.secret",
@@ -311,6 +318,8 @@ mod tests {
         "settings.vapid_nonce",
         "telegram.nonce",
         "telegram.token",
+        "whatsapp.keys",
+        "whatsapp.nonce",
     ];
     /// Named like them, and nothing to hide.
     const GOES: [&str; 1] = ["secret_agents.secret_id"];

@@ -133,6 +133,32 @@ pub fn open_in_browser(address: &str) -> io::Result<()> {
         .map(drop)
 }
 
+/// Here the installer offers it, and Windows turns it on and off.
+///
+/// # Errors
+///
+/// Always.
+pub fn autostart(
+    _on: bool,
+    _program: &Path,
+    _start: &[OsString],
+    _stop: &[OsString],
+) -> io::Result<()> {
+    Err(io::Error::new(
+        io::ErrorKind::Unsupported,
+        "on Windows, the installer offers to start with it",
+    ))
+}
+
+/// The program of Tailscale: in `PATH`, or where its installer puts it.
+#[must_use]
+pub fn tailscale() -> Option<PathBuf> {
+    find(Path::new("tailscale.exe")).or_else(|| {
+        let program = Path::new(&env::var_os("ProgramFiles")?).join(r"Tailscale\tailscale.exe");
+        program.is_file().then_some(program)
+    })
+}
+
 /// PowerShell, the newer one when installed.
 #[must_use]
 pub fn default_shell() -> PathBuf {

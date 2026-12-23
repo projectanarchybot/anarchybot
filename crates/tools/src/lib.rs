@@ -1,9 +1,10 @@
 //! What the server asks of the network: the tools of connectors, which are MCP servers, a web
-//! request that uses secrets the agent never sees, and the notices to push services and to
-//! Telegram. It knows nothing of where any of it is kept.
+//! request that uses secrets the agent never sees, the notices to push services and the chats on
+//! Telegram and WhatsApp. It knows nothing of where any of it is kept.
 
 pub mod archive;
 mod caldav;
+mod chat;
 mod download;
 mod fetch;
 mod http;
@@ -21,12 +22,16 @@ mod telegram;
 pub mod text;
 mod translate;
 mod wall;
+mod whatsapp;
 
 pub use anarchy_engine::{OfferedTool, ToolReply};
 pub use caldav::{Dav, DavCollection, DavResource};
+pub use chat::{
+    Button, ChatError, Inbound, Messenger, OutFile, Said, SentFile, fits, pieces, within_limit,
+};
 pub use download::{DownloadError, Wanted, download, read};
 pub use fetch::{FetchError, Fetched, Fetcher, Login};
-pub use http::{Address, BadAddress, Http};
+pub use http::{Address, BadAddress, Http, provider};
 pub use mail::{
     Criterion, Endpoint, Folder, Imap, MailError, Message as MailBytes, Password, Selected, SignIn,
     keeps_sent, known_servers, submit,
@@ -42,10 +47,8 @@ pub use push::{BadSubscription, Delivery, PushError, PushMessage, Subscription, 
 pub use scrub::Scrubber;
 pub use secret_request::{REQUEST_TOOL, SecretRequest, request_tool};
 pub use service::{Service, ServiceProblem, check_service, usable_model};
-pub use telegram::{
-    Bot, Button, Incoming, MESSAGE_LIMIT, Press, TELEGRAM_API, TelegramError, Update, fits,
-    within_limit,
-};
+pub use telegram::{Bot, TELEGRAM_API};
 pub use translate::Translator;
 pub use wall::Reach;
 pub use wall::is_public;
+pub use whatsapp::{Cloud, WHATSAPP_API, is_phone_id, read_notification, signed_by};

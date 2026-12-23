@@ -6,13 +6,19 @@ use anarchy_store::{Browser, Connector, Provider, Role, SecretSummary};
 use crate::{
     App,
     wire::{
-        Account, AccountChoices, AccountInfo, BackupReport, BotInfo, BrowserSession, ConnectorInfo,
-        EngineInfo, NoticeInfo, ProviderInfo, SecretInfo, Settings, TerminalSwitch,
+        Account, AccountChoices, AccountInfo, BackupReport, BotInfo, BrowserSession, ChatInfo,
+        ConnectorInfo, EngineInfo, NoticeInfo, NumberInfo, NumberSetup, ProviderInfo, SecretInfo,
+        Settings, Template, TerminalSwitch,
     },
 };
 
 /// What this person may see. The tools are asked again how they stand when `ask_again`.
-pub(crate) async fn read(app: &App, who: &Who, ask_again: bool) -> Result<Settings, CoreError> {
+pub(crate) async fn read(
+    app: &App,
+    who: &Who,
+    here: bool,
+    ask_again: bool,
+) -> Result<Settings, CoreError> {
     if who.role != Role::Owner {
         return read_shared(app, who).await;
     }
@@ -27,7 +33,7 @@ pub(crate) async fn read(app: &App, who: &Who, ask_again: bool) -> Result<Settin
             app.core.secrets(),
             app.core.browsers(),
             app.core.spending(),
-            app.core.notices(asking),
+            app.core.notices(asking, &who.person),
         )?;
     let sessions = browsers.into_iter().map(|browser| session(browser, who));
     let engines = accounts.iter().filter(|status| status.account.chosen);
@@ -47,10 +53,10 @@ pub(crate) async fn read(app: &App, who: &Who, ask_again: bool) -> Result<Settin
         secrets: secrets.into_iter().map(secret).collect(),
         backup: app.backups.report(&app.home).await?,
         sessions: sessions.collect(),
-        notices: notice_info(notices),
+        notices: notice_info(notices, true),
         terminal: TerminalSwitch {
-            on: app.terminals.is_on(),
-            needs_code: app.access.is_public(),
+            on: app.terminals.is_on(here),
+            needs_code: app.access.is_public() || !here,
         },
         limit_usd: spending.limit_usd,
         day_limit_usd: limits.day_usd,
@@ -66,14 +72,13 @@ async fn read_shared(app: &App, who: &Who) -> Result<Settings, CoreError> {
         app.core.account_statuses(false),
         app.core.connectors(),
         app.core.browsers(),
-        app.core.notices(&who.browser),
+        app.core.notices(&who.browser, &who.person),
     )?;
     let engines = accounts.iter().filter(|status| status.account.chosen);
     let mine = browsers
         .into_iter()
         .filter(|browser| browser.person_id == who.person);
-    let mut notices = notice_info(notices);
-    notices.bot = None;
+    let notices = notice_info(notices, false);
     Ok(Settings {
         engines: engines
             .map(|status| EngineInfo {
@@ -128,16 +133,35 @@ fn session(browser: Browser, who: &Who) -> BrowserSession {
     }
 }
 
-fn notice_info(status: NoticeStatus) -> NoticeInfo {
+/// What a person is told of the ways: of the number, only the owner is told what is typed at the
+/// service.
+fn notice_info(status: NoticeStatus, owner: bool) -> NoticeInfo {
     NoticeInfo {
         preferences: status.preferences,
         push_key: status.push_key,
         subscribed: status.subscribed,
         bot: status.telegram.map(|telegram| BotInfo {
             name: telegram.bot,
-            tied: telegram.tied,
-            code: telegram.code,
-            error: telegram.error,
+            chat: ChatInfo {
+                tied: telegram.tied,
+                code: telegram.code,
+                error: telegram.error,
+            },
+        }),
+        number: status.whatsapp.map(|whatsapp| NumberInfo {
+            number: whatsapp.number,
+            chat: ChatInfo {
+                tied: whatsapp.tied,
+                code: whatsapp.code,
+                error: whatsapp.error,
+            },
+            setup: owner.then(|| NumberSetup {
+                address: whatsapp.address,
+                check: whatsapp.check,
+                templates: whatsapp
+                    .templates
+                    .map(|(name, text)| Template { name, text }),
+            }),
         }),
     }
 }

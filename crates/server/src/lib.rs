@@ -10,9 +10,11 @@ mod desk;
 mod entry;
 mod files;
 mod folders;
+mod general;
 mod health;
 mod home;
 mod http;
+mod https;
 mod hub;
 mod links;
 mod live_pages;
@@ -20,14 +22,17 @@ mod lockout;
 mod moving;
 mod oauth;
 mod people;
+mod places;
 mod preview;
 mod public;
 mod roles;
 mod session;
 mod settings;
+mod tailnet;
 mod talking;
 mod terminal;
 mod tools;
+mod updating;
 mod voice;
 mod wire;
 mod workspace;
@@ -36,15 +41,16 @@ use std::{
     future::Future,
     net::{IpAddr, SocketAddr},
     path::{self, Path, PathBuf},
-    sync::Arc,
+    sync::{Arc, atomic::AtomicBool},
     time::Duration,
 };
 
-use anarchy_core::{AccountFolders, Core, Settings, Vault, files_in, now};
+use anarchy_core::{AccountFolders, Core, Limit, Settings, Vault, files_in, now};
 use anarchy_platform::{files::create_private_folder, program};
 use anarchy_store::Store;
 use anyhow::{Context, Result, ensure};
 use axum::{
+    Extension,
     http::{HeaderValue, Uri},
     serve::ListenerExt,
 };
@@ -53,16 +59,18 @@ use tokio_util::{sync::CancellationToken, task::TaskTracker};
 
 pub use anarchy_core::Programs;
 pub use health::check;
+pub use https::{CertificateSource, Https};
 pub use links::link;
 pub use moving::{Carried, Plan, PlanFolder};
 
-use access::Access;
+use access::{Access, Encrypted};
 use backups::Backups;
 use files::Screen;
 use home::Home;
 use hub::Hub;
 use moving::{Moving, Source};
 use preview::Preview;
+use tailnet::Tailnet;
 use terminal::Terminals;
 
 pub const PING_EVERY: Duration = Duration::from_secs(20);
@@ -70,8 +78,8 @@ const DATABASE: &str = "anarchy.db";
 const VAULT_KEY: &str = "vault.key";
 /// Where Codex keeps its own things, apart from the person's.
 const BACKUPS: &str = "backups";
-/// Turns running together. Each one may hold a process of its own.
-const TURNS_AT_ONCE: usize = 4;
+/// What each turn may need of the memory of the machine, to say how many run together.
+const MEMORY_PER_TURN: u64 = 2 * 1024 * 1024 * 1024;
 /// How long the connections have to end when the server stops.
 const GOODBYE: Duration = Duration::from_secs(3);
 
@@ -127,6 +135,8 @@ pub struct Config {
     pub ping_every: Duration,
     /// Another address of the Telegram bot API, to test with.
     pub telegram_api: Option<String>,
+    /// Another address of the WhatsApp Cloud API, to test with.
+    pub whatsapp_api: Option<String>,
     /// An origin taken for a push service besides those of the browsers, to test with.
     pub push_service: Option<String>,
     /// The Chromium agents are given. Without one, none of them has a browser.
@@ -137,6 +147,22 @@ pub struct Config {
     pub browser_sandbox: bool,
     /// The program that hears and speaks. Without one, nothing is offered to talk with.
     pub voice: Option<PathBuf>,
+    pub updates: Updates,
+    /// HTTPS by the program itself, for one name. Its origin is then the `address`.
+    pub https: Option<Https>,
+    /// The program of the private network, when not the one found on this computer.
+    pub tailscale: Option<PathBuf>,
+}
+
+/// How the program changes itself.
+#[derive(Debug, Clone, Default)]
+pub struct Updates {
+    /// The file of this program. The one that runs when absent.
+    pub program: Option<PathBuf>,
+    /// Another place that tells of the releases, of this machine, to test with.
+    pub releases: Option<String>,
+    /// Inside a container the program is changed with its image.
+    pub contained: bool,
 }
 
 /// What the parts of a running server share.
@@ -148,7 +174,7 @@ pub(crate) struct App {
     moving: Moving,
     /// Where the links made beside the server wait.
     links: PathBuf,
-    calls: calls::Limit,
+    calls: Limit,
     guesses: public::Guesses,
     home: Home,
     screen: Screen,
@@ -166,6 +192,15 @@ pub(crate) struct App {
     /// Held while a workspace is read and handed over.
     showing: Mutex<()>,
     ping_every: Duration,
+    /// Where the database is, and where a new version is made ready.
+    data: PathBuf,
+    program: updating::Program,
+    /// Pictures from outside are loaded without a touch.
+    loads_outside: AtomicBool,
+    seen: general::Seen,
+    /// Those of the HTTPS of the program, when it serves it.
+    certificates: Option<Arc<https::Certificates>>,
+    tailnet: Tailnet,
 }
 
 impl App {
@@ -181,8 +216,10 @@ pub struct Server {
     app: Arc<App>,
     stop: CancellationToken,
     serving: JoinHandle<std::io::Result<()>>,
-    background: [JoinHandle<()>; 2],
+    background: Vec<JoinHandle<()>>,
     previewing: Option<JoinHandle<std::io::Result<()>>>,
+    /// The ports of HTTPS.
+    encrypting: Vec<JoinHandle<()>>,
 }
 
 impl Server {
@@ -191,7 +228,7 @@ impl Server {
     /// Fails when the data folder, the database, the project or the port cannot be used.
     pub async fn start(config: Config) -> Result<Self> {
         let screen = Screen::new(config.web).context("this program has no screen: use --web")?;
-        let address = config.address.as_deref().map(access::address).transpose()?;
+        let address = given_address(config.address.as_deref(), config.https.as_ref())?;
         private_folder(&config.data)?;
         // Opened first: it also keeps a second server away from the same data.
         let store = Store::open(&config.data.join(DATABASE)).context("could not open the data")?;
@@ -209,19 +246,34 @@ impl Server {
         } else {
             None
         };
-        let closed_hosts = [address.as_deref(), preview_address.as_deref()]
+        let ports = match &config.https {
+            Some(https) => Some(
+                https::bind(https)
+                    .await
+                    .with_context(|| format!("could not listen on port {}", https.port))?,
+            ),
+            None => None,
+        };
+        // Absolute, because the tools run from other folders.
+        let data = path::absolute(&config.data)?;
+        let tailnet = Tailnet::new(config.tailscale, port, &data);
+        let private = tailnet.kept();
+        let closed_hosts = [&address, &preview_address, &private]
             .into_iter()
             .flatten()
             .filter_map(|address| Some(address.parse::<Uri>().ok()?.host()?.to_owned()))
             .collect();
-        let access = Access::new(port, address)?;
-        // Absolute, because the tools run from other folders.
-        let data = path::absolute(&config.data)?;
-        let mut settings = Settings::new(config.programs, data.clone(), TURNS_AT_ONCE);
+        let access = Access::new(port, address, ports.is_some())?;
+        access.set_private(private);
+        let mut settings = Settings::new(config.programs, data.clone(), turns_at_once());
         if let Some(api) = config.telegram_api {
             settings.telegram_api = api;
         }
+        if let Some(api) = config.whatsapp_api {
+            settings.whatsapp_api = api;
+        }
         settings.push_service = config.push_service;
+        settings.address = access.is_public().then(|| access.address().to_owned());
         if let Some(files) = config.files {
             settings.files = files;
         }
@@ -261,30 +313,43 @@ impl Server {
         settings.browsing.program = config.browser;
         settings.browsing.sandbox = config.browser_sandbox;
         settings.browsing.find.clone_from(&config.find);
-        settings.browsing.own_ports = [Some(port), bound_to(previews.as_ref())?]
+        let mut own_ports: Vec<u16> = [Some(port), bound_to(previews.as_ref())?]
             .into_iter()
             .flatten()
             .collect();
+        own_ports.extend(ports.iter().flat_map(https::Ports::numbers));
+        settings.browsing.own_ports.clone_from(&own_ports);
         settings.browsing.closed_hosts = closed_hosts;
         let vault = Vault::open(&config.data.join(VAULT_KEY))
             .context("could not open the key of the vault")?;
         let (core, events) = Core::start_watched(store, settings, Some(vault)).await?;
         first_project(&core, &config.project).await?;
+        let loads_outside = AtomicBool::new(!core.pace().await?.outside_on_touch);
+        let program = match config.updates.program {
+            Some(program) => program,
+            None => std::env::current_exe()?,
+        };
+        let program =
+            updating::Program::new(program, config.updates.releases, config.updates.contained)?;
 
         let preview_port = bound_to(previews.as_ref())?;
         let pairs = preview_port.map_or_else(Vec::new, |preview_port| {
             preview_pairs(access.origins(), preview_address, preview_port)
         });
-        let preview = Arc::new(Preview::new(
-            pairs,
-            [port, preview_port.unwrap_or_default()],
-            core.server_id(),
-        ));
-        let on = core.terminal_choice().await?.unwrap_or(!access.is_public());
-        let terminals = Terminals::new(config.shell, on);
+        let preview = Arc::new(Preview::new(pairs, own_ports, core.server_id()));
+        let choice = core.terminal_choice().await?;
+        let on = choice.unwrap_or(!access.is_public());
+        let terminals = Terminals::new(config.shell, on, choice == Some(true));
 
         let hub = Hub::new();
         let stop = CancellationToken::new();
+        // Before anything is served, so that files that cannot be used stop the start.
+        let certificate = config
+            .https
+            .as_ref()
+            .map(|https| https::current(https, &data, stop.clone()))
+            .transpose()?;
+        let (certificates, renewing) = certificate.unzip();
         let changes = hub.changes();
         let following = tokio::spawn({
             let (hub, stop) = (Arc::clone(&hub), stop.clone());
@@ -303,7 +368,7 @@ impl Server {
             backups: Backups::new(data.join(BACKUPS)),
             moving: Moving::new(moving),
             links: data.join(links::FOLDER),
-            calls: calls::Limit::default(),
+            calls: Limit::new(calls::CALLS_A_MINUTE),
             guesses: public::Guesses::default(),
             home: Home::new(config.home),
             screen,
@@ -312,6 +377,12 @@ impl Server {
             stop: stop.clone(),
             showing: Mutex::default(),
             ping_every: config.ping_every,
+            data,
+            program,
+            loads_outside,
+            seen: general::Seen::default(),
+            certificates,
+            tailnet,
         });
         let keeping = tokio::spawn(workspace::keep_current(
             Arc::clone(&app),
@@ -323,6 +394,7 @@ impl Server {
         // Not given up halfway when the server stops: it ends by itself once between copies.
         app.tasks
             .spawn(backups::daily(Arc::clone(&app), stop.clone()));
+        app.spawn(updating::by_itself(Arc::clone(&app), stop.clone()));
 
         let previewing = previews.map(|listener| {
             let router = preview::router(Arc::clone(&app.preview));
@@ -331,14 +403,25 @@ impl Server {
             tokio::spawn(async move { serving.await })
         });
         let listener = prompt_listener(listener);
-        let serving = axum::serve(listener, http::router(Arc::clone(&app)))
-            .with_graceful_shutdown(stop.clone().cancelled_owned());
+        let router = http::router(Arc::clone(&app));
+        let mut background = vec![following, keeping];
+        background.extend(renewing.map(tokio::spawn));
+        let encrypting = match (ports, &app.certificates) {
+            (Some(ports), Some(certificates)) => {
+                let router = router.clone().layer(Extension(Encrypted));
+                ports.serve(router, certificates, &stop)
+            }
+            _ => Vec::new(),
+        };
+        let serving =
+            axum::serve(listener, router).with_graceful_shutdown(stop.clone().cancelled_owned());
         Ok(Self {
             app,
             stop,
             serving: tokio::spawn(async move { serving.await }),
-            background: [following, keeping],
+            background,
             previewing,
+            encrypting,
         })
     }
 
@@ -354,6 +437,11 @@ impl Server {
         self.app.access.link()
     }
 
+    /// Ends once the person, or a new version, asks for the server to be started again.
+    pub fn restart_asked(&self) -> impl Future<Output = ()> + 'static {
+        self.app.program.restart.clone().cancelled_owned()
+    }
+
     /// Tells the open tabs to close, cuts the running turns and closes the database.
     pub async fn shutdown(mut self) {
         self.app.hub.close();
@@ -366,6 +454,9 @@ impl Server {
             if let Some(previewing) = &mut self.previewing {
                 let _ = previewing.await;
             }
+            for port in &mut self.encrypting {
+                let _ = port.await;
+            }
             self.app.tasks.wait().await;
         };
         if timeout(GOODBYE, ended).await.is_err() {
@@ -373,6 +464,10 @@ impl Server {
             self.serving.abort();
             if let Some(previewing) = &self.previewing {
                 previewing.abort();
+            }
+            // With them, what they were serving.
+            for port in &self.encrypting {
+                port.abort();
             }
         }
         for task in self.background {
@@ -383,6 +478,28 @@ impl Server {
             app.core.shutdown().await;
         }
     }
+}
+
+/// How many turns run together when the person picked no number: what the processor and the
+/// memory can take.
+fn turns_at_once() -> usize {
+    let cores = std::thread::available_parallelism().map_or(4, std::num::NonZero::get);
+    let held = anarchy_platform::machine::memory()
+        .and_then(|memory| usize::try_from(memory / MEMORY_PER_TURN).ok());
+    held.map_or(cores, |held| held.min(cores)).clamp(2, 8)
+}
+
+/// Opens the data of `data` as the server would, to try a new version on a copy of it.
+///
+/// # Errors
+///
+/// Fails when this program cannot use it.
+pub fn try_out(data: &Path) -> Result<()> {
+    Screen::new(None).context("this program has no screen")?;
+    Store::open(&data.join(DATABASE))
+        .context("could not open the data")?
+        .close();
+    Ok(())
 }
 
 /// Without it, small frames wait for one another.
@@ -400,6 +517,20 @@ fn bound_to(listener: Option<&TcpListener>) -> std::io::Result<Option<u16>> {
     listener
         .map(|listener| Ok(listener.local_addr()?.port()))
         .transpose()
+}
+
+/// Where people reach the server, as given by `--address` or by the name the program serves.
+fn given_address(address: Option<&str>, https: Option<&Https>) -> Result<Option<String>> {
+    let address = address.map(access::address).transpose()?;
+    let Some(https) = https else {
+        return Ok(address);
+    };
+    let origin = https.origin();
+    ensure!(
+        address.is_none_or(|address| address == origin),
+        "--address says another address than --domain"
+    );
+    Ok(Some(origin))
 }
 
 /// The origin of the preview when the server has an address of the web.
@@ -452,8 +583,11 @@ async fn bind_preview(
 
 /// Which preview goes with each address of the server: the same name with the other port on this
 /// machine, and the address given for it from elsewhere.
-fn preview_pairs(origins: &[String], address: Option<String>, port: u16) -> Vec<(String, String)> {
-    let mut origins = origins.iter();
+fn preview_pairs<'a>(
+    mut origins: impl Iterator<Item = &'a String>,
+    address: Option<String>,
+    port: u16,
+) -> Vec<(String, String)> {
     let public = address.and_then(|preview| Some((origins.next()?.clone(), preview)));
     let here = origins.filter_map(|origin| {
         let (name, _) = origin.rsplit_once(':')?;
