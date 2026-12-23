@@ -24,6 +24,7 @@ use tokio::{
     io::{AsyncBufReadExt, BufReader},
     net::{TcpListener, UdpSocket},
     process::Command,
+    sync::{Semaphore, SemaphorePermit},
     time::{sleep, timeout},
 };
 
@@ -132,6 +133,13 @@ struct Ground {
     browsers: Arc<Browsers>,
     folder: tempfile::TempDir,
     port: u16,
+    _turn: SemaphorePermit<'static>,
+}
+
+/// Tests take turns: a slow machine that starts many browsers at once has none of them ready in time.
+async fn turn() -> Result<SemaphorePermit<'static>> {
+    static TURNS: Semaphore = Semaphore::const_new(AT_ONCE);
+    Ok(TURNS.acquire().await?)
 }
 
 /// Browsers whose project listens on `ports`.
@@ -153,17 +161,18 @@ fn browsers(profiles: &Path, ports: Vec<u16>) -> Result<Arc<Browsers>> {
 
 impl Ground {
     async fn new() -> Result<Self> {
-        Self::on(site().await?)
+        Self::on(site().await?).await
     }
 
     /// Browsers whose project is the site on `port`.
-    fn on(port: u16) -> Result<Self> {
+    async fn on(port: u16) -> Result<Self> {
         let folder = tempfile::tempdir()?;
         let browsers = browsers(&folder.path().join("profiles"), vec![port])?;
         Ok(Self {
             browsers,
             folder,
             port,
+            _turn: turn().await?,
         })
     }
 
@@ -375,6 +384,7 @@ async fn no_page_reaches_what_is_private() -> Result<()> {
         browsers: browsers(folder.path(), vec![port])?,
         folder,
         port,
+        _turn: turn().await?,
     };
 
     ground.open("nina", "/").await?;
@@ -453,6 +463,7 @@ async fn a_bot_kept_to_some_sites_loads_no_other() -> Result<()> {
         browsers: browsers(folder.path(), vec![port, away])?,
         folder,
         port,
+        _turn: turn().await?,
     };
     let kept = |request| Use {
         sites: Some(vec!["127.0.0.1".to_owned()]),
@@ -641,6 +652,7 @@ async fn holds_a_browser_until_killed() -> Result<()> {
 
 #[tokio::test]
 async fn killing_the_server_ends_its_browsers() -> Result<()> {
+    let _turn = turn().await?;
     let folder = tempfile::tempdir()?;
     let mut server = Command::new(env::current_exe()?)
         .args([
