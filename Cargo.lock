@@ -213,7 +213,7 @@ dependencies = [
  "anyhow",
  "http-body-util",
  "ogg",
- "opuscule",
+ "opus-decoder",
  "serde",
  "serde_json",
  "sherpa-onnx",
@@ -1696,10 +1696,13 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7e036b411754132fd6b74e94b74e9a13c5cf606fa93d1885c35860d3060820b1"
 
 [[package]]
-name = "opuscule"
-version = "0.2.2"
+name = "opus-decoder"
+version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "418827b94acaa183462024021324b6e733086466375604eb60e584c7acd4462c"
+checksum = "15ae32c275dabb0cd2c863460bf349e9abc3568ba2abf0f9eb7b7d2edeeed07e"
+dependencies = [
+ "thiserror 2.0.21",
+]
 
 [[package]]
 name = "pbkdf2"

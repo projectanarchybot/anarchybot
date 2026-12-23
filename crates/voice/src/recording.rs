@@ -5,7 +5,7 @@
 use std::io::Cursor;
 
 use ogg::PacketReader;
-use opuscule::{Channels, Decoder, SampleRate, sample_to_i16};
+use opus_decoder::OpusDecoder;
 
 use crate::{wav::RATE, wav_file};
 
@@ -39,16 +39,14 @@ fn from_opus(bytes: &[u8]) -> Option<Vec<u8>> {
     if !packets.read_packet().ok()??.data.starts_with(b"OpusTags") {
         return None;
     }
-    let mut decoder = Decoder::new(SampleRate::Hz16000, Channels::Mono);
-    let mut decoded = [0.0; PACKET];
+    let mut decoder = OpusDecoder::new(RATE, 1).ok()?;
+    let mut decoded = [0; PACKET];
     let mut sound = Vec::new();
     while let Some(packet) = packets.read_packet().ok()? {
         if packet.stream_serial() != head.stream_serial() {
             continue;
         }
-        let samples = decoder
-            .decode(Some(&packet.data), &mut decoded, false)
-            .ok()?;
+        let samples = decoder.decode(&packet.data, &mut decoded, false).ok()?;
         if sound.len() / 2 + samples > LONGEST {
             return None;
         }
@@ -56,7 +54,7 @@ fn from_opus(bytes: &[u8]) -> Option<Vec<u8>> {
             decoded
                 .get(..samples)?
                 .iter()
-                .flat_map(|&one| sample_to_i16(one).to_le_bytes()),
+                .flat_map(|one| one.to_le_bytes()),
         );
     }
     // Counted at 48 kHz in the file.
