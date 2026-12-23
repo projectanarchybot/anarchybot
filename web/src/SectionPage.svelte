@@ -30,7 +30,7 @@
 <!-- A section of the app: its title, what scrolls under it, and on a phone the bar of sections. -->
 <div class="flex min-h-0 min-w-0 flex-1 flex-col max-mid:h-full">
   <main class="flex min-h-0 flex-1 flex-col mid:overflow-hidden mid:rounded-[24px] mid:surface">
-    <header class={['flex flex-none items-center gap-2 px-7 py-6 max-mid:px-4 max-mid:py-3', close && 'mid:pb-4.5']}>
+    <header class={['flex flex-none items-center gap-2 px-7 py-6 max-mid:px-4 max-mid:py-3', close && 'mid:pt-5.25 mid:pb-3.5']}>
       {#if back}<IconButton icon="chevronLeft" label={t.back} size={44} iconSize={22} href={back} />{/if}
       <!-- A section reached from another, with the way back, has the smaller title on a phone. -->
       {#if app}<span class="mr-2 flex max-mid:hidden"><AppIcon app={appOf(app)} /></span>{/if}

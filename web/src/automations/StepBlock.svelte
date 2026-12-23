@@ -26,6 +26,6 @@
   <Select look="word" aria-label={words.bot} value={step.agentId} onchoose={(id) => (step.agentId = id)}>
     <BotOptions agents={workspace.agents} chosen={step.agentId} />
   </Select>
-  <Word class="flex-1" aria-label={words.task} placeholder={words.taskHint} required bind:value={step.task} />
+  <Word aria-label={words.task} placeholder={words.taskHint} required bind:value={step.task} />
   {#if step.wait}<span class="basis-full text-13 text-muted">{words.afterAsking}</span>{/if}
 </Block>

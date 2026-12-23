@@ -25,7 +25,8 @@
 
   const app = useApp()
   const words = $derived(t.automations)
-  const ready = $derived(examples(newId(), choosable(workspace.agents).map((one) => one.id)))
+  // The bots that joined last are the ones with the least to do.
+  const ready = $derived(examples(newId(), choosable(workspace.agents).map((one) => one.id).reverse()))
 </script>
 
 <main class="flex min-h-0 flex-1 flex-col mid:overflow-hidden mid:rounded-[24px] mid:surface">

@@ -187,9 +187,9 @@
     </div>
 
     {#if app.participates}
-      <footer class="flex min-h-21 flex-none flex-wrap items-center gap-3 px-6 py-3 max-mid:px-3">
+      <footer class="flex min-h-21 flex-none flex-wrap items-center gap-3 px-6 py-3 max-mid:justify-end max-mid:px-3">
         <span class="flex max-mid:hidden"><Bot agent={first} size={40} state="listening" /></span>
-        <p class="min-w-50 flex-1 text-muted" role="status">
+        <p class="min-w-50 flex-1 text-muted max-mid:basis-full" role="status">
           {#if testedIn}
             {words.tested} <a class="font-medium text-blue-ink underline" href={conversationHref(testedIn)}>{words.see}</a>
           {:else}
