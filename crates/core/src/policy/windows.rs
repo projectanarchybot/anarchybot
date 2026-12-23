@@ -103,7 +103,7 @@ fn is_device(name: &str) -> bool {
 
 /// A junction, made without any special right, as anything running as the person can.
 #[cfg(test)]
-pub(super) fn junction(link: &Path, target: &Path) -> anyhow::Result<()> {
+pub(crate) fn junction(link: &Path, target: &Path) -> anyhow::Result<()> {
     let made = std::process::Command::new("cmd")
         .args(["/c", "mklink", "/J"])
         .arg(link)
