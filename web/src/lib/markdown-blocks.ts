@@ -74,7 +74,7 @@ function readBlocks(text: string, known: Known, depth: number, loose: boolean): 
 
   function isTable(index: number): boolean {
     const columns = line(index + 1)
-    if (!/[:|]/.test(columns) || !COLUMNS.test(columns) || !line(index).trim()) return false
+    if (!/[:|]/.test(columns) || !COLUMNS.test(columns) || isBlank(line(index)) || line(index).startsWith('    ')) return false
     return cellsOf(line(index)).length === cellsOf(columns).length
   }
 
