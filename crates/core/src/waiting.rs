@@ -89,7 +89,7 @@ impl Inner {
             folder: folder.await?,
         };
         let look = self
-            .look(
+            .look_at(
                 condition,
                 &wait.target,
                 &onlooker,

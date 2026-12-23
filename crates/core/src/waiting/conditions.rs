@@ -1,5 +1,5 @@
 //! What can be awaited, in one table, and how each is looked at: by code, with no model. A new
-//! source adds a line here and says in [`Inner::look`] how it is seen.
+//! source adds a line here and says in [`Inner::look_at`] how it is seen.
 
 use std::{path::Component, path::Path, time::Duration, time::UNIX_EPOCH};
 
@@ -155,7 +155,7 @@ impl Inner {
 
     /// Looks at what `target` gave. With nothing `seen` before, a change holds when
     /// `unseen_counts`, and is otherwise only taken as what to compare with.
-    pub(crate) async fn look(
+    pub(crate) async fn look_at(
         &self,
         condition: &Condition,
         target: &str,

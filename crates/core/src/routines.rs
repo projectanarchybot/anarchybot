@@ -339,7 +339,9 @@ impl Inner {
             folder: folder.unwrap_or_default(),
         };
         let seen = routine.seen.as_deref();
-        let look = self.look(condition, &target, &onlooker, seen, true).await?;
+        let look = self
+            .look_at(condition, &target, &onlooker, seen, true)
+            .await?;
         if !look.holds {
             self.store.keep_check(plan.id.clone(), look.seen).await?;
             return Ok(None);
