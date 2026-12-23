@@ -51,7 +51,7 @@ impl Inner {
             })?;
         let usage = usage_of(engine, &model, &via, &outcome);
         self.store
-            .count_assembly(now(), usage.cost_usd, usage.estimated)
+            .count_outside_turns(now(), None, usage.cost_usd, usage.estimated)
             .await?;
         if let Some(cost) = usage.cost_usd.filter(|cost| *cost > 0.0) {
             self.notices.happened(Happened::Spent(cost));

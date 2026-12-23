@@ -231,6 +231,7 @@ impl<'a> Draft<'a> {
             conversation_id: self.turn.conversation_id.clone(),
             message_id,
             next: None,
+            took_ms: None,
         });
         inner.tell(Event::Message {
             conversation_id: self.turn.conversation_id.clone(),
@@ -487,11 +488,10 @@ impl Inner {
         if gave_up && end.result == TurnResult::Done {
             end.result = TurnResult::Waiting;
         }
-        let done = (end.result == TurnResult::Done).then(|| Activity {
+        let took_ms = (end.result == TurnResult::Done).then(|| at - turn.answer.at);
+        let done = took_ms.map(|took_ms| Activity {
             agent_id: turn.agent.id.clone(),
-            state: ActivityState::Done {
-                took_ms: at - turn.answer.at,
-            },
+            state: ActivityState::Done { took_ms },
         });
         // What it was asked stays out of the session its own answers go on from.
         if turn.errand.is_some() || turn.step.is_some() {
@@ -575,6 +575,7 @@ impl Inner {
             conversation_id: conversation_id.clone(),
             message_id: answer_id,
             next,
+            took_ms,
         });
         drop(order);
         self.end_watch(watch);
@@ -979,6 +980,7 @@ fn service_gone() -> Answer {
             usage: TokenUsage::default(),
             cost_usd: None,
             context: 0,
+            window: 0,
         },
         session: None,
     }
@@ -1007,6 +1009,8 @@ pub(crate) fn conclude(
                 resets_at: None,
             };
             return TurnEnd {
+                context: 0,
+                window: 0,
                 at,
                 text,
                 result: TurnResult::Failed(failure),
@@ -1032,6 +1036,8 @@ pub(crate) fn conclude(
         TurnStatus::Failed(failure) => TurnResult::Failed(translate(failure)),
     };
     TurnEnd {
+        context: outcome.context,
+        window: outcome.window,
         at,
         text,
         result,

@@ -727,6 +727,7 @@ impl Parser {
             usage: result.usage.into(),
             cost_usd,
             context: std::mem::take(&mut self.context),
+            window: window_of(&result.model_usage),
         }
     }
 }
@@ -1030,6 +1031,20 @@ struct ResultLine {
     startup_failure_reason: Option<String>,
     total_cost_usd: Option<f64>,
     usage: ClaudeUsage,
+    #[serde(rename = "modelUsage")]
+    model_usage: HashMap<String, ModelUsage>,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(default, rename_all = "camelCase")]
+struct ModelUsage {
+    context_window: u64,
+}
+
+/// The room of the model that answered, up to where the tool is told to summarize.
+fn window_of(models: &HashMap<String, ModelUsage>) -> u64 {
+    let widest = models.values().map(|model| model.context_window).max();
+    widest.unwrap_or_default().min(CONTEXT_CEILING.into())
 }
 
 impl ResultLine {

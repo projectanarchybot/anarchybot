@@ -18,6 +18,7 @@ mod automations;
 mod away;
 mod backup;
 mod board;
+mod bot_tables;
 mod briefing;
 mod browsers;
 mod calendar;
@@ -53,19 +54,23 @@ mod mail;
 mod memory;
 mod moments;
 mod moving;
+mod notice_choices;
 mod notices;
 mod overview;
 mod people;
+mod pins;
 mod preferences;
 mod preparing;
 mod proposals;
 mod readers;
 mod resting;
 mod results;
+mod room;
 mod routines;
 mod schema;
 mod search;
 mod secrets;
+mod seen_folders;
 mod sharing;
 mod sites;
 mod skills;
@@ -112,6 +117,7 @@ pub use automations::{
 };
 pub use backup::{Backup, back_up, backups, restore};
 pub use board::Start;
+pub use bot_tables::{BotRow, BotTable, Column, ColumnKind, MOST_ROWS, MOST_TABLES, RowChange};
 pub use briefing::{Briefing, Kept as KeptBriefing};
 pub use browsers::Browser;
 pub use calendar::{CalendarObject, CalendarSource, CalendarSync, KeptObject};
@@ -121,7 +127,7 @@ pub use chats::{Awaiting, Chat, ChatMessage, SEEN_FOR, TelegramBot, WhatsappNumb
 pub use connector_use::ConnectorUse;
 pub use connectors::Connector;
 pub use conversations::{Removed, Sent};
-pub use conversing::{Quote, Reacted, Reaction, Sign, Trip, TripKind, Unnamed};
+pub use conversing::{Picked, Quote, Reacted, Reaction, Sign, Trip, TripKind, Unnamed, UseKind};
 pub use day::{Around, DayKept};
 pub use deeds::{Back, Deed, DeedDone};
 pub use documents::{Document, DocumentFound};
@@ -152,15 +158,18 @@ pub use mail::{MailAccount, MailAwaited, MailDraft, MailLook, MailMove, MailNews
 pub use memory::{MemoryPage, Origin, PageDraft, PageFound, PageName, PageVersion, Source};
 pub use moments::moments_folder;
 pub use moving::{Forget, ToMove, TypedAgain, copy_to_move, to_move};
+pub use notice_choices::About;
 pub use notices::{NoticeKinds, NoticePreferences, PushSubscription};
 pub use overview::{Away, Coming, Home, ProjectUse, Ready};
 pub use people::{Invitation, Person, PersonName, PersonTime, Quiet};
+pub use pins::{MOST_PINS, Pin};
 pub use preferences::Mode;
 pub use proposals::{
     Kept, KeptNote, MemoryOverview, NewNote, Note, NoteCount, PageListing, Proposal,
     ProposalAnswer, ProposedPage,
 };
-pub use resting::{Notes, Recalled, Resting};
+pub use resting::{Apart, Notes, Recalled, Resting};
+pub use room::Room;
 pub use routines::{Check, Fired, Firing, Routine, RoutinePlan, RoutineRun, Rules, When};
 pub use schema::VERSION as SCHEMA_VERSION;
 pub use search::{Found, Transcript, Within};
@@ -179,14 +188,14 @@ pub use turns::Next;
 pub use types::{
     AccountId, Agent, AgentId, AgentTurn, Answer, AnswerLength, Answered, Approval, ApprovalId,
     AskBefore, Asked, AskedBy, Attached, Attachment, AttachmentId, AttachmentKind, AutomationId,
-    AutomationState, Autonomy, Before, BrowserId, CalendarId, CalendarKind, CallId, Care, Cause,
-    Ceiling, Changed, Chosen, Color, ConnectorError, ConnectorId, Conversation, ConversationId,
-    ConversationSummary, CutBy, DEEPEST, Down, Engine, Errand, Exact, FactSubject, Failure,
-    FailureKind, FindingId, FindingKind, FlowId, FlowRunId, FolderId, GroupId, Guard, Interrupted,
-    InvalidId, InvitationId, ItemId, Language, Learned, Line, LivePageId, MadeFile, MailAccountId,
-    MailDraftId, Manner, Message, MessageId, NewMessage, NoteId, NoticeWay, OffReason, Page,
-    PageId, PersonId, Persona, Place, Profile, Project, ProjectId, ProposalId, Proposed,
-    ProviderId, ReadyToStart, Removal, Role, RoutineId, RunState, SecretId, Shape, Site,
+    AutomationState, Autonomy, Before, BotTableId, BrowserId, CalendarId, CalendarKind, CallId,
+    Care, Cause, Ceiling, Changed, Chosen, Color, ConnectorError, ConnectorId, Conversation,
+    ConversationId, ConversationSummary, CutBy, DEEPEST, Down, Engine, Errand, Exact, FactSubject,
+    Failure, FailureKind, FindingId, FindingKind, FlowId, FlowRunId, FolderId, GroupId, Guard,
+    Interrupted, InvalidId, InvitationId, ItemId, Language, Learned, Line, LivePageId, MadeFile,
+    MailAccountId, MailDraftId, Manner, Message, MessageId, NewMessage, NoteId, NoticeWay,
+    OffReason, Page, PageId, PersonId, Persona, Place, Profile, Project, ProjectId, ProposalId,
+    Proposed, ProviderId, ReadyToStart, Removal, Role, RoutineId, RunState, SecretId, Shape, Site,
     SitePasswordId, SkillIcon, SkillId, SourceError, SourceKind, Stage, StartedTurn, Step,
     StepKind, StepStatus, Subject, SwitchWhy, Switched, Teamwork, Times, Tools, TurnEnd, TurnId,
     TurnResult, TurnState, Usage, WaitId, Why,

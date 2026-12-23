@@ -1,5 +1,13 @@
 {
   "viewer": [
+    {"type": "offered", "agentIds": ["a"]},
+    {"type": "room", "conversationId": "a"},
+    {"type": "pins", "conversationId": "a"},
+    {"type": "botRules", "agentId": "a"},
+    {"type": "setNoticeChoice", "agentId": "a", "about": "waiting"},
+    {"type": "tables", "agentId": "a"},
+    {"type": "table", "id": "a"},
+    {"type": "tableCsv", "id": "a", "language": "pt"},
     {"type": "hide", "agentIds": ["a"], "hidden": true},
     {"type": "boardLine"},
     {"type": "persona"},
@@ -63,6 +71,14 @@
     {"type": "endSession", "id": "a"}
   ],
   "member": [
+    {"type": "summarizeNow", "conversationId": "a"},
+    {"type": "pin", "conversationId": "a", "messageId": "a", "pinned": true},
+    {"type": "askApart", "id": "a", "conversationId": "a", "text": "x"},
+    {"type": "keepApart", "id": "a"},
+    {"type": "putTable", "id": "a", "agentId": "a", "name": "x", "columns": [{"name": "y", "kind": "yesno"}]},
+    {"type": "removeTable", "id": "a"},
+    {"type": "putRows", "tableId": "a", "rows": [{"id": 1, "values": [[0, "x"]]}]},
+    {"type": "removeRows", "tableId": "a", "ids": [1]},
     {"type": "pause", "agentIds": ["a"], "until": 1},
     {"type": "pauseRun", "runId": "a", "paused": true},
     {"type": "retiring", "agentId": "a"},
@@ -201,6 +217,7 @@
     {"type": "botLater"}
   ],
   "owner": [
+    {"type": "setBotFolders", "agentId": "a", "folders": ["/x"]},
     {"type": "space"},
     {"type": "cleanSpace"},
     {"type": "moments"},

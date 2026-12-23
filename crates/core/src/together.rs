@@ -162,6 +162,9 @@ impl Inner {
         let count = turns.len();
         for (index, (turn, text)) in turns.into_iter().zip(answers).enumerate() {
             let end = TurnEnd {
+                // One request for several conversations says nothing of the room of each.
+                context: 0,
+                window: 0,
                 at,
                 text: text.to_owned(),
                 result: TurnResult::Done,
@@ -232,6 +235,7 @@ impl Inner {
             conversation_id: conversation_id.clone(),
             message_id: turn.answer.id.clone(),
             next: None,
+            took_ms: None,
         });
         drop(order);
         if let Some(task) = quiet {

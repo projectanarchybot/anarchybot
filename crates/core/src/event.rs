@@ -80,7 +80,16 @@ pub enum Event {
         message_id: MessageId,
         /// What the answer suggests the person ask next.
         next: Option<String>,
+        /// How long the bot took, when it answered.
+        took_ms: Option<i64>,
     },
+    /// Every message pinned in the conversation.
+    Pins {
+        conversation_id: ConversationId,
+        message_ids: Vec<MessageId>,
+    },
+    /// A table of a bot was made, changed or removed.
+    Tables,
     /// The signs a message has now.
     Reacted {
         conversation_id: ConversationId,

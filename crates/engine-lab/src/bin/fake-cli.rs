@@ -1080,6 +1080,7 @@ fn claude_turn(
             "cache_read_input_tokens": 100,
             "output_tokens": 7,
         },
+        "modelUsage": {"claude-fake": {"contextWindow": 200_000}},
     });
     emit(&result.to_string());
 }
@@ -1398,7 +1399,9 @@ fn codex_turn(params: &Value, turn: &str, given: &Given, stop: &AtomicBool, answ
     });
     notify(
         "thread/tokenUsage/updated",
-        json!({"threadId": thread, "turnId": turn, "tokenUsage": {"last": usage, "total": usage}}),
+        json!({"threadId": thread, "turnId": turn, "tokenUsage": {
+            "last": usage, "total": usage, "modelContextWindow": 200_000,
+        }}),
     );
     notify(
         "account/rateLimits/updated",

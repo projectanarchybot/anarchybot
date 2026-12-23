@@ -355,6 +355,7 @@ impl Session {
             answered: None,
             by: self.caller.by.clone(),
             quotes: Vec::new(),
+            uses: Vec::new(),
         };
         self.awaiting = true;
         self.hushed = false;

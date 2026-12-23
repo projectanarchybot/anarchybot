@@ -38,6 +38,7 @@ use crate::{
     reports::{ReportRequest, Researcher, report_tools},
     sites::tools::{self as site_tools, SiteDesk, SiteRequest},
     skills::tools::{self as skill, SkillDesk, SkillRequest, skill_tools},
+    tables::tools::{TableDesk, TablesRequest, table_tools},
     team::{AskRequest, Envoy, Mates},
     vault::Secret,
     waiting::tools::{
@@ -66,7 +67,7 @@ pub(crate) async fn asker_of(
 }
 
 /// Our tools that change nothing of what the team keeps.
-const ONLY_READ: [&str; 15] = [
+const ONLY_READ: [&str; 16] = [
     PLAN,
     "nothing_new",
     "research_begin",
@@ -80,6 +81,7 @@ const ONLY_READ: [&str; 15] = [
     "mail_find",
     "mail_read",
     "settings_find",
+    "tables_find",
     // They write nothing anybody else reads.
     "stay_quiet",
     "why_did",
@@ -139,6 +141,7 @@ pub(crate) struct Toolbox {
     offered: Arc<[OfferedTool]>,
     desk: Arc<Desk>,
     skills: Arc<SkillDesk>,
+    tables: Arc<TableDesk>,
     things: Arc<Counter>,
     /// Of whoever reaches the web: what they watch and research.
     web: Option<(Arc<Watcher>, Arc<Researcher>)>,
@@ -206,6 +209,10 @@ pub(crate) enum Use {
     Things {
         request: ThingsRequest,
         counter: Arc<Counter>,
+    },
+    Table {
+        request: TablesRequest,
+        desk: Arc<TableDesk>,
     },
     Page {
         request: PageRequest,
@@ -303,6 +310,7 @@ impl Use {
             Self::Ask { envoy, request } => envoy.ask(request).await,
             Self::Memory { request, desk } => desk.run(request).await,
             Self::Skill { request, desk } => desk.run(request).await,
+            Self::Table { request, desk } => desk.run(request).await,
             Self::Things { request, counter } => counter.run(request).await,
             Self::Page { request, binder } => binder.run(request).await,
             Self::Calendar {
@@ -540,6 +548,10 @@ impl Toolbox {
                     .map(|request| request.map(|request| request.about()))
             })
             .or_else(|| {
+                TablesRequest::parse(&call.tool, &call.input)
+                    .map(|request| request.map(|request| request.about()))
+            })
+            .or_else(|| {
                 ProposeRequest::parse(&call.tool, &call.input)
                     .map(|request| request.map(|request| request.about()))
             })
@@ -629,6 +641,7 @@ impl Toolbox {
             && (MemoryRequest::parse(tool, input).is_some()
                 || SkillRequest::parse(tool, input).is_some()
                 || ThingsRequest::parse(tool, input).is_some()
+                || TablesRequest::parse(tool, input).is_some()
                 || PageRequest::parse(tool, input).is_some()
                 || MailRequest::parse(tool, input).is_some()
                 || WaitRequest::parse(tool, input).is_some()
@@ -742,6 +755,12 @@ impl Toolbox {
             return Ok(Use::Things {
                 request: request.map_err(ToolReply::failed)?,
                 counter: Arc::clone(&self.things),
+            });
+        }
+        if let Some(request) = TablesRequest::parse(&call.tool, &call.input) {
+            return Ok(Use::Table {
+                request: request.map_err(ToolReply::failed)?,
+                desk: Arc::clone(&self.tables),
             });
         }
         if let Some(request) = PageRequest::parse(&call.tool, &call.input) {
@@ -962,6 +981,12 @@ impl Inner {
         let mut offered = memory_tools();
         offered.extend(skill_tools().into_iter().map(OfferedTool::rare));
         offered.extend(thing_tools());
+        let writes_tables = agent.profile.autonomy != Autonomy::Read;
+        offered.extend(
+            table_tools(writes_tables)
+                .into_iter()
+                .map(OfferedTool::rare),
+        );
         let things = Counter::new(
             Arc::clone(self),
             turn.map(|turn| turn.id),
@@ -1167,6 +1192,7 @@ impl Inner {
             offered: offered.into(),
             desk: Arc::new(desk),
             skills: Arc::new(skills),
+            tables: Arc::new(TableDesk::new(Arc::clone(self), agent.id.clone())),
             things: Arc::new(things),
             web,
             pages: Arc::new(pages),

@@ -2,7 +2,7 @@
 //! change it.
 
 use anarchy_engine::{Conversation, EngineError};
-use anarchy_store::{AgentId, ConversationId, Line, MessageId, Sent};
+use anarchy_store::{AgentId, ConversationId, Line, MessageId, NewMessage, Sent};
 
 use crate::{Core, CoreError, Event, Request, accepted, log, mention, prompt, turn::Draft};
 
@@ -35,6 +35,10 @@ impl Core {
             return inner.send(id, message).await;
         }
         called.retain(|called| *called != agent_id);
+        let uses = inner
+            .picked(&agents, &conversation.agent_ids, message.uses)
+            .await?;
+        let message = NewMessage { uses, ..message };
 
         let order = inner.order.lock().await;
         let (sent, turn) = store

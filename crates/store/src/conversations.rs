@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use rusqlite::{Connection, OptionalExtension, Row, params, types::Type};
 use serde::de::DeserializeOwned;
 
@@ -90,6 +92,39 @@ impl Store {
                 &answering,
                 author(&message),
             )
+        };
+        self.writer.write(change).await
+    }
+
+    /// Puts a question asked apart, and what a bot answered, in the conversation. Nobody is put
+    /// in line, and the bot hears its own answer with what it has not heard.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the conversation is gone.
+    pub async fn put_apart(
+        &self,
+        conversation_id: ConversationId,
+        question: NewMessage,
+        agent_id: AgentId,
+        answer_id: MessageId,
+        answer: String,
+    ) -> Result<(), StoreError> {
+        let change = move |connection: &Connection| {
+            receive(
+                connection,
+                &conversation_id,
+                &question,
+                &[],
+                author(&question),
+            )?;
+            let sql = "INSERT INTO messages (id, conversation_id, agent_id, at, text, apart)
+                VALUES (?1, ?2, ?3, ?4, ?5, 1)";
+            connection.execute(
+                sql,
+                params![answer_id, conversation_id, agent_id, question.at, answer],
+            )?;
+            Ok(())
         };
         self.writer.write(change).await
     }
@@ -198,7 +233,10 @@ impl Store {
                             ORDER BY at, id) a),
                     (SELECT r.news FROM routine_runs r CROSS JOIN turns x ON x.id = r.turn
                         WHERE r.news IS NOT NULL AND x.answer = m.seq),
-                    EXISTS (SELECT 1 FROM answer_sources WHERE message = m.seq), m.app
+                    EXISTS (SELECT 1 FROM answer_sources WHERE message = m.seq), m.app,
+                    ifnull(m.uses, '[]'),
+                    (SELECT x.ended_at - x.started_at FROM turns x
+                        WHERE x.answer = m.seq AND x.state = 'done')
                 FROM messages m LEFT JOIN turns t
                     ON t.conversation_id = m.conversation_id AND t.state = 'running'
                     AND t.answer = m.seq
@@ -241,6 +279,8 @@ impl Store {
                     adjustments: listed(row, 17)?,
                     quotes: listed(row, 14)?,
                     reactions: listed(row, 15)?,
+                    uses: listed(row, 21)?,
+                    took_ms: row.get(22)?,
                     next: row.get(16)?,
                     news: row.get::<_, Option<News>>(18)?.map(Box::new),
                 });
@@ -267,7 +307,10 @@ impl Store {
 }
 
 /// A list the database wrote as JSON.
-fn listed<T: DeserializeOwned>(row: &Row<'_>, column: usize) -> rusqlite::Result<Vec<T>> {
+pub(crate) fn listed<T: DeserializeOwned>(
+    row: &Row<'_>,
+    column: usize,
+) -> rusqlite::Result<Vec<T>> {
     serde_json::from_str(&row.get::<_, String>(column)?).map_err(|error| {
         rusqlite::Error::FromSqlConversionFailure(column, Type::Text, error.into())
     })
@@ -329,7 +372,7 @@ pub(crate) fn summaries(
     let sql = "SELECT c.id, c.title, c.updated_at, m.agent_id, substr(m.text, 1, ?2),
             (SELECT count(*) FROM approvals a
                 WHERE a.answer IS NULL AND a.conversation_id = c.id),
-            c.folder_id
+            c.folder_id, c.rowid
         FROM conversations c LEFT JOIN messages m
             ON m.seq = (SELECT seq FROM messages WHERE conversation_id = c.id
                 AND text <> '' ORDER BY seq DESC LIMIT 1)
@@ -338,7 +381,9 @@ pub(crate) fn summaries(
         ORDER BY c.updated_at DESC, c.rowid DESC";
     let mut query = connection.prepare_cached(sql)?;
     let mut rows = query.query(params![project_id, PREVIEW_CHARS, unkept_of])?;
-    let mut summaries = Vec::new();
+    let mut summaries: Vec<ConversationSummary> = Vec::new();
+    // Where the oldest conversation of each agent on its own is, and how old.
+    let mut firsts: HashMap<AgentId, (i64, usize)> = HashMap::new();
     while let Some(row) = rows.next()? {
         let id = row.get(0)?;
         let author = row.get(3)?;
@@ -347,6 +392,7 @@ pub(crate) fn summaries(
             latest: row.get::<_, Option<String>>(4)?.map(|text| (author, text)),
             updated_at: row.get(2)?,
             folder_id: row.get(6)?,
+            first: false,
             conversation: Conversation {
                 agent_ids: participants(connection, &id)?,
                 project_id: project_id.clone(),
@@ -354,6 +400,17 @@ pub(crate) fn summaries(
                 id,
             },
         });
+        let born: i64 = row.get(7)?;
+        let at = summaries.len() - 1;
+        if let [alone] = summaries[at].conversation.agent_ids.as_slice() {
+            let oldest = firsts.entry(alone.clone()).or_insert((born, at));
+            if born < oldest.0 {
+                *oldest = (born, at);
+            }
+        }
+    }
+    for (_, at) in firsts.into_values() {
+        summaries[at].first = true;
     }
     Ok(summaries)
 }
@@ -486,8 +543,12 @@ pub(crate) fn receive(
     let sql = "UPDATE conversations SET app_key = NULL WHERE id = ?1 AND app_key IS NOT NULL";
     connection.prepare_cached(sql)?.execute([conversation_id])?;
     let sql = "INSERT INTO messages
-            (id, conversation_id, at, text, answered_by, answered_why, person_id)
-        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7) ON CONFLICT (id) DO NOTHING";
+            (id, conversation_id, at, text, answered_by, answered_why, person_id, uses)
+        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8) ON CONFLICT (id) DO NOTHING";
+    let uses = (!message.uses.is_empty())
+        .then(|| serde_json::to_string(&message.uses))
+        .transpose()
+        .map_err(|error| rusqlite::Error::ToSqlConversionFailure(error.into()))?;
     let answered = message.answered.as_ref();
     let added = connection.prepare_cached(sql)?.execute(params![
         message.id,
@@ -496,7 +557,8 @@ pub(crate) fn receive(
         message.text,
         answered.map(|chosen| &chosen.agent_id),
         answered.map(|chosen| chosen.why),
-        message.by
+        message.by,
+        uses
     ])?;
     if added == 0 {
         return Ok(Sent::Repeated);

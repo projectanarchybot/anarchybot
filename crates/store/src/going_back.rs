@@ -42,6 +42,10 @@ DELETE FROM main.trust;
 INSERT INTO main.trust SELECT * FROM today.trust WHERE agent_id IN (SELECT id FROM main.agents);
 DELETE FROM main.rules;
 INSERT INTO main.rules SELECT * FROM today.rules;
+-- The folders a bot is kept to: going back never widens what it sees.
+DELETE FROM main.agent_folders;
+INSERT INTO main.agent_folders
+    SELECT * FROM today.agent_folders WHERE agent_id IN (SELECT id FROM main.agents);
 -- A Codex thread keeps what it was allowed when it began.
 DELETE FROM main.sessions WHERE engine = 'codex';
 

@@ -253,6 +253,7 @@ async fn open_a_long_conversation() -> Result<()> {
         answered: None,
         by: None,
         quotes: Vec::new(),
+        uses: Vec::new(),
     };
     store
         .create_conversation(conversation, message(0), Vec::new())

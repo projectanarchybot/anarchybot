@@ -215,6 +215,9 @@ pub(super) enum News {
     UsageUpdate {
         #[serde(default)]
         used: u64,
+        /// How much the model reads at once.
+        #[serde(default)]
+        size: u64,
         #[serde(default)]
         cost: Option<Cost>,
     },

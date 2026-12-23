@@ -4,6 +4,7 @@ mod accounts;
 mod acp_tools;
 mod adjusting;
 mod agent_browser;
+mod apart;
 mod approvals;
 mod apps;
 mod arranging;
@@ -52,8 +53,10 @@ mod memory;
 mod mention;
 mod next_ask;
 mod notices;
+mod offered;
 mod patience;
 mod people;
+mod pins;
 mod planning;
 mod policy;
 mod preparing;
@@ -69,6 +72,7 @@ mod resting;
 mod routines;
 mod second_look;
 mod secrets;
+mod seen;
 mod sharing;
 mod signin;
 mod sites;
@@ -77,6 +81,7 @@ mod sources;
 mod spent;
 mod steering;
 mod steps;
+mod tables;
 mod team;
 mod tidying;
 mod together;
@@ -108,7 +113,8 @@ use anarchy_platform::files;
 use anarchy_store::{
     Agent, AgentId, Answer, ApprovalId, Askers, Attachment, Call, Chosen, Conversation,
     ConversationId, ConversationSummary, DEEPEST, Engine, MessageId, NewMessage, Page, PersonId,
-    PersonName, Profile, Project, ProjectId, Quote, Sent, Store, StoreError, TurnId, model_of,
+    PersonName, Picked, Profile, Project, ProjectId, Quote, Sent, Store, StoreError, TurnId,
+    model_of,
 };
 use anarchy_tools::{Fetcher, Http, TELEGRAM_API, WHATSAPP_API, text::is_hidden};
 use tokio::{
@@ -132,6 +138,7 @@ pub use anarchy_voice::{
     ClientError, Failure, HEARD_RATE, Language as SpokenLanguage, SAMPLE_RATE, Speech,
     Status as VoiceStatus,
 };
+pub use apart::Aside;
 pub use apps::AskedForApp;
 pub use assistant::{NewAssistant, NewBot};
 pub use attachments::{LARGEST_FILE, Upload};
@@ -156,6 +163,7 @@ pub use mail::{
     Contact, DraftInput, MailAccountSummary, MailHead, MailList, MailMessage, NewMailAccount,
 };
 pub use notices::{NoticeStatus, TelegramStatus, WhatsappStatus};
+pub use offered::{Offered, OfferedSkill};
 pub use patience::{Patience, Retries, Summaries};
 pub use providers::ProviderProblem;
 pub use quotas::{AccountLimit, LimitState, WindowLimit};
@@ -327,6 +335,8 @@ pub struct Request {
     pub by: Option<PersonId>,
     /// The pieces of earlier messages it is about.
     pub quotes: Vec<Quote>,
+    /// The skills and apps picked for it.
+    pub uses: Vec<Picked>,
 }
 
 /// What is needed to show a conversation.
@@ -425,6 +435,8 @@ struct Inner {
     quotas: quotas::Quotas,
     /// Running turns that wait for the person.
     waiting: AtomicUsize,
+    /// The questions asked apart, and the answers that may still be kept.
+    apart: sync::Mutex<apart::Held>,
     approval_wait: Duration,
     approval_lifetime: Duration,
     patience: Patience,
@@ -530,6 +542,7 @@ impl Core {
             devices: adjusting::Devices::default(),
             quotas: quotas::Quotas::new(settings.limits_answer_within, settings.limits_asked_every),
             waiting: AtomicUsize::new(0),
+            apart: sync::Mutex::default(),
             approval_wait: settings.approval_wait,
             approval_lifetime: settings.approval_lifetime,
             patience: settings.patience,
@@ -644,7 +657,11 @@ impl Core {
     /// Fails when the profile is not valid, the name is taken or there is no such agent.
     pub async fn update_agent(&self, id: AgentId, profile: Profile) -> Result<(), CoreError> {
         let profile = checked(profile).await?;
-        self.inner.store.update_agent(id, profile).await?;
+        let store = &self.inner.store;
+        if profile.engine == Engine::Acp && !store.seen_folders(id.clone()).await?.is_empty() {
+            return Err(CoreError::Invalid(seen::NOT_WITH_THIS_MODEL));
+        }
+        store.update_agent(id, profile).await?;
         self.inner.tell(Event::Workspace);
         Ok(())
     }
@@ -767,8 +784,10 @@ impl Core {
         let agents = self.inner.store.agents().await?;
         agent_ids.retain(|id| agents.iter().any(|agent| agent.id == *id && !agent.removed));
         let (answering, answered) = answering(&message.text, &agents, &agent_ids, None);
+        let uses = self.inner.picked(&agents, &agent_ids, message.uses).await?;
         let message = NewMessage {
             answered,
+            uses,
             ..message
         };
         if answering.is_empty() {
@@ -914,8 +933,16 @@ impl Inner {
     async fn send(&self, id: ConversationId, message: NewMessage) -> Result<(), CoreError> {
         let store = &self.store;
         let (conversation, (answering, answered)) = self.answerers(&id, &message.text).await?;
+        let uses = if message.uses.is_empty() {
+            message.uses
+        } else {
+            let agents = store.agents().await?;
+            self.picked(&agents, &conversation.agent_ids, message.uses)
+                .await?
+        };
         let message = NewMessage {
             answered,
+            uses,
             ..message
         };
 
@@ -965,6 +992,8 @@ impl Inner {
                 by: message.by,
                 adjustments: Vec::new(),
                 quotes: message.quotes,
+                uses: message.uses,
+                took_ms: None,
                 reactions: Vec::new(),
                 next: None,
                 news: None,
@@ -1062,6 +1091,7 @@ fn accepted(
         text,
         by,
         quotes,
+        uses,
     }: Request,
 ) -> Result<NewMessage, CoreError> {
     if text.trim().is_empty() {
@@ -1077,6 +1107,7 @@ fn accepted(
         answered: None,
         by,
         quotes,
+        uses,
     })
 }
 

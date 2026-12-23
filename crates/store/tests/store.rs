@@ -60,6 +60,7 @@ fn message(text: &str) -> NewMessage {
         answered: None,
         by: None,
         quotes: Vec::new(),
+        uses: Vec::new(),
     }
 }
 
@@ -67,6 +68,8 @@ const SIX_HOURS: i64 = 6 * 60 * 60 * 1000;
 
 fn end(text: &str, result: TurnResult) -> TurnEnd {
     TurnEnd {
+        context: 0,
+        window: 0,
         at: 20,
         text: text.to_owned(),
         result,

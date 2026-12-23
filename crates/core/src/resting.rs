@@ -15,10 +15,12 @@ use std::{
 use anarchy_engine::{
     Conversation, Decision, EngineError, EngineEvent, ToolReply, TurnOutcome, TurnStatus,
 };
-use anarchy_store::{Engine, Notes, Resting, StartedTurn, StoreError, TurnResult, Via};
+use anarchy_store::{
+    ConversationId, Engine, Notes, Resting, Room, StartedTurn, StoreError, TurnResult, Via,
+};
 use tokio::time::timeout;
 
-use crate::{Event, Inner, log, notices::Happened, now, turn::usage_of};
+use crate::{Core, CoreError, Event, Inner, log, notices::Happened, now, turn::usage_of};
 
 const ASK: &str = "This conversation has gone quiet. Write the notes you would need to take it up \
     again later, for yourself: what is being worked on, what was found out, what is still open, and \
@@ -35,6 +37,30 @@ const RECAP_CHARS: usize = 240;
 
 fn millis(time: Duration) -> i64 {
     i64::try_from(time.as_millis()).unwrap_or(i64::MAX)
+}
+
+impl Core {
+    /// How much of what a bot reads at once a conversation takes; `None` when no engine told it.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn room(&self, conversation_id: ConversationId) -> Result<Option<Room>, CoreError> {
+        Ok(self.inner.store.room(conversation_id).await?)
+    }
+
+    /// Has the older part of a conversation summarized, once nobody works in it.
+    ///
+    /// # Errors
+    ///
+    /// Fails when there is nothing of it that can be summarized.
+    pub async fn summarize_now(&self, conversation_id: ConversationId) -> Result<(), CoreError> {
+        if !self.inner.store.ask_summary(conversation_id).await? {
+            return Err(CoreError::Invalid("there is nothing to summarize"));
+        }
+        self.inner.wake.notify_one();
+        Ok(())
+    }
 }
 
 impl Inner {

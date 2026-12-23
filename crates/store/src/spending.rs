@@ -74,24 +74,35 @@ impl Store {
         .await
     }
 
-    /// Counts what assembling a team cost, which no conversation holds.
+    /// Counts what was spent outside any turn: assembling a team, a cheap look, a question apart.
     ///
     /// # Errors
     ///
     /// Fails when the database cannot be written.
-    pub async fn count_assembly(
+    pub async fn count_outside_turns(
         &self,
         at: i64,
+        agent_id: Option<AgentId>,
         cost_usd: Option<f64>,
         estimated: bool,
     ) -> Result<(), StoreError> {
         let change = move |connection: &Connection| {
-            let sql = "INSERT INTO assemblies (ended_at, cost_usd, cost_estimated)
-                VALUES (?1, ?2, ?3)";
-            connection.execute(sql, params![at, cost_usd, estimated])?;
+            let sql = "INSERT INTO assemblies (ended_at, agent_id, cost_usd, cost_estimated)
+                VALUES (?1, ?2, ?3, ?4)";
+            connection.execute(sql, params![at, agent_id, cost_usd, estimated])?;
             Ok(())
         };
         self.writer.write(change).await
+    }
+
+    /// Whether this bot, or the workspace, spent all it may.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn is_spent_by(&self, agent_id: AgentId, at: i64) -> Result<bool, StoreError> {
+        self.read(move |connection| Ok(over(connection, Some(&agent_id), at)?.is_some()))
+            .await
     }
 
     /// Whether the workspace spent all it may this month or today.

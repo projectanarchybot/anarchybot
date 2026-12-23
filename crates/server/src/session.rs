@@ -23,6 +23,7 @@ use crate::{
     access::Place,
     folders, general, http,
     hub::{Moment, Tab},
+    inside::InsideCommand,
     oauth, roles, settings, talking, team_care, tools,
     wire::{
         CallAddress, CameFrom, Change, ClientTyped, Command, Conversation, Doing, Findings,
@@ -423,6 +424,13 @@ impl Session {
             | Command::Pair) => {
                 return self.places(request, command);
             }
+            // Takes as long as an answer does.
+            Command::Inside(InsideCommand::AskApart {
+                id,
+                conversation_id,
+                text,
+            }) => return self.ask_apart(request, id, conversation_id, text),
+            Command::Inside(command) => self.inside(command).await,
             command => self.act(command).await,
         };
         self.tab.send(reply(request, done));
@@ -1334,11 +1342,18 @@ impl Session {
     }
 
     /// What the tab wrote, from whoever it is.
-    fn said(&self, Written { id, text, quotes }: Written) -> Request {
+    fn said(&self, written: Written) -> Request {
+        let Written {
+            id,
+            text,
+            quotes,
+            uses,
+        } = written;
         Request {
             id,
             text,
             quotes,
+            uses,
             by: self.who.other_than_owner(),
         }
     }
@@ -1758,6 +1773,7 @@ fn snapshot(moment: &Moment, open: OpenConversation, beside: LongView) -> Utf8By
             offer: beside.offer,
             from: beside.from.map(|(id, title)| CameFrom { id, title }),
             trips: beside.trips,
+            pins: beside.pins,
         },
     };
     frame(&Stamped {

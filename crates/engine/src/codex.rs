@@ -28,9 +28,9 @@ use tokio_util::sync::{CancellationToken, DropGuard};
 
 use self::items::{CallAsk, ChangeAsk, CommandAsk, FileChange, Item};
 use crate::{
-    Conversation, Decision, EngineError, EngineEvent, ExitInfo, FailureKind, InterruptHandle,
-    Launch, OfferedTool, QuotaWindow, TokenUsage, ToolCall, ToolReply, TurnFailure, TurnOutcome,
-    TurnStatus,
+    CONTEXT_CEILING, Conversation, Decision, EngineError, EngineEvent, ExitInfo, FailureKind,
+    InterruptHandle, Launch, OfferedTool, QuotaWindow, TokenUsage, ToolCall, ToolReply,
+    TurnFailure, TurnOutcome, TurnStatus,
     conversation::InterruptTarget,
     lines::{LineWriter, encode},
     lock,
@@ -596,7 +596,8 @@ impl CodexConversation {
             status,
             usage: self.usage.finish_turn(),
             cost_usd: None,
-            context: 0,
+            context: self.usage.context,
+            window: self.usage.window,
         })
     }
 
@@ -817,10 +818,16 @@ struct UsageMeter {
     /// Total when the current turn began. Unknown until the first report, because a resumed
     /// thread starts with the usage of its past.
     turn_start: Option<TokenUsage>,
+    /// What the last request read and wrote, and what the model reads at once.
+    context: u64,
+    window: u64,
 }
 
 impl UsageMeter {
     fn update(&mut self, usage: &ThreadUsage) {
+        let last = TokenUsage::from(usage.last);
+        self.context = last.input + last.cached_input + last.output;
+        self.window = usage.window.unwrap_or_default().min(CONTEXT_CEILING.into());
         self.total = usage.total.into();
         self.turn_start
             .get_or_insert_with(|| subtract(self.total, usage.last.into()));
@@ -1025,6 +1032,8 @@ struct UsageParams {
 struct ThreadUsage {
     last: CodexUsage,
     total: CodexUsage,
+    #[serde(default, rename = "modelContextWindow")]
+    window: Option<u64>,
 }
 
 #[derive(Debug, Clone, Copy, Deserialize)]

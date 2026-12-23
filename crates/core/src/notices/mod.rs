@@ -5,6 +5,7 @@
 
 mod buttons;
 mod chats;
+mod choices;
 mod inbound;
 mod outbound;
 mod words;
@@ -149,6 +150,8 @@ struct Notice {
     change: Option<Proposed>,
     /// Only the person at the screen does what is asked.
     by_hand: bool,
+    /// The bot it is of, when it is of one: what each person chose of it applies.
+    agent_id: Option<AgentId>,
 }
 
 /// Whether only the person at the screen does what is asked: a password, a code, a payment or a
@@ -186,6 +189,7 @@ impl Notice {
             item: None,
             change: None,
             by_hand: false,
+            agent_id: None,
         }
     }
 
@@ -354,6 +358,7 @@ impl Inner {
                     conversation_id: Some(asked.conversation_id),
                     approval_id: Some(asked.approval.id),
                     change: asked.approval.change,
+                    agent_id: Some(asked.agent_id),
                     ..Notice::of(Kind::Request, who)
                 }
             }
@@ -377,6 +382,7 @@ impl Inner {
                 Notice {
                     conversation_id: Some(conversation_id),
                     about: text,
+                    agent_id: Some(agent_id),
                     ..Notice::of(kind, who)
                 }
             }
@@ -492,6 +498,7 @@ impl Inner {
             if notice.kind.wanted(kinds)
                 && !told
                 && concerns(notice, &chat.person, asker.as_ref())
+                && !self.silenced(notice, &chat.person).await?
                 && !self
                     .held_by_quiet(notice, chat.person.clone(), chat.way.as_str())
                     .await?
@@ -585,18 +592,19 @@ impl Inner {
             return Ok(());
         }
         let key = Arc::new(self.push_identity().await?);
-        let mut quiet = HashMap::new();
+        let mut skipped = HashMap::new();
         for (person, subscription) in subscriptions {
             // Counted once for a person, however many browsers they have.
-            let held = match quiet.get(&person) {
-                Some(held) => *held,
+            let skip = match skipped.get(&person) {
+                Some(skip) => *skip,
                 None => {
-                    let held = self.held_by_quiet(notice, person.clone(), "push").await?;
-                    quiet.insert(person, held);
-                    held
+                    let skip = self.silenced(notice, &person).await?
+                        || self.held_by_quiet(notice, person.clone(), "push").await?;
+                    skipped.insert(person, skip);
+                    skip
                 }
             };
-            if held {
+            if skip {
                 continue;
             }
             let payload = payload(notice, with_text, subscription.language);

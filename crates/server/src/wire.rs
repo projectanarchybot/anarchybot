@@ -20,14 +20,15 @@ use anarchy_store::{
     LivePage, LivePageId, LivePageLine, Made, MailAccountId, MailAwaited, MailDraft, MailDraftId,
     MemoryOverview, MemoryPage, Message, MessageId, Mode, Money, MonthUsage, Note, NoteId,
     NoticeKinds, NoticePreferences, NoticeWay, PageDraft, PageFound, PageId, PageVersion, PathStep,
-    PersonId, PersonName, Persona, PersonalData, Profile, ProjectId, ProposalId, ProviderId, Quiet,
-    Quote, Reaction, Role, Routine, RoutineId, RoutinePlan, Rule, SecretId, Shape, ShownSource,
-    Sign, SitePasswordId, Skill, SkillDraft, SkillId, SkillVersion, SkillsOverview, Spare, Stage,
-    Step, StepKind, Teamwork, Trip, Trust, Verdict, Wait, WaitId,
+    PersonId, PersonName, Persona, PersonalData, Picked, Profile, ProjectId, ProposalId,
+    ProviderId, Quiet, Quote, Reaction, Role, Routine, RoutineId, RoutinePlan, Rule, SecretId,
+    Shape, ShownSource, Sign, SitePasswordId, Skill, SkillDraft, SkillId, SkillVersion,
+    SkillsOverview, Spare, Stage, Step, StepKind, Teamwork, Trip, Trust, Verdict, Wait, WaitId,
 };
 use axum::extract::ws::Utf8Bytes;
 use serde::{Deserialize, Serialize};
 
+use crate::inside::{Inside, InsideCommand};
 use crate::{
     Plan,
     care::Care,
@@ -1065,6 +1066,8 @@ pub(crate) enum Command {
     Care(CareCommand),
     #[serde(untagged)]
     TeamCare(TeamCareCommand),
+    #[serde(untagged)]
+    Inside(InsideCommand),
 }
 
 /// What the owner asks about the care of the server. Each is answered with
@@ -1153,6 +1156,7 @@ impl Command {
     /// The conversation a command is about, when it is about one.
     pub(crate) fn conversation(&self) -> Option<&ConversationId> {
         match self {
+            Self::Inside(command) => command.conversation(),
             Self::Open { conversation_id }
             | Self::LearnFrom {
                 conversation_id, ..
@@ -1284,6 +1288,9 @@ pub(crate) struct Written {
     /// The pieces of earlier messages it is about.
     #[serde(default)]
     pub(crate) quotes: Vec<Quote>,
+    /// The skills and apps it asks for.
+    #[serde(default)]
+    pub(crate) uses: Vec<Picked>,
 }
 
 /// To a tab, outside the numbered changes of the conversations.
@@ -1427,6 +1434,8 @@ pub(crate) enum Payload {
     Unchanged(Vec<AgentId>),
     BoardLine(Vec<ItemId>),
     Care(Care),
+    #[serde(untagged)]
+    Inside(Inside),
     Flows(Vec<Flow>),
     CallAddress(CallAddress),
     Memory(MemoryOverview),
@@ -1924,6 +1933,8 @@ pub(crate) struct Workspace<'a> {
     /// Another one means the pages are to be asked for again.
     #[serde(rename = "pagesRev", skip_serializing_if = "is_zero")]
     pub(crate) pages_rev: u32,
+    #[serde(rename = "tablesRev", skip_serializing_if = "is_zero")]
+    pub(crate) tables_rev: u32,
     /// Another one means the events are to be asked for again.
     #[serde(rename = "calendarRev", skip_serializing_if = "is_zero")]
     pub(crate) calendar_rev: u32,
@@ -2081,6 +2092,11 @@ pub(crate) struct Summary {
     pub(crate) waiting: u32,
     #[serde(rename = "folderId", skip_serializing_if = "Option::is_none")]
     pub(crate) folder_id: Option<FolderId>,
+    #[serde(rename = "updatedAt")]
+    pub(crate) updated_at: i64,
+    /// The oldest of those where its one bot is alone: its main one.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) first: bool,
 }
 
 #[expect(
@@ -2124,6 +2140,9 @@ pub(crate) struct Conversation {
     pub(crate) from: Option<CameFrom>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub(crate) trips: Vec<Trip>,
+    /// The pinned messages, the latest said first.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) pins: Vec<MessageId>,
 }
 
 #[derive(Debug, Serialize)]
@@ -2352,6 +2371,13 @@ pub(crate) enum Change {
         message_id: MessageId,
         #[serde(skip_serializing_if = "Option::is_none")]
         next: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        took_ms: Option<i64>,
+    },
+    /// Every message pinned in the conversation.
+    Pins {
+        conversation_id: ConversationId,
+        message_ids: Vec<MessageId>,
     },
     /// Who was chosen for a message of the person, and who read it, as it stands now.
     Marked {
@@ -2445,8 +2471,19 @@ impl Change {
             | Event::Memory
             | Event::Skills
             | Event::Connectors
+            | Event::Tables
             | Event::Arranged { .. }
             | Event::Appearance { .. } => return None,
+            Event::Pins {
+                conversation_id,
+                message_ids,
+            } => (
+                conversation_id.clone(),
+                Self::Pins {
+                    conversation_id,
+                    message_ids,
+                },
+            ),
             Event::Sourced {
                 conversation_id,
                 message_id,
@@ -2505,12 +2542,14 @@ impl Change {
                 conversation_id,
                 message_id,
                 next,
+                took_ms,
             } => (
                 conversation_id.clone(),
                 Self::Closed {
                     conversation_id,
                     message_id,
                     next,
+                    took_ms,
                 },
             ),
             Event::Reacted {

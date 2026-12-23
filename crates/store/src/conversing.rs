@@ -25,6 +25,26 @@ pub struct Quote {
     pub piece: String,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum UseKind {
+    Skill,
+    /// The calendar, the e-mail or a connected app.
+    App,
+}
+
+/// A skill or an app the person picked for one message. It asks the bot to use what it already
+/// may, and gives it nothing.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Picked {
+    pub kind: UseKind,
+    pub id: String,
+    /// As the person saw it. The server says it, not who sends the message.
+    #[serde(default)]
+    pub name: String,
+}
+
 /// The signs a message can be given.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Sign {
@@ -485,6 +505,23 @@ pub(crate) fn with_asides(
         let (who, id, piece): (String, String, String) = (row.get(0)?, row.get(1)?, row.get(2)?);
         text.push_str(&format!(
             "\n\n[Replying to this part of what {who} wrote (message {id}): \"{piece}\"]"
+        ));
+    }
+    let sql = "SELECT uses FROM messages WHERE seq = ?1 AND uses IS NOT NULL";
+    let uses: Option<String> = connection
+        .prepare_cached(sql)?
+        .query_row([seq], |row| row.get(0))
+        .optional()?;
+    let uses: Vec<Picked> = uses
+        .and_then(|uses| serde_json::from_str(&uses).ok())
+        .unwrap_or_default();
+    for Picked { kind, name, .. } in uses {
+        let what = match kind {
+            UseKind::Skill => "skill",
+            UseKind::App => "app",
+        };
+        text.push_str(&format!(
+            "\n\n[For this message the person asks you to use the {what} \"{name}\".]"
         ));
     }
     let sql = "SELECT a.name, m.text, r.sign FROM reactions r

@@ -76,6 +76,7 @@ impl Core {
             text,
             by,
             quotes: Vec::new(),
+            uses: Vec::new(),
         })?;
         let store = &self.inner.store;
         let Some(bot) = bot.filter(|bot| key.bots.contains(bot)) else {

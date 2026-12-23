@@ -139,7 +139,7 @@ impl Core {
         let usage = usage_of(engine, model, &via, &outcome);
         inner
             .store
-            .count_assembly(now(), usage.cost_usd, usage.estimated)
+            .count_outside_turns(now(), None, usage.cost_usd, usage.estimated)
             .await?;
         // It counts toward the limit that is told about as any turn does.
         if let Some(cost) = usage.cost_usd.filter(|cost| *cost > 0.0) {

@@ -17,8 +17,8 @@ use anarchy_engine::{
     codex::{CodexAccess, CodexOptions, CodexServer},
 };
 use anarchy_store::{
-    Agent, AgentId, Autonomy, Briefing, Care, ConversationId, Engine, Profile, ReadyToStart,
-    Resting, StartedTurn, make_folder, model_of,
+    Agent, AgentId, Apart, Autonomy, Briefing, Care, ConversationId, Engine, Profile, ReadyToStart,
+    Resting, StartedTurn, Tools, make_folder, model_of,
 };
 use anarchy_tools::Translator;
 use tokio::sync::{Mutex, OnceCell};
@@ -267,7 +267,7 @@ impl Engines {
                     offered: draft.toolbox.offered(),
                     provider: self.provider_of(access).await?,
                     ephemeral: draft.toolbox.keeps_nothing(),
-                    ..codex_options(&turn.agent, briefing, kept.map(|(thread, _)| thread), files)
+                    ..codex_options(turn, briefing, kept.map(|(thread, _)| thread), files)
                 };
                 // Balanced is the thread's own, and is only said to undo what was said before.
                 let own = options.provider.is_none() && options.resume.is_some();
@@ -299,6 +299,11 @@ impl Engines {
                 })
             }
             Engine::Acp => {
+                // Another tool reads by itself, without asking: it cannot be kept to folders.
+                if !turn.seen.is_empty() {
+                    let why = io::Error::other("this bot is kept to folders");
+                    return Err(self.not_started(access.engine, why));
+                }
                 if !asked {
                     self.take_warm(&turn.conversation_id, &turn.agent.id);
                 }
@@ -433,6 +438,65 @@ impl Engines {
             )
         };
         ClaudeConversation::start(options)
+    }
+
+    /// A copy of the session a bot has in a conversation, or one of its own when there is none,
+    /// that keeps nothing: for a question apart.
+    pub(crate) fn claude_apart(
+        &self,
+        access: &Access,
+        apart: &Apart,
+        briefing: &Briefing,
+        files: &Path,
+        offered: Arc<[OfferedTool]>,
+    ) -> Result<ClaudeConversation, EngineError> {
+        self.make_files_folder(files, Engine::Claude)?;
+        self.prepare(access)
+            .map_err(|error| self.not_started(access.engine, error))?;
+        let session = apart
+            .session
+            .as_ref()
+            .and_then(|session| Uuid::parse_str(&session.session).ok());
+        if let Some(session_id) = session {
+            // The one waiting with the session would hold it.
+            self.claude.end(session_id);
+        }
+        ClaudeConversation::start(ClaudeOptions {
+            offered,
+            session_id: session.unwrap_or_else(Uuid::new_v4),
+            resume: session.is_some(),
+            fork: session.is_some(),
+            ephemeral: true,
+            ..self.claude_options(access, &apart.agent, briefing, &apart.folder, files)
+        })
+    }
+
+    /// The same with Codex, which has no copy of a thread: a thread of its own that only reads.
+    pub(crate) async fn codex_apart(
+        &self,
+        access: &Access,
+        apart: &Apart,
+        briefing: &Briefing,
+        files: &Path,
+        seen: &[String],
+    ) -> Result<CodexConversation, EngineError> {
+        self.make_files_folder(files, Engine::Codex)?;
+        let profile = &apart.agent.profile;
+        let options = CodexOptions {
+            model: Some(model_of(&profile.model).1.to_owned()),
+            provider: self.provider_of(access).await?,
+            instructions: Some(format!("{}{}", briefing.rules, briefing.memory)),
+            resume: None,
+            access: CodexAccess::ReadFolder,
+            shell: profile.tools.files,
+            web: false,
+            offered: Arc::default(),
+            read_also: read_also(&profile.tools, files, seen),
+            ephemeral: true,
+            effort: effort(profile.care),
+        };
+        let server = self.codex(access).await?;
+        server.open(apart.folder.as_ref(), &options).await
     }
 
     /// Starts what the next turn of this agent will use, when there is room.
@@ -648,19 +712,20 @@ fn claude_tools(profile: &Profile) -> Vec<String> {
         .collect()
 }
 
-/// Codex reads files with commands, so reading needs its shell too.
+/// Codex reads files with commands, so reading needs its shell too. A bot kept to folders runs
+/// them in the sandbox that reads nothing else, never in the one that reads everything.
 fn codex_options(
-    agent: &Agent,
+    turn: &StartedTurn,
     briefing: &Briefing,
     session: Option<&str>,
     files: &Path,
 ) -> CodexOptions {
-    let profile = &agent.profile;
+    let profile = &turn.agent.profile;
     let tools = &profile.tools;
     let changes = profile.autonomy != Autonomy::Read;
     let access = if !changes {
         CodexAccess::ReadFolder
-    } else if tools.commands {
+    } else if tools.commands && turn.seen.is_empty() {
         CodexAccess::AskEverything
     } else {
         CodexAccess::AskToChange
@@ -675,9 +740,20 @@ fn codex_options(
         offered: Arc::default(),
         provider: None,
         effort: None,
-        read_also: tools.files.then(|| files.to_owned()).into_iter().collect(),
+        read_also: read_also(tools, files, &turn.seen),
         ephemeral: false,
     }
+}
+
+/// What a sandbox of Codex reads besides the working folder: the attached files and the other
+/// folders the bot is kept to.
+fn read_also(tools: &Tools, files: &Path, seen: &[String]) -> Vec<PathBuf> {
+    tools
+        .files
+        .then(|| files.to_owned())
+        .into_iter()
+        .chain(seen.iter().map(PathBuf::from))
+        .collect()
 }
 
 /// The answer of a thread that cannot go on, which the turn takes to a new one.
@@ -691,6 +767,7 @@ fn forgotten() -> Answer {
             usage: TokenUsage::default(),
             cost_usd: None,
             context: 0,
+            window: 0,
         },
         session: None,
     }

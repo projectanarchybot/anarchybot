@@ -276,6 +276,7 @@ impl Inner {
             answered: None,
             by: (!person_id.is_owner()).then(|| person_id.clone()),
             quotes: Vec::new(),
+            uses: Vec::new(),
         };
         Ok(Opened {
             project_id,
