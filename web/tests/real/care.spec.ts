@@ -7,6 +7,8 @@ test('a paused bot answers after, and a hidden one comes back', async ({ page, s
   const problems = problemsOf(page)
   await enter(page, server)
   await createAgent(page, 'Nina')
+  // The page of a bot has no contacts: the menu of the bots is with them.
+  await page.evaluate(() => (location.hash = '#/conversas'))
   const more = page.getByRole('button', { name: 'Mais sobre seus bots' })
 
   await more.click()
