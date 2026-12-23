@@ -28,3 +28,6 @@ export function choices(agents: Agent[], presentIds: string[], query: string): A
 
 /** Without accents nor capitals, to compare what was typed. */
 export const plain = (text: string): string => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+
+/** Where the text field points a screen reader to while the arrows move. */
+export const optionId = (agentId: string): string => `call-${agentId}`

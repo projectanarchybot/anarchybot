@@ -1,9 +1,5 @@
-<script module lang="ts">
-  /** Where the text field points a screen reader to while the arrows move. */
-  export const optionId = (agentId: string): string => `call-${agentId}`
-</script>
-
 <script lang="ts">
+  import { optionId } from '../lib/mention'
   import type { Activity, Agent } from '../lib/protocol'
   import { t } from '../lib/texts'
   import Bot from '../ui/Bot.svelte'

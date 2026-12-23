@@ -1,9 +1,12 @@
 <script module lang="ts">
-  import { later } from '../lib/lazy'
+  import { later, lazy } from '../lib/lazy'
 
   // Only for who keeps folders.
   const folderList = later(() => import('../folders/FolderList.svelte'))
   const folderCards = later(() => import('../folders/FolderCards.svelte'))
+  // Only for who turned the advanced mode on.
+  const projectMenu = lazy(() => import('../projects/ProjectMenu.svelte'))
+  const spendCard = lazy(() => import('../ui/SpendCard.svelte'))
 </script>
 
 <script lang="ts">
@@ -19,11 +22,9 @@
   import type { Workspace } from '../lib/protocol'
   import { newAgentHref, NEW_CONVERSATION } from '../lib/route'
   import { t } from '../lib/texts'
-  import ProjectMenu from '../projects/ProjectMenu.svelte'
   import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
   import IconTile from '../ui/IconTile.svelte'
-  import SpendCard from '../ui/SpendCard.svelte'
   import { arrange } from './arrange'
   import BotContact from './BotContact.svelte'
   import GroupContact from './GroupContact.svelte'
@@ -81,7 +82,7 @@
         </span>
         <Icon name="chevronsUpDown" size={16} class="text-muted" />
       </button>
-      <ProjectMenu {workspace} id={PROJECTS} top={narrow.current ? 110 : 144} />
+      {#await projectMenu() then { default: ProjectMenu }}<ProjectMenu {workspace} id={PROJECTS} top={narrow.current ? 110 : 144} />{/await}
     {/if}
 
     <!-- Letting a conversation go outside every folder takes it out of the one it was in. -->
@@ -143,7 +144,9 @@
       {/if}
     </nav>
 
-    {#if app.advanced && workspace.spend}<SpendCard spend={workspace.spend} brief={narrow.current} />{/if}
+    {#if app.advanced && workspace.spend}
+      {#await spendCard() then { default: SpendCard }}<SpendCard spend={workspace.spend} brief={narrow.current} />{/await}
+    {/if}
   </svelte:element>
   {#if narrow.current}<Tabs />{/if}
 </div>
