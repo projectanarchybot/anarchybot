@@ -4,6 +4,7 @@
   import { decodeEntities, safeHref } from '../lib/markdown'
   import type { Block } from '../lib/markdown-blocks'
   import type { Inline } from '../lib/markdown-inline'
+  import { outside } from '../lib/outside.svelte'
   import { newest } from '../lib/pace'
 
   type Props = {
@@ -22,7 +23,8 @@
 
 <!--
   Every piece becomes an element here, one by one. What an agent writes never turns into HTML:
-  a tag in the answer is shown as text, and an image becomes a link instead of a request to a stranger.
+  a tag in the answer is shown as text, and an image becomes a link instead of a request to a stranger,
+  unless the person chose to have pictures from outside loaded.
 -->
 
 <!-- `end`: these are the last words written so far, where the new pieces are. -->
@@ -59,7 +61,9 @@
       {/if}
     {:else if token.type === 'image'}
       {const href = $derived(safeHref(token.href))}
-      {#if href}
+      {#if href && outside.loads && href.startsWith('https:')}
+        <img class="max-w-full rounded-xl" src={href} alt={token.text} loading="lazy" referrerpolicy="no-referrer" />
+      {:else if href}
         <a {href} target="_blank" rel="noopener noreferrer">{token.text || token.href}</a>
       {:else}
         {token.text}

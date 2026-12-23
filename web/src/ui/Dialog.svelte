@@ -16,7 +16,7 @@
     onsubmit: () => void
     /** Something else that can be done with what was filled in, away from the two ways out. */
     aside?: Snippet
-    /** A step on the way to the submit, beside it. */
+    /** A step on the way to the submit, or another way out, beside it. */
     middle?: Snippet
     children: Snippet
   }

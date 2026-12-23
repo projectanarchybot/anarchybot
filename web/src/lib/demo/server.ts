@@ -67,6 +67,7 @@ import { boardItems, boardWorkspace, crowdItems, DemoBoard } from './board'
 import { DemoBrowser } from './browser'
 import { callConversation, DemoCall, type CallScene } from './call'
 import { DemoDesk } from './desk'
+import { DemoGeneral } from './general'
 import { DemoMemory } from './memory'
 import { asViewer, DemoPeople } from './people'
 import { DemoSkills } from './skills'
@@ -140,6 +141,7 @@ export class DemoServer implements Connection {
   #things: DemoThings
   #board: DemoBoard
   #browser = new DemoBrowser()
+  #general: DemoGeneral
   #memory: DemoMemory
   #skills: DemoSkills
   #conversations: Map<string, Conversation>
@@ -186,6 +188,8 @@ export class DemoServer implements Connection {
     this.#life = new DemoLife(scene === 'life')
     this.#pages = new DemoPages(scene === 'pages')
     this.#things = new DemoThings(scene === 'things')
+    // The drawing names Rui, who is not in every demonstration.
+    this.#general = new DemoGeneral(scene === 'day' ? 'rui' : 'nina')
     this.#memory = new DemoMemory(isNew, scene === 'day')
     this.#skills = new DemoSkills(isNew)
     if (scene === 'board') this.#automations = drawnAutomations
@@ -600,6 +604,17 @@ export class DemoServer implements Connection {
         const { engine, model } = question
         return this.#setWorkspace({ models: { ...this.#workspace.models, newBot: { engine, model } } })
       }
+      case 'general':
+      case 'setPace':
+      case 'setTimeZone':
+      case 'lookProgram':
+      case 'updateProgram':
+      case 'setSelfUpdate':
+      case 'restart':
+      case 'stopProgram':
+      case 'setBotDefault':
+      case 'undoBotDefault':
+        return this.#general.answer(question, this.#scene !== 'viewer')
       case 'keepRoutines':
         this.#away = undefined
         if (!question.keep) this.#routines = this.#routines.map((one) => ({ ...one, on: false, next: undefined }))

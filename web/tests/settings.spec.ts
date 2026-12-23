@@ -1,8 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { tryOwnTool } from './ownTool'
+import { card, dialog } from './regions'
 
-const card = (page: Page, name: string) => page.getByRole('region', { name })
-const dialog = (page: Page, name: string) => page.getByRole('dialog', { name })
 
 async function openSettings(page: Page, path = '') {
   await page.goto(`/?scene=still#/configuracoes${path}`)

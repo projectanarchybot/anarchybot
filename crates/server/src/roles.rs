@@ -3,7 +3,10 @@
 use anarchy_core::Setting;
 use anarchy_store::Role;
 
-use crate::{browsing, wire::Command};
+use crate::{
+    browsing,
+    wire::{Command, GeneralCommand},
+};
 
 /// The least that may ask this. Without a wildcard, so that a new command does not build until
 /// someone decides. Each role's are kept by name.
@@ -61,6 +64,7 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::Unsubscribe
         | Command::Usage { .. }
         | Command::Voice
+        | Command::General(GeneralCommand::Read | GeneralCommand::SetTimeZone { .. })
         | Command::Waits
         | Command::SetDevice { .. }
         // Each person ties and unties their own chat, and is shown only what is theirs.
@@ -231,7 +235,8 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::UseAccount { .. }
         | Command::VoiceCancel
         | Command::VoiceInstall { .. }
-        | Command::VoiceRemove => Role::Owner,
+        | Command::VoiceRemove
+        | Command::General(_) => Role::Owner,
     }
 }
 
@@ -277,7 +282,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 216);
+        assert_eq!(kinds.len(), 226);
         Ok(())
     }
 }

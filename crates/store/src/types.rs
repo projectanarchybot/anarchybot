@@ -340,6 +340,8 @@ text_enums! {
         Adjust = "adjust",
         /// A flow that asks before its next step.
         Step = "step",
+        /// A plan shown before a long work.
+        Plan = "plan",
     }
     StepStatus {
         Running = "running",

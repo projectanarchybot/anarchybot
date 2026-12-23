@@ -16,6 +16,8 @@ mod conversations;
 mod entering;
 #[path = "server/files.rs"]
 mod files;
+#[path = "server/general.rs"]
+mod general;
 #[path = "server/history.rs"]
 mod history;
 #[path = "server/items.rs"]
@@ -65,7 +67,7 @@ use anarchy_platform::{
     files::{canonicalize, symlink},
     program,
 };
-use anarchy_server::{Config, PING_EVERY, Programs, Server};
+use anarchy_server::{Config, PING_EVERY, Programs, Server, Updates};
 use anyhow::{Context, Result, bail, ensure};
 use engine_lab::{install_fake, wire_profile as profile};
 use futures_util::{SinkExt, StreamExt};
@@ -167,6 +169,7 @@ impl Folders {
             browser_data: None,
             browser_sandbox: true,
             voice: None,
+            updates: Updates::default(),
         }
     }
 }

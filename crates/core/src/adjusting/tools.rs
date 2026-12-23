@@ -17,11 +17,14 @@ use serde_json::{Value, json};
 
 use super::{
     Level, Of, Setting,
-    apply::{Current, KINDS, WAYS, switched},
+    apply::{AUTO, Current, KINDS, WAYS, switched},
     placing::wanted_place,
 };
 use crate::{
-    CoreError, Event, Inner, now,
+    CoreError, Event, Inner,
+    general::MOST_AT_ONCE,
+    now,
+    planning::PLAN,
     toolbox::{asker_of, own_reply, own_use},
 };
 
@@ -44,7 +47,7 @@ enum Answers {
 
 /// Every tool of ours a use of which is judged as our own, each one decided. One that is not
 /// here counts as bringing what others wrote, and a test fails until it is.
-const TOOLS: [(&str, Answers); 28] = [
+const TOOLS: [(&str, Answers); 29] = [
     ("search_memory", Answers::Others),
     ("read_memory", Answers::Others),
     // A skill may have been imported from anywhere.
@@ -75,6 +78,7 @@ const TOOLS: [(&str, Answers); 28] = [
     ("mail_unsubscribe", Answers::Own),
     ("automation_propose", Answers::Own),
     ("flow_propose", Answers::Own),
+    (PLAN, Answers::Own),
     (FIND, Answers::Own),
     (CHANGE, Answers::Own),
 ];
@@ -402,6 +406,19 @@ impl Adjuster {
             Setting::Flow => one_of(&["removed"]),
             Setting::Pin => one_of(&["on", "off"]),
             Setting::Place => wanted_place(asked),
+            Setting::TimeZone if lower == AUTO => Ok(lower),
+            Setting::TimeZone => jiff::tz::TimeZone::get(asked)
+                .ok()
+                .and_then(|zone| zone.iana_name().map(str::to_owned))
+                .ok_or(refused),
+            Setting::AtOnce if lower == AUTO => Ok(lower),
+            Setting::AtOnce => lower
+                .parse::<u8>()
+                .ok()
+                .filter(|most| (1..=MOST_AT_ONCE).contains(most))
+                .map(|most| most.to_string())
+                .ok_or(refused),
+            Setting::PlanFirst | Setting::Learns => one_of(&["on", "off"]),
             _ => Err(refused),
         }
     }
@@ -692,6 +709,7 @@ mod tests {
     use anarchy_engine::{Deed, Needs};
 
     use super::*;
+    use crate::planning::plan_tool;
     use crate::{
         calendar::tools::calendar_tools,
         flows::tools::choose_tool,
@@ -711,7 +729,12 @@ mod tests {
         offered.extend(skill_tools());
         offered.extend(thing_tools());
         offered.extend(waiting_tools());
-        offered.extend([nothing_new_tool(), keep_tool(), choose_tool(&[])]);
+        offered.extend([
+            nothing_new_tool(),
+            keep_tool(),
+            choose_tool(&[]),
+            plan_tool(),
+        ]);
         offered.extend(calendar_tools());
         offered.extend(mail_tools());
         offered.extend(proposing_tools());

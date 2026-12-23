@@ -215,6 +215,36 @@ impl Store {
         .await
     }
 
+    /// The routines a person saved, wherever they are.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn routines_of(&self, person: PersonId) -> Result<Vec<Routine>, StoreError> {
+        self.read(move |connection| Ok(select(connection, "person_id = ?1", [person])?))
+            .await
+    }
+
+    /// Has the times of a routine read in another zone, and says when it runs next.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn move_routine(
+        &self,
+        id: RoutineId,
+        zone: String,
+        next: Option<i64>,
+    ) -> Result<(), StoreError> {
+        let change = move |connection: &Connection| {
+            let sql = "UPDATE routines SET zone = ?2 WHERE id = ?1";
+            connection.execute(sql, params![id, zone])?;
+            set_next(connection, &id, next)?;
+            Ok(())
+        };
+        self.writer.write(change).await
+    }
+
     /// The next time any routine runs by the clock.
     ///
     /// # Errors

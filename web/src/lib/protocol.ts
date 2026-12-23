@@ -231,6 +231,8 @@ export type Workspace = {
   voice?: 'off' | 'on'
   /** What a call needs is there. */
   calls?: true
+  /** Pictures from outside are loaded without a touch. */
+  loadsOutside?: true
   agents: Agent[]
   /** Of everyone who chose something. Absent while nobody did. */
   modes?: Mode[]
@@ -274,7 +276,7 @@ export type Workspace = {
   live: { conversationId: string; activity: Activity }[]
 }
 
-export type StepKind = 'read' | 'search' | 'edit' | 'command' | 'web' | 'tool' | 'ask' | 'press' | 'fill' | 'handover' | 'step' | 'adjust'
+export type StepKind = 'read' | 'search' | 'edit' | 'command' | 'web' | 'tool' | 'ask' | 'press' | 'fill' | 'handover' | 'step' | 'adjust' | 'plan'
 
 /** What is being done, or asked to be done, to what: a file, a command, an address or a tool. The words are the screen's. */
 export type Doing = { kind: StepKind; target: string }
@@ -1423,6 +1425,7 @@ export type Question =
   | { type: 'stopAssembly' }
   | SettingsQuestion
   | ToolQuestion
+  | GeneralQuestion
   | RoutineQuestion
   | LivePageQuestion
   | WaitQuestion
@@ -1671,6 +1674,74 @@ export type ItemQuestion =
   /** Reads the quiet hours of the person, or sets them when `set` is given. */
   | { type: 'quiet'; set?: Quiet }
 
+/** How the bots go about their work, as picked for the whole installation. */
+export type Pace = {
+  /** How many work at the same time. Null: what the computer can take. */
+  atOnce: number | null
+  planFirst: boolean
+  learns: boolean
+  outsideOnTouch: boolean
+}
+
+export type FileUse = 'none' | 'read' | 'ask' | 'act'
+
+/** What a bot has, of what has a default for all of them. */
+export type BotWays = { account: { engine: Engine; model: string }; web: boolean; files: FileUse }
+
+/** One thing of a bot and what it is to be. */
+export type BotWay =
+  | { way: 'account'; value: BotWays['account'] }
+  | { way: 'web'; value: boolean }
+  | { way: 'files'; value: FileUse }
+
+export type BotDefaults = {
+  current: BotWays
+  /** How many bots have the same as the default, thing by thing. */
+  follow: Record<BotWay['way'], number>
+  bots: ({ agentId: string } & BotWays)[]
+  canUndo: boolean
+}
+
+export type ProgramState = {
+  version: string
+  /** A newer one, when there is one. */
+  latest?: string
+  lookedAt?: number
+  selfUpdate: boolean
+  /** Changed with the image of its container, not by itself. */
+  contained: boolean
+  busy?: 'looking' | 'updating' | 'restarting'
+  problem?: 'unreachable' | 'checksum' | 'start' | 'write'
+}
+
+/** A program a bot started that is still running. */
+export type RunningProgram = { pid: number; agentId?: string; seconds: number; command: string }
+
+/** The general settings. All but the clock are only told to who takes care of the installation. */
+export type General = {
+  time: { fixed?: string; zone?: string }
+  program?: ProgramState
+  pace?: Pace & { automatic: number }
+  defaults?: BotDefaults
+  /** The bots at work, which a restart waits for. */
+  atWork?: { agentId: string; title: string }[]
+  running?: RunningProgram[]
+}
+
+/** Each of these is answered with the general settings as they stand after it. */
+export type GeneralQuestion =
+  | { type: 'general' }
+  | { type: 'setPace'; pace: Pace }
+  /** Null follows the browser. */
+  | { type: 'setTimeZone'; zone: string | null }
+  | { type: 'lookProgram' }
+  | { type: 'updateProgram' }
+  | { type: 'setSelfUpdate'; on: boolean }
+  | { type: 'restart'; atOnce: boolean }
+  | { type: 'stopProgram'; pid: number }
+  | ({ type: 'setBotDefault'; agents: string[] } & BotWay)
+  | { type: 'undoBotDefault' }
+
 /** Each of these is answered with the routines of the project as they stand after it. */
 export type RoutineQuestion =
   | { type: 'routines' }
@@ -1809,6 +1880,7 @@ type ReplyData = {
   persona: Persona
   readyBots: ReadyBot[]
   settings: Settings
+  general: General
   service: ServiceReport
   code: string
   found: Found[]
@@ -1899,6 +1971,16 @@ export const ANSWERED_IN = {
   persona: 'persona',
   readyBots: 'readyBots',
   settings: 'settings',
+  general: 'general',
+  setPace: 'general',
+  setTimeZone: 'general',
+  lookProgram: 'general',
+  updateProgram: 'general',
+  setSelfUpdate: 'general',
+  restart: 'general',
+  stopProgram: 'general',
+  setBotDefault: 'general',
+  undoBotDefault: 'general',
   setKey: 'settings',
   connect: 'settings',
   putAccount: 'settings',

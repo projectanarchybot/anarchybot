@@ -216,3 +216,30 @@ async fn without_a_secret_no_call_gets_in() -> Result<()> {
     assert!(matches!(unknown, Err(CoreError::Denied)), "{unknown:?}");
     Ok(())
 }
+
+#[tokio::test]
+async fn a_routine_follows_the_time_zone_a_person_picks() -> Result<()> {
+    let morning = When::Clock {
+        days: (1..=7).collect(),
+        at: "08:00".to_owned(),
+        month_day: None,
+        month: None,
+    };
+    let (team, _, _) = with_routine("echo oi", morning).await?;
+    let before = kept(&team).await?.next.context("never")?;
+
+    let zone = Some("Asia/Tokyo".to_owned());
+    team.core.set_time_zone(PersonId::owner(), zone).await?;
+
+    let routine = kept(&team).await?;
+    assert_eq!(routine.plan.zone, "Asia/Tokyo");
+    assert_ne!(routine.next.context("never")?, before);
+    let unknown = Some("Lua/Base".to_owned());
+    assert!(
+        team.core
+            .set_time_zone(PersonId::owner(), unknown)
+            .await
+            .is_err()
+    );
+    Ok(())
+}

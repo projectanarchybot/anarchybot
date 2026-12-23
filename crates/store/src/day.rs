@@ -44,7 +44,7 @@ impl Store {
         self.read(move |connection| {
             let asker = asker::now(connection, turn)?.parse::<PersonId>().ok();
             let zone = connection
-                .prepare_cached("SELECT zone FROM people WHERE id = ?1 AND removed_at IS NULL")?
+                .prepare_cached("SELECT coalesce(fixed_zone, zone) FROM people WHERE id = ?1 AND removed_at IS NULL")?
                 .query_row([asker.clone().unwrap_or_else(PersonId::owner)], |row| {
                     row.get(0)
                 })

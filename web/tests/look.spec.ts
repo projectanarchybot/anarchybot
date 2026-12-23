@@ -714,6 +714,18 @@ const screens: Screen[] = [
   ].map((screen): Screen => ({ ...screen, path: '/?scene=still#/configuracoes/avisos', prepare: telegram })),
   { name: 'config-whatsapp', path: '/?scene=still#/configuracoes/avisos', prepare: linkingNumber },
   { name: 'celular-config-whatsapp', path: '/?scene=still#/configuracoes/avisos', size: phone, prepare: linkingNumber },
+  // Tall enough for every card of the general settings, and each of their dialogs.
+  { name: 'config-geral', path: '/?scene=still#/configuracoes', size: { width: 1440, height: 1900 }, prepare: settingsLoaded },
+  { name: 'tablet-config-geral', path: '/?scene=still#/configuracoes', size: { width: tablet.width, height: 2600 }, prepare: settingsLoaded },
+  { name: 'celular-config-geral', path: '/?scene=still#/configuracoes', size: { width: phone.width, height: 4200 }, prepare: settingsLoaded },
+  ...[
+    { name: 'config-reiniciar', prepare: opening('Reiniciar') },
+    { name: 'config-ritmo', prepare: opening('Mudar quantos ao mesmo tempo') },
+    { name: 'config-padrao', prepare: opening('Ver: Mexer em arquivos') },
+  ].flatMap(({ name, prepare }): Screen[] => [
+    { name, path: '/?scene=still#/configuracoes', prepare },
+    { name: `celular-${name}`, path: '/?scene=still#/configuracoes', size: phone, prepare },
+  ]),
   ...voiceScreens(),
   ...callScreens(),
   ...(

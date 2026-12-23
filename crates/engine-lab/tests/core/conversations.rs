@@ -7,7 +7,7 @@ use std::{
 };
 
 use anarchy_core::{CoreError, Event};
-use anarchy_store::{ConversationId, PersonId, StoreError};
+use anarchy_store::{ConversationId, Pace, PersonId, StoreError};
 use anyhow::{Context, Result, ensure};
 use engine_lab::{Team, events_until};
 
@@ -97,5 +97,39 @@ async fn deleting_ends_the_process_kept_warm() -> Result<()> {
         processes.push(id.to_string().parse()?);
     }
     engine_lab::until_stopped(&processes).await?;
+    Ok(())
+}
+
+#[tokio::test]
+async fn who_leaves_the_line_gives_nothing_back_and_a_larger_pace_lets_the_next_one_in()
+-> Result<()> {
+    let OneAtATime {
+        team,
+        nina,
+        mut events,
+        first,
+        second,
+    } = one_at_a_time("slow").await?;
+    let third = team.converse(&[&nina], "slow").await?;
+
+    // Stopping one that waits needs no place.
+    stop(&team, &mut events, &second, &nina).await?;
+    let pace = team.core.pace().await?;
+    let mut events = team.core.watch();
+    team.core
+        .set_pace(Pace {
+            at_once: Some(3),
+            ..pace
+        })
+        .await?;
+    until_text(&mut events, &third).await?;
+
+    stop(&team, &mut events, &first, &nina).await?;
+    stop(&team, &mut events, &third, &nina).await?;
+    let none = Pace {
+        at_once: Some(0),
+        ..pace
+    };
+    assert!(team.core.set_pace(none).await.is_err());
     Ok(())
 }

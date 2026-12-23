@@ -1,6 +1,6 @@
 //! The door: what every request has to show, and what every answer carries.
 
-use std::sync::Arc;
+use std::sync::{Arc, atomic::Ordering};
 
 use anarchy_core::{CLIENT_PATH, RETURN_PATH, Who};
 use anarchy_store::{ConversationId, Role};
@@ -105,6 +105,10 @@ async fn guard(State(app): State<Arc<App>>, mut request: Request, next: Next) ->
             HeaderValue::from_static(CONTENT_SECURITY_POLICY),
             |(_, policy)| policy.clone(),
         );
+    let policy = match app.loads_outside.load(Ordering::Relaxed) {
+        true => with_pictures(policy),
+        false => policy,
+    };
     let mut response = match admit(&app, &mut request).await {
         Ok(()) => next.run(request).await,
         Err(refusal) => refusal,
@@ -126,6 +130,17 @@ async fn guard(State(app): State<Arc<App>>, mut request: Request, next: Next) ->
         .entry(header::CACHE_CONTROL)
         .or_insert(HeaderValue::from_static("no-cache"));
     response
+}
+
+/// The policy of a page that loads pictures from the web without a touch.
+fn with_pictures(policy: HeaderValue) -> HeaderValue {
+    let wider = policy
+        .to_str()
+        .ok()
+        .map(|policy| policy.replace("img-src 'self'", "img-src 'self' https:"));
+    wider
+        .and_then(|wider| HeaderValue::from_str(&wider).ok())
+        .unwrap_or(policy)
 }
 
 /// The page and its files are for anyone on this machine; the socket and the files of the person
