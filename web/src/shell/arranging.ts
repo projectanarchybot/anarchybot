@@ -106,7 +106,8 @@ function pick(kind: Arrangeable, row: HTMLElement, event: DragEvent): void {
   held = { kind, row, ghost, spot, grab: { x: event.clientX - box.left, y: event.clientY - box.top }, from, landing: from }
   document.body.append(ghost)
   follow(event)
-  document.addEventListener('dragover', follow)
+  // Before the list, which keeps the event to itself.
+  document.addEventListener('dragover', follow, true)
   // A browser gives up a drag whose line goes away while it starts.
   setTimeout(() => {
     if (held?.row !== row) return
@@ -117,7 +118,7 @@ function pick(kind: Arrangeable, row: HTMLElement, event: DragEvent): void {
 
 function letGo(): void {
   if (!held) return
-  document.removeEventListener('dragover', follow)
+  document.removeEventListener('dragover', follow, true)
   held.ghost.remove()
   held.spot.remove()
   delete held.row.dataset.held

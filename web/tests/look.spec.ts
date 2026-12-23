@@ -331,7 +331,9 @@ async function dragging(page: Page): Promise<void> {
   const to = (await lineOf(botList(page), 'Ivo').boundingBox())!
   await page.mouse.move(from.x + 40, from.y + 30)
   await page.mouse.down()
-  await page.mouse.move(to.x + 70, to.y + 12, { steps: 8 })
+  await page.mouse.move(to.x + 70, to.y + 16, { steps: 8 })
+  // A browser says where the pointer is over and over; here only a move does.
+  await page.mouse.move(to.x + 70, to.y + 12)
   await expect(page.locator('[data-in-hand]')).toBeVisible()
 }
 

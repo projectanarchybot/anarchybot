@@ -98,7 +98,10 @@ test('Escape gives up a drag', async ({ page }) => {
   await page.mouse.move(from.x + 40, from.y + 30)
   await page.mouse.down()
   await page.mouse.move(to.x + 40, to.y + 6, { steps: 8 })
-  await expect(page.locator('[data-in-hand]')).toBeVisible()
+  // The row in hand is where the pointer is, even over the list.
+  await page.mouse.move(to.x + 40, to.y + 8)
+  await expect.poll(async () => (await page.locator('[data-in-hand]').boundingBox())!.y).toBeLessThan(to.y)
+  await expect(page.locator('[data-dropping]')).toHaveCount(0)
   await page.keyboard.press('Escape')
   await page.mouse.up()
 

@@ -19,8 +19,9 @@ export function takesDrop(
       event.preventDefault()
       // The innermost that takes it wins.
       event.stopPropagation()
-      element.dataset.dropping = ''
-      over?.(event)
+      // Who follows the pointer draws the place itself; the others have the whole of them marked.
+      if (over) over(event)
+      else element.dataset.dropping = ''
     },
     { signal },
   )
