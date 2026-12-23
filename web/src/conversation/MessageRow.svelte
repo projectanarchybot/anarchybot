@@ -1,6 +1,8 @@
 <script module lang="ts">
   import { later, lazy } from '../lib/lazy'
 
+  // Only while an answer is on its way, and there before the first message is likely to be sent.
+  const answering = later(() => import('./Answering.svelte'))
   // Only while an agent asks for something.
   const approvalCard = later(() => import('./ApprovalCard.svelte'))
   // Only where something was recorded, or the voice is on.
@@ -20,7 +22,6 @@
   import Icon from '../ui/Icon.svelte'
   import Markdown from '../ui/Markdown.svelte'
   import Tag from '../ui/Tag.svelte'
-  import Answering from './Answering.svelte'
   import Aside from './Aside.svelte'
   import Plan from './Plan.svelte'
   import Steps from './Steps.svelte'
@@ -101,7 +102,9 @@
       {#if message.blocks.length > 0}
         <Markdown blocks={message.blocks} caret={message.open && message.coming ? `var(--${agent.color})` : undefined} fresh={message.fresh} />
       {/if}
-      {#if message.open && !message.approval}<Answering {message} />{/if}
+      {#if message.open && !message.approval}
+        {#await answering() then { default: Answering }}<Answering {message} />{/await}
+      {/if}
       {#if listens}
         {#await listen() then { default: Listen }}<Listen messageId={message.id} {spoken} />{/await}
       {/if}
