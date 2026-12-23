@@ -9,7 +9,8 @@ use serde::Serialize;
 
 use crate::{
     AgentId, ConversationId, FactSubject, Learned, NoteId, Sight, Source, Store, StoreError,
-    access::SEEN, briefing::Told,
+    access::{SEEN, seen},
+    briefing::Told,
 };
 
 const DAY: i64 = 24 * 60 * 60 * 1000;
@@ -77,6 +78,7 @@ impl Store {
         page: u32,
     ) -> Result<Vec<Fact>, StoreError> {
         self.read(move |connection| {
+            let mine = seen("n", 1);
             let sql = format!(
                 "SELECT n.id, n.agent_id, n.text, n.subject, n.origin, n.confirmed, n.pinned,
                     n.everyone, n.owner IS NULL, n.archived_at IS NOT NULL, n.at, c.id, c.title,
@@ -85,7 +87,7 @@ impl Store {
                     ON c.id = n.conversation_id AND c.removed_at IS NULL
                 LEFT JOIN memory_former f
                     ON f.seq = (SELECT max(seq) FROM memory_former WHERE note_id = n.id)
-                WHERE {SEEN} AND (n.archived_at IS NOT NULL) = ?2
+                WHERE {mine} AND (n.archived_at IS NOT NULL) = ?2
                 ORDER BY n.subject, n.at DESC, n.seq DESC LIMIT ?3 OFFSET ?4"
             );
             let offset = page.saturating_mul(PAGE);

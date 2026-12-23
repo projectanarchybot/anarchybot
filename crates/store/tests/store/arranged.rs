@@ -39,7 +39,9 @@ async fn order(store: &Store, person: &PersonId) -> Result<Vec<String>> {
 
 async fn another(store: &Store, name: &str, at: i64) -> Result<AgentId> {
     let id = AgentId::random();
-    store.create_agent(id.clone(), profile(name), at).await?;
+    store
+        .create_agent(PersonId::owner(), id.clone(), profile(name), at)
+        .await?;
     Ok(id)
 }
 

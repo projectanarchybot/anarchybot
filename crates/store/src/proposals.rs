@@ -138,10 +138,11 @@ impl Store {
                     })
                 })?
                 .collect::<Result<_, _>>()?;
+            let mine = seen("n", 1);
             let sql = format!(
                 "SELECT n.agent_id, count(*) FROM memory_notes n
                 JOIN agents a ON a.id = n.agent_id AND a.removed_at IS NULL
-                WHERE {SEEN} AND n.archived_at IS NULL
+                WHERE {mine} AND n.archived_at IS NULL
                 GROUP BY n.agent_id ORDER BY min(a.created_at)"
             );
             let notes = connection

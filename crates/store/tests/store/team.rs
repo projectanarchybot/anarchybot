@@ -14,7 +14,7 @@ impl Fixture {
     async fn asks(&self, from: &StartedTurn, name: &str) -> Result<TurnId> {
         let to = AgentId::random();
         self.store
-            .create_agent(to.clone(), profile(name), 3)
+            .create_agent(PersonId::owner(), to.clone(), profile(name), 3)
             .await?;
         let handed = self
             .store
