@@ -271,16 +271,16 @@ impl Taker for Judged {
 
 fn report_tool() -> OfferedTool {
     let pairs = json!({
-                "type": "array",
-                "items": {
-                    "type": "object",
-                    "properties": {
-                        "n": {"type": "integer"},
-                        "kind": {"type": "string", "enum": ["repeated", "clash"]},
-                        "joined": {"type": "string"},
-                    },
-                    "required": ["n", "kind"],
-                },
+        "type": "array",
+        "items": {
+            "type": "object",
+            "properties": {
+                "n": {"type": "integer"},
+                "kind": {"type": "string", "enum": ["repeated", "clash"]},
+                "joined": {"type": "string"},
+            },
+            "required": ["n", "kind"],
+        },
     });
     OfferedTool::new(
         REPORT,

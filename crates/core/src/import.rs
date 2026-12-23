@@ -219,16 +219,16 @@ impl Taker for Split {
 
 fn sentences_tool() -> OfferedTool {
     let items = json!({
-                "type": "array",
-                "items": {
-                    "type": "object",
-                    "properties": {
-                        "text": {"type": "string"},
-                        "subject": {"type": "string", "enum":
-                            ["family", "way", "home", "work", "health", "money", "other"]},
-                    },
-                    "required": ["text", "subject"],
-                },
+        "type": "array",
+        "items": {
+            "type": "object",
+            "properties": {
+                "text": {"type": "string"},
+                "subject": {"type": "string", "enum":
+                    ["family", "way", "home", "work", "health", "money", "other"]},
+            },
+            "required": ["text", "subject"],
+        },
     });
     OfferedTool::new(
         SENTENCES,
