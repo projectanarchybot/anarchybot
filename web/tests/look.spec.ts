@@ -1163,6 +1163,8 @@ screens.push(
 const speaking = async (page: Page) => {
   await marked(page)
   await press(page, 'Começar agora')
+  // Once the first sentence was said, so that every picture is of the same moment.
+  await expect(page.getByText('O café acaba na quarta.')).toHaveCount(0)
   await expect(page.getByText('Sugiro comprar para duas semanas, não para o mês.')).toBeVisible()
 }
 screens.push(

@@ -340,7 +340,9 @@ async fn a_limit_of_spending_ends_it_with_what_there_was() -> Result<()> {
 
     let core = &group.team.core;
     core.set_limit(Some(0.000_1)).await?;
-    core.pass_meeting(meeting.id, PersonId::owner()).await?;
+    // A turn still in line is stopped by the limit itself; one already running, only by passing
+    // it on, which then finds the meeting going on.
+    core.pass_meeting(meeting.id, PersonId::owner()).await.ok();
     let ended = until_ended(&mut events).await?;
 
     let noted: Vec<_> = ended.points.iter().map(|point| &point.text).collect();

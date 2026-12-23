@@ -90,7 +90,7 @@ test('where calls can be made it is held by voice: who speaks in the middle, the
   await expect(page).toHaveURL(/#\/ligacao\/loja$/)
   await expect(page.getByRole('heading', { level: 1, name: 'Reunião de segunda' })).toBeAttached()
   await expect(page.getByText('Dora, estoque e compras')).toBeVisible()
-  await expect(page.getByText('O café acaba na quarta.')).toBeVisible()
+  await expect(page.getByText('Sugiro comprar para duas semanas')).toBeVisible()
   const round = page.getByRole('list', { name: 'Quem participa' })
   await expect(round.getByRole('listitem').filter({ hasText: 'Tobias' })).toContainText('Quer falar')
   await expect(round.getByRole('listitem').filter({ hasText: 'Lia' })).toContainText('Anota')
