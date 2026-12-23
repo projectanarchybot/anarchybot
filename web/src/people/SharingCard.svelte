@@ -11,7 +11,7 @@
   import SwitchLine from '../ui/SwitchLine.svelte'
 
   const DIVIDED = [
-    ['shopping', more.shoppingBasket, 'violet'],
+    ['shopping', 'shoppingBasket', 'violet'],
     ['calendar', 'calendar', 'red'],
     ['bills', more.receipt, 'green'],
     ['spending', 'wallet', 'orange'],

@@ -55,7 +55,7 @@ test('a link for several lets in, and who is not to use a bot no longer finds it
   await expect(uses.getByRole('radio', { name: 'Só eu' })).toBeChecked()
   await caio.reload()
   await expect(caio.getByText('Não deu para abrir este bot.')).toBeVisible()
-  await context.close()
+  await other.close()
 })
 
 test('a role with a name holds who has it to its bots at once', async ({ page, server, browser }) => {
