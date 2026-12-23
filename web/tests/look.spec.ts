@@ -1219,7 +1219,7 @@ screens.push(
     { name: 'conversa-a-parte', path: 'conversa/dentista', prepare: askedApart },
     { name: 'conversa-fixadas', path: 'fixadas/dentista', prepare: appears('heading', 'Fixadas') },
     { name: 'conversa-acontecido', path: 'conversa/contas', prepare: (page: Page) => expect(page.getByText('Pensou por')).toBeVisible() },
-    { name: 'assuntos', path: 'assuntos/nina', prepare: appears('heading', 'Assuntos') },
+    { name: 'assuntos', path: 'assuntos/nina', prepare: (page: Page) => expect(page.getByRole('heading', { name: 'Assuntos', level: 1 })).toBeVisible() },
     { name: 'bot-detalhes', path: 'conversa/dentista', prepare: botDetails },
     { name: 'tabelas', path: 'tabelas/nina', prepare: (page: Page) => expect(page.getByRole('link', { name: /Gastos da casa/ })).toBeVisible() },
     { name: 'tabela', path: 'tabela/gastos', prepare: (page: Page) => expect(page.getByRole('cell', { name: 'Internet' })).toBeVisible() },

@@ -3,6 +3,18 @@
 
 use super::{people::Joined, *};
 
+/// What a command told every tab, which may come before its reply or after it.
+async fn telling(tab: &mut Tab, command: Value, matches: impl Fn(&Value) -> bool) -> Result<Value> {
+    let mut frames = tab.done(command).await?;
+    if !frames.iter().any(&matches) {
+        frames = tab.until(&matches).await?;
+    }
+    frames
+        .into_iter()
+        .find(|frame| matches(frame))
+        .context("not told")
+}
+
 fn pin(conversation: &str, message: &str, pinned: bool) -> Value {
     json!({"type": "pin", "conversationId": conversation, "messageId": message, "pinned": pinned})
 }
@@ -17,9 +29,9 @@ async fn what_is_pinned_is_listed_and_goes_with_its_conversation() -> Result<()>
         team.tab.refusal(pin(&id, &new_id(), true)).await?.1,
         "missing"
     );
-    let frames = team.tab.done(pin(&id, &answer, true)).await?;
-    let told = frames.iter().find(|frame| frame["type"] == "pins");
-    assert_eq!(told.context("not told")?["messageIds"], json!([answer]));
+    let pins_told = |frame: &Value| frame["type"] == "pins";
+    let told = telling(&mut team.tab, pin(&id, &answer, true), pins_told).await?;
+    assert_eq!(told["messageIds"], json!([answer]));
     // Twice, as after a connection that fell, it is there once.
     team.tab.done(pin(&id, &answer, true)).await?;
     let list = json!({"type": "pins", "conversationId": id});
@@ -69,10 +81,9 @@ async fn a_question_apart_reads_the_conversation_and_stays_out_of_it() -> Result
     assert_eq!(listed, Some(1));
 
     let keep = json!({"type": "keepApart", "id": first});
-    let frames = team.tab.done(keep.clone()).await?;
-    let written = frames.iter().filter(|frame| frame["type"] == "message");
-    let texts: Vec<_> = written.map(|frame| &frame["message"]["text"]).collect();
-    assert!(texts.iter().any(|text| **text == "qual a cor"), "{texts:?}");
+    let asked =
+        |frame: &Value| frame["type"] == "message" && frame["message"]["text"] == "qual a cor";
+    telling(&mut team.tab, keep.clone(), asked).await?;
     // Once put there, it is no longer held.
     assert_eq!(team.tab.refusal(keep).await?.1, "invalid");
     team.running.server.shutdown().await;
@@ -143,12 +154,9 @@ async fn another_program_still_knows_what_was_said() -> Result<()> {
     let (id, mut view) = team.answered("echo o azul").await?;
     let change = json!({"type": "setModel", "agentId": team.nina, "engine": "codex",
         "model": "gpt-fake", "care": "careful", "conversationId": id});
-    let frames = team.tab.done(change.clone()).await?;
-    let told = frames.iter().find(|frame| frame["type"] == "modelChanges");
-    assert_eq!(
-        told.context("not told")?["modelChanges"][0]["model"],
-        "gpt-fake"
-    );
+    let changes = |frame: &Value| frame["type"] == "modelChanges";
+    let told = telling(&mut team.tab, change.clone(), changes).await?;
+    assert_eq!(told["modelChanges"][0]["model"], "gpt-fake");
     let changed = |agent: &Value| agent["engine"] == "codex" && agent["model"] == "gpt-fake";
     team.tab
         .workspace_where(|it| {
@@ -185,15 +193,22 @@ async fn what_a_person_does_not_see_or_use_answers_nothing_inside_it() -> Result
         json!({"type": "putTable", "id": table, "agentId": dora, "name": "x", "columns": columns}),
     )
     .await?;
-    bia.done(create(&conversation, &dora, "echo ok")).await?;
+    let said = written("echo ok");
+    let create = json!({"type": "create", "conversationId": conversation, "agentIds": [dora],
+        "message": said});
+    bia.done(create).await?;
+    let message = said["id"].as_str().context("no id")?;
+    bia.done(pin(&conversation, message, true)).await?;
 
     for asked in [
         json!({"type": "table", "id": table}),
         json!({"type": "removeRows", "tableId": table, "ids": [1]}),
-        json!({"type": "pins", "conversationId": conversation}),
     ] {
         assert_eq!(owner.refusal(asked.clone()).await?.1, "missing", "{asked}");
     }
+    // Not even how many are pinned.
+    let pins = json!({"type": "pins", "conversationId": conversation});
+    assert_eq!(owner.reply_to(pins, "pins").await?, json!([]));
     let tables = json!({"type": "tables", "agentId": dora});
     assert_eq!(owner.reply_to(tables, "tables").await?, json!([]));
 

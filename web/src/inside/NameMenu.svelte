@@ -60,8 +60,16 @@
   <MenuItem {name} icon="messageCircle" checked={open} news={!open && app.hasNews(one) ? t.inside.news : undefined} href={conversationHref(one.id)} onclick={close} />
 {/snippet}
 
-<h1 class="min-w-0 text-18 font-semibold max-mid:text-16" bind:this={opener}>
-  <button type="button" class="flex max-w-full items-center gap-1.5 text-left" popovertarget={id} title={t.inside.switchSubject}>
+<!-- The heading is the name of the conversation; the button says first what it does, so that it
+     is not taken for a message that begins with the same words. -->
+<h1 class="min-w-0 text-18 font-semibold max-mid:text-16" aria-label={conversation.title} bind:this={opener}>
+  <button
+    type="button"
+    class="flex max-w-full items-center gap-1.5 text-left"
+    popovertarget={id}
+    title={t.inside.switchSubject}
+    aria-label="{t.inside.switchSubject}: {conversation.title}"
+  >
     <span class="truncate">{conversation.title}</span>
     <Icon name="chevronDown" size={15} class="text-muted" />
   </button>

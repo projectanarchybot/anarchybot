@@ -293,8 +293,8 @@ async fn claude_code_looks_for_tools_only_when_the_server_says_so() -> Result<()
 /// The first request of a new bot, in characters: instructions, tools, memory and day. A change
 /// that makes it grow says so by changing these numbers.
 const FIRST_REQUEST: [(&str, usize); 4] = [
-    ("instructions", 732),
-    ("tools", 7859),
+    ("instructions", 895),
+    ("tools", 9113),
     ("memory", 282),
     ("day", 186),
 ];

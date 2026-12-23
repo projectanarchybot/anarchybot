@@ -232,6 +232,8 @@ impl Store {
         at: i64,
     ) -> Result<usize, StoreError> {
         let change = move |connection: &Connection| {
+            // A table that is not there is said, not taken as done.
+            one(connection, &table_id)?;
             let sql = "DELETE FROM bot_rows WHERE table_id = ?1 AND id = ?2";
             let mut query = connection.prepare_cached(sql)?;
             let mut taken = 0;
