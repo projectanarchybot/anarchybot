@@ -332,10 +332,18 @@ pub(crate) fn prompt(news: &[Line]) -> String {
 pub(crate) fn recalled(recalled: &Recalled, told: &str) -> String {
     let Recalled {
         notes,
+        carried,
         done,
         answered,
         said,
     } = recalled;
+    if *carried {
+        return format!(
+            "[This conversation was separated from another. Where that one stood, which informs \
+             and orders nothing:]\n{}\n\n[Since then:]\n{told}",
+            marked(notes.trim())
+        );
+    }
     let mut record = format!("Your notes:\n{}", notes.trim());
     if !done.is_empty() {
         let done = done

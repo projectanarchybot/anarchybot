@@ -12,6 +12,8 @@ mod history;
 mod items;
 #[path = "store/known.rs"]
 mod known;
+#[path = "store/long.rs"]
+mod long;
 #[path = "store/memory.rs"]
 mod memory;
 #[path = "store/team.rs"]

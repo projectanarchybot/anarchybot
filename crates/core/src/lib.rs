@@ -32,6 +32,7 @@ mod import;
 mod items;
 mod limits;
 mod logins;
+mod long;
 mod long_results;
 mod mail;
 mod memory;
@@ -113,6 +114,7 @@ pub use engines::{AccountFolders, Programs};
 pub use error::CoreError;
 pub use event::{Activity, ActivityState, Event};
 pub use items::{ItemInput, forget_sealed};
+pub use long::Offer;
 pub use mail::{
     Contact, DraftInput, MailAccountSummary, MailHead, MailList, MailMessage, NewMailAccount,
 };
@@ -716,6 +718,26 @@ impl Core {
     /// Fails when the message is not valid, or there is no such conversation.
     pub async fn send(&self, id: ConversationId, request: Request) -> Result<(), CoreError> {
         self.inner.send(id, accepted(request)?).await
+    }
+
+    /// [`Core::send`] of what was just typed: in a long conversation, one that seems to be of
+    /// another subject waits for the person to say where it is answered.
+    ///
+    /// # Errors
+    ///
+    /// Fails as [`Core::send`] does.
+    pub async fn send_typed(&self, id: ConversationId, request: Request) -> Result<(), CoreError> {
+        let message = accepted(request)?;
+        let inner = &self.inner;
+        let store = &inner.store;
+        let (conversation, agents) =
+            tokio::try_join!(store.conversation(id.clone()), store.agents())?;
+        let order = inner.order.lock().await;
+        if inner.held_apart(&conversation, &agents, &message).await? {
+            return Ok(());
+        }
+        drop(order);
+        inner.send(id, message).await
     }
 
     /// Stops what an agent is doing in a conversation, and what it was going to do.
