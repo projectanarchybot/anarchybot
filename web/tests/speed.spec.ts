@@ -83,15 +83,8 @@ test('text arriving never holds the page', async ({ page }) => {
 })
 
 /** What a long answer costs the page while the person goes on typing. */
-for (const [name, css] of Object.entries({
-  asIs: '',
-  noFade: '.fresh.fresh.fresh { animation: none !important }',
-  facesNotApart: '.bot.bot.bot { will-change: auto !important }',
-}))
-test(`a long answer: ${name}`, async ({ page }) => {
+test('a long answer costs little and typing goes on while it comes', async ({ page }) => {
   const server = await openConversation(page)
-  // The policy of the page takes no style written into it.
-  await page.evaluate((rule) => rule && document.styleSheets[0]?.insertRule(rule), css)
   server.tell({ type: 'message', conversationId: 'c1', message: { id: 'r1', agentId: 'nina', at: Date.now(), text: '', open: true } })
   server.activities({ agentId: 'nina', state: 'working', since: Date.now() })
   await composer(page).focus()

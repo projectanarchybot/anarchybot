@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
+import type { Doing, Workspace } from '../src/lib/protocol'
 import { pictureFillsRoom } from './browserPicture'
 import { openPanel } from './conversationMenu'
 import { demoApp } from './demoApp'
@@ -550,9 +551,17 @@ for (const theme of ['light', 'dark'] as const) {
 /** The moments of an answer on its way, as the drawings of it show them. */
 const MOMENTS = ['pensando', 'fazendo', 'escrevendo', 'pronto', 'lista'] as const
 
+/** Before the hour of the drawings, so that what is said of time reads the same at each run. */
+const BEFORE_THE_HOUR = Date.parse('2026-12-22T09:40:57-03:00')
+
+/** The workspace where Nina is at work in the conversation of the cart. */
+const atWorkNow = (step?: Doing): Workspace => ({
+  ...workspace,
+  live: [{ conversationId: 'c1', activity: { agentId: 'nina', state: 'working', since: BEFORE_THE_HOUR, step } }],
+})
+
 async function moment(page: Page, server: Server, which: (typeof MOMENTS)[number]): Promise<void> {
-  // Before the hour of the drawings, so that the time at work reads the same at each run.
-  const since = Date.parse('2026-12-22T09:40:57-03:00')
+  const since = BEFORE_THE_HOUR
   const tell = (event: Parameters<Server['tell']>[0]) => server.tell(event)
   const words = (text: string) => tell({ type: 'text', conversationId: 'c1', messageId: 'r1', text })
   const step = (status: 'running' | 'done') =>
@@ -563,11 +572,14 @@ async function moment(page: Page, server: Server, which: (typeof MOMENTS)[number
   tell({ type: 'message', conversationId: 'c1', message: { ...message, at: since } })
   tell({ type: 'message', conversationId: 'c1', message: { id: 'r1', agentId: 'nina', at: since, text: '', open: true } })
   server.activities({ agentId: 'nina', state: 'working', since })
+  server.send({ type: 'workspace', workspace: atWorkNow() })
   await expect(page.locator('.visor')).toBeVisible()
   if (which === 'pensando') return
   if (which === 'fazendo') {
     step('running')
-    server.activities({ agentId: 'nina', state: 'working', since, step: { kind: 'read', target: 'os gastos' } })
+    const doing: Doing = { kind: 'read', target: 'os gastos' }
+    server.activities({ agentId: 'nina', state: 'working', since, step: doing })
+    server.send({ type: 'workspace', workspace: atWorkNow(doing) })
     await expect(page.locator('article').last().getByText('Lendo os gastos')).toHaveCount(2)
     return
   }
@@ -578,6 +590,7 @@ async function moment(page: Page, server: Server, which: (typeof MOMENTS)[number
   if (which === 'escrevendo') return
   tell({ type: 'closed', conversationId: 'c1', messageId: 'r1' })
   server.activities({ agentId: 'nina', state: 'done', tookMs: 8000 })
+  server.send({ type: 'workspace', workspace })
   await expect(page.locator('article').last().locator('.bot.done')).toBeVisible()
 }
 
@@ -593,15 +606,11 @@ for (const theme of ['light', 'dark'] as const) {
         const server = await Server.on(page)
         const list = which === 'lista'
         await page.goto(list ? '/#/conversas' : '/#/conversa/c1')
-        await server.welcome(
-          list ? { ...workspace, live: [{ conversationId: 'c1', activity: { agentId: 'nina', state: 'working', since: 0 } }] } : workspace,
-        )
-        if (list) {
-          await expect(page.locator('.dots').first()).toBeVisible()
-        } else {
-          await showCart(server, page)
-          await moment(page, server, which)
-        }
+        await server.welcome(list ? atWorkNow() : workspace)
+        // A phone shows the list alone; with room, the conversation is open beside it.
+        if (!list || !size) await showCart(server, page, BEFORE_THE_HOUR)
+        if (list) await expect(page.locator('.dots').first()).toBeVisible()
+        else await moment(page, server, which)
         await looked(page, name, problems)
       })
     }

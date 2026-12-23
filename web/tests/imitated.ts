@@ -80,7 +80,7 @@ export class Server {
 }
 
 /** Opens the conversation of the cart, on a page already at it or at the list. */
-export async function showCart(server: Server, page: Page): Promise<void> {
+export async function showCart(server: Server, page: Page, at = Date.now()): Promise<void> {
   await server.next('open')
   server.tell({
     type: 'conversation',
@@ -88,7 +88,7 @@ export async function showCart(server: Server, page: Page): Promise<void> {
       id: 'c1',
       title: 'Carrinho vazio',
       agentIds: ['nina', 'tobias'],
-      messages: [{ id: 'old', agentId: 'tobias', at: Date.now(), text: 'Mensagem antiga.' }],
+      messages: [{ id: 'old', agentId: 'tobias', at, text: 'Mensagem antiga.' }],
       hasOlder: false,
       activities: [],
     },

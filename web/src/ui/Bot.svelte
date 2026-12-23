@@ -89,12 +89,6 @@
     animation: blink 6s infinite;
   }
 
-  /* A drawing that moves is painted apart, so that what is around it is not painted with it. */
-  .thinking,
-  .working {
-    will-change: transform;
-  }
-
   /* Eyes that follow a line while working. */
   .working .eyes {
     animation: read 2.4s ease-in-out infinite alternate;
