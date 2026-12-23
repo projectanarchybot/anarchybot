@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { tryOwnTool } from './ownTool'
 
 const card = (page: Page, name: string) => page.getByRole('region', { name })
 const dialog = (page: Page, name: string) => page.getByRole('dialog', { name })
@@ -315,12 +316,7 @@ test('a tool of the person is tried, saved and removed', async ({ page }) => {
   await openSettings(page)
   const tools = card(page, 'Outras ferramentas')
 
-  await (await addTool(page)).getByRole('button', { name: /Uma ferramenta sua/ }).click()
-  const own = dialog(page, 'Uma ferramenta sua')
-  await own.getByRole('textbox', { name: 'Nome' }).fill('Assistente da loja')
-  await own.getByRole('textbox', { name: 'Comando' }).fill('/opt/loja/assistente --acp')
-  await own.getByRole('button', { name: 'Testar' }).click()
-  await expect(own.getByRole('status')).toContainText('pede permissão antes de agir')
+  const own = await tryOwnTool(page, 'Assistente da loja', '/opt/loja/assistente --acp')
   await own.getByRole('button', { name: 'Salvar' }).click()
   await expect(own).toHaveCount(0)
 

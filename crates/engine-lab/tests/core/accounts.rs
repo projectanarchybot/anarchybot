@@ -252,20 +252,29 @@ async fn another_account_goes_on_only_when_the_person_chose_so() -> Result<()> {
     Ok(())
 }
 
-#[tokio::test]
-async fn a_model_of_a_service_runs_through_codex_and_its_cost_is_not_known() -> Result<()> {
-    let team = Team::start(fake(), 4).await?;
-    let service = ProviderId::random();
-    let address = "http://127.0.0.1:9/v1";
-    let key = Some(Secret::new("sk-test-service-5566".to_owned()));
+/// Saves a service with one model and returns a bot that answers by it.
+async fn bot_of_service(
+    team: &Team,
+    service: &ProviderId,
+    address: &str,
+    key: &str,
+) -> Result<AgentId> {
+    let key = Some(Secret::new(key.to_owned()));
     let models = vec!["local-1".to_owned()];
     team.core
         .put_provider(service.clone(), "Local", address, key, models)
         .await?;
     let model = format!("@{service}:local-1");
-    let nina = team
-        .agent_with("Nina", Engine::Codex, |profile| profile.model = model)
-        .await?;
+    team.agent_with("Nina", Engine::Codex, |profile| profile.model = model)
+        .await
+}
+
+#[tokio::test]
+async fn a_model_of_a_service_runs_through_codex_and_its_cost_is_not_known() -> Result<()> {
+    let team = Team::start(fake(), 4).await?;
+    let service = ProviderId::random();
+    let address = "http://127.0.0.1:9/v1";
+    let nina = bot_of_service(&team, &service, address, "sk-test-service-5566").await?;
 
     let id = converse_and_wait(&team, &nina, "service").await?;
     let told = last_text(&team, &id).await?;
@@ -296,15 +305,7 @@ async fn a_service_of_the_older_protocol_reaches_codex_by_the_translator() -> Re
     let team = Team::start(fake(), 4).await?;
     let service = ProviderId::random();
     let address = format!("{}/old", fake_service().await?);
-    let key = Some(Secret::new("sk-good".to_owned()));
-    let models = vec!["local-1".to_owned()];
-    team.core
-        .put_provider(service.clone(), "Old", &address, key, models)
-        .await?;
-    let model = format!("@{service}:local-1");
-    let nina = team
-        .agent_with("Nina", Engine::Codex, |profile| profile.model = model)
-        .await?;
+    let nina = bot_of_service(&team, &service, &address, "sk-good").await?;
 
     let id = converse_and_wait(&team, &nina, "service").await?;
 

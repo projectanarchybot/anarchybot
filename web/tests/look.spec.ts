@@ -5,6 +5,7 @@ import { openPanel } from './conversationMenu'
 import { demoApp } from './demoApp'
 import { atDrawingHour } from './drawingDay'
 import { makeFolder, saveGroup } from './organize'
+import { tryOwnTool } from './ownTool'
 import { signedOut } from './signedOut'
 import { shareBill } from './sharing'
 import { composer, QUIET, say } from './steer'
@@ -129,12 +130,7 @@ const installing = async (page: Page) => {
   await expect(page.locator('[aria-current="step"]')).toContainText('Conferir')
 }
 const tried = async (page: Page) => {
-  await picking(page)
-  await press(page, /Uma ferramenta sua/)
-  await page.getByRole('textbox', { name: 'Nome' }).fill('Assistente da loja')
-  await page.getByRole('textbox', { name: 'Comando' }).fill('/opt/loja/assistente --acp')
-  await press(page, 'Testar')
-  await expect(page.getByRole('dialog').getByRole('status')).toContainText('pede permissão')
+  await tryOwnTool(page, 'Assistente da loja', '/opt/loja/assistente --acp')
 }
 
 const signingIn = async (page: Page) => {
