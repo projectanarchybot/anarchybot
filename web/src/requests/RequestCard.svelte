@@ -6,9 +6,9 @@
   import type { Request } from '../lib/protocol'
   import { t } from '../lib/page-texts'
   import Bot from '../ui/Bot.svelte'
+  import WaitingCard from '../ui/WaitingCard.svelte'
   import RequestAnswer from './RequestAnswer.svelte'
 
-  /** `first` is the one that has waited the longest, drawn to be answered before the others. */
   type Props = { request: Request; first: boolean }
   let { request, first }: Props = $props()
 
@@ -32,7 +32,7 @@
   const why = $derived(narrow.current ? undefined : approval.reason)
 </script>
 
-<article class={['card', first && 'first']} aria-labelledby={id}>
+<WaitingCard labelledby={id} {first}>
   <div class="flex items-center gap-3">
     <Bot {agent} size={44} state="waiting" />
     <div class="min-w-0 flex-1">
@@ -50,30 +50,4 @@
   {/if}
 
   <RequestAnswer {request} />
-</article>
-
-<style>
-  .card {
-    display: flex;
-    flex: none;
-    flex-direction: column;
-    gap: 14px;
-    padding: 18px;
-    border: 1px solid var(--line);
-    border-radius: 24px;
-    background: var(--panel);
-  }
-
-  .first {
-    border: 1.5px solid var(--orange);
-    box-shadow: 0 10px 28px #f060101f;
-  }
-
-  @media (width < 820px) {
-    .card {
-      gap: 12px;
-      padding: 16px;
-      border-radius: 22px;
-    }
-  }
-</style>
+</WaitingCard>

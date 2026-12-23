@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { choosable } from '../lib/agents'
   import { narrow, useApp } from '../lib/app.svelte'
   import { Asking } from '../lib/asking.svelte'
   import { roughNow } from '../lib/clock.svelte'
@@ -8,6 +9,7 @@
   import { t } from '../lib/page-texts'
   import type { MailAwaited, MailHead, Workspace } from '../lib/protocol'
   import { APPS, EMAIL, LINK_ID, mailHref } from '../lib/route'
+  import LinkedOffers from '../linking/LinkedOffers.svelte'
   import LinkMail from '../linking/LinkMail.svelte'
   import SectionPage from '../SectionPage.svelte'
   import Alert from '../ui/Alert.svelte'
@@ -61,6 +63,8 @@
   let leaving = $state.raw<MailHead[]>()
   /** What was just put away, while it can be undone. */
   let sorted = $state<string>()
+  /** An account was just linked, and what bots can do with it is offered this once. */
+  let offering = $state(false)
 
   const list = $derived(accounts.value ?? [])
   const messages = $derived(inbox.value?.messages ?? [])
@@ -69,6 +73,10 @@
   const routeId = $derived(app.route.page === 'email' ? app.route.id : undefined)
   /** On a wide screen, the first reply that waits is open until it is closed. */
   const chosen = $derived(routeId ?? (narrow.current || closed ? undefined : groups.ready[0]?.draft.id))
+  // Opening a message answers the offer too.
+  $effect(() => {
+    if (routeId !== undefined && routeId !== LINK_ID) offering = false
+  })
   const draft = $derived(drafts.value?.find((one) => one.id === chosen || one.answers === chosen))
   const messageId = $derived(draft ? draft.answers : messages.some((one) => one.id === chosen) ? chosen : undefined)
   const head = $derived(messages.find((one) => one.id === messageId))
@@ -276,13 +284,18 @@
 {/snippet}
 
 {#if app.route.page === 'email' && (routeId === LINK_ID || !linked)}
-  <LinkMail accounts={list} />
+  <!-- Without a bot there is nobody to do any of it. -->
+  <LinkMail accounts={list} onlinked={() => (offering = choosable(workspace.agents).length > 0)} />
+{:else if narrow.current && offering}
+  <LinkedOffers app="email" {workspace} ondone={() => (offering = false)} />
 {:else if narrow.current && routeId !== undefined && subject !== undefined}
   <Letter {subject} {message} {menu} back={EMAIL} onclose={close} {reply} />
 {:else}
   {@render page()}
   {#if !narrow.current}
-    {#if subject !== undefined && chosen !== undefined}
+    {#if offering && routeId === undefined}
+      <LinkedOffers app="email" {workspace} class="w-80 wide:w-110" ondone={() => (offering = false)} />
+    {:else if subject !== undefined && chosen !== undefined}
       <Letter {subject} {message} {menu} back={EMAIL} onclose={close} {reply} />
     {:else}
       <aside class="flex w-80 flex-none items-center justify-center rounded-[24px] surface p-6 text-muted wide:w-110">{t.mailPage.choose}</aside>

@@ -112,6 +112,24 @@ const noting = async (page: Page) => {
   await page.getByRole('dialog').getByRole('textbox').fill('paguei 180 de combustível ontem')
 }
 
+const linkingMail = async (page: Page) => {
+  await page.getByLabel('Seu e-mail').fill('marina@exemplo.com')
+  await page.getByLabel('Senha de aplicativo').fill('senha-do-app')
+  await page.getByRole('button', { name: 'Ligar', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'E-mail ligado' })).toBeVisible()
+}
+
+const linkingCalendar = async (page: Page) => {
+  await page.getByLabel('Endereço da agenda').fill('https://agenda.exemplo.com/feed.ics')
+  await page.getByRole('button', { name: 'Ligar', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Agenda ligada' })).toBeVisible()
+}
+
+/** On a phone the rules are below the fold of the form. */
+const rulesShown = async (page: Page) => page.getByText('Depois desse dia ela para sozinha.').scrollIntoViewIfNeeded()
+
+const waitsShown = async (page: Page) => page.getByRole('button', { name: /^Cancelar Contar/ }).scrollIntoViewIfNeeded()
+
 const opening = (button: string | RegExp) => async (page: Page) => {
   await press(page, button)
   await expect(page.getByRole('dialog')).toBeVisible()
@@ -441,6 +459,23 @@ const screens: Screen[] = [
   { name: 'celular-pasta', path: '/?scene=still#/conversas', size: phone, prepare: folder },
   { name: 'rotinas', path: '/?scene=still#/rotinas/testes', prepare: form },
   { name: 'rotina-nova', path: '/?scene=still#/rotinas/nova', prepare: form },
+  // The rules of a routine and what the bots left for later, to be compared with their drawing.
+  ...[
+    { name: 'regras', size: undefined },
+    { name: 'tablet-regras', size: tablet },
+  ].map((screen): Screen => ({ ...screen, path: '/?scene=rules#/rotinas/passagem', setup: atDrawingHour, prepare: form })),
+  { name: 'celular-regras', path: '/?scene=rules#/rotinas/passagem', size: phone, setup: atDrawingHour, prepare: rulesShown },
+  { name: 'celular-retomadas', path: '/?scene=rules#/rotinas', size: phone, setup: atDrawingHour, prepare: waitsShown },
+  // Who comes back after long, and what is offered once something is linked.
+  ...[
+    { name: 'voltar', path: '/?scene=away', prepare: appears('heading', 'Continuo com as rotinas?') },
+    { name: 'email-ligado', path: '/?scene=day#/email', prepare: linkingMail },
+    { name: 'agenda-ligada', path: '/?scene=day#/agenda', prepare: linkingCalendar },
+  ].flatMap((screen): Screen[] => [
+    { ...screen, setup: atDrawingHour },
+    { ...screen, name: `tablet-${screen.name}`, size: tablet, setup: atDrawingHour },
+    { ...screen, name: `celular-${screen.name}`, size: phone, setup: atDrawingHour },
+  ]),
   { name: 'rotina-endereco', path: '/?scene=still#/rotinas/site', prepare: opening('Criar novo endereço') },
   { name: 'rotina-segredo', path: '/?scene=still#/rotinas/site', prepare: newAddress },
   { name: 'tablet-rotinas', path: '/?scene=still#/rotinas/testes', size: tablet, prepare: form },

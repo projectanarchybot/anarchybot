@@ -19,6 +19,7 @@
   import Icon from '../ui/Icon.svelte'
   import { more } from '../ui/moreIcons'
   import AskBox from './AskBox.svelte'
+  import AwayCard from './AwayCard.svelte'
   import Today from './Today.svelte'
   import WorkCard from './WorkCard.svelte'
 
@@ -70,18 +71,22 @@
   // On a phone the main bot is already at the top: the row is of the others, whoever waits first.
   const others = $derived(bots.slice(1).toSorted((a, b) => Number(app.stateOf(b.id) === 'waiting') - Number(app.stateOf(a.id) === 'waiting')))
   const busy = $derived(bots.filter((bot) => ['waiting', 'working', 'thinking'].includes(app.stateOf(bot.id))))
-  const waiting = $derived(busy.filter((bot) => app.stateOf(bot.id) === 'waiting').length)
+  // The main bot waits too while its question about the routines has no answer.
+  const asksAway = $derived(home?.away !== undefined && main !== undefined && app.stateOf(main.id) !== 'waiting')
+  const waiting = $derived(busy.filter((bot) => app.stateOf(bot.id) === 'waiting').length + Number(asksAway))
+  const working = $derived(busy.filter((bot) => app.stateOf(bot.id) !== 'waiting' && !(asksAway && bot.id === main?.id)).length)
   const going = $derived((workspace.runs ?? []).filter((run) => run.state === 'running'))
   // Who works on a flow shown whole does not get a card of its own as well.
   const inFlows = $derived(new Set(going.map((run) => run.steps[run.step]?.agentId)))
   const apart = $derived(busy.filter((bot) => !inFlows.has(bot.id) || app.stateOf(bot.id) === 'waiting'))
-  const quiet = $derived(busy.length === 0 && workspace.requests.length === 0 && going.length === 0)
+  const quiet = $derived(busy.length === 0 && workspace.requests.length === 0 && going.length === 0 && !home?.away)
   const hour = $derived(new Date(roughNow()).getHours())
   const greeting = $derived(t.homePage.greeting(hour, home?.callsMe || workspace.people?.find((one) => one.id === workspace.me?.id)?.name || ''))
 
   // A request that leaves with the focus on it hands the focus to what took its place.
   $effect.pre(() => {
     void workspace.requests
+    void home?.away
     const cards = [...(asking?.querySelectorAll('article') ?? [])]
     const at = cards.findIndex((card) => card.contains(document.activeElement))
     if (at < 0) return
@@ -103,6 +108,7 @@
 
 {#snippet waits()}
   <div class="flex flex-none flex-col gap-3 empty:hidden" bind:this={asking}>
+    {#if home?.away && main}<AwayCard agent={main} away={home.away} first={workspace.requests.length === 0} />{/if}
     {#each workspace.requests as request, index (request.approval.id)}
       <RequestCard {request} first={index === 0} />
     {/each}
@@ -147,7 +153,7 @@
         {#if main}<Bot agent={main} size={narrow.current ? 60 : 84} state={app.stateOf(main.id)} />{/if}
         <div class="min-w-0">
           <h1 class="text-[32px] leading-10 font-semibold text-balance max-mid:text-[24px] max-mid:leading-[30px]" tabindex="-1" bind:this={heading}>{greeting}</h1>
-          <p class="text-16 text-muted max-mid:text-15" role="status">{t.homePage.summary(narrow.current && waiting > 0 ? 0 : busy.length - waiting, waiting)}</p>
+          <p class="text-16 text-muted max-mid:text-15" role="status">{t.homePage.summary(narrow.current && waiting > 0 ? 0 : working, waiting)}</p>
         </div>
       </header>
 

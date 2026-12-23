@@ -33,6 +33,7 @@ import {
   type Persona,
   type ReadyBot,
   type Wait,
+  type Home,
   type Keep,
   type Sound,
 } from '../protocol'
@@ -83,7 +84,7 @@ import {
   TYPED_CLIENT_ADDRESS,
   without,
 } from './settings'
-import { drawnConversations, drawnFlows, drawnMonthly, drawnRoutines, drawnWorkspace } from './drawings'
+import { awayWorkspace, drawnAway, drawnConversations, drawnFlows, drawnMonthly, drawnRoutines, drawnWaits, drawnWorkspace, ruledRoutines, ruledWorkspace } from './drawings'
 import { changeFlows, demoFlows, startedRun } from './flows'
 import { limitsOf } from './limits'
 import { usageOf } from './usage'
@@ -99,8 +100,8 @@ const READY_BOTS: ReadyBot[] = [
 
 type Started = Extract<Question, { type: 'startAssistant' }>
 
-/** `things` has the money, the lists and the health of their drawings. `live` keeps going by itself. The others stand still, to be looked at and measured. `first` is before any choice, `keys` the same where only API keys are taken, `viewer` is someone who only reads, `day` a day of the simple screens, `asks` the same when a bot asks for three things, `board` the same with what the drawings of its apps show, `crowd` a board with hundreds of cards, `hours` and `paths` the same as the drawings of Rotinas and Fluxos show it, and `life` with a calendar and e-mail linked, as those of Agenda and E-mail. */
-export type Scene = 'live' | 'still' | 'states' | 'limits' | 'offline' | 'hostile' | 'first' | 'keys' | 'team' | 'viewer' | 'day' | 'asks' | 'board' | 'crowd' | 'hours' | 'paths' | 'life' | 'things'
+/** `things` has the money, the lists and the health of their drawings. `live` keeps going by itself. The others stand still, to be looked at and measured. `first` is before any choice, `keys` the same where only API keys are taken, `viewer` is someone who only reads, `day` a day of the simple screens, `asks` the same when a bot asks for three things, `board` the same with what the drawings of its apps show, `crowd` a board with hundreds of cards, `hours` and `paths` the same as the drawings of Rotinas and Fluxos show it, `rules` as the one of the rules of a routine, `away` as the one of who comes back after long, and `life` with a calendar and e-mail linked, as those of Agenda and E-mail. */
+export type Scene = 'live' | 'still' | 'states' | 'limits' | 'offline' | 'hostile' | 'first' | 'keys' | 'team' | 'viewer' | 'day' | 'asks' | 'board' | 'crowd' | 'hours' | 'paths' | 'life' | 'things' | 'rules' | 'away'
 
 type Turn = { conversationId: string; agentId: string; text: string }
 
@@ -121,9 +122,9 @@ export class DemoServer implements Connection {
   #routines = demoRoutines
   #persona: Persona = { callsMe: 'Marina', manner: 'close', length: 'medium', remember: '', subjects: [] }
   #automations = demoAutomations
-  #waits: Wait[] = [
-    { id: 'volta', conversationId: 'agenda', agentId: 'nina', note: 'Ver se o boleto chegou.', until: at(18, 0), createdAt: at(9, 0) },
-  ]
+  #waits: Wait[] = []
+  /** The question about the routines, while it waits for an answer. */
+  #away: Home['away']
   #desk = new DemoDesk()
   #life: DemoLife
   #things: DemoThings
@@ -157,7 +158,7 @@ export class DemoServer implements Connection {
         ? [{ ...hostile, id: pix.id }]
         : scene === 'team'
           ? [teamwork]
-          : scene === 'day' || scene === 'board' || scene === 'hours' || scene === 'life' || scene === 'things'
+          : scene === 'day' || scene === 'board' || scene === 'hours' || scene === 'life' || scene === 'things' || scene === 'rules' || scene === 'away'
             ? dayConversations
             : scene === 'paths'
               ? drawnConversations
@@ -166,7 +167,7 @@ export class DemoServer implements Connection {
                 : conversations
     this.#conversations = new Map(list.map((conversation) => [conversation.id, conversation]))
     const isNew = scene === 'first' || scene === 'keys'
-    this.#board = new DemoBoard(isNew ? [] : scene === 'life' ? lifeThings() : scene === 'crowd' ? crowdItems : boardItems, (name) => this.#workspace.agents.find((one) => one.name === name)?.id)
+    this.#board = new DemoBoard(isNew || scene === 'away' ? [] : scene === 'life' ? lifeThings() : scene === 'crowd' ? crowdItems : boardItems, (name) => this.#workspace.agents.find((one) => one.name === name)?.id)
     this.#life = new DemoLife(scene === 'life')
     this.#things = new DemoThings(scene === 'things')
     this.#memory = new DemoMemory(isNew)
@@ -190,6 +191,20 @@ export class DemoServer implements Connection {
       this.#routines = dayRoutines
       return
     }
+    if (scene === 'rules') {
+      this.#workspace = ruledWorkspace
+      this.#flows = []
+      this.#routines = ruledRoutines()
+      this.#waits = drawnWaits()
+      return
+    }
+    if (scene === 'away') {
+      this.#workspace = awayWorkspace
+      this.#flows = []
+      this.#routines = dayRoutines
+      this.#away = drawnAway()
+      return
+    }
     if (scene === 'hours' || scene === 'paths') {
       // The drawing of Rotinas has nothing waiting for the person.
       this.#workspace = scene === 'hours' ? { ...drawnWorkspace, requests: [], runs: [] } : drawnWorkspace
@@ -206,7 +221,6 @@ export class DemoServer implements Connection {
     this.#settings = scene === 'keys' ? keysOnlySettings : emptySettings
     this.#routines = []
     this.#automations = []
-    this.#waits = []
     this.#conversations.clear()
     this.#elsewhere.clear()
   }
@@ -313,7 +327,7 @@ export class DemoServer implements Connection {
       case 'home':
         return {
           callsMe: this.#persona.callsMe,
-          ...(this.#scene === 'day' || this.#scene === 'board' ? dayHome : { ready: readyAtHome, coming: comingAfter(this.#routines) }),
+          ...(this.#away ? { ready: [], coming: [], away: this.#away } : this.#scene === 'day' || this.#scene === 'board' ? dayHome : { ready: readyAtHome, coming: comingAfter(this.#routines) }),
         }
       case 'wholeFile':
         return wholeFile
@@ -430,6 +444,7 @@ export class DemoServer implements Connection {
         return this.#people.answer(question)
       case 'items':
         if (question.stage) return this.#board.list(question)
+        if (question.kind === 'task') return this.#board.tasks()
         return question.kind === undefined && question.text === undefined ? dueToday : this.#things.list(question)
       case 'money':
       case 'itemLists':
@@ -483,9 +498,10 @@ export class DemoServer implements Connection {
       case 'revealItemField':
       case 'quiet':
         throw new Refusal('invalid')
-      // Nothing is asked in the demonstration, so there is nothing to keep.
       case 'keepRoutines':
-        return undefined
+        this.#away = undefined
+        if (!question.keep) this.#routines = this.#routines.map((one) => ({ ...one, on: false, next: undefined }))
+        return this.#setWorkspace({ routinesRev: (this.#workspace.routinesRev ?? 0) + 1 })
       default:
         this.#settings = changeSettings(this.#settings, question)
         if (question.type === 'setLimit' && this.#workspace.spend) {
@@ -958,7 +974,7 @@ export class DemoServer implements Connection {
   }
 }
 
-const SCENES: readonly Scene[] = ['board', 'life', 'crowd', 'live', 'still', 'states', 'limits', 'offline', 'hostile', 'first', 'keys', 'team', 'viewer', 'day', 'asks', 'hours', 'paths', 'things']
+const SCENES: readonly Scene[] = ['board', 'life', 'crowd', 'live', 'still', 'states', 'limits', 'offline', 'hostile', 'first', 'keys', 'team', 'viewer', 'day', 'asks', 'hours', 'paths', 'things', 'rules', 'away']
 
 export function readScene(wanted: string): Scene {
   return SCENES.find((scene) => scene === wanted) ?? 'live'

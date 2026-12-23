@@ -15,6 +15,7 @@
   import { planOf } from './plan'
   import RoutineCards from './RoutineCards.svelte'
   import RoutineForm from './RoutineForm.svelte'
+  import Waits from './Waits.svelte'
   import { briefWhen } from './words'
 
   type Props = { workspace: Workspace }
@@ -95,6 +96,7 @@
             <Examples label={t.routinesPage.examplesTitle} {examples} onuse={use} />
           </section>
         {/if}
+        <Waits {workspace} />
       {/if}
     </div>
   </SectionPage>

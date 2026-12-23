@@ -398,6 +398,8 @@ export type Home = {
   ready: { conversationId: string; title: string; agentId: string; at: number; files?: true }[]
   /** The routines next in line, the soonest first. */
   coming: { agentId: string; name: string; at: number }[]
+  /** Present while the question about keeping the routines on waits: after `days` with nobody there. */
+  away?: { days: number; routines: number; pausesAt: number }
 }
 
 export type Message = {
@@ -568,7 +570,8 @@ export type Wait = {
 
 export type RunStatus = 'queued' | 'running' | 'waiting' | 'done' | 'stopped' | 'paused' | 'failed' | 'limit'
 
-export type Run = { at: number; status: RunStatus; tookMs?: number; spentUsd?: number; conversationId: string; messageId: string }
+/** A `quiet` one found nothing to tell, and its messages are gone. */
+export type Run = { at: number; status: RunStatus; tookMs?: number; spentUsd?: number; conversationId: string; messageId: string; quiet?: true }
 
 export type Routine = RoutinePlan & {
   projectId: string
