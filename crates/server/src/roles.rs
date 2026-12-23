@@ -241,6 +241,7 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::VoiceInstall { .. }
         | Command::VoiceRemove
         | Command::General(_) => Role::Owner,
+        Command::Care(command) => command.role(),
     }
 }
 

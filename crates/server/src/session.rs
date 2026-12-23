@@ -21,7 +21,7 @@ use tokio_util::task::AbortOnDropHandle;
 use crate::{
     App,
     access::Place,
-    folders, general, http,
+    care, folders, general, http,
     hub::{Moment, Tab},
     oauth, roles, settings, talking, tools,
     wire::{
@@ -634,6 +634,7 @@ impl Session {
                 core.update_agent(agent_id, self.typed(profile)).await?;
             }
             Command::RemoveAgent { agent_id } => core.remove_agent(agent_id).await?,
+            Command::Care(command) => return Ok(care::run(core, &self.who, command).await?),
             Command::SetDevice { look } => {
                 core.device(self.who.browser.clone(), self.tab.id(), look);
             }

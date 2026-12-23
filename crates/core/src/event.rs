@@ -153,6 +153,10 @@ pub enum ActivityState {
         kind: StepKind,
         target: String,
     },
+    /// The person paused the bot: it goes on at that hour.
+    Held {
+        until: i64,
+    },
     /// What may be spent in the month was spent.
     Limit {
         used_usd: f64,
@@ -218,6 +222,9 @@ pub(crate) fn activities(turns: Vec<AgentTurn>) -> Vec<Activity> {
                 // Raised meanwhile: it may be taken up again.
                 None => ActivityState::Stopped,
             },
+            TurnState::Queued if turn.held_until.is_some() => ActivityState::Held {
+                until: turn.held_until.unwrap_or_default(),
+            },
             TurnState::Queued => ActivityState::Queued {
                 position: index + 1,
                 after: before,
@@ -265,6 +272,7 @@ mod tests {
             waiting: None,
             step: None,
             over: None,
+            held_until: None,
         };
         let failure = Failure {
             kind: FailureKind::Overloaded,

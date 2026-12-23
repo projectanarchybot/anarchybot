@@ -5,6 +5,7 @@ mod attachments;
 mod backups;
 mod browsing;
 mod calls;
+mod care;
 mod connection;
 mod desk;
 mod entry;

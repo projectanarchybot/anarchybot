@@ -1,6 +1,6 @@
 //! What goes through the socket. The other side of it is `web/src/lib/protocol.ts`.
 
-use anarchy_core::{BotDefaults, Pace, Way};
+use anarchy_core::{BotDefaults, Pace, Retiring, Way, now};
 
 use crate::updating::{Busy, Problem};
 use anarchy_core::{
@@ -28,6 +28,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     Plan,
+    care::CareCommand,
     places::{Pairing, Places},
 };
 
@@ -906,6 +907,8 @@ pub(crate) enum Command {
     /// The general settings, apart so that they are one everywhere else.
     #[serde(untagged)]
     General(GeneralCommand),
+    #[serde(untagged)]
+    Care(CareCommand),
 }
 
 /// What is asked about the general settings. Each is answered with [`General`].
@@ -1192,6 +1195,10 @@ pub(crate) enum Payload {
     Revealed(String),
     Quiet(Option<Quiet>),
     General(General),
+    Retiring(Retiring),
+    /// The bots a change of several left as they were.
+    Unchanged(Vec<AgentId>),
+    BoardLine(Vec<ItemId>),
     Flows(Vec<Flow>),
     CallAddress(CallAddress),
     Memory(MemoryOverview),
@@ -1769,6 +1776,11 @@ pub(crate) struct Member<'a> {
     color: Color,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     removed: bool,
+    /// Removed for now: it may be brought back.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    retired: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    paused_until: Option<i64>,
     /// Whether it has a browser of its own.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     browses: bool,
@@ -1803,6 +1815,8 @@ impl<'a> Member<'a> {
             shape: profile.shape,
             color: profile.color,
             removed: agent.removed,
+            retired: agent.retired,
+            paused_until: agent.paused_until.filter(|until| *until > now()),
             browses: profile.tools.browser,
             free_since,
             spent_usd: spent.map(|spent| spent.used_usd),
@@ -1957,6 +1971,9 @@ enum State {
         took_ms: i64,
     },
     Stopped,
+    Held {
+        until: i64,
+    },
     Paused {
         until: i64,
         /// It waits for a service that is down.
@@ -2049,6 +2066,7 @@ impl From<Activity> for Doing {
             },
             ActivityState::Done { took_ms } => State::Done { took_ms },
             ActivityState::Stopped => State::Stopped,
+            ActivityState::Held { until } => State::Held { until },
             ActivityState::Paused { until, down, kept } => State::Paused { until, down, kept },
             ActivityState::Failed(failure) => State::Failed {
                 kind: failure.kind.told(),

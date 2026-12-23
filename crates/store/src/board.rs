@@ -5,7 +5,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::{
     AgentId, ConversationId, ITEM_DONE, Item, ItemId, NewMessage, ProjectId, Sight, Stage, Store,
-    StoreError, TurnState,
+    StoreError, TurnState, care,
     conversations::{insert, receive},
     flows, items,
 };
@@ -224,6 +224,9 @@ pub(crate) fn settle(connection: &Connection, at: i64) -> Result<(), StoreError>
         };
         if next != stage {
             shift(connection, &id, next, reason, at)?;
+            if matches!(next, Stage::Done | Stage::Todo) {
+                care::line_moved(connection, &id, next == Stage::Done)?;
+            }
         }
     }
     Ok(())

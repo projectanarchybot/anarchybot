@@ -126,6 +126,8 @@ pub struct FlowRun {
     pub step: u32,
     /// Its step waits for the person.
     pub waiting: bool,
+    /// The person holds it where it is.
+    pub paused: bool,
     pub steps: Vec<RunStep>,
 }
 
@@ -159,6 +161,9 @@ pub struct RunStep {
     /// Of a step a bot already did.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub took_ms: Option<i64>,
+    /// When it was done.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub done_at: Option<i64>,
 }
 
 /// What the turn of a step is given.
@@ -499,7 +504,8 @@ pub(crate) struct Opening<'a> {
 
 /// Keeps a run with its steps, and puts the first one in line.
 pub(crate) fn open_run(connection: &Connection, run: &Opening<'_>) -> Result<(), StoreError> {
-    let sql = "SELECT EXISTS (SELECT 1 FROM agents WHERE id = ?1 AND removed_at IS NULL)";
+    let sql = "SELECT EXISTS (SELECT 1 FROM agents WHERE id = ?1 AND removed_at IS NULL
+        AND retired_at IS NULL)";
     for agent_id in run.steps.iter().filter_map(|step| step.agent_id.as_ref()) {
         if !connection.query_row(sql, [agent_id], |row| row.get::<_, bool>(0))? {
             return Err(StoreError::NotFound("agent"));
@@ -948,7 +954,9 @@ fn read_run(connection: &Connection, row: &Row<'_>) -> rusqlite::Result<FlowRun>
             (SELECT t.ended_at - t.started_at FROM turns t
                 WHERE t.run = s.run_id AND t.run_step = s.position AND t.state = 'done'
                     AND t.started_at IS NOT NULL
-                ORDER BY t.id DESC LIMIT 1)
+                ORDER BY t.id DESC LIMIT 1),
+            (SELECT max(t.ended_at) FROM turns t
+                WHERE t.run = s.run_id AND t.run_step = s.position AND t.state = 'done')
         FROM flow_run_steps s WHERE s.run_id = ?1 ORDER BY s.position";
     let mut query = connection.prepare_cached(sql)?;
     let mut rows = query.query([&id])?;
@@ -989,11 +997,17 @@ fn read_run(connection: &Connection, row: &Row<'_>) -> rusqlite::Result<FlowRun>
             title: row.get(3)?,
             taken: chosen.or(only).filter(|_| left),
             took_ms: row.get(7)?,
+            done_at: row.get(8)?,
             state: stands,
             ways,
         });
     }
+    let sql = "SELECT paused FROM flow_runs WHERE id = ?1";
+    let paused = connection
+        .prepare_cached(sql)?
+        .query_row([&id], |row| row.get(0))?;
     Ok(FlowRun {
+        paused,
         flow_id: row.get(1)?,
         conversation_id: row.get(2)?,
         name: row.get(3)?,

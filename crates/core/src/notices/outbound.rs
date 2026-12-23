@@ -313,6 +313,7 @@ impl Inner {
                 ActivityState::Working { .. }
                     | ActivityState::Queued { .. }
                     | ActivityState::Paused { .. }
+                    | ActivityState::Held { .. }
             )
         });
         // Settled before anything is sent, which takes a while: what the person writes meanwhile

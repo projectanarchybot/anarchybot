@@ -47,7 +47,7 @@ enum Answers {
 
 /// Every tool of ours a use of which is judged as our own, each one decided. One that is not
 /// here counts as bringing what others wrote, and a test fails until it is.
-const TOOLS: [(&str, Answers); 32] = [
+const TOOLS: [(&str, Answers); 34] = [
     ("search_memory", Answers::Others),
     ("read_memory", Answers::Others),
     // A skill may have been imported from anywhere.
@@ -71,6 +71,9 @@ const TOOLS: [(&str, Answers); 32] = [
     ("come_back", Answers::Own),
     ("wait_for", Answers::Own),
     ("nothing_new", Answers::Own),
+    ("stay_quiet", Answers::Own),
+    // The records name things and requests, which may carry what others wrote.
+    ("why_did", Answers::Others),
     ("routines_keep", Answers::Own),
     ("flow_choose", Answers::Own),
     ("mail_send", Answers::Own),
@@ -723,8 +726,9 @@ mod tests {
         reports::report_tools,
         skills::tools::skill_tools,
         toolbox::told_size,
-        waiting::tools::{keep_tool, nothing_new_tool, waiting_tools},
+        waiting::tools::{keep_tool, nothing_new_tool, stay_quiet_tool, waiting_tools},
         watches::tools::watching_tool,
+        why::why_tool,
     };
 
     /// A new tool of ours has to be decided: does its answer bring what others wrote?
@@ -736,6 +740,8 @@ mod tests {
         offered.extend(waiting_tools());
         offered.extend([
             nothing_new_tool(),
+            stay_quiet_tool(),
+            why_tool(),
             keep_tool(),
             choose_tool(&[]),
             plan_tool(),
