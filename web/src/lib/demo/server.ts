@@ -624,6 +624,9 @@ export class DemoServer implements Connection {
   }
 
   send(id: string, message: Message): void {
+    // Kept, for a conversation that is opened only afterwards.
+    const conversation = this.#conversations.get(id)
+    if (conversation) this.#conversations.set(id, { ...conversation, messages: [...conversation.messages, message] })
     this.#reply(id, message, (answered) => this.#emit({ type: 'message', conversationId: id, message: { ...message, answered } }))
   }
 

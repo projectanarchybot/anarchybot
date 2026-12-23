@@ -22,17 +22,19 @@
   /** Who reads it and decides: the assistant, or else the first bot there is. */
   const helper = $derived(workspace.agents.find((one) => one.id === app.assistantId) ?? choosable(workspace.agents)[0])
   type Choice = { value: 'decide' | 'task' | 'put'; icon: IconSource; tone: 'violet' | 'green' | 'blue'; name: string; detail: string }
-  const choices = $derived<Choice[]>([
-    ...(helper
-      ? [
-          { value: 'decide', icon: 'sparkle', tone: 'violet', name: t.share.decides(helper.name), detail: t.share.decidesDetail },
-          { value: 'task', icon: more.listChecks, tone: 'green', name: t.share.task, detail: t.share.taskDetail },
-        ]
-      : []),
-    ...(workspace.conversations.length > 0
-      ? [{ value: 'put', icon: 'messageCircle', tone: 'blue', name: t.share.put, detail: t.share.putDetail }]
-      : []),
-  ])
+  const choices = $derived.by(() => {
+    const offered: Choice[] = []
+    if (helper) {
+      offered.push(
+        { value: 'decide', icon: 'sparkle', tone: 'violet', name: t.share.decides(helper.name), detail: t.share.decidesDetail },
+        { value: 'task', icon: more.listChecks, tone: 'green', name: t.share.task, detail: t.share.taskDetail },
+      )
+    }
+    if (workspace.conversations.length > 0) {
+      offered.push({ value: 'put', icon: 'messageCircle', tone: 'blue', name: t.share.put, detail: t.share.putDetail })
+    }
+    return offered
+  })
 
   let shared = $state.raw<Shared>()
   let chosen = $state<'decide' | 'task' | 'put'>('decide')
