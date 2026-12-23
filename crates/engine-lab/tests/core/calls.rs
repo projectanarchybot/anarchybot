@@ -226,7 +226,7 @@ async fn speaking_over_hushes_the_bot_which_is_told_how_far_it_was_heard() -> Re
 async fn a_request_that_changes_something_is_not_answered_by_voice() -> Result<()> {
     let mut call = called(CallTimes::default()).await?;
     let mut events = call.team.core.watch();
-    call.will_say("use write a.txt")?;
+    call.will_say("use bash make")?;
     call.speak();
     let asked = asked_of_person(&mut events).await?;
     let needs_touch =
