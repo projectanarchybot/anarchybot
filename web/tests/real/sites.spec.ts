@@ -22,10 +22,10 @@ form.addEventListener('submit', (event) => {
 
 const PASSWORD = 'senha "com" aspas'
 
-/** Serves the page from a program of its own, and says at which port. */
+/** Serves the page from a program of its own, and says at which port: as text, which the tests do not colour. */
 const SERVE = `require('node:http')
   .createServer((_, response) => response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(process.env.PAGE))
-  .listen(0, '127.0.0.1', function () { console.log(this.address().port) })`
+  .listen(0, '127.0.0.1', function () { console.log(String(this.address().port)) })`
 
 test('a password written in the request reaches the page and nothing else', async ({ page, server }) => {
   // A bot reaches the pages of this computer that its project serves: the program works in its folder.
