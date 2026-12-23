@@ -10,6 +10,7 @@ use super::{
     notices::{
         PERSON, STRANGER, away, away_and_tied, away_with, connected, pressed, restarted, typed,
     },
+    people::person,
     routines::signature,
     *,
 };
@@ -278,15 +279,8 @@ async fn each_person_has_their_own_chat_until_they_leave() -> Result<()> {
     // Put out of the house with a request waiting, nothing of theirs counts.
     fake.hear("message", typed(BIA, "use bash make")).await?;
     let (nth, asked) = first_in(&fake, BIA, with_buttons).await?;
-    let people = team
-        .tab
-        .reply_to(json!({"type": "people"}), "people")
-        .await?;
-    let found = people["people"]
-        .as_array()
-        .and_then(|all| all.iter().find(|one| one["name"] == "Bia"))
-        .context("no Bia")?;
-    let remove = json!({"type": "removePerson", "id": found["id"]});
+    let id = person(&mut team.tab, "Bia").await?;
+    let remove = json!({"type": "removePerson", "id": id});
     team.tab.done(remove).await?;
     let so_far = said(&fake, BIA).len();
     fake.hear(

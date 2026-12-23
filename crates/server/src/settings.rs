@@ -6,9 +6,9 @@ use anarchy_store::{Browser, Connector, Provider, Role, SecretSummary};
 use crate::{
     App,
     wire::{
-        Account, AccountChoices, AccountInfo, BackupReport, BotInfo, BrowserSession, ConnectorInfo,
-        EngineInfo, NoticeInfo, NumberInfo, NumberSetup, ProviderInfo, SecretInfo, Settings,
-        Template, TerminalSwitch,
+        Account, AccountChoices, AccountInfo, BackupReport, BotInfo, BrowserSession, ChatInfo,
+        ConnectorInfo, EngineInfo, NoticeInfo, NumberInfo, NumberSetup, ProviderInfo, SecretInfo,
+        Settings, Template, TerminalSwitch,
     },
 };
 
@@ -137,15 +137,19 @@ fn notice_info(status: NoticeStatus, owner: bool) -> NoticeInfo {
         subscribed: status.subscribed,
         bot: status.telegram.map(|telegram| BotInfo {
             name: telegram.bot,
-            tied: telegram.tied,
-            code: telegram.code,
-            error: telegram.error,
+            chat: ChatInfo {
+                tied: telegram.tied,
+                code: telegram.code,
+                error: telegram.error,
+            },
         }),
         number: status.whatsapp.map(|whatsapp| NumberInfo {
             number: whatsapp.number,
-            tied: whatsapp.tied,
-            code: whatsapp.code,
-            error: whatsapp.error,
+            chat: ChatInfo {
+                tied: whatsapp.tied,
+                code: whatsapp.code,
+                error: whatsapp.error,
+            },
             setup: owner.then(|| NumberSetup {
                 address: whatsapp.address,
                 check: whatsapp.check,

@@ -1169,6 +1169,16 @@ fn is_no_part(percent: &u8) -> bool {
     *percent == 0
 }
 
+/// How the chat of who asks stands with one service.
+#[derive(Debug, Serialize)]
+pub(crate) struct ChatInfo {
+    pub(crate) tied: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) code: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) error: Option<ConnectorError>,
+}
+
 /// How the notices stand, for the browser asking.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -1187,21 +1197,15 @@ pub(crate) struct NoticeInfo {
 #[derive(Debug, Serialize)]
 pub(crate) struct BotInfo {
     pub(crate) name: String,
-    pub(crate) tied: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) code: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) error: Option<ConnectorError>,
+    #[serde(flatten)]
+    pub(crate) chat: ChatInfo,
 }
 
 #[derive(Debug, Serialize)]
 pub(crate) struct NumberInfo {
     pub(crate) number: String,
-    pub(crate) tied: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) code: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) error: Option<ConnectorError>,
+    #[serde(flatten)]
+    pub(crate) chat: ChatInfo,
     /// What the owner types at the service. Only they are told.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) setup: Option<NumberSetup>,

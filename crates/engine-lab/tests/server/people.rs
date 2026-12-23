@@ -75,7 +75,7 @@ fn invite(label: &str, role: &str) -> Value {
 }
 
 /// The id a person has in what the owner is told.
-async fn person(owner: &mut Tab, name: &str) -> Result<Value> {
+pub(super) async fn person(owner: &mut Tab, name: &str) -> Result<Value> {
     let people = owner.reply_to(json!({"type": "people"}), "people").await?;
     let found = people["people"]
         .as_array()
