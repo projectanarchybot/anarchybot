@@ -143,7 +143,10 @@ class FromTheCar(
         assertTrue("doubt answered a request", asked().isNotEmpty())
         answerByVoice(talk, "não")
         until("the no by voice did not answer") { asked().isEmpty() }
-        until("no notice of the answer") { lastSaid(talk) == words.botState["done"] }
+        // What was understood is said back, unless the end of the work has already taken its place.
+        until("nothing said after the no") {
+            lastSaid(talk).contains(words.app_saidRefused) || lastSaid(talk) == words.botState["done"]
+        }
 
         notices.cancelAll()
         graph.tell { send(talk, "echo pronto de novo") }

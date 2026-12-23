@@ -79,7 +79,7 @@ class Alive : Service() {
             Notices.show(this, words, noticeOf(it, now.agent(it.agentId).name, words))
         }
         val stillAsked = new.requests.map { it.conversationId }.toSet()
-        old.requests.filter { it.conversationId !in stillAsked }.forEach { Notices.cancel(this, it.conversationId) }
+        old.requests.filter { it.conversationId !in stillAsked }.forEach { Notices.answered(this, it.conversationId) }
         val working =
             new.live
                 .filter { it.activity.state == "working" }

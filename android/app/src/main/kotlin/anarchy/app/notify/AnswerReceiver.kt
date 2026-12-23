@@ -124,7 +124,7 @@ class AnswerReceiver : BroadcastReceiver() {
             session.create(listOf(assistant), said, driving = graph.driving())
         }
         // The car waits for the notice to show what was said.
-        Notices.show(context, words, notice.with(replied = said))
+        Notices.show(context, words, notice.with(replied = said, quiet = true))
         withTimeoutOrNull(PATIENCE_MS) { session.state.first { it.queued.isEmpty() } }
     }
 

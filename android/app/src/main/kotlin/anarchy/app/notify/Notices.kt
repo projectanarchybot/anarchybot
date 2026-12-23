@@ -20,6 +20,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.Bundle
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.core.app.NotificationCompat
 import androidx.core.app.Person
@@ -31,6 +32,7 @@ private const val REQUESTS = "requests"
 private const val ANSWERS = "answers"
 const val OPEN_CHANNEL = "open"
 private const val CALLS = "calls"
+private const val SAID_BACK = "saidBack"
 
 /** Those answered by a yes or a no from where one is. The others are read or done in the app. */
 private val FROM_A_NOTICE = setOf("read", "search", "edit", "command", "web", "tool", "ask", "press", "fill")
@@ -53,6 +55,8 @@ class Notice(
     val spoken: Boolean = false,
     /** What the person said back, when they did. */
     val replied: String? = null,
+    /** Only shows what was sent: there is nothing new to announce. */
+    val quiet: Boolean = false,
 ) {
     val conversationId: String? get() = place.removePrefix(CONVERSATION).takeIf { it != place }
 
@@ -60,7 +64,8 @@ class Notice(
         body: String = this.body,
         approvalId: String? = this.approvalId,
         replied: String? = this.replied,
-    ) = Notice(tag, title, body, place, approvalId, spoken, replied)
+        quiet: Boolean = this.quiet,
+    ) = Notice(tag, title, body, place, approvalId, spoken, replied, quiet)
 }
 
 fun noticeOf(
@@ -143,8 +148,9 @@ object Notices {
                 .setContentText(notice.body)
                 .setContentIntent(open(context, notice.place))
                 .setAutoCancel(true)
-                .setOnlyAlertOnce(notice.replied != null)
+                .setOnlyAlertOnce(notice.quiet)
                 .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+                .addExtras(Bundle().apply { putBoolean(SAID_BACK, notice.replied != null) })
         val bot = botOf(context, notice)
         if (bot == null) {
             builder.setStyle(NotificationCompat.BigTextStyle().bigText(notice.body))
@@ -196,6 +202,15 @@ object Notices {
         val style = NotificationCompat.MessagingStyle(me)
         notice.replied?.let { style.addMessage(it, System.currentTimeMillis(), me) }
         return style.addMessage(text, System.currentTimeMillis(), sender)
+    }
+
+    /** Takes off the notice of a request answered; what was said back to a voice stays to be heard. */
+    fun answered(
+        context: Context,
+        tag: String,
+    ) {
+        val shown = context.getSystemService(NotificationManager::class.java).activeNotifications.find { it.tag == tag }
+        if (shown?.notification?.extras?.getBoolean(SAID_BACK) != true) cancel(context, tag)
     }
 
     /** The call of the car, with the button that hangs it up. */

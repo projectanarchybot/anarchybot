@@ -922,9 +922,9 @@ impl Inner {
         let news = with_interruption(told, interrupted, &turn.unfinished)
             + &self.files.told(&turn.conversation_id, &turn.files, false)
             + &changes
+            + road
             + &day
-            + &call
-            + road;
+            + &call;
         let answer = self
             .engines
             .answer(
@@ -958,6 +958,7 @@ impl Inner {
                 let story = with_answers(story, &turn.answered);
                 with_interruption(story, interrupted, &turn.unfinished)
                     + &self.files.told(&turn.conversation_id, &turn.files, true)
+                    + road
                     + &day
                     + &call
             }
