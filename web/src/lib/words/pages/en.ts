@@ -77,6 +77,7 @@ const en: PageWords = {
     close: 'Close',
     listen: 'Listen',
     pause: 'Pause',
+    resume: 'Keep listening',
     play: 'Play the audio',
     options: 'Message options',
     unspeakable: 'I could not say this now.',

@@ -24,7 +24,8 @@ export class DemoVoice {
       this.#status = { parts: PARTS, state: 'installing', done: 310_000_000, total: 906_607_391 }
       setTimeout(() => this.#status.state === 'installing' && this.#become('on'), 2500)
     } else if (type === 'voiceCancel' || type === 'voiceRemove') this.#become('off')
-    return this.#status
+    // Read anew each time, as what comes from the server is.
+    return { ...this.#status }
   }
 
   #become(state: 'off' | 'on'): void {

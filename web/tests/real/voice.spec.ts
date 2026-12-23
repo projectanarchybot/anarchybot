@@ -15,6 +15,7 @@ test('the voice is turned on, something is said and the answer is listened to', 
     await dialog.getByRole('button', { name: 'Voltar' }).click()
 
     await page.getByRole('button', { name: 'Falar' }).click()
+    await expect(page.getByText('0:01')).toBeVisible()
     await page.getByRole('button', { name: 'Pôr no campo' }).click()
     await expect(composer(page)).toHaveValue('Lembra de pagar a conta de luz sexta.')
     await composer(page).fill('')

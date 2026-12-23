@@ -7,6 +7,8 @@ const HEARD = 'Quero dar um presente para minha mãe até duzentos reais, ela go
 
 const mic = (page: Page) => page.getByRole('button', { name: 'Falar' })
 const press = (page: Page, name: string) => page.getByRole('button', { name }).click()
+/** Once something was recorded: a press right away would send nothing. */
+const recorded = (page: Page) => expect(page.getByText('0:01')).toBeVisible()
 
 test('where the server cannot hear, there is no microphone and the arrow stays', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
@@ -50,6 +52,7 @@ test('a tap puts what is said in the field, and sends nothing', async ({ page })
   await page.goto(VOICE)
   await composer(page).fill('Lembrete:')
   await mic(page).click()
+  await recorded(page)
   await press(page, 'Pôr no campo')
   await expect(composer(page)).toHaveValue(`Lembrete: ${HEARD}`)
   await expect(page.getByRole('button', { name: 'Tocar o áudio' })).toHaveCount(0)
@@ -58,6 +61,7 @@ test('a tap puts what is said in the field, and sends nothing', async ({ page })
 test('by the keyboard, what is said can also go as audio', async ({ page }) => {
   await page.goto(VOICE)
   await mic(page).press('Enter')
+  await recorded(page)
   await press(page, 'Enviar como áudio')
   await expect(page.getByRole('button', { name: 'Tocar o áudio' })).toBeVisible()
 })
@@ -87,7 +91,7 @@ test('the answer to a spoken question can be listened to, paused and resumed', a
   await answeredAloud(page)
   await press(page, 'Ouvir')
   await press(page, 'Pausar')
-  await press(page, 'Tocar o áudio')
+  await press(page, 'Continuar a ouvir')
   await expect(page.getByRole('button', { name: 'Pausar' })).toBeVisible()
 })
 

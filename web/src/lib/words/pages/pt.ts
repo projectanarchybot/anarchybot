@@ -77,6 +77,7 @@ const pt = {
     close: 'Fechar',
     listen: 'Ouvir',
     pause: 'Pausar',
+    resume: 'Continuar a ouvir',
     play: 'Tocar o áudio',
     options: 'Opções da mensagem',
     unspeakable: 'Não consegui falar isso agora.',

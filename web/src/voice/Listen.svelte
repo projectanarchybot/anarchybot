@@ -44,7 +44,7 @@
 {:else if current}
   <div class="flex h-11 items-center gap-3 self-start rounded-full border border-line bg-card pr-4 pl-1.5">
     <span class="flex rounded-full bg-strong text-on-strong">
-      <IconButton icon={player.paused ? 'play' : more.pause} label={player.paused ? t.voice.play : t.voice.pause} size={32} iconSize={15} onclick={toggle} />
+      <IconButton icon={player.paused ? 'play' : more.pause} label={player.paused ? t.voice.resume : t.voice.pause} size={32} iconSize={15} onclick={toggle} />
     </span>
     <Wave levels={bars(14)} height={20} class="w-24 flex-none text-violet" />
     <span class="text-13 text-muted tabular-nums">{stopwatch(player.elapsed)}</span>

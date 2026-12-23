@@ -612,6 +612,8 @@ export class DemoServer implements Connection {
     const conversation = { ...begin(id, agentIds, message), attachments: this.#kept.get(id) }
     this.#conversations.set(id, conversation)
     if (files.length > 0) this.attach(id, files)
+    // The server shows a new conversation whole, with what was already kept for it.
+    if (this.#kept.has(id)) this.#setAttachments(id, (attachments) => attachments)
     this.#setWorkspace({
       conversations: [{ id, title: conversation.title, agentIds, latest: message.text, waiting: 0, folderId }, ...this.#workspace.conversations],
       projects: this.#workspace.projects.map((one) =>

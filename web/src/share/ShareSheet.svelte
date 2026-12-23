@@ -11,6 +11,7 @@
   import Modal from '../ui/Modal.svelte'
   import Select from '../ui/Select.svelte'
   import { more } from '../ui/moreIcons'
+  import type { IconSource } from '../ui/icons'
   import { forgetShared, readShared, type Shared } from './shared'
 
   let { workspace }: { workspace: Workspace } = $props()
@@ -20,7 +21,8 @@
 
   /** Who reads it and decides: the assistant, or else the first bot there is. */
   const helper = $derived(workspace.agents.find((one) => one.id === app.assistantId) ?? choosable(workspace.agents)[0])
-  const choices = $derived([
+  type Choice = { value: 'decide' | 'task' | 'put'; icon: IconSource; tone: 'violet' | 'green' | 'blue'; name: string; detail: string }
+  const choices = $derived<Choice[]>([
     ...(helper
       ? [
           { value: 'decide', icon: 'sparkle', tone: 'violet', name: t.share.decides(helper.name), detail: t.share.decidesDetail },
@@ -30,7 +32,7 @@
     ...(workspace.conversations.length > 0
       ? [{ value: 'put', icon: 'messageCircle', tone: 'blue', name: t.share.put, detail: t.share.putDetail }]
       : []),
-  ] as const)
+  ])
 
   let shared = $state.raw<Shared>()
   let chosen = $state<'decide' | 'task' | 'put'>('decide')
@@ -85,9 +87,9 @@
       <legend class="sr-only">{t.share.what}</legend>
       {#each choices as choice (choice.value)}
         <label
-          class="flex min-h-17 cursor-pointer items-center gap-3 rounded-[22px] bg-panel px-3.5 outline-1 -outline-offset-1 outline-line has-checked:outline-2 has-checked:-outline-offset-2 has-checked:outline-blue has-focus-visible:ring-2 has-focus-visible:ring-blue"
+          class="relative flex min-h-17 cursor-pointer items-center gap-3 rounded-[22px] bg-panel px-3.5 outline-1 -outline-offset-1 outline-line has-checked:outline-2 has-checked:-outline-offset-2 has-checked:outline-blue has-focus-visible:ring-2 has-focus-visible:ring-blue"
         >
-          <input type="radio" class="peer sr-only" name="{id}-choice" value={choice.value} bind:group={chosen} />
+          <input type="radio" class="peer absolute inset-0 cursor-pointer appearance-none rounded-[22px]" name="{id}-choice" value={choice.value} bind:group={chosen} />
           <IconTile icon={choice.icon} tone={choice.tone} size={40} />
           <span class="min-w-0 flex-1">
             <span class="block font-semibold">{choice.name}</span>
@@ -98,7 +100,7 @@
       {/each}
     </fieldset>
     {#if chosen === 'put'}
-      <Select aria-label={t.share.which} value={into || workspace.conversations[0]?.id} onchoose={(value) => (into = value)}>
+      <Select aria-label={t.share.which} value={into || (workspace.conversations[0]?.id ?? '')} onchoose={(value) => (into = value)}>
         {#each workspace.conversations as conversation (conversation.id)}
           <option value={conversation.id}>{conversation.title}</option>
         {/each}
