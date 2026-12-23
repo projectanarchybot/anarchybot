@@ -86,7 +86,7 @@
 </script>
 
 {#snippet invitation(one: Invitation, tone: number)}
-  {const name = one.label || t.people.severalLink}
+  {const name = $derived(one.label || t.people.severalLink)}
   <li class="flex min-h-18 items-center gap-3 py-3.5 max-mid:gap-2">
     <Initial {name} {tone} />
     <span class="flex min-w-0 flex-1 flex-col">

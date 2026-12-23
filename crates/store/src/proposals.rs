@@ -123,9 +123,9 @@ impl Store {
         sight: Sight,
     ) -> Result<MemoryOverview, StoreError> {
         self.read(move |connection| {
-            let seen = seen("p", 2);
+            let theirs = seen("p", 2);
             let sql = format!(
-                "SELECT id, folder, title FROM memory_pages p WHERE project_id = ?1 AND {seen}
+                "SELECT id, folder, title FROM memory_pages p WHERE project_id = ?1 AND {theirs}
                 ORDER BY folder, substr(title_key, instr(title_key, char(31)) + 1)"
             );
             let pages = connection

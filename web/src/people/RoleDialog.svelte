@@ -112,7 +112,7 @@
       </div>
       <div class="flex flex-none items-center justify-between gap-2 px-6 py-5 max-mid:px-5">
         {#if role && holders.length === 0}
-          {const removed = role.id}
+          {const removed = $derived(role.id)}
           <Button look="danger" class="h-11 px-4.5" onclick={() => remove(removed)}>{t.namedRoles.remove}</Button>
         {/if}
         <Button look="strong" type="submit" class="ml-auto h-11 px-5">{t.form.save}</Button>

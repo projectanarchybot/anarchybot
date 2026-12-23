@@ -9,7 +9,7 @@ use serde::Serialize;
 
 use crate::{
     AgentId, ConversationId, FactSubject, Learned, NoteId, Sight, Source, Store, StoreError,
-    access::{SEEN, seen},
+    access::{self, SEEN},
     briefing::Told,
 };
 
@@ -78,7 +78,7 @@ impl Store {
         page: u32,
     ) -> Result<Vec<Fact>, StoreError> {
         self.read(move |connection| {
-            let mine = seen("n", 1);
+            let mine = access::seen("n", 1);
             let sql = format!(
                 "SELECT n.id, n.agent_id, n.text, n.subject, n.origin, n.confirmed, n.pinned,
                     n.everyone, n.owner IS NULL, n.archived_at IS NOT NULL, n.at, c.id, c.title,

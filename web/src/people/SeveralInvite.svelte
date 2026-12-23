@@ -92,11 +92,11 @@
       <Command command={made.link} label={t.people.copyLink} />
       <div class="flex flex-wrap items-center justify-between gap-2">
         {#if made.id}
-          {const id = made.id}
+          {const id = $derived(made.id!)}
           <Button look="danger" class="h-11 px-4.5" onclick={() => void turnOff(id)}>{t.people.turnOff}</Button>
         {/if}
         {#if canCopy}
-          {const link = made.link}
+          {const link = $derived(made.link)}
           <Button look="strong" class="ml-auto h-11 px-4.5" onclick={() => void copy(link)}>{copied ? t.copied : t.people.copy}</Button>
         {/if}
       </div>

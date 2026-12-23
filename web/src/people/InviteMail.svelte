@@ -41,7 +41,7 @@
 {#if sent}
   <p class="text-13 text-muted">{t.people.sentTo(address)}</p>
 {:else if written && account}
-  {const from = account.id}
+  {const from = $derived(account.id)}
   <Button class="h-10 self-start px-4" aria-busy={asking.busy} onclick={() => send(from)}>{t.people.sendByMail}</Button>
 {:else}
   <p class="text-13 text-muted">{t.people.send}</p>
