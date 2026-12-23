@@ -204,6 +204,17 @@ text_enums! {
         /// Brought from another assistant.
         Imported = "imported",
     }
+    /// What kind of piece an answer was read from. A new one costs a line here, its visibility in
+    /// `answer_sources.rs` and its look on the screen.
+    SourceKind {
+        Document = "document",
+        Mail = "mail",
+        Conversation = "conversation",
+        Thing = "thing",
+        Event = "event",
+        Page = "page",
+        Note = "note",
+    }
     /// Where a task stands on the board.
     Stage { Todo = "todo", Doing = "doing", Waiting = "waiting", Done = "done" }
 
@@ -715,6 +726,9 @@ pub struct Message {
     /// The session of this answer is new, because the account is.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub switched: Option<Switched>,
+    /// The answer read something of somebody, which is asked for apart, by who is looking.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub sourced: bool,
     /// Who of the people wrote it. Absent for the owner, and for what nobody of them wrote.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub by: Option<PersonId>,

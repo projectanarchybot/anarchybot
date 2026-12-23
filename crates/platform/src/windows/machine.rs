@@ -4,6 +4,9 @@ use std::{io, path::Path};
 
 use sysinfo::{Disks, System};
 
+/// Whether listening on every address of IPv6 also takes those of IPv4.
+pub const V6_TAKES_V4: bool = false;
+
 /// The bytes that may still be written where `folder` is.
 ///
 /// # Errors

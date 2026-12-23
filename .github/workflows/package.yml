@@ -108,7 +108,12 @@ jobs:
           if [ "$RUNNER_OS" = Windows ]; then
             7z a anarchy-bot-${{ matrix.name }}.zip ./target/release/{anarchy-bot.exe,anarchy-botw.exe,anarchy-voice.exe,LICENSE.md,NOTICES.txt}
           else
-            tar --create --gzip --file anarchy-bot-${{ matrix.name }}.tar.gz --directory target/release anarchy-bot anarchy-voice LICENSE.md NOTICES.txt
+            # On Linux, also what makes the image of a server of one's own out of the program.
+            server=()
+            if [ "$RUNNER_OS" = Linux ]; then
+              server=(--directory "$GITHUB_WORKSPACE" Dockerfile docker/compose.yaml docker/start docker/as-agent docker/guard-network)
+            fi
+            tar --create --gzip --file anarchy-bot-${{ matrix.name }}.tar.gz --directory target/release anarchy-bot anarchy-voice LICENSE.md NOTICES.txt "${server[@]}"
           fi
           ls -l target/release/anarchy-bot* target/release/anarchy-voice* anarchy-bot-*
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -226,20 +231,43 @@ jobs:
           docker stop browsing
       - run: docker image ls anarchy-bot
 
+  server:
+    name: Server of one's own on ${{ matrix.system }}
+    needs: program
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { system: 'debian:12', program: linux-x64, os: ubuntu-24.04 }
+          - { system: 'ubuntu:24.04', program: linux-arm64, os: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - *checkout
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: anarchy-bot-${{ matrix.program }}
+      - name: Install, enter, restart, update, go back and remove
+        run: sudo env "PATH=$PATH" .github/scripts/server-install-try.sh "${{ matrix.system }}" "anarchy-bot-${{ matrix.program }}.tar.gz"
+
   publish:
     name: Publish
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [program, image]
+    needs: [program, image, server]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       contents: write
     steps:
+      - *checkout
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: anarchy-bot-*
           merge-multiple: true
-      - run: sha256sum *.tar.gz *.zip *.exe > SHA256SUMS
-      - run: gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --generate-notes *.tar.gz *.zip *.exe SHA256SUMS
+      - run: cp docker/install-server.sh . && sha256sum *.tar.gz *.zip *.exe install-server.sh > SHA256SUMS
+      - run: gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --generate-notes *.tar.gz *.zip *.exe install-server.sh SHA256SUMS
         env:
           GH_TOKEN: ${{ github.token }}

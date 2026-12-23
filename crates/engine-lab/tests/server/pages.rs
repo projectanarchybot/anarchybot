@@ -4,15 +4,15 @@
 use super::*;
 
 /// A running server, a tab and the page Nina made in it.
-struct Made {
-    running: Running,
-    tab: Tab,
+pub(super) struct Made {
+    pub(super) running: Running,
+    pub(super) tab: Tab,
     nina: String,
     id: String,
 }
 
 impl Made {
-    async fn over(running: Running) -> Result<Self> {
+    pub(super) async fn over(running: Running) -> Result<Self> {
         let mut tab = running.tab().await?;
         let nina = tab.new_agent("Nina").await?;
         let blocks = json!([
@@ -35,6 +35,10 @@ impl Made {
         Ok(made)
     }
 
+    pub(super) fn id(&self) -> &str {
+        &self.id
+    }
+
     /// Has the fake tool use one of the tools of the server, and waits for the answer.
     async fn says(&mut self, tool: &str, input: &Value) -> Result<()> {
         let id = new_id();
@@ -43,13 +47,13 @@ impl Made {
         self.tab.converse(&id, &mut view, command, 2).await
     }
 
-    async fn page(&mut self) -> Result<Value> {
+    pub(super) async fn page(&mut self) -> Result<Value> {
         let command = json!({"type": "livePage", "id": self.id});
         self.tab.reply_to(command, "livePage").await
     }
 
     /// The path of a new link, or nothing when the one there is goes on.
-    async fn link(&mut self, password: Option<&str>) -> Result<Value> {
+    pub(super) async fn link(&mut self, password: Option<&str>) -> Result<Value> {
         let mut command = json!({"type": "linkPage", "id": self.id, "days": 7});
         if let Some(password) = password {
             command["password"] = password.into();
@@ -64,10 +68,16 @@ impl Made {
     }
 }
 
-fn path_of(link: &Value) -> Result<String> {
+/// The address of [`Running::public`].
+const PUBLIC: &str = "https://anarchy.example";
+
+/// The path of `link`, which has to be of the address `outside`.
+pub(super) fn path_of(link: &Value, outside: &str) -> Result<String> {
     let link = link.as_str().context("no link")?;
-    let path = link.strip_prefix("https://anarchy.example");
-    Ok(path.context("not the public address")?.to_owned())
+    let path = link.strip_prefix(outside);
+    Ok(path
+        .with_context(|| format!("{link} is not of {outside}"))?
+        .to_owned())
 }
 
 #[tokio::test]
@@ -108,7 +118,7 @@ async fn a_program_on_this_machine_alone_makes_no_link() -> Result<()> {
 #[tokio::test]
 async fn a_link_shows_a_copy_until_it_is_turned_off() -> Result<()> {
     let mut made = Made::over(Running::public().await?).await?;
-    let path = path_of(&made.link(None).await?)?;
+    let path = path_of(&made.link(None).await?, PUBLIC)?;
 
     let answer = made.visit(&path, None).await?;
 
@@ -139,7 +149,7 @@ async fn a_link_shows_a_copy_until_it_is_turned_off() -> Result<()> {
 #[tokio::test]
 async fn wrong_passwords_of_a_link_are_made_to_wait() -> Result<()> {
     let mut made = Made::over(Running::public().await?).await?;
-    let path = path_of(&made.link(Some("certa")).await?)?;
+    let path = path_of(&made.link(Some("certa")).await?, PUBLIC)?;
 
     assert_eq!(made.visit(&path, None).await?.status, 401);
     let mut statuses = Vec::new();

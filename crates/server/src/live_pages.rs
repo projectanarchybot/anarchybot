@@ -13,11 +13,7 @@ impl Session {
         let core = &self.app.core;
         let person = self.who.person.clone();
         // Where people of other machines reach the program, when they do.
-        let outside = self
-            .app
-            .access
-            .is_public()
-            .then(|| self.app.access.address());
+        let outside = self.app.access.outside();
         match command {
             Command::LivePages => {
                 let pages = core.live_pages(person).await?;

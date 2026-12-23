@@ -189,7 +189,8 @@ impl Store {
                         FROM (SELECT * FROM adjustments WHERE message = m.seq
                             ORDER BY at, id) a),
                     (SELECT r.news FROM routine_runs r CROSS JOIN turns x ON x.id = r.turn
-                        WHERE r.news IS NOT NULL AND x.answer = m.seq)
+                        WHERE r.news IS NOT NULL AND x.answer = m.seq),
+                    EXISTS (SELECT 1 FROM answer_sources WHERE message = m.seq)
                 FROM messages m LEFT JOIN turns t
                     ON t.conversation_id = m.conversation_id AND t.state = 'running'
                     AND t.answer = m.seq
@@ -226,6 +227,7 @@ impl Store {
                     read_by: row.get(9)?,
                     switched: switched(row.get(10)?, row.get(11)?),
                     asked: team::asked_by(connection, seq)?,
+                    sourced: row.get(16)?,
                     by: row.get(12)?,
                     news: row.get::<_, Option<News>>(15)?.map(Box::new),
                     adjustments: serde_json::from_str(&row.get::<_, String>(14)?).map_err(

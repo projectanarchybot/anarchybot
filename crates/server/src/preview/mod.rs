@@ -33,7 +33,7 @@ pub(crate) struct Preview {
     /// the preview is off.
     pairs: Vec<(String, String)>,
     /// The ports of the server itself, never shown.
-    own: [u16; 2],
+    own: Vec<u16>,
     cookie: String,
     state: Mutex<State>,
 }
@@ -74,7 +74,7 @@ pub(crate) enum Unshown {
 
 impl Preview {
     /// `pairs` of server origin and preview origin, `own` ports of the server and of the preview.
-    pub(crate) fn new(pairs: Vec<(String, String)>, own: [u16; 2], server_id: &str) -> Self {
+    pub(crate) fn new(pairs: Vec<(String, String)>, own: Vec<u16>, server_id: &str) -> Self {
         Self {
             pairs,
             own,
@@ -92,8 +92,8 @@ impl Preview {
         !self.pairs.is_empty()
     }
 
-    pub(crate) fn own_ports(&self) -> [u16; 2] {
-        self.own
+    pub(crate) fn own_ports(&self) -> &[u16] {
+        &self.own
     }
 
     /// Where someone at this origin of the server sees the preview.
