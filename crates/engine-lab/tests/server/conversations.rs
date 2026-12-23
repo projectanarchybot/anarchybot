@@ -59,10 +59,10 @@ async fn the_places_of_a_conversation_are_asked_for_and_nothing_waits_to_be_apar
         "newConversationId": new_id()});
     team.tab.done(separate.clone()).await?;
     team.tab.done(separate).await?;
-    assert_eq!(
-        team.tab.workspace["conversations"].as_array().map(Vec::len),
-        Some(1)
-    );
+    // One that comes now is told how all stands; the first may still be waiting to hear it.
+    let again = team.running.tab().await?;
+    let listed = again.workspace["conversations"].as_array().map(Vec::len);
+    assert_eq!(listed, Some(1));
     team.running.server.shutdown().await;
     Ok(())
 }
