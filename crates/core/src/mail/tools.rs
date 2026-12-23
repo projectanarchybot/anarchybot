@@ -22,7 +22,7 @@ use crate::{
     deeds::TakeBack,
     items::schedule,
     prompt::{cut_line, marked},
-    toolbox::{asker_of, own_reply, own_use},
+    toolbox::{asker_of, own_use, synced_reply},
 };
 
 const FIND: &str = "mail_find";
@@ -252,15 +252,15 @@ impl PostOffice {
         agreed: Option<&str>,
         cause: Cause,
     ) -> ToolReply {
-        match self.done(request, agreed, cause).await {
-            Err(CoreError::Store(StoreError::NotFound(_))) => {
-                ToolReply::failed("There is no such e-mail, draft or account.")
-            }
-            Err(CoreError::Store(StoreError::Changed)) => {
-                ToolReply::failed("It changed meanwhile. Look at it again.")
-            }
-            done => own_reply(done, "an agent could not use the e-mail", FAILED),
-        }
+        synced_reply(
+            self.done(request, agreed, cause).await,
+            [
+                "There is no such e-mail, draft or account.",
+                "It changed meanwhile. Look at it again.",
+            ],
+            "an agent could not use the e-mail",
+            FAILED,
+        )
     }
 
     /// Keeps what left or was filed away, for the person.

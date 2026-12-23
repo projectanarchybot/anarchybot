@@ -4,8 +4,8 @@ use std::{fs, time::Duration};
 
 use anarchy_core::{ActivityState, Event, Settings};
 use anarchy_store::{
-    AgentId, Answer, Approval, Autonomy, ConversationId, Engine, PersonId, Profile, StepKind,
-    StepStatus, Tools,
+    AgentId, Answer, Approval, ApprovalId, Autonomy, ConversationId, Engine, PersonId, Profile,
+    StepKind, StepStatus, Tools,
 };
 use anyhow::{Context, Result};
 use engine_lab::{TRIES_MORE, Team, events_until};
@@ -54,6 +54,18 @@ impl Asking {
 
     pub(super) async fn request(&mut self) -> Result<Approval> {
         asked_of_person(&mut self.events).await
+    }
+
+    /// Answers what was asked and leaves unanswered the other thing asked for after it.
+    pub(super) async fn answer_then_ignore(
+        &mut self,
+        asked: ApprovalId,
+        answer: Answer,
+    ) -> Result<()> {
+        self.team.core.answer(asked, answer).await?;
+        let other = self.request().await?;
+        assert_eq!(other.command.as_deref(), Some("make --other"));
+        self.gave_up().await
     }
 
     pub(super) async fn done(&mut self) -> Result<String> {
@@ -247,11 +259,8 @@ async fn an_answer_after_the_turn_lets_only_the_same_pass() -> Result<()> {
             asking.gave_up().await?;
             assert_eq!(last_text(&asking.team, &asking.id).await?, "no ");
 
-            asking.team.core.answer(request.id, answer).await?;
             // The different one is asked about, and nobody answers.
-            let other = asking.request().await?;
-            assert_eq!(other.command.as_deref(), Some("make --other"));
-            asking.gave_up().await?;
+            asking.answer_then_ignore(request.id, answer).await?;
 
             let text = last_text(&asking.team, &asking.id).await?;
             assert_eq!(text, said, "{engine:?} {answer:?}");

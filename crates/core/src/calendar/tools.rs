@@ -17,7 +17,7 @@ use crate::{
     now,
     prompt::{cut_line, marked},
     routines::calendar::time_of_day,
-    toolbox::{asker_of, own_reply, own_use},
+    toolbox::{asker_of, own_use, synced_reply},
 };
 
 const FIND: &str = "calendar_find";
@@ -160,15 +160,15 @@ impl Diary {
         agreed: Option<&str>,
         cause: Cause,
     ) -> ToolReply {
-        match self.done(request, agreed, cause).await {
-            Err(CoreError::Store(StoreError::NotFound(_))) => {
-                ToolReply::failed("There is no such event.")
-            }
-            Err(CoreError::Store(StoreError::Changed)) => {
-                ToolReply::failed("It changed on the server meanwhile. Find it again.")
-            }
-            done => own_reply(done, "an agent could not use the calendar", FAILED),
-        }
+        synced_reply(
+            self.done(request, agreed, cause).await,
+            [
+                "There is no such event.",
+                "It changed on the server meanwhile. Find it again.",
+            ],
+            "an agent could not use the calendar",
+            FAILED,
+        )
     }
 
     async fn done(

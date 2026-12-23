@@ -7,14 +7,21 @@ use super::*;
 /// The time `next_turn` is asked at in these tests, so that a turn put back then may start.
 const NOW: i64 = 15;
 
-/// Asks to run `make`, answers "only in this request" and starts the turn that goes on.
-async fn gone_on() -> Result<(Fixture, StartedTurn)> {
+/// Asks to run `make` and answers "only in this request", with the turn that goes on still to
+/// begin.
+async fn answered() -> Result<Fixture> {
     let fixture = Fixture::new().await?;
     let request = fixture.asked(1000).await?;
     fixture
         .store
         .answer(request, Answer::Turn, None, false, 20)
         .await?;
+    Ok(fixture)
+}
+
+/// The same, with that turn begun.
+async fn gone_on() -> Result<(Fixture, StartedTurn)> {
+    let fixture = answered().await?;
     let turn = fixture.writing("vou").await?;
     assert!(turn.answered.iter().all(|one| one.allowed));
     Ok((fixture, turn))
@@ -62,13 +69,7 @@ async fn a_restart_ends_it_only_for_the_turn_that_was_running() -> Result<()> {
     assert!(!fixture.holds(again.id, false).await?);
 
     // Answered and not begun: the request is still to be answered.
-    let fixture = Fixture::new().await?;
-    let request = fixture.asked(1000).await?;
-    fixture
-        .store
-        .answer(request, Answer::Turn, None, false, 20)
-        .await?;
-    let fixture = fixture.restart_at(30).await?;
+    let fixture = answered().await?.restart_at(30).await?;
     let turn = fixture.next().await?;
     let turn = turn.context("nothing goes on")?;
     assert!(fixture.holds(turn.id, false).await?);

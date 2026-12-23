@@ -96,6 +96,20 @@ pub(crate) fn own_reply(done: Result<String, CoreError>, what: &str, failed: &st
     }
 }
 
+/// As `own_reply`, for what is kept elsewhere too, and may be gone or changed meanwhile.
+pub(crate) fn synced_reply(
+    done: Result<String, CoreError>,
+    [missing, changed]: [&str; 2],
+    what: &str,
+    failed: &str,
+) -> ToolReply {
+    match done {
+        Err(CoreError::Store(StoreError::NotFound(_))) => ToolReply::failed(missing),
+        Err(CoreError::Store(StoreError::Changed)) => ToolReply::failed(changed),
+        done => own_reply(done, what, failed),
+    }
+}
+
 /// Reads a use of one of the tools `names`, which `T` tells apart by name. `None` for another.
 pub(crate) fn own_use<T: DeserializeOwned>(
     names: &[&str],

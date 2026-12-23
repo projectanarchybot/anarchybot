@@ -114,11 +114,8 @@ async fn a_yes_for_this_request_ends_with_it() -> Result<()> {
         let request = asking.request().await?;
         asking.gave_up().await?;
 
-        asking.team.core.answer(request.id, Answer::Turn).await?;
         // Another command is another matter, and nobody answers.
-        let other = asking.request().await?;
-        assert_eq!(other.command.as_deref(), Some("make --other"));
-        asking.gave_up().await?;
+        asking.answer_then_ignore(request.id, Answer::Turn).await?;
         // The same one passes again while the request lasts.
         let text = last_text(&asking.team, &asking.id).await?;
         assert_eq!(text, "yes no yes ", "{engine:?}");

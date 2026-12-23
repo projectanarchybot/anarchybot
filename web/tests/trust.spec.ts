@@ -59,7 +59,7 @@ test('a sentence fills a new routine, which is seen before it is kept', async ({
   await expect(page.getByText('Toda sexta, às 18:00')).toBeVisible()
   // Enter wrote it, and saved nothing.
   await expect(page).toHaveURL(/rotinas\/nova/)
-  await page.getByRole('button', { name: 'Usar' }).click()
+  await page.getByRole('button', { name: 'Usar', exact: true }).click()
   await expect(page.getByRole('textbox', { name: 'Nome da rotina' })).toHaveValue('Conta quanto você gastou na semana')
   await expect(page.getByRole('textbox', { name: 'O que fazer' })).toHaveValue('toda sexta me conte quanto gastei')
 })
@@ -69,7 +69,7 @@ test('a sentence fills a new automation, still off', async ({ page }) => {
   const sentence = page.getByRole('textbox', { name: 'O que você quer' })
   await sentence.fill('quando chegar um arquivo, guarde a nota')
   await sentence.press('Enter')
-  await page.getByRole('button', { name: 'Usar' }).click()
+  await page.getByRole('button', { name: 'Usar', exact: true }).click()
   await expect(page.getByRole('textbox', { name: 'Nome da automação' })).toHaveValue('Guardar a nota')
   await expect(page.getByRole('switch', { name: 'Ligada' })).not.toBeChecked()
 })

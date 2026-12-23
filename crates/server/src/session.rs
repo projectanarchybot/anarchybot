@@ -373,14 +373,6 @@ impl Session {
             | Command::ExportPlan
             | Command::Export { .. }) => return self.desk(request, command).await,
             Command::SetTerminal { on, code } => return self.set_terminal(request, on, code).await,
-            command @ (Command::Trust { .. }
-            | Command::SetTrust { .. }
-            | Command::Rules
-            | Command::AddRule { .. }
-            | Command::RemoveRule { .. }
-            | Command::Deeds { .. }
-            | Command::UndoDeed { .. }
-            | Command::WriteFrom { .. }) => self.trusting(command).await,
             command => self.act(command).await,
         };
         self.tab.send(reply(request, done));
@@ -1068,6 +1060,14 @@ impl Session {
             | Command::AnswerFinding { .. }
             | Command::SetTidying { .. }
             | Command::KeepDocument { .. }) => return self.known(command).await,
+            command @ (Command::Trust { .. }
+            | Command::SetTrust { .. }
+            | Command::Rules
+            | Command::AddRule { .. }
+            | Command::RemoveRule { .. }
+            | Command::Deeds { .. }
+            | Command::UndoDeed { .. }
+            | Command::WriteFrom { .. }) => return self.trusting(command).await,
             Command::Skills => return Ok(Some(Payload::Skills(core.skills().await?))),
             Command::Skill { id } => return Ok(Some(Payload::Skill(core.skill(id).await?))),
             Command::PutSkill { skill, answers } => {
@@ -1156,15 +1156,7 @@ impl Session {
             | Command::PreviewPorts
             | Command::OpenPreview { .. }
             | Command::ExportPlan
-            | Command::Export { .. }
-            | Command::Trust { .. }
-            | Command::SetTrust { .. }
-            | Command::Rules
-            | Command::AddRule { .. }
-            | Command::RemoveRule { .. }
-            | Command::Deeds { .. }
-            | Command::UndoDeed { .. }
-            | Command::WriteFrom { .. } => {}
+            | Command::Export { .. } => {}
         }
         Ok(None)
     }

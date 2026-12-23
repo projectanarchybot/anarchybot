@@ -27,11 +27,7 @@ fn host_of(url: &str) -> Option<String> {
     if url.chars().any(|c| c.is_whitespace() || c.is_control()) {
         return None;
     }
-    let (scheme, rest) = url.split_once("://")?;
-    if !matches!(scheme.to_ascii_lowercase().as_str(), "http" | "https") {
-        return None;
-    }
-    let authority = rest.split(['/', '?', '#', '\\']).next()?;
+    let authority = after_scheme(url)?.split(['/', '?', '#', '\\']).next()?;
     let host = match authority.strip_prefix('[') {
         Some(address) => {
             let (address, port) = address.split_once(']')?;
@@ -45,6 +41,12 @@ fn host_of(url: &str) -> Option<String> {
     let host = host.strip_suffix('.').unwrap_or(host).to_ascii_lowercase();
     let is_name = |c: char| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_' | ':');
     (!host.is_empty() && host.chars().all(is_name)).then_some(host)
+}
+
+/// What follows the scheme of a web address. `None` for any other kind of address.
+pub(crate) fn after_scheme(url: &str) -> Option<&str> {
+    let (scheme, rest) = url.split_once("://")?;
+    matches!(scheme.to_ascii_lowercase().as_str(), "http" | "https").then_some(rest)
 }
 
 fn is_port(port: &str) -> bool {

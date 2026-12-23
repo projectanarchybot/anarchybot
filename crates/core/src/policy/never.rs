@@ -102,6 +102,10 @@ impl Ground<'_> {
             .is_some_and(|(real, folder)| folder.starts_with(real))
     }
 
+    fn any_whole<'a>(&self, from: &Path, mut targets: impl Iterator<Item = &'a String>) -> bool {
+        targets.any(|one| self.is_whole(from, one))
+    }
+
     /// One command of a line.
     fn is_never_run(&self, cwd: &Path, one: &str) -> bool {
         let words: Vec<String> = one
@@ -154,9 +158,6 @@ impl Ground<'_> {
 
     fn erases(&self, cwd: &Path, name: &str, rest: &[String]) -> bool {
         let lower: Vec<String> = rest.iter().map(|word| word.to_ascii_lowercase()).collect();
-        let whole = |targets: &mut dyn Iterator<Item = &String>| {
-            targets.into_iter().any(|one| self.is_whole(cwd, one))
-        };
         match name {
             "rm" | "remove-item" | "ri" | "rd" | "rmdir" | "del" | "erase" => {
                 let windows = matches!(name, "rd" | "rmdir" | "del" | "erase");
@@ -168,13 +169,15 @@ impl Ground<'_> {
                         || word == "/s"
                         || word.starts_with('-') && !word.starts_with("--") && word.contains('r')
                 });
-                deep && whole(&mut rest.iter().filter(|word| !is_option(word)))
+                deep && self.any_whole(cwd, rest.iter().filter(|word| !is_option(word)))
             }
             "find" => {
                 let removes = lower.iter().any(|word| word == "-delete" || word == "rm");
                 // One that picks by name, age or size does not take everything.
                 let picks = lower.iter().any(|word| PICKS.contains(&word.as_str()));
-                removes && !picks && whole(&mut rest.iter().take_while(|w| !w.starts_with('-')))
+                removes
+                    && !picks
+                    && self.any_whole(cwd, rest.iter().take_while(|w| !w.starts_with('-')))
             }
             "dd" => lower
                 .iter()
