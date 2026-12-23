@@ -20,10 +20,13 @@ mod checks;
 mod connectors;
 mod conversations;
 mod day;
+mod documents;
 mod error;
+mod facts;
 mod files;
 mod flows;
 mod folders;
+mod fuzzy;
 mod groups;
 mod items;
 mod limits;
@@ -47,8 +50,10 @@ mod spending;
 mod steering;
 mod steps;
 mod team;
+mod tidying;
 mod turns;
 mod types;
+mod unkept;
 mod usage;
 mod waits;
 mod writer;
@@ -81,13 +86,16 @@ pub use calendar::{CalendarObject, CalendarSource, CalendarSync, KeptObject};
 pub use connectors::Connector;
 pub use conversations::{Removed, Sent};
 pub use day::{Around, DayKept};
+pub use documents::{Document, DocumentFound};
 pub use error::StoreError;
+pub use facts::{Fact, Former, PIN_ROOM};
 pub use files::{make_folder, open_to_agents};
 pub use flows::{
     Flow, FlowRun, FlowStep, NOT_SO, PathStep, RunStep, Starting, StepBrief, StepState, Way,
     is_not_so, next_in_line,
 };
 pub use folders::ConversationFolder;
+pub use fuzzy::plain;
 pub use groups::Group;
 pub use items::{
     Advance, Author, DueItem, Item, ItemChange, ItemFilter, Period, Progress, Repeat, Sight, Undo,
@@ -103,11 +111,14 @@ pub use notices::{
 pub use overview::{Coming, Home, ProjectUse, Ready};
 pub use people::{Invitation, Person, PersonName, PersonTime, Quiet};
 pub use preferences::Mode;
-pub use proposals::{Kept, MemoryOverview, Note, NoteCount, PageListing, Proposal, ProposedPage};
+pub use proposals::{
+    Kept, KeptNote, MemoryOverview, NewNote, Note, NoteCount, PageListing, Proposal,
+    ProposalAnswer, ProposedPage,
+};
 pub use resting::{Recalled, Resting};
 pub use routines::{Check, Fired, Firing, Routine, RoutinePlan, RoutineRun, Rules, When};
 pub use schema::VERSION as SCHEMA_VERSION;
-pub use search::Found;
+pub use search::{Found, Within};
 pub use secrets::{Sealed, SecretSummary};
 pub use skills::{
     AgentSkill, ProposedSkill, Skill, SkillCard, SkillDraft, SkillProposal, SkillVersion,
@@ -115,19 +126,21 @@ pub use skills::{
 };
 pub use spending::{AgentSpending, Over, Spending};
 pub use team::{Askers, HandedOff, Handing, Handoff, NoHandoff, Outcome, Withdrawn};
+pub use tidying::{Finding, Look, Matched, NewFinding, Sentence, Side, Verdict};
 pub use turns::Next;
 pub use types::{
     AccountId, Agent, AgentId, AgentTurn, Answer, AnswerLength, Answered, Approval, ApprovalId,
     AskBefore, Asked, AskedBy, Attached, Attachment, AttachmentId, AttachmentKind, AutomationId,
     AutomationState, Autonomy, Before, BrowserId, CalendarId, CalendarKind, Care, Ceiling, Changed,
     Chosen, Color, ConnectorError, ConnectorId, Conversation, ConversationId, ConversationSummary,
-    CutBy, DEEPEST, Down, Engine, Errand, Exact, Failure, FailureKind, FlowId, FlowRunId, FolderId,
-    GroupId, Guard, Interrupted, InvalidId, InvitationId, ItemId, Language, Line, MailAccountId,
-    MailDraftId, Manner, Message, MessageId, NewMessage, NoteId, NoticeWay, OffReason, Page,
-    PageId, PersonId, Persona, Place, Profile, Project, ProjectId, ProposalId, ProviderId,
-    ReadyToStart, Removal, Role, RoutineId, RunState, SecretId, Shape, SkillIcon, SkillId,
-    SourceError, Stage, StartedTurn, Step, StepKind, StepStatus, Subject, SwitchWhy, Switched,
-    Teamwork, Tools, TurnEnd, TurnId, TurnResult, TurnState, Usage, WaitId, Why,
+    CutBy, DEEPEST, Down, Engine, Errand, Exact, FactSubject, Failure, FailureKind, FindingId,
+    FindingKind, FlowId, FlowRunId, FolderId, GroupId, Guard, Interrupted, InvalidId, InvitationId,
+    ItemId, Language, Learned, Line, MailAccountId, MailDraftId, Manner, Message, MessageId,
+    NewMessage, NoteId, NoticeWay, OffReason, Page, PageId, PersonId, Persona, Place, Profile,
+    Project, ProjectId, ProposalId, ProviderId, ReadyToStart, Removal, Role, RoutineId, RunState,
+    SecretId, Shape, SkillIcon, SkillId, SourceError, Stage, StartedTurn, Step, StepKind,
+    StepStatus, Subject, SwitchWhy, Switched, Teamwork, Tools, TurnEnd, TurnId, TurnResult,
+    TurnState, Usage, WaitId, Why,
 };
 pub use usage::{AgentUsage, Month, MonthUsage, SourceUsage};
 pub use waits::{NewWait, Wait, Woken};
@@ -159,7 +172,8 @@ impl Store {
         // In this mode a crash of the server loses nothing. A power failure may lose the last
         // instant, but never damages the database.
         connection.execute_batch(
-            "PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON;",
+            "PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON;
+            PRAGMA secure_delete = ON;",
         )?;
         schema::migrate(&mut connection)?;
         keep_prepared(&connection);

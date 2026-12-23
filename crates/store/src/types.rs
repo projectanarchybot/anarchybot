@@ -89,6 +89,7 @@ text_ids!(
     RoutineId,
     PageId,
     NoteId,
+    FindingId,
     ProposalId,
     AccountId,
     ProviderId,
@@ -173,6 +174,32 @@ impl Engine {
 }
 
 text_enums! {
+    /// What a memory is about. The screen says each in words.
+    FactSubject {
+        Family = "family",
+        Way = "way",
+        Home = "home",
+        Work = "work",
+        Health = "health",
+        Money = "money",
+        Other = "other",
+    }
+    /// What a tidying found about two sentences.
+    FindingKind {
+        Repeated = "repeated",
+        Clash = "clash",
+    }
+    /// Where a memory came from.
+    Learned {
+        Told = "told",
+        Correction = "correction",
+        Calendar = "calendar",
+        Document = "document",
+        /// A bot deduced it.
+        Guess = "guess",
+        /// Brought from another assistant.
+        Imported = "imported",
+    }
     /// Where a task stands on the board.
     Stage { Todo = "todo", Doing = "doing", Waiting = "waiting", Done = "done" }
 

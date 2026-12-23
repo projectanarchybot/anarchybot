@@ -41,6 +41,7 @@ impl Inner {
         let subscription = matches!(&turn.via, Via::Account(account) if account.key.is_none());
         let pays = subscription
             && turn.agent.profile.engine == Engine::Claude
+            && !self.unkept.has(&turn.conversation_id)
             && turn.errand.is_none()
             && turn.step.is_none()
             && *result == TurnResult::Done
@@ -119,7 +120,7 @@ impl Inner {
         };
         // The same tools as a turn, or the service would read the beginning anew.
         let toolbox = self
-            .toolbox(&resting.agent, &resting.conversation_id, true, None)
+            .toolbox(&resting.agent, &resting.conversation_id, true, None, None)
             .await;
         let files = self.files.of(&resting.conversation_id);
         let mut conversation = self

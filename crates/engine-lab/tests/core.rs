@@ -20,6 +20,8 @@ mod firm;
 mod flows;
 #[path = "core/items.rs"]
 mod items;
+#[path = "core/known.rs"]
+mod known;
 #[path = "core/limits.rs"]
 mod limits;
 #[path = "core/mail.rs"]

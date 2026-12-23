@@ -78,10 +78,11 @@ pub(crate) struct Spoken {
 /// Raw samples: 16 bits, one channel, at the rate named in the type.
 pub(crate) async fn speak(
     State(app): State<Arc<App>>,
+    Extension(who): Extension<Who>,
     Path(id): Path<MessageId>,
     Query(spoken): Query<Spoken>,
 ) -> Response {
-    let mut speech = match app.core.speak(id, spoken.language).await {
+    let mut speech = match app.core.speak(who.person, id, spoken.language).await {
         Ok(speech) => speech,
         Err(error) => return refuse(&error),
     };

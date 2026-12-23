@@ -12,6 +12,7 @@ use crate::{
     StoreError,
     automations::{self, item_data},
     board,
+    fuzzy::{self, Vocabulary},
     search::query,
 };
 
@@ -30,7 +31,7 @@ const COLUMNS: &str = "id, kind, owner, list, title, text, data, day, due_at, zo
     agent_id, position, steps_done, steps_total, reason";
 
 /// The condition that keeps a row from whoever may not see it, `?1` being the person.
-const SEEN: &str = "(owner IS NULL OR owner = ?1)";
+pub(crate) const SEEN: &str = "(owner IS NULL OR owner = ?1)";
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -249,8 +250,19 @@ impl Store {
     ///
     /// Fails when the database cannot be read.
     pub async fn items(&self, sight: Sight, filter: ItemFilter) -> Result<Vec<Item>, StoreError> {
-        self.read(move |connection| Ok(find(connection, sight.as_ref(), &filter)?))
-            .await
+        self.read(move |connection| {
+            let sight = sight.as_ref();
+            let words = filter.text.as_deref().and_then(query);
+            let text = filter.text.clone().filter(|_| filter.offset == 0);
+            let Some(text) = text else {
+                return Ok(find(connection, sight, &filter, words.as_deref())?);
+            };
+            let run = |words: &str| find(connection, sight, &filter, Some(words));
+            fuzzy::tolerant(connection, Vocabulary::Things, &text, run, |one, other| {
+                one.id == other.id
+            })
+        })
+        .await
     }
 
     /// # Errors
@@ -497,10 +509,12 @@ impl Store {
     }
 }
 
+/// `words` is what the index is asked for the text of the filter.
 fn find(
     connection: &Connection,
     sight: Option<&PersonId>,
     filter: &ItemFilter,
+    words: Option<&str>,
 ) -> rusqlite::Result<Vec<Item>> {
     let mut sql = format!("SELECT {COLUMNS} FROM items WHERE {SEEN}");
     let mut values = vec![sight.map_or(Sql::Null, |one| Sql::Text(one.to_string()))];
@@ -516,11 +530,11 @@ fn find(
     if let Some(list) = &filter.list {
         and("list = ? COLLATE NOCASE", text(list));
     }
-    if let Some(words) = &filter.text {
-        match query(words) {
+    if filter.text.is_some() {
+        match words {
             Some(words) => and(
                 "seq IN (SELECT rowid FROM item_words WHERE item_words MATCH ?)",
-                Sql::Text(words),
+                Sql::Text(words.to_owned()),
             ),
             None => return Ok(Vec::new()),
         }

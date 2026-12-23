@@ -72,17 +72,51 @@ pub(crate) enum Whose<'a> {
     Agent(&'a str),
     /// Every conversation of a project.
     Project(&'a str),
+    /// Every session that acted for one person, whatever the bot.
+    Person(&'a str),
+    Everyone,
+}
+
+/// Where a note was told: to its bot alone, or to every bot, which then hold it in sessions of
+/// whose it is, or of anybody when it is everybody's.
+#[derive(Debug, Clone)]
+pub(crate) struct Told {
+    agent: String,
+    owner: Option<String>,
+    by_every_bot: bool,
+}
+
+impl Told {
+    /// From three columns from `first` on: the bot, the owner and whether every bot is told.
+    pub(crate) fn read(row: &Row<'_>, first: usize) -> rusqlite::Result<Self> {
+        Ok(Self {
+            agent: row.get(first)?,
+            owner: row.get(first + 1)?,
+            by_every_bot: row.get(first + 2)?,
+        })
+    }
+
+    pub(crate) fn forget(&self, connection: &Connection) -> rusqlite::Result<()> {
+        let whose = match &self.owner {
+            _ if !self.by_every_bot => Whose::Agent(&self.agent),
+            Some(owner) => Whose::Person(owner),
+            None => Whose::Everyone,
+        };
+        forget(connection, whose)
+    }
 }
 
 /// Begins anew every session that could hold what the person erased, and keeps the turns running
 /// now from leaving theirs behind.
 pub(crate) fn forget(connection: &Connection, whose: Whose<'_>) -> rusqlite::Result<()> {
     let (which, id) = match whose {
-        Whose::Agent(id) => ("agent_id = ?1", id),
+        Whose::Agent(id) => ("agent_id = ?1", Some(id)),
         Whose::Project(id) => (
             "conversation_id IN (SELECT id FROM conversations WHERE project_id = ?1)",
-            id,
+            Some(id),
         ),
+        Whose::Person(id) => ("asker = ?1", Some(id)),
+        Whose::Everyone => ("?1 IS NULL", None),
     };
     let sql = format!("DELETE FROM sessions WHERE {which}");
     connection.execute(&sql, params![id])?;

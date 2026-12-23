@@ -75,6 +75,8 @@ pub struct CodexOptions {
     pub offered: Arc<[OfferedTool]>,
     /// The service that answers, when it is not the tool's own.
     pub provider: Option<CodexProvider>,
+    /// The thread is never written to disk.
+    pub ephemeral: bool,
     /// How hard it thinks from this turn on. Absent, the thread goes on as it was.
     pub effort: Option<&'static str>,
 }
@@ -227,6 +229,7 @@ impl CodexServer {
             .collect();
         let params = ThreadParams {
             dynamic_tools: offered,
+            ephemeral: options.ephemeral,
             thread_id: options.resume.as_deref(),
             cwd,
             model: options.model.as_deref(),
@@ -918,6 +921,8 @@ struct ThreadParams<'a> {
     config: Value,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     dynamic_tools: Vec<DynamicTool<'a>>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    ephemeral: bool,
 }
 
 #[derive(Serialize)]

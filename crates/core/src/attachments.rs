@@ -236,6 +236,7 @@ impl Core {
         name: &str,
         by: PersonId,
     ) -> Result<Upload, CoreError> {
+        self.reach(&by, &conversation_id)?;
         let path = self.inner.files.folder.join(INCOMING);
         let path = path.join(AttachmentId::random().to_string());
         let file = File::options()
@@ -302,8 +303,13 @@ impl Core {
     /// # Errors
     ///
     /// Fails when there is no such attachment.
-    pub async fn attachment(&self, id: AttachmentId) -> Result<(Attachment, PathBuf), CoreError> {
+    pub async fn attachment(
+        &self,
+        person: &PersonId,
+        id: AttachmentId,
+    ) -> Result<(Attachment, PathBuf), CoreError> {
         let (conversation_id, attachment) = self.inner.store.attachment(id).await?;
+        self.reach(person, &conversation_id)?;
         let path = self.inner.files.path(&conversation_id, &attachment);
         Ok((attachment, path))
     }

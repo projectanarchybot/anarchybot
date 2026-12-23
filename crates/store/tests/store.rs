@@ -8,6 +8,8 @@ mod firm;
 mod history;
 #[path = "store/items.rs"]
 mod items;
+#[path = "store/known.rs"]
+mod known;
 #[path = "store/memory.rs"]
 mod memory;
 #[path = "store/team.rs"]

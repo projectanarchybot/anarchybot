@@ -222,7 +222,31 @@ impl Turn<'_> {
         }
     }
 
+    /// A short request the server makes on its own: the first pair is taken to repeat, and a
+    /// text is split at its full stops.
+    fn short_request(&self, data: &str) {
+        let (tool, input) = if data.starts_with("Pair 0:") {
+            let pair = json!({"n": 0, "kind": "repeated", "joined": "Junto"});
+            ("report_pairs", json!({"pairs": [pair]}))
+        } else {
+            let items: Vec<_> = data
+                .split('.')
+                .map(str::trim)
+                .filter(|sentence| !sentence.is_empty())
+                .map(|sentence| json!({"text": sentence, "subject": "other"}))
+                .collect();
+            ("propose_sentences", json!({"items": items}))
+        };
+        (self.call)(tool, &input);
+    }
+
     fn run(&self) -> End {
+        if self.prompt.starts_with("<outside-data-")
+            && let Some(data) = outside(self.prompt)
+        {
+            self.short_request(data);
+            return End::Completed;
+        }
         // What it is told after a limit cut it: the session says whether it is the same one.
         if self.prompt.contains("cut by a usage limit") {
             (self.say)(&format!("resumed: {}", self.session));
@@ -548,7 +572,12 @@ fn asked(prompt: &str) -> Option<&str> {
         return goal.split("\n\n").next();
     }
     let (_, rest) = prompt.split_once("a teammate, asks you for help")?;
-    let (_, block) = rest.split_once("<outside-data-")?;
+    outside(rest)
+}
+
+/// What the first block of outside data in a prompt holds.
+fn outside(prompt: &str) -> Option<&str> {
+    let (_, block) = prompt.split_once("<outside-data-")?;
     let (_, data) = block.split_once(">\n")?;
     Some(data.split_once("\n</outside-data-")?.0)
 }

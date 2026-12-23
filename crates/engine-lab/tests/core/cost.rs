@@ -3,12 +3,12 @@
 
 use std::time::Duration;
 
-use anarchy_core::Summaries;
+use anarchy_core::{Request, Summaries};
 use anarchy_store::{
-    AgentId, Answer, Autonomy, Care, ConversationId, Engine, PersonId, Profile, Tools,
+    AgentId, Answer, Autonomy, Care, ConversationId, Engine, NoteId, PersonId, Profile, Tools,
 };
 use anyhow::{Context, Result, bail};
-use engine_lab::Team;
+use engine_lab::{Team, request};
 use jiff::Timestamp;
 use serde_json::json;
 use tokio::time::sleep;
@@ -64,23 +64,30 @@ async fn a_resumed_session_gets_the_same_beginning_and_a_change_as_a_note_once()
     Ok(())
 }
 
+/// A bot that keeps where the safe is, and another conversation of it, with the session that was
+/// told so as it began.
+async fn told_the_safe(engine: Engine) -> Result<(Team, AgentId, ConversationId, String)> {
+    let (team, nina, id, _) = told_once(engine).await?;
+    keep(&team, &nina, &id, "o cofre fica no quarto").await?;
+    let other = converse_and_wait(&team, &nina, "told").await?;
+    assert!(last_text(&team, &other).await?.contains("cofre"));
+    let session = session_of(&team, &nina, &other).await?;
+    Ok((team, nina, other, session))
+}
+
 #[tokio::test]
 async fn what_the_person_erases_is_in_no_kept_text() -> Result<()> {
     for engine in ENGINES {
-        let (team, nina, id, _) = told_once(engine).await?;
-        keep(&team, &nina, &id, "o cofre fica no quarto").await?;
-        // Kept in the beginning of a session of its own.
-        let other = converse_and_wait(&team, &nina, "told").await?;
-        assert!(last_text(&team, &other).await?.contains("cofre"));
-        let session = say(&team, &nina, &other, "session").await?;
+        let (team, nina, other, session) = told_the_safe(engine).await?;
 
-        let note = team.core.memory_notes(nina.clone()).await?.pop();
-        let note = note.context("no note")?;
-        team.core.remove_memory_note(note.id).await?;
+        let note = only_note(&team, &nina).await?;
+        team.core
+            .remove_memory_note(Some(PersonId::owner()), note)
+            .await?;
         // The new session is first told what was said, the bot's own words among it.
         say(&team, &nina, &other, "echo oi").await?;
         let after = say(&team, &nina, &other, "told").await?;
-        let session_after = say(&team, &nina, &other, "session").await?;
+        let session_after = session_of(&team, &nina, &other).await?;
 
         assert!(!after.contains("cofre"), "{engine:?} {after}");
         assert_ne!(session_after, session, "{engine:?}");
@@ -177,6 +184,7 @@ async fn spent_past(team: &Team, usd: f64) -> Result<()> {
 #[tokio::test]
 async fn a_quiet_conversation_is_summarized_and_taken_up_from_the_summary() -> Result<()> {
     let (team, nina) = restless("Nina", 100).await?;
+    converse_and_wait(&team, &nina, "echo nota 50000 de outra conversa").await?;
     let id = converse_and_wait(&team, &nina, "big 50000").await?;
     let turn = team.core.spending().await?.used_usd;
 
@@ -195,6 +203,7 @@ async fn a_quiet_conversation_is_summarized_and_taken_up_from_the_summary() -> R
     assert!(back.contains("Notes of the copy."), "{back}");
     assert!(back.contains("big 50000"), "{back}");
     assert!(found.contains("Said here by the person"), "{found}");
+    assert!(found.contains("Conversation "), "{found}");
     Ok(())
 }
 
@@ -285,8 +294,8 @@ async fn claude_code_looks_for_tools_only_when_the_server_says_so() -> Result<()
 /// that makes it grow says so by changing these numbers.
 const FIRST_REQUEST: [(&str, usize); 4] = [
     ("instructions", 595),
-    ("tools", 5403),
-    ("memory", 265),
+    ("tools", 5679),
+    ("memory", 282),
     ("day", 186),
 ];
 
@@ -314,5 +323,104 @@ async fn the_first_request_of_a_bot_does_not_grow_unnoticed() -> Result<()> {
         now <= kept + kept * 3 / 100,
         "the first request grew from {kept} to {now} characters: {grown:?}"
     );
+    Ok(())
+}
+
+/// The only note of a bot, as the owner sees it.
+async fn only_note(team: &Team, agent: &AgentId) -> Result<NoteId> {
+    let owner = Some(PersonId::owner());
+    let note = team.core.memory_notes(agent.clone(), owner).await?.pop();
+    Ok(note.context("no note")?.id)
+}
+
+#[tokio::test]
+async fn what_the_person_corrects_is_in_no_kept_text() -> Result<()> {
+    for engine in ENGINES {
+        let (team, nina, other, session) = told_the_safe(engine).await?;
+
+        let note = only_note(&team, &nina).await?;
+        let owner = Some(PersonId::owner());
+        team.core.confirm_fact(owner.clone(), note.clone()).await?;
+        // Being used or confirmed erases nothing, so the session goes on.
+        say(&team, &nina, &other, "echo oi").await?;
+        assert_eq!(session_of(&team, &nina, &other).await?, session);
+        let fixed = "o cofre fica na sala";
+        team.core.correct_fact(owner, note, fixed, None).await?;
+        say(&team, &nina, &other, "echo oi").await?;
+        let after = say(&team, &nina, &other, "told").await?;
+
+        assert!(!after.contains("quarto"), "{engine:?} {after}");
+        assert_ne!(session_of(&team, &nina, &other).await?, session);
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn what_every_bot_was_told_leaves_the_sessions_of_every_bot() -> Result<()> {
+    let (team, nina, id, _) = told_once(Engine::Claude).await?;
+    keep(&team, &nina, &id, "o cofre fica no quarto").await?;
+    let note = only_note(&team, &nina).await?;
+    let owner = Some(PersonId::owner());
+    team.core
+        .pin_fact(owner.clone(), note.clone(), true)
+        .await?;
+    let ivo = team.agent("Ivo", Engine::Claude).await?;
+    let other = converse_and_wait(&team, &ivo, "told").await?;
+    assert!(last_text(&team, &other).await?.contains("cofre"));
+    let session = session_of(&team, &ivo, &other).await?;
+
+    team.core.pin_fact(owner, note, false).await?;
+    say(&team, &ivo, &other, "echo oi").await?;
+    let after = say(&team, &ivo, &other, "told").await?;
+
+    assert!(!after.contains("cofre"), "{after}");
+    assert_ne!(session_of(&team, &ivo, &other).await?, session);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_process_started_for_one_person_answers_no_other_with_their_memory() -> Result<()> {
+    let (team, nina, id, _) = told_once(Engine::Claude).await?;
+    keep(&team, &nina, &id, "o cofre fica no quarto").await?;
+    let ivo = team.agent("Ivo", Engine::Claude).await?;
+    let shared = converse_and_wait(&team, &ivo, "echo oi").await?;
+    let lia = joined(&team, "Lia").await?;
+
+    team.core
+        .warm(shared.clone(), "@Nina ", PersonId::owner())
+        .await?;
+    let mut events = team.core.watch();
+    let asked = Request {
+        by: Some(lia),
+        ..request("@Nina told")
+    };
+    team.core.send(shared.clone(), asked).await?;
+    until_done(&mut events, &shared, &nina).await?;
+
+    let told = last_text(&team, &shared).await?;
+    assert!(!told.contains("cofre"), "{told}");
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_conversation_that_keeps_nothing_is_never_summarized() -> Result<()> {
+    let (team, nina) = restless("Nina", 100).await?;
+    let id = ConversationId::random();
+    let mut events = team.core.watch();
+    team.core
+        .create_unkept_conversation(
+            id.clone(),
+            team.project_id.clone(),
+            vec![nina.clone()],
+            request("big 50000"),
+            PersonId::owner(),
+        )
+        .await?;
+    until_done(&mut events, &id, &nina).await?;
+    sleep(Duration::from_millis(600)).await;
+
+    let told = say(&team, &nina, &id, "recite").await?;
+
+    assert!(!told.contains(EARLIER), "{told}");
     Ok(())
 }

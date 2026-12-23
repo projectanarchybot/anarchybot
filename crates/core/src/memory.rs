@@ -3,8 +3,8 @@
 pub(crate) mod tools;
 
 use anarchy_store::{
-    AgentId, MemoryOverview, MemoryPage, Note, NoteId, Origin, PageDraft, PageFound, PageId,
-    PageVersion, ProjectId, ProposalId,
+    AgentId, Fact, FactSubject, Former, MemoryOverview, MemoryPage, Note, NoteId, Origin,
+    PageDraft, PageFound, PageId, PageVersion, ProjectId, ProposalAnswer, Sight,
 };
 
 use crate::{Core, CoreError, Event, now};
@@ -21,8 +21,12 @@ impl Core {
     /// # Errors
     ///
     /// Fails when the database cannot be read.
-    pub async fn memory(&self, project_id: ProjectId) -> Result<MemoryOverview, CoreError> {
-        Ok(self.inner.store.memory(project_id).await?)
+    pub async fn memory(
+        &self,
+        project_id: ProjectId,
+        sight: Sight,
+    ) -> Result<MemoryOverview, CoreError> {
+        Ok(self.inner.store.memory(project_id, sight).await?)
     }
 
     /// # Errors
@@ -124,22 +128,25 @@ impl Core {
     /// # Errors
     ///
     /// Fails when the database cannot be read.
-    pub async fn memory_notes(&self, agent_id: AgentId) -> Result<Vec<Note>, CoreError> {
-        Ok(self.inner.store.notes(agent_id).await?)
+    pub async fn memory_notes(
+        &self,
+        agent_id: AgentId,
+        sight: Sight,
+    ) -> Result<Vec<Note>, CoreError> {
+        Ok(self.inner.store.notes(agent_id, sight).await?)
     }
 
     /// # Errors
     ///
     /// Fails when the database cannot be written.
-    pub async fn remove_memory_note(&self, id: NoteId) -> Result<(), CoreError> {
-        self.inner.store.remove_note(id).await?;
+    pub async fn remove_memory_note(&self, sight: Sight, id: NoteId) -> Result<(), CoreError> {
+        self.inner.store.remove_note(sight, id).await?;
         self.inner.engines.forget_warm();
         self.inner.tell(Event::Memory);
         Ok(())
     }
 
-    /// Keeps or lets go what an agent proposed. `text` is what the person chose instead, after
-    /// seeing what the page is now.
+    /// Keeps or lets go what an agent proposed.
     ///
     /// # Errors
     ///
@@ -147,20 +154,92 @@ impl Core {
     /// text was chosen.
     pub async fn answer_proposal(
         &self,
-        project_id: ProjectId,
-        id: ProposalId,
-        keep: bool,
-        text: Option<String>,
+        sight: Sight,
+        answer: ProposalAnswer,
     ) -> Result<(), CoreError> {
-        if let Some(text) = &text {
+        if let Some(text) = &answer.text {
             fits(text, LONGEST_PAGE)?;
         }
         self.inner
             .store
-            .answer_proposal(project_id, id, keep, text, now())
+            .answer_proposal(sight, answer, now())
             .await?;
         self.inner.tell(Event::Memory);
         Ok(())
+    }
+
+    /// A page of the sentences known to the person, or of the archive.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn facts(
+        &self,
+        sight: Sight,
+        archived: bool,
+        page: u32,
+    ) -> Result<Vec<Fact>, CoreError> {
+        Ok(self.inner.store.facts(sight, archived, page).await?)
+    }
+
+    /// # Errors
+    ///
+    /// Fails when the person sees no such memory, the text is empty or too long, or it is pinned
+    /// and no longer fits.
+    pub async fn correct_fact(
+        &self,
+        sight: Sight,
+        id: NoteId,
+        text: &str,
+        subject: Option<FactSubject>,
+    ) -> Result<(), CoreError> {
+        let text = text.trim();
+        if text.is_empty() {
+            return Err(CoreError::Invalid("the note is empty"));
+        }
+        fits(text, LONGEST_NOTE)?;
+        let text = text.to_owned();
+        self.inner
+            .store
+            .correct_fact(sight, id, text, subject, now())
+            .await?;
+        self.inner.tell(Event::Memory);
+        Ok(())
+    }
+
+    /// # Errors
+    ///
+    /// Fails when the person sees no such memory, or there is no room left among the pinned.
+    pub async fn pin_fact(&self, sight: Sight, id: NoteId, pinned: bool) -> Result<(), CoreError> {
+        self.inner.store.pin_fact(sight, id, pinned, now()).await?;
+        self.inner.engines.forget_warm();
+        self.inner.tell(Event::Memory);
+        Ok(())
+    }
+
+    /// # Errors
+    ///
+    /// Fails when the person sees no such memory.
+    pub async fn confirm_fact(&self, sight: Sight, id: NoteId) -> Result<(), CoreError> {
+        self.inner.store.confirm_fact(sight, id, now()).await?;
+        self.inner.tell(Event::Memory);
+        Ok(())
+    }
+
+    /// # Errors
+    ///
+    /// Fails when the person sees no such memory.
+    pub async fn restore_fact(&self, sight: Sight, id: NoteId) -> Result<(), CoreError> {
+        self.inner.store.restore_fact(sight, id, now()).await?;
+        self.inner.tell(Event::Memory);
+        Ok(())
+    }
+
+    /// # Errors
+    ///
+    /// Fails when the person sees no such memory.
+    pub async fn fact_history(&self, sight: Sight, id: NoteId) -> Result<Vec<Former>, CoreError> {
+        Ok(self.inner.store.fact_history(sight, id).await?)
     }
 }
 

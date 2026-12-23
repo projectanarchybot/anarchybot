@@ -142,7 +142,7 @@ fn resting(
                 AND NOT EXISTS (SELECT 1 FROM turns WHERE conversation_id = s.conversation_id
                     AND state IN ('queued', 'running', 'waiting', 'paused'))
                 AND EXISTS (SELECT 1 FROM conversations
-                    WHERE id = s.conversation_id AND removed_at IS NULL)",
+                    WHERE id = s.conversation_id AND removed_at IS NULL AND unkept_of IS NULL)",
         briefing::COLUMNS
     );
     let found = connection

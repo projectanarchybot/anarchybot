@@ -39,6 +39,19 @@ const PRICES: [Price; 10] = [
     price("gpt-5.6-luna", 0.2, 0.02, 1.2),
 ];
 
+/// The model of `models` that costs least for a short request.
+pub(crate) fn cheapest(models: &[String]) -> Option<&str> {
+    let short = TokenUsage {
+        input: 4_000,
+        cached_input: 0,
+        output: 500,
+    };
+    models
+        .iter()
+        .map(String::as_str)
+        .min_by(|one, other| estimate(one, short).total_cmp(&estimate(other, short)))
+}
+
 pub(crate) fn estimate(model: &str, usage: TokenUsage) -> f64 {
     let price = PRICES
         .iter()

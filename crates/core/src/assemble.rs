@@ -157,11 +157,20 @@ impl Core {
     }
 }
 
-/// Runs the one turn of the coordinator, to its end.
+/// What a turn with a single tool of ours gives its uses to.
+pub(crate) trait Taker {
+    /// The name of the tool.
+    fn tool(&self) -> &'static str;
+
+    /// Checks and keeps what one use of it says.
+    async fn take(&mut self, input: &Value) -> ToolReply;
+}
+
+/// Runs the one turn of a model that has a single tool, to its end.
 pub(crate) async fn coordinate(
     conversation: &mut impl Conversation,
     goal: &str,
-    proposal: &mut Proposal,
+    taker: &mut impl Taker,
     stop: &CancellationToken,
 ) -> Result<TurnOutcome, EngineError> {
     conversation.send(goal).await?;
@@ -182,15 +191,15 @@ pub(crate) async fn coordinate(
         };
         match event {
             EngineEvent::ToolRequest { request, call } => {
-                let reply = if call.tool == PROPOSE {
-                    proposal.take(&call.input).await
+                let reply = if call.tool == taker.tool() {
+                    taker.take(&call.input).await
                 } else {
                     ToolReply::failed("There is no such tool.")
                 };
                 conversation.reply(&request, reply).await?;
             }
             EngineEvent::Permission { request, .. } => {
-                let deny = Decision::Deny("Only propose_team may be used.".to_owned());
+                let deny = Decision::Deny(format!("Only {} may be used.", taker.tool()));
                 conversation.answer(&request, deny).await?;
             }
             EngineEvent::Done(outcome) => return Ok(outcome),
@@ -256,7 +265,11 @@ pub(crate) struct Proposal {
     agents: Vec<Profile>,
 }
 
-impl Proposal {
+impl Taker for Proposal {
+    fn tool(&self) -> &'static str {
+        PROPOSE
+    }
+
     /// Replaces the proposal with the one just made. Only what passes the checks of any profile
     /// stays, and nothing gets more than a new agent that asks: no connector and no secret.
     async fn take(&mut self, input: &Value) -> ToolReply {

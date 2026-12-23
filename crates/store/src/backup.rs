@@ -15,7 +15,7 @@ use std::{
 use rusqlite::{Connection, OpenFlags, params};
 
 use crate::{
-    Store, StoreError,
+    ConversationId, Store, StoreError, conversations,
     files::{files_in, link_or_copy},
     lock, make_folder, open_to_agents, private, schema,
 };
@@ -294,8 +294,26 @@ pub(crate) fn vacuum(database: &Path, target: &Path, at: i64) -> Result<String, 
         .ok_or_else(|| io::Error::other("the folder has no name in UTF-8"))?;
     let connection = Connection::open_with_flags(database, OpenFlags::SQLITE_OPEN_READ_WRITE)?;
     connection.execute("VACUUM INTO ?1", [target])?;
+    drop_unkept(Path::new(target), at)?;
     let sql = "SELECT strftime('%Y%m%dT%H%M%fZ', ?1 / 1000.0, 'unixepoch')";
     Ok(connection.query_row(sql, params![at], |row| row.get(0))?)
+}
+
+/// Takes out of a copy the conversations that keep nothing and are open as it is made.
+fn drop_unkept(copy: &Path, at: i64) -> Result<(), StoreError> {
+    let mut connection = Connection::open_with_flags(copy, OpenFlags::SQLITE_OPEN_READ_WRITE)?;
+    // What is deleted is overwritten, and takes what hangs from it along.
+    connection.execute_batch("PRAGMA secure_delete = ON; PRAGMA foreign_keys = ON")?;
+    let transaction = connection.transaction()?;
+    let ids: Vec<ConversationId> = transaction
+        .prepare("SELECT id FROM conversations WHERE unkept_of IS NOT NULL")?
+        .query_map([], |row| row.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    for id in ids {
+        conversations::remove(&transaction, &id, at)?;
+    }
+    transaction.commit()?;
+    Ok(())
 }
 
 /// Whether a file is a whole database of this program that this version can read.

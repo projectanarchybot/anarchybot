@@ -3,7 +3,10 @@
 use rusqlite::{Connection, params};
 use serde::Serialize;
 
-use crate::{AgentId, ConversationId, MessageId, ProjectId, Store, StoreError};
+use crate::{
+    AgentId, ConversationId, MessageId, ProjectId, Store, StoreError,
+    fuzzy::{self, Vocabulary},
+};
 
 /// Results sent at most.
 pub(crate) const MOST: u32 = 30;
@@ -40,9 +43,19 @@ pub struct Found {
     pub after: String,
 }
 
+/// Which conversations a search looks in.
+#[derive(Debug, Clone, Default)]
+pub struct Within {
+    pub project_id: Option<ProjectId>,
+    pub except: Option<ConversationId>,
+    /// Only those this agent took part in.
+    pub of: Option<AgentId>,
+}
+
 impl Store {
     /// The messages with all the words of `text`, the last one by how it begins: the best of the
-    /// newest, the newest first. Of one project, or of all.
+    /// newest, the newest first. With few of those, also the ones with words close to them. Of one
+    /// project, or of all.
     ///
     /// # Errors
     ///
@@ -52,9 +65,24 @@ impl Store {
         text: &str,
         project_id: Option<ProjectId>,
     ) -> Result<Vec<Found>, StoreError> {
-        let Some(wanted) = query(text) else {
-            return Ok(Vec::new());
+        let within = Within {
+            project_id,
+            ..Within::default()
         };
+        self.search_within(text, within).await
+    }
+
+    /// [`Store::search`] in fewer conversations. What keeps nothing is in none.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn search_within(
+        &self,
+        text: &str,
+        within: Within,
+    ) -> Result<Vec<Found>, StoreError> {
+        let text = text.to_owned();
         self.read(move |connection| {
             // The index leads and goes from the newest back, which it does without sorting.
             let sql = "SELECT conversation_id, project_id, title, id, agent_id, at, piece FROM (
@@ -65,35 +93,50 @@ impl Store {
                     CROSS JOIN messages m ON m.seq = message_words.rowid
                     CROSS JOIN conversations c ON c.id = m.conversation_id
                     WHERE message_words MATCH ?1 AND (?2 IS NULL OR c.project_id = ?2)
+                        AND c.removed_at IS NULL AND c.unkept_of IS NULL
+                        AND (?8 IS NULL OR c.id <> ?8)
+                        AND (?9 IS NULL OR EXISTS (SELECT 1 FROM participants
+                            WHERE conversation_id = c.id AND agent_id = ?9))
                     ORDER BY message_words.rowid DESC LIMIT ?6
                 ) ORDER BY score, seq DESC LIMIT ?7";
             let mut statement = connection.prepare_cached(sql)?;
-            let parameters = params![
-                wanted,
-                project_id,
-                START.to_string(),
-                END.to_string(),
-                AROUND,
-                RANKED,
-                MOST
-            ];
-            let mut found = statement
-                .query_map(parameters, |row| {
-                    let piece: String = row.get(6)?;
-                    let (before, matched, after) = parts(&piece);
-                    Ok(Found {
-                        conversation_id: row.get(0)?,
-                        project_id: row.get(1)?,
-                        title: row.get(2)?,
-                        message_id: row.get(3)?,
-                        agent_id: row.get(4)?,
-                        at: row.get(5)?,
-                        before,
-                        matched,
-                        after,
-                    })
-                })?
-                .collect::<rusqlite::Result<Vec<_>>>()?;
+            let mut run = |wanted: &str| {
+                let parameters = params![
+                    wanted,
+                    within.project_id,
+                    START.to_string(),
+                    END.to_string(),
+                    AROUND,
+                    RANKED,
+                    MOST,
+                    within.except,
+                    within.of
+                ];
+                statement
+                    .query_map(parameters, |row| {
+                        let piece: String = row.get(6)?;
+                        let (before, matched, after) = parts(&piece);
+                        Ok(Found {
+                            conversation_id: row.get(0)?,
+                            project_id: row.get(1)?,
+                            title: row.get(2)?,
+                            message_id: row.get(3)?,
+                            agent_id: row.get(4)?,
+                            at: row.get(5)?,
+                            before,
+                            matched,
+                            after,
+                        })
+                    })?
+                    .collect()
+            };
+            let mut found = fuzzy::tolerant(
+                connection,
+                Vocabulary::Messages,
+                &text,
+                &mut run,
+                |one: &Found, other| one.message_id == other.message_id,
+            )?;
             found.sort_by_key(|one| std::cmp::Reverse(one.at));
             Ok(found)
         })
@@ -164,13 +207,17 @@ fn index_piece(connection: &Connection) -> Result<bool, StoreError> {
     Ok(upto.is_some())
 }
 
+/// The words of a search that count.
+pub(crate) fn words(text: &str) -> impl Iterator<Item = &str> {
+    text.split_whitespace()
+        .filter(|word| word.chars().any(char::is_alphanumeric))
+        .take(WORDS)
+}
+
 /// What is asked of the index for what the person typed. Each word is quoted, so that nothing typed
 /// is read as an instruction to it.
 pub(crate) fn query(text: &str) -> Option<String> {
-    let words: Vec<String> = text
-        .split_whitespace()
-        .filter(|word| word.chars().any(char::is_alphanumeric))
-        .take(WORDS)
+    let words: Vec<String> = words(text)
         .map(|word| format!("\"{}\"", word.replace('"', "\"\"")))
         .collect();
     (!words.is_empty()).then(|| format!("{}*", words.join(" ")))

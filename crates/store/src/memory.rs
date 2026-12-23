@@ -9,7 +9,8 @@ use serde::{Deserialize, Serialize};
 use crate::{
     AgentId, ConversationId, PageId, ProjectId, Store, StoreError,
     briefing::{self, Whose},
-    search::{AROUND, END, MOST, RANKED, START, parts, query},
+    fuzzy::{self, Vocabulary},
+    search::{AROUND, END, MOST, RANKED, START, parts},
 };
 
 /// Versions kept of each page, besides the current one.
@@ -205,7 +206,8 @@ impl Store {
         self.writer.write(change).await
     }
 
-    /// The pages with all the words of `text`, the last one by how it begins, the best first.
+    /// The pages with all the words of `text`, the last one by how it begins, the best first. With
+    /// few of those, also the ones with words close to them.
     ///
     /// # Errors
     ///
@@ -215,9 +217,7 @@ impl Store {
         project_id: ProjectId,
         text: &str,
     ) -> Result<Vec<PageFound>, StoreError> {
-        let Some(wanted) = query(text) else {
-            return Ok(Vec::new());
-        };
+        let text = text.to_owned();
         self.read(move |connection| {
             // A word in the title counts for much more than one in the text.
             let sql = "SELECT id, title, piece FROM (
@@ -230,27 +230,33 @@ impl Store {
                     ORDER BY memory_page_words.rowid DESC LIMIT ?6
                 ) ORDER BY score, title LIMIT ?7";
             let mut statement = connection.prepare_cached(sql)?;
-            let parameters = params![
-                wanted,
-                project_id,
-                START.to_string(),
-                END.to_string(),
-                AROUND,
-                RANKED,
-                MOST
-            ];
-            let found = statement.query_map(parameters, |row| {
-                let piece: String = row.get(2)?;
-                let (before, matched, after) = parts(&piece);
-                Ok(PageFound {
-                    id: row.get(0)?,
-                    title: row.get(1)?,
-                    before,
-                    matched,
-                    after,
-                })
-            })?;
-            Ok(found.collect::<Result<_, _>>()?)
+            let run = |wanted: &str| {
+                let parameters = params![
+                    wanted,
+                    project_id,
+                    START.to_string(),
+                    END.to_string(),
+                    AROUND,
+                    RANKED,
+                    MOST
+                ];
+                statement
+                    .query_map(parameters, |row| {
+                        let piece: String = row.get(2)?;
+                        let (before, matched, after) = parts(&piece);
+                        Ok(PageFound {
+                            id: row.get(0)?,
+                            title: row.get(1)?,
+                            before,
+                            matched,
+                            after,
+                        })
+                    })?
+                    .collect()
+            };
+            fuzzy::tolerant(connection, Vocabulary::Pages, &text, run, |one, other| {
+                one.id == other.id
+            })
         })
         .await
     }

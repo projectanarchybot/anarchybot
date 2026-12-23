@@ -2,9 +2,9 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 
 use crate::{
     Agent, AgentId, AgentTurn, Asked, ConversationId, CutBy, Down, Engine, Failure, FailureKind,
-    Interrupted, KeptBriefing, Line, Message, MessageId, ReadyToStart, Recalled, StartedTurn,
-    StepStatus, Store, StoreError, SwitchWhy, Switched, TurnEnd, TurnId, TurnResult, TurnState,
-    Via,
+    Interrupted, KeptBriefing, Line, Message, MessageId, PersonId, ReadyToStart, Recalled,
+    StartedTurn, StepStatus, Store, StoreError, SwitchWhy, Switched, TurnEnd, TurnId, TurnResult,
+    TurnState, Via,
     accounts::{self, model_of},
     agents::agent,
     approvals, asker, attachments, automations, board, briefing,
@@ -101,8 +101,10 @@ impl Store {
         &self,
         conversation_id: ConversationId,
         agent_id: AgentId,
+        person: PersonId,
         at: i64,
     ) -> Result<Option<ReadyToStart>, StoreError> {
+        let asker = person.to_string();
         self.read(move |connection| {
             let sql = "SELECT EXISTS (SELECT 1 FROM turns
                 WHERE conversation_id = ?1 AND state IN ('queued', 'running'))";
@@ -118,7 +120,7 @@ impl Store {
             let agent = agent(connection, &agent_id)?;
             let via = via(connection, &agent)?;
             let (session, briefing) =
-                match session(connection, &conversation_id, &agent, &via, None, at)? {
+                match session(connection, &conversation_id, &agent, &via, &asker, at)? {
                     Some(kept) => (Some(kept.session), kept.briefing),
                     None => (None, None),
                 };
@@ -638,7 +640,7 @@ fn begin(
     let kept = if apart || anew {
         None
     } else {
-        session(connection, &conversation_id, &agent, &via, Some(&asker), at)?
+        session(connection, &conversation_id, &agent, &via, &asker, at)?
     };
     let (session, seen, briefing) = match kept {
         Some(kept) => (Some(kept.session), Some(kept.seen), kept.briefing),
@@ -861,14 +863,14 @@ fn session(
     conversation_id: &ConversationId,
     agent: &Agent,
     via: &Via,
-    asker: Option<&str>,
+    asker: &str,
     at: i64,
 ) -> rusqlite::Result<Option<Session>> {
     // One that read the things of one person is not continued for another.
     let sql = format!(
         "SELECT session, seen, {} FROM sessions
             WHERE conversation_id = ?1 AND agent_id = ?2 AND engine = ?3 AND account = ?4
-                AND session <> '' AND (?5 IS NULL OR asker = ?5)",
+                AND session <> '' AND asker = ?5",
         briefing::COLUMNS
     );
     connection

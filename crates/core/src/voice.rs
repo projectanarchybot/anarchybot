@@ -5,7 +5,7 @@ use std::{
     sync::atomic::{AtomicBool, Ordering},
 };
 
-use anarchy_store::{Attachment, MessageId};
+use anarchy_store::{Attachment, MessageId, PersonId};
 use anarchy_voice::{Client, ClientError, Failure, Language, Speech, State, Status};
 
 use crate::{Core, CoreError, Event, Inner, Upload, log};
@@ -148,10 +148,16 @@ impl Core {
     ///
     /// # Errors
     ///
-    /// Fails when there is no such message or the voice cannot be run.
-    pub async fn speak(&self, id: MessageId, language: Language) -> Result<Speech, CoreError> {
+    /// Fails when there is no such message for that person or the voice cannot be run.
+    pub async fn speak(
+        &self,
+        person: PersonId,
+        id: MessageId,
+        language: Language,
+    ) -> Result<Speech, CoreError> {
+        let (conversation_id, text) = self.inner.store.message_text(id).await?;
+        self.reach(&person, &conversation_id)?;
         let client = self.inner.voice_client()?;
-        let text = self.inner.store.message_text(id).await?;
         Ok(client.speak(text, language).await?)
     }
 }

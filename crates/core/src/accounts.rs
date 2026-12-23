@@ -75,7 +75,7 @@ pub(crate) struct Accounts {
     probes: Mutex<HashMap<AccountId, (Instant, Probe)>>,
     /// One sign-in at a time for each engine.
     signing_in: [Mutex<()>; 2],
-    codex_models: OnceLock<Vec<String>>,
+    pub(crate) codex_models: OnceLock<Vec<String>>,
 }
 
 impl Accounts {
