@@ -47,7 +47,8 @@ test('a password written in the request reaches the page and nothing else', asyn
 
     await begin(page, `tool browser_open {"url":"${address}/"}`)
     await press(page, 'Autorizar')
-    await expect(page.locator('article').last()).toContainText('esperando')
+    // The first use also starts the browser of the bot, which a busy machine of Windows takes long to do.
+    await expect(page.locator('article').last()).toContainText('esperando', { timeout: 30_000 })
 
     await say(page, 'tool site_sign_in {}')
     const asking = page.getByRole('region', { name: `Entrar em ${address}` })
