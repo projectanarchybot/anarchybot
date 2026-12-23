@@ -169,17 +169,18 @@
           {#if draft.saving.failure}<div class="flex-none px-6 pt-2"><Alert>{draft.saving.failure}</Alert></div>{/if}
           <div class="relative min-h-0 flex-1">
             <FlowCanvas {workspace} steps={draft.steps} {run} chosen={draft.chosen} onchoose={(index) => (draft.chosen = index)} onput={changes ? put : undefined} />
-            {#if changes && main}
-              <div class="pointer-events-none absolute right-6 bottom-6 left-6 flex flex-wrap items-center gap-2">
-                <a class="pointer-events-auto flex min-h-13 items-center gap-2.5 rounded-full surface py-2 pr-5 pl-3" href={newConversationHref(main.id)}>
-                  <Bot agent={main} size={32} state="listening" still />{t.flows.help}
-                </a>
-                {#if draft.steps.length < MOST_STEPS}
-                  <Button class="pointer-events-auto h-11 surface px-4.5" onclick={() => put(main.id)}>{t.flows.more}</Button>
-                {/if}
-              </div>
-            {/if}
           </div>
+          <!-- Under the path, never over it: on a narrow screen it would hide a step. -->
+          {#if changes && main}
+            <div class="flex flex-none flex-wrap items-center gap-2 px-6 pt-2 pb-6">
+              <a class="flex min-h-13 items-center gap-2.5 rounded-full surface py-2 pr-5 pl-3" href={newConversationHref(main.id)}>
+                <Bot agent={main} size={32} state="listening" still />{t.flows.help}
+              </a>
+              {#if draft.steps.length < MOST_STEPS}
+                <Button class="h-11 surface px-4.5" onclick={() => put(main.id)}>{t.flows.more}</Button>
+              {/if}
+            </div>
+          {/if}
         {:else}
           <div class="min-h-0 flex-1 overflow-y-auto p-6">
             {#if flows && ordered.length === 0}<p class="pb-4 text-muted">{t.flows.none}</p>{/if}

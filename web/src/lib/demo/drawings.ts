@@ -122,7 +122,6 @@ export const drawnWorkspace: Workspace = {
   ...dayWorkspace,
   conversations: [...dayWorkspace.conversations, { id: 'aniversario', title: 'Aniversário do Théo', agentIds: ['dora'], latest: 'Espera você', waiting: 1 }],
   requests: [
-    ...dayWorkspace.requests,
     { conversationId: 'aniversario', projectId: 'casa', title: 'Aniversário do Théo', messageId: 'festa-2', agentId: 'dora', at: at(9, 3), approval: whichParty },
   ],
   runs: [running(drawnFlows[0]!, 'viagem', 1, false), running(drawnFlows[1]!, 'aniversario', 1, true)],

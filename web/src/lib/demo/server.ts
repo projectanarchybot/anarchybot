@@ -152,7 +152,8 @@ export class DemoServer implements Connection {
       return
     }
     if (scene === 'hours' || scene === 'paths') {
-      this.#workspace = drawnWorkspace
+      // The drawing of Rotinas has nothing waiting for the person.
+      this.#workspace = scene === 'hours' ? { ...drawnWorkspace, requests: [], runs: [] } : drawnWorkspace
       this.#flows = drawnFlows
       this.#routines = scene === 'hours' ? drawnRoutines() : drawnMonthly
       return

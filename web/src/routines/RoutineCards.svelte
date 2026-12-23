@@ -5,6 +5,7 @@
   import { routineHref } from '../lib/route'
   import Bot from '../ui/Bot.svelte'
   import Icon from '../ui/Icon.svelte'
+  import { stateOf } from './day'
   import RoutineSwitch from './RoutineSwitch.svelte'
   import { briefWhen, cardStanding } from './words'
 
@@ -28,7 +29,7 @@
           aria-current={current ? 'page' : undefined}
         >
           <span class="flex items-center gap-3 pr-14">
-            <span class={['flex-none', !routine.on && 'opacity-60']}><Bot {agent} size={44} state={routine.on ? 'resting' : undefined} still /></span>
+            <span class={['flex-none', !routine.on && 'opacity-60']}><Bot {agent} size={44} state={routine.on ? stateOf(routine, now()) : undefined} still /></span>
             <span class="flex min-w-0 flex-col">
               <span class="truncate text-13 leading-[18px] text-muted">{agent.name}</span>
               <span class="truncate text-16 leading-[22px] font-semibold">{routine.name}</span>

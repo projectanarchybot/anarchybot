@@ -23,7 +23,7 @@ function runsOn(when: When, date: Date): boolean {
   return date.getDate() === Math.min(when.monthDay, last)
 }
 
-function stateOf({ runs: [latest] }: Routine, now: number): BotState {
+export function stateOf({ runs: [latest] }: Routine, now: number): BotState {
   if (latest?.status === 'running' || latest?.status === 'queued') return 'working'
   return latest?.status === 'done' && daysBetween(latest.at, now) === 0 ? 'done' : 'resting'
 }

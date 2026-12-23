@@ -83,7 +83,7 @@ export function cardStanding(routine: Routine, now: number): Standing {
   if (daysBetween(next, now) !== 0) return say(moment(next, now))
   const minutes = minutesUntil(next, now)
   if (minutes >= 3 * HOUR) return say(capitalized(t.today))
-  return say(minutes < HOUR ? t.routinesPage.inMinutes(minutes) : t.routinesPage.inHours(Math.floor(minutes / HOUR)))
+  return say(minutes < HOUR ? t.routinesPage.inMinutes(Math.max(1, minutes)) : t.routinesPage.inHours(Math.floor(minutes / HOUR)))
 }
 
 /** What the list says at the end of a row. */
