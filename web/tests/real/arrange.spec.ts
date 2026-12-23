@@ -8,6 +8,9 @@ const chats = (page: Page) => page.evaluate(() => (location.hash = '#/conversas'
 test('what is pinned in one tab is seen in the other, and a move asked in words is undone', async ({ page, context, server }) => {
   const problems = problemsOf(page)
   await meetAssistant(page, server)
+  // Loading the page again before the main bot exists would lose the asking for it.
+  await chats(page)
+  await inOrder(botList(page), ['Lia'])
   // Where the form of a new bot opens what it made.
   await enter(page, server)
   await createAgent(page, 'Nina')
