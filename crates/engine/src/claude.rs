@@ -40,6 +40,10 @@ pub struct ClaudeOptions {
     /// Added to the system prompt of a new process. It grows while the team works, so one already
     /// running keeps what it started with.
     pub memory: String,
+    /// Whose memory that is. A process told one person's serves no other's turn.
+    pub whose: String,
+    /// The session is never written to disk, so it lasts only as long as the process.
+    pub ephemeral: bool,
     /// Built-in tools the model may use. Empty means none.
     pub tools: Vec<String>,
     /// Tools of our own, which the process asks us to use. They cost nothing when there are none.
@@ -61,6 +65,7 @@ impl ClaudeOptions {
             && self.launch == other.launch
             && self.model == other.model
             && self.system_prompt == other.system_prompt
+            && self.whose == other.whose
             && self.tools == other.tools
             && self.offered == other.offered
             && self.read_also == other.read_also
@@ -166,6 +171,9 @@ impl ClaudeConversation {
         let mut args = args.to_vec();
         for folder in &read_also {
             args.extend(["--add-dir", folder]);
+        }
+        if options.ephemeral {
+            args.push("--no-session-persistence");
         }
         let process = CliProcess::spawn(&launch, &args)?;
         if !options.offered.is_empty() {

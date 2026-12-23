@@ -2,7 +2,7 @@
 
 use std::time::{Duration, Instant};
 
-use anarchy_store::{AgentId, ConversationId};
+use anarchy_store::{AgentId, ConversationId, PersonId};
 use uuid::Uuid;
 
 use crate::{Core, CoreError, answering, now};
@@ -24,12 +24,18 @@ pub(crate) struct Warm {
 
 impl Core {
     /// Called when the person begins to write in a conversation. Starts, once, the process of the
-    /// agent that would answer `text`, unless it is busy.
+    /// agent that would answer `text`, unless it is busy. What it is told of the memory is that of
+    /// `person`, who is writing.
     ///
     /// # Errors
     ///
     /// Fails when there is no such conversation, or the tool cannot be started.
-    pub async fn warm(&self, conversation_id: ConversationId, text: &str) -> Result<(), CoreError> {
+    pub async fn warm(
+        &self,
+        conversation_id: ConversationId,
+        text: &str,
+        person: PersonId,
+    ) -> Result<(), CoreError> {
         let inner = &self.inner;
         let store = &inner.store;
         let (conversation, agents, last) = tokio::try_join!(
@@ -54,7 +60,7 @@ impl Core {
             return Ok(());
         };
         let toolbox = inner
-            .toolbox(&ready.agent, &conversation_id, false, None)
+            .toolbox(&ready.agent, &conversation_id, false, None, Some(person))
             .await;
         let files = inner.files.of(&conversation_id);
         inner

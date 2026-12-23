@@ -23,7 +23,7 @@ use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 use crate::{
-    assemble::{Proposal, coordinate},
+    assemble::{Taker, coordinate},
     gate::{converse, stopped},
     prompt,
     toolbox::Toolbox,
@@ -129,6 +129,8 @@ impl Engines {
                 let options = ClaudeOptions {
                     offered: draft.toolbox.offered(),
                     memory: draft.toolbox.brief().to_owned(),
+                    whose: draft.toolbox.whose().to_owned(),
+                    ephemeral: draft.toolbox.keeps_nothing(),
                     ..self.claude_options(
                         access,
                         &turn.agent,
@@ -169,6 +171,7 @@ impl Engines {
                 let options = CodexOptions {
                     offered: draft.toolbox.offered(),
                     provider: access.provider.clone(),
+                    ephemeral: draft.toolbox.keeps_nothing(),
                     ..codex_options(
                         &turn.agent,
                         draft.toolbox.brief(),
@@ -199,7 +202,7 @@ impl Engines {
         }
     }
 
-    /// Runs the one turn of the coordinator: a process of its own, with no tool but ours.
+    /// Runs one turn that is in no conversation: a process of its own, with no tool but ours.
     #[expect(
         clippy::too_many_arguments,
         reason = "one call, and nothing to group them by"
@@ -212,7 +215,7 @@ impl Engines {
         tool: OfferedTool,
         folder: &Path,
         goal: &str,
-        proposal: &mut Proposal,
+        taker: &mut impl Taker,
         stop: &CancellationToken,
     ) -> Result<TurnOutcome, EngineError> {
         let engine = access.engine;
@@ -227,6 +230,8 @@ impl Engines {
                     model: model.to_owned(),
                     system_prompt: system.to_owned(),
                     memory: String::new(),
+                    whose: String::new(),
+                    ephemeral: true,
                     tools: Vec::new(),
                     offered,
                     read_also: Vec::new(),
@@ -234,7 +239,7 @@ impl Engines {
                     resume: false,
                 };
                 let mut conversation = ClaudeConversation::start(options)?;
-                coordinate(&mut conversation, goal, proposal, stop).await
+                coordinate(&mut conversation, goal, taker, stop).await
             }
             Engine::Codex => {
                 let options = CodexOptions {
@@ -247,10 +252,11 @@ impl Engines {
                     web: false,
                     offered,
                     read_also: Vec::new(),
+                    ephemeral: true,
                 };
                 let server = self.codex(access).await?;
                 let mut conversation = server.open(folder, &options).await?;
-                coordinate(&mut conversation, goal, proposal, stop).await
+                coordinate(&mut conversation, goal, taker, stop).await
             }
         }
     }
@@ -283,6 +289,8 @@ impl Engines {
                 let options = ClaudeOptions {
                     offered: toolbox.offered(),
                     memory: toolbox.brief().to_owned(),
+                    whose: toolbox.whose().to_owned(),
+                    ephemeral: toolbox.keeps_nothing(),
                     ..self.claude_options(
                         access,
                         &agent,
@@ -339,6 +347,8 @@ impl Engines {
             model: profile.model.clone(),
             system_prompt: prompt::instructions(agent),
             memory: String::new(),
+            whose: String::new(),
+            ephemeral: false,
             tools: claude_tools(profile),
             offered: Arc::default(),
             // Given from the start, so that a first attachment restarts no process.
@@ -406,6 +416,7 @@ fn codex_options(agent: &Agent, memory: &str, session: Option<&str>, files: &Pat
         offered: Arc::default(),
         provider: None,
         read_also: tools.files.then(|| files.to_owned()).into_iter().collect(),
+        ephemeral: false,
     }
 }
 

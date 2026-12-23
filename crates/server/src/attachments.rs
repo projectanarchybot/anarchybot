@@ -3,7 +3,7 @@
 use std::{fmt::Write as _, io, sync::Arc};
 
 use anarchy_core::{CoreError, LARGEST_FILE, Who};
-use anarchy_store::{AttachmentId, AttachmentKind, ConversationId, PersonId, StoreError};
+use anarchy_store::{AttachmentId, AttachmentKind, ConversationId, ItemId, PersonId, StoreError};
 use axum::{
     Extension,
     body::Body,
@@ -59,6 +59,7 @@ async fn receive(
     by: PersonId,
     body: Body,
 ) -> Result<Option<String>, CoreError> {
+    app.core.reach(&by, &conversation)?;
     let mut upload = app.core.upload(conversation, &name, by).await?;
     let mut pieces = body.into_data_stream();
     while let Some(piece) = pieces.next().await {
@@ -75,33 +76,63 @@ async fn receive(
 
 pub(crate) async fn download(
     State(app): State<Arc<App>>,
+    Extension(who): Extension<Who>,
     Path(id): Path<AttachmentId>,
 ) -> Response {
     let opened = async {
-        let (attachment, path) = app.core.attachment(id).await?;
+        let (attachment, path) = app.core.attachment(&who.person, id).await?;
         let file = File::open(path).await?;
         Ok::<_, CoreError>((attachment, file))
     };
-    let (attachment, file) = match opened.await {
-        Ok(opened) => opened,
-        Err(error) => return refuse(&error),
+    match opened.await {
+        Ok((attachment, file)) => serve(
+            (&attachment.name, &attachment.extension),
+            (attachment.kind, attachment.bytes),
+            file,
+        ),
+        Err(error) => refuse(&error),
+    }
+}
+
+/// The file of a document the person keeps.
+pub(crate) async fn document(
+    State(app): State<Arc<App>>,
+    Extension(who): Extension<Who>,
+    Path(id): Path<ItemId>,
+) -> Response {
+    let opened = async {
+        let (document, path) = app.core.document(who.sight(), id).await?;
+        let file = File::open(path).await?;
+        Ok::<_, CoreError>((document, file))
     };
+    match opened.await {
+        Ok((document, file)) => serve(
+            (&document.name, &document.extension),
+            (document.kind, document.bytes),
+            file,
+        ),
+        Err(error) => refuse(&error),
+    }
+}
+
+fn serve(
+    (name, extension): (&str, &str),
+    (kind, bytes): (AttachmentKind, i64),
+    file: File,
+) -> Response {
     // Only what cannot carry a script is shown in place.
-    let (kind, disposition) = match attachment.kind {
-        AttachmentKind::Image => (image_type(&attachment.extension), "inline"),
+    let (kind, disposition) = match kind {
+        AttachmentKind::Image => (image_type(extension), "inline"),
         AttachmentKind::Text | AttachmentKind::Other => ("application/octet-stream", "attachment"),
     };
-    let disposition = format!(
-        "{disposition}; filename*=UTF-8''{}",
-        encoded(&attachment.name)
-    );
+    let disposition = format!("{disposition}; filename*=UTF-8''{}", encoded(name));
     // Only letters, digits and `%` can be in the name, so the value is always valid.
     let disposition = HeaderValue::from_str(&disposition)
         .unwrap_or_else(|_| HeaderValue::from_static("attachment"));
     let headers = [
         (header::CONTENT_TYPE, HeaderValue::from_static(kind)),
         (header::CONTENT_DISPOSITION, disposition),
-        (header::CONTENT_LENGTH, HeaderValue::from(attachment.bytes)),
+        (header::CONTENT_LENGTH, HeaderValue::from(bytes)),
         (
             header::CONTENT_SECURITY_POLICY,
             HeaderValue::from_static(NOTHING_RUNS),

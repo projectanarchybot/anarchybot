@@ -1,6 +1,6 @@
 //! Which browsers may talk to the server, known by the hash of the token each one holds.
 
-use anarchy_store::{Browser, BrowserId, PersonId, Role};
+use anarchy_store::{Browser, BrowserId, PersonId, Role, Sight};
 
 use crate::{Core, CoreError, now};
 
@@ -22,6 +22,12 @@ impl Who {
     #[must_use]
     pub fn other_than_owner(&self) -> Option<PersonId> {
         (!self.person.is_owner()).then(|| self.person.clone())
+    }
+
+    /// What they see of what is a person's own: whoever only reads has nothing of their own.
+    #[must_use]
+    pub fn sight(&self) -> Sight {
+        (self.role != Role::Viewer).then(|| self.person.clone())
     }
 }
 

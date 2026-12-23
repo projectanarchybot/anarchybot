@@ -1,5 +1,5 @@
 /** The memory of the approved drawing, and what asking about it does in the demo. */
-import { Refusal, type Memory, type MemoryPage, type MemoryQuestion, type Note, type PageFound, type PageVersion, type Proposal } from '../protocol'
+import { Refusal, type Fact, type KnownQuestion, type Memory, type MemoryPage, type MemoryQuestion, type Note, type PageFound, type PageVersion, type Proposal } from '../protocol'
 import { at, yesterday } from './data'
 import { plain } from './search'
 import { replaced, without } from './settings'
@@ -64,6 +64,25 @@ const demoProposals: Proposal[] = [
   },
 ]
 
+const fact = (id: string, text: string, subject: Fact['subject'], confirmed: boolean): Fact => ({
+  id,
+  agentId: 'nina',
+  text,
+  subject,
+  origin: confirmed ? 'told' : 'guess',
+  confirmed,
+  pinned: false,
+  everyone: true,
+  shared: false,
+  archived: false,
+  at: yesterday(10),
+})
+
+const demoFacts: Fact[] = [
+  fact('fato-cafe', 'Prefere café sem açúcar.', 'way', true),
+  fact('fato-reuniao', 'A reunião da equipe é às segundas de manhã.', 'work', false),
+]
+
 const noted = (agentId: string, count: number): [string, Note[]] => [
   agentId,
   Array.from({ length: count }, (_, index) => ({ id: `${agentId}-${index}`, text: `Nota ${index + 1}: rodar os testes da cobrança.`, at: yesterday(10) })),
@@ -82,6 +101,26 @@ export class DemoMemory {
 
   get waiting(): number {
     return this.#proposals.length
+  }
+
+  /** What is known of the person, invented. Nothing about them changes in the demonstration. */
+  known(question: KnownQuestion): unknown {
+    switch (question.type) {
+      case 'facts':
+        return question.archived || question.page ? [] : demoFacts
+      case 'memoryFindings':
+        return { list: [], off: false }
+      case 'privateConversations':
+      case 'factHistory':
+        return []
+      case 'importMemory':
+        return 0
+      // It would answer with the thing made of a file, and the demonstration keeps no files.
+      case 'keepDocument':
+        throw new Refusal('invalid')
+      default:
+        return undefined
+    }
   }
 
   answer(question: MemoryQuestion): unknown {

@@ -1,0 +1,361 @@
+//! What the bots know of each person, one sentence at a time: the list the person reads and
+//! corrects, what was before, and what fades for not being used.
+//!
+//! Every read and write takes who is looking ([`Sight`]): what a person told is theirs, and an id
+//! of another's memory is an id that does not exist.
+
+use rusqlite::{Connection, OptionalExtension, Row, params};
+use serde::Serialize;
+
+use crate::{
+    AgentId, ConversationId, FactSubject, Learned, NoteId, Sight, Source, Store, StoreError,
+    items::SEEN,
+};
+
+const DAY: i64 = 24 * 60 * 60 * 1000;
+/// The rule of forgetting. A memory nobody found, confirmed or changed for this long goes to the
+/// archive: a supposed one after three months, a confirmed one after a year. A pinned one, and a
+/// confirmed one about health (where allergies are), never does. Nothing is deleted: it comes back
+/// by a command, or when a search finds it again.
+const SUPPOSED_STAYS: i64 = 90 * DAY;
+const CONFIRMED_STAYS: i64 = 365 * DAY;
+/// Characters of what is pinned that may go in what every bot is told, of one person's reach.
+pub const PIN_ROOM: usize = 600;
+/// Former values kept of one memory.
+const KEPT_FORMER: u32 = 20;
+/// Memories in a page of the list.
+const PAGE: u32 = 100;
+
+/// A sentence the bots know.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Fact {
+    pub id: NoteId,
+    pub agent_id: AgentId,
+    pub text: String,
+    pub subject: FactSubject,
+    pub origin: Learned,
+    /// The person said or accepted it. Otherwise a bot only supposed it.
+    pub confirmed: bool,
+    pub pinned: bool,
+    /// Every bot is told of it, not only the one that kept it.
+    pub everyone: bool,
+    /// Everybody's, not of the person alone.
+    pub shared: bool,
+    pub archived: bool,
+    pub at: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub conversation: Option<Source>,
+}
+
+/// What a memory was, and between when.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Former {
+    pub text: String,
+    pub since: i64,
+    pub until: i64,
+}
+
+impl Store {
+    /// A page of what is known, by subject and the latest first; the archive when `archived`.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn facts(
+        &self,
+        sight: Sight,
+        archived: bool,
+        page: u32,
+    ) -> Result<Vec<Fact>, StoreError> {
+        self.read(move |connection| {
+            let sql = format!(
+                "SELECT n.id, n.agent_id, n.text, n.subject, n.origin, n.confirmed, n.pinned,
+                    n.everyone, n.owner IS NULL, n.archived_at IS NOT NULL, n.at, c.id, c.title
+                FROM memory_notes n LEFT JOIN conversations c
+                    ON c.id = n.conversation_id AND c.removed_at IS NULL
+                WHERE {SEEN} AND (n.archived_at IS NOT NULL) = ?2
+                ORDER BY n.subject, n.at DESC, n.seq DESC LIMIT ?3 OFFSET ?4"
+            );
+            let offset = page.saturating_mul(PAGE);
+            let facts = connection
+                .prepare_cached(&sql)?
+                .query_map(params![sight, archived, PAGE, offset], read_fact)?
+                .collect::<rusqlite::Result<_>>()?;
+            Ok(facts)
+        })
+        .await
+    }
+
+    /// Writes a memory again as the person says it is, keeping what it was before with its dates.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the person sees no such memory, or it is pinned and no longer fits.
+    pub async fn correct_fact(
+        &self,
+        sight: Sight,
+        id: NoteId,
+        text: String,
+        subject: Option<FactSubject>,
+        at: i64,
+    ) -> Result<(), StoreError> {
+        let change = move |connection: &Connection| {
+            let current = seen(connection, sight.as_ref(), &id)?;
+            if current.text != text {
+                if current.pinned {
+                    pin_fits(connection, sight.as_ref(), &id, &text)?;
+                }
+                keep_former(connection, &id, &current.text, current.since, at)?;
+            }
+            let sql = "UPDATE memory_notes SET text = ?2, subject = coalesce(?3, subject),
+                    at = CASE WHEN text = ?2 THEN at ELSE ?4 END,
+                    origin = CASE WHEN text = ?2 THEN origin ELSE ?5 END,
+                    confirmed = 1, used_at = ?4, archived_at = NULL
+                WHERE id = ?1";
+            connection.prepare_cached(sql)?.execute(params![
+                id,
+                text,
+                subject,
+                at,
+                Learned::Correction
+            ])?;
+            Ok(())
+        };
+        self.writer.write(change).await
+    }
+
+    /// Pins a memory, so that every bot is always told of it, or lets it be.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the person sees no such memory, or there is no room left among the pinned.
+    pub async fn pin_fact(
+        &self,
+        sight: Sight,
+        id: NoteId,
+        pinned: bool,
+        at: i64,
+    ) -> Result<(), StoreError> {
+        let change = move |connection: &Connection| {
+            let current = seen(connection, sight.as_ref(), &id)?;
+            if pinned && !current.pinned {
+                pin_fits(connection, sight.as_ref(), &id, &current.text)?;
+            }
+            let sql = "UPDATE memory_notes SET pinned = ?2, used_at = ?3,
+                    archived_at = CASE WHEN ?2 THEN NULL ELSE archived_at END
+                WHERE id = ?1";
+            connection
+                .prepare_cached(sql)?
+                .execute(params![id, pinned, at])?;
+            Ok(())
+        };
+        self.writer.write(change).await
+    }
+
+    /// Says a supposed memory is so.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the person sees no such memory.
+    pub async fn confirm_fact(&self, sight: Sight, id: NoteId, at: i64) -> Result<(), StoreError> {
+        self.touch_fact(sight, id, "confirmed = 1", at).await
+    }
+
+    /// Brings a memory back from the archive.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the person sees no such memory.
+    pub async fn restore_fact(&self, sight: Sight, id: NoteId, at: i64) -> Result<(), StoreError> {
+        self.touch_fact(sight, id, "archived_at = NULL", at).await
+    }
+
+    async fn touch_fact(
+        &self,
+        sight: Sight,
+        id: NoteId,
+        also: &'static str,
+        at: i64,
+    ) -> Result<(), StoreError> {
+        let change = move |connection: &Connection| {
+            seen(connection, sight.as_ref(), &id)?;
+            let sql = format!("UPDATE memory_notes SET used_at = ?2, {also} WHERE id = ?1");
+            connection.prepare_cached(&sql)?.execute(params![id, at])?;
+            Ok(())
+        };
+        self.writer.write(change).await
+    }
+
+    /// What a memory was before, the latest first.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the person sees no such memory.
+    pub async fn fact_history(&self, sight: Sight, id: NoteId) -> Result<Vec<Former>, StoreError> {
+        self.read(move |connection| {
+            seen(connection, sight.as_ref(), &id)?;
+            let sql = "SELECT text, since, until FROM memory_former WHERE note_id = ?1
+                ORDER BY seq DESC";
+            let former = connection
+                .prepare_cached(sql)?
+                .query_map([&id], |row| {
+                    Ok(Former {
+                        text: row.get(0)?,
+                        since: row.get(1)?,
+                        until: row.get(2)?,
+                    })
+                })?
+                .collect::<rusqlite::Result<_>>()?;
+            Ok(former)
+        })
+        .await
+    }
+
+    /// What the memories a bot reaches were before, each with what it is now.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn former_facts(
+        &self,
+        sight: Sight,
+        agent_id: AgentId,
+    ) -> Result<Vec<(String, Former)>, StoreError> {
+        self.read(move |connection| {
+            let sql = format!(
+                "SELECT n.text, f.text, f.since, f.until FROM memory_former f
+                JOIN memory_notes n ON n.id = f.note_id
+                WHERE {SEEN} AND (n.agent_id = ?2 OR n.everyone OR n.pinned)
+                ORDER BY f.seq DESC"
+            );
+            let former = connection
+                .prepare_cached(&sql)?
+                .query_map(params![sight, agent_id], |row| {
+                    let former = Former {
+                        text: row.get(1)?,
+                        since: row.get(2)?,
+                        until: row.get(3)?,
+                    };
+                    Ok((row.get(0)?, former))
+                })?
+                .collect::<rusqlite::Result<_>>()?;
+            Ok(former)
+        })
+        .await
+    }
+
+    /// Notes that these memories were found again, which brings the archived ones back. Nobody
+    /// waits for it.
+    pub fn found_facts(&self, ids: Vec<NoteId>, at: i64) {
+        self.writer.write_later(move |connection| {
+            let sql = "UPDATE memory_notes SET used_at = ?2, archived_at = NULL WHERE id = ?1";
+            let mut update = connection.prepare_cached(sql)?;
+            for id in ids {
+                update.execute(params![id, at])?;
+            }
+            Ok(())
+        });
+    }
+}
+
+/// Sends to the archive what was not used for too long.
+pub(crate) fn archive_unused(connection: &Connection, at: i64) -> rusqlite::Result<()> {
+    let sql = "UPDATE memory_notes SET archived_at = ?1
+        WHERE archived_at IS NULL AND NOT pinned AND NOT (confirmed AND subject = 'health')
+            AND used_at < ?1 - CASE WHEN confirmed THEN ?3 ELSE ?2 END";
+    connection
+        .prepare_cached(sql)?
+        .execute(params![at, SUPPOSED_STAYS, CONFIRMED_STAYS])?;
+    Ok(())
+}
+
+/// Keeps what a memory said from `since` to `until`.
+pub(crate) fn keep_former(
+    connection: &Connection,
+    id: &NoteId,
+    text: &str,
+    since: i64,
+    until: i64,
+) -> rusqlite::Result<()> {
+    let sql = "INSERT INTO memory_former (note_id, text, since, until) VALUES (?1, ?2, ?3, ?4)";
+    connection
+        .prepare_cached(sql)?
+        .execute(params![id, text, since, until])?;
+    let sql = "DELETE FROM memory_former WHERE note_id = ?1 AND seq <= (
+        SELECT seq FROM memory_former WHERE note_id = ?1 ORDER BY seq DESC LIMIT 1 OFFSET ?2)";
+    connection
+        .prepare_cached(sql)?
+        .execute(params![id, KEPT_FORMER])?;
+    Ok(())
+}
+
+/// What a change needs to know of a memory.
+pub(crate) struct Current {
+    pub(crate) text: String,
+    pub(crate) since: i64,
+    pinned: bool,
+}
+
+pub(crate) fn seen(
+    connection: &Connection,
+    sight: Option<&crate::PersonId>,
+    id: &NoteId,
+) -> Result<Current, StoreError> {
+    let sql = format!("SELECT text, at, pinned FROM memory_notes WHERE id = ?2 AND {SEEN}");
+    connection
+        .prepare_cached(&sql)?
+        .query_row(params![sight, id], |row| {
+            Ok(Current {
+                text: row.get(0)?,
+                since: row.get(1)?,
+                pinned: row.get(2)?,
+            })
+        })
+        .optional()?
+        .ok_or(StoreError::NotFound("memory"))
+}
+
+/// Refuses a pinned text that would not fit with the others the person is told of.
+fn pin_fits(
+    connection: &Connection,
+    sight: Option<&crate::PersonId>,
+    id: &NoteId,
+    text: &str,
+) -> Result<(), StoreError> {
+    let sql = format!(
+        "SELECT ifnull(sum(length(text)), 0) FROM memory_notes
+        WHERE {SEEN} AND pinned AND id <> ?2"
+    );
+    let used: usize = connection
+        .prepare_cached(&sql)?
+        .query_row(params![sight, id], |row| row.get(0))?;
+    if used + text.chars().count() > PIN_ROOM {
+        return Err(StoreError::NoRoom("pinned memories"));
+    }
+    Ok(())
+}
+
+fn read_fact(row: &Row<'_>) -> rusqlite::Result<Fact> {
+    let conversation: Option<ConversationId> = row.get(11)?;
+    Ok(Fact {
+        id: row.get(0)?,
+        agent_id: row.get(1)?,
+        text: row.get(2)?,
+        subject: row.get(3)?,
+        origin: row.get(4)?,
+        confirmed: row.get(5)?,
+        pinned: row.get(6)?,
+        everyone: row.get(7)?,
+        shared: row.get(8)?,
+        archived: row.get(9)?,
+        at: row.get(10)?,
+        conversation: match conversation {
+            Some(id) => Some(Source {
+                id,
+                title: row.get(12)?,
+            }),
+            None => None,
+        },
+    })
+}

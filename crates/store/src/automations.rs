@@ -19,6 +19,7 @@ use crate::{
     items::{json, written},
     proposals::MOST_WAITING,
     routines::sealed_address,
+    unkept,
 };
 
 /// The events there are. Their names are kept in the database.
@@ -883,6 +884,12 @@ fn offer(
         .owner
         .is_some_and(|owner| owner != listener.person_id);
     if others || !carries(data, &listener.with) || !holds(data, listener.only_if.as_ref()) {
+        return Ok(());
+    }
+    // Nothing of a conversation that keeps nothing leaves it.
+    if let Some(conversation) = happening.conversation
+        && unkept::is_unkept(connection, conversation)?
+    {
         return Ok(());
     }
     let mut chain = match happening.conversation {

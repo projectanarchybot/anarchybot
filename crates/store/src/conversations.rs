@@ -44,25 +44,7 @@ impl Store {
         answering: Vec<AgentId>,
     ) -> Result<bool, StoreError> {
         let change = move |connection: &Connection| {
-            let Conversation {
-                id,
-                project_id,
-                title,
-                agent_ids,
-            } = conversation;
-            // The message may have arrived in another one, which would leave this one empty.
-            let sql = "SELECT EXISTS (SELECT 1 FROM messages WHERE id = ?1)";
-            if connection.query_row(sql, [&message.id], |row| row.get(0))? {
-                return Ok(false);
-            }
-            if !insert(connection, &id, &project_id, &title, message.at)? {
-                return Ok(false);
-            }
-            for agent_id in &agent_ids {
-                join(connection, &id, agent_id)?;
-            }
-            receive(connection, &id, &message, &answering, author(&message))?;
-            Ok(true)
+            create(connection, conversation, &message, &answering, None)
         };
         self.writer.write(change).await
     }
@@ -142,7 +124,7 @@ impl Store {
                 "DELETE FROM handoffs WHERE turn IN
                     (SELECT id FROM turns WHERE conversation_id = ?1)",
                 "DELETE FROM turns WHERE conversation_id = ?1 AND state IN ('queued', 'limit', 'paused')",
-                "UPDATE turns SET failure = NULL, failure_message = NULL
+                "UPDATE turns SET failure = NULL, failure_message = NULL, wake = NULL
                     WHERE conversation_id = ?1",
                 "DELETE FROM flow_runs WHERE conversation_id = ?1",
                 "DELETE FROM waits WHERE conversation_id = ?1",
@@ -183,38 +165,8 @@ impl Store {
         &self,
         project_id: ProjectId,
     ) -> Result<Vec<ConversationSummary>, StoreError> {
-        self.read(move |connection| {
-            let sql = "SELECT c.id, c.title, c.updated_at, m.agent_id, substr(m.text, 1, ?2),
-                    (SELECT count(*) FROM approvals a
-                        WHERE a.answer IS NULL AND a.conversation_id = c.id),
-                    c.folder_id
-                FROM conversations c LEFT JOIN messages m
-                    ON m.seq = (SELECT seq FROM messages WHERE conversation_id = c.id
-                        AND text <> '' ORDER BY seq DESC LIMIT 1)
-                WHERE c.project_id = ?1 AND c.removed_at IS NULL
-                ORDER BY c.updated_at DESC, c.rowid DESC";
-            let mut query = connection.prepare_cached(sql)?;
-            let mut rows = query.query(params![project_id, PREVIEW_CHARS])?;
-            let mut summaries = Vec::new();
-            while let Some(row) = rows.next()? {
-                let id = row.get(0)?;
-                let author = row.get(3)?;
-                summaries.push(ConversationSummary {
-                    waiting: row.get(5)?,
-                    latest: row.get::<_, Option<String>>(4)?.map(|text| (author, text)),
-                    updated_at: row.get(2)?,
-                    folder_id: row.get(6)?,
-                    conversation: Conversation {
-                        agent_ids: participants(connection, &id)?,
-                        project_id: project_id.clone(),
-                        title: row.get(1)?,
-                        id,
-                    },
-                });
-            }
-            Ok(summaries)
-        })
-        .await
+        self.read(move |connection| Ok(summaries(connection, &project_id, None)?))
+            .await
     }
 
     /// # Errors
@@ -319,6 +271,40 @@ impl Store {
     }
 }
 
+/// Makes a conversation with its first message. One of `unkept_of` keeps nothing.
+pub(crate) fn create(
+    connection: &Connection,
+    conversation: Conversation,
+    message: &NewMessage,
+    answering: &[AgentId],
+    unkept_of: Option<&PersonId>,
+) -> Result<bool, StoreError> {
+    let Conversation {
+        id,
+        project_id,
+        title,
+        agent_ids,
+    } = conversation;
+    // The message may have arrived in another one, which would leave this one empty.
+    let sql = "SELECT EXISTS (SELECT 1 FROM messages WHERE id = ?1)";
+    if connection.query_row(sql, [&message.id], |row| row.get(0))? {
+        return Ok(false);
+    }
+    if !insert(connection, &id, &project_id, &title, message.at)? {
+        return Ok(false);
+    }
+    // Before the message, which is indexed as it is written when the conversation is kept.
+    if let Some(person) = unkept_of {
+        let sql = "UPDATE conversations SET unkept_of = ?2 WHERE id = ?1";
+        connection.execute(sql, params![id, person])?;
+    }
+    for agent_id in &agent_ids {
+        join(connection, &id, agent_id)?;
+    }
+    receive(connection, &id, message, answering, author(message))?;
+    Ok(true)
+}
+
 /// Where a message is in its conversation.
 fn position(
     connection: &Connection,
@@ -330,6 +316,43 @@ fn position(
         .prepare_cached(sql)?
         .query_row(params![id, conversation_id], |row| row.get(0))
         .optional()
+}
+
+/// The conversations of a project that are kept, or those of `unkept_of` that keep nothing.
+pub(crate) fn summaries(
+    connection: &Connection,
+    project_id: &ProjectId,
+    unkept_of: Option<&PersonId>,
+) -> rusqlite::Result<Vec<ConversationSummary>> {
+    let sql = "SELECT c.id, c.title, c.updated_at, m.agent_id, substr(m.text, 1, ?2),
+            (SELECT count(*) FROM approvals a
+                WHERE a.answer IS NULL AND a.conversation_id = c.id),
+            c.folder_id
+        FROM conversations c LEFT JOIN messages m
+            ON m.seq = (SELECT seq FROM messages WHERE conversation_id = c.id
+                AND text <> '' ORDER BY seq DESC LIMIT 1)
+        WHERE c.project_id = ?1 AND c.removed_at IS NULL AND c.unkept_of IS ?3
+        ORDER BY c.updated_at DESC, c.rowid DESC";
+    let mut query = connection.prepare_cached(sql)?;
+    let mut rows = query.query(params![project_id, PREVIEW_CHARS, unkept_of])?;
+    let mut summaries = Vec::new();
+    while let Some(row) = rows.next()? {
+        let id = row.get(0)?;
+        let author = row.get(3)?;
+        summaries.push(ConversationSummary {
+            waiting: row.get(5)?,
+            latest: row.get::<_, Option<String>>(4)?.map(|text| (author, text)),
+            updated_at: row.get(2)?,
+            folder_id: row.get(6)?,
+            conversation: Conversation {
+                agent_ids: participants(connection, &id)?,
+                project_id: project_id.clone(),
+                title: row.get(1)?,
+                id,
+            },
+        });
+    }
+    Ok(summaries)
 }
 
 fn switched(account: Option<String>, why: Option<SwitchWhy>) -> Option<Switched> {

@@ -297,7 +297,7 @@ impl Inner {
             gave_up: false,
             silent: None,
             toolbox: self
-                .toolbox(&turn.agent, &turn.conversation_id, true, Some(&turn))
+                .toolbox(&turn.agent, &turn.conversation_id, true, Some(&turn), None)
                 .await,
             quota: Vec::new(),
             quota_is_old: false,

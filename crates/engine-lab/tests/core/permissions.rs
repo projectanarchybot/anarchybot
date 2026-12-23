@@ -4,8 +4,8 @@ use std::{fs, time::Duration};
 
 use anarchy_core::{ActivityState, Event, Settings};
 use anarchy_store::{
-    AgentId, Answer, Approval, Autonomy, ConversationId, Engine, Profile, StepKind, StepStatus,
-    Tools,
+    AgentId, Answer, Approval, Autonomy, ConversationId, Engine, PersonId, Profile, StepKind,
+    StepStatus, Tools,
 };
 use anyhow::{Context, Result};
 use engine_lab::{TRIES_MORE, Team, events_until};
@@ -390,9 +390,11 @@ async fn the_next_turn_uses_the_process_started_while_the_person_wrote() -> Resu
     let (team, record, _, ivo, id) = recording_starts().await?;
 
     for _ in 0..2 {
-        team.core.warm(id.clone(), "@Ivo ").await?;
+        team.core
+            .warm(id.clone(), "@Ivo ", PersonId::owner())
+            .await?;
         // Nina's process is already waiting.
-        team.core.warm(id.clone(), "").await?;
+        team.core.warm(id.clone(), "", PersonId::owner()).await?;
     }
     let mut events = team.core.watch();
     team.send(&id, "@Ivo veja").await?;

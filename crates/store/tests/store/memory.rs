@@ -1,6 +1,9 @@
 //! Pages, their versions, notes and what waits for the person.
 
-use anarchy_store::{MemoryPage, Origin, PageDraft, PageId, Proposal, ProposedPage, StoreError};
+use anarchy_store::{
+    FactSubject, Learned, MemoryPage, NewNote, Origin, PageDraft, PageId, PersonId, Proposal,
+    ProposalAnswer, ProposedPage, Sight, StoreError,
+};
 
 use super::*;
 
@@ -12,6 +15,10 @@ fn draft(id: &PageId, title: &str, text: &str, version: u32) -> PageDraft {
         text: text.to_owned(),
         version,
     }
+}
+
+fn owner() -> Sight {
+    Some(PersonId::owner())
 }
 
 fn wanted(title: &str, text: &str, version: u32) -> ProposedPage {
@@ -53,15 +60,21 @@ impl Fixture {
     }
 
     async fn note(&self, text: &str, now: bool) -> Result<(), StoreError> {
-        let (project, agent) = (self.project(), self.nina.clone());
         let conversation = self.conversation.id.clone();
+        let note = NewNote {
+            agent_id: self.nina.clone(),
+            owner: Some(PersonId::owner()),
+            text: text.to_owned(),
+            subject: FactSubject::Other,
+            origin: Learned::Guess,
+        };
         self.store
-            .propose_note(project, agent, conversation, text.to_owned(), now, 20)
+            .propose_note(self.project(), conversation, note, now, 20)
             .await
     }
 
     async fn waiting(&self) -> Result<Vec<Proposal>, StoreError> {
-        Ok(self.store.memory(self.project()).await?.proposals)
+        Ok(self.store.memory(self.project(), owner()).await?.proposals)
     }
 
     async fn answer_proposal(
@@ -72,7 +85,17 @@ impl Fixture {
     ) -> Result<(), StoreError> {
         let text = text.map(str::to_owned);
         self.store
-            .answer_proposal(self.project(), proposal.id.clone(), keep, text, 30)
+            .answer_proposal(
+                owner(),
+                ProposalAnswer {
+                    project_id: self.project(),
+                    id: proposal.id.clone(),
+                    keep,
+                    text,
+                    everyone: false,
+                },
+                30,
+            )
             .await
     }
 }
@@ -226,19 +249,21 @@ async fn notes_are_kept_searched_and_counted_for_their_agent() -> Result<()> {
     fixture.answer_proposal(&waiting[0], false, None).await?;
 
     let store = &fixture.store;
-    let notes = store.search_notes(fixture.nina.clone(), "cobranca").await?;
+    let notes = store
+        .search_notes(fixture.nina.clone(), owner(), "cobranca")
+        .await?;
     assert_eq!(notes.len(), 1);
     assert!(
         store
-            .search_notes(fixture.ivo.clone(), "cobranca")
+            .search_notes(fixture.ivo.clone(), owner(), "cobranca")
             .await?
             .is_empty()
     );
-    let overview = store.memory(fixture.project()).await?;
+    let overview = store.memory(fixture.project(), owner()).await?;
     assert_eq!(overview.notes.len(), 1);
     assert_eq!(overview.notes[0].count, 1);
-    store.remove_note(notes[0].id.clone()).await?;
-    assert!(store.notes(fixture.nina.clone()).await?.is_empty());
+    store.remove_note(owner(), notes[0].id.clone()).await?;
+    assert!(store.notes(fixture.nina.clone(), owner()).await?.is_empty());
 
     for number in 0..20 {
         fixture.note(&format!("nota {number}"), false).await?;
@@ -254,7 +279,11 @@ async fn a_deleted_conversation_leaves_what_was_kept_from_it() -> Result<()> {
     fixture
         .propose(wanted("Pix", "Cobra uma vez.", 0), true)
         .await?;
-    let id = fixture.store.memory(fixture.project()).await?.pages[0]
+    let id = fixture
+        .store
+        .memory(fixture.project(), owner())
+        .await?
+        .pages[0]
         .id
         .clone();
     assert!(fixture.page(&id).await?.conversation.is_some());

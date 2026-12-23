@@ -1,6 +1,6 @@
 //! The memory of the team, as the agents reach it and the person answers them.
 
-use anarchy_store::{PageDraft, PageId, Proposal, StepKind};
+use anarchy_store::{PageDraft, PageId, Proposal, ProposalAnswer, ProposalId, Sight, StepKind};
 use anyhow::Context;
 use serde_json::json;
 
@@ -16,12 +16,32 @@ fn page(title: &str, text: &str) -> PageDraft {
     }
 }
 
+fn owner() -> Sight {
+    Some(PersonId::owner())
+}
+
+async fn accept(team: &Team, id: ProposalId) -> Result<()> {
+    let answer = ProposalAnswer {
+        project_id: team.project_id.clone(),
+        id,
+        keep: true,
+        text: None,
+        everyone: false,
+    };
+    team.core.answer_proposal(owner(), answer).await?;
+    Ok(())
+}
+
 fn propose(input: serde_json::Value) -> String {
     format!("tool propose_memory {input}")
 }
 
 async fn waiting(team: &Team) -> Result<Vec<Proposal>> {
-    Ok(team.core.memory(team.project_id.clone()).await?.proposals)
+    Ok(team
+        .core
+        .memory(team.project_id.clone(), owner())
+        .await?
+        .proposals)
 }
 
 async fn save(team: &Team, draft: PageDraft) -> Result<()> {
@@ -56,7 +76,7 @@ async fn what_an_agent_proposes_waits_unless_it_acts_by_itself() -> Result<()> {
                 (StepKind::Tool, "propose_memory · Pix"),
                 "{what}"
             );
-            let memory = team.core.memory(team.project_id.clone()).await?;
+            let memory = team.core.memory(team.project_id.clone(), owner()).await?;
             assert_eq!(memory.pages.len(), usize::from(kept), "{what}");
             assert_eq!(memory.proposals.len(), usize::from(!kept), "{what}");
         }
@@ -72,19 +92,15 @@ async fn a_proposal_the_person_accepts_becomes_a_page_of_its_conversation() -> R
     let proposal = waiting(&team).await?.pop().context("nothing waits")?;
     assert_eq!(proposal.title, None);
     let project = team.project_id.clone();
-    team.core
-        .answer_proposal(project.clone(), proposal.id, true, None)
-        .await?;
-    let notes = team.core.memory_notes(nina.clone()).await?;
+    accept(&team, proposal.id).await?;
+    let notes = team.core.memory_notes(nina.clone(), owner()).await?;
     assert_eq!(notes.len(), 1);
 
     let text = propose(json!({"title": "Pix", "folder": "Projeto", "text": "v1"}));
     ask(&team, &id, &nina, &text).await?;
     let proposal = waiting(&team).await?.pop().context("nothing waits")?;
-    team.core
-        .answer_proposal(project.clone(), proposal.id, true, None)
-        .await?;
-    let listed = team.core.memory(project.clone()).await?.pages;
+    accept(&team, proposal.id).await?;
+    let listed = team.core.memory(project.clone(), owner()).await?.pages;
     let kept = team.core.memory_page(project, listed[0].id.clone()).await?;
     assert_eq!(
         (kept.folder.as_str(), kept.text.as_str()),

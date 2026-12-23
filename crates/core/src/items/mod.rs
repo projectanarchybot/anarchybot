@@ -477,6 +477,7 @@ impl Inner {
         self.store
             .change_items(sight, ids, author, at, |_, _| Ok(None))
             .await?;
+        self.drop_gone_documents().await;
         self.items_changed();
         Ok(())
     }
@@ -487,6 +488,7 @@ impl Inner {
             .store
             .undo_items(sight, what, move |item| writing.restored(item))
             .await?;
+        self.drop_gone_documents().await;
         self.items_changed();
         Ok(undone)
     }

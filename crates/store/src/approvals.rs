@@ -267,7 +267,7 @@ impl Store {
         self.read(|connection| {
             Ok(many(
                 connection,
-                "a.answer IS NULL ORDER BY a.asked_at",
+                "a.answer IS NULL AND c.unkept_of IS NULL ORDER BY a.asked_at",
                 [],
             )?)
         })
@@ -281,7 +281,8 @@ impl Store {
     /// Fails when the database cannot be read.
     pub async fn settled_requests(&self, most: u32) -> Result<Vec<Asked>, StoreError> {
         self.read(move |connection| {
-            let which = "a.answer IS NOT NULL ORDER BY a.answered_at DESC, a.rowid DESC LIMIT ?1";
+            let which = "a.answer IS NOT NULL AND c.unkept_of IS NULL
+                ORDER BY a.answered_at DESC, a.rowid DESC LIMIT ?1";
             Ok(many(connection, which, [most])?)
         })
         .await

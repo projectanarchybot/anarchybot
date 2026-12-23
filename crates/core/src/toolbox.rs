@@ -119,6 +119,10 @@ pub(crate) struct Toolbox {
     chooser: Option<Arc<Chooser>>,
     /// What the agent is told is kept in memory, and the skills it has. Empty when there is none.
     brief: String,
+    /// Whose memory `brief` holds, empty for nobody's: a process told it serves no other's turn.
+    whose: String,
+    /// The conversation keeps nothing.
+    unkept: bool,
     connected: HashMap<String, (Arc<Link>, String)>,
     secrets: Vec<(String, Secret)>,
     inner: Arc<Inner>,
@@ -367,6 +371,25 @@ impl Toolbox {
         tool == REQUEST_TOOL && !self.secrets.is_empty()
     }
 
+    pub(crate) fn whose(&self) -> &str {
+        &self.whose
+    }
+
+    pub(crate) fn keeps_nothing(&self) -> bool {
+        self.unkept
+    }
+
+    /// Whether a use would keep something here, which a conversation that keeps nothing does not.
+    fn would_keep(tool: &str, input: &Value) -> bool {
+        !only_reads(tool)
+            && (MemoryRequest::parse(tool, input).is_some()
+                || SkillRequest::parse(tool, input).is_some()
+                || ThingsRequest::parse(tool, input).is_some()
+                || MailRequest::parse(tool, input).is_some()
+                || WaitRequest::parse(tool, input).is_some()
+                || ProposeRequest::parse(tool, input).is_some())
+    }
+
     /// What a use would do, or why it cannot be done.
     pub(crate) fn prepare(self: &Arc<Self>, call: &ToolCall) -> Result<Use, ToolReply> {
         if let Some((browsers, using)) = self.browsing(&call.tool, &call.input) {
@@ -389,6 +412,9 @@ impl Toolbox {
                 envoy: Arc::clone(envoy),
                 request: request.map_err(ToolReply::failed)?,
             });
+        }
+        if self.unkept && Self::would_keep(&call.tool, &call.input) {
+            return Err(ToolReply::failed("Nothing is kept in this conversation."));
         }
         if let Some(request) = MemoryRequest::parse(&call.tool, &call.input) {
             return Ok(Use::Memory {
@@ -520,6 +546,7 @@ impl Inner {
         conversation_id: &ConversationId,
         wait: bool,
         turn: Option<&StartedTurn>,
+        ahead: Option<PersonId>,
     ) -> Arc<Toolbox> {
         let lent = turn.and_then(|turn| turn.errand.as_ref());
         let mut secrets = Vec::new();
@@ -543,9 +570,18 @@ impl Inner {
             }
             Err(error) => log("could not read the secrets of an agent", &error),
         }
-        let desk = Desk::new(Arc::clone(self), agent, conversation_id.clone());
+        let turn_id = turn.map(|turn| turn.id);
+        let desk = Desk::new(
+            Arc::clone(self),
+            agent,
+            conversation_id.clone(),
+            turn_id,
+            ahead,
+        );
         let skills = SkillDesk::new(Arc::clone(self), agent.id.clone());
-        let mut brief = desk.brief().await + &skills.brief().await;
+        let sight = desk.sight().await;
+        let whose = sight.as_ref().map(ToString::to_string).unwrap_or_default();
+        let mut brief = desk.brief(sight).await + &skills.brief().await;
         let mut offered = memory_tools();
         offered.extend(skill_tools());
         offered.extend(thing_tools());
@@ -667,6 +703,8 @@ impl Inner {
             proposer,
             chooser,
             brief,
+            whose,
+            unkept: self.unkept.has(conversation_id),
             connected,
             secrets,
             inner: Arc::clone(self),

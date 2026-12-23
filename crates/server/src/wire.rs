@@ -8,14 +8,14 @@ use anarchy_core::{
 use anarchy_store::{
     AccountId, Agent, AgentId, AgentSpending, Answer, Approval, ApprovalId, Asked, Attachment,
     AttachmentId, Automation, AutomationId, AutomationPlan, BrowserId, CalendarId, Chosen, Color,
-    ConnectorError, ConnectorId, ConversationFolder, ConversationId, Engine, Flow, FlowId, FlowRun,
-    FlowRunId, FolderId, Found, Group, GroupId, Handoff, Home, InvitationId, Item, ItemChange,
-    ItemId, Language, MailAccountId, MailAwaited, MailDraft, MailDraftId, MemoryOverview,
-    MemoryPage, Message, MessageId, Mode, MonthUsage, Note, NoteId, NoticeKinds, NoticePreferences,
-    NoticeWay, PageDraft, PageFound, PageId, PageVersion, PathStep, PersonId, PersonName, Persona,
-    Profile, ProjectId, ProposalId, ProviderId, Quiet, Role, Routine, RoutineId, RoutinePlan,
-    SecretId, Shape, Skill, SkillDraft, SkillId, SkillVersion, SkillsOverview, Spare, Stage, Step,
-    StepKind, Teamwork, Wait, WaitId,
+    ConnectorError, ConnectorId, ConversationFolder, ConversationId, Engine, Fact, FactSubject,
+    Finding, FindingId, Flow, FlowId, FlowRun, FlowRunId, FolderId, Former, Found, Group, GroupId,
+    Handoff, Home, InvitationId, Item, ItemChange, ItemId, Language, MailAccountId, MailAwaited,
+    MailDraft, MailDraftId, MemoryOverview, MemoryPage, Message, MessageId, Mode, MonthUsage, Note,
+    NoteId, NoticeKinds, NoticePreferences, NoticeWay, PageDraft, PageFound, PageId, PageVersion,
+    PathStep, PersonId, PersonName, Persona, Profile, ProjectId, ProposalId, ProviderId, Quiet,
+    Role, Routine, RoutineId, RoutinePlan, SecretId, Shape, Skill, SkillDraft, SkillId,
+    SkillVersion, SkillsOverview, Spare, Stage, Step, StepKind, Teamwork, Verdict, Wait, WaitId,
 };
 use axum::extract::ws::Utf8Bytes;
 use serde::{Deserialize, Serialize};
@@ -55,7 +55,13 @@ pub(crate) enum Command {
         message: Written,
         /// Where to keep it from the start.
         folder_id: Option<FolderId>,
+        /// The conversation keeps nothing, chosen as it begins.
+        #[serde(default)]
+        keeps_nothing: bool,
     },
+    /// The conversations of the person that keep nothing and are still open, of the project of
+    /// the tab.
+    PrivateConversations,
     Send {
         conversation_id: ConversationId,
         message: Written,
@@ -591,6 +597,58 @@ pub(crate) enum Command {
         keep: bool,
         /// What the person chose instead of what was proposed.
         text: Option<String>,
+        /// Every bot is told of the note, not only the one that proposed it.
+        #[serde(default)]
+        everyone: bool,
+    },
+    /// A page of the sentences known to the person, or of the archive.
+    Facts {
+        #[serde(default)]
+        archived: bool,
+        #[serde(default)]
+        page: u32,
+    },
+    CorrectFact {
+        id: NoteId,
+        text: String,
+        subject: Option<FactSubject>,
+    },
+    /// Brings a sentence back from the archive.
+    RestoreFact {
+        id: NoteId,
+    },
+    PinFact {
+        id: NoteId,
+        pinned: bool,
+    },
+    ConfirmFact {
+        id: NoteId,
+    },
+    /// What a sentence was before.
+    FactHistory {
+        id: NoteId,
+    },
+    /// Text another assistant knew, to be reviewed sentence by sentence.
+    ImportMemory {
+        text: String,
+    },
+    /// Keeps, or lets go, all that was brought and still waits.
+    AnswerImports {
+        keep: bool,
+    },
+    /// What repeats or clashes, and whether the tidying is off.
+    MemoryFindings,
+    AnswerFinding {
+        id: FindingId,
+        verdict: Verdict,
+    },
+    SetTidying {
+        off: bool,
+    },
+    /// Keeps a file of a conversation as a document of the person.
+    KeepDocument {
+        attachment_id: AttachmentId,
+        title: Option<String>,
     },
     /// The skills of the team and what waits. The other commands about them follow.
     Skills,
@@ -643,6 +701,66 @@ pub(crate) enum Command {
     Rename {
         name: String,
     },
+}
+
+impl Command {
+    /// The conversation a command is about, when it is about one.
+    pub(crate) fn conversation(&self) -> Option<&ConversationId> {
+        match self {
+            Self::Open { conversation_id }
+            | Self::Older {
+                conversation_id, ..
+            }
+            | Self::Create {
+                conversation_id, ..
+            }
+            | Self::Send {
+                conversation_id, ..
+            }
+            | Self::Steer {
+                conversation_id, ..
+            }
+            | Self::Reassign {
+                conversation_id, ..
+            }
+            | Self::RenameConversation {
+                conversation_id, ..
+            }
+            | Self::RemoveConversation { conversation_id }
+            | Self::Stop {
+                conversation_id, ..
+            }
+            | Self::Resume {
+                conversation_id, ..
+            }
+            | Self::WaitReset {
+                conversation_id, ..
+            }
+            | Self::Typing {
+                conversation_id, ..
+            }
+            | Self::StartAssistant {
+                conversation_id, ..
+            }
+            | Self::RemoveAttachment {
+                conversation_id, ..
+            }
+            | Self::WholeFile {
+                conversation_id, ..
+            }
+            | Self::MoveConversation {
+                conversation_id, ..
+            }
+            | Self::RunFlow {
+                conversation_id, ..
+            }
+            | Self::TestAutomation {
+                conversation_id, ..
+            } => Some(conversation_id),
+            Self::Watching { conversation_id } => conversation_id.as_ref(),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -751,6 +869,14 @@ pub(crate) enum Reason {
 }
 
 /// What a reply carries besides being ok, under its own name.
+/// What waits for the person to say about their memory.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Findings {
+    pub(crate) list: Vec<Finding>,
+    pub(crate) off: bool,
+}
+
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) enum Payload {
@@ -791,6 +917,11 @@ pub(crate) enum Payload {
     Flows(Vec<Flow>),
     CallAddress(CallAddress),
     Memory(MemoryOverview),
+    Facts(Vec<Fact>),
+    Former(Vec<Former>),
+    Imported(u32),
+    Findings(Findings),
+    Private(Vec<Summary>),
     MemoryPage(MemoryPage),
     Versions(Vec<PageVersion>),
     MemoryFound(Vec<PageFound>),

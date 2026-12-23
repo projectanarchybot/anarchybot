@@ -342,6 +342,20 @@ export class DemoServer implements Connection {
         this.#automations = changeAutomations(this.#automations, question)
         if (question.type !== 'automations') this.#setWorkspace({ automationsRev: (this.#workspace.automationsRev ?? 0) + 1 })
         return { list: this.#automations, public: false }
+      case 'privateConversations':
+      case 'facts':
+      case 'correctFact':
+      case 'restoreFact':
+      case 'pinFact':
+      case 'confirmFact':
+      case 'factHistory':
+      case 'importMemory':
+      case 'answerImports':
+      case 'memoryFindings':
+      case 'answerFinding':
+      case 'setTidying':
+      case 'keepDocument':
+        return this.#memory.known(question)
       case 'memory':
       case 'memoryPage':
       case 'memoryVersions':

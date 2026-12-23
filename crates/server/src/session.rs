@@ -12,7 +12,7 @@ use anarchy_core::{
 };
 use anarchy_store::{
     AgentId, BrowserId, Choices, ConnectorId, ConversationId, Engine, ItemFilter, MessageId, Month,
-    Profile, ProjectId, ProviderId, PushSubscription, Role, RoutineId, Sight, StoreError,
+    Profile, ProjectId, ProposalAnswer, ProviderId, PushSubscription, Role, RoutineId, StoreError,
 };
 use axum::extract::ws::{Utf8Bytes, close_code};
 
@@ -21,10 +21,11 @@ use crate::{
     hub::{Moment, Tab},
     oauth, roles, settings,
     wire::{
-        CallAddress, Change, ClientTyped, Command, Conversation, Doing, Listed, Notice, Older,
-        Payload, Reason, Refusal, Shown, Stamped, Written, frame,
+        CallAddress, Change, ClientTyped, Command, Conversation, Doing, Findings, Listed, Notice,
+        Older, Payload, Reason, Refusal, Shown, Stamped, Written, frame,
     },
     workspace,
+    workspace::summaries,
 };
 
 /// Messages sent at once when a conversation is opened, and in each older page. The same as `PAGE`
@@ -135,6 +136,12 @@ impl Session {
         }
         let app = Arc::clone(&self.app);
         let core = &app.core;
+        // One that keeps nothing is there for whose it is alone.
+        if let Some(id) = command.conversation()
+            && let Err(error) = core.reach(&self.who.person, id)
+        {
+            return self.tab.send(reply(request, Err(error)));
+        }
         let done = match command {
             // Only comes first, and the connection sees to it.
             Command::Start { .. } => return,
@@ -337,6 +344,55 @@ impl Session {
         self.tab.send(reply(request, done));
     }
 
+    /// The commands about what the person keeps and what is known of them, all theirs alone.
+    async fn known(&self, command: Command) -> Result<Option<Payload>, CoreError> {
+        let core = &self.app.core;
+        let (person, sight) = (self.who.person.clone(), self.who.sight());
+        match command {
+            Command::PrivateConversations => {
+                let open = core.unkept_conversations(self.project()?, person).await?;
+                let agents = core.agents().await?;
+                return Ok(Some(Payload::Private(summaries(open, &agents))));
+            }
+            Command::Facts { archived, page } => {
+                let facts = core.facts(sight, archived, page).await?;
+                return Ok(Some(Payload::Facts(facts)));
+            }
+            Command::CorrectFact { id, text, subject } => {
+                core.correct_fact(sight, id, &text, subject).await?;
+            }
+            Command::RestoreFact { id } => core.restore_fact(sight, id).await?,
+            Command::PinFact { id, pinned } => core.pin_fact(sight, id, pinned).await?,
+            Command::ConfirmFact { id } => core.confirm_fact(sight, id).await?,
+            Command::FactHistory { id } => {
+                let former = core.fact_history(sight, id).await?;
+                return Ok(Some(Payload::Former(former)));
+            }
+            Command::ImportMemory { text } => {
+                let put = core.import_memory(person, self.project()?, &text).await?;
+                return Ok(Some(Payload::Imported(put)));
+            }
+            Command::AnswerImports { keep } => core.answer_imports(person, keep).await?,
+            Command::MemoryFindings => {
+                let (list, off) = core.findings(person).await?;
+                return Ok(Some(Payload::Findings(Findings { list, off })));
+            }
+            Command::AnswerFinding { id, verdict } => {
+                core.answer_finding(person, id, verdict).await?;
+            }
+            Command::SetTidying { off } => core.set_tidying_off(person, off).await?,
+            Command::KeepDocument {
+                attachment_id,
+                title,
+            } => {
+                let item = core.keep_document(person, attachment_id, title).await?;
+                return Ok(Some(Payload::Item(Box::new(item))));
+            }
+            _ => {}
+        }
+        Ok(None)
+    }
+
     /// The commands that are answered once done.
     async fn act(&mut self, command: Command) -> Result<Option<Payload>, CoreError> {
         let app = Arc::clone(&self.app);
@@ -348,14 +404,18 @@ impl Session {
                 agent_ids,
                 message,
                 folder_id,
+                keeps_nothing,
             } => {
-                core.create_conversation(
-                    conversation_id.clone(),
-                    self.project()?,
-                    agent_ids,
-                    self.said(message),
-                )
-                .await?;
+                let (id, project) = (conversation_id.clone(), self.project()?);
+                let request = self.said(message);
+                if keeps_nothing {
+                    let person = self.who.person.clone();
+                    core.create_unkept_conversation(id, project, agent_ids, request, person)
+                        .await?;
+                } else {
+                    core.create_conversation(id, project, agent_ids, request)
+                        .await?;
+                }
                 if folder_id.is_some() {
                     core.move_conversation(conversation_id.clone(), folder_id)
                         .await?;
@@ -453,8 +513,9 @@ impl Session {
             } => {
                 // Starting a tool takes a while, and nothing waits for it.
                 let warming = Arc::clone(&app);
+                let person = self.who.person.clone();
                 app.spawn(async move {
-                    if let Err(error) = warming.core.warm(conversation_id, &text).await {
+                    if let Err(error) = warming.core.warm(conversation_id, &text, person).await {
                         explain(&error);
                     }
                 });
@@ -613,7 +674,7 @@ impl Session {
                     done_since,
                     ..ItemFilter::default()
                 };
-                let items = core.items(self.sight(), filter, page).await?;
+                let items = core.items(self.who.sight(), filter, page).await?;
                 return Ok(Some(Payload::Items(items)));
             }
             Command::SaveItem { item } => {
@@ -634,11 +695,11 @@ impl Session {
             Command::RemoveItem { id } => core.remove_item(self.who.person.clone(), id).await?,
             Command::UndoItem { id } => core.undo_item(self.who.person.clone(), id).await?,
             Command::ItemHistory { id } => {
-                let changes = core.item_history(self.sight(), id).await?;
+                let changes = core.item_history(self.who.sight(), id).await?;
                 return Ok(Some(Payload::ItemHistory(changes)));
             }
             Command::RevealItemField { id, field } => {
-                let value = core.reveal_item_field(self.sight(), id, &field).await?;
+                let value = core.reveal_item_field(self.who.sight(), id, &field).await?;
                 return Ok(Some(Payload::Revealed(value.expose().to_owned())));
             }
             Command::Quiet { set } => {
@@ -741,7 +802,7 @@ impl Session {
                 return self.mail_awaited().await;
             }
             Command::Agenda { from, to } => {
-                let agenda = core.agenda(self.sight(), &from, &to).await?;
+                let agenda = core.agenda(self.who.sight(), &from, &to).await?;
                 return Ok(Some(Payload::Agenda(Box::new(agenda))));
             }
             Command::NewCalendarFeed => {
@@ -785,7 +846,7 @@ impl Session {
                 self.show(&[conversation_id]).await?;
             }
             Command::Memory => {
-                let memory = core.memory(self.project()?).await?;
+                let memory = core.memory(self.project()?, self.who.sight()).await?;
                 return Ok(Some(Payload::Memory(memory)));
             }
             Command::MemoryPage { id } => {
@@ -813,13 +874,40 @@ impl Session {
                 return Ok(Some(Payload::MemoryFound(found)));
             }
             Command::MemoryNotes { agent_id } => {
-                return Ok(Some(Payload::Notes(core.memory_notes(agent_id).await?)));
+                let notes = core.memory_notes(agent_id, self.who.sight()).await?;
+                return Ok(Some(Payload::Notes(notes)));
             }
-            Command::RemoveMemoryNote { id } => core.remove_memory_note(id).await?,
-            Command::AnswerProposal { id, keep, text } => {
-                core.answer_proposal(self.project()?, id, keep, text)
-                    .await?;
+            Command::RemoveMemoryNote { id } => {
+                core.remove_memory_note(self.who.sight(), id).await?;
             }
+            Command::AnswerProposal {
+                id,
+                keep,
+                text,
+                everyone,
+            } => {
+                let answer = ProposalAnswer {
+                    project_id: self.project()?,
+                    id,
+                    keep,
+                    text,
+                    everyone,
+                };
+                core.answer_proposal(self.who.sight(), answer).await?;
+            }
+            command @ (Command::PrivateConversations
+            | Command::Facts { .. }
+            | Command::CorrectFact { .. }
+            | Command::RestoreFact { .. }
+            | Command::PinFact { .. }
+            | Command::ConfirmFact { .. }
+            | Command::FactHistory { .. }
+            | Command::ImportMemory { .. }
+            | Command::AnswerImports { .. }
+            | Command::MemoryFindings
+            | Command::AnswerFinding { .. }
+            | Command::SetTidying { .. }
+            | Command::KeepDocument { .. }) => return self.known(command).await,
             Command::Skills => return Ok(Some(Payload::Skills(core.skills().await?))),
             Command::Skill { id } => return Ok(Some(Payload::Skill(core.skill(id).await?))),
             Command::PutSkill { skill, answers } => {
@@ -940,24 +1028,19 @@ impl Session {
         Ok(project.ok_or(StoreError::NotFound("project"))?)
     }
 
-    /// What the person sees of the things: whoever only reads has none of their own.
-    fn sight(&self) -> Sight {
-        (self.who.role != Role::Viewer).then(|| self.who.person.clone())
-    }
-
     async fn flows(&self) -> Result<Option<Payload>, CoreError> {
         let flows = self.app.core.flows(self.project()?).await?;
         Ok(Some(Payload::Flows(flows)))
     }
 
     async fn waits(&self) -> Result<Option<Payload>, CoreError> {
-        let waits = self.app.core.waits(self.sight()).await?;
+        let waits = self.app.core.waits(self.who.sight()).await?;
         Ok(Some(Payload::Waits(waits)))
     }
 
     async fn automations(&self) -> Result<Option<Payload>, CoreError> {
         let automations = Listed {
-            list: self.app.core.automations(self.sight()).await?,
+            list: self.app.core.automations(self.who.sight()).await?,
             public: self.app.access.is_public(),
         };
         Ok(Some(Payload::Automations(automations)))
@@ -1168,7 +1251,11 @@ impl Session {
             let mut frames = Vec::with_capacity(conversation_ids.len());
             let mut failed = Ok(());
             for id in conversation_ids {
-                match self.app.core.open(id.clone(), PAGE).await {
+                let opened = match self.app.core.reach(&self.who.person, id) {
+                    Ok(()) => self.app.core.open(id.clone(), PAGE).await,
+                    Err(error) => Err(error),
+                };
+                match opened {
                     Ok(open) => {
                         follow.push(id.clone());
                         frames.push(snapshot(&moment, open));

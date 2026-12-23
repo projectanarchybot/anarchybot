@@ -10,10 +10,12 @@ mod automations;
 mod browsers;
 mod calendar;
 mod changes;
+mod cheap;
 mod checks;
 mod choose;
 mod connectors;
 mod conversations;
+mod documents;
 mod engines;
 mod error;
 mod event;
@@ -22,6 +24,7 @@ mod folders;
 mod gate;
 mod groups;
 mod history;
+mod import;
 mod items;
 mod limits;
 mod logins;
@@ -46,9 +49,11 @@ mod skills;
 mod steering;
 mod steps;
 mod team;
+mod tidying;
 mod toolbox;
 mod triggers;
 mod turn;
+mod unkept;
 mod vault;
 mod waiting;
 mod warm;
@@ -291,12 +296,16 @@ struct Inner {
     turns_at_once: usize,
     files: Files,
     assistant_folder: PathBuf,
+    /// Where the files of the documents are.
+    documents: PathBuf,
     changes: Tracking,
     /// What goes on by itself, and what ends it.
     tasks: TaskTracker,
     stop: CancellationToken,
     /// Who listens for each request still open in a running turn.
     listeners: sync::Mutex<HashMap<ApprovalId, oneshot::Sender<Answer>>>,
+    /// The open conversations that keep nothing.
+    unkept: unkept::Unkept,
     /// What was last seen of the usage limits of each account.
     quotas: quotas::Quotas,
     /// Running turns that wait for the person.
@@ -372,12 +381,14 @@ impl Core {
             turns_at_once: settings.turns_at_once.max(1),
             files: Files::new(std::path::absolute(&settings.files)?),
             assistant_folder: std::path::absolute(settings.assistant)?,
+            documents: std::path::absolute(settings.data.join("documents"))?,
             changes: Tracking::new(&settings.data)?,
             assembly_folder: std::path::absolute(settings.data.join("assembly"))?,
             assembling: sync::Mutex::default(),
             tasks: TaskTracker::new(),
             stop: stop.clone(),
             listeners: sync::Mutex::default(),
+            unkept: unkept::Unkept::default(),
             quotas: quotas::Quotas::new(settings.limits_answer_within, settings.limits_asked_every),
             waiting: AtomicUsize::new(0),
             approval_wait: settings.approval_wait,
@@ -386,6 +397,9 @@ impl Core {
             retries: settings.retries,
         });
         inner.sweep_files().await?;
+        // None of those outlives the server.
+        inner.end_unkept(i64::MAX).await;
+        inner.drop_gone_documents().await;
         // Before the first turn, which may need them.
         inner.load_connectors().await?;
         let watched = inner.events.subscribe();
@@ -580,8 +594,21 @@ impl Core {
         &self,
         id: ConversationId,
         project_id: ProjectId,
+        agent_ids: Vec<AgentId>,
+        request: Request,
+    ) -> Result<(), CoreError> {
+        self.start_conversation(id, project_id, agent_ids, request, None)
+            .await
+    }
+
+    /// [`Core::create_conversation`], or one of `unkept_of` that keeps nothing.
+    async fn start_conversation(
+        &self,
+        id: ConversationId,
+        project_id: ProjectId,
         mut agent_ids: Vec<AgentId>,
         request: Request,
+        unkept_of: Option<PersonId>,
     ) -> Result<(), CoreError> {
         let message = accepted(request)?;
         let agents = self.inner.store.agents().await?;
@@ -600,10 +627,19 @@ impl Core {
             title: title(&message.text),
             agent_ids,
         };
-        self.inner
-            .store
-            .create_conversation(conversation, message, answering)
-            .await?;
+        let store = &self.inner.store;
+        match unkept_of {
+            None => {
+                store
+                    .create_conversation(conversation, message, answering)
+                    .await?
+            }
+            Some(person) => {
+                store
+                    .create_unkept_conversation(conversation, message, answering, person)
+                    .await?
+            }
+        };
         self.inner.tell(Event::Workspace);
         self.inner.wake.notify_one();
         Ok(())

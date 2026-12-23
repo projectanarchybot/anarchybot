@@ -68,6 +68,7 @@ pub(crate) fn router(app: Arc<App>) -> Router {
         // Read as it arrives and held to its own limit.
         .route(FILES, post(attachments::upload))
         .route("/files/{id}", get(attachments::download))
+        .route("/documents/{id}", get(attachments::document))
         .route("/call/{id}", post(calls::call))
         .route("/feed/{file}", get(calls::feed))
         .route(&format!("{EXPORT}/{{secret}}"), get(moving::download))

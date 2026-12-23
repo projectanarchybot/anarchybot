@@ -52,6 +52,19 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::AddMailAccount { .. }
         | Command::Answer { .. }
         | Command::AnswerProposal { .. }
+        | Command::AnswerFinding { .. }
+        | Command::AnswerImports { .. }
+        | Command::ConfirmFact { .. }
+        | Command::CorrectFact { .. }
+        | Command::FactHistory { .. }
+        | Command::Facts { .. }
+        | Command::ImportMemory { .. }
+        | Command::KeepDocument { .. }
+        | Command::MemoryFindings
+        | Command::PinFact { .. }
+        | Command::PrivateConversations
+        | Command::RestoreFact { .. }
+        | Command::SetTidying { .. }
         | Command::Assemble { .. }
         | Command::CancelWait { .. }
         | Command::Create { .. }
@@ -216,7 +229,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 160);
+        assert_eq!(kinds.len(), 173);
         Ok(())
     }
 }
