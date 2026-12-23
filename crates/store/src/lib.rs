@@ -24,12 +24,14 @@ mod briefing;
 mod browsers;
 mod calendar;
 mod calls;
+mod care;
 mod changes;
 mod chats;
 mod checks;
 mod connector_use;
 mod connectors;
 mod conversations;
+mod conversing;
 mod day;
 mod deeds;
 mod documents;
@@ -107,7 +109,7 @@ pub use approvals::{Ask, Settled};
 pub use apps::{AppAnswer, AppAsk, AppKey};
 pub use arrangement::{Arrangeable, Arrangement, Move, Placed};
 pub use asked::counting;
-pub use audience::{BotUsers, UsesBot};
+pub use audience::{Barred, BotUsers, UsesBot};
 pub use automations::{
     AFTER, Automation, AutomationPlan, AutomationRun, BEFORE, BOT_DONE, BOT_FAILED, BOT_WAITS,
     CALLED, Compared, Condition, EVENT_CHANGED, EVENT_SOON, FILE_ARRIVED, HOURLY, Happening,
@@ -120,10 +122,12 @@ pub use briefing::{Briefing, Kept as KeptBriefing};
 pub use browsers::Browser;
 pub use calendar::{CalendarObject, CalendarSource, CalendarSync, KeptObject};
 pub use calls::{Call, CallStart, Said};
+pub use care::{Held as PausedTurns, NextCard, Record, Retired};
 pub use chats::{Awaiting, Chat, ChatMessage, SEEN_FOR, TelegramBot, WhatsappNumber};
 pub use connector_use::ConnectorUse;
 pub use connectors::Connector;
 pub use conversations::{Removed, Sent};
+pub use conversing::{Quote, Reacted, Reaction, Sign, Trip, TripKind, Unnamed};
 pub use day::{Around, DayKept};
 pub use deeds::{Back, Deed, DeedDone};
 pub use documents::{Document, DocumentFound};

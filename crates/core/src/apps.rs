@@ -88,6 +88,7 @@ impl Core {
             id: MessageId::random(),
             text,
             by,
+            quotes: Vec::new(),
         })?;
         let reached = self.app_bots(&key).await?;
         let store = &self.inner.store;

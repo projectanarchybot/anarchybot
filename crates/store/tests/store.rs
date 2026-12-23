@@ -61,6 +61,7 @@ fn message(text: &str) -> NewMessage {
         text: text.to_owned(),
         answered: None,
         by: None,
+        quotes: Vec::new(),
     }
 }
 
@@ -174,6 +175,7 @@ impl Fixture {
         {
             Some(Next::Started(turn)) => Ok(Some(*turn)),
             Some(Next::OverLimit(_)) => bail!("over the limit"),
+            Some(Next::Barred(_)) => bail!("kept from the bot"),
             None => Ok(None),
         }
     }
@@ -914,6 +916,8 @@ async fn a_backup_shares_the_files_that_did_not_change() -> Result<()> {
         extension: "txt".to_owned(),
         heard: None,
         said_in: None,
+        message_id: None,
+        pages: None,
         made: None,
     };
     let file = files.join(id.to_string()).join(attachment.file_name());

@@ -41,6 +41,8 @@ pub struct HandedOff {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum NoHandoff {
     Gone,
+    /// The person paused it.
+    Paused,
     TooMany,
     /// The one asked, or someone in the chain, may spend no more.
     OverLimit,
@@ -157,6 +159,7 @@ impl Store {
             let sql = "SELECT t.state, t.failure, ifnull(h.answer, '')
                 FROM turns t JOIN handoffs h ON h.turn = t.id
                 JOIN agents a ON a.id = t.agent_id AND a.removed_at IS NULL
+                    AND a.retired_at IS NULL
                 WHERE t.id = ?1";
             let found = connection
                 .prepare_cached(sql)?
@@ -286,7 +289,8 @@ impl Store {
 }
 
 fn refused(connection: &Connection, handing: &Handing) -> Result<Option<NoHandoff>, StoreError> {
-    let sql = "SELECT EXISTS (SELECT 1 FROM agents WHERE id = ?1 AND removed_at IS NULL)";
+    let sql = "SELECT EXISTS (SELECT 1 FROM agents WHERE id = ?1 AND removed_at IS NULL
+        AND retired_at IS NULL)";
     let there: bool = connection
         .prepare_cached(sql)?
         .query_row([&handing.to], |row| row.get(0))?;
@@ -296,6 +300,13 @@ fn refused(connection: &Connection, handing: &Handing) -> Result<Option<NoHandof
         .query_row([handing.from_turn.0], |row| row.get(0))?;
     if !there || !asking {
         return Ok(Some(NoHandoff::Gone));
+    }
+    let sql = "SELECT paused_until > ?2 FROM agents WHERE id = ?1";
+    let paused: Option<bool> = connection
+        .prepare_cached(sql)?
+        .query_row(params![handing.to, handing.at], |row| row.get(0))?;
+    if paused == Some(true) {
+        return Ok(Some(NoHandoff::Paused));
     }
     // One taking the place of another is the same request.
     let sql = "SELECT count(*) FROM handoffs

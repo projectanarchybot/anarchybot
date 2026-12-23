@@ -279,6 +279,7 @@ impl Hub {
             Event::Closed {
                 conversation_id,
                 message_id,
+                ..
             } => {
                 // One never seen started while changes were being lost.
                 if state.open.remove(message_id).is_none() {
@@ -321,6 +322,8 @@ impl Hub {
             | Event::Step { .. }
             | Event::Marked { .. }
             | Event::Offer { .. }
+            | Event::Reacted { .. }
+            | Event::Trips { .. }
             | Event::Approval { .. }
             | Event::Adjusted { .. }
             | Event::Sourced { .. } => {}
@@ -862,6 +865,9 @@ mod tests {
             switched: None,
             asked: None,
             adjustments: Vec::new(),
+            quotes: Vec::new(),
+            reactions: Vec::new(),
+            next: None,
             news: None,
             app: None,
             sourced: false,
@@ -974,6 +980,7 @@ mod tests {
         hub.apply(Event::Closed {
             conversation_id: conversation_id.clone(),
             message_id,
+            next: None,
         });
         assert_eq!(watcher.inbox.stale.try_recv()?, conversation_id);
         Ok(())

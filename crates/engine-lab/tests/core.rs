@@ -12,12 +12,16 @@ mod automations;
 mod calendar;
 #[path = "core/calls.rs"]
 mod calls;
+#[path = "core/care.rs"]
+mod care;
 #[path = "core/cheaper.rs"]
 mod cheaper;
 #[path = "core/connectors.rs"]
 mod connectors;
 #[path = "core/conversations.rs"]
 mod conversations;
+#[path = "core/conversing.rs"]
+mod conversing;
 #[path = "core/cost.rs"]
 mod cost;
 #[path = "core/firm.rs"]

@@ -1,12 +1,12 @@
 //! What goes through the socket. The other side of it is `web/src/lib/protocol.ts`.
 
-use anarchy_core::{BotDefaults, Pace, Way};
+use anarchy_core::{BotDefaults, Pace, Retiring, Way, now};
 
 use crate::updating::{Busy, Problem};
 use anarchy_core::{
     AccountLimit, Activity, ActivityState, Agenda, BotDownload, BotSource, BotsRead, Brought,
     CalendarSummary, Changes, DiffLine, DraftInput, Event, EventInput, FilledForm, FoundSkill,
-    ItemInput, Kept, LearnedSkill, Look, MailAccountSummary, MailList, MailMessage, Make,
+    ItemInput, Kept, LearnedSkill, LinkCard, Look, MailAccountSummary, MailList, MailMessage, Make,
     NewCalendar, NewMailAccount, Offer, ProviderProblem, ReadyBot, Secret, ServiceProblem,
     SpokenLanguage, VoiceStatus,
 };
@@ -21,9 +21,10 @@ use anarchy_store::{
     MailDraftId, MemoryOverview, MemoryPage, Message, MessageId, Mode, Money, MonthUsage,
     NamedRole, Note, NoteId, NoticeKinds, NoticePreferences, NoticeWay, PageDraft, PageFound,
     PageId, PageVersion, PathStep, PersonId, PersonName, Persona, PersonalData, Profile, ProjectId,
-    ProposalId, ProviderId, Quiet, Role, RoleId, Routine, RoutineId, RoutinePlan, Rule, SecretId,
-    Shape, Share, ShownSource, SitePasswordId, Skill, SkillDraft, SkillId, SkillVersion,
-    SkillsOverview, Spare, Stage, Step, StepKind, Teamwork, Trust, UsesBot, Verdict, Wait, WaitId,
+    ProposalId, ProviderId, Quiet, Quote, Reaction, Role, RoleId, Routine, RoutineId, RoutinePlan,
+    Rule, SecretId, Shape, Share, ShownSource, Sign, SitePasswordId, Skill, SkillDraft, SkillId,
+    SkillVersion, SkillsOverview, Spare, Stage, Step, StepKind, Teamwork, Trip, Trust, UsesBot,
+    Verdict, Wait, WaitId,
 };
 use axum::extract::ws::Utf8Bytes;
 use serde::{Deserialize, Serialize};
@@ -33,6 +34,7 @@ use crate::{
     care::Care,
     checkup::Check,
     places::{Pairing, Places},
+    team_care::TeamCareCommand,
 };
 
 /// From a tab.
@@ -149,6 +151,39 @@ pub(crate) enum Command {
         conversation_id: ConversationId,
         message_id: MessageId,
         agent_id: AgentId,
+    },
+    /// Gives, changes or takes back a sign. `say` is the yes a 👍 sends on a plain question.
+    React {
+        conversation_id: ConversationId,
+        message_id: MessageId,
+        sign: Option<Sign>,
+        say: Option<Written>,
+    },
+    /// Stops the bot at work and says this in its place.
+    StopAndSend {
+        conversation_id: ConversationId,
+        agent_id: AgentId,
+        message: Written,
+    },
+    /// Takes an answer to a side conversation.
+    TakeAside {
+        conversation_id: ConversationId,
+        message_id: MessageId,
+        new_conversation_id: ConversationId,
+    },
+    /// Brings a message of a side conversation back to the one it left.
+    BringBack {
+        conversation_id: ConversationId,
+        message_id: MessageId,
+    },
+    /// What the page at an address written in an answer says of itself.
+    LinkCard {
+        conversation_id: ConversationId,
+        message_id: MessageId,
+        url: String,
+    },
+    SetLinkCards {
+        on: bool,
     },
     RenameConversation {
         conversation_id: ConversationId,
@@ -1040,6 +1075,8 @@ pub(crate) enum Command {
     /// What keeps the server well.
     #[serde(untagged)]
     Care(CareCommand),
+    #[serde(untagged)]
+    TeamCare(TeamCareCommand),
 }
 
 /// What the owner asks about the care of the server. Each is answered with
@@ -1124,6 +1161,97 @@ pub(crate) enum GeneralCommand {
     UndoBotDefault,
 }
 
+impl Command {
+    /// The conversation a command is about, when it is about one.
+    pub(crate) fn conversation(&self) -> Option<&ConversationId> {
+        match self {
+            Self::Open { conversation_id }
+            | Self::LearnFrom {
+                conversation_id, ..
+            }
+            | Self::CallStart {
+                conversation_id, ..
+            }
+            | Self::Older {
+                conversation_id, ..
+            }
+            | Self::Sources {
+                conversation_id, ..
+            }
+            | Self::Topics { conversation_id }
+            | Self::KeepHere {
+                conversation_id, ..
+            }
+            | Self::Separate {
+                conversation_id, ..
+            }
+            | Self::Create {
+                conversation_id, ..
+            }
+            | Self::Send {
+                conversation_id, ..
+            }
+            | Self::Steer {
+                conversation_id, ..
+            }
+            | Self::Reassign {
+                conversation_id, ..
+            }
+            | Self::React {
+                conversation_id, ..
+            }
+            | Self::StopAndSend {
+                conversation_id, ..
+            }
+            | Self::TakeAside {
+                conversation_id, ..
+            }
+            | Self::BringBack {
+                conversation_id, ..
+            }
+            | Self::LinkCard {
+                conversation_id, ..
+            }
+            | Self::RenameConversation {
+                conversation_id, ..
+            }
+            | Self::RemoveConversation { conversation_id }
+            | Self::Stop {
+                conversation_id, ..
+            }
+            | Self::Resume {
+                conversation_id, ..
+            }
+            | Self::WaitReset {
+                conversation_id, ..
+            }
+            | Self::Typing {
+                conversation_id, ..
+            }
+            | Self::StartAssistant {
+                conversation_id, ..
+            }
+            | Self::RemoveAttachment {
+                conversation_id, ..
+            }
+            | Self::WholeFile {
+                conversation_id, ..
+            }
+            | Self::MoveConversation {
+                conversation_id, ..
+            }
+            | Self::RunFlow {
+                conversation_id, ..
+            }
+            | Self::TestAutomation {
+                conversation_id, ..
+            } => Some(conversation_id),
+            Self::Watching { conversation_id } => conversation_id.as_ref(),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Debug, Deserialize)]
 pub(crate) struct ClientTyped {
     pub(crate) id: String,
@@ -1165,6 +1293,9 @@ pub(crate) struct Shown {
 pub(crate) struct Written {
     pub(crate) id: MessageId,
     pub(crate) text: String,
+    /// The pieces of earlier messages it is about.
+    #[serde(default)]
+    pub(crate) quotes: Vec<Quote>,
 }
 
 /// To a tab, outside the numbered changes of the conversations.
@@ -1258,6 +1389,8 @@ pub(crate) enum Payload {
     Persona(Persona),
     Handoffs(Vec<Handoff>),
     Topics(Vec<Topic>),
+    /// Absent when there is nothing to show of the page.
+    LinkCard(Option<LinkCard>),
     Proposals(Vec<Profile>),
     Settings(Box<Settings>),
     Kept(Kept),
@@ -1301,6 +1434,10 @@ pub(crate) enum Payload {
     Revealed(String),
     Quiet(Option<Quiet>),
     General(General),
+    Retiring(Retiring),
+    /// The bots a change of several left as they were.
+    Unchanged(Vec<AgentId>),
+    BoardLine(Vec<ItemId>),
     Care(Care),
     Flows(Vec<Flow>),
     CallAddress(CallAddress),
@@ -1483,6 +1620,9 @@ pub(crate) struct Settings {
     pub(crate) kept_percent: u8,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) spare: Option<Spare>,
+    /// Whether links are looked at for their cards.
+    #[serde(rename = "linkCards")]
+    pub(crate) link_cards: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -1895,6 +2035,11 @@ pub(crate) struct Member<'a> {
     /// Who looks uses it and may not change it.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     use_only: bool,
+    /// Removed for now: it may be brought back.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    retired: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    paused_until: Option<i64>,
     /// Whether it has a browser of its own.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     browses: bool,
@@ -1921,6 +2066,7 @@ impl<'a> Member<'a> {
         limits: &BotLimits,
     ) -> Self {
         let profile = &agent.profile;
+        let unused = limits.unused.contains(&agent.id);
         Self {
             id: &agent.id,
             name: &profile.name,
@@ -1930,8 +2076,10 @@ impl<'a> Member<'a> {
             shape: profile.shape,
             color: profile.color,
             // One they do not use is there only as the one who said something they see.
-            removed: agent.removed || limits.unused.contains(&agent.id),
+            removed: agent.removed || unused,
             use_only: limits.use_only.contains(&agent.id),
+            retired: agent.retired && !unused,
+            paused_until: agent.paused_until.filter(|until| *until > now()),
             browses: profile.tools.browser,
             free_since,
             spent_usd: spent.map(|spent| spent.used_usd),
@@ -1995,6 +2143,8 @@ pub(crate) struct Conversation {
     /// The conversation this one was separated from.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) from: Option<CameFrom>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) trips: Vec<Trip>,
 }
 
 #[derive(Debug, Serialize)]
@@ -2086,6 +2236,9 @@ enum State {
         took_ms: i64,
     },
     Stopped,
+    Held {
+        until: i64,
+    },
     Paused {
         until: i64,
         /// It waits for a service that is down.
@@ -2178,6 +2331,7 @@ impl From<Activity> for Doing {
             },
             ActivityState::Done { took_ms } => State::Done { took_ms },
             ActivityState::Stopped => State::Stopped,
+            ActivityState::Held { until } => State::Held { until },
             ActivityState::Paused { until, down, kept } => State::Paused { until, down, kept },
             ActivityState::Failed(failure) => State::Failed {
                 kind: failure.kind.told(),
@@ -2217,6 +2371,8 @@ pub(crate) enum Change {
     Closed {
         conversation_id: ConversationId,
         message_id: MessageId,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        next: Option<String>,
     },
     /// Who was chosen for a message of the person, and who read it, as it stands now.
     Marked {
@@ -2241,6 +2397,15 @@ pub(crate) enum Change {
     },
     Removed {
         conversation_id: ConversationId,
+    },
+    Reacted {
+        conversation_id: ConversationId,
+        message_id: MessageId,
+        reactions: Vec<Reaction>,
+    },
+    Trips {
+        conversation_id: ConversationId,
+        trips: Vec<Trip>,
     },
     Gone {
         conversation_id: ConversationId,
@@ -2360,11 +2525,35 @@ impl Change {
             Event::Closed {
                 conversation_id,
                 message_id,
+                next,
             } => (
                 conversation_id.clone(),
                 Self::Closed {
                     conversation_id,
                     message_id,
+                    next,
+                },
+            ),
+            Event::Reacted {
+                conversation_id,
+                message_id,
+                reactions,
+            } => (
+                conversation_id.clone(),
+                Self::Reacted {
+                    conversation_id,
+                    message_id,
+                    reactions,
+                },
+            ),
+            Event::Trips {
+                conversation_id,
+                trips,
+            } => (
+                conversation_id.clone(),
+                Self::Trips {
+                    conversation_id,
+                    trips,
                 },
             ),
             Event::Marked {

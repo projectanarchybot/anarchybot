@@ -27,6 +27,7 @@ pub(super) struct Words {
     /// Before the value it had.
     was: &'static str,
     pub(super) automation_off: &'static str,
+    pub(super) no_access: &'static str,
     pub(super) too_often: &'static str,
     pub(super) near_limit: &'static str,
     pub(super) limit_reached: &'static str,
@@ -207,6 +208,7 @@ const PT: Words = Words {
     moved: ["caiu para", "subiu para", "agora está em", "mudou"],
     was: "Era",
     automation_off: "A automação foi desligada: um bot ou uma pasta dela não existe mais",
+    no_access: "Parou: você não usa mais um dos bots",
     too_often: "A automação foi desligada: rodou vezes demais em uma hora",
     near_limit: "O time já gastou 80% do limite do mês",
     limit_reached: "O limite do mês acabou. Ninguém começa outra resposta.",
@@ -323,6 +325,7 @@ const EN: Words = Words {
     moved: ["fell to", "rose to", "is now at", "changed"],
     was: "It was",
     automation_off: "The automation was turned off: one of its bots or folders is gone",
+    no_access: "Stopped: you no longer use one of its bots",
     too_often: "The automation was turned off: it ran too many times in an hour",
     near_limit: "The team already spent 80% of the limit of the month",
     limit_reached: "The limit of the month is over. Nobody starts another answer.",

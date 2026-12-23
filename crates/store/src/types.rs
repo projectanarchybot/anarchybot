@@ -6,7 +6,7 @@ use rusqlite::{
 };
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de::Error};
 
-use crate::{Adjustment, KeptBriefing, News, Over, Recalled, StepBrief, Via};
+use crate::{Adjustment, KeptBriefing, News, Over, Quote, Reaction, Recalled, StepBrief, Via};
 
 const LONGEST_ID: usize = 64;
 
@@ -436,6 +436,10 @@ text_enums! {
         Flow = "flow",
         /// An automation that ran too many times in an hour.
         Often = "often",
+        /// Its bot was retired with nobody to keep it.
+        Retired = "retired",
+        /// Whose it is no longer uses its bot.
+        Access = "access",
     }
     /// When an automation asks the person: before the bot starts and at every change, or only
     /// for what a bot at `ask` would. `never` asks as `outside`: nothing leaves without a yes.
@@ -663,8 +667,12 @@ impl Default for Tools {
 pub struct Agent {
     pub id: AgentId,
     pub profile: Profile,
-    /// A removed agent takes no more turns, but still signs its old messages.
+    /// A removed agent takes no more turns, but still signs its old messages. So does a retired
+    /// one, which may be brought back.
     pub removed: bool,
+    pub retired: bool,
+    /// Until when it starts nothing, in Unix milliseconds. It may be in the past.
+    pub paused_until: Option<i64>,
     /// Present in the one that is the assistant of a person.
     pub persona: Option<Persona>,
 }
@@ -762,6 +770,15 @@ pub struct Message {
     /// What was changed of the program in this answer, and the rows that go with it.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub adjustments: Vec<Adjustment>,
+    /// The pieces of earlier messages it is about.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub quotes: Vec<Quote>,
+    /// The signs the people gave it.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub reactions: Vec<Reaction>,
+    /// What it suggests the person ask next.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub next: Option<String>,
     /// Of an answer of a watch, the change that began it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub news: Option<Box<News>>,
@@ -788,6 +805,9 @@ impl Message {
             sourced: false,
             by: None,
             adjustments: Vec::new(),
+            quotes: Vec::new(),
+            reactions: Vec::new(),
+            next: None,
             news: None,
             app: None,
         }
@@ -893,6 +913,8 @@ pub struct NewMessage {
     pub answered: Option<Chosen>,
     /// Who of the people wrote it, when it was not the owner.
     pub by: Option<PersonId>,
+    /// The pieces of earlier messages it is about.
+    pub quotes: Vec<Quote>,
 }
 
 /// Messages in order, the latest last.
@@ -915,6 +937,8 @@ pub struct AgentTurn {
     pub step: Option<(StepKind, String)>,
     /// The limit that kept it from starting, while it still holds.
     pub over: Option<Over>,
+    /// Until when the person paused it, while that holds.
+    pub held_until: Option<i64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1034,6 +1058,12 @@ pub struct Attachment {
     /// The message it is the voice of, when the person spoke instead of writing.
     #[serde(rename = "saidIn", skip_serializing_if = "Option::is_none")]
     pub said_in: Option<MessageId>,
+    /// The message of the person it went with. Absent while none followed it.
+    #[serde(rename = "messageId", skip_serializing_if = "Option::is_none")]
+    pub message_id: Option<MessageId>,
+    /// How many pages a PDF has, when that can be told.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pages: Option<u32>,
     /// Of a file a bot made.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub made: Option<MadeFile>,

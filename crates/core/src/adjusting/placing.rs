@@ -169,8 +169,9 @@ impl Inner {
                 // Home is always the first of the menu.
                 Shelf { spots, lead: 1 }
             }
-            // What a bot made is pinned on its page, and by no name in a conversation.
-            Arrangeable::Made => Shelf {
+            // What a bot made is pinned on its page, and what waits to be read is marked on its
+            // line: neither by name in a conversation.
+            Arrangeable::Made | Arrangeable::Unread => Shelf {
                 spots: Vec::new(),
                 lead: 0,
             },

@@ -252,6 +252,7 @@ async fn open_a_long_conversation() -> Result<()> {
         text: "a line of an ordinary message ".repeat(8),
         answered: None,
         by: None,
+        quotes: Vec::new(),
     };
     store
         .create_conversation(conversation, message(0), Vec::new())
@@ -298,6 +299,8 @@ fn choose_who_answers() -> Result<()> {
                 id: AgentId::random(),
                 profile,
                 removed: false,
+                retired: false,
+                paused_until: None,
                 persona: None,
             })
         })

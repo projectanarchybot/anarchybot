@@ -33,6 +33,7 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::Flows
         | Command::Handoffs { .. }
         | Command::Topics { .. }
+        | Command::LinkCard { .. }
         | Command::ItemChanges { .. }
         | Command::ItemHistory { .. }
         | Command::ItemLists
@@ -179,6 +180,10 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::SortMail { .. }
         | Command::StopAwaitingMail { .. }
         | Command::Send { .. }
+        | Command::React { .. }
+        | Command::StopAndSend { .. }
+        | Command::TakeAside { .. }
+        | Command::BringBack { .. }
         | Command::KeepHere { .. }
         | Command::Separate { .. }
         | Command::CallStart { .. }
@@ -226,6 +231,7 @@ pub(crate) fn least(command: &Command) -> Role {
         ) => Role::Admin,
         // The accounts, the keys, the money and the computer.
         Command::AccountLimits
+        | Command::SetLinkCards { .. }
         | Command::AddProject { .. }
         | Command::BackUp
         | Command::ExportPlan
@@ -280,6 +286,7 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::VoiceRemove
         | Command::General(_)
         | Command::Care(_) => Role::Owner,
+        Command::TeamCare(command) => command.role(),
     }
 }
 
@@ -336,7 +343,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 273);
+        assert_eq!(kinds.len(), 288);
         Ok(())
     }
 }

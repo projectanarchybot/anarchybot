@@ -65,7 +65,7 @@
   }
 
   const bots = $derived(
-    choosable(workspace.agents).toSorted((a, b) => Number(b.id === app.assistantId) - Number(a.id === app.assistantId)),
+    choosable(workspace.agents).filter((one) => !app.order.hidden?.includes(one.id) || app.stateOf(one.id) === 'waiting').toSorted((a, b) => Number(b.id === app.assistantId) - Number(a.id === app.assistantId)),
   )
   const main = $derived(bots[0])
   // On a phone the main bot is already at the top: the row is of the others, whoever waits first.

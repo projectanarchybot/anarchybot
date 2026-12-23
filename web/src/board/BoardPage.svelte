@@ -34,6 +34,25 @@
   })
   const bots = $derived(choosable(workspace.agents))
 
+  /** The cards that wait for one another, the next first. */
+  let line = $state.raw<string[]>([])
+  $effect(() => {
+    void rev
+    app.ask({ type: 'boardLine' }).then(
+      (ids) => (line = ids),
+      () => {},
+    )
+  })
+
+  function lineUp(ids: string[]) {
+    const project = workspace.project?.id
+    if (!project) return
+    void doing.run(async () => {
+      await app.ask({ type: 'lineUp', projectId: project, ids })
+      line = ids
+    })
+  }
+
   /** Whose cards are shown; without one, everybody's. */
   let only = $state<string>()
   let chosen = $state<Stage>()
@@ -107,7 +126,16 @@
 {/snippet}
 
 {#snippet card(item: Item)}
-  <Card {workspace} {item} column={columns[item.stage ?? 'todo']} onmove={move} onpick={pick} onremove={(one) => (removing = one)} />
+  <Card
+    {workspace}
+    {item}
+    column={columns[item.stage ?? 'todo']}
+    place={line.indexOf(item.id)}
+    online={(on) => lineUp(on ? [...line, item.id] : line.filter((id) => id !== item.id))}
+    onmove={move}
+    onpick={pick}
+    onremove={(one) => (removing = one)}
+  />
 {/snippet}
 
 <!-- A board with nothing at all shows how to begin. -->

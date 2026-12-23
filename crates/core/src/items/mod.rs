@@ -174,6 +174,7 @@ impl Core {
                 .to_owned(),
             answered: None,
             by: (!by.is_owner()).then_some(by),
+            quotes: Vec::new(),
         };
         let conversation_id = ConversationId::random();
         let start = Start {

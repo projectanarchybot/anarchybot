@@ -101,12 +101,11 @@ impl Browsers {
         if deed != Deed::Open && left(&shown.page, using).await? {
             return Ok(Done::failed(OUTSIDE_SITES));
         }
-        // Only while the bot uses it: the person goes where they want with it in their hands.
+        // Until the person has it in their hands: what this begins may load long after it ends.
         shown.page.keep_to(using.sites.as_deref()).await?;
         let done = self
             .perform_on(window, &shown, using, needs, at, held)
             .await;
-        shown.page.keep_to(None).await?;
         if left(&shown.page, using).await? {
             return Ok(Done::failed(OUTSIDE_SITES));
         }
@@ -129,6 +128,11 @@ impl Browsers {
     ) -> Result<Done, BrowserError> {
         let deed = using.request.deed();
         let now = window.needs(intent(Some(&shown.page), &using.request).await?);
+        if let (Some(sites), Some(site)) = (&using.sites, &now.site)
+            && !allows_site(sites, &format!("https://{site}"))
+        {
+            return Ok(Done::failed(OUTSIDE_SITES));
+        }
         let another_site = now.needs == Needs::NewSite && now.site != site_of(at);
         if now.needs != Needs::Person && (now.needs > needs || another_site) {
             return Ok(Done::failed(CHANGED));

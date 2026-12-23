@@ -129,6 +129,7 @@ impl Ground {
             )
             .await?,
         )
+        .await
     }
 
     /// The same server by another name, which is another site.

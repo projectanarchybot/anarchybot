@@ -466,6 +466,7 @@ impl Inner {
             id,
             text,
             by: (person != PersonId::owner()).then(|| person.clone()),
+            quotes: Vec::new(),
         };
         let sent = match target {
             Target::Going(id) => self.send(id, accepted(request)?).await,

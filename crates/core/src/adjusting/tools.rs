@@ -18,7 +18,7 @@ use serde_json::{Value, json};
 
 use super::{
     Level, Of, Setting,
-    apply::{AUTO, Current, KINDS, WAYS, switched},
+    apply::{ALL_BOTS, AUTO, Current, KINDS, WAYS, switched},
     placing::wanted_place,
 };
 use crate::{
@@ -48,7 +48,7 @@ enum Answers {
 
 /// Every tool of ours a use of which is judged as our own, each one decided. One that is not
 /// here counts as bringing what others wrote, and a test fails until it is.
-const TOOLS: [(&str, Answers); 32] = [
+const TOOLS: [(&str, Answers); 34] = [
     ("search_memory", Answers::Others),
     ("read_memory", Answers::Others),
     // A skill may have been imported from anywhere.
@@ -72,6 +72,9 @@ const TOOLS: [(&str, Answers); 32] = [
     ("come_back", Answers::Own),
     ("wait_for", Answers::Own),
     ("nothing_new", Answers::Own),
+    ("stay_quiet", Answers::Own),
+    // The records name things and requests, which may carry what others wrote.
+    ("why_did", Answers::Others),
     ("routines_keep", Answers::Own),
     ("flow_choose", Answers::Own),
     ("mail_send", Answers::Own),
@@ -413,7 +416,7 @@ impl Adjuster {
                 Ok(found.map(|agent| agent.profile.name).unwrap_or_default())
             }
             Setting::Flow => one_of(&["removed"]),
-            Setting::Pin => one_of(&["on", "off"]),
+            Setting::Pin | Setting::Pause | Setting::Hide => one_of(&["on", "off"]),
             Setting::Place => wanted_place(asked),
             Setting::TimeZone if lower == AUTO => Ok(lower),
             Setting::TimeZone => jiff::tz::TimeZone::get(asked)
@@ -442,6 +445,23 @@ impl Adjuster {
         let which = which.map(str::trim).filter(|which| !which.is_empty());
         if matches!(setting, Setting::Pin | Setting::Place) {
             return self.inner.placed_target(setting, of, which).await.map(Some);
+        }
+        if matches!(setting, Setting::Pause) && which.is_none_or(|which| which == ALL_BOTS) {
+            return Ok(Some(ALL_BOTS.to_owned()));
+        }
+        if matches!(setting, Setting::Pause | Setting::Hide) {
+            let which = which.ok_or(CoreError::Invalid("say which bot, by its name"))?;
+            let id = self.inner.bot_named(&of.person, which).await?;
+            if setting == Setting::Pause {
+                let limits = self.inner.store.bot_limits(Some(of.person.clone())).await?;
+                if limits.use_only.contains(&id) {
+                    return Err(CoreError::Invalid("this bot is not yours to change"));
+                }
+            }
+            if setting == Setting::Hide && self.inner.is_main(&id).await? {
+                return Err(CoreError::Invalid("the main bot is never out of the lists"));
+            }
+            return Ok(Some(id.to_string()));
         }
         let named: Vec<(String, String, Option<String>)> = match setting {
             Setting::Notices => return Ok(which.map(str::to_lowercase)),
@@ -735,8 +755,9 @@ mod tests {
         reports::report_tools,
         skills::tools::skill_tools,
         toolbox::told_size,
-        waiting::tools::{keep_tool, nothing_new_tool, waiting_tools},
+        waiting::tools::{keep_tool, nothing_new_tool, stay_quiet_tool, waiting_tools},
         watches::tools::watching_tool,
+        why::why_tool,
     };
 
     /// A new tool of ours has to be decided: does its answer bring what others wrote?
@@ -748,6 +769,8 @@ mod tests {
         offered.extend(waiting_tools());
         offered.extend([
             nothing_new_tool(),
+            stay_quiet_tool(),
+            why_tool(),
             keep_tool(),
             choose_tool(&[]),
             plan_tool(),

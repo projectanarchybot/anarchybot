@@ -40,8 +40,11 @@ use crate::{
     skills::tools::{self as skill, SkillDesk, SkillRequest, skill_tools},
     team::{AskRequest, Envoy, Mates},
     vault::Secret,
-    waiting::tools::{WaitRequest, Waiter, keep_tool, nothing_new_tool, waiting_tools},
+    waiting::tools::{
+        Quiet, WaitRequest, Waiter, keep_tool, nothing_new_tool, stay_quiet_tool, waiting_tools,
+    },
     watches::tools::{WatchRequest, Watcher, watching_tool},
+    why::{Teller, WhyRequest, why_tool},
 };
 
 /// The longest name a tool is offered by, leaving room for what the engine puts before it.
@@ -63,7 +66,7 @@ pub(crate) async fn asker_of(
 }
 
 /// Our tools that change nothing of what the team keeps.
-const ONLY_READ: [&str; 13] = [
+const ONLY_READ: [&str; 15] = [
     PLAN,
     "nothing_new",
     "research_begin",
@@ -77,6 +80,9 @@ const ONLY_READ: [&str; 13] = [
     "mail_find",
     "mail_read",
     "settings_find",
+    // They write nothing anybody else reads.
+    "stay_quiet",
+    "why_did",
 ];
 
 pub(crate) fn only_reads(tool: &str) -> bool {
@@ -144,6 +150,7 @@ pub(crate) struct Toolbox {
     /// Absent when there is nobody to leave a note for.
     messenger: Option<Arc<Messenger>>,
     waiter: Arc<Waiter>,
+    teller: Arc<Teller>,
     /// Only the main assistant proposes automations and flows.
     proposer: Option<Arc<Proposer>>,
     /// Only the main assistant changes settings.
@@ -225,6 +232,10 @@ pub(crate) enum Use {
     Wait {
         request: WaitRequest,
         waiter: Arc<Waiter>,
+    },
+    Why {
+        request: WhyRequest,
+        teller: Arc<Teller>,
     },
     Proposal {
         request: ProposeRequest,
@@ -312,6 +323,7 @@ impl Use {
                 agreed,
             } => messenger.run(request, agreed.as_deref()).await,
             Self::Wait { request, waiter } => waiter.run(request).await,
+            Self::Why { request, teller } => teller.run(request).await,
             Self::Proposal { request, proposer } => proposer.run(request).await,
             Self::Watch {
                 request,
@@ -382,7 +394,7 @@ impl Toolbox {
     }
 
     /// The message of a run that found nothing to tell, when this turn said so.
-    pub(crate) fn quiet(&self) -> Option<MessageId> {
+    pub(crate) fn quiet(&self) -> Option<Quiet> {
         self.waiter.quiet()
     }
 
@@ -553,6 +565,7 @@ impl Toolbox {
             };
         } else if WaitRequest::parse(&call.tool, &call.input).is_some()
             || PageRequest::parse(&call.tool, &call.input).is_some()
+            || WhyRequest::parse(&call.tool, &call.input).is_some()
         {
             // What it writes or notes is the person's: the steps of a conversation are seen by
             // all who open it.
@@ -623,6 +636,7 @@ impl Toolbox {
                 || PageRequest::parse(tool, input).is_some()
                 || MailRequest::parse(tool, input).is_some()
                 || WaitRequest::parse(tool, input).is_some()
+                || WhyRequest::parse(tool, input).is_some()
                 || ProposeRequest::parse(tool, input).is_some()
                 || WatchRequest::parse(tool, input).is_some()
                 || ReportRequest::parse(tool, input).is_some()
@@ -766,6 +780,12 @@ impl Toolbox {
             return Ok(Use::Wait {
                 request: request.map_err(ToolReply::failed)?,
                 waiter: Arc::clone(&self.waiter),
+            });
+        }
+        if let Some(request) = WhyRequest::parse(&call.tool, &call.input) {
+            return Ok(Use::Why {
+                request: request.map_err(ToolReply::failed)?,
+                teller: Arc::clone(&self.teller),
             });
         }
         if let Some(proposer) = &self.proposer
@@ -963,6 +983,19 @@ impl Inner {
         if turn.is_some_and(|turn| turn.only_news && turn.joined.is_empty()) {
             offered.push(nothing_new_tool());
         }
+        // With nothing but what was asked of it, the conversation itself says why.
+        match self.store.has_causes(agent.id.clone()).await {
+            Ok(true) => offered.push(why_tool().rare()),
+            Ok(false) => {}
+            Err(error) => log("could not read what a bot has done", &error),
+        }
+        if let Some(turn) = turn {
+            match self.store.answered_by_another(turn.id).await {
+                Ok(true) => offered.push(stay_quiet_tool()),
+                Ok(false) => {}
+                Err(error) => log("could not read who already answered", &error),
+            }
+        }
         if agent.persona.is_some() {
             match self.store.asked_in(conversation_id.clone()).await {
                 Ok(Some(_)) => offered.push(keep_tool()),
@@ -1159,6 +1192,7 @@ impl Inner {
             post,
             messenger,
             waiter: Arc::new(waiter),
+            teller: Arc::new(Teller::new(Arc::clone(self), turn_id, agent.id.clone())),
             proposer,
             adjuster,
             attended,

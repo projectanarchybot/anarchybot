@@ -274,6 +274,10 @@ impl Core {
         let [agent_id] = conversation.agent_ids.as_slice() else {
             return Err(CoreError::Invalid("a call is with one bot"));
         };
+        let agent = inner.store.agent(agent_id.clone()).await?;
+        if agent.removed || agent.paused_until.is_some_and(|until| until > now()) {
+            return Err(CoreError::Invalid("this bot is paused or retired"));
+        }
         let client = inner.voice_client()?;
         let status = client.status().await?;
         let live_there = status

@@ -1,6 +1,7 @@
 use anarchy_store::{
     Adjustment, AgentId, AgentTurn, Approval, Arrangement, Attachment, BrowserId, Call, Chosen,
-    ConversationId, Failure, FailureKind, Message, MessageId, PersonId, Step, StepKind, TurnState,
+    ConversationId, Failure, FailureKind, Message, MessageId, PersonId, Reaction, Step, StepKind,
+    Trip, TurnState,
 };
 
 use crate::{Changes, Offer};
@@ -77,6 +78,19 @@ pub enum Event {
     Closed {
         conversation_id: ConversationId,
         message_id: MessageId,
+        /// What the answer suggests the person ask next.
+        next: Option<String>,
+    },
+    /// The signs a message has now.
+    Reacted {
+        conversation_id: ConversationId,
+        message_id: MessageId,
+        reactions: Vec<Reaction>,
+    },
+    /// Every line of what left the conversation and came back.
+    Trips {
+        conversation_id: ConversationId,
+        trips: Vec<Trip>,
     },
     /// A message was taken away: its run found nothing to tell.
     Gone {
@@ -153,6 +167,10 @@ pub enum ActivityState {
         kind: StepKind,
         target: String,
     },
+    /// The person paused the bot: it goes on at that hour.
+    Held {
+        until: i64,
+    },
     /// What may be spent in the month was spent.
     Limit {
         used_usd: f64,
@@ -218,6 +236,9 @@ pub(crate) fn activities(turns: Vec<AgentTurn>) -> Vec<Activity> {
                 // Raised meanwhile: it may be taken up again.
                 None => ActivityState::Stopped,
             },
+            TurnState::Queued if turn.held_until.is_some() => ActivityState::Held {
+                until: turn.held_until.unwrap_or_default(),
+            },
             TurnState::Queued => ActivityState::Queued {
                 position: index + 1,
                 after: before,
@@ -265,6 +286,7 @@ mod tests {
             waiting: None,
             step: None,
             over: None,
+            held_until: None,
         };
         let failure = Failure {
             kind: FailureKind::Overloaded,

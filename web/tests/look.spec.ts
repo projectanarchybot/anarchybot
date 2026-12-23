@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import type { Doing, Workspace } from '../src/lib/protocol'
-import { botList, groupList, itemOf, lineOf, moreOf, openMore } from './arranged'
+import { botList, contacts, groupList, itemOf, lineOf, moreOf, openMore } from './arranged'
 import { pictureFillsRoom } from './browserPicture'
 import { openPanel } from './conversationMenu'
 import { demoApp } from './demoApp'
@@ -17,6 +17,7 @@ import { signedOut } from './signedOut'
 import { shareBill } from './sharing'
 import { PASSWORDS } from './sitesFile'
 import { composer, QUIET, say } from './steer'
+import { chooseIn, messageOf } from './talk'
 import { answeredAloud, holdMic, recorded, TALK, VOICE } from './talking'
 
 const phone = { width: 390, height: 844 }
@@ -972,6 +973,69 @@ screens.push(
   { name: 'paginas-vazia', path: '/?scene=still#/paginas' },
   { name: 'paginas-publica', path: '/p/demo', setup: (page) => publicCopy(page), prepare: titled },
   { name: 'celular-paginas-publica', path: '/p/demo', size: phone, setup: (page) => publicCopy(page), prepare: titled },
+)
+
+/** What can be done with a message, as its drawing shows it. */
+const talk = (name: string, conversation: string, more: Partial<Screen> = {}): Screen => ({
+  name,
+  path: `/?scene=talk#/conversa/${conversation}`,
+  setup: atDrawingHour,
+  expected: /Failed to load resource/,
+  ...more,
+})
+const linkShown = (page: Page) => expect(page.getByRole('link', { name: /Boa Viagem/ })).toBeVisible()
+const messageMenu = async (page: Page) => {
+  await chooseIn(page, messageOf(page, 'd1'), 'Reagir com 👍')
+  await messageOf(page, 'd1').getByRole('button', { name: 'Opções da mensagem' }).click()
+  await expect(page.getByRole('button', { name: 'Responder a esta' })).toBeVisible()
+}
+const quoting = async (page: Page) => {
+  await chooseIn(page, messageOf(page, 'v2'), 'Responder a esta')
+  await write('Quanto dá a diferença com café?')(page)
+}
+const stopping = async (page: Page) => {
+  await write('Só o hotel, sem passagem')(page)
+  await expect(page.getByRole('button', { name: 'Parar e mandar este' })).toBeVisible()
+}
+
+screens.push(
+  ...[
+    { name: 'conversa-acoes', size: undefined },
+    { name: 'tablet-conversa-acoes', size: tablet },
+    { name: 'celular-conversa-acoes', size: phone },
+  ].map(({ name, size }) => talk(name, 'viagem', { size, prepare: linkShown })),
+  talk('conversa-menu-mensagem', 'dentista', { prepare: messageMenu }),
+  talk('celular-conversa-menu-mensagem', 'dentista', { size: phone, prepare: messageMenu }),
+  talk('conversa-citar', 'viagem', { prepare: quoting }),
+  talk('celular-conversa-citar', 'viagem', { size: phone, prepare: quoting }),
+  talk('conversa-parar-mandar', 'precos', { prepare: stopping }),
+  talk('celular-conversa-parar-mandar', 'precos', { size: phone, prepare: stopping }),
+)
+
+/** Looking after the bots, with what the drawings show of it. */
+const careMenu = (item: string) => async (page: Page) => {
+  await press(page, 'Mais sobre seus bots')
+  // The mission has a button of the same name.
+  await contacts(page).getByRole('button', { name: item, exact: true }).click()
+  await expect(page.getByRole('dialog')).toBeVisible()
+}
+const retireDialog = async (page: Page) => {
+  await page.getByRole('button', { name: 'Mais', exact: true }).click()
+  await press(page, 'Aposentar')
+  await expect(page.getByRole('dialog')).toContainText('Quem cuida')
+}
+screens.push(
+  ...[
+    { name: 'equipe-missao', path: '#/conversa/mudanca', prepare: appears('heading', 'Mudar de casa') },
+    { name: 'equipe-porque', path: '#/conversa/promocoes', prepare: (page: Page) => expect(page.getByText('Arquiva o que é propaganda')).toBeVisible() },
+    { name: 'equipe-pausar', path: '#/conversa/mudanca', prepare: careMenu('Pausar') },
+    { name: 'equipe-mudar-varios', path: '#/conversa/mudanca', prepare: careMenu('Mudar vários') },
+    { name: 'equipe-aposentar', path: '#/agentes/rui', prepare: retireDialog },
+    { name: 'tablet-equipe-pausar', path: '#/conversa/mudanca', size: tablet, prepare: careMenu('Pausar') },
+    { name: 'celular-equipe', path: '#/conversas', size: phone, prepare: (page: Page) => expect(page.getByText('2 bots escondidos')).toBeVisible() },
+    { name: 'celular-equipe-pausar', path: '#/conversas', size: phone, prepare: careMenu('Pausar') },
+    { name: 'celular-equipe-aposentar', path: '#/agentes/rui', size: phone, prepare: retireDialog },
+  ].map((screen): Screen => ({ ...screen, path: `/?scene=care${screen.path}`, setup: atDrawingHour })),
 )
 
 /** Takes the picture of what is on the page and finds what is wrong with it. */

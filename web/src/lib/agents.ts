@@ -13,6 +13,13 @@ export const calls = ({ team }: Pick<Agent, 'team'>, other: string): boolean =>
 /** The agents that can still be chosen or called. */
 export const choosable = <One extends Pick<Agent, 'removed'>>(agents: One[]): One[] => agents.filter((agent) => !agent.removed)
 
+/** Of those, the ones the person may change: not the ones only lent to be used. */
+export const changeable = <One extends Pick<Agent, 'removed' | 'useOnly'>>(agents: One[]): One[] => choosable(agents).filter((agent) => !agent.useOnly)
+
+/** The conversation that is with this bot alone. */
+export const conversationWith = ({ conversations }: Workspace, agentId: string) =>
+  conversations.find((one) => one.agentIds.length === 1 && one.agentIds[0] === agentId)
+
 /** What an agent is doing right now, in whichever conversation. The title is only of this project's. */
 export function atWork({ live, conversations }: Workspace, agentId: string) {
   for (const { conversationId, activity } of live) {

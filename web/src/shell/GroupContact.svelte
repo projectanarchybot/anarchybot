@@ -23,6 +23,7 @@
   name={conversation.title}
   {answering}
   {pinned}
+  unread={app.order.unread?.includes(conversation.id)}
   draggable={app.participates}
   ondragstart={(event) => app.participates && carry(event, conversation.id)}
 >

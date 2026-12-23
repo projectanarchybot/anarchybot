@@ -4,7 +4,10 @@
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
-use crate::{AgentId, Audience, ConversationId, PersonId, Store, StoreError, access::used};
+use crate::{
+    AgentId, Audience, ConversationId, FlowRunId, PersonId, Store, StoreError, TurnId,
+    access::used, asker::AUTHOR, flows,
+};
 
 /// One chosen to use a bot.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -99,22 +102,78 @@ impl Store {
     }
 }
 
-/// The turns those are, as the end of a query, each as `t`.
+/// The turns those are, as the end of a query, each as `t`, with who it is run for as
+/// `t.person`. A step of a path is run for who began it, whoever answered along the way.
 pub(crate) fn barred() -> String {
-    let used = used("a", "t.asker");
+    let used = used("a", "t.person");
     format!(
-        "FROM turns t JOIN agents a ON a.id = t.agent_id
-            WHERE t.state IN ('queued', 'running', 'waiting', 'limit', 'paused') AND t.asker <> ''
-                AND (NOT {used} OR NOT EXISTS (SELECT 1 FROM people p
-                    WHERE p.id = t.asker AND p.removed_at IS NULL AND p.role <> 'viewer'))"
+        "FROM (SELECT t.id, t.conversation_id, t.agent_id, t.run,
+                coalesce((SELECT {AUTHOR} FROM flow_runs f JOIN messages m ON m.seq = f.request
+                    WHERE f.id = t.run), t.asker) AS person
+            FROM turns t WHERE t.state IN ('queued', 'running', 'waiting', 'limit', 'paused')) t
+            JOIN agents a ON a.id = t.agent_id
+            WHERE t.person <> '' AND (NOT {used} OR NOT EXISTS (SELECT 1 FROM people p
+                WHERE p.id = t.person AND p.removed_at IS NULL AND p.role <> 'viewer'))"
     )
+}
+
+/// A turn that was taken out of the line because who it is for may not have its bot work.
+#[derive(Debug)]
+pub struct Barred {
+    pub conversation_id: ConversationId,
+    pub person: PersonId,
+    /// The path it was a step of, which stops with it, as does what would begin it again.
+    pub path: Option<String>,
+}
+
+/// The one place that holds a turn about to begin to who uses the bot today: routines, paths
+/// and automations answer to it when they run.
+pub(crate) fn bar(
+    connection: &Connection,
+    turn: TurnId,
+    at: i64,
+) -> Result<Option<Barred>, StoreError> {
+    let sql = format!(
+        "SELECT t.conversation_id, t.person, t.run {} AND t.id = ?1",
+        barred()
+    );
+    let found: Option<(ConversationId, PersonId, Option<FlowRunId>)> = connection
+        .prepare_cached(&sql)?
+        .query_row([turn.0], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
+        .optional()?;
+    let Some((conversation_id, person, run)) = found else {
+        return Ok(None);
+    };
+    let sql = "UPDATE turns SET state = 'stopped', ended_at = ?2 WHERE id = ?1";
+    connection.execute(sql, params![turn.0, at])?;
+    let path = match &run {
+        None => None,
+        Some(run) => {
+            for sql in [
+                "UPDATE automations SET enabled = 0, off_reason = 'access'
+                    WHERE id IN (SELECT automation FROM automation_runs WHERE run = ?1)",
+                "UPDATE routines SET enabled = 0, off_reason = 'access', next_at = NULL
+                    WHERE id = (SELECT routine_id FROM flow_runs WHERE id = ?1)",
+            ] {
+                connection.execute(sql, [run])?;
+            }
+            flows::settle(connection, at)?;
+            let sql = "SELECT name FROM flow_runs WHERE id = ?1";
+            Some(connection.query_row(sql, [run], |row| row.get(0))?)
+        }
+    };
+    Ok(Some(Barred {
+        conversation_id,
+        person,
+        path,
+    }))
 }
 
 /// Turns off the routines that would have a bot work for someone kept from it.
 pub(crate) fn turn_off_barred(connection: &Connection) -> rusqlite::Result<()> {
     let used = used("a", "routines.person_id");
     let sql = format!(
-        "UPDATE routines SET enabled = 0, off_reason = 'agent', next_at = NULL
+        "UPDATE routines SET enabled = 0, off_reason = 'access', next_at = NULL
             WHERE enabled AND EXISTS (SELECT 1 FROM agents a
                 WHERE a.id = routines.agent_id AND NOT {used})"
     );

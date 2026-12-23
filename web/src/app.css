@@ -110,6 +110,10 @@
   --color-thumb: var(--thumb);
   --color-veil: var(--veil);
   --color-white: #ffffff;
+  /* The sheet that stands for a page of a PDF: paper in both themes. */
+  --color-paper: #ffffff;
+  --color-paper-title: #3a3f47;
+  --color-paper-line: #d5d9e0;
   --color-blue: var(--blue);
   --color-orange: var(--orange);
   --color-green: var(--green);
@@ -162,6 +166,8 @@
 
   --font-sans: 'Geist', ui-sans-serif, system-ui, sans-serif;
   --font-mono: 'Geist Mono', ui-monospace, monospace;
+  /* The signs in colour: a system font with its own drawing of one would take it first. */
+  --font-emoji: 'Geist', 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', sans-serif;
 
   --text-*: initial;
   --text-12: calc(12px * var(--letters, 1));

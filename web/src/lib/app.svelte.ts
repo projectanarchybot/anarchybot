@@ -19,6 +19,7 @@ import type {
   Message,
   Move,
   Question,
+  Quote,
   Reason,
   Refused,
   ReplyTo,
@@ -26,6 +27,7 @@ import type {
   ServerEvent,
   Settings,
   SettingsQuestion,
+  Sign,
   BrowserEvents,
   BrowserLine,
   OpenBrowser,
@@ -214,6 +216,9 @@ export class App {
     markVisited()
     this.#address = address
     this.route = readRoute(address)
+    // Opening it is reading it. Marked while open, it stays marked until opened again.
+    const { route } = this
+    if (route.page === 'conversation' && this.order.unread?.includes(route.id)) void this.arrange('unread', route.id, { pinned: false })
   }
 
   /** A refusal is already logged by the connection, and everything stays where it was. */
@@ -422,8 +427,8 @@ export class App {
   }
 
   /** `to` is who is answering now and is to be told at once; without it the message waits its turn. */
-  send(conversation: ConversationView, text: string, to?: string, id?: string): void {
-    const message = this.#written(text, id)
+  send(conversation: ConversationView, text: string, to?: string, id?: string, quotes?: Quote[]): void {
+    const message = this.#written(text, id, quotes)
     const first = unsent(conversation)
     conversation.refused = undefined
     conversation.add(message)
@@ -466,9 +471,30 @@ export class App {
     return this.#connection.keepFile(file)
   }
 
-  #written(text: string, id = newId()): Message {
+  #written(text: string, id = newId(), quotes?: Quote[]): Message {
     const by = this.workspace?.me?.id
-    return { id, at: Date.now(), text, ...(by && { by }) }
+    return { id, at: Date.now(), text, ...(by && { by }), ...(quotes?.length && { quotes }) }
+  }
+
+  /** The bot stops and is told this in the place of what it was doing. */
+  stopAndSend(conversation: ConversationView, text: string, agentId: string, quotes?: Quote[]): void {
+    const message = this.#written(text, undefined, quotes)
+    conversation.refused = undefined
+    conversation.add(message)
+    this.#connection.stopAndSend(conversation.id, message, agentId)
+  }
+
+  /** The sign this person gave an answer. */
+  signOf(message: MessageView): Sign | undefined {
+    const me = this.workspace?.me?.id ?? OWNER
+    return message.reactions.find((one) => (one.by ?? OWNER) === me)?.sign
+  }
+
+  /** The same sign again takes it back. `yes` is what a 👍 on a plain question is sent as. */
+  react(conversation: ConversationView, message: MessageView, sign: Sign, yes: string): void {
+    const given = this.signOf(message) === sign ? undefined : sign
+    const say = given === '👍' ? { id: newId(), text: yes } : undefined
+    this.#connection.react(conversation.id, message.id, given, say)
   }
 
   /** What was said, written down and not kept. */
@@ -486,7 +512,10 @@ export class App {
     const text = (await this.#connection.hear?.(recording, { conversationId, messageId }))?.trim()
     if (!text) return false
     if (typeof to === 'string') this.startConversation([to], { written: { conversationId, messageId, text } })
-    else this.send(to, text, answering, messageId)
+    else {
+      this.send(to, text, answering, messageId, to.quoting)
+      to.quoting = []
+    }
     return true
   }
 
@@ -634,7 +663,15 @@ export class App {
         conversation.mark(event.messageId, event)
         break
       case 'closed':
-        conversation.close(event.messageId)
+        conversation.close(event.messageId, event.next)
+        break
+      case 'reacted': {
+        const message = conversation.message(event.messageId)
+        if (message) message.reactions = event.reactions
+        break
+      }
+      case 'trips':
+        conversation.beside = { ...conversation.beside, trips: event.trips }
         break
       case 'gone':
         conversation.remove(event.messageId)

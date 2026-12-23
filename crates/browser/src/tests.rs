@@ -24,6 +24,7 @@ use tokio::{
     io::{AsyncBufReadExt, BufReader},
     net::{TcpListener, UdpSocket},
     process::Command,
+    sync::{Semaphore, SemaphorePermit},
     time::{sleep, timeout},
 };
 
@@ -132,6 +133,13 @@ struct Ground {
     browsers: Arc<Browsers>,
     folder: tempfile::TempDir,
     port: u16,
+    _turn: SemaphorePermit<'static>,
+}
+
+/// Tests take turns: a slow machine that starts many browsers at once has none of them ready in time.
+async fn turn() -> Result<SemaphorePermit<'static>> {
+    static TURNS: Semaphore = Semaphore::const_new(AT_ONCE);
+    Ok(TURNS.acquire().await?)
 }
 
 /// Browsers whose project listens on `ports`.
@@ -153,17 +161,18 @@ fn browsers(profiles: &Path, ports: Vec<u16>) -> Result<Arc<Browsers>> {
 
 impl Ground {
     async fn new() -> Result<Self> {
-        Self::on(site().await?)
+        Self::on(site().await?).await
     }
 
     /// Browsers whose project is the site on `port`.
-    fn on(port: u16) -> Result<Self> {
+    async fn on(port: u16) -> Result<Self> {
         let folder = tempfile::tempdir()?;
         let browsers = browsers(&folder.path().join("profiles"), vec![port])?;
         Ok(Self {
             browsers,
             folder,
             port,
+            _turn: turn().await?,
         })
     }
 
@@ -375,6 +384,7 @@ async fn no_page_reaches_what_is_private() -> Result<()> {
         browsers: browsers(folder.path(), vec![port])?,
         folder,
         port,
+        _turn: turn().await?,
     };
 
     ground.open("nina", "/").await?;
@@ -437,9 +447,13 @@ async fn a_bot_kept_to_some_sites_loads_no_other() -> Result<()> {
     // The same machine by another name, which is another site.
     let there = format!("http://localhost:{away}/away");
     let link = format!("<a href=\"{there}\">Out</a>");
+    let late =
+        format!("<button onclick=\"setTimeout(() => location = '{there}', 600)\">Late</button>");
+    let elsewhere = there.clone();
     let port = serve(
         Router::new()
             .route("/", get(move || async move { Html(link) }))
+            .route("/late", get(move || async move { Html(late) }))
             .route(
                 "/redirect",
                 get(move || async move {
@@ -453,6 +467,7 @@ async fn a_bot_kept_to_some_sites_loads_no_other() -> Result<()> {
         browsers: browsers(folder.path(), vec![port, away])?,
         folder,
         port,
+        _turn: turn().await?,
     };
     let kept = |request| Use {
         sites: Some(vec!["127.0.0.1".to_owned()]),
@@ -476,10 +491,32 @@ async fn a_bot_kept_to_some_sites_loads_no_other() -> Result<()> {
         assert!(!done.ok && done.page.is_none(), "{}", done.text);
         assert!(done.text.contains("only some sites"), "{}", done.text);
     }
+    // What a press begins may load after the press was told as done.
+    let page = ground.allowed(kept(Request::Open {
+        url: ground.url("/late"),
+    }));
+    let page = page.await.page.context("no reading")?;
+    let late = Request::Click {
+        r#ref: mark(&page, "\"Late\"")?,
+    };
+    ground.allowed(kept(late)).await;
+    sleep(Duration::from_secs(2)).await;
     assert_eq!(visits.load(Ordering::Relaxed), 0);
 
+    // The person goes anywhere, and so does a bot that is not kept.
+    let mut viewer = ground.browsers.watch("with-nina", true);
+    // It has the page once it told where it is.
+    viewer.next().await;
+    assert!(viewer.go(&elsewhere).await?);
+    timeout(Duration::from_secs(15), async {
+        while visits.load(Ordering::Relaxed) == 0 {
+            sleep(Duration::from_millis(50)).await;
+        }
+    })
+    .await?;
+    viewer.give_back();
     ground.open("nina", "/redirect").await?;
-    assert_eq!(visits.load(Ordering::Relaxed), 1);
+    assert_eq!(visits.load(Ordering::Relaxed), 2);
     ground.browsers.shutdown().await;
     Ok(())
 }
@@ -641,6 +678,7 @@ async fn holds_a_browser_until_killed() -> Result<()> {
 
 #[tokio::test]
 async fn killing_the_server_ends_its_browsers() -> Result<()> {
+    let _turn = turn().await?;
     let folder = tempfile::tempdir()?;
     let mut server = Command::new(env::current_exe()?)
         .args([

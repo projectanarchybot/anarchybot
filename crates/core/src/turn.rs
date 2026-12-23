@@ -10,9 +10,9 @@ use anarchy_engine::{
     TurnStatus, acp::AUTH_REQUIRED,
 };
 use anarchy_store::{
-    Autonomy, ConversationId, CutBy, Down, Engine, Failure, FailureKind, Guard, Interrupted,
-    KeptBriefing, Message, MessageId, Next, StartedTurn, Step, StepKind, StepStatus, StoreError,
-    SwitchWhy, Switched, Times, TurnEnd, TurnResult, Usage, Via, is_not_so, model_of,
+    Autonomy, Barred, ConversationId, CutBy, Down, Engine, Failure, FailureKind, Guard,
+    Interrupted, KeptBriefing, Message, MessageId, Next, StartedTurn, Step, StepKind, StepStatus,
+    StoreError, SwitchWhy, Switched, Times, TurnEnd, TurnResult, Usage, Via, is_not_so, model_of,
 };
 use tokio::{
     task::JoinSet,
@@ -26,6 +26,7 @@ use crate::{
     engines::{Answer, Told},
     limits::{AtLimit, reset_of},
     log,
+    next_ask::NextAsk,
     notices::{Happened, news_words},
     now, prices,
     prompt::{self, with_answers, with_interruption},
@@ -98,6 +99,8 @@ pub(crate) struct Draft<'a> {
     pub(crate) read_more: bool,
     pub(crate) signals: Signals,
     text: String,
+    /// Keeps back what the answer suggests asking next.
+    next: NextAsk,
     /// Absent while nothing was saved.
     saved: Option<Instant>,
     /// The steps of the answer by id, with when each began and in which message it is.
@@ -146,7 +149,14 @@ impl<'a> Draft<'a> {
         self.clock.enter(phase);
     }
 
-    pub(crate) fn add(&mut self, text: String) {
+    pub(crate) fn add(&mut self, piece: String) {
+        let text = self.next.pass(&piece);
+        if !text.is_empty() {
+            self.show(text);
+        }
+    }
+
+    fn show(&mut self, text: String) {
         self.text.push_str(&text);
         if let Some(whole) = &mut self.whole {
             whole.push_str(&text);
@@ -220,6 +230,7 @@ impl<'a> Draft<'a> {
         inner.tell(Event::Closed {
             conversation_id: self.turn.conversation_id.clone(),
             message_id,
+            next: None,
         });
         inner.tell(Event::Message {
             conversation_id: self.turn.conversation_id.clone(),
@@ -257,6 +268,10 @@ impl Inner {
                     });
                     return Ok(Some(*turn));
                 }
+                Some(Next::Barred(barred)) => {
+                    drop(order);
+                    self.stopped_without_access(barred).await;
+                }
                 Some(Next::OverLimit(conversation_id)) => {
                     drop(order);
                     self.turns_ended();
@@ -266,6 +281,29 @@ impl Inner {
                 None => return Ok(None),
             }
         }
+    }
+
+    /// Tells of a turn that did not begin, and who had a path going is told why.
+    async fn stopped_without_access(&self, barred: Barred) {
+        let Barred {
+            conversation_id,
+            person,
+            path,
+        } = barred;
+        self.turns_ended();
+        self.after_step(&conversation_id).await;
+        self.tell_activities(&conversation_id, None).await;
+        if let Some(name) = path {
+            for event in [Event::Routines, Event::Automations, Event::Flows] {
+                self.tell(event);
+            }
+            self.notices.happened(Happened::NoAccess {
+                name,
+                conversation_id,
+                person,
+            });
+        }
+        self.tell(Event::Workspace);
     }
 
     /// How long until a request expires or a limit comes back, when anything waits for either.
@@ -291,6 +329,7 @@ impl Inner {
     /// Ends the requests nobody answered and goes on with what waited for a limit.
     async fn attend(self: &Arc<Self>) {
         self.expire().await;
+        self.end_pauses().await;
         self.rest();
         match self.store.resume_due(now()).await {
             Ok(resumed) => {
@@ -340,6 +379,7 @@ impl Inner {
             read_more: false,
             signals,
             text: String::new(),
+            next: NextAsk::default(),
             saved: None,
             steps: HashMap::new(),
             writing: HashMap::new(),
@@ -381,6 +421,10 @@ impl Inner {
             self.note_limits(&account.id, &draft.quota).await;
         }
         draft.toolbox.answer_ended();
+        let (left, next) = draft.next.end();
+        if !left.is_empty() {
+            draft.show(left);
+        }
         if let Some(together) = draft.together.take() {
             let (text, spent) = (draft.text, draft.clock.stop());
             self.end_together(&turn, together, asked.is_cancelled(), answer, text, spent)
@@ -514,6 +558,20 @@ impl Inner {
         if end.result == TurnResult::Done && turn.errand.is_none() && turn.step.is_none() {
             self.check(&turn, &end.text, used, at);
         }
+        // Of what a person asked and got an answer to.
+        let answers_person = end.result == TurnResult::Done
+            && turn.errand.is_none()
+            && turn.step.is_none()
+            && !turn.routine;
+        let next = next.filter(|_| answers_person);
+        if let Some(next) = &next
+            && let Err(error) = self
+                .store
+                .set_next_ask(answer_id.clone(), next.clone())
+                .await
+        {
+            log("could not keep what to ask next", &error);
+        }
         let engine = ran.agent.profile.engine;
         let session = end.session.clone();
         // So that the next answer of this conversation is never told before the end of this one.
@@ -543,12 +601,17 @@ impl Inner {
         self.tell(Event::Closed {
             conversation_id: conversation_id.clone(),
             message_id: answer_id,
+            next,
         });
         drop(order);
         self.end_watch(watch);
-        if let Some(task) = quiet {
-            self.take_away(conversation_id, [task, turn.answer.id.clone()])
-                .await;
+        if answers_person {
+            let (inner, id) = (Arc::clone(self), conversation_id.clone());
+            self.spawn(async move { inner.name_by_subject(id).await });
+        }
+        if let Some(quiet) = quiet {
+            let gone = quiet.task.into_iter().chain([turn.answer.id.clone()]);
+            self.take_away(conversation_id, gone.collect()).await;
         }
         if turn.step.is_some() {
             self.after_step(conversation_id).await;
@@ -562,6 +625,7 @@ impl Inner {
             self.go_on_with(account, conversation_id, &turn.agent.id)
                 .await;
         }
+        self.advance_line().await;
         let answered = done.is_some();
         self.tell_activities(conversation_id, done).await;
         self.tell(Event::Workspace);
@@ -714,7 +778,7 @@ impl Inner {
     pub(crate) async fn take_away(
         self: &Arc<Self>,
         conversation_id: &ConversationId,
-        gone: [MessageId; 2],
+        gone: Vec<MessageId>,
     ) {
         for message_id in gone {
             self.tell(Event::Gone {

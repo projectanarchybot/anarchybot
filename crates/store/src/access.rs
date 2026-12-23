@@ -205,7 +205,11 @@ fn may(connection: &Connection, person: &PersonId, thing: &Named) -> rusqlite::R
     })
 }
 
-fn may_bot(connection: &Connection, person: &PersonId, id: &AgentId) -> rusqlite::Result<May> {
+pub(crate) fn may_bot(
+    connection: &Connection,
+    person: &PersonId,
+    id: &AgentId,
+) -> rusqlite::Result<May> {
     let (used, changes) = (used("a", "?2"), changes("a", 2));
     let sql = format!("SELECT {used}, {changes} FROM agents a WHERE a.id = ?1");
     let found: Option<(bool, bool)> = connection

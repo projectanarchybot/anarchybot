@@ -42,9 +42,9 @@
 </script>
 
 {#if !long || opened}
-  <Markdown blocks={message.blocks} />
+  <Markdown blocks={message.blocks} cards />
 {:else}
-  <Markdown blocks={long.head} />
+  <Markdown blocks={long.head} cards />
   {#if !open}
     <div class="flex items-center gap-2.5">
       <Button class="flex h-11 items-center gap-2 px-4" onclick={showAll}>{t.long.all}<Icon name="chevronDown" size={16} /></Button>
@@ -53,6 +53,6 @@
   {/if}
   <!-- Hidden this way, the search of the browser still finds what is in it, and opens it. -->
   <div class="outline-none" tabindex="-1" bind:this={rest} hidden={open ? false : 'until-found'} onbeforematch={show}>
-    <Markdown blocks={long.rest} />
+    <Markdown blocks={long.rest} cards />
   </div>
 {/if}

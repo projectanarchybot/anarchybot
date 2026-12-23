@@ -16,6 +16,7 @@ export function arranged(order: Arrangement, workspace: Workspace, { kind, id, p
     group: order.groups.map((one) => ({ id: one, pinned: true })),
     app: order.apps.map((one) => ({ id: one, pinned: true })),
     made: (order.made ?? []).map((one) => ({ id: one, pinned: true })),
+    unread: (order.unread ?? []).map((one) => ({ id: one, pinned: true })),
   }[kind]
   const list = rows.filter((one) => one.id !== id)
   if (kind === 'bot' || pinned) {
@@ -25,6 +26,6 @@ export function arranged(order: Arrangement, workspace: Workspace, { kind, id, p
     list.splice(Math.min(Math.max(wanted < 0 ? last : wanted, first), last), 0, { id, pinned })
   }
   if (kind === 'bot') return { ...order, bots: list }
-  const key = ({ group: 'groups', app: 'apps', made: 'made' } as const)[kind]
+  const key = ({ group: 'groups', app: 'apps', made: 'made', unread: 'unread' } as const)[kind]
   return { ...order, [key]: list.map((one) => one.id) }
 }

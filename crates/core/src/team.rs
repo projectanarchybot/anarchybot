@@ -428,6 +428,9 @@ fn why(went: &Went, name: &str) -> String {
         Went::Refused(NoHandoff::Gone) | Went::Ended(Outcome::Gone) => {
             format!("{name} can no longer be asked.")
         }
+        Went::Refused(NoHandoff::Paused) => {
+            format!("{name} is paused by the person. Go on without it, or say what you need.")
+        }
         Went::Refused(NoHandoff::TooMany) => "You already made as many requests as one answer \
                                               may. Go on with what you have."
             .to_owned(),

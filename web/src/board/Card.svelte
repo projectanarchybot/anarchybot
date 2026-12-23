@@ -21,11 +21,14 @@
     item: Item
     /** The cards of its column, in order. */
     column: Item[]
+    /** Where it waits among the cards that begin one after the other; -1 outside them. */
+    place: number
+    online: (on: boolean) => void
     onmove: (id: string, stage: Stage, before?: string) => void
     onpick: (item: Item) => void
     onremove: (item: Item) => void
   }
-  let { workspace, item, column, onmove, onpick, onremove }: Props = $props()
+  let { workspace, item, column, place, online, onmove, onpick, onremove }: Props = $props()
 
   const app = useApp()
   const stage = $derived(item.stage ?? 'todo')
@@ -37,7 +40,9 @@
   const request = $derived(
     stage === 'waiting' ? workspace.requests.find((one) => one.conversationId === item.conversationId) : undefined,
   )
+  const waits = $derived(stage === 'todo' && place >= 0 ? (place === 1 ? t.teamCare.next : t.teamCare.inLine(place + 1)) : undefined)
   const sub = $derived.by(() => {
+    if (waits) return waits
     if (stage === 'doing') return activity?.state === 'working' && activity.step ? doing(activity.step) : item.text || undefined
     if (stage !== 'waiting') return undefined
     return request ? (request.approval.reason ?? asking(request.approval)) : item.text || undefined
@@ -70,6 +75,8 @@
       { name: t.board.up, chosen: () => shift(-1) },
       { name: t.board.down, chosen: () => shift(1) },
       !busy && { name: t.board.pick, chosen: () => onpick(item) },
+      place >= 0 && { name: t.teamCare.unline, chosen: () => online(false) },
+      place < 0 && stage === 'todo' && !busy && agent !== undefined && !item.repeat && { name: t.teamCare.line, chosen: () => online(true) },
       open,
       { name: t.board.change, chosen: () => (location.hash = taskHref(item.id)) },
       // A card a bot is on is stopped first.

@@ -12,7 +12,7 @@ use crate::{ConversationId, PersonId, Sight, Store, StoreError, TurnId};
 const NOBODY: &str = "";
 
 /// Who wrote message `m`: a routine writes for whom it says.
-const AUTHOR: &str = "coalesce((SELECT asker FROM routine_runs WHERE message = m.seq),
+pub(crate) const AUTHOR: &str = "coalesce((SELECT asker FROM routine_runs WHERE message = m.seq),
     m.person_id, 'owner')";
 
 impl Store {

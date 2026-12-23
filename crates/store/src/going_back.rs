@@ -68,8 +68,10 @@ UPDATE main.automations SET enabled = 0
 UPDATE main.routines SET enabled = 0, next_at = NULL
     WHERE person_id IN (SELECT id FROM main.people WHERE role = 'viewer');
 
--- How far each bot goes by itself and the rules of each person: none of it loosens again.
-UPDATE main.agents SET autonomy = n.autonomy FROM today.agents n WHERE n.id = main.agents.id;
+-- How far each bot goes by itself, whether it is paused and the rules of each person: none of it
+-- loosens again.
+UPDATE main.agents SET autonomy = n.autonomy, paused_until = n.paused_until
+    FROM today.agents n WHERE n.id = main.agents.id;
 DELETE FROM main.trust;
 INSERT INTO main.trust SELECT * FROM today.trust WHERE agent_id IN (SELECT id FROM main.agents);
 DELETE FROM main.rules;

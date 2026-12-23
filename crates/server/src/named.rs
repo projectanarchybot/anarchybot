@@ -7,7 +7,10 @@ use anarchy_store::{
     ProposalId, RoutineId,
 };
 
-use crate::wire::{CareCommand, Command, GeneralCommand};
+use crate::{
+    team_care::TeamCareCommand,
+    wire::{CareCommand, Command, GeneralCommand},
+};
 
 pub(crate) enum Thing<'a> {
     Conversation(&'a mut ConversationId),
@@ -99,7 +102,25 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         }
         | Command::WholeFile {
             conversation_id, ..
+        }
+        | Command::React {
+            conversation_id, ..
+        }
+        | Command::BringBack {
+            conversation_id, ..
+        }
+        | Command::LinkCard {
+            conversation_id, ..
         } => vec![Conversation(conversation_id)],
+        Command::TakeAside {
+            conversation_id,
+            new_conversation_id,
+            ..
+        } => vec![
+            Made(Named::Conversation(new_conversation_id.clone())),
+            Conversation(conversation_id),
+        ],
+        Command::TeamCare(command) => of_team_care(command),
         Command::Watching { conversation_id } => {
             conversation_id.iter_mut().map(Conversation).collect()
         }
@@ -132,6 +153,11 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::WaitReset {
             conversation_id,
             agent_id,
+        }
+        | Command::StopAndSend {
+            conversation_id,
+            agent_id,
+            ..
         } => vec![Conversation(conversation_id), Bot(agent_id)],
         Command::Create {
             conversation_id,
@@ -383,6 +409,7 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::SetKeptPercent { .. }
         | Command::SetKey { .. }
         | Command::SetLimit { .. }
+        | Command::SetLinkCards { .. }
         | Command::SetMode { .. }
         | Command::SetNetwork { .. }
         | Command::SetNewBot { .. }
@@ -463,6 +490,30 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
     }
 }
 
+/// Looking after a bot changes it for everybody who uses it. Only the list is one's own.
+fn of_team_care(command: &mut TeamCareCommand) -> Vec<Thing<'_>> {
+    use Thing::{Bot, Bots, ChangedBot, FlowRun};
+    match command {
+        TeamCareCommand::Pause { agent_ids, .. } => agent_ids.iter_mut().map(ChangedBot).collect(),
+        TeamCareCommand::PauseRun { run_id, .. } => vec![FlowRun(run_id)],
+        TeamCareCommand::Hide { agent_ids, .. } => vec![Bots(agent_ids)],
+        TeamCareCommand::Retiring { agent_id } | TeamCareCommand::Unretire { agent_id } => {
+            vec![ChangedBot(agent_id)]
+        }
+        TeamCareCommand::Retire { agent_id, heir } => {
+            let mut things = vec![ChangedBot(agent_id)];
+            things.extend(heir.iter_mut().map(Bot));
+            things
+        }
+        TeamCareCommand::ChangeBots { changes, .. } => changes
+            .iter_mut()
+            .map(|change| ChangedBot(change.agent_id_mut()))
+            .collect(),
+        // Cards are looked up as theirs who asks.
+        TeamCareCommand::LineUp { .. } | TeamCareCommand::BoardLine => Vec::new(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
@@ -507,6 +558,7 @@ mod tests {
         "factHistory",
         "answerFinding",
         "arrange",
+        "lineUp",
         "undoAdjustment",
         "endSession",
         "removeRule",

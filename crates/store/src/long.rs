@@ -5,7 +5,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::{
     AgentId, Attachment, Chosen, Conversation, ConversationId, MessageId, NewMessage, PersonId,
-    Store, StoreError, attachments, conversations, turns::enqueue,
+    Store, StoreError, Trip, attachments, conversations, conversing, turns::enqueue,
 };
 
 /// Where a person stopped in a conversation that rested.
@@ -26,6 +26,8 @@ pub struct LongView {
     pub offer: Option<MessageId>,
     /// The conversation this one was separated from, with its title.
     pub from: Option<(ConversationId, String)>,
+    /// What left this one to a side subject and came back.
+    pub trips: Vec<Trip>,
 }
 
 /// A place of a conversation one can jump to: what the person wrote after a pause.
@@ -76,6 +78,7 @@ impl Store {
                 recap: recap(connection, &conversation_id, &person, quiet_since)?,
                 offer,
                 from,
+                trips: conversing::trips(connection, &conversation_id)?,
             })
         })
         .await
@@ -345,6 +348,7 @@ fn held(
                 text: row.get(1)?,
                 answered: None,
                 by: row.get(2)?,
+                quotes: Vec::new(),
             })
         })
         .optional()

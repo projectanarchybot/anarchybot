@@ -81,7 +81,17 @@ pub(crate) enum Happened {
         conversation_id: Option<ConversationId>,
     },
     /// An automation turned itself off.
-    AutomationOff { name: String, too_often: bool },
+    AutomationOff {
+        name: String,
+        too_often: bool,
+        person: PersonId,
+    },
+    /// A path stopped because who it runs for no longer uses one of its bots.
+    NoAccess {
+        name: String,
+        conversation_id: ConversationId,
+        person: PersonId,
+    },
     /// A routine failed three times in a row and turned itself off.
     RoutineGaveUp {
         name: String,
@@ -107,6 +117,7 @@ enum Kind {
     WatchStopped,
     AutomationOff,
     TooOften,
+    NoAccess,
     GaveUp(FailureKind),
     Away,
     NearLimit,
@@ -126,6 +137,7 @@ impl Kind {
             | Self::WatchStopped
             | Self::AutomationOff
             | Self::TooOften
+            | Self::NoAccess
             | Self::GaveUp(_)
             | Self::Away => kinds.routines,
             Self::NearLimit | Self::LimitReached | Self::DiskFilling => kinds.limit,
@@ -152,6 +164,8 @@ struct Notice {
     change: Option<Proposed>,
     /// Only the person at the screen does what is asked.
     by_hand: bool,
+    /// The only one to hear of it, when it is of something of theirs.
+    person: Option<PersonId>,
 }
 
 /// Whether only the person at the screen does what is asked: a password, a code, a payment or a
@@ -190,6 +204,7 @@ impl Notice {
             item: None,
             change: None,
             by_hand: false,
+            person: None,
         }
     }
 
@@ -400,14 +415,30 @@ impl Inner {
                 conversation_id,
                 ..Notice::of(Kind::WatchStopped, name)
             },
-            Happened::AutomationOff { name, too_often } => {
+            Happened::AutomationOff {
+                name,
+                too_often,
+                person,
+            } => {
                 let kind = if too_often {
                     Kind::TooOften
                 } else {
                     Kind::AutomationOff
                 };
-                Notice::of(kind, name)
+                Notice {
+                    person: Some(person),
+                    ..Notice::of(kind, name)
+                }
             }
+            Happened::NoAccess {
+                name,
+                conversation_id,
+                person,
+            } => Notice {
+                conversation_id: Some(conversation_id),
+                person: Some(person),
+                ..Notice::of(Kind::NoAccess, name)
+            },
             Happened::RoutineGaveUp {
                 name,
                 conversation_id,
@@ -602,7 +633,9 @@ impl Inner {
         with_text: bool,
         only: Option<PersonId>,
     ) -> Result<(), CoreError> {
-        let of = only.or_else(|| notice.item.as_ref().and_then(|item| item.owner.clone()));
+        let of = only
+            .or_else(|| notice.person.clone())
+            .or_else(|| notice.item.as_ref().and_then(|item| item.owner.clone()));
         let subscriptions = self.store.subscriptions(now() - IDLE_END, of).await?;
         if subscriptions.is_empty() {
             return Ok(());
@@ -700,6 +733,9 @@ impl Inner {
 
 /// Whether a notice is for a person who has a chat: the owner hears of everything they see, and anyone else only of their own things and of what they asked.
 fn concerns(notice: &Notice, person: &PersonId, asker: Option<&PersonId>) -> bool {
+    if let Some(of) = &notice.person {
+        return of == person;
+    }
     if let Some(item) = &notice.item {
         return item.owner.as_ref().is_none_or(|owner| owner == person);
     }
@@ -729,6 +765,7 @@ fn body(notice: &Notice, with_text: bool, words: &words::Words) -> String {
         Kind::WatchStopped => words.watch_stopped,
         Kind::AutomationOff => words.automation_off,
         Kind::TooOften => words.too_often,
+        Kind::NoAccess => words.no_access,
         Kind::GaveUp(failure) => words.gave_up_over(failure),
         Kind::Away => words.away,
         Kind::NearLimit => words.near_limit,

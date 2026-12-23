@@ -16,12 +16,14 @@ mod botfile;
 mod browsers;
 mod calendar;
 mod calls;
+mod care;
 mod changes;
 mod cheap;
 mod checks;
 mod choose;
 mod connectors;
 mod conversations;
+mod conversing;
 mod day;
 mod deeds;
 mod defaults;
@@ -49,6 +51,7 @@ mod long_results;
 mod mail;
 mod memory;
 mod mention;
+mod next_ask;
 mod notices;
 mod patience;
 mod people;
@@ -87,6 +90,7 @@ mod voice;
 mod waiting;
 mod warm;
 mod watches;
+mod why;
 mod writing;
 
 use std::{
@@ -104,7 +108,8 @@ use anarchy_platform::files;
 use anarchy_store::{
     Agent, AgentId, Answer, ApprovalId, Askers, Attachment, Call, Chosen, Conversation,
     ConversationId, ConversationSummary, DEEPEST, Engine, MessageId, NewMessage, Page, PersonId,
-    PersonName, Profile, Project, ProjectId, Sent, Sight, Store, StoreError, TurnId, model_of,
+    PersonName, Profile, Project, ProjectId, Quote, Sent, Sight, Store, StoreError, TurnId,
+    model_of,
 };
 use anarchy_tools::{Fetcher, Http, TELEGRAM_API, WHATSAPP_API, text::is_hidden};
 use tokio::{
@@ -123,7 +128,7 @@ pub use acp_tools::{
 pub use adjusting::{Look, Setting};
 pub use agent_browser::Browsing;
 pub use anarchy_store::{Looking, Pace};
-pub use anarchy_tools::ServiceProblem;
+pub use anarchy_tools::{LinkCard, ServiceProblem};
 pub use anarchy_voice::{
     ClientError, Failure, HEARD_RATE, Language as SpokenLanguage, SAMPLE_RATE, Speech,
     Status as VoiceStatus,
@@ -135,6 +140,7 @@ pub use botfile::{BotSource, FileProblem, Warnings};
 pub use browsers::Who;
 pub use calendar::{Agenda, CalendarEvent, CalendarSummary, EventInput, NewCalendar};
 pub use calls::{CallControl, CallEnd, CallNews, CallState, CallTimes, Caller};
+pub use care::{Change, Heir, Retiring};
 pub use changes::{Changes, DiffLine, FileChange, LineKind};
 pub use choose::choose;
 pub use defaults::{Account, BotDefaults, BotWays, FileUse, Followers, Way, Ways};
@@ -321,6 +327,8 @@ pub struct Request {
     pub text: String,
     /// Who of the people sends it, when it is not the owner.
     pub by: Option<PersonId>,
+    /// The pieces of earlier messages it is about.
+    pub quotes: Vec<Quote>,
 }
 
 /// What is needed to show a conversation.
@@ -356,6 +364,8 @@ pub struct Core {
 #[derive(Debug)]
 struct Inner {
     store: Store,
+    /// What looks at the pages a link names, which are never inside.
+    web: Fetcher,
     ahead: Ahead,
     /// See [`Core::person_names`].
     people: sync::RwLock<Arc<[PersonName]>>,
@@ -469,6 +479,7 @@ impl Core {
             call_times: settings.call_times,
             mail: mail::Mail::new(settings.public_only, fetcher.without_redirects()),
             calendars: calendar::Calendars::new(fetcher),
+            web: Fetcher::new(true).map_err(|_| CoreError::Crypto)?,
             server_id,
             watched_origin: settings.watched_origin,
             store,
@@ -648,11 +659,7 @@ impl Core {
     ///
     /// Fails when there is no such agent, or it is the assistant of someone.
     pub async fn remove_agent(&self, id: AgentId) -> Result<(), CoreError> {
-        let modes = self.inner.store.modes().await?;
-        if modes
-            .iter()
-            .any(|mode| mode.assistant_id.as_ref() == Some(&id))
-        {
+        if self.inner.is_main(&id).await? {
             return Err(CoreError::Invalid("the main assistant cannot be removed"));
         }
         let removal = self.inner.store.remove_agent(id.clone(), now()).await?;
@@ -957,6 +964,7 @@ impl Inner {
                 automation,
                 answered: message.answered,
                 by: message.by,
+                quotes: message.quotes,
                 ..anarchy_store::Message::plain(message.id, None, message.at, message.text)
             }),
         });
@@ -970,6 +978,13 @@ impl Inner {
 
     /// Puts who is in line to work after a new message.
     async fn follow_up(&self, conversation_id: &ConversationId) {
+        // What was attached now has the message that took it along.
+        let files = self.store.attachments(conversation_id.clone()).await;
+        if files.is_ok_and(|files| !files.is_empty())
+            && let Err(error) = self.tell_attachments(conversation_id.clone()).await
+        {
+            log("could not tell of the attachments", &error);
+        }
         self.wake.notify_one();
         self.tell_activities(conversation_id, None).await;
         self.tell(Event::Workspace);
@@ -1042,7 +1057,14 @@ fn sender(message: &NewMessage) -> PersonId {
     message.by.clone().unwrap_or_else(PersonId::owner)
 }
 
-fn accepted(Request { id, text, by }: Request) -> Result<NewMessage, CoreError> {
+fn accepted(
+    Request {
+        id,
+        text,
+        by,
+        quotes,
+    }: Request,
+) -> Result<NewMessage, CoreError> {
     if text.trim().is_empty() {
         return Err(CoreError::Invalid("the message is empty"));
     }
@@ -1055,6 +1077,7 @@ fn accepted(Request { id, text, by }: Request) -> Result<NewMessage, CoreError> 
         text,
         answered: None,
         by,
+        quotes,
     })
 }
 
