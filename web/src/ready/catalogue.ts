@@ -62,7 +62,7 @@ export function botCards(ready: ReadyBot[]): ReadyBotCard[] {
     const bot = ready.find((one) => one.key === key)
     if (!bot?.shelf) return []
     const { shape, color, ...reach } = bot.shelf
-    const words = key === 'home' || key === 'money' ? t.firstUse.bots[key] : t.laterBots.bots[key]
+    const words = t.laterBots.bots[key]
     const { title, detail } = r.cards[key]
     const file = { anarchyBots: 1, bots: [{ name: words.name, role: title, instructions: words.instructions, shape, color }] }
     return [
