@@ -406,7 +406,7 @@ text_enums! {
     /// The language of who reads what the server writes by itself.
     Language { Pt = "pt", En = "en" }
     /// How the person is told of things while away.
-    NoticeWay { Push = "push", Telegram = "telegram" }
+    NoticeWay { Push = "push", Telegram = "telegram", Whatsapp = "whatsapp" }
     /// Told from the content of a file, never from its name.
     AttachmentKind { Image = "image", Text = "text", Other = "other" }
 }

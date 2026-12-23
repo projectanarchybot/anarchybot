@@ -274,6 +274,25 @@ test('notices are chosen for each way, and Telegram is connected by a code', asy
   await expect(notices.getByRole('radio', { name: 'Telegram' })).toBeVisible()
 })
 
+test('the owner links a number of WhatsApp, which then has notices of its own', async ({ page }) => {
+  await openSettings(page)
+  const notices = card(page, 'Avisos')
+  await expect(notices.getByRole('radio', { name: 'WhatsApp' })).toHaveCount(0)
+  const places = card(page, 'Onde avisar')
+  await places.getByRole('button', { name: /^WhatsApp/ }).click()
+  const form = dialog(page, 'WhatsApp')
+  await form.getByLabel('Identificação do número').fill('100000000000001')
+  await form.getByLabel('Chave de acesso').fill('test-key')
+  await form.getByLabel('Chave secreta do aplicativo').fill('test-secret')
+  await page.keyboard.press('Enter')
+  await expect(form).toContainText('H3NP8RTA')
+  await expect(form).toContainText('https://time.example.com/whatsapp')
+  await expect(form).toContainText('bot_request')
+  await form.getByRole('button', { name: 'Fechar' }).last().click()
+  await expect(places).toContainText('Falta mandar o código')
+  await expect(notices.getByRole('radio', { name: 'WhatsApp' })).toBeVisible()
+})
+
 test('what goes to another place is told before it is downloaded', async ({ page }) => {
   await openSettings(page)
   await card(page, 'Backup').getByRole('button', { name: 'Baixar tudo para mudar de lugar' }).click()

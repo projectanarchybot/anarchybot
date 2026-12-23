@@ -376,6 +376,7 @@ fn config(folder: &Path) -> Result<Config> {
         search_tools: false,
         ping_every: PING_EVERY,
         telegram_api: None,
+        whatsapp_api: None,
         push_service: None,
         browser: None,
         browser_data: None,

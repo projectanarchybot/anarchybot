@@ -1,0 +1,480 @@
+//! What the server says in the chats: notices, whole answers with their files, what was decided
+//! of a request, and that a bot is at work.
+
+use std::{
+    path::{Path, PathBuf},
+    sync::Arc,
+    time::Duration,
+};
+
+use anarchy_store::{
+    Answer, ApprovalId, Asked, Awaiting, Chat, ChatMessage, ConnectorError, ConversationId,
+    Language, NoticeWay, PersonId, Role,
+};
+use anarchy_tools::{Button, ChatError, Messenger, OutFile, pieces, within_limit};
+use anarchy_voice::{SAMPLE_RATE, spoken, wav_file};
+use tokio::time::{Instant, sleep};
+
+use super::{
+    Kind, Notice, body,
+    buttons::{asked_for, reminder_buttons, request_buttons, request_text, visible},
+    chats::Service,
+    open_requests,
+    words::{self, Words},
+};
+use crate::{ActivityState, CoreError, Inner, LARGEST_FILE, event::activities, log, now};
+
+/// For how long after a person wrote WhatsApp still takes a free message.
+const WINDOW: i64 = 24 * 60 * 60 * 1000;
+/// Files of one answer that go to a chat.
+const MOST_FILES: usize = 5;
+/// The start of an answer that is spoken, in characters.
+const LONGEST_SPOKEN: usize = 2_000;
+/// No longer than this is a bot said to be typing.
+const LONGEST_TYPING: Duration = Duration::from_secs(10 * 60);
+
+/// What a message of ours is about, for replies, buttons and what takes its place.
+pub(super) struct About<'a> {
+    pub(super) conversation_id: Option<&'a ConversationId>,
+    pub(super) approval_id: Option<&'a ApprovalId>,
+    pub(super) replaceable: bool,
+    /// What is sent in its place when free messages are not taken, and whom it names.
+    pub(super) template: &'static str,
+    pub(super) who: &'a str,
+}
+
+/// Whether only a message approved beforehand is taken by this chat now.
+pub(super) fn is_closed(chat: &Chat) -> bool {
+    chat.way == NoticeWay::Whatsapp && now() - chat.heard_at > WINDOW
+}
+
+/// What a request asks for, as read in the language of these words.
+fn about_of(asked: &Asked, words: &Words) -> String {
+    let change = asked.approval.change.as_ref();
+    change.map_or_else(|| asked_for(asked), |change| visible(&words.change(change)))
+}
+
+/// The kind of a file a person opens, which alone goes to a chat.
+fn mime_of(path: &Path) -> Option<&'static str> {
+    let extension = path.extension()?.to_str()?.to_ascii_lowercase();
+    Some(match extension.as_str() {
+        "jpg" | "jpeg" => "image/jpeg",
+        "png" => "image/png",
+        "pdf" => "application/pdf",
+        "txt" | "md" | "csv" => "text/plain",
+        "gif" | "webp" | "docx" | "xlsx" | "pptx" | "odt" | "ods" | "zip" | "mp3" | "wav"
+        | "m4a" | "ogg" | "ics" | "vcf" => "application/octet-stream",
+        _ => return None,
+    })
+}
+
+async fn read_small(path: &Path) -> Option<Vec<u8>> {
+    let kept = tokio::fs::metadata(path).await.ok()?;
+    if !kept.is_file() || kept.len() > LARGEST_FILE {
+        return None;
+    }
+    tokio::fs::read(path).await.ok()
+}
+
+impl Inner {
+    /// Sends one message to a chat, or what stands for it, and remembers what it is about. Says
+    /// whether it went.
+    pub(super) async fn post(
+        &self,
+        service: &Service,
+        chat: &Chat,
+        text: &str,
+        buttons: &[Button],
+        about: About<'_>,
+    ) -> Result<bool, CoreError> {
+        let way = service.way();
+        let mut sent = if is_closed(chat) {
+            Err(ChatError::Closed)
+        } else {
+            service.send(&chat.chat, text, buttons).await
+        };
+        let mut pressable = !buttons.is_empty();
+        if sent == Err(ChatError::Closed) {
+            pressable = false;
+            sent = service
+                .ready(&chat.chat, about.template, chat.language, about.who)
+                .await;
+        }
+        match sent {
+            Ok(message_id) => {
+                self.chats().set_error(way, None);
+                let message = ChatMessage {
+                    message_id,
+                    conversation_id: about.conversation_id.cloned(),
+                    approval_id: about.approval_id.filter(|_| pressable).cloned(),
+                    replaceable: about.replaceable,
+                };
+                self.store
+                    .keep_chat_message(way, chat.chat.clone(), message)
+                    .await?;
+                Ok(true)
+            }
+            Err(error) => {
+                log("could not send to a chat", &error);
+                if error == ChatError::Refused {
+                    self.chats().set_error(way, Some(ConnectorError::Refused));
+                }
+                Ok(false)
+            }
+        }
+    }
+
+    /// The message about a request, with its buttons when the chat may decide it.
+    async fn request_message(
+        &self,
+        language: Language,
+        (id, conversation_id): (&ApprovalId, &ConversationId),
+        (who, about): (&str, &str),
+        by_hand: bool,
+        may: bool,
+    ) -> Result<(String, Vec<Button>), CoreError> {
+        let words = words::of(language);
+        let screen = by_hand.then(|| match &self.notices.address {
+            Some(address) => format!("{address}/#/conversa/{conversation_id}"),
+            None => words.open_the_program.to_owned(),
+        });
+        let (text, whole) = request_text(who, about, words, screen.as_deref());
+        let buttons = if whole && !by_hand && may {
+            let ways = self.store.ways_asked(id.clone()).await?;
+            request_buttons(id, &ways, words)
+        } else {
+            Vec::new()
+        };
+        Ok((text, buttons))
+    }
+
+    async fn may_decide(&self, person: &PersonId) -> Result<bool, CoreError> {
+        let role = self.store.role_of(person.clone()).await?;
+        Ok(matches!(role, Some(Role::Member | Role::Owner)))
+    }
+
+    /// Sends the notice to a chat, in the place of the one before about the same conversation.
+    pub(super) async fn notify_chat(
+        &self,
+        chat: &Chat,
+        notice: &Notice,
+        with_text: bool,
+    ) -> Result<(), CoreError> {
+        let Some((service, _)) = self.service(chat.way).await? else {
+            return Ok(());
+        };
+        let words = words::of(chat.language);
+        let may = self.may_decide(&chat.person).await?;
+        let asked = notice
+            .approval_id
+            .as_ref()
+            .zip(notice.conversation_id.as_ref())
+            .filter(|_| notice.kind == Kind::Request);
+        let (text, buttons) = match asked {
+            Some(ids) => {
+                let about = notice.about_in(words);
+                let said = (notice.who.as_str(), about.as_ref());
+                self.request_message(chat.language, ids, said, notice.by_hand, may)
+                    .await?
+            }
+            None => {
+                let text = format!("{}: {}", notice.who, body(notice, with_text, words));
+                let item = notice.item.as_ref().filter(|_| may);
+                let buttons = item.map(|item| reminder_buttons(&item.id, &item.stamp, words));
+                (text, buttons.unwrap_or_default())
+            }
+        };
+        if let Some(conversation_id) = &notice.conversation_id {
+            let replaced =
+                self.store
+                    .take_replaced(chat.way, chat.chat.clone(), conversation_id.clone());
+            for message_id in replaced.await? {
+                // One too old to be deleted stays.
+                let _ = service.retract(&chat.chat, &message_id).await;
+            }
+        }
+        let about = About {
+            conversation_id: notice.conversation_id.as_ref(),
+            approval_id: notice.approval_id.as_ref(),
+            replaceable: notice.approval_id.is_none(),
+            template: match asked {
+                Some(_) => words::REQUEST_TEMPLATE,
+                None => words::NOTICE_TEMPLATE,
+            },
+            who: &notice.who,
+        };
+        self.post(&service, chat, &within_limit(text), &buttons, about)
+            .await?;
+        Ok(())
+    }
+
+    /// Shows the open requests of a person that their chat has no buttons for, as when they come
+    /// back to it after it closed.
+    pub(super) async fn show_requests(
+        &self,
+        service: &Service,
+        chat: &Chat,
+    ) -> Result<(), CoreError> {
+        let words = words::of(chat.language);
+        let may = self.may_decide(&chat.person).await?;
+        for asked in self.store.waiting_requests().await? {
+            let asker = self.store.conversation_asker(asked.conversation_id.clone());
+            let theirs =
+                chat.person == PersonId::owner() || asker.await?.as_ref() == Some(&chat.person);
+            let id = &asked.approval.id;
+            let sent = self
+                .store
+                .sent_request(chat.way, chat.chat.clone(), id.clone());
+            if !theirs || sent.await? {
+                continue;
+            }
+            let who = self.agent_name(&asked.agent_id).await?;
+            let ids = (id, &asked.conversation_id);
+            let by_hand = super::by_hand(&asked);
+            let what = about_of(&asked, words);
+            let said = (who.as_str(), what.as_str());
+            let (text, buttons) = self
+                .request_message(chat.language, ids, said, by_hand, may)
+                .await?;
+            let about = About {
+                conversation_id: Some(&asked.conversation_id),
+                approval_id: Some(id),
+                replaceable: false,
+                template: words::REQUEST_TEMPLATE,
+                who: &who,
+            };
+            self.post(service, chat, &within_limit(text), &buttons, about)
+                .await?;
+        }
+        Ok(())
+    }
+
+    async fn states_of(
+        &self,
+        conversation_id: &ConversationId,
+    ) -> Result<Vec<ActivityState>, CoreError> {
+        let turns = self.store.agent_turns(conversation_id.clone(), now());
+        let states = activities(turns.await?).into_iter();
+        Ok(states.map(|one| one.state).collect())
+    }
+
+    /// Says that a bot is at work on what a chat asked, while it is.
+    pub(super) fn keep_typing(
+        self: &Arc<Self>,
+        service: Service,
+        chat: String,
+        message_id: Option<String>,
+        conversation_id: ConversationId,
+    ) {
+        let inner = Arc::clone(self);
+        self.spawn(async move {
+            let until = Instant::now() + LONGEST_TYPING;
+            while Instant::now() < until {
+                let Ok(states) = inner.states_of(&conversation_id).await else {
+                    break;
+                };
+                let working = states.iter().any(|state| {
+                    matches!(
+                        state,
+                        ActivityState::Working { .. } | ActivityState::Queued { .. }
+                    )
+                });
+                if !working {
+                    break;
+                }
+                // Only a sign of life: failing is of no matter.
+                let _ = service.typing(&chat, message_id.as_deref()).await;
+                sleep(service.typing_lasts()).await;
+            }
+        });
+    }
+
+    /// Sends the whole answer to the chats that wait for a conversation, with the files it made.
+    /// Returns those that got it.
+    pub(super) async fn answer_chats(
+        self: &Arc<Self>,
+        conversation_id: &ConversationId,
+        who: &str,
+        failed: bool,
+        text: &str,
+        made: &[PathBuf],
+    ) -> Result<Vec<(NoticeWay, PersonId)>, CoreError> {
+        let awaiting = self.store.awaiting(conversation_id.clone()).await?;
+        let mut answered = Vec::new();
+        if awaiting.is_empty() {
+            return Ok(answered);
+        }
+        for Awaiting { chat, voice } in awaiting {
+            let Some((service, _)) = self.service(chat.way).await? else {
+                continue;
+            };
+            let words = words::of(chat.language);
+            let said = match (failed, text.trim()) {
+                (true, _) => words.failed,
+                (false, "") => words.answered,
+                (false, text) => text,
+            };
+            // Only one message stands for all of it.
+            let closed = is_closed(&chat);
+            let most = if closed { 1 } else { usize::MAX };
+            let mut sent = false;
+            for piece in pieces(&format!("{who}: {said}")).into_iter().take(most) {
+                let about = About {
+                    conversation_id: Some(conversation_id),
+                    approval_id: None,
+                    replaceable: false,
+                    template: words::NOTICE_TEMPLATE,
+                    who,
+                };
+                sent = self.post(&service, &chat, &piece, &[], about).await?;
+                if !sent {
+                    break;
+                }
+            }
+            if !sent {
+                continue;
+            }
+            answered.push((chat.way, chat.person.clone()));
+            if closed {
+                continue;
+            }
+            self.send_files(&service, &chat, made).await?;
+            let spoken = voice
+                && !failed
+                && chat.way == NoticeWay::Telegram
+                && !text.trim().is_empty()
+                && self.voice_is_on();
+            if spoken {
+                self.speak_to(service, chat, text.trim());
+            }
+        }
+        let states = self.states_of(conversation_id).await?;
+        let more_to_come = states.iter().any(|state| {
+            matches!(
+                state,
+                ActivityState::Working { .. }
+                    | ActivityState::Queued { .. }
+                    | ActivityState::Paused { .. }
+            )
+        });
+        if !more_to_come {
+            self.store.stop_awaiting(conversation_id.clone()).await?;
+        }
+        Ok(answered)
+    }
+
+    async fn send_files(
+        &self,
+        service: &Service,
+        chat: &Chat,
+        made: &[PathBuf],
+    ) -> Result<(), CoreError> {
+        let openable = made.iter().filter_map(|path| Some((path, mime_of(path)?)));
+        for (path, mime) in openable.take(MOST_FILES) {
+            let name = path.file_name().and_then(|name| name.to_str());
+            let Some((name, bytes)) = name.zip(read_small(path).await) else {
+                continue;
+            };
+            let file = OutFile {
+                name,
+                mime,
+                bytes: &bytes,
+            };
+            if let Err(error) = service.send_file(&chat.chat, file).await {
+                log("could not send a file to a chat", &error);
+                let words = words::of(chat.language);
+                let text = format!("{} {name}", words.file_not_sent);
+                // Failing to say it leaves the file on the screen all the same.
+                let _ = service.send(&chat.chat, &text, &[]).await;
+            }
+        }
+        Ok(())
+    }
+
+    /// Says an answer too, as a recording, which takes a while and holds nothing else up.
+    fn speak_to(self: &Arc<Self>, service: Service, chat: Chat, text: &str) {
+        let inner = Arc::clone(self);
+        let text: String = text.chars().take(LONGEST_SPOKEN).collect();
+        self.spawn(async move {
+            if let Err(error) = inner.speak_in_chat(&service, &chat, text).await {
+                log("could not speak in a chat", &error);
+            }
+        });
+    }
+
+    async fn speak_in_chat(
+        &self,
+        service: &Service,
+        chat: &Chat,
+        text: String,
+    ) -> Result<(), CoreError> {
+        let language = spoken::language_of(&text).unwrap_or(match chat.language {
+            Language::Pt => anarchy_voice::Language::Pt,
+            Language::En => anarchy_voice::Language::En,
+        });
+        let mut speech = self.voice_client()?.speak(text, language).await?;
+        let mut sound = Vec::new();
+        while let Some(piece) = speech.next().await {
+            sound.extend(piece?);
+        }
+        let file = wav_file(SAMPLE_RATE, &sound);
+        let file = OutFile {
+            name: words::of(chat.language).spoken,
+            mime: "audio/wav",
+            bytes: &file,
+        };
+        if let Err(error) = service.send_file(&chat.chat, file).await {
+            log("could not send a recording to a chat", &error);
+        }
+        Ok(())
+    }
+
+    /// Says in the chats what was decided of a request, and takes its buttons away.
+    pub(super) async fn settle_in_chats(&self, asked: &Asked) -> Result<(), CoreError> {
+        let messages = self.store.take_buttons(asked.approval.id.clone()).await?;
+        if messages.is_empty() {
+            return Ok(());
+        }
+        let who = self.agent_name(&asked.agent_id).await?;
+        let chats = self.store.chats().await?;
+        for (way, address, message_id) in messages {
+            let chat = chats
+                .iter()
+                .find(|chat| chat.way == way && chat.chat == address);
+            let Some(chat) = chat else { continue };
+            let Some((service, _)) = self.service(way).await? else {
+                continue;
+            };
+            let words = words::of(chat.language);
+            let verdict = match asked.approval.answer {
+                Some(Answer::Once | Answer::Always) => words.allowed,
+                Some(Answer::Refuse) => words.refused,
+                Some(Answer::Expired) | None => words.expired,
+            };
+            let (text, _) = request_text(&who, &about_of(asked, words), words, None);
+            let text = within_limit(format!("{verdict}\n\n{text}"));
+            let done = service.rewrite(&chat.chat, &message_id, &text, &[]).await;
+            if let Err(error) = done {
+                log("could not change a message of a chat", &error);
+            }
+        }
+        Ok(())
+    }
+
+    /// Buttons of requests answered while the server was off.
+    pub(super) async fn drop_old_buttons(&self) -> Result<(), CoreError> {
+        let kept = self.store.chat_requests().await?;
+        if kept.is_empty() {
+            return Ok(());
+        }
+        let open = open_requests(self).await?;
+        for approval_id in kept.into_iter().filter(|id| !open.contains(id)) {
+            for (way, chat, message_id) in self.store.take_buttons(approval_id).await? {
+                if let Some((service, _)) = self.service(way).await? {
+                    let _ = service.unbutton(&chat, &message_id).await;
+                }
+            }
+        }
+        Ok(())
+    }
+}

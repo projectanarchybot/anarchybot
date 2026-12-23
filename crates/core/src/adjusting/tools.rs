@@ -591,7 +591,8 @@ impl Adjuster {
         let asks = |setting| matches(Setting::row(setting).words);
         if asks(Setting::Notices) {
             let preferences = self.inner.store.notice_preferences().await?;
-            for ((way, _), kinds) in WAYS.iter().zip([preferences.push, preferences.telegram]) {
+            let kinds = [preferences.push, preferences.telegram, preferences.whatsapp];
+            for ((way, _), kinds) in WAYS.iter().zip(kinds) {
                 let on = [
                     kinds.requests,
                     kinds.answers,

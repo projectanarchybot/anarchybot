@@ -15,9 +15,14 @@
   const app = useApp()
   const asking = new Asking()
 
-  /** Which way the switches are about, when there is more than one. */
+  /** The ways there are, and which one the switches are about. */
+  const ways = $derived([
+    { value: 'push' as const, label: t.notices.browser },
+    ...(notices.bot ? [{ value: 'telegram' as const, label: 'Telegram' }] : []),
+    ...(notices.number ? [{ value: 'whatsapp' as const, label: 'WhatsApp' }] : []),
+  ])
   let chosen = $state<NoticeWay>('push')
-  const way = $derived(notices.bot ? chosen : 'push')
+  const way = $derived(ways.some((one) => one.value === chosen) ? chosen : 'push')
   const kinds = $derived(notices[way])
 
   const turn = (kind: keyof NoticeKinds, on: boolean) =>
@@ -35,16 +40,8 @@
 
 <SettingsCard group="avisos" {wanted}>
   {#if asking.failure}<Alert>{asking.failure}</Alert>{/if}
-  {#if notices.bot}
-    <Segmented
-      label={t.notices.way}
-      fill
-      options={[
-        { value: 'push', label: t.notices.browser },
-        { value: 'telegram', label: 'Telegram' },
-      ]}
-      bind:value={chosen}
-    />
+  {#if ways.length > 1}
+    <Segmented label={t.notices.way} fill options={ways} bind:value={chosen} />
   {/if}
   <ul class="flex flex-col gap-2">
     {#each ['requests', 'answers', 'routines', 'reminders', 'limit'] as const as kind (kind)}

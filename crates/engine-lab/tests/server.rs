@@ -152,6 +152,7 @@ impl Folders {
             search_tools: false,
             ping_every,
             telegram_api: self.away.clone(),
+            whatsapp_api: self.away.clone(),
             push_service: self.away.clone(),
             browser: None,
             browser_data: None,

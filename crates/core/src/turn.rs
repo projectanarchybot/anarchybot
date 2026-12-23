@@ -1,6 +1,6 @@
 use std::{
     collections::HashMap,
-    path::Path,
+    path::{Path, PathBuf},
     sync::{Arc, atomic::Ordering},
     time::{Duration, Instant},
 };
@@ -101,6 +101,10 @@ pub(crate) struct Draft<'a> {
     saved: Option<Instant>,
     /// The steps of the answer by id, with when each began and in which message it is.
     pub(crate) steps: HashMap<String, (Step, Instant, MessageId)>,
+    /// The files each step that writes is about to write, by the id of the step.
+    pub(crate) writing: HashMap<String, Vec<String>>,
+    /// The files written where the agent works, for who waits for them in a chat.
+    pub(crate) made: Vec<PathBuf>,
     /// The person did not answer in time: the answer ends waiting for them.
     pub(crate) gave_up: bool,
     /// What the engine was at when it was ended for saying nothing.
@@ -327,6 +331,8 @@ impl Inner {
             text: String::new(),
             saved: None,
             steps: HashMap::new(),
+            writing: HashMap::new(),
+            made: Vec::new(),
             gave_up: false,
             silent: None,
             briefing: None,
@@ -381,6 +387,7 @@ impl Inner {
         let silent = draft.silent.filter(|_| !stop.is_cancelled());
         let (text, gave_up, answer_id) = (draft.text, draft.gave_up, draft.answer_id);
         let briefing = draft.briefing;
+        let made = draft.made;
 
         // Stopped before the end is read, so that the parts never add up to more than the whole.
         let spent = draft.clock.stop();
@@ -459,6 +466,7 @@ impl Inner {
             failed: end.result != TurnResult::Done,
             routine: turn.routine,
             text: end.text.clone(),
+            made,
         });
         let cost = end.usage.cost_usd.unwrap_or_default();
         let quiet = quiet.filter(|_| end.result == TurnResult::Done);
