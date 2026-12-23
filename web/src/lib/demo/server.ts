@@ -78,6 +78,7 @@ import { searchIn } from './search'
 import { DemoLife, lifeThings, lifeWorkspace } from './life'
 import { DemoThings, thingsWorkspace } from './things'
 import { DemoTools } from './tools'
+import { DemoTrust } from './trust'
 import { offersSignIn } from '../../engines/signIn'
 import {
   changeSettings,
@@ -135,6 +136,7 @@ export class DemoServer implements Connection {
   #away: Home['away']
   #desk = new DemoDesk()
   #tools = new DemoTools()
+  #trust = new DemoTrust()
   #life: DemoLife
   #pages: DemoPages
   #things: DemoThings
@@ -396,6 +398,15 @@ export class DemoServer implements Connection {
         return this.#undoAdjustment(question.id)
       case 'answered':
         return this.#answered
+      case 'trust':
+      case 'setTrust':
+      case 'rules':
+      case 'addRule':
+      case 'removeRule':
+      case 'deeds':
+      case 'undoDeed':
+      case 'writeFrom':
+        return this.#trust.respond(question, this.#workspace.agents)
       case 'home':
         return {
           callsMe: this.#persona.callsMe,

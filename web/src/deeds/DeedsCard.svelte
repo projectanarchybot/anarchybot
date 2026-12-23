@@ -1,0 +1,121 @@
+<script lang="ts">
+  import { useApp } from '../lib/app.svelte'
+  import { Asking } from '../lib/asking.svelte'
+  import { now } from '../lib/clock.svelte'
+  import { day, daysBetween, timeOfDay } from '../lib/format'
+  import { t } from '../lib/page-texts'
+  import type { Deed } from '../lib/protocol'
+  import Alert from '../ui/Alert.svelte'
+  import Bot from '../ui/Bot.svelte'
+  import Button from '../ui/Button.svelte'
+  import IconTile from '../ui/IconTile.svelte'
+  import { more } from '../ui/moreIcons'
+  import RowMenu from '../ui/RowMenu.svelte'
+
+  /** What the bots did for the person, with what can be taken back. */
+  type Props = { agentId?: string }
+  let { agentId }: Props = $props()
+
+  const app = useApp()
+  const changing = new Asking()
+
+  let deeds = $state.raw<Deed[]>()
+  /** Only those of one bot, only those that come back, or all of them. */
+  let kept = $state<{ agentId?: string; undoable?: boolean }>({})
+
+  const load = () => app.ask({ type: 'deeds', agentId }).then((told) => (deeds = told))
+
+  $effect(() => {
+    // Asked again as the bots go on working.
+    void app.workspace
+    load().catch(() => {})
+  })
+
+  const shown = $derived(
+    (deeds ?? []).filter(
+      (deed) => (!kept.agentId || deed.agentId === kept.agentId) && (!kept.undoable || deed.back === 'undo' || deed.back === 'forget'),
+    ),
+  )
+
+  function dayName(at: number): string {
+    const ago = daysBetween(at, now())
+    return ago === 0 ? t.deeds.today : ago === 1 ? t.deeds.yesterday : day.format(at)
+  }
+
+  /** The days there is something of, with what was done in each. */
+  const days = $derived.by(() => {
+    const all = new Map<string, Deed[]>()
+    for (const deed of shown) {
+      const name = dayName(deed.at)
+      all.set(name, [...(all.get(name) ?? []), deed])
+    }
+    return [...all]
+  })
+
+  const filters = $derived([
+    { name: t.deeds.everything, chosen: () => (kept = {}) },
+    { name: t.deeds.undoable, chosen: () => (kept = { undoable: true }) },
+    ...(agentId
+      ? []
+      : [...new Set((deeds ?? []).map((deed) => deed.agentId))].map((id) => ({
+          name: app.agent(id).name,
+          chosen: () => (kept = { agentId: id }),
+        }))),
+  ])
+
+  function said({ kind, title }: Deed): string {
+    const named = kind === 'adjusted' ? (t.adjust.names[title] ?? title) : title
+    return t.deeds.kinds[kind]?.(named) ?? named
+  }
+
+  function under({ at, cause }: Deed): string {
+    const by = cause === 'yes' || cause === 'routine' ? t.deeds.causes[cause] : undefined
+    return [timeOfDay(at), by].filter(Boolean).join(', ')
+  }
+
+  function takeBack(id: string) {
+    void changing.run(async () => {
+      try {
+        await app.ask({ type: 'undoDeed', id })
+      } finally {
+        // What could not be taken back may stand otherwise now.
+        await load()
+      }
+    })
+  }
+</script>
+
+<section class="card flex-none gap-3! rounded-3xl! p-5!" aria-labelledby="deeds-title">
+  <div class="flex items-center gap-3">
+    <IconTile icon={more.history} tone="violet" />
+    <h2 class="flex-1 text-16 font-semibold" id="deeds-title">{t.deeds.title}</h2>
+    <RowMenu label={t.deeds.filter} icon={more.funnel} iconSize={17} items={filters} />
+  </div>
+  {#if changing.failure}<Alert>{changing.failure}</Alert>{/if}
+  {#each days as [name, done] (name)}
+    <h3 class="text-13 font-medium text-muted">{name}</h3>
+    <ul class="flex flex-col gap-3">
+      {#each done as deed (deed.id)}
+        {const words = $derived(said(deed))}
+        <li class="flex min-h-14 items-center gap-3" aria-label={words}>
+          <Bot agent={app.agent(deed.agentId)} size={36} state="resting" />
+          <div class="min-w-0 flex-1">
+            <p class="truncate leading-5 font-semibold" title={words}>{words}</p>
+            <p class="truncate text-13 text-muted">{under(deed)}</p>
+          </div>
+          {#if deed.back === 'never'}
+            <span class="text-13 text-muted">{t.deeds.noWayBack}</span>
+          {:else if deed.back === 'undone'}
+            <span class="text-13 text-muted">{t.deeds.undone}</span>
+          {:else if app.participates}
+            <Button look="quiet" class="h-10 px-2 max-mid:h-11" inert={changing.busy} onclick={() => takeBack(deed.id)}>
+              {deed.back === 'forget' ? t.deeds.forget : t.deeds.undo}
+            </Button>
+          {/if}
+        </li>
+      {/each}
+    </ul>
+  {:else}
+    {#if deeds}<p class="text-13 text-muted">{t.deeds.none}</p>{/if}
+  {/each}
+</section>

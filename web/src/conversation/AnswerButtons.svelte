@@ -45,7 +45,7 @@
   let failure = $state<string | undefined>()
   /** What stands, as the server told, or else what was just sent. */
   const answer = $derived(approval.answer ?? sent)
-  const allowed = $derived(approval.answer === 'once' || approval.answer === 'always')
+  const allowed = $derived(approval.answer !== undefined && approval.answer !== 'refuse' && approval.answer !== 'expired')
   const phase = $derived(allowed ? 'done' : sent && sent !== 'refuse' ? 'busy' : 'idle')
   const other = $derived(allowed ? app.otherPerson(approval.by) : undefined)
 
@@ -75,9 +75,17 @@
   {/if}
 {/snippet}
 
+<!-- Between once and always: it lasts until the request is done. -->
+{#snippet forThis(look: 'quiet' | 'outline', size: string)}
+  <Button {look} class={size} inert={answer !== undefined} onclick={() => reply('turn')}>{t.authorizeTurn}</Button>
+{/snippet}
+
 <!-- Reaches further than the other two, so it stands apart from them. -->
 {#snippet forGood()}
-  <Button look="quiet" class="h-11" inert={answer !== undefined} onclick={() => reply('always')}>{t.authorizeAlways}</Button>
+  <div class="flex flex-wrap justify-center gap-1">
+    {@render forThis('quiet', 'h-11')}
+    <Button look="quiet" class="h-11" inert={answer !== undefined} onclick={() => reply('always')}>{t.authorizeAlways}</Button>
+  </div>
 {/snippet}
 
 {#if failure}<Alert>{failure}</Alert>{/if}
@@ -118,9 +126,12 @@
   {@render more?.()}
 {:else}
   {@render word()}
-  <div class="flex items-center gap-2">
+  <div class="flex flex-wrap items-center gap-2">
     {@render authorize('h-10 px-4.5')}
-    {#if !once}<Button inert={answer !== undefined} onclick={() => reply('always')}>{t.authorizeAlways}</Button>{/if}
+    {#if !once}
+      {@render forThis('outline', '')}
+      <Button inert={answer !== undefined} onclick={() => reply('always')}>{t.authorizeAlways}</Button>
+    {/if}
     {@render more?.()}
     <span class="flex-1"></span>
     <Button look={refuseLook} inert={answer !== undefined} onclick={() => reply('refuse')}>{refusing}</Button>

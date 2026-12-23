@@ -12,6 +12,7 @@
   import type { Workspace } from '../lib/protocol'
   import { APPS, SETTINGS, settingsHref, type SettingsGroup } from '../lib/route'
   import { t } from '../lib/page-texts'
+  import DeedsCard from '../deeds/DeedsCard.svelte'
   import SectionPage from '../SectionPage.svelte'
   import Alert from '../ui/Alert.svelte'
   import LinkRow from '../ui/LinkRow.svelte'
@@ -27,6 +28,7 @@
   import AccountsCard from './AccountsCard.svelte'
   import NoticesCard from './NoticesCard.svelte'
   import PlacesCard from './PlacesCard.svelte'
+  import RulesCard from './RulesCard.svelte'
   import ServicesCard from './ServicesCard.svelte'
   import ToolsCard from './ToolsCard.svelte'
   import SpendLimitCard from './SpendLimitCard.svelte'
@@ -117,6 +119,8 @@
           {@render card('avisos')}
           {@render card('limite')}
           {@render card('cofre')}
+          <RulesCard />
+          <DeedsCard />
         </div>
         <div class="flex flex-col gap-3.5">
           <ThemeCard />
