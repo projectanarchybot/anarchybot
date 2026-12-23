@@ -2,6 +2,22 @@
 // conversation with "Recusar", as the web on a phone.
 package anarchy.app.screens
 
+import anarchy.app.MainActivity
+import anarchy.app.graph
+import anarchy.app.ui.Button
+import anarchy.app.ui.Card
+import anarchy.app.ui.Look
+import anarchy.app.ui.Say
+import anarchy.app.ui.request
+import anarchy.shared.contract.Approval
+import anarchy.shared.contract.Request
+import anarchy.shared.generated.LetterSizes
+import anarchy.shared.look.BotFace
+import anarchy.shared.look.GeistMono
+import anarchy.shared.look.LocalColors
+import anarchy.shared.look.LocalWords
+import anarchy.shared.look.named
+import anarchy.shared.state.TeamState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -27,22 +43,6 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import anarchy.app.MainActivity
-import anarchy.app.graph
-import anarchy.app.ui.Button
-import anarchy.app.ui.Card
-import anarchy.app.ui.Look
-import anarchy.app.ui.Say
-import anarchy.app.ui.request
-import anarchy.shared.contract.Approval
-import anarchy.shared.contract.Request
-import anarchy.shared.generated.LetterSizes
-import anarchy.shared.look.BotFace
-import anarchy.shared.look.GeistMono
-import anarchy.shared.look.LocalColors
-import anarchy.shared.look.LocalWords
-import anarchy.shared.look.named
-import anarchy.shared.state.TeamState
 
 /** From how close to the end the time left is said, in minutes. */
 private const val SOON = 15L

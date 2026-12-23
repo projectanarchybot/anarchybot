@@ -1,6 +1,19 @@
 // Making a bot. Every one is the person's: nothing is filled in or chosen beforehand.
 package anarchy.app.screens
 
+import anarchy.app.MainActivity
+import anarchy.app.graph
+import anarchy.app.ui.Button
+import anarchy.app.ui.Field
+import anarchy.app.ui.Header
+import anarchy.app.ui.Look
+import anarchy.app.ui.Say
+import anarchy.shared.generated.LetterSizes
+import anarchy.shared.look.BotFace
+import anarchy.shared.look.LocalColors
+import anarchy.shared.look.LocalWords
+import anarchy.shared.look.named
+import anarchy.shared.state.TeamState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -30,19 +43,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import anarchy.app.MainActivity
-import anarchy.app.graph
-import anarchy.app.ui.Button
-import anarchy.app.ui.Field
-import anarchy.app.ui.Header
-import anarchy.app.ui.Look
-import anarchy.app.ui.Say
-import anarchy.shared.generated.LetterSizes
-import anarchy.shared.look.BotFace
-import anarchy.shared.look.LocalColors
-import anarchy.shared.look.LocalWords
-import anarchy.shared.look.named
-import anarchy.shared.state.TeamState
 
 @Composable
 fun NewBotScreen(

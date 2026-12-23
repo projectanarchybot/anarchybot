@@ -2,6 +2,21 @@
 // said, the steps it took and what it asks.
 package anarchy.app.screens
 
+import anarchy.app.MainActivity
+import anarchy.app.ui.Markdown
+import anarchy.app.ui.Say
+import anarchy.app.ui.step
+import anarchy.app.ui.whenOf
+import anarchy.shared.contract.Message
+import anarchy.shared.contract.Step
+import anarchy.shared.generated.Icons
+import anarchy.shared.generated.LetterSizes
+import anarchy.shared.look.BotFace
+import anarchy.shared.look.Icon
+import anarchy.shared.look.LocalColors
+import anarchy.shared.look.LocalWords
+import anarchy.shared.look.named
+import anarchy.shared.state.TeamState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -26,21 +41,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import anarchy.app.MainActivity
-import anarchy.app.ui.Markdown
-import anarchy.app.ui.Say
-import anarchy.app.ui.step
-import anarchy.app.ui.whenOf
-import anarchy.shared.contract.Message
-import anarchy.shared.contract.Step
-import anarchy.shared.generated.Icons
-import anarchy.shared.generated.LetterSizes
-import anarchy.shared.look.BotFace
-import anarchy.shared.look.Icon
-import anarchy.shared.look.LocalColors
-import anarchy.shared.look.LocalWords
-import anarchy.shared.look.named
-import anarchy.shared.state.TeamState
 
 @Composable
 fun MessageRow(
@@ -96,7 +96,13 @@ private fun Steps(
     val w = LocalWords.current
     var open by rememberSaveable(messageId) { mutableStateOf(false) }
     val shape = RoundedCornerShape(18.dp)
-    Column(Modifier.fillMaxWidth().background(colors.panel, shape).border(1.dp, colors.line, shape).clip(shape)) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .background(colors.panel, shape)
+            .border(1.dp, colors.line, shape)
+            .clip(shape),
+    ) {
         Row(
             Modifier
                 .fillMaxWidth()

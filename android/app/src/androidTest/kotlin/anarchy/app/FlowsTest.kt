@@ -227,7 +227,10 @@ class FlowsTest {
 
     private fun answeringFromANotice() {
         instrumentation.runOnMainSync { graph.choices.keepOpen(true) }
-        instrumentation.runOnMainSync { anarchy.app.notify.Alive.start(context) }
+        instrumentation.runOnMainSync {
+            anarchy.app.notify.Alive
+                .start(context)
+        }
         tap(hasText(words.apps["conversas"]!!))
         tap(hasText("Nina"))
         say("echo pronto")
@@ -235,20 +238,37 @@ class FlowsTest {
         device.pressHome()
         device.waitForIdle()
         // Asked when nobody is looking.
-        val talk = requireNotNull(graph.session?.state?.value?.workspace?.conversations?.firstOrNull()).id
+        val talk =
+            requireNotNull(
+                graph.session
+                    ?.state
+                    ?.value
+                    ?.workspace
+                    ?.conversations
+                    ?.firstOrNull(),
+            ).id
         graph.tell { send(talk, "use bash make") }
         device.openNotification()
-        val button = device.wait(Until.findObject(By.text(words.authorize)), SHOWN_MS)
-            ?: device.wait(Until.findObject(By.text(words.authorize.uppercase())), SHOWN_MS)
+        val button =
+            device.wait(Until.findObject(By.text(words.authorize)), SHOWN_MS)
+                ?: device.wait(Until.findObject(By.text(words.authorize.uppercase())), SHOWN_MS)
         requireNotNull(button) { "no notice with a button to answer" }.click()
-        compose.waitUntil(PATIENCE_MS) { graph.session?.state?.value?.workspace?.requests?.isEmpty() == true }
+        compose.waitUntil(PATIENCE_MS) {
+            graph.session
+                ?.state
+                ?.value
+                ?.workspace
+                ?.requests
+                ?.isEmpty() == true
+        }
         device.pressBack()
         context.startActivity(
             context.packageManager.getLaunchIntentForPackage(context.packageName)!!,
         )
         instrumentation.runOnMainSync {
             graph.choices.keepOpen(false)
-            anarchy.app.notify.Alive.stop(context)
+            anarchy.app.notify.Alive
+                .stop(context)
         }
         await(tag("ask"))
     }

@@ -1,6 +1,22 @@
 // The first screen: the bots, what waits for the person, what got ready and the box to ask.
 package anarchy.app.screens
 
+import anarchy.app.MainActivity
+import anarchy.app.graph
+import anarchy.app.ui.Button
+import anarchy.app.ui.Card
+import anarchy.app.ui.Look
+import anarchy.app.ui.Say
+import anarchy.app.ui.Title
+import anarchy.app.ui.whenOf
+import anarchy.shared.generated.LetterSizes
+import anarchy.shared.look.BotFace
+import anarchy.shared.look.LocalColors
+import anarchy.shared.look.LocalWords
+import anarchy.shared.look.named
+import anarchy.shared.state.TeamState
+import anarchy.shared.state.newId
+import anarchy.shared.state.stateOf
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -30,22 +46,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import anarchy.app.MainActivity
-import anarchy.app.graph
-import anarchy.app.ui.Button
-import anarchy.app.ui.Card
-import anarchy.app.ui.Look
-import anarchy.app.ui.Say
-import anarchy.app.ui.Title
-import anarchy.app.ui.whenOf
-import anarchy.shared.generated.LetterSizes
-import anarchy.shared.look.BotFace
-import anarchy.shared.look.LocalColors
-import anarchy.shared.look.LocalWords
-import anarchy.shared.look.named
-import anarchy.shared.state.TeamState
-import anarchy.shared.state.newId
-import anarchy.shared.state.stateOf
 import java.util.Calendar
 
 @Composable
@@ -69,7 +69,11 @@ fun HomeScreen(
                     Column {
                         Title(w.homePage_greeting(Calendar.getInstance().get(Calendar.HOUR_OF_DAY), state.myName), size = LetterSizes.s24)
                         val working = bots.count { state.stateOf(it.id, now) in setOf("working", "thinking") }
-                        Say(w.homePage_summary(working, requests.size), color = colors.muted)
+                        Say(
+                            w.homePage_summary(working, requests.size),
+                            if (requests.isEmpty()) Modifier else Modifier.clickable(role = Role.Button) { way.go(Place.Requests) },
+                            color = colors.muted,
+                        )
                     }
                 }
             }
@@ -101,9 +105,7 @@ fun HomeScreen(
                     }
                 }
             }
-            itemsIndexed(requests, key = { _, request -> request.approval.id }) { index, request ->
-                RequestCard(activity, state, request, index == 0) { way.go(Place.Chat(request.conversationId)) }
-            }
+            requestCards(activity, state, way)
             val ready = state.home?.ready.orEmpty()
             if (ready.isNotEmpty()) {
                 item { Say(w.homePage_ready, size = LetterSizes.s13, color = colors.muted, weight = FontWeight.Medium) }

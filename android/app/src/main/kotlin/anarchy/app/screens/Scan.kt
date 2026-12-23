@@ -2,6 +2,9 @@
 // device and thrown away.
 package anarchy.app.screens
 
+import anarchy.app.ui.Button
+import anarchy.app.ui.Say
+import anarchy.shared.look.LocalWords
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
@@ -21,9 +24,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import anarchy.app.ui.Button
-import anarchy.app.ui.Say
-import anarchy.shared.look.LocalWords
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.BinaryBitmap
 import com.google.zxing.DecodeHintType

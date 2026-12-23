@@ -1,11 +1,11 @@
 // "Autorizar" and "Recusar" touched on a notice.
 package anarchy.app.notify
 
+import anarchy.app.graph
 import android.app.KeyguardManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import anarchy.app.graph
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull

@@ -1,13 +1,13 @@
 // What the app says of times and of the steps of a bot, in the words of the web.
 package anarchy.app.ui
 
+import anarchy.shared.contract.Doing
+import anarchy.shared.generated.Words
+import anarchy.shared.look.LocalWords
 import android.text.format.DateFormat
 import android.text.format.DateUtils
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
-import anarchy.shared.contract.Doing
-import anarchy.shared.generated.Words
-import anarchy.shared.look.LocalWords
 import java.util.Date
 
 fun Words.step(

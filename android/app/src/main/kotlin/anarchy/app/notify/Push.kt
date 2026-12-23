@@ -2,10 +2,10 @@
 // app, so the deliverer reads nothing of it.
 package anarchy.app.notify
 
-import android.app.Activity
-import android.content.Context
 import anarchy.app.graph
 import anarchy.shared.contract.Wire
+import android.app.Activity
+import android.content.Context
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -102,7 +102,10 @@ class Push : PushService() {
                     ?.requests
                     ?.find { it.conversationId == conversationId }
             if (request != null) {
-                val name = session.state.value.agent(request.agentId).name
+                val name =
+                    session.state.value
+                        .agent(request.agentId)
+                        .name
                 val words = graph.words()
                 Notices.show(context, words, noticeOf(request, name, words))
             }

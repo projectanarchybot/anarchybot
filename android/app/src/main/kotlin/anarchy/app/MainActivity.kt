@@ -1,5 +1,7 @@
 package anarchy.app
 
+import anarchy.app.notify.Alive
+import anarchy.app.screens.Root
 import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.Network
@@ -11,8 +13,6 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import anarchy.app.notify.Alive
-import anarchy.app.screens.Root
 
 /** Where a notice may lead: the first screen or a conversation, as the addresses of the web. */
 private val PLACE = Regex("#/(conversa/[A-Za-z0-9_-]{1,64})?")

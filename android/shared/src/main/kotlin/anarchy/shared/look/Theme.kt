@@ -3,6 +3,14 @@
 
 package anarchy.shared.look
 
+import anarchy.shared.R
+import anarchy.shared.generated.DarkPalette
+import anarchy.shared.generated.EnWords
+import anarchy.shared.generated.LetterSize
+import anarchy.shared.generated.LightPalette
+import anarchy.shared.generated.Palette
+import anarchy.shared.generated.PtWords
+import anarchy.shared.generated.Words
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -16,14 +24,6 @@ import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
-import anarchy.shared.R
-import anarchy.shared.generated.DarkPalette
-import anarchy.shared.generated.EnWords
-import anarchy.shared.generated.LetterSize
-import anarchy.shared.generated.LightPalette
-import anarchy.shared.generated.Palette
-import anarchy.shared.generated.PtWords
-import anarchy.shared.generated.Words
 
 private fun variable(
     resource: Int,

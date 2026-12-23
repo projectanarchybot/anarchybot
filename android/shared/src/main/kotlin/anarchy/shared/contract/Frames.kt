@@ -100,8 +100,23 @@ sealed interface Event {
 /** The names of the server events the app reads, which a test holds against `wire.rs`. */
 val EVENTS_READ =
     listOf(
-        "welcome", "reply", "appearance", "workspace", "conversation", "team", "title", "removed",
-        "gone", "message", "text", "step", "approval", "closed", "marked", "activities", "attachments",
+        "welcome",
+        "reply",
+        "appearance",
+        "workspace",
+        "conversation",
+        "team",
+        "title",
+        "removed",
+        "gone",
+        "message",
+        "text",
+        "step",
+        "approval",
+        "closed",
+        "marked",
+        "activities",
+        "attachments",
     )
 
 private fun <T> JsonObject.read(
@@ -166,4 +181,3 @@ private fun changeOf(
         }
     return Frame.Change(seq, conversationId, event)
 }
-

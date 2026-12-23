@@ -11,8 +11,21 @@ import kotlinx.serialization.json.put
 /** Every command the app may send. */
 val COMMANDS_SENT =
     listOf(
-        "start", "watching", "open", "older", "create", "send", "steer", "stop", "resume", "answer",
-        "home", "addBot", "settings", "subscribe", "unsubscribe",
+        "start",
+        "watching",
+        "open",
+        "older",
+        "create",
+        "send",
+        "steer",
+        "stop",
+        "resume",
+        "answer",
+        "home",
+        "addBot",
+        "settings",
+        "subscribe",
+        "unsubscribe",
     )
 
 /** A command whose refusal the person can do something about, and so is kept until it is answered. */
@@ -24,7 +37,8 @@ class Command(
     /** A message of the person: it waits without a connection, even after the app is closed. */
     val isMessage get() = type == "create" || type == "send" || type == "steer"
 
-    fun frame(request: Long): String = JsonObject(fields + ("type" to JsonPrimitive(type)) + ("request" to JsonPrimitive(request))).toString()
+    fun frame(request: Long): String =
+        JsonObject(fields + ("type" to JsonPrimitive(type)) + ("request" to JsonPrimitive(request))).toString()
 }
 
 private fun written(

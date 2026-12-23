@@ -1,6 +1,15 @@
 // The pieces every screen is made of, with the measures the web gives them on a phone (web/src/ui).
 package anarchy.app.ui
 
+import anarchy.shared.generated.Art
+import anarchy.shared.generated.Icons
+import anarchy.shared.generated.LetterSize
+import anarchy.shared.generated.LetterSizes
+import anarchy.shared.look.Geist
+import anarchy.shared.look.Icon
+import anarchy.shared.look.LocalColors
+import anarchy.shared.look.LocalWords
+import anarchy.shared.look.style
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -40,15 +49,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import anarchy.shared.generated.Art
-import anarchy.shared.generated.Icons
-import anarchy.shared.generated.LetterSize
-import anarchy.shared.generated.LetterSizes
-import anarchy.shared.look.Geist
-import anarchy.shared.look.Icon
-import anarchy.shared.look.LocalColors
-import anarchy.shared.look.LocalWords
-import anarchy.shared.look.style
 
 @Composable
 fun Say(
@@ -232,7 +232,14 @@ fun Count(
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalColors.current
-    Box(modifier.heightIn(min = 20.dp).clip(CircleShape).background(colors.orange).padding(horizontal = 7.dp), Alignment.Center) {
+    Box(
+        modifier
+            .heightIn(min = 20.dp)
+            .clip(CircleShape)
+            .background(colors.orange)
+            .padding(horizontal = 7.dp),
+        Alignment.Center,
+    ) {
         Say(number.toString(), size = LetterSizes.s12, color = Color.White, weight = FontWeight.SemiBold)
     }
 }

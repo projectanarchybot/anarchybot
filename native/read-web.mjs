@@ -1,10 +1,12 @@
 // Reads the sources of the web into a shape that says nothing of any system.
 
 import { readFileSync } from 'node:fs'
-import { createRequire, registerHooks } from 'node:module'
+import { createRequire, registerHooks, stripTypeScriptTypes } from 'node:module'
 
 const WEB = new URL('../web/', import.meta.url)
-const ts = createRequire(new URL('package.json', WEB))('typescript')
+// The parser Svelte reads with: the TypeScript of the web has none to give from JavaScript.
+const { parse } = createRequire(new URL('package.json', WEB))('acorn')
+const parsed = (source) => parse(source, { ecmaVersion: 'latest', sourceType: 'module', preserveParens: true })
 
 // The files of the web import each other without the ending of the name.
 registerHooks({
@@ -61,64 +63,70 @@ function flatten(words) {
   return found
 }
 
-/** A function of the words, as a tree of the few things such functions do. */
+/** A function of the words, as a tree of the few things such functions do. Its types are already gone. */
 function formula(written, name) {
   const source = `const f = ${written.toString()}`
-  const file = ts.createSourceFile('f.ts', source, ts.ScriptTarget.Latest, true)
   const fail = (node) => {
-    throw new Error(`${name}: cannot carry to an app: ${node.getText()}`)
+    throw new Error(`${name}: cannot carry to an app: ${source.slice(node.start, node.end)}`)
   }
   const expression = (node) => {
-    if (ts.isStringLiteralLike(node)) return { text: node.text }
-    if (ts.isNumericLiteral(node)) return { number: node.text }
-    if (ts.isIdentifier(node)) return { name: node.text }
-    if (ts.isParenthesizedExpression(node)) return { group: expression(node.expression) }
-    if (ts.isTemplateExpression(node)) {
-      const parts = [{ text: node.head.text }]
-      for (const span of node.templateSpans) parts.push({ show: expression(span.expression) }, { text: span.literal.text })
-      return { join: parts.filter((part) => part.text !== '') }
-    }
-    if (ts.isConditionalExpression(node)) {
-      return { if: expression(node.condition), then: expression(node.whenTrue), else: expression(node.whenFalse) }
-    }
-    if (ts.isBinaryExpression(node)) {
-      return { op: node.operatorToken.getText(), left: expression(node.left), right: expression(node.right) }
-    }
-    if (ts.isElementAccessExpression(node) && ts.isArrayLiteralExpression(node.expression)) {
-      return { pick: node.expression.elements.map(expression), at: expression(node.argumentExpression) }
-    }
-    if (ts.isCallExpression(node)) {
-      const called = node.expression.getText()
-      const args = node.arguments.map(expression)
-      if (called === 'String') return { show: args[0] }
-      if (called === 'Math.round') return { round: args[0] }
-      if (ts.isPropertyAccessExpression(node.expression) && node.expression.name.text === 'toLowerCase') {
-        return { lower: expression(node.expression.expression) }
+    switch (node.type) {
+      case 'Literal':
+        return typeof node.value === 'string' ? { text: node.value } : { number: node.raw }
+      case 'Identifier':
+        return { name: node.name }
+      case 'ParenthesizedExpression':
+        return { group: expression(node.expression) }
+      case 'TemplateLiteral': {
+        const parts = node.quasis.flatMap((quasi, at) => {
+          const after = node.expressions[at]
+          return after ? [{ text: quasi.value.cooked }, { show: expression(after) }] : [{ text: quasi.value.cooked }]
+        })
+        return { join: parts.filter((part) => part.text !== '') }
       }
-      if (ts.isIdentifier(node.expression)) return { call: called, args }
+      case 'ConditionalExpression':
+        return { if: expression(node.test), then: expression(node.consequent), else: expression(node.alternate) }
+      case 'BinaryExpression':
+      case 'LogicalExpression':
+        return { op: node.operator, left: expression(node.left), right: expression(node.right) }
+      case 'MemberExpression':
+        if (node.computed && node.object.type === 'ArrayExpression') {
+          return { pick: node.object.elements.map(expression), at: expression(node.property) }
+        }
+        return fail(node)
+      case 'CallExpression': {
+        const { callee } = node
+        const args = node.arguments.map(expression)
+        const called = source.slice(callee.start, callee.end)
+        if (called === 'String') return { show: args[0] }
+        if (called === 'Math.round') return { round: args[0] }
+        if (callee.type === 'MemberExpression' && callee.property.name === 'toLowerCase') return { lower: expression(callee.object) }
+        if (callee.type === 'Identifier') return { call: called, args }
+        return fail(node)
+      }
+      default:
+        return fail(node)
     }
-    return fail(node)
   }
-  const parameters = (arrow) =>
-    arrow.parameters.map((one) => ({ name: one.name.getText(), type: one.type?.getText() ?? typeOf(one.name.getText()) }))
+  const parameters = (arrow) => arrow.params.map((one) => ({ name: one.name, type: typeOf(one.name) }))
   const statements = (body) => {
-    if (!ts.isBlock(body)) return [{ give: expression(body) }]
-    return body.statements.flatMap((statement) => {
-      if (ts.isReturnStatement(statement)) return [{ give: expression(statement.expression) }]
-      if (ts.isIfStatement(statement) && ts.isReturnStatement(statement.thenStatement)) {
-        return [{ giveIf: expression(statement.expression), give: expression(statement.thenStatement.expression) }]
+    if (body.type !== 'BlockStatement') return [{ give: expression(body) }]
+    return body.body.flatMap((statement) => {
+      if (statement.type === 'ReturnStatement') return [{ give: expression(statement.argument) }]
+      if (statement.type === 'IfStatement' && statement.consequent.type === 'ReturnStatement') {
+        return [{ giveIf: expression(statement.test), give: expression(statement.consequent.argument) }]
       }
-      if (ts.isVariableStatement(statement)) {
-        return statement.declarationList.declarations.map((one) =>
-          ts.isArrowFunction(one.initializer)
-            ? { fun: one.name.getText(), parameters: parameters(one.initializer), body: statements(one.initializer.body) }
-            : { let: one.name.getText(), value: expression(one.initializer) },
+      if (statement.type === 'VariableDeclaration') {
+        return statement.declarations.map((one) =>
+          one.init.type === 'ArrowFunctionExpression'
+            ? { fun: one.id.name, parameters: parameters(one.init), body: statements(one.init.body) }
+            : { let: one.id.name, value: expression(one.init) },
         )
       }
       return fail(statement)
     })
   }
-  const arrow = file.statements[0].declarationList.declarations[0].initializer
+  const arrow = parsed(source).body[0].declarations[0].init
   return { parameters: parameters(arrow), body: statements(arrow.body) }
 }
 
@@ -146,7 +154,7 @@ function readColors() {
 /** The script of a Svelte component, run for the names asked of it. */
 function fromComponent(path, names) {
   const script = /<script module lang="ts">([\s\S]*?)<\/script>/.exec(read(path))[1]
-  const js = ts.transpileModule(script.replace(/^\s*import .*$/gm, ''), { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText
+  const js = stripTypeScriptTypes(script.replace(/^\s*import .*$/gm, ''))
   return new Function(`${js.replace(/^export .*$/gm, '')}\nreturn { ${names.join(', ')} }`)()
 }
 

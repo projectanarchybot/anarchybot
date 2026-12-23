@@ -167,7 +167,10 @@ class Session(
     ) = link.tell(Commands.addBot(newId(), name, does, shape, color)) { reply -> done(reply.error?.let { reply.reason }) }
 
     fun loadOlder(conversationId: String) {
-        val first = state.value.conversations[conversationId]?.messages?.firstOrNull() ?: return
+        val first =
+            state.value.conversations[conversationId]
+                ?.messages
+                ?.firstOrNull() ?: return
         link.tell(Commands.older(conversationId, first.id)) { reply ->
             val older = reply.body["older"]?.let { Wire.decodeFromJsonElement(Older.serializer(), it.jsonObject) }
             if (older != null) {

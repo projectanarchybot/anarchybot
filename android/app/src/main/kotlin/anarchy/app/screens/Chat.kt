@@ -2,11 +2,25 @@
 // not yet begun is its bots and the box.
 package anarchy.app.screens
 
+import anarchy.app.MainActivity
+import anarchy.app.graph
+import anarchy.app.ui.Button
+import anarchy.app.ui.Card
+import anarchy.app.ui.Header
+import anarchy.app.ui.IconButton
+import anarchy.app.ui.Look
+import anarchy.app.ui.Say
+import anarchy.shared.generated.Icons
+import anarchy.shared.generated.LetterSizes
+import anarchy.shared.look.LocalColors
+import anarchy.shared.look.LocalWords
+import anarchy.shared.state.TeamState
+import anarchy.shared.state.newId
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -25,20 +39,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import anarchy.app.MainActivity
-import anarchy.app.graph
-import anarchy.app.ui.Button
-import anarchy.app.ui.Card
-import anarchy.app.ui.Header
-import anarchy.app.ui.IconButton
-import anarchy.app.ui.Look
-import anarchy.app.ui.Say
-import anarchy.shared.generated.Icons
-import anarchy.shared.generated.LetterSizes
-import anarchy.shared.look.LocalColors
-import anarchy.shared.look.LocalWords
-import anarchy.shared.state.TeamState
-import anarchy.shared.state.newId
 
 @Composable
 fun ChatScreen(
@@ -113,7 +113,10 @@ fun ChatScreen(
         val list = rememberLazyListState()
         val nearOldest by remember(list) {
             derivedStateOf {
-                val last = list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+                val last =
+                    list.layoutInfo.visibleItemsInfo
+                        .lastOrNull()
+                        ?.index ?: 0
                 last >= list.layoutInfo.totalItemsCount - 2
             }
         }

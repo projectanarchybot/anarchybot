@@ -1,6 +1,17 @@
 // The apps this part of the program has, with the way to the settings, which the web has here too.
 package anarchy.app.screens
 
+import anarchy.app.ui.IconButton
+import anarchy.app.ui.Say
+import anarchy.app.ui.Title
+import anarchy.shared.generated.AppLooks
+import anarchy.shared.generated.Icons
+import anarchy.shared.generated.LetterSizes
+import anarchy.shared.look.Icon
+import anarchy.shared.look.LocalColors
+import anarchy.shared.look.LocalWords
+import anarchy.shared.look.named
+import anarchy.shared.state.TeamState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -18,17 +29,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import anarchy.app.ui.IconButton
-import anarchy.app.ui.Say
-import anarchy.app.ui.Title
-import anarchy.shared.generated.AppLooks
-import anarchy.shared.generated.Icons
-import anarchy.shared.generated.LetterSizes
-import anarchy.shared.look.Icon
-import anarchy.shared.look.LocalColors
-import anarchy.shared.look.LocalWords
-import anarchy.shared.look.named
-import anarchy.shared.state.TeamState
 
 @Composable
 fun AppsScreen(

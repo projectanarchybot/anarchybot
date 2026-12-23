@@ -77,7 +77,7 @@ jobs:
       - name: Style
         if: ${{ !cancelled() }}
         working-directory: android
-        run: ./gradlew ktlintCheck $GRADLE_FLAGS
+        run: ./gradlew ktlintCheck --continue $GRADLE_FLAGS
       - name: How it would be formatted
         if: failure()
         working-directory: android
@@ -189,7 +189,6 @@ jobs:
             android/**/gradle.lockfile
             android/settings-gradle.lockfile
             android/app/src/release/generated
-            android/app/src/main/generated
           retention-days: 7
       - name: Wrapper, locks and checksums are the committed ones
         if: ${{ !cancelled() }}

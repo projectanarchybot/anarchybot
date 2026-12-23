@@ -1,6 +1,22 @@
 // Coming in: the address and the six digits, or the drawing of "Entrar em outro aparelho".
 package anarchy.app.screens
 
+import anarchy.app.MainActivity
+import anarchy.app.graph
+import anarchy.app.ui.Button
+import anarchy.app.ui.Field
+import anarchy.app.ui.Look
+import anarchy.app.ui.Say
+import anarchy.app.ui.Title
+import anarchy.shared.generated.LetterSizes
+import anarchy.shared.link.Address
+import anarchy.shared.link.Entry
+import anarchy.shared.link.addressOf
+import anarchy.shared.look.GeistMono
+import anarchy.shared.look.LocalColors
+import anarchy.shared.look.LocalWords
+import anarchy.shared.look.Mark
+import anarchy.shared.look.named
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.BackHandler
@@ -41,22 +57,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import anarchy.app.MainActivity
-import anarchy.app.graph
-import anarchy.app.ui.Button
-import anarchy.app.ui.Field
-import anarchy.app.ui.Look
-import anarchy.app.ui.Say
-import anarchy.app.ui.Title
-import anarchy.shared.generated.LetterSizes
-import anarchy.shared.link.Address
-import anarchy.shared.link.Entry
-import anarchy.shared.link.addressOf
-import anarchy.shared.look.GeistMono
-import anarchy.shared.look.LocalColors
-import anarchy.shared.look.LocalWords
-import anarchy.shared.look.Mark
-import anarchy.shared.look.named
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -75,7 +75,14 @@ fun Entrance(
     val graph = activity.graph
     val w = LocalWords.current
     val scope = rememberCoroutineScope()
-    var written by rememberSaveable { mutableStateOf(graph.keeper.server()?.origin.orEmpty()) }
+    var written by rememberSaveable {
+        mutableStateOf(
+            graph.keeper
+                .server()
+                ?.origin
+                .orEmpty(),
+        )
+    }
     var code by rememberSaveable { mutableStateOf("") }
     var wrong by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
@@ -141,7 +148,11 @@ fun Entrance(
         val colors = LocalColors.current
         val shape = RoundedCornerShape(32.dp)
         Column(
-            Modifier.fillMaxWidth().shadow(2.dp, shape).background(colors.panel, shape).padding(24.dp),
+            Modifier
+                .fillMaxWidth()
+                .shadow(2.dp, shape)
+                .background(colors.panel, shape)
+                .padding(24.dp),
             Arrangement.spacedBy(16.dp),
         ) {
             Mark(colors.ink, colors::named)

@@ -2,6 +2,8 @@
 // nothing that delivers notices. The system shows that it runs.
 package anarchy.app.notify
 
+import anarchy.app.graph
+import anarchy.shared.state.TeamState
 import android.app.Notification
 import android.app.Service
 import android.content.Context
@@ -9,8 +11,6 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
-import anarchy.app.graph
-import anarchy.shared.state.TeamState
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import anarchy.shared.R as Shared
@@ -78,7 +78,11 @@ class Alive : Service() {
         }
         val stillAsked = new.requests.map { it.conversationId }.toSet()
         old.requests.filter { it.conversationId !in stillAsked }.forEach { Notices.cancel(this, it.conversationId) }
-        val working = new.live.filter { it.activity.state == "working" }.map { it.conversationId to it.activity.agentId }.toSet()
+        val working =
+            new.live
+                .filter { it.activity.state == "working" }
+                .map { it.conversationId to it.activity.agentId }
+                .toSet()
         old.live
             .filter { it.activity.state == "working" && (it.conversationId to it.activity.agentId) !in working }
             .filter { it.conversationId !in stillAsked }

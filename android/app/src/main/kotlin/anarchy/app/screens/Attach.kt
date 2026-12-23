@@ -1,6 +1,12 @@
 // Choosing what to attach. Only the camera asks a permission, and only when it is chosen.
 package anarchy.app.screens
 
+import anarchy.app.MainActivity
+import anarchy.app.graph
+import anarchy.app.ui.Button
+import anarchy.app.ui.Card
+import anarchy.app.ui.Look
+import anarchy.shared.look.LocalWords
 import android.Manifest
 import android.content.ContentResolver
 import android.content.pm.PackageManager
@@ -17,12 +23,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.core.content.FileProvider
-import anarchy.app.MainActivity
-import anarchy.app.graph
-import anarchy.app.ui.Button
-import anarchy.app.ui.Card
-import anarchy.app.ui.Look
-import anarchy.shared.look.LocalWords
 import okhttp3.MediaType
 import okhttp3.RequestBody
 import okio.BufferedSink
@@ -85,10 +85,11 @@ fun AttachMenu(
 
     fun take() {
         // Kept only until the next picture: the server has it then.
-        val folder = File(activity.cacheDir, "taken").apply {
-            deleteRecursively()
-            mkdirs()
-        }
+        val folder =
+            File(activity.cacheDir, "taken").apply {
+                deleteRecursively()
+                mkdirs()
+            }
         val photo = File(folder, "foto-${System.currentTimeMillis()}.jpg")
         val uri = FileProvider.getUriForFile(activity, "${activity.packageName}.files", photo)
         taken = uri.toString()

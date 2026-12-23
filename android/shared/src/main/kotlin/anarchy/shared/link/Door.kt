@@ -56,8 +56,15 @@ class Door(
             .followRedirects(false)
             .followSslRedirects(false)
             .pingInterval(PING_SECONDS, TimeUnit.SECONDS)
-            .addInterceptor { chain -> chain.proceed(chain.request().newBuilder().header("User-Agent", device).build()) }
-            .build()
+            .addInterceptor { chain ->
+                chain.proceed(
+                    chain
+                        .request()
+                        .newBuilder()
+                        .header("User-Agent", device)
+                        .build(),
+                )
+            }.build()
 
     fun request(
         origin: String,
@@ -129,7 +136,10 @@ class Door(
         body: RequestBody,
     ): Int? {
         val url =
-            request(server, "/files").build().url.newBuilder()
+            request(server, "/files")
+                .build()
+                .url
+                .newBuilder()
                 .addQueryParameter("conversation", conversationId)
                 .addQueryParameter("name", name)
                 .build()

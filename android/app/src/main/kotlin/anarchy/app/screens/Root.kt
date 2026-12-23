@@ -1,6 +1,11 @@
 // Which screen is on, and the way back through them.
 package anarchy.app.screens
 
+import anarchy.app.MainActivity
+import anarchy.app.graph
+import anarchy.shared.link.LinkState
+import anarchy.shared.look.AnarchyTheme
+import anarchy.shared.look.LocalColors
 import android.graphics.Color
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
@@ -13,6 +18,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
@@ -21,12 +27,6 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
-import androidx.compose.runtime.collectAsState
-import anarchy.app.MainActivity
-import anarchy.app.graph
-import anarchy.shared.link.LinkState
-import anarchy.shared.look.AnarchyTheme
-import anarchy.shared.look.LocalColors
 
 sealed interface Place {
     data object Home : Place
@@ -115,7 +115,11 @@ fun Inside(
     LaunchedEffect(asked) {
         if (asked == null) return@LaunchedEffect
         way.tab(Place.Home)
-        asked.removePrefix("#/").removePrefix("conversa/").takeIf { it.isNotEmpty() }?.let { way.go(Place.Chat(it)) }
+        asked
+            .removePrefix("#/")
+            .removePrefix("conversa/")
+            .takeIf { it.isNotEmpty() }
+            ?.let { way.go(Place.Chat(it)) }
         activity.asked = null
     }
     BackHandler(way.canGoBack) { way.back() }

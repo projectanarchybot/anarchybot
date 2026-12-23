@@ -1,6 +1,14 @@
 // The bar at the foot of the three screens one goes between.
 package anarchy.app.screens
 
+import anarchy.app.ui.Count
+import anarchy.app.ui.Say
+import anarchy.shared.generated.AppLooks
+import anarchy.shared.generated.LetterSizes
+import anarchy.shared.look.Icon
+import anarchy.shared.look.LocalColors
+import anarchy.shared.look.LocalWords
+import anarchy.shared.look.named
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -23,14 +31,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import anarchy.app.ui.Count
-import anarchy.app.ui.Say
-import anarchy.shared.generated.AppLooks
-import anarchy.shared.generated.LetterSizes
-import anarchy.shared.look.Icon
-import anarchy.shared.look.LocalColors
-import anarchy.shared.look.LocalWords
-import anarchy.shared.look.named
 
 private val TABS = listOf("inicio" to Place.Home, "conversas" to Place.Chats, "apps" to Place.Apps)
 

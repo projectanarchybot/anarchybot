@@ -1,18 +1,18 @@
 // The server the app is in and the cookie of the entry, under a key that never leaves the Keystore of the device.
 package anarchy.shared.cache
 
+import anarchy.shared.link.Server
 import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
-import anarchy.shared.link.Server
+import androidx.core.content.edit
 import java.security.GeneralSecurityException
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
-import androidx.core.content.edit
 
 private const val ALIAS = "anarchy-entry"
 private const val KEYSTORE = "AndroidKeyStore"

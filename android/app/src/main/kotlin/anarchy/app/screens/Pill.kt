@@ -1,6 +1,19 @@
 // What a bot is doing in this conversation, in the black pill of the web.
 package anarchy.app.screens
 
+import anarchy.app.ui.Button
+import anarchy.app.ui.Look
+import anarchy.app.ui.Say
+import anarchy.app.ui.doing
+import anarchy.shared.contract.Activity
+import anarchy.shared.generated.LetterSizes
+import anarchy.shared.link.LinkState
+import anarchy.shared.look.BotFace
+import anarchy.shared.look.LocalColors
+import anarchy.shared.look.LocalWords
+import anarchy.shared.look.named
+import anarchy.shared.state.Session
+import anarchy.shared.state.TeamState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -28,19 +41,6 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import anarchy.app.ui.Button
-import anarchy.app.ui.Look
-import anarchy.app.ui.Say
-import anarchy.app.ui.doing
-import anarchy.shared.contract.Activity
-import anarchy.shared.generated.LetterSizes
-import anarchy.shared.link.LinkState
-import anarchy.shared.look.BotFace
-import anarchy.shared.look.LocalColors
-import anarchy.shared.look.LocalWords
-import anarchy.shared.look.named
-import anarchy.shared.state.Session
-import anarchy.shared.state.TeamState
 import kotlinx.coroutines.delay
 
 private const val SECOND_MS = 1_000L

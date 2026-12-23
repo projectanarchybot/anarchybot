@@ -1,6 +1,25 @@
 // The bots, the groups and the other subjects, as the list of conversations of a phone.
 package anarchy.app.screens
 
+import anarchy.app.MainActivity
+import anarchy.app.ui.Count
+import anarchy.app.ui.Field
+import anarchy.app.ui.IconButton
+import anarchy.app.ui.Say
+import anarchy.app.ui.Title
+import anarchy.app.ui.doing
+import anarchy.app.ui.request
+import anarchy.app.ui.whenOf
+import anarchy.shared.contract.Agent
+import anarchy.shared.contract.ConversationSummary
+import anarchy.shared.generated.Icons
+import anarchy.shared.generated.LetterSizes
+import anarchy.shared.look.BotFace
+import anarchy.shared.look.LocalColors
+import anarchy.shared.look.LocalWords
+import anarchy.shared.look.named
+import anarchy.shared.state.TeamState
+import anarchy.shared.state.stateOf
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -25,25 +44,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import anarchy.app.MainActivity
-import anarchy.app.ui.Count
-import anarchy.app.ui.Field
-import anarchy.app.ui.IconButton
-import anarchy.app.ui.Say
-import anarchy.app.ui.Title
-import anarchy.app.ui.doing
-import anarchy.app.ui.request
-import anarchy.app.ui.whenOf
-import anarchy.shared.contract.Agent
-import anarchy.shared.contract.ConversationSummary
-import anarchy.shared.generated.Icons
-import anarchy.shared.generated.LetterSizes
-import anarchy.shared.look.BotFace
-import anarchy.shared.look.LocalColors
-import anarchy.shared.look.LocalWords
-import anarchy.shared.look.named
-import anarchy.shared.state.TeamState
-import anarchy.shared.state.stateOf
 
 private class Contacts(
     val bots: List<Agent>,
@@ -63,6 +63,7 @@ private fun contactsOf(
             .mapNotNull { bot -> all.find { it.agentIds == listOf(bot.id) }?.let { bot.id to it } }
             .toMap()
     val opened = latest.values.map { it.id }.toSet()
+
     fun found(text: String) = text.contains(search, ignoreCase = true)
     return Contacts(
         state.bots.filter { found(it.name) },
@@ -175,8 +176,18 @@ private fun BotContact(
     val w = LocalWords.current
     val colors = LocalColors.current
     val doing = state.stateOf(bot.id, System.currentTimeMillis())
-    val waiting = state.workspace?.requests.orEmpty().filter { it.agentId == bot.id }
-    val step = state.workspace?.live.orEmpty().map { it.activity }.find { it.agentId == bot.id && it.state == "working" }?.step
+    val waiting =
+        state.workspace
+            ?.requests
+            .orEmpty()
+            .filter { it.agentId == bot.id }
+    val step =
+        state.workspace
+            ?.live
+            .orEmpty()
+            .map { it.activity }
+            .find { it.agentId == bot.id && it.state == "working" }
+            ?.step
     val request = waiting.firstOrNull()
     val idle = if (doing == "listening" && bot.id == state.assistantId) w.askMe else conversation?.title
     val line =

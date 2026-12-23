@@ -1,10 +1,6 @@
 // The store of a device: a small database of its own.
 package anarchy.shared.cache
 
-import android.content.ContentValues
-import android.content.Context
-import android.database.sqlite.SQLiteDatabase
-import android.database.sqlite.SQLiteOpenHelper
 import anarchy.shared.contract.Command
 import anarchy.shared.contract.Conversation
 import anarchy.shared.contract.Home
@@ -13,6 +9,10 @@ import anarchy.shared.contract.Workspace
 import anarchy.shared.state.Kept
 import anarchy.shared.state.Store
 import anarchy.shared.state.messageId
+import android.content.ContentValues
+import android.content.Context
+import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteOpenHelper
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject

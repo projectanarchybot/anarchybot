@@ -1,12 +1,6 @@
 // The one thing that lives as long as the process: the server the app is in and what it knows of it.
 package anarchy.app
 
-import android.app.Application
-import android.content.Context
-import android.os.Build
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import anarchy.app.notify.Notices
 import anarchy.shared.cache.Keeper
 import anarchy.shared.cache.SqliteStore
@@ -15,6 +9,12 @@ import anarchy.shared.link.Door
 import anarchy.shared.link.Server
 import anarchy.shared.look.wordsOf
 import anarchy.shared.state.Session
+import android.app.Application
+import android.content.Context
+import android.os.Build
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob

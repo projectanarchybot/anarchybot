@@ -2,6 +2,10 @@
 // a request may be read with the device locked is the choice the person made in the system.
 package anarchy.app.notify
 
+import anarchy.app.EXTRA_PLACE
+import anarchy.app.MainActivity
+import anarchy.shared.contract.Request
+import anarchy.shared.generated.Words
 import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
@@ -11,10 +15,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
-import anarchy.app.EXTRA_PLACE
-import anarchy.app.MainActivity
-import anarchy.shared.contract.Request
-import anarchy.shared.generated.Words
 import anarchy.shared.R as Shared
 
 private const val REQUESTS = "requests"

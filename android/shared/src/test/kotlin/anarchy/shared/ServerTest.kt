@@ -97,26 +97,49 @@ class ServerTest {
                 session.until("answered") { it.answer(talk) == "bom dia" }
 
                 session.run { send(talk, "use bash make") }
-                val request = session.until("asked") { it.workspace?.requests?.isNotEmpty() == true }.workspace!!.requests.single()
+                val request =
+                    session
+                        .until("asked") { it.workspace?.requests?.isNotEmpty() == true }
+                        .workspace!!
+                        .requests
+                        .single()
                 session.run { answer(request.approval.id, "once") }
                 session.until("allowed") { it.answer(talk) == "yes" && it.workspace?.requests?.isEmpty() == true }
 
                 session.run { send(talk, "slow") }
-                session.until("answering") { it.conversations[talk]?.messages?.last()?.text?.startsWith("..") == true }
+                session.until("answering") {
+                    it.conversations[talk]
+                        ?.messages
+                        ?.last()
+                        ?.text
+                        ?.startsWith("..") == true
+                }
                 session.run { stop(talk, bot.id) }
-                session.until("stopped") { state -> state.conversations[talk]?.messages?.last()?.open == false }
+                session.until("stopped") { state ->
+                    state.conversations[talk]
+                        ?.messages
+                        ?.last()
+                        ?.open == false
+                }
 
                 // Falling and coming back loses and repeats nothing; what was written meanwhile goes once.
                 session.run { stop() }
                 session.run { send(talk, "echo depois") }
                 session.run { start() }
                 val back = session.until("back") { it.answer(talk) == "depois" && it.queued.isEmpty() }
-                val said = back.conversations[talk]!!.messages.filter { it.agentId == null }.map { it.text }
+                val said =
+                    back.conversations[talk]!!
+                        .messages
+                        .filter { it.agentId == null }
+                        .map { it.text }
                 assertEquals(listOf("echo bom dia", "use bash make", "slow", "echo depois"), said)
 
                 session.run { attach(talk, listOf("nota.txt" to "uma nota".toByteArray().toRequestBody())) }
                 session.until("attached") { state -> state.conversations[talk]?.attachments?.any { it.name == "nota.txt" } == true }
-                assertTrue(session.state.value.sending.isEmpty())
+                assertTrue(
+                    session.state.value.sending
+                        .isEmpty(),
+                )
             } finally {
                 session.run { stop() }
                 scope.cancel()

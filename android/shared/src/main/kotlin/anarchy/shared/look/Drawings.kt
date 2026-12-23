@@ -1,6 +1,11 @@
 // The faces of the bots, the icons and the mark, drawn as the web draws them.
 package anarchy.shared.look
 
+import anarchy.shared.generated.Art
+import anarchy.shared.generated.Bodies
+import anarchy.shared.generated.Eyes
+import anarchy.shared.generated.EyesByState
+import anarchy.shared.generated.MarkDots
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -31,11 +36,6 @@ import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import anarchy.shared.generated.Art
-import anarchy.shared.generated.Bodies
-import anarchy.shared.generated.Eyes
-import anarchy.shared.generated.EyesByState
-import anarchy.shared.generated.MarkDots
 
 private const val GRID = 40f
 private val DARK_PIECE = Color(0xFF0B0C0E)

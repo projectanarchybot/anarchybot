@@ -2,6 +2,12 @@
 // line, strong, leaning, code and links. A link opens in the browser and nowhere else.
 package anarchy.app.ui
 
+import anarchy.shared.generated.Icons
+import anarchy.shared.generated.LetterSizes
+import anarchy.shared.look.GeistMono
+import anarchy.shared.look.LocalColors
+import anarchy.shared.look.LocalWords
+import anarchy.shared.look.style
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -31,12 +37,6 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
-import anarchy.shared.generated.Icons
-import anarchy.shared.generated.LetterSizes
-import anarchy.shared.look.GeistMono
-import anarchy.shared.look.LocalColors
-import anarchy.shared.look.LocalWords
-import anarchy.shared.look.style
 
 sealed interface Block {
     class Paragraph(

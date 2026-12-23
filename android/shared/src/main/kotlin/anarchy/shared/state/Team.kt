@@ -34,7 +34,11 @@ data class TeamState(
     val bots: List<Agent>
         get() {
             val main = assistantId
-            return workspace?.agents.orEmpty().filterNot { it.removed }.sortedByDescending { it.id == main }
+            return workspace
+                ?.agents
+                .orEmpty()
+                .filterNot { it.removed }
+                .sortedByDescending { it.id == main }
         }
 
     private val mode get() = workspace?.modes?.find { it.personId == me }
@@ -45,7 +49,11 @@ data class TeamState(
         get() =
             home?.callsMe?.takeIf { it.isNotEmpty() }
                 ?: mode?.callsMe
-                ?: workspace?.people?.find { it.id == me }?.name.orEmpty()
+                ?: workspace
+                    ?.people
+                    ?.find { it.id == me }
+                    ?.name
+                    .orEmpty()
 
     fun agent(id: String): Agent = workspace?.agents?.find { it.id == id } ?: Agent(id = id, name = "")
 }

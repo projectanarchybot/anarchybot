@@ -11,7 +11,7 @@ val keystore: String? = System.getenv("ANARCHY_KEYSTORE")
 
 android {
     namespace = "anarchy.app"
-    compileSdk = 37
+    compileSdk { version = release(37) { minorApiLevel = 1 } }
     defaultConfig {
         applicationId = "io.github.projectanarchybot.anarchybot"
         minSdk = 28
@@ -55,7 +55,6 @@ android {
 kotlin { compilerOptions { allWarningsAsErrors = true } }
 
 baselineProfile {
-    mergeIntoMain = true
     saveInSrc = true
 }
 

@@ -1,6 +1,13 @@
 // The box one writes in, with what is attached to it from the camera, the photos or the files.
 package anarchy.app.screens
 
+import anarchy.app.ui.IconButton
+import anarchy.app.ui.Say
+import anarchy.shared.generated.Icons
+import anarchy.shared.generated.LetterSizes
+import anarchy.shared.look.LocalColors
+import anarchy.shared.look.LocalWords
+import anarchy.shared.look.style
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -18,13 +25,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import anarchy.app.ui.IconButton
-import anarchy.app.ui.Say
-import anarchy.shared.generated.Icons
-import anarchy.shared.generated.LetterSizes
-import anarchy.shared.look.LocalColors
-import anarchy.shared.look.LocalWords
-import anarchy.shared.look.style
 
 /** Without `attach`, there is nowhere yet for a file to go and no button for one. */
 @Composable

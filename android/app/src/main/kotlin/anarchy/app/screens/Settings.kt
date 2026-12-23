@@ -1,6 +1,20 @@
 // The settings this part has: who is in, the server, the look, the notices and leaving.
 package anarchy.app.screens
 
+import anarchy.app.MainActivity
+import anarchy.app.graph
+import anarchy.app.notify.Alive
+import anarchy.app.notify.Deliverer
+import anarchy.app.ui.Button
+import anarchy.app.ui.Card
+import anarchy.app.ui.Header
+import anarchy.app.ui.Look
+import anarchy.app.ui.Say
+import anarchy.app.ui.Switch
+import anarchy.app.ui.Title
+import anarchy.shared.generated.LetterSizes
+import anarchy.shared.look.LocalColors
+import anarchy.shared.look.LocalWords
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
@@ -22,20 +36,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import anarchy.app.MainActivity
-import anarchy.app.graph
-import anarchy.app.notify.Alive
-import anarchy.app.notify.Deliverer
-import anarchy.app.ui.Button
-import anarchy.app.ui.Card
-import anarchy.app.ui.Header
-import anarchy.app.ui.Look
-import anarchy.app.ui.Say
-import anarchy.app.ui.Switch
-import anarchy.app.ui.Title
-import anarchy.shared.generated.LetterSizes
-import anarchy.shared.look.LocalColors
-import anarchy.shared.look.LocalWords
 
 @Composable
 fun SettingsScreen(
