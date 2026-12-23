@@ -32,7 +32,7 @@
 <section class="card gap-4! rounded-[22px]!" aria-labelledby={id}>
   <div class="flex min-h-11 items-center gap-3">
     {#if paid}
-      <IconTile icon={more.key} tone="violet" size={40} />
+      <IconTile icon="key" tone="violet" size={40} />
     {:else}
       <IconTile icon={more.cpu} tone={engine === 'codex' ? 'blue' : 'orange'} size={40} />
     {/if}

@@ -9,7 +9,6 @@
   import Command from '../ui/Command.svelte'
   import Icon from '../ui/Icon.svelte'
   import IconTile from '../ui/IconTile.svelte'
-  import { more } from '../ui/moreIcons'
   import Spinner from '../ui/Spinner.svelte'
   import Tag from '../ui/Tag.svelte'
   import KeyDialog from './KeyDialog.svelte'
@@ -79,6 +78,6 @@
   {/each}
 </ul>
 <Button look="quiet" class="h-11 self-start px-1 text-blue-ink!" onclick={() => (choosingKey = true)}>
-  <span class="flex items-center gap-2"><Icon name={more.key} size={16} />{t.models.useKey}</span>
+  <span class="flex items-center gap-2"><Icon name="key" size={16} />{t.models.useKey}</span>
 </Button>
 {#if choosingKey}<KeyDialog {engines} onclose={() => (choosingKey = false)} />{/if}

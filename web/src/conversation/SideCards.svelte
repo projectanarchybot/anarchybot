@@ -13,20 +13,11 @@
   import IconTile from '../ui/IconTile.svelte'
   import { more } from '../ui/moreIcons'
   import AttachmentList from './AttachmentList.svelte'
-  import AttachmentsCard from './AttachmentsCard.svelte'
-  import ChangesCard from './ChangesCard.svelte'
   import { lineOf } from './describe'
 
   /** Who is in the conversation, what came out of it and what happened in it. */
-  type Props = {
-    conversation: ConversationView
-    totals: { added: number; removed: number }
-    oncall: () => void
-    onreview: () => void
-    onadd?: () => void
-    onremove: (id: string) => void
-  }
-  let { conversation, totals, oncall, onreview, onadd, onremove }: Props = $props()
+  type Props = { conversation: ConversationView; oncall: () => void; onreview: () => void; onremove: (id: string) => void }
+  let { conversation, oncall, onreview, onremove }: Props = $props()
 
   const app = useApp()
   /** The latest things that happened, enough to know where it stands. */
@@ -135,12 +126,4 @@
       {/each}
     </ul>
   </section>
-{/if}
-
-<!-- With everything shown, the changed lines and the files sent each have a card. -->
-{#if app.advanced}
-  {#if conversation.changes}
-    <ChangesCard changes={conversation.changes} {...totals} onopen={onreview} />
-  {/if}
-  <AttachmentsCard attachments={conversation.attachments} {onadd} {onremove} />
 {/if}
