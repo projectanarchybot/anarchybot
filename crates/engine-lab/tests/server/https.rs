@@ -555,10 +555,11 @@ async fn a_certificate_is_had_from_an_authority_and_renewed_long_before_its_end(
 async fn a_refusal_and_a_closed_port_are_said_and_the_server_goes_on() -> Result<()> {
     for (blocked, closed, said) in [
         (&[NAME][..], false, "none yet; not renewed: it was refused"),
+        // Let's Encrypt says `connection` of a closed port; Pebble says `unauthorized`.
         (
             &[],
             true,
-            "none yet; not renewed: port 443 could not be reached",
+            "none yet; not renewed: the name does not lead here",
         ),
     ] {
         let authority = Authority::new()?;

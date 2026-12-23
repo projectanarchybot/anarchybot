@@ -12,7 +12,7 @@
 </script>
 
 <!-- A column of Configurações is narrow: what does not leave room for the words goes under them. -->
-<li class="flex min-h-15 flex-wrap items-center gap-x-2.5 gap-y-1 rounded-[18px] bg-field px-3 py-1.5">
+<li class="flex min-h-15 flex-wrap items-center gap-x-2.5 gap-y-1 rounded-[18px] bg-field px-3 py-2.5">
   {@render start()}
   <span class="flex min-w-0 flex-1 basis-30 flex-col wrap-anywhere">
     <span class="leading-5 font-semibold">{title}</span>

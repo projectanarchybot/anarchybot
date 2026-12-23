@@ -245,3 +245,24 @@ fn web(root: Option<&Path>) -> Result<Web> {
         .build();
     Ok(Client::builder(TokioExecutor::new()).build(connector))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_lets_encrypt_says_of_a_check_is_told_apart() -> Result<()> {
+        for (kind, problem) in [
+            ("connection", Problem::Port),
+            ("tls", Problem::Port),
+            ("dns", Problem::Name),
+            ("unauthorized", Problem::Name),
+            ("rateLimited", Problem::Refused),
+        ] {
+            let said = format!(r#"{{"type":"urn:ietf:params:acme:error:{kind}"}}"#);
+            let failure = Failure::from(Error::Api(serde_json::from_str(&said)?));
+            assert_eq!(failure.problem, problem, "{kind}");
+        }
+        Ok(())
+    }
+}
