@@ -849,6 +849,7 @@ const en: PageWords = {
     turnOnText: 'Whoever signs in to your Tailscale account reaches anarchy from a phone or another computer. The internet still sees nothing.',
     willBe: 'The address it will have',
     windowCode: 'Code of the window of the program',
+    noWindow: 'No window? On Windows, open “See the code of anarchy-bot” in the Start menu. On Linux and Mac, use the command anarchy-bot code.',
     notNow: 'Not now',
     turnOffTitle: 'Turn off for your devices?',
     missingTitle: 'A program is missing',

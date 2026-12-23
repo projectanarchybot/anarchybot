@@ -855,6 +855,7 @@ const pt = {
     turnOnText: 'Quem entrar na sua conta do Tailscale chega ao anarchy pelo celular ou por outro computador. A internet continua sem ver nada.',
     willBe: 'O endereço que vai ficar',
     windowCode: 'Código da janela do programa',
+    noWindow: 'Sem janela? No Windows, abra “Ver o código do anarchy-bot” no menu Iniciar. No Linux e no Mac, use o comando anarchy-bot code.',
     notNow: 'Agora não',
     turnOffTitle: 'Desligar nos seus aparelhos?',
     missingTitle: 'Falta um programa',
