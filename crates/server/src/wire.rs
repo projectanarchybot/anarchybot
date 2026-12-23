@@ -16,15 +16,15 @@ use anarchy_store::{
     AutomationPlan, BotLimits, BotUsers, BrowserId, CalendarId, Call, CallId, Chosen, Color,
     ConnectorError, ConnectorId, ConversationFolder, ConversationId, Deed, Document, Engine, Fact,
     FactSubject, Finding, FindingId, Flow, FlowId, FlowRun, FlowRunId, FolderId, Former, Found,
-    Group, GroupId, Handoff, Home, InvitationId, Item, ItemChange, ItemId, KindCount, Language,
-    ListChange, LivePage, LivePageId, LivePageLine, Made, MailAccountId, MailAwaited, MailDraft,
-    MailDraftId, Meeting, MeetingEdit, MeetingId, MemoryOverview, MemoryPage, Message, MessageId,
-    Mode, Money, MonthUsage, MutedKind, NamedRole, Note, NoteId, NoticeKinds, NoticePreferences,
-    NoticeWay, PageDraft, PageFound, PageId, PageVersion, PathStep, PersonId, PersonName, Persona,
-    PersonalData, Profile, ProjectId, ProposalId, ProviderId, Quiet, Quote, Reaction, Role, RoleId,
-    Routine, RoutineId, RoutinePlan, Rule, SecretId, Shape, Share, ShownSource, Sign,
-    SitePasswordId, Skill, SkillDraft, SkillId, SkillVersion, SkillsOverview, Spare, Stage, Step,
-    StepKind, Teamwork, Trip, Trust, UsesBot, Verdict, Wait, WaitId,
+    Group, GroupId, Handoff, Home, InvitationId, Item, ItemChange, ItemId, KeptServer, KindCount,
+    Language, ListChange, LivePage, LivePageId, LivePageLine, Made, MailAccountId, MailAwaited,
+    MailDraft, MailDraftId, Meeting, MeetingEdit, MeetingId, MemoryOverview, MemoryPage, Message,
+    MessageId, Mode, Money, MonthUsage, MutedKind, NamedRole, Note, NoteId, NoticeKinds,
+    NoticePreferences, NoticeWay, PageDraft, PageFound, PageId, PageVersion, PathStep, PersonId,
+    PersonName, Persona, PersonalData, Profile, ProjectId, ProposalId, ProviderId, Quiet, Quote,
+    Reaction, Role, RoleId, Routine, RoutineId, RoutinePlan, Rule, SecretId, Shape, Share,
+    ShownSource, Sign, SitePasswordId, Skill, SkillDraft, SkillId, SkillVersion, SkillsOverview,
+    Spare, Stage, Step, StepKind, Teamwork, Trip, Trust, UsesBot, Verdict, Wait, WaitId,
 };
 use axum::extract::ws::Utf8Bytes;
 use serde::{Deserialize, Serialize};
@@ -280,9 +280,10 @@ pub(crate) enum Command {
         agent_id: AgentId,
         profile: Profile,
     },
-    /// The file of a bot, to be downloaded. `skills` and `tasks` say what goes with it.
+    /// The file of one bot or several, to be downloaded. `skills` and `tasks` say what goes with
+    /// them.
     BotFile {
-        agent_id: AgentId,
+        agent_ids: Vec<AgentId>,
         skills: bool,
         tasks: bool,
     },
@@ -694,6 +695,18 @@ pub(crate) enum Command {
         text: String,
     },
     RemoveRule {
+        id: String,
+    },
+    /// The other servers the person keeps.
+    KeptServers,
+    /// Keeps one, or changes the one of this id.
+    KeepServer {
+        #[serde(default)]
+        id: Option<String>,
+        name: String,
+        address: String,
+    },
+    ForgetServer {
         id: String,
     },
     /// What the bots did for the person, of one bot or of all.
@@ -1445,6 +1458,7 @@ pub(crate) enum Payload {
     ChangedSince(String),
     Trust(Trust),
     Rules(Vec<Rule>),
+    KeptServers(Vec<KeptServer>),
     Deeds(Vec<Deed>),
     FilledForm(FilledForm),
 }

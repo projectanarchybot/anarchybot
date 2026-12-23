@@ -1,5 +1,6 @@
 ; The installer of Windows, for whoever runs it alone: nothing asks to be administrator. Built by
 ; the package workflow with `iscc /DVersion=… /DBuild=…`, `Build` being the folder of the programs.
+; It also makes anarchy-bot.ico, out of the mark of the screen.
 
 [Setup]
 AppId={{C30866E4-B454-4019-A0BC-5657584BAA41}
@@ -13,7 +14,7 @@ ArchitecturesInstallIn64BitMode=x64compatible
 DisableDirPage=yes
 DisableProgramGroupPage=yes
 SetupIconFile=anarchy-bot.ico
-UninstallDisplayIcon={app}\anarchy-bot.ico
+UninstallDisplayIcon={app}\anarchy-botw.exe
 WizardStyle=modern
 Compression=lzma2
 SolidCompression=yes
@@ -46,13 +47,16 @@ Name: "autostart"; Description: "{cm:AutoStart}"; Flags: unchecked
 Source: "{#Build}\anarchy-bot.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Build}\anarchy-botw.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Build}\anarchy-voice.exe"; DestDir: "{app}"; Flags: ignoreversion
-Source: "anarchy-bot.ico"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Build}\LICENSE.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Build}\NOTICES.txt"; DestDir: "{app}"; Flags: ignoreversion
 
+[InstallDelete]
+; The icon is inside the programs now.
+Type: files; Name: "{app}\anarchy-bot.ico"
+
 [Icons]
-Name: "{group}\anarchy-bot"; Filename: "{app}\anarchy-botw.exe"; Parameters: "open"; IconFilename: "{app}\anarchy-bot.ico"
-Name: "{group}\{cm:StopIt}"; Filename: "{app}\anarchy-botw.exe"; Parameters: "stop"; IconFilename: "{app}\anarchy-bot.ico"
+Name: "{group}\anarchy-bot"; Filename: "{app}\anarchy-botw.exe"; Parameters: "open"
+Name: "{group}\{cm:StopIt}"; Filename: "{app}\anarchy-botw.exe"; Parameters: "stop"
 Name: "{group}\{cm:SeeCode}"; Filename: "{app}\anarchy-bot.exe"; Parameters: "code --wait ""{cm:CodeUse}"""
 
 [Registry]

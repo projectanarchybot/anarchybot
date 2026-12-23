@@ -1,5 +1,4 @@
 /** The routines offered ready. Their names and tasks are words of the screen. */
-import { choosable } from '../lib/agents'
 import type { Agent, AgentColor, RoutinePlan, Watch, When, Workspace } from '../lib/protocol'
 import { t } from '../lib/page-texts'
 import { newPlan } from './plan'
@@ -9,7 +8,7 @@ type Key = keyof typeof t.routinesPage.examples
 const EVERY_DAY = [1, 2, 3, 4, 5, 6, 7]
 export const at = (time: string, days = EVERY_DAY): When => ({ kind: 'clock', days, at: time })
 
-/** `color` is of the bot that suits it, when the team has one so; the first bot does it otherwise. */
+/** `color` is of the face on its card. */
 export const ROUTINE_EXAMPLES: { key: Key; color: AgentColor; when: When; watch?: Watch }[] = [
   { key: 'morning', color: 'violet', when: at('07:00') },
   { key: 'month', color: 'blue', when: { kind: 'clock', days: [], at: '18:00', monthDay: 31 } },
@@ -27,20 +26,21 @@ export const ROUTINE_EXAMPLES: { key: Key; color: AgentColor; when: When; watch?
 /** How many are shown before all are asked for. */
 export const SHOWN_EXAMPLES = 3
 
-export function suited(agents: Agent[], color: AgentColor): Agent | undefined {
-  const bots = choosable(agents)
-  return bots.find((one) => one.color === color) ?? bots[0]
-}
+/**
+ * The face on a ready one. It is of no bot of the team: an example chooses nobody, and the person
+ * says who does it before saving.
+ */
+export const faceOf = (color: AgentColor): Pick<Agent, 'shape' | 'color'> => ({ shape: 'clover', color })
 
 export function fromExample(workspace: Workspace, key: Key, id: string): RoutinePlan {
-  const { color, when, watch } = ROUTINE_EXAMPLES.find((one) => one.key === key)!
+  const { when, watch } = ROUTINE_EXAMPLES.find((one) => one.key === key)!
   const words = t.routinesPage.examples[key]
   return {
     ...newPlan(workspace, id),
     name: words.name,
     task: words.task,
     when,
-    agentId: suited(workspace.agents, color)?.id ?? '',
+    agentId: '',
     // What a watch brings is only told when there is something new.
     ...(watch && { watch: { ...watch, ...('detail' in words && { detail: words.detail }) }, onlyNews: true }),
   }

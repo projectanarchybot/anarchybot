@@ -1,8 +1,10 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte'
   import Icon from './Icon.svelte'
 
-  type Props = { name: string; detail?: string; checked: boolean; disabled?: boolean }
-  let { name, detail, checked = $bindable(), disabled = false }: Props = $props()
+  /** `start` is a face or a picture between the box and the name. */
+  type Props = { name: string; detail?: string; checked: boolean; disabled?: boolean; start?: Snippet }
+  let { name, detail, checked = $bindable(), disabled = false, start }: Props = $props()
 </script>
 
 <!-- One of the things that may go or come, taken or left by touching its line. -->
@@ -11,6 +13,7 @@
     <input type="checkbox" class="peer size-5.5 appearance-none rounded-[7px] border-[1.5px] border-outline checked:border-blue checked:bg-blue" {disabled} bind:checked />
     <Icon name="check" size={14} class="pointer-events-none absolute text-white opacity-0 peer-checked:opacity-100" />
   </span>
+  {@render start?.()}
   <span class="flex min-w-0 flex-col">
     <span class="font-medium [overflow-wrap:anywhere]">{name}</span>
     {#if detail}<span class="text-13 text-muted">{detail}</span>{/if}

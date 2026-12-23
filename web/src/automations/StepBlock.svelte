@@ -13,7 +13,7 @@
   const app = useApp()
   const words = $derived(t.automations)
   const step = $derived(draft.steps[at]!)
-  const agent = $derived(app.agent(step.agentId))
+  const agent = $derived(step.agentId ? app.agent(step.agentId) : undefined)
 
   const items = $derived([
     { name: step.wait ? words.noWait : words.wait, chosen: () => (step.wait = !step.wait) },
@@ -22,7 +22,7 @@
   ])
 </script>
 
-<Block label={words.then} tone="green" {agent} {items}>
+<Block label={words.then} tone="green" icon="users" {agent} {items}>
   <Select look="word" aria-label={words.bot} value={step.agentId} onchoose={(id) => (step.agentId = id)}>
     <BotOptions agents={workspace.agents} chosen={step.agentId} />
   </Select>

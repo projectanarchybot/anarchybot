@@ -27,7 +27,8 @@
   let { conversation, onattachments }: Props = $props()
 
   const app = useApp()
-  const browses = $derived(app.workspace?.browser && app.agentsOf(conversation.agentIds).some((agent) => agent.browses))
+  // Whoever only reads knows a bot browses, and neither opens nor receives the page.
+  const browses = $derived(app.participates && app.workspace?.browser && app.agentsOf(conversation.agentIds).some((agent) => agent.browses))
   const id = $props.id()
 
   let menu = $state<HTMLElement>()
@@ -69,8 +70,8 @@
   </li>
 {/snippet}
 
-<!-- Whoever only reads has the attachments and the browser alone, and nothing without either. -->
-{#if app.participates || onattachments || browses}
+<!-- Whoever only reads has the attachments alone, and nothing without them. -->
+{#if app.participates || onattachments}
   <span class="flex flex-none" bind:this={opener}>
     <IconButton
       icon="ellipsis"

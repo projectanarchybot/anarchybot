@@ -1,42 +1,44 @@
 /**
  * What is offered ready once an account is linked. Each is made as the example of its app is, so
- * nothing here runs anything of its own.
+ * nothing here runs anything of its own, and none chooses a bot: the person does.
  */
 import { readyPlan } from '../automations/plan'
 import { t } from '../lib/page-texts'
-import type { Agent, AgentColor, AutomationEvent, AutomationPlan, RoutinePlan, Workspace } from '../lib/protocol'
+import type { AgentColor, AutomationEvent, AutomationPlan, RoutinePlan, Workspace } from '../lib/protocol'
 import { newId } from '../lib/route'
-import { at, fromExample, suited } from '../routines/examples'
+import { at, fromExample } from '../routines/examples'
 import { newPlan } from '../routines/plan'
 import { briefWhen } from '../routines/words'
 
 export type Offer = {
-  agent: Pick<Agent, 'shape' | 'color'>
+  /** Of the face on its line, which is of no bot of the team. */
+  color: AgentColor
   name: string
   /** When it happens, in a few words. */
   when: string
-  make: { type: 'putRoutine'; routine: RoutinePlan } | { type: 'putAutomation'; automation: AutomationPlan }
+  make: (agentId: string) => { type: 'putRoutine'; routine: RoutinePlan } | { type: 'putAutomation'; automation: AutomationPlan }
 }
 
 type Automated = { name: string; when: string; task: string; condition?: string }
 
 export function offersFor(linked: 'email' | 'agenda', workspace: Workspace): Offer[] {
-  // Asked only when the team has a bot.
-  const bot = (color: AgentColor) => suited(workspace.agents, color)!
-
   const routine = (color: AgentColor, plan: RoutinePlan): Offer => ({
-    agent: bot(color),
+    color,
     name: plan.name,
     when: briefWhen(plan.when),
-    make: { type: 'putRoutine', routine: { ...plan, agentId: bot(color).id } },
+    make: (agentId) => ({ type: 'putRoutine', routine: { ...plan, agentId } }),
   })
 
-  const automation = (color: AgentColor, event: AutomationEvent, words: Automated, filters?: AutomationPlan['with']): Offer => ({
-    agent: bot(color),
-    name: words.name,
-    when: words.when,
-    make: { type: 'putAutomation', automation: readyPlan(newId(), bot(color).id, event, words, filters) },
-  })
+  const automation = (color: AgentColor, event: AutomationEvent, words: Automated, filters?: AutomationPlan['with']): Offer => {
+    // Made once, so that asking again after a failure changes the same one.
+    const id = newId()
+    return {
+      color,
+      name: words.name,
+      when: words.when,
+      make: (agentId) => ({ type: 'putAutomation', automation: readyPlan(id, agentId, event, words, filters) }),
+    }
+  }
 
   const words = t.linking.offers
   if (linked === 'email') {

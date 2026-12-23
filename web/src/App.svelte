@@ -241,7 +241,7 @@
         <main class="flex min-h-0 min-w-0 flex-1 flex-col">
           {#await panelPart() then { default: Panel }}<Panel name={app.route.name} />{/await}
         </main>
-      {:else if app.route.page === 'browser'}
+      {:else if app.route.page === 'browser' && app.participates}
         {#if app.current}
           {#await browserPage() then { default: BrowserPage }}
             {#key app.current}<BrowserPage conversation={app.current} />{/key}

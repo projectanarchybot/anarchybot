@@ -32,6 +32,26 @@ test('a bot is downloaded with what the person lets go', async ({ page }) => {
   expect(problems).toEqual([])
 })
 
+test('the whole team is taken in one file, without those left out', async ({ page }) => {
+  const problems = problemsOf(page)
+  await page.goto('/?scene=still#/agentes/dora')
+  await page.getByRole('button', { name: 'Mais', exact: true }).click()
+  await page.getByRole('button', { name: 'Mandar o time' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Quem vai no arquivo?' })
+  const bots = dialog.getByRole('checkbox')
+  const all = await bots.count()
+  expect(all).toBeGreaterThan(1)
+  // All go at first.
+  for (const bot of await bots.all()) await expect(bot).toBeChecked()
+  await bots.first().uncheck()
+  const left = all - 1
+  const download = page.waitForEvent('download')
+  await dialog.getByRole('button', { name: left === 1 ? 'Baixar 1 bot' : `Baixar ${left} bots` }).click()
+  expect((await download).suggestedFilename()).toBe('time.bot.json')
+  await expect(dialog).toHaveCount(0)
+  expect(problems).toEqual([])
+})
+
 test('a copy takes a number and is opened', async ({ page }) => {
   await page.goto('/?scene=still#/agentes/dora')
   await takingAlong(page)

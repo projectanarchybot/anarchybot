@@ -236,11 +236,17 @@ async fn admit(app: &App, request: &mut Request, at: Option<Place>) -> Result<()
 fn least(path: &str, uploading: bool) -> Role {
     if path.starts_with(TERMINAL) || path.starts_with(EXPORT) || path == oauth::GO {
         Role::Owner
-    } else if uploading {
+    } else if uploading || shows_a_page(path) {
         Role::Member
     } else {
         Role::Viewer
     }
+}
+
+/// The browser of a conversation and the picture of the page of a request: who only looks neither
+/// opens nor receives them.
+fn shows_a_page(path: &str) -> bool {
+    path.starts_with(BROWSER) || path.starts_with("/approvals/") && path.ends_with("/picture")
 }
 
 async fn live(
@@ -293,11 +299,10 @@ async fn browser_of(
     Path(conversation): Path<ConversationId>,
     upgrade: WebSocketUpgrade,
 ) -> Response {
-    let acts = who.role >= roles::least_in_browser(&browsing::Command::Take);
     if app.core.reach(&who.person, &conversation).await.is_err() {
         return StatusCode::NOT_FOUND.into_response();
     }
-    let Ok(viewer) = app.core.watch_browser(conversation.clone(), acts).await else {
+    let Ok(viewer) = app.core.watch_browser(conversation.clone()).await else {
         return StatusCode::NOT_FOUND.into_response();
     };
     let tracked = app.tasks.token();

@@ -99,6 +99,8 @@ pub(crate) struct Draft<'a> {
     pub(crate) answer_id: MessageId,
     /// It read something that is above what it has yet to say.
     pub(crate) read_more: bool,
+    /// A step or another message came since the last words.
+    pub(crate) parted: bool,
     pub(crate) signals: Signals,
     text: String,
     /// Keeps back what the answer suggests asking next.
@@ -152,10 +154,16 @@ impl<'a> Draft<'a> {
     }
 
     pub(crate) fn add(&mut self, piece: String) {
-        let text = self.next.pass(&piece);
-        if !text.is_empty() {
-            self.show(text);
+        let mut text = self.next.pass(&piece);
+        if text.is_empty() {
+            return;
         }
+        // Words said before and after it would come glued together.
+        let broken = self.text.ends_with('\n') || text.starts_with('\n');
+        if std::mem::take(&mut self.parted) && !self.text.is_empty() && !broken {
+            text.insert_str(0, "\n\n");
+        }
+        self.show(text);
     }
 
     fn show(&mut self, text: String) {
@@ -398,6 +406,7 @@ impl Inner {
             turn: &turn,
             answer_id: turn.answer.id.clone(),
             read_more: false,
+            parted: false,
             signals,
             text: String::new(),
             next: NextAsk::default(),

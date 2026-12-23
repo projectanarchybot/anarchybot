@@ -7,6 +7,7 @@
 //! to the program it was started as otherwise.
 
 use std::{
+    cell::Cell,
     collections::HashMap,
     fs,
     io::{self, BufRead, Write},
@@ -179,6 +180,8 @@ struct Turn<'a> {
     effort: &'a str,
     /// Sends one piece of the answer.
     say: &'a dyn Fn(&str),
+    /// Says that what is said next is another message, for an engine that says which is which.
+    apart: &'a dyn Fn(),
     /// Uses a tool on something, asking first. Returns whether it was allowed.
     act: &'a dyn Fn(&str, &str) -> bool,
     /// The names of the tools of the server.
@@ -442,6 +445,12 @@ impl Turn<'_> {
             "echo" => argument
                 .split_inclusive(' ')
                 .for_each(|word| (self.say)(word)),
+            // Two messages with nothing between them.
+            "twice" => {
+                (self.say)("Primeira.");
+                (self.apart)();
+                (self.say)("Segunda.");
+            }
             // Uses tools, one after the other: `use bash make ; write a.txt`.
             "use" => {
                 for one in argument.split(" ; ") {
@@ -1041,6 +1050,7 @@ fn claude_turn(
         model: given.model,
         effort: given.effort,
         say: &say,
+        apart: &|| {},
         act: &|kind, target| claude_use(answers, kind, target),
         offered: &|| {
             if given.has_tools {
@@ -1339,6 +1349,9 @@ fn codex_turn(params: &Value, turn: &str, given: &Given, stop: &AtomicBool, answ
     };
     let text = params["input"][0]["text"].as_str();
     let (prompt, day) = without_the_day(text.unwrap_or_default());
+    // Each message has its own item: a use of a tool ends the one before.
+    let item = Cell::new(0_u32);
+    let apart = || item.set(item.get() + 1);
     let end = Turn {
         prompt,
         day,
@@ -1355,12 +1368,20 @@ fn codex_turn(params: &Value, turn: &str, given: &Given, stop: &AtomicBool, answ
         say: &|text| {
             notify(
                 "item/agentMessage/delta",
-                json!({"threadId": thread, "turnId": turn, "itemId": "item", "delta": text}),
+                json!({"threadId": thread, "turnId": turn, "itemId": format!("item-{}", item.get()),
+                    "delta": text}),
             );
         },
-        act: &|kind, target| codex_use(answers, (thread, turn), given.folder, kind, target),
+        apart: &apart,
+        act: &|kind, target| {
+            apart();
+            codex_use(answers, (thread, turn), given.folder, kind, target)
+        },
         offered: &|| given.offered.to_vec(),
-        call: &|name, input| codex_call(answers, (thread, turn), name, input),
+        call: &|name, input| {
+            apart();
+            codex_call(answers, (thread, turn), name, input)
+        },
         hear: &|take| {
             let (id, text) = told(&given.said, stop)?;
             if take {

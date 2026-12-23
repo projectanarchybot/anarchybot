@@ -7,13 +7,13 @@ use tokio::time::sleep;
 use super::*;
 
 /// What a tab is told in answer to a question about the care of the server.
-async fn care(tab: &mut Tab, question: Value) -> Result<Value> {
+pub(super) async fn care(tab: &mut Tab, question: Value) -> Result<Value> {
     let frames = tab.done(question).await?;
     Ok(frames.last().context("no reply")?["care"].clone())
 }
 
 /// A key for these bots, shown this once.
-async fn key_for(tab: &mut Tab, bots: &[&str], until: Option<i64>) -> Result<String> {
+pub(super) async fn key_for(tab: &mut Tab, bots: &[&str], until: Option<i64>) -> Result<String> {
     let made = care(
         tab,
         json!({"type": "makeAppKey", "name": "Editor", "bots": bots, "until": until}),

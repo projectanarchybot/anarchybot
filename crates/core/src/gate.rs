@@ -440,10 +440,12 @@ pub(crate) async fn converse(
                 draft.turn_the_page().await;
                 draft.add(text);
             }
+            Next::Event(Ok(EngineEvent::Parted)) => draft.parted = true,
             Next::Event(Ok(EngineEvent::Steered { id })) => draft.taken_in(&id).await,
             Next::Event(Ok(EngineEvent::StepStarted(mut call))) => {
                 quiet.heard();
                 quiet.began(&call);
+                draft.parted = true;
                 draft.turn_the_page().await;
                 draft.toolbox.describe(&mut call).await;
                 draft.begin_step(&call).await;

@@ -1,5 +1,6 @@
 //! Puts the built files of the screen inside the program, when `ANARCHY_WEB` says where they are.
-//! Without it the program has none, and reads them from the folder of `--web`.
+//! Without it the program has none, and reads them from the folder of `--web`. On Windows,
+//! `ANARCHY_ICON` names the compiled resource with the icon the programs carry.
 
 use std::{
     env, fs,
@@ -8,6 +9,12 @@ use std::{
 };
 
 fn main() -> io::Result<()> {
+    println!("cargo::rerun-if-env-changed=ANARCHY_ICON");
+    if let Some(icon) = env::var_os("ANARCHY_ICON") {
+        let icon = fs::canonicalize(icon)?;
+        println!("cargo::rerun-if-changed={}", icon.display());
+        println!("cargo::rustc-link-arg-bins={}", icon.display());
+    }
     println!("cargo::rerun-if-env-changed=ANARCHY_WEB");
     let mut files = Vec::new();
     if let Some(web) = env::var_os("ANARCHY_WEB") {

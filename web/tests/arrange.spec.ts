@@ -33,7 +33,11 @@ test('a bot is pinned under the main one and unpinned, by its button', async ({ 
 test('the right button offers only the moves that change something', async ({ page }) => {
   const problems = problemsOf(page)
   const { bots } = await chats(page)
-  await expect(moreOf(page, 'Lia')).toHaveCount(0)
+  // The main bot is not moved from the top: its menu has only what does not move it.
+  await openMore(page, bots, 'Lia')
+  await expect(itemOf(page, 'Calar')).toBeVisible()
+  for (const move of [PIN, 'Subir', 'Descer']) await expect(itemOf(page, move)).toHaveCount(0)
+  await page.keyboard.press('Escape')
 
   await lineOf(bots, 'Rui').click({ button: 'right' })
   await expect(itemOf(page, 'Descer')).toBeVisible()

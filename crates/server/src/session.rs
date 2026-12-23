@@ -461,12 +461,12 @@ impl Session {
         let person = self.who.person.clone();
         match command {
             Command::BotFile {
-                agent_id,
+                agent_ids,
                 skills,
                 tasks,
             } => {
                 let along = Along { skills, tasks };
-                let file = core.bot_file(agent_id, along, person).await?;
+                let file = core.bot_file(agent_ids, along, person).await?;
                 return Ok(Some(Payload::BotDownload(file)));
             }
             Command::DuplicateBot {
@@ -504,7 +504,7 @@ impl Session {
     }
 
     /// The commands about what the bots may do without asking, what they did and what is asked
-    /// of them in plain words.
+    /// of them in plain words, and the other servers the person goes to.
     async fn trusting(&self, command: Command) -> Result<Option<Payload>, CoreError> {
         let core = &self.app.core;
         let person = self.who.person.clone();
@@ -516,6 +516,13 @@ impl Session {
             Command::Rules => return Ok(Some(Payload::Rules(core.rules(person).await?))),
             Command::AddRule { text } => core.add_rule(person, &text).await?,
             Command::RemoveRule { id } => core.remove_rule(person, id).await?,
+            Command::KeptServers => {
+                return Ok(Some(Payload::KeptServers(core.kept_servers(person).await?)));
+            }
+            Command::KeepServer { id, name, address } => {
+                core.keep_server(person, id, &name, &address).await?;
+            }
+            Command::ForgetServer { id } => core.forget_server(person, id).await?,
             Command::Deeds { agent_id } => {
                 return Ok(Some(Payload::Deeds(core.deeds(person, agent_id).await?)));
             }
@@ -1268,6 +1275,9 @@ impl Session {
             | Command::Rules
             | Command::AddRule { .. }
             | Command::RemoveRule { .. }
+            | Command::KeptServers
+            | Command::KeepServer { .. }
+            | Command::ForgetServer { .. }
             | Command::Deeds { .. }
             | Command::UndoDeed { .. }
             | Command::WriteFrom { .. }) => return self.trusting(command).await,

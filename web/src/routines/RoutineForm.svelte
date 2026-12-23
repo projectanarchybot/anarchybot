@@ -116,6 +116,7 @@
   failure={saving.failure}
   busy={saving.busy}
   {dirty}
+  blocked={!runsFlow && draft.agentId === ''}
   onsave={() => void save()}
   run={routine && { label: t.routinesPage.runNow, chosen: () => void runNow() }}
   removal={routine && { name: saved.name, text: t.routinesPage.removeText, confirmed: () => void remove() }}
@@ -153,8 +154,8 @@
     <div class="flex flex-col gap-2">
       <span class="font-medium" aria-hidden="true">{t.routinesPage.who}</span>
       <span class="relative">
-        <span class="pointer-events-none absolute top-2.5 left-3 z-10"><Bot {agent} size={28} /></span>
-        <Select class="w-full [&_select]:pl-13!" aria-label={t.routinesPage.who} value={draft.agentId} onchoose={(id) => (draft.agentId = id)}>
+        {#if draft.agentId}<span class="pointer-events-none absolute top-2.5 left-3 z-10"><Bot {agent} size={28} /></span>{/if}
+        <Select class={draft.agentId ? 'w-full [&_select]:pl-13!' : 'w-full'} aria-label={t.routinesPage.who} value={draft.agentId} onchoose={(id) => (draft.agentId = id)}>
           <BotOptions agents={workspace.agents} chosen={draft.agentId} />
         </Select>
       </span>

@@ -177,6 +177,13 @@ impl Line {
         while self.piece().await?.is_some() {}
         Ok(())
     }
+
+    /// Goes away the way a browser does, after all that was typed. A socket merely dropped with
+    /// output unread is reset, and what was typed last is lost with it.
+    async fn leave(mut self) -> Result<()> {
+        self.socket.close(None).await?;
+        self.closed().await
+    }
 }
 
 impl Tab {
@@ -383,20 +390,23 @@ async fn output_nobody_takes_stops_the_program_that_writes_it() -> Result<()> {
     );
     // What is shown makes room, and the program goes on.
     line.showed(held).await?;
-    line.until_shown("finished").await?;
+    line.until_shown("finished")
+        .await
+        .context("with room again, it did not finish")?;
     assert!(done.exists());
 
     // With nobody there at all, it goes on, and only the end of it is kept.
     fs::remove_file(&done)?;
     line.type_in(&format!("{}; {}", typed::A_MOMENT, typed::FLOOD))
         .await?;
-    drop(line);
+    line.leave().await?;
     timeout(PATIENCE, async {
         while !done.exists() {
             sleep(Duration::from_millis(20)).await;
         }
     })
-    .await?;
+    .await
+    .context("with nobody reading, it did not go on")?;
     let kept = running.line(&id).await?.kept;
     assert!(kept.len() <= MOST_HELD, "{}", kept.len());
     running.server.shutdown().await;

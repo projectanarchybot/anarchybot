@@ -1,6 +1,7 @@
 <script lang="ts">
   import { narrow, useApp } from '../lib/app.svelte'
   import { Asking } from '../lib/asking.svelte'
+  import { downloadJson } from '../lib/download'
   import type { BotDownload } from '../lib/protocol'
   import { agentHref, newId } from '../lib/route'
   import { t } from '../lib/page-texts'
@@ -23,7 +24,7 @@
   const along = $derived({ skills: skills && (has?.skills ?? 0) > 0, tasks: tasks && (has?.tasks ?? 0) > 0 })
 
   void asking.run(async () => {
-    has = await app.ask({ type: 'botFile', agentId, skills: true, tasks: true })
+    has = await app.ask({ type: 'botFile', agentIds: [agentId], skills: true, tasks: true })
   })
 
   const duplicate = () =>
@@ -36,13 +37,8 @@
 
   const download = () =>
     void asking.run(async () => {
-      const file = await app.ask({ type: 'botFile', agentId, ...along })
-      const link = document.createElement('a')
-      link.href = URL.createObjectURL(new Blob([file.text], { type: 'application/json' }))
-      // Without what a system does not take in the name of a file.
-      link.download = `${file.name.replace(/[^\p{L}\p{N} _-]/gu, '').trim() || 'bot'}.bot.json`
-      link.click()
-      URL.revokeObjectURL(link.href)
+      const file = await app.ask({ type: 'botFile', agentIds: [agentId], ...along })
+      downloadJson(file.name, 'bot', file.text)
       onclose()
     })
 </script>

@@ -333,6 +333,8 @@ const en: PageWords = {
   /** Takes a ready one to begin from. */
   use: 'Use',
   useNamed: (name: string) => `Use ${name}`,
+  /** A field of who does something, before anyone was chosen. */
+  chooseBot: 'Choose a bot',
   routinesPage: {
     add: 'New routine',
     none: 'No routines yet.',
@@ -711,6 +713,7 @@ const en: PageWords = {
       senhas: 'Passwords of sites',
       dados: 'Your details',
       backup: 'Backup',
+      servidores: 'Your servers',
       pessoas: 'People',
       acesso: 'Access',
       lugar: 'Use from anywhere',
@@ -1038,6 +1041,7 @@ const en: PageWords = {
     withAccess: 'Who has access',
     count: (n) => (n === 1 ? '1 person' : `${n} people`),
     roles: { viewer: 'Watches', member: 'Takes part', admin: 'Administrator', owner: 'Owner' },
+    adminShort: 'Admin',
     here: 'Now',
     hereAt: (title) => `Now, in ${title}`,
     roleOf: (name) => `Role of ${name}`,
@@ -1122,6 +1126,19 @@ const en: PageWords = {
     changeCodeText: 'The current code stops working. Who is in stays in.',
     newCode: 'New code to get in:',
     count: (n) => (n === 1 ? '1 device' : `${n} devices`),
+  },
+  servers: {
+    add: 'Add a server',
+    address: 'Address',
+    keep: 'Keep',
+    keeps: 'Only the name and the address are kept. You type the password there.',
+    badAddress: 'This address cannot be used. Without https://, only an address of the house.',
+    thisOne: 'This server',
+    here: 'You are here',
+    open: 'Open',
+    options: (name: string) => `More options of ${name}`,
+    alone: 'Another anarchy, at the shop or at work? Keep its address here.',
+    apart: 'Each has its own way in. One does not see what is of the other.',
   },
   places: {
     note: 'Other devices and addresses',
@@ -1738,6 +1755,7 @@ const en: PageWords = {
   contacts: {
     mute: 'Mute',
     unmute: 'Unmute',
+    muted: 'Muted',
     muteTitle: (name: string) => `Mute ${name}`,
     lasting: 'For how long',
     hour: '1 hour',
@@ -1921,6 +1939,8 @@ const en: PageWords = {
       { name: 'A bill goes up a lot', does: 'explains why', condition: 'the bill is much higher than the one before' },
     ],
     sentence: (bot: string, task: string) => (/^\p{Ll}/u.test(task) ? `${bot} ${task}` : `${bot}: ${task}`),
+    /** Who does it in an example, which chooses nobody. */
+    aBot: 'A bot',
     when: 'When',
     onlyIf: 'Only if',
     then: 'Then',
@@ -2143,6 +2163,11 @@ const en: PageWords = {
   markdownField: { write: 'Write', preview: 'Preview', mode: 'Mode of the text' },
   kinds: { label: 'What to see', agents: 'Bots' },
   sharing: {
+    team: 'Send the team',
+    teamTitle: 'Who goes in the file?',
+    teamNever: 'Their face, their way, what they know and the routines go, turned off. Conversations, memory, accounts and passwords never go.',
+    downloadBots: (n: number) => (n === 1 ? 'Download 1 bot' : `Download ${n} bots`),
+    teamFile: 'team',
     learn: 'Learn to do this',
     learning: 'Learning',
     learnTitle: (name: string) => `Should ${name} learn this?`,

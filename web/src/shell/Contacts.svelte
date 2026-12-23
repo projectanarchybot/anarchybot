@@ -43,14 +43,17 @@
       (a, b) => Number(b.id === app.assistantId) - Number(a.id === app.assistantId),
     ),
   )
-  /** The folders the person keeps a bot of the list in, with their bots, and the bots in none. */
+  /**
+   * The folders the person keeps a bot of the list in, with their bots, and the bots in none. The
+   * main one stays on top whatever folder holds it.
+   */
   const kept = $derived.by(() => {
     const of = shelvesOf(app.order)
     const shelves = folders
-      .map((folder) => ({ folder, bots: bots.filter((one) => one.id !== app.assistantId && of.get(one.id) === folder.id) }))
+      .map((folder) => ({ folder, bots: bots.filter((one) => of.get(one.id) === folder.id) }))
       .filter((shelf) => shelf.bots.length > 0)
     const shelved = new Set(shelves.flatMap((shelf) => shelf.bots))
-    return { shelves, loose: bots.filter((one) => !shelved.has(one)) }
+    return { shelves, loose: bots.filter((one) => one.id === app.assistantId || !shelved.has(one)) }
   })
   const pinned = $derived(new Set([...app.order.bots.filter((one) => one.pinned).map((one) => one.id), ...app.order.groups]))
   const loose = $derived(keptIn(workspace))

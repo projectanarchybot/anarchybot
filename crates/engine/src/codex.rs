@@ -108,7 +108,10 @@ struct TurnNote {
 
 #[derive(Debug)]
 enum NoteKind {
-    Text(String),
+    Text {
+        item: String,
+        delta: String,
+    },
     Thinking(String),
     Usage(ThreadUsage),
     Error {
@@ -262,6 +265,8 @@ impl CodexServer {
             notes,
             turn_id: Arc::default(),
             usage: UsageMeter::default(),
+            message: None,
+            held: None,
             changes: HashMap::new(),
             effort: options.effort,
             asked: HashMap::new(),
@@ -516,9 +521,10 @@ fn deliver(shared: &Shared, thread_id: &str, turn_id: String, kind: NoteKind) ->
 fn notify(method: &str, params: &str, shared: &Shared, quota: &watch::Sender<Vec<QuotaWindow>>) {
     let params = params.as_bytes();
     let note = match method {
-        "item/agentMessage/delta" => {
-            parse(params).map(|delta: DeltaParams| delta.into_note(NoteKind::Text))
-        }
+        "item/agentMessage/delta" => parse(params).map(|mut delta: DeltaParams| {
+            let item = std::mem::take(&mut delta.item_id);
+            delta.into_note(|delta| NoteKind::Text { item, delta })
+        }),
         "item/reasoning/summaryTextDelta" | "item/reasoning/textDelta" => {
             parse(params).map(|delta: DeltaParams| delta.into_note(NoteKind::Thinking))
         }
@@ -573,6 +579,10 @@ pub struct CodexConversation {
     /// The running turn. Shared with the interrupt handles.
     turn_id: Arc<Mutex<Option<String>>>,
     usage: UsageMeter,
+    /// The item of the answer the last words of the turn were of.
+    message: Option<String>,
+    /// The words that open another message, told after it is said that they do.
+    held: Option<String>,
     /// What each change of files of the turn would do, by item.
     changes: HashMap<String, Vec<FileChange>>,
     /// See [`CodexOptions::effort`].
@@ -590,6 +600,8 @@ impl CodexConversation {
 
     fn end_turn(&mut self, status: TurnStatus) -> EngineEvent {
         lock(&self.turn_id).take();
+        self.message = None;
+        self.held = None;
         self.changes.clear();
         self.refuse_waiting();
         EngineEvent::Done(TurnOutcome {
@@ -629,7 +641,15 @@ impl CodexConversation {
     /// Turns a note about `turn_id`, the running turn, into an event.
     fn apply(&mut self, turn_id: &str, kind: NoteKind) -> Option<EngineEvent> {
         match kind {
-            NoteKind::Text(text) => Some(EngineEvent::Text(text)),
+            NoteKind::Text { item, delta } => {
+                let parted = self.message.as_ref().is_some_and(|last| *last != item);
+                self.message = Some(item);
+                if !parted {
+                    return Some(EngineEvent::Text(delta));
+                }
+                self.held = Some(delta);
+                Some(EngineEvent::Parted)
+            }
             NoteKind::Thinking(text) => Some(EngineEvent::Thinking(text)),
             NoteKind::Usage(usage) => {
                 self.usage.update(&usage);
@@ -741,6 +761,9 @@ impl Conversation for CodexConversation {
         let Some(current) = current else {
             return Err(EngineError::NoActiveTurn);
         };
+        if let Some(text) = self.held.take() {
+            return Ok(EngineEvent::Text(text));
+        }
         loop {
             let Some(note) = self.notes.recv().await else {
                 return Err(if lock(&self.shared.links).is_some() {
@@ -989,6 +1012,8 @@ struct Turn {
 struct DeltaParams {
     thread_id: String,
     turn_id: String,
+    #[serde(default)]
+    item_id: String,
     delta: String,
 }
 

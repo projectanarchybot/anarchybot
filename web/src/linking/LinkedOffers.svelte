@@ -5,11 +5,14 @@
   import { Asking } from '../lib/asking.svelte'
   import { t } from '../lib/page-texts'
   import type { Workspace } from '../lib/protocol'
+  import { faceOf } from '../routines/examples'
   import Alert from '../ui/Alert.svelte'
   import AppIcon from '../ui/AppIcon.svelte'
   import Bot from '../ui/Bot.svelte'
+  import BotOptions from '../ui/BotOptions.svelte'
   import Button from '../ui/Button.svelte'
   import IconButton from '../ui/IconButton.svelte'
+  import Select from '../ui/Select.svelte'
   import SwitchLine from '../ui/SwitchLine.svelte'
   import { offersFor } from './offers'
 
@@ -23,11 +26,14 @@
   // Made once, so that pressing again after a failure changes the same ones.
   const offers = untrack(() => offersFor(app, workspace))
   const chosen = $state(offers.map((_, at) => at === 0))
+  let agentId = $state('')
+  /** Something switched on waits for the person to say who does it. */
+  const unchosen = $derived(agentId === '' && chosen.includes(true))
   const title = $derived(app === 'email' ? t.linking.offers.mailTitle : t.linking.offers.calendarTitle)
 
   async function start() {
     const done = await making.run(async () => {
-      for (const [at, offer] of offers.entries()) if (chosen[at]) await session.ask(offer.make)
+      for (const [at, offer] of offers.entries()) if (chosen[at]) await session.ask(offer.make(agentId))
     })
     if (done) ondone()
   }
@@ -55,15 +61,21 @@
         <!-- The padding gives the words the same place with either border. -->
         <li class={['flex min-h-18 flex-none flex-col justify-center rounded-[22px] bg-panel text-15', chosen[at] ? 'border-2 border-blue px-3' : 'border border-line px-3.25']}>
           <SwitchLine name={offer.name} help={offer.when} roomy get={() => chosen[at]!} set={(on) => (chosen[at] = on)}>
-            {#snippet lead()}<Bot agent={offer.agent} size={40} state="listening" still />{/snippet}
+            {#snippet lead()}<Bot agent={faceOf(offer.color)} size={40} state="listening" still />{/snippet}
           </SwitchLine>
         </li>
       {/each}
     </ul>
+    <label class="flex flex-col gap-2 font-medium">
+      {t.routinesPage.who}
+      <Select class="w-full font-normal" value={agentId} onchoose={(id) => (agentId = id)}>
+        <BotOptions agents={workspace.agents} chosen={agentId} />
+      </Select>
+    </label>
     {#if making.failure}<Alert>{making.failure}</Alert>{/if}
   </div>
   <footer class="flex flex-none flex-col gap-2 px-4 pt-2 pb-7">
-    <Button look="strong" class="h-13 w-full text-15" aria-busy={making.busy} onclick={() => void start()}>{t.linking.offers.start}</Button>
+    <Button look="strong" class="h-13 w-full text-15" aria-busy={making.busy} disabled={unchosen} onclick={() => void start()}>{t.linking.offers.start}</Button>
     <Button look="quiet" class="h-12 w-full" onclick={ondone}>{t.linking.offers.later}</Button>
   </footer>
 </svelte:element>

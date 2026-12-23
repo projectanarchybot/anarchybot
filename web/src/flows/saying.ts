@@ -13,7 +13,7 @@ export function saying(source: () => { workspace: Workspace; steps: Step[]; run?
     const { agentId } = steps[index]!
     const work = workspace.live?.find((one) => one.conversationId === run?.conversationId && one.activity.agentId === agentId)?.activity
     const since = work?.state === 'working' ? work.since : undefined
-    const who = agentId === undefined ? undefined : app.agent(agentId).name
+    const who = agentId === undefined ? undefined : agentId === '' ? t.chooseBot : app.agent(agentId).name
     return saidOf(steps, index, run?.steps[index], nodeWords(now()), who, since)
   }
 }

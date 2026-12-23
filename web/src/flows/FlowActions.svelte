@@ -29,8 +29,8 @@
   {:else}
     {#if !draft.fresh}<Button look="quiet" class="h-11 px-3" onclick={() => (removing = true)}>{t.remove}</Button>{/if}
     <span class="flex-1"></span>
-    {#if saves}<Button class="h-11 px-4.5" aria-busy={draft.saving.busy} onclick={onsave}>{t.form.save}</Button>{/if}
-    <Button look="strong" class="h-11 px-4.5" onclick={onrun}>{t.flows.runNow}</Button>
+    {#if saves}<Button class="h-11 px-4.5" aria-busy={draft.saving.busy} disabled={draft.unchosen} onclick={onsave}>{t.form.save}</Button>{/if}
+    <Button look="strong" class="h-11 px-4.5" disabled={draft.unchosen} onclick={onrun}>{t.flows.runNow}</Button>
   {/if}
 {/if}
 

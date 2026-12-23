@@ -60,6 +60,9 @@ export type Trust = {
 /** Something the person asked of all the bots, in their words. */
 export type Rule = { id: string; text: string }
 
+/** Another server the person goes to from this one: a name and where it is. */
+export type KeptServer = { id: string; name: string; address: string }
+
 /** One thing a bot did, and what can still be done about it. */
 export type Deed = {
   id: string
@@ -2144,6 +2147,11 @@ export type ItemQuestion =
   | { type: 'rules' }
   | { type: 'addRule'; text: string }
   | { type: 'removeRule'; id: string }
+  /** The other servers the person keeps. */
+  | { type: 'keptServers' }
+  /** Keeps one, or changes the one of this id. */
+  | { type: 'keepServer'; id?: string; name: string; address: string }
+  | { type: 'forgetServer'; id: string }
   /** What the bots did for the person, of one of them or of all. */
   | { type: 'deeds'; agentId?: string }
   | { type: 'undoDeed'; id: string }
@@ -2283,7 +2291,7 @@ export type LearnedSkill = { name: string; about: string; steps: string[] }
 /** Taking a bot elsewhere, receiving one and learning from an answer. */
 export type SharingQuestion =
   /** `skills` and `tasks` say what goes along. */
-  | { type: 'botFile'; agentId: string; skills: boolean; tasks: boolean }
+  | { type: 'botFile'; agentIds: string[]; skills: boolean; tasks: boolean }
   | { type: 'duplicateBot'; agentId: string; newId: string; skills: boolean; tasks: boolean }
   | { type: 'readBots'; files: BotSource[] }
   /** `chosen` counts over the bots first and then the skills of nobody. `agentId` is of the first bot, and `ready` names the ready thing it is. */
@@ -2493,6 +2501,7 @@ type ReplyData = {
   revealed: string
   trust: Trust
   rules: Rule[]
+  keptServers: KeptServer[]
   deeds: Deed[]
   filledForm: FilledForm
   /** Null when the person has none. */
@@ -2684,6 +2693,7 @@ export const ANSWERED_IN = {
   boardLine: 'boardLine',
   trust: 'trust',
   rules: 'rules',
+  keptServers: 'keptServers',
   deeds: 'deeds',
   writeFrom: 'filledForm',
   money: 'money',

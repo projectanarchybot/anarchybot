@@ -35,6 +35,23 @@ pub(super) async fn asked_to_open(tab: &mut Tab, url: &str) -> Result<(String, S
     Ok((agent, conversation, workspace))
 }
 
+/// The status with which the window of a conversation refuses to open.
+async fn upgrade_refused(
+    running: &Running,
+    id: &str,
+    cookie: &str,
+    origin: &str,
+) -> Result<http::StatusCode> {
+    let mut request = format!("ws://{}/browser/{id}", running.host).into_client_request()?;
+    for (name, value) in [("cookie", cookie), ("origin", origin)] {
+        request.headers_mut().insert(name, value.parse()?);
+    }
+    match connect_async(request).await {
+        Err(tokio_tungstenite::tungstenite::Error::Http(answer)) => Ok(answer.status()),
+        other => bail!("not refused: {other:?}"),
+    }
+}
+
 #[tokio::test]
 async fn an_agent_browses_and_the_person_watches_and_takes_over() -> Result<()> {
     let (running, _site, url) = with_site(PAGE).await?;
@@ -85,14 +102,7 @@ async fn an_agent_browses_and_the_person_watches_and_takes_over() -> Result<()> 
     // Only who entered, from the page of the server, and only a conversation there is.
     let origin = format!("http://{}", running.host);
     let refused = async |id: &str, cookie: &str, origin: &str| {
-        let mut request = format!("ws://{}/browser/{id}", running.host).into_client_request()?;
-        for (name, value) in [("cookie", cookie), ("origin", origin)] {
-            request.headers_mut().insert(name, value.parse()?);
-        }
-        match connect_async(request).await {
-            Err(tokio_tungstenite::tungstenite::Error::Http(answer)) => Ok(answer.status()),
-            other => bail!("not refused: {other:?}"),
-        }
+        upgrade_refused(&running, id, cookie, origin).await
     };
     assert_eq!(refused(&conversation, "", &origin).await?, 401);
     let elsewhere = "http://evil.example";
@@ -101,6 +111,50 @@ async fn an_agent_browses_and_the_person_watches_and_takes_over() -> Result<()> 
         403
     );
     assert_eq!(refused("none", &running.cookie, &origin).await?, 404);
+    running.server.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn who_only_looks_knows_the_bot_browses_and_receives_nothing_of_the_page() -> Result<()> {
+    let (running, _site, url) = with_site(PAGE).await?;
+    let mut tab = running.tab().await?;
+    let (_, conversation, workspace) = asked_to_open(&mut tab, &url).await?;
+    let approval_id = workspace["requests"][0]["approval"]["id"].clone();
+    tab.done(json!({"type": "answer", "approvalId": approval_id, "answer": "once"}))
+        .await?;
+    tab.until(|told| told["activities"][0]["state"] == "done")
+        .await
+        .context("the opening did not end")?;
+
+    let cookie = running.joined(&mut tab, "Vera", "viewer").await?;
+    let (mut vera, _) = running.greeted(&cookie).await?;
+
+    // Neither the window nor the picture of the page of a request opens.
+    let origin = format!("http://{}", running.host);
+    assert_eq!(
+        upgrade_refused(&running, &conversation, &cookie, &origin).await?,
+        403
+    );
+    let approval = approval_id.as_str().context("no id")?;
+    let picture = format!("/approvals/{approval}/picture");
+    assert_eq!(
+        running.get(&picture, &[("cookie", &cookie)]).await?.status,
+        403
+    );
+
+    // The step says what was done, not what the page is.
+    let open = json!({"type": "open", "conversationId": conversation});
+    for (who, sees) in [(&mut tab, true), (&mut vera, false)] {
+        let frames = who.done(open.clone()).await?;
+        let shown = frames
+            .iter()
+            .find(|frame| frame["type"] == "conversation")
+            .context("not shown")?;
+        let steps = &shown["conversation"]["messages"][1]["steps"];
+        assert_eq!(steps[0]["kind"], "web", "{steps}");
+        assert_eq!(steps[0]["target"] != "", sees, "{steps}");
+    }
     running.server.shutdown().await;
     Ok(())
 }

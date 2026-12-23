@@ -18,6 +18,14 @@ test('what is divided with the house is turned on and off', async ({ page }) => 
   await expect(sharing).toContainText('Todos veem')
 })
 
+test('what each role may do tells the administrator apart', async ({ page }) => {
+  await openPeople(page)
+  const roles = page.getByRole('table', { name: 'O que cada papel pode' })
+  await expect(roles.getByRole('columnheader')).toHaveCount(4)
+  await expect(roles.getByRole('columnheader').nth(2)).toHaveText('Admin.')
+  await expect(roles.getByRole('row', { name: /Convidar/ }).getByRole('cell')).toContainText(['Não', 'Não', 'Sim', 'Sim'])
+})
+
 test('a link for several is made and turned off', async ({ page }) => {
   await openPeople(page)
   const invite = card(page, 'Convidar alguém')

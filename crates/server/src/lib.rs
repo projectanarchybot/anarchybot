@@ -44,6 +44,7 @@ mod team_care;
 mod terminal;
 mod tools;
 mod updating;
+mod veil;
 mod voice;
 mod wire;
 mod workspace;

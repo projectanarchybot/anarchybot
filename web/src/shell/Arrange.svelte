@@ -20,9 +20,12 @@
   import RowMenu from '../ui/RowMenu.svelte'
   import { movesOf, positionOf, say, wire, type Place } from './arranging'
 
-  /** `conversationId`: what is marked as not read. Absent for an app and for a bot never spoken to. */
-  type Props = { kind: Arrangeable; id: string; name: string; conversationId?: string }
-  let { kind, id, name, conversationId }: Props = $props()
+  /**
+   * `conversationId`: what is marked as not read. Absent for an app and for a bot never spoken to.
+   * `fixed`: the main bot, which stays on top and is only muted or kept in a folder.
+   */
+  type Props = { kind: Arrangeable; id: string; name: string; conversationId?: string; fixed?: boolean }
+  let { kind, id, name, conversationId, fixed = false }: Props = $props()
 
   const app = useApp()
   /** A line of the list has a button for its menu; an app of the bar only the right button. */
@@ -59,14 +62,14 @@
   }
 
   function fill(): void {
-    const moves = movesOf(kind, row())
+    const moves: Partial<ReturnType<typeof movesOf>> = fixed ? {} : movesOf(kind, row())
     items = [
       { name: t.arrange.pin, to: moves.pin, pins: true },
       { name: t.arrange.unpin, to: moves.unpin, pins: true },
       { name: t.board.up, to: moves.up, pins: false },
       { name: t.board.down, to: moves.down, pins: false },
     ].flatMap(({ name, to, pins }) => (to ? [{ name, chosen: () => move(to, pins) }] : []))
-    if (conversationId !== undefined) {
+    if (conversationId !== undefined && !fixed) {
       const unread = app.order.unread?.includes(conversationId) ?? false
       const mark = () => void app.arrange('unread', conversationId, { pinned: !unread })
       items = [...items, { name: unread ? t.arrange.seen : t.arrange.unread, chosen: mark }]
@@ -76,7 +79,7 @@
       items = [...items, silent ? { name: t.contacts.unmute, chosen: unmute } : { name: t.contacts.mute, chosen: () => (asking = 'mute') }]
     }
     if (folders.length > 0) items = [...items, { name: t.contacts.keep, chosen: () => (asking = 'folder') }]
-    if (kind === 'bot' && app.participates) {
+    if (kind === 'bot' && !fixed && app.participates) {
       items = [...items, { name: t.teamCare.hide, chosen: () => void app.ask({ type: 'hide', agentIds: [id], hidden: true }) }]
     }
   }
@@ -96,7 +99,7 @@
     wire({
       kind,
       row: row(),
-      drags: !(touch.current && narrow.current),
+      drags: !fixed && !(touch.current && narrow.current),
       open: (how) => menu?.open(how === 'keys'),
       moved: (to) => move(to, to.pinned !== (row().dataset.pinned !== undefined)),
       shelved: shelve,
@@ -177,7 +180,7 @@
 
   /* A finger that holds a line must not select its words nor open the menu of the browser. */
   @media (pointer: coarse) {
-    :global(li[data-arrange]) {
+    :global(li:is([data-arrange], :has([data-more]))) {
       user-select: none;
       -webkit-touch-callout: none;
     }

@@ -8,6 +8,7 @@
 <script lang="ts">
   import { untrack } from 'svelte'
   import AnywhereCard from '../anywhere/AnywhereCard.svelte'
+  import ServersCard from '../anywhere/ServersCard.svelte'
   import AppsCard from '../care/AppsCard.svelte'
   import CheckupCard from '../care/CheckupCard.svelte'
   import LinkCard from '../care/LinkCard.svelte'
@@ -101,10 +102,16 @@
       <SpaceCard />
     {:else if name === 'lugar'}
       <AnywhereCard wanted={group === name} />
+      <ServersCard />
     {:else}
       <AccessCard sessions={settings.sessions} terminal={settings.terminal} linkCards={settings.linkCards} wanted={group === name} />
       <LinkCard />
-      {#if app.owns}<AppsCard />{/if}
+      {#if app.owns}
+        <AppsCard />
+      {:else}
+        <!-- Who has no "Usar de qualquer lugar" keeps their servers beside their devices. -->
+        <ServersCard />
+      {/if}
     {/if}
   {/if}
 {/snippet}

@@ -94,6 +94,7 @@ import { DemoKept, sitesConversations, sitesWorkspace } from './sites'
 import { DemoThings, thingsWorkspace } from './things'
 import { DemoTools } from './tools'
 import { demoCards, talkConversations, talkWorkspace } from './talk'
+import { DemoKeptServers } from './kept-servers'
 import { DemoTrust } from './trust'
 import { offersSignIn } from '../../engines/signIn'
 import {
@@ -171,6 +172,7 @@ export class DemoServer implements Connection {
   #care = new DemoCare()
   #computer = new DemoComputer()
   #trust = new DemoTrust()
+  #keptServers = new DemoKeptServers()
   #life: DemoLife
   #pages: DemoPages
   #things: DemoThings
@@ -486,7 +488,7 @@ export class DemoServer implements Connection {
       case 'updateAgent':
         return this.#keepAgent(question.agentId, question.profile)
       case 'botFile':
-        return { name: this.#profile(question.agentId).name, ...DOWNLOAD }
+        return { name: this.#profile(question.agentIds[0]!).name, ...DOWNLOAD }
       case 'duplicateBot':
         return this.#arrive(question.newId, this.#profile(question.agentId))
       case 'readBots':
@@ -620,6 +622,10 @@ export class DemoServer implements Connection {
       case 'undoDeed':
       case 'writeFrom':
         return this.#trust.respond(question, this.#workspace.agents)
+      case 'keptServers':
+      case 'keepServer':
+      case 'forgetServer':
+        return this.#keptServers.respond(question)
       case 'home':
         return {
           callsMe: this.#persona.callsMe,

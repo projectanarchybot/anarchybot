@@ -873,6 +873,9 @@ pub struct Step {
     pub added: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub removed: Option<u32>,
+    /// Of the browser or of a site: its target quotes the page.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub page: bool,
 }
 
 /// A change of the program that waits for a yes: what, which one and from what to what.

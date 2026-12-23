@@ -3,10 +3,7 @@
 use anarchy_core::Setting;
 use anarchy_store::Role;
 
-use crate::{
-    browsing,
-    wire::{Command, GeneralCommand},
-};
+use crate::wire::{Command, GeneralCommand};
 
 /// The least that may ask this. Without a wildcard, so that a new command does not build until
 /// someone decides. Each role's are kept by name.
@@ -87,7 +84,11 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::Watching { .. }
         | Command::WholeFile { .. }
         | Command::BotPeople { .. }
-        | Command::Shares => Role::Viewer,
+        | Command::Shares
+        // One's own list of other servers, which changes nothing of this one.
+        | Command::KeptServers
+        | Command::KeepServer { .. }
+        | Command::ForgetServer { .. } => Role::Viewer,
         // Giving orders to the team.
         Command::AcceptFlow { .. }
         | Command::AddCalendar { .. }
@@ -312,23 +313,6 @@ pub(crate) fn is_answer(command: &Command) -> bool {
     )
 }
 
-/// The same for the socket of a browser of an agent: looking is a viewer's, anything done in it,
-/// the size the page is laid out in too, a member's.
-pub(crate) fn least_in_browser(command: &browsing::Command) -> Role {
-    use browsing::Command as Asked;
-    match command {
-        Asked::Read | Asked::Shown => Role::Viewer,
-        Asked::Back
-        | Asked::Forward
-        | Asked::Give
-        | Asked::Go { .. }
-        | Asked::Input { .. }
-        | Asked::Reload
-        | Asked::Size(_)
-        | Asked::Take => Role::Member,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use std::collections::{BTreeMap, HashSet};
@@ -354,7 +338,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 304);
+        assert_eq!(kinds.len(), 307);
         Ok(())
     }
 }

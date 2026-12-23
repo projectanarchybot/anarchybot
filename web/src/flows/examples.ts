@@ -1,13 +1,12 @@
 /** The flows offered ready. Their names and steps are words of the screen. */
 import type { AgentColor, Flow, PathStep, Workspace } from '../lib/protocol'
 import { t } from '../lib/page-texts'
-import { suited } from '../routines/examples'
 import { newFlow } from './flow'
 
 export type FlowExample = keyof typeof t.flows.samples
 
-/** Who does each step, by the colour of the bot that suits it, `null` for the person, and the
- * ways of those that do not just go on to the next. */
+/** Who does each step: a bot the person is asked for, drawn in this colour, or `null` for the
+ * person; and the ways of those that do not just go on to the next. */
 export const SHAPES: Record<FlowExample, { who: (AgentColor | null)[]; ways?: Record<number, number[]> }> = {
   trip: { who: ['yellow', 'blue', null, 'yellow', 'orange'], ways: { 1: [2, 3], 2: [4] } },
   birthday: { who: ['pink', null, 'orange'] },
@@ -23,7 +22,7 @@ export function fromSample(workspace: Workspace, key: FlowExample, id: string): 
     const [title = '', task = ''] = words.steps[position] ?? []
     const to = ways?.[position]
     return {
-      agentId: color === null ? undefined : suited(workspace.agents, color)?.id,
+      agentId: color === null ? undefined : '',
       title,
       task,
       wait: false,

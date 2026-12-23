@@ -28,7 +28,7 @@ const PAGES: u64 = 5000;
 const PER_PAGE: u64 = 200;
 
 /// Numbers that look random and are the same in every run.
-struct Dice(u64);
+pub(super) struct Dice(pub(super) u64);
 
 impl Dice {
     fn under(&mut self, limit: u64) -> u64 {
@@ -74,7 +74,7 @@ pub(crate) async fn run(limit: Option<Duration>) -> Result<()> {
     let large = project(&store, "large").await?;
     let small = project(&store, "small").await?;
     let started = Instant::now();
-    write(&store, &large, &small).await?;
+    write(&store, &large, &small, MESSAGES).await?;
     report(
         "search: 100000 messages written and indexed",
         started.elapsed(),
@@ -182,16 +182,26 @@ async fn memory(store: &Store, project: &Project) -> Result<Duration> {
     Ok(slowest)
 }
 
-async fn write(store: &Store, large: &Project, small: &Project) -> Result<()> {
-    let mut dice = Dice(1);
-    let mut message = |at: u64| NewMessage {
+/// A made-up message, sent at `at`.
+pub(super) fn message(dice: &mut Dice, at: u64) -> NewMessage {
+    NewMessage {
         id: MessageId::random(),
         at: at as i64,
         text: dice.words(PER_MESSAGE),
         answered: None,
         by: None,
         quotes: Vec::new(),
-    };
+    }
+}
+
+/// Fills a database with `messages`, and returns the conversations they are in.
+pub(super) async fn write(
+    store: &Store,
+    large: &Project,
+    small: &Project,
+    messages: u64,
+) -> Result<Vec<ConversationId>> {
+    let mut dice = Dice(1);
     let mut conversations = Vec::new();
     for number in 0..CONVERSATIONS {
         let project: &ProjectId = if number % 50 == 0 {
@@ -207,20 +217,20 @@ async fn write(store: &Store, large: &Project, small: &Project) -> Result<()> {
         };
         conversations.push(conversation.id.clone());
         store
-            .create_conversation(conversation, message(number), Vec::new())
+            .create_conversation(conversation, message(&mut dice, number), Vec::new())
             .await?;
     }
     let mut at = CONVERSATIONS;
-    while at < MESSAGES {
-        let until = MESSAGES.min(at + AT_ONCE);
+    while at < messages {
+        let until = messages.min(at + AT_ONCE);
         let sending = (at..until).map(|at| {
             let id = conversations[(at % CONVERSATIONS) as usize].clone();
-            store.send(id, message(at), Vec::new())
+            store.send(id, message(&mut dice, at), Vec::new())
         });
         try_join_all(sending).await?;
         at = until;
     }
-    Ok(())
+    Ok(conversations)
 }
 
 /// Leaves the database as one of a program from before the index, with everything still to be put

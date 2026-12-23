@@ -15,7 +15,10 @@ use axum::extract::ws::{Utf8Bytes, close_code};
 use tokio::sync::{broadcast, mpsc, watch};
 use tokio_util::sync::CancellationToken;
 
-use crate::wire::{Change, Doing, Live, Notice, Stamped, frame};
+use crate::{
+    veil,
+    wire::{Change, Doing, Live, Notice, Stamped, frame},
+};
 
 /// Tabs open at the same time.
 const MOST_TABS: usize = 64;
@@ -149,6 +152,10 @@ struct Follower {
 
 impl Follower {
     fn push(&self, frame: Utf8Bytes) {
+        let frame = match self.who.role {
+            Role::Viewer => veil::veiled(frame),
+            _ => frame,
+        };
         self.unread.fetch_add(frame.len(), Ordering::Relaxed);
         // Failing means the connection is ending.
         let _ = self.out.send(Out::Frame(frame));

@@ -6,6 +6,8 @@ use crate::{LineChanges, ToolCall};
 pub enum EngineEvent {
     /// A piece of the visible answer.
     Text(String),
+    /// What comes next is another message, with nothing between the two.
+    Parted,
     /// A piece of the model's reasoning.
     Thinking(String),
     /// A tool is being used.

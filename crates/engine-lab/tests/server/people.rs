@@ -689,3 +689,28 @@ async fn a_side_conversation_stays_of_whom_it_left() -> Result<()> {
     running.server.shutdown().await;
     Ok(())
 }
+
+#[tokio::test]
+async fn two_people_do_not_see_the_servers_of_one_another() -> Result<()> {
+    let Joined {
+        running,
+        mut owner,
+        mut bia,
+        ..
+    } = Running::with_bia().await?;
+    let keep = |name: &str, id: Option<&Value>| json!({"type": "keepServer", "id": id, "name": name, "address": "loja.exemplo.com"});
+    let kept = json!({"type": "keptServers"});
+    owner.done(keep("Loja", None)).await?;
+    let of_owner = owner.reply_to(kept.clone(), "keptServers").await?;
+    assert_eq!(of_owner[0]["name"], "Loja", "{of_owner}");
+    assert_eq!(bia.reply_to(kept.clone(), "keptServers").await?, json!([]));
+
+    // Nor does one rename or remove what is of the other, knowing its id.
+    let id = &of_owner[0]["id"];
+    bia.refused(keep("Minha", Some(id))).await?;
+    let forget = json!({"type": "forgetServer", "id": id});
+    answer_to(&mut bia, forget).await?;
+    assert_eq!(owner.reply_to(kept, "keptServers").await?, of_owner);
+    running.server.shutdown().await;
+    Ok(())
+}

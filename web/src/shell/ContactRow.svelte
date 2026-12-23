@@ -2,7 +2,7 @@
   import type { Snippet } from 'svelte'
   import { t } from '../lib/texts'
   import Dots from '../ui/Dots.svelte'
-  import { pinMark } from './arrange'
+  import { pinMark, silentMark } from './arrange'
 
   type Props = {
     href: string
@@ -16,6 +16,8 @@
     answering?: boolean
     /** Kept on top of the list, which a small pin beside the hour says. */
     pinned?: boolean
+    /** Its notices were turned off, which a cut bell beside the hour says. */
+    muted?: boolean
     /** Marked by the person to be read later. */
     unread?: boolean
     /** Under the name, with what follows it. */
@@ -23,7 +25,7 @@
     draggable?: boolean
     ondragstart?: (event: DragEvent) => void
   }
-  let { href, current, lead, name, when, answering = false, pinned, unread, children, draggable, ondragstart }: Props = $props()
+  let { href, current, lead, name, when, answering = false, pinned, muted, unread, children, draggable, ondragstart }: Props = $props()
 </script>
 
 <!-- One bot or one group, as a person in a chat. -->
@@ -39,6 +41,7 @@
     <span class="flex items-center gap-2">
       <span class="min-w-0 flex-1 truncate text-15 leading-5 font-semibold">{name}</span>
       {#if pinned}{#await pinMark() then { default: PinMark }}<PinMark />{/await}{/if}
+      {#if muted}{#await silentMark() then { default: SilentMark }}<SilentMark />{/await}{/if}
       {#if answering}
         <span class="flex-none" data-when><Dots size={4} class="py-1 text-green-ink" /></span>
       {:else if when}<span class="flex-none text-12 text-muted tabular-nums" data-when>{when}</span>{/if}

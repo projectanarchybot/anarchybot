@@ -3,6 +3,7 @@
   import type { PathStep } from '../lib/protocol'
   import { t } from '../lib/page-texts'
   import Bot from '../ui/Bot.svelte'
+  import Icon from '../ui/Icon.svelte'
   import Light from '../ui/Light.svelte'
   import You from '../ui/You.svelte'
   import type { Said } from './flow'
@@ -13,7 +14,7 @@
   let { step, number, said, chosen, row = false, onchoose }: Props = $props()
 
   const app = useApp()
-  const agent = $derived(step.agentId === undefined ? undefined : app.agent(step.agentId))
+  const agent = $derived(step.agentId ? app.agent(step.agentId) : undefined)
   const lit = $derived(said.state === 'working')
 </script>
 
@@ -31,6 +32,8 @@
   >
     {#if agent}
       <Bot {agent} size={row ? 44 : 68} state={said.state} still={!lit} />
+    {:else if step.agentId === ''}
+      <Icon name="users" size={row ? 44 : 68} />
     {:else}
       <You size={row ? 44 : 68} waiting={said.state === 'waiting'} class="text-15" />
     {/if}
