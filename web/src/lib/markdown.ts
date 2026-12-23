@@ -24,8 +24,9 @@ export class MarkdownStream {
     const blocks = parse(this.#tailText)
     const before = (index: number) => blocks.slice(0, index).findLastIndex((block) => block.type !== 'space')
     let last = before(blocks.length)
-    // A line still arriving may yet turn out to go on with what is above: `#` can become `#1`.
-    if (!blocks[last]?.raw.includes('\n')) last = before(last)
+    // A line still arriving may yet turn out to go on with what is above: `#` can become `#1`, and
+    // the second line of a table can become words.
+    if (/^.*\n?.+$/.test(blocks[last]?.raw ?? '')) last = before(last)
     if (last > 0) {
       const done = blocks.slice(0, last)
       const length = done.reduce((sum, block) => sum + block.raw.length, 0)
