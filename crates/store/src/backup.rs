@@ -16,7 +16,7 @@ use rusqlite::{Connection, OpenFlags, params};
 
 use crate::{
     ConversationId, Store, StoreError, conversations,
-    files::{files_in, link_or_copy},
+    files::{entries, files_in, link_or_copy},
     lock, make_folder, open_to_agents, private, schema,
 };
 
@@ -66,14 +66,8 @@ impl Store {
 ///
 /// Fails when the folder exists and cannot be read.
 pub fn backups(folder: &Path) -> Result<Vec<Backup>, StoreError> {
-    let entries = match fs::read_dir(folder) {
-        Ok(entries) => entries,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(error) => return Err(error.into()),
-    };
     let mut backups = Vec::new();
-    for entry in entries {
-        let entry = entry?;
+    for entry in entries(folder)? {
         let name = entry.file_name();
         let name = name.to_string_lossy();
         if !(name.starts_with(PREFIX) && name.ends_with(SUFFIX)) {

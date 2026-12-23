@@ -57,7 +57,7 @@ impl Store {
     /// Fails when the database cannot be read.
     pub async fn tools_in_day(&self) -> Result<bool, StoreError> {
         self.read(|connection| {
-            let sql = "SELECT ifnull((SELECT tools_in_day FROM settings), 1)";
+            let sql = "SELECT tools_in_day FROM settings";
             Ok(connection.query_row(sql, [], |row| row.get(0))?)
         })
         .await

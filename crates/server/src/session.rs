@@ -1337,14 +1337,23 @@ impl Session {
         });
     }
 
-    /// Seeing what runs takes a while, and the tab goes on meanwhile.
-    fn general_later(&self, request: u64, command: GeneralCommand) {
-        let app = Arc::clone(&self.app);
+    /// Answers when what takes a while is done, and the tab goes on meanwhile.
+    pub(crate) fn later<F>(&self, request: u64, work: impl FnOnce(Arc<App>, Who) -> F)
+    where
+        F: Future<Output = Result<Payload, CoreError>> + Send + 'static,
+    {
+        let done = work(Arc::clone(&self.app), self.who.clone());
         let sender = self.tab.sender();
-        let who = self.who.clone();
         self.app.spawn(async move {
+            sender.send(reply(request, done.await.map(Some)));
+        });
+    }
+
+    /// Seeing what runs takes a while.
+    fn general_later(&self, request: u64, command: GeneralCommand) {
+        self.later(request, |app, who| async move {
             let done = general::change(&app, &who, command).await;
-            sender.send(reply(request, done.map(|it| Some(Payload::General(it)))));
+            done.map(Payload::General)
         });
     }
 

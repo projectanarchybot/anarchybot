@@ -10,8 +10,7 @@ use std::{
 
 use anarchy_store::Engine;
 use anyhow::{Context, Result};
-use engine_lab::Team;
-use sha2::{Digest, Sha256};
+use engine_lab::{Team, sha256_hex};
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::TcpListener,
@@ -30,10 +29,7 @@ async fn makers() -> Result<(String, Arc<AtomicUsize>)> {
     let site = format!("http://{}", listener.local_addr()?);
     let asked_for = Arc::new(AtomicUsize::new(0));
     let counted = Arc::clone(&asked_for);
-    let sum: String = Sha256::digest(BROKEN)
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect();
+    let sum = sha256_hex(BROKEN);
     let build = format!(r#"{{"checksum":"{sum}","size":{}}}"#, BROKEN.len());
     let platforms: Vec<_> = ["linux", "darwin", "win32"]
         .iter()

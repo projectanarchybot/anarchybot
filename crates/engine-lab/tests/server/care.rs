@@ -110,19 +110,15 @@ async fn another_program_asks_with_its_key_and_can_do_nothing_else() -> Result<(
 
 #[tokio::test]
 async fn a_key_that_ends_while_the_bot_answers_hears_nothing() -> Result<()> {
-    let Team {
-        running,
-        mut tab,
-        nina,
-    } = Team::start().await?;
-    let key = key_for(&mut tab, &[&nina], Some(millis()? + 1500)).await?;
+    let mut team = Team::start().await?;
+    let key = key_for(&mut team.tab, &[&team.nina], Some(millis()? + 1500)).await?;
 
-    let (_, failed, said) = ask(&running, &key, "Nina", "nap 3000").await?;
+    let (_, failed, said) = ask(&team.running, &key, "Nina", "nap 3000").await?;
 
     assert!(failed && said.contains("ended"), "{said}");
-    let (status, ..) = ask(&running, &key, "Nina", "echo oi").await?;
+    let (status, ..) = ask(&team.running, &key, "Nina", "echo oi").await?;
     assert_eq!(status, 401);
-    running.server.shutdown().await;
+    team.running.server.shutdown().await;
     Ok(())
 }
 

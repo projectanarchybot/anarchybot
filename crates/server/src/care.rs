@@ -13,7 +13,7 @@ use uuid::Uuid;
 
 use crate::{
     App, apps, checkup, going_back, now,
-    session::{Session, reply},
+    session::Session,
     space,
     wire::{CareCommand, Payload},
 };
@@ -175,14 +175,10 @@ impl From<ConnectorUse> for Used {
 }
 
 impl Session {
-    /// Measuring and checking take a while, and the tab goes on meanwhile.
+    /// Measuring and checking take a while.
     pub(crate) fn care(&self, request: u64, command: CareCommand) {
-        let app = Arc::clone(&self.app);
-        let sender = self.tab.sender();
-        let who = self.who.clone();
-        self.app.spawn(async move {
-            let done = asked(&app, &who, command).await;
-            sender.send(reply(request, done.map(|it| Some(Payload::Care(it)))));
+        self.later(request, |app, who| async move {
+            asked(&app, &who, command).await.map(Payload::Care)
         });
     }
 }

@@ -1,11 +1,13 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
+import { atCareHour } from './drawingDay'
 import { problemsOf } from './problems'
 import { card, dialog } from './regions'
 
 test.use({ permissions: ['clipboard-read', 'clipboard-write'] })
 
 async function open(page: Page, path = '') {
+  await atCareHour(page)
   await page.goto(`/?scene=still#/configuracoes${path}`)
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
 }

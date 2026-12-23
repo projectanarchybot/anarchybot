@@ -206,10 +206,8 @@ impl Inner {
                     log("could not put away a version that failed", &error);
                 }
                 // A network that fails says nothing of the version.
-                if matches!(
-                    error.downcast_ref::<DownloadError>(),
-                    Some(DownloadError::Network)
-                ) {
+                let cause = error.get_ref().and_then(|cause| cause.downcast_ref());
+                if matches!(cause, Some(DownloadError::Network)) {
                     return Ok(());
                 }
                 EngineVersion {
@@ -296,17 +294,17 @@ impl Inner {
 
     async fn latest_of(&self, engine: Engine) -> Result<Release, DownloadError> {
         let http = Http::new().map_err(|_| DownloadError::Network)?;
-        let ask = async |address: String| read(&http, &address, LARGEST_LIST).await;
         let site = self.acp.site.as_deref();
         let release = match engine {
             Engine::Claude => {
                 let base = site.map_or_else(|| CLAUDE.to_owned(), |site| format!("{site}/claude"));
-                let latest = ask(format!("{base}/latest")).await?;
+                let latest = read(&http, &format!("{base}/latest"), LARGEST_LIST).await?;
                 let version = String::from_utf8_lossy(&latest).trim().to_owned();
                 if numbers(&version).is_none() {
                     return Err(DownloadError::Network);
                 }
-                let manifest = ask(format!("{base}/{version}/manifest.json")).await?;
+                let manifest = format!("{base}/{version}/manifest.json");
+                let manifest = read(&http, &manifest, LARGEST_LIST).await?;
                 claude_release(&manifest, &base, version)
             }
             _ => {
@@ -314,7 +312,7 @@ impl Inner {
                     site.map_or_else(|| CODEX.to_owned(), |site| format!("{site}/codex/latest"));
                 let files =
                     site.map_or_else(|| CODEX_FILES.to_owned(), |site| format!("{site}/codex"));
-                codex_release(&ask(address).await?, &files)
+                codex_release(&read(&http, &address, LARGEST_LIST).await?, &files)
             }
         };
         release.ok_or(DownloadError::Network)

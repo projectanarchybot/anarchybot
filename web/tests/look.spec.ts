@@ -5,7 +5,7 @@ import { botList, groupList, itemOf, lineOf, moreOf, openMore } from './arranged
 import { pictureFillsRoom } from './browserPicture'
 import { openPanel } from './conversationMenu'
 import { demoApp } from './demoApp'
-import { atDrawingHour } from './drawingDay'
+import { atCareHour, atDrawingHour } from './drawingDay'
 import { Server, showCart, workspace } from './imitated'
 import { jumpList, showTrip, trip } from './longScene'
 import { makeFolder, saveGroup } from './organize'
@@ -81,10 +81,11 @@ function careScreens(): Screen[] {
   return views.flatMap(({ name, group, prepare }) => {
     // On a phone each group has its own screen; the last card is at the end of the list.
     const path = `/?scene=still#/configuracoes${group && `/${group}`}`
+    const shot = { prepare, setup: atCareHour }
     return [
-      { name, path: '/?scene=still#/configuracoes', prepare },
-      { name: `tablet-${name}`, path: '/?scene=still#/configuracoes', size: tablet, prepare },
-      { name: `celular-${name}`, path, size: phone, prepare },
+      { ...shot, name, path: '/?scene=still#/configuracoes' },
+      { ...shot, name: `tablet-${name}`, path: '/?scene=still#/configuracoes', size: tablet },
+      { ...shot, name: `celular-${name}`, path, size: phone },
     ]
   })
 }

@@ -23,6 +23,7 @@ use rusqlite::{Connection, backup::Backup, backup::StepResult, hooks::Wal};
 use crate::{
     StoreError,
     backup::{remove, with_suffix},
+    files::entries,
 };
 
 /// The folder of the moments, inside the one of the copies.
@@ -249,17 +250,13 @@ fn field<const N: usize>(bytes: &[u8], at: usize) -> [u8; N] {
 ///
 /// Fails when the folder exists and cannot be read.
 pub fn moments(folder: &Path) -> Result<Vec<i64>, StoreError> {
-    let entries = match fs::read_dir(folder) {
-        Ok(entries) => entries,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(error) => return Err(error.into()),
-    };
     let mut starts = Vec::new();
-    for entry in entries {
-        let name = entry?.file_name();
-        let start = name
-            .to_str()
-            .and_then(|name| name.strip_prefix(PREFIX)?.strip_suffix(BASE)?.parse().ok());
+    for entry in entries(folder)? {
+        let name = entry.file_name();
+        let start = name.to_str().and_then(|name| {
+            let start = name.strip_prefix(PREFIX)?.strip_suffix(BASE)?;
+            start.parse::<i64>().ok()
+        });
         starts.extend(start);
     }
     starts.sort_unstable();
@@ -390,7 +387,7 @@ pub(crate) fn now() -> i64 {
 
 #[cfg(test)]
 mod tests {
-    use anyhow::{Result, ensure};
+    use anyhow::{Context, Result, ensure};
     use tempfile::TempDir;
 
     use super::*;
@@ -442,7 +439,7 @@ mod tests {
 
         fn log(&self) -> Result<PathBuf> {
             let folder = self.folder.path().join(MOMENTS);
-            let start = moments(&folder)?.pop().ok_or(io::ErrorKind::NotFound)?;
+            let start = moments(&folder)?.pop().context("no moment")?;
             let [_, log] = files_of(&folder, start);
             Ok(log)
         }
