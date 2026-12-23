@@ -470,13 +470,16 @@ async fn let_browse(tab: &mut Tab, conversation: &str) -> Result<()> {
         let requests = it["requests"].as_array();
         requests.into_iter().flatten().find(of_it).cloned()
     };
-    let workspace = tab.workspace_where(|it| asked(it).is_some()).await?;
+    let workspace = tab.workspace_where(|it| asked(it).is_some()).await;
+    let workspace = workspace.context("nothing asked to open")?;
     let request = asked(&workspace).context("nothing asked")?;
     let id = request["approval"]["id"].clone();
     tab.done(json!({"type": "answer", "approvalId": id, "answer": "once"}))
-        .await?;
+        .await
+        .context("not answered")?;
     tab.until(|told| told["activities"][0]["state"] == "done")
-        .await?;
+        .await
+        .context("never opened")?;
     Ok(())
 }
 
@@ -493,7 +496,7 @@ async fn each_person_of_a_shared_bot_browses_apart() -> Result<()> {
         mut bia,
     } = running.with_bia_in().await?;
     let (nina, his, _) = asked_to_open(&mut owner, &url).await?;
-    let_browse(&mut owner, &his).await?;
+    let_browse(&mut owner, &his).await.context("the owner")?;
     let mut of_owner = Watching::open(&running.host, &his, &running.cookie).await?;
     of_owner.state(|state| state["title"] == "First").await?;
 
@@ -508,7 +511,7 @@ async fn each_person_of_a_shared_bot_browses_apart() -> Result<()> {
     let hers = new_id();
     let open = format!("tool browser_open {}", json!({"url": url}));
     bia.done(create(&hers, &nina, &open)).await?;
-    let_browse(&mut bia, &hers).await?;
+    let_browse(&mut bia, &hers).await.context("Bia")?;
     let mut of_bia = Watching::open(&running.host, &hers, &cookie).await?;
     let state = of_bia.state(|state| state["title"] == "First").await?;
     assert_eq!(state["agentId"], json!(nina));
@@ -516,7 +519,7 @@ async fn each_person_of_a_shared_bot_browses_apart() -> Result<()> {
     assert!(peeking.is_err());
 
     // Without the bot, Bia's browser closes at once.
-    owner.done(restrict(&nina)).await?;
+    owner.done(restrict(&nina)).await.context("restricting")?;
     of_bia.state(|state| state["open"] == false).await?;
     running.server.shutdown().await;
     Ok(())
