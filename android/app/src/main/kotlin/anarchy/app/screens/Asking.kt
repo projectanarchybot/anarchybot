@@ -44,6 +44,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
+/** A sign in or a payment is written in a form the app does not have yet. */
+private val WRITTEN = setOf("signIn", "pay")
+
+/** What only the person does, by writing it or by taking over the browser: never just allowed. */
+private val BY_HAND = WRITTEN + "handover"
+
 /** From how close to the end the time left is said, in minutes. */
 private const val SOON = 15L
 private const val MINUTE_MS = 60_000L
@@ -115,7 +121,7 @@ fun RequestCard(
         Failure(failed)
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
             Button(w.requests_read, open, Modifier.weight(1f))
-            if (approval.kind != "handover") {
+            if (approval.kind !in BY_HAND) {
                 val allow =
                     when {
                         sends -> w.send
@@ -139,7 +145,7 @@ fun ApprovalCard(
     val colors = LocalColors.current
     val (sent, failed, answer) = rememberAnswer(activity, approval.id)
     val step = approval.kind == "step"
-    val once = approval.kind in setOf("handover", "step", "adjust", "plan")
+    val once = approval.kind in BY_HAND || approval.kind in setOf("step", "adjust", "plan", "details")
     Card(edge = colors.orange) {
         Column {
             Say(w.wants(name, w.requestNames[approval.kind] ?: approval.kind), size = LetterSizes.s16, weight = FontWeight.SemiBold)
@@ -153,9 +159,10 @@ fun ApprovalCard(
             Say(w.answers[answered] ?: answered, color = colors.muted)
             return@Card
         }
+        if (approval.kind in WRITTEN) Say(w.app_fillInBrowser, size = LetterSizes.s13, color = colors.muted, lines = 3)
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
             Button(if (step) w.stopHere else w.refuse, { answer("refuse") }, Modifier.weight(1f).testTag("refuse"), enabled = !sent)
-            if (approval.kind != "handover") {
+            if (approval.kind !in BY_HAND) {
                 Button(
                     if (step) w.goOn else w.authorize,
                     { answer("once") },

@@ -28,6 +28,7 @@ const pt = {
   openNotice: 'Esperando avisos',
   queued: 'Vai quando a conexão voltar',
   noRequests: 'Nenhum pedido espera você.',
+  fillInBrowser: 'Este pedido se preenche no anarchy pelo navegador.',
   takePhoto: 'Tirar foto',
   photos: 'Fotos',
   files: 'Arquivos',
