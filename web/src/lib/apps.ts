@@ -75,4 +75,10 @@ export const inBar = (advanced: boolean, chosen?: readonly string[]): AppEntry[]
 
 export const appOfPage = (page: Route['page']): AppEntry | undefined => apps.find((one) => one.pages.includes(page))
 
+/** Which of the apps in view a page marks: one that is not among them is reached from the page of apps. */
+export function marked(page: Route['page'], inView: readonly AppKey[]): AppKey | undefined {
+  const key = appOfPage(page)?.key
+  return key === undefined || inView.includes(key) ? key : 'apps'
+}
+
 export const appOf = (key: AppKey): AppEntry => apps.find((one) => one.key === key)!
