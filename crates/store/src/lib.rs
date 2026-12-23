@@ -7,6 +7,7 @@ mod accounts;
 mod acp_tools;
 mod adjustments;
 mod agents;
+mod answer_sources;
 mod approvals;
 mod arrangement;
 mod asked;
@@ -86,6 +87,7 @@ use rusqlite::Connection;
 pub use accounts::{Account, Choices, Provider, Via, model_of};
 pub use acp_tools::{AcpRelease, AcpTool};
 pub use adjustments::{Adjusted, Adjusting, Adjustment, Held, Removable};
+pub use answer_sources::{AnswerSource, ShownSource};
 pub use approvals::{Ask, Settled};
 pub use arrangement::{Arrangeable, Arrangement, Move, Placed};
 pub use asked::counting;
@@ -142,7 +144,7 @@ pub use proposals::{
 pub use resting::{Notes, Recalled, Resting};
 pub use routines::{Check, Fired, Firing, Routine, RoutinePlan, RoutineRun, Rules, When};
 pub use schema::VERSION as SCHEMA_VERSION;
-pub use search::{Found, Within};
+pub use search::{Found, Transcript, Within};
 pub use secrets::{Sealed, SecretSummary};
 pub use skills::{
     AgentSkill, ProposedSkill, Skill, SkillCard, SkillDraft, SkillProposal, SkillVersion,
@@ -163,8 +165,9 @@ pub use types::{
     MailDraftId, Manner, Message, MessageId, NewMessage, NoteId, NoticeWay, OffReason, Page,
     PageId, PersonId, Persona, Place, Profile, Project, ProjectId, ProposalId, Proposed,
     ProviderId, ReadyToStart, Removal, Role, RoutineId, RunState, SecretId, Shape, Site, SkillIcon,
-    SkillId, SourceError, Stage, StartedTurn, Step, StepKind, StepStatus, Subject, SwitchWhy,
-    Switched, Teamwork, Times, Tools, TurnEnd, TurnId, TurnResult, TurnState, Usage, WaitId, Why,
+    SkillId, SourceError, SourceKind, Stage, StartedTurn, Step, StepKind, StepStatus, Subject,
+    SwitchWhy, Switched, Teamwork, Times, Tools, TurnEnd, TurnId, TurnResult, TurnState, Usage,
+    WaitId, Why,
 };
 pub use usage::{AgentUsage, Month, MonthUsage, SourceUsage};
 pub use waits::{NewWait, Wait, Woken};

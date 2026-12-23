@@ -3,12 +3,12 @@
   import { codeDigits } from '../lib/session'
   import Field from './Field.svelte'
 
-  type Props = { code: string }
-  let { code = $bindable() }: Props = $props()
+  type Props = { code: string; label?: string }
+  let { code = $bindable(), label = t.terminal.code }: Props = $props()
 </script>
 
 <!-- The code of the window of the program, asked again before what is sensitive. -->
-<Field label={t.terminal.code}>
+<Field {label}>
   {#snippet children(field)}
     <input
       class="control h-12 max-mid:text-16"

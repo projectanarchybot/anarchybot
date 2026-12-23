@@ -14,7 +14,8 @@ use axum::{
 use serde::Deserialize;
 
 use crate::{
-    App, access,
+    App,
+    access::{self, Place},
     wire::{ClientTyped, SignInNext},
 };
 
@@ -73,17 +74,18 @@ pub(crate) struct Going {
 pub(crate) async fn go(
     State(app): State<Arc<App>>,
     Extension(Who { browser, .. }): Extension<Who>,
+    Extension(at): Extension<Place>,
     headers: HeaderMap,
     Query(Going { state }): Query<Going>,
 ) -> Response {
     let Some((url, nonce)) = app.core.sign_in_page(&state, &browser) else {
         return page(&headers, false);
     };
-    let secure = app
-        .access
-        .origin(&headers)
-        .is_some_and(|origin| origin.starts_with("https:"));
-    let secure = if secure { "; Secure" } else { "" };
+    let secure = if at.origin.starts_with("https:") {
+        "; Secure"
+    } else {
+        ""
+    };
     let name = cookie_name(&state);
     let cookie = format!(
         "{name}={nonce}; HttpOnly; SameSite=Lax; Path=/oauth; Max-Age={COOKIE_SECONDS}{secure}"
@@ -120,10 +122,10 @@ pub(crate) async fn returned(
 
 /// The metadata of this program as a client, where a server that takes one can read it.
 pub(crate) async fn client(State(app): State<Arc<App>>) -> Response {
-    let address = app.access.address();
-    if !(app.access.is_public() && address.starts_with("https:")) {
+    let given = app.access.given();
+    let Some(address) = given.filter(|address| address.starts_with("https:")) else {
         return StatusCode::NOT_FOUND.into_response();
-    }
+    };
     let kind = [(header::CONTENT_TYPE, "application/json")];
     (kind, client_document(address).to_string()).into_response()
 }

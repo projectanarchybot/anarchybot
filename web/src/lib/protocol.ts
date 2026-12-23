@@ -416,6 +416,21 @@ export type Home = {
   away?: { days: number; routines: number; pausesAt: number }
 }
 
+/** A piece an answer was read from, as the one looking may see it now. */
+export type AnswerSource = {
+  kind: 'document' | 'mail' | 'conversation' | 'thing' | 'event' | 'page' | 'note'
+  /** What it points to. */
+  id: string
+  title: string
+  /** `YYYY-MM-DD`, when the piece has a date. */
+  day?: string
+  /** Of a thing: its kind and list, which say where it lives. */
+  itemKind?: string
+  list?: string
+  /** It was deleted after. */
+  gone?: boolean
+}
+
 export type Message = {
   id: string
   /** Absent when the person wrote it. */
@@ -430,6 +445,8 @@ export type Message = {
   news?: News
   approval?: Approval
   adjustments?: Adjustment[]
+  /** The answer read something of somebody, asked for with the `sources` question. */
+  sourced?: boolean
   /** Still being written. */
   open?: boolean
   /** Who the server chose to answer a message that named nobody. */
@@ -1312,6 +1329,32 @@ export type MovePlan = {
   needsCode: boolean
 }
 
+/** Why the private network is not as asked. */
+export type NetworkTrouble = 'missing' | 'signedOut' | 'httpsOff' | 'denied' | 'taken' | 'gone' | 'failed'
+
+/** Why the certificate of the server is not being replaced. */
+export type CertificateProblem = 'port' | 'name' | 'refused' | 'unreachable' | 'files'
+
+/** Where the server is reached from. */
+export type Places = {
+  /** At its own computer. */
+  local: string
+  /** `name`: the address in the private network, when it can be told. */
+  private: { on: boolean; name?: string; trouble?: NetworkTrouble }
+  /** The name given at the start, of a server of one's own. */
+  own?: string
+  /** Of the certificate the program takes care of. `days` until it ends. */
+  certificate?: { days?: number; problem?: CertificateProblem }
+  /** Turning the private network off takes the code of the program. */
+  needsCode: boolean
+}
+
+/** What brings another device in, once. `url` only when it can reach the server. */
+export type Pairing = { code: string; seconds: number; url?: string }
+
+/** Turning the private network on takes the code of the program, always. */
+export type PlacesQuestion = { type: 'places' } | { type: 'setPrivate'; on: boolean; code?: string } | { type: 'pair' }
+
 export type Settings = {
   engines: EngineInfo[]
   accounts: AccountInfo[]
@@ -1356,6 +1399,7 @@ export type ConversationEvent =
   | { type: 'marked'; conversationId: string; messageId: string; answered?: Chosen; readBy?: string }
   /** A row under a message: what a bot changed, a place to open or things to ask for, or a change undone. */
   | { type: 'adjusted'; conversationId: string; messageId: string; adjustment: Adjustment }
+  | { type: 'sourced'; conversationId: string; messageId: string }
   /** The whole list: it replaces the one before. */
   | { type: 'activities'; conversationId: string; activities: Activity[] }
   | { type: 'changes'; conversationId: string; changes?: Changes }
@@ -1432,6 +1476,8 @@ export type Question =
   /** What a side subject found goes back to the conversation it left. */
   | { type: 'bringBack'; conversationId: string; messageId: string }
   | { type: 'linkCard'; conversationId: string; messageId: string; url: string }
+  /** Where an answer came from. */
+  | { type: 'sources'; conversationId: string; messageId: string }
   /** `until` is an older message that has to come, with everything in between. */
   | { type: 'older'; conversationId: string; before: string; until?: string }
   | { type: 'search'; text: string; projectId?: string }
@@ -1500,6 +1546,7 @@ export type Question =
   | { type: 'assemble'; goal: string; engine: Engine; model: string }
   | { type: 'stopAssembly' }
   | SettingsQuestion
+  | PlacesQuestion
   | ToolQuestion
   | GeneralQuestion
   | RoutineQuestion
@@ -1963,6 +2010,8 @@ type ReplyData = {
   readyBots: ReadyBot[]
   settings: Settings
   general: General
+  places: Places
+  pairing: Pairing
   service: ServiceReport
   code: string
   found: Found[]
@@ -1980,6 +2029,7 @@ type ReplyData = {
   mailAccounts: MailAccount[]
   mail: MailList
   mailMessage: MailMessage
+  sources: AnswerSource[]
   mailDrafts: MailDraft[]
   mailDraft: MailDraft
   mailAwaited: MailAwaited[]
@@ -2065,6 +2115,9 @@ export const ANSWERED_IN = {
   stopProgram: 'general',
   setBotDefault: 'general',
   undoBotDefault: 'general',
+  places: 'places',
+  setPrivate: 'places',
+  pair: 'pairing',
   setKey: 'settings',
   connect: 'settings',
   putAccount: 'settings',
@@ -2131,6 +2184,7 @@ export const ANSWERED_IN = {
   removeMailDraft: 'mailDrafts',
   sendMailDraft: 'mailDrafts',
   mailAwaited: 'mailAwaited',
+  sources: 'sources',
   stopAwaitingMail: 'mailAwaited',
   automations: 'automations',
   waits: 'waits',

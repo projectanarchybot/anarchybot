@@ -736,6 +736,7 @@ pub(crate) fn begin(
             reactions: Vec::new(),
             next: None,
             news: watches::news_in(connection, id)?.map(Box::new),
+            sourced: false,
         },
         errand,
         step,

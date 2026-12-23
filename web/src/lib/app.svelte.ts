@@ -647,6 +647,11 @@ export class App {
       case 'adjusted':
         conversation.message(event.messageId)?.putAdjustment(event.adjustment)
         break
+      case 'sourced': {
+        const message = conversation.message(event.messageId)
+        if (message) message.sourced = true
+        break
+      }
       case 'marked':
         conversation.mark(event.messageId, event)
         break

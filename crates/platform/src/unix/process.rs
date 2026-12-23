@@ -94,6 +94,11 @@ pub fn helper(mut command: Command) -> io::Result<(Helper, ChildStdin, ChildStdo
     Ok((child, input, output))
 }
 
+/// Has a program that is to go on after this one stay out of the group the terminal signals.
+pub(crate) fn apart(command: &mut std::process::Command) {
+    command.process_group(0);
+}
+
 /// Keeps a program from opening a window of its own. There is no such window here.
 pub fn without_window(_command: &mut Command) {}
 

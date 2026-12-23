@@ -325,7 +325,8 @@ impl Hub {
             | Event::Reacted { .. }
             | Event::Trips { .. }
             | Event::Approval { .. }
-            | Event::Adjusted { .. } => {}
+            | Event::Adjusted { .. }
+            | Event::Sourced { .. } => {}
             Event::Arranged {
                 person,
                 arrangement,
@@ -854,6 +855,7 @@ mod tests {
             reactions: Vec::new(),
             next: None,
             news: None,
+            sourced: false,
         }
     }
 

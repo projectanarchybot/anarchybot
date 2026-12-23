@@ -58,6 +58,7 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::Skill { .. }
         | Command::SkillVersions { .. }
         | Command::Skills
+        | Command::Sources { .. }
         | Command::Persona
         | Command::ReadyBots
         | Command::Start { .. }
@@ -229,6 +230,9 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::SetRole { .. }
         | Command::SetSpare { .. }
         | Command::SetTerminal { .. }
+        | Command::Places
+        | Command::SetPrivate { .. }
+        | Command::Pair
         | Command::SignIn { .. }
         | Command::SignOut { .. }
         | Command::SkillFolder { .. }
@@ -288,7 +292,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 226);
+        assert_eq!(kinds.len(), 236);
         Ok(())
     }
 }

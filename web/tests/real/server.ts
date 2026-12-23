@@ -10,11 +10,11 @@ import { test as base, expect, type Page } from '@playwright/test'
 /** Where cargo leaves the programs. */
 export const PROGRAMS = resolve(process.env.PROGRAMS ?? '../target/debug')
 
-/** Has the fake tool under the name of one it stands for. A link takes a right not everyone has there. */
-const install = (home: string, tool: string): Promise<void> =>
+/** Has a fake program under the name of one it stands for. A link takes a right not everyone has there. */
+const install = (home: string, tool: string, fake = 'fake-cli'): Promise<void> =>
   process.platform === 'win32'
-    ? copyFile(join(PROGRAMS, 'fake-cli.exe'), join(home, `${tool}.exe`))
-    : symlink(join(PROGRAMS, 'fake-cli'), join(home, tool))
+    ? copyFile(join(PROGRAMS, `${fake}.exe`), join(home, `${tool}.exe`))
+    : symlink(join(PROGRAMS, fake), join(home, tool))
 
 /** The program people run, with the fake tools in place of Claude Code and Codex, in a home folder of its own. */
 export class RealServer {
@@ -29,12 +29,14 @@ export class RealServer {
   #web: string | undefined
   /** The program that hears and speaks, when the test is of it. */
   #voice: string | undefined
+  /** The program of the private network, when the test is of it. */
+  #tailscale: string | undefined
 
   private constructor(home: string) {
     this.home = home
   }
 
-  static async start(web?: string, { voice = false } = {}): Promise<RealServer> {
+  static async start(web?: string, { voice = false, tailscale = false } = {}): Promise<RealServer> {
     const server = new RealServer(await mkdtemp(join(tmpdir(), 'anarchy-')))
     server.#web = web
     if (voice) server.#voice = join(PROGRAMS, 'fake-voice')
@@ -44,6 +46,11 @@ export class RealServer {
       await install(server.home, tool)
       // The mark by which the fake tool knows it has an account.
       await writeFile(join(server.home, `${tool}.signed-in`), '')
+    }
+    if (tailscale) {
+      server.#tailscale = join(server.home, 'tailscale')
+      await install(server.home, 'tailscale', 'fake-tailscale')
+      await writeFile(join(server.home, 'tailscale.json'), JSON.stringify({ name: 'casa.exemplo.ts.net' }))
     }
     // Where the sign-in of Codex cannot be shared, the server has one of its own.
     if (process.platform === 'win32') {
@@ -57,7 +64,7 @@ export class RealServer {
   /** Starts the program, over what a previous run left and at the same address. */
   async run(): Promise<void> {
     const at = (name: string) => join(this.home, name)
-    const options = { port: this.#port, data: at('data'), project: at('loja'), claude: at('claude'), codex: at('codex'), ...(this.#web && { web: this.#web }), ...(this.#voice && { voice: this.#voice }) }
+    const options = { port: this.#port, data: at('data'), project: at('loja'), claude: at('claude'), codex: at('codex'), ...(this.#web && { web: this.#web }), ...(this.#voice && { voice: this.#voice }), ...(this.#tailscale && { tailscale: this.#tailscale }) }
     const program = spawn(
       join(PROGRAMS, 'anarchy-bot'),
       Object.entries(options).flatMap(([name, value]) => [`--${name}`, value]),

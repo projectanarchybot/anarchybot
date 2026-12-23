@@ -136,6 +136,11 @@ pub enum Event {
         setting: &'static str,
         value: String,
     },
+    /// An answer read something of somebody, which each asks for with their own eyes.
+    Sourced {
+        conversation_id: ConversationId,
+        message_id: MessageId,
+    },
     /// What the conversation changed in the files. Absent when nothing differs.
     Changes {
         conversation_id: ConversationId,

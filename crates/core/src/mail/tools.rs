@@ -21,6 +21,7 @@ use crate::{
     CoreError, Inner,
     items::schedule,
     prompt::{cut_line, marked},
+    sources,
     toolbox::{asker_of, own_reply, own_use},
 };
 
@@ -287,7 +288,10 @@ impl PostOffice {
             } => self.tone(person, account).await,
             MailRequest::Read { id, .. } => {
                 let id = id.ok_or(CoreError::Invalid("say which e-mail, by its id"))?;
-                Ok(read(&zone, &inner.read_mail(person, &id).await?))
+                let message = inner.read_mail(person.clone(), &id).await?;
+                let given = sources::of_mail(&message.head, &zone, &person);
+                inner.note_sources(self.turn, vec![given]).await;
+                Ok(read(&zone, &message))
             }
             MailRequest::Draft {
                 id, remove: true, ..
@@ -356,11 +360,15 @@ impl PostOffice {
             ..Query::default()
         };
         let list = self.inner.find_mail(person.clone(), query).await?;
+        let (zone, _) = self.inner.zone_of(Some(person.clone())).await?;
         let mut texts = Vec::new();
+        let mut given = Vec::new();
         for head in list.messages.iter().take(FOR_TONE) {
             let message = self.inner.read_mail(person.clone(), &head.id).await?;
+            given.push(sources::of_mail(&message.head, &zone, &person));
             texts.push(message.text.chars().take(OF_TONE).collect::<String>());
         }
+        self.inner.note_sources(self.turn, given).await;
         if texts.is_empty() {
             return Ok("Nothing was found.".to_owned());
         }

@@ -241,6 +241,7 @@ impl Inner {
                 reactions: Vec::new(),
                 next: None,
                 news: None,
+                sourced: false,
             }),
         });
         self.tell_approval(asked).await;

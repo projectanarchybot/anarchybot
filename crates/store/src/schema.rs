@@ -48,6 +48,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/043_chats.sql"),
     include_str!("../migrations/046_general.sql"),
     include_str!("../migrations/047_watches.sql"),
+    include_str!("../migrations/048_sources.sql"),
     include_str!("../migrations/049_conversation.sql"),
 ];
 

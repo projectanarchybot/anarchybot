@@ -28,6 +28,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::{
     App,
+    access::Place,
     hub::{Inbox, Out, Tab},
     session::Session,
     wire::{Command, Numbered, Request},
@@ -54,7 +55,7 @@ pub(crate) async fn serve(
     tab: Tab,
     inbox: Inbox,
     who: Who,
-    origin: String,
+    at: Place,
 ) {
     let (sink, stream) = socket.split();
     let Inbox {
@@ -71,7 +72,7 @@ pub(crate) async fn serve(
         stream,
         silence: tab_is_gone_after,
     };
-    let mut session = Session::new(app, tab, who, origin);
+    let mut session = Session::new(app, tab, who, at);
     let code = read(&mut session, stream, stale, &gone).await;
     session.close(code);
     drop(session);

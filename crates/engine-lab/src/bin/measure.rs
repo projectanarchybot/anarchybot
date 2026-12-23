@@ -395,6 +395,8 @@ fn config(folder: &Path) -> Result<Config> {
         browser_sandbox: true,
         voice: None,
         updates: Updates::default(),
+        https: None,
+        tailscale: None,
     })
 }
 

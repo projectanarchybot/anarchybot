@@ -20,14 +20,17 @@ use anarchy_store::{
     MemoryOverview, MemoryPage, Message, MessageId, Mode, Money, MonthUsage, Note, NoteId,
     NoticeKinds, NoticePreferences, NoticeWay, PageDraft, PageFound, PageId, PageVersion, PathStep,
     PersonId, PersonName, Persona, Profile, ProjectId, ProposalId, ProviderId, Quiet, Quote,
-    Reaction, Role, Routine, RoutineId, RoutinePlan, SecretId, Shape, Sign, Skill, SkillDraft,
-    SkillId, SkillVersion, SkillsOverview, Spare, Stage, Step, StepKind, Teamwork, Trip, Verdict,
-    Wait, WaitId,
+    Reaction, Role, Routine, RoutineId, RoutinePlan, SecretId, Shape, ShownSource, Sign, Skill,
+    SkillDraft, SkillId, SkillVersion, SkillsOverview, Spare, Stage, Step, StepKind, Teamwork,
+    Trip, Verdict, Wait, WaitId,
 };
 use axum::extract::ws::Utf8Bytes;
 use serde::{Deserialize, Serialize};
 
-use crate::Plan;
+use crate::{
+    Plan,
+    places::{Pairing, Places},
+};
 
 /// From a tab.
 #[derive(Debug, Deserialize)]
@@ -94,6 +97,11 @@ pub(crate) enum Command {
         before: MessageId,
         /// An older message that has to come, with everything in between.
         until: Option<MessageId>,
+    },
+    /// Where an answer came from, as the one asking may see it now.
+    Sources {
+        conversation_id: ConversationId,
+        message_id: MessageId,
     },
     Create {
         conversation_id: ConversationId,
@@ -454,6 +462,16 @@ pub(crate) enum Command {
         id: BrowserId,
     },
     NewCode,
+    /// Where the server is reached from.
+    Places,
+    /// Turns the address of the private network on or off.
+    SetPrivate {
+        on: bool,
+        /// The code in the window of the program.
+        code: Option<String>,
+    },
+    /// A code and a link that bring another device in, once.
+    Pair,
     /// The conversation a visible tab shows. None while the tab is out of sight.
     Watching {
         conversation_id: Option<ConversationId>,
@@ -973,6 +991,9 @@ impl Command {
             | Self::Older {
                 conversation_id, ..
             }
+            | Self::Sources {
+                conversation_id, ..
+            }
             | Self::Topics { conversation_id }
             | Self::KeepHere {
                 conversation_id, ..
@@ -1177,6 +1198,7 @@ pub(crate) struct Findings {
 #[serde(rename_all = "camelCase")]
 pub(crate) enum Payload {
     Older(Older),
+    Sources(Vec<ShownSource>),
     Folders(Folders),
     ProjectId(ProjectId),
     Profile(Profile),
@@ -1249,6 +1271,8 @@ pub(crate) enum Payload {
     People(PeopleReport),
     Link(String),
     ExportPlan(Plan),
+    Places(Places),
+    Pairing(Pairing),
     /// Nothing was undone: it was changed since, and this is how it is now.
     ChangedSince(String),
 }
@@ -2190,6 +2214,11 @@ pub(crate) enum Change {
         #[serde(skip_serializing_if = "Option::is_none")]
         changes: Option<Changes>,
     },
+    /// The answer read something of somebody, which is asked for with [`Command::Sources`].
+    Sourced {
+        conversation_id: ConversationId,
+        message_id: MessageId,
+    },
     /// A row under a message: what a bot changed, or a change that was undone.
     Adjusted {
         conversation_id: ConversationId,
@@ -2215,6 +2244,16 @@ impl Change {
             | Event::Connectors
             | Event::Arranged { .. }
             | Event::Appearance { .. } => return None,
+            Event::Sourced {
+                conversation_id,
+                message_id,
+            } => (
+                conversation_id.clone(),
+                Self::Sourced {
+                    conversation_id,
+                    message_id,
+                },
+            ),
             Event::Adjusted {
                 conversation_id,
                 message_id,
