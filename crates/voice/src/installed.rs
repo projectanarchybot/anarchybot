@@ -19,7 +19,7 @@ use tokio::sync::mpsc::Sender;
 use tokio_util::sync::CancellationToken;
 
 use crate::{
-    catalogue::{self, File, HEARING, PROGRAM, SPEAKING},
+    catalogue::{File, HEARING, PROGRAM, SPEAKING},
     engine::Engine,
     protocol::{Failure, Part, PartKind, State, Status, Unable},
     speaking::{PROGRAM_NAME, Speaker},
@@ -107,11 +107,7 @@ impl Installed {
 
 /// Everything that is downloaded.
 fn wanted() -> impl Iterator<Item = File> {
-    HEARING
-        .iter()
-        .chain(SPEAKING)
-        .copied()
-        .chain(catalogue::PROGRAM)
+    HEARING.iter().chain(SPEAKING).copied().chain(PROGRAM)
 }
 
 fn total() -> u64 {
@@ -309,8 +305,11 @@ impl Engine for Installed {
         }
         // One sentence at a time, as the model makes them.
         let mut speaker = self.speaker.lock().await;
+        if !speaker.as_mut().is_some_and(Speaker::running) {
+            *speaker = None;
+        }
         let speaker = match &mut *speaker {
-            Some(speaker) if speaker.running() => speaker,
+            Some(speaker) => speaker,
             other => other.insert(Speaker::start(&self.folder).await?),
         };
         speaker.speak(&sentence, &sound).await

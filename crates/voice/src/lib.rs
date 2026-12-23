@@ -19,5 +19,5 @@ pub use client::{Client, ClientError, Speech};
 pub use engine::Engine;
 pub use installed::Installed;
 pub use protocol::{Failure, Language, Part, PartKind, SAMPLE_RATE, State, Status, Unable};
-pub use serve::{IDLE, serve};
+pub use serve::{IDLE, program, serve};
 pub use wav::{Wav, WavError};

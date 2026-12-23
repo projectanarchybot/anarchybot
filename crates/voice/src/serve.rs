@@ -1,7 +1,9 @@
 //! Reads what the server asks, does it and answers, until the server goes or nothing was asked
 //! for a while: then the program ends, and no model stays in memory.
 
-use std::{collections::HashMap, io, sync::Arc, time::Duration};
+use std::{
+    collections::HashMap, env, io, path::PathBuf, process::ExitCode, sync::Arc, time::Duration,
+};
 
 use tokio::{
     io::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader},
@@ -24,6 +26,26 @@ const PIECES: usize = 8;
 
 /// What goes out: a line, and the sound that follows it.
 type Out = (Reply, Vec<u8>);
+
+/// The whole of a program run as `<name> --data <folder>`, serving on its pipes.
+pub async fn program<E: Engine>(name: &str, engine: impl FnOnce(PathBuf) -> E) -> ExitCode {
+    let mut args = env::args_os().skip(1);
+    let (option, data, rest) = (args.next(), args.next(), args.next());
+    let (Some("--data"), Some(data), None) =
+        (option.as_deref().and_then(|o| o.to_str()), data, rest)
+    else {
+        eprintln!("usage: {name} --data <folder>");
+        return ExitCode::FAILURE;
+    };
+    let engine = Arc::new(engine(PathBuf::from(data)));
+    match serve(engine, tokio::io::stdin(), tokio::io::stdout(), IDLE).await {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("{name}: {error}");
+            ExitCode::FAILURE
+        }
+    }
+}
 
 /// # Errors
 ///

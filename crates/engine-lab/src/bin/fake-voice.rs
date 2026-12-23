@@ -2,7 +2,7 @@
 //! recording and speaks a short tone.
 
 use std::{
-    env, fs,
+    fs,
     future::Future,
     path::PathBuf,
     process::ExitCode,
@@ -13,7 +13,7 @@ use std::{
     time::Duration,
 };
 
-use anarchy_voice::{Engine, Failure, IDLE, Part, PartKind, State, Status, serve};
+use anarchy_voice::{Engine, Failure, Part, PartKind, State, Status, program};
 use tokio::{sync::mpsc::Sender, time::sleep};
 use tokio_util::sync::CancellationToken;
 
@@ -86,21 +86,9 @@ impl Engine for Fake {
 
 #[tokio::main]
 async fn main() -> ExitCode {
-    let mut args = env::args_os().skip(1);
-    let (Some(_), Some(data), None) = (args.next(), args.next(), args.next()) else {
-        eprintln!("usage: fake-voice --data <folder>");
-        return ExitCode::FAILURE;
-    };
-    let mark = PathBuf::from(data).join("fake-voice-on");
-    let engine = Arc::new(Fake {
-        mark,
+    program("fake-voice", |data| Fake {
+        mark: data.join("fake-voice-on"),
         installing: AtomicBool::new(false),
-    });
-    match serve(engine, tokio::io::stdin(), tokio::io::stdout(), IDLE).await {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(error) => {
-            eprintln!("fake-voice: {error}");
-            ExitCode::FAILURE
-        }
-    }
+    })
+    .await
 }
