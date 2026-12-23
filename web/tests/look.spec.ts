@@ -800,12 +800,18 @@ const screens: Screen[] = [
   { name: 'nota', path: '/?scene=things#/listas', setup: atDrawingHour, prepare: noting },
   { name: 'celular-nota', path: '/?scene=things#/listas', size: phone, setup: atDrawingHour, prepare: noting },
   ...[
-    { name: 'nota-com-voz', path: '/?scene=things&voice=on#/listas', prepare: noting },
     { name: 'compras-com-voz', path: '/?scene=things&voice=on#/listas/Compras', prepare: (page: Page) => expect(page.getByText('Tomate', { exact: true })).toBeVisible() },
     { name: 'remedio-ate-quando', path: '/?scene=things#/saude', prepare: lastDay },
+  ].flatMap(atEverySize),
+  // A dialog and lines in a card: a tablet shows them as a computer does.
+  ...[
+    { name: 'nota-com-voz', path: '/?scene=things&voice=on#/listas', prepare: noting },
     { name: 'pedido-toda-vez', path: '/?scene=still&each' },
     { name: 'resposta-quanto-levou', path: '/?scene=still&took#/conversa/pix', prepare: timeShown },
-  ].flatMap(atEverySize),
+  ].flatMap((screen): Screen[] => [
+    { ...screen, setup: atDrawingHour },
+    { ...screen, name: `celular-${screen.name}`, size: phone, setup: atDrawingHour },
+  ]),
   { name: 'tablet-quadro', path: '/?scene=board#/quadro', size: tablet, setup: atDrawingHour },
   { name: 'tablet-automacoes', path: '/?scene=board#/automacoes', size: tablet, setup: atDrawingHour },
   { name: 'tablet-agenda', path: '/?scene=life#/agenda', size: tablet, setup: atDrawingHour, prepare: agendaLoaded },
