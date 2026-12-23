@@ -13,12 +13,14 @@
 <script lang="ts">
   import { narrow, useApp } from '../lib/app.svelte'
   import type { ConversationView, MessageView } from '../lib/conversation.svelte'
+  import type { BotState } from '../lib/state'
   import { timeOfDay } from '../lib/format'
   import { engineNames, t } from '../lib/texts'
   import Bot from '../ui/Bot.svelte'
   import Icon from '../ui/Icon.svelte'
   import Markdown from '../ui/Markdown.svelte'
   import Tag from '../ui/Tag.svelte'
+  import Answering from './Answering.svelte'
   import Aside from './Aside.svelte'
   import Plan from './Plan.svelte'
   import Steps from './Steps.svelte'
@@ -46,6 +48,15 @@
     return asked !== undefined && conversation.attachments.some((one) => one.saidIn === asked)
   })
 
+  // Only the answer being written moves, and one that has just ended: the older ones stay still.
+  const face = $derived.by((): BotState | undefined => {
+    if (message.open) {
+      if (message.approval) return 'waiting'
+      return message.coming || message.steps.some((step) => step.status === 'running') ? 'working' : 'thinking'
+    }
+    return conversation.justDone(message) ? 'done' : undefined
+  })
+
   let row = $state<HTMLElement>()
 
   function forgetApproval() {
@@ -66,7 +77,7 @@
     tabindex="-1"
     bind:this={row}
   >
-    <div class="flex items-start mid:row-span-2"><Bot {agent} size={narrow.current ? 30 : 40} /></div>
+    <div class="flex items-start mid:row-span-2"><Bot {agent} size={narrow.current ? 30 : 40} state={face} /></div>
     <header class="flex min-h-[30px] items-center gap-2 mid:min-h-6">
       <h2 class="font-semibold">{agent.name}</h2>
       {#if app.advanced}<span class="text-13 text-muted max-mid:hidden">{engineNames[agent.engine]}</span>{/if}
@@ -87,7 +98,10 @@
           {#if instead !== undefined}<span>{t.insteadOf(app.agent(instead).name)}</span>{/if}
         </Aside>
       {/if}
-      {#if message.blocks.length > 0 || message.open}<Markdown blocks={message.blocks} caret={message.open} />{/if}
+      {#if message.blocks.length > 0}
+        <Markdown blocks={message.blocks} caret={message.open && message.coming ? `var(--${agent.color})` : undefined} fresh={message.fresh} />
+      {/if}
+      {#if message.open && !message.approval}<Answering {message} />{/if}
       {#if listens}
         {#await listen() then { default: Listen }}<Listen messageId={message.id} {spoken} />{/await}
       {/if}

@@ -7,7 +7,7 @@ const distanceFromEnd = (page: Page) =>
 
 test('an answer arrives, ends and leaves no pill behind', async ({ page }) => {
   await page.goto('/?scene=live#/conversas')
-  await expect(page.getByText(/^Ivo (trabalhando|está )/)).toBeVisible()
+  await expect(page.getByText(/^Ivo (pensando|escrevendo)$/)).toBeVisible()
   await expect(page.getByText('Pode enviar.')).toBeVisible()
   await expect(page.getByText('Ivo terminou', { exact: true }).last()).toBeVisible()
   await expect(page.locator('.caret')).toHaveCount(0)
@@ -85,7 +85,7 @@ test('stays at the end while text arrives, but not when the person is reading ab
 
   await composer(page).fill('@Nina, de novo')
   await composer(page).press('Enter')
-  await expect(page.getByText('Nina trabalhando').last()).toBeVisible()
+  await expect(page.getByText(/^Nina (pensando|escrevendo)$/).last()).toBeVisible()
   await page.locator('[data-scroller]').hover()
   await page.mouse.wheel(0, -400)
   await expect.poll(() => distanceFromEnd(page)).toBeGreaterThan(200)

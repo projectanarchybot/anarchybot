@@ -1,5 +1,6 @@
 import { createContext, untrack } from 'svelte'
 import { MediaQuery, SvelteMap } from 'svelte/reactivity'
+import { choosable } from './agents'
 import { begin } from './begin'
 import { roughNow } from './clock.svelte'
 import { ConversationView, type MessageView } from './conversation.svelte'
@@ -348,7 +349,9 @@ export class App {
     const id = written?.conversationId ?? newId()
     const message = this.#written(text, written?.messageId)
     this.createRefused = undefined
-    this.#conversations.set(id, new ConversationView(begin(id, agentIds, message)))
+    const view = new ConversationView(begin(id, agentIds, message))
+    this.#conversations.set(id, view)
+    this.#expect(view, message)
     this.#connection.create(id, agentIds, message, files, folderId)
     if (!written) this.newRequest = ''
     // Over the dialog, so that going back does not open it again.
@@ -368,8 +371,24 @@ export class App {
     const message = this.#written(text, id)
     conversation.refused = undefined
     conversation.add(message)
-    if (to === undefined) this.#connection.send(conversation.id, message)
-    else this.#connection.steer(conversation.id, message, to)
+    if (to !== undefined) return this.#connection.steer(conversation.id, message, to)
+    this.#expect(conversation, message)
+    this.#connection.send(conversation.id, message)
+  }
+
+  /**
+   * Shows the answer as begun where that is certain: one bot is called, or there is only one, and
+   * it has nothing else to do. Where the server still chooses, or the turn waits, it says so itself.
+   */
+  #expect(conversation: ConversationView, { id, text }: Message): void {
+    const called = choosable(this.workspace?.agents ?? []).filter((agent) => text.includes(`@${agent.name}`))
+    const answering = called.length > 0 ? called.map((agent) => agent.id) : conversation.agentIds
+    const [only, second] = answering
+    if (only === undefined || second !== undefined || this.link.state !== 'online') return
+    const busy =
+      conversation.activities.some((one) => one.state === 'working' || one.state === 'waiting' || one.state === 'queued') ||
+      this.workspace?.live.some((one) => one.activity.agentId === only && one.activity.state === 'working')
+    if (!busy) conversation.expect(only, id)
   }
 
   #written(text: string, id = newId()): Message {
@@ -404,7 +423,9 @@ export class App {
   sendTo(conversationId: string, text: string, files: File[]): void {
     this.#connection.attach?.(conversationId, files)
     const message = this.#written(text)
-    this.#conversations.get(conversationId)?.add(message)
+    const known = this.#conversations.get(conversationId)
+    known?.add(message)
+    if (known) this.#expect(known, message)
     this.#connection.send(conversationId, message)
     location.hash = conversationHref(conversationId)
   }

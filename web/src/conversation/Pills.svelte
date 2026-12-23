@@ -27,13 +27,20 @@
     return working.length > 0 ? working : all.slice(0, 1)
   })
 
-  /** What needs to be heard by someone who cannot see the pills. Work in progress would only repeat itself. */
-  const spoken = $derived(
-    conversation.activities
-      .filter((activity) => activity.state !== 'working' && activity.state !== 'queued')
-      .map((activity) => describe(activity, (id) => app.agent(id)).title)
-      .join('. '),
-  )
+  /**
+   * What needs to be heard by someone who cannot see the pills. Of work in progress only that it
+   * began, once: each step and each word would only repeat itself.
+   */
+  const spoken = $derived.by(() => {
+    const expected = conversation.expected?.answer.agentId
+    const answering = expected === undefined ? [] : [t.pill.answering(app.agent(expected).name)]
+    const said = conversation.activities
+      .filter((activity) => activity.state !== 'queued')
+      .map((activity) =>
+        activity.state === 'working' ? t.pill.answering(app.agent(activity.agentId).name) : describe(activity, (id) => app.agent(id)).title,
+      )
+    return [...new Set([...answering, ...said])].join('. ')
+  })
 </script>
 
 <p class="sr-only" role="status">{app.link.state === 'offline' ? t.pill.offline : spoken}</p>

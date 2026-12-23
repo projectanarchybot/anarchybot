@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte'
+  import Dots from '../ui/Dots.svelte'
 
   type Props = {
     href: string
@@ -9,12 +10,14 @@
     name: string
     /** At the end of the line of the name. */
     when?: string
+    /** Someone here is answering: said in place of the hour while it lasts. */
+    answering?: boolean
     /** Under the name, with what follows it. */
     children: Snippet
     draggable?: boolean
     ondragstart?: (event: DragEvent) => void
   }
-  let { href, current, lead, name, when, children, draggable, ondragstart }: Props = $props()
+  let { href, current, lead, name, when, answering = false, children, draggable, ondragstart }: Props = $props()
 </script>
 
 <!-- One bot or one group, as a person in a chat. -->
@@ -29,7 +32,9 @@
   <span class="flex min-w-0 flex-1 flex-col gap-px">
     <span class="flex items-center gap-2">
       <span class="min-w-0 flex-1 truncate text-15 leading-5 font-semibold">{name}</span>
-      {#if when}<span class="flex-none text-12 text-muted tabular-nums">{when}</span>{/if}
+      {#if answering}
+        <Dots size={4} class="py-1 text-green-ink" />
+      {:else if when}<span class="flex-none text-12 text-muted tabular-nums">{when}</span>{/if}
     </span>
     <span class="flex items-center gap-1.5">{@render children()}</span>
   </span>

@@ -208,6 +208,9 @@
             {#each conversation.messages as message (message.id)}
               <MessageRow {conversation} {message} newest={message.id === newest} joined={joined.some((one) => one.approval.id === message.approval?.id)} />
             {/each}
+            {#if conversation.expected && app.link.state === 'online'}
+              <MessageRow {conversation} message={conversation.expected.answer} newest={false} joined={false} />
+            {/if}
           </div>
         </div>
       {/key}
