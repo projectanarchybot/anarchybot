@@ -171,7 +171,7 @@ async fn a_month_is_summed_by_day_and_by_agent_where_the_person_is() -> Result<(
         offset_minutes,
     };
 
-    let utc = fixture.store.usage(month("2026-12", 0)).await?;
+    let utc = fixture.store.usage(month("2026-12", 0), None).await?;
     assert_eq!(utc.days.len(), 31);
     assert_eq!(utc.days[..3], [1.0, 6.0, 0.0]);
     assert!((utc.spent_usd - 7.0).abs() < 1e-9);
@@ -181,12 +181,12 @@ async fn a_month_is_summed_by_day_and_by_agent_where_the_person_is() -> Result<(
     // Each one began at 15 and ended when told.
     assert_eq!(nina.took_ms, 3 * FIRST_OF_DECEMBER + 2 * DAY - 45);
 
-    let behind = fixture.store.usage(month("2026-12", -180)).await?;
+    let behind = fixture.store.usage(month("2026-12", -180), None).await?;
     assert_eq!(behind.days[..2], [6.0, 0.0]);
-    let november = fixture.store.usage(month("2026-11", -180)).await?;
+    let november = fixture.store.usage(month("2026-11", -180), None).await?;
     assert_eq!(november.days.len(), 30);
     assert_eq!(november.days[29], 1.0);
-    let empty = fixture.store.usage(month("2025-02", 0)).await?;
+    let empty = fixture.store.usage(month("2025-02", 0), None).await?;
     assert_eq!((empty.days.len(), empty.agents.len()), (28, 0));
     assert_eq!(empty.cached_share, None);
     Ok(())

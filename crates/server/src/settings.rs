@@ -32,7 +32,7 @@ pub(crate) async fn read(
             app.core.connectors(),
             app.core.secrets(),
             app.core.browsers(),
-            app.core.spending(),
+            app.core.spending(None),
             app.core.notices(asking, &who.person),
         )?;
     let unused = app.core.bot_limits(&who.person).await?.unused;

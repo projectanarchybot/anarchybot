@@ -33,11 +33,11 @@ impl Core {
     /// # Errors
     ///
     /// Fails when the month is not one, or the database cannot be read.
-    pub async fn usage(&self, month: Month) -> Result<MonthUsage, CoreError> {
+    pub async fn usage(&self, month: Month, sight: Sight) -> Result<MonthUsage, CoreError> {
         if !is_month(&month.name) || month.offset_minutes.unsigned_abs() > FURTHEST_OFFSET {
             return Err(CoreError::Invalid("there is no such month"));
         }
-        Ok(self.inner.store.usage(month).await?)
+        Ok(self.inner.store.usage(month, sight).await?)
     }
 }
 

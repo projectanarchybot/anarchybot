@@ -65,7 +65,7 @@ async fn common(app: &App) -> Result<Common, CoreError> {
         app.core.project_uses(None),
         app.core.agents(),
         app.core.last_turn_ends(),
-        app.core.spending(),
+        app.core.spending(None),
         app.core.providers(),
         app.core.groups(),
         app.core.board_rev(),
@@ -150,7 +150,13 @@ async fn read(
     who: &Who,
 ) -> Result<Utf8Bytes, CoreError> {
     let (person, project) = (Some(who.person.clone()), &shown.project.id);
-    let (conversations, proposals, runs, uses, requests, folders, skill_proposals, limits) = tokio::try_join!(
+    let own_spending = async {
+        match who.spends() {
+            Some(person) => app.core.spending(Some(person)).await.map(Some),
+            None => Ok(None),
+        }
+    };
+    let (conversations, proposals, runs, uses, requests, folders, skill_proposals, limits, own) = tokio::try_join!(
         app.core.conversations(project.clone(), person.clone()),
         app.core.proposals_waiting(project.clone(), who.sight()),
         app.core.flow_runs(project.clone(), person.clone()),
@@ -159,7 +165,9 @@ async fn read(
         app.core.folders(person.clone()),
         app.core.skill_proposals_waiting(who.sight()),
         app.core.bot_limits(&who.person),
+        own_spending,
     )?;
+    let spending = own.as_ref().unwrap_or(&common.spending);
     let conversations = summaries(conversations, &common.agents);
     let mut live = app.hub.working();
     live.retain(|live| {
@@ -231,8 +239,7 @@ async fn read(
             .iter()
             .filter(named)
             .map(|agent| {
-                let spent = common
-                    .spending
+                let spent = spending
                     .agents
                     .iter()
                     .find(|spent| spent.agent_id == agent.id);
@@ -270,9 +277,9 @@ async fn read(
         skill_proposals,
         connectors_rev: app.hub.connectors_rev(),
         spend: Spend {
-            used_usd: common.spending.used_usd,
-            estimated: common.spending.agents.iter().any(|one| one.estimated),
-            limit_usd: common.spending.limit_usd,
+            used_usd: spending.used_usd,
+            estimated: spending.agents.iter().any(|one| one.estimated),
+            limit_usd: spending.limit_usd,
         },
     };
     Ok(frame(&Notice::Workspace { workspace }))

@@ -31,6 +31,13 @@ impl Who {
     pub fn sight(&self) -> Sight {
         (self.role != Role::Viewer).then(|| self.person.clone())
     }
+
+    /// Whose spending they are shown: all of it, without one, for who takes care of the
+    /// installation.
+    #[must_use]
+    pub fn spends(&self) -> Sight {
+        (self.role < Role::Admin).then(|| self.person.clone())
+    }
 }
 
 impl Core {

@@ -452,7 +452,7 @@ impl Inner {
                 ..Notice::of(Kind::Away, PROGRAM)
             },
             Happened::Spent(cost) => {
-                let spending = self.store.spending(now()).await?;
+                let spending = self.store.spending(now(), None).await?;
                 let limit = spending.limit_usd.unwrap_or(f64::INFINITY);
                 let Some(kind) = reached(spending.used_usd - cost, spending.used_usd, limit) else {
                     return Ok(());

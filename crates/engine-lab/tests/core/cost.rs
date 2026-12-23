@@ -173,7 +173,7 @@ async fn session_of(team: &Team, agent: &AgentId, id: &ConversationId) -> Result
 
 pub(super) async fn spent_past(team: &Team, usd: f64) -> Result<()> {
     for _ in 0..500 {
-        if team.core.spending().await?.used_usd > usd {
+        if team.core.spending(None).await?.used_usd > usd {
             return Ok(());
         }
         sleep(Duration::from_millis(20)).await;
@@ -186,7 +186,7 @@ async fn a_quiet_conversation_is_summarized_and_taken_up_from_the_summary() -> R
     let (team, nina) = restless("Nina", 100).await?;
     converse_and_wait(&team, &nina, "echo nota 50000 de outra conversa").await?;
     let id = converse_and_wait(&team, &nina, "big 50000").await?;
-    let turn = team.core.spending().await?.used_usd;
+    let turn = team.core.spending(None).await?.used_usd;
 
     // What the summary cost is counted.
     spent_past(&team, turn).await?;

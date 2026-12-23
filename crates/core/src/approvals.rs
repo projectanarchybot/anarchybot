@@ -61,8 +61,8 @@ impl Core {
     /// # Errors
     ///
     /// Fails when the database cannot be read.
-    pub async fn spending(&self) -> Result<Spending, CoreError> {
-        Ok(self.inner.store.spending(now()).await?)
+    pub async fn spending(&self, sight: Sight) -> Result<Spending, CoreError> {
+        Ok(self.inner.store.spending(now(), sight).await?)
     }
 
     /// Sets what the whole workspace may spend in a month.

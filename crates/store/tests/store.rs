@@ -785,10 +785,13 @@ async fn a_spent_limit_keeps_a_turn_from_starting_until_raised() -> Result<()> {
     assert!(matches!(held, Some(Next::OverLimit(_))));
     let over = fixture.turns().await?.remove(0).over.context("no limit")?;
     assert!(over.of_all);
-    assert_eq!(fixture.store.spending(25).await?.used_usd, 2.0);
+    assert_eq!(fixture.store.spending(25, None).await?.used_usd, 2.0);
     // Another month starts from nothing.
     let next_month = 40 * 24 * 60 * 60 * 1000;
-    assert_eq!(fixture.store.spending(next_month).await?.used_usd, 0.0);
+    assert_eq!(
+        fixture.store.spending(next_month, None).await?.used_usd,
+        0.0
+    );
 
     fixture.store.set_limit(Some(5.0)).await?;
     let id = fixture.conversation.id.clone();
@@ -865,7 +868,7 @@ async fn a_deleted_conversation_takes_its_contents_and_leaves_what_was_spent() -
             .finish_turn(turn.id, Engine::Claude, spent)
             .await?
     );
-    assert_eq!(fixture.store.spending(30).await?.used_usd, 0.5);
+    assert_eq!(fixture.store.spending(30, None).await?.used_usd, 0.5);
     assert!(fixture.texts().await?.is_empty());
     Ok(())
 }

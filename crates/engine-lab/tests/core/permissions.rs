@@ -439,7 +439,7 @@ async fn a_limit_reached_holds_the_queued_turns_of_both_engines() -> Result<()> 
         "{held:?}"
     );
     assert_eq!(opened.latest.messages.len(), 2);
-    let spent = team.core.spending().await?;
+    let spent = team.core.spending(None).await?;
     assert!(spent.agents.iter().all(|one| one.estimated) && spent.used_usd > 0.0);
     Ok(())
 }

@@ -490,7 +490,7 @@ async fn the_coordinator_proposes_and_creates_nothing() -> Result<()> {
     }
     assert_eq!(team.core.agents().await?.len(), 1);
     // It cost a turn each time.
-    assert!(team.core.spending().await?.used_usd > 0.0);
+    assert!(team.core.spending(None).await?.used_usd > 0.0);
 
     team.core.set_limit(Some(0.1)).await?;
     let refused = team.core.assemble(&goal, Engine::Claude, "fake").await;

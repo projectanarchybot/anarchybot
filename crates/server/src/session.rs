@@ -782,8 +782,8 @@ impl Session {
                     name: month,
                     offset_minutes: offset,
                 };
-                let mut usage = core.usage(month).await?;
-                // The money is of the whole installation; a bot one does not use has no line.
+                let mut usage = core.usage(month, self.who.spends()).await?;
+                // A bot one does not use has no line.
                 let unused = core.bot_limits(&self.who.person).await?.unused;
                 usage.agents.retain(|one| !unused.contains(&one.agent_id));
                 return Ok(Some(Payload::Usage(usage)));

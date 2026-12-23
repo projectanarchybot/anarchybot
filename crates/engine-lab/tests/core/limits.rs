@@ -201,7 +201,7 @@ async fn the_use_is_told_by_where_it_went() -> Result<()> {
         name: Timestamp::now().to_string().chars().take(7).collect(),
         offset_minutes: 0,
     };
-    let usage = team.core.usage(month).await?;
+    let usage = team.core.usage(month, None).await?;
 
     let turns: u32 = usage.sources.iter().map(|one| one.turns).sum();
     assert_eq!((usage.sources.len(), turns), (2, 2));
