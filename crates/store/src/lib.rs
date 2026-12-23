@@ -52,6 +52,7 @@ mod routines;
 mod schema;
 mod search;
 mod secrets;
+mod sites;
 mod skills;
 mod spending;
 mod steering;
@@ -137,6 +138,7 @@ pub use routines::{Check, Fired, Firing, Routine, RoutinePlan, RoutineRun, Rules
 pub use schema::VERSION as SCHEMA_VERSION;
 pub use search::{Found, Within};
 pub use secrets::{Sealed, SecretSummary};
+pub use sites::{CardKept, PersonalData, SitePassword, SiteSecret};
 pub use skills::{
     AgentSkill, ProposedSkill, Skill, SkillCard, SkillDraft, SkillProposal, SkillVersion,
     SkillsOverview,
@@ -155,9 +157,10 @@ pub use types::{
     InvalidId, InvitationId, ItemId, Language, Learned, Line, LivePageId, MailAccountId,
     MailDraftId, Manner, Message, MessageId, NewMessage, NoteId, NoticeWay, OffReason, Page,
     PageId, PersonId, Persona, Place, Profile, Project, ProjectId, ProposalId, Proposed,
-    ProviderId, ReadyToStart, Removal, Role, RoutineId, RunState, SecretId, Shape, SkillIcon,
-    SkillId, SourceError, Stage, StartedTurn, Step, StepKind, StepStatus, Subject, SwitchWhy,
-    Switched, Teamwork, Times, Tools, TurnEnd, TurnId, TurnResult, TurnState, Usage, WaitId, Why,
+    ProviderId, ReadyToStart, Removal, Role, RoutineId, RunState, SecretId, Shape, SitePasswordId,
+    SkillIcon, SkillId, SourceError, Stage, StartedTurn, Step, StepKind, StepStatus, Subject,
+    SwitchWhy, Switched, Teamwork, Times, Tools, TurnEnd, TurnId, TurnResult, TurnState, Usage,
+    WaitId, Why,
 };
 pub use usage::{AgentUsage, Month, MonthUsage, SourceUsage};
 pub use waits::{NewWait, Wait, Woken};

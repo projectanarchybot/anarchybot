@@ -1,8 +1,11 @@
 //! Secrets of the agents, which arrive here already encrypted.
 
-use std::collections::HashMap;
+use std::{collections::HashMap, hash::Hash};
 
-use rusqlite::{Connection, params};
+use rusqlite::{
+    Connection, Params, params,
+    types::{FromSql, ToSql},
+};
 
 use crate::{AgentId, SecretId, Store, StoreError};
 
@@ -25,6 +28,35 @@ pub struct SecretSummary {
     pub agent_ids: Vec<AgentId>,
 }
 
+/// Which bots each thing is granted to, from rows of a thing and a bot.
+pub(crate) fn granted_to<Thing: FromSql + Eq + Hash>(
+    connection: &Connection,
+    sql: &str,
+    params: impl Params,
+) -> rusqlite::Result<HashMap<Thing, Vec<AgentId>>> {
+    let mut query = connection.prepare_cached(sql)?;
+    let mut rows = query.query(params)?;
+    let mut allowed: HashMap<Thing, Vec<AgentId>> = HashMap::new();
+    while let Some(row) = rows.next()? {
+        allowed.entry(row.get(0)?).or_default().push(row.get(1)?);
+    }
+    Ok(allowed)
+}
+
+/// Grants a thing to each of these bots, by a statement that takes the thing and a bot.
+pub(crate) fn grant(
+    connection: &Connection,
+    sql: &str,
+    thing: &dyn ToSql,
+    agent_ids: &[AgentId],
+) -> rusqlite::Result<()> {
+    let mut allow = connection.prepare(sql)?;
+    for agent_id in agent_ids {
+        allow.execute([thing, agent_id])?;
+    }
+    Ok(())
+}
+
 impl Store {
     /// Every secret, by name. Removed agents are left out of each.
     ///
@@ -36,12 +68,7 @@ impl Store {
             let sql = "SELECT s.secret_id, s.agent_id FROM secret_agents s
                 JOIN agents a ON a.id = s.agent_id AND a.removed_at IS NULL
                 ORDER BY a.created_at, a.id";
-            let mut query = connection.prepare_cached(sql)?;
-            let mut rows = query.query([])?;
-            let mut allowed: HashMap<SecretId, Vec<AgentId>> = HashMap::new();
-            while let Some(row) = rows.next()? {
-                allowed.entry(row.get(0)?).or_default().push(row.get(1)?);
-            }
+            let mut allowed = granted_to::<SecretId>(connection, sql, [])?;
             let sql = "SELECT id, name, tail FROM secrets ORDER BY name COLLATE NOCASE, id";
             let mut query = connection.prepare_cached(sql)?;
             let secrets = query.query_map([], |row| {
@@ -111,10 +138,7 @@ impl Store {
             }
             connection.execute("DELETE FROM secret_agents WHERE secret_id = ?1", [&id])?;
             let sql = "INSERT OR IGNORE INTO secret_agents (secret_id, agent_id) VALUES (?1, ?2)";
-            let mut allow = connection.prepare(sql)?;
-            for agent_id in &agent_ids {
-                allow.execute(params![id, agent_id])?;
-            }
+            grant(connection, sql, &id, &agent_ids)?;
             Ok(())
         };
         self.writer.write(change).await

@@ -83,6 +83,7 @@ text_ids!(
     BrowserId,
     AutomationId,
     SecretId,
+    SitePasswordId,
     ConnectorId,
     AttachmentId,
     ApprovalId,
@@ -334,6 +335,12 @@ text_enums! {
         Adjust = "adjust",
         /// A flow that asks before its next step.
         Step = "step",
+        /// A name and a password the person writes for a page.
+        SignIn = "signIn",
+        /// A purchase with the card of the person.
+        Pay = "pay",
+        /// The details of the person, written into a page.
+        Details = "details",
     }
     StepStatus {
         Running = "running",

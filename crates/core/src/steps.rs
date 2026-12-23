@@ -2,12 +2,12 @@
 
 use std::{path::Path, time::Instant};
 
-use anarchy_engine::{Action, Deed, LineChanges, ToolCall};
+use anarchy_engine::{Action, Deed, LineChanges, SiteAsk, SiteDeed, ToolCall};
 use anarchy_platform::files;
 use anarchy_store::{MessageId, Step, StepKind, StepStatus};
 use anarchy_tools::text::clean;
 
-use crate::{Event, adjusting, agent_browser, log, policy::resolve, turn::Draft};
+use crate::{Event, adjusting, agent_browser, log, policy::resolve, sites, turn::Draft};
 
 /// Characters kept of what a step was about.
 const LONGEST_TARGET: usize = 500;
@@ -109,6 +109,13 @@ pub(crate) fn kind_of(call: &ToolCall) -> StepKind {
         }
         Action::Ask { .. } => StepKind::Ask,
         Action::Browser { deed, needs, .. } => agent_browser::step_kind(*deed, *needs),
+        Action::Site { deed, ask, .. } => match deed {
+            SiteDeed::SignIn if *ask == SiteAsk::Form => StepKind::SignIn,
+            SiteDeed::SignIn => StepKind::Press,
+            SiteDeed::NewPassword => StepKind::Fill,
+            SiteDeed::Pay => StepKind::Pay,
+            SiteDeed::Details => StepKind::Details,
+        },
     }
 }
 
@@ -133,6 +140,7 @@ pub(crate) fn target_of(call: &ToolCall, folder: &Path) -> String {
         Action::Own { about } => format!("{} · {about}", call.tool),
         Action::Ask { name } => name.clone(),
         Action::Browser { on, .. } => on.clone(),
+        Action::Site { site, .. } => sites::short_site(site),
         Action::Outside { .. } | Action::Other => call.tool.clone(),
     }
 }
@@ -152,6 +160,8 @@ pub(crate) fn command_of(call: &ToolCall, folder: &Path) -> Option<String> {
         Action::Browser { at, .. } => {
             Some(format!("{at}\n{}", clean(&format!("{:#}", call.input))))
         }
+        // The amount of a purchase, as the page asks for it.
+        Action::Site { amount, .. } => amount.clone(),
         // What would be sent to the connector.
         Action::Connector { .. } => {
             let input = format!("{:#}", call.input);

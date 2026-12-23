@@ -1,10 +1,10 @@
 //! What goes through the socket. The other side of it is `web/src/lib/protocol.ts`.
 
 use anarchy_core::{
-    AccountLimit, Activity, ActivityState, Agenda, CalendarSummary, Changes, DiffLine, DraftInput,
-    Event, EventInput, FoundSkill, ItemInput, Look, MailAccountSummary, MailList, MailMessage,
-    NewCalendar, NewMailAccount, Offer, ProviderProblem, ReadyBot, Secret, ServiceProblem,
-    SpokenLanguage, VoiceStatus,
+    AccountLimit, Activity, ActivityState, Agenda, Brought, CalendarSummary, Changes, DiffLine,
+    DraftInput, Event, EventInput, FoundSkill, ItemInput, Kept, Look, MailAccountSummary, MailList,
+    MailMessage, NewCalendar, NewMailAccount, Offer, ProviderProblem, ReadyBot, Secret,
+    ServiceProblem, SpokenLanguage, VoiceStatus,
 };
 use anarchy_store::{
     AccountId, Adjustment, Agent, AgentId, AgentSpending, Answer, Approval, ApprovalId,
@@ -16,9 +16,10 @@ use anarchy_store::{
     LivePageId, LivePageLine, Made, MailAccountId, MailAwaited, MailDraft, MailDraftId,
     MemoryOverview, MemoryPage, Message, MessageId, Mode, Money, MonthUsage, Note, NoteId,
     NoticeKinds, NoticePreferences, NoticeWay, PageDraft, PageFound, PageId, PageVersion, PathStep,
-    PersonId, PersonName, Persona, Profile, ProjectId, ProposalId, ProviderId, Quiet, Role,
-    Routine, RoutineId, RoutinePlan, SecretId, Shape, Skill, SkillDraft, SkillId, SkillVersion,
-    SkillsOverview, Spare, Stage, Step, StepKind, Teamwork, Verdict, Wait, WaitId,
+    PersonId, PersonName, Persona, PersonalData, Profile, ProjectId, ProposalId, ProviderId, Quiet,
+    Role, Routine, RoutineId, RoutinePlan, SecretId, Shape, SitePasswordId, Skill, SkillDraft,
+    SkillId, SkillVersion, SkillsOverview, Spare, Stage, Step, StepKind, Teamwork, Verdict, Wait,
+    WaitId,
 };
 use axum::extract::ws::Utf8Bytes;
 use serde::{Deserialize, Serialize};
@@ -350,6 +351,44 @@ pub(crate) enum Command {
     },
     RemoveSecret {
         id: SecretId,
+    },
+    /// What the person keeps to be written into pages.
+    KeptForPages,
+    PutSitePassword {
+        id: SitePasswordId,
+        site: String,
+        user: String,
+        /// Without one, the password stays as it is.
+        password: Option<Secret>,
+        agent_ids: Vec<AgentId>,
+    },
+    RemoveSitePassword {
+        id: SitePasswordId,
+    },
+    ImportSitePasswords {
+        entries: Vec<Brought>,
+    },
+    PutCard {
+        number: Secret,
+        holder: String,
+        /// As MM/YY.
+        expiry: String,
+    },
+    RemoveCard,
+    PutPersonalData {
+        data: PersonalData,
+    },
+    /// The name and password written in the form of a request.
+    WriteSignIn {
+        approval_id: ApprovalId,
+        user: String,
+        password: Secret,
+        keep: bool,
+    },
+    /// The yes to a purchase, with the code on the back of the card.
+    WritePayment {
+        approval_id: ApprovalId,
+        code: Secret,
     },
     PutConnector {
         id: ConnectorId,
@@ -1043,6 +1082,7 @@ pub(crate) enum Payload {
     Topics(Vec<Topic>),
     Proposals(Vec<Profile>),
     Settings(Settings),
+    Kept(Kept),
     AccountLimits(Vec<AccountLimit>),
     Voice(VoiceStatus),
     CallId(CallId),

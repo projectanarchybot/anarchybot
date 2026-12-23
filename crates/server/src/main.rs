@@ -163,6 +163,7 @@ fn say(plan: &Plan) {
     let typed = &plan.typed_again;
     for (what, names) in [
         ("Secrets", &typed.secrets),
+        ("Passwords of sites", &typed.passwords),
         ("Keys of services", &typed.services),
         ("Connectors", &typed.connectors),
         (
@@ -174,6 +175,9 @@ fn say(plan: &Plan) {
         if !names.is_empty() {
             println!("To type again. {what}: {}", names.join(", "));
         }
+    }
+    if let Some(tail) = &typed.card {
+        println!("To type again. Card ending in: {tail}");
     }
     if let Some(bot) = &typed.bot {
         println!("To connect again. Telegram: {bot}");

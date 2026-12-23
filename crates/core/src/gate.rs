@@ -11,8 +11,8 @@ use std::{
 };
 
 use anarchy_engine::{
-    Action, Conversation, Decision, EngineError, EngineEvent, TokenUsage, ToolCall, ToolReply,
-    TurnOutcome, TurnStatus,
+    Action, Conversation, Decision, EngineError, EngineEvent, SiteAsk, TokenUsage, ToolCall,
+    ToolReply, TurnOutcome, TurnStatus,
 };
 use anarchy_store::{
     Answer, Approval, ApprovalId, Ask, Autonomy, Exact, Guard, StepKind, StepStatus, Tools,
@@ -470,6 +470,10 @@ fn what_is_allowed(call: &ToolCall) -> String {
         Action::Browser { on, at, .. } => format!("{} {on:?} {at}", call.input),
         // The same words may write another thing once what is there has changed.
         Action::Outside { shown } => format!("{} {shown:?}", call.input),
+        // The tools take nothing: what is allowed is what they would do, and where.
+        Action::Site {
+            deed, site, amount, ..
+        } => format!("{} {deed:?} {site} {amount:?}", call.input),
         _ => call.input.to_string(),
     }
 }
@@ -530,12 +534,27 @@ impl<'a> Draft<'a> {
                     tool: call.tool.clone(),
                     input: what_is_allowed(&call),
                 };
-                let allowed = self.inner.store.allowed(
-                    self.turn.conversation_id.clone(),
-                    self.turn.agent.id.clone(),
-                    exact.clone(),
-                    matches!(call.action, Action::Outside { .. }),
-                );
+                let allowed = async {
+                    // What is written in a form is written each time: no yes stands for it.
+                    if matches!(
+                        call.action,
+                        Action::Site {
+                            ask: SiteAsk::Form,
+                            ..
+                        }
+                    ) {
+                        return Ok(None);
+                    }
+                    self.inner
+                        .store
+                        .allowed(
+                            self.turn.conversation_id.clone(),
+                            self.turn.agent.id.clone(),
+                            exact.clone(),
+                            matches!(call.action, Action::Outside { .. } | Action::Site { .. }),
+                        )
+                        .await
+                };
                 match allowed.await {
                     Ok(Some(approved)) => {
                         wanted.approved = Some(approved);

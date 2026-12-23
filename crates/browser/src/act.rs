@@ -44,9 +44,10 @@ const CHOOSE: &str = "function(wanted) { const options = [...this.options]; \
     if (!found) return options.slice(0, 30).map(o => o.label.trim()); this.value = found.value; \
     for (const type of ['input', 'change']) this.dispatchEvent(new Event(type, { bubbles: true })); \
     return true }";
-const HIDE: &str = "function() { const before = this.style.visibility; \
-    this.style.setProperty('visibility', 'hidden', 'important'); return before }";
-const SHOW: &str = "function(before) { this.style.visibility = before }";
+/// Added after what an element has, to leave it out of a picture whatever is inside it.
+const UNSEEN: &str = ";transition:none!important;animation:none!important;\
+    opacity:0!important;visibility:hidden!important";
+const WITHHELD: &str = "No picture was taken: it could show a kept value. Read the page instead.";
 
 /// What a use of a tool would do to this page.
 #[derive(Debug, Clone)]
@@ -217,7 +218,7 @@ pub(crate) async fn intend(
             if let Some(page) = page {
                 let (dom, secrets) = page.dom().await?;
                 if let Some(element) = backend_of(r#ref).and_then(|at| dom.element(at)) {
-                    intent.on = element.control().label();
+                    intent.on = element.control().label_without(&page.known());
                     let secret = secrets.contains(&element.backend());
                     intent.needs = match request {
                         Request::Click { .. } => pressing(element),
@@ -240,6 +241,13 @@ pub(crate) async fn intend(
                 let (dom, _) = page.dom().await?;
                 intent.needs = keying(focused(page, &dom).await?, key);
             }
+        }
+    }
+    if let Some(page) = page {
+        let known = page.known();
+        if !known.is_empty() {
+            intent.on = known.scrub(&intent.on).into_owned();
+            intent.at = known.scrub(&intent.at).into_owned();
         }
     }
     Ok(intent)
@@ -344,7 +352,7 @@ pub(crate) async fn perform(
                     at_now(page, "Chosen.", None).await?
                 }
                 options => Done {
-                    page: Some(options.to_string()),
+                    page: Some(page.known().scrub(&options.to_string()).into_owned()),
                     ..Done::failed("There is no such option. These there are:")
                 },
             }
@@ -366,6 +374,8 @@ async fn at_now(page: &Page, ours: &str, part: Option<usize>) -> Result<Done, Br
         outside.push_str("\nThe page showed a dialog: ");
         outside.push_str(&said);
     }
+    // Dialogs and titles are words of the page too.
+    let mut outside = page.known().scrub(&outside).into_owned();
     if let Some(part) = part {
         outside.push('\n');
         outside.push_str(&read::part(&page.outline().await?, part));
@@ -374,6 +384,11 @@ async fn at_now(page: &Page, ours: &str, part: Option<usize>) -> Result<Done, Br
         page: Some(outside),
         ..Done::said(ours)
     })
+}
+
+/// Where the page is and what it shows, as a tool reads it.
+pub(crate) async fn reading(page: &Page) -> Result<String, BrowserError> {
+    Ok(at_now(page, "", Some(1)).await?.page.unwrap_or_default())
 }
 
 /// An address with the values of what reads as a password or a code taken out: a form may send
@@ -562,10 +577,25 @@ async fn wait(page: &Page, text: Option<&str>, seconds: Option<u64>) -> Result<D
         sleep(patience).await;
         return Ok(Done::said("Waited."));
     };
-    let shows = format!("document.body?.innerText.includes({})", json!(text));
+    // Where something was written for the person, the text is looked for after it is taken out:
+    // otherwise waiting for a guess would tell whether it is right.
+    let kept_out = !page.known().is_empty();
+    let shows = if kept_out {
+        "document.body?.innerText".to_owned()
+    } else {
+        format!("document.body?.innerText.includes({})", json!(text))
+    };
     let until = Instant::now() + patience;
     loop {
-        if page.evaluate(shows.clone()).await?["value"] == true {
+        let value = &page.evaluate(shows.clone()).await?["value"];
+        let found = if kept_out {
+            value
+                .as_str()
+                .is_some_and(|shown| page.known().scrub(shown).contains(text))
+        } else {
+            *value == true
+        };
+        if found {
             return Ok(Done::said("It is on the page."));
         }
         if Instant::now() >= until {
@@ -575,28 +605,111 @@ async fn wait(page: &Page, text: Option<&str>, seconds: Option<u64>) -> Result<D
     }
 }
 
-/// With every field of the person hidden, and every frame of another site, which may hold one.
+/// With every field of the person hidden, every frame of another site, which may hold one, and
+/// every place that says a kept value. Done through the protocol, which no script of the page
+/// stands in the way of, and checked after: a picture that could show one is not given.
 async fn picture(page: &Page) -> Result<Done, BrowserError> {
     let (dom, secrets) = page.dom().await?;
     let frames = dom
         .elements()
         .filter(|one| one.name() == "IFRAME" && !one.has_document())
         .map(Element::backend);
+    let mut hide: Vec<_> = secrets.iter().copied().chain(frames).collect();
+    let known = page.known();
+    if !known.is_empty() {
+        let Some(holders) = read::holders(&page.trees().await?, &secrets, &known) else {
+            return Ok(Done::failed(WITHHELD));
+        };
+        for holder in holders {
+            let element = dom.element(holder).and_then(|found| {
+                found
+                    .and_ancestors()
+                    .find(|one| !one.name().starts_with('#'))
+            });
+            let Some(element) = element else {
+                return Ok(Done::failed(WITHHELD));
+            };
+            hide.push(element.backend());
+        }
+    }
     let mut hidden = Vec::new();
-    for backend in secrets.iter().copied().chain(frames) {
-        // Failing means it left the page, and is not in the picture either.
-        if let Ok(before) = page.on_node(backend, HIDE, Value::Null).await {
-            hidden.push((backend, before));
+    let mut shown = false;
+    // One that left the page is not in the picture either.
+    for backend in hide.into_iter().filter(|&one| dom.element(one).is_some()) {
+        match unsee(page, backend).await {
+            Ok(unseen) => hidden.push(unseen),
+            Err(_) => shown = true,
         }
     }
     let taken = page.picture().await;
-    for (backend, before) in hidden {
-        let _ = page.on_node(backend, SHOW, before).await;
+    for unseen in hidden {
+        shown |= !unseen.still(page).await;
+        unseen.restore(page).await;
+    }
+    if shown && !known.is_empty() {
+        return Ok(Done::failed(WITHHELD));
     }
     Ok(Done {
         picture: Some(taken?),
         ..Done::said("The picture of the page.")
     })
+}
+
+/// An element left out of a picture, and the style it had.
+struct Unseen {
+    node: Value,
+    before: Option<String>,
+    set: String,
+}
+
+async fn style_of(page: &Page, node: &Value) -> Result<Option<String>, BrowserError> {
+    let answered = page
+        .call("DOM.getAttributes", json!({"nodeId": node}))
+        .await?;
+    let attributes = answered["attributes"].as_array().into_iter().flatten();
+    let pairs: Vec<_> = attributes.collect();
+    Ok(pairs
+        .chunks(2)
+        .find(|pair| pair[0] == "style")
+        .and_then(|pair| pair.get(1)?.as_str().map(str::to_owned)))
+}
+
+async fn unsee(page: &Page, backend: i64) -> Result<Unseen, BrowserError> {
+    let mut pushed = page
+        .call(
+            "DOM.pushNodesByBackendIdsToFrontend",
+            json!({"backendNodeIds": [backend]}),
+        )
+        .await?;
+    let node = pushed["nodeIds"][0].take();
+    let before = style_of(page, &node).await?;
+    let set = format!("{}{UNSEEN}", before.as_deref().unwrap_or_default());
+    let style = json!({"nodeId": node, "name": "style", "value": set});
+    page.call("DOM.setAttributeValue", style).await?;
+    Ok(Unseen { node, before, set })
+}
+
+impl Unseen {
+    /// Whether the page left it as it was set.
+    async fn still(&self, page: &Page) -> bool {
+        let style = style_of(page, &self.node).await;
+        // The browser may write the style anew, so what is looked for is what hides it.
+        style.is_ok_and(|style| style.as_deref() == Some(&self.set))
+    }
+
+    async fn restore(self, page: &Page) {
+        // Failing means it left the page.
+        let _ = match self.before {
+            Some(before) => {
+                let style = json!({"nodeId": self.node, "name": "style", "value": before});
+                page.call("DOM.setAttributeValue", style).await
+            }
+            None => {
+                let style = json!({"nodeId": self.node, "name": "style"});
+                page.call("DOM.removeAttribute", style).await
+            }
+        };
+    }
 }
 
 /// Refuses files again once dropped, also when the person takes over halfway: a page could leave
@@ -607,6 +720,28 @@ impl Drop for NoMoreDownloads<'_> {
     fn drop(&mut self) {
         let refused = json!({"behavior": "deny"});
         self.0.tell(None, "Browser.setDownloadBehavior", refused);
+    }
+}
+
+/// What is said of a file that came, which goes if it holds a value written for the person: the
+/// bot reads the files of its folder.
+async fn kept_file(page: &Page, into: &Path, name: &str) -> Done {
+    let known = page.known();
+    if !known.is_empty() {
+        let file = into.join(name);
+        let holds = match tokio::fs::read(&file).await {
+            Ok(bytes) => known.is_in_bytes(&bytes),
+            Err(_) => true,
+        };
+        if holds {
+            // Failing means it was not there to be read.
+            let _ = tokio::fs::remove_file(&file).await;
+            return Done::failed("The file holds a kept value, so it was not kept.");
+        }
+    }
+    Done {
+        page: Some(format!("{DOWNLOADS}/{}", known.scrub(name))),
+        ..Done::said("The file was kept:")
     }
 }
 
@@ -658,10 +793,7 @@ async fn download(
                         }
                         match event.params["state"].as_str() {
                             Some("completed") => {
-                                return Done {
-                                    page: Some(format!("{DOWNLOADS}/{name}")),
-                                    ..Done::said("The file was kept:")
-                                };
+                                return kept_file(page, &into, &name).await;
                             }
                             Some("canceled") => return Done::failed("The download stopped."),
                             _ => {}

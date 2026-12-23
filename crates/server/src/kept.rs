@@ -1,0 +1,63 @@
+//! What a person asks about what they keep to be written into pages, and what they write in the
+//! forms of the requests. Everything here is of whoever asks, never of another.
+
+use anarchy_core::CoreError;
+
+use crate::{
+    session::Session,
+    wire::{Command, Payload},
+};
+
+impl Session {
+    /// What changes what is kept answers with how it stands after.
+    pub(crate) async fn kept(&self, command: Command) -> Result<Option<Payload>, CoreError> {
+        let core = &self.app.core;
+        let person = self.who.person.clone();
+        let by = self.who.other_than_owner();
+        match command {
+            Command::PutSitePassword {
+                id,
+                site,
+                user,
+                password,
+                agent_ids,
+            } => {
+                core.put_site_password(person.clone(), id, &site, &user, password, agent_ids)
+                    .await?;
+            }
+            Command::RemoveSitePassword { id } => {
+                core.remove_site_password(person.clone(), id).await?;
+            }
+            Command::ImportSitePasswords { entries } => {
+                core.import_site_passwords(person.clone(), entries).await?;
+            }
+            Command::PutCard {
+                number,
+                holder,
+                expiry,
+            } => {
+                core.put_card(person.clone(), &number, &holder, &expiry)
+                    .await?;
+            }
+            Command::RemoveCard => core.remove_card(person.clone()).await?,
+            Command::PutPersonalData { data } => {
+                core.put_personal_data(person.clone(), data).await?;
+            }
+            Command::WriteSignIn {
+                approval_id,
+                user,
+                password,
+                keep,
+            } => {
+                core.sign_in(approval_id, &user, password, keep, by).await?;
+                return Ok(None);
+            }
+            Command::WritePayment { approval_id, code } => {
+                core.pay(approval_id, code, by).await?;
+                return Ok(None);
+            }
+            _ => {}
+        }
+        Ok(Some(Payload::Kept(core.kept_for_pages(person).await?)))
+    }
+}

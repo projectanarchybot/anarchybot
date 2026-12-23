@@ -31,6 +31,8 @@ use crate::{
     AT_ONCE, Browsers, Direction, Done, IDLE, LocalPorts, Request, Seen, Setup, Use, find,
 };
 
+mod filling;
+
 const FORM: &str = r#"<title>Orders</title><h1>Orders</h1>
 <a href="/next">Next page</a>
 <label>Name <input id="name"></label>
@@ -151,7 +153,11 @@ fn browsers(profiles: &Path, ports: Vec<u16>) -> Result<Arc<Browsers>> {
 
 impl Ground {
     async fn new() -> Result<Self> {
-        let port = site().await?;
+        Self::on(site().await?)
+    }
+
+    /// Browsers whose project is the site on `port`.
+    fn on(port: u16) -> Result<Self> {
         let folder = tempfile::tempdir()?;
         let browsers = browsers(&folder.path().join("profiles"), vec![port])?;
         Ok(Self {

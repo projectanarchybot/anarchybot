@@ -2,6 +2,7 @@
 //! one use, answering only to the person who typed it. Everything else is ignored in silence.
 
 use std::{
+    borrow::Cow,
     collections::HashSet,
     sync::{Arc, MutexGuard, PoisonError},
     time::{Duration, Instant},
@@ -9,7 +10,7 @@ use std::{
 
 use anarchy_store::{
     Answer, ApprovalId, Asked, ConnectorError, ConversationId, ItemId, Language, MessageId,
-    PersonId, StoreError, TELEGRAM, TelegramLink, TelegramMessage, Way,
+    PersonId, StepKind, StoreError, TELEGRAM, TelegramLink, TelegramMessage, Way,
 };
 use anarchy_tools::{
     Bot, Button, Incoming, Press, TelegramError, Update, fits, text::is_hidden, within_limit,
@@ -100,8 +101,12 @@ fn new_code() -> Result<Code, CoreError> {
 /// decide.
 pub(super) fn asked_for(asked: &Asked) -> String {
     let approval = &asked.approval;
-    let text = approval.command.as_ref().unwrap_or(&approval.target);
-    visible(text)
+    let text = match (&approval.command, approval.kind) {
+        // What is paid says nothing without where.
+        (Some(amount), StepKind::Pay) => Cow::Owned(format!("{} · {amount}", approval.target)),
+        (command, _) => Cow::Borrowed(command.as_ref().unwrap_or(&approval.target)),
+    };
+    visible(&text)
 }
 
 pub(super) fn visible(text: &str) -> String {
@@ -456,7 +461,14 @@ impl Inner {
             (Some(approval_id), Kind::Request) => {
                 let words = words::of(language);
                 let (text, whole) = request_text(&notice.who, &notice.about_in(words), language);
-                let buttons = if whole {
+                let asked = self.store.waiting_request(approval_id.clone()).await?;
+                // What has to be written is only answered in the app: from here it is refused.
+                let written = asked.is_some_and(|(_, asked)| {
+                    matches!(asked.approval.kind, StepKind::SignIn | StepKind::Pay)
+                });
+                let buttons = if written {
+                    vec![button(words.refuse, approval_id, 'r')]
+                } else if whole {
                     let ways = self.store.ways_asked(approval_id.clone()).await?;
                     request_buttons(approval_id, &ways, words)
                 } else {

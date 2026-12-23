@@ -12,7 +12,7 @@ use std::path::{Component, Path, PathBuf};
 #[cfg(all(test, windows))]
 pub(crate) use system::junction;
 
-use anarchy_engine::{Action, Deed, Needs};
+use anarchy_engine::{Action, Deed, Needs, SiteAsk};
 use anarchy_store::{Autonomy, Tools};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -106,7 +106,7 @@ pub(crate) fn judge(
         Action::Read { .. } | Action::Search { .. } | Action::Write { .. } => tools.files,
         Action::Command { .. } => tools.commands,
         Action::Fetch { .. } | Action::WebSearch { .. } => tools.web,
-        Action::Browser { .. } => tools.browser,
+        Action::Browser { .. } | Action::Site { .. } => tools.browser,
         // Giving an agent a connector or a secret is what turns these on.
         Action::Connector { .. }
         | Action::SecretRequest { .. }
@@ -131,6 +131,9 @@ pub(crate) fn judge(
         _ if autonomy == Autonomy::Read => Verdict::Refuse(READS_ONLY),
         // Nothing leaves without a yes, at any level.
         Action::Outside { .. } => Verdict::Ask,
+        // What the person keeps for a site goes by itself once they said who uses it. A purchase
+        // and what they have to write are asked at every level.
+        Action::Site { ask, .. } => allow_if(*ask == SiteAsk::Nothing),
         Action::Write { paths } => {
             let open = !paths.is_empty()
                 && paths
