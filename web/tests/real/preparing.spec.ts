@@ -1,6 +1,6 @@
 import { expect } from '@playwright/test'
 import { heading, makeBot, press, toStep } from '../preparing'
-import { composer, enter, RealServer, test } from './server'
+import { bringIn, composer, enter, RealServer, test } from './server'
 
 test('the preparing is where it was left, after closing and on a phone brought in', async ({ page, server, browser }) => {
   await page.goto(server.link)
@@ -36,17 +36,7 @@ test('someone invited to a server with no bot goes straight to making theirs', a
   await press(page, 'Entrar sem criar')
   await page.evaluate(() => (location.hash = '#/configuracoes'))
   await page.getByRole('switch', { name: 'Modo avançado' }).check()
-  await page.evaluate(() => (location.hash = '#/configuracoes/pessoas'))
-  await page.getByRole('textbox', { name: 'Nome ou e-mail' }).fill('bia@exemplo.com')
-  await page.getByRole('button', { name: 'Criar convite' }).click()
-  const link = await page.locator('code', { hasText: '#invite=' }).textContent()
-
-  const context = await browser.newContext()
-  const bia = await context.newPage()
-  await bia.goto(link ?? '')
-  await bia.getByRole('textbox', { name: 'Nome' }).fill('Bia')
-  await bia.getByRole('button', { name: 'Entrar' }).click()
-  await expect(bia).not.toHaveURL(/invite/)
+  const { bia, context } = await bringIn(page, browser)
   await expect(heading(bia, 'Crie o seu primeiro bot')).toBeVisible()
   await expect(bia.getByRole('button', { name: 'Voltar' })).toHaveCount(0)
   await makeBot(bia, 'Duda')

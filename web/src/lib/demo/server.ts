@@ -279,6 +279,7 @@ export class DemoServer implements Connection {
     this.#settings = scene === 'keys' ? keysOnlySettings : emptySettings
     this.#routines = []
     this.#automations = []
+    this.#flows = []
     this.#conversations.clear()
     this.#elsewhere.clear()
   }

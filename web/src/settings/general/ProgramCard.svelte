@@ -73,9 +73,10 @@
       <Rule />
     {/if}
     {#if care}
-      {#if care.autostart !== undefined}
+      {const known = $derived(care)}
+      {#if known.autostart !== undefined}
         <ItemRow title={words.start.name} detail={words.start.help} wrap>
-          {#snippet end()}<AutostartSwitch {care} label={words.start.name} onchange={(kept) => (care = kept)} />{/snippet}
+          {#snippet end()}<AutostartSwitch care={known} label={words.start.name} onchange={(kept) => (care = kept)} />{/snippet}
         </ItemRow>
       {/if}
       <ItemRow title={words.folder} detail={care.folder} wrap>

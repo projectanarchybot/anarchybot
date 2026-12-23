@@ -8,8 +8,7 @@ use std::{
 };
 
 use anarchy_core::{
-    Accepted, Along, CoreError, NewAssistant, NewBot, OpenConversation, READY_BOTS, Request,
-    Secret, Who,
+    Accepted, Along, CoreError, NewAssistant, OpenConversation, READY_BOTS, Request, Secret, Who,
 };
 use anarchy_store::{
     AgentId, BrowserId, Choices, ConnectorId, ConversationId, Engine, ItemFilter, LongView,

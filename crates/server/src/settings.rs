@@ -103,6 +103,7 @@ async fn read_shared(app: &App, who: &Who) -> Result<Settings, CoreError> {
             .collect(),
         secrets: Vec::new(),
         backup: BackupReport {
+            daily: false,
             at: None,
             bytes: None,
             days: Vec::new(),

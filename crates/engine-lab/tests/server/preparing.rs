@@ -38,9 +38,7 @@ async fn whoever_makes_their_first_bot_has_it_as_their_main_one() -> Result<()> 
     let mut owner = running.tab().await?;
     let key = json!({"type": "setKey", "engine": "claude", "key": "sk-test-0123456789abcdef"});
     owner.settings(key).await?;
-    let cookie = running.joined(&mut owner, "Bia", "member").await?;
-    let (mut member, me) = running.greeted(&cookie).await?;
-    let member_id = me["id"].as_str().context("no id")?.to_owned();
+    let (mut member, member_id) = running.member(&mut owner, "Bia").await?;
 
     let theirs = new_id();
     member.done(start_assistant(&theirs, &new_id())).await?;

@@ -34,7 +34,7 @@
   {note}
   failure={failure ?? server.moving.failure ?? server.looking.failure}
   back={back && step > 0 ? () => void server.go(step - 1) : undefined}
-  next={{ label: words.next, busy: server.moving.busy, ...next }}
+  next={{ ...next, label: next.label ?? words.next, busy: next.busy || server.moving.busy }}
   {extra}
   {end}
   {stacked}

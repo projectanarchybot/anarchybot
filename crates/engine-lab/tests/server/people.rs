@@ -46,6 +46,13 @@ impl Running {
         Ok((tab, welcome["me"].clone()))
     }
 
+    /// Somebody taking part, with a tab open, and their id.
+    pub(super) async fn member(&self, owner: &mut Tab, name: &str) -> Result<(Tab, String)> {
+        let cookie = self.joined(owner, name, "member").await?;
+        let (tab, me) = self.greeted(&cookie).await?;
+        Ok((tab, me["id"].as_str().context("no id")?.to_owned()))
+    }
+
     /// A server with Bia taking part and a tab of theirs open.
     pub(super) async fn with_bia() -> Result<Joined> {
         let running = Self::start().await?;

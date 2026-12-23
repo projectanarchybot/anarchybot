@@ -6,7 +6,7 @@ import { copyFile, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
-import { test as base, expect, type Page } from '@playwright/test'
+import { test as base, expect, type Browser, type BrowserContext, type Page } from '@playwright/test'
 
 /** Where cargo leaves the programs. */
 export const PROGRAMS = resolve(process.env.PROGRAMS ?? '../target/debug')
@@ -196,4 +196,20 @@ export async function slowly(page: Page, server: RealServer): Promise<void> {
   await createAgent(page, 'Nina')
   await begin(page, 'slow')
   await expect(page.locator('article').last()).toContainText('...')
+}
+
+/** Invites Bia from the settings of the owner, who comes in by the link in a browser of their own. */
+export async function bringIn(page: Page, browser: Browser): Promise<{ bia: Page; context: BrowserContext }> {
+  await page.evaluate(() => (location.hash = '#/configuracoes/pessoas'))
+  await page.getByRole('textbox', { name: 'Nome ou e-mail' }).fill('bia@exemplo.com')
+  await page.getByRole('button', { name: 'Criar convite' }).click()
+  const link = await page.locator('code', { hasText: '#invite=' }).textContent()
+
+  const context = await browser.newContext()
+  const bia = await context.newPage()
+  await bia.goto(link ?? '')
+  await bia.getByRole('textbox', { name: 'Nome' }).fill('Bia')
+  await bia.getByRole('button', { name: 'Entrar' }).click()
+  await expect(bia).not.toHaveURL(/invite/)
+  return { bia, context }
 }

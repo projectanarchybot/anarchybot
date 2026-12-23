@@ -11,9 +11,7 @@ fn chosen_persona() -> Value {
 async fn each_person_has_their_own_mode() -> Result<()> {
     let running = Running::start().await?;
     let mut owner = running.tab().await?;
-    let cookie = running.joined(&mut owner, "Bia", "member").await?;
-    let (mut member, me) = running.greeted(&cookie).await?;
-    let member_id = me["id"].as_str().context("no id")?.to_owned();
+    let (mut member, member_id) = running.member(&mut owner, "Bia").await?;
 
     owner
         .done(json!({"type": "setMode", "advanced": true}))
