@@ -985,15 +985,22 @@ impl Session {
             Command::Start { .. }
             | Command::Older { .. }
             | Command::Settings
+            | Command::Tools { .. }
+            | Command::InstallTool { .. }
             | Command::SetKey { .. }
             | Command::Connect { .. }
             | Command::PutAccount { .. }
             | Command::UseAccount { .. }
             | Command::RemoveAccount { .. }
+            | Command::RemoveTool { .. }
+            | Command::UpdateTool { .. }
             | Command::SetAccountChoices { .. }
+            | Command::SetNewBot { .. }
             | Command::PutProvider { .. }
             | Command::RemoveProvider { .. }
             | Command::TestProvider { .. }
+            | Command::TryTool { .. }
+            | Command::SaveTool { .. }
             | Command::PutSecret { .. }
             | Command::RemoveSecret { .. }
             | Command::PutConnector { .. }
@@ -1002,6 +1009,7 @@ impl Session {
             | Command::FinishSignIn { .. }
             | Command::SignOut { .. }
             | Command::BackUp
+            | Command::StopInstalling
             | Command::EndSession { .. }
             | Command::WholeFile { .. }
             | Command::Assemble { .. }
@@ -1014,14 +1022,6 @@ impl Session {
             | Command::VoiceInstall
             | Command::VoiceCancel
             | Command::VoiceRemove
-            | Command::Tools { .. }
-            | Command::InstallTool { .. }
-            | Command::UpdateTool { .. }
-            | Command::StopInstalling
-            | Command::RemoveTool { .. }
-            | Command::TryTool { .. }
-            | Command::SaveTool { .. }
-            | Command::SetNewBot { .. }
             | Command::Subscribe { .. }
             | Command::Unsubscribe
             | Command::SetNotices { .. }

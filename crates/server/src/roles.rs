@@ -155,6 +155,7 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::DisconnectTelegram
         | Command::FinishSignIn { .. }
         | Command::Folders { .. }
+        | Command::InstallTool { .. }
         | Command::Invite { .. }
         | Command::InviteLink { .. }
         | Command::NewCode
@@ -171,13 +172,16 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::RemovePerson { .. }
         | Command::RemoveProvider { .. }
         | Command::RemoveSecret { .. }
+        | Command::RemoveTool { .. }
         | Command::Rename { .. }
         | Command::ResizeTerminal { .. }
+        | Command::SaveTool { .. }
         | Command::SetAccountChoices { .. }
         | Command::SetDayLimit { .. }
         | Command::SetKeptPercent { .. }
         | Command::SetKey { .. }
         | Command::SetLimit { .. }
+        | Command::SetNewBot { .. }
         | Command::SetNoticeText { .. }
         | Command::SetNotices { .. }
         | Command::SetRole { .. }
@@ -186,20 +190,16 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::SignIn { .. }
         | Command::SignOut { .. }
         | Command::SkillFolder { .. }
+        | Command::StopInstalling
         | Command::Terminals
         | Command::TestProvider { .. }
+        | Command::Tools { .. }
+        | Command::TryTool { .. }
+        | Command::UpdateTool { .. }
         | Command::UseAccount { .. }
         | Command::VoiceCancel
         | Command::VoiceInstall
-        | Command::VoiceRemove
-        | Command::Tools { .. }
-        | Command::InstallTool { .. }
-        | Command::UpdateTool { .. }
-        | Command::StopInstalling
-        | Command::RemoveTool { .. }
-        | Command::TryTool { .. }
-        | Command::SaveTool { .. }
-        | Command::SetNewBot { .. } => Role::Owner,
+        | Command::VoiceRemove => Role::Owner,
     }
 }
 
