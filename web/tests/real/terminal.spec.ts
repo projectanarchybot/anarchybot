@@ -13,7 +13,8 @@ test('a command runs in a shell of the project, and what it wrote is there after
   await expect(page.getByRole('textbox', { name: 'Comando do terminal' })).toBeFocused()
 
   // Written in two parts, so that what is typed is not taken for what the command wrote.
-  await page.keyboard.type("echo mar''ker; basename \"$PWD\"\n")
+  const where = process.platform === 'win32' ? 'Split-Path -Leaf $PWD' : 'basename "$PWD"'
+  await page.keyboard.type(`echo mar''ker; ${where}\n`)
   await expect(written).toContainText('marker')
   await expect(written).toContainText('loja')
 

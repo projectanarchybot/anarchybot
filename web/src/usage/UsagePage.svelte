@@ -1,7 +1,8 @@
 <script lang="ts">
   import { narrow, useApp } from '../lib/app.svelte'
   import { now } from '../lib/clock.svelte'
-  import { monthTitle, plain, usd } from '../lib/format'
+  import { plain, usd } from '../lib/format'
+  import { monthTitle } from '../lib/page-format'
   import { latest } from '../lib/latest.svelte'
   import type { Workspace } from '../lib/protocol'
   import { APPS } from '../lib/route'

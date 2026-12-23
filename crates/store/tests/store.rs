@@ -15,14 +15,12 @@ mod memory;
 #[path = "store/team.rs"]
 mod team;
 
-use std::os::unix::fs::MetadataExt;
-
 use anarchy_store::{
     AgentId, AgentTurn, Answer, Approval, ApprovalId, Ask, Attachment, AttachmentId,
     AttachmentKind, Color, Conversation, ConversationId, Engine, Exact, Failure, FailureKind, Line,
     MessageId, NewMessage, Next, Page, PersonId, Profile, Project, ProjectId, Sent, Shape,
-    StartedTurn, Step, StepKind, StepStatus, Store, StoreError, TurnEnd, TurnResult, TurnState,
-    Usage, backups, restore,
+    StartedTurn, Step, StepKind, StepStatus, Store, StoreError, Times, TurnEnd, TurnResult,
+    TurnState, Usage, backups, restore,
 };
 use anyhow::{Context, Result, bail};
 use tempfile::TempDir;
@@ -67,6 +65,7 @@ fn end(text: &str, result: TurnResult) -> TurnEnd {
         usage: Usage::default(),
         retried: false,
         down: None,
+        spent: Times::default(),
     }
 }
 
@@ -578,13 +577,15 @@ async fn a_change_that_fails_leaves_nothing_behind() -> Result<()> {
 
 #[tokio::test]
 async fn only_one_server_and_only_its_owner_can_open_it() -> Result<()> {
-    use std::os::unix::fs::PermissionsExt;
-
     let fixture = Fixture::new().await?;
     let path = fixture.folder.path().join("test.db");
 
     assert!(matches!(Store::open(&path), Err(StoreError::InUse)));
+    // Elsewhere a file is as private as the folder it is in.
+    #[cfg(unix)]
     for name in ["test.db", "test.db-wal"] {
+        use std::os::unix::fs::PermissionsExt;
+
         let mode = std::fs::metadata(fixture.folder.path().join(name))?
             .permissions()
             .mode();
@@ -897,15 +898,9 @@ async fn a_backup_shares_the_files_that_did_not_change() -> Result<()> {
                 .join(attachment.file_name())
         })
         .collect();
-    assert_eq!(
-        std::fs::metadata(&inside[0])?.ino(),
-        std::fs::metadata(&inside[1])?.ino()
-    );
+    assert!(same_file(&inside[0], &inside[1])?);
     // Its own copy, which nothing done to the file in use changes.
-    assert_ne!(
-        std::fs::metadata(&inside[0])?.ino(),
-        std::fs::metadata(&file)?.ino()
-    );
+    assert!(!same_file(&inside[0], &file)?);
     let database = std::fs::metadata(&copies[0].path)?.len();
     assert_eq!(copies[0].bytes, database + 4);
 
@@ -924,3 +919,14 @@ async fn a_backup_shares_the_files_that_did_not_change() -> Result<()> {
     assert_eq!(std::fs::read_to_string(kept)?, "nova");
     Ok(())
 }
+
+/// Whether two names are of one file.
+#[cfg(unix)]
+fn same_file(one: &std::path::Path, other: &std::path::Path) -> std::io::Result<bool> {
+    use std::os::unix::fs::MetadataExt;
+
+    Ok(std::fs::metadata(one)?.ino() == std::fs::metadata(other)?.ino())
+}
+
+#[cfg(windows)]
+use same_file::is_same_file as same_file;

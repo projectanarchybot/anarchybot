@@ -2,9 +2,43 @@
 
 use std::{fs, net::TcpListener, path::Path};
 
+use engine_lab::until_stopped;
 use tokio::time::sleep;
 
 use super::*;
+
+/// What is typed to the shell of each system for the same ends.
+#[cfg(unix)]
+mod typed {
+    pub(super) const ENTER: &str = "\n";
+    pub(super) const WHERE_AM_I: &str = "pwd -P";
+    /// The variables, and what else it was started with.
+    pub(super) const WHAT_IT_HAS: &str = "env; ls -l /proc/$$/fd";
+    pub(super) const HOW_BIG: &str = "sleep 0.2; stty size";
+    pub(super) const NOTHING: &str = "true";
+    pub(super) const A_JOB: &str = "sleep 300 & echo shell=$$; echo job=$!";
+    /// A lot of output, then a file, then a word.
+    pub(super) const FLOOD: &str =
+        "head -c 1000000 /dev/zero | tr '\\0' a; touch written; echo fin''ished";
+    pub(super) const A_MOMENT: &str = "sleep 0.5";
+}
+
+#[cfg(windows)]
+mod typed {
+    pub(super) const ENTER: &str = "\r";
+    pub(super) const WHERE_AM_I: &str = "(Get-Location).Path";
+    pub(super) const WHAT_IT_HAS: &str =
+        "Get-ChildItem env: | ForEach-Object { $_.Name + '=' + $_.Value }";
+    pub(super) const HOW_BIG: &str = "Start-Sleep -Milliseconds 200; \
+        \"$($Host.UI.RawUI.WindowSize.Height) $($Host.UI.RawUI.WindowSize.Width)\"";
+    pub(super) const NOTHING: &str = "$null";
+    /// A program with a window of its own, out of reach of the console.
+    pub(super) const A_JOB: &str = "$job = Start-Process -PassThru -WindowStyle Hidden ping \
+        -ArgumentList '-n', '300', '127.0.0.1'; echo \"shell=$PID\"; echo \"job=$($job.Id)\"";
+    pub(super) const FLOOD: &str = "1..10000 | ForEach-Object { 'a' * 100 }; \
+        New-Item written -ItemType File | Out-Null; echo fin''ished";
+    pub(super) const A_MOMENT: &str = "Start-Sleep -Milliseconds 500";
+}
 
 /// The most output the server gives a browser that says it showed none, and the most it keeps.
 const MOST_HELD: usize = 256 * 1024;
@@ -108,7 +142,7 @@ impl Line {
     }
 
     async fn type_in(&mut self, command: &str) -> Result<()> {
-        let typed = format!("{command}\n").into_bytes();
+        let typed = format!("{command}{}", typed::ENTER).into_bytes();
         Ok(self.socket.send(Message::Binary(typed.into())).await?)
     }
 
@@ -159,7 +193,7 @@ impl Tab {
 
     pub(super) async fn open_terminal(&mut self) -> Result<String> {
         let frames = self
-            .done(json!({"type": "openTerminal", "cols": 80, "rows": 24}))
+            .done(json!({"type": "openTerminal", "cols": 200, "rows": 24}))
             .await?;
         let reply = frames.last().context("no reply")?;
         let opened = reply["terminals"]["opened"].as_str();
@@ -175,33 +209,17 @@ impl Tab {
 
 /// The number that follows `name=` in what a shell wrote.
 fn number(written: &str, name: &str) -> Result<u32> {
-    let found = written.lines().find_map(|line| {
-        let (_, value) = line.split_once(&format!("{name}="))?;
-        value.trim().parse().ok()
+    let name = format!("{name}=");
+    let found = written.split(&name).skip(1).find_map(|after| {
+        let digits: String = after.chars().take_while(char::is_ascii_digit).collect();
+        digits.parse().ok()
     });
     found.with_context(|| format!("no {name} in {written}"))
 }
 
-/// Whether a process still runs. A zombie only waits to be collected.
-fn runs(process: u32) -> bool {
-    let stat = fs::read_to_string(format!("/proc/{process}/stat")).unwrap_or_default();
-    stat.rsplit_once(')')
-        .is_some_and(|(_, rest)| !rest.trim_start().starts_with('Z'))
-}
-
-async fn all_gone(processes: &[u32]) -> Result<()> {
-    timeout(PATIENCE, async {
-        while processes.iter().any(|process| runs(*process)) {
-            sleep(Duration::from_millis(20)).await;
-        }
-    })
-    .await
-    .with_context(|| format!("left behind: {processes:?}"))
-}
-
 /// A shell and a job of its own, which an interactive shell puts in another group.
 async fn with_a_job(line: &mut Line) -> Result<[u32; 2]> {
-    let written = line.run("sleep 300 & echo shell=$$; echo job=$!").await?;
+    let written = line.run(typed::A_JOB).await?;
     Ok([number(&written, "shell")?, number(&written, "job")?])
 }
 
@@ -214,17 +232,17 @@ async fn a_shell_of_the_project_with_nothing_of_the_server() -> Result<()> {
         mut line,
     } = Open::start().await?;
 
-    let folder = fs::canonicalize(running.folders.root.path().join("project"))?;
-    let written = line.run("pwd -P").await?;
+    let folder = canonicalize(&running.folders.root.path().join("project"))?;
+    let written = line.run(typed::WHERE_AM_I).await?;
     assert!(written.contains(&folder.display().to_string()), "{written}");
     // Cargo gives this program variables of its own, which stand for those of the server.
-    let written = line.run("env; ls -l /proc/$$/fd").await?;
+    let written = line.run(typed::WHAT_IT_HAS).await?;
     let data = running.folders.root.path().join("data");
     assert!(!written.contains("CARGO"), "{written}");
     assert!(!written.contains(&data.display().to_string()), "{written}");
     tab.done(json!({"type": "resizeTerminal", "id": id, "cols": 100, "rows": 30}))
         .await?;
-    line.run("sleep 0.2; stty size").await?;
+    line.run(typed::HOW_BIG).await?;
     line.until_shown("30 100").await?;
 
     // A reload reads again what was shown.
@@ -271,7 +289,7 @@ async fn only_the_browser_that_opened_it_reaches_it() -> Result<()> {
         .await?;
 
     assert_eq!(tab.terminals().await?["list"], json!([id]));
-    running.line(&id).await?.run("true").await?;
+    running.line(&id).await?.run(typed::NOTHING).await?;
     running.server.shutdown().await;
     Ok(())
 }
@@ -289,20 +307,20 @@ async fn closing_leaves_nothing_behind() -> Result<()> {
     tab.done(json!({"type": "closeTerminal", "id": id})).await?;
 
     line.closed().await?;
-    all_gone(&processes).await?;
+    until_stopped(&processes).await?;
     // One whose shell ends by itself leaves the list, and takes its jobs along.
     let id = tab.open_terminal().await?;
     let mut line = running.line(&id).await?;
     let processes = with_a_job(&mut line).await?;
     line.type_in("exit").await?;
     line.closed().await?;
-    all_gone(&processes).await?;
+    until_stopped(&processes).await?;
     assert_eq!(tab.terminals().await?["list"], json!([]));
 
     let id = tab.open_terminal().await?;
     let processes = with_a_job(&mut running.line(&id).await?).await?;
     running.server.shutdown().await;
-    all_gone(&processes).await
+    until_stopped(&processes).await
 }
 
 #[tokio::test]
@@ -317,7 +335,7 @@ async fn an_ended_session_loses_its_terminals() -> Result<()> {
     tab.end_the_other_session().await?;
 
     line.closed().await?;
-    all_gone(&processes).await?;
+    until_stopped(&processes).await?;
     assert!(running.line_of(&id, &other).await.is_err());
     running.server.shutdown().await;
     Ok(())
@@ -351,9 +369,7 @@ async fn output_nobody_takes_stops_the_program_that_writes_it() -> Result<()> {
         ..
     } = Open::start().await?;
     let done = running.folders.root.path().join("project/written");
-    let flood = "head -c 1000000 /dev/zero | tr '\\0' a; touch written; echo fin''ished";
-
-    line.type_in(flood).await?;
+    line.type_in(typed::FLOOD).await?;
     let mut held = Vec::new();
     while let Ok(piece) = timeout(Duration::from_secs(1), line.piece()).await {
         held.push(piece?.context("closed")?.len());
@@ -372,7 +388,8 @@ async fn output_nobody_takes_stops_the_program_that_writes_it() -> Result<()> {
 
     // With nobody there at all, it goes on, and only the end of it is kept.
     fs::remove_file(&done)?;
-    line.type_in(&format!("sleep 0.5; {flood}")).await?;
+    line.type_in(&format!("{}; {}", typed::A_MOMENT, typed::FLOOD))
+        .await?;
     drop(line);
     timeout(PATIENCE, async {
         while !done.exists() {
@@ -405,7 +422,7 @@ async fn turned_off_there_is_none() -> Result<()> {
         json!({"on": false, "needsCode": false})
     );
     line.closed().await?;
-    all_gone(&processes).await?;
+    until_stopped(&processes).await?;
     let open = json!({"type": "openTerminal", "cols": 80, "rows": 24});
     assert_eq!(tab.refusal(open.clone()).await?.1, "terminalOff");
     tab.settings(json!({"type": "setTerminal", "on": true}))

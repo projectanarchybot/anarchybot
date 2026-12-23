@@ -5,7 +5,6 @@ use std::{
     fs,
     future::Future,
     io::{self, Read, Write},
-    os::unix::fs::OpenOptionsExt,
     path::{Path, PathBuf},
     sync::{
         Arc, Mutex, MutexGuard, PoisonError,
@@ -13,12 +12,13 @@ use std::{
     },
 };
 
+use anarchy_platform::{files, machine};
 use anarchy_tools::{DownloadError, Http, download};
-use flate2::read::GzDecoder;
 use tokio::sync::mpsc::Sender;
 use tokio_util::sync::CancellationToken;
 
 use crate::{
+    archive,
     catalogue::{File, HEARING, PROGRAM, SPEAKING},
     engine::Engine,
     protocol::{Failure, Part, PartKind, State, Status, Unable},
@@ -67,9 +67,7 @@ impl Installed {
     async fn fetch(&self, cancel: &CancellationToken) -> Result<(), Failure> {
         let program = PROGRAM.ok_or(Failure::Broken)?;
         fs::create_dir_all(&self.folder).map_err(|error| written(&error))?;
-        let free = nix::sys::statvfs::statvfs(&self.folder)
-            .map(|found| found.blocks_available() * found.fragment_size())
-            .map_err(|_| Failure::Disk)?;
+        let free = machine::free_space(&self.folder).map_err(|_| Failure::Disk)?;
         let present: u64 = wanted()
             .filter_map(|file| {
                 let name = self.folder.join(file.name);
@@ -142,23 +140,16 @@ fn written(error: &io::Error) -> Failure {
 
 /// Takes the one program out of its archive, under a name of ours: no path comes from it.
 fn unpack(archive: &Path, into: &Path) -> io::Result<()> {
-    let mut archive = tar::Archive::new(GzDecoder::new(fs::File::open(archive)?));
-    for entry in archive.entries()? {
-        let entry = entry?;
-        let named = entry.path()?.file_name() == Some(PROGRAM_NAME.as_ref());
-        if !named || !entry.header().entry_type().is_file() {
-            continue;
-        }
-        let mut program = fs::File::options()
+    archive::entry(archive, PROGRAM_NAME, &mut |entry| {
+        let mut program = files::private_options()
             .write(true)
             .create(true)
             .truncate(true)
-            .mode(0o700)
             .open(into)?;
         io::copy(&mut entry.take(LARGEST_PROGRAM), &mut program)?;
-        return program.flush();
-    }
-    Err(io::ErrorKind::NotFound.into())
+        files::set_mode(into, 0o700)?;
+        program.flush()
+    })
 }
 
 /// Points the configuration of the model at the files here, so that it asks the network nothing.
@@ -196,18 +187,8 @@ fn unable() -> Option<Unable> {
     if processors < LEAST_PROCESSORS {
         return Some(Unable::Processor);
     }
-    memory().filter(|memory| *memory < LEAST_MEMORY)?;
+    machine::memory().filter(|memory| *memory < LEAST_MEMORY)?;
     Some(Unable::Memory)
-}
-
-/// All the memory of the machine, where it can be told.
-fn memory() -> Option<u64> {
-    let info = fs::read_to_string("/proc/meminfo").ok()?;
-    let line = info
-        .lines()
-        .find_map(|line| line.strip_prefix("MemTotal:"))?;
-    let kilobytes: u64 = line.split_whitespace().next()?.parse().ok()?;
-    Some(kilobytes * 1024)
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {

@@ -7,6 +7,7 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
+anarchy-platform.workspace = true
 rusqlite.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -18,6 +19,10 @@ uuid.workspace = true
 [dev-dependencies]
 anyhow.workspace = true
 tempfile.workspace = true
+
+# Says whether two names are one file, which the standard library tells only on Unix.
+[target.'cfg(windows)'.dev-dependencies]
+same-file = "1"
 
 [lints]
 workspace = true

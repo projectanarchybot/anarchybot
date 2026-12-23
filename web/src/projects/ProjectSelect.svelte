@@ -1,7 +1,7 @@
 <script lang="ts">
   import { useApp } from '../lib/app.svelte'
   import type { Workspace } from '../lib/protocol'
-  import { t } from '../lib/texts'
+  import { t } from '../lib/page-texts'
   import type { IconName } from '../ui/icons'
   import Select from '../ui/Select.svelte'
 

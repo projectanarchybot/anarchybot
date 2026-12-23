@@ -2,11 +2,11 @@
 //! which there are.
 
 use std::{
-    fs::{self, Permissions},
-    io,
-    os::unix::fs::PermissionsExt,
+    fs, io,
     path::{Path, PathBuf},
 };
+
+use anarchy_platform::files;
 
 /// Agents may run as another user than the server, as in Docker: what keeps others away from
 /// the files is the folder they are in, so their own mode does not deny anyone, whatever the
@@ -16,7 +16,7 @@ use std::{
 ///
 /// Fails when the mode cannot be changed.
 pub fn open_to_agents(path: &Path, mode: u32) -> io::Result<()> {
-    fs::set_permissions(path, Permissions::from_mode(mode))
+    files::set_mode(path, mode)
 }
 
 /// Makes the folder of a conversation, and those above it that are missing.

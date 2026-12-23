@@ -6,7 +6,7 @@
 
 <script lang="ts">
   import { now } from '../lib/clock.svelte'
-  import { writtenAt } from '../lib/format'
+  import { writtenAt } from '../lib/page-format'
   import type { Person, PeopleQuestion, Role } from '../lib/protocol'
   import { t } from '../lib/page-texts'
   import { t as first } from '../lib/texts'

@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { shortDay, usd } from '../lib/format'
+  import { usd } from '../lib/format'
+  import { shortDay } from '../lib/page-format'
   import { t } from '../lib/page-texts'
 
   type Props = {

@@ -1,11 +1,12 @@
 import { expect } from '@playwright/test'
-import { begin, createAgent, test, enter } from './server'
+import { begin, createAgent, enter, settled, test } from './server'
 
 test('what was said is found again, and the month tells who answered', async ({ page, server }) => {
   await enter(page, server)
   await createAgent(page, 'Nina')
   await begin(page, 'echo A cobrança saiu uma vez só.')
-  await expect(page.locator('article')).toHaveCount(2)
+  // Only what was saved is searched.
+  await settled(page, 2)
 
   await page.keyboard.press('Control+k')
   await page.getByRole('combobox', { name: 'Buscar nas conversas' }).fill('cobranca sai')

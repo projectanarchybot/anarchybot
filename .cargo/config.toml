@@ -1,3 +1,3 @@
-# Ignora versões publicadas há poucos dias: a maioria dos pacotes maliciosos é removida nesse prazo.
-[registry]
-global-min-publish-age = "7 days"
+# The programs for Windows carry the C runtime, which a new machine may not have.
+[target.'cfg(all(windows, target_env = "msvc"))']
+rustflags = ["-C", "target-feature=+crt-static"]

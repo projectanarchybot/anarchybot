@@ -5,7 +5,6 @@ use std::{
     collections::HashMap,
     io,
     path::PathBuf,
-    process::Stdio,
     sync::{
         Arc, Mutex, MutexGuard, PoisonError,
         atomic::{AtomicUsize, Ordering},
@@ -13,14 +12,14 @@ use std::{
     time::Duration,
 };
 
-use anarchy_engine::inherited_env;
+use anarchy_platform::{Driven, files};
 use serde_json::json;
-use tokio::{process::Command, time::Instant};
+use tokio::time::Instant;
 
 use crate::{
     BrowserError,
     cdp::Cdp,
-    process::Chromium,
+    process::{self, Chromium},
     wall::{LocalPorts, Rule, Wall},
     window::Window,
 };
@@ -179,8 +178,13 @@ impl Browsers {
             Arc::clone(&self.setup.ports),
         ));
         let wall = Wall::start(Arc::clone(&rule)).await?;
-        let (mut chromium, input, output) =
-            Chromium::launch(program, &profile, wall.address, self.setup.sandbox)?;
+        let Driven {
+            tree,
+            input,
+            output,
+            errors,
+        } = process::launch(program, &profile, wall.address, self.setup.sandbox)?;
+        let mut chromium = Chromium::new(tree, errors);
         let cdp = Cdp::start(input, output);
         let ready = async {
             // Windows that pages open are followed.
@@ -263,33 +267,16 @@ impl Browsers {
             self.end(&one).await;
         }
         // In a container the profile is of another user, so it is not removed from here.
-        let erased = Command::new(&self.setup.find)
-            .arg(&self.setup.profiles)
-            .args(["-mindepth", "1", "-maxdepth", "1", "-name", agent])
-            .args(["-exec", "rm", "-rf", "{}", "+"])
-            .env_clear()
-            .envs(inherited_env())
-            .stdin(Stdio::null())
-            .stderr(Stdio::null())
-            .status()
-            .await?;
-        // With no folder of profiles there is nothing to erase.
-        if !erased.success() && tokio::fs::try_exists(&self.setup.profiles).await? {
-            return Err(io::Error::other("the profile could not be erased"));
-        }
-        Ok(())
+        files::erase(&self.setup.find, &self.setup.profiles, agent).await
     }
 }
 
 /// A folder only who runs the server reads.
 async fn private_folder(folder: &std::path::Path) -> io::Result<()> {
-    use std::os::unix::fs::PermissionsExt;
-
-    let made = async {
-        tokio::fs::create_dir_all(folder).await?;
-        tokio::fs::set_permissions(folder, std::fs::Permissions::from_mode(0o700)).await
-    };
-    match made.await {
+    let made = tokio::fs::create_dir_all(folder)
+        .await
+        .and_then(|()| files::set_mode(folder, 0o700));
+    match made {
         // In a container it belongs to whom the browser runs as, who makes it private.
         Err(error) if error.kind() != io::ErrorKind::PermissionDenied => Err(error),
         _ => Ok(()),

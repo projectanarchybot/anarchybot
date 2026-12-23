@@ -29,16 +29,15 @@ mod wire;
 mod workspace;
 
 use std::{
-    fs::DirBuilder,
     future::Future,
     net::{IpAddr, SocketAddr},
-    os::unix::fs::DirBuilderExt,
     path::{self, Path, PathBuf},
     sync::Arc,
     time::Duration,
 };
 
 use anarchy_core::{AccountFolders, Core, Settings, Vault, files_in, now};
+use anarchy_platform::{files::create_private_folder, program};
 use anarchy_store::Store;
 use anyhow::{Context, Result, ensure};
 use axum::{
@@ -500,7 +499,7 @@ pub fn export(
         database,
         files: kept_in(data, files),
         own: vec![path::absolute(data)?, kept_in(data, files)],
-        home: std::env::var_os("HOME").map(PathBuf::from),
+        home: program::home_folder(),
         added: added.into_iter().collect(),
     };
     moving::write_file(&source, into, tell)
@@ -516,11 +515,7 @@ fn kept_in(data: &Path, files: Option<&Path>) -> PathBuf {
 }
 
 fn private_folder(folder: &Path) -> Result<()> {
-    DirBuilder::new()
-        .recursive(true)
-        .mode(0o700)
-        .create(folder)
-        .context("could not create the data folder")
+    create_private_folder(folder).context("could not create the data folder")
 }
 
 /// Makes the project given at the start the one in use.

@@ -62,6 +62,8 @@ def lost(expected, heard):
 def peak_memory():
     """The most each process of the voice has held, in MB."""
     found = {}
+    if not os.path.isdir("/proc"):
+        return "not told on this system"
     for pid in os.listdir("/proc"):
         if not pid.isdigit():
             continue

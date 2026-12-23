@@ -3,7 +3,6 @@
 
 use std::{
     fs, io,
-    os::unix::fs::DirBuilderExt,
     path::{Path, PathBuf},
     sync::Arc,
 };
@@ -12,6 +11,7 @@ use anarchy_engine::{
     EngineError, Launch,
     codex::{CodexProvider, CodexServer, PROVIDER_KEY, clean_home, private_home},
 };
+use anarchy_platform::files;
 use anarchy_store::{AccountId, Engine};
 
 use super::Engines;
@@ -51,18 +51,26 @@ enum Home {
 }
 
 impl Engines {
+    /// The folder of an account that has one of its own: every one but the first of each tool,
+    /// and the first of Codex too where a sign-in cannot be shared.
+    pub(crate) fn own_folder(&self, id: &AccountId, engine: Engine) -> Option<PathBuf> {
+        if *id != AccountId::first(engine) {
+            Some(self.folder_of(id.as_str()))
+        } else {
+            (engine == Engine::Codex && !files::SHARES_SIGN_INS).then(|| self.codex_home.clone())
+        }
+    }
+
     pub(crate) fn account_access(
         &self,
         id: &AccountId,
         engine: Engine,
         key: Option<Secret>,
     ) -> Access {
-        let home = if *id != AccountId::first(engine) {
-            Home::Own(self.folder_of(id.as_str()))
-        } else if engine == Engine::Codex {
-            Home::Shared
-        } else {
-            Home::Inherited
+        let home = match self.own_folder(id, engine) {
+            Some(folder) => Home::Own(folder),
+            None if engine == Engine::Codex => Home::Shared,
+            None => Home::Inherited,
         };
         Access {
             id: id.to_string(),
@@ -104,8 +112,7 @@ impl Engines {
         match &access.home {
             Home::Shared => private_home(&self.codex_home),
             Home::Own(folder) if self.accounts.owned => {
-                let mut builder = fs::DirBuilder::new();
-                builder.recursive(true).mode(0o700).create(folder)?;
+                files::create_private_folder(folder)?;
                 match access.engine {
                     Engine::Codex => clean_home(folder),
                     Engine::Claude => Ok(()),

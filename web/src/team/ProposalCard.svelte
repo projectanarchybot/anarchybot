@@ -1,6 +1,6 @@
 <script lang="ts">
   import ToolList from '../agents/ToolList.svelte'
-  import type { NameProblem } from '../lib/agents'
+  import type { NameProblem } from '../lib/page-agents'
   import type { Profile } from '../lib/protocol'
   import { t } from '../lib/page-texts'
   import Bot from '../ui/Bot.svelte'

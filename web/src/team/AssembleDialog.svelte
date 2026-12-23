@@ -1,7 +1,8 @@
 <script lang="ts">
   import ModelChoice from '../agents/ModelChoice.svelte'
   import { useApp } from '../lib/app.svelte'
-  import { choosable, nameProblem, type NameProblem } from '../lib/agents'
+  import { choosable } from '../lib/agents'
+  import { nameProblem, type NameProblem } from '../lib/page-agents'
   import { Asking } from '../lib/asking.svelte'
   import type { Engine, Profile, Workspace } from '../lib/protocol'
   import { newId } from '../lib/route'

@@ -1,9 +1,10 @@
 <script lang="ts">
   import type { Changes } from '../lib/protocol'
-  import { t } from '../lib/texts'
+  import { t } from '../lib/page-texts'
   import Button from '../ui/Button.svelte'
   import ChangeMeter from '../ui/ChangeMeter.svelte'
   import Icon from '../ui/Icon.svelte'
+  import { more } from '../ui/moreIcons'
   import LineCount from '../ui/LineCount.svelte'
   import Tag from '../ui/Tag.svelte'
   import FileName from './FileName.svelte'
@@ -18,7 +19,7 @@
   <header class="flex items-center gap-3">
     <h2 class="flex-1 text-15 font-semibold">{t.changes}</h2>
     <Tag>
-      <Icon name="gitBranch" size={14} class="text-muted" />
+      <Icon name={more.gitBranch} size={14} class="text-muted" />
       <span class="truncate">{changes.branch}</span>
     </Tag>
   </header>
@@ -29,7 +30,7 @@
   <ul class="flex flex-col gap-2">
     {#each changes.files.slice(0, FEW) as file (file.path)}
       <li class="flex items-center gap-2 text-13">
-        <Icon name="fileCode" size={16} class="text-muted" />
+        <Icon name={more.fileCode} size={16} class="text-muted" />
         <FileName {file} />
         <ChangeMeter added={file.added} removed={file.removed} />
       </li>

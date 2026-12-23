@@ -1,6 +1,7 @@
 <script lang="ts">
   import { narrow, useApp } from '../lib/app.svelte'
-  import { atWork, choosable, nameProblem, newProfile, sameProfile, type NameProblem } from '../lib/agents'
+  import { atWork, choosable } from '../lib/agents'
+  import { nameProblem, newProfile, sameProfile, type NameProblem } from '../lib/page-agents'
   import { now } from '../lib/clock.svelte'
   import { since } from '../lib/format'
   import type { Persona, Profile, Workspace } from '../lib/protocol'

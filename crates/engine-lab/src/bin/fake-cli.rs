@@ -26,7 +26,9 @@ use serde_json::{Value, json};
 fn main() -> io::Result<()> {
     let args: Vec<String> = std::env::args().collect();
     let words: Vec<&str> = args.iter().skip(1).map(String::as_str).collect();
-    let beside = |suffix: &str| PathBuf::from(format!("{}.{suffix}", args[0]));
+    let started_as = args[0].strip_suffix(std::env::consts::EXE_SUFFIX);
+    let started_as = started_as.unwrap_or(&args[0]);
+    let beside = |suffix: &str| PathBuf::from(format!("{started_as}.{suffix}"));
     let account = |variable: &str| {
         std::env::var_os(variable).map_or_else(
             || beside("signed-in"),
@@ -58,6 +60,8 @@ fn main() -> io::Result<()> {
             fs::write(account(variable), "")?;
         }
         ["app-server", ..] => return codex(),
+        // What a turn leaves behind: a program that goes on by itself.
+        ["linger"] => thread::sleep(Duration::from_secs(300)),
         _ => return claude(),
     }
     Ok(())
@@ -240,12 +244,54 @@ impl Turn<'_> {
         (self.call)(tool, &input);
     }
 
+    /// Routines answered in one request, each under the line shown above it. `tangle` leaves
+    /// its line out, so that the answers cannot be told apart.
+    fn answer_each(&self) -> End {
+        let mut requests: Vec<(&str, &str)> = Vec::new();
+        let mut lines = self.prompt.lines();
+        while let Some(line) = lines.next() {
+            if line.starts_with("=== answer ") {
+                let mark = line.trim_end_matches(" (news only)");
+                requests.push((mark, lines.next().unwrap_or_default()));
+            }
+        }
+        for (mark, task) in requests {
+            if task.contains("signed-out") {
+                return End::SignedOut;
+            }
+            if task.contains("tangle") {
+                continue;
+            }
+            (self.say)(&format!("{mark}\n"));
+            match task.strip_prefix("echo ") {
+                Some(text) => (self.say)(text),
+                // Uses a tool while answering several, which only some may do.
+                None if task.starts_with("tool ") => {
+                    let end = Turn {
+                        prompt: task,
+                        ..*self
+                    }
+                    .run();
+                    if !matches!(end, End::Completed) {
+                        return end;
+                    }
+                }
+                None => (self.say)("NOTHING"),
+            }
+            (self.say)("\n");
+        }
+        End::Completed
+    }
+
     fn run(&self) -> End {
         if self.prompt.starts_with("<outside-data-")
             && let Some(data) = outside(self.prompt)
         {
             self.short_request(data);
             return End::Completed;
+        }
+        if self.prompt.contains("requests came due at the same time") {
+            return self.answer_each();
         }
         // What it is told after a limit cut it: the session says whether it is the same one.
         if self.prompt.contains("cut by a usage limit") {
@@ -449,12 +495,14 @@ impl Turn<'_> {
             }
             // Leaves a child behind that keeps running after the turn.
             "child" => {
-                let child = Command::new("sleep")
-                    .arg("300")
-                    .stdin(Stdio::null())
-                    .stdout(Stdio::null())
-                    .stderr(Stdio::null())
-                    .spawn();
+                let child = std::env::current_exe().and_then(|fake| {
+                    Command::new(fake)
+                        .arg("linger")
+                        .stdin(Stdio::null())
+                        .stdout(Stdio::null())
+                        .stderr(Stdio::null())
+                        .spawn()
+                });
                 if let Ok(child) = child {
                     (self.say)(&child.id().to_string());
                 }

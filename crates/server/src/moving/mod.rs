@@ -7,13 +7,13 @@ mod place;
 mod walk;
 
 use std::{
-    fs::{self, File},
+    fs,
     io::{self, BufWriter, Write},
-    os::unix::fs::{MetadataExt, OpenOptionsExt},
     path::{Path, PathBuf},
 };
 
 use anarchy_core::{forget_sealed, now};
+use anarchy_platform::files;
 use anarchy_store::{StoreError, TypedAgain, copy_to_move, to_move};
 use serde::Serialize;
 
@@ -105,7 +105,7 @@ impl Drop for Scratch {
 impl Source {
     /// The real paths, which are what folders are known by.
     fn kept(&self) -> Kept {
-        let real = |path: &PathBuf| fs::canonicalize(path).unwrap_or_else(|_| path.clone());
+        let real = |path: &PathBuf| files::canonicalize(path).unwrap_or_else(|_| path.clone());
         Kept {
             folders: self.own.iter().map(real).collect(),
             home: self.home.as_ref().map(real),
@@ -190,7 +190,7 @@ impl Source {
 
 impl Ready {
     /// Writes the archive into `into`, buffered.
-    fn write(&self, into: impl Write, own: Own) -> io::Result<()> {
+    fn write(&self, into: impl Write, own: Own<'_>) -> io::Result<()> {
         archive::write(self, BufWriter::with_capacity(PIECE, into), own)
     }
 }
@@ -203,14 +203,13 @@ pub(crate) fn write_file(
 ) -> Result<(), StoreError> {
     tell(&source.plan()?);
     let ready = source.ready()?;
-    let file = File::options()
+    let file = files::private_options()
         .write(true)
         .create_new(true)
-        .mode(0o600)
         .open(into)?;
-    let metadata = file.metadata()?;
+    let own = files::identity(into, &file.metadata()?);
     let written = ready
-        .write(&file, Some((metadata.dev(), metadata.ino())))
+        .write(&file, own.as_ref())
         .and_then(|()| file.sync_all());
     if written.is_err() {
         fs::remove_file(into)?;

@@ -7,6 +7,7 @@ mod accounts;
 mod adjustments;
 mod agents;
 mod approvals;
+mod asked;
 mod asker;
 mod attachments;
 mod automations;
@@ -42,6 +43,7 @@ mod preferences;
 mod proposals;
 mod readers;
 mod resting;
+mod results;
 mod routines;
 mod schema;
 mod search;
@@ -52,6 +54,7 @@ mod steering;
 mod steps;
 mod team;
 mod tidying;
+mod together;
 mod turns;
 mod types;
 mod unkept;
@@ -61,19 +64,20 @@ mod writer;
 
 use std::{
     ffi::OsString,
-    fs::{File, OpenOptions, TryLockError},
-    os::unix::fs::OpenOptionsExt,
+    fs::{File, TryLockError},
     path::Path,
     sync::Arc,
     thread,
     time::{Duration, Instant},
 };
 
+use anarchy_platform::files::private_options;
 use rusqlite::Connection;
 
 pub use accounts::{Account, Choices, Provider, Via, model_of};
 pub use adjustments::{Adjusted, Adjusting, Adjustment, Held, Removable};
 pub use approvals::{Ask, Settled};
+pub use asked::counting;
 pub use automations::{
     AFTER, Automation, AutomationPlan, AutomationRun, BEFORE, BOT_DONE, BOT_FAILED, BOT_WAITS,
     CALLED, Compared, Condition, EVENT_CHANGED, EVENT_SOON, FILE_ARRIVED, HOURLY, Happening,
@@ -141,7 +145,7 @@ pub use types::{
     NewMessage, NoteId, NoticeWay, OffReason, Page, PageId, PersonId, Persona, Place, Profile,
     Project, ProjectId, ProposalId, Proposed, ProviderId, ReadyToStart, Removal, Role, RoutineId,
     RunState, SecretId, Shape, SkillIcon, SkillId, SourceError, Stage, StartedTurn, Step, StepKind,
-    StepStatus, Subject, SwitchWhy, Switched, Teamwork, Tools, TurnEnd, TurnId, TurnResult,
+    StepStatus, Subject, SwitchWhy, Switched, Teamwork, Times, Tools, TurnEnd, TurnId, TurnResult,
     TurnState, Usage, WaitId, Why,
 };
 pub use usage::{AgentUsage, Month, MonthUsage, SourceUsage};
@@ -195,6 +199,7 @@ impl Store {
         query: impl FnOnce(&Connection) -> Result<T, StoreError> + Send + 'static,
     ) -> Result<T, StoreError> {
         let readers = Arc::clone(&self.readers);
+        asked::note();
         tokio::task::spawn_blocking(move || readers.read(query))
             .await
             .map_err(|_| StoreError::Stopped)?
@@ -229,10 +234,9 @@ fn lock(path: &Path) -> Result<File, StoreError> {
 
 /// Opens a file that only its owner can read, creating it if needed.
 fn private(path: &Path) -> std::io::Result<File> {
-    OpenOptions::new()
+    private_options()
         .write(true)
         .create(true)
         .truncate(false)
-        .mode(0o600)
         .open(path)
 }

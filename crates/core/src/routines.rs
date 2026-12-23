@@ -4,11 +4,11 @@
 pub(crate) mod away;
 pub(crate) mod calendar;
 
-use std::{path::Path, sync::Arc};
+use std::{collections::HashMap, path::Path, sync::Arc};
 
 use anarchy_store::{
     AgentId, AutomationId, ConversationId, Fired, Firing, MessageId, NewMessage, OffReason,
-    PersonId, ProjectId, Routine, RoutineId, RoutinePlan, StoreError, When,
+    PersonId, Place, ProjectId, Routine, RoutineId, RoutinePlan, StoreError, When,
 };
 use hmac::{Hmac, KeyInit, Mac};
 use jiff::{Timestamp, civil::Date, tz::TimeZone};
@@ -234,6 +234,8 @@ impl Inner {
         looks: &mut JoinSet<()>,
     ) -> Result<(), CoreError> {
         self.run_away(at).await?;
+        // Those of one agent due in the same minute that may share a request.
+        let mut together: HashMap<(AgentId, i64), Vec<Due>> = HashMap::new();
         for routine in self.store.due_routines(at).await? {
             let id = routine.plan.id.clone();
             let (Some(scheduled), Ok(zone)) = (routine.next, TimeZone::get(&routine.plan.zone))
@@ -260,6 +262,19 @@ impl Inner {
             if with_run.is_none() {
                 self.store.set_next_run(id.clone(), next).await?;
             }
+            let shares = check.is_none()
+                && routine.plan.flow_id.is_none()
+                && routine.plan.place == Place::New;
+            if shares {
+                let minute = scheduled / 60_000;
+                let group = together.entry((routine.plan.agent_id.clone(), minute));
+                group.or_default().push(Due {
+                    routine,
+                    next,
+                    over,
+                });
+                continue;
+            }
             let web = check.is_some_and(|check| {
                 Condition::named(&check.when).is_ok_and(|one| one.of == Of::Page)
             });
@@ -275,6 +290,58 @@ impl Inner {
                 running.await;
             }
         }
+        for group in together.into_values() {
+            let ran = match <[Due; 1]>::try_from(group) {
+                Ok([one]) => {
+                    self.run_by_clock(one.routine, Some(one.next), one.over)
+                        .await
+                }
+                Err(several) => self.run_together(several).await,
+            };
+            if let Err(error) = ran {
+                log("could not run a routine", &error);
+            }
+        }
+        Ok(())
+    }
+
+    /// Fires routines that share a request. One that can no longer run turns itself off and
+    /// takes none of the others with it.
+    async fn run_together(&self, due: Vec<Due>) -> Result<(), CoreError> {
+        let mut firings = Vec::with_capacity(due.len());
+        let mut written = Vec::with_capacity(due.len());
+        for one in &due {
+            match self.check_still_possible(&one.routine).await {
+                Ok(()) => {}
+                Err(CoreError::Folder | CoreError::Store(StoreError::NotFound(_))) => continue,
+                Err(error) => return Err(error),
+            }
+            let task = one.routine.plan.task.clone();
+            let firing = firing(&one.routine, task, Some(one.next), None, None);
+            written.push((one.routine.plan.name.clone(), firing.message.clone()));
+            firings.push(firing);
+        }
+        let order = self.order.lock().await;
+        let fired = self.store.fire_routines_together(firings).await?;
+        let mut started = Vec::new();
+        for ((name, message), fired) in written.into_iter().zip(fired) {
+            if let Fired::Started {
+                conversation_id,
+                team,
+            } = fired
+            {
+                self.tell_message(&conversation_id, message, (Some(name), None), team);
+                started.push(conversation_id);
+            }
+        }
+        drop(order);
+        for conversation_id in &started {
+            self.follow_up(conversation_id).await;
+        }
+        for one in due.iter().filter(|one| one.over) {
+            self.store.end_routine(one.routine.plan.id.clone()).await?;
+        }
+        self.tell(Event::Routines);
         Ok(())
     }
 
@@ -399,25 +466,10 @@ impl Inner {
     ) -> Result<Fired, CoreError> {
         let plan = &routine.plan;
         self.check_still_possible(routine).await?;
-        let message = NewMessage {
-            id: MessageId::random(),
-            at: now(),
-            text: task,
-            answered: None,
-            by: None,
-        };
+        let firing = firing(routine, task, next, delivery, runner);
+        let message = firing.message.clone();
         let order = self.order.lock().await;
-        let fired = self
-            .store
-            .fire_routine(Firing {
-                routine_id: plan.id.clone(),
-                message: message.clone(),
-                conversation_id: ConversationId::random(),
-                next,
-                delivery,
-                runner,
-            })
-            .await?;
+        let fired = self.store.fire_routine(firing).await?;
         let Fired::Started {
             conversation_id,
             team,
@@ -509,6 +561,37 @@ impl Inner {
         self.store.note_for(id, None, delivery, data, now()).await?;
         self.automations_changed();
         Ok(())
+    }
+}
+
+/// A routine whose time came, with when it runs again and whether this was its last.
+struct Due {
+    routine: Routine,
+    next: Option<i64>,
+    over: bool,
+}
+
+/// The run of a routine, as the message it writes in place of the person.
+fn firing(
+    routine: &Routine,
+    task: String,
+    next: Option<Option<i64>>,
+    delivery: Option<String>,
+    runner: Option<PersonId>,
+) -> Firing {
+    Firing {
+        routine_id: routine.plan.id.clone(),
+        message: NewMessage {
+            id: MessageId::random(),
+            at: now(),
+            text: task,
+            answered: None,
+            by: None,
+        },
+        conversation_id: ConversationId::random(),
+        next,
+        delivery,
+        runner,
     }
 }
 

@@ -2,7 +2,7 @@
   import { choosable } from '../lib/agents'
   import { useApp } from '../lib/app.svelte'
   import type { ConversationView, MessageView } from '../lib/conversation.svelte'
-  import { t } from '../lib/texts'
+  import { t } from '../lib/page-texts'
   import Select from '../ui/Select.svelte'
   import Aside from './Aside.svelte'
 

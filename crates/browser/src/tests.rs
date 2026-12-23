@@ -3,7 +3,6 @@
 use std::{
     env, fs,
     net::{Ipv4Addr, Ipv6Addr},
-    os::unix::fs::PermissionsExt,
     path::Path,
     process::Stdio,
     sync::{
@@ -279,9 +278,15 @@ async fn an_agent_reads_and_acts_on_a_page() -> Result<()> {
     assert!(ground.run("nina", Request::Back {}).await.ok);
     assert!(ground.read("nina").await?.contains("Orders"));
 
-    // Nobody else reads the profile.
-    let profile = ground.folder.path().join("profiles/nina");
-    assert_eq!(fs::metadata(profile)?.permissions().mode() & 0o777, 0o700);
+    // Nobody else reads the profile. Windows has no modes: the profile takes who may read it from
+    // the folder it is in.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+
+        let profile = ground.folder.path().join("profiles/nina");
+        assert_eq!(fs::metadata(profile)?.permissions().mode() & 0o777, 0o700);
+    }
     ground.browsers.shutdown().await;
     Ok(())
 }
@@ -368,9 +373,15 @@ async fn no_page_reaches_what_is_private() -> Result<()> {
         seconds: Some(10),
     };
     assert!(ground.run("nina", tried).await.ok, "the page did not run");
+    // The other loopback, by the name Linux gives it and Windows does not have.
+    let second = if cfg!(windows) {
+        "[::1]"
+    } else {
+        "ip6-localhost"
+    };
     for url in [
         format!("http://127.0.0.1:{there}/"),
-        format!("http://ip6-localhost:{there}/"),
+        format!("http://{second}:{there}/"),
         format!("http://[::ffff:127.0.0.1]:{there}/"),
         "http://169.254.169.254/latest/meta-data/".into(),
         "http://10.0.0.1/".into(),
@@ -479,6 +490,7 @@ async fn pictures_are_taken_only_while_somebody_looks() -> Result<()> {
 }
 
 /// How many processes run with a folder below `profiles`.
+#[cfg(unix)]
 fn running_in(profiles: &Path) -> Result<usize> {
     let wanted = profiles.to_string_lossy().into_owned();
     let mut running = 0;
@@ -488,6 +500,25 @@ fn running_in(profiles: &Path) -> Result<usize> {
         running += usize::from(String::from_utf8_lossy(&line).contains(&wanted));
     }
     Ok(running)
+}
+
+/// How many processes run with a folder below `profiles`.
+#[cfg(windows)]
+fn running_in(profiles: &Path) -> Result<usize> {
+    use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
+
+    let wanted = profiles.to_string_lossy().into_owned();
+    let mut system = System::new()?;
+    system.refresh_processes_specifics(
+        ProcessesToUpdate::All,
+        true,
+        ProcessRefreshKind::nothing().with_cmd(UpdateKind::Always),
+    );
+    let inside = |word: &std::ffi::OsString| word.to_string_lossy().contains(&wanted);
+    let held = system.processes().values();
+    Ok(held
+        .filter(|process| process.cmd().iter().any(inside))
+        .count())
 }
 
 async fn gone(profiles: &Path) -> Result<()> {

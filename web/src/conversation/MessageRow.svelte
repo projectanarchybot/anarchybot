@@ -1,5 +1,5 @@
 <script module lang="ts">
-  import { later } from '../lib/lazy'
+  import { later, lazy } from '../lib/lazy'
 
   // Only while an agent asks for something.
   const approvalCard = later(() => import('./ApprovalCard.svelte'))
@@ -8,6 +8,8 @@
   // Only where something was recorded, or the voice is on.
   const audioMessage = later(() => import('../voice/AudioMessage.svelte'))
   const listen = later(() => import('../voice/Listen.svelte'))
+  // Only under a message whose answerer the server chose.
+  const chosenLine = lazy(() => import('./ChosenLine.svelte'))
 </script>
 
 <script lang="ts">
@@ -20,7 +22,6 @@
   import Markdown from '../ui/Markdown.svelte'
   import Tag from '../ui/Tag.svelte'
   import Aside from './Aside.svelte'
-  import ChosenLine from './ChosenLine.svelte'
   import Plan from './Plan.svelte'
   import Steps from './Steps.svelte'
 
@@ -127,7 +128,9 @@
         {:else}{message.plainText}{/if}
       </svelte:element>
     </div>
-    <ChosenLine {conversation} {message} {newest} />
+    {#if message.answered}
+      {#await chosenLine() then { default: ChosenLine }}<ChosenLine {conversation} {message} {newest} />{/await}
+    {/if}
   </article>
 {/if}
 

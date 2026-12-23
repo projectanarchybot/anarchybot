@@ -1,5 +1,6 @@
 /** What the board decides without the screen: where a card may go, and what it says of its time. */
-import { dateOf, daysBetween, shortDay, timeOfDay, weekdayName } from '../lib/format'
+import { daysBetween, timeOfDay } from '../lib/format'
+import { dateOf, shortDay, weekdayName } from '../lib/page-format'
 import type { Item, Stage } from '../lib/protocol'
 import { t } from '../lib/page-texts'
 

@@ -77,7 +77,9 @@ impl ClaudeOptions {
             && self.whose == other.whose
             && self.tools == other.tools
             && self.offered == other.offered
-            && self.read_also == other.read_also
+            // One started before its folder of files was known serves any: reading there is
+            // then asked for, and allowed.
+            && (other.read_also.is_empty() || self.read_also == other.read_also)
     }
 }
 

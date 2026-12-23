@@ -7,13 +7,10 @@ use std::{
     time::Duration,
 };
 
-use nix::{
-    sys::signal::{Signal, killpg},
-    unistd::Pid,
-};
+use anarchy_platform::{env::inherited, process::Tree, program};
 use tokio::{
     io::AsyncReadExt,
-    process::{Child, ChildStderr, ChildStdin, ChildStdout, Command},
+    process::{ChildStderr, ChildStdout, Command},
     task::JoinHandle,
     time::timeout,
 };
@@ -30,39 +27,6 @@ const STDERR_TAIL: usize = 8 * 1024;
 const EXIT_GRACE: Duration = Duration::from_millis(500);
 const CLOSE_GRACE: Duration = Duration::from_secs(2);
 const STDERR_GRACE: Duration = Duration::from_millis(100);
-
-/// The only variables an engine inherits from the server. Everything else, secrets included,
-/// must be passed on purpose through [`Launch::env`].
-const INHERITED_ENV: &[&str] = &[
-    "HOME",
-    "USER",
-    "LOGNAME",
-    "PATH",
-    "SHELL",
-    "LANG",
-    "LC_ALL",
-    "LC_CTYPE",
-    "TZ",
-    "TMPDIR",
-    "XDG_CACHE_HOME",
-    "XDG_CONFIG_HOME",
-    "XDG_DATA_HOME",
-    "CLAUDE_CONFIG_DIR",
-    "CODEX_HOME",
-    "HTTP_PROXY",
-    "HTTPS_PROXY",
-    "NO_PROXY",
-    "NODE_EXTRA_CA_CERTS",
-    "SSL_CERT_DIR",
-    "SSL_CERT_FILE",
-];
-
-/// What anything started on behalf of the person inherits from the server, and nothing else.
-pub fn inherited_env() -> impl Iterator<Item = (&'static str, OsString)> {
-    INHERITED_ENV
-        .iter()
-        .filter_map(|name| Some((*name, std::env::var_os(name)?)))
-}
 
 /// Where and how to run an engine program.
 #[derive(Clone, PartialEq, Eq)]
@@ -116,9 +80,7 @@ impl fmt::Debug for Launch {
 /// A running engine program and everything it started.
 #[derive(Debug)]
 pub(crate) struct CliProcess {
-    child: Child,
-    /// The process group, until it is killed.
-    group: Option<Pid>,
+    tree: Tree,
     stderr: StderrTail,
     pub(crate) stdout: LineReader<ChildStdout>,
     pub(crate) stdin: LineWriter,
@@ -130,29 +92,25 @@ impl CliProcess {
             program: launch.program.display().to_string(),
             source,
         };
-        let mut child = Command::new(&launch.program)
+        let (program, before) = program::resolve(&launch.program).map_err(spawn_error)?;
+        let mut command = Command::new(program);
+        command
+            .args(before)
             .args(args)
             .current_dir(&launch.cwd)
             .env_clear()
-            .envs(inherited_env())
+            .envs(inherited())
             .envs(launch.env.iter().map(|(name, value)| (name, value)))
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .process_group(0)
-            .kill_on_drop(true)
-            .spawn()
-            .map_err(spawn_error)?;
+            .stderr(Stdio::piped());
+        let mut tree = Tree::spawn(command).map_err(spawn_error)?;
 
-        let group = child
-            .id()
-            .and_then(|id| i32::try_from(id).ok())
-            .map(Pid::from_raw);
-        let (stdin, stdout, stderr) = take_pipes(&mut child)
+        let (stdin, stdout, stderr) = tree
+            .take_pipes()
             .ok_or_else(|| spawn_error(std::io::Error::other("a pipe is missing")))?;
         Ok(Self {
-            child,
-            group,
+            tree,
             stderr: StderrTail::start(stderr),
             stdout: LineReader::new(stdout, LINE_LIMIT),
             stdin: LineWriter::start(stdin),
@@ -160,16 +118,16 @@ impl CliProcess {
     }
 
     pub(crate) fn is_running(&mut self) -> bool {
-        matches!(self.child.try_wait(), Ok(None))
+        matches!(self.tree.try_wait(), Ok(None))
     }
 
     /// Collects how the process ended, after its output closed.
     pub(crate) async fn exit_info(&mut self) -> ExitInfo {
-        let ended = timeout(EXIT_GRACE, self.child.wait()).await;
-        self.kill_group();
+        let ended = timeout(EXIT_GRACE, self.tree.wait()).await;
+        self.tree.kill();
         let status = match ended {
             Ok(status) => status,
-            Err(_) => self.child.wait().await,
+            Err(_) => self.tree.wait().await,
         };
         ExitInfo {
             code: status.ok().and_then(|status| status.code()),
@@ -180,31 +138,10 @@ impl CliProcess {
     /// Lets the process finish on its own, then kills whatever is left.
     pub(crate) async fn shutdown(&mut self) {
         self.stdin.close().await;
-        // Whether it ended or ran out of time, the group is killed next.
-        let _ = timeout(CLOSE_GRACE, self.child.wait()).await;
-        self.kill_group();
+        // Whether it ended or ran out of time, everything is killed next.
+        let _ = timeout(CLOSE_GRACE, self.tree.wait()).await;
+        self.tree.kill();
     }
-
-    fn kill_group(&mut self) {
-        if let Some(group) = self.group.take() {
-            // An error means that nothing of the group is left.
-            let _ = killpg(group, Signal::SIGKILL);
-        }
-    }
-}
-
-impl Drop for CliProcess {
-    fn drop(&mut self) {
-        self.kill_group();
-    }
-}
-
-fn take_pipes(child: &mut Child) -> Option<(ChildStdin, ChildStdout, ChildStderr)> {
-    Some((
-        child.stdin.take()?,
-        child.stdout.take()?,
-        child.stderr.take()?,
-    ))
 }
 
 /// Drains the error output so the process never blocks on it, keeping only the end.

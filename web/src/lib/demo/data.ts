@@ -1,7 +1,7 @@
 /** Made-up project used while the server does not exist. Same content as the approved drawing. */
 import { ALONE } from '../agents'
 import { PAGE } from '../conversation.svelte'
-import { dateOf } from '../format'
+import { dateOf } from '../page-format'
 import type {
   Activity,
   Agent,

@@ -15,7 +15,7 @@ use anarchy_store::{
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use crate::{Core, CoreError, Event, Inner, assemble::Taker, choose::words, log, prompt};
+use crate::{Core, CoreError, Event, Inner, assemble::Taker, choose::word_set, log, prompt};
 
 const REPORT: &str = "report_pairs";
 /// Pairs put to the model at once.
@@ -193,7 +193,7 @@ fn rules(agent: &Agent) -> impl Iterator<Item = One> {
 fn candidates(sentences: &[One]) -> Vec<(usize, usize)> {
     let said: Vec<HashSet<String>> = sentences
         .iter()
-        .map(|one| words(&one.text, LOOKED_AT).collect())
+        .map(|one| word_set(&one.text, LOOKED_AT))
         .collect();
     let mut used: HashMap<&str, Vec<usize>> = HashMap::new();
     for (index, words) in said.iter().enumerate() {

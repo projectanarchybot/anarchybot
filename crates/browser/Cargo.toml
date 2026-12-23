@@ -8,18 +8,22 @@ publish.workspace = true
 
 [dependencies]
 anarchy-engine.workspace = true
+anarchy-platform.workspace = true
 anarchy-tools.workspace = true
 base64.workspace = true
 hyper = { workspace = true, features = ["server"] }
 hyper-util.workspace = true
 http-body-util.workspace = true
-nix.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 tokio = { workspace = true, features = ["net"] }
 tokio-util = { workspace = true, features = ["rt"] }
 tracing.workspace = true
+
+[target.'cfg(windows)'.dev-dependencies]
+# Which processes run in a folder, for the tests that none is left behind.
+sysinfo = { workspace = true, features = ["system"] }
 
 [dev-dependencies]
 anyhow.workspace = true

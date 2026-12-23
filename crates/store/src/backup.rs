@@ -4,14 +4,14 @@
 //! that did not change since the copy before is shared with it, not written again.
 
 use std::{
-    ffi::{OsStr, OsString},
-    fs::{self, DirBuilder, File},
+    ffi::OsString,
+    fs::{self, File},
     io,
-    os::unix::{ffi::OsStrExt, fs::DirBuilderExt},
     path::{Path, PathBuf},
     time::UNIX_EPOCH,
 };
 
+use anarchy_platform::files::{create_private_folder, lock_folder, sync, sync_folder_of};
 use rusqlite::{Connection, OpenFlags, params};
 
 use crate::{
@@ -133,7 +133,7 @@ pub fn restore(
         }
     }
     fs::rename(&incoming, database)?;
-    sync_folder(database)?;
+    sync_folder_of(database)?;
     Ok(aside)
 }
 
@@ -180,13 +180,9 @@ fn take_in(file: &Path, incoming: &Path) -> Result<(), StoreError> {
 ///
 /// Fails when the folder cannot be written, or the copy does not pass the check.
 pub fn back_up(database: &Path, files: &Path, folder: &Path, at: i64) -> Result<(), StoreError> {
-    DirBuilder::new()
-        .recursive(true)
-        .mode(0o700)
-        .create(folder)?;
+    create_private_folder(folder)?;
     // One at a time, whoever makes it: another waits for its turn.
-    let turn = File::open(folder)?;
-    turn.lock()?;
+    let _turn = lock_folder(folder)?;
     let unfinished = folder.join(UNFINISHED);
     let unfinished_files = folder.join(format!("{UNFINISHED}{FILES}"));
     remove(&unfinished)?;
@@ -198,14 +194,14 @@ pub fn back_up(database: &Path, files: &Path, folder: &Path, at: i64) -> Result<
     let made = vacuum(database, &unfinished, at).and_then(|stamp| {
         check(&unfinished)?;
         keep_attachments(&unfinished, files, &unfinished_files, previous.as_deref())?;
-        File::open(&unfinished)?.sync_all()?;
+        sync(&unfinished)?;
         let finished = folder.join(format!("{PREFIX}{stamp}{SUFFIX}"));
         // The folder first: the file is what says there is a copy.
         if unfinished_files.try_exists()? {
             fs::rename(&unfinished_files, files_beside(&finished))?;
         }
         fs::rename(&unfinished, finished)?;
-        Ok(sync_folder(&unfinished)?)
+        Ok(sync_folder_of(&unfinished)?)
     });
     if made.is_err() {
         remove(&unfinished)?;
@@ -256,10 +252,7 @@ pub(crate) fn attached_files(connection: &Connection) -> rusqlite::Result<Vec<Pa
 /// A copy of its own of a file the server still uses, which nothing done to that one changes.
 fn copy_live(live: &Path, target: &Path) -> io::Result<()> {
     if let Some(folder) = target.parent() {
-        DirBuilder::new()
-            .recursive(true)
-            .mode(0o700)
-            .create(folder)?;
+        create_private_folder(folder)?;
     }
     fs::copy(live, target)?;
     open_to_agents(target, 0o600)
@@ -267,9 +260,12 @@ fn copy_live(live: &Path, target: &Path) -> io::Result<()> {
 
 /// The folder of the attachments that goes with a copy.
 fn files_beside(copy: &Path) -> PathBuf {
-    let name = copy.as_os_str().as_bytes();
-    let stem = name.strip_suffix(SUFFIX.as_bytes()).unwrap_or(name);
-    with_suffix(Path::new(OsStr::from_bytes(stem)), FILES)
+    if copy.to_string_lossy().ends_with(SUFFIX) {
+        // [`FILES`] without its dot.
+        copy.with_extension(&FILES[1..])
+    } else {
+        with_suffix(copy, FILES)
+    }
 }
 
 fn bytes_in(folder: &Path) -> io::Result<u64> {
@@ -342,13 +338,5 @@ pub(crate) fn remove(path: &Path) -> io::Result<()> {
     match fs::remove_file(path) {
         Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
         _ => Ok(()),
-    }
-}
-
-/// Makes a rename last through a power failure.
-fn sync_folder(file: &Path) -> io::Result<()> {
-    match file.parent() {
-        Some(folder) => File::open(folder)?.sync_all(),
-        None => Ok(()),
     }
 }

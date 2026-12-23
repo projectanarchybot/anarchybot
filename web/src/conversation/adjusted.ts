@@ -1,5 +1,5 @@
 /** How a change of a setting is said and drawn, for the row under an answer and for the request. */
-import { capitalized } from '../lib/format'
+import { capitalized } from '../lib/page-format'
 import { t } from '../lib/page-texts'
 import type { AgentColor, Proposed } from '../lib/protocol'
 import { AGENTS, EMAIL, settingsHref, type SettingsGroup } from '../lib/route'
