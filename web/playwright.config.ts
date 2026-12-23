@@ -26,7 +26,8 @@ export default defineConfig({
   projects: [
     { name: 'screen', testIgnore: ['speed.spec.ts', 'real/**'] },
     // The real server, with the fake tools. It needs the programs built by cargo.
-    { name: 'real', testMatch: 'real/**/*.spec.ts' },
+    // Each test starts a server of its own, which alone may take 14 s on a busy machine of Windows.
+    { name: 'real', testMatch: 'real/**/*.spec.ts', timeout: 60_000 },
     // On a machine of its own, one at a time, so that nothing competes with what is measured.
     { name: 'speed', testMatch: 'speed.spec.ts', fullyParallel: false, workers: 1, use: { trace: withoutPictures } },
   ],
