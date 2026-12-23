@@ -19,16 +19,16 @@ use super::{
 /// Long enough for an answer given at once, short enough to give up on in a test.
 const SHORT: Duration = Duration::from_millis(400);
 
-struct Asking {
-    team: Team,
-    nina: AgentId,
-    events: Receiver<Event>,
-    id: ConversationId,
+pub(super) struct Asking {
+    pub(super) team: Team,
+    pub(super) nina: AgentId,
+    pub(super) events: Receiver<Event>,
+    pub(super) id: ConversationId,
 }
 
 impl Asking {
     /// An agent that was asked to do `text`, and is at it.
-    async fn start(
+    pub(super) async fn start(
         engine: Engine,
         text: &str,
         settings: impl FnOnce(&mut Settings),
@@ -37,6 +37,11 @@ impl Asking {
         let team = Team::start_with(fake(), 4, settings).await?;
         fs::create_dir(team.folder().join(".git"))?;
         let nina = team.agent_with("Nina", engine, profile).await?;
+        Self::of(team, nina, text).await
+    }
+
+    /// An agent there already is, asked to do `text`.
+    pub(super) async fn of(team: Team, nina: AgentId, text: &str) -> Result<Self> {
         let events = team.core.watch();
         let id = team.converse(&[&nina], text).await?;
         Ok(Self {
@@ -47,23 +52,23 @@ impl Asking {
         })
     }
 
-    async fn request(&mut self) -> Result<Approval> {
+    pub(super) async fn request(&mut self) -> Result<Approval> {
         asked_of_person(&mut self.events).await
     }
 
-    async fn done(&mut self) -> Result<String> {
+    pub(super) async fn done(&mut self) -> Result<String> {
         until_done(&mut self.events, &self.id, &self.nina).await?;
         last_text(&self.team, &self.id).await
     }
 
-    async fn waiting(&mut self) -> Result<()> {
+    pub(super) async fn waiting(&mut self) -> Result<()> {
         let waiting = |state: &ActivityState| matches!(state, ActivityState::Waiting { .. });
         until_state(&mut self.events, &self.id, &self.nina, waiting).await?;
         Ok(())
     }
 
     /// The turn gave up on the person, and the message ended.
-    async fn gave_up(&mut self) -> Result<()> {
+    pub(super) async fn gave_up(&mut self) -> Result<()> {
         events_until(&mut self.events, |event| {
             matches!(event, Event::Closed { .. })
         })
@@ -72,7 +77,7 @@ impl Asking {
     }
 
     /// Refuses whatever is asked until the turn ends. Returns what was asked and the answer.
-    async fn refusing_all(&mut self) -> Result<(Vec<String>, String)> {
+    pub(super) async fn refusing_all(&mut self) -> Result<(Vec<String>, String)> {
         let mut asked = Vec::new();
         while let Some(request) = next_request(&mut self.events).await? {
             asked.push(request.target);
@@ -82,11 +87,11 @@ impl Asking {
     }
 }
 
-fn autonomy(level: Autonomy) -> impl FnOnce(&mut Profile) {
+pub(super) fn autonomy(level: Autonomy) -> impl FnOnce(&mut Profile) {
     move |profile: &mut Profile| profile.autonomy = level
 }
 
-fn short_wait(settings: &mut Settings) {
+pub(super) fn short_wait(settings: &mut Settings) {
     settings.approval_wait = SHORT;
 }
 

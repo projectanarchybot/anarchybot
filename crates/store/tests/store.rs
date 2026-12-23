@@ -20,12 +20,14 @@ mod long;
 mod memory;
 #[path = "store/team.rs"]
 mod team;
+#[path = "store/trust.rs"]
+mod trust;
 
 use anarchy_store::{
     AgentId, AgentTurn, Answer, Approval, ApprovalId, Ask, Attachment, AttachmentId,
     AttachmentKind, Color, Conversation, ConversationId, Engine, Exact, Failure, FailureKind, Line,
     MessageId, NewMessage, Next, Page, PersonId, Profile, Project, ProjectId, Sent, Shape,
-    StartedTurn, Step, StepKind, StepStatus, Store, StoreError, Times, TurnEnd, TurnResult,
+    StartedTurn, Step, StepKind, StepStatus, Store, StoreError, Times, TurnEnd, TurnId, TurnResult,
     TurnState, Usage, backups, restore,
 };
 use anyhow::{Context, Result, bail};
@@ -643,7 +645,7 @@ impl Fixture {
         let id = self.conversation.id.clone();
         Ok(self
             .store
-            .allowed(id, self.nina.clone(), exact(input), false)
+            .allowed(id, self.nina.clone(), exact(input), false, None)
             .await?
             .is_some())
     }

@@ -116,7 +116,7 @@ async fn what_ran_to_its_end_is_nothing_to_tell() -> Result<()> {
     let id = fixture.conversation.id.clone();
     let yes = fixture
         .store
-        .allowed(id, fixture.nina.clone(), exact("make"), false)
+        .allowed(id, fixture.nina.clone(), exact("make"), false, None)
         .await?
         .context("not allowed")?;
     fixture.store.action_ended(yes);

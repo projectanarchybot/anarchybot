@@ -266,7 +266,7 @@ impl Adjuster {
             && (plan.setting.level(&plan.to) == Level::Shown
                 || !self.person_wrote
                 || self.read_outside.load(Ordering::Relaxed)
-                || self.autonomy == Autonomy::Read)
+                || self.autonomy <= Autonomy::Careful)
     }
 
     /// What a use is judged as: a change that waits for a yes is shown before and after.

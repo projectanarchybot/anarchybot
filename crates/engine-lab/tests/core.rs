@@ -50,6 +50,8 @@ mod skills;
 mod steering;
 #[path = "core/team.rs"]
 mod team;
+#[path = "core/trust.rs"]
+mod trust;
 #[path = "core/waits.rs"]
 mod waits;
 

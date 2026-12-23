@@ -316,6 +316,8 @@ text_enums! {
     Autonomy {
         /// Reads, and changes nothing.
         Read = "read",
+        /// Asks before every change.
+        Careful = "careful",
         /// Asks before what reaches further than the files of its folder.
         Ask = "ask",
         /// Does everything inside its folder by itself.
@@ -348,10 +350,21 @@ text_enums! {
         /// Not allowed to happen.
         Refused = "refused",
     }
+    /// Why a bot went ahead with something.
+    Cause {
+        /// The person said yes to it.
+        Yes = "yes",
+        /// Within what a routine or an automation does.
+        Routine = "routine",
+        /// By itself, within what it may do.
+        Alone = "alone",
+    }
     Answer {
         Once = "once",
         /// And every identical one of this agent in this conversation.
         Always = "always",
+        /// And every identical one until the request being answered is done.
+        Turn = "turn",
         Refuse = "refuse",
         /// Nobody answered in time.
         Expired = "expired",

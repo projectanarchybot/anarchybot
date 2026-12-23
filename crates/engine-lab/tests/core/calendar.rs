@@ -3,8 +3,8 @@
 
 use anarchy_core::{Agenda, EventInput, ItemInput, NewCalendar, Secret};
 use anarchy_store::{
-    Answer, AutomationId, AutomationPlan, AutomationState, CalendarKind, FlowStep, SourceError,
-    Tools,
+    Answer, AutomationId, AutomationPlan, AutomationState, Back, CalendarKind, FlowStep,
+    SourceError, Tools,
 };
 use anyhow::Context;
 use engine_lab::FakeCalendar;
@@ -277,6 +277,49 @@ async fn an_agent_finds_what_is_there_and_writes_only_with_a_yes() -> Result<()>
         }
         assert!(titles(&team).await?.contains(&"Cartório".to_owned()));
     }
+    Ok(())
+}
+
+#[tokio::test]
+async fn what_an_agent_wrote_is_taken_back_unless_it_changed_since() -> Result<()> {
+    let (team, nina, _server) = with_account(Engine::Claude).await?;
+    let owner = PersonId::owner();
+    let added = |title: &'static str| {
+        let (team, nina) = (&team, &nina);
+        async move {
+            let mut events = team.core.watch();
+            let id = team.converse(&[nina], &new_event(title)?).await?;
+            let request = asked_of_person(&mut events).await?;
+            team.core.answer(request.id, Answer::Once).await?;
+            until_done(&mut events, &id, nina).await?;
+            let deeds = team.core.deeds(PersonId::owner(), None).await?;
+            let deed = deeds.into_iter().find(|deed| deed.title.contains(title));
+            deed.context("not kept in the history")
+        }
+    };
+
+    let deed = added("Cartório").await?;
+    assert_eq!((deed.kind.as_str(), deed.back), ("eventAdded", Back::Undo));
+    team.core.undo_deed(owner.clone(), &deed.id).await?;
+    assert!(!titles(&team).await?.contains(&"Cartório".to_owned()));
+    // Once is all.
+    assert!(team.core.undo_deed(owner.clone(), &deed.id).await.is_err());
+
+    let deed = added("Reunião").await?;
+    let events = agenda(&team).await?.events;
+    let event = events.into_iter().find(|event| event.title == "Reunião");
+    let change = EventInput {
+        id: Some(event.context("no event")?.id),
+        title: Some("Reunião mudada".to_owned()),
+        ..EventInput::default()
+    };
+    team.core.put_event(owner.clone(), change).await?;
+
+    assert!(team.core.undo_deed(owner.clone(), &deed.id).await.is_err());
+    assert!(titles(&team).await?.contains(&"Reunião mudada".to_owned()));
+    // Nobody else takes it back, and it is still there to be taken back.
+    let bia = joined(&team, "Bia").await?;
+    assert!(team.core.undo_deed(bia, &deed.id).await.is_err());
     Ok(())
 }
 

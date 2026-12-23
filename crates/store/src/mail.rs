@@ -94,7 +94,7 @@ pub struct MailAwaited {
 }
 
 /// Where a message was, and where it is now.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MailMove {
     pub message_id: String,
     pub from_folder: String,
@@ -498,6 +498,26 @@ impl Store {
                     at
                 ],
             )?;
+            Ok(())
+        };
+        self.writer.write(change).await
+    }
+
+    /// One moved back is no longer there to move.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn forget_mail_move(
+        &self,
+        account: MailAccountId,
+        message_id: String,
+    ) -> Result<(), StoreError> {
+        let change = move |connection: &Connection| {
+            let sql = "DELETE FROM mail_moves WHERE account_id = ?1 AND message_id = ?2";
+            connection
+                .prepare_cached(sql)?
+                .execute(params![account, message_id])?;
             Ok(())
         };
         self.writer.write(change).await
