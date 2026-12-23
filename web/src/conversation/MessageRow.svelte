@@ -12,6 +12,10 @@
   const listen = later(() => import('../voice/Listen.svelte'))
   // Only under a message whose answerer the server chose.
   const chosenLine = lazy(() => import('./ChosenLine.svelte'))
+  // Only under an answer long enough to be folded.
+  const longAnswer = later(() => import('./LongAnswer.svelte'))
+  /** Characters under which no answer is folded, so that nothing is downloaded to say so. */
+  const SHORT = 600
 </script>
 
 <script lang="ts">
@@ -101,7 +105,9 @@
           {#if instead !== undefined}<span>{t.insteadOf(app.agent(instead).name)}</span>{/if}
         </Aside>
       {/if}
-      {#if message.blocks.length > 0}
+      {#if !message.open && message.plainText.length > SHORT}
+        {#await longAnswer() then { default: LongAnswer }}<LongAnswer {conversation} {message} />{/await}
+      {:else if message.blocks.length > 0}
         <Markdown blocks={message.blocks} caret={message.open && message.coming ? `var(--${agent.color})` : undefined} fresh={message.fresh} />
       {/if}
       {#if message.open && !message.approval}

@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { openConversation } from './imitated'
+import { said } from './longScene'
 import { composer } from './steer'
 
 // The targets of the product, measured in a real browser on the CI machine.
@@ -134,5 +135,89 @@ test('a long answer costs little and typing goes on while it comes', async ({ pa
   console.log(
     `long answer: ${(spent * 1000).toFixed(0)} ms of work, ${holds.length} tasks over 50 ms; typing meanwhile: median ${median(typed).toFixed(1)} ms, worst ${Math.max(...typed).toFixed(1)} ms`,
   )
+  expect(median(typed)).toBeLessThan(SWITCH_MS)
+})
+
+/** Keeps the long tasks of the page from now on. */
+const watchHolds = (page: Page) =>
+  page.evaluate(() => {
+    const holds: number[] = []
+    Object.assign(window, { holds })
+    new PerformanceObserver((list) => holds.push(...list.getEntries().map((entry) => entry.duration))).observe({ type: 'longtask' })
+  })
+const holdsOf = (page: Page) => page.evaluate(() => (window as unknown as { holds: number[] }).holds.splice(0))
+
+test('a conversation of 5,000 messages opens, scrolls up and is written in without holding the page', async ({ page }) => {
+  test.setTimeout(120_000)
+  const server = await openConversation(page)
+  const PAGES = 50
+  const EACH = 100
+  const batch = (from: number) =>
+    Array.from({ length: EACH }, (_, i) =>
+      said(`m${from + i}`, `Recado **número** ${from + i}, com algumas palavras a mais.`, from + i, (from + i) % 2 ? 'nina' : undefined),
+    )
+  const inspector = await page.context().newCDPSession(page)
+  await inspector.send('Performance.enable')
+  const listeners = async () => {
+    const { metrics } = await inspector.send('Performance.getMetrics')
+    const counted = metrics.find((one) => one.name === 'JSEventListeners')?.value ?? Number.NaN
+    return counted / (await page.locator('article').count())
+  }
+
+  server.tell({
+    type: 'conversation',
+    conversation: { id: 'c1', title: 'Carrinho vazio', agentIds: ['nina'], messages: batch((PAGES - 1) * EACH), hasOlder: true, activities: [] },
+  })
+  await expect(page.locator('article')).toHaveCount(EACH)
+  await watchHolds(page)
+
+  let afterFirst = Number.NaN
+  for (let older = PAGES - 2; older >= 0; older--) {
+    await page.locator('[data-scroller]').evaluate((list) => (list.scrollTop = 0))
+    await server.reply('older', { older: { messages: batch(older * EACH), hasOlder: older > 0 } })
+    await expect(page.locator(`#message-m${older * EACH}`)).toBeAttached()
+    if (older === PAGES - 2) afterFirst = await listeners()
+  }
+  const scrolling = await holdsOf(page)
+  const atLast = await listeners()
+  console.log(
+    `5000 messages: ${scrolling.length} tasks over 50 ms while scrolling up (worst ${Math.max(0, ...scrolling).toFixed(0)} ms); listeners per message ${afterFirst.toFixed(2)} then ${atLast.toFixed(2)}`,
+  )
+  expect(atLast).toBeLessThanOrEqual(afterFirst)
+
+  // Read from the middle: at the end, the oldest would be let go.
+  await page.locator('[data-scroller]').evaluate((list) => (list.scrollTop = list.scrollHeight / 2))
+  await holdsOf(page)
+  server.tell({ type: 'message', conversationId: 'c1', message: { id: 'r1', agentId: 'nina', at: Date.now(), text: '', open: true } })
+  await composer(page).focus()
+  await page.evaluate(() => {
+    const typed: number[] = []
+    Object.assign(window, { typed })
+    addEventListener(
+      'keydown',
+      () => {
+        const start = performance.now()
+        requestAnimationFrame(() => {
+          const { port1, port2 } = new MessageChannel()
+          port1.onmessage = () => typed.push(performance.now() - start)
+          port2.postMessage(null)
+        })
+      },
+      true,
+    )
+  })
+  const arriving = (async () => {
+    for (let i = 0; i < 200; i++) {
+      server.tell({ type: 'text', conversationId: 'c1', messageId: 'r1', text: 'mais um pouco ' })
+      await page.waitForTimeout(8)
+    }
+    server.tell({ type: 'closed', conversationId: 'c1', messageId: 'r1' })
+  })()
+  await composer(page).pressSequentially('enquanto a resposta chega', { delay: 60 })
+  await arriving
+  const holds = await holdsOf(page)
+  const typed = await page.evaluate(() => (window as unknown as { typed: number[] }).typed)
+  console.log(`5000 messages, a new one being written: ${holds.length} tasks over 50 ms (${show(holds)}); typing median ${median(typed).toFixed(1)} ms`)
+  expect(holds.filter((hold) => hold > 100)).toEqual([])
   expect(median(typed)).toBeLessThan(SWITCH_MS)
 })

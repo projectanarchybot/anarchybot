@@ -4,10 +4,11 @@
   const confirm = later(() => import('../ui/Confirm.svelte'))
   const renameDialog = later(() => import('./RenameDialog.svelte'))
   const moveDialog = later(() => import('../folders/MoveDialog.svelte'))
+  const jumpList = later(() => import('./JumpList.svelte'))
 </script>
 
 <script lang="ts">
-  import { narrow, useApp } from '../lib/app.svelte'
+  import { narrow, unsent, useApp } from '../lib/app.svelte'
   import type { ConversationView } from '../lib/conversation.svelte'
   import { foldersOf } from '../folders/folders'
   import { browserHref } from '../lib/route'
@@ -36,6 +37,7 @@
   let renaming = $state(false)
   let moving = $state(false)
   let removing = $state(false)
+  let jumping = $state(false)
 
   /** The menu goes first, so that the focus is back on its button before anything else opens. */
   function choose(then: () => void) {
@@ -90,6 +92,8 @@
     {#if browses}
       {@render line('globe', t.panelNames.browser, () => (location.hash = browserHref(conversation.id)))}
     {/if}
+    <!-- One still to be created has nowhere to go to. -->
+    {#if !unsent(conversation)}{@render line('chevronsUpDown', t.conversationMenu.jump, () => (jumping = true))}{/if}
     {#if app.participates}
       {@render line('pencil', t.conversationMenu.rename, () => (renaming = true))}
       {#if folders.length > 0}{@render line('folder', t.conversationMenu.keepIn, () => (moving = true))}{/if}
@@ -98,6 +102,11 @@
   </ul>
 </Popover>
 
+{#if jumping && opener}
+  {#await jumpList() then { default: JumpList }}
+    <JumpList {conversation} {opener} onclose={() => (jumping = false)} />
+  {/await}
+{/if}
 {#if renaming}
   {#await renameDialog() then { default: RenameDialog }}
     <RenameDialog {conversation} onclose={() => (renaming = false)} />

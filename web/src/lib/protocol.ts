@@ -497,7 +497,21 @@ export const LARGEST_FILE = 25 * 1024 * 1024
 /** A file on its way to the server, as this tab sees it. */
 export type Upload = { id: number; name: string; bytes: number; sent: number; refusal?: Reason; done?: true }
 
-export type Conversation = {
+/** Where the person stopped, told when they come back after days. */
+export type Recap = { text: string; at: number; /** The last message it covers: what follows is new. */ after: string }
+/** A place of a conversation one can jump to. */
+export type Topic = { messageId: string; at: number; text: string }
+
+/** What a long conversation has beside its messages. */
+export type Beside = {
+  recap?: Recap
+  /** The message that waits for the person to say whether it is of another subject. */
+  offer?: string
+  /** The conversation this one was separated from. */
+  from?: { id: string; title: string }
+}
+
+export type Conversation = Beside & {
   id: string
   title: string
   agentIds: string[]
@@ -1194,6 +1208,8 @@ export type ConversationEvent =
   | { type: 'removed'; conversationId: string }
   /** A message taken away: the run that wrote it found nothing to tell. */
   | { type: 'gone'; conversationId: string; messageId: string }
+  /** A message was offered to be taken apart, to whoever wrote it (`by`), or no longer waits for that. */
+  | { type: 'offer'; conversationId: string; messageId: string; state: 'open' | 'kept' | 'separated'; by?: string }
   | { type: 'message'; conversationId: string; message: Message }
   | { type: 'text'; conversationId: string; messageId: string; text: string }
   | { type: 'step'; conversationId: string; messageId: string; step: Step }
@@ -1329,6 +1345,11 @@ export type Question =
   | { type: 'testProvider'; id?: string; address: string; key?: string }
   /** What agents asked of one another since `since`, newest first. */
   | { type: 'handoffs'; since: number }
+  | { type: 'topics'; conversationId: string }
+  /** The message offered apart is answered where it was written. */
+  | { type: 'keepHere'; conversationId: string; messageId: string }
+  /** The message offered apart goes to a conversation of its own, and is answered there. */
+  | { type: 'separate'; conversationId: string; messageId: string; newConversationId: string }
   /** A coordinator proposes agents for `goal`. None of them exists until the person creates it. */
   | { type: 'assemble'; goal: string; engine: Engine; model: string }
   | { type: 'stopAssembly' }
@@ -1712,6 +1733,7 @@ type ReplyData = {
   skillVersions: SkillVersion[]
   skillFolder: FoundSkill[]
   handoffs: Handoff[]
+  topics: Topic[]
   proposals: Profile[]
   signIn: SignInNext
   people: People
@@ -1843,6 +1865,7 @@ export const ANSWERED_IN = {
   skillVersions: 'skillVersions',
   skillFolder: 'skillFolder',
   handoffs: 'handoffs',
+  topics: 'topics',
   assemble: 'proposals',
   people: 'people',
   invite: 'link',
