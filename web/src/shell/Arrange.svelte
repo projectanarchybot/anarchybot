@@ -1,17 +1,24 @@
 <script module lang="ts">
+  import { later } from '../lib/lazy'
+
+  const muteDialog = later(() => import('./MuteDialog.svelte'))
+  const moveDialog = later(() => import('../folders/MoveDialog.svelte'))
+
   /** Whose line takes the focus back once its list is in the new order. */
   let moving: string | undefined
 </script>
 
 <script lang="ts">
   import { tick } from 'svelte'
+  import { foldersOf } from '../folders/folders'
   import { narrow, touch, useApp } from '../lib/app.svelte'
+  import { isMuted, shelvesOf } from '../lib/arranged'
   import { t } from '../lib/page-texts'
   import type { Arrangeable, Move } from '../lib/protocol'
   import { hangUnder } from '../ui/hang'
   import IconButton from '../ui/IconButton.svelte'
   import RowMenu from '../ui/RowMenu.svelte'
-  import { movesOf, positionOf, say, wire } from './arranging'
+  import { movesOf, positionOf, say, wire, type Place } from './arranging'
 
   /** `conversationId`: what is marked as not read. Absent for an app and for a bot never spoken to. */
   type Props = { kind: Arrangeable; id: string; name: string; conversationId?: string }
@@ -23,14 +30,32 @@
   let anchor = $state<HTMLElement>()
   let menu = $state<ReturnType<typeof RowMenu>>()
   let items = $state.raw<{ name: string; chosen: () => void }[]>([])
+  let asking = $state<'mute' | 'folder'>()
+  const folders = $derived(kind === 'bot' && app.workspace ? foldersOf(app.workspace) : [])
+  const folderId = $derived(shelvesOf(app.order).get(id))
 
   const row = (): HTMLElement => anchor!.closest('li')!
 
-  function move(to: Move & { at: number }, pinnedChanged: boolean): void {
+  function move(to: Place, pinnedChanged: boolean): void {
     const pin = to.pinned ? t.adjust.pinned : t.adjust.unpinned
     say(`${name}: ${pinnedChanged && kind !== 'app' ? pin : t.adjust.inList(positionOf(row(), to))}`)
     moving = id
+    // Let go on another list, a bot goes to its folder too.
+    if (to.folder !== undefined && to.folder !== (folderId ?? '')) shelve(to.folder || undefined)
     void app.arrange(kind, id, { pinned: to.pinned, before: to.before })
+  }
+
+  function shelve(into?: string): void {
+    const folder = folders.find((one) => one.id === into)
+    say(`${name}: ${folder ? t.contacts.keptIn(folder.name) : t.folders.none}`)
+    moving = id
+    // A refusal is already logged by the connection, and the bot stays where it was.
+    void app.ask({ type: 'shelve', agentId: id, folderId: into }).catch(() => {})
+  }
+
+  function unmute(): void {
+    say(`${name}: ${t.contacts.heard}`)
+    void app.ask({ type: 'mute', kind: kind === 'group' ? 'group' : 'bot', id }).catch(() => {})
   }
 
   function fill(): void {
@@ -46,6 +71,11 @@
       const mark = () => void app.arrange('unread', conversationId, { pinned: !unread })
       items = [...items, { name: unread ? t.arrange.seen : t.arrange.unread, chosen: mark }]
     }
+    if (kind === 'bot' || kind === 'group') {
+      const silent = isMuted(app.order, id, Date.now())
+      items = [...items, silent ? { name: t.contacts.unmute, chosen: unmute } : { name: t.contacts.mute, chosen: () => (asking = 'mute') }]
+    }
+    if (folders.length > 0) items = [...items, { name: t.contacts.keep, chosen: () => (asking = 'folder') }]
     if (kind === 'bot' && app.participates) {
       items = [...items, { name: t.teamCare.hide, chosen: () => void app.ask({ type: 'hide', agentIds: [id], hidden: true }) }]
     }
@@ -69,6 +99,7 @@
       drags: !(touch.current && narrow.current),
       open: (how) => menu?.open(how === 'keys'),
       moved: (to) => move(to, to.pinned !== (row().dataset.pinned !== undefined)),
+      shelved: shelve,
     }),
   )
 
@@ -88,6 +119,15 @@
       {/if}
     {/snippet}
   </RowMenu>
+  {#if asking === 'mute' && (kind === 'bot' || kind === 'group')}
+    {#await muteDialog() then { default: MuteDialog }}
+      <MuteDialog {kind} {id} {name} onclose={() => (asking = undefined)} />
+    {/await}
+  {:else if asking === 'folder'}
+    {#await moveDialog() then { default: MoveDialog }}
+      <MoveDialog current={folderId} {folders} onmove={shelve} onclose={() => (asking = undefined)} />
+    {/await}
+  {/if}
 </span>
 
 <style>

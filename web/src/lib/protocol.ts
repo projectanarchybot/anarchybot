@@ -1589,6 +1589,11 @@ export type Proposed = { setting: string; name?: string; before: string; after: 
 /** What can be put in order. */
 export type Arrangeable = 'bot' | 'group' | 'app' | 'made' | 'unread'
 
+export type MutedKind = 'bot' | 'group'
+
+/** For how long notices are turned off. */
+export type MuteSpan = 'hour' | 'today' | 'always'
+
 /** The order of one person, each list in it. */
 export type Arrangement = {
   /** Every bot but the main one, the pinned first. Empty until the person moves one. */
@@ -1603,6 +1608,10 @@ export type Arrangement = {
   made?: string[]
   /** The conversations the person marked as not read. */
   unread?: string[]
+  /** The bots and groups whose notices they turned off, until `until` when it has an end. */
+  muted?: { id: string; until?: number }[]
+  /** The bots they keep in a folder. */
+  shelved?: { id: string; folder: string }[]
 }
 
 export type Arranged = { type: 'arranged'; order: Arrangement }
@@ -1686,6 +1695,10 @@ export type Question =
   | { type: 'setMode'; advanced: boolean }
   /** `pinned` keeps a bot or a group on top, and for an app says whether it is in the menu. */
   | ({ type: 'arrange'; kind: Arrangeable; id: string } & Move)
+  /** Turns the notices of a bot or a group off, or without `lasting` back on. */
+  | { type: 'mute'; kind: MutedKind; id: string; lasting?: MuteSpan }
+  /** Keeps a bot in a folder, or without one out of every folder. */
+  | { type: 'shelve'; agentId: string; folderId?: string }
   /** The menu this browser already had, taken when the person has none on the server. */
   | { type: 'startMenu'; keys: string[] }
   | { type: 'wholeFile'; conversationId: string; path: string }

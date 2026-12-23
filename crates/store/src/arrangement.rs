@@ -3,7 +3,7 @@
 use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize};
 
-use crate::{PersonId, Store, StoreError};
+use crate::{Muted, PersonId, Shelved, Store, StoreError, contacts};
 
 /// Keys of apps a menu may hold: far more than there are, so that no one fills the database.
 const MENU_ROOM: usize = 40;
@@ -63,6 +63,12 @@ pub struct Arrangement {
     /// The conversations the person marked as not read.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub unread: Vec<String>,
+    /// The bots and groups whose notices the person turned off, those that are over too.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub muted: Vec<Muted>,
+    /// The bots the person keeps in a folder.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub shelved: Vec<Shelved>,
 }
 
 /// One thing taken to another place.
@@ -104,6 +110,8 @@ impl Store {
             let mut query = connection.prepare_cached(sql)?;
             let hidden = query.query_map([&person], |row| row.get(0))?;
             arrangement.hidden = hidden.collect::<rusqlite::Result<_>>()?;
+            arrangement.muted = contacts::muted(connection, &person)?;
+            arrangement.shelved = contacts::shelved(connection, &person)?;
             Ok(arrangement)
         })
         .await
@@ -175,7 +183,7 @@ fn is_key(id: &str) -> bool {
 }
 
 /// A conversation with more than one bot that everybody sees.
-fn is_group(connection: &Connection, id: &str) -> rusqlite::Result<bool> {
+pub(crate) fn is_group(connection: &Connection, id: &str) -> rusqlite::Result<bool> {
     let sql = "SELECT EXISTS (SELECT 1 FROM conversations c
         WHERE c.id = ?1 AND c.removed_at IS NULL AND c.unkept_of IS NULL
             AND (SELECT count(*) FROM participants p WHERE p.conversation_id = c.id) > 1)";

@@ -1,0 +1,96 @@
+//! The notices a person turns off and the folders they keep their bots in.
+
+use anarchy_store::{ConversationFolder, FolderId, MutedKind, Persona};
+
+use super::*;
+
+const NOW: i64 = 1_000;
+
+#[tokio::test]
+async fn a_muted_bot_is_muted_until_its_time_for_that_person_alone() -> Result<()> {
+    let fixture = Fixture::new().await?;
+    let Fixture {
+        store,
+        nina,
+        ivo,
+        conversation,
+        ..
+    } = &fixture;
+    let owner = PersonId::owner();
+    let muted =
+        |agent: &AgentId, at: i64| store.is_muted(owner.clone(), Some(agent.clone()), None, at);
+
+    let off = Some(Some(NOW + 10));
+    let (id, kind) = (nina.to_string(), MutedKind::Bot);
+    assert!(store.mute(owner.clone(), kind, id.clone(), off).await?);
+    assert!(muted(nina, NOW).await?);
+    assert!(!muted(ivo, NOW).await?);
+    // The end comes by itself, whether a page is open or not.
+    assert!(!muted(nina, NOW + 10).await?);
+    // What happens in a conversation with the bot alone is its too.
+    let here = Some(conversation.id.clone());
+    assert!(store.is_muted(owner.clone(), None, here, NOW).await?);
+    let other = PersonId::random();
+    let theirs = store.is_muted(other, Some(nina.clone()), None, NOW);
+    assert!(!theirs.await?);
+
+    let arrangement = store.arrangement(owner.clone()).await?;
+    assert_eq!(arrangement.muted.len(), 1);
+    assert_eq!(arrangement.muted[0].until, Some(NOW + 10));
+    assert!(store.mute(owner.clone(), kind, id, None).await?);
+    assert!(!muted(nina, NOW).await?);
+
+    let (gone, for_good) = (nina.to_string(), Some(None));
+    store
+        .mute(owner.clone(), kind, gone.clone(), for_good)
+        .await?;
+    assert!(muted(nina, i64::MAX - 1).await?);
+    store.remove_agent(nina.clone(), NOW).await?;
+    assert!(store.arrangement(owner.clone()).await?.muted.is_empty());
+    // One that is gone is not muted again.
+    assert!(!store.mute(owner.clone(), kind, gone, for_good).await?);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_bot_is_kept_in_a_folder_until_one_of_them_goes() -> Result<()> {
+    let fixture = Fixture::new().await?;
+    let Fixture {
+        store,
+        nina,
+        ivo,
+        conversation,
+        ..
+    } = &fixture;
+    let owner = PersonId::owner();
+    let folder = ConversationFolder {
+        id: FolderId::random(),
+        project_id: conversation.project_id.clone(),
+        name: "Casa".to_owned(),
+    };
+    store.put_folder(folder.clone()).await?;
+    let shelve = |agent: &AgentId, folder: Option<&FolderId>| {
+        store.shelve(owner.clone(), agent.clone(), folder.cloned())
+    };
+
+    // The main bot stays on top of the list, in no folder.
+    let persona = Persona::default();
+    store
+        .set_persona(owner.clone(), Some(ivo.clone()), persona)
+        .await?;
+    assert!(!shelve(ivo, Some(&folder.id)).await?);
+    assert!(shelve(nina, Some(&folder.id)).await?);
+    assert!(!shelve(nina, Some(&folder.id)).await?);
+    assert!(!shelve(nina, Some(&FolderId::random())).await?);
+    let kept = store.arrangement(owner.clone()).await?.shelved;
+    assert_eq!(kept.len(), 1);
+    assert_eq!((&kept[0].id, &kept[0].folder), (nina, &folder.id));
+
+    store.remove_folder(folder.id.clone()).await?;
+    assert!(store.arrangement(owner.clone()).await?.shelved.is_empty());
+    store.put_folder(folder.clone()).await?;
+    shelve(nina, Some(&folder.id)).await?;
+    store.remove_agent(nina.clone(), NOW).await?;
+    assert!(store.arrangement(owner.clone()).await?.shelved.is_empty());
+    Ok(())
+}

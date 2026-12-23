@@ -133,11 +133,28 @@ impl Kind {
             Self::Held(_) => true,
         }
     }
+
+    /// Whether it tells what a bot did, which the person can turn off for one bot or group. A
+    /// request waiting for their yes is never turned off.
+    fn of_a_bot(self) -> bool {
+        matches!(
+            self,
+            Self::Answered
+                | Self::Failed
+                | Self::RoutineFailed
+                | Self::WatchStopped
+                | Self::AutomationOff
+                | Self::TooOften
+                | Self::GaveUp(_)
+        )
+    }
 }
 
 struct Notice {
     kind: Kind,
     conversation_id: Option<ConversationId>,
+    /// The bot that did what is told, when one did.
+    agent_id: Option<AgentId>,
     /// The agent, the routine or the program.
     who: String,
     /// What was said or asked.
@@ -180,6 +197,7 @@ impl Notice {
         Self {
             kind,
             conversation_id: None,
+            agent_id: None,
             who: who.into(),
             about: String::new(),
             approval_id: None,
@@ -376,6 +394,7 @@ impl Inner {
                 };
                 Notice {
                     conversation_id: Some(conversation_id),
+                    agent_id: Some(agent_id),
                     about: text,
                     ..Notice::of(kind, who)
                 }
@@ -493,7 +512,7 @@ impl Inner {
                 && !told
                 && concerns(notice, &chat.person, asker.as_ref())
                 && !self
-                    .held_by_quiet(notice, chat.person.clone(), chat.way.as_str())
+                    .kept_from(notice, chat.person.clone(), chat.way.as_str())
                     .await?
             {
                 self.notify_chat(&chat, notice, preferences.with_text)
@@ -503,9 +522,10 @@ impl Inner {
         Ok(())
     }
 
-    /// Whether the quiet hours of this person hold the notice for later, and then it is counted.
-    /// A request waiting for their yes is never held.
-    async fn held_by_quiet(
+    /// Whether a notice does not go to this person now: they turned off who it is about, or
+    /// their quiet hours hold it for later, and then it is counted. A request waiting for their
+    /// yes always goes. Every way of telling asks here.
+    async fn kept_from(
         &self,
         notice: &Notice,
         person: PersonId,
@@ -515,6 +535,17 @@ impl Inner {
             notice.kind == Kind::Request || notice.item.as_ref().is_some_and(|item| item.urgent);
         if urgent {
             return Ok(false);
+        }
+        if notice.kind.of_a_bot() {
+            let muted = self.store.is_muted(
+                person.clone(),
+                notice.agent_id.clone(),
+                notice.conversation_id.clone(),
+                now(),
+            );
+            if muted.await? {
+                return Ok(true);
+            }
         }
         let Some(until) = self.quiet_of_until(&person, now()).await? else {
             return Ok(false);
@@ -591,7 +622,7 @@ impl Inner {
             let held = match quiet.get(&person) {
                 Some(held) => *held,
                 None => {
-                    let held = self.held_by_quiet(notice, person.clone(), "push").await?;
+                    let held = self.kept_from(notice, person.clone(), "push").await?;
                     quiet.insert(person, held);
                     held
                 }

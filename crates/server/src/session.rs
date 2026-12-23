@@ -802,6 +802,17 @@ impl Session {
                 };
                 core.arrange(self.who.person.clone(), moved).await?;
             }
+            Command::Mute { kind, id, lasting } => {
+                core.mute(self.who.person.clone(), kind, id, lasting)
+                    .await?;
+            }
+            Command::Shelve {
+                agent_id,
+                folder_id,
+            } => {
+                core.shelve(self.who.person.clone(), agent_id, folder_id)
+                    .await?;
+            }
             Command::StartMenu { keys } => {
                 core.start_menu(self.who.person.clone(), keys).await?;
             }

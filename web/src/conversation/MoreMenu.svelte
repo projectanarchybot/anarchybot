@@ -114,7 +114,12 @@
 {/if}
 {#if moving}
   {#await moveDialog() then { default: MoveDialog }}
-    <MoveDialog conversationId={conversation.id} {folders} onclose={() => (moving = false)} />
+    <MoveDialog
+      current={conversation.folderId}
+      {folders}
+      onmove={(folderId) => app.moveConversation(conversation.id, folderId)}
+      onclose={() => (moving = false)}
+    />
   {/await}
 {/if}
 {#if removing}
