@@ -22,9 +22,9 @@ test('a meeting in writing ends in a record, and a confirmed task is on the boar
 
   const record = page.getByRole('region', { name: /, 1 min$/ })
   await record.getByRole('button', { name: 'Pôr 1 no Quadro' }).click()
-  await expect(record).toContainText('no Quadro')
+  await expect(record).toContainText(', no Quadro')
   await page.reload()
-  await expect(record).toContainText('no Quadro')
+  await expect(record).toContainText(', no Quadro')
   await go(page, '#/quadro')
   await expect(page.getByRole('main').getByText('Pedir café')).toBeVisible()
   expect(problems).toEqual([])

@@ -1,16 +1,6 @@
 /** Pausing, hiding, retiring and missions as the imitated server does them, and the home they are drawn with. */
 import type { Agent, Arrangement, TeamCareQuestion, Conversation, FlowRun, Retiring, Workspace } from '../protocol'
-import { at, DAY, models } from './data'
-
-const bot = (id: string, name: string, role: string, shape: Agent['shape'], color: Agent['color']): Agent => ({
-  id,
-  name,
-  role,
-  engine: 'claude',
-  model: 'Sonnet 5.6',
-  shape,
-  color,
-})
+import { at, bot, DAY, models } from './data'
 
 export const teamCareAgents: Agent[] = [
   bot('nina', 'Nina', 'Agenda e lembretes', 'arch', 'orange'),

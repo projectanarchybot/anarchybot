@@ -260,7 +260,8 @@
     </footer>
   </main>
   {#if !narrow.current && meeting}
-    <aside class="flex w-81 flex-none flex-col gap-3 overflow-y-auto">
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex (nothing in it takes the keyboard, which has to scroll it) -->
+    <aside class="flex w-81 flex-none flex-col gap-3 overflow-y-auto" aria-label={t.meetings.agenda} tabindex="0">
       {#await side() then { default: Side }}<Side {meeting} controls={false} />{/await}
     </aside>
   {:else if !narrow.current && (others.length > 0 || call.shown || call.said)}
