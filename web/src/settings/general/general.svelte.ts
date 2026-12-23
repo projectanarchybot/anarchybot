@@ -15,6 +15,9 @@ export class GeneralSettings {
   asking = new Asking()
   /** Apart, so that only its change, and not each answer, starts the asking again. */
   #busy = $derived(this.now?.program?.busy !== undefined)
+  /** The change asked last, until it is done, and when the next one may go. */
+  #last?: string
+  #turn = Promise.resolve()
 
   constructor() {
     $effect(() => {
@@ -26,9 +29,19 @@ export class GeneralSettings {
     })
   }
 
-  /** Changes something, and says whether it worked. */
+  /**
+   * Changes something, and says whether it worked. Another change waits for its turn instead of
+   * being lost; the same one again, as by a double click, is not asked twice.
+   */
   change(question: GeneralQuestion): Promise<boolean> {
-    return this.asking.run(() => this.#ask(question))
+    const written = JSON.stringify(question)
+    if (written === this.#last) return Promise.resolve(false)
+    this.#last = written
+    const turn = this.#turn.then(() => this.asking.run(() => this.#ask(question)))
+    this.#turn = turn.then(() => {
+      if (this.#last === written) this.#last = undefined
+    })
+    return turn
   }
 
   async #ask(question: GeneralQuestion) {
