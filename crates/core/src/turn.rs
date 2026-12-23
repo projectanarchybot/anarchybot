@@ -26,13 +26,14 @@ use crate::{
     engines::{Answer, Told},
     limits::{AtLimit, reset_of},
     log,
-    notices::Happened,
+    notices::{Happened, news_words},
     now, prices,
     prompt::{self, with_answers, with_interruption},
     spent::{Clock, Phase},
     team,
     together::Together,
     toolbox::Toolbox,
+    watches::told_in,
 };
 
 /// How much of an answer a crash may lose.
@@ -383,6 +384,20 @@ impl Inner {
             self.end_watch(watch);
             return;
         }
+        // A research cut short still gives what it found.
+        let finished = matches!(
+            &answer,
+            Ok(answer) if answer.outcome.status == TurnStatus::Completed
+        );
+        if !finished && let Some(researcher) = draft.toolbox.researcher() {
+            let read = draft
+                .steps
+                .values()
+                .filter(|(step, ..)| step.kind == StepKind::Web && step.status == StepStatus::Done)
+                .map(|(step, ..)| step.target.clone())
+                .collect();
+            researcher.deliver_found(&draft.text, read).await;
+        }
         let quiet = draft.toolbox.quiet();
         if let Some(whole) = draft.whole.take() {
             self.store.keep_answer(turn.id, team::cut_answer(whole));
@@ -477,12 +492,13 @@ impl Inner {
                 .is_some_and(|step| step.condition.is_some())
                 && is_not_so(&end.text);
         let worth = ends && !between && !unseen && switch_to.is_none() && turn.errand.is_none();
+        let headline = self.watched(&turn, &end).await;
         let ended = worth.then(|| Happened::Ended {
             conversation_id: conversation_id.clone(),
             agent_id: turn.agent.id.clone(),
             failed: end.result != TurnResult::Done,
             routine: turn.routine,
-            text: end.text.clone(),
+            text: headline.unwrap_or_else(|| end.text.clone()),
             made,
         });
         let cost = end.usage.cost_usd.unwrap_or_default();
@@ -548,6 +564,31 @@ impl Inner {
         if answered && let Err(error) = self.keep_spare(&turn).await {
             log("could not keep a tool for the next conversation", &error);
         }
+    }
+
+    /// What a run of a watch leaves behind: what news it told, and the change the notice says in
+    /// place of the answer.
+    async fn watched(&self, turn: &StartedTurn, end: &TurnEnd) -> Option<String> {
+        if !turn.routine || end.result != TurnResult::Done {
+            return None;
+        }
+        if turn.only_news
+            && let Err(error) = self.store.keep_told(turn.id, told_in(&end.text)).await
+        {
+            log("could not remember what was told", &error);
+        }
+        let news = self.store.news_of(turn.id).await.ok().flatten()?;
+        let owner = self
+            .store
+            .routine_owner(news.routine_id.clone())
+            .await
+            .ok()?;
+        let language = self.language_of(owner).await.ok()?;
+        let (title, was) = news_words(language, &news);
+        Some(match was {
+            Some(was) => format!("{title}\n{was}"),
+            None => title,
+        })
     }
 
     /// When to try a service that is down again, and the wait it is part of. `None` once it was

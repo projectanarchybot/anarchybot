@@ -58,6 +58,30 @@ const press = async (page: Page, name: string | RegExp) => page.getByRole('butto
 const typeCode = (page: Page) => page.getByRole('textbox', { name: 'Código de 6 números' }).fill('482')
 
 const settingsLoaded = appears('heading', 'Tema')
+/** The card of the addresses in each state, and what it opens. */
+function anywhereScreens(): Screen[] {
+  const at = (places: string) => `/?scene=still${places}#/configuracoes/lugar`
+  const card = (page: Page) => page.getByRole('region', { name: 'Usar de qualquer lugar' })
+  const loaded = (page: Page) => expect(card(page)).toContainText('localhost:4317')
+  const press = (name: string) => async (page: Page) => {
+    await card(page).getByRole('button', { name, exact: true }).click()
+    await expect(page.getByRole('dialog')).toBeVisible()
+  }
+  return [
+    { name: 'config-lugar', path: at(''), prepare: loaded },
+    { name: 'config-lugar-ligado', path: at('&places=on'), prepare: loaded },
+    { name: 'celular-config-lugar-ligado', path: at('&places=on'), size: phone, prepare: loaded },
+    { name: 'config-lugar-falha', path: at('&places=failing'), prepare: loaded },
+    { name: 'celular-config-lugar-falha', path: at('&places=failing'), size: phone, prepare: loaded },
+    { name: 'config-lugar-ligar', path: at(''), prepare: press('Ligar') },
+    { name: 'celular-config-lugar-ligar', path: at(''), size: phone, prepare: press('Ligar') },
+    { name: 'config-lugar-falta', path: at('&places=missing'), prepare: press('Ligar') },
+    { name: 'config-lugar-servidor', path: at(''), prepare: press('Como fazer') },
+    { name: 'config-lugar-par', path: at('&places=on'), prepare: press('Entrar em outro aparelho') },
+    { name: 'celular-config-lugar-par', path: at('&places=on'), size: phone, prepare: press('Entrar em outro aparelho') },
+  ]
+}
+
 const peopleLoaded = appears('heading', 'Quem tem acesso')
 const inviting = async (page: Page) => {
   await page.getByRole('textbox', { name: 'Nome ou e-mail' }).fill('rita@exemplo.com')
@@ -156,6 +180,27 @@ const installing = async (page: Page) => {
 }
 const tried = async (page: Page) => {
   await tryOwnTool(page, 'Assistente da loja', '/opt/loja/assistente --acp')
+}
+/** The card of what is watched, brought into view under the routines. */
+const watchesShown = async (page: Page) => {
+  await page.getByRole('region', { name: 'De olho' }).scrollIntoViewIfNeeded()
+  await expect(page.getByText('Página da escola. Nada mudou')).toBeVisible()
+}
+const newsShown = async (page: Page) => {
+  await expect(page.getByText('A passagem caiu para R$ 534')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Abrir', exact: true })).toBeVisible()
+}
+const comparisonFile = async (page: Page) => {
+  await atDrawingHour(page)
+  await page.route('**/files/pousadas', (route) => route.fulfill({ contentType: 'text/csv', body: '"Pousada","Preço"\n"Pousada do Sol","R$ 370"\n' }))
+}
+const comparisonOpened = async (page: Page) => {
+  await press(page, 'Abrir')
+  await expect(page.getByRole('cell', { name: 'Pousada do Sol' })).toBeVisible()
+}
+const watching = async (page: Page) => {
+  await press(page, 'Vigiar algo')
+  await expect(page.getByRole('textbox', { name: 'Endereço da página' })).toBeVisible()
 }
 
 /** The app of what is known, once the list and the question beside it are on screen. */
@@ -637,6 +682,19 @@ const screens: Screen[] = [
     { ...screen, name: `tablet-${screen.name}`, size: tablet, setup: atDrawingHour },
     { ...screen, name: `celular-${screen.name}`, size: phone, setup: atDrawingHour },
   ]),
+  // What is watched and compared, to be compared with the drawings.
+  ...[
+    { name: 'de-olho', path: '/?scene=watch#/rotinas', prepare: watchesShown },
+    { name: 'quando-muda', path: '/?scene=watch#/conversa/viagem', prepare: newsShown },
+    { name: 'arquivo-aberto', path: '/?scene=watch#/conversa/viagem', setup: comparisonFile, prepare: comparisonOpened },
+    { name: 'vigiar-algo', path: '/?scene=watch#/rotinas', prepare: watching },
+  ].flatMap((screen): Screen[] =>
+    [
+      { ...screen, size: undefined },
+      { ...screen, name: `tablet-${screen.name}`, size: tablet },
+      { ...screen, name: `celular-${screen.name}`, size: phone },
+    ].map((one) => ({ ...one, setup: one.setup ?? atDrawingHour })),
+  ),
   { name: 'rotina-endereco', path: '/?scene=still#/rotinas/site', prepare: opening('Criar novo endereço') },
   { name: 'rotina-segredo', path: '/?scene=still#/rotinas/site', prepare: newAddress },
   { name: 'tablet-rotinas', path: '/?scene=still#/rotinas/testes', size: tablet, prepare: form },
@@ -681,7 +739,7 @@ const screens: Screen[] = [
       prepare: prepare ?? (async (page: Page) => expect(page.getByRole('heading', { level: 2, name: 'Outras ferramentas' })).toBeVisible()),
     })),
   ),
-  ...(['modelos', 'servicos', 'limite', 'avisos', 'conectores', 'cofre', 'backup', 'acesso'] as const).map(
+  ...(['modelos', 'servicos', 'limite', 'avisos', 'conectores', 'cofre', 'backup', 'acesso', 'lugar'] as const).map(
     (group): Screen => ({ name: `celular-config-${group}`, path: `/?scene=still#/configuracoes/${group}`, size: phone }),
   ),
   { name: 'busca', path: '/?scene=still#/conversas', prepare: searching },
@@ -738,6 +796,12 @@ const screens: Screen[] = [
     { name, path: '/?scene=still#/configuracoes', prepare },
     { name: `celular-${name}`, path: '/?scene=still#/configuracoes', size: phone, prepare },
   ]),
+  ...[
+    { name: 'origens', size: undefined },
+    { name: 'tablet-origens', size: tablet },
+    { name: 'celular-origens', size: phone },
+  ].map((screen): Screen => ({ ...screen, path: '/?scene=sources#/conversa/pix', setup: atDrawingHour, prepare: (page) => expect(page.getByText('Reajuste do aluguel')).toBeVisible() })),
+  ...anywhereScreens(),
   ...voiceScreens(),
   ...callScreens(),
   ...(

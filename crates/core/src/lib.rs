@@ -56,12 +56,14 @@ mod proposing;
 mod providers;
 mod quotas;
 mod ready_bots;
+mod reports;
 mod resting;
 mod routines;
 mod secrets;
 mod sharing;
 mod signin;
 mod skills;
+mod sources;
 mod spent;
 mod steering;
 mod steps;
@@ -76,6 +78,7 @@ mod vault;
 mod voice;
 mod waiting;
 mod warm;
+mod watches;
 
 use std::{
     collections::HashMap,
@@ -931,6 +934,8 @@ impl Inner {
                 asked: None,
                 by: message.by,
                 adjustments: Vec::new(),
+                news: None,
+                sourced: false,
             }),
         });
         if let Some(agent_ids) = team {

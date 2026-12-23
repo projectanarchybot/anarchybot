@@ -50,6 +50,8 @@ import {
   handoffs,
   history,
   hostile,
+  rent,
+  rentSources,
   LOCKED_FOLDER,
   olderThan,
   pix,
@@ -94,9 +96,11 @@ import {
   without,
 } from './settings'
 import { awayWorkspace, drawnAway, drawnConversations, drawnFlows, drawnMonthly, drawnRoutines, drawnWaits, drawnWorkspace, ruledRoutines, ruledWorkspace } from './drawings'
+import { drawnWatches, watchConversations } from './watches'
 import { changeFlows, demoFlows, startedRun } from './flows'
 import { limitsOf } from './limits'
 import { usageOf } from './usage'
+import { DemoPlaces, type PlacesStart } from './places'
 import { DemoVoice, HEARD, type VoiceStart } from './voice'
 
 const READY_BOTS: ReadyBot[] = [
@@ -109,8 +113,8 @@ const READY_BOTS: ReadyBot[] = [
 
 type Started = Extract<Question, { type: 'startAssistant' }>
 
-/** `things` has the money, the lists and the health of their drawings. `live` keeps going by itself. The others stand still, to be looked at and measured. `first` is before any choice, `keys` the same where only API keys are taken, `viewer` is someone who only reads, `day` a day of the simple screens, `asks` the same when a bot asks for three things, `board` the same with what the drawings of its apps show, `crowd` a board with hundreds of cards, `hours` and `paths` the same as the drawings of Rotinas and Fluxos show it, `rules` as the one of the rules of a routine, `away` as the one of who comes back after long, and `life` with a calendar and e-mail linked, as those of Agenda and E-mail. */
-export type Scene = 'live' | 'still' | 'states' | 'limits' | 'offline' | 'hostile' | 'first' | 'keys' | 'team' | 'viewer' | 'day' | 'asks' | 'board' | 'crowd' | 'hours' | 'paths' | 'life' | 'things' | 'rules' | 'away' | 'pages'
+/** `things` has the money, the lists and the health of their drawings. `live` keeps going by itself. The others stand still, to be looked at and measured. `first` is before any choice, `keys` the same where only API keys are taken, `viewer` is someone who only reads, `day` a day of the simple screens, `asks` the same when a bot asks for three things, `board` the same with what the drawings of its apps show, `crowd` a board with hundreds of cards, `hours` and `paths` the same as the drawings of Rotinas and Fluxos show it, `rules` as the one of the rules of a routine, `sources` as an answer that says where it came from, `away` as the one of who comes back after long, `watch` with what is watched and compared, and `life` with a calendar and e-mail linked, as those of Agenda and E-mail. */
+export type Scene = 'live' | 'still' | 'states' | 'limits' | 'offline' | 'hostile' | 'first' | 'keys' | 'team' | 'viewer' | 'day' | 'asks' | 'board' | 'crowd' | 'hours' | 'paths' | 'life' | 'things' | 'rules' | 'away' | 'watch' | 'pages' | 'sources'
 
 type Turn = { conversationId: string; agentId: string; text: string }
 
@@ -161,10 +165,12 @@ export class DemoServer implements Connection {
   /** Recordings kept for conversations that do not exist yet. */
   #kept = new Map<string, Attachment[]>()
 
+  #places: DemoPlaces
   #call: DemoCall | undefined
 
-  constructor(scene: Scene, voice?: VoiceStart, call?: CallScene) {
+  constructor(scene: Scene, voice?: VoiceStart, call?: CallScene, places?: PlacesStart) {
     this.#scene = scene
+    this.#places = new DemoPlaces(places)
     if (call) this.#call = new DemoCall(call)
     if (voice) this.#voice = new DemoVoice(voice, (voice) => this.#setWorkspace({ voice }))
     const shownFirst = scene === 'states' ? states : scene === 'limits' ? limits : undefined
@@ -172,17 +178,21 @@ export class DemoServer implements Connection {
       ? [shownFirst, ...conversations.slice(1)]
       : scene === 'hostile'
         ? [{ ...hostile, id: pix.id }]
+        : scene === 'sources'
+        ? [{ ...rent, id: pix.id }]
         : scene === 'team'
           ? [teamwork]
           : scene === 'day' || scene === 'board' || scene === 'hours' || scene === 'life' || scene === 'things' || scene === 'rules' || scene === 'away'
             ? dayConversations
-            : scene === 'pages'
-              ? pagesConversations
-              : scene === 'paths'
-              ? drawnConversations
-              : scene === 'asks'
-                ? askingConversations
-                : conversations
+            : scene === 'watch'
+              ? watchConversations
+              : scene === 'pages'
+                ? pagesConversations
+                : scene === 'paths'
+                  ? drawnConversations
+                  : scene === 'asks'
+                    ? askingConversations
+                    : conversations
     this.#conversations = new Map(list.map((conversation) => [conversation.id, conversation]))
     const isNew = scene === 'first' || scene === 'keys'
     this.#board = new DemoBoard(isNew || scene === 'away' ? [] : scene === 'life' ? lifeThings() : scene === 'crowd' ? crowdItems : boardItems, (name) => this.#workspace.agents.find((one) => one.name === name)?.id)
@@ -224,6 +234,12 @@ export class DemoServer implements Connection {
       this.#flows = []
       this.#routines = ruledRoutines()
       this.#waits = drawnWaits()
+      return
+    }
+    if (scene === 'watch') {
+      this.#workspace = dayWorkspace
+      this.#flows = []
+      this.#routines = [...dayRoutines, ...drawnWatches()]
       return
     }
     if (scene === 'away') {
@@ -291,6 +307,10 @@ export class DemoServer implements Connection {
   /** What each question gets back. Refusals are thrown, in the words of the server. */
   #respond(question: Question): unknown {
     switch (question.type) {
+      case 'places':
+      case 'setPrivate':
+      case 'pair':
+        return this.#places.ask(question)
       case 'voice':
       case 'voiceInstall':
       case 'voiceCancel':
@@ -302,6 +322,8 @@ export class DemoServer implements Connection {
       case 'callPlayed':
       case 'callCardShown':
         return this.#call?.ask(question.type)
+      case 'sources':
+        return rentSources
       case 'older':
         return olderThan(question.before, question.until)
       // Nothing is kept here of subjects, and none is offered apart.
@@ -1159,7 +1181,7 @@ export class DemoServer implements Connection {
   }
 }
 
-const SCENES: readonly Scene[] = ['board', 'life', 'crowd', 'live', 'still', 'states', 'limits', 'offline', 'hostile', 'first', 'keys', 'team', 'viewer', 'day', 'asks', 'hours', 'paths', 'things', 'rules', 'away', 'pages']
+const SCENES: readonly Scene[] = ['board', 'life', 'crowd', 'live', 'still', 'states', 'limits', 'offline', 'hostile', 'first', 'keys', 'team', 'viewer', 'day', 'asks', 'hours', 'paths', 'things', 'rules', 'away', 'watch', 'pages', 'sources']
 
 export function readScene(wanted: string): Scene {
   return SCENES.find((scene) => scene === wanted) ?? 'live'

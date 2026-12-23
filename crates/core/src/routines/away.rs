@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use anarchy_store::{Away, Conversation, ConversationId, Language, MessageId, PersonId, ProjectId};
+use anarchy_store::{Away, Conversation, ConversationId, MessageId, PersonId, ProjectId};
 
 use crate::{
     Core, CoreError, Event, Inner,
@@ -62,11 +62,7 @@ impl Inner {
             .and_then(|mode| mode.assistant_id);
         let conversation_id = match assistant {
             Some(agent_id) => {
-                let subscriptions = self.store.subscriptions(0, Some(person.clone())).await?;
-                let language = subscriptions
-                    .first()
-                    .map_or(Language::Pt, |(_, one)| one.language);
-                let (title, question) = away_words(language);
+                let (title, question) = away_words(self.language_of(person.clone()).await?);
                 let conversation = Conversation {
                     id: ConversationId::random(),
                     project_id,

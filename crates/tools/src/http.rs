@@ -237,8 +237,9 @@ impl Http {
     }
 }
 
-/// The encryption of every connection that leaves this program.
-pub(crate) fn provider() -> rustls::crypto::CryptoProvider {
+/// The encryption of every connection this program makes or takes.
+#[must_use]
+pub fn provider() -> rustls::crypto::CryptoProvider {
     // Deprecated for lacking post-quantum key exchange; the one that has it builds a whole C
     // library, too much for what connectors need today.
     #[expect(deprecated)]

@@ -19,7 +19,7 @@ async fn facts(team: &Team) -> Result<Vec<Fact>> {
 }
 
 /// Nina keeping by herself what she is told to.
-async fn keeping() -> Result<(Team, AgentId)> {
+pub(super) async fn keeping() -> Result<(Team, AgentId)> {
     let team = Team::start(fake(), 4).await?;
     let nina = team
         .agent_with("Nina", Engine::Claude, |profile| {

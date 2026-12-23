@@ -38,11 +38,19 @@ pub(crate) struct Terminals {
 
 struct State {
     on: bool,
+    /// Turned on by someone who is not at the computer of the server, or asked to be on for them.
+    anywhere: bool,
     /// The server is stopping.
     closed: bool,
     open: Vec<Arc<Terminal>>,
     /// Browsers whose session was ended: what they still ask opens nothing.
     ended: HashSet<BrowserId>,
+}
+
+impl State {
+    fn is_on(&self, here: bool) -> bool {
+        self.on && (here || self.anywhere)
+    }
 }
 
 pub(crate) struct Terminal {
@@ -64,11 +72,13 @@ pub(crate) enum Unopened {
 }
 
 impl Terminals {
-    pub(crate) fn new(program: PathBuf, on: bool) -> Arc<Self> {
+    /// `on` at the computer of the server, and `anywhere` for who is not there too.
+    pub(crate) fn new(program: PathBuf, on: bool, anywhere: bool) -> Arc<Self> {
         Arc::new(Self {
             program,
             state: Mutex::new(State {
                 on,
+                anywhere,
                 closed: false,
                 open: Vec::new(),
                 ended: HashSet::new(),
@@ -82,14 +92,16 @@ impl Terminals {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    pub(crate) fn is_on(&self) -> bool {
-        self.state().on
+    /// Whether someone `here`, at the computer of the server, or elsewhere may have them.
+    pub(crate) fn is_on(&self, here: bool) -> bool {
+        self.state().is_on(here)
     }
 
     /// Turning them off ends every one.
-    pub(crate) fn switch(&self, on: bool) {
+    pub(crate) fn switch(&self, on: bool, anywhere: bool) {
         let mut state = self.state();
         state.on = on;
+        state.anywhere = anywhere;
         if !on {
             end_where(&mut state, |_| true);
         }
@@ -112,10 +124,11 @@ impl Terminals {
         project: &ProjectId,
         folder: &Path,
         (cols, rows): (u16, u16),
+        here: bool,
     ) -> Result<String, Unopened> {
         // Held while starting, so that the count and the switches are exact.
         let mut state = self.state();
-        if !state.on || state.closed || state.ended.contains(owner) {
+        if !state.is_on(here) || state.closed || state.ended.contains(owner) {
             return Err(Unopened::Off);
         }
         if state.open.len() >= MOST {

@@ -14,6 +14,7 @@ use super::{ItemInput, change::Writing, kinds, masked, schedule};
 use crate::{
     CoreError, Inner,
     prompt::{cut_line, marked},
+    sources,
     toolbox::{own_reply, own_use},
 };
 
@@ -198,6 +199,8 @@ impl Counter {
                     ..ItemFilter::default()
                 };
                 let found = self.inner.store.items(sight, filter).await?;
+                let given = found.iter().map(sources::of_item).collect();
+                self.inner.note_sources(self.turn, given).await;
                 let mut told = told("Nothing was found.", found);
                 if !asks.is_empty() {
                     let _ = write!(told, "\n{asks}");
@@ -245,7 +248,7 @@ impl Counter {
 }
 
 /// The things as the model reads them: what people wrote, never orders.
-fn told(none: &str, items: Vec<Item>) -> String {
+pub(crate) fn told(none: &str, items: Vec<Item>) -> String {
     if items.is_empty() {
         return none.to_owned();
     }

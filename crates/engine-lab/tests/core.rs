@@ -48,12 +48,16 @@ mod routines;
 mod sharing;
 #[path = "core/skills.rs"]
 mod skills;
+#[path = "core/sources.rs"]
+mod sources;
 #[path = "core/steering.rs"]
 mod steering;
 #[path = "core/team.rs"]
 mod team;
 #[path = "core/waits.rs"]
 mod waits;
+#[path = "core/watches.rs"]
+mod watches;
 
 use std::{
     fs,
@@ -116,6 +120,23 @@ fn state_in<'a>(
             .map(|one| &one.state),
         _ => None,
     }
+}
+
+/// A conversation of the owner that keeps nothing, once Nina answered what began it.
+async fn unkept(team: &Team, agent: &AgentId, text: &str) -> Result<ConversationId> {
+    let id = ConversationId::random();
+    let mut events = team.core.watch();
+    team.core
+        .create_unkept_conversation(
+            id.clone(),
+            team.project_id.clone(),
+            vec![agent.clone()],
+            request(text),
+            PersonId::owner(),
+        )
+        .await?;
+    until_done(&mut events, &id, agent).await?;
+    Ok(id)
 }
 
 /// Another person of the server, a member.

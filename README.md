@@ -19,7 +19,7 @@ Precisa do [Claude Code](https://www.npmjs.com/package/@anthropic-ai/claude-code
 anarchy-bot --project ~/projetos/minha-loja
 ```
 
-Abra o link que ele mostra. Só este computador consegue acessar.
+Abra o link que ele mostra. Só este computador consegue acessar. Para usar de outros aparelhos, veja [De onde usar](#de-onde-usar).
 
 | Opção | Para quê | Se não disser |
 |---|---|---|
@@ -31,12 +31,59 @@ Abra o link que ele mostra. Só este computador consegue acessar.
 | `--address` | Endereço público, como `https://time.exemplo.com` | só este computador |
 | `--listen` | De onde aceita conexões | `127.0.0.1` |
 | `--preview-address` | Endereço público da prévia, outro que não o de `--address` | sem prévia fora deste computador |
+| `--domain` | Nome na internet em que o próprio programa atende por HTTPS | sem HTTPS |
+| `--certificate`, `--certificate-key` | Certificado e chave seus para o nome de `--domain` | o programa pede um ao Let's Encrypt |
+| `--tailscale` | Programa do Tailscale | o instalado no computador |
 | `--shell` | Programa do terminal | `$SHELL`, ou `/bin/sh`; no Windows, o PowerShell |
 | `--find` | GNU `find`, para listar as portas do projeto (só no Linux) | `find` |
 | `--browser` | Chrome, Chromium ou Edge que os agentes usam | o primeiro que achar |
 | `--browser-data` | Onde ficam os perfis do navegador dos agentes | `browser`, dentro de `--data` |
 
 `anarchy-bot health` diz se o servidor está bem. `anarchy-bot backup` faz um backup na hora, com o servidor ligado, na pasta dos backups diários. `anarchy-bot restore <arquivo>` volta um backup, com o servidor parado. Os anexos de cada cópia ficam na pasta `.files` ao lado dela e voltam junto; guarde as duas. O arquivo `vault.key`, na pasta de dados, não entra nos backups: sem ele, as chaves guardadas no cofre não abrem.
+
+## De onde usar
+
+Os três jeitos valem juntos: cada endereço entra e é conferido por si, e qualquer outro é recusado. Em **Configurações › Usar de qualquer lugar** a tela mostra os que valem. Para pôr outro aparelho para dentro, use **Entrar em outro aparelho**: um desenho para a câmera (e um código para digitar) que vale por cinco minutos, uma vez só.
+
+### Neste computador
+
+- **Custa:** nada além das contas do Claude ou do Codex.
+- **Abre:** nada na rede. Só `127.0.0.1`, nas portas 4317 (o anarchy) e 4318 (a prévia).
+- **Backup e atualização:** o backup é diário, na pasta de dados; para atualizar, ponha o programa novo no lugar (no Windows, rode o instalador novo). Vale também para a rede particular.
+
+No Linux e no macOS, como no Windows, `anarchy-bot start` liga o programa sem janela e abre o navegador, `anarchy-bot open` abre de novo e `anarchy-bot stop` desliga. `anarchy-bot autostart on` faz ele ligar quando você entra no computador (uma unidade do systemd da sua conta, ou um LaunchAgent no macOS), sem administrador; `autostart off` desfaz. No Linux, para continuar ligado depois de você sair, rode uma vez `loginctl enable-linger`. O que você quer em todo início vai em `options.txt`, na pasta de dados, uma coisa por linha.
+
+### De qualquer lugar, pela rede particular
+
+Com o [Tailscale](https://tailscale.com) instalado neste computador e no celular, na mesma conta, e os [certificados HTTPS](https://tailscale.com/kb/1153/enabling-https) ligados na sua rede, o botão **Ligar** da tela dá um endereço `https://nome.sua-rede.ts.net`. Ele pede o código da janela do programa.
+
+- **Custa:** o Tailscale é grátis para uso pessoal.
+- **Abre:** só para os aparelhos da sua rede particular. O anarchy usa apenas o `tailscale serve`, na porta 443 da rede particular; nunca o `funnel`, que abriria para a internet, e não instala nada.
+- No Linux, se o Tailscale disser que não há permissão, rode uma vez `sudo tailscale set --operator=$USER`.
+
+### Num servidor seu
+
+Para ficar sempre ligado, num servidor alugado ou numa máquina sua, com um domínio. Aponte o domínio para o servidor (registro A) e rode nele, com o arquivo `install-server.sh` da versão publicada:
+
+```sh
+sh install-server.sh
+```
+
+Vale no Debian 12 e 13 e no Ubuntu 22.04, 24.04 e 26.04, x64 ou arm64, a partir de 1 GB de memória. Ele pergunta o nome, confere que aponta para o servidor e que as portas 80 e 443 estão livres, mostra o que vai fazer e pede um sim. Então usa o Docker que houver (ou instala o do repositório oficial), monta a imagem com o programa já pronto, conferido pela soma (nada é compilado no servidor), liga o proxy que pede o certificado, mantém os bots longe do próprio servidor e da rede dele (também depois de reiniciar) e mostra o link para entrar.
+
+- **Custa:** o servidor e o domínio.
+- **Abre:** as portas 80 e 443 para a internet. A 4317 fica fechada; nunca a abra direto.
+- **Atualizar:** `sh install-server.sh update` faz um backup antes e, se a versão nova não ficar bem, volta para a anterior.
+- **Backup:** o diário, dentro dos dados do servidor. `sh install-server.sh status` diz como está, `link` faz outro link e `uninstall` remove e guarda os dados (`--delete-data` apaga).
+- Usar o certificado do Let's Encrypt é aceitar os [termos dele](https://letsencrypt.org/repository/).
+
+Sem Docker, o programa faz HTTPS sozinho no Linux, no macOS e no Windows:
+
+```sh
+anarchy-bot --domain time.exemplo.com
+```
+
+Ele atende na porta 443, pede o certificado ao Let's Encrypt (o que também aceita os termos dele), guarda na pasta de dados, fora dos backups e da exportação, e renova sozinho bem antes do fim; se a renovação falhar, segue com o que tem e avisa na tela, no `health` e no registro. A porta 80, quando dá para ter, só manda para o HTTPS. Com `--certificate` e `--certificate-key`, usa os seus arquivos e os lê de novo quando mudam. No Linux, para usar as portas 80 e 443 sem ser administrador, rode `sudo setcap cap_net_bind_service=+ep "$(command -v anarchy-bot)"` a cada versão nova. A prévia fica desligada nesses endereços até ganhar um próprio (`--preview-address`).
 
 ## No Windows
 
@@ -55,7 +102,7 @@ No terminal, `anarchy-bot start`, `open` e `stop` fazem o mesmo que o menu. O qu
 http://NOME-DO-COMPUTADOR:4317
 ```
 
-Na primeira vez, o próprio Windows pergunta se o programa pode receber conexões; a regra vale só para ele e continua depois de desinstalar (apague em Firewall do Windows Defender). Como no Linux sem um proxy, é HTTP: quem está na mesma rede pode ler o que passa, e o microfone e os avisos do navegador só funcionam neste computador. O programa não faz HTTPS sozinho.
+Na primeira vez, o próprio Windows pergunta se o programa pode receber conexões; a regra vale só para ele e continua depois de desinstalar (apague em Firewall do Windows Defender). Assim é HTTP: quem está na mesma rede pode ler o que passa, e o microfone e os avisos do navegador só funcionam neste computador. Para HTTPS, veja [De onde usar](#de-onde-usar).
 
 Os agentes rodam como você, como no Linux fora do Docker. Se `--data` apontar para uma pasta que outras contas do computador leem, o programa avisa ao iniciar.
 
@@ -67,7 +114,7 @@ Os testes rodam no Windows com ferramentas de mentira. **Ainda não verificado:*
 
 Em **Configurações** você escolhe o que vale um aviso (um pedido de permissão, uma resposta pronta, uma rotina que falhou, o limite de gasto do mês em 80% e no fim) e por onde ele chega. Nada é enviado sobre a conversa que está aberta numa aba visível, e o aviso não leva texto da conversa a não ser que você ligue isso.
 
-- **Navegador:** os avisos passam pelo serviço de push do próprio navegador, cifrados. Só funciona em `localhost` ou com HTTPS (veja [abaixo](#num-servidor-seu-com-https)). No iPhone, adicione primeiro a página à tela de início.
+- **Navegador:** os avisos passam pelo serviço de push do próprio navegador, cifrados. Só funciona em `localhost` ou com HTTPS (veja [abaixo](#de-onde-usar)). No iPhone, adicione primeiro a página à tela de início.
 - **Aplicativo:** a página pode ser instalada no computador ou no celular.
 - **Telegram:** crie um bot com o [@BotFather](https://t.me/BotFather), cole o token na tela e mande ao bot o código que ela mostrar.
 - **WhatsApp:** pela API oficial da Meta (Cloud API), no modo completo. Precisa de um número de negócio, de um endereço público com HTTPS (`--address`) cadastrado como webhook e de dois modelos de mensagem aprovados na Meta, para avisar quando passam 24 horas sem conversa; a tela mostra o que colar. **Ainda não verificado** com uma conta de verdade.
@@ -158,7 +205,9 @@ docker run --rm -v time-dados:/data anarchy-bot restore /data/private/backups/<a
 docker start time
 ```
 
-### Num servidor seu, com HTTPS
+### Num servidor seu, à mão
+
+O que o `install-server.sh` faz, com o código aqui:
 
 ```sh
 ADDRESS=time.exemplo.com docker compose -f docker/compose.yaml up -d

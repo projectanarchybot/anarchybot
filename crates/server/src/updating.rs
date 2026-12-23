@@ -290,8 +290,8 @@ impl App {
         let http = Http::new().map_err(|_| Problem::Unreachable)?;
         let wanted = Wanted {
             address: &release.address,
-            bytes: release.bytes,
-            sha256: &release.sha256,
+            bytes: Some(release.bytes),
+            sha256: Some(&release.sha256),
         };
         let done = AtomicU64::new(0);
         let arrives = download(&http, wanted, &packed, &done, &self.stop);

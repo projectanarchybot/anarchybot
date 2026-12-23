@@ -20,7 +20,9 @@ use axum::extract::ws::{Utf8Bytes, close_code};
 use tokio_util::task::AbortOnDropHandle;
 
 use crate::{
-    App, folders, general, http,
+    App,
+    access::Place,
+    folders, general, http,
     hub::{Moment, Tab},
     oauth, roles, settings, talking, tools,
     wire::{
@@ -45,7 +47,7 @@ pub(crate) struct Session {
     /// Read when the tab connected: a change of role ends the tab.
     pub(crate) who: Who,
     /// The address of the server the tab is at.
-    pub(crate) origin: String,
+    pub(crate) at: Place,
     /// Where its new conversations go.
     project: Option<ProjectId>,
     seen: Instant,
@@ -64,12 +66,12 @@ impl Drop for Session {
 }
 
 impl Session {
-    pub(crate) fn new(app: Arc<App>, tab: Tab, who: Who, origin: String) -> Self {
+    pub(crate) fn new(app: Arc<App>, tab: Tab, who: Who, at: Place) -> Self {
         Self {
             app,
             tab,
             who,
-            origin,
+            at,
             project: None,
             seen: Instant::now(),
             call: None,
@@ -407,6 +409,9 @@ impl Session {
                 conversation_id,
                 message_id,
             } => return self.learn(request, conversation_id, message_id),
+            command @ (Command::Places | Command::SetPrivate { .. } | Command::Pair) => {
+                return self.places(request, command);
+            }
             command => self.act(command).await,
         };
         self.tab.send(reply(request, done));
@@ -655,6 +660,14 @@ impl Session {
             }
             Command::Answered => {
                 return Ok(Some(Payload::Answered(core.answered().await?)));
+            }
+            Command::Sources {
+                conversation_id,
+                message_id,
+            } => {
+                let person = self.who.person.clone();
+                let sources = core.sources(conversation_id, message_id, person).await?;
+                return Ok(Some(Payload::Sources(sources)));
             }
             Command::Search { text, project_id } => {
                 return Ok(Some(Payload::Found(core.search(&text, project_id).await?)));
@@ -1223,6 +1236,9 @@ impl Session {
             | Command::ResizeTerminal { .. }
             | Command::CloseTerminal { .. }
             | Command::SetTerminal { .. }
+            | Command::Places
+            | Command::SetPrivate { .. }
+            | Command::Pair
             | Command::PreviewPorts
             | Command::OpenPreview { .. }
             | Command::ExportPlan
@@ -1376,9 +1392,10 @@ impl Session {
         let app = Arc::clone(&self.app);
         let sender = self.tab.sender();
         let who = self.who.clone();
+        let here = self.at.here;
         self.app.spawn(async move {
             let settings = match change.await {
-                Ok(()) => settings::read(&app, &who, ask_again).await,
+                Ok(()) => settings::read(&app, &who, here, ask_again).await,
                 Err(error) => Err(error),
             };
             sender.send(reply(
@@ -1488,7 +1505,7 @@ impl Session {
     /// Asks servers far away, so the tab goes on meanwhile.
     fn sign_in(&self, request: u64, id: ConnectorId, client: Option<ClientTyped>) {
         let (app, sender) = (Arc::clone(&self.app), self.tab.sender());
-        let (browser, origin) = (self.who.browser.clone(), self.origin.clone());
+        let (browser, origin) = (self.who.browser.clone(), self.at.origin.clone());
         self.app.spawn(async move {
             let next = oauth::begin(&app, id, browser, &origin, client).await;
             sender.send(reply(request, next.map(|next| Some(Payload::SignIn(next)))));
@@ -1510,7 +1527,7 @@ impl Session {
         self.app.terminals.end_browser(&id);
         self.app.viewers.end_browser(&id);
         self.app.preview.end_browser(&id);
-        let settings = settings::read(&self.app, &self.who, false).await;
+        let settings = settings::read(&self.app, &self.who, self.at.here, false).await;
         let done = settings.map(|it| Some(Payload::Settings(Box::new(it))));
         let ended_itself = done.is_ok() && id == self.who.browser;
         self.tab.send(reply(request, done));

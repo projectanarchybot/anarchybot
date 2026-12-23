@@ -15,7 +15,7 @@ use crate::{
 };
 
 /// What did not go through: a refusal the screen has words for, or a failure.
-enum Refused {
+pub(crate) enum Refused {
     As(Reason, &'static str),
     Failed(CoreError),
 }
@@ -41,7 +41,7 @@ impl Session {
         }
     }
 
-    fn answer(&self, request: u64, done: Result<Option<Payload>, Refused>) {
+    pub(crate) fn answer(&self, request: u64, done: Result<Option<Payload>, Refused>) {
         self.tab.send(match done {
             Ok(payload) => reply(request, Ok(payload)),
             Err(Refused::Failed(error)) => reply(request, Err(error)),
@@ -50,24 +50,33 @@ impl Session {
     }
 
     async fn switch_terminal(&self, on: bool, code: Option<String>) -> Result<(), Refused> {
-        let public = self.app.access.is_public();
+        let outside = self.needs_code();
         if on {
             self.prove(code)?;
         }
         // On from its own computer is what there is without a choice, and says nothing of
         // whether it may be on from outside.
-        let choice = (!on || public).then_some(on);
+        let choice = (!on || outside).then_some(on);
         self.app.core.set_terminal_choice(choice).await?;
-        self.app.terminals.switch(on);
+        self.app.terminals.switch(on, choice == Some(true));
         Ok(())
     }
 
     /// From outside the computer of the server, what is sensitive takes the code of its window:
     /// a session alone could have been taken.
-    fn prove(&self, code: Option<String>) -> Result<(), Refused> {
-        if !self.app.access.is_public() {
+    pub(crate) fn needs_code(&self) -> bool {
+        self.app.access.is_public() || !self.at.here
+    }
+
+    pub(crate) fn prove(&self, code: Option<String>) -> Result<(), Refused> {
+        if !self.needs_code() {
             return Ok(());
         }
+        self.proven(code)
+    }
+
+    /// Takes the code of the window from anyone.
+    pub(crate) fn proven(&self, code: Option<String>) -> Result<(), Refused> {
         let code = code.unwrap_or_default();
         let (reason, why) = match self.app.access.prove(&code, Instant::now()) {
             Attempt::Accepted => return Ok(()),
@@ -90,6 +99,7 @@ impl Session {
                     &project,
                     Path::new(&folder),
                     (cols, rows),
+                    self.at.here,
                 );
                 let opened = opened.map_err(|unopened| match unopened {
                     Unopened::Off => Refused::As(Reason::TerminalOff, "the terminal is off"),
@@ -134,7 +144,7 @@ impl Session {
                 let opened = self
                     .app
                     .preview
-                    .open(&self.who.browser, &self.origin, port, &path)
+                    .open(&self.who.browser, &self.at.origin, port, &path)
                     .await
                     .map_err(|error| {
                         tracing::error!(%error, "could not open the preview");
@@ -152,7 +162,7 @@ impl Session {
             }
             Command::ExportPlan => {
                 let mut plan = self.app.moving.plan(&self.app.home).await?;
-                plan.needs_code = self.app.access.is_public();
+                plan.needs_code = self.needs_code();
                 Ok(Some(Payload::ExportPlan(plan)))
             }
             Command::Export { code } => {
@@ -167,7 +177,7 @@ impl Session {
 
     fn terminal_list(&self, opened: Option<String>) -> Result<Payload, CoreError> {
         Ok(Payload::Terminals(TerminalList {
-            on: self.app.terminals.is_on(),
+            on: self.app.terminals.is_on(self.at.here),
             list: self.app.terminals.list(&self.who.browser, &self.project()?),
             opened,
         }))

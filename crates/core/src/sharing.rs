@@ -399,7 +399,10 @@ impl Core {
 
 fn file_routine(routine: &Routine, agent_id: &AgentId) -> Option<FileRoutine> {
     let plan = &routine.plan;
-    let goes = plan.agent_id == *agent_id && plan.flow_id.is_none() && plan.rules.check.is_none();
+    let goes = plan.agent_id == *agent_id
+        && plan.flow_id.is_none()
+        && plan.rules.check.is_none()
+        && plan.rules.watch.is_none();
     goes.then(|| FileRoutine {
         name: plan.name.clone(),
         task: plan.task.clone(),
@@ -466,6 +469,7 @@ fn arriving(
                     until: routine.until.clone(),
                     only_news: routine.only_news,
                     check: None,
+                    watch: None,
                 },
             };
             routines.push(routines::checked(plan)?.0);

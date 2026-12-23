@@ -8,14 +8,18 @@ use std::{
 
 use anyhow::{Context, Result, bail};
 
-use crate::http::HEALTH;
+use crate::{entry::CERTIFICATE, http::HEALTH};
 
 const PATIENCE: Duration = Duration::from_secs(5);
+/// More than the headers of the answer.
+const LONGEST: u64 = 4096;
 
+/// How the certificate of the server is, when it serves HTTPS itself.
+///
 /// # Errors
 ///
 /// Fails when no healthy server answers on this port.
-pub fn check(port: u16) -> Result<()> {
+pub fn check(port: u16) -> Result<Option<String>> {
     let address = (Ipv4Addr::LOCALHOST, port);
     let mut stream = TcpStream::connect(address).context("no server is listening")?;
     stream.set_read_timeout(Some(PATIENCE))?;
@@ -24,10 +28,18 @@ pub fn check(port: u16) -> Result<()> {
         stream,
         "GET {HEALTH} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n"
     )?;
-    let mut start = [0; 12];
-    stream.read_exact(&mut start).context("no answer")?;
-    if start != *b"HTTP/1.1 204" {
+    let mut answer = String::new();
+    stream
+        .take(LONGEST)
+        .read_to_string(&mut answer)
+        .context("no answer")?;
+    if !answer.starts_with("HTTP/1.1 204") {
         bail!("the server is not well");
     }
-    Ok(())
+    let certificate = answer.lines().find_map(|line| {
+        let (name, value) = line.split_once(':')?;
+        name.eq_ignore_ascii_case(CERTIFICATE)
+            .then(|| value.trim().to_owned())
+    });
+    Ok(certificate)
 }
