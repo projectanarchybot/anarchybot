@@ -693,15 +693,15 @@ impl Session {
                 }
             }
             Command::Money { month } => {
-                let money = core.money(self.sight(), &month).await?;
+                let money = core.money(self.who.sight(), &month).await?;
                 return Ok(Some(Payload::Money(Box::new(money))));
             }
             Command::ItemLists => {
-                let lists = core.item_lists(self.sight()).await?;
+                let lists = core.item_lists(self.who.sight()).await?;
                 return Ok(Some(Payload::ItemLists(lists)));
             }
             Command::ItemChanges { kind, list } => {
-                let changes = core.item_changes(self.sight(), kind, list).await?;
+                let changes = core.item_changes(self.who.sight(), kind, list).await?;
                 return Ok(Some(Payload::ItemChanges(changes)));
             }
             Command::ChangeList {
