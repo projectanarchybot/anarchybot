@@ -31,6 +31,7 @@ mod files;
 mod flows;
 mod folders;
 mod fuzzy;
+mod general;
 mod groups;
 mod items;
 mod limits;
@@ -106,6 +107,7 @@ pub use flows::{
 };
 pub use folders::ConversationFolder;
 pub use fuzzy::plain;
+pub use general::{KeptDefaults, Looking, Pace};
 pub use groups::Group;
 pub use items::{
     Advance, Author, DueItem, Item, ItemChange, ItemFilter, KindCount, ListChange, Money,

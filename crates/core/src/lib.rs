@@ -19,6 +19,7 @@ mod choose;
 mod connectors;
 mod conversations;
 mod day;
+mod defaults;
 mod documents;
 mod engines;
 mod error;
@@ -26,6 +27,7 @@ mod event;
 mod flows;
 mod folders;
 mod gate;
+mod general;
 mod groups;
 mod history;
 mod import;
@@ -39,6 +41,7 @@ mod mention;
 mod notices;
 mod patience;
 mod people;
+mod planning;
 mod policy;
 mod prices;
 mod projects;
@@ -109,6 +112,7 @@ pub use calendar::{Agenda, CalendarEvent, CalendarSummary, EventInput, NewCalend
 pub use calls::{CallControl, CallEnd, CallNews, CallState, CallTimes, Caller};
 pub use changes::{Changes, DiffLine, FileChange, LineKind};
 pub use choose::choose;
+pub use defaults::{Account, BotDefaults, BotWays, FileUse, Followers, Way, Ways};
 pub use engines::{AccountFolders, Programs};
 pub use error::CoreError;
 pub use event::{Activity, ActivityState, Event};
@@ -160,7 +164,8 @@ pub struct Settings {
     pub files: PathBuf,
     /// The folder of the assistant of a person, made when the assistant is.
     pub assistant: PathBuf,
-    /// Turns running together, in all conversations. Each one may hold a process of its own.
+    /// Turns running together, in all conversations, while the person picks no other number. Each
+    /// one may hold a process of its own.
     pub turns_at_once: usize,
     /// A folder of its own for Codex, so that the settings of the person do not apply.
     pub codex_home: PathBuf,
@@ -334,7 +339,9 @@ struct Inner {
     /// How to reach each running turn. Whoever comes first, the turn or the one who wants it,
     /// creates the entry.
     signals: Mutex<HashMap<TurnId, Signals>>,
-    turns_at_once: usize,
+    /// How many turns run together, and what that is when the person picked no number.
+    turns_at_once: AtomicUsize,
+    automatic_at_once: usize,
     files: Files,
     assistant_folder: PathBuf,
     /// Where the files of the documents are.
@@ -431,7 +438,8 @@ impl Core {
             rescheduled: Notify::new(),
             noted_through: AtomicI64::new(i64::MIN),
             signals: Mutex::default(),
-            turns_at_once: settings.turns_at_once.max(1),
+            turns_at_once: AtomicUsize::new(settings.turns_at_once.max(1)),
+            automatic_at_once: settings.turns_at_once.max(1),
             files: Files::new(std::path::absolute(&settings.files)?),
             assistant_folder: std::path::absolute(settings.assistant)?,
             documents: std::path::absolute(settings.data.join("documents"))?,
@@ -458,6 +466,7 @@ impl Core {
         inner.drop_gone_documents().await;
         // Before the first turn, which may need them.
         inner.load_connectors().await?;
+        inner.keep_to(inner.store.pace().await?);
         let watched = inner.events.subscribe();
         let scheduler = tokio::spawn(turn::schedule(Arc::clone(&inner), stop.clone()));
         inner.spawn(history::index_older(Arc::clone(&inner)));

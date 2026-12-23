@@ -63,9 +63,14 @@ impl Core {
         plan: RoutinePlan,
         by: PersonId,
     ) -> Result<(), CoreError> {
+        let store = &self.inner.store;
+        let mut plan = plan;
+        // The zone the person picked wins over the one of the browser that saves.
+        if let Some(fixed) = store.person_time(by.clone()).await?.fixed {
+            plan.zone = fixed;
+        }
         let (plan, zone) = checked(plan)?;
         self.inner.check_rules(&plan)?;
-        let store = &self.inner.store;
         let at = now();
         let before = store.routine(plan.id.clone()).await.ok();
         // Saving what did not change does not move the time of the next run.
@@ -376,6 +381,32 @@ impl Inner {
     }
 
     /// Keeps what the check of a routine saw, once it has been acted on.
+    /// Has the routines of a person follow their zone. One whose time has come still runs.
+    pub(crate) async fn move_routines(
+        &self,
+        person: PersonId,
+        name: &str,
+    ) -> Result<(), CoreError> {
+        let Ok(zone) = TimeZone::get(name) else {
+            return Ok(());
+        };
+        let at = now();
+        for routine in self.store.routines_of(person).await? {
+            if routine.plan.zone == name {
+                continue;
+            }
+            let next = match routine.next {
+                Some(due) if due <= at => Some(due),
+                Some(_) => calendar::next(&routine.plan.when, &zone, at)
+                    .filter(|next| within(&routine.plan, &zone, *next)),
+                None => None,
+            };
+            let id = routine.plan.id;
+            self.store.move_routine(id, name.to_owned(), next).await?;
+        }
+        Ok(())
+    }
+
     async fn checked(&self, routine: &Routine, seen: Option<String>) -> Result<(), CoreError> {
         if routine.plan.rules.check.is_some() {
             self.store.keep_check(routine.plan.id.clone(), seen).await?;

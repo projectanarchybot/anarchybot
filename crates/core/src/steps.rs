@@ -7,7 +7,7 @@ use anarchy_platform::files;
 use anarchy_store::{MessageId, Step, StepKind, StepStatus};
 use anarchy_tools::text::clean;
 
-use crate::{Event, adjusting, agent_browser, log, policy::resolve, turn::Draft};
+use crate::{Event, adjusting, agent_browser, log, planning, policy::resolve, turn::Draft};
 
 /// Characters kept of what a step was about.
 const LONGEST_TARGET: usize = 500;
@@ -97,6 +97,7 @@ pub(crate) fn kind_of(call: &ToolCall) -> StepKind {
     match &call.action {
         // Its request is shown as a change, before and after.
         Action::Outside { .. } if call.tool == adjusting::CHANGE => StepKind::Adjust,
+        Action::Outside { .. } if call.tool == planning::PLAN => StepKind::Plan,
         Action::Read { .. } => StepKind::Read,
         Action::Search { .. } => StepKind::Search,
         Action::Write { .. } => StepKind::Edit,

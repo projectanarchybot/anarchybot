@@ -32,6 +32,8 @@ impl Current {
 
 const REMOVED: &str = "removed";
 const OFF: &str = "off";
+/// What the computer or the browser says, rather than a choice.
+pub(super) const AUTO: &str = "auto";
 const APP_CLOSED: CoreError =
     CoreError::Invalid("this is of the device: it only changes with the app open on it");
 const EVERY_DAY: [u8; 7] = [1, 2, 3, 4, 5, 6, 7];
@@ -248,6 +250,16 @@ impl Inner {
                 }
             }
             Setting::Pin | Setting::Place => self.placed_now(setting, of, target).await?,
+            Setting::TimeZone => {
+                let fixed = self.store.person_time(of.person.clone()).await?.fixed;
+                Current::of(fixed.unwrap_or_else(|| AUTO.to_owned()))
+            }
+            Setting::AtOnce => {
+                let most = self.store.pace().await?.at_once;
+                Current::of(most.map_or_else(|| AUTO.to_owned(), |most| most.to_string()))
+            }
+            Setting::PlanFirst => Current::of(switched(self.store.pace().await?.plan_first)),
+            Setting::Learns => Current::of(switched(self.store.pace().await?.learns)),
             _ => return Err(CoreError::Invalid("only the person does this")),
         })
     }
@@ -362,6 +374,19 @@ impl Inner {
             }
             Setting::Pin | Setting::Place => {
                 self.move_placed(setting, of, target, value, kept).await?;
+            }
+            Setting::TimeZone => {
+                let zone = (value != AUTO).then(|| value.to_owned());
+                core.set_time_zone(person, zone).await?;
+            }
+            Setting::AtOnce | Setting::PlanFirst | Setting::Learns => {
+                let mut pace = self.store.pace().await?;
+                match setting {
+                    Setting::AtOnce => pace.at_once = value.parse().ok(),
+                    Setting::PlanFirst => pace.plan_first = value == "on",
+                    _ => pace.learns = value == "on",
+                }
+                core.set_pace(pace).await?;
             }
             _ => return Err(CoreError::Invalid("only the person does this")),
         }

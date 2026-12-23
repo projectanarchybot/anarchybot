@@ -29,9 +29,10 @@ use crate::{
     log,
     long_results::{self, LONGEST, Wanted},
     mail::tools::{MailRequest, PostOffice, mail_tools},
-    memory::tools::{Desk, MemoryRequest, memory_tools},
+    memory::tools::{self as memory, Desk, MemoryRequest, memory_tools},
+    planning::{PLAN, PlanRequest, plan_tool},
     proposing::{ProposeRequest, Proposer, proposing_tools},
-    skills::tools::{SkillDesk, SkillRequest, skill_tools},
+    skills::tools::{self as skill, SkillDesk, SkillRequest, skill_tools},
     team::{AskRequest, Envoy, Mates},
     vault::Secret,
     waiting::tools::{WaitRequest, Waiter, keep_tool, nothing_new_tool, waiting_tools},
@@ -56,7 +57,8 @@ pub(crate) async fn asker_of(
 }
 
 /// Our tools that change nothing of what the team keeps.
-const ONLY_READ: [&str; 11] = [
+const ONLY_READ: [&str; 12] = [
+    PLAN,
     "nothing_new",
     "search_memory",
     "read_memory",
@@ -120,6 +122,10 @@ pub(crate) struct Toolbox {
     proposer: Option<Arc<Proposer>>,
     /// Only the main assistant changes settings.
     adjuster: Option<Arc<Adjuster>>,
+    /// Someone is there to approve a plan: the turn answers a person.
+    attended: bool,
+    /// Nothing new to remember is proposed in this turn, which nobody asked for.
+    learns_nothing: bool,
     /// Only in the turn of a step of a flow with more than one way.
     chooser: Option<Arc<Chooser>>,
     /// What the agent is told is kept in memory, and the skills it has. Empty when there is none.
@@ -192,6 +198,10 @@ pub(crate) enum Use {
         /// What the person was shown, and said yes to.
         agreed: Option<String>,
     },
+    /// A plan the person approved, or that nobody was there to approve.
+    Plan {
+        attended: bool,
+    },
     Choice {
         request: ChoiceRequest,
         chooser: Arc<Chooser>,
@@ -253,6 +263,10 @@ impl Use {
                     .map(|(name, value)| (name.as_str(), value.expose()))
                     .collect();
                 request.send(&toolbox.http, &secrets).await
+            }
+            Self::Plan { attended: true } => ToolReply::done("They agreed. Go on with it."),
+            Self::Plan { attended: false } => {
+                ToolReply::done("Nobody is waiting to approve it. Go on with it.")
             }
             Self::Browse(browse) => browse.run().await,
             Self::Kept {
@@ -362,7 +376,11 @@ impl Toolbox {
             }
             return;
         }
-        if let Some(request) = AskRequest::parse(&call.tool, &call.input) {
+        if let Some(request) = PlanRequest::parse(&call.tool, &call.input) {
+            let plan = request.map(PlanRequest::plan).unwrap_or_default();
+            let shown = (self.attended && !plan.trim().is_empty()).then_some(plan);
+            call.action = judged(shown, String::new());
+        } else if let Some(request) = AskRequest::parse(&call.tool, &call.input) {
             let name = request.map_or_else(|_| String::new(), |request| request.name);
             // Shown as the person wrote it, however the model did.
             let known = self.envoy.as_ref().and_then(|envoy| envoy.name_of(&name));
@@ -527,6 +545,17 @@ impl Toolbox {
         }
         if self.unkept && Self::would_keep(&call.tool, &call.input) {
             return Err(ToolReply::failed("Nothing is kept in this conversation."));
+        }
+        if self.learns_nothing && [memory::PROPOSE, skill::PROPOSE].contains(&call.tool.as_str()) {
+            return Err(ToolReply::failed(
+                "Propose only when the person asks for it. Nothing was kept.",
+            ));
+        }
+        if let Some(request) = PlanRequest::parse(&call.tool, &call.input) {
+            request.map_err(ToolReply::failed)?;
+            return Ok(Use::Plan {
+                attended: self.attended,
+            });
         }
         if let Some(request) = MemoryRequest::parse(&call.tool, &call.input) {
             let request = request.map_err(ToolReply::failed)?;
@@ -732,6 +761,26 @@ impl Inner {
                 Err(error) => log("could not read what was asked of the person", &error),
             }
         }
+        let pace = match self.store.pace().await {
+            Ok(pace) => Some(pace),
+            Err(error) => {
+                log("could not read the pace of the bots", &error);
+                None
+            }
+        };
+        // One that only reads changes nothing, so there is nothing to plan.
+        if pace.is_some_and(|pace| pace.plan_first) && agent.profile.autonomy != Autonomy::Read {
+            offered.push(plan_tool().rare());
+        }
+        let learns = pace.is_none_or(|pace| pace.learns);
+        if !learns {
+            brief.push_str(
+                "\nPropose to remember something, or a new skill, only when the person asks.\n",
+            );
+        }
+        // A process started ahead waits for what a person writes.
+        let attended =
+            turn.is_none_or(|turn| !turn.routine && turn.step.is_none() && turn.errand.is_none());
         let waiter = Waiter::new(
             Arc::clone(self),
             turn.map(|turn| turn.id),
@@ -843,6 +892,8 @@ impl Inner {
             waiter: Arc::new(waiter),
             proposer,
             adjuster,
+            attended,
+            learns_nothing: !learns && !attended,
             chooser,
             brief,
             whose,

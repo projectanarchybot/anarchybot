@@ -50,7 +50,7 @@ pub(crate) async fn schedule(inner: Arc<Inner>, stop: CancellationToken) {
         while running
             .len()
             .saturating_sub(inner.waiting.load(Ordering::Relaxed))
-            < inner.turns_at_once
+            < inner.turns_at_once()
         {
             match inner.next_turn().await {
                 Ok(Some(turn)) => {
@@ -238,7 +238,11 @@ impl Inner {
     async fn next_turn(&self) -> Result<Option<StartedTurn>, StoreError> {
         loop {
             let order = self.order.lock().await;
-            match self.store.next_turn(MessageId::random(), now()).await? {
+            match self
+                .store
+                .next_turn(MessageId::random(), now(), self.turns_of_one_bot())
+                .await?
+            {
                 Some(Next::Started(turn)) => {
                     self.tell(Event::Message {
                         conversation_id: turn.conversation_id.clone(),
