@@ -217,34 +217,6 @@ async fn tabs_are_listed_frozen_when_unseen_and_the_bot_keeps_its_own() -> Resul
     Ok(())
 }
 
-/// A turn that ends with nobody looking stops all of it: whoever comes next finds it going.
-#[tokio::test(flavor = "multi_thread")]
-async fn a_page_that_rested_goes_on_for_the_bot_and_for_the_person() -> Result<()> {
-    let ground = shop().await?;
-    let page = ground.open("nina", "/").await?;
-    let window = ground.browsers.window("with-nina");
-
-    window.rest(|name| name == "nina");
-    sleep(Duration::from_millis(500)).await;
-    let add = Request::Click {
-        r#ref: mark(&page, "\"Add\"")?,
-    };
-    let done = ground.run("nina", add).await;
-    let said = run_script(&ground, "said.textContent").await?;
-    assert_eq!(said, "bread", "{}: {:?}", done.text, done.page);
-    assert_eq!(run_script(&ground, VISIBILITY).await?, "visible");
-
-    window.rest(|name| name == "nina");
-    sleep(Duration::from_millis(500)).await;
-    let mut viewer = looking(&ground).await;
-    viewer.take_over();
-    press(&ground, &mut viewer, &["li:nth-child(2) button"]).await?;
-    assert_eq!(run_script(&ground, "said.textContent").await?, "milk");
-    assert_eq!(run_script(&ground, VISIBILITY).await?, "visible");
-    ground.browsers.shutdown().await;
-    Ok(())
-}
-
 #[tokio::test(flavor = "multi_thread")]
 async fn a_window_the_page_opens_joins_and_closes_back_to_where_it_came_from() -> Result<()> {
     let ground = shop().await?;

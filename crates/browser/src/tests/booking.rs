@@ -166,3 +166,58 @@ async fn a_login_in_the_middle_or_a_closed_browser_presses_nothing() -> Result<(
     assert!(!done.ok, "{}", done.text);
     Ok(())
 }
+
+/// Temporary: whether a picture is still taken of a form once its page was stopped and went on.
+#[tokio::test(flavor = "multi_thread")]
+async fn probe_picture_of_a_form_that_was_stopped() -> Result<()> {
+    const PAGE: &str = r#"<title>Pousada</title><form method="post">
+<label>Pessoas <input name="people" value="2 adultos" autofocus></label>
+<button>Reservar</button></form>"#;
+    let port = serve(Router::new().route("/", get(|| async { Html(PAGE) }))).await?;
+    let mut said = Vec::new();
+    for case in [
+        "awake",
+        "stopped",
+        "stopped, fronted",
+        "stopped, focus kept",
+    ] {
+        let ground = Ground::on(port).await?;
+        ground.open("nina", "/").await?;
+        let window = ground.browsers.window("with-nina");
+        let page = window.shown().context("no page")?.page;
+        let empty = serde_json::json!({});
+        if case != "awake" {
+            let focus = |enabled: bool| serde_json::json!({ "enabled": enabled });
+            let life = |state: &str| serde_json::json!({ "state": state });
+            if case != "stopped, focus kept" {
+                page.call("Emulation.setFocusEmulationEnabled", focus(false))
+                    .await?;
+            }
+            page.call("Page.setWebLifecycleState", life("frozen"))
+                .await?;
+            tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+            page.call("Emulation.setFocusEmulationEnabled", focus(true))
+                .await?;
+            page.call("Page.setWebLifecycleState", life("active"))
+                .await?;
+            if case == "stopped, fronted" {
+                page.call("Page.bringToFront", empty).await?;
+            }
+        }
+        for round in 0..4 {
+            let from = std::time::Instant::now();
+            let taken = tokio::time::timeout(std::time::Duration::from_secs(8), page.picture());
+            let ok = matches!(taken.await, Ok(Ok(_)));
+            said.push(format!(
+                "{case} {round}: {} {ok}",
+                from.elapsed().as_millis()
+            ));
+            if !ok {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(600)).await;
+        }
+        ground.browsers.shutdown().await;
+    }
+    anyhow::bail!("{}", said.join("; "))
+}

@@ -1,5 +1,5 @@
 //! The tabs of a page: each a window of the browser, one of them shown and one the bot works in.
-//! What is not waited for is stopped, so that it takes no processor.
+//! A tab nobody sees is stopped, so that it takes no processor.
 
 use std::{collections::HashSet, sync::atomic::Ordering};
 
@@ -51,9 +51,6 @@ impl State {
     /// from, which a window such as one to sign in answers to.
     fn awake(&self) -> HashSet<String> {
         let mut awake = HashSet::new();
-        if self.resting {
-            return awake;
-        }
         for from in [&self.shown, &self.bot] {
             let mut next = Some(from.clone());
             while let Some(target) = next {
@@ -157,12 +154,6 @@ impl Page {
         }
     }
 
-    /// Stops all of it while nothing is waited for in it, or lets it go on.
-    pub(crate) fn rest(&self, resting: bool) {
-        self.state().resting = resting;
-        self.settle_tabs();
-    }
-
     /// Another, empty, which is shown. False when the browser holds as many as it may.
     pub(crate) async fn new_tab(&self) -> Result<bool, BrowserError> {
         if self.running.tabs.load(Ordering::Relaxed) >= MOST_TABS {
@@ -195,12 +186,11 @@ impl Page {
         self.gone(target).await
     }
 
-    /// Goes back to the tab the bot works in, awake, before it looks or acts.
+    /// Goes back to the tab the bot works in before it looks or acts.
     pub(crate) async fn to_bot(&self) -> Result<(), BrowserError> {
         let bot = {
             let mut state = self.state();
             state.by_person = false;
-            state.resting = false;
             state.bot.clone()
         };
         self.show_tab(&bot).await

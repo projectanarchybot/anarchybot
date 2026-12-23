@@ -35,6 +35,11 @@ pub use tabs::TabSeen;
 const LOAD_WITHIN: Duration = Duration::from_secs(15);
 /// How long what was done has to begin to change the page.
 const SETTLE: Duration = Duration::from_millis(150);
+/// What the browser refuses with while one page gives its place to another. Nothing was done then,
+/// and the same thing asked a moment later is.
+const NO_PAGE_YET: &str = "Not attached to an active page";
+const A_MOMENT: Duration = Duration::from_millis(20);
+const BETWEEN_PAGES: u8 = 50;
 const PICTURE_QUALITY: u8 = 60;
 /// Of the pictures of a page that moves, on a line too slow for larger ones.
 const LIGHT_QUALITY: u8 = 40;
@@ -155,8 +160,6 @@ struct State {
     bot: String,
     /// Whether the person was the last to do something, so that what opens then is theirs.
     by_person: bool,
-    /// Whether nothing is waited for in it, so that all of it may stop.
-    resting: bool,
     size: Size,
     casting: bool,
     /// Whether what moves is pictured smaller, for a slow line.
@@ -200,7 +203,6 @@ impl Page {
                 shown: String::new(),
                 bot: String::new(),
                 by_person: false,
-                resting: false,
                 size,
                 casting: false,
                 light: false,
@@ -257,8 +259,19 @@ impl Page {
     }
 
     pub(crate) async fn call(&self, method: &str, params: Value) -> Result<Value, BrowserError> {
-        let session = self.session()?;
-        self.cdp.call(Some(&session), method, params).await
+        let mut left = BETWEEN_PAGES;
+        loop {
+            // Asked anew each time: it may be another window that is there by then.
+            let session = self.session()?;
+            let said = self.cdp.call(Some(&session), method, params.clone()).await;
+            match said {
+                Err(BrowserError::Refused(why)) if left > 0 && why.contains(NO_PAGE_YET) => {
+                    left -= 1;
+                    sleep(A_MOMENT).await;
+                }
+                said => return said,
+            }
+        }
     }
 
     async fn apply(&self, session: &str) -> Result<(), BrowserError> {
@@ -582,7 +595,6 @@ impl Page {
         }
         let session = self.session()?;
         if on {
-            self.rest(false);
             self.apply(&session).await
         } else {
             self.cdp

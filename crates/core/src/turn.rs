@@ -22,7 +22,6 @@ use tokio_util::sync::CancellationToken;
 
 use crate::{
     Activity, ActivityState, Event, Inner, Signals,
-    agent_browser::bot_of_profile,
     checks::{self, Used},
     engines::{Answer, Told},
     limits::{AtLimit, reset_of},
@@ -58,13 +57,9 @@ pub(crate) async fn schedule(inner: Arc<Inner>, stop: CancellationToken) {
             match inner.next_turn().await {
                 Ok(Some(turn)) => {
                     let inner = Arc::clone(&inner);
-                    let (conversation, agent) =
-                        (turn.conversation_id.to_string(), turn.agent.id.to_string());
-                    let theirs = move |name: &str| bot_of_profile(name) == agent;
+                    let conversation = turn.conversation_id.to_string();
                     running.spawn(async move {
                         inner.run(turn).await;
-                        // The bot waits for nothing in its browser anymore.
-                        inner.browsers.rest(&conversation, theirs);
                         inner.places.forget(&conversation);
                     });
                 }

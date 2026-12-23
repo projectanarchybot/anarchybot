@@ -91,8 +91,6 @@ struct State {
     able: usize,
     /// When the last one who may act left.
     unattended: Option<Instant>,
-    /// Whether the turn that last used it ended.
-    done: bool,
     /// What is being repeated, with what stops it.
     replay: Option<(Replay, CancellationToken)>,
 }
@@ -220,7 +218,6 @@ impl Window {
 
     pub(crate) fn begin(&self, deed: Deed, on: String) {
         let mut state = self.state();
-        state.done = false;
         let began = *state.began.get_or_insert_with(Instant::now);
         state.mark = None;
         if state.log.len() == MOST_REMEMBERED {
@@ -278,26 +275,8 @@ impl Window {
         self.state().watchers > 0
     }
 
-    /// The bot waits for nothing here anymore. `theirs` tells the names it browses by.
-    pub(crate) fn rest(&self, theirs: impl Fn(&str) -> bool) {
-        let mut state = self.state();
-        if !state.agent.as_deref().is_some_and(theirs) {
-            return;
-        }
-        state.done = true;
-        // Under the lock, so that who comes to look meanwhile does not find it stopped.
-        if state.watchers == 0
-            && let Some(shown) = &state.shown
-        {
-            shown.page.rest(true);
-        }
-    }
-
     pub(crate) fn come(&self, acts: bool) {
         let mut state = self.state();
-        if let Some(shown) = &state.shown {
-            shown.page.rest(false);
-        }
         state.watchers += 1;
         if acts {
             state.able += 1;
@@ -312,12 +291,6 @@ impl Window {
         if acts {
             state.able = state.able.saturating_sub(1);
             state.unattended = (state.able == 0).then(Instant::now);
-        }
-        if state.watchers == 0
-            && state.done
-            && let Some(shown) = &state.shown
-        {
-            shown.page.rest(true);
         }
         state.watchers
     }

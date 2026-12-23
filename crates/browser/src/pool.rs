@@ -158,15 +158,6 @@ impl Browsers {
         Arc::clone(windows.entry(conversation.to_owned()).or_default())
     }
 
-    /// Lets the page of a conversation stop, once the bot waits for nothing in it: it wakes when
-    /// somebody looks at it or the bot uses it again.
-    pub fn rest(&self, conversation: &str, theirs: impl Fn(&str) -> bool) {
-        let window = lock(&self.windows).get(conversation).cloned();
-        if let Some(window) = window {
-            window.rest(theirs);
-        }
-    }
-
     pub(crate) fn hush_of(&self, key: &str) -> Arc<Hush> {
         let mut hushed = lock(&self.hushed);
         Arc::clone(hushed.entry(key.to_owned()).or_default())
