@@ -111,6 +111,8 @@ class FlowsTest {
     @Test
     fun aWalkThroughTheApp() {
         graph.guarded = false
+        // The language of the pictures of the web, beside which these are looked at.
+        graph.choices.language("pt")
         wall.open()
         ActivityScenario.launch(MainActivity::class.java).use {
             comingIn()

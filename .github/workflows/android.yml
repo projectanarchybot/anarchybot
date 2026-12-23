@@ -70,9 +70,12 @@ jobs:
         run: cargo build --locked --bin anarchy-bot --bin fake-cli
       - name: Start a server for each of the tries
         run: |
-          echo "ANARCHY_CODE=$(android/ci/serve 4101)" >> "$GITHUB_ENV"
-          echo "FLOWS_CODE=$(android/ci/serve 4102)" >> "$GITHUB_ENV"
-          echo "MEASURE_CODE=$(android/ci/serve 4103)" >> "$GITHUB_ENV"
+          # Ten apart, because each server also takes the port after its own. One at a time, so
+          # that a server that does not start stops the run here.
+          for try in ANARCHY:4101 FLOWS:4111 MEASURE:4121; do
+            code=$(android/ci/serve "${try#*:}")
+            echo "${try%:*}_CODE=$code" >> "$GITHUB_ENV"
+          done
 
       - name: Style
         if: ${{ !cancelled() }}
@@ -102,7 +105,7 @@ jobs:
       - name: Lint
         if: ${{ !cancelled() }}
         working-directory: android
-        run: ./gradlew :app:lintDebug :shared:lintDebug $GRADLE_FLAGS
+        run: ./gradlew :app:lintDebug :shared:lintDebug --continue $GRADLE_FLAGS
       - name: APKs
         if: ${{ !cancelled() }}
         working-directory: android

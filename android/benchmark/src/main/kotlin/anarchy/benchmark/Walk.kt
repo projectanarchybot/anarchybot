@@ -6,6 +6,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
+import java.util.regex.Pattern
 
 const val APP = "io.github.projectanarchybot.anarchybot"
 private const val SHOWN_MS = 20_000L
@@ -23,6 +24,9 @@ fun UiDevice.comeIn() {
     find("code").text = argument("code")
     waitForIdle()
     find("enter").click()
+    // With a bot already there, home has the box to write in and nothing to make.
+    wait(Until.hasObject(By.res(Pattern.compile("newBot|ask"))), SHOWN_MS)
+    if (findObject(By.res("ask")) != null) return
     find("newBot").click()
     find("botName").text = "Nina"
     find("botDoes").text = "Ajuda"

@@ -15,6 +15,7 @@ import android.os.Build
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.core.content.edit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -55,22 +56,22 @@ class Choices(
 
     fun theme(value: String) {
         theme = value
-        kept.edit().putString("theme", value).apply()
+        kept.edit { putString("theme", value) }
     }
 
     fun language(value: String) {
         language = value
-        kept.edit().putString("language", value).apply()
+        kept.edit { putString("language", value) }
     }
 
     fun keepOpen(value: Boolean) {
         keepOpen = value
-        kept.edit().putBoolean("keepOpen", value).apply()
+        kept.edit { putBoolean("keepOpen", value) }
     }
 
     fun notices(value: Boolean) {
         notices = value
-        kept.edit().putBoolean("notices", value).apply()
+        kept.edit { putBoolean("notices", value) }
     }
 }
 
