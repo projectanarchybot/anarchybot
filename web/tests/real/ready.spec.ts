@@ -23,8 +23,11 @@ test('every ready thing is read, accepted and removed', async ({ page, server })
   const things = await offered(page).count()
 
   for (let at = 0; at < things; at++) {
-    await go(page, '#/prontos')
-    await expect(offered(page)).toHaveCount(things)
+    // What was just removed may still lead back to its own list, once the server answers.
+    await expect(async () => {
+      await go(page, '#/prontos')
+      await expect(offered(page)).toHaveCount(things, { timeout: 1000 })
+    }).toPass()
     await offered(page).nth(at).click()
     const dialog = page.getByRole('dialog')
     await putReady(dialog, 'Vera')
