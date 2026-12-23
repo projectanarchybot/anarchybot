@@ -28,6 +28,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     Plan,
+    care::Care,
+    checkup::Check,
     places::{Pairing, Places},
 };
 
@@ -906,6 +908,53 @@ pub(crate) enum Command {
     /// The general settings, apart so that they are one everywhere else.
     #[serde(untagged)]
     General(GeneralCommand),
+    /// What keeps the server well.
+    #[serde(untagged)]
+    Care(CareCommand),
+}
+
+/// What the owner asks about the care of the server. Each is answered with
+/// [`Care`](crate::care::Care).
+#[derive(Debug, Deserialize)]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub(crate) enum CareCommand {
+    Space,
+    CleanSpace,
+    Moments,
+    /// Puts everything back as it was at `at`, and starts again.
+    GoBack {
+        at: i64,
+    },
+    ToolsInDay,
+    SetToolsInDay {
+        on: bool,
+    },
+    Checkup,
+    Repair {
+        check: Check,
+    },
+    AppKeys,
+    MakeAppKey {
+        name: String,
+        bots: Vec<AgentId>,
+        until: Option<i64>,
+    },
+    RemoveAppKey {
+        id: String,
+    },
+    /// What the app of a key asked.
+    AppAsks {
+        id: String,
+    },
+    ConnectorUses,
+    LimitConnector {
+        id: ConnectorId,
+        limit: Option<u32>,
+    },
 }
 
 /// What is asked about the general settings. Each is answered with [`General`].
@@ -1192,6 +1241,7 @@ pub(crate) enum Payload {
     Revealed(String),
     Quiet(Option<Quiet>),
     General(General),
+    Care(Care),
     Flows(Vec<Flow>),
     CallAddress(CallAddress),
     Memory(MemoryOverview),

@@ -16,7 +16,7 @@ use axum::{
 use crate::{
     App,
     access::{self, Encrypted, Place},
-    attachments, browsing, calls, connection, entry, files,
+    apps, attachments, browsing, calls, connection, entry, files,
     moving::{self, EXPORT},
     oauth,
     preview::Preview,
@@ -54,6 +54,10 @@ pub(crate) const CALL: &str = "/call";
 pub(crate) const FEED: &str = "/feed";
 /// Where WhatsApp calls.
 const WHATSAPP: &str = "/whatsapp";
+/// Where other programs ask the bots, with a key.
+const APPS: &str = "/mcp";
+/// The biggest thing an app may ask.
+const LARGEST_ASK: usize = 128 * 1024;
 
 /// What the page of the server may do, for someone at each of its addresses: the preview they
 /// see is the only other origin it may show.
@@ -88,6 +92,10 @@ pub(crate) fn router(app: Arc<App>) -> Router {
         .route("/call/{id}", post(calls::call))
         .route(WHATSAPP, get(calls::whatsapp_check).post(calls::whatsapp))
         .route("/feed/{file}", get(calls::feed))
+        .route(
+            APPS,
+            post(apps::mcp).layer(DefaultBodyLimit::max(LARGEST_ASK)),
+        )
         .route(
             "/p/{token}",
             get(public::screen)
@@ -175,6 +183,7 @@ async fn admit(app: &App, request: &mut Request, at: Option<Place>) -> Result<()
         || (reading && under(FEED))
         || (path == WHATSAPP && (posting || reading))
         || under(PUBLIC)
+        || (posting && path == APPS)
     {
         return Ok(());
     }

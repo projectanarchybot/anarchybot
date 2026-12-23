@@ -334,6 +334,35 @@ pub(crate) fn with_suffix(path: &Path, suffix: &str) -> PathBuf {
     name.into()
 }
 
+/// Removes a database no server uses, with what `SQLite` keeps next to it.
+pub(crate) fn remove_database(database: &Path) -> io::Result<()> {
+    for companion in COMPANIONS {
+        remove(&with_suffix(database, companion))?;
+    }
+    Ok(())
+}
+
+/// Gives back every file the database knows of that is gone from `files` and a copy in `folder`
+/// still has.
+pub(crate) fn bring_back_attached(
+    database: &Path,
+    files: &Path,
+    folder: &Path,
+) -> Result<(), StoreError> {
+    let connection = Connection::open_with_flags(database, OpenFlags::SQLITE_OPEN_READ_WRITE)?;
+    let missing: Vec<PathBuf> = attached_files(&connection)?
+        .into_iter()
+        .filter(|file| !files.join(file).exists())
+        .collect();
+    if missing.is_empty() {
+        return Ok(());
+    }
+    for backup in backups(folder)?.iter().rev() {
+        bring_back(&files_beside(&backup.path), files)?;
+    }
+    Ok(())
+}
+
 pub(crate) fn remove(path: &Path) -> io::Result<()> {
     match fs::remove_file(path) {
         Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),

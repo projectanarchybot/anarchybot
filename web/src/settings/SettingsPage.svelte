@@ -8,6 +8,10 @@
 <script lang="ts">
   import { untrack } from 'svelte'
   import AnywhereCard from '../anywhere/AnywhereCard.svelte'
+  import AppsCard from '../care/AppsCard.svelte'
+  import CheckupCard from '../care/CheckupCard.svelte'
+  import LinkCard from '../care/LinkCard.svelte'
+  import SpaceCard from '../care/SpaceCard.svelte'
   import { narrow, useApp } from '../lib/app.svelte'
   import { Asking } from '../lib/asking.svelte'
   import type { Workspace } from '../lib/protocol'
@@ -86,10 +90,13 @@
       <VaultCard secrets={settings.secrets} agents={workspace.agents} wanted={group === name} />
     {:else if name === 'backup'}
       <BackupCard backup={settings.backup} wanted={group === name} />
+      <SpaceCard />
     {:else if name === 'lugar'}
       <AnywhereCard wanted={group === name} />
     {:else}
       <AccessCard sessions={settings.sessions} terminal={settings.terminal} wanted={group === name} />
+      <LinkCard />
+      {#if app.owns}<AppsCard />{/if}
     {/if}
   {/if}
 {/snippet}
@@ -169,6 +176,7 @@
           {/if}
           {@render card('acesso')}
           {@render card('lugar')}
+          {#if app.owns}<CheckupCard />{/if}
         </div>
       </div>
     {/if}

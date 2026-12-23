@@ -9,6 +9,7 @@ const en: Words = {
   askedBy: (name, task) => `Asked by ${name}: ${task}`,
   insteadOf: (name) => `In place of ${name}, who could not answer`,
   fromRoutine: (name) => `Routine ${name}`,
+  fromApp: (name) => `Asked by ${name}`,
   apps: {
     inicio: 'Home',
     conversas: 'Chats',

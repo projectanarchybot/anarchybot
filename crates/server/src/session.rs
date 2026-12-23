@@ -172,6 +172,7 @@ impl Session {
             } => return self.older(request, conversation_id, before, until).await,
             Command::Settings => return self.settings_later(request, true, ready(Ok(()))),
             Command::General(command) => return self.general_later(request, command),
+            Command::Care(command) => return self.care(request, command),
             Command::SetKey { engine, key } => {
                 let done = core.set_api_key(engine, key).await;
                 return self.settings_later(request, false, ready(done));
@@ -1110,6 +1111,7 @@ impl Session {
             | Command::Tools { .. }
             | Command::InstallTool { .. }
             | Command::General(_)
+            | Command::Care(_)
             | Command::SetKey { .. }
             | Command::Connect { .. }
             | Command::PutAccount { .. }

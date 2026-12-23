@@ -7,7 +7,7 @@ use std::{
 };
 
 use anarchy_core::{Core, CoreError};
-use anarchy_store::{Backup, StoreError, backups};
+use anarchy_store::{Backup, MOMENTS, StoreError, backups};
 use tokio::{sync::Mutex, time::sleep};
 use tokio_util::sync::CancellationToken;
 
@@ -44,12 +44,28 @@ impl Backups {
         let mut failed = self.failed.lock().await;
         let made = core.back_up(&self.folder).await;
         *failed = made.is_err();
-        if let Err(error) = made {
-            tracing::error!(
+        match made {
+            // The changes kept from here on go with this copy.
+            Ok(()) => self.begin_moment(core).await,
+            Err(error) => tracing::error!(
                 error = &error as &dyn std::error::Error,
                 "could not back up"
+            ),
+        }
+    }
+
+    async fn begin_moment(&self, core: &Core) {
+        if let Err(error) = core.keep_moments(&self.folder.join(MOMENTS)).await {
+            tracing::error!(
+                error = &error as &dyn std::error::Error,
+                "could not keep the changes of the database"
             );
         }
+    }
+
+    /// Whether the last copy could not be made.
+    pub(crate) async fn failed(&self) -> bool {
+        *self.failed.lock().await
     }
 
     /// The folder is shown with `~` for the home.
@@ -68,7 +84,7 @@ impl Backups {
     }
 
     /// The oldest first.
-    async fn kept(&self) -> Result<Vec<Backup>, CoreError> {
+    pub(crate) async fn kept(&self) -> Result<Vec<Backup>, CoreError> {
         let folder = self.folder.clone();
         let kept = tokio::task::spawn_blocking(move || backups(&folder)).await;
         Ok(kept.map_err(|_| StoreError::Stopped)??)
@@ -77,17 +93,21 @@ impl Backups {
 
 /// Makes one whenever the latest is a day old, until told to stop.
 pub(crate) async fn daily(app: Arc<App>, stop: CancellationToken) {
+    // Each run keeps the changes from a copy of its own, made here or with the copy of the day.
+    let mut first = true;
     loop {
         match app.backups.kept().await {
             Ok(kept) if kept.last().is_none_or(is_a_day_old) => {
                 app.backups.make(&app.core).await;
             }
+            Ok(_) if first => app.backups.begin_moment(&app.core).await,
             Ok(_) => {}
             Err(error) => tracing::error!(
                 error = &error as &dyn std::error::Error,
                 "could not look at the backups"
             ),
         }
+        first = false;
         tokio::select! {
             () = stop.cancelled() => break,
             () = sleep(LOOK_EVERY) => {}

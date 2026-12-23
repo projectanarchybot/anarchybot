@@ -238,16 +238,13 @@ impl Inner {
     /// The command that signs an account in, for the person to run.
     fn sign_in_command(&self, account: &Account) -> String {
         let engines = &self.engines;
-        let (program, variable, login): (_, _, &[&str]) = match account.engine {
-            Engine::Claude => (
-                &engines.programs.claude,
-                "CLAUDE_CONFIG_DIR",
-                &["auth", "login"],
-            ),
-            Engine::Codex => (&engines.programs.codex, "CODEX_HOME", &["login"]),
+        let (variable, login): (_, &[&str]) = match account.engine {
+            Engine::Claude => ("CLAUDE_CONFIG_DIR", &["auth", "login"]),
+            Engine::Codex => ("CODEX_HOME", &["login"]),
             // No account is of the other tools.
             Engine::Acp => return String::new(),
         };
+        let program = engines.program(account.engine);
         let folder = engines
             .own_folder(&account.id, account.engine)
             .map(|folder| folder.to_string_lossy().into_owned());
@@ -514,7 +511,7 @@ fn key_id(id: &AccountId) -> String {
 }
 
 /// The first word that is a number, as in `codex-cli 1.2.3` and `1.2.3 (Claude Code)`.
-fn version(said: &str) -> Option<String> {
+pub(crate) fn version(said: &str) -> Option<String> {
     said.split_whitespace()
         .find(|word| word.starts_with(|first: char| first.is_ascii_digit()))
         .map(str::to_owned)

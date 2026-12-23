@@ -324,3 +324,23 @@ async fn an_agent_with_nothing_is_offered_only_the_memory() -> Result<()> {
     }
     Ok(())
 }
+
+#[tokio::test]
+async fn each_use_is_counted_and_the_month_stops_at_the_limit() -> Result<()> {
+    let mcp = FakeMcp::start().await?;
+    let team = Team::start(fake(), 4).await?;
+    let connector = connect(&team, &mcp, "json", "Crm").await?;
+    let nina = agent_using(&team, Engine::Claude, Autonomy::Act, &connector).await?;
+    team.core.limit_connector(connector, Some(1)).await?;
+
+    let text = r#"tool crm_say {"text":"oi"}"#;
+    let (_, first, _) = allowing_all(&team, &nina, text).await?;
+    let (_, second, _) = allowing_all(&team, &nina, text).await?;
+
+    assert!(first.starts_with("ok:"), "{first}");
+    assert!(second.contains("as many times this month"), "{second}");
+    let uses = team.core.connector_uses().await?;
+    let used = uses.first().context("no use")?;
+    assert_eq!((used.calls, used.limit), (1, Some(1)));
+    Ok(())
+}

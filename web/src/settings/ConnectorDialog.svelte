@@ -1,5 +1,6 @@
 <script lang="ts">
   import { untrack } from 'svelte'
+  import ConnectorUseField from '../care/ConnectorUseField.svelte'
   import type { Connector, SettingsQuestion } from '../lib/protocol'
   import { newId } from '../lib/route'
   import { t } from '../lib/page-texts'
@@ -60,4 +61,5 @@
   <label class="flex min-h-11 items-center justify-between gap-3 font-medium">
     {t.connectors.on}<Switch bind:checked={on} />
   </label>
+  {#if connector}<ConnectorUseField id={connector.id} />{/if}
 </ItemDialog>

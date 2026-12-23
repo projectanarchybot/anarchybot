@@ -104,7 +104,7 @@ impl Session {
     }
 }
 
-async fn turned(app: &App, on: bool) -> Result<(), Trouble> {
+pub(crate) async fn turned(app: &App, on: bool) -> Result<(), Trouble> {
     if on {
         let origin = app.tailnet.turn_on().await?;
         app.access.set_private(Some(origin));

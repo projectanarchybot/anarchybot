@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte'
+  import CheckupCard from '../care/CheckupCard.svelte'
   import { now } from '../lib/clock.svelte'
   import { list, timeOfDay, usd } from '../lib/format'
   import { dayOf } from '../lib/page-format'
@@ -69,3 +70,4 @@
 <VoiceCard />
 {@render general()}
 {@render group(['pessoas', 'acesso', 'lugar'])}
+{#if app.owns}<CheckupCard />{/if}

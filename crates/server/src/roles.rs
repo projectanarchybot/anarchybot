@@ -240,7 +240,8 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::VoiceCancel
         | Command::VoiceInstall { .. }
         | Command::VoiceRemove
-        | Command::General(_) => Role::Owner,
+        | Command::General(_)
+        | Command::Care(_) => Role::Owner,
     }
 }
 
@@ -286,7 +287,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 230);
+        assert_eq!(kinds.len(), 244);
         Ok(())
     }
 }
