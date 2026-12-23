@@ -26,8 +26,8 @@ test('what was done at once is said with how it was, and is undone by one touch'
 test('a change that waits is shown before and after, and done on a yes', async ({ page }) => {
   const problems = await conversation(page)
   const card = page.getByRole('region', { name: 'Ligar Resumo da manhã' })
-  await expect(card).toContainText('pausada')
-  await expect(card).toContainText('ligada')
+  await expect(card).toContainText('Pausada')
+  await expect(card).toContainText('Ligada')
   await expect(card.getByRole('button', { name: 'Autorizar sempre' })).toHaveCount(0)
 
   await card.getByRole('button', { name: 'Ligar' }).click()

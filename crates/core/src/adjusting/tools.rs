@@ -32,6 +32,65 @@ const NOBODY: &str = "nobody is known to have asked";
 const OPENED: &str = "Only the person does this, on the screen. The place to open it is now under \
     your answer. Nothing was changed.";
 
+/// What the answer of a tool of ours may hold.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Answers {
+    /// What others wrote, such as an e-mail or an invitation: after it a change waits for a yes.
+    Others,
+    /// Only what the bot itself said, what the team named, or a count.
+    Own,
+}
+
+/// Every tool of ours a use of which is judged as our own, each one decided. One that is not
+/// here counts as bringing what others wrote, and a test fails until it is.
+const TOOLS: [(&str, Answers); 28] = [
+    ("search_memory", Answers::Others),
+    ("read_memory", Answers::Others),
+    // A skill may have been imported from anywhere.
+    ("read_skill", Answers::Others),
+    // Things are also made from e-mails and invitations, and these answer with what they hold.
+    ("things_find", Answers::Others),
+    ("things_put", Answers::Others),
+    ("things_done", Answers::Others),
+    ("calendar_find", Answers::Others),
+    ("calendar_free", Answers::Others),
+    ("calendar_put", Answers::Others),
+    ("mail_find", Answers::Others),
+    ("mail_read", Answers::Others),
+    // A draft that answers carries who wrote and about what.
+    ("mail_draft", Answers::Others),
+    ("propose_memory", Answers::Own),
+    ("propose_skill", Answers::Own),
+    ("things_remove", Answers::Own),
+    ("things_undo", Answers::Own),
+    // What a wait brings comes in a turn of its own, which no message of a person asked for.
+    ("come_back", Answers::Own),
+    ("wait_for", Answers::Own),
+    ("nothing_new", Answers::Own),
+    ("routines_keep", Answers::Own),
+    ("flow_choose", Answers::Own),
+    ("mail_send", Answers::Own),
+    ("mail_sort", Answers::Own),
+    ("mail_unsubscribe", Answers::Own),
+    ("automation_propose", Answers::Own),
+    ("flow_propose", Answers::Own),
+    (FIND, Answers::Own),
+    (CHANGE, Answers::Own),
+];
+
+/// Whether what a use of a tool reads may have been written by somebody else.
+fn brings_outside(call: &ToolCall) -> bool {
+    match &call.action {
+        Action::Own { .. } | Action::Outside { .. } => !TOOLS
+            .iter()
+            .any(|(name, answers)| *name == call.tool && *answers == Answers::Own),
+        // Writing a file reads nothing.
+        Action::Write { .. } => false,
+        // Files, commands, the web, the browser, connectors, requests with secrets, teammates.
+        _ => true,
+    }
+}
+
 pub(crate) fn adjusting_tools() -> [OfferedTool; 2] {
     [
         OfferedTool::new(
@@ -179,15 +238,7 @@ impl Adjuster {
 
     /// Notes what a use of any tool of this turn reads.
     pub(crate) fn saw(&self, call: &ToolCall) {
-        let outside = match &call.action {
-            Action::Own { .. } | Action::Outside { .. } | Action::Write { .. } => {
-                // Ours that read what others wrote.
-                ["mail_find", "mail_read", "calendar_find", "calendar_free"]
-                    .contains(&call.tool.as_str())
-            }
-            _ => true,
-        };
-        if outside {
+        if brings_outside(call) {
             self.read_outside.store(true, Ordering::Relaxed);
         }
     }
@@ -607,8 +658,106 @@ fn time(text: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
+
+    use anarchy_engine::{Deed, Needs};
+
     use super::*;
-    use crate::toolbox::told_size;
+    use crate::{
+        calendar::tools::calendar_tools,
+        flows::tools::choose_tool,
+        items::tools::thing_tools,
+        mail::tools::mail_tools,
+        memory::tools::memory_tools,
+        proposing::proposing_tools,
+        skills::tools::skill_tools,
+        toolbox::told_size,
+        waiting::tools::{keep_tool, nothing_new_tool, waiting_tools},
+    };
+
+    /// A new tool of ours has to be decided: does its answer bring what others wrote?
+    #[test]
+    fn every_tool_of_ours_is_decided() {
+        let mut offered = memory_tools();
+        offered.extend(skill_tools());
+        offered.extend(thing_tools());
+        offered.extend(waiting_tools());
+        offered.extend([nothing_new_tool(), keep_tool(), choose_tool(&[])]);
+        offered.extend(calendar_tools());
+        offered.extend(mail_tools());
+        offered.extend(proposing_tools());
+        offered.extend(adjusting_tools());
+
+        let offered: BTreeSet<_> = offered.iter().map(|tool| tool.name.as_str()).collect();
+        let decided: BTreeSet<_> = TOOLS.iter().map(|(name, _)| *name).collect();
+
+        assert_eq!(offered, decided);
+    }
+
+    #[test]
+    fn what_is_read_from_others_is_told_from_the_rest() {
+        let used = |tool: &str, action: Action| {
+            brings_outside(&ToolCall {
+                id: "1".to_owned(),
+                tool: tool.to_owned(),
+                input: Value::Null,
+                action,
+                reason: None,
+            })
+        };
+        let own = || Action::Own {
+            about: String::new(),
+        };
+        let text = |text: &str| text.to_owned();
+
+        for (tool, action) in [
+            ("search_memory", own()),
+            ("calendar_find", own()),
+            ("a tool nobody decided", own()),
+            ("Read", Action::Read { path: text("a") }),
+            ("Fetch", Action::Fetch { url: text("a") }),
+            ("WebSearch", Action::WebSearch { query: text("a") }),
+            (
+                "crm_say",
+                Action::Connector {
+                    connector: text("Crm"),
+                    tool: text("say"),
+                },
+            ),
+            (
+                "web_request_with_secret",
+                Action::SecretRequest {
+                    line: text("GET a"),
+                    written: text("GET a"),
+                },
+            ),
+            ("ask_teammate", Action::Ask { name: text("Ivo") }),
+            (
+                "browser_look",
+                Action::Browser {
+                    deed: Deed::Look,
+                    on: text("a"),
+                    at: text("a"),
+                    needs: Needs::Nothing,
+                },
+            ),
+            ("something", Action::Other),
+        ] {
+            assert!(used(tool, action), "{tool}");
+        }
+        for (tool, action) in [
+            ("settings_find", own()),
+            ("things_remove", own()),
+            (
+                "Write",
+                Action::Write {
+                    paths: vec![text("a")],
+                },
+            ),
+        ] {
+            assert!(!used(tool, action), "{tool}");
+        }
+    }
 
     /// What each tool adds to each turn of the main assistant, in characters.
     #[test]

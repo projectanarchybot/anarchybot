@@ -1,10 +1,14 @@
 /** How a change of a setting is said and drawn, for the row under an answer and for the request. */
+import { capitalized } from '../lib/format'
 import { t } from '../lib/page-texts'
 import type { AgentColor, Proposed } from '../lib/protocol'
 import { AGENTS, EMAIL, settingsHref, type SettingsGroup } from '../lib/route'
 import type { IconName } from '../ui/icons'
 
 const NOTICES = 'notices'
+
+/** A value where it stands alone, before and after an arrow. */
+export const sideOf = (setting: string, value: string): string => capitalized(valueOf(setting, value))
 
 /** `name` of a notice is its way and kind: `push.answers`. */
 export function labelOf(setting: string, name?: string): string {
@@ -63,5 +67,5 @@ export function verbOf({ after }: Proposed): string {
 
 /** One line, where a request is listed with others. */
 export function lineOf({ setting, name, before, after }: Proposed): string {
-  return `${labelOf(setting, name)}: ${valueOf(setting, before)} → ${valueOf(setting, after)}`
+  return `${labelOf(setting, name)}: ${sideOf(setting, before)} → ${sideOf(setting, after)}`
 }

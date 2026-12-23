@@ -1,6 +1,8 @@
 //! What reaches the person who is away: Web Push and a Telegram bot, with ours in their place,
 //! and what whoever is not that person may try.
 
+use std::time::{SystemTime, UNIX_EPOCH};
+
 use engine_lab::FakeAway;
 
 use super::*;
@@ -13,6 +15,8 @@ const AUTH: &str = "BTBZMqHH6r4Tts7J_aSIgg";
 /// Who ties the chat.
 pub(super) const PERSON: i64 = 10;
 const STRANGER: i64 = 20;
+/// Time enough for what would be done to have been done.
+const SETTLED: Duration = Duration::from_millis(500);
 
 fn subscribe(endpoint: &str) -> Value {
     json!({
@@ -329,12 +333,22 @@ async fn the_limit_of_the_month_is_told_near_its_end() -> Result<()> {
     Ok(())
 }
 
+/// Quiet hours that hold now and cross midnight, whatever the hour of the run: in a zone where
+/// it is just past it.
+fn quiet_across_midnight(days: &[u8]) -> Result<Value> {
+    let hour = SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs() / 3600 % 24;
+    // The names of these zones have the sign the other way round.
+    let zone = match hour {
+        0..=12 => format!("Etc/GMT+{hour}"),
+        _ => format!("Etc/GMT-{}", 24 - hour),
+    };
+    Ok(json!({"from": "23:00", "to": "02:00", "zone": zone, "days": days}))
+}
+
 #[tokio::test]
 async fn quiet_hours_hold_every_notice_and_tell_them_once_at_their_end() -> Result<()> {
     let (fake, mut team) = away_and_tied().await?;
-    // Holding now, whatever the hour and the day are.
-    let quiet =
-        json!({"from": "00:00", "to": "23:59", "zone": "UTC", "days": [1, 2, 3, 4, 5, 6, 7]});
+    let quiet = quiet_across_midnight(&[1, 2, 3, 4, 5, 6, 7])?;
     team.tab
         .done(json!({"type": "quiet", "set": quiet}))
         .await?;
@@ -348,7 +362,7 @@ async fn quiet_hours_hold_every_notice_and_tell_them_once_at_their_end() -> Resu
     let asked = fake.called("sendMessage", 2).await?;
     ensure!(asked["reply_markup"].is_object(), "{asked}");
 
-    let none = json!({"from": "00:00", "to": "23:59", "zone": "UTC", "days": []});
+    let none = quiet_across_midnight(&[])?;
     team.tab.done(json!({"type": "quiet", "set": none})).await?;
 
     let held = fake.called("sendMessage", 3).await?;
@@ -357,6 +371,41 @@ async fn quiet_hours_hold_every_notice_and_tell_them_once_at_their_end() -> Resu
         "anarchy: 2 avisos esperaram o fim do silêncio"
     );
     team.running.server.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn what_the_quiet_hours_held_waits_across_a_restart_and_is_told_once() -> Result<()> {
+    let (fake, mut team) = away_and_tied().await?;
+    let quiet = quiet_across_midnight(&[1, 2, 3, 4, 5, 6, 7])?;
+    team.tab
+        .done(json!({"type": "quiet", "set": quiet}))
+        .await?;
+    team.answered("echo um").await?;
+    team.answered("echo dois").await?;
+    // The notice is counted right after the answer ends.
+    tokio::time::sleep(SETTLED).await;
+
+    team.running.server.shutdown().await;
+    let running = Running::over(team.running.folders, PING_EVERY).await?;
+    let mut tab = running.tab().await?;
+    tokio::time::sleep(SETTLED).await;
+    // Only the message of the tying: they still wait.
+    assert_eq!(fake.calls("sendMessage").len(), 1);
+
+    let none = quiet_across_midnight(&[])?;
+    tab.done(json!({"type": "quiet", "set": none})).await?;
+    let held = fake.called("sendMessage", 2).await?;
+    assert_eq!(
+        held["text"],
+        "anarchy: 2 avisos esperaram o fim do silêncio"
+    );
+
+    running.server.shutdown().await;
+    let running = Running::over(running.folders, PING_EVERY).await?;
+    tokio::time::sleep(SETTLED).await;
+    assert_eq!(fake.calls("sendMessage").len(), 2);
+    running.server.shutdown().await;
     Ok(())
 }
 

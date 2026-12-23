@@ -4,7 +4,7 @@
   import Icon from '../ui/Icon.svelte'
   import IconTile from '../ui/IconTile.svelte'
   import { more } from '../ui/moreIcons'
-  import { labelOf, lookOf, valueOf, verbOf } from './adjusted'
+  import { labelOf, lookOf, sideOf, verbOf } from './adjusted'
   import AnswerButtons from './AnswerButtons.svelte'
 
   type Props = {
@@ -35,9 +35,9 @@
       <div class="flex min-h-7 items-center gap-2 text-13 leading-[18px]">
         <dt class="min-w-0 flex-1 text-muted">{t.adjust.names[change.setting] ?? change.setting}</dt>
         <dd class="flex min-w-0 items-center gap-2 [overflow-wrap:anywhere]">
-          <span class="text-muted">{valueOf(change.setting, change.before)}</span>
+          <span class="text-muted">{sideOf(change.setting, change.before)}</span>
           <Icon name={more.arrowRight} size={14} class="text-muted" />
-          <span class="font-semibold">{valueOf(change.setting, change.after)}</span>
+          <span class="font-semibold">{sideOf(change.setting, change.after)}</span>
         </dd>
       </div>
     </dl>

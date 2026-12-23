@@ -19,7 +19,7 @@ async fn assert_removed(team: &Team, id: &ConversationId) {
 }
 
 /// A file attached to a conversation, and where its bytes are.
-async fn attach(team: &Team, id: &ConversationId) -> Result<PathBuf> {
+pub(super) async fn attach(team: &Team, id: &ConversationId) -> Result<PathBuf> {
     let mut upload = team
         .core
         .upload(id.clone(), "nota.txt", PersonId::owner())

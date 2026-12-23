@@ -1,12 +1,15 @@
 //! Changing the program by talking to the main bot.
 
-use anarchy_core::{Look, Request};
-use anarchy_store::{Adjustment, Answer, BrowserId, Manner, StepKind, When};
+use anarchy_core::{Look, Request, Secret};
+use anarchy_store::{Adjustment, Answer, BrowserId, Engine, Manner, SecretId, StepKind, When};
 use anyhow::Context;
+use engine_lab::FakeMcp;
 use serde_json::{Value, json};
 
 use super::{
     assistant::started,
+    connectors::connect,
+    conversations::attach,
     items::tool,
     routines::{kept, plan, save},
     *,
@@ -19,13 +22,18 @@ struct Assistant {
     id: ConversationId,
 }
 
-async fn assistant() -> Result<Assistant> {
+/// The same before anything was said to it, to set up what its tools depend on.
+async fn unmet() -> Result<Assistant> {
     let (team, new) = started().await?;
-    let at = Assistant {
+    Ok(Assistant {
         team,
         lia: new.agent_id,
         id: new.conversation_id,
-    };
+    })
+}
+
+async fn assistant() -> Result<Assistant> {
+    let at = unmet().await?;
     // The first turn reads the greeting too. After it, a message is read by itself, which is
     // what the imitated engine takes a command from.
     at.say("oi").await?;
@@ -62,12 +70,11 @@ impl Assistant {
         let mut events = self.team.core.watch();
         self.team.send(&self.id, text).await?;
         let mut asked = asked_of_person(&mut events).await?;
-        // What reads from the web waits for a yes of its own, before the change does.
-        if asked.kind == StepKind::Web {
+        // What reads from outside may wait for a yes of its own, before the change does.
+        while asked.kind != StepKind::Adjust {
             self.team.core.answer(asked.id, Answer::Once).await?;
             asked = asked_of_person(&mut events).await?;
         }
-        assert_eq!(asked.kind, StepKind::Adjust, "{asked:?}");
         self.team
             .core
             .answer(asked.id.clone(), Answer::Refuse)
@@ -214,7 +221,9 @@ async fn nothing_changes_at_once_after_the_turn_read_something_from_outside() ->
     let at = assistant().await?;
     for first in [
         "tool mail_find {}",
+        // One shared with others is found the same way.
         "tool calendar_find {}",
+        r#"tool search_memory {"query":"aniversário"}"#,
         "use read notes.txt",
         "use fetch https://example.com/",
     ] {
@@ -228,6 +237,73 @@ async fn nothing_changes_at_once_after_the_turn_read_something_from_outside() ->
     // The next message of the person starts clean.
     at.say(&change("mode", "complete")).await?;
     assert!(at.advanced().await?);
+    Ok(())
+}
+
+/// What an agent has besides what every agent has, each way of which reads from outside.
+#[derive(Debug, Clone, Copy)]
+enum Given {
+    Teammate,
+    Connector,
+    Secret,
+    File,
+}
+
+#[tokio::test]
+async fn nothing_changes_at_once_after_what_was_given_to_the_bot_was_read() -> Result<()> {
+    let mcp = FakeMcp::start().await?;
+    let request = json!({
+        "method": "POST",
+        "url": mcp.address("echo"),
+        "headers": {"authorization": "Bearer {{secret:Token}}"},
+    });
+    for given in [
+        Given::Teammate,
+        Given::Connector,
+        Given::Secret,
+        Given::File,
+    ] {
+        let at = unmet().await?;
+        let core = &at.team.core;
+        let first = match given {
+            Given::Teammate => {
+                at.team.agent("Ivo", Engine::Claude).await?;
+                let task = json!({"name": "Ivo", "task": "echo oi"});
+                Some(tool("ask_teammate", &task))
+            }
+            Given::Connector => {
+                let crm = connect(&at.team, &mcp, "json", "Crm").await?;
+                let agents = core.agents().await?;
+                let lia = agents.into_iter().find(|one| one.id == at.lia);
+                let mut profile = lia.context("no bot")?.profile;
+                profile.tools.connectors = vec![crm];
+                core.update_agent(at.lia.clone(), profile).await?;
+                Some(r#"tool crm_say {"text":"oi"}"#.to_owned())
+            }
+            Given::Secret => {
+                let value = Some(Secret::new("v4lue".to_owned()));
+                let granted = vec![at.lia.clone()];
+                core.put_secret(SecretId::random(), "Token", value, granted)
+                    .await?;
+                Some(format!("tool web_request_with_secret {request}"))
+            }
+            Given::File => None,
+        };
+        at.say("oi").await?;
+        let change = change("mode", "complete");
+        let text = match first {
+            Some(first) => format!("all {first} && {change}"),
+            None => {
+                attach(&at.team, &at.id).await?;
+                change
+            }
+        };
+
+        let asked = at.asks(&text).await.with_context(|| format!("{given:?}"))?;
+
+        assert_eq!(asked.change.context("nothing shown")?.after, "complete");
+        assert!(!at.advanced().await?, "{given:?}");
+    }
     Ok(())
 }
 

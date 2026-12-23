@@ -78,7 +78,7 @@ impl Words {
                     .join(", ");
             }
             let word = self.values.iter().find(|(kept, _)| *kept == value);
-            word.map_or(value, |(_, word)| word).to_owned()
+            capitalized(word.map_or(value, |(_, word)| word))
         };
         let line = format!(
             "{label}: {} → {}",
@@ -101,6 +101,13 @@ impl Words {
             _ => other,
         }
     }
+}
+
+/// With a capital first, as a value is written before and after an arrow.
+fn capitalized(word: &str) -> String {
+    let mut letters = word.chars();
+    let first = letters.next().into_iter().flat_map(char::to_uppercase);
+    first.chain(letters).collect()
 }
 
 /// The title and the question asked of who has not come for long.
