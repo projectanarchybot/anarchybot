@@ -282,14 +282,7 @@ async fn a_bot_of_codex_is_shown_a_picture_with_what_it_is_asked() -> Result<()>
 async fn a_file_of_a_conversation_of_another_person_is_not_listed() -> Result<()> {
     let (team, nina) = team_of_one(Engine::Claude, 4).await?;
     let bia = joined(&team, "Bia").await?;
-    let mut events = team.core.watch();
-    let id = ConversationId::random();
-    let mut asked = request("echo ok");
-    asked.by = Some(bia.clone());
-    let project = team.project_id.clone();
-    team.core
-        .create_conversation(id.clone(), project, vec![nina.clone()], asked)
-        .await?;
+    let (mut events, id) = begun_by(&team, &nina, &bia, "echo ok").await?;
     until_done(&mut events, &id, &nina).await?;
     let mut upload = team.core.upload(id, "segredo.txt", bia.clone()).await?;
     upload.write(b"senha").await?;

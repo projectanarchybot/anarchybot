@@ -10,18 +10,7 @@ use super::*;
 async fn bia_at_work() -> Result<(Team, AgentId, PersonId, Receiver<Event>, ConversationId)> {
     let (team, nina) = team_of_one(Engine::Claude, 4).await?;
     let bia = joined(&team, "Bia").await?;
-    let mut events = team.core.watch();
-    let id = ConversationId::random();
-    let mut asked = request("slow");
-    asked.by = Some(bia.clone());
-    team.core
-        .create_conversation(
-            id.clone(),
-            team.project_id.clone(),
-            vec![nina.clone()],
-            asked,
-        )
-        .await?;
+    let (mut events, id) = begun_by(&team, &nina, &bia, "slow").await?;
     until_text(&mut events, &id).await?;
     Ok((team, nina, bia, events, id))
 }

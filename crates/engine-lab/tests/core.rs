@@ -167,6 +167,24 @@ async fn joined(team: &Team, name: &str) -> Result<PersonId> {
     Ok(person.context("nobody joined")?.id.clone())
 }
 
+/// A conversation `person` begins with the agent, and what is told of it from the start.
+async fn begun_by(
+    team: &Team,
+    agent: &AgentId,
+    person: &PersonId,
+    text: &str,
+) -> Result<(Receiver<Event>, ConversationId)> {
+    let events = team.core.watch();
+    let id = ConversationId::random();
+    let mut asked = request(text);
+    asked.by = Some(person.clone());
+    let project = team.project_id.clone();
+    team.core
+        .create_conversation(id.clone(), project, vec![agent.clone()], asked)
+        .await?;
+    Ok((events, id))
+}
+
 /// Waits until the agent is told to be in a state, and returns it.
 async fn until_state(
     events: &mut Receiver<Event>,
