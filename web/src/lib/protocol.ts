@@ -1458,7 +1458,23 @@ export type ServerFrame =
 export type NewMessage = Pick<Message, 'id' | 'text'>
 
 /** A command whose answer, or whose refusal, the screen waits for, because the person can do something about it. */
+/** What is done to the bots, and the line of the board: the screen waits to say it could not. */
+export type CareQuestion =
+  /** Without an hour, they go on. */
+  | { type: 'pause'; agentIds: string[]; until?: number }
+  | { type: 'pauseRun'; runId: string; paused: boolean }
+  | { type: 'hide'; agentIds: string[]; hidden: boolean }
+  | { type: 'retire'; agentId: string; heir?: string }
+  | { type: 'bringBack'; agentId: string }
+  /** Has these cards of the board begin one after the other. None empties the line. */
+  | { type: 'lineUp'; projectId: string; ids: string[] }
+  | { type: 'retiring'; agentId: string }
+  /** Answered with the bots left as they were, changed by somebody else meanwhile. */
+  | { type: 'changeBots'; projectId: string; changes: BotChange[] }
+  | { type: 'boardLine' }
+
 export type Question =
+  | CareQuestion
   /** Where an answer came from. */
   | { type: 'sources'; conversationId: string; messageId: string }
   /** `until` is an older message that has to come, with everything in between. */
@@ -1775,10 +1791,6 @@ export type ItemQuestion =
   | { type: 'itemHistory'; id: string }
   /** Takes back what a bot changed. Answered with how it is now when somebody changed it since. */
   | { type: 'undoAdjustment'; id: string }
-  | { type: 'retiring'; agentId: string }
-  /** Answered with the bots left as they were, changed by somebody else meanwhile. */
-  | { type: 'changeBots'; projectId: string; changes: BotChange[] }
-  | { type: 'boardLine' }
   /** What a sealed field holds, asked for on purpose. */
   | { type: 'revealItemField'; id: string; field: string }
   /** Reads the quiet hours of the person, or sets them when `set` is given. */
@@ -1971,14 +1983,6 @@ export type Order =
   /** Another agent answers a message the server had given to one of its choice. */
   | { type: 'reassign'; conversationId: string; messageId: string; agentId: string }
   | { type: 'stop' | 'resume' | 'waitReset'; conversationId: string; agentId: string }
-  /** Without an hour, they go on. */
-  | { type: 'pause'; agentIds: string[]; until?: number }
-  | { type: 'pauseRun'; runId: string; paused: boolean }
-  | { type: 'hide'; agentIds: string[]; hidden: boolean }
-  | { type: 'retire'; agentId: string; heir?: string }
-  | { type: 'bringBack'; agentId: string }
-  /** Has these cards of the board begin one after the other. None empties the line. */
-  | { type: 'lineUp'; projectId: string; ids: string[] }
   | { type: 'renameConversation'; conversationId: string; title: string }
   | { type: 'removeConversation'; conversationId: string }
   | { type: 'removeAttachment'; conversationId: string; id: string }

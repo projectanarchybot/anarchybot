@@ -79,6 +79,7 @@ const en: Words = {
     failed: 'Did not answer',
     limit: 'At the monthly limit',
     paused: 'Waiting for the limit',
+    held: 'Paused',
   },
   back: 'Back',
   remove: 'Delete',

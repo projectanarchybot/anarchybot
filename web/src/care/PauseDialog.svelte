@@ -6,14 +6,12 @@
   import { t } from '../lib/page-texts'
   import type { Workspace } from '../lib/protocol'
   import { why } from '../lib/refusal'
-  import Bot from '../ui/Bot.svelte'
   import Field from '../ui/Field.svelte'
   import Segmented from '../ui/Segmented.svelte'
   import Select from '../ui/Select.svelte'
   import Ask from './Ask.svelte'
-  import BotRow from './BotRow.svelte'
+  import ChooseBots from './ChooseBots.svelte'
   import { UNTIL, untilAt, type Until } from './hours'
-  import Tick from './Tick.svelte'
 
   type Props = { workspace: Workspace; onclose: () => void }
   let { workspace, onclose }: Props = $props()
@@ -72,12 +70,7 @@
   />
   {#if who === CHOSEN}
     <div class="flex flex-col gap-2">
-      {#each bots as bot (bot.id)}
-        <BotRow as="label" title={bot.name} detail={bot.role}>
-          {#snippet lead()}<Tick bind:checked={() => chosen[bot.id] ?? false, (value) => (chosen[bot.id] = value)} label={bot.name} />{/snippet}
-          {#snippet end()}<Bot agent={bot} size={32} state="resting" still />{/snippet}
-        </BotRow>
-      {/each}
+      <ChooseBots {bots} bind:chosen />
     </div>
   {/if}
   <Field label={t.care.until}>

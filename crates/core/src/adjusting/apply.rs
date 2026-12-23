@@ -11,7 +11,7 @@ use jiff::Timestamp;
 use serde_json::{Value, json};
 
 use super::{Of, Setting};
-use crate::{Core, CoreError, Event, Inner, now};
+use crate::{Core, CoreError, Event, Inner, items::schedule::instant, now};
 
 /// A value and the name of what it is of, when there are many.
 #[derive(Debug, Clone, Default)]
@@ -272,7 +272,7 @@ impl Inner {
                 let hidden = self.store.arrangement(of.person.clone()).await?.hidden;
                 Current {
                     name: Some(self.bot_name(&id).await?),
-                    ..Current::of(switched(hidden.contains(&id)))
+                    ..Current::of(switched(hidden.contains(&id.to_string())))
                 }
             }
             _ => return Err(CoreError::Invalid("only the person does this")),
@@ -475,13 +475,11 @@ impl Inner {
     /// Seven in the morning of the next day where the person is.
     async fn tomorrow_morning(&self, person: &PersonId) -> Result<i64, CoreError> {
         let zone = self.zone_of(Some(person.clone())).await?.0;
-        let morning = Timestamp::now()
-            .to_zoned(zone.clone())
-            .date()
-            .tomorrow()
-            .and_then(|day| day.at(7, 0, 0, 0).to_zoned(zone))
-            .map_err(|_| CoreError::Invalid("that hour does not exist there"))?;
-        Ok(morning.timestamp().as_millisecond())
+        let today = Timestamp::now().to_zoned_datetime(zone.clone()).date();
+        let morning = today.tomorrow().ok().map(|day| day.at(7, 0, 0, 0));
+        morning
+            .and_then(|morning| instant(&zone, morning))
+            .ok_or(CoreError::Invalid("that hour does not exist there"))
     }
 
     /// The quiet hours `value` asks for, keeping the days there were.

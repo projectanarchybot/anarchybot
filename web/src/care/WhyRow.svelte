@@ -33,7 +33,7 @@
       if (what === 'undone') await app.ask({ type: 'undoItem', id })
       else if (kind === 'automation') await app.ask({ type: 'setAutomation', id, on: false })
       else {
-        const routine = (await app.ask({ type: 'routines' })).find((one) => one.id === id)
+        const routine = (await app.ask({ type: 'routines' })).list.find((one) => one.id === id)
         if (routine) await app.ask({ type: 'putRoutine', routine: { ...planOf(routine), on: false } })
       }
       done = what

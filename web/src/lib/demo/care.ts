@@ -1,5 +1,5 @@
 /** Pausing, hiding, retiring and missions as the imitated server does them, and the home they are drawn with. */
-import type { Agent, Arrangement, Conversation, FlowRun, Question, Retiring, Workspace } from '../protocol'
+import type { Agent, Arrangement, CareQuestion, Conversation, FlowRun, Retiring, Workspace } from '../protocol'
 import { at, DAY, models } from './data'
 
 const bot = (id: string, name: string, role: string, shape: Agent['shape'], color: Agent['color']): Agent => ({
@@ -82,15 +82,10 @@ export const careWorkspace: Workspace = {
   runs: [move],
 }
 
-type Asked = Extract<
-  Question,
-  { type: 'pause' | 'pauseRun' | 'hide' | 'retiring' | 'retire' | 'bringBack' | 'changeBots' | 'lineUp' | 'boardLine' }
->
-
 export class DemoCare {
   #line: string[] = []
 
-  ask(question: Asked, workspace: Workspace, order: Arrangement): { answer?: unknown; change?: Partial<Workspace>; order?: Arrangement } {
+  ask(question: CareQuestion, workspace: Workspace, order: Arrangement): { answer?: unknown; change?: Partial<Workspace>; order?: Arrangement } {
     const agents = (ids: string[], change: Partial<Agent>) => ({
       change: { agents: workspace.agents.map((one) => (ids.includes(one.id) ? { ...one, ...change } : one)) },
     })

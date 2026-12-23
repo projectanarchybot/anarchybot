@@ -3,17 +3,15 @@
   import { useApp } from '../lib/app.svelte'
   import { now } from '../lib/clock.svelte'
   import { t } from '../lib/page-texts'
-  import type { Autonomy, BotChange, Routine, Workspace } from '../lib/protocol'
+  import type { Autonomy, BotChange, Workspace } from '../lib/protocol'
   import { why } from '../lib/refusal'
   import Alert from '../ui/Alert.svelte'
-  import Bot from '../ui/Bot.svelte'
   import Button from '../ui/Button.svelte'
   import Confirm from '../ui/Confirm.svelte'
   import Modal from '../ui/Modal.svelte'
   import RowMenu from '../ui/RowMenu.svelte'
-  import BotRow from './BotRow.svelte'
+  import ChooseBots from './ChooseBots.svelte'
   import { untilAt } from './hours'
-  import Tick from './Tick.svelte'
 
   type Props = { workspace: Workspace; onclose: () => void }
   let { workspace, onclose }: Props = $props()
@@ -74,7 +72,7 @@
     const to = time
     if (!to) return
     try {
-      const routines: Routine[] = await app.ask({ type: 'routines' })
+      const { list: routines } = await app.ask({ type: 'routines' })
       const changes: BotChange[] = routines.flatMap((routine) =>
         routine.when.kind === 'clock' && chosen[routine.agentId] && routine.when.at !== to
           ? [{ what: 'time', agentId: routine.agentId, routineId: routine.id, from: routine.when.at, to }]
@@ -104,12 +102,7 @@
 <Modal labelledby={titleId} width={420} {onclose}>
   <div class="flex min-h-0 flex-col gap-3.5 overflow-y-auto p-5">
     <h2 class="text-20 font-semibold" id={titleId}>{t.care.changeSeveral}</h2>
-    {#each bots as bot (bot.id)}
-      <BotRow as="label" title={bot.name} detail={bot.role}>
-        {#snippet lead()}<Tick bind:checked={() => chosen[bot.id] ?? false, (value) => (chosen[bot.id] = value)} label={bot.name} />{/snippet}
-        {#snippet end()}<Bot agent={bot} size={32} state="resting" still />{/snippet}
-      </BotRow>
-    {/each}
+    <ChooseBots {bots} bind:chosen />
     {#if time !== undefined}
       <div class="flex items-center gap-2">
         <input type="time" class="control h-11 flex-1" aria-label={t.care.hour} bind:value={time} />

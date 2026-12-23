@@ -80,6 +80,7 @@ const pt = {
     failed: 'Não respondeu',
     limit: 'No limite do mês',
     paused: 'Esperando o limite',
+    held: 'Em pausa',
   },
   back: 'Voltar',
   remove: 'Apagar',
