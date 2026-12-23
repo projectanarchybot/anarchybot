@@ -300,6 +300,8 @@ pub(crate) enum Command {
         chosen: Vec<usize>,
         /// The id of the first bot that arrives.
         agent_id: AgentId,
+        /// The ready thing it is, when it came from there.
+        ready: Option<String>,
     },
     /// Proposes a skill from an answer and what led to it. Nothing is kept.
     LearnFrom {

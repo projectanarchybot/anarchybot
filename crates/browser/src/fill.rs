@@ -13,9 +13,9 @@ use crate::{
     window::{Shown, Window},
 };
 
-const SCRIPT: &str = include_str!("fill.js");
+pub(crate) const SCRIPT: &str = include_str!("fill.js");
 /// The world the script runs in, apart from the scripts of the page.
-const WORLD: &str = "anarchy-fill";
+pub(crate) const WORLD: &str = "anarchy-fill";
 
 /// The site of an address, as passwords are kept for it: scheme, host without `www.` and port.
 /// `None` for what is no web address, and for one where a password may not be written: without

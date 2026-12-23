@@ -60,6 +60,15 @@
       </div>
     </div>
     <AnswerButtons {approval} />
+  {:else if approval.kind === 'confirm'}
+    <div class="flex items-center gap-3">
+      <span class="max-mid:hidden"><IconTile icon="hand" tone="orange" /></span>
+      <div class="min-w-0">
+        <h3 class="text-16 font-semibold [overflow-wrap:anywhere]">{title}</h3>
+        <p class="text-13 text-muted">{t.confirm.filled}</p>
+      </div>
+    </div>
+    <AnswerButtons {approval} />
   {:else if form}
     <h3 class="text-16 leading-[22px] font-semibold [overflow-wrap:anywhere]">{title}</h3>
     <AnswerButtons {approval} />

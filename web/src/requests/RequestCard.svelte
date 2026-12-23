@@ -33,7 +33,8 @@
   const what = $derived(
     form ? undefined : approval.change ? lineOf(approval.change) : out ? approval.command : (approval.command ?? approval.target),
   )
-  const why = $derived(narrow.current ? undefined : approval.reason)
+  // Of a last button, the reason is the question in the heading.
+  const why = $derived(narrow.current || approval.kind === 'confirm' ? undefined : approval.reason)
 </script>
 
 <WaitingCard {agent} title={form ?? asking(approval)} {first}>

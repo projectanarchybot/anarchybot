@@ -35,7 +35,9 @@ function (spec, ...held) {
   }
   const open = (field) => field.isConnected && !field.disabled && !field.readOnly && ofSite(field) && seen(field)
 
-  if (siteOf(location) !== spec.site) return held.length ? { status: 'otherSite' } : [JSON.stringify({ status: 'otherSite' })]
+  // Reading what a button would send writes nothing, so it is asked of any site.
+  const reads = spec.want === 'last'
+  if (!reads && siteOf(location) !== spec.site) return held.length ? { status: 'otherSite' } : [JSON.stringify({ status: 'otherSite' })]
 
   const hints = (field) => (field.getAttribute('autocomplete') ?? '').toLowerCase().split(/\s+/)
   const words = (field) =>
@@ -58,6 +60,35 @@ function (spec, ...held) {
         .filter((line, at, all) => total(line) || total(all[at - 1])),
     )
     return [...buttons, ...lines]
+  }
+
+  if (reads) {
+    const [button] = held
+    const form = button.form ?? button.closest('form')
+    const secret = (field) =>
+      ['password', 'file'].includes(field.type) ||
+      /\bcc-|password|one-time-code/.test(hints(field).join(' ')) ||
+      /senha|password|cvv|cvc|card|cart[aã]o|c[oó]digo de seguran/.test(words(field))
+    // Without the words of what is inside it, such as the options of a list.
+    const textOf = (label, field) =>
+      [...(label?.childNodes ?? [])].filter((node) => node !== field && !node.contains(field)).map((node) => node.textContent).join(' ')
+    const fields = []
+    const sent = []
+    for (const field of form ? form.elements : document.querySelectorAll('input, select, textarea')) {
+      if (!field.matches('input, select, textarea') || ['submit', 'button', 'reset', 'image'].includes(field.type) || secret(field)) continue
+      const chosen = ['checkbox', 'radio'].includes(field.type)
+      const value = field.tagName === 'SELECT' ? [...field.selectedOptions].map((one) => one.label).join(', ') : field.value
+      sent.push([field.name, value, field.checked])
+      if (field.type === 'hidden' || (chosen && !field.checked) || !value.trim()) continue
+      const own = textOf(field.labels?.[0], field).trim() || attribute(field, 'aria-label') || attribute(field, 'placeholder') || field.name
+      const group = field.type === 'radio' && field.closest('fieldset')?.querySelector('legend')?.textContent
+      if (field.type === 'radio') fields.push([(group || field.name).trim(), own])
+      else fields.push([own, field.type === 'checkbox' ? '✓' : value])
+    }
+    const page = form ?? document.body
+    const money = document.body.innerText.split('\n').filter((line) => /(R\$|US\$|\$|€|£)\s*\d|\d\s*€/.test(line))
+    const totals = amountTexts(page)
+    return { fields, totals, state: JSON.stringify([sent, money, totals]) }
   }
 
   if (!held.length) {

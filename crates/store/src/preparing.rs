@@ -116,8 +116,8 @@ mod tests {
 
     #[test]
     fn only_a_server_nobody_used_is_prepared() -> Result<()> {
-        /// The migrations before the one of the preparing.
-        const BEFORE: usize = 50;
+        // Every step before the one of the preparing.
+        let before = 50;
         let bot = "INSERT INTO agents
             (id, name, role, instructions, engine, model, shape, color, created_at)
             VALUES ('a', 'Nina', '', '', 'claude', 'm', 'leaf', 'blue', 0)";

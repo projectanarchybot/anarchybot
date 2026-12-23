@@ -9,6 +9,7 @@ mod cookies;
 mod dom;
 mod fill;
 mod hush;
+mod last;
 mod money;
 mod page;
 mod pool;

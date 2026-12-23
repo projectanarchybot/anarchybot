@@ -461,11 +461,13 @@ impl Session {
                 files,
                 chosen,
                 agent_id,
+                ready,
             } => {
                 let accepted = Accepted {
                     sources: files,
                     chosen,
                     agent_id,
+                    ready,
                 };
                 core.accept_bots(accepted, self.project()?, person).await?;
             }

@@ -12,7 +12,7 @@ use jiff::civil::Date;
 use serde::Serialize;
 
 use crate::{
-    Core, CoreError, Event,
+    Core, CoreError, Event, READY_BOTS, Shelf,
     automations::checked_event,
     botfile::{
         ARRIVES_ASKING, BotFile, BotSource, FileAutomation, FileBot, FileProblem, FileRoutine,
@@ -100,6 +100,9 @@ pub struct Accepted {
     pub chosen: Vec<usize>,
     /// The id of the first bot, so that asking again after a lost answer is harmless.
     pub agent_id: AgentId,
+    /// The ready thing this is, by its key: its first bot arrives able to do what is said of it
+    /// there. A file of anybody else names none.
+    pub ready: Option<String>,
 }
 
 impl Core {
@@ -191,9 +194,18 @@ impl Core {
         let opened = open(&accepted.sources)
             .map_err(|_| CoreError::Invalid("this file cannot be brought"))?;
         let template = self.newcomer().await?;
-        let arrival = self
+        let shelf = accepted.ready.as_deref().map(shelf_of).transpose()?;
+        let mut arrival = self
             .checked_arrival(&opened, Some(&accepted), template)
             .await?;
+        if let Some(shelf) = shelf
+            && let Some(first) = arrival.bots.first_mut()
+        {
+            let tools = &mut first.profile.tools;
+            (tools.web, tools.files) = (shelf.web, shelf.files);
+            (tools.calendar, tools.mail) = (shelf.calendar, shelf.mail);
+            first.profile.autonomy = Autonomy::Ask;
+        }
         self.take_in(arrival, project_id, person).await
     }
 
@@ -395,6 +407,13 @@ impl Core {
         }
         Ok(())
     }
+}
+
+fn shelf_of(key: &str) -> Result<Shelf, CoreError> {
+    let ready = READY_BOTS.iter().find(|one| one.key == key);
+    ready
+        .and_then(|one| one.shelf)
+        .ok_or(CoreError::Invalid("there is no such ready thing"))
 }
 
 fn file_routine(routine: &Routine, agent_id: &AgentId) -> Option<FileRoutine> {

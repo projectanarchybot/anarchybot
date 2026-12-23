@@ -20,14 +20,16 @@
   let opened = $state.raw<Attachment>()
   let listed = $state<string>()
 
-  const titleOf = (file: Attachment) => file.name.replace(/\.(md|csv)$/, '')
+  const titleOf = (file: Attachment) => file.name.replace(/\.(md|csv|txt|docx|xlsx|pdf)$/, '')
+  /** Sheets are green. */
+  const toneOf = (file: Attachment) => (/\.(csv|xlsx)$/.test(file.name) ? 'green' : 'violet')
 </script>
 
 <!-- What a bot made, under the answer that made it, and where it came from. -->
 {#each files as file (file.id)}
   {const sources = $derived(file.made?.sources ?? [])}
   <div class="flex min-h-18 items-center gap-3.5 rounded-[20px] border border-line px-4 py-2 max-mid:gap-2.5 max-mid:px-3">
-    <IconTile icon={more.fileText} tone={file.name.endsWith('.csv') ? 'green' : 'violet'} size={40} />
+    <IconTile icon={more.fileText} tone={toneOf(file)} size={40} />
     <p class="flex min-w-0 flex-1 flex-col">
       <strong class="truncate font-semibold">{titleOf(file)}</strong>
       <span class="truncate text-13 text-muted">{file.made?.detail}</span>

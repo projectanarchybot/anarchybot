@@ -21,6 +21,7 @@ import { PASSWORDS } from './sitesFile'
 import { composer, QUIET, say } from './steer'
 import { chooseIn, messageOf } from './talk'
 import { answeredAloud, holdMic, recorded, TALK, VOICE } from './talking'
+import { SHEET } from './madeFile'
 
 const phone = { width: 390, height: 844 }
 const tablet = { width: 1024, height: 768 }
@@ -204,6 +205,15 @@ const waitsShown = async (page: Page) => page.getByRole('button', { name: /^Canc
 const opening = (button: string | RegExp) => async (page: Page) => {
   await press(page, button)
   await expect(page.getByRole('dialog')).toBeVisible()
+}
+
+/** The ready things as their drawing has them: one of the bots the person already has. */
+const readyPut = async (page: Page) => {
+  await press(page, 'Pôr Estudo')
+  await press(page, 'Aceitar')
+  await expect(page.getByRole('textbox', { name: 'Nome' })).toBeAttached()
+  await page.evaluate(() => (location.hash = '#/prontos'))
+  await expect(page.getByText('Você já tem')).toBeVisible()
 }
 
 const picking = opening('Pôr outra ferramenta')
@@ -527,6 +537,30 @@ function trustScreens(): Screen[] {
 
 const agendaLoaded = async (page: Page) => expect(page.getByRole('button', { name: /Dentista/ })).toBeVisible()
 const mailLoaded = async (page: Page) => expect(page.getByRole('link', { name: 'Correios', exact: true })).toBeVisible()
+
+/** The sheet, its card and the last button, as the drawing of the deliveries has them. */
+function bookingScreens(): Screen[] {
+  const path = '/?scene=booking#/conversa/recife'
+  const asked = (page: Page) => expect(page.getByRole('button', { name: 'Não reservar' })).toBeVisible()
+  const sheet = async (page: Page) => {
+    await asked(page)
+    await page.route('**/files/pousadas?read=1', (route) => route.fulfill(SHEET))
+    await press(page, 'Abrir')
+    await expect(page.getByRole('cell', { name: 'Pousada do Sol' })).toBeVisible()
+  }
+  const seeing = async (page: Page) => {
+    await asked(page)
+    await press(page, 'Ver a página')
+    await expect(page.getByRole('dialog', { name: 'A página' })).toContainText('Não há foto')
+  }
+  return (
+    [
+      { name: 'entregas', path, prepare: asked },
+      { name: 'entregas-arquivo', path, prepare: sheet },
+      { name: 'entregas-pagina', path, prepare: seeing },
+    ] satisfies Screen[]
+  ).flatMap(atEverySize)
+}
 
 /** The screens of the passwords, on a computer and on a phone. */
 function siteScreens(): Screen[] {
@@ -981,6 +1015,12 @@ const screens: Screen[] = [
     { name: 'config-limite-dia', path: '/?scene=still#/configuracoes', prepare: opening('Mudar limite') },
   ].map((screen): Screen => ({ ...screen, setup: limitsDay })),
   { name: 'apps', path: '/?scene=still#/apps' },
+  // As the drawing has it, with one of them already put.
+  { name: 'prontos', path: '/?scene=still#/prontos', prepare: readyPut },
+  { name: 'tablet-prontos', path: '/?scene=still#/prontos', size: tablet, prepare: readyPut },
+  { name: 'celular-prontos', path: '/?scene=still#/prontos', size: phone, prepare: readyPut },
+  { name: 'pronto-bot', path: '/?scene=still#/prontos', prepare: opening('Pôr Viagens') },
+  { name: 'celular-pronto-fluxo', path: '/?scene=still#/prontos', size: phone, prepare: opening('Pôr Responder clientes') },
   { name: 'tablet-apps', path: '/?scene=still#/apps', size: tablet },
   { name: 'celular-apps', path: '/?scene=still#/apps', size: phone },
   { name: 'celular-conversas', path: '/?scene=still#/conversas', size: phone },
@@ -1025,6 +1065,7 @@ const screens: Screen[] = [
   ...careScreens(),
   ...voiceScreens(),
   ...siteScreens(),
+  ...bookingScreens(),
   ...callScreens(),
   ...(
     [
@@ -1127,7 +1168,7 @@ const retireDialog = async (page: Page) => {
 }
 screens.push(
   ...[
-    { name: 'equipe-missao', path: '#/conversa/mudanca', prepare: appears('heading', 'Mudar de casa') },
+    { name: 'equipe-missao', path: '#/conversa/mudanca', prepare: (page: Page) => expect(page.getByRole('region', { name: 'Missão: Mudar de casa' })).toBeVisible() },
     { name: 'equipe-porque', path: '#/conversa/promocoes', prepare: (page: Page) => expect(page.getByText('Arquiva o que é propaganda')).toBeVisible() },
     { name: 'equipe-pausar', path: '#/conversa/mudanca', prepare: careMenu('Pausar') },
     { name: 'equipe-mudar-varios', path: '#/conversa/mudanca', prepare: careMenu('Mudar vários') },

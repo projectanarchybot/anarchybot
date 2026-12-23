@@ -11,7 +11,7 @@ use std::{
 };
 
 use anarchy_engine::{
-    Action, Conversation, Decision, EngineError, EngineEvent, SiteAsk, TokenUsage, ToolCall,
+    Action, Conversation, Decision, EngineError, EngineEvent, Needs, SiteAsk, TokenUsage, ToolCall,
     ToolReply, TurnOutcome, TurnStatus,
 };
 use anarchy_store::{
@@ -526,7 +526,11 @@ fn guarded(guard: Option<Guard>, changes: bool, verdict: Verdict) -> Verdict {
 /// What "always" is remembered for. In the browser the same mark is another thing on another page.
 fn what_is_allowed(call: &ToolCall) -> String {
     match &call.action {
-        Action::Browser { on, at, .. } => format!("{} {on:?} {at}", call.input),
+        // A last button is allowed for what the page holds, and for nothing else.
+        Action::Browser { on, at, last, .. } => {
+            let stamp = last.as_ref().map(|last| last.stamp.as_str());
+            format!("{} {on:?} {at} {stamp:?}", call.input)
+        }
         // The same words may write another thing once what is there has changed.
         Action::Outside { shown } => format!("{} {shown:?}", call.input),
         // The tools take nothing: what is allowed is what they would do, and where.
@@ -655,8 +659,15 @@ impl<'a> Draft<'a> {
                     tool: call.tool.clone(),
                     input: what_is_allowed(&call),
                 };
-                let each_time = matches!(call.action, Action::Outside { .. } | Action::Site { .. })
-                    || doing.pays();
+                let each_time = matches!(
+                    call.action,
+                    Action::Outside { .. }
+                        | Action::Site { .. }
+                        | Action::Browser {
+                            needs: Needs::Confirm,
+                            ..
+                        }
+                ) || doing.pays();
                 let allowed = async {
                     // What is written in a form is written each time: no yes stands for it.
                     if matches!(
@@ -819,6 +830,12 @@ impl<'a> Draft<'a> {
             turn: self.turn.id,
             exact,
             approval,
+            picture: match &call.action {
+                Action::Browser {
+                    last: Some(last), ..
+                } => last.picture.clone(),
+                _ => None,
+            },
             at,
         });
         let asked = match asked.await {

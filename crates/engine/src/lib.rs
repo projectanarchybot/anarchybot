@@ -32,7 +32,9 @@ pub use pool::{ClaudePool, PoolLimits};
 pub use process::{Launch, StderrTail};
 pub use running::{BOT_VARIABLE, Program, programs, stop};
 pub use tool::{ToolOutput, run_tool};
-pub use tool_call::{Action, Decision, Deed, LineChanges, Needs, SiteAsk, SiteDeed, ToolCall};
+pub use tool_call::{
+    Action, Decision, Deed, LastPress, LineChanges, Needs, SiteAsk, SiteDeed, ToolCall,
+};
 
 use std::sync::{Mutex, MutexGuard, PoisonError};
 

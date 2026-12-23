@@ -229,11 +229,14 @@ impl Inner {
         if intent.needs == Needs::Person {
             return Ok(went(replaying.yours().await));
         }
+        // What the page holds when the yes is asked: a last button is pressed only while it does.
+        let stamp = intent.last.as_ref().map(|last| last.stamp.clone());
         let action = Action::Browser {
             deed: intent.deed,
             on: intent.on.clone(),
             at: intent.at.clone(),
             needs: intent.needs,
+            last: intent.last,
         };
         let attached = self.files.of(&repeating.conversation);
         let autonomy = agent.profile.autonomy;
@@ -248,7 +251,7 @@ impl Inner {
             Verdict::Refuse(_) => return Ok(Went::Differs),
         }
         tokio::select! {
-            done = self.browsers.act(using, intent.needs, &intent.at) => {
+            done = self.browsers.act(using, intent.needs, &intent.at, stamp.as_deref()) => {
                 Ok(if done.ok { Went::On } else { Went::Differs })
             }
             () = replaying.stopped() => Ok(Went::Stopped),
