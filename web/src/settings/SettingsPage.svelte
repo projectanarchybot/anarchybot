@@ -32,6 +32,8 @@
   import RunningCard from './general/RunningCard.svelte'
   import TimeCard from './general/TimeCard.svelte'
   import GroupList from './GroupList.svelte'
+  import DataCard from '../sites/DataCard.svelte'
+  import PasswordsCard from '../sites/PasswordsCard.svelte'
   import { ADVANCED_GROUPS, groupLooks, hasGroup } from './groups'
   import InstallCard from './InstallCard.svelte'
   import LanguageCard from './LanguageCard.svelte'
@@ -72,7 +74,7 @@
 </script>
 
 {#snippet card(name: SettingsGroup)}
-  {#if settings && hasGroup(name, app) && (app.advanced || !ADVANCED_GROUPS.includes(name) || group === name)}
+  {#if settings && hasGroup(app, name) && (app.advanced || !ADVANCED_GROUPS.includes(name) || group === name)}
     {#if name === 'modelos'}
       <AccountsCard {settings} wanted={group === name} />
     {:else if name === 'servicos'}
@@ -90,6 +92,10 @@
       <ConnectorsCard connectors={settings.connectors} wanted={group === name} />
     {:else if name === 'cofre'}
       <VaultCard secrets={settings.secrets} agents={workspace.agents} wanted={group === name} />
+    {:else if name === 'senhas'}
+      <PasswordsCard wanted={group === name} />
+    {:else if name === 'dados'}
+      <DataCard wanted={group === name} />
     {:else if name === 'backup'}
       <BackupCard backup={settings.backup} wanted={group === name} />
       <SpaceCard />
@@ -165,6 +171,8 @@
           {@render card('limite')}
           {@render pace()}
           {@render card('cofre')}
+          {@render card('senhas')}
+          {@render card('dados')}
           <RulesCard />
           <DeedsCard />
         </div>

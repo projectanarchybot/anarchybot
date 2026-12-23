@@ -20,6 +20,7 @@ use crate::{
     BrowserError,
     cdp::{Cdp, Event},
     dom::{Dom, Element},
+    hush::{Hush, Known},
     read,
     sites::allows_site,
 };
@@ -144,6 +145,8 @@ struct State {
     said: Vec<String>,
     /// Fields that were ever for the person alone: one shown as text later is still hidden.
     secrets: HashSet<i64>,
+    /// What was written into this page and goes with it, such as the code of a card.
+    said_here: Vec<String>,
     /// The only sites the page itself may load, while the bot uses it.
     only: Option<Vec<String>>,
 }
@@ -155,11 +158,16 @@ pub(crate) struct Page {
     pub(crate) changed: watch::Sender<()>,
     pub(crate) frames: watch::Sender<Option<Arc<Frame>>>,
     loading: watch::Sender<bool>,
+    hushed: Arc<Hush>,
 }
 
 impl Page {
     /// A window of its own, so that it is drawn however many others there are.
-    pub(crate) async fn open(cdp: Cdp, size: Size) -> Result<Arc<Self>, BrowserError> {
+    pub(crate) async fn open(
+        cdp: Cdp,
+        size: Size,
+        hushed: Arc<Hush>,
+    ) -> Result<Arc<Self>, BrowserError> {
         let events = cdp.events();
         let made = cdp
             .call(
@@ -178,8 +186,10 @@ impl Page {
                 loading: false,
                 said: Vec::new(),
                 secrets: HashSet::new(),
+                said_here: Vec::new(),
                 only: None,
             }),
+            hushed,
             changed: watch::Sender::new(()),
             frames: watch::Sender::new(None),
             loading: watch::Sender::new(false),
@@ -192,6 +202,30 @@ impl Page {
     fn state(&self) -> MutexGuard<'_, State> {
         // Nothing done under this lock can panic halfway.
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// What no reading of this page may say.
+    pub(crate) fn known(&self) -> Known {
+        let here = self.state().said_here.clone();
+        self.hushed.known(&here)
+    }
+
+    /// Hides a value from every reading of the pages of this agent.
+    pub(crate) fn hush(&self, value: &str) {
+        self.hushed.add(value);
+    }
+
+    /// Hides a value from the readings of this page.
+    pub(crate) fn hush_here(&self, value: &str) {
+        let mut state = self.state();
+        if !value.is_empty() {
+            state.said_here.push(value.to_owned());
+        }
+    }
+
+    /// Takes a field as one of the person from now on.
+    pub(crate) fn keep_secret(&self, backend: i64) {
+        self.state().secrets.insert(backend);
     }
 
     fn session(&self) -> Result<String, BrowserError> {
@@ -461,10 +495,11 @@ impl Page {
         let index = usize::try_from(index).unwrap_or_default();
         let url = |at: usize| entries.get(at).map(|entry| text_of(&entry["url"]));
         let current = url(index).unwrap_or_default();
+        let known = self.known();
         Ok(Place {
             title: entries
                 .get(index)
-                .map(|entry| text_of(&entry["title"]))
+                .map(|entry| known.scrub(&text_of(&entry["title"])).into_owned())
                 .unwrap_or_default(),
             // The blank page a window starts with is nowhere to go back to.
             back: index > 0 && url(index - 1).is_some_and(|url| url != BLANK),
@@ -472,7 +507,14 @@ impl Page {
             url: if current == BLANK {
                 String::new()
             } else {
-                current
+                // The site is what it is: only what comes after it may hold what was written.
+                let after = current
+                    .find("://")
+                    .and_then(|at| current[at + 3..].find('/').map(|path| at + 3 + path));
+                match after {
+                    Some(at) => format!("{}{}", &current[..at], known.scrub(&current[at..])),
+                    None => current,
+                }
             },
         })
     }
@@ -657,6 +699,12 @@ impl Page {
     /// The accessible tree of the page and its frames, as text.
     pub(crate) async fn outline(&self) -> Result<String, BrowserError> {
         let (_, secrets) = self.dom().await?;
+        let trees = self.trees().await?;
+        Ok(read::outline(&trees, &secrets, &self.known()))
+    }
+
+    /// The accessible trees of the page and its frames, the main one first.
+    pub(crate) async fn trees(&self) -> Result<Vec<Value>, BrowserError> {
         let tree = self.call("Page.getFrameTree", json!({})).await?;
         let mut trees = Vec::new();
         let mut frames = vec![&tree["frameTree"]];
@@ -669,22 +717,28 @@ impl Page {
             }
             frames.extend(frame["childFrames"].as_array().into_iter().flatten().rev());
         }
-        Ok(read::outline(&trees, &secrets))
+        Ok(trees)
+    }
+
+    /// A world of our own in the page, where its scripts change nothing of what ours see.
+    pub(crate) async fn world(&self, name: &str) -> Result<Value, BrowserError> {
+        let tree = self.call("Page.getFrameTree", json!({})).await?;
+        let mut world = self
+            .call(
+                "Page.createIsolatedWorld",
+                json!({"frameId": tree["frameTree"]["frame"]["id"], "worldName": name}),
+            )
+            .await?;
+        Ok(world["executionContextId"].take())
     }
 
     /// Runs a script of ours where the scripts of the page cannot change what it sees.
     pub(crate) async fn evaluate(&self, expression: String) -> Result<Value, BrowserError> {
-        let tree = self.call("Page.getFrameTree", json!({})).await?;
-        let world = self
-            .call(
-                "Page.createIsolatedWorld",
-                json!({"frameId": tree["frameTree"]["frame"]["id"], "worldName": "anarchy"}),
-            )
-            .await?;
+        let world = self.world("anarchy").await?;
         let answered = self
             .call(
                 "Runtime.evaluate",
-                json!({"expression": expression, "contextId": world["executionContextId"]}),
+                json!({"expression": expression, "contextId": world}),
             )
             .await?;
         Ok(answered["result"].clone())

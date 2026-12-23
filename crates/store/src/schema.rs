@@ -51,6 +51,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/048_sources.sql"),
     include_str!("../migrations/052_trust.sql"),
     include_str!("../migrations/059_care.sql"),
+    include_str!("../migrations/042_sites.sql"),
     include_str!("../migrations/058_people.sql"),
 ];
 
@@ -171,7 +172,7 @@ mod tests {
     #[test]
     fn who_was_in_goes_on_seeing_what_they_saw() -> Result<()> {
         /// The migrations before the one of who sees what.
-        const BEFORE: usize = 47;
+        const BEFORE: usize = 48;
         let connection = upgraded(
             BEFORE,
             "INSERT INTO people (id, name, role, joined_at, seen_at)

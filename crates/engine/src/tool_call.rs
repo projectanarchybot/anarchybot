@@ -79,8 +79,38 @@ pub enum Action {
         at: String,
         needs: Needs,
     },
+    /// Something the server writes into the page a bot has open, for a person. The model is
+    /// told no value of it.
+    Site {
+        deed: SiteDeed,
+        /// Scheme, host and port.
+        site: String,
+        ask: SiteAsk,
+        /// Of a payment, as the page writes it.
+        amount: Option<String>,
+    },
     /// Anything not known here.
     Other,
+}
+
+/// What is written into a page.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SiteDeed {
+    SignIn,
+    NewPassword,
+    Pay,
+    /// The name, phone, e-mail and address.
+    Details,
+}
+
+/// What it takes of the person before it is written.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SiteAsk {
+    Nothing,
+    /// A yes.
+    Yes,
+    /// Their writing, in the form of the request.
+    Form,
 }
 
 /// What an agent does in its browser.

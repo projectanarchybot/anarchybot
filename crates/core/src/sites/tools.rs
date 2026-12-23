@@ -1,0 +1,451 @@
+//! The tools by which a bot has something written into the page it has open. It names no site and
+//! is told no value: the server looks at where the page is and writes what the person kept for it.
+
+use std::sync::Arc;
+
+use anarchy_browser::{Details, Fill, Filled, Unfilled, Want};
+use anarchy_engine::{Action, OfferedTool, SiteAsk, SiteDeed, ToolReply, text_property};
+use anarchy_store::{
+    AgentId, ConversationId, PersonId, PersonalData, SitePassword, SitePasswordId, TurnId,
+};
+use serde::Deserialize;
+
+use super::{password_id, user_of};
+use crate::{Inner, log, prompt, toolbox::asker_of, vault::Secret};
+
+pub(crate) const TOOLS: [&str; 4] = [
+    "site_sign_in",
+    "site_new_password",
+    "site_pay",
+    "site_fill_details",
+];
+const PASSWORD_LENGTH: usize = 20;
+/// The kinds of character a new password has one of each of. None that reads as another.
+const KINDS: [&[u8]; 4] = [
+    b"ABCDEFGHJKLMNPQRSTUVWXYZ",
+    b"abcdefghijkmnpqrstuvwxyz",
+    b"23456789",
+    b"-_!@#$%",
+];
+const NOBODY: &str = "this acts for one person, and this turn answers several";
+const NO_PAGE: &str =
+    "Open the page of the site first, and get to where it is typed. It takes https.";
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub(crate) enum SiteRequest {
+    #[serde(rename = "site_sign_in")]
+    SignIn {},
+    #[serde(rename = "site_new_password")]
+    NewPassword { user: Option<String> },
+    #[serde(rename = "site_pay")]
+    Pay {},
+    #[serde(rename = "site_fill_details")]
+    FillDetails {},
+}
+
+/// The tools as they are offered. They never change.
+pub(crate) fn site_tools() -> Vec<OfferedTool> {
+    let tool = |name, description, properties: &[_]| {
+        OfferedTool::new(name, description, properties, &[]).rare()
+    };
+    vec![
+        tool(
+            TOOLS[0],
+            "Signs in on the page your browser shows, for the person: fills the password they \
+             keep for this site, or asks them for it in the conversation. You never see it. Use \
+             it instead of asking for a password or handing the browser over.",
+            &[],
+        ),
+        tool(
+            TOOLS[1],
+            "For a new account on the page your browser shows: makes a strong password, keeps it \
+             for the person and writes it in the fields. You never see it. It does not send the \
+             form.",
+            &[(
+                "user",
+                text_property("The name or e-mail of the new account"),
+            )],
+        ),
+        tool(
+            TOOLS[2],
+            "Pays on the page your browser shows with the card the person keeps. They see the \
+             site and the amount and say yes, or no, to each purchase.",
+            &[],
+        ),
+        tool(
+            TOOLS[3],
+            "Fills the name, phone, e-mail and address of the person into the empty fields of the \
+             page your browser shows. It does not send the form.",
+            &[],
+        ),
+    ]
+}
+
+/// Whose browser a turn uses, and for whom it writes.
+#[derive(Debug)]
+pub(crate) struct SiteDesk {
+    pub(crate) inner: Arc<Inner>,
+    pub(crate) turn: Option<TurnId>,
+    pub(crate) conversation: ConversationId,
+    pub(crate) agent: AgentId,
+}
+
+fn failed(what: &str, error: &crate::CoreError) -> String {
+    log(what, error);
+    "It could not be done.".to_owned()
+}
+
+fn unwritten(error: Unfilled) -> String {
+    if let Unfilled::Browser(error) = &error {
+        log("could not write into a page", error);
+    }
+    format!("Nothing was written: {error}. Read the page again.")
+}
+
+/// A password made here, with one of each kind of character.
+fn new_password() -> Option<Secret> {
+    let all = KINDS.concat();
+    // Bytes beyond the last whole turn of the characters are drawn again, so that none is likelier.
+    let fair = 256 - 256 % all.len();
+    let mut password = String::with_capacity(PASSWORD_LENGTH);
+    let mut bytes = [0; 64];
+    loop {
+        getrandom::fill(&mut bytes).ok()?;
+        for byte in bytes.map(usize::from) {
+            if byte < fair {
+                password.push(char::from(all[byte % all.len()]));
+            }
+            if password.len() == PASSWORD_LENGTH {
+                let each = KINDS
+                    .iter()
+                    .all(|kind| password.bytes().any(|one| kind.contains(&one)));
+                if each {
+                    return Some(Secret::new(password));
+                }
+                password.clear();
+            }
+        }
+    }
+}
+
+impl SiteDesk {
+    fn names(&self) -> (String, String) {
+        (self.conversation.to_string(), self.agent.to_string())
+    }
+
+    async fn person(&self) -> Result<PersonId, String> {
+        asker_of(&self.inner, self.turn, NOBODY)
+            .await
+            .map_err(|_| format!("Nothing was done: {NOBODY}."))
+    }
+
+    async fn site(&self) -> Result<String, String> {
+        let (conversation, agent) = self.names();
+        let shown = self.inner.browsers.site_shown(&conversation, &agent).await;
+        shown.ok_or_else(|| NO_PAGE.to_owned())
+    }
+
+    async fn survey(&self, site: &str, want: Want) -> Result<anarchy_browser::Survey, String> {
+        let (conversation, agent) = self.names();
+        let browsers = &self.inner.browsers;
+        browsers
+            .survey(&conversation, &agent, site, want)
+            .await
+            .map_err(unwritten)
+    }
+
+    async fn fill(&self, site: &str, fill: Fill<'_>) -> Result<Filled, String> {
+        let (conversation, agent) = self.names();
+        let browsers = &self.inner.browsers;
+        browsers
+            .fill(&conversation, &agent, site, fill)
+            .await
+            .map_err(unwritten)
+    }
+
+    async fn details(&self, person: PersonId) -> Result<PersonalData, String> {
+        let data = self.inner.store.personal_data(person).await;
+        let data = data.map_err(|error| failed("could not read details", &error.into()))?;
+        if data == PersonalData::default() {
+            return Err(
+                "The person gave no details. Ask them for what the page needs, or to \
+                 fill in \"Seus dados\" in the settings."
+                    .to_owned(),
+            );
+        }
+        Ok(data)
+    }
+
+    /// What a use would do, as the policy judges it, or why it cannot be done at all.
+    pub(crate) async fn judge(&self, request: &SiteRequest) -> Result<Action, String> {
+        let person = self.person().await?;
+        let site = self.site().await?;
+        let inner = &self.inner;
+        let mut amount = None;
+        let (deed, ask) = match request {
+            SiteRequest::SignIn {} => {
+                let kept = inner
+                    .store
+                    .site_secret(person, site.clone(), self.agent.clone())
+                    .await
+                    .map_err(|error| failed("could not look for a password", &error.into()))?;
+                let ask = match kept {
+                    Some(_) => SiteAsk::Nothing,
+                    None if self.survey(&site, Want::SignIn).await?.password => SiteAsk::Form,
+                    None => {
+                        return Err(
+                            "You may use no password of this site, and this page has no \
+                             field of password. Get to where it is typed and try again."
+                                .to_owned(),
+                        );
+                    }
+                };
+                (SiteDeed::SignIn, ask)
+            }
+            SiteRequest::NewPassword { .. } => {
+                if inner.unkept.has(&self.conversation) {
+                    return Err("Nothing is kept in this conversation.".to_owned());
+                }
+                if !self.survey(&site, Want::NewPassword).await?.password {
+                    return Err("This page has no field of a new password.".to_owned());
+                }
+                (SiteDeed::NewPassword, SiteAsk::Nothing)
+            }
+            SiteRequest::Pay {} => {
+                let card = inner.store.card(person).await;
+                if card
+                    .map_err(|error| failed("could not look for a card", &error.into()))?
+                    .is_none()
+                {
+                    return Err(
+                        "The person keeps no card. Hand the browser over for them to \
+                         pay."
+                            .to_owned(),
+                    );
+                }
+                amount = self.survey(&site, Want::Card).await?.amount;
+                if amount.is_none() {
+                    return Err(
+                        "The total to pay could not be told from the page, so nothing \
+                         was asked. Hand the browser over for the person to pay."
+                            .to_owned(),
+                    );
+                }
+                (SiteDeed::Pay, SiteAsk::Form)
+            }
+            SiteRequest::FillDetails {} => {
+                self.details(person.clone()).await?;
+                self.survey(&site, Want::Details).await?;
+                let known = inner.store.knows_site(person, site.clone()).await;
+                let known =
+                    known.map_err(|error| failed("could not read the sites", &error.into()))?;
+                let ask = if known {
+                    SiteAsk::Nothing
+                } else {
+                    SiteAsk::Yes
+                };
+                (SiteDeed::Details, ask)
+            }
+        };
+        Ok(Action::Site {
+            deed,
+            site,
+            ask,
+            amount,
+        })
+    }
+
+    /// Does what was judged, and allowed.
+    pub(crate) async fn run(&self, request: SiteRequest, judged: Action) -> ToolReply {
+        match self.done(request, judged).await {
+            Ok((said, page)) => ToolReply::done(format!("{said}\n{}", prompt::marked(&page))),
+            Err(why) => ToolReply::failed(why),
+        }
+    }
+
+    /// What is said of it, and the page as it is after.
+    async fn done(
+        &self,
+        request: SiteRequest,
+        judged: Action,
+    ) -> Result<(&'static str, String), String> {
+        let Action::Site {
+            deed, site, ask, ..
+        } = judged
+        else {
+            // It could not be judged: looking again says why.
+            self.judge(&request).await?;
+            return Err("The page changed just now. Try again.".to_owned());
+        };
+        // What was typed in the form of the request is in the page already.
+        if ask == SiteAsk::Form {
+            let (conversation, agent) = self.names();
+            let reading = self.inner.browsers.reading(&conversation, &agent).await;
+            return Ok((
+                "The person filled it in. The page now:",
+                reading.map_err(unwritten)?,
+            ));
+        }
+        let person = self.person().await?;
+        match deed {
+            SiteDeed::SignIn => self.sign_in(person, &site).await,
+            SiteDeed::NewPassword => {
+                let user = match request {
+                    SiteRequest::NewPassword { user } => user,
+                    _ => None,
+                };
+                self.create(person, &site, user.unwrap_or_default()).await
+            }
+            SiteDeed::Details => self.write_details(person, site, ask).await,
+            // A payment is only ever done by the form of its request.
+            SiteDeed::Pay => Err("Nothing was paid.".to_owned()),
+        }
+    }
+
+    async fn sign_in(
+        &self,
+        person: PersonId,
+        site: &str,
+    ) -> Result<(&'static str, String), String> {
+        let kept = self
+            .inner
+            .password_for(person, site.to_owned(), self.agent.clone())
+            .await
+            .map_err(|error| failed("could not open a password", &error))?;
+        let (user, password) = kept.ok_or("You may no longer use a password of this site.")?;
+        let fill = Fill::SignIn {
+            user: &user,
+            password: password.expose(),
+        };
+        let filled = self.fill(site, fill).await?;
+        let said = if filled.sent {
+            "Filled in and sent. The page now:"
+        } else {
+            "Filled in. Press the button of the page to send it. The page now:"
+        };
+        Ok((said, filled.page))
+    }
+
+    /// Makes a password, keeps it and only then writes it.
+    async fn create(
+        &self,
+        person: PersonId,
+        site: &str,
+        named: String,
+    ) -> Result<(&'static str, String), String> {
+        let survey = self.survey(site, Want::NewPassword).await?;
+        let user = if survey.user.is_empty() {
+            named
+        } else {
+            survey.user
+        };
+        let user = user_of(&user).map_err(|_| "This name cannot be used.".to_owned())?;
+        if user.is_empty() {
+            return Err("Say the name or e-mail of the new account in `user`.".to_owned());
+        }
+        let store = &self.inner.store;
+        let kept = store.site_passwords(person.clone()).await;
+        let kept = kept.map_err(|error| failed("could not read passwords", &error.into()))?;
+        if kept.iter().any(|one| one.site == site && one.user == user) {
+            return Err(
+                "A password of this site is already kept for that name: use \
+                 site_sign_in."
+                    .to_owned(),
+            );
+        }
+        let password = new_password().ok_or("It could not be done.")?;
+        let id = SitePasswordId::random();
+        let vault = self.inner.accounts.vault();
+        let sealed = vault
+            .and_then(|vault| vault.seal(&password_id(&id), &password))
+            .map_err(|error| failed("could not seal a password", &error))?;
+        let entry = SitePassword {
+            id: id.clone(),
+            site: site.to_owned(),
+            user: user.clone(),
+            agent_ids: vec![self.agent.clone()],
+        };
+        store
+            .put_site_password(person.clone(), entry, Some(sealed), crate::now())
+            .await
+            .map_err(|error| failed("could not keep a password", &error.into()))?;
+        let fill = Fill::NewPassword {
+            user: &user,
+            password: password.expose(),
+        };
+        match self.fill(site, fill).await {
+            Ok(filled) => Ok((
+                "A strong password was made, kept for the person and written. Check the rest of \
+                 the form and create the account. The page now:",
+                filled.page,
+            )),
+            Err(why) => {
+                // Nothing was written, so there is nothing to remember.
+                if let Err(error) = store.remove_site_password(person, id).await {
+                    log("could not forget a password", &error);
+                }
+                Err(why)
+            }
+        }
+    }
+
+    async fn write_details(
+        &self,
+        person: PersonId,
+        site: String,
+        ask: SiteAsk,
+    ) -> Result<(&'static str, String), String> {
+        let data = self.details(person.clone()).await?;
+        if ask == SiteAsk::Yes
+            && let Err(error) = self.inner.store.know_site(person, site.clone()).await
+        {
+            log("could not keep a site", &error);
+        }
+        let details = Details {
+            name: &data.name,
+            phone: &data.phone,
+            email: &data.email,
+            street: &data.street,
+            city: &data.city,
+            region: &data.region,
+            postcode: &data.postcode,
+        };
+        let filled = self.fill(&site, Fill::Details(details)).await?;
+        Ok((
+            "The details were written. Check them before sending. The page now:",
+            filled.page,
+        ))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use anarchy_engine::tool_use;
+    use anyhow::{Context, Result};
+    use serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn every_tool_offered_is_understood() {
+        let tools = site_tools();
+        assert_eq!(tools.len(), TOOLS.len());
+        for tool in tools {
+            let parsed = tool_use::<SiteRequest>(&tool.name, json!({}));
+            assert!(parsed.is_ok(), "{}: {parsed:?}", tool.name);
+        }
+    }
+
+    #[test]
+    fn a_new_password_is_long_and_mixed() -> Result<()> {
+        let first = new_password().context("none")?;
+        let second = new_password().context("none")?;
+
+        assert_eq!(first.expose().len(), PASSWORD_LENGTH);
+        for kind in KINDS {
+            assert!(first.expose().bytes().any(|one| kind.contains(&one)));
+        }
+        assert_ne!(first.expose(), second.expose());
+        Ok(())
+    }
+}

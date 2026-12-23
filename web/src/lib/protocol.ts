@@ -345,7 +345,7 @@ export type Workspace = {
   live: { conversationId: string; activity: Activity }[]
 }
 
-export type StepKind = 'read' | 'search' | 'edit' | 'command' | 'web' | 'tool' | 'ask' | 'press' | 'fill' | 'handover' | 'step' | 'adjust' | 'plan'
+export type StepKind = 'read' | 'search' | 'edit' | 'command' | 'web' | 'tool' | 'ask' | 'press' | 'fill' | 'handover' | 'step' | 'adjust' | 'plan' | 'signIn' | 'pay' | 'details'
 
 /** What is being done, or asked to be done, to what: a file, a command, an address or a tool. The words are the screen's. */
 export type Doing = { kind: StepKind; target: string }
@@ -1375,7 +1375,7 @@ export type MovePlan = {
   links: number
   unreadable: number
   /** The names of what was sealed with the key that stays. */
-  typedAgain: { secrets: string[]; services: string[]; connectors: string[]; routines: string[]; bot?: string | null; number?: string | null; items: string[]; calendars: string[]; mail: string[] }
+  typedAgain: { secrets: string[]; passwords: string[]; card?: string | null; services: string[]; connectors: string[]; routines: string[]; bot?: string | null; number?: string | null; items: string[]; calendars: string[]; mail: string[] }
   needsCode: boolean
 }
 
@@ -1619,6 +1619,11 @@ export type Question =
   | { type: 'answer'; approvalId: string; answer: Answer; text?: string; way?: number }
   /** The latest requests already answered or expired, newest first. */
   | { type: 'answered' }
+  /** What is written in the form of a request goes to the page, never to the conversation. */
+  | { type: 'writeSignIn'; approvalId: string; user: string; password: string; keep: boolean }
+  /** The yes to a purchase, with the code on the back of the card, which is not kept. */
+  | { type: 'writePayment'; approvalId: string; code: string }
+  | KeptQuestion
   | { type: 'home' }
   | { type: 'persona' }
   | { type: 'readyBots' }
@@ -2104,6 +2109,39 @@ export type KnownQuestion =
   | { type: 'keepDocument'; attachmentId: string; title?: string }
   | { type: 'documentFiles' }
 
+/** A password kept for a site. Its value never comes back. */
+export type SitePassword = {
+  id: string
+  /** Scheme, host and port. */
+  site: string
+  user: string
+  /** The bots that may use it. */
+  agentIds: string[]
+}
+
+/** What may be shown of the card. */
+export type CardKept = { holder: string; expiry: string; tail: string }
+
+/** The plain details of a person, put into forms. */
+export type PersonalData = { name: string; phone: string; email: string; street: string; city: string; region: string; postcode: string }
+
+/** What a person keeps to be written into pages. */
+export type Kept = { sites: SitePassword[]; card?: CardKept; details: PersonalData }
+
+/** One password read from the file of a browser. */
+export type Brought = { site: string; user: string; password: string }
+
+/** Each of these is answered with what the person keeps after it. */
+export type KeptQuestion =
+  | { type: 'keptForPages' }
+  /** Without a password, the one there is stays. */
+  | { type: 'putSitePassword'; id: string; site: string; user: string; password?: string; agentIds: string[] }
+  | { type: 'removeSitePassword'; id: string }
+  | { type: 'importSitePasswords'; entries: Brought[] }
+  | { type: 'putCard'; number: string; holder: string; expiry: string }
+  | { type: 'removeCard' }
+  | { type: 'putPersonalData'; data: PersonalData }
+
 /** Each of these is answered with how the settings stand after it. */
 export type SettingsQuestion =
   | { type: 'settings' }
@@ -2248,6 +2286,7 @@ type ReplyData = {
   toolTrial: ToolTrial
   callId: string
   changedSince: string
+  kept: Kept
 }
 
 /** Where in its `reply` the answer to a question comes. The questions not listed here are only done or refused. */
@@ -2397,6 +2436,13 @@ export const ANSWERED_IN = {
   quiet: 'quiet',
   newCallAddress: 'callAddress',
   setTerminal: 'settings',
+  keptForPages: 'kept',
+  putSitePassword: 'kept',
+  removeSitePassword: 'kept',
+  importSitePasswords: 'kept',
+  putCard: 'kept',
+  removeCard: 'kept',
+  putPersonalData: 'kept',
   terminals: 'terminals',
   openTerminal: 'terminals',
   closeTerminal: 'terminals',

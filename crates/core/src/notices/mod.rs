@@ -157,7 +157,10 @@ struct Notice {
 /// Whether only the person at the screen does what is asked: a password, a code, a payment or a
 /// new account.
 fn by_hand(asked: &Asked) -> bool {
-    asked.approval.kind == StepKind::Handover
+    matches!(
+        asked.approval.kind,
+        StepKind::Handover | StepKind::SignIn | StepKind::Pay
+    )
 }
 
 /// What a reminder says of its thing, besides the title.

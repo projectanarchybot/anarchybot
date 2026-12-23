@@ -1,3 +1,4 @@
+import type { App } from '../lib/app.svelte'
 import type { SettingsGroup } from '../lib/route'
 import type { IconSource } from '../ui/icons'
 import { more } from '../ui/moreIcons'
@@ -13,15 +14,20 @@ type GeneralCard = 'programa' | 'rodando' | 'ritmo' | 'horario' | 'padrao'
 
 export type Look = { icon: IconSource; tone: 'blue' | 'violet' | 'green' | 'orange' | 'pink' }
 
+/**
+ * Whether this person has the card of a group: some are only of the owner, and some not of who only
+ * watches. The people are also of who only divides things with them.
+ */
+export const hasGroup = ({ owns, participates }: App, name: SettingsGroup): boolean =>
+  (owns || SHARED_GROUPS.includes(name) || (name === 'pessoas' && participates)) && (participates || !KEPT_GROUPS.includes(name))
+
 /** Only of who has everything shown: the simple screens neither name nor offer them. */
 export const ADVANCED_GROUPS: SettingsGroup[] = ['servicos', 'ferramentas', 'conectores', 'cofre']
 
-/** The ones with something for who is not the owner. */
-const SHARED_GROUPS: SettingsGroup[] = ['avisos', 'acesso']
+/** What a person keeps for the bots to fill in: nothing for who only watches. */
+export const KEPT_GROUPS: SettingsGroup[] = ['senhas', 'dados']
 
-/** Whether this person has this group. The people are also of who only divides things with them. */
-export const hasGroup = (name: SettingsGroup, { owns, participates }: { owns: boolean; participates: boolean }): boolean =>
-  owns || SHARED_GROUPS.includes(name) || (name === 'pessoas' && participates)
+/** The ones with something for who is not the owner. */
 
 export const groupLooks: Record<CardName, Look> = {
   modelos: { icon: more.cpu, tone: 'blue' },
@@ -33,6 +39,8 @@ export const groupLooks: Record<CardName, Look> = {
   instalar: { icon: more.smartphone, tone: 'green' },
   conectores: { icon: 'plug', tone: 'violet' },
   cofre: { icon: more.lock, tone: 'orange' },
+  senhas: { icon: more.key, tone: 'orange' },
+  dados: { icon: more.contact, tone: 'green' },
   backup: { icon: more.archive, tone: 'green' },
   pessoas: { icon: 'users', tone: 'violet' },
   acesso: { icon: 'shield', tone: 'orange' },

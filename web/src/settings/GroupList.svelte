@@ -41,6 +41,8 @@
           : t.notices.off,
     conectores: broken > 0 ? t.connectors.needAttention(broken) : t.connectors.count(settings.connectors.length),
     cofre: t.vault.count(settings.secrets.length),
+    senhas: t.sites.listNote,
+    dados: t.sites.dataNote,
     backup: settings.backup.at === undefined ? t.backup.none : `${dayOf(settings.backup.at, now())}, ${timeOfDay(settings.backup.at)}`,
     pessoas: app.manages ? t.people.note : t.divides.title,
     acesso: t.access.count(settings.sessions.length),
@@ -49,7 +51,7 @@
 </script>
 
 {#snippet group(all: SettingsGroup[])}
-  {const groups = $derived(all.filter((name) => hasGroup(name, app) && (app.advanced || !ADVANCED_GROUPS.includes(name))))}
+  {const groups = $derived(all.filter((name) => hasGroup(app, name) && (app.advanced || !ADVANCED_GROUPS.includes(name))))}
   <ul class="flex flex-none flex-col rounded-3xl surface empty:hidden">
     {#each groups as name (name)}
       <li>
@@ -66,7 +68,7 @@
 {/snippet}
 
 {@render group(['modelos', 'servicos', 'ferramentas', 'limite', 'avisos'])}
-{@render group(['conectores', 'cofre', 'backup'])}
+{@render group(['conectores', 'cofre', 'senhas', 'dados', 'backup'])}
 <ThemeCard />
 <LanguageCard />
 <VoiceCard />

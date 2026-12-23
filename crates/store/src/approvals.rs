@@ -90,6 +90,27 @@ impl Store {
         self.writer.write(change).await
     }
 
+    /// A request still waiting for its answer, with the turn that made it.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn waiting_request(
+        &self,
+        id: ApprovalId,
+    ) -> Result<Option<(TurnId, Asked)>, StoreError> {
+        self.read(move |connection| {
+            let sql = "SELECT turn FROM approvals WHERE id = ?1 AND answer IS NULL";
+            let turn = connection
+                .prepare_cached(sql)?
+                .query_row([&id], |row| row.get(0).map(TurnId))
+                .optional()?;
+            turn.map(|turn| Ok((turn, one(connection, &id)?)))
+                .transpose()
+        })
+        .await
+    }
+
     /// The yes by which the person already allowed exactly this, now marked as started. A
     /// "yes, once" is spent by asking, and with `once` an "always" is no more than that, and one
     /// for the request of `turn` counts for nothing: what leaves is asked each time. So is what was started and not seen to end, until they say yes

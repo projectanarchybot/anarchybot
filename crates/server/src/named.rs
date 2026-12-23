@@ -199,7 +199,10 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         Command::RemoveRoutine { id }
         | Command::RunRoutine { id }
         | Command::NewCallAddress { id } => vec![Routine(id)],
-        Command::Answer { approval_id, .. } | Command::CallCardShown { approval_id, .. } => {
+        Command::Answer { approval_id, .. }
+        | Command::CallCardShown { approval_id, .. }
+        | Command::WriteSignIn { approval_id, .. }
+        | Command::WritePayment { approval_id, .. } => {
             vec![Approval(approval_id)]
         }
         Command::StopFlow { run_id } => vec![FlowRun(run_id)],
@@ -228,7 +231,9 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         Command::Deeds { agent_id } | Command::Items { agent_id, .. } => {
             agent_id.iter_mut().map(Bot).collect()
         }
-        Command::PutGroup { agent_ids, .. } | Command::PutSecret { agent_ids, .. } => {
+        Command::PutGroup { agent_ids, .. }
+        | Command::PutSecret { agent_ids, .. }
+        | Command::PutSitePassword { agent_ids, .. } => {
             vec![Bots(agent_ids)]
         }
         Command::PutRole { named } => named.bots.iter_mut().map(Bots).collect(),
@@ -350,6 +355,12 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         | Command::RemoveRole { .. }
         | Command::RemoveRule { .. }
         | Command::RemoveSecret { .. }
+        | Command::KeptForPages
+        | Command::RemoveSitePassword { .. }
+        | Command::ImportSitePasswords { .. }
+        | Command::PutCard { .. }
+        | Command::RemoveCard
+        | Command::PutPersonalData { .. }
         | Command::RemoveSkill { .. }
         | Command::RemoveTool { .. }
         | Command::Rename { .. }
@@ -544,6 +555,8 @@ mod tests {
         "removeAppKey",
         "appAsks",
         "limitConnector",
+        // What each person keeps is looked up as theirs.
+        "removeSitePassword",
     ];
 
     fn carries_an_id(written: &Value) -> bool {

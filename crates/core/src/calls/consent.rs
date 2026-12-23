@@ -21,6 +21,7 @@ pub(super) fn may_be_spoken(call: &ToolCall) -> bool {
         | Action::Connector { .. }
         | Action::SecretRequest { .. }
         | Action::Outside { .. }
+        | Action::Site { .. }
         | Action::Other => false,
     }
 }

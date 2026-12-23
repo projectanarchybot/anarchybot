@@ -68,6 +68,7 @@ mod second_look;
 mod secrets;
 mod sharing;
 mod signin;
+mod sites;
 mod skills;
 mod sources;
 mod spent;
@@ -160,6 +161,7 @@ pub use sharing::{Accepted, Along, BotDownload, BotsRead, ShownBot, ShownSkill, 
 pub use signin::{
     CLIENT_PATH, Holder, RETURN_PATH, Returned, SignInStep, TypedClient, client_document,
 };
+pub use sites::{Brought, Kept};
 pub use skills::import::{FoundSkill, ImportProblem};
 pub use vault::{Secret, Vault};
 pub use warm::Ahead;

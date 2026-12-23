@@ -220,6 +220,34 @@ async fn a_change_of_role_reaches_the_open_tab() -> Result<()> {
 }
 
 #[tokio::test]
+async fn a_role_that_does_not_answer_writes_in_no_request() -> Result<()> {
+    let Joined {
+        running,
+        mut owner,
+        mut bia,
+        ..
+    } = Running::with_bia().await?;
+    let id = person(&mut owner, "Bia").await?;
+    let role = new_id();
+    let named = json!({"id": role, "name": "Filhos", "role": "member", "answers": false});
+    owner
+        .done(json!({"type": "putRole", "named": named}))
+        .await?;
+    owner
+        .done(json!({"type": "setRole", "id": id, "role": "member", "roleId": role}))
+        .await?;
+
+    let pay = json!({"type": "writePayment", "approvalId": "a", "code": "123"});
+    assert_eq!(bia.refusal(pay).await?.1, "role");
+    let sign_in = json!({
+        "type": "writeSignIn", "approvalId": "a", "user": "a", "password": "a", "keep": false
+    });
+    assert_eq!(bia.refusal(sign_in).await?.1, "role");
+    running.server.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test]
 async fn a_removed_person_does_not_come_back() -> Result<()> {
     let Joined {
         running,

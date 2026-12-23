@@ -565,7 +565,7 @@ impl Inner {
         }
         let message_id = said.message_id.as_deref();
         let (answer, done) = match meant {
-            Meant::Request(id, ..) if !self.may_answer(&chat.person, &id).await? => {
+            Meant::Request(id, ..) if !self.may_press(&chat.person, &id).await? => {
                 (Some(words.read_only), false)
             }
             Meant::Request(id, answer, way) => {
@@ -610,7 +610,7 @@ impl Inner {
     }
 
     /// A button stays where it was sent: what the person may do is asked again as it is pressed.
-    async fn may_answer(&self, person: &PersonId, id: &ApprovalId) -> Result<bool, CoreError> {
+    async fn may_press(&self, person: &PersonId, id: &ApprovalId) -> Result<bool, CoreError> {
         let things = vec![Named::Approval(id.clone())];
         let may = self.store.may(person.clone(), things).await?;
         Ok(may.first() != Some(&May::Nothing) && self.store.answers(person.clone()).await?)
