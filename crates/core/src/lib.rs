@@ -60,6 +60,7 @@ mod routines;
 mod secrets;
 mod signin;
 mod skills;
+mod sources;
 mod spent;
 mod steering;
 mod steps;
@@ -928,6 +929,7 @@ impl Inner {
                 by: message.by,
                 adjustments: Vec::new(),
                 news: None,
+                sourced: false,
             }),
         });
         if let Some(agent_ids) = team {

@@ -760,6 +760,11 @@ const screens: Screen[] = [
     { name, path: '/?scene=still#/configuracoes', prepare },
     { name: `celular-${name}`, path: '/?scene=still#/configuracoes', size: phone, prepare },
   ]),
+  ...[
+    { name: 'origens', size: undefined },
+    { name: 'tablet-origens', size: tablet },
+    { name: 'celular-origens', size: phone },
+  ].map((screen): Screen => ({ ...screen, path: '/?scene=sources#/conversa/pix', setup: atDrawingHour, prepare: (page) => expect(page.getByText('Reajuste do aluguel')).toBeVisible() })),
   ...voiceScreens(),
   ...callScreens(),
   ...(

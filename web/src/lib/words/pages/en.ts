@@ -1859,6 +1859,13 @@ const en: PageWords = {
     versionChange: 'Difference between this version and the one of now',
     restore: 'Restore',
   },
+  sources: {
+    label: 'Where it came from',
+    more: 'See more',
+    gone: 'Deleted',
+    thing: 'Thing',
+    kinds: { document: 'Document', mail: 'E-mail', conversation: 'Conversation', event: 'Appointment', page: 'Page', note: 'Memory' },
+  },
   things: {
     today: 'Today',
     tomorrow: 'Tomorrow',
