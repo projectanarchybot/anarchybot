@@ -8,7 +8,7 @@
   type Props = {
     href: string
     icon: IconSource
-    tone: 'blue' | 'violet' | 'green' | 'orange'
+    tone: 'blue' | 'violet' | 'green' | 'orange' | 'pink'
     title: string
     /** How it stands, without opening it. */
     note: string
