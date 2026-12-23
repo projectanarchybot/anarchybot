@@ -340,3 +340,39 @@ async fn bots_of_one_profile_share_its_cookies_and_a_private_one_is_not_shown() 
     ground.browsers.shutdown().await;
     Ok(())
 }
+
+/// Temporary: what a picture takes on a page that rested.
+#[tokio::test(flavor = "multi_thread")]
+async fn probe_picture_after_rest() -> Result<()> {
+    let ground = shop().await?;
+    ground.open("nina", "/").await?;
+    let page = page_of(&ground)?;
+    let mut said = Vec::new();
+    for round in 0..3 {
+        for case in ["awake", "rested", "rested and waited", "rested and fronted"] {
+            if case != "awake" {
+                page.rest(true);
+                sleep(Duration::from_secs(2)).await;
+                page.to_bot().await?;
+            }
+            if case == "rested and waited" {
+                sleep(Duration::from_secs(1)).await;
+            }
+            if case == "rested and fronted" {
+                page.call("Page.bringToFront", serde_json::json!({}))
+                    .await?;
+            }
+            let from = std::time::Instant::now();
+            page.evaluate("1".to_owned()).await?;
+            let script = from.elapsed().as_millis();
+            page.dom().await?;
+            let tree = from.elapsed().as_millis();
+            page.picture().await?;
+            let first = from.elapsed().as_millis();
+            page.picture().await?;
+            let second = from.elapsed().as_millis();
+            said.push(format!("{round} {case}: {script} {tree} {first} {second}"));
+        }
+    }
+    bail!("{}", said.join("; "))
+}

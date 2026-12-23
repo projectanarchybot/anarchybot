@@ -210,7 +210,7 @@ impl Store {
             if !profile.id.is_first() {
                 for agent in &profile.agent_ids {
                     let sql = "INSERT INTO browser_profile_agents (agent_id, profile_id)
-                        VALUES (?1, ?2)
+                        SELECT id, ?2 FROM agents WHERE id = ?1 AND removed_at IS NULL
                         ON CONFLICT (agent_id) DO UPDATE SET profile_id = ?2
                         WHERE ?3 = 'owner' OR ?3 = (SELECT owner FROM browser_profiles
                             WHERE id = browser_profile_agents.profile_id)";

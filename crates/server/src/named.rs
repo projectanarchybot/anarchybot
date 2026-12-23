@@ -607,6 +607,8 @@ mod tests {
         "callBack",
         "callHangUp",
         "callPlayed",
+        // Only of its owner, or of the server's, which is looked up where it is done.
+        "removeBrowserProfile",
         // Of everybody.
         "project",
         "skill",

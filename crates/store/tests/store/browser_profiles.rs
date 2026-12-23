@@ -22,12 +22,12 @@ fn browsing(owner: &PersonId, proxy: Option<&str>, agent: &AgentId) -> BrowserPr
 
 #[tokio::test]
 async fn nobody_goes_out_by_the_address_another_person_chose() -> Result<()> {
+    let way = "http://proxy.example:8080";
+    let (owner, bia) = (PersonId::owner(), PersonId::random());
     let fixture = Fixture::new().await?;
     let Fixture {
         store, nina, ivo, ..
     } = &fixture;
-    let (owner, bia) = (PersonId::owner(), PersonId::random());
-    let way = "http://proxy.example:8080";
     let used = |person: &PersonId, agent: &AgentId| {
         store.browser_profile_of(agent.clone(), Some(person.clone()))
     };
