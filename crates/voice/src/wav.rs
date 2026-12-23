@@ -82,10 +82,11 @@ impl<R: Read> Wav<R> {
         } else {
             self.left - wanted
         };
+        let (pairs, _) = bytes.as_chunks::<2>();
         samples.extend(
-            bytes
-                .chunks_exact(2)
-                .map(|pair| f32::from(i16::from_le_bytes([pair[0], pair[1]])) / 32768.0),
+            pairs
+                .iter()
+                .map(|pair| f32::from(i16::from_le_bytes(*pair)) / 32768.0),
         );
         if self.left > 0 && samples.len() > SEEK {
             self.carried = samples.split_off(quietest(&samples));
@@ -98,8 +99,9 @@ impl<R: Read> Wav<R> {
 fn quietest(samples: &[f32]) -> usize {
     let from = samples.len() - SEEK;
     let energy = |block: &[f32]| block.iter().map(|one| one * one).sum::<f32>();
-    let found = samples[from..]
-        .chunks_exact(BLOCK)
+    let (blocks, _) = samples[from..].as_chunks::<BLOCK>();
+    let found = blocks
+        .iter()
         .enumerate()
         .min_by(|a, b| energy(a.1).total_cmp(&energy(b.1)));
     found.map_or(samples.len(), |(block, _)| from + block * BLOCK + BLOCK / 2)

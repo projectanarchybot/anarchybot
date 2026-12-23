@@ -5,7 +5,9 @@ import { openPanel } from './conversationMenu'
 import { demoApp } from './demoApp'
 import { makeFolder, saveGroup } from './organize'
 import { signedOut } from './signedOut'
+import { shareBill } from './sharing'
 import { composer, QUIET, say } from './steer'
+import { answeredAloud, holdMic, TALK, VOICE } from './talking'
 
 const phone = { width: 390, height: 844 }
 const tablet = { width: 1024, height: 768 }
@@ -272,6 +274,33 @@ const choosingLastStep = async (page: Page) => {
 
 const joinedRequests = (page: Page) => expect(page.getByRole('group', { name: '3 pedidos esperam você' })).toBeVisible()
 
+/** Each state of talking and listening, on a computer and on a phone. */
+function voiceScreens(): Screen[] {
+  const off = '/?scene=still&voice=off#/conversa/agenda'
+  const states: Screen[] = [
+    { name: 'voice-composer', path: VOICE, prepare: (page) => expect(page.getByRole('button', { name: 'Falar' })).toBeVisible() },
+    { name: 'voice-recording', path: VOICE, prepare: holdMic },
+    { name: 'voice-dictating', path: VOICE, prepare: (page) => press(page, 'Falar') },
+    { name: 'voice-spoken', path: VOICE, prepare: answeredAloud },
+    { name: 'voice-listening', path: VOICE, prepare: async (page) => answeredAloud(page).then(() => press(page, 'Ouvir')) },
+    { name: 'voice-denied', path: VOICE, setup: (page) => page.addInitScript(TALK.deny), prepare: (page) => press(page, 'Falar') },
+    { name: 'voice-off', path: off, prepare: opening('Falar') },
+    {
+      name: 'voice-getting',
+      path: off,
+      prepare: async (page) => {
+        await opening('Falar')(page)
+        await press(page, 'Baixar e ligar')
+        await expect(page.getByRole('progressbar')).toBeVisible()
+      },
+    },
+    { name: 'voice-unable', path: '/?scene=still&voice=unable#/conversa/agenda', prepare: opening('Falar') },
+    { name: 'voice-settings', path: '/?scene=still&voice=off#/configuracoes', prepare: settingsLoaded },
+    { name: 'share', path: '/?scene=still', prepare: shareBill },
+  ]
+  return states.flatMap((one) => [one, { ...one, name: `${one.name}-phone`, size: phone }])
+}
+
 const screens: Screen[] = [
   // The day of the drawings, to be compared with them.
   ...[
@@ -454,6 +483,7 @@ const screens: Screen[] = [
     { name: 'tablet-config-telegram', size: tablet },
     { name: 'celular-config-telegram', size: phone },
   ].map((screen): Screen => ({ ...screen, path: '/?scene=still#/configuracoes/avisos', prepare: telegram })),
+  ...voiceScreens(),
 ]
 
 for (const theme of ['light', 'dark'] as const) {

@@ -1103,6 +1103,7 @@ export type Question =
   | { type: 'usage'; month: string; offset: number }
   /** Asks the tools what they have not been asked lately, which spends nothing. */
   | { type: 'accountLimits' }
+  | { type: 'voice' | 'voiceInstall' | 'voiceCancel' | 'voiceRemove' }
   | { type: 'folders'; path: string }
   /** `client` is typed when the server registers nobody by itself. */
   | { type: 'signIn'; id: string; client?: { id: string; secret?: string } }
@@ -1413,7 +1414,6 @@ export type Order =
   | { type: 'removeAttachment'; conversationId: string; id: string }
   /** The person began to write: whoever is going to answer gets ready. */
   | { type: 'typing'; conversationId: string; text: string }
-  | { type: 'voice' | 'voiceInstall' | 'voiceCancel' | 'voiceRemove' }
 
 export type Command = Order | Question
 

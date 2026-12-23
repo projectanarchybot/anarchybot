@@ -1,6 +1,6 @@
 <script lang="ts">
   import { untrack } from 'svelte'
-  import { narrow, touch, useApp } from '../lib/app.svelte'
+  import { touch, useApp } from '../lib/app.svelte'
   import type { ConversationView } from '../lib/conversation.svelte'
   import { callsIn } from '../lib/mention'
   import { t } from '../lib/texts'
@@ -48,7 +48,7 @@
 
 {#if conversation.refused}<Alert>{t.notDelivered(t.refusal[conversation.refused])}</Alert>{/if}
 <Talk ondictate={write} {onspeak}>
-  {#snippet children(mic, talking)}
+  {#snippet children(end, talking)}
     <form
       class={[talking ? 'hidden' : 'flex', 'relative min-h-16 items-end gap-2.5 rounded-[32px] bg-card p-2.5 shadow-[0_6px_20px_#0000000f] outline-1 -outline-offset-1 outline-outline focus-within:outline-2 focus-within:-outline-offset-2 focus-within:outline-blue max-mid:gap-1.5']}
       onsubmit={(event) => {
@@ -68,11 +68,7 @@
         bind:element={field}
         onsend={send}
       />
-      {#if app.voice}{@render mic()}{/if}
-      <!-- On a phone, the microphone takes the place of the arrow while there is nothing to send. -->
-      {#if !app.voice || !narrow.current || conversation.draft.trim() !== ''}
-        <IconButton icon="arrowUp" label={t.send} look="strong" type="submit" size={44} />
-      {/if}
+      {@render end(conversation.draft.trim() === '')}
     </form>
   {/snippet}
 </Talk>

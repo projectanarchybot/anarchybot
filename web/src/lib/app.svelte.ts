@@ -35,8 +35,8 @@ const BACK_STAYS_MS = 4000
 const MARK_STAYS_MS = 2500
 /** The id of whoever enters with the code of the server. */
 const OWNER = 'owner'
-/** A recording written down, on its way to be the first message of a conversation. */
-type Spoken = { conversationId: string; messageId: string; text: string }
+/** A first message that did not come from the field: a recording written down, or what was shared. */
+type Written = { conversationId?: string; messageId?: string; text: string }
 /** When the person last looked at each bot, and when this device started to keep it. */
 const SEEN = 'anarchy.seen'
 /** The apps the person chose to keep in the bar, on this device. */
@@ -328,19 +328,19 @@ export class App {
       projectId,
       files = [],
       folderId,
-      spoken,
-    }: { projectId?: string; files?: File[]; folderId?: string; spoken?: Spoken } = {},
+      written,
+    }: { projectId?: string; files?: File[]; folderId?: string; written?: Written } = {},
   ): boolean {
-    const text = spoken?.text ?? this.newRequest.trim()
+    const text = written?.text ?? this.newRequest.trim()
     if (text === '' || agentIds.length === 0) return false
     // Sent before the conversation, so that it is created there. A refusal is already logged.
     if (projectId && projectId !== this.workspace?.project?.id) void this.ask({ type: 'project', projectId }).catch(() => {})
-    const id = spoken?.conversationId ?? newId()
-    const message = this.#written(text, spoken?.messageId)
+    const id = written?.conversationId ?? newId()
+    const message = this.#written(text, written?.messageId)
     this.createRefused = undefined
     this.#conversations.set(id, new ConversationView(begin(id, agentIds, message)))
     this.#connection.create(id, agentIds, message, files, folderId)
-    if (!spoken) this.newRequest = ''
+    if (!written) this.newRequest = ''
     // Over the dialog, so that going back does not open it again.
     if (this.composing) location.replace(conversationHref(id))
     else location.hash = conversationHref(id)
@@ -381,13 +381,22 @@ export class App {
     const messageId = newId()
     const text = (await this.#connection.hear?.(recording, { conversationId, messageId }))?.trim()
     if (!text) return false
-    if (typeof to === 'string') this.startConversation([to], { spoken: { conversationId, messageId, text } })
+    if (typeof to === 'string') this.startConversation([to], { written: { conversationId, messageId, text } })
     else this.send(to, text, answering, messageId)
     return true
   }
 
   sound(of: Sound, signal: AbortSignal): Promise<ReadableStream<Uint8Array>> {
     return this.#connection.sound!(of, signal)
+  }
+
+  /** Says something with files in a conversation that need not be on screen, and goes to it. */
+  sendTo(conversationId: string, text: string, files: File[]): void {
+    this.#connection.attach?.(conversationId, files)
+    const message = this.#written(text)
+    this.#conversations.get(conversationId)?.add(message)
+    this.#connection.send(conversationId, message)
+    location.hash = conversationHref(conversationId)
   }
 
   reassign(conversation: ConversationView, message: MessageView, agentId: string): void {

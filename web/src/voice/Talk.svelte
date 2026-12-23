@@ -7,7 +7,8 @@
 
 <script lang="ts">
   import type { Snippet } from 'svelte'
-  import { useApp } from '../lib/app.svelte'
+  import { narrow, useApp } from '../lib/app.svelte'
+  import { TALK } from '../lib/route'
   import { t } from '../lib/texts'
   import IconButton from '../ui/IconButton.svelte'
   import type { Talking } from './talking'
@@ -19,8 +20,11 @@
     ondictate: (text: string) => void
     /** `false` when nothing was understood. */
     onspeak: (recording: File) => Promise<boolean>
-    /** Draws the field, with the microphone, and hides it while a recording takes its place. */
-    children: Snippet<[Snippet, boolean]>
+    /**
+     * Draws the field and hides it while a recording takes its place. Its end is what is given
+     * first, told whether nothing is written.
+     */
+    children: Snippet<[Snippet<[boolean]>, boolean]>
   }
   let { ondictate, onspeak, children }: Props = $props()
 
@@ -28,6 +32,14 @@
   let talking = $state<Talking>()
   let asking = $state(false)
   let pressedAt = 0
+
+  // Asked by the shortcut of the installed program. The address goes back to home, so it is asked once.
+  $effect(() => {
+    if (location.hash !== TALK || !app.voice) return
+    history.replaceState(null, '', '#/')
+    if (app.voice === 'on') talking = 'dictate'
+    else asking = true
+  })
 
   function press(event: PointerEvent) {
     if (app.voice !== 'on' || event.button !== 0) return
@@ -48,11 +60,17 @@
 
 <svelte:window onpointerup={release} onpointercancel={release} />
 
-{#snippet mic()}
-  <IconButton icon="mic" label={t.talk} look="field" size={44} onpointerdown={press} onclick={click} />
+{#snippet end(empty: boolean)}
+  {#if app.voice}
+    <IconButton icon="mic" label={t.talk} look="field" size={44} onpointerdown={press} onclick={click} />
+  {/if}
+  <!-- On a phone, the microphone takes the place of the arrow while there is nothing to send. -->
+  {#if !app.voice || !narrow.current || !empty}
+    <IconButton icon="arrowUp" label={t.send} look="strong" type="submit" size={44} />
+  {/if}
 {/snippet}
 
-{@render children(mic, talking !== undefined)}
+{@render children(end, talking !== undefined)}
 {#if talking}
   {#await recorder() then { default: Recorder }}
     <Recorder mode={talking} {ondictate} {onspeak} onsend={() => (talking = 'send')} onclose={() => (talking = undefined)} />

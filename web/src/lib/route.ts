@@ -33,6 +33,8 @@ export type Route =
   | { page: 'chats' }
   /** Every app, and which are in the bar. */
   | { page: 'apps' }
+  /** What was shared to the program, waiting to be told what to do with, over home. */
+  | { page: 'share' }
   /** `group` is one screen on the phone, and the card to show on a wide one. */
   | { page: 'settings'; group?: SettingsGroup }
 
@@ -61,6 +63,9 @@ export const USAGE = '#/uso'
 export const LIMITS = '#/limites'
 export const CHATS = '#/conversas'
 export const APPS = '#/apps'
+export const SHARE = '#/compartilhar'
+/** Home, with the microphone already open: the shortcut of the installed program. */
+export const TALK = '#/falar'
 /** The dialog of a new conversation, with one of the bots already in it. */
 export const newConversationHref = (agentId: string): string => `${NEW_CONVERSATION}/${encodeURIComponent(agentId)}`
 /** Whether an address asks for that dialog, and with whom. */
@@ -103,6 +108,7 @@ export function readRoute(hash: string): Route {
   if (hash === LIMITS) return { page: 'limits' }
   if (hash === CHATS) return { page: 'chats' }
   if (hash === APPS) return { page: 'apps' }
+  if (hash === SHARE) return { page: 'share' }
   if (hash === panelHref('terminal')) return { page: 'panel', name: 'terminal' }
   if (hash === panelHref('preview')) return { page: 'panel', name: 'preview' }
   const routines = /^#\/rotinas(?:\/(.+))?$/.exec(hash)

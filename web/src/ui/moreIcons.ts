@@ -18,6 +18,7 @@ import funnel from 'lucide-static/icons/funnel.svg?raw'
 import gift from 'lucide-static/icons/gift.svg?raw'
 import history from 'lucide-static/icons/history.svg?raw'
 import languages from 'lucide-static/icons/languages.svg?raw'
+import listChecks from 'lucide-static/icons/list-checks.svg?raw'
 import pause from 'lucide-static/icons/pause.svg?raw'
 import volume from 'lucide-static/icons/volume-2.svg?raw'
 import mapPin from 'lucide-static/icons/map-pin.svg?raw'
@@ -61,6 +62,7 @@ export const more = {
   languages: { svg: languages },
   lock: { svg: lock },
   minus: { svg: minus },
+  listChecks: { svg: listChecks },
   pause: { svg: pause },
   volume: { svg: volume },
   mousePointer: { svg: mousePointer },
