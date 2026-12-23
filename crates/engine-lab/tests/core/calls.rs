@@ -489,18 +489,15 @@ async fn what_takes_long_goes_on_beside_the_talk_and_is_told_at_a_silence() -> R
     let messages_now = messages(&call.team, &call.conversation).await?;
     assert!(!messages_now.iter().any(|one| one.text == "rested"));
 
-    // The person goes on talking while it is at work, and is speaking when it ends.
-    call.will_say("echo sim")?;
+    // The person goes on talking while it is at work, and is speaking when it ends. What
+    // they say is answered by the next turn of the talk, which reads what was done beside.
+    call.will_say("day")?;
     call.loud();
     call.written("rested").await?;
     let early = timeout(Duration::from_secs(1), call.until(says("Terminei"))).await;
     assert!(early.is_err(), "told over the person: {early:?}");
     call.quiet();
     call.hear_out(says("Terminei o que ficou ao lado.")).await?;
-
-    // The next turn of the talk reads what was done beside.
-    call.will_say("day")?;
-    call.speak();
     call.written("What you left to be done beside your talk is done")
         .await?;
     Ok(())
@@ -588,9 +585,9 @@ async fn a_call_where_much_was_said_is_summed_up() -> Result<()> {
 
 #[tokio::test]
 async fn what_was_noted_during_a_call_is_listed_with_it() -> Result<()> {
-    let mut call = called(CallTimes::default()).await?;
+    let call = called(CallTimes::default()).await?;
     let mut events = call.team.core.watch();
-    call.will_say(&super::items::put("Comprar o presente"))?;
+    call.will_say(&items::put("Comprar o presente"))?;
     call.speak();
     until_done(&mut events, &call.conversation, &call.nina).await?;
     call.control(CallControl::HangUp).await?;
@@ -675,7 +672,7 @@ async fn of_two_devices_that_take_a_call_only_the_last_has_it() -> Result<()> {
 /// The person has a tab of the app open.
 fn open_app(team: &Team, person: &PersonId) {
     let browser = BrowserId::random();
-    let look = super::adjusting::look("light");
+    let look = adjusting::look("light");
     team.core.device(person.clone(), browser, TAB, look);
 }
 

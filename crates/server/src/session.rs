@@ -8,7 +8,8 @@ use std::{
 };
 
 use anarchy_core::{
-    Accepted, Along, CoreError, NewAssistant, OpenConversation, READY_BOTS, Request, Secret, Who,
+    Accepted, Along, CoreError, NewAssistant, OpenConversation, Phone, READY_BOTS, Request, Secret,
+    Who,
 };
 use anarchy_store::{
     AgentId, BrowserId, Choices, ConnectorId, ConversationId, Engine, ItemFilter, LongView, May,
@@ -106,8 +107,11 @@ impl Session {
         if let Err(error) = told.await {
             explain(&error);
         }
+        // A tab starts with no call to show, and forgets the ones it had when its line falls.
         let phone = self.app.core.phone(&self.who.person);
-        tab.send(frame(&Notice::Phone { phone: &phone }));
+        if phone != Phone::default() {
+            tab.send(frame(&Notice::Phone { phone: &phone }));
+        }
         if let Err(error) = self.switch(project_id.as_ref()).await {
             explain(&error);
             return false;

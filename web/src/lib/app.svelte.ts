@@ -593,7 +593,11 @@ export class App {
       if (back) {
         setTimeout(() => (this.justBack = false), BACK_STAYS_MS)
         void this.call?.back()
-      } else if (event.link.state === 'offline') this.call?.fell()
+      } else if (event.link.state === 'offline') {
+        // What rings or goes on elsewhere is told again by the server, if it still does.
+        this.phone = {}
+        this.call?.fell()
+      }
       return
     }
     if (event.type === 'refused') {
