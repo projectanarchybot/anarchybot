@@ -63,6 +63,7 @@ mod routines;
 mod schema;
 mod search;
 mod secrets;
+mod sharing;
 mod skills;
 mod spending;
 mod steering;
@@ -158,6 +159,7 @@ pub use routines::{Check, Fired, Firing, Routine, RoutinePlan, RoutineRun, Rules
 pub use schema::VERSION as SCHEMA_VERSION;
 pub use search::{Found, Transcript, Within};
 pub use secrets::{Sealed, SecretSummary};
+pub use sharing::{Arrival, Arriving, free as free_name};
 pub use skills::{
     AgentSkill, ProposedSkill, Skill, SkillCard, SkillDraft, SkillProposal, SkillVersion,
     SkillsOverview,

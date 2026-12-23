@@ -8,7 +8,8 @@ use std::{
 };
 
 use anarchy_core::{
-    CoreError, NewAssistant, NewBot, OpenConversation, READY_BOTS, Request, Secret, Who,
+    Accepted, Along, CoreError, NewAssistant, NewBot, OpenConversation, READY_BOTS, Request,
+    Secret, Who,
 };
 use anarchy_store::{
     AgentId, BrowserId, Choices, ConnectorId, ConversationId, Engine, ItemFilter, LongView,
@@ -405,6 +406,10 @@ impl Session {
             | Command::ExportPlan
             | Command::Export { .. }) => return self.desk(request, command).await,
             Command::SetTerminal { on, code } => return self.set_terminal(request, on, code).await,
+            Command::LearnFrom {
+                conversation_id,
+                message_id,
+            } => return self.learn(request, conversation_id, message_id),
             command @ (Command::Places
             | Command::SetPrivate { .. }
             | Command::SetNetwork { .. }
@@ -414,6 +419,52 @@ impl Session {
             command => self.act(command).await,
         };
         self.tab.send(reply(request, done));
+    }
+
+    /// The commands about taking a bot elsewhere and receiving one.
+    async fn sharing(&self, command: Command) -> Result<Option<Payload>, CoreError> {
+        let core = &self.app.core;
+        let person = self.who.person.clone();
+        match command {
+            Command::BotFile {
+                agent_id,
+                skills,
+                tasks,
+            } => {
+                let along = Along { skills, tasks };
+                let file = core.bot_file(agent_id, along, person).await?;
+                return Ok(Some(Payload::BotDownload(file)));
+            }
+            Command::DuplicateBot {
+                agent_id,
+                new_id,
+                skills,
+                tasks,
+            } => {
+                let along = Along { skills, tasks };
+                let project = self.project()?;
+                core.duplicate_bot(agent_id, new_id, along, project, person)
+                    .await?;
+            }
+            Command::ReadBots { files } => {
+                let read = core.read_bots(files).await?;
+                return Ok(Some(Payload::BotsRead(Box::new(read))));
+            }
+            Command::AcceptBots {
+                files,
+                chosen,
+                agent_id,
+            } => {
+                let accepted = Accepted {
+                    sources: files,
+                    chosen,
+                    agent_id,
+                };
+                core.accept_bots(accepted, self.project()?, person).await?;
+            }
+            _ => {}
+        }
+        Ok(None)
     }
 
     /// The commands about what the bots may do without asking, what they did and what is asked
@@ -440,6 +491,20 @@ impl Session {
             _ => {}
         }
         Ok(None)
+    }
+
+    /// A model is asked, and the tab goes on meanwhile.
+    fn learn(&self, request: u64, conversation_id: ConversationId, message_id: MessageId) {
+        let app = Arc::clone(&self.app);
+        let sender = self.tab.sender();
+        let person = self.who.person.clone();
+        self.app.spawn(async move {
+            let learned = app.core.learn(person, conversation_id, message_id).await;
+            sender.send(reply(
+                request,
+                learned.map(|learned| Some(Payload::LearnedSkill(learned))),
+            ));
+        });
     }
 
     /// The commands about what the person keeps and what is known of them, all theirs alone.
@@ -664,6 +729,10 @@ impl Session {
                 core.update_agent(agent_id, self.typed(profile)).await?;
             }
             Command::RemoveAgent { agent_id } => core.remove_agent(agent_id).await?,
+            command @ (Command::BotFile { .. }
+            | Command::DuplicateBot { .. }
+            | Command::ReadBots { .. }
+            | Command::AcceptBots { .. }) => return self.sharing(command).await,
             Command::SetDevice { look } => {
                 core.device(self.who.browser.clone(), self.tab.id(), look);
             }
@@ -1175,6 +1244,7 @@ impl Session {
             | Command::EndSession { .. }
             | Command::WholeFile { .. }
             | Command::Assemble { .. }
+            | Command::LearnFrom { .. }
             | Command::SetLimit { .. }
             | Command::SetDayLimit { .. }
             | Command::SetKeptPercent { .. }
