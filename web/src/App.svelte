@@ -36,6 +36,8 @@
   const flowsPage = later(() => import('./flows/FlowsPage.svelte'))
   const boardPage = later(() => import('./board/BoardPage.svelte'))
   const automationsPage = later(() => import('./automations/AutomationsPage.svelte'))
+  const agendaPage = later(() => import('./agenda/AgendaPage.svelte'))
+  const mailPage = later(() => import('./mail/MailPage.svelte'))
   const memoryPage = later(() => import('./memory/MemoryPage.svelte'))
   const settingsPage = later(() => import('./settings/SettingsPage.svelte'))
   const usagePage = later(() => import('./usage/UsagePage.svelte'))
@@ -113,6 +115,14 @@
   {#await automationsPage() then { default: AutomationsPage }}<AutomationsPage workspace={shown} />{/await}
 {/snippet}
 
+{#snippet agenda(shown: NonNullable<typeof workspace>)}
+  {#await agendaPage() then { default: AgendaPage }}<AgendaPage workspace={shown} />{/await}
+{/snippet}
+
+{#snippet mail(shown: NonNullable<typeof workspace>)}
+  {#await mailPage() then { default: MailPage }}<MailPage workspace={shown} />{/await}
+{/snippet}
+
 {#snippet memory(shown: NonNullable<typeof workspace>)}
   {#await memoryPage() then { default: MemoryPage }}<MemoryPage workspace={shown} />{/await}
 {/snippet}
@@ -174,6 +184,10 @@
         {@render automations(workspace)}
       {:else if app.route.page === 'flows'}
         {@render flows(workspace)}
+      {:else if app.route.page === 'agenda'}
+        {@render agenda(workspace)}
+      {:else if app.route.page === 'email'}
+        {@render mail(workspace)}
       {:else if app.route.page === 'memory'}
         {@render memory(workspace)}
       {:else if app.route.page === 'folder' && narrow.current}

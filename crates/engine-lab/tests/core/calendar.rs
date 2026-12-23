@@ -1,7 +1,7 @@
 //! The calendars from end to end, against a calendar server of ours: kept and read, a person's own,
 //! and written only with a yes.
 
-use anarchy_core::{Agenda, ItemInput, NewCalendar, Secret};
+use anarchy_core::{Agenda, EventInput, ItemInput, NewCalendar, Secret};
 use anarchy_store::{
     Answer, AutomationId, AutomationPlan, AutomationState, CalendarKind, FlowStep, SourceError,
     Tools,
@@ -148,13 +148,21 @@ async fn the_hour_of_a_zone_holds_over_the_change_of_the_clocks() -> Result<()> 
     Ok(())
 }
 
-#[tokio::test]
-async fn nothing_new_writes_nothing_and_one_that_fails_comes_back() -> Result<()> {
+/// The owner reads a calendar that has one appointment.
+async fn team_with_a_feed() -> Result<(Team, FakeCalendar)> {
     let (team, _) = team_of_one(Engine::Claude, 4).await?;
     let server = FakeCalendar::start().await?;
     server.serve(&[meeting("a", "Dentista", 2)?]);
+    team.core
+        .add_calendar(PersonId::owner(), feed(&server))
+        .await?;
+    Ok((team, server))
+}
+
+#[tokio::test]
+async fn nothing_new_writes_nothing_and_one_that_fails_comes_back() -> Result<()> {
+    let (team, server) = team_with_a_feed().await?;
     let owner = PersonId::owner;
-    team.core.add_calendar(owner(), feed(&server)).await?;
     let mut events = team.core.watch();
 
     team.core.refresh_calendars(owner()).await?;
@@ -331,6 +339,61 @@ async fn a_test_of_an_automation_writes_no_event() -> Result<()> {
 
     refused_in_a_test(&team, &nina, plan).await?;
 
+    assert!(server.writes().is_empty());
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_person_writes_changes_and_removes_an_event_without_being_asked() -> Result<()> {
+    let (team, _, server) = with_account(Engine::Claude).await?;
+    let owner = PersonId::owner;
+    let start = format!("{}T15:00", day(4)?);
+    let new = EventInput {
+        title: Some("Oficina".to_owned()),
+        start: Some(start),
+        place: Some("Rua das Flores, 10".to_owned()),
+        ..EventInput::default()
+    };
+    team.core.put_event(owner(), new).await?;
+    let events = agenda(&team).await?.events;
+    let made = events.iter().find(|one| one.title == "Oficina");
+    let made = made.context("not there")?;
+    assert_eq!(made.place, "Rua das Flores, 10");
+    assert!(server.objects().join("\n").contains("Oficina"));
+
+    let changed = EventInput {
+        id: Some(made.id.clone()),
+        title: Some("Revisão".to_owned()),
+        ..EventInput::default()
+    };
+    team.core.put_event(owner(), changed).await?;
+    assert!(titles(&team).await?.contains(&"Revisão".to_owned()));
+
+    let gone = EventInput {
+        id: Some(made.id.clone()),
+        remove: true,
+        ..EventInput::default()
+    };
+    team.core.put_event(owner(), gone).await?;
+    assert_eq!(titles(&team).await?, ["Dentista"]);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_person_changes_nothing_of_a_calendar_that_is_only_read() -> Result<()> {
+    let (team, server) = team_with_a_feed().await?;
+    let owner = PersonId::owner;
+    let events = agenda(&team).await?.events;
+    let dentist = events.first().context("no event")?;
+
+    let gone = EventInput {
+        id: Some(dentist.id.clone()),
+        remove: true,
+        ..EventInput::default()
+    };
+    let refused = team.core.put_event(owner(), gone).await;
+
+    assert!(refused.is_err(), "{refused:?}");
     assert!(server.writes().is_empty());
     Ok(())
 }

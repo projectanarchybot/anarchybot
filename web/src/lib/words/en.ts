@@ -19,6 +19,8 @@ const en: Words = {
     automacoes: 'Automations',
     rotinas: 'Routines',
     fluxos: 'Flows',
+    agenda: 'Calendar',
+    email: 'E-mail',
     apps: 'Apps',
     sobre: 'About you',
     agentes: 'Bots',

@@ -21,8 +21,10 @@
     more?: Snippet
     /** On the first screen: the verbs of what is asked, and what else to do beside allowing it. */
     home?: { allow: string; refuse: string; other: Snippet }
+    /** Only yes and no, side by side at any size, in the verbs of what is asked. */
+    pair?: { allow: string; refuse: string }
   }
-  let { approval, conversationId, refuseLook = 'quiet', more, home }: Props = $props()
+  let { approval, conversationId, refuseLook = 'quiet', more, home, pair }: Props = $props()
 
   const app = useApp()
   const handover = $derived(approval.kind === 'handover')
@@ -30,8 +32,8 @@
   const step = $derived(approval.kind === 'step')
   /** Nothing to allow for good: there is no identical request to come. */
   const once = $derived(!yesOrNo(approval))
-  const allowing = $derived(home?.allow ?? (step ? t.goOn : t.authorize))
-  const refusing = $derived(home?.refuse ?? (step ? t.stopHere : t.refuse))
+  const allowing = $derived(pair?.allow ?? home?.allow ?? (step ? t.goOn : t.authorize))
+  const refusing = $derived(pair?.refuse ?? home?.refuse ?? (step ? t.stopHere : t.refuse))
   let added = $state('')
   /** The ways a flow waits for the person to choose between, by what each says. */
   const choices = $derived.by(() => {
@@ -104,15 +106,15 @@
   {#if !narrow.current}
     <Button look="quiet" class="h-10" data-safe inert={answer !== undefined} onclick={() => reply('refuse')}>{refusing}</Button>
   {/if}
-{:else if narrow.current}
+{:else if narrow.current || pair}
   {@render word()}
   <div class="flex gap-2">
-    <Button look={refuseLook === 'danger' ? 'danger' : 'outline'} class="h-12 flex-1" inert={answer !== undefined} onclick={() => reply('refuse')}>
+    <Button look={refuseLook === 'danger' ? 'danger' : 'outline'} class="h-12 flex-1 mid:h-11" inert={answer !== undefined} onclick={() => reply('refuse')}>
       {refusing}
     </Button>
-    {@render authorize('h-12 flex-1 [--half:24px]')}
+    {@render authorize('h-12 flex-1 [--half:24px] mid:h-11 mid:[--half:22px]')}
   </div>
-  {#if !once}{@render forGood()}{/if}
+  {#if !once && !pair}{@render forGood()}{/if}
   {@render more?.()}
 {:else}
   {@render word()}

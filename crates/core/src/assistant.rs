@@ -130,9 +130,11 @@ impl Core {
             return Err(CoreError::Invalid("the message is empty or too long"));
         }
         let persona = checked_persona(new.persona)?;
-        let profile = self
+        let mut profile = self
             .assistant_profile(new.name, new.shape, new.color)
             .await?;
+        profile.tools.calendar = true;
+        profile.tools.mail = true;
         let store = &self.inner.store;
         store
             .create_agent(new.agent_id.clone(), profile, now())
@@ -174,6 +176,8 @@ impl Core {
             .and_then(|key| READY_BOTS.iter().find(|one| one.key == key));
         profile.tools.browser = ready.is_some_and(|one| one.browser);
         profile.tools.web = ready.is_none_or(|one| one.web);
+        profile.tools.calendar = ready.is_some_and(|one| one.key == "agenda");
+        profile.tools.mail = ready.is_some_and(|one| one.key == "mail");
         let profile = checked(profile).await?;
         self.inner
             .store

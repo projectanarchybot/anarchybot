@@ -85,7 +85,7 @@ pub use anarchy_tools::ServiceProblem;
 pub use assistant::{NewAssistant, NewBot};
 pub use attachments::{LARGEST_FILE, Upload};
 pub use browsers::Who;
-pub use calendar::{Agenda, CalendarEvent, CalendarSummary, NewCalendar};
+pub use calendar::{Agenda, CalendarEvent, CalendarSummary, EventInput, NewCalendar};
 pub use changes::{Changes, DiffLine, FileChange, LineKind};
 pub use choose::choose;
 pub use engines::{AccountFolders, Programs};

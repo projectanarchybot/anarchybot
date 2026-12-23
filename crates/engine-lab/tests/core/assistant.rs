@@ -114,6 +114,28 @@ async fn what_it_is_told_follows_what_the_person_chose() -> Result<()> {
 }
 
 #[tokio::test]
+async fn the_assistant_reaches_the_mail_and_the_calendar_until_they_are_turned_off() -> Result<()> {
+    let (team, new) = started().await?;
+    for on in [true, false] {
+        let agents = team.core.agents().await?;
+        let mut profile = agents.into_iter().next().context("no agent")?.profile;
+        assert!(profile.tools.mail && profile.tools.calendar);
+        profile.tools.mail = on;
+        profile.tools.calendar = on;
+        team.core
+            .update_agent(new.agent_id.clone(), profile)
+            .await?;
+
+        let id = converse_and_wait(&team, &new.agent_id, "tools").await?;
+        let offered = last_text(&team, &id).await?;
+
+        assert_eq!(offered.contains("mail_find"), on, "{offered}");
+        assert_eq!(offered.contains("calendar_find"), on, "{offered}");
+    }
+    Ok(())
+}
+
+#[tokio::test]
 async fn the_main_assistant_cannot_be_removed() -> Result<()> {
     let (team, new) = started().await?;
 

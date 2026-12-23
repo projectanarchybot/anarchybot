@@ -103,6 +103,16 @@ impl Store {
         self.writer.write(change).await
     }
 
+    /// Who has a calendar.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn calendar_people(&self) -> Result<Vec<PersonId>, StoreError> {
+        self.people_of("SELECT DISTINCT person_id FROM calendar_sources ORDER BY 1")
+            .await
+    }
+
     /// The calendars of a person, or of everybody when none is named, which is for the clock.
     ///
     /// # Errors

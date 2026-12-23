@@ -533,7 +533,7 @@ pub struct Tools {
     /// A browser of its own, when the machine has one.
     #[serde(default)]
     pub browser: bool,
-    /// The calendar of whoever asks. The main assistant has it without this.
+    /// The calendar of whoever asks. The main assistant starts with it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub calendar: bool,
     /// The same of their e-mail.

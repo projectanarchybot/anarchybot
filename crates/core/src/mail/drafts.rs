@@ -3,7 +3,9 @@
 
 use std::sync::Arc;
 
-use anarchy_store::{MailAccount, MailAwaited, MailDraft, MailDraftId, PersonId, StoreError};
+use anarchy_store::{
+    AgentId, ConversationId, MailAccount, MailAwaited, MailDraft, MailDraftId, PersonId, StoreError,
+};
 use anarchy_tools::{Imap, Password, keeps_sent, submit};
 use jiff::Timestamp;
 use serde::Deserialize;
@@ -11,7 +13,7 @@ use serde::Deserialize;
 use super::{
     compose::{Letter, Mailbox, mailbox},
     endpoint,
-    reading::{Place, Reference, name_of_place},
+    reading::{Contact, Place, Reference, name_of_place},
     refused,
 };
 use crate::{Core, CoreError, Event, Inner, log, now};
@@ -39,6 +41,8 @@ pub struct DraftInput {
     pub text: Option<String>,
     /// The id of the message it answers.
     pub reply_to: Option<String>,
+    /// The `message_id` of one sent that nobody answered, which this one chases.
+    pub follows: Option<String>,
 }
 
 fn mailboxes(typed: &[String]) -> Result<Vec<Mailbox>, CoreError> {
@@ -80,12 +84,23 @@ pub(super) fn letter(account: &MailAccount, draft: &MailDraft) -> Result<Letter,
     })
 }
 
+/// The subject of what answers or chases a message of this one.
+fn again(subject: String) -> String {
+    if subject.to_ascii_lowercase().starts_with("re:") {
+        subject
+    } else {
+        format!("Re: {subject}")
+    }
+}
+
 impl Inner {
-    /// Makes or changes a draft. It goes to no server.
+    /// Makes or changes a draft. It goes to no server. `by` is the agent who writes it and
+    /// where, absent when the person does.
     pub(super) async fn write_draft(
         self: &Arc<Self>,
         person: PersonId,
         input: DraftInput,
+        by: Option<(AgentId, ConversationId)>,
     ) -> Result<MailDraft, CoreError> {
         let reply = input
             .reply_to
@@ -102,10 +117,21 @@ impl Inner {
                 None
             }
         };
+        let follows = match &input.follows {
+            Some(message_id) => {
+                let awaited = self.store.mail_awaited(person.clone()).await?;
+                let found = awaited
+                    .into_iter()
+                    .find(|one| one.message_id == *message_id);
+                Some(found.ok_or(StoreError::NotFound("message"))?)
+            }
+            None => None,
+        };
         let account = input
             .account
             .or_else(|| before.as_ref().map(|one| one.account_id.to_string()))
-            .or_else(|| reply.as_ref().map(|one| one.account.clone()));
+            .or_else(|| reply.as_ref().map(|one| one.account.clone()))
+            .or_else(|| follows.as_ref().map(|one| one.account_id.to_string()));
         let mut accounts = self
             .mail_accounts_of(person.clone(), account.as_deref())
             .await?;
@@ -124,6 +150,9 @@ impl Inner {
             text: String::new(),
             in_reply_to: None,
             references: Vec::new(),
+            answers: None,
+            agent_id: None,
+            conversation_id: None,
             changed_at: 0,
         });
         draft.account_id = account.id;
@@ -132,6 +161,24 @@ impl Inner {
         draft.bcc = input.bcc.unwrap_or(draft.bcc);
         draft.subject = input.subject.unwrap_or(draft.subject);
         draft.text = input.text.unwrap_or(draft.text);
+        if let Some((agent_id, conversation_id)) = by {
+            draft.agent_id = Some(agent_id);
+            draft.conversation_id = Some(conversation_id);
+        }
+        if let Some(awaited) = follows {
+            if draft.to.is_empty() {
+                let back = Contact {
+                    name: awaited.name,
+                    address: awaited.recipient,
+                };
+                draft.to = vec![back.written()];
+            }
+            if draft.subject.is_empty() {
+                draft.subject = again(awaited.subject);
+            }
+            draft.references = vec![awaited.message_id.clone()];
+            draft.in_reply_to = Some(awaited.message_id);
+        }
         if let Some(reply) = &reply {
             let (_, answered) = self.mail_headers(person, reply).await?;
             if draft.to.is_empty() {
@@ -139,14 +186,9 @@ impl Inner {
                 draft.to = vec![back.written()];
             }
             if draft.subject.is_empty() {
-                let subject = answered.subject;
-                let already = subject.to_ascii_lowercase().starts_with("re:");
-                draft.subject = if already {
-                    subject
-                } else {
-                    format!("Re: {subject}")
-                };
+                draft.subject = again(answered.subject);
             }
+            draft.answers = Some(reply.written());
             draft.references = answered.references;
             draft.references.extend(answered.message_id.clone());
             draft.in_reply_to = answered.message_id;
@@ -184,13 +226,14 @@ impl Inner {
             .unwrap_or_default()
             .to_zoned_datetime(zone);
         let message = letter.message(&message_id, &zoned);
+        let name = letter.to.first().map(|one| one.name.clone());
         let (user, password) = self.sign_in(&account)?;
         let password = Password {
             user,
             password: password.expose(),
         };
         self.store
-            .remove_mail_draft(person, draft.id.clone())
+            .remove_mail_draft(person.clone(), draft.id.clone())
             .await?;
         let envelope = (account.address.as_str(), &recipients[..], message.as_str());
         let smtp = endpoint(&account.smtp);
@@ -205,8 +248,19 @@ impl Inner {
             // It went all the same.
             log("could not keep a copy of what was sent", &error);
         }
+        // What this one chases is waited for through it from now on, or not at all.
+        if let Some(chased) = draft.in_reply_to {
+            let chased = self
+                .store
+                .stop_awaiting_mail(person, account.id.clone(), chased);
+            match chased.await {
+                Ok(()) | Err(StoreError::NotFound(_)) => {}
+                Err(error) => log("could not stop waiting for what was chased", &error),
+            }
+        }
         if let Some(days) = chase_days {
             let awaited = MailAwaited {
+                name: name.unwrap_or_default(),
                 account_id: account.id,
                 message_id,
                 recipient: recipients.first().cloned().unwrap_or_default(),
@@ -256,7 +310,7 @@ impl Core {
         person: PersonId,
         draft: DraftInput,
     ) -> Result<MailDraft, CoreError> {
-        self.inner.write_draft(person, draft).await
+        self.inner.write_draft(person, draft, None).await
     }
 
     /// # Errors

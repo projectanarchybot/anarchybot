@@ -20,6 +20,8 @@ const pt = {
     automacoes: 'Automações',
     rotinas: 'Rotinas',
     fluxos: 'Fluxos',
+    agenda: 'Agenda',
+    email: 'E-mail',
     apps: 'Apps',
     sobre: 'Sobre você',
     agentes: 'Bots',

@@ -12,14 +12,17 @@
   let { tools = $bindable(), connectors }: Props = $props()
 
   const app = useApp()
-  const own: { key: 'files' | 'commands' | 'web' | 'browser'; icon: IconSource; color: AgentColor }[] = [
+  type Own = 'mail' | 'calendar' | 'files' | 'commands' | 'web' | 'browser'
+  const own: { key: Own; icon: IconSource; color: AgentColor | 'red' }[] = [
+    { key: 'mail', icon: 'mail', color: 'blue' },
+    { key: 'calendar', icon: 'calendar', color: 'red' },
     { key: 'files', icon: more.filePen, color: 'yellow' },
     { key: 'commands', icon: 'squareTerminal', color: 'orange' },
     { key: 'web', icon: 'globe', color: 'blue' },
     { key: 'browser', icon: 'appWindow', color: 'violet' },
   ]
   /** Files and commands are of who works with code, and only asked about with everything shown. */
-  const shown = $derived(app.advanced ? own : own.filter(({ key }) => key === 'web' || key === 'browser'))
+  const shown = $derived(app.advanced ? own : own.filter(({ key }) => key !== 'files' && key !== 'commands'))
   /** Without one on the machine of the server, the line says what to install. */
   const installed = $derived(app.workspace?.browser === true)
 
@@ -28,7 +31,7 @@
   }
 </script>
 
-{#snippet line(icon: IconSource, color: AgentColor, name: string, help: string, get: () => boolean, set: (on: boolean) => void, disabled = false)}
+{#snippet line(icon: IconSource, color: AgentColor | 'red', name: string, help: string, get: () => boolean, set: (on: boolean) => void, disabled = false)}
   <li>
     <SwitchLine {name} {help} {get} {set} {disabled} roomy>
       {#snippet lead()}<AppIcon app={{ icon, color }} size={40} />{/snippet}
@@ -46,7 +49,7 @@
         color,
         t.form.toolNames[key],
         missing ? t.form.noBrowser : t.form.toolHelp[key],
-        () => tools[key] && !missing,
+        () => (tools[key] ?? false) && !missing,
         (on) => (tools[key] = on),
         missing,
       )}

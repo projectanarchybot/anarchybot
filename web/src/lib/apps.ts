@@ -4,7 +4,7 @@
  */
 import type { IconName } from '../ui/icons'
 import type { AgentColor } from './protocol'
-import { APPS, AGENTS, AUTOMATIONS, BOARD, CHATS, FLOWS, MEMORY, panelHref, ROUTINES, settingsHref, SKILLS, USAGE, type Route } from './route'
+import { AGENDA, APPS, AGENTS, AUTOMATIONS, BOARD, CHATS, EMAIL, FLOWS, MEMORY, panelHref, ROUTINES, settingsHref, SKILLS, USAGE, type Route } from './route'
 
 export type AppKey =
   | 'inicio'
@@ -13,6 +13,8 @@ export type AppKey =
   | 'automacoes'
   | 'rotinas'
   | 'fluxos'
+  | 'agenda'
+  | 'email'
   | 'apps'
   | 'sobre'
   | 'agentes'
@@ -26,7 +28,7 @@ export type AppEntry = {
   key: AppKey
   icon: IconName
   /** Absent for the two that are no app of their own: home and the page of apps. */
-  color?: AgentColor
+  color?: AgentColor | 'red'
   /** `fixed` stays in the bar; the others are chosen on the page of apps. */
   group: 'fixed' | 'work' | 'life' | 'more'
   href: string
@@ -36,6 +38,8 @@ export type AppEntry = {
   advanced?: true
   /** In the bar before the person chooses anything. */
   starts?: true
+  /** Shows in the bar only once this is linked. */
+  needs?: 'calendar' | 'mail'
 }
 
 export const apps: readonly AppEntry[] = [
@@ -45,6 +49,8 @@ export const apps: readonly AppEntry[] = [
   { key: 'rotinas', icon: 'alarmClock', color: 'blue', group: 'work', href: ROUTINES, pages: ['routines'], starts: true },
   { key: 'automacoes', icon: 'zap', color: 'orange', group: 'work', href: AUTOMATIONS, pages: ['automations'], starts: true },
   { key: 'fluxos', icon: 'waypoints', color: 'pink', group: 'work', href: FLOWS, pages: ['flows'], starts: true },
+  { key: 'agenda', icon: 'calendar', color: 'red', group: 'life', href: AGENDA, pages: ['agenda'], starts: true, needs: 'calendar' },
+  { key: 'email', icon: 'mail', color: 'blue', group: 'life', href: EMAIL, pages: ['email'], needs: 'mail' },
   { key: 'sobre', icon: 'bookHeart', color: 'pink', group: 'life', href: MEMORY, pages: ['memory'] },
   { key: 'agentes', icon: 'users', color: 'violet', group: 'more', href: AGENTS, pages: ['agents'], advanced: true, starts: true },
   { key: 'uso', icon: 'chartColumn', color: 'blue', group: 'more', href: USAGE, pages: ['usage', 'limits'], advanced: true, starts: true },

@@ -578,17 +578,20 @@ impl Inner {
             let chooser = Chooser::new(Arc::clone(self), turn.id, step.ways.clone());
             Some(Arc::new(chooser))
         });
-        let allowed = agent.persona.is_some() || agent.profile.tools.calendar;
-        let diary = allowed.then(|| {
+        let diary = agent.profile.tools.calendar.then(|| {
             offered.extend(calendar_tools());
             let turn = turn.map(|turn| turn.id);
             Arc::new(Diary::new(Arc::clone(self), turn, conversation_id.clone()))
         });
-        let allowed = agent.persona.is_some() || agent.profile.tools.mail;
-        let post = allowed.then(|| {
+        let post = agent.profile.tools.mail.then(|| {
             offered.extend(mail_tools());
             let turn = turn.map(|turn| turn.id);
-            Arc::new(PostOffice::new(Arc::clone(self), turn))
+            Arc::new(PostOffice::new(
+                Arc::clone(self),
+                turn,
+                agent.id.clone(),
+                conversation_id.clone(),
+            ))
         });
         let proposer = agent.persona.is_some().then(|| {
             offered.extend(proposing_tools());

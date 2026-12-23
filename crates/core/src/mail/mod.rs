@@ -241,6 +241,15 @@ impl Inner {
 }
 
 impl Core {
+    /// Who has an e-mail account linked.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn mail_people(&self) -> Result<Vec<PersonId>, CoreError> {
+        Ok(self.inner.store.mail_people().await?)
+    }
+
     /// The e-mail accounts of a person.
     ///
     /// # Errors

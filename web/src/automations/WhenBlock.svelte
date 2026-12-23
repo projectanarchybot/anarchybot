@@ -5,7 +5,6 @@
   import type { AutomationPlan, CallAddress, Workspace } from '../lib/protocol'
   import CallSecret from '../routines/CallSecret.svelte'
   import Button from '../ui/Button.svelte'
-  import { more } from '../ui/moreIcons'
   import Select from '../ui/Select.svelte'
   import Block from './Block.svelte'
   import { FIELDS, known, type Field } from './plan'
@@ -44,7 +43,7 @@
     delete draft.with
   }
 
-  const icon = $derived(draft.event === 'mail_arrived' ? more.mail : 'zap')
+  const icon = $derived(draft.event === 'mail_arrived' ? 'mail' : 'zap')
 
   /** The choices of a field that is not written. The value it has is always among them. */
   function options(field: Field): [string, string][] | undefined {

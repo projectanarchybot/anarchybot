@@ -39,9 +39,9 @@ const instructions: Record<string, string> = {
   nina: 'Você cuida do servidor do agenda-facil, em Rust.\n\nAntes de mudar um arquivo, leia os testes que passam por ele. Depois de mudar, rode os testes e conte o resultado.\n\nExplique em português simples, em até cinco linhas.',
 }
 
-/** What the server keeps about each agent beyond what the workspace tells. */
-export function profileOf({ id, name, role, engine, model, shape, color, limitUsd, team = ALONE, browses }: Agent): Profile {
-  const tools = { files: true, commands: true, web: false, browser: browses === true, connectors: [], skills: [] }
+/** What the server keeps about each agent beyond what the workspace tells. The main one starts with the calendar and the e-mail. */
+export function profileOf({ id, name, role, engine, model, shape, color, limitUsd, team = ALONE, browses }: Agent, main = false): Profile {
+  const tools = { files: true, commands: true, web: false, browser: browses === true, connectors: [], skills: [], calendar: main, mail: main }
   return { name, role, engine, model, shape, color, limitUsd, team, tools, instructions: instructions[id] ?? '', autonomy: 'ask' }
 }
 

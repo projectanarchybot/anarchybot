@@ -227,6 +227,9 @@ export type Workspace = {
   groups?: Group[]
   /** Of every project, by name. */
   folders?: ConversationFolder[]
+  /** Who has a calendar linked, and who an e-mail account. Absent while nobody does. */
+  calendarOf?: string[]
+  mailOf?: string[]
   spend?: Spend
   /** Every request waiting for the person, of all projects. */
   requests: Request[]
@@ -730,6 +733,22 @@ export type CalendarEvent = {
   editable: boolean
 }
 
+/** An event as it is written: what is left out stays as it was. */
+export type EventInput = {
+  /** Of one there is. */
+  id?: string
+  /** The name of the calendar of a new one. */
+  calendar?: string
+  title?: string
+  /** `YYYY-MM-DD` for a whole day, or `YYYY-MM-DDTHH:MM`. */
+  start?: string
+  /** The last day, or the hour it ends. */
+  end?: string
+  place?: string
+  notes?: string
+  remove?: boolean
+}
+
 /** What a page of a day, a week or a month shows. */
 export type Agenda = { items: Item[]; events: CalendarEvent[] }
 
@@ -739,6 +758,8 @@ export type CalendarQuestion =
   | { type: 'addCalendar'; calendar: NewCalendar }
   | { type: 'removeCalendar'; id: string }
   | { type: 'refreshCalendars' }
+  /** Makes, changes or removes an event of a calendar that can be written. */
+  | { type: 'putEvent'; event: EventInput }
   /** The days from `from` to `to`, both included, as `YYYY-MM-DD`. */
   | { type: 'agenda'; from: string; to: string }
   /** Another address for a phone to subscribe to the things with a date. Told once. */
@@ -784,6 +805,11 @@ export type MailDraft = {
   subject: string
   text: string
   inReplyTo?: string
+  /** The id of the message it answers. */
+  answers?: string
+  /** The bot that wrote it, and the conversation where it did. */
+  agentId?: string
+  conversationId?: string
   changedAt: number
 }
 
@@ -797,10 +823,12 @@ export type MailDraftInput = {
   subject?: string
   text?: string
   replyTo?: string
+  /** The `messageId` of one sent that nobody answered, which this one chases. */
+  follows?: string
 }
 
 /** A message sent that nobody answered yet. */
-export type MailAwaited = { accountId: string; messageId: string; recipient: string; subject: string; sentAt: number; chaseAt: number }
+export type MailAwaited = { accountId: string; messageId: string; recipient: string; name?: string; subject: string; sentAt: number; chaseAt: number }
 
 export type MailQuestion =
   | { type: 'mailAccounts' }

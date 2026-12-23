@@ -5,8 +5,8 @@ use std::{collections::HashMap, sync::Arc, time::Duration};
 
 use anarchy_core::{CoreError, Models};
 use anarchy_store::{
-    Agent, AgentId, Asked, ConversationFolder, ConversationSummary, Group, Mode, ProjectId,
-    ProjectUse, Spending, StoreError,
+    Agent, AgentId, Asked, ConversationFolder, ConversationSummary, Group, Mode, PersonId,
+    ProjectId, ProjectUse, Spending, StoreError,
 };
 use axum::extract::ws::Utf8Bytes;
 use tokio::{sync::watch, time::sleep};
@@ -38,6 +38,8 @@ struct Common {
     spending: Spending,
     skill_proposals: u32,
     board_rev: u32,
+    calendar_of: Vec<PersonId>,
+    mail_of: Vec<PersonId>,
 }
 
 async fn common(app: &App) -> Result<Common, CoreError> {
@@ -53,6 +55,8 @@ async fn common(app: &App) -> Result<Common, CoreError> {
         folders,
         board_rev,
         modes,
+        calendar_of,
+        mail_of,
     ) = tokio::try_join!(
         app.core.project_uses(),
         app.core.agents(),
@@ -65,11 +69,15 @@ async fn common(app: &App) -> Result<Common, CoreError> {
         app.core.folders(),
         app.core.board_rev(),
         app.core.modes(),
+        app.core.calendar_people(),
+        app.core.mail_people(),
     )?;
     Ok(Common {
         projects,
         agents,
         modes,
+        calendar_of,
+        mail_of,
         free_since,
         models: app.core.models(),
         providers: providers
@@ -170,6 +178,8 @@ async fn read(app: &App, common: &Common, shown: &ProjectUse) -> Result<Utf8Byte
         conversations,
         groups: &common.groups,
         folders: &common.folders,
+        calendar_of: &common.calendar_of,
+        mail_of: &common.mail_of,
         runs,
         live,
         requests: &common.requests,
