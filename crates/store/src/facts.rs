@@ -327,10 +327,10 @@ fn pin_fits(
         "SELECT ifnull(sum(length(text)), 0) FROM memory_notes
         WHERE {SEEN} AND pinned AND id <> ?2"
     );
-    let used: usize = connection
+    let used: u32 = connection
         .prepare_cached(&sql)?
         .query_row(params![sight, id], |row| row.get(0))?;
-    if used + text.chars().count() > PIN_ROOM {
+    if used as usize + text.chars().count() > PIN_ROOM {
         return Err(StoreError::NoRoom("pinned memories"));
     }
     Ok(())

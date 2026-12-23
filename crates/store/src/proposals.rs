@@ -21,7 +21,7 @@ pub(crate) const MOST_WAITING: u32 = 20;
 /// Titles and notes read to tell an agent what is kept. More than fit in what it is told.
 const BRIEF_PAGES: u32 = 100;
 /// Sentences brought from elsewhere that may wait for one person.
-const MOST_IMPORTED: usize = 500;
+const MOST_IMPORTED: u32 = 500;
 const BRIEF_NOTES: u32 = 40;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -297,7 +297,7 @@ impl Store {
                 .prepare_cached(known)?
                 .query_map([&person], |row| Ok(alike(&row.get::<_, String>(0)?)))?
                 .collect::<rusqlite::Result<_>>()?;
-            let waiting: usize = connection.query_row(sql, [&person], |row| row.get(0))?;
+            let waiting: u32 = connection.query_row(sql, [&person], |row| row.get(0))?;
             let mut put = 0;
             for note in &notes {
                 if !seen.insert(alike(&note.text)) {
@@ -309,7 +309,7 @@ impl Store {
                 insert_proposed(connection, &project_id, None, note, at)?;
                 put += 1;
             }
-            Ok(u32::try_from(put).unwrap_or(u32::MAX))
+            Ok(put)
         };
         self.writer.write(change).await
     }

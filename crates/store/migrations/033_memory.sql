@@ -25,23 +25,26 @@ UPDATE memory_notes SET used_at = at,
 
 -- Whose it is: the only person there ever was, or else the only one who wrote in the conversation
 -- it came from. Nobody can be told: everybody's, as it was.
-UPDATE memory_notes SET owner = CASE
-    WHEN NOT EXISTS (SELECT 1 FROM people WHERE role <> 'owner') THEN 'owner'
-    ELSE (SELECT CASE WHEN count(DISTINCT ifnull(person_id, 'owner')) = 1
-            THEN min(ifnull(person_id, 'owner')) END
-        FROM messages WHERE conversation_id = memory_notes.conversation_id AND agent_id IS NULL)
-    END;
-UPDATE memory_proposals SET owner = CASE
-    WHEN NOT EXISTS (SELECT 1 FROM people WHERE role <> 'owner') THEN 'owner'
-    ELSE (SELECT CASE WHEN count(DISTINCT ifnull(person_id, 'owner')) = 1
-            THEN min(ifnull(person_id, 'owner')) END
-        FROM messages WHERE conversation_id = memory_proposals.conversation_id
-            AND agent_id IS NULL)
-    END
+CREATE TEMP TABLE sole AS
+    SELECT NOT EXISTS (SELECT 1 FROM people WHERE role <> 'owner') AS alone;
+CREATE TEMP TABLE authors AS
+    SELECT conversation_id, min(ifnull(person_id, 'owner')) AS person FROM messages
+    WHERE agent_id IS NULL AND conversation_id IN (
+        SELECT conversation_id FROM memory_notes UNION SELECT conversation_id FROM memory_proposals)
+    GROUP BY conversation_id HAVING count(DISTINCT ifnull(person_id, 'owner')) = 1;
+UPDATE memory_notes SET owner = iif((SELECT alone FROM sole), 'owner',
+    (SELECT person FROM authors WHERE authors.conversation_id = memory_notes.conversation_id));
+UPDATE memory_proposals SET owner = iif((SELECT alone FROM sole), 'owner',
+    (SELECT person FROM authors WHERE authors.conversation_id = memory_proposals.conversation_id))
     WHERE title IS NULL;
+DROP TABLE sole;
+DROP TABLE authors;
 
-CREATE TRIGGER memory_notes_reindexed AFTER UPDATE OF text ON memory_notes BEGIN
-    INSERT INTO memory_note_words (memory_note_words, rowid, text) VALUES ('delete', old.seq, old.text);
+-- A note now changes its words when corrected.
+CREATE TRIGGER memory_notes_reindexed AFTER UPDATE OF text ON memory_notes
+WHEN old.text <> new.text BEGIN
+    INSERT INTO memory_note_words (memory_note_words, rowid, text)
+        VALUES ('delete', old.seq, old.text);
     INSERT INTO memory_note_words (rowid, text) VALUES (new.seq, new.text);
 END;
 
@@ -135,26 +138,23 @@ DROP TRIGGER messages_indexed;
 DROP TRIGGER messages_reindexed;
 DROP TRIGGER messages_unindexed;
 
-CREATE TRIGGER messages_indexed AFTER INSERT ON messages
-WHEN NOT EXISTS (SELECT 1 FROM conversations
-    WHERE id = new.conversation_id AND unkept_of IS NOT NULL)
-BEGIN
-    INSERT INTO message_words (rowid, text) VALUES (new.seq, new.text);
-END;
+CREATE VIEW unkept AS SELECT id FROM conversations WHERE unkept_of IS NOT NULL;
 
-CREATE TRIGGER messages_reindexed AFTER UPDATE OF text ON messages
-WHEN (SELECT old.seq <= done OR old.seq > last FROM search_fill)
-    AND NOT EXISTS (SELECT 1 FROM conversations
-        WHERE id = old.conversation_id AND unkept_of IS NOT NULL)
-BEGIN
-    INSERT INTO message_words (message_words, rowid, text) VALUES ('delete', old.seq, old.text);
+CREATE TRIGGER messages_indexed AFTER INSERT ON messages
+WHEN new.conversation_id NOT IN unkept BEGIN
     INSERT INTO message_words (rowid, text) VALUES (new.seq, new.text);
 END;
 
 CREATE TRIGGER messages_unindexed AFTER DELETE ON messages
-WHEN (SELECT old.seq <= done OR old.seq > last FROM search_fill)
-    AND NOT EXISTS (SELECT 1 FROM conversations
-        WHERE id = old.conversation_id AND unkept_of IS NOT NULL)
-BEGIN
+WHEN old.conversation_id NOT IN unkept
+    AND (SELECT old.seq <= done OR old.seq > last FROM search_fill) BEGIN
+    INSERT INTO message_words (message_words, rowid, text)
+        VALUES ('delete', old.seq, old.text);
+END;
+
+CREATE TRIGGER messages_reindexed AFTER UPDATE OF text ON messages
+WHEN old.conversation_id NOT IN unkept
+    AND (SELECT old.seq <= done OR old.seq > last FROM search_fill) BEGIN
     INSERT INTO message_words (message_words, rowid, text) VALUES ('delete', old.seq, old.text);
+    INSERT INTO message_words (rowid, text) VALUES (new.seq, new.text);
 END;

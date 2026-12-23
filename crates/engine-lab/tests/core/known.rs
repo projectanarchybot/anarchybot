@@ -1,0 +1,214 @@
+//! What is known of the person: supposed marks, tidying, import and conversations that keep
+//! nothing.
+
+use anarchy_store::{Fact, Learned, PersonId, ProjectId, Sight, Verdict};
+use anyhow::Context;
+use serde_json::json;
+
+use super::*;
+
+const WEEK: i64 = 7 * 24 * 60 * 60 * 1000;
+
+fn owner() -> Sight {
+    Some(PersonId::owner())
+}
+
+async fn facts(team: &Team) -> Result<Vec<Fact>> {
+    Ok(team.core.facts(owner(), false, 0).await?)
+}
+
+/// Nina keeping by herself what she is told to.
+async fn keeping() -> Result<(Team, AgentId)> {
+    let team = Team::start(fake(), 4).await?;
+    let nina = team
+        .agent_with("Nina", Engine::Claude, |profile| {
+            profile.autonomy = Autonomy::Act;
+        })
+        .await?;
+    Ok((team, nina))
+}
+
+fn note(text: &str, from: &str) -> String {
+    format!(
+        "tool propose_memory {}",
+        json!({"text": text, "about": "way", "from": from})
+    )
+}
+
+/// Where the server writes down each process it starts for a request of its own.
+fn requests(team: &Team) -> Result<PathBuf> {
+    let folder = team
+        .folder()
+        .parent()
+        .context("no data folder")?
+        .join("assembly");
+    fs::create_dir_all(&folder)?;
+    let record = folder.join(RECORD_STARTS);
+    fs::write(&record, "")?;
+    Ok(record)
+}
+
+fn starts(record: &Path) -> Result<usize> {
+    Ok(fs::read_to_string(record)?.lines().count())
+}
+
+#[tokio::test]
+async fn what_a_bot_only_supposed_is_told_as_supposed_until_confirmed() -> Result<()> {
+    let (team, nina) = keeping().await?;
+    let id = converse_and_wait(&team, &nina, &note("Prefere cafe", "guess")).await?;
+    ask(&team, &id, &nina, &note("Mora em Recife", "told")).await?;
+
+    let told = converse_and_wait(&team, &nina, "told").await?;
+    let brief = last_text(&team, &told).await?;
+    assert!(brief.contains("- ? Prefere cafe"), "{brief}");
+    assert!(brief.contains("- Mora em Recife"), "{brief}");
+
+    let supposed = facts(&team).await?;
+    let supposed = supposed
+        .iter()
+        .find(|fact| !fact.confirmed)
+        .context("nothing supposed")?;
+    assert_eq!(supposed.origin, Learned::Guess);
+    team.core.confirm_fact(owner(), supposed.id.clone()).await?;
+    assert!(facts(&team).await?.iter().all(|fact| fact.confirmed));
+    Ok(())
+}
+
+#[tokio::test]
+async fn tidying_asks_only_with_candidates_and_only_once_a_week() -> Result<()> {
+    let (team, nina) = keeping().await?;
+    let record = requests(&team)?;
+    let id = converse_and_wait(&team, &nina, &note("Gosta de caminhar cedo", "told")).await?;
+    let week = i64::try_from(engine_lab::unix_nanos() / 1_000_000)? + WEEK + 1;
+
+    team.core.tidy_memory(week).await?;
+    assert_eq!(starts(&record)?, 0, "one sentence has nothing to repeat");
+
+    ask(
+        &team,
+        &id,
+        &nina,
+        &note("Caminhar de manha faz bem", "told"),
+    )
+    .await?;
+    team.core.tidy_memory(week + 1).await?;
+    assert_eq!(starts(&record)?, 0, "not twice in a week");
+
+    team.core.tidy_memory(week + WEEK + 1).await?;
+    assert_eq!(starts(&record)?, 1);
+    let (found, off) = team.core.findings(PersonId::owner()).await?;
+    assert!(!off);
+    let finding = found.first().context("nothing found")?;
+    assert_eq!(finding.suggestion, "Junto");
+
+    team.core
+        .answer_finding(PersonId::owner(), finding.id.clone(), Verdict::Join)
+        .await?;
+    let joined = facts(&team).await?;
+    assert_eq!(joined.len(), 1);
+    assert_eq!(joined[0].text, "Junto");
+    assert_eq!(
+        team.core
+            .fact_history(owner(), joined[0].id.clone())
+            .await?
+            .len(),
+        2
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn what_is_brought_from_elsewhere_waits_to_be_reviewed() -> Result<()> {
+    let (team, _) = keeping().await?;
+    let person = PersonId::owner();
+    let project: ProjectId = team.project_id.clone();
+    let record = requests(&team)?;
+
+    let list = "- Tem alergia a camarao\n- Tem alergia a camarao.\n- Prefere cha";
+    let put = team
+        .core
+        .import_memory(person.clone(), project.clone(), list)
+        .await?;
+    assert_eq!(put, 2);
+    assert_eq!(starts(&record)?, 0, "a list needs no model");
+    assert!(facts(&team).await?.is_empty());
+
+    let prose = "Marina mora em Recife. Gosta de ler.";
+    let put = team
+        .core
+        .import_memory(person.clone(), project.clone(), prose)
+        .await?;
+    assert_eq!(put, 2);
+    assert_eq!(starts(&record)?, 1);
+
+    team.core.answer_imports(person, true).await?;
+    let kept = facts(&team).await?;
+    assert_eq!(kept.len(), 4);
+    assert!(
+        kept.iter()
+            .all(|fact| fact.confirmed && fact.everyone && fact.origin == Learned::Imported)
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_conversation_that_keeps_nothing_leaves_no_trace() -> Result<()> {
+    let (team, nina) = keeping().await?;
+    let id = ConversationId::random();
+    let secret = "zebrafina";
+    let mut events = team.core.watch();
+    let text = format!("echo {secret}");
+    team.core
+        .create_unkept_conversation(
+            id.clone(),
+            team.project_id.clone(),
+            vec![nina.clone()],
+            request(&text),
+            PersonId::owner(),
+        )
+        .await?;
+    until_done(&mut events, &id, &nina).await?;
+    let attempt = ask(&team, &id, &nina, &note("Segredo", "told")).await?;
+    assert!(attempt.starts_with("error: Nothing is kept"), "{attempt}");
+
+    assert!(team.core.search(secret, None).await?.is_empty());
+    let project = team.project_id.clone();
+    assert!(team.core.conversations(project.clone()).await?.is_empty());
+    let mine = team
+        .core
+        .unkept_conversations(project.clone(), PersonId::owner())
+        .await?;
+    assert_eq!(mine.len(), 1);
+    assert_eq!(mine[0].conversation.title, "");
+    let other = joined(&team, "Lia").await?;
+    assert!(team.core.reach(&other, &id).is_err());
+    assert!(
+        team.core
+            .unkept_conversations(project, other)
+            .await?
+            .is_empty()
+    );
+
+    team.core.remove_conversation(id).await?;
+    let data = team.folder().parent().context("no data folder")?.to_owned();
+    assert_eq!(holding(&data, secret)?, Vec::<PathBuf>::new());
+    Ok(())
+}
+
+/// The files under a folder that have a text in them.
+fn holding(folder: &Path, text: &str) -> Result<Vec<PathBuf>> {
+    let mut found = Vec::new();
+    for entry in fs::read_dir(folder)? {
+        let path = entry?.path();
+        if path.is_dir() {
+            found.extend(holding(&path, text)?);
+        } else if path.is_file()
+            && fs::read(&path)?
+                .windows(text.len())
+                .any(|window| window == text.as_bytes())
+        {
+            found.push(path);
+        }
+    }
+    Ok(found)
+}
