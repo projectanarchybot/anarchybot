@@ -68,29 +68,8 @@ impl Store {
         at: i64,
     ) -> Result<(), StoreError> {
         let change = move |connection: &Connection| {
-            let sql = "INSERT INTO agents
-                (name, role, instructions, engine, model, folder, shape, color, autonomy,
-                    tool_files, tool_commands, tool_web, limit_usd, delegates, calls, depth,
-                    fallback, tool_browser, tool_calendar, tool_mail, care, id, created_at, owner,
-                    audience)
-                VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16,
-                    ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25)
-                ON CONFLICT (id) DO NOTHING";
             free_name(connection, &profile.name, &id, &owner)?;
-            let mut insert = connection.prepare(sql)?;
-            bind_profile(&mut insert, &profile)?;
-            insert.raw_bind_parameter(22, &id)?;
-            insert.raw_bind_parameter(23, at)?;
-            insert.raw_bind_parameter(24, &owner)?;
-            let audience = match owner_of_new(connection, &owner)? {
-                Some(_) => "mine",
-                None => "everybody",
-            };
-            insert.raw_bind_parameter(25, audience)?;
-            if insert.raw_execute()? > 0 {
-                equip(connection, &id, &profile.tools)?;
-            }
-            Ok(())
+            Ok(insert_agent(connection, &owner, &id, &profile, at)?)
         };
         self.writer.write(change).await
     }
@@ -203,6 +182,39 @@ impl Store {
         })
         .await
     }
+}
+
+/// Creating one that already exists changes nothing. It is of `owner`, or of everybody for who
+/// shares what they make.
+pub(crate) fn insert_agent(
+    connection: &Connection,
+    owner: &PersonId,
+    id: &AgentId,
+    profile: &Profile,
+    at: i64,
+) -> rusqlite::Result<()> {
+    let sql = "INSERT INTO agents
+        (name, role, instructions, engine, model, folder, shape, color, autonomy,
+            tool_files, tool_commands, tool_web, limit_usd, delegates, calls, depth,
+            fallback, tool_browser, tool_calendar, tool_mail, care, id, created_at, owner,
+            audience)
+        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16,
+            ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25)
+        ON CONFLICT (id) DO NOTHING";
+    let mut insert = connection.prepare(sql)?;
+    bind_profile(&mut insert, profile)?;
+    insert.raw_bind_parameter(22, id)?;
+    insert.raw_bind_parameter(23, at)?;
+    insert.raw_bind_parameter(24, owner)?;
+    let audience = match owner_of_new(connection, owner)? {
+        Some(_) => "mine",
+        None => "everybody",
+    };
+    insert.raw_bind_parameter(25, audience)?;
+    if insert.raw_execute()? > 0 {
+        equip(connection, id, &profile.tools)?;
+    }
+    Ok(())
 }
 
 /// Sets which connectors and skills an agent uses. A connector that does not exist is refused; a

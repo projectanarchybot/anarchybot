@@ -168,7 +168,7 @@
           {@render card('backup')}
           {#if app.participates}
             <div class="flex-none rounded-3xl surface">
-              <LinkRow href={settingsHref('pessoas')} {...groupLooks.pessoas} title={t.settingsPage.groups.pessoas} note={app.manages ? t.people.note : t.sharing.title} />
+              <LinkRow href={settingsHref('pessoas')} {...groupLooks.pessoas} title={t.settingsPage.groups.pessoas} note={app.manages ? t.people.note : t.divides.title} />
             </div>
           {/if}
           {@render card('acesso')}

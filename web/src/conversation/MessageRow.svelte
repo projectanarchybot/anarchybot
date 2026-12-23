@@ -12,6 +12,8 @@
   // Only where something was recorded, or the voice is on.
   const audioMessage = later(() => import('../voice/AudioMessage.svelte'))
   const listen = later(() => import('../voice/Listen.svelte'))
+  // What can be done with an answer, behind its menu.
+  const answerMenu = later(() => import('./AnswerMenu.svelte'))
   // Only under an answer that read something of somebody.
   const sourceRows = lazy(() => import('./Sources.svelte'))
   // Only under a message whose answerer the server chose.
@@ -56,6 +58,8 @@
   const recording = $derived(conversation.attachments.find((one) => one.saidIn === message.id))
   // A bot is listened to once it is done writing. Asked aloud, the button is in sight.
   const listens = $derived(app.voice === 'on' && agent !== undefined && !message.open && message.blocks.length > 0)
+  // Whether the menu of an answer has anything to offer, once it is done.
+  const answered = $derived(agent !== undefined && !message.open && message.blocks.length > 0)
   const spoken = $derived.by(() => {
     if (!listens) return false
     const before = conversation.messages.slice(0, conversation.messages.indexOf(message))
@@ -99,8 +103,10 @@
       <h2 class="font-semibold">{agent.name}</h2>
       {#if app.advanced}<span class="text-13 text-muted max-mid:hidden">{engineName(agent, app.workspace)}</span>{/if}
       <time class="text-13 text-muted tabular-nums">{at}</time>
-      {#if listens}
-        {#await listen() then { default: Listen }}<Listen messageId={message.id} {spoken} menu />{/await}
+      {#if answered && (app.participates || (listens && !spoken))}
+        {#await answerMenu() then { default: AnswerMenu }}
+          <AnswerMenu {agent} {conversation} messageId={message.id} listens={listens && !spoken} />
+        {/await}
       {/if}
     </header>
     <div class="flex min-w-0 flex-col gap-2.5 pt-2.5 max-mid:col-span-2">

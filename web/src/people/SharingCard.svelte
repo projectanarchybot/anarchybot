@@ -37,7 +37,7 @@
 <section class="card flex-none gap-1! rounded-3xl! p-5!" aria-labelledby="{id}-title">
   <header class="flex items-center gap-3 pb-2">
     <IconTile icon="users" tone="violet" />
-    <h2 class="text-16 font-semibold" id="{id}-title">{t.sharing.title}</h2>
+    <h2 class="text-16 font-semibold" id="{id}-title">{t.divides.title}</h2>
   </header>
   {#if asking.failure}<Alert>{asking.failure}</Alert>{/if}
   {#each DIVIDED as [share, icon, tone] (share)}
@@ -45,8 +45,8 @@
     <!-- What of a calendar is of the house is only what is marked so, on or off. -->
     <SwitchLine
       roomy
-      name={t.sharing[share].name}
-      help={on || share === 'calendar' ? t.sharing[share].on : t.sharing.alone}
+      name={t.divides[share].name}
+      help={on || share === 'calendar' ? t.divides[share].on : t.divides.alone}
       disabled={!divided}
       get={() => on}
       set={(next) => divide(share, next)}
@@ -55,6 +55,6 @@
     </SwitchLine>
   {/each}
   <p class="mt-2 flex items-start gap-3 border-t border-line pt-3.5 text-13 text-muted">
-    <Icon name={more.lock} size={18} class="flex-none" />{t.sharing.never}
+    <Icon name={more.lock} size={18} class="flex-none" />{t.divides.never}
   </p>
 </section>

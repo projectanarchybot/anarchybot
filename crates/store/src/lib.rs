@@ -62,6 +62,7 @@ mod schema;
 mod search;
 mod secrets;
 mod shares;
+mod sharing;
 mod skills;
 mod spending;
 mod steering;
@@ -157,6 +158,7 @@ pub use schema::VERSION as SCHEMA_VERSION;
 pub use search::{Found, Transcript, Within};
 pub use secrets::{Sealed, SecretSummary};
 pub use shares::Share;
+pub use sharing::{Arrival, Arriving, free as free_name};
 pub use skills::{
     AgentSkill, ProposedSkill, Skill, SkillCard, SkillDraft, SkillProposal, SkillVersion,
     SkillsOverview,

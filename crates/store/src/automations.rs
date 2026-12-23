@@ -272,39 +272,14 @@ impl Store {
         at: i64,
     ) -> Result<(), StoreError> {
         let change = move |connection: &Connection| {
-            let proposed = proposed_in.is_some();
-            let sql = "SELECT count(*) >= ?2 FROM automations WHERE person_id = ?1 AND proposed";
-            if proposed
-                && connection.query_row(sql, params![person, MOST_WAITING], |row| row.get(0))?
-            {
-                return Err(StoreError::NoRoom("proposals"));
-            }
-            let sql = "INSERT INTO automations (id, person_id, project_id, name, event, fields,
-                    only_if, steps, ask, enabled, proposed, conversation_id, created_at, since)
-                VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?13)
-                ON CONFLICT (id) DO UPDATE SET name = ?4, event = ?5, fields = ?6, only_if = ?7,
-                    steps = ?8, ask = ?9, since = iif(?10 AND NOT enabled, ?13, since),
-                    enabled = ?10, proposed = ?11, off_reason = NULL
-                WHERE person_id = ?2 AND NOT ?11";
-            let changed = connection.execute(
-                sql,
-                params![
-                    plan.id,
-                    person,
-                    project_id,
-                    plan.name,
-                    plan.event,
-                    written(&plan.with),
-                    plan.only_if.as_ref().map(written),
-                    written(&plan.steps),
-                    plan.ask,
-                    plan.on && !proposed,
-                    proposed,
-                    proposed_in,
-                    at
-                ],
-            )?;
-            owned(changed)
+            write_automation(
+                connection,
+                &plan,
+                &project_id,
+                &person,
+                proposed_in.as_ref(),
+                at,
+            )
         };
         self.writer.write(change).await
     }
@@ -1118,4 +1093,46 @@ fn read_run(row: &Row<'_>) -> rusqlite::Result<AutomationRun> {
         conversation_id: row.get(2)?,
         reason: row.get(3)?,
     })
+}
+
+/// Saves an automation as [`Store::save_automation`] does.
+pub(crate) fn write_automation(
+    connection: &Connection,
+    plan: &AutomationPlan,
+    project_id: &ProjectId,
+    person: &PersonId,
+    proposed_in: Option<&ConversationId>,
+    at: i64,
+) -> Result<(), StoreError> {
+    let proposed = proposed_in.is_some();
+    let sql = "SELECT count(*) >= ?2 FROM automations WHERE person_id = ?1 AND proposed";
+    if proposed && connection.query_row(sql, params![person, MOST_WAITING], |row| row.get(0))? {
+        return Err(StoreError::NoRoom("proposals"));
+    }
+    let sql = "INSERT INTO automations (id, person_id, project_id, name, event, fields,
+            only_if, steps, ask, enabled, proposed, conversation_id, created_at, since)
+        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?13)
+        ON CONFLICT (id) DO UPDATE SET name = ?4, event = ?5, fields = ?6, only_if = ?7,
+            steps = ?8, ask = ?9, since = iif(?10 AND NOT enabled, ?13, since),
+            enabled = ?10, proposed = ?11, off_reason = NULL
+        WHERE person_id = ?2 AND NOT ?11";
+    let changed = connection.execute(
+        sql,
+        params![
+            plan.id,
+            person,
+            project_id,
+            plan.name,
+            plan.event,
+            written(&plan.with),
+            plan.only_if.as_ref().map(written),
+            written(&plan.steps),
+            plan.ask,
+            plan.on && !proposed,
+            proposed,
+            proposed_in,
+            at
+        ],
+    )?;
+    owned(changed)
 }

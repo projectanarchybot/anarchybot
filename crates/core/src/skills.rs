@@ -117,7 +117,7 @@ impl Core {
 }
 
 /// The draft as it is kept.
-fn checked(mut draft: SkillDraft) -> Result<SkillDraft, CoreError> {
+pub(crate) fn checked(mut draft: SkillDraft) -> Result<SkillDraft, CoreError> {
     draft.name = line(&draft.name, LONGEST_SKILL_NAME)?;
     draft.about = line(&draft.about, LONGEST_ABOUT)?;
     text_of(&draft.text)?;

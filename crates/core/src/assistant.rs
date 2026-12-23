@@ -208,7 +208,7 @@ impl Core {
 
     /// What the person chose for new bots, or else the engine with an account and its usual
     /// model; a folder of its own, and the person asked before anything that cannot be taken back.
-    async fn assistant_profile(
+    pub(crate) async fn assistant_profile(
         &self,
         name: String,
         shape: Shape,

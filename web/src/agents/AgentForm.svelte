@@ -1,3 +1,11 @@
+<script module lang="ts">
+  import { lazy } from '../lib/lazy'
+
+  // Only when a bot is taken elsewhere, or on the page where one is made.
+  const takeAlong = lazy(() => import('../sharing/TakeAlong.svelte'))
+  const fromFile = lazy(() => import('../sharing/FromFile.svelte'))
+</script>
+
 <script lang="ts">
   import { narrow, useApp } from '../lib/app.svelte'
   import { atWork, choosable } from '../lib/agents'
@@ -16,6 +24,7 @@
   import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
   import { more } from '../ui/moreIcons'
+  import RowMenu from '../ui/RowMenu.svelte'
   import Segmented from '../ui/Segmented.svelte'
   import Select from '../ui/Select.svelte'
   import Unsaved from '../ui/Unsaved.svelte'
@@ -49,6 +58,7 @@
   let busy = $state(false)
   let justSaved = $state(false)
   let removing = $state(false)
+  let taking = $state(false)
   /** How the assistant talks with this person, which is of the person and not of the bot. */
   let persona = $state.raw<Persona>()
   let talk = $state<Talk>('warm')
@@ -168,6 +178,16 @@
         <!-- A phone says the name under the header, beside the face. -->
         {#if narrow.current}<span class="flex-1"></span>{:else}<h1 class="min-w-0 flex-1 truncate text-18 font-semibold">{saved?.name || t.form.newAgent}</h1>{/if}
         {#if app.participates && !isNew}{@render talkTo()}{/if}
+        {#if mayChange && !isNew}
+          <RowMenu
+            label={t.sharing.more}
+            size={44}
+            items={[
+              { name: t.sharing.duplicate, chosen: () => (taking = true) },
+              { name: t.sharing.download, chosen: () => (taking = true) },
+            ]}
+          />
+        {/if}
         {#if mayChange && narrow.current}{@render saveButton()}{/if}
       </header>
       {#if !isNew}<MadeTabs {agentId} shown="profile" />{/if}
@@ -184,6 +204,9 @@
         {/if}
         {#if saveFailure !== undefined}
           <Alert>{t.form.notSaved} {saveFailure}</Alert>
+        {/if}
+        {#if isNew && app.participates}
+          {#await fromFile() then { default: FromFile }}<FromFile elsewhere />{/await}
         {/if}
 
         <fieldset class="contents" disabled={!mayChange}>
@@ -295,6 +318,11 @@
   {/if}
 </main>
 
+{#if taking}
+  {#await takeAlong() then { default: TakeAlong }}
+    <TakeAlong {agentId} name={agent.name} onclose={() => (taking = false)} />
+  {/await}
+{/if}
 {#if removing}
   <Confirm
     icon="trash"

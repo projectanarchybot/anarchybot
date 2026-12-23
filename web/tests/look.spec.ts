@@ -12,6 +12,7 @@ import { makeFolder, saveGroup } from './organize'
 import { tryOwnTool } from './ownTool'
 import { problemsOf } from './problems'
 import { publicCopy } from './publicCopy'
+import { bringingFolder, learning, receiving, takingAlong } from './botSharing'
 import { signedOut } from './signedOut'
 import { shareBill } from './sharing'
 import { composer, QUIET, say } from './steer'
@@ -698,6 +699,17 @@ const screens: Screen[] = [
   { name: 'celular-bot', path: '/?scene=still#/agentes/nina', size: phone, prepare: form },
   { name: 'celular-trocar', path: '/?scene=still#/conversas', size: phone, prepare: projects },
   { name: 'celular-pasta', path: '/?scene=still#/conversas', size: phone, prepare: folder },
+  // Learning, taking a bot elsewhere and receiving one, to be compared with their drawing.
+  ...[
+    { prefix: '', size: undefined },
+    { prefix: 'tablet-', size: tablet },
+    { prefix: 'celular-', size: phone },
+  ].flatMap(({ prefix, size }): Screen[] => [
+    { name: `${prefix}aprender`, path: '/?scene=still#/conversa/pix', size, prepare: learning },
+    { name: `${prefix}levar`, path: '/?scene=still#/agentes/dora', size, prepare: takingAlong },
+    { name: `${prefix}receber`, path: '/?scene=still#/agentes/novo', size, prepare: receiving },
+    { name: `${prefix}trazer`, path: '/?scene=still#/agentes/novo', size, prepare: bringingFolder },
+  ]),
   { name: 'rotinas', path: '/?scene=still#/rotinas/testes', prepare: form },
   { name: 'rotina-nova', path: '/?scene=still#/rotinas/nova', prepare: form },
   // The rules of a routine and what the bots left for later, to be compared with their drawing.
