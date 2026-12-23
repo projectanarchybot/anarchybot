@@ -1,0 +1,110 @@
+import { writeFileSync } from 'node:fs'
+import { writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { expect, test, type Page } from '@playwright/test'
+import { TALK } from '../talking'
+import { begin, composer, createAgent, enter, RealServer } from './server'
+
+const HEARD = 'Lembra de pagar a conta de luz sexta.'
+const RATE = 48_000
+
+/** What the microphone of the browser takes, over and over: a second of sound among silence. */
+function microphoneFile(): string {
+  const samples = 5 * RATE
+  const file = Buffer.alloc(44 + 2 * samples)
+  file.write('RIFF', 0)
+  file.writeUInt32LE(36 + 2 * samples, 4)
+  file.write('WAVEfmt ', 8)
+  for (const [at, value] of [[16, 16], [24, RATE], [28, 2 * RATE]] as const) file.writeUInt32LE(value, at)
+  for (const [at, value] of [[20, 1], [22, 1], [32, 2], [34, 16]] as const) file.writeUInt16LE(value, at)
+  file.write('data', 36)
+  file.writeUInt32LE(2 * samples, 40)
+  for (let at = RATE; at < 2 * RATE; at++) file.writeInt16LE(Math.round(12_000 * Math.sin(at / 12)), 44 + 2 * at)
+  const path = join(tmpdir(), `anarchy-call-${process.pid}.wav`)
+  writeFileSync(path, file)
+  return path
+}
+
+test.use({
+  launchOptions: {
+    args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', `--use-file-for-fake-audio-capture=${microphoneFile()}`],
+  },
+})
+
+/** A conversation with one bot, and the voice turned on from the button of calls. */
+async function readyToCall(page: Page, server: RealServer): Promise<void> {
+  await enter(page, server)
+  await createAgent(page, 'Nina')
+  await begin(page, 'echo oi')
+  await page.getByRole('button', { name: 'Ligar' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Voz' })
+  await dialog.getByRole('button', { name: 'Baixar e ligar' }).click()
+  await expect(dialog.getByText('A voz está ligada.')).toBeVisible()
+  await dialog.getByRole('button', { name: 'Voltar' }).click()
+}
+
+const press = (page: Page, name: string) => page.getByRole('button', { name }).click()
+
+test('a call: what is heard, spoken over, muted, minimized, written, a fall of the line and the end', async ({ page }) => {
+  test.setTimeout(90_000)
+  const server = await RealServer.start(undefined, { voice: true })
+  try {
+    const news: string[] = []
+    let cut: (() => Promise<void>) | undefined
+    await page.routeWebSocket(/\/live/, (socket) => {
+      const behind = socket.connectToServer()
+      behind.onMessage((message) => {
+        if (typeof message === 'string') news.push(message)
+        socket.send(message)
+      })
+      cut = () => socket.close({ code: 1001 })
+    })
+    await readyToCall(page, server)
+    // A long answer, so that the next thing the microphone takes comes while it sounds.
+    await writeFile(join(server.home, 'data', 'fake-voice-says'), 'echo Um. Dois. Três. Quatro. Cinco. Seis. Sete. Oito.')
+    await press(page, 'Ligar')
+
+    await expect(page.getByText('Falando', { exact: true })).toBeVisible()
+    await expect(page.getByText('Você disse')).toBeVisible()
+    await expect.poll(() => news.some((one) => one.includes('"news":"hush"'))).toBe(true)
+
+    await press(page, 'Microfone')
+    await expect(page.getByRole('button', { name: 'Mudo' })).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.getByText('Você está sem som')).toBeVisible()
+    await press(page, 'Ligar')
+    await expect(page.getByRole('button', { name: 'Microfone' })).toBeVisible()
+
+    await page.getByRole('link', { name: 'Voltar à conversa sem desligar' }).click()
+    await page.getByRole('link', { name: 'Voltar à ligação' }).click()
+
+    await press(page, 'Escrever')
+    await composer(page).fill('echo por escrito')
+    await composer(page).press('Enter')
+
+    await cut?.()
+    await expect(page.getByText('Sem conexão. Tentando voltar…').first()).toBeVisible()
+    await expect(page.getByText('Sem conexão. Tentando voltar…')).toHaveCount(0)
+
+    await press(page, 'Desligar')
+    await expect(page.getByText('Ligação de menos de 1 min')).toBeVisible()
+    await press(page, 'Ver o que foi dito')
+    await expect(page.getByText(HEARD).or(page.getByText('por escrito')).first()).toBeVisible()
+  } finally {
+    await server.remove()
+  }
+})
+
+test('a microphone that is not allowed is told of, and nothing is called', async ({ page }) => {
+  const server = await RealServer.start(undefined, { voice: true })
+  try {
+    await page.addInitScript(TALK.deny)
+    await readyToCall(page, server)
+    await press(page, 'Ligar')
+    await expect(page.getByRole('alert')).toContainText('não deixou usar o microfone')
+    await press(page, 'Voltar')
+    await expect(composer(page)).toBeVisible()
+  } finally {
+    await server.remove()
+  }
+})
