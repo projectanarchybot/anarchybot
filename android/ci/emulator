@@ -34,6 +34,14 @@ case $1 in
       "$runner.code=$FLOWS_CODE" "$runner.timeout_msec=420000"
     ;;
   measures)
+    # A system just booted is still busy with its own work, and the app would pay for it in what is
+    # measured. It is given up to five minutes to quiet down.
+    for _ in $(seq 60); do
+      load=$(adb shell cut -d. -f1 /proc/loadavg | tr -d '\r')
+      [ "$load" -lt 4 ] && break
+      sleep 5
+    done
+    echo "load before the measures: $load"
     adb reverse tcp:4121 tcp:4121
     measure=("$runner.port=4121" "$runner.code=$MEASURE_CODE" "$runner.timeout_msec=900000")
     try 14 :app:generateReleaseBaselineProfile "${measure[@]}"

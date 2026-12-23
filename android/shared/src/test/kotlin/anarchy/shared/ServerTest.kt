@@ -28,7 +28,6 @@ import kotlinx.coroutines.withTimeout
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 private const val PATIENCE_MS = 30_000L
@@ -140,11 +139,10 @@ class ServerTest {
                 assertEquals(listOf("echo bom dia", "use bash make", "slow", "echo depois"), said)
 
                 session.run { attach(talk, listOf("nota.txt" to "uma nota".toByteArray().toRequestBody())) }
-                session.until("attached") { state -> state.conversations[talk]?.attachments?.any { it.name == "nota.txt" } == true }
-                assertTrue(
-                    session.state.value.sending
-                        .isEmpty(),
-                )
+                // The server may tell of the file before it answers who sent it.
+                session.until("attached") { state ->
+                    state.conversations[talk]?.attachments?.any { it.name == "nota.txt" } == true && state.sending.isEmpty()
+                }
             } finally {
                 session.run { stop() }
                 scope.cancel()

@@ -241,6 +241,18 @@ class FlowsTest {
             ?.workspace
             ?.requests
 
+    /** Not asked of Compose: with the app out of sight, its wait for a still screen has no end. */
+    private fun until(
+        otherwise: String,
+        holds: () -> Boolean,
+    ) {
+        val end = SystemClock.uptimeMillis() + PATIENCE_MS
+        while (!holds()) {
+            assertTrue(otherwise, SystemClock.uptimeMillis() < end)
+            SystemClock.sleep(LOOK_MS)
+        }
+    }
+
     private fun answeringFromANotice() {
         instrumentation.runOnMainSync { graph.choices.keepOpen(true) }
         instrumentation.runOnMainSync {
@@ -252,7 +264,8 @@ class FlowsTest {
         say("echo pronto")
         await(hasText("pronto"))
         device.pressHome()
-        device.waitForIdle()
+        // The screen takes its time to leave, and a request seen on it makes no notice.
+        until("the app is still in front") { !graph.visible }
         // Asked when nobody is looking.
         val talk =
             requireNotNull(
@@ -269,12 +282,7 @@ class FlowsTest {
             device.wait(Until.findObject(By.text(words.authorize)), SHOWN_MS)
                 ?: device.wait(Until.findObject(By.text(words.authorize.uppercase())), SHOWN_MS)
         requireNotNull(button) { "no notice with a button to answer" }.click()
-        // Not asked of Compose: with the app out of sight, its wait for a still screen has no end.
-        val end = SystemClock.uptimeMillis() + PATIENCE_MS
-        while (stillAsked()?.isEmpty() != true) {
-            assertTrue("the request was not answered", SystemClock.uptimeMillis() < end)
-            SystemClock.sleep(LOOK_MS)
-        }
+        until("the request was not answered") { stillAsked()?.isEmpty() == true }
         device.pressBack()
         // Back to the screen that was there, not to a second one over it.
         context.startActivity(
