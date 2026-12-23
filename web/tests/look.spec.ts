@@ -888,11 +888,11 @@ screens.push(
     { name: 'equipe-porque', path: '#/conversa/promocoes', prepare: (page: Page) => expect(page.getByText('Arquiva o que é propaganda')).toBeVisible() },
     { name: 'equipe-pausar', path: '#/conversa/mudanca', prepare: careMenu('Pausar') },
     { name: 'equipe-mudar-varios', path: '#/conversa/mudanca', prepare: careMenu('Mudar vários') },
-    { name: 'equipe-aposentar', path: '#/agentes/dora', prepare: retireDialog },
+    { name: 'equipe-aposentar', path: '#/agentes/rui', prepare: retireDialog },
     { name: 'tablet-equipe-pausar', path: '#/conversa/mudanca', size: tablet, prepare: careMenu('Pausar') },
-    { name: 'celular-equipe', path: '#/conversas', size: phone },
+    { name: 'celular-equipe', path: '#/conversas', size: phone, prepare: (page: Page) => expect(page.getByText('2 bots escondidos')).toBeVisible() },
     { name: 'celular-equipe-pausar', path: '#/conversas', size: phone, prepare: careMenu('Pausar') },
-    { name: 'celular-equipe-aposentar', path: '#/agentes/dora', size: phone, prepare: retireDialog },
+    { name: 'celular-equipe-aposentar', path: '#/agentes/rui', size: phone, prepare: retireDialog },
   ].map((screen): Screen => ({ ...screen, path: `/?scene=care${screen.path}`, setup: atDrawingHour })),
 )
 

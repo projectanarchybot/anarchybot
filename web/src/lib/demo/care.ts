@@ -13,12 +13,12 @@ const bot = (id: string, name: string, role: string, shape: Agent['shape'], colo
 })
 
 export const careAgents: Agent[] = [
-  bot('nina', 'Nina', 'Seu assistente', 'arch', 'orange'),
-  bot('ivo', 'Ivo', 'Cuida das contas', 'leaf', 'green'),
-  bot('dora', 'Dora', 'Planeja a mudança', 'shield', 'pink'),
-  bot('lia', 'Lia', 'Lê o e-mail', 'clover', 'blue'),
-  bot('tobias', 'Tobias', 'Pesquisa preços', 'clover', 'blue'),
-  bot('rui', 'Rui', 'Cuida das compras', 'leaf', 'green'),
+  bot('nina', 'Nina', 'Agenda e lembretes', 'arch', 'orange'),
+  bot('tobias', 'Tobias', 'Contas e gastos', 'clover', 'blue'),
+  bot('ivo', 'Ivo', 'E-mail e mensagens', 'leaf', 'green'),
+  bot('dora', 'Dora', 'Casa e compras', 'shield', 'pink'),
+  bot('lia', 'Lia', 'Estudos', 'clover', 'violet'),
+  bot('rui', 'Rui', 'Procura casa', 'leaf', 'yellow'),
 ]
 
 export const careOrder: Arrangement = { bots: [], groups: [], apps: [], hidden: ['tobias', 'rui'] }
@@ -32,10 +32,11 @@ export const move: FlowRun = {
   step: 2,
   waiting: true,
   steps: [
-    { agentId: 'dora', title: 'Procurar casas no bairro', task: 'Procure casas.', wait: false, ways: [], state: 'done', doneAt: Date.now() - 2 * DAY },
-    { agentId: 'ivo', title: 'Conferir o orçamento', task: 'Confira o orçamento.', wait: false, ways: [], state: 'done', doneAt: Date.now() - DAY },
+    { agentId: 'rui', title: 'Procurar bairros', task: 'Procure bairros.', wait: false, ways: [], state: 'done', doneAt: Date.now() - 4 * DAY },
+    { title: 'Visitar três casas', task: 'Visite três casas.', wait: false, ways: [], state: 'done', doneAt: Date.now() - 2 * DAY },
     { title: 'Escolher a casa', task: 'Escolha a casa.', wait: false, ways: [], state: 'waiting' },
-    { agentId: 'lia', title: 'Marcar a visita', task: 'Marque a visita.', wait: false, ways: [], state: 'next' },
+    { agentId: 'tobias', title: 'Juntar os papéis', task: 'Junte os papéis.', wait: false, ways: [], state: 'next' },
+    { agentId: 'nina', title: 'Marcar o caminhão', task: 'Marque o caminhão.', wait: false, ways: [], state: 'next' },
   ],
 }
 
@@ -51,14 +52,14 @@ export const careConversations: Conversation[] = [
   {
     id: 'promocoes',
     title: 'Promoções no e-mail',
-    agentIds: ['lia'],
+    agentIds: ['ivo'],
     hasOlder: false,
     messages: [
-      { id: 'promocoes-1', at: at(10, 0), text: 'Por que você arquivou aquilo?' },
+      { id: 'promocoes-1', at: at(9, 39), text: 'Por que arquivou esse e-mail?' },
       {
         id: 'promocoes-2',
-        agentId: 'lia',
-        at: at(10, 1),
+        agentId: 'ivo',
+        at: at(9, 40),
         text: 'Porque você ligou a automação “Promoções” no dia 3.',
         adjustments: [{ id: 'porque', setting: 'why:automation:promocoes', name: 'Promoções', after: 'Arquiva o que é propaganda', undone: false }],
       },
@@ -74,11 +75,13 @@ export const careWorkspace: Workspace = {
   agents: careAgents,
   modes: [{ personId: 'owner', advanced: false, assistantId: 'nina' }],
   conversations: [
-    { id: 'mudanca', title: 'Mudar de casa', agentIds: ['dora'], latest: 'Dora espera você', waiting: 0 },
-    { id: 'promocoes', title: 'Promoções no e-mail', agentIds: ['lia'], latest: 'Lia terminou', waiting: 0 },
+    { id: 'mudanca', title: 'Mudar de casa', agentIds: ['dora'], folderId: 'casa', latest: 'Dora espera você', waiting: 0 },
+    { id: 'promocoes', title: 'Promoções no e-mail', agentIds: ['ivo'], latest: 'Ivo terminou', waiting: 0 },
   ],
+  folders: [{ id: 'casa', projectId: 'casa', name: 'Casa' }],
   requests: [],
-  live: [],
+  // One at work, so that pausing has something to tell of.
+  live: [{ conversationId: 'precos', activity: { agentId: 'tobias', state: 'working', since: Date.now() } }],
   runs: [move],
 }
 

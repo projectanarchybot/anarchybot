@@ -16,7 +16,7 @@
   type Props = { workspace: Workspace; onclose: () => void }
   let { workspace, onclose }: Props = $props()
 
-  const LEVELS: readonly Autonomy[] = ['read', 'ask', 'act']
+  const LEVELS: readonly Autonomy[] = ['read', 'careful', 'ask', 'act']
 
   const app = useApp()
   const titleId = $props.id()

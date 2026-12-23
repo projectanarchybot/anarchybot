@@ -52,7 +52,7 @@
     </p>
   </div>
   {#if href}
-    <Button look="strong" class="h-11 px-4" aria-label="{t.adjust.open}: {shown.name}" onclick={() => (location.hash = href)}>
+    <Button class="h-11 px-4" aria-label="{t.adjust.open}: {shown.name}" onclick={() => (location.hash = href)}>
       {t.adjust.open}
     </Button>
   {/if}

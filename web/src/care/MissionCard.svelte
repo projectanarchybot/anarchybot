@@ -31,8 +31,8 @@
   <header class="flex items-center gap-3">
     <Bot agent={lead} size={44} state={theirs ? 'waiting' : 'working'} />
     <div class="min-w-0 flex-1">
-      <h2 class="truncate text-16 leading-[22px] font-semibold">{run.name}</h2>
-      <p class={['truncate text-13 leading-[18px]', theirs && !run.paused ? 'font-medium text-orange-ink' : 'text-muted']} role="status">{status}</p>
+      <h2 class="text-16 leading-[22px] font-semibold [overflow-wrap:anywhere]">{run.name}</h2>
+      <p class={['text-13 leading-[18px]', theirs && !run.paused ? 'font-medium text-orange-ink' : 'text-muted']} role="status">{status}</p>
     </div>
     {#if app.participates}
       <Button class="h-11 px-4" onclick={() => void app.ask({ type: 'pauseRun', runId: run.id, paused: !run.paused })}>

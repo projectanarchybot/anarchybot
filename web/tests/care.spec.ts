@@ -68,7 +68,7 @@ test('a mission shows its plan, is held and goes on', async ({ page }) => {
   await home(page)
   const mission = page.getByRole('region', { name: 'Missão: Mudar de casa' })
   await expect(mission.getByRole('status')).toHaveText('Espera uma decisão sua')
-  await expect(mission.getByRole('listitem')).toHaveCount(4)
+  await expect(mission.getByRole('listitem')).toHaveCount(5)
   await expect(mission.locator('[aria-current="step"]')).toContainText('Sua vez')
 
   await mission.getByRole('button', { name: 'Pausar' }).click()
