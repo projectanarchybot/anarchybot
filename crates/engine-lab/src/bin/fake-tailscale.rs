@@ -42,15 +42,10 @@ fn main() -> io::Result<()> {
             return Ok(());
         }
         ["serve", "status", "--json"] => {
-            let serving = &state["serving"];
-            println!(
-                "{}",
-                if serving.is_null() {
-                    &json!({})
-                } else {
-                    serving
-                }
-            );
+            match &state["serving"] {
+                Value::Null => println!("{{}}"),
+                serving => println!("{serving}"),
+            }
             return Ok(());
         }
         _ if state["denied"] == true => {

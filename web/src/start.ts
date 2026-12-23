@@ -18,7 +18,12 @@ async function connect(): Promise<Connection> {
   }
   const { DemoServer, readScene } = await import('./lib/demo/server')
   const voice = address.get('voice')
-  return new DemoServer(readScene(scene), voice === 'off' || voice === 'on' || voice === 'unable' ? voice : undefined)
+  const places = address.get('places')
+  return new DemoServer(
+    readScene(scene),
+    voice === 'off' || voice === 'on' || voice === 'unable' ? voice : undefined,
+    places === 'on' || places === 'failing' || places === 'missing' ? places : undefined,
+  )
 }
 
 /** The service worker keeps the files of the program, and tells what was clicked in a notice. */

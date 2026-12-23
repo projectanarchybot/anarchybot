@@ -25,6 +25,7 @@ export const groupLooks: Record<CardName, Look> = {
   backup: { icon: more.archive, tone: 'green' },
   pessoas: { icon: 'users', tone: 'violet' },
   acesso: { icon: 'shield', tone: 'orange' },
+  lugar: { icon: 'globe', tone: 'blue' },
   aperto: { icon: more.lifeBuoy, tone: 'green' },
   tema: { icon: more.sunMoon, tone: 'violet' },
   idioma: { icon: more.languages, tone: 'green' },

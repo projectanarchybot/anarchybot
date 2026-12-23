@@ -162,7 +162,8 @@ impl Access {
     /// before.
     pub(crate) fn pair(&self, now: Instant) -> Result<(String, String)> {
         let code = random_code()?;
-        let link = random_hex::<TOKEN_BYTES>()?;
+        // Shorter than the other, so that the drawing of it is easy to read with a camera.
+        let link = random_hex::<LINK_BYTES>()?;
         self.codes().pair = Some(Pair {
             code: code.clone(),
             link: link.clone(),
