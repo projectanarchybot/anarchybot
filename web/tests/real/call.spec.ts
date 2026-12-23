@@ -40,7 +40,7 @@ async function readyToCall(page: Page, server: RealServer): Promise<void> {
   await turnVoiceOn(page, 'Ligar')
 }
 
-const press = (page: Page, name: string) => page.getByRole('button', { name }).click()
+const press = (page: Page, name: string) => page.getByRole('button', { name, exact: true }).click()
 
 test('a call: what is heard, spoken over, muted, minimized, written, a fall of the line and the end', async ({ page }) => {
   test.setTimeout(90_000)
