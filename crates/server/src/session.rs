@@ -12,8 +12,8 @@ use anarchy_core::{
 };
 use anarchy_store::{
     AgentId, BrowserId, Choices, ConnectorId, ConversationId, Engine, ItemFilter, LongView,
-    MessageId, Month, Move, Profile, ProjectId, ProposalAnswer, ProviderId, PushSubscription, Role,
-    RoutineId, StoreError,
+    MessageId, Month, Move, NoticeWay, Profile, ProjectId, ProposalAnswer, ProviderId,
+    PushSubscription, Role, RoutineId, StoreError,
 };
 use axum::extract::ws::{Utf8Bytes, close_code};
 use tokio_util::task::AbortOnDropHandle;
@@ -312,12 +312,39 @@ impl Session {
                 let connected = async move { app.core.connect_telegram(token, language).await };
                 return self.settings_later(request, false, connected);
             }
-            Command::NewTelegramCode => {
-                let done = core.new_telegram_code();
-                return self.settings_later(request, false, ready(done));
-            }
             Command::DisconnectTelegram => {
                 let done = core.disconnect_telegram().await;
+                return self.settings_later(request, false, ready(done));
+            }
+            // And so may WhatsApp.
+            Command::ConnectWhatsapp {
+                token,
+                secret,
+                phone_id,
+                language,
+            } => {
+                let app = Arc::clone(&self.app);
+                let connected = async move {
+                    let core = &app.core;
+                    core.connect_whatsapp(token, secret, &phone_id, language)
+                        .await
+                };
+                return self.settings_later(request, false, connected);
+            }
+            Command::DisconnectWhatsapp => {
+                let done = core.disconnect_whatsapp().await;
+                return self.settings_later(request, false, ready(done));
+            }
+            command @ (Command::NewTelegramCode
+            | Command::NewWhatsappCode
+            | Command::UntieChat { .. }) => {
+                let person = self.who.person.clone();
+                let done = match command {
+                    Command::NewTelegramCode => core.new_chat_code(NoticeWay::Telegram, person),
+                    Command::NewWhatsappCode => core.new_chat_code(NoticeWay::Whatsapp, person),
+                    Command::UntieChat { way } => core.untie_chat(way, person).await,
+                    _ => Ok(()),
+                };
                 return self.settings_later(request, false, ready(done));
             }
             Command::WholeFile {
@@ -1114,6 +1141,10 @@ impl Session {
             | Command::ConnectTelegram { .. }
             | Command::NewTelegramCode
             | Command::DisconnectTelegram
+            | Command::ConnectWhatsapp { .. }
+            | Command::NewWhatsappCode
+            | Command::DisconnectWhatsapp
+            | Command::UntieChat { .. }
             | Command::Terminals
             | Command::OpenTerminal { .. }
             | Command::ResizeTerminal { .. }
@@ -1279,7 +1310,7 @@ impl Session {
             };
             sender.send(reply(
                 request,
-                settings.map(|it| Some(Payload::Settings(it))),
+                settings.map(|it| Some(Payload::Settings(Box::new(it)))),
             ));
         });
     }
@@ -1396,7 +1427,7 @@ impl Session {
         self.app.viewers.end_browser(&id);
         self.app.preview.end_browser(&id);
         let settings = settings::read(&self.app, &self.who, false).await;
-        let done = settings.map(|it| Some(Payload::Settings(it)));
+        let done = settings.map(|it| Some(Payload::Settings(Box::new(it))));
         let ended_itself = done.is_ok() && id == self.who.browser;
         self.tab.send(reply(request, done));
         // Its own tab goes only after it has the answer.

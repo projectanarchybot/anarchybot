@@ -31,6 +31,7 @@ mod groups;
 mod history;
 mod import;
 mod items;
+mod limit;
 mod limits;
 mod live_pages;
 mod logins;
@@ -87,7 +88,7 @@ use anarchy_store::{
     ConversationId, ConversationSummary, DEEPEST, Engine, MessageId, NewMessage, Page, PersonId,
     PersonName, Profile, Project, ProjectId, Sent, Store, StoreError, TurnId, model_of,
 };
-use anarchy_tools::{Fetcher, Http, TELEGRAM_API, text::is_hidden};
+use anarchy_tools::{Fetcher, Http, TELEGRAM_API, WHATSAPP_API, text::is_hidden};
 use tokio::{
     sync::{Mutex, Notify, broadcast, oneshot, watch},
     task::JoinHandle,
@@ -119,12 +120,13 @@ pub use engines::{AccountFolders, Programs};
 pub use error::CoreError;
 pub use event::{Activity, ActivityState, Event};
 pub use items::{ItemInput, forget_sealed};
+pub use limit::Limit;
 pub use live_pages::Visit;
 pub use long::Offer;
 pub use mail::{
     Contact, DraftInput, MailAccountSummary, MailHead, MailList, MailMessage, NewMailAccount,
 };
-pub use notices::{NoticeStatus, TelegramStatus};
+pub use notices::{NoticeStatus, TelegramStatus, WhatsappStatus};
 pub use patience::{Patience, Retries, Summaries};
 pub use providers::ProviderProblem;
 pub use quotas::{AccountLimit, LimitState, WindowLimit};
@@ -205,6 +207,11 @@ pub struct Settings {
     pub limits_asked_every: Duration,
     /// Where the Telegram bot API is asked. Another only to test with.
     pub telegram_api: String,
+    /// Where the WhatsApp Cloud API is asked. Another only to test with.
+    pub whatsapp_api: String,
+    /// Where people open the screen, when the server has an address, for what a chat sends
+    /// there.
+    pub address: Option<String>,
     /// An origin taken for a push service besides those of the browsers, to test with.
     pub push_service: Option<String>,
     pub browsing: Browsing,
@@ -263,6 +270,8 @@ impl Settings {
             connector_stale_after: Duration::from_secs(5 * 60),
             connector_kept_for: Duration::from_secs(10 * 60),
             telegram_api: TELEGRAM_API.to_owned(),
+            whatsapp_api: WHATSAPP_API.to_owned(),
+            address: None,
             push_service: None,
             voice: None,
             tool_runner: None,
@@ -412,8 +421,13 @@ impl Core {
         let people = sync::RwLock::new(store.person_names().await?.into());
         let stop = CancellationToken::new();
         let http = Http::new().map_err(|_| CoreError::Crypto)?;
-        let (notices, happened) =
-            Notices::new(http.clone(), settings.telegram_api, settings.push_service);
+        let (notices, happened) = Notices::new(
+            http.clone(),
+            settings.telegram_api,
+            settings.whatsapp_api,
+            settings.address,
+            settings.push_service,
+        );
         let fetcher = Fetcher::new(settings.public_only).map_err(|_| CoreError::Crypto)?;
         let inner = Arc::new(Inner {
             notices,

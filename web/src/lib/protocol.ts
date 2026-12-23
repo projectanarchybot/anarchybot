@@ -1137,7 +1137,7 @@ export type Backup = {
 /** `by` is whose browser it is, absent for the owner. */
 export type Session = { id: string; name: string; at: number; current?: true; by?: string }
 
-export type NoticeWay = 'push' | 'telegram'
+export type NoticeWay = 'push' | 'telegram' | 'whatsapp'
 
 /** What is worth a notice. */
 export type NoticeKinds = { requests: boolean; answers: boolean; routines: boolean; limit: boolean; reminders: boolean }
@@ -1145,6 +1145,7 @@ export type NoticeKinds = { requests: boolean; answers: boolean; routines: boole
 export type Notices = {
   push: NoticeKinds
   telegram: NoticeKinds
+  whatsapp: NoticeKinds
   /** Whether a notice carries the beginning of what was said. */
   withText: boolean
   /** What a browser subscribes with. */
@@ -1153,6 +1154,15 @@ export type Notices = {
   subscribed: boolean
   /** Absent while no bot is connected. `code` is what to type to it while it is tied to nobody. */
   bot?: { name: string; tied: boolean; code?: string; error?: 'offline' | 'refused' }
+  /** The number of WhatsApp, when one is linked. */
+  number?: {
+    number: string
+    tied: boolean
+    code?: string
+    error?: 'offline' | 'refused'
+    /** What is typed at the service, which only the owner is told. */
+    setup?: { address?: string; check: string; templates: { name: string; text: string }[] }
+  }
 }
 
 /** The terminals this browser has in the project of the tab, the oldest first. */
@@ -1232,7 +1242,7 @@ export type MovePlan = {
   links: number
   unreadable: number
   /** The names of what was sealed with the key that stays. */
-  typedAgain: { secrets: string[]; services: string[]; connectors: string[]; routines: string[]; bot?: string | null; items: string[]; calendars: string[]; mail: string[] }
+  typedAgain: { secrets: string[]; services: string[]; connectors: string[]; routines: string[]; bot?: string | null; number?: string | null; items: string[]; calendars: string[]; mail: string[] }
   needsCode: boolean
 }
 
@@ -1764,6 +1774,10 @@ export type SettingsQuestion =
   | { type: 'connectTelegram'; token: string; language: Language }
   | { type: 'newTelegramCode' }
   | { type: 'disconnectTelegram' }
+  | { type: 'connectWhatsapp'; token: string; secret: string; phoneId: string; language: Language }
+  | { type: 'newWhatsappCode' }
+  | { type: 'disconnectWhatsapp' }
+  | { type: 'untieChat'; way: NoticeWay }
   | { type: 'setTerminal'; on: boolean; code?: string }
 
 /** A command the screen does not wait for: what happened comes back as events. */
@@ -1915,6 +1929,10 @@ export const ANSWERED_IN = {
   connectTelegram: 'settings',
   newTelegramCode: 'settings',
   disconnectTelegram: 'settings',
+  connectWhatsapp: 'settings',
+  newWhatsappCode: 'settings',
+  disconnectWhatsapp: 'settings',
+  untieChat: 'settings',
   newCode: 'code',
   exportPlan: 'exportPlan',
   export: 'link',

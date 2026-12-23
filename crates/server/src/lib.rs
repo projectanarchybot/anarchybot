@@ -40,7 +40,7 @@ use std::{
     time::Duration,
 };
 
-use anarchy_core::{AccountFolders, Core, Settings, Vault, files_in, now};
+use anarchy_core::{AccountFolders, Core, Limit, Settings, Vault, files_in, now};
 use anarchy_platform::{files::create_private_folder, program};
 use anarchy_store::Store;
 use anyhow::{Context, Result, ensure};
@@ -127,6 +127,8 @@ pub struct Config {
     pub ping_every: Duration,
     /// Another address of the Telegram bot API, to test with.
     pub telegram_api: Option<String>,
+    /// Another address of the WhatsApp Cloud API, to test with.
+    pub whatsapp_api: Option<String>,
     /// An origin taken for a push service besides those of the browsers, to test with.
     pub push_service: Option<String>,
     /// The Chromium agents are given. Without one, none of them has a browser.
@@ -148,7 +150,7 @@ pub(crate) struct App {
     moving: Moving,
     /// Where the links made beside the server wait.
     links: PathBuf,
-    calls: calls::Limit,
+    calls: Limit,
     guesses: public::Guesses,
     home: Home,
     screen: Screen,
@@ -221,7 +223,11 @@ impl Server {
         if let Some(api) = config.telegram_api {
             settings.telegram_api = api;
         }
+        if let Some(api) = config.whatsapp_api {
+            settings.whatsapp_api = api;
+        }
         settings.push_service = config.push_service;
+        settings.address = access.is_public().then(|| access.address().to_owned());
         if let Some(files) = config.files {
             settings.files = files;
         }
@@ -303,7 +309,7 @@ impl Server {
             backups: Backups::new(data.join(BACKUPS)),
             moving: Moving::new(moving),
             links: data.join(links::FOLDER),
-            calls: calls::Limit::default(),
+            calls: Limit::new(calls::CALLS_A_MINUTE),
             guesses: public::Guesses::default(),
             home: Home::new(config.home),
             screen,

@@ -63,6 +63,10 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::Voice
         | Command::Waits
         | Command::SetDevice { .. }
+        // Each person ties and unties their own chat, and is shown only what is theirs.
+        | Command::NewTelegramCode
+        | Command::NewWhatsappCode
+        | Command::UntieChat { .. }
         // The order of one's own lists, which changes nothing of the others: who only reads
         // arranges theirs too.
         | Command::Arrange { .. }
@@ -182,13 +186,14 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::Connect { .. }
         | Command::ConnectTelegram { .. }
         | Command::DisconnectTelegram
+        | Command::ConnectWhatsapp { .. }
+        | Command::DisconnectWhatsapp
         | Command::FinishSignIn { .. }
         | Command::Folders { .. }
         | Command::InstallTool { .. }
         | Command::Invite { .. }
         | Command::InviteLink { .. }
         | Command::NewCode
-        | Command::NewTelegramCode
         | Command::OpenTerminal { .. }
         | Command::People
         | Command::PutAccount { .. }
@@ -272,7 +277,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 212);
+        assert_eq!(kinds.len(), 216);
         Ok(())
     }
 }

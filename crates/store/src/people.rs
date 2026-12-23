@@ -3,7 +3,7 @@
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
-use crate::{Browser, BrowserId, InvitationId, PersonId, Role, Store, StoreError, browsers};
+use crate::{Browser, BrowserId, InvitationId, PersonId, Role, Store, StoreError, browsers, chats};
 
 /// Invitations waiting at the same time.
 const MOST_INVITATIONS: u32 = 20;
@@ -314,6 +314,7 @@ impl Store {
             connection.execute("DELETE FROM calendar_feeds WHERE person_id = ?1", [&id])?;
             // Its drafts, what it waited for and what it moved go with it.
             connection.execute("DELETE FROM mail_accounts WHERE person_id = ?1", [&id])?;
+            chats::drop_chats(connection, "person_id = ?1", [&id])?;
             Ok(ended)
         };
         self.writer.write(change).await

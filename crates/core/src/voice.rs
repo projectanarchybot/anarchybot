@@ -40,6 +40,11 @@ impl Inner {
         client.ok_or(CoreError::Voice(Failure::Off.into()))
     }
 
+    /// Whether it was last seen on.
+    pub(crate) fn voice_is_on(&self) -> bool {
+        self.voice.on.load(Ordering::Relaxed)
+    }
+
     /// Asks how it stands, and tells the screens when it came on or went off.
     pub(crate) async fn voice_status(&self) -> Result<Status, CoreError> {
         let status = self.voice_client()?.status().await?;
@@ -109,10 +114,7 @@ impl Core {
     #[must_use]
     pub fn voice_on(&self) -> Option<bool> {
         let voice = &self.inner.voice;
-        voice
-            .client
-            .is_some()
-            .then(|| voice.on.load(Ordering::Relaxed))
+        voice.client.is_some().then(|| self.inner.voice_is_on())
     }
 
     /// Whether what a call needs is there.

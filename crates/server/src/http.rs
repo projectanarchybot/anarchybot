@@ -48,6 +48,8 @@ pub(crate) const HEALTH: &str = "/health";
 pub(crate) const CALL: &str = "/call";
 /// Where a phone subscribes to the things with a date of one person.
 pub(crate) const FEED: &str = "/feed";
+/// Where WhatsApp calls.
+const WHATSAPP: &str = "/whatsapp";
 
 /// What the page of the server may do, for someone at each of its addresses: the preview they
 /// see is the only other origin it may show.
@@ -77,6 +79,7 @@ pub(crate) fn router(app: Arc<App>) -> Router {
         .route(HEAR, post(voice::hear))
         .route("/speak/{id}", get(voice::speak))
         .route("/call/{id}", post(calls::call))
+        .route(WHATSAPP, get(calls::whatsapp_check).post(calls::whatsapp))
         .route("/feed/{file}", get(calls::feed))
         .route(
             "/p/{token}",
@@ -134,14 +137,19 @@ async fn admit(app: &App, request: &mut Request) -> Result<(), Response> {
     let entering = path == SESSION && posting;
     let uploading = [FILES, DOCUMENTS, HEAR].contains(&path) && posting;
     let reading = matches!(*request.method(), Method::GET | Method::HEAD);
-    // A call comes from an outside service, and a subscription from a calendar of a phone, with no
-    // cookie and by whatever name they know the server. Each proves itself with a secret.
+    // A call and what WhatsApp sends come from an outside service, and a subscription from a
+    // calendar of a phone, with no cookie and by whatever name they know the server. Each proves
+    // itself with a secret.
     let under = |route: &str| {
         path.strip_prefix(route)
             .is_some_and(|rest| rest.starts_with('/'))
     };
     // So does whoever has the link of a page, whose routes look at no cookie.
-    if (posting && under(CALL)) || (reading && under(FEED)) || under(PUBLIC) {
+    if (posting && under(CALL))
+        || (reading && under(FEED))
+        || (path == WHATSAPP && (posting || reading))
+        || under(PUBLIC)
+    {
         return Ok(());
     }
     if !(entering || uploading || reading) {

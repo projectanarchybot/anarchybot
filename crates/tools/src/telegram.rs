@@ -1,24 +1,31 @@
 //! What is asked of the Telegram bot API. The token is part of every address it is asked at, so
 //! no error carries an address, nor anything the other side said.
 
-use std::{borrow::Cow, fmt, time::Duration};
+use std::{fmt, time::Duration};
 
 use http_body_util::Full;
-use hyper::{Method, Request, StatusCode, body::Bytes, header};
+use hyper::{Request, StatusCode, body::Bytes};
 use serde::{Deserialize, de::DeserializeOwned};
 use serde_json::{Value, json};
-use tokio::time::timeout;
+use tokio::time::sleep;
 use zeroize::Zeroizing;
 
-use crate::{Address, Http, http::read_body};
+use crate::{
+    Http,
+    chat::{
+        Button, ChatError, Inbound, Messenger, OutFile, Said, SentFile, exchange, form, posted, uri,
+    },
+};
 
 pub const TELEGRAM_API: &str = "https://api.telegram.org";
-/// What one message may have, counted as Telegram counts: in UTF-16 units.
-pub const MESSAGE_LIMIT: usize = 4096;
 
 /// The longest label, in bytes, that sits beside others.
 const ROOM_IN_ROW: usize = 12;
 const ASK: Duration = Duration::from_secs(10);
+/// A file takes longer to send or to fetch.
+const MOVE: Duration = Duration::from_secs(120);
+/// The longest wait asked by Telegram that is waited here before trying once more.
+const LONGEST_WAIT: u64 = 30;
 /// How long Telegram holds a request for updates open when there is none.
 const HOLD_SECONDS: u64 = 30;
 const HOLD: Duration = Duration::from_secs(HOLD_SECONDS + 10);
@@ -26,25 +33,13 @@ const MOST_UPDATES: u32 = 20;
 /// Twenty updates with the longest messages fit.
 const LARGEST_ANSWER: usize = 1024 * 1024;
 const LONGEST_TOKEN: usize = 100;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum TelegramError {
-    #[error("this is not the token of a bot")]
-    BadToken,
-    #[error("Telegram did not answer")]
-    Unreachable,
-    /// The token is not, or no longer, of a bot.
-    #[error("Telegram did not take the token")]
-    Refused,
-    #[error("Telegram did not do it")]
-    Failed,
-}
+const TYPING: Duration = Duration::from_secs(4);
 
 #[derive(Debug, Deserialize)]
-pub struct Update {
-    pub update_id: i64,
-    pub message: Option<Incoming>,
-    pub callback_query: Option<Press>,
+struct Update {
+    update_id: i64,
+    message: Option<Value>,
+    callback_query: Option<Value>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -64,27 +59,77 @@ struct Referred {
     message_id: i64,
 }
 
+#[derive(Debug, Deserialize)]
+struct File {
+    file_id: String,
+    file_name: Option<String>,
+    file_size: Option<u64>,
+}
+
 /// Something written to the bot.
 #[derive(Debug, Deserialize)]
-pub struct Incoming {
+struct Incoming {
+    message_id: Option<i64>,
     chat: Chat,
     from: Option<Person>,
-    pub text: Option<String>,
+    date: Option<i64>,
+    text: Option<String>,
+    caption: Option<String>,
     reply_to_message: Option<Referred>,
+    forward_origin: Option<Value>,
+    forward_date: Option<i64>,
+    /// The same picture in several sizes, the smallest first.
+    #[serde(default)]
+    photo: Vec<File>,
+    voice: Option<File>,
+    audio: Option<File>,
+    video: Option<File>,
+    video_note: Option<File>,
+    document: Option<File>,
 }
 
 impl Incoming {
-    /// The chat and who wrote, when it came from a chat with one person.
-    #[must_use]
-    pub fn private(&self) -> Option<(i64, i64)> {
+    /// What it says, when it came from a chat with one person and says something.
+    fn inbound(mut self, key: String) -> Option<Inbound> {
         let from = self.from.as_ref().filter(|_| self.chat.kind == "private")?;
-        Some((self.chat.id, from.id))
-    }
-
-    /// The message this one replies to.
-    #[must_use]
-    pub fn replied(&self) -> Option<i64> {
-        self.reply_to_message.as_ref().map(|one| one.message_id)
+        let user = from.id.to_string();
+        let voice = self.voice.is_some();
+        let photo = self.photo.pop().map(|file| File {
+            file_name: Some("photo.jpg".to_owned()),
+            ..file
+        });
+        let file = [
+            self.voice.take(),
+            photo,
+            self.document.take(),
+            self.audio.take(),
+            self.video.take(),
+            self.video_note.take(),
+        ]
+        .into_iter()
+        .flatten()
+        .next();
+        let said = match (file, self.text.take()) {
+            (Some(file), _) => Said::File(SentFile {
+                id: file.file_id,
+                name: file.file_name,
+                bytes: file.file_size,
+                voice,
+                caption: self.caption.take().unwrap_or_default(),
+            }),
+            (None, Some(text)) => Said::Text(text),
+            (None, None) => return None,
+        };
+        Some(Inbound {
+            key,
+            chat: self.chat.id.to_string(),
+            user,
+            message_id: self.message_id.map(|id| id.to_string()),
+            replied: self.reply_to_message.map(|one| one.message_id.to_string()),
+            at: self.date.map(|seconds| seconds.saturating_mul(1000)),
+            forwarded: self.forward_origin.is_some() || self.forward_date.is_some(),
+            said,
+        })
     }
 }
 
@@ -96,53 +141,30 @@ struct Under {
 
 /// A button that was pressed.
 #[derive(Debug, Deserialize)]
-pub struct Press {
-    pub id: String,
+struct Press {
+    id: String,
     from: Person,
     message: Option<Under>,
-    pub data: Option<String>,
+    data: Option<String>,
 }
 
 impl Press {
-    /// The chat and who pressed.
-    #[must_use]
-    pub fn by(&self) -> Option<(i64, i64)> {
-        Some((self.message.as_ref()?.chat.id, self.from.id))
+    fn inbound(self, key: String) -> Option<Inbound> {
+        let message = self.message?;
+        Some(Inbound {
+            key,
+            chat: message.chat.id.to_string(),
+            user: self.from.id.to_string(),
+            message_id: Some(message.message_id.to_string()),
+            replied: None,
+            at: None,
+            forwarded: false,
+            said: Said::Press {
+                id: self.id,
+                data: self.data?,
+            },
+        })
     }
-
-    #[must_use]
-    pub fn message_id(&self) -> Option<i64> {
-        self.message.as_ref().map(|message| message.message_id)
-    }
-}
-
-/// A button under a message: what it says, and what comes back when pressed, up to 64 bytes.
-#[derive(Debug)]
-pub struct Button {
-    pub label: Cow<'static, str>,
-    pub data: String,
-}
-
-/// Whether a text goes whole in one message.
-#[must_use]
-pub fn fits(text: &str) -> bool {
-    text.encode_utf16().count() <= MESSAGE_LIMIT
-}
-
-/// A text that goes in one message, ending in an ellipsis when something was left out.
-#[must_use]
-pub fn within_limit(mut text: String) -> String {
-    if fits(&text) {
-        return text;
-    }
-    let mut units = 0;
-    let end = text.char_indices().find_map(|(at, c)| {
-        units += c.len_utf16();
-        (units >= MESSAGE_LIMIT).then_some(at)
-    });
-    text.truncate(end.unwrap_or_default());
-    text.push('…');
-    text
 }
 
 /// One bot, at the address of the API.
@@ -163,7 +185,7 @@ impl Bot {
     /// # Errors
     ///
     /// Fails when the token is not shaped like one, which also keeps it from changing the address.
-    pub fn new(http: Http, api: &str, token: &str) -> Result<Self, TelegramError> {
+    pub fn new(http: Http, api: &str, token: &str) -> Result<Self, ChatError> {
         let shaped = token.len() <= LONGEST_TOKEN
             && token.split_once(':').is_some_and(|(number, secret)| {
                 !number.is_empty()
@@ -174,7 +196,7 @@ impl Bot {
                         .all(|byte| byte.is_ascii_alphanumeric() || b"_-".contains(&byte))
             });
         if !shaped {
-            return Err(TelegramError::BadToken);
+            return Err(ChatError::BadToken);
         }
         Ok(Self {
             http,
@@ -183,51 +205,48 @@ impl Bot {
         })
     }
 
+    fn address(&self, method: &str) -> Zeroizing<String> {
+        Zeroizing::new(format!("{}/bot{}/{method}", self.api, *self.token))
+    }
+
+    async fn once(
+        &self,
+        method: &str,
+        content_type: &str,
+        body: Vec<u8>,
+        wait: Duration,
+    ) -> Result<Value, ChatError> {
+        let request = posted(&self.address(method), None, content_type, body)?;
+        let (status, answer) = exchange(&self.http, request, LARGEST_ANSWER, wait).await?;
+        taken(status, &answer)
+    }
+
+    /// Asks once more when Telegram says to wait a little.
+    async fn send_to(
+        &self,
+        method: &str,
+        content_type: &str,
+        body: Vec<u8>,
+        wait: Duration,
+    ) -> Result<Value, ChatError> {
+        match self.once(method, content_type, body.clone(), wait).await {
+            Err(ChatError::Limited(seconds)) if seconds <= LONGEST_WAIT => {
+                sleep(Duration::from_secs(seconds)).await;
+                self.once(method, content_type, body, wait).await
+            }
+            done => done,
+        }
+    }
+
     async fn ask<T: DeserializeOwned>(
         &self,
         method: &str,
         body: Value,
         wait: Duration,
-    ) -> Result<T, TelegramError> {
-        #[derive(Deserialize)]
-        struct Answer<T> {
-            ok: bool,
-            result: Option<T>,
-        }
-        let address = Zeroizing::new(format!("{}/bot{}/{method}", self.api, *self.token));
-        let address = Address::parse(&address).map_err(|_| TelegramError::Unreachable)?;
-        let request = Request::builder()
-            .method(Method::POST)
-            .uri(address.uri())
-            .header(header::CONTENT_TYPE, "application/json")
-            .body(Full::new(Bytes::from(body.to_string())))
-            .map_err(|_| TelegramError::Failed)?;
-        let asked = async {
-            let response = self
-                .http
-                .send(request)
-                .await
-                .map_err(|_| TelegramError::Unreachable)?;
-            let status = response.status();
-            if matches!(status, StatusCode::UNAUTHORIZED | StatusCode::NOT_FOUND) {
-                return Err(TelegramError::Refused);
-            }
-            let (body, cut) = read_body(response.into_body(), LARGEST_ANSWER)
-                .await
-                .map_err(|_| TelegramError::Unreachable)?;
-            if cut || !status.is_success() {
-                return Err(TelegramError::Failed);
-            }
-            let answer: Answer<T> =
-                serde_json::from_slice(&body).map_err(|_| TelegramError::Failed)?;
-            answer
-                .result
-                .filter(|_| answer.ok)
-                .ok_or(TelegramError::Failed)
-        };
-        timeout(wait, asked)
-            .await
-            .map_err(|_| TelegramError::Unreachable)?
+    ) -> Result<T, ChatError> {
+        let body = body.to_string().into_bytes();
+        let result = self.send_to(method, "application/json", body, wait).await?;
+        serde_json::from_value(result).map_err(|_| ChatError::Failed)
     }
 
     /// The user name of the bot, which also tells whether the token is good.
@@ -235,7 +254,7 @@ impl Bot {
     /// # Errors
     ///
     /// Fails when Telegram does not answer or does not take the token.
-    pub async fn name(&self) -> Result<String, TelegramError> {
+    pub async fn name(&self) -> Result<String, ChatError> {
         #[derive(Deserialize)]
         struct Me {
             username: String,
@@ -244,107 +263,191 @@ impl Bot {
         Ok(me.username)
     }
 
-    /// What arrived from `offset` on, waiting for something when there is nothing. Asking past an
-    /// update confirms it.
+    /// What arrived from `offset` on, waiting for something when there is nothing, each with its
+    /// number. Asking past an update confirms it. One that says nothing of use has no content.
     ///
     /// # Errors
     ///
     /// Fails when Telegram does not answer or does not take the token.
-    pub async fn updates(&self, offset: i64) -> Result<Vec<Update>, TelegramError> {
+    pub async fn updates(&self, offset: i64) -> Result<Vec<(i64, Option<Inbound>)>, ChatError> {
         let body = json!({
             "offset": offset,
             "timeout": HOLD_SECONDS,
             "limit": MOST_UPDATES,
             "allowed_updates": ["message", "callback_query"],
         });
-        self.ask("getUpdates", body, HOLD).await
+        let updates: Vec<Update> = self.ask("getUpdates", body, HOLD).await?;
+        let read = |update: Update| {
+            let key = update.update_id.to_string();
+            let pressed = update
+                .callback_query
+                .and_then(|press| serde_json::from_value::<Press>(press).ok())
+                .and_then(|press| press.inbound(key.clone()));
+            let written = update
+                .message
+                .and_then(|message| serde_json::from_value::<Incoming>(message).ok())
+                .and_then(|message| message.inbound(key));
+            (update.update_id, pressed.or(written))
+        };
+        Ok(updates.into_iter().map(read).collect())
+    }
+}
+
+impl Messenger for Bot {
+    async fn send(&self, chat: &str, text: &str, buttons: &[Button]) -> Result<String, ChatError> {
+        let mut body = plain(chat, text);
+        if let Some(keyboard) = keyboard(buttons) {
+            body["reply_markup"] = keyboard;
+        }
+        let sent: Referred = self.ask("sendMessage", body, ASK).await?;
+        Ok(sent.message_id.to_string())
     }
 
-    /// Sends a message, with no formatting and no preview of the addresses in it: the text comes
-    /// from outside. Returns its number.
-    ///
-    /// # Errors
-    ///
-    /// Fails when Telegram does not answer or refuses it.
-    pub async fn send(
+    async fn rewrite(
         &self,
-        chat: i64,
+        chat: &str,
+        message_id: &str,
         text: &str,
         buttons: &[Button],
-    ) -> Result<i64, TelegramError> {
-        #[derive(Deserialize)]
-        struct Sent {
-            message_id: i64,
-        }
+    ) -> Result<Option<String>, ChatError> {
         let mut body = plain(chat, text);
-        if !buttons.is_empty() {
-            let written =
-                |button: &Button| json!({"text": button.label, "callback_data": button.data});
-            let row: Vec<_> = buttons.iter().map(written).collect();
-            // Three or more, when long, would be cut side by side: each gets a row of its own.
-            let long = buttons
-                .iter()
-                .any(|button| button.label.len() > ROOM_IN_ROW);
-            let rows: Vec<_> = match buttons.len() > 2 && long {
-                true => row.into_iter().map(|button| vec![button]).collect(),
-                false => vec![row],
-            };
-            body["reply_markup"] = json!({"inline_keyboard": rows});
+        body["message_id"] = number(message_id)?;
+        if let Some(keyboard) = keyboard(buttons) {
+            body["reply_markup"] = keyboard;
         }
-        let sent: Sent = self.ask("sendMessage", body, ASK).await?;
-        Ok(sent.message_id)
+        self.ask::<Value>("editMessageText", body, ASK).await?;
+        Ok(None)
     }
 
-    /// Changes a message, which also takes its buttons away.
-    ///
-    /// # Errors
-    ///
-    /// Fails when Telegram does not answer or refuses it.
-    pub async fn edit(&self, chat: i64, message_id: i64, text: &str) -> Result<(), TelegramError> {
-        let mut body = plain(chat, text);
-        body["message_id"] = message_id.into();
-        self.ask::<Value>("editMessageText", body, ASK).await?;
+    async fn retract(&self, chat: &str, message_id: &str) -> Result<(), ChatError> {
+        let body = json!({"chat_id": number(chat)?, "message_id": number(message_id)?});
+        self.ask::<Value>("deleteMessage", body, ASK).await?;
         Ok(())
     }
 
-    /// # Errors
-    ///
-    /// Fails when Telegram does not answer or refuses it.
-    pub async fn remove_buttons(&self, chat: i64, message_id: i64) -> Result<(), TelegramError> {
-        let body = json!({"chat_id": chat, "message_id": message_id});
+    async fn unbutton(&self, chat: &str, message_id: &str) -> Result<(), ChatError> {
+        let body = json!({"chat_id": number(chat)?, "message_id": number(message_id)?});
         self.ask::<Value>("editMessageReplyMarkup", body, ASK)
             .await?;
         Ok(())
     }
 
-    /// # Errors
-    ///
-    /// Fails when Telegram does not answer or refuses it.
-    pub async fn delete(&self, chat: i64, message_id: i64) -> Result<(), TelegramError> {
-        let body = json!({"chat_id": chat, "message_id": message_id});
-        self.ask::<Value>("deleteMessage", body, ASK).await?;
-        Ok(())
-    }
-
-    /// Ends the waiting of a pressed button, saying something when there is something to say.
-    ///
-    /// # Errors
-    ///
-    /// Fails when Telegram does not answer or refuses it.
-    pub async fn acknowledge(
+    /// Ends the waiting of the pressed button.
+    async fn acknowledge(
         &self,
+        _: &str,
         press_id: &str,
         said: Option<&str>,
-    ) -> Result<(), TelegramError> {
+    ) -> Result<(), ChatError> {
         let body = json!({"callback_query_id": press_id, "text": said});
         self.ask::<Value>("answerCallbackQuery", body, ASK).await?;
         Ok(())
     }
+
+    async fn typing(&self, chat: &str, _: Option<&str>) -> Result<(), ChatError> {
+        let body = json!({"chat_id": number(chat)?, "action": "typing"});
+        self.ask::<Value>("sendChatAction", body, ASK).await?;
+        Ok(())
+    }
+
+    fn typing_lasts(&self) -> Duration {
+        TYPING
+    }
+
+    async fn send_file(&self, chat: &str, file: OutFile<'_>) -> Result<String, ChatError> {
+        let (content_type, body) = form(&[("chat_id", chat)], "document", file)?;
+        let sent = self
+            .send_to("sendDocument", &content_type, body, MOVE)
+            .await?;
+        let sent: Referred = serde_json::from_value(sent).map_err(|_| ChatError::Failed)?;
+        Ok(sent.message_id.to_string())
+    }
+
+    async fn fetch(&self, id: &str, limit: usize) -> Result<Vec<u8>, ChatError> {
+        #[derive(Deserialize)]
+        struct Kept {
+            file_path: String,
+        }
+        let kept: Kept = self.ask("getFile", json!({"file_id": id}), ASK).await?;
+        // It goes into an address with the token: nothing in it may lead elsewhere.
+        let path = &kept.file_path;
+        let plain_path = path
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || b"_-./".contains(&byte));
+        if !plain_path || path.contains("..") || path.starts_with('/') {
+            return Err(ChatError::Failed);
+        }
+        let address = Zeroizing::new(format!("{}/file/bot{}/{path}", self.api, *self.token));
+        let request = Request::get(uri(&address)?)
+            .body(Full::new(Bytes::new()))
+            .map_err(|_| ChatError::Failed)?;
+        let (status, body) = exchange(&self.http, request, limit, MOVE).await?;
+        match status {
+            StatusCode::OK => Ok(body),
+            _ => Err(ChatError::Failed),
+        }
+    }
+}
+
+/// What Telegram answered, when it did what was asked.
+fn taken(status: StatusCode, answer: &[u8]) -> Result<Value, ChatError> {
+    #[derive(Default, Deserialize)]
+    struct Parameters {
+        retry_after: Option<u64>,
+    }
+    #[derive(Deserialize)]
+    struct Answer {
+        ok: bool,
+        result: Option<Value>,
+        #[serde(default)]
+        parameters: Parameters,
+    }
+    if matches!(status, StatusCode::UNAUTHORIZED | StatusCode::NOT_FOUND) {
+        return Err(ChatError::Refused);
+    }
+    if status == StatusCode::FORBIDDEN {
+        return Err(ChatError::Blocked);
+    }
+    let answer: Option<Answer> = serde_json::from_slice(answer).ok();
+    if status == StatusCode::TOO_MANY_REQUESTS {
+        let wait = answer.and_then(|answer| answer.parameters.retry_after);
+        return Err(ChatError::Limited(wait.unwrap_or(LONGEST_WAIT)));
+    }
+    answer
+        .filter(|answer| answer.ok && status.is_success())
+        .and_then(|answer| answer.result)
+        .ok_or(ChatError::Failed)
+}
+
+fn number(id: &str) -> Result<Value, ChatError> {
+    let number: i64 = id.parse().map_err(|_| ChatError::Failed)?;
+    Ok(number.into())
 }
 
 /// A message as it is, with nothing in it taken as formatting or looked up.
-fn plain(chat: i64, text: &str) -> Value {
+fn plain(chat: &str, text: &str) -> Value {
+    let chat: Value = chat
+        .parse::<i64>()
+        .map_or_else(|_| chat.into(), Value::from);
     json!({"chat_id": chat, "text": text, "link_preview_options": {"is_disabled": true}})
+}
+
+/// The buttons under a message, when it has some.
+fn keyboard(buttons: &[Button]) -> Option<Value> {
+    if buttons.is_empty() {
+        return None;
+    }
+    let written = |button: &Button| json!({"text": button.label, "callback_data": button.data});
+    let row: Vec<_> = buttons.iter().map(written).collect();
+    // Three or more, when long, would be cut side by side: each gets a row of its own.
+    let long = buttons
+        .iter()
+        .any(|button| button.label.len() > ROOM_IN_ROW);
+    let rows: Vec<_> = match buttons.len() > 2 && long {
+        true => row.into_iter().map(|button| vec![button]).collect(),
+        false => vec![row],
+    };
+    Some(json!({"inline_keyboard": rows}))
 }
 
 #[cfg(test)]
@@ -374,19 +477,54 @@ mod tests {
 
         let error = bot.name().await.err();
 
-        assert_eq!(error, Some(TelegramError::Unreachable));
+        assert_eq!(error, Some(ChatError::Unreachable));
         let said = format!("{error:?} {bot:?}");
         assert!(!said.contains("TOPSECRET"), "{said}");
         Ok(())
     }
 
     #[test]
-    fn a_long_text_is_cut_at_the_limit_of_a_message() {
-        let long = "𝄞".repeat(MESSAGE_LIMIT);
-        let cut = within_limit(long);
+    fn a_refusal_says_why() {
+        let answer = |status, body: &str| taken(status, body.as_bytes()).err();
+        assert_eq!(
+            answer(StatusCode::FORBIDDEN, "{}"),
+            Some(ChatError::Blocked)
+        );
+        assert_eq!(
+            answer(
+                StatusCode::TOO_MANY_REQUESTS,
+                r#"{"ok":false,"parameters":{"retry_after":7}}"#
+            ),
+            Some(ChatError::Limited(7))
+        );
+        assert_eq!(
+            answer(StatusCode::OK, r#"{"ok":false}"#),
+            Some(ChatError::Failed)
+        );
+    }
 
-        assert!(fits(&cut) && cut.ends_with('…'));
-        assert_eq!(cut.encode_utf16().count(), MESSAGE_LIMIT - 1);
-        assert_eq!(within_limit("curto".to_owned()), "curto");
+    #[test]
+    fn what_arrives_is_read_whatever_its_kind() -> Result<()> {
+        let read = |message: Value| -> Result<Option<Inbound>> {
+            let message: Incoming = serde_json::from_value(message)?;
+            Ok(message.inbound("7".to_owned()))
+        };
+        let from = json!({"id": 5});
+        let chat = json!({"id": 5, "type": "private"});
+        let photo = json!({
+            "from": from, "chat": chat, "caption": "olha",
+            "photo": [{"file_id": "small"}, {"file_id": "big", "file_size": 9}],
+        });
+        let said = read(photo)?.map(|one| one.said);
+        assert!(
+            matches!(&said, Some(Said::File(file)) if file.id == "big" && file.caption == "olha"),
+            "{said:?}"
+        );
+        let forwarded = json!({"from": from, "chat": chat, "text": "x", "forward_date": 1});
+        assert!(read(forwarded)?.is_some_and(|one| one.forwarded));
+        let group = json!({"from": from, "chat": {"id": -1, "type": "group"}, "text": "x"});
+        assert_eq!(read(group)?, None);
+        assert_eq!(read(json!({"from": from, "chat": chat}))?, None);
+        Ok(())
     }
 }

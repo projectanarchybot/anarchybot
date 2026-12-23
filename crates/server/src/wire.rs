@@ -440,8 +440,22 @@ pub(crate) enum Command {
         token: Secret,
         language: Language,
     },
+    /// A code for the chat of whoever asks, as the next one.
     NewTelegramCode,
     DisconnectTelegram,
+    ConnectWhatsapp {
+        token: Secret,
+        secret: Secret,
+        #[serde(rename = "phoneId")]
+        phone_id: String,
+        language: Language,
+    },
+    NewWhatsappCode,
+    DisconnectWhatsapp,
+    /// Unties the chat of whoever asks.
+    UntieChat {
+        way: NoticeWay,
+    },
     RemoveAttachment {
         conversation_id: ConversationId,
         id: AttachmentId,
@@ -1074,7 +1088,7 @@ pub(crate) enum Payload {
     Handoffs(Vec<Handoff>),
     Topics(Vec<Topic>),
     Proposals(Vec<Profile>),
-    Settings(Settings),
+    Settings(Box<Settings>),
     AccountLimits(Vec<AccountLimit>),
     Voice(VoiceStatus),
     Tools(Tools),
@@ -1283,6 +1297,16 @@ fn is_no_part(percent: &u8) -> bool {
     *percent == 0
 }
 
+/// How the chat of who asks stands with one service.
+#[derive(Debug, Serialize)]
+pub(crate) struct ChatInfo {
+    pub(crate) tied: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) code: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) error: Option<ConnectorError>,
+}
+
 /// How the notices stand, for the browser asking.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -1293,16 +1317,42 @@ pub(crate) struct NoticeInfo {
     pub(crate) subscribed: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) bot: Option<BotInfo>,
+    /// The number of WhatsApp, when one is linked.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) number: Option<NumberInfo>,
 }
 
 #[derive(Debug, Serialize)]
 pub(crate) struct BotInfo {
     pub(crate) name: String,
-    pub(crate) tied: bool,
+    #[serde(flatten)]
+    pub(crate) chat: ChatInfo,
+}
+
+#[derive(Debug, Serialize)]
+pub(crate) struct NumberInfo {
+    pub(crate) number: String,
+    #[serde(flatten)]
+    pub(crate) chat: ChatInfo,
+    /// What the owner types at the service. Only they are told.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) code: Option<String>,
+    pub(crate) setup: Option<NumberSetup>,
+}
+
+#[derive(Debug, Serialize)]
+pub(crate) struct NumberSetup {
+    /// Where the service is to call, when the server has an address.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) error: Option<ConnectorError>,
+    pub(crate) address: Option<String>,
+    pub(crate) check: String,
+    pub(crate) templates: [Template; 2],
+}
+
+/// A message to have approved beforehand.
+#[derive(Debug, Serialize)]
+pub(crate) struct Template {
+    pub(crate) name: &'static str,
+    pub(crate) text: &'static str,
 }
 
 #[derive(Debug, Serialize)]

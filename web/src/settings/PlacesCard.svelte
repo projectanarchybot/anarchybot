@@ -11,6 +11,7 @@
   import ItemRow from './ItemRow.svelte'
   import SettingsCard from './SettingsCard.svelte'
   import TelegramDialog from './TelegramDialog.svelte'
+  import WhatsappDialog from './WhatsappDialog.svelte'
 
   type Props = { notices: Notices; sessions: Session[] }
   let { notices, sessions }: Props = $props()
@@ -19,12 +20,22 @@
   const asking = new Asking()
 
   let support = $state(pushSupport())
-  let connecting = $state(false)
+  let connecting = $state<'telegram' | 'whatsapp'>()
 
   const here = $derived(sessions.find((session) => session.current)?.name ?? '')
   const bot = $derived(notices.bot)
   const botDetail = $derived(
     !bot ? t.notices.notConnected : bot.error ? t.notices.errors[bot.error] : bot.tied ? t.notices.chatWith(bot.name) : t.notices.waitingCode,
+  )
+  const number = $derived(notices.number)
+  const numberDetail = $derived(
+    !number
+      ? t.notices.notConnected
+      : number.error
+        ? t.notices.numberErrors[number.error]
+        : number.tied
+          ? t.notices.chatWithNumber(number.number)
+          : t.notices.waitingCode,
   )
 
   async function turn(on: boolean) {
@@ -41,6 +52,18 @@
   }
 </script>
 
+{#snippet chatRow(title: string, detail: string, link: { tied: boolean; error?: string } | undefined, onopen: () => void)}
+  <ItemRow {title} {detail} wrong={link?.error !== undefined} {onopen}>
+    {#snippet end()}
+      {#if link?.tied && !link.error}
+        <Tag tone="green"><span class="size-1.5 rounded-full bg-green" aria-hidden="true"></span>{t.models.connected}</Tag>
+      {:else if !link}
+        <Button class="h-9 px-3.5 max-mid:h-11" onclick={onopen}>{t.notices.connect}</Button>
+      {/if}
+    {/snippet}
+  </ItemRow>
+{/snippet}
+
 <SettingsCard group="onde">
   {#if asking.failure}<Alert>{asking.failure}</Alert>{/if}
   <ul class="flex flex-col gap-2">
@@ -53,21 +76,19 @@
         />
       {/snippet}
     </ItemRow>
-    {#if app.owns}
-      <ItemRow title="Telegram" detail={botDetail} wrong={bot?.error !== undefined} onopen={() => (connecting = true)}>
-        {#snippet end()}
-          {#if bot?.tied && !bot.error}
-            <Tag tone="green"><span class="size-1.5 rounded-full bg-green" aria-hidden="true"></span>{t.models.connected}</Tag>
-          {:else if !bot}
-            <Button class="h-9 px-3.5 max-mid:h-11" onclick={() => (connecting = true)}>{t.notices.connect}</Button>
-          {/if}
-        {/snippet}
-      </ItemRow>
+    <!-- Whoever is not the owner sees what is already connected, to tie their own chat. -->
+    {#if app.owns || bot}
+      {@render chatRow('Telegram', botDetail, bot, () => (connecting = 'telegram'))}
+    {/if}
+    {#if number || (app.owns && app.advanced)}
+      {@render chatRow('WhatsApp', numberDetail, number, () => (connecting = 'whatsapp'))}
     {/if}
   </ul>
   {#if app.owns}<p class="text-13 text-muted">{t.notices.answerThere}</p>{/if}
 </SettingsCard>
 
-{#if connecting}
-  <TelegramDialog {bot} onclose={() => (connecting = false)} />
+{#if connecting === 'telegram'}
+  <TelegramDialog {bot} onclose={() => (connecting = undefined)} />
+{:else if connecting === 'whatsapp'}
+  <WhatsappDialog {number} onclose={() => (connecting = undefined)} />
 {/if}

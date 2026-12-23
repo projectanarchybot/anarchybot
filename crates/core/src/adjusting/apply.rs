@@ -36,8 +36,11 @@ const APP_CLOSED: CoreError =
     CoreError::Invalid("this is of the device: it only changes with the app open on it");
 const EVERY_DAY: [u8; 7] = [1, 2, 3, 4, 5, 6, 7];
 /// The ways and the kinds of notice, as `which` writes them.
-pub(super) const WAYS: [(&str, NoticeWay); 2] =
-    [("push", NoticeWay::Push), ("telegram", NoticeWay::Telegram)];
+pub(super) const WAYS: [(&str, NoticeWay); 3] = [
+    ("push", NoticeWay::Push),
+    ("telegram", NoticeWay::Telegram),
+    ("whatsapp", NoticeWay::Whatsapp),
+];
 pub(super) const KINDS: [&str; 5] = ["requests", "answers", "routines", "spending", "reminders"];
 
 pub(super) fn switched(on: bool) -> &'static str {
@@ -63,7 +66,7 @@ fn notice(target: Option<&str>) -> Result<(NoticeWay, &str), CoreError> {
         KINDS.contains(&kind).then_some((*way, kind))
     });
     found.ok_or(CoreError::Invalid(
-        "say which notice: push or telegram, then a dot and requests, answers, routines, \
+        "say which notice: push, telegram or whatsapp, then a dot and requests, answers, routines, \
          spending or reminders",
     ))
 }
@@ -95,7 +98,7 @@ fn days_as_text(days: &[u8]) -> String {
 
 impl Inner {
     /// A handle on the whole team, for the functions the screen calls.
-    pub(super) fn as_core(self: &Arc<Self>) -> Core {
+    pub(crate) fn as_core(self: &Arc<Self>) -> Core {
         Core {
             inner: Arc::clone(self),
             stop: None,
@@ -132,6 +135,7 @@ impl Inner {
         let kinds = match way {
             NoticeWay::Push => preferences.push,
             NoticeWay::Telegram => preferences.telegram,
+            NoticeWay::Whatsapp => preferences.whatsapp,
         };
         Ok((way, kind, kinds))
     }

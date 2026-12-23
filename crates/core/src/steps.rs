@@ -28,6 +28,9 @@ impl Draft<'_> {
             call.id.clone(),
             (step.clone(), Instant::now(), message_id.clone()),
         );
+        if let Action::Write { paths } = &call.action {
+            self.writing.insert(call.id.clone(), paths.clone());
+        }
         self.put_step(message_id, step).await;
     }
 
@@ -45,7 +48,26 @@ impl Draft<'_> {
         attached.map_or_else(|| target_of(call, self.folder()), str::to_owned)
     }
 
+    /// Keeps which files a step wrote, of those inside where the agent works.
+    fn keep_written(&mut self, paths: &[String]) {
+        let folder = self.folder();
+        let Some(root) = resolve(folder, ".") else {
+            return;
+        };
+        for path in paths {
+            let inside = resolve(folder, path).filter(|path| path.starts_with(&root));
+            if let Some(path) = inside.filter(|path| !self.made.contains(path)) {
+                self.made.push(path);
+            }
+        }
+    }
+
     pub(crate) async fn end_step(&mut self, id: &str, ok: bool, changes: Option<LineChanges>) {
+        if let Some(paths) = self.writing.remove(id)
+            && ok
+        {
+            self.keep_written(&paths);
+        }
         let Some((step, began, message_id)) = self.steps.get_mut(id) else {
             return;
         };

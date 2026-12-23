@@ -182,8 +182,10 @@ fn say(plan: &Plan) {
             println!("To type again. {what}: {}", names.join(", "));
         }
     }
-    if let Some(bot) = &typed.bot {
-        println!("To connect again. Telegram: {bot}");
+    for (what, name) in [("Telegram", &typed.bot), ("WhatsApp", &typed.number)] {
+        if let Some(name) = name {
+            println!("To connect again. {what}: {name}");
+        }
     }
 }
 
@@ -317,6 +319,7 @@ fn config(mut args: impl Iterator<Item = OsString>) -> Result<Config> {
         search_tools,
         ping_every: PING_EVERY,
         telegram_api: None,
+        whatsapp_api: None,
         push_service: None,
     })
 }

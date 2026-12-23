@@ -129,8 +129,8 @@ impl Setting {
             Self::Notices => row(
                 Now,
                 Owner,
-                "on|off; which: push|telegram . requests|answers|routines|spending|reminders",
-                "aviso avisos notificação notificações notice notification telegram",
+                "on|off; which: push|telegram|whatsapp . requests|answers|routines|spending|reminders",
+                "aviso avisos notificação notificações notice notification telegram whatsapp",
             ),
             Self::NoticeText => row(Now, Owner, "on|off", "aviso texto notice text notificação"),
             Self::Quiet => row(

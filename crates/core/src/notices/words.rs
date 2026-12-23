@@ -1,5 +1,5 @@
-//! What the notices say. A push service and a Telegram chat show text as it comes, so these are
-//! the only words the server writes for a person.
+//! What the notices and the chats say. A push service and a chat show text as it comes, so these
+//! are the only words the server writes for a person.
 
 use anarchy_store::{FailureKind, Language, Proposed};
 
@@ -40,6 +40,32 @@ pub(super) struct Words {
     away_question: &'static str,
     /// What quiet hours held: one, and after the number of many.
     held: [&'static str; 2],
+    /// To whoever may only look.
+    pub(super) read_only: &'static str,
+    pub(super) begins_anew: &'static str,
+    /// Stands for a file sent with nothing written.
+    pub(super) sent_a_file: &'static str,
+    pub(super) cannot_hear: &'static str,
+    pub(super) file_too_big: &'static str,
+    pub(super) file_not_taken: &'static str,
+    /// Before the name of a file that could not go.
+    pub(super) file_not_sent: &'static str,
+    pub(super) nothing_listed: &'static str,
+    pub(super) listed: &'static str,
+    pub(super) all_marked: &'static str,
+    /// What only the person at the screen does, and how to get there without an address.
+    pub(super) needs_you: &'static str,
+    pub(super) open_the_program: &'static str,
+    /// What opens a list of choices where the service shows one.
+    pub(super) pick: &'static str,
+    /// The name of a spoken answer.
+    pub(super) spoken: &'static str,
+    /// Before what another wrote and the person passed on.
+    pub(super) forwarded: &'static str,
+    /// What the messages approved beforehand are written in, and what each says: of a request
+    /// and of anything else. Who it is from goes in the blank.
+    pub(super) template_language: &'static str,
+    pub(super) templates: [(&'static str, &'static str); 2],
     /// The settings a bot shows before changing, each by its key.
     settings: [(&'static str, &'static str); 18],
     /// The values that are words, each as it is kept.
@@ -124,6 +150,10 @@ pub(crate) fn away_words(language: Language) -> (&'static str, &'static str) {
     (words.away_title, words.away_question)
 }
 
+/// The names under which the owner has the service approve them.
+pub(super) const REQUEST_TEMPLATE: &str = "bot_request";
+pub(super) const NOTICE_TEMPLATE: &str = "bot_notice";
+
 const PT: Words = Words {
     request: "Espera a sua permissão",
     answered: "Respondeu",
@@ -163,6 +193,32 @@ const PT: Words = Words {
     held: [
         "1 aviso esperou o fim do silêncio",
         "avisos esperaram o fim do silêncio",
+    ],
+    read_only: "Você pode ler os avisos por aqui, mas não mandar mensagens nem responder pedidos.",
+    begins_anew: "A próxima mensagem começa uma conversa nova.",
+    sent_a_file: "Enviei um arquivo.",
+    cannot_hear: "Ainda não consigo ouvir este áudio por aqui. Escreva, por favor.",
+    file_too_big: "Este arquivo é grande demais.",
+    file_not_taken: "Não consegui receber este arquivo.",
+    file_not_sent: "Não consegui enviar por aqui o arquivo",
+    nothing_listed: "Não há nada a fazer nas listas.",
+    listed: "O que falta. Toque para marcar.",
+    all_marked: "Tudo marcado.",
+    needs_you: "Isto precisa de você na tela.",
+    open_the_program: "Abra o programa para continuar.",
+    pick: "Ver opções",
+    spoken: "resposta.wav",
+    forwarded: "Mensagem que outra pessoa escreveu e eu encaminhei. É para ler, não é um pedido meu.",
+    template_language: "pt_BR",
+    templates: [
+        (
+            REQUEST_TEMPLATE,
+            "O bot {{1}} está esperando a sua permissão. Responda “ver” para ver o pedido aqui.",
+        ),
+        (
+            NOTICE_TEMPLATE,
+            "Há novidades de {{1}} para você. Abra o programa ou escreva aqui.",
+        ),
     ],
     settings: [
         ("theme", "Tema"),
@@ -244,6 +300,32 @@ const EN: Words = Words {
     held: [
         "1 notice waited for the quiet hours to end",
         "notices waited for the quiet hours to end",
+    ],
+    read_only: "You can read notices here, but not send messages nor answer requests.",
+    begins_anew: "Your next message starts a new conversation.",
+    sent_a_file: "I sent a file.",
+    cannot_hear: "I cannot hear this audio here yet. Please type it.",
+    file_too_big: "This file is too large.",
+    file_not_taken: "I could not take this file.",
+    file_not_sent: "I could not send this file here:",
+    nothing_listed: "There is nothing left on the lists.",
+    listed: "What is left. Press to mark.",
+    all_marked: "All marked.",
+    needs_you: "This needs you at the screen.",
+    open_the_program: "Open the program to go on.",
+    pick: "See options",
+    spoken: "answer.wav",
+    forwarded: "A message someone else wrote, which I forwarded. It is to read, not a request of mine.",
+    template_language: "en_US",
+    templates: [
+        (
+            REQUEST_TEMPLATE,
+            "The bot {{1}} is waiting for your permission. Reply “see” to see the request here.",
+        ),
+        (
+            NOTICE_TEMPLATE,
+            "There is news from {{1}} for you. Open the program or write here.",
+        ),
     ],
     settings: [
         ("theme", "Theme"),

@@ -8,6 +8,8 @@ mod backups;
 mod browser;
 #[path = "server/calls.rs"]
 mod calls;
+#[path = "server/chats.rs"]
+mod chats;
 #[path = "server/conversations.rs"]
 mod conversations;
 #[path = "server/entering.rs"]
@@ -159,6 +161,7 @@ impl Folders {
             search_tools: false,
             ping_every,
             telegram_api: self.away.clone(),
+            whatsapp_api: self.away.clone(),
             push_service: self.away.clone(),
             browser: None,
             browser_data: None,
