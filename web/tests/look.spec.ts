@@ -15,6 +15,7 @@ import { publicCopy } from './publicCopy'
 import { signedOut } from './signedOut'
 import { shareBill } from './sharing'
 import { composer, QUIET, say } from './steer'
+import { chooseIn, messageOf } from './talk'
 import { answeredAloud, holdMic, recorded, TALK, VOICE } from './talking'
 
 const phone = { width: 390, height: 844 }
@@ -764,6 +765,43 @@ screens.push(
   { name: 'paginas-vazia', path: '/?scene=still#/paginas' },
   { name: 'paginas-publica', path: '/p/demo', setup: (page) => publicCopy(page), prepare: titled },
   { name: 'celular-paginas-publica', path: '/p/demo', size: phone, setup: (page) => publicCopy(page), prepare: titled },
+)
+
+/** What can be done with a message, as its drawing shows it. */
+const talk = (name: string, conversation: string, more: Partial<Screen> = {}): Screen => ({
+  name,
+  path: `/?scene=talk#/conversa/${conversation}`,
+  setup: atDrawingHour,
+  expected: /Failed to load resource/,
+  ...more,
+})
+const linkShown = (page: Page) => expect(page.getByRole('link', { name: /Boa Viagem/ })).toBeVisible()
+const messageMenu = async (page: Page) => {
+  await chooseIn(page, messageOf(page, 'd1'), 'Reagir com 👍')
+  await messageOf(page, 'd1').getByRole('button', { name: 'Mais', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Responder a esta' })).toBeVisible()
+}
+const quoting = async (page: Page) => {
+  await chooseIn(page, messageOf(page, 'v2'), 'Responder a esta')
+  await write('Quanto dá a diferença com café?')(page)
+}
+const stopping = async (page: Page) => {
+  await write('Só o hotel, sem passagem')(page)
+  await expect(page.getByRole('button', { name: 'Parar e mandar este' })).toBeVisible()
+}
+
+screens.push(
+  ...[
+    { name: 'conversa-acoes', size: undefined },
+    { name: 'tablet-conversa-acoes', size: tablet },
+    { name: 'celular-conversa-acoes', size: phone },
+  ].map(({ name, size }) => talk(name, 'viagem', { size, prepare: linkShown })),
+  talk('conversa-menu-mensagem', 'dentista', { prepare: messageMenu }),
+  talk('celular-conversa-menu-mensagem', 'dentista', { size: phone, prepare: messageMenu }),
+  talk('conversa-citar', 'viagem', { prepare: quoting }),
+  talk('celular-conversa-citar', 'viagem', { size: phone, prepare: quoting }),
+  talk('conversa-parar-mandar', 'precos', { prepare: stopping }),
+  talk('celular-conversa-parar-mandar', 'precos', { size: phone, prepare: stopping }),
 )
 
 /** Takes the picture of what is on the page and finds what is wrong with it. */
