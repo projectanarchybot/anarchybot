@@ -64,14 +64,8 @@ impl Session {
         }
     }
 
-    /// Turning an address on takes the code from anyone, as it opens the server to more.
     fn turn(&self, request: u64, address: Address, on: bool, code: Option<String>) {
-        let allowed = if on {
-            self.proven(code)
-        } else {
-            self.prove(code)
-        };
-        match allowed {
+        match self.allowed_to_turn(on, code) {
             Ok(()) => self.places_later(request, Some((address, on))),
             Err(refused) => self.answer(request, Err(refused)),
         }

@@ -429,15 +429,7 @@ async fn a_change_asked_on_telegram_works_the_same() -> Result<()> {
         .done(json!({"type": "setKey", "engine": "claude", "key": key}))
         .await?;
     let (lia, id) = (new_id(), new_id());
-    let persona = json!({"callsMe": "", "manner": "close", "length": "medium", "remember": "",
-        "subjects": []});
-    team.tab
-        .done(json!({
-            "type": "startAssistant", "agentId": lia, "conversationId": id,
-            "messageId": new_id(), "name": "Lia", "shape": "arch", "color": "blue",
-            "persona": persona, "greeting": "Oi",
-        }))
-        .await?;
+    team.tab.done(start_assistant(&lia, &id)).await?;
     // What is told of a conversation is where the chat writes to.
     team.tab.done(send(&id, "echo oi")).await?;
     fake.called("sendMessage", 2).await?;

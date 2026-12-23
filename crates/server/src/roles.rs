@@ -191,7 +191,10 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::RemoveRule { .. }
         | Command::UndoDeed { .. }
         | Command::WriteFrom { .. }
-        | Command::WaitReset { .. } => Role::Member,
+        | Command::WaitReset { .. }
+        // One's own first bot, which someone invited makes too, or leaves for later.
+        | Command::StartAssistant { .. }
+        | Command::BotLater => Role::Member,
         // The accounts, the keys, the money, the computer and the people.
         Command::AccountLimits
         | Command::AddProject { .. }
@@ -199,7 +202,12 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::ExportPlan
         | Command::Export { .. }
         | Command::AddBot { .. }
-        | Command::StartAssistant { .. }
+        | Command::Computer
+        | Command::Care
+        | Command::SetAutostart { .. }
+        | Command::SetBotsFolder { .. }
+        | Command::Prepare { .. }
+        | Command::SetDailyBackup { .. }
         | Command::CloseTerminal { .. }
         | Command::Connect { .. }
         | Command::ConnectTelegram { .. }
@@ -300,7 +308,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 244);
+        assert_eq!(kinds.len(), 251);
         Ok(())
     }
 }

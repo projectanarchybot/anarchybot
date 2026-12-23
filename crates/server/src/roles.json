@@ -173,7 +173,9 @@
     {"type": "keepDocument", "attachmentId": "a"},
     {"type": "documentFiles"},
     {"type": "removeSkill", "id": "a"},
-    {"type": "refuseSkillProposal", "id": "a"}
+    {"type": "refuseSkillProposal", "id": "a"},
+    {"type": "startAssistant", "agentId": "a", "conversationId": "a", "messageId": "a", "ready": null, "name": "a", "role": "a", "instructions": "a", "shape": "arch", "color": "blue", "greeting": "x"},
+    {"type": "botLater"}
   ],
   "owner": [
     {"type": "voiceInstall"},
@@ -181,7 +183,6 @@
     {"type": "voiceRemove"},
     {"type": "addBot", "agentId": "a", "ready": null, "name": "a", "role": "a", "instructions": "a", "shape": "arch", "color": "blue"},
     {"type": "setPersona", "persona": {"callsMe": "", "manner": "close", "length": "medium", "remember": "", "subjects": []}},
-    {"type": "startAssistant", "agentId": "a", "conversationId": "a", "messageId": "a", "name": "a", "shape": "arch", "color": "blue", "persona": {"callsMe": "", "manner": "close", "length": "medium", "remember": "", "subjects": []}, "greeting": "x"},
     {"type": "setLimit", "limitUsd": null},
     {"type": "setDayLimit", "limitUsd": null},
     {"type": "setKeptPercent", "percent": 0},
@@ -244,6 +245,12 @@
     {"type": "setPrivate", "on": false},
     {"type": "setNetwork", "on": false},
     {"type": "pair"},
+    {"type": "computer"},
+    {"type": "care"},
+    {"type": "setAutostart", "on": false},
+    {"type": "setBotsFolder", "path": "a"},
+    {"type": "prepare", "step": 1},
+    {"type": "setDailyBackup", "on": true},
     {"type": "disconnectTelegram"},
     {"type": "connectWhatsapp", "token": "t", "secret": "s", "phoneId": "1", "language": "pt"},
     {"type": "disconnectWhatsapp"},

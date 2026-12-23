@@ -1,0 +1,177 @@
+//! What the preparing of the server and the settings ask about its computer: what it has, and
+//! what keeps the program running on it.
+
+use std::{env, ffi::OsString, io, iter, path::Path, path::PathBuf, sync::Arc, time::Duration};
+
+use anarchy_core::CoreError;
+use anarchy_platform::{machine, program};
+use serde::Serialize;
+use tokio::{
+    net::TcpStream,
+    task::{JoinSet, spawn_blocking},
+    time::timeout,
+};
+
+use crate::{
+    App,
+    desk::Refused,
+    session::{Session, reply},
+    wire::{Command, Payload, Reason},
+};
+
+/// What is reached to tell whether there is internet: where the accounts are. Nothing is sent.
+pub const INTERNET: [&str; 2] = ["api.anthropic.com:443", "api.openai.com:443"];
+const REACH_IN: Duration = Duration::from_secs(4);
+
+/// The program as it starts with the computer.
+#[derive(Debug, Clone)]
+pub struct Autostart {
+    pub program: PathBuf,
+    /// What it is run with, besides what it reads by itself.
+    pub options: Vec<OsString>,
+}
+
+impl Autostart {
+    /// Starts it when the person signs in, or no longer does.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the system does not take it.
+    pub fn turn(&self, on: bool) -> io::Result<()> {
+        let told = |word: &str| -> Vec<OsString> {
+            let options = self.options.iter().cloned();
+            iter::once(word.into()).chain(options).collect()
+        };
+        program::autostart(on, &self.program, &told("start"), &told("stop"))
+    }
+}
+
+#[derive(Debug, Serialize)]
+pub(crate) struct Computer {
+    /// `linux`, `macos` or `windows`.
+    system: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    memory: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    free: Option<u64>,
+    internet: bool,
+    /// The one the bots use.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    browser: Option<&'static str>,
+    /// A container, where what is of the computer is not the program's to change.
+    contained: bool,
+}
+
+#[derive(Debug, Serialize)]
+pub(crate) struct CareReport {
+    /// Whether the program starts with the computer. Absent where it cannot be made to.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    autostart: Option<bool>,
+    /// Where new bots work.
+    folder: String,
+}
+
+impl Session {
+    pub(crate) async fn setup(&self, request: u64, command: Command) {
+        let done = match command {
+            Command::Computer => return self.computer_later(request),
+            Command::Care => Ok(()),
+            Command::SetAutostart { on, code } => self.set_autostart(on, code).await,
+            Command::SetBotsFolder { path } => {
+                let path = self.app.home.expand(&path);
+                let chosen = self.app.core.set_bots_folder(&path).await;
+                chosen.map_err(Refused::from)
+            }
+            // The connection brings no other here.
+            _ => return,
+        };
+        let done = match done {
+            Ok(()) => self.care().await.map_err(Refused::from),
+            Err(refused) => Err(refused),
+        };
+        self.answer(request, done.map(|care| Some(Payload::Care(care))));
+    }
+
+    /// Reaching the internet takes a while, and the tab goes on meanwhile.
+    fn computer_later(&self, request: u64) {
+        let app = Arc::clone(&self.app);
+        let sender = self.tab.sender();
+        self.app.spawn(async move {
+            let computer = computer(&app).await;
+            sender.send(reply(request, Ok(Some(Payload::Computer(computer)))));
+        });
+    }
+
+    async fn care(&self) -> Result<CareReport, CoreError> {
+        let autostart = match self.app.autostart {
+            Some(_) => {
+                let told = spawn_blocking(program::starts_with_computer).await;
+                told.ok().and_then(Result::ok)
+            }
+            None => None,
+        };
+        let folder = self.app.core.bots_folder().await?;
+        Ok(CareReport {
+            autostart,
+            folder: self.app.home.shorten(&folder),
+        })
+    }
+
+    async fn set_autostart(&self, on: bool, code: Option<String>) -> Result<(), Refused> {
+        self.allowed_to_turn(on, code)?;
+        let Some(autostart) = self.app.autostart.clone() else {
+            let why = "it cannot start with this computer";
+            return Err(Refused::As(Reason::Invalid, why));
+        };
+        let turned = spawn_blocking(move || autostart.turn(on)).await;
+        let turned = turned.unwrap_or_else(|stopped| Err(stopped.into()));
+        turned.map_err(|error| {
+            let why = "could not change what starts with the computer";
+            tracing::error!(%error, "{why}");
+            Refused::As(Reason::Server, why)
+        })
+    }
+}
+
+async fn computer(app: &App) -> Computer {
+    let data = app.data.clone();
+    let (internet, free) = tokio::join!(
+        reaches(&app.internet),
+        spawn_blocking(move || machine::free_space(&data).ok()),
+    );
+    Computer {
+        system: env::consts::OS,
+        memory: machine::memory(),
+        free: free.ok().flatten(),
+        internet,
+        browser: app.browser.as_deref().map(browser_name),
+        contained: app.contained,
+    }
+}
+
+/// Whether any of these answers.
+async fn reaches(hosts: &[String]) -> bool {
+    let mut tries = JoinSet::new();
+    for host in hosts {
+        tries.spawn(timeout(REACH_IN, TcpStream::connect(host.clone())));
+    }
+    while let Some(tried) = tries.join_next().await {
+        if matches!(tried, Ok(Ok(Ok(_)))) {
+            return true;
+        }
+    }
+    false
+}
+
+/// The browser of the bots by the name people know it by.
+fn browser_name(program: &Path) -> &'static str {
+    let name = program.file_stem().unwrap_or_default();
+    let name = name.to_string_lossy().to_ascii_lowercase();
+    if name.contains("edge") {
+        "Edge"
+    } else if name.contains("chromium") {
+        "Chromium"
+    } else {
+        "Chrome"
+    }
+}

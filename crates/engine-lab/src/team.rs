@@ -132,7 +132,7 @@ impl Team {
         };
         adjust(&mut profile);
         let id = AgentId::random();
-        self.core.create_agent(id.clone(), profile).await?;
+        self.core.create_agent(id.clone(), profile, None).await?;
         Ok(id)
     }
 

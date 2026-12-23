@@ -6,9 +6,9 @@ use crate::updating::{Busy, Problem};
 use anarchy_core::{
     AccountLimit, Activity, ActivityState, Agenda, BotDownload, BotSource, BotsRead,
     CalendarSummary, Changes, DiffLine, DraftInput, Event, EventInput, FilledForm, FoundSkill,
-    ItemInput, LearnedSkill, Look, MailAccountSummary, MailList, MailMessage, Make, NewCalendar,
-    NewMailAccount, Offer, ProviderProblem, ReadyBot, Secret, ServiceProblem, SpokenLanguage,
-    VoiceStatus,
+    ItemInput, LearnedSkill, Look, MailAccountSummary, MailList, MailMessage, Make, NewBot,
+    NewCalendar, NewMailAccount, Offer, ProviderProblem, ReadyBot, Secret, ServiceProblem,
+    SpokenLanguage, VoiceStatus,
 };
 use anarchy_store::{
     AccountId, Adjustment, Agent, AgentId, AgentSpending, Answer, Approval, ApprovalId,
@@ -31,6 +31,7 @@ use serde::{Deserialize, Serialize};
 use crate::{
     Plan,
     places::{Pairing, Places},
+    setup::{CareReport, Computer},
 };
 
 /// From a tab.
@@ -292,23 +293,15 @@ pub(crate) enum Command {
     ReadyBots,
     /// Makes a bot without asking about engines: a ready one, or one the person described.
     AddBot {
-        agent_id: AgentId,
-        ready: Option<String>,
-        name: String,
-        role: String,
-        instructions: String,
-        shape: Shape,
-        color: Color,
+        #[serde(flatten)]
+        bot: NewBot,
     },
-    /// The end of the first use: the assistant, and the conversation where it greets.
+    /// The first bot of whoever asks, and the conversation where it greets them.
     StartAssistant {
-        agent_id: AgentId,
+        #[serde(flatten)]
+        bot: NewBot,
         conversation_id: ConversationId,
         message_id: MessageId,
-        name: String,
-        shape: Shape,
-        color: Color,
-        persona: Persona,
         greeting: String,
     },
     /// The requests of one agent to another since a moment.
@@ -474,6 +467,27 @@ pub(crate) enum Command {
     },
     /// A code and a link that bring another device in, once.
     Pair,
+    /// What the computer of the server has, for the preparing.
+    Computer,
+    /// What keeps the server running: whether it starts with the computer, and where bots work.
+    Care,
+    SetAutostart {
+        on: bool,
+        /// The code in the window of the program.
+        code: Option<String>,
+    },
+    SetBotsFolder {
+        path: String,
+    },
+    /// Goes to a step of the preparing of the server.
+    Prepare {
+        step: u8,
+    },
+    /// The first bot is left for later.
+    BotLater,
+    SetDailyBackup {
+        on: bool,
+    },
     /// The conversation a visible tab shows. None while the tab is out of sight.
     Watching {
         conversation_id: Option<ConversationId>,
@@ -1289,6 +1303,8 @@ pub(crate) enum Payload {
     ExportPlan(Plan),
     Places(Places),
     Pairing(Pairing),
+    Computer(Computer),
+    Care(CareReport),
     /// Nothing was undone: it was changed since, and this is how it is now.
     ChangedSince(String),
     Trust(Trust),
@@ -1660,6 +1676,8 @@ pub(crate) struct ConnectorInfo {
 
 #[derive(Debug, Serialize)]
 pub(crate) struct BackupReport {
+    /// Whether one is made every day.
+    pub(crate) daily: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) at: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1720,6 +1738,9 @@ pub(crate) struct Workspace<'a> {
     /// Pictures from outside are loaded without a touch.
     #[serde(rename = "loadsOutside", skip_serializing_if = "std::ops::Not::not")]
     pub(crate) loads_outside: bool,
+    /// The step the preparing of the server is at, while it is not over.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) preparing: Option<u8>,
     pub(crate) conversations: Vec<Summary>,
     /// The saved groups of every project: a new conversation may be in another one.
     #[serde(skip_serializing_if = "<[_]>::is_empty")]

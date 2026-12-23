@@ -58,6 +58,7 @@ Name: "{group}\{cm:SeeCode}"; Filename: "{app}\anarchy-bot.exe"; Parameters: "co
 [Registry]
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "anarchy-bot"; ValueData: """{app}\anarchy-botw.exe"" start"; Tasks: autostart; Flags: uninsdeletevalue
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "anarchy-bot"; Tasks: not autostart; Flags: deletevalue
+; The screen of the program turns the same value on and off: see CurPageChanged.
 
 [Run]
 ; An update leaves running what was running.
@@ -65,6 +66,9 @@ Filename: "{app}\anarchy-botw.exe"; Parameters: "start"; Flags: nowait; Check: W
 Filename: "{app}\anarchy-botw.exe"; Parameters: "open"; Description: "{cm:OpenNow}"; Flags: postinstall nowait skipifsilent
 
 [Code]
+const
+  RunKey = 'Software\Microsoft\Windows\CurrentVersion\Run';
+
 var
   Running: Boolean;
 
@@ -88,12 +92,25 @@ begin
   Result := '';
 end;
 
+{ Installed before, it is as it is now, not as it was at the last install. }
+procedure CurPageChanged(CurPageID: Integer);
+begin
+  if (CurPageID = wpSelectTasks) and FileExists(ExpandConstant('{app}\anarchy-bot.exe')) then
+    if RegValueExists(HKCU, RunKey, 'anarchy-bot') then
+      WizardSelectTasks('autostart')
+    else
+      WizardSelectTasks('!autostart');
+end;
+
 procedure CurUninstallStepChanged(Step: TUninstallStep);
 var
   Data: String;
 begin
   if Step = usUninstall then
+  begin
     Stop();
+    RegDeleteValue(HKCU, RunKey, 'anarchy-bot');
+  end;
   if Step = usPostUninstall then
   begin
     { The data stays, unless the person says otherwise: a silent removal keeps it. }

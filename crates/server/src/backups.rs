@@ -53,11 +53,12 @@ impl Backups {
     }
 
     /// The folder is shown with `~` for the home.
-    pub(crate) async fn report(&self, home: &Home) -> Result<BackupReport, CoreError> {
+    pub(crate) async fn report(&self, core: &Core, home: &Home) -> Result<BackupReport, CoreError> {
         let failed = *self.failed.lock().await;
         let kept = self.kept().await?;
         let latest = kept.last();
         Ok(BackupReport {
+            daily: core.daily_backup().await?,
             at: latest.map(|backup| backup.at),
             bytes: latest.map(|backup| backup.bytes),
             days: kept.iter().map(|backup| backup.at).collect(),
@@ -75,14 +76,12 @@ impl Backups {
     }
 }
 
-/// Makes one whenever the latest is a day old, until told to stop.
+/// Makes one whenever the latest is a day old, unless that was turned off, until told to stop.
 pub(crate) async fn daily(app: Arc<App>, stop: CancellationToken) {
     loop {
-        match app.backups.kept().await {
-            Ok(kept) if kept.last().is_none_or(is_a_day_old) => {
-                app.backups.make(&app.core).await;
-            }
-            Ok(_) => {}
+        match due(&app).await {
+            Ok(true) => app.backups.make(&app.core).await,
+            Ok(false) => {}
             Err(error) => tracing::error!(
                 error = &error as &dyn std::error::Error,
                 "could not look at the backups"
@@ -93,6 +92,13 @@ pub(crate) async fn daily(app: Arc<App>, stop: CancellationToken) {
             () = sleep(LOOK_EVERY) => {}
         }
     }
+}
+
+async fn due(app: &App) -> Result<bool, CoreError> {
+    if !app.core.daily_backup().await? {
+        return Ok(false);
+    }
+    Ok(app.backups.kept().await?.last().is_none_or(is_a_day_old))
 }
 
 fn copy(backup: &Backup) -> Copy {

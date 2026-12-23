@@ -1,4 +1,4 @@
-//! The bots offered ready on the first use. Their names and jobs are words of the screen, in the
+//! The bots offered ready to whoever makes one. Their names and jobs are words of the screen, in the
 //! person's language: here is only what does not change with it.
 
 use anarchy_store::{Color, Shape};
@@ -9,8 +9,6 @@ pub struct ReadyBot {
     pub key: &'static str,
     pub shape: Shape,
     pub color: Color,
-    /// Offered where a bot is made, not on the first use.
-    pub later: bool,
     /// What it needs of the internet, a browser and the calendar for its job.
     #[serde(skip)]
     pub web: bool,
@@ -25,7 +23,6 @@ const fn bot(key: &'static str, shape: Shape, color: Color) -> ReadyBot {
         key,
         shape,
         color,
-        later: false,
         web: true,
         browser: false,
         calendar: false,
@@ -46,13 +43,6 @@ impl ReadyBot {
             ..self
         }
     }
-
-    const fn later(self) -> Self {
-        Self {
-            later: true,
-            ..self
-        }
-    }
 }
 
 pub const READY_BOTS: [ReadyBot; 10] = [
@@ -61,12 +51,9 @@ pub const READY_BOTS: [ReadyBot; 10] = [
     bot("mail", Shape::Leaf, Color::Green).browsing(),
     bot("home", Shape::Shield, Color::Pink).browsing(),
     bot("research", Shape::Burst, Color::Yellow).browsing(),
-    bot("study", Shape::Clover, Color::Violet).dated().later(),
-    bot("language", Shape::Leaf, Color::Yellow).later(),
-    bot("trip", Shape::Burst, Color::Blue)
-        .browsing()
-        .dated()
-        .later(),
-    bot("menu", Shape::Arch, Color::Green).later(),
-    bot("health", Shape::Shield, Color::Orange).dated().later(),
+    bot("study", Shape::Clover, Color::Violet).dated(),
+    bot("language", Shape::Leaf, Color::Yellow),
+    bot("trip", Shape::Burst, Color::Blue).browsing().dated(),
+    bot("menu", Shape::Arch, Color::Green),
+    bot("health", Shape::Shield, Color::Orange).dated(),
 ];

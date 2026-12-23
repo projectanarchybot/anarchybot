@@ -49,18 +49,10 @@ pub fn autostart(
         folder: env::current_dir()?,
         path: env::var("PATH").unwrap_or_default(),
     };
-    let home = env::var_os("HOME")
-        .map(PathBuf::from)
-        .ok_or_else(|| io::Error::other("no home folder"))?;
+    let file = file()?;
     if cfg!(target_os = "macos") {
-        let file = home.join(format!("Library/LaunchAgents/{AGENT}.plist"));
         return set(on, &file, || agent(&run));
     }
-    let config = env::var_os("XDG_CONFIG_HOME")
-        .map(PathBuf::from)
-        .filter(|path| path.is_absolute())
-        .unwrap_or_else(|| home.join(".config"));
-    let file = config.join("systemd/user").join(UNIT);
     if on {
         set(on, &file, || unit(&run))?;
         systemd(&["daemon-reload"])?;
@@ -72,6 +64,37 @@ pub fn autostart(
     } else {
         Ok(())
     }
+}
+
+/// Whether it starts when the person signs in.
+///
+/// # Errors
+///
+/// Fails when the system does not say.
+pub fn starts_with_computer() -> io::Result<bool> {
+    let written = file()?.try_exists()?;
+    if !written || cfg!(target_os = "macos") {
+        return Ok(written);
+    }
+    let asked = Command::new("systemctl")
+        .args(["--user", "is-enabled", "--quiet", UNIT])
+        .status()?;
+    Ok(asked.success())
+}
+
+/// The file that has it start: the `LaunchAgent` of macOS, or the unit of systemd.
+fn file() -> io::Result<PathBuf> {
+    let home = env::var_os("HOME")
+        .map(PathBuf::from)
+        .ok_or_else(|| io::Error::other("no home folder"))?;
+    if cfg!(target_os = "macos") {
+        return Ok(home.join(format!("Library/LaunchAgents/{AGENT}.plist")));
+    }
+    let config = env::var_os("XDG_CONFIG_HOME")
+        .map(PathBuf::from)
+        .filter(|path| path.is_absolute())
+        .unwrap_or_else(|| home.join(".config"));
+    Ok(config.join("systemd/user").join(UNIT))
 }
 
 /// Writes the file, or removes it.

@@ -172,6 +172,10 @@ fn assistant(profile: &Profile, persona: &Persona) -> String {
     if !persona.remember.is_empty() {
         let _ = writeln!(told, "Always keep in mind:\n{}", persona.remember);
     }
+    // Whoever made it may have said what it does only here.
+    if !profile.role.is_empty() && profile.role != profile.instructions {
+        let _ = writeln!(told, "Your part: {}.", profile.role);
+    }
     if !profile.instructions.is_empty() {
         let _ = write!(told, "\n{}", profile.instructions);
     }

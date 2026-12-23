@@ -378,6 +378,14 @@ impl Session {
                 let done = core.set_spare(spare).await;
                 return self.settings_later(request, false, ready(done));
             }
+            Command::SetDailyBackup { on } => {
+                let done = core.set_daily_backup(on).await;
+                return self.settings_later(request, false, ready(done));
+            }
+            command @ (Command::Computer
+            | Command::Care
+            | Command::SetAutostart { .. }
+            | Command::SetBotsFolder { .. }) => return self.setup(request, command).await,
             Command::AccountLimits => return self.account_limits(request),
             command @ (Command::CallStart { .. }
             | Command::CallBack { .. }
@@ -722,7 +730,9 @@ impl Session {
                 });
             }
             Command::CreateAgent { agent_id, profile } => {
-                core.create_agent(agent_id, self.typed(profile)).await?;
+                let maker = Some(self.who.person.clone());
+                core.create_agent(agent_id, self.typed(profile), maker)
+                    .await?;
             }
             Command::UpdateAgent { agent_id, profile } => {
                 core.update_agent(agent_id, self.typed(profile)).await?;
@@ -767,49 +777,27 @@ impl Session {
                 core.set_persona(self.who.person.clone(), persona).await?;
             }
             Command::ReadyBots => return Ok(Some(Payload::ReadyBots(&READY_BOTS))),
-            Command::AddBot {
-                agent_id,
-                ready,
-                name,
-                role,
-                instructions,
-                shape,
-                color,
-            } => {
-                let new = NewBot {
-                    agent_id,
-                    ready,
-                    name,
-                    role,
-                    instructions,
-                    shape,
-                    color,
-                };
-                core.add_bot(new).await?;
-            }
+            Command::AddBot { bot } => core.add_bot(self.who.person.clone(), bot).await?,
             Command::StartAssistant {
-                agent_id,
+                bot,
                 conversation_id,
                 message_id,
-                name,
-                shape,
-                color,
-                persona,
                 greeting,
             } => {
                 let new = NewAssistant {
-                    agent_id,
+                    bot,
                     conversation_id: conversation_id.clone(),
                     message_id,
                     project_id: self.project.clone(),
-                    name,
-                    shape,
-                    color,
-                    persona,
                     greeting,
                 };
                 core.start_assistant(self.who.person.clone(), new).await?;
                 self.show(&[conversation_id]).await?;
+            }
+            Command::Prepare { step } => core.prepare(step).await?,
+            Command::BotLater => {
+                let owner = self.who.role == Role::Owner;
+                core.bot_later(self.who.person.clone(), owner).await?;
             }
             Command::RemoveAttachment {
                 conversation_id,
@@ -1247,6 +1235,11 @@ impl Session {
             | Command::SetDayLimit { .. }
             | Command::SetKeptPercent { .. }
             | Command::SetSpare { .. }
+            | Command::SetDailyBackup { .. }
+            | Command::Computer
+            | Command::Care
+            | Command::SetAutostart { .. }
+            | Command::SetBotsFolder { .. }
             | Command::AccountLimits
             | Command::CallStart { .. }
             | Command::CallBack { .. }

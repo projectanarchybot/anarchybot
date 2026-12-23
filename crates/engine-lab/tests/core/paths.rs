@@ -292,7 +292,7 @@ async fn a_flow_the_assistant_proposes_waits_to_be_accepted() -> Result<()> {
         {"bot": "lia", "do": "Anote na agenda"},
     ]});
     let asked = tool("flow_propose", &proposal);
-    let conversation = converse_and_wait(&team, &new.agent_id, &asked).await?;
+    let conversation = converse_and_wait(&team, &new.bot.agent_id, &asked).await?;
 
     let said = last_text(&team, &conversation).await?;
     let project = team

@@ -13,8 +13,8 @@ use std::{
 use anarchy_engine::acp::{BRIDGE_COMMAND, tools_bridge};
 use anarchy_platform::{files, process, program, signals};
 use anarchy_server::{
-    Config, Https, PING_EVERY, Plan, Programs, SCHEMA_VERSION, Server, Updates, back_up, check,
-    export, link, restore, try_out,
+    Autostart, Config, Https, INTERNET, PING_EVERY, Plan, Programs, SCHEMA_VERSION, Server,
+    Updates, back_up, check, export, link, restore, try_out,
 };
 use anarchy_store::StoreError;
 use anyhow::{Context, Result, bail};
@@ -234,7 +234,9 @@ fn options<const N: usize>(
     Ok(values)
 }
 
-fn config(mut args: impl Iterator<Item = OsString>) -> Result<Config> {
+fn config(args: impl Iterator<Item = OsString>) -> Result<Config> {
+    let given: Vec<OsString> = args.collect();
+    let mut args = given.iter().cloned();
     let mut at = PORT;
     let mut listen = IpAddr::V4(Ipv4Addr::LOCALHOST);
     let mut address = None;
@@ -331,7 +333,17 @@ fn config(mut args: impl Iterator<Item = OsString>) -> Result<Config> {
     if browser.is_some() && found.is_none() {
         bail!("there is no program at what --browser names");
     }
+    let autostart = if in_a_container() {
+        None
+    } else {
+        Some(Autostart {
+            program: env::current_exe()?,
+            options: desktop::kept_options(&given)?,
+        })
+    };
     Ok(Config {
+        autostart,
+        internet: INTERNET.map(str::to_owned).to_vec(),
         browser: found,
         browser_data,
         browser_sandbox,

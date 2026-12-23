@@ -157,14 +157,14 @@ async fn a_key_reaches_the_tools_and_is_never_shown() -> Result<()> {
 #[tokio::test]
 async fn secrets_are_kept_hidden() -> Result<()> {
     let Team {
-        running,
-        mut tab,
-        nina,
+        running, mut tab, ..
     } = Team::start().await?;
+    // Not the first bot, which is the main one of the owner and stays.
+    let ivo = tab.new_agent("Ivo").await?;
     let long = "token-value-that-is-long-9876";
     let put = |id: &str, name: &str, value: Option<&str>| {
         json!({
-            "type": "putSecret", "id": id, "name": name, "value": value, "agentIds": [nina],
+            "type": "putSecret", "id": id, "name": name, "value": value, "agentIds": [ivo],
         })
     };
 
@@ -175,8 +175,8 @@ async fn secrets_are_kept_hidden() -> Result<()> {
     assert_eq!(
         settings["secrets"],
         json!([
-            {"id": "one", "name": "Forge", "end": "9876", "agentIds": [nina]},
-            {"id": "two", "name": "Short", "end": "", "agentIds": [nina]},
+            {"id": "one", "name": "Forge", "end": "9876", "agentIds": [ivo]},
+            {"id": "two", "name": "Short", "end": "", "agentIds": [ivo]},
         ])
     );
     assert!(!settings.to_string().contains(long));
@@ -191,7 +191,7 @@ async fn secrets_are_kept_hidden() -> Result<()> {
     });
     tab.refused(nobody).await?;
 
-    tab.done(json!({"type": "removeAgent", "agentId": nina}))
+    tab.done(json!({"type": "removeAgent", "agentId": ivo}))
         .await?;
     let settings = tab
         .settings(json!({"type": "removeSecret", "id": "two"}))

@@ -40,6 +40,8 @@ mod people;
 mod permissions;
 #[path = "server/places.rs"]
 mod places;
+#[path = "server/preparing.rs"]
+mod preparing;
 #[path = "server/preview.rs"]
 mod preview;
 #[path = "server/projects.rs"]
@@ -176,6 +178,8 @@ impl Folders {
             updates: Updates::default(),
             https: None,
             tailscale: None,
+            autostart: None,
+            internet: Vec::new(),
         }
     }
 }
@@ -544,6 +548,19 @@ fn create_agent(id: &str, profile: &Value) -> Value {
     json!({"type": "createAgent", "agentId": id, "profile": profile})
 }
 
+/// The first bot of whoever asks, with the conversation where it greets.
+fn start_assistant(agent: &str, conversation: &str) -> Value {
+    json!({"type": "startAssistant", "agentId": agent, "conversationId": conversation,
+        "messageId": new_id(), "name": "Lia", "role": "Ajudar", "instructions": "Ajude.",
+        "shape": "shield", "color": "violet", "greeting": "Oi, aqui é Lia."})
+}
+
+/// How a person has the program, as the workspace tells it.
+fn mode_of<'a>(workspace: &'a Value, person: &str) -> Option<&'a Value> {
+    let modes = workspace["modes"].as_array()?;
+    modes.iter().find(|mode| mode["personId"] == person)
+}
+
 /// A message with an id of its own.
 fn written(text: &str) -> Value {
     json!({"id": uuid::Uuid::new_v4().to_string(), "text": text})
@@ -846,20 +863,24 @@ async fn a_conversation_not_created_yet_is_ignored_at_the_start() -> Result<()> 
 async fn an_agent_is_changed_and_removed() -> Result<()> {
     let running = Running::start().await?;
     let mut tab = running.tab().await?;
+    // The first one is the main bot of the owner, which stays.
+    tab.new_agent("Lia").await?;
     let nina = tab.new_agent("Nina").await?;
+    let is_it = |agent: &&Value| agent["id"] == nina.as_str();
+    let kept = |workspace: &Value| workspace["agents"].as_array()?.iter().find(is_it).cloned();
 
     let profile = profile("Dora", "codex");
     tab.ask(json!({"type": "updateAgent", "agentId": nina, "profile": profile}))
         .await?;
-    tab.workspace_where(|it| it["agents"][0]["name"] == "Dora")
+    tab.workspace_where(|it| kept(it).is_some_and(|agent| agent["name"] == "Dora"))
         .await?;
     tab.ask(json!({"type": "removeAgent", "agentId": nina}))
         .await?;
     let workspace = tab
-        .workspace_where(|it| it["agents"][0]["removed"] == true)
+        .workspace_where(|it| kept(it).is_some_and(|agent| agent["removed"] == true))
         .await?;
 
-    assert_eq!(workspace["agents"][0]["engine"], "codex");
+    assert_eq!(kept(&workspace).context("no agent")?["engine"], "codex");
     running.server.shutdown().await;
     Ok(())
 }

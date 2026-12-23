@@ -51,7 +51,7 @@ pub(crate) async fn read(
         },
         connectors: connectors.into_iter().map(connector).collect(),
         secrets: secrets.into_iter().map(secret).collect(),
-        backup: app.backups.report(&app.home).await?,
+        backup: app.backups.report(&app.core, &app.home).await?,
         sessions: sessions.collect(),
         notices: notice_info(notices, true),
         terminal: TerminalSwitch {

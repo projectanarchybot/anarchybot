@@ -50,6 +50,7 @@ mod patience;
 mod people;
 mod planning;
 mod policy;
+mod preparing;
 mod prices;
 mod projects;
 mod prompt;
@@ -599,14 +600,21 @@ impl Core {
         Ok(self.inner.store.agents().await?)
     }
 
-    /// The caller makes the id, so that asking again after a lost answer is harmless.
+    /// The caller makes the id, so that asking again after a lost answer is harmless. `maker` is
+    /// the person who asked for it.
     ///
     /// # Errors
     ///
     /// Fails when the profile is not valid, or the name is taken.
-    pub async fn create_agent(&self, id: AgentId, profile: Profile) -> Result<(), CoreError> {
+    pub async fn create_agent(
+        &self,
+        id: AgentId,
+        profile: Profile,
+        maker: Option<PersonId>,
+    ) -> Result<(), CoreError> {
         let profile = checked(profile).await?;
-        self.inner.store.create_agent(id, profile, now()).await?;
+        let store = &self.inner.store;
+        store.create_agent(id, profile, maker, now()).await?;
         self.inner.tell(Event::Workspace);
         Ok(())
     }

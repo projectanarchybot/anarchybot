@@ -49,6 +49,7 @@ mod notices;
 mod overview;
 mod people;
 mod preferences;
+mod preparing;
 mod proposals;
 mod readers;
 mod resting;
