@@ -27,8 +27,7 @@ export type AppKey =
 export type AppEntry = {
   key: AppKey
   icon: IconName
-  /** Absent for the two that are no app of their own: home and the page of apps. */
-  color?: AgentColor | 'red'
+  color: AgentColor | 'red'
   /** `fixed` stays in the bar; the others are chosen on the page of apps. */
   group: 'fixed' | 'work' | 'life' | 'more'
   href: string
@@ -43,7 +42,7 @@ export type AppEntry = {
 }
 
 export const apps: readonly AppEntry[] = [
-  { key: 'inicio', icon: 'house', group: 'fixed', href: '#/', pages: ['home'] },
+  { key: 'inicio', icon: 'house', color: 'blue', group: 'fixed', href: '#/', pages: ['home'] },
   { key: 'conversas', icon: 'messageCircle', color: 'green', group: 'fixed', href: CHATS, pages: ['chats', 'conversation', 'browser', 'folder'] },
   { key: 'quadro', icon: 'squareKanban', color: 'violet', group: 'work', href: BOARD, pages: ['board'], starts: true },
   { key: 'rotinas', icon: 'alarmClock', color: 'blue', group: 'work', href: ROUTINES, pages: ['routines'], starts: true },
@@ -58,7 +57,7 @@ export const apps: readonly AppEntry[] = [
   { key: 'conectores', icon: 'plug', color: 'green', group: 'more', href: settingsHref('conectores'), pages: [], advanced: true },
   { key: 'terminal', icon: 'squareTerminal', color: 'orange', group: 'more', href: panelHref('terminal'), pages: [], advanced: true },
   { key: 'previa', icon: 'appWindow', color: 'blue', group: 'more', href: panelHref('preview'), pages: [], advanced: true },
-  { key: 'apps', icon: 'layoutGrid', group: 'fixed', href: APPS, pages: ['apps'] },
+  { key: 'apps', icon: 'layoutGrid', color: 'violet', group: 'fixed', href: APPS, pages: ['apps'] },
 ]
 
 /** The apps there are with the mode on screen. */

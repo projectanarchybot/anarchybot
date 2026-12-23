@@ -28,7 +28,7 @@
           ]}
           aria-current={current === key ? 'page' : undefined}
         >
-          <Icon name={one.icon} size={20} />{t.apps[key]}
+          <Icon name={one.icon} size={20} color={current === key ? one.color : undefined} />{t.apps[key]}
           {#if key === 'inicio' && app.requestsWaiting > 0}
             <Count value={app.requestsWaiting} class="absolute top-0 left-1/2 ml-1" />
           {/if}

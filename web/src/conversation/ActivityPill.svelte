@@ -69,7 +69,7 @@
     {:else if activity.state === 'waiting'}
       {@render action(t.pill.seeRequest, 'hand', onsee, '@max-[360px]:bg-pill-orange-soft @max-[360px]:text-pill-orange')}
     {:else if activity.state === 'done'}
-      <IconTile icon="check" tone="pillGreen" size={40} round />
+      <IconTile icon="check" tone="pillGreen" size={40} />
     {:else if activity.state === 'stopped'}
       {@render action(t.pill.resume, 'play', app.participates ? resume : undefined)}
     {:else if activity.state === 'paused'}

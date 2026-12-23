@@ -1,118 +1,62 @@
-import alarmClock from 'lucide-static/icons/alarm-clock.svg?raw'
-import appWindow from 'lucide-static/icons/app-window.svg?raw'
-import arrowDown from 'lucide-static/icons/arrow-down.svg?raw'
-import arrowUp from 'lucide-static/icons/arrow-up.svg?raw'
-import bookHeart from 'lucide-static/icons/book-heart.svg?raw'
-import bookOpen from 'lucide-static/icons/book-open.svg?raw'
-import calendar from 'lucide-static/icons/calendar.svg?raw'
-import calendarClock from 'lucide-static/icons/calendar-clock.svg?raw'
-import mail from 'lucide-static/icons/mail.svg?raw'
-import chartColumn from 'lucide-static/icons/chart-column.svg?raw'
-import check from 'lucide-static/icons/check.svg?raw'
-import chevronDown from 'lucide-static/icons/chevron-down.svg?raw'
-import chevronLeft from 'lucide-static/icons/chevron-left.svg?raw'
-import chevronsUpDown from 'lucide-static/icons/chevrons-up-down.svg?raw'
-import clock from 'lucide-static/icons/clock.svg?raw'
-import cornerDownLeft from 'lucide-static/icons/corner-down-left.svg?raw'
-import ellipsis from 'lucide-static/icons/ellipsis.svg?raw'
-import fileCode from 'lucide-static/icons/file-code.svg?raw'
-import folder from 'lucide-static/icons/folder.svg?raw'
-import folderPlus from 'lucide-static/icons/folder-plus.svg?raw'
-import gitBranch from 'lucide-static/icons/git-branch.svg?raw'
-import globe from 'lucide-static/icons/globe.svg?raw'
-import hand from 'lucide-static/icons/hand.svg?raw'
-import house from 'lucide-static/icons/house.svg?raw'
-import image from 'lucide-static/icons/image.svg?raw'
-import inbox from 'lucide-static/icons/inbox.svg?raw'
-import key from 'lucide-static/icons/key-round.svg?raw'
-import layoutGrid from 'lucide-static/icons/layout-grid.svg?raw'
-import logIn from 'lucide-static/icons/log-in.svg?raw'
-import menu from 'lucide-static/icons/menu.svg?raw'
-import messageCircle from 'lucide-static/icons/message-circle.svg?raw'
-import messages from 'lucide-static/icons/messages-square.svg?raw'
-import mic from 'lucide-static/icons/mic.svg?raw'
-import paperclip from 'lucide-static/icons/paperclip.svg?raw'
-import pencil from 'lucide-static/icons/pencil.svg?raw'
-import play from 'lucide-static/icons/play.svg?raw'
-import plug from 'lucide-static/icons/plug.svg?raw'
-import plus from 'lucide-static/icons/plus.svg?raw'
-import retry from 'lucide-static/icons/rotate-ccw.svg?raw'
-import search from 'lucide-static/icons/search.svg?raw'
-import send from 'lucide-static/icons/send.svg?raw'
-import settings from 'lucide-static/icons/settings-2.svg?raw'
-import shield from 'lucide-static/icons/shield-check.svg?raw'
-import sparkle from 'lucide-static/icons/sparkle.svg?raw'
-import squareKanban from 'lucide-static/icons/square-kanban.svg?raw'
-import squarePen from 'lucide-static/icons/square-pen.svg?raw'
-import squareTerminal from 'lucide-static/icons/square-terminal.svg?raw'
-import trash from 'lucide-static/icons/trash-2.svg?raw'
-import trendingUp from 'lucide-static/icons/trending-up.svg?raw'
-import userPlus from 'lucide-static/icons/user-plus.svg?raw'
-import users from 'lucide-static/icons/users-round.svg?raw'
-import waypoints from 'lucide-static/icons/waypoints.svg?raw'
-import wifi from 'lucide-static/icons/wifi.svg?raw'
-import wifiOff from 'lucide-static/icons/wifi-off.svg?raw'
-import x from 'lucide-static/icons/x.svg?raw'
-import zap from 'lucide-static/icons/zap.svg?raw'
+/** What the first screen draws. The rest is in `moreIcons.ts`. */
+import { object, sign } from './drawing'
 
-/** Drawn at build time: an icon on screen is one ready piece of SVG, not a component per line. */
 export const icons = {
-  alarmClock,
-  appWindow,
-  arrowDown,
-  arrowUp,
-  bookHeart,
-  bookOpen,
-  calendar,
-  calendarClock,
-  mail,
-  chartColumn,
-  check,
-  chevronDown,
-  chevronLeft,
-  chevronsUpDown,
-  clock,
-  cornerDownLeft,
-  ellipsis,
-  fileCode,
-  folder,
-  folderPlus,
-  gitBranch,
-  globe,
-  hand,
-  house,
-  image,
-  inbox,
-  key,
-  layoutGrid,
-  logIn,
-  menu,
-  messageCircle,
-  messages,
-  mic,
-  paperclip,
-  pencil,
-  play,
-  plug,
-  plus,
-  retry,
-  search,
-  send,
-  settings,
-  shield,
-  sparkle,
-  squareKanban,
-  squarePen,
-  squareTerminal,
-  trash,
-  trendingUp,
-  userPlus,
-  users,
-  waypoints,
-  wifi,
-  wifiOff,
-  x,
-  zap,
+  alarmClock: object('M20 6.6A15.4 15.4 0 0 1 20 37.4A15.4 15.4 0 0 1 20 6.6Z', 'M20 12.2A9.8 9.8 0 0 1 20 31.8A9.8 9.8 0 0 1 20 12.2Z', 'M21.3 16.5L21.3 21.8L24.7 24A1.3 1.3 0 0 1 23.3 26.2L19.3 23.6A1.3 1.3 0 0 1 18.7 22.5L18.7 16.5A1.3 1.3 0 0 1 21.3 16.5Z', 'M8.6 3.2A5.8 5.8 0 0 1 8.6 14.8A5.8 5.8 0 0 1 8.6 3.2ZM31.4 3.2A5.8 5.8 0 0 1 31.4 14.8A5.8 5.8 0 0 1 31.4 3.2Z'),
+  appWindow: object('M12 5H28A9 9 0 0 1 37 14V26A9 9 0 0 1 28 35H12A9 9 0 0 1 3 26V14A9 9 0 0 1 12 5Z', 'M11 8.8A1.8 1.8 0 0 1 11 12.4A1.8 1.8 0 0 1 11 8.8ZM16.6 8.8A1.8 1.8 0 0 1 16.6 12.4A1.8 1.8 0 0 1 16.6 8.8ZM13 15.6H27A5 5 0 0 1 32 20.6V25A5 5 0 0 1 27 30H13A5 5 0 0 1 8 25V20.6A5 5 0 0 1 13 15.6Z', 'M13.8 19.8H20A1.4 1.4 0 0 1 21.4 21.2V21.2A1.4 1.4 0 0 1 20 22.6H13.8A1.4 1.4 0 0 1 12.4 21.2V21.2A1.4 1.4 0 0 1 13.8 19.8Z'),
+  bookHeart: object('M13 19H27A9 9 0 0 1 36 28V28A9 9 0 0 1 27 37H13A9 9 0 0 1 4 28V28A9 9 0 0 1 13 19Z', 'M20 33.7C19.4 33.7 19 33.4 18.6 33L14.9 29.2A3.9 3.9 0 0 1 20 23.5A3.9 3.9 0 0 1 25.1 29.2L21.4 33C21 33.4 20.6 33.7 20 33.7Z', '', 'M20 3A9 9 0 0 1 20 21A9 9 0 0 1 20 3Z'),
+  bookOpen: object('M8.5 6H13.2A6 6 0 0 1 19.2 12V28A6 6 0 0 1 13.2 34H8.5A6 6 0 0 1 2.5 28V12A6 6 0 0 1 8.5 6ZM26.8 6H31.5A6 6 0 0 1 37.5 12V28A6 6 0 0 1 31.5 34H26.8A6 6 0 0 1 20.8 28V12A6 6 0 0 1 26.8 6Z', 'M8.6 12.6H13A1.8 1.8 0 0 1 14.8 14.4V14.4A1.8 1.8 0 0 1 13 16.2H8.6A1.8 1.8 0 0 1 6.8 14.4V14.4A1.8 1.8 0 0 1 8.6 12.6ZM8.6 19.4H13A1.8 1.8 0 0 1 14.8 21.2V21.2A1.8 1.8 0 0 1 13 23H8.6A1.8 1.8 0 0 1 6.8 21.2V21.2A1.8 1.8 0 0 1 8.6 19.4ZM27 12.6H31.4A1.8 1.8 0 0 1 33.2 14.4V14.4A1.8 1.8 0 0 1 31.4 16.2H27A1.8 1.8 0 0 1 25.2 14.4V14.4A1.8 1.8 0 0 1 27 12.6ZM27 19.4H28.4A1.8 1.8 0 0 1 30.2 21.2V21.2A1.8 1.8 0 0 1 28.4 23H27A1.8 1.8 0 0 1 25.2 21.2V21.2A1.8 1.8 0 0 1 27 19.4Z'),
+  calendar: object('M13 5.5H27A10 10 0 0 1 37 15.5V27A10 10 0 0 1 27 37H13A10 10 0 0 1 3 27V15.5A10 10 0 0 1 13 5.5Z', 'M14.5 14.5H25.5A6 6 0 0 1 31.5 20.5V25A6 6 0 0 1 25.5 31H14.5A6 6 0 0 1 8.5 25V20.5A6 6 0 0 1 14.5 14.5Z', 'M14 18.4A1.6 1.6 0 0 1 14 21.6A1.6 1.6 0 0 1 14 18.4ZM20 18.4A1.6 1.6 0 0 1 20 21.6A1.6 1.6 0 0 1 20 18.4ZM26 18.4A1.6 1.6 0 0 1 26 21.6A1.6 1.6 0 0 1 26 18.4ZM14 24A1.6 1.6 0 0 1 14 27.2A1.6 1.6 0 0 1 14 24ZM20 24A1.6 1.6 0 0 1 20 27.2A1.6 1.6 0 0 1 20 24Z', 'M12.5 1.5H12.5A3 3 0 0 1 15.5 4.5V8.5A3 3 0 0 1 12.5 11.5H12.5A3 3 0 0 1 9.5 8.5V4.5A3 3 0 0 1 12.5 1.5ZM27.5 1.5H27.5A3 3 0 0 1 30.5 4.5V8.5A3 3 0 0 1 27.5 11.5H27.5A3 3 0 0 1 24.5 8.5V4.5A3 3 0 0 1 27.5 1.5Z'),
+  calendarClock: object('M13 5.5H27A10 10 0 0 1 37 15.5V27A10 10 0 0 1 27 37H13A10 10 0 0 1 3 27V15.5A10 10 0 0 1 13 5.5Z', 'M20 13A9.4 9.4 0 0 1 20 31.8A9.4 9.4 0 0 1 20 13Z', 'M21.3 17L21.3 22.1L24.5 24.1A1.3 1.3 0 0 1 23.1 26.3L19.3 23.9A1.3 1.3 0 0 1 18.7 22.8L18.7 17A1.3 1.3 0 0 1 21.3 17Z', 'M12.5 1.5H12.5A3 3 0 0 1 15.5 4.5V8.5A3 3 0 0 1 12.5 11.5H12.5A3 3 0 0 1 9.5 8.5V4.5A3 3 0 0 1 12.5 1.5ZM27.5 1.5H27.5A3 3 0 0 1 30.5 4.5V8.5A3 3 0 0 1 27.5 11.5H27.5A3 3 0 0 1 24.5 8.5V4.5A3 3 0 0 1 27.5 1.5Z'),
+  mail: object('M12 7H28A9 9 0 0 1 37 16V24.5A9 9 0 0 1 28 33.5H12A9 9 0 0 1 3 24.5V16A9 9 0 0 1 12 7Z', 'M9.7 12.5L18.8 19.9L19.7 20.4L20.3 20.4L21.2 19.9L30.3 12.5A1.9 1.9 0 0 1 32.7 15.5L23.2 23.1L21.6 23.9A1.9 1.9 0 0 1 20.7 24.2L19.3 24.2A1.9 1.9 0 0 1 18.4 23.9L16.8 23.1L7.3 15.5A1.9 1.9 0 0 1 9.7 12.5Z'),
+  chartColumn: object('M7.5 19H9.1A4 4 0 0 1 13.1 23V33A4 4 0 0 1 9.1 37H7.5A4 4 0 0 1 3.5 33V23A4 4 0 0 1 7.5 19ZM19.2 3H20.8A4 4 0 0 1 24.8 7V33A4 4 0 0 1 20.8 37H19.2A4 4 0 0 1 15.2 33V7A4 4 0 0 1 19.2 3ZM30.9 11.5H32.5A4 4 0 0 1 36.5 15.5V33A4 4 0 0 1 32.5 37H30.9A4 4 0 0 1 26.9 33V15.5A4 4 0 0 1 30.9 11.5Z', 'M8.3 22.4H8.3A1.9 1.9 0 0 1 10.2 24.3V26.5A1.9 1.9 0 0 1 8.3 28.4H8.3A1.9 1.9 0 0 1 6.4 26.5V24.3A1.9 1.9 0 0 1 8.3 22.4ZM20 6.6H20A1.9 1.9 0 0 1 21.9 8.5V14.7A1.9 1.9 0 0 1 20 16.6H20A1.9 1.9 0 0 1 18.1 14.7V8.5A1.9 1.9 0 0 1 20 6.6ZM31.7 15H31.7A1.9 1.9 0 0 1 33.6 16.9V20.6A1.9 1.9 0 0 1 31.7 22.5H31.7A1.9 1.9 0 0 1 29.8 20.6V16.9A1.9 1.9 0 0 1 31.7 15Z'),
+  clock: object('M20 3A17 17 0 0 1 20 37A17 17 0 0 1 20 3Z', 'M20 9A11 11 0 0 1 20 31A11 11 0 0 1 20 9Z', 'M21.4 13.5L21.4 19.7L25.3 22.1A1.4 1.4 0 0 1 23.9 24.5L19.3 21.7A1.4 1.4 0 0 1 18.6 20.5L18.6 13.5A1.4 1.4 0 0 1 21.4 13.5Z'),
+  fileCode: object('M6 10Q6 2 14 2L20.5 2Q23.5 2 25.6 4.1L31.9 10.4Q34 12.5 34 15.5L34 30Q34 38 26 38L14 38Q6 38 6 30Z', 'M18.1 18.1L14.6 22.4L18.1 26.7A1.7 1.7 0 0 1 15.5 28.9L11.1 23.5A1.7 1.7 0 0 1 11.1 21.3L15.5 15.9A1.7 1.7 0 0 1 18.1 18.1ZM24.5 15.9L28.9 21.3A1.7 1.7 0 0 1 28.9 23.5L24.5 28.9A1.7 1.7 0 0 1 21.9 26.7L25.4 22.4L21.9 18.1A1.7 1.7 0 0 1 24.5 15.9Z'),
+  folder: object('M3 14A8 8 0 0 1 11 6H15.2Q17.6 6 19.2 7.8L21 9.8H29A8 8 0 0 1 37 17.8V27A8 8 0 0 1 29 35H11A8 8 0 0 1 3 27Z', 'M14 17.5H26A5 5 0 0 1 31 22.5V22.5A5 5 0 0 1 26 27.5H14A5 5 0 0 1 9 22.5V22.5A5 5 0 0 1 14 17.5Z', 'M14.8 21.2H20.2A1.3 1.3 0 0 1 21.5 22.5V22.5A1.3 1.3 0 0 1 20.2 23.8H14.8A1.3 1.3 0 0 1 13.5 22.5V22.5A1.3 1.3 0 0 1 14.8 21.2Z'),
+  folderPlus: object('M3 14A8 8 0 0 1 11 6H15.2Q17.6 6 19.2 7.8L21 9.8H29A8 8 0 0 1 37 17.8V27A8 8 0 0 1 29 35H11A8 8 0 0 1 3 27Z', 'M18 18Q18 16.4 19.6 16.4L20.4 16.4Q22 16.4 22 18L22 18.8Q22 20.4 23.6 20.4L24.4 20.4Q26 20.4 26 22L26 22.8Q26 24.4 24.4 24.4L23.6 24.4Q22 24.4 22 26L22 26.8Q22 28.4 20.4 28.4L19.6 28.4Q18 28.4 18 26.8L18 26Q18 24.4 16.4 24.4L15.6 24.4Q14 24.4 14 22.8L14 22Q14 20.4 15.6 20.4L16.4 20.4Q18 20.4 18 18.8Z'),
+  globe: object('M20 3A17 17 0 0 1 20 37A17 17 0 0 1 20 3Z', 'M16.8 8.2L15.1 11.7L14.1 15L13.6 18.3L13.6 21.7L14.1 25L15.1 28.3L16.8 31.8A1.5 1.5 0 0 1 14 33L12.3 29.4L11.2 25.7L10.6 21.9L10.6 18.1L11.2 14.3L12.3 10.6L14 7A1.5 1.5 0 0 1 16.8 8.2ZM26 7L27.7 10.6L28.8 14.3L29.4 18.1L29.4 21.9L28.8 25.7L27.7 29.4L26 33A1.5 1.5 0 0 1 23.2 31.8L24.9 28.3L25.9 25L26.4 21.7L26.4 18.3L25.9 15L24.9 11.7L23.2 8.2A1.5 1.5 0 0 1 26 7ZM7.3 18.5H7.7A1.5 1.5 0 0 1 9.2 20V20A1.5 1.5 0 0 1 7.7 21.5H7.3A1.5 1.5 0 0 1 5.8 20V20A1.5 1.5 0 0 1 7.3 18.5ZM16.9 18.5H23.1A1.5 1.5 0 0 1 24.6 20V20A1.5 1.5 0 0 1 23.1 21.5H16.9A1.5 1.5 0 0 1 15.4 20V20A1.5 1.5 0 0 1 16.9 18.5ZM32.3 18.5H32.7A1.5 1.5 0 0 1 34.2 20V20A1.5 1.5 0 0 1 32.7 21.5H32.3A1.5 1.5 0 0 1 30.8 20V20A1.5 1.5 0 0 1 32.3 18.5Z'),
+  hand: object('M17.1 16H22.3A10 10 0 0 1 32.3 26V27.5A10 10 0 0 1 22.3 37.5H17.1A10 10 0 0 1 7.1 27.5V26A10 10 0 0 1 17.1 16Z', 'M16.1 22.6H23.3A3.5 3.5 0 0 1 26.8 26.1V26.1A3.5 3.5 0 0 1 23.3 29.6H16.1A3.5 3.5 0 0 1 12.6 26.1V26.1A3.5 3.5 0 0 1 16.1 22.6Z', 'M17.1 24.6A1.5 1.5 0 0 1 17.1 27.6A1.5 1.5 0 0 1 17.1 24.6ZM22.3 24.6A1.5 1.5 0 0 1 22.3 27.6A1.5 1.5 0 0 1 22.3 24.6Z', 'M7.1 20L7.1 11.5A2.7 2.7 0 0 1 12.5 11.5L12.5 20A2.7 2.7 0 0 1 7.1 20ZM13.7 20L13.7 6A2.7 2.7 0 0 1 19.1 6L19.1 20A2.7 2.7 0 0 1 13.7 20ZM20.3 20L20.3 5.4A2.7 2.7 0 0 1 25.7 5.4L25.7 20A2.7 2.7 0 0 1 20.3 20ZM26.9 20L26.9 9.5A2.7 2.7 0 0 1 32.3 9.5L32.3 20A2.7 2.7 0 0 1 26.9 20ZM25.9 28.3L32.9 19.7A2.7 2.7 0 0 1 37.1 23.1L30.1 31.7A2.7 2.7 0 0 1 25.9 28.3Z'),
+  house: object('M17.2 4.2Q20 1.9 22.8 4.2L34.5 13.6Q37 15.6 37 18.8V29Q37 37 29 37H11Q3 37 3 29V18.8Q3 15.6 5.5 13.6Z', 'M19.5 19H20.5A6 6 0 0 1 26.5 25V25A6 6 0 0 1 20.5 31H19.5A6 6 0 0 1 13.5 25V25A6 6 0 0 1 19.5 19Z', 'M17.5 23.5A1.5 1.5 0 0 1 17.5 26.5A1.5 1.5 0 0 1 17.5 23.5ZM22.5 23.5A1.5 1.5 0 0 1 22.5 26.5A1.5 1.5 0 0 1 22.5 23.5Z'),
+  image: object('M12 5H28A9 9 0 0 1 37 14V26A9 9 0 0 1 28 35H12A9 9 0 0 1 3 26V14A9 9 0 0 1 12 5Z', 'M10.6 30Q8 30 9.3 27.8L14.1 19.8Q15.4 17.6 17 19.7L19.4 22.9Q21 25 22.7 23L23.3 22.4Q25 20.4 26.5 22.5L30.5 27.9Q32 30 29.4 30ZM25.6 10.5A2.9 2.9 0 0 1 25.6 16.3A2.9 2.9 0 0 1 25.6 10.5Z'),
+  key: object('M13.6 2.6A11 11 0 0 1 13.6 24.6A11 11 0 0 1 13.6 2.6Z', 'M13.6 8.6A5 5 0 0 1 13.6 18.6A5 5 0 0 1 13.6 8.6Z', 'M15.4 10.3A1.5 1.5 0 0 1 15.4 13.3A1.5 1.5 0 0 1 15.4 10.3Z', 'M22.3 17.7L35.9 31.3A3.2 3.2 0 0 1 31.3 35.9L17.7 22.3A3.2 3.2 0 0 1 22.3 17.7ZM25 26.5L29.5 22A2.8 2.8 0 0 1 33.5 26L29 30.5A2.8 2.8 0 0 1 25 26.5Z'),
+  layoutGrid: object('M29 21.5A7.5 7.5 0 0 1 29 36.5A7.5 7.5 0 0 1 29 21.5Z', 'M27 26.6H31A2.4 2.4 0 0 1 33.4 29V29A2.4 2.4 0 0 1 31 31.4H27A2.4 2.4 0 0 1 24.6 29V29A2.4 2.4 0 0 1 27 26.6Z', '', 'M9 3.5H13A5.5 5.5 0 0 1 18.5 9V13A5.5 5.5 0 0 1 13 18.5H9A5.5 5.5 0 0 1 3.5 13V9A5.5 5.5 0 0 1 9 3.5ZM27 3.5H31A5.5 5.5 0 0 1 36.5 9V13A5.5 5.5 0 0 1 31 18.5H27A5.5 5.5 0 0 1 21.5 13V9A5.5 5.5 0 0 1 27 3.5ZM9 21.5H13A5.5 5.5 0 0 1 18.5 27V31A5.5 5.5 0 0 1 13 36.5H9A5.5 5.5 0 0 1 3.5 31V27A5.5 5.5 0 0 1 9 21.5Z'),
+  messageCircle: object('M16 4H24A13 13 0 0 1 37 17A13 13 0 0 1 24 30H20L12.6 36.2Q11 37.4 11 35.4V29A13 13 0 0 1 3 17A13 13 0 0 1 16 4Z', 'M14 12H26A5 5 0 0 1 31 17V17A5 5 0 0 1 26 22H14A5 5 0 0 1 9 17V17A5 5 0 0 1 14 12Z', 'M14.6 15.3A1.7 1.7 0 0 1 14.6 18.7A1.7 1.7 0 0 1 14.6 15.3ZM20 15.3A1.7 1.7 0 0 1 20 18.7A1.7 1.7 0 0 1 20 15.3ZM25.4 15.3A1.7 1.7 0 0 1 25.4 18.7A1.7 1.7 0 0 1 25.4 15.3Z'),
+  messages: object('M9.5 15H19.5A8 8 0 0 1 27.5 23V25A8 8 0 0 1 19.5 33H14.5L9.1 37.4Q7.5 38.4 7.5 36.4V32.8A8 8 0 0 1 1.5 25V23A8 8 0 0 1 9.5 15Z', 'M9.5 20.5H19.5A3.5 3.5 0 0 1 23 24V24A3.5 3.5 0 0 1 19.5 27.5H9.5A3.5 3.5 0 0 1 6 24V24A3.5 3.5 0 0 1 9.5 20.5Z', 'M10.4 22.6A1.4 1.4 0 0 1 10.4 25.4A1.4 1.4 0 0 1 10.4 22.6ZM14.5 22.6A1.4 1.4 0 0 1 14.5 25.4A1.4 1.4 0 0 1 14.5 22.6ZM18.6 22.6A1.4 1.4 0 0 1 18.6 25.4A1.4 1.4 0 0 1 18.6 22.6Z', 'M19 3H33A5 5 0 0 1 38 8V8A5 5 0 0 1 33 13H19A5 5 0 0 1 14 8V8A5 5 0 0 1 19 3ZM33.5 3H33.5A4.5 4.5 0 0 1 38 7.5V21A4.5 4.5 0 0 1 33.5 25.5H33.5A4.5 4.5 0 0 1 29 21V7.5A4.5 4.5 0 0 1 33.5 3ZM24.5 3H33.5A4.5 4.5 0 0 1 38 7.5V7.5A4.5 4.5 0 0 1 33.5 12H24.5A4.5 4.5 0 0 1 20 7.5V7.5A4.5 4.5 0 0 1 24.5 3Z'),
+  mic: object('M20 2H20A7.6 7.6 0 0 1 27.6 9.6V18A7.6 7.6 0 0 1 20 25.6H20A7.6 7.6 0 0 1 12.4 18V9.6A7.6 7.6 0 0 1 20 2Z', 'M17.5 8.4H22.5A1.7 1.7 0 0 1 24.2 10.1V10.1A1.7 1.7 0 0 1 22.5 11.8H17.5A1.7 1.7 0 0 1 15.8 10.1V10.1A1.7 1.7 0 0 1 17.5 8.4ZM17.5 14.6H22.5A1.7 1.7 0 0 1 24.2 16.3V16.3A1.7 1.7 0 0 1 22.5 18H17.5A1.7 1.7 0 0 1 15.8 16.3V16.3A1.7 1.7 0 0 1 17.5 14.6Z', '', 'M9.8 19.5L11.1 23.3L13.3 26.2L16.4 28L20 28.7L23.6 28L26.7 26.2L28.9 23.3L30.2 19.5A2.2 2.2 0 0 1 34.4 20.9L32.9 25.5L29.6 29.5L25.1 32.2L20 33.1L14.9 32.2L10.4 29.5L7.1 25.5L5.6 20.9A2.2 2.2 0 0 1 9.8 19.5ZM20 30H20A2.4 2.4 0 0 1 22.4 32.4V35.6A2.4 2.4 0 0 1 20 38H20A2.4 2.4 0 0 1 17.6 35.6V32.4A2.4 2.4 0 0 1 20 30ZM14.7 34H25.3A2.2 2.2 0 0 1 27.5 36.2V36.2A2.2 2.2 0 0 1 25.3 38.4H14.7A2.2 2.2 0 0 1 12.5 36.2V36.2A2.2 2.2 0 0 1 14.7 34Z'),
+  pencil: object('M22.3 7.9Q25.8 4.4 29.3 7.9L32.1 10.7Q35.6 14.2 32.1 17.7L19.7 30.1Q17.6 32.2 14.7 32.9L8.3 34.3Q5 35 5.7 31.7L7.1 25.3Q7.8 22.4 9.9 20.3Z', 'M22.7 12.5L27.5 17.3A1.8 1.8 0 0 1 24.9 19.9L20.1 15.1A1.8 1.8 0 0 1 22.7 12.5Z'),
+  play: object('M10 9Q10 4 14.3 6.6L31.7 17.4Q36 20 31.7 22.6L14.3 33.4Q10 36 10 31Z'),
+  plug: object('M16 11.5H24A9 9 0 0 1 33 20.5V22.5A9 9 0 0 1 24 31.5H16A9 9 0 0 1 7 22.5V20.5A9 9 0 0 1 16 11.5Z', 'M16.1 17.4H23.9A3.5 3.5 0 0 1 27.4 20.9V20.9A3.5 3.5 0 0 1 23.9 24.4H16.1A3.5 3.5 0 0 1 12.6 20.9V20.9A3.5 3.5 0 0 1 16.1 17.4Z', 'M17.4 19.4A1.5 1.5 0 0 1 17.4 22.4A1.5 1.5 0 0 1 17.4 19.4ZM22.6 19.4A1.5 1.5 0 0 1 22.6 22.4A1.5 1.5 0 0 1 22.6 19.4Z', 'M14.7 2.5H14.7A2.7 2.7 0 0 1 17.4 5.2V11.8A2.7 2.7 0 0 1 14.7 14.5H14.7A2.7 2.7 0 0 1 12 11.8V5.2A2.7 2.7 0 0 1 14.7 2.5ZM25.3 2.5H25.3A2.7 2.7 0 0 1 28 5.2V11.8A2.7 2.7 0 0 1 25.3 14.5H25.3A2.7 2.7 0 0 1 22.6 11.8V5.2A2.7 2.7 0 0 1 25.3 2.5ZM20 28H20A2.7 2.7 0 0 1 22.7 30.7V35.8A2.7 2.7 0 0 1 20 38.5H20A2.7 2.7 0 0 1 17.3 35.8V30.7A2.7 2.7 0 0 1 20 28Z'),
+  send: object('M32.2 4.5Q37 3 35.5 7.8L27.2 33.2Q26 37 24 33.5L18.6 24.1Q17.6 22.4 15.9 21.4L6.5 16Q3 14 6.8 12.8Z', 'M19.3 18.1L26.1 11.3A1.9 1.9 0 0 1 28.7 13.9L21.9 20.7A1.9 1.9 0 0 1 19.3 18.1Z'),
+  settings: object('M9 6H31A6 6 0 0 1 37 12V12A6 6 0 0 1 31 18H9A6 6 0 0 1 3 12V12A6 6 0 0 1 9 6ZM9 22H31A6 6 0 0 1 37 28V28A6 6 0 0 1 31 34H9A6 6 0 0 1 3 28V28A6 6 0 0 1 9 22Z', 'M29 8.4A3.6 3.6 0 0 1 29 15.6A3.6 3.6 0 0 1 29 8.4ZM11 24.4A3.6 3.6 0 0 1 11 31.6A3.6 3.6 0 0 1 11 24.4Z'),
+  shield: object('M17.6 3.6Q20 2.5 22.4 3.6L31.4 7.2Q35 8.6 35 12.4V19C35 28.5 28.5 34 21.8 36.6Q20 37.3 18.2 36.6C11.5 34 5 28.5 5 19V12.4Q5 8.6 8.6 7.2Z', 'M15 18.7L18 21.6L24.9 13.3A2 2 0 0 1 27.9 15.9L19.6 25.9A2 2 0 0 1 16.7 26L12.2 21.5A2 2 0 0 1 15 18.7Z'),
+  sparkle: object('M17.7 5.5Q20 1 22.3 5.5L25.5 11.8Q26.4 13.6 28.2 14.5L34.5 17.7Q39 20 34.5 22.3L28.2 25.5Q26.4 26.4 25.5 28.2L22.3 34.5Q20 39 17.7 34.5L14.5 28.2Q13.6 26.4 11.8 25.5L5.5 22.3Q1 20 5.5 17.7L11.8 14.5Q13.6 13.6 14.5 11.8Z', 'M17 16.6H23A3.4 3.4 0 0 1 26.4 20V20A3.4 3.4 0 0 1 23 23.4H17A3.4 3.4 0 0 1 13.6 20V20A3.4 3.4 0 0 1 17 16.6Z', 'M17.6 18.6A1.4 1.4 0 0 1 17.6 21.4A1.4 1.4 0 0 1 17.6 18.6ZM22.4 18.6A1.4 1.4 0 0 1 22.4 21.4A1.4 1.4 0 0 1 22.4 18.6Z'),
+  squareKanban: object('M13 4H27A10 10 0 0 1 37 14V26A10 10 0 0 1 27 36H13A10 10 0 0 1 3 26V14A10 10 0 0 1 13 4Z', 'M12 11H12A3 3 0 0 1 15 14V26A3 3 0 0 1 12 29H12A3 3 0 0 1 9 26V14A3 3 0 0 1 12 11ZM20 11H20A3 3 0 0 1 23 14V19A3 3 0 0 1 20 22H20A3 3 0 0 1 17 19V14A3 3 0 0 1 20 11ZM28 11H28A3 3 0 0 1 31 14V23A3 3 0 0 1 28 26H28A3 3 0 0 1 25 23V14A3 3 0 0 1 28 11Z', 'M12 13.1A1.3 1.3 0 0 1 12 15.7A1.3 1.3 0 0 1 12 13.1ZM20 13.1A1.3 1.3 0 0 1 20 15.7A1.3 1.3 0 0 1 20 13.1ZM28 13.1A1.3 1.3 0 0 1 28 15.7A1.3 1.3 0 0 1 28 13.1Z'),
+  squarePen: object('M12 8H23A9 9 0 0 1 32 17V28A9 9 0 0 1 23 37H12A9 9 0 0 1 3 28V17A9 9 0 0 1 12 8Z', 'M11.6 24.4L21.6 14.4A2.8 2.8 0 0 1 25.6 18.4L15.6 28.4A2.8 2.8 0 0 1 11.6 24.4Z', '', 'M28.1 7.3L32.3 3.1A3.3 3.3 0 0 1 36.9 7.7L32.7 11.9A3.3 3.3 0 0 1 28.1 7.3Z'),
+  squareTerminal: object('M12 5H28A9 9 0 0 1 37 14V26A9 9 0 0 1 28 35H12A9 9 0 0 1 3 26V14A9 9 0 0 1 12 5Z', 'M13.5 10H26.5A5.5 5.5 0 0 1 32 15.5V24.5A5.5 5.5 0 0 1 26.5 30H13.5A5.5 5.5 0 0 1 8 24.5V15.5A5.5 5.5 0 0 1 13.5 10Z', 'M14 15L18 19A1.4 1.4 0 0 1 18 21L14 25A1.4 1.4 0 0 1 12 23L15 20L12 17A1.4 1.4 0 0 1 14 15ZM20.9 22.6H25.1A1.4 1.4 0 0 1 26.5 24V24A1.4 1.4 0 0 1 25.1 25.4H20.9A1.4 1.4 0 0 1 19.5 24V24A1.4 1.4 0 0 1 20.9 22.6Z'),
+  trash: object('M7.2 16.6Q7 14.6 9 14.6L31 14.6Q33 14.6 32.8 16.6L31.5 32Q31 38 25 38L15 38Q9 38 8.5 32Z', 'M15.7 20H15.7A1.9 1.9 0 0 1 17.6 21.9V29.6A1.9 1.9 0 0 1 15.7 31.5H15.7A1.9 1.9 0 0 1 13.8 29.6V21.9A1.9 1.9 0 0 1 15.7 20ZM24.3 20H24.3A1.9 1.9 0 0 1 26.2 21.9V29.6A1.9 1.9 0 0 1 24.3 31.5H24.3A1.9 1.9 0 0 1 22.4 29.6V21.9A1.9 1.9 0 0 1 24.3 20Z', '', 'M7 6.4H33A3 3 0 0 1 36 9.4V9.4A3 3 0 0 1 33 12.4H7A3 3 0 0 1 4 9.4V9.4A3 3 0 0 1 7 6.4ZM16.5 2.5H23.5A3 3 0 0 1 26.5 5.5V6.5A3 3 0 0 1 23.5 9.5H16.5A3 3 0 0 1 13.5 6.5V5.5A3 3 0 0 1 16.5 2.5Z'),
+  userPlus: object('M10 21.5H20A8 8 0 0 1 28 29.5V29.5A8 8 0 0 1 20 37.5H10A8 8 0 0 1 2 29.5V29.5A8 8 0 0 1 10 21.5Z', 'M11.6 26.6H18.4A3 3 0 0 1 21.4 29.6V29.6A3 3 0 0 1 18.4 32.6H11.6A3 3 0 0 1 8.6 29.6V29.6A3 3 0 0 1 11.6 26.6Z', '', 'M15 3A8 8 0 0 1 15 19A8 8 0 0 1 15 3ZM30 10.3Q30 8.7 31.6 8.7L33.2 8.7Q34.8 8.7 34.8 10.3L34.8 10.4Q34.8 12 36.4 12L36.5 12Q38.1 12 38.1 13.6L38.1 15.2Q38.1 16.8 36.5 16.8L36.4 16.8Q34.8 16.8 34.8 18.4L34.8 18.5Q34.8 20.1 33.2 20.1L31.6 20.1Q30 20.1 30 18.5L30 18.4Q30 16.8 28.4 16.8L28.3 16.8Q26.7 16.8 26.7 15.2L26.7 13.6Q26.7 12 28.3 12L28.4 12Q30 12 30 10.4Z'),
+  users: object('M11 19.5H16A8.5 8.5 0 0 1 24.5 28V28A8.5 8.5 0 0 1 16 36.5H11A8.5 8.5 0 0 1 2.5 28V28A8.5 8.5 0 0 1 11 19.5Z', 'M10.5 25H16.5A3 3 0 0 1 19.5 28V28A3 3 0 0 1 16.5 31H10.5A3 3 0 0 1 7.5 28V28A3 3 0 0 1 10.5 25Z', '', 'M14 3.5A7 7 0 0 1 14 17.5A7 7 0 0 1 14 3.5ZM28.5 8.1A5.4 5.4 0 0 1 28.5 18.9A5.4 5.4 0 0 1 28.5 8.1ZM26.6 22.9Q26.6 20.8 28.7 20.8L28.9 20.8Q31 20.8 32.9 21.7L34.4 22.5Q37.5 24 37.5 27.5L37.5 29.8Q37.5 35 32.3 35L29.6 35Q26.6 35 26.6 32Z'),
+  waypoints: object('M10.4 20.2A8.4 8.4 0 0 1 10.4 37A8.4 8.4 0 0 1 10.4 20.2ZM29.6 3A8.4 8.4 0 0 1 29.6 19.8A8.4 8.4 0 0 1 29.6 3Z', 'M10.4 24A4.6 4.6 0 0 1 10.4 33.2A4.6 4.6 0 0 1 10.4 24ZM29.6 6.8A4.6 4.6 0 0 1 29.6 16A4.6 4.6 0 0 1 29.6 6.8Z', 'M10.4 27A1.6 1.6 0 0 1 10.4 30.2A1.6 1.6 0 0 1 10.4 27ZM29.6 9.8A1.6 1.6 0 0 1 29.6 13A1.6 1.6 0 0 1 29.6 9.8Z', 'M12.7 21.4L14.4 20.8L15.6 20.3L16.6 19.9L17.2 19.5L17.4 19.3L17.3 19.4L17.3 19.4L17.6 18.3L18.5 17L19.5 16.1L20.8 15.3L22.2 14.6L23.8 14L25.5 13.4A2.8 2.8 0 0 1 27.3 18.6L25.6 19.2L24.4 19.7L23.4 20.1L22.8 20.5L22.6 20.7L22.7 20.6L22.7 20.6L22.4 21.7L21.5 23L20.5 23.9L19.2 24.7L17.8 25.4L16.2 26L14.5 26.6A2.8 2.8 0 0 1 12.7 21.4Z'),
+  zap: object('M20 3A17 17 0 0 1 20 37A17 17 0 0 1 20 3Z', 'M21.1 9Q21.8 8 23 8L26.4 8Q27.6 8 27.2 9.1L24.2 16.5Q23.8 17.6 25 17.6L26.6 17.6Q29 17.6 27.5 19.5L18.9 30.1Q17.4 32 17.7 29.6L18.5 23Q18.6 21.8 17.4 21.8L14.8 21.8Q12.4 21.8 13.8 19.8Z'),
+  arrowDown: sign('M20 7V33M8 21L20 33L32 21'),
+  arrowUp: sign('M20 33V7M8 19L20 7L32 19'),
+  check: sign('M7 21L16 30L33 11'),
+  chevronDown: sign('M9 14.5L20 25.5L31 14.5'),
+  chevronLeft: sign('M25 8L13 20L25 32'),
+  chevronsUpDown: sign('M12 15L20 7L28 15M12 25L20 33L28 25'),
+  cornerDownLeft: sign('M33 7V15Q33 23 25 23H7M15.5 14L6.5 23L15.5 32'),
+  ellipsis: sign('M8 19.5V20.5M20 19.5V20.5M32 19.5V20.5'),
+  gitBranch: sign('M11 13.5V26.5M11 5.5A4 4 0 0 1 11 13.5A4 4 0 0 1 11 5.5ZM11 26.5A4 4 0 0 1 11 34.5A4 4 0 0 1 11 26.5ZM29 8A4 4 0 0 1 29 16A4 4 0 0 1 29 8ZM29 16Q29 22.5 22 22.5H17Q11 22.5 11 26.5'),
+  logIn: sign('M23 7H26Q33 7 33 14V26Q33 33 26 33H23M6 20H23M15 11.5L23.5 20L15 28.5'),
+  menu: sign('M6 11H34M6 20H34M6 29H34'),
+  paperclip: sign('M32.5 19L20.5 31A8.5 8.5 0 0 1 8.5 19L20 7.5A5.8 5.8 0 0 1 28.2 15.7L17 27A2.8 2.8 0 0 1 13 23L23.5 12.5'),
+  plus: sign('M20 8V32M8 20H32'),
+  retry: sign('M7.5 7V15.5H16M8 15.5A13.5 13.5 0 1 1 7 24'),
+  search: sign('M17.5 7A10.5 10.5 0 0 1 17.5 28A10.5 10.5 0 0 1 17.5 7ZM25.5 25.5L34 34'),
+  trendingUp: sign('M5 29L15 18.5L22 25L35 11M25.5 10H35.5V20'),
+  wifi: sign('M5 16.5Q20 3.5 35 16.5M11.5 24Q20 16.5 28.5 24M20 32H20.01'),
+  wifiOff: sign('M5 16.5Q8 14 11.5 12.5M20.5 9.2Q28 10 35 16.5M11.5 24Q14 21.8 17 21M20 32H20.01M7 6L33 34'),
+  x: sign('M10 10L30 30M30 10L10 30'),
 }
 
 export type IconName = keyof typeof icons

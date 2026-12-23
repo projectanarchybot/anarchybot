@@ -8,10 +8,10 @@
   import RowMenu from '../ui/RowMenu.svelte'
 
   const TONES = {
-    orange: ['bg-orange', 'text-orange-ink'],
-    violet: ['bg-violet', 'text-violet-ink'],
-    green: ['bg-green', 'text-green-ink'],
-    blue: ['bg-blue', 'text-blue-ink'],
+    orange: 'text-orange-ink',
+    violet: 'text-violet-ink',
+    green: 'text-green-ink',
+    blue: 'text-blue-ink',
   }
 
   type Props = {
@@ -24,8 +24,6 @@
     children: Snippet
   }
   let { label, tone, icon, agent, items = [], children }: Props = $props()
-
-  const [fill, ink] = $derived(TONES[tone])
 </script>
 
 <!-- One part of the sentence. The one being changed has the blue line. -->
@@ -33,10 +31,10 @@
   {#if agent}
     <Bot {agent} size={56} state="listening" />
   {:else if icon}
-    <span class={['flex size-14 flex-none items-center justify-center rounded-[18px] text-white', fill]}><Icon name={icon} size={26} /></span>
+    <Icon name={icon} color={tone} size={56} />
   {/if}
   <div class="flex min-w-0 flex-1 flex-col gap-1">
-    <h2 class={['text-14 font-semibold', ink]}>{label}</h2>
+    <h2 class={['text-14 font-semibold', TONES[tone]]}>{label}</h2>
     <div class="flex flex-wrap items-center gap-2 text-16">{@render children()}</div>
   </div>
   {#if items.length > 0}<RowMenu label={t.automations.more(label)} {items} />{/if}
