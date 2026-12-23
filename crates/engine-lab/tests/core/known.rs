@@ -213,7 +213,8 @@ async fn a_conversation_that_keeps_nothing_leaves_no_trace() -> Result<()> {
     Ok(())
 }
 
-/// The files under a folder that have a text in them.
+/// The files under a folder that have a text in them. The one SQLite shares between its readers
+/// is left out: it holds only numbers of pages, and Windows lets nobody else read it.
 fn holding(folder: &Path, text: &str) -> Result<Vec<PathBuf>> {
     let mut found = Vec::new();
     for entry in fs::read_dir(folder)? {
@@ -221,6 +222,7 @@ fn holding(folder: &Path, text: &str) -> Result<Vec<PathBuf>> {
         if path.is_dir() {
             found.extend(holding(&path, text)?);
         } else if path.is_file()
+            && !path.to_string_lossy().ends_with("-shm")
             && fs::read(&path)?
                 .windows(text.len())
                 .any(|window| window == text.as_bytes())
