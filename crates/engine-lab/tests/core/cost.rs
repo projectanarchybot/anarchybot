@@ -280,3 +280,35 @@ async fn claude_code_looks_for_tools_only_when_the_server_says_so() -> Result<()
     }
     Ok(())
 }
+
+/// The first request of a new bot, in characters: instructions, tools, memory and day. A change
+/// that makes it grow says so by changing these numbers.
+const FIRST_REQUEST: [(&str, usize); 4] =
+    [("instructions", 0), ("tools", 0), ("memory", 0), ("day", 0)];
+
+#[tokio::test]
+async fn the_first_request_of_a_bot_does_not_grow_unnoticed() -> Result<()> {
+    let (team, nina, id, _) = told_once(Engine::Claude).await?;
+    keep(&team, &nina, &id, "o portão é azul").await?;
+    late(&team, PersonId::owner(), "Pagar a luz").await?;
+
+    let id = converse_and_wait(&team, &nina, "sizes").await?;
+
+    let told = last_text(&team, &id).await?;
+    let sizes = told
+        .split_whitespace()
+        .map(str::parse)
+        .collect::<Result<Vec<usize>, _>>()?;
+    let grown: Vec<_> = FIRST_REQUEST
+        .iter()
+        .zip(&sizes)
+        .map(|((part, kept), now)| format!("{part}: {kept} kept, {now} now"))
+        .collect();
+    let kept: usize = FIRST_REQUEST.iter().map(|(_, size)| size).sum();
+    let now: usize = sizes.iter().sum();
+    assert!(
+        now <= kept + kept * 3 / 100,
+        "the first request grew from {kept} to {now} characters: {grown:?}"
+    );
+    Ok(())
+}

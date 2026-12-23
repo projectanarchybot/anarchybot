@@ -13,7 +13,7 @@ use std::{
     process::{Command, Stdio, exit},
     sync::{
         Arc, Mutex, MutexGuard, PoisonError,
-        atomic::{AtomicBool, AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
         mpsc,
     },
     thread,
@@ -380,6 +380,20 @@ impl Turn<'_> {
                 (self.say)(&format!("{} ", unix_nanos()));
             }),
             "flood" => (0..count).for_each(|_| (self.say)("word ")),
+            // What the request is made of, in characters.
+            "sizes" => {
+                (self.offered)();
+                let (rules, memory) = self
+                    .told
+                    .split_at(self.told.find("The team keeps").unwrap_or(self.told.len()));
+                let tools = LISTED.load(Ordering::Relaxed);
+                (self.say)(&format!(
+                    "{} {tools} {} {}",
+                    rules.len(),
+                    memory.len(),
+                    self.day.len()
+                ));
+            }
             "effort" => (self.say)(&format!("effort: {}", self.effort)),
             "pid" => (self.say)(&std::process::id().to_string()),
             // Says the conversation became this big, as Claude Code tells with each answer.
@@ -745,12 +759,16 @@ fn mcp(answers: &Answers, method: &str, id: Option<u64>, params: &Value) -> Valu
 }
 
 /// Meets the server and lists its tools, as Claude Code does when it starts.
+/// How many characters the tools last listed take.
+static LISTED: AtomicUsize = AtomicUsize::new(0);
+
 fn claude_offered(answers: &Answers) -> Vec<String> {
     let hello = json!({"protocolVersion": "2025-11-25", "capabilities": {}});
     mcp(answers, "initialize", Some(0), &hello);
     mcp(answers, "notifications/initialized", None, &json!({}));
     let listed = mcp(answers, "tools/list", Some(1), &json!({}));
     let tools = listed["tools"].as_array().cloned().unwrap_or_default();
+    LISTED.store(listed["tools"].to_string().len(), Ordering::Relaxed);
     tools
         .iter()
         .filter_map(|tool| tool["name"].as_str().map(str::to_owned))
