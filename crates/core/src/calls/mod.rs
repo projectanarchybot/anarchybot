@@ -203,6 +203,11 @@ impl Calls {
         lock(&self.speakable).contains(id)
     }
 
+    /// An answered request is not asked about again.
+    fn answered(&self, id: &ApprovalId) {
+        lock(&self.speakable).remove(id);
+    }
+
     fn interrupted(&self, id: &CallId, heard: Option<String>) {
         if let Some(call) = lock(&self.live).get_mut(id) {
             call.interrupted = heard;
