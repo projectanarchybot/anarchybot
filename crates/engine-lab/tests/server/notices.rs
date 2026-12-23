@@ -14,7 +14,7 @@ const AUTH: &str = "BTBZMqHH6r4Tts7J_aSIgg";
 
 /// Who ties the chat.
 pub(super) const PERSON: i64 = 10;
-const STRANGER: i64 = 20;
+pub(super) const STRANGER: i64 = 20;
 /// What is said for the two answers that waited.
 const TWO_HELD: &str = "anarchy: 2 avisos esperaram o fim do silêncio";
 /// Time enough for what would be done to have been done.
@@ -32,7 +32,7 @@ fn connect_telegram(token: &str) -> Value {
 }
 
 /// Something typed to the bot in the chat with one person.
-fn typed(who: i64, text: &str) -> Value {
+pub(super) fn typed(who: i64, text: &str) -> Value {
     json!({"chat": {"id": who, "type": "private"}, "from": {"id": who}, "text": text})
 }
 
@@ -45,18 +45,25 @@ pub(super) fn pressed(who: i64, message_id: &Value, data: &Value) -> Value {
 }
 
 /// A team whose server asks our services instead of the real ones.
-async fn away() -> Result<(FakeAway, Team)> {
+pub(super) async fn away() -> Result<(FakeAway, Team)> {
+    away_with(|_| {}).await
+}
+
+/// The same, with the settings of the server changed.
+pub(super) async fn away_with(change: impl FnOnce(&mut Config)) -> Result<(FakeAway, Team)> {
     let fake = FakeAway::start().await?;
     let mut folders = Folders::new()?;
     folders.away = Some(fake.origin().to_owned());
-    let running = Running::over(folders, PING_EVERY).await?;
+    let mut config = folders.config(PING_EVERY);
+    change(&mut config);
+    let running = Running::configured(folders, config).await?;
     let mut tab = running.tab().await?;
     let nina = tab.new_agent("Nina").await?;
     Ok((fake, Team { running, tab, nina }))
 }
 
 /// Connects the bot and returns the code that ties it.
-async fn connected(tab: &mut Tab) -> Result<String> {
+pub(super) async fn connected(tab: &mut Tab) -> Result<String> {
     let settings = tab.settings(connect_telegram(FakeAway::token())).await?;
     let bot = &settings["notices"]["bot"];
     assert_eq!(bot["name"], "team_bot");
@@ -74,6 +81,24 @@ pub(super) async fn away_and_tied() -> Result<(FakeAway, Team)> {
     let code = connected(&mut team.tab).await?;
     fake.hear("message", typed(PERSON, &code)).await?;
     Ok((fake, team))
+}
+
+/// The server shut down and started again over the same things, with `between` done on its data
+/// while it is off.
+pub(super) async fn restarted(
+    team: Team,
+    between: impl FnOnce(&Path) -> Result<()>,
+) -> Result<Team> {
+    let Team { running, tab, nina } = team;
+    drop(tab);
+    let Running {
+        server, folders, ..
+    } = running;
+    server.shutdown().await;
+    between(&folders.root.path().join("data"))?;
+    let running = Running::over(folders, PING_EVERY).await?;
+    let tab = running.tab().await?;
+    Ok(Team { running, tab, nina })
 }
 
 /// Waits for the settings to show the notices that way.
@@ -286,17 +311,7 @@ async fn a_lost_vault_key_leaves_the_settings_and_the_notices_working() -> Resul
     let (fake, mut team) = away_and_tied().await?;
     let settings = team.tab.settings(subscribe(&fake.endpoint("ok"))).await?;
     let before = settings["notices"]["pushKey"].clone();
-    let Team { running, tab, nina } = team;
-    drop(tab);
-    let Running {
-        server, folders, ..
-    } = running;
-    server.shutdown().await;
-    fs::remove_file(folders.root.path().join("data/vault.key"))?;
-
-    let running = Running::over(folders, PING_EVERY).await?;
-    let tab = running.tab().await?;
-    let mut team = Team { running, tab, nina };
+    let mut team = restarted(team, |data| Ok(fs::remove_file(data.join("vault.key"))?)).await?;
     let settings = team.tab.settings(json!({"type": "settings"})).await?;
 
     assert!(settings["notices"]["pushKey"].is_string());

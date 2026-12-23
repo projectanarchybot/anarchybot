@@ -304,6 +304,20 @@ impl Inner {
         if awaiting.is_empty() {
             return Ok(answered);
         }
+        let states = self.states_of(conversation_id).await?;
+        let more_to_come = states.iter().any(|state| {
+            matches!(
+                state,
+                ActivityState::Working { .. }
+                    | ActivityState::Queued { .. }
+                    | ActivityState::Paused { .. }
+            )
+        });
+        // Settled before anything is sent, which takes a while: what the person writes meanwhile
+        // is waited for on its own.
+        if !more_to_come {
+            self.store.stop_awaiting(conversation_id.clone()).await?;
+        }
         for Awaiting { chat, voice } in awaiting {
             let Some((service, _)) = self.service(chat.way).await? else {
                 continue;
@@ -347,18 +361,6 @@ impl Inner {
             if spoken {
                 self.speak_to(service, chat, text.trim());
             }
-        }
-        let states = self.states_of(conversation_id).await?;
-        let more_to_come = states.iter().any(|state| {
-            matches!(
-                state,
-                ActivityState::Working { .. }
-                    | ActivityState::Queued { .. }
-                    | ActivityState::Paused { .. }
-            )
-        });
-        if !more_to_come {
-            self.store.stop_awaiting(conversation_id.clone()).await?;
         }
         Ok(answered)
     }
