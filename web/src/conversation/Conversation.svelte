@@ -16,6 +16,8 @@
   const callThread = lazy(() => import('../calls/CallThread.svelte'))
   // Only once what was said is scrolled away from.
   const toEnd = later(() => import('./ToEnd.svelte'))
+  // Only while a bot answers and something is being written.
+  const segmented = later(() => import('../ui/Segmented.svelte'))
   // Only while a file is being sent.
   const uploads = later(() => import('./Uploads.svelte'))
   // Only in a conversation that keeps nothing.
@@ -36,7 +38,6 @@
 
   import Button from '../ui/Button.svelte'
   import IconButton from '../ui/IconButton.svelte'
-  import Segmented from '../ui/Segmented.svelte'
   import LineCount from '../ui/LineCount.svelte'
   import Composer from './Composer.svelte'
   import { yesOrNo } from './describe'
@@ -268,14 +269,16 @@
       {/if}
       {#if answering && app.participates && conversation.draft.trim() !== ''}
         <div class="self-center">
-          <Segmented
-            label={t.sayWhen}
-            options={[
-              { value: 'now', label: t.sayNow },
-              { value: 'after', label: t.sayAfter },
-            ]}
-            bind:value={when}
-          />
+          {#await segmented() then { default: Segmented }}
+            <Segmented
+              label={t.sayWhen}
+              options={[
+                { value: 'now', label: t.sayNow },
+                { value: 'after', label: t.sayAfter },
+              ]}
+              bind:value={when}
+            />
+          {/await}
         </div>
       {/if}
       {#if app.participates}

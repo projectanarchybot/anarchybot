@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { useApp } from '../lib/app.svelte'
+  import { narrow, useApp } from '../lib/app.svelte'
   import { parentFolder } from '../lib/folders'
   import type { Workspace } from '../lib/protocol'
   import { t } from '../lib/texts'
@@ -8,11 +8,11 @@
   import type { IconName } from '../ui/icons'
   import Popover from '../ui/Popover.svelte'
 
-  /** `top` is where the button that opens the menu ends. */
-  type Props = { workspace: Workspace; id: string; top: number }
-  let { workspace, id, top }: Props = $props()
+  type Props = { workspace: Workspace }
+  let { workspace }: Props = $props()
 
   const app = useApp()
+  const id = $props.id()
   let menu = $state<HTMLElement>()
 
   /** The menu goes first, so that the focus is back on its button before anything else opens. */
@@ -40,7 +40,18 @@
   </li>
 {/snippet}
 
-<Popover {id} style="--top: {top}px; --left: 16px; --width: 340px" bind:element={menu}>
+<!-- The button comes with its menu, so that it always answers. -->
+<button type="button" class="flex h-13 flex-none items-center gap-3 rounded-[18px] surface px-3 text-left" popovertarget={id}>
+  <IconTile icon="folder" tone="field" />
+  <span class="flex min-w-0 flex-1 flex-col">
+    <span class="sr-only">{t.project}</span>
+    <span class="truncate leading-5 font-semibold">{workspace.project?.name ?? t.projects.open}</span>
+    {#if workspace.project}<span class="truncate text-12 text-muted">{parentFolder(workspace.project.path)}</span>{/if}
+  </span>
+  <Icon name="chevronsUpDown" size={16} class="text-muted" />
+</button>
+<!-- Right below the button. -->
+<Popover {id} style="--top: {narrow.current ? 110 : 144}px; --left: 16px; --width: 340px" bind:element={menu}>
   <ul class="flex flex-col gap-1">
     {#each workspace.projects as project (project.id)}
       {@render line(

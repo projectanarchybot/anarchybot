@@ -6,6 +6,7 @@
   import { conversationHref } from '../lib/route'
   import ApprovalCard from '../conversation/ApprovalCard.svelte'
   import Composer from '../conversation/Composer.svelte'
+  import { describe, doing } from '../conversation/describe'
   import Alert from '../ui/Alert.svelte'
   import Bot from '../ui/Bot.svelte'
   import Button from '../ui/Button.svelte'
@@ -71,13 +72,14 @@
         {const other = $derived(app.agent(activity.agentId))}
         <div class="flex items-center gap-3">
           <Bot agent={other} size={40} state="working" />
-          {const doing = $derived((activity.state === 'working' && activity.step?.target) || other.role)}
           <p class="min-w-0 flex-1">
             {#if narrow.current}
-              <span class="block truncate text-13">{doing}</span>
+              <span class="block truncate text-13">{describe(activity, (id) => app.agent(id)).title}</span>
             {:else}
               <span class="block truncate font-semibold">{other.name}</span>
-              <span class="block truncate text-13 text-green-ink">{doing}</span>
+              <span class="block truncate text-13 text-green-ink">
+                {activity.state === 'working' && activity.step ? doing(activity.step) : other.role}
+              </span>
             {/if}
           </p>
         </div>
