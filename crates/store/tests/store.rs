@@ -741,6 +741,30 @@ async fn a_request_nobody_answered_expires() -> Result<()> {
 }
 
 #[tokio::test]
+async fn a_pinned_message_that_is_erased_leaves_the_list() -> Result<()> {
+    let fixture = Fixture::new().await?;
+    let id = fixture.conversation.id.clone();
+    let turn = fixture.writing("meio").await?;
+    let answer = turn.answer.id.clone();
+    let owner = PersonId::owner();
+    let pinned = fixture
+        .store
+        .pin(id.clone(), answer.clone(), owner, true, 15)
+        .await?;
+    assert_eq!(pinned, [answer]);
+
+    // Answered anew, each by itself, the one answer is taken away.
+    let parted = vec![(turn.id, false)];
+    fixture
+        .store
+        .part_ways(parted, Usage::default(), 20)
+        .await?;
+
+    assert_eq!(fixture.store.pins(id).await?, []);
+    Ok(())
+}
+
+#[tokio::test]
 async fn a_message_that_only_did_things_is_kept() -> Result<()> {
     let fixture = Fixture::new().await?;
     let turn = fixture.started().await?;
