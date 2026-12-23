@@ -34,10 +34,21 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: npm run build
+      - name: The licences of what goes inside
+        working-directory: .
+        run: docker/notices web/node_modules > NOTICES.txt
+        env:
+          # Nothing is compiled here: the cargo of the machine reads what the programs are made of.
+          RUSTUP_TOOLCHAIN: stable
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: screen
           path: web/dist
+          retention-days: 1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: notices
+          path: NOTICES.txt
           retention-days: 1
 
   program:
@@ -61,6 +72,9 @@ jobs:
         with:
           name: screen
           path: screen
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: notices
       - shell: bash
         run: |
           SHERPA_ONNX_LIB_DIR=$(docker/sherpa-lib "$RUNNER_TEMP/sherpa")
@@ -90,10 +104,11 @@ jobs:
       - name: Pack it
         shell: bash
         run: |
+          cp LICENSE.md NOTICES.txt target/release/
           if [ "$RUNNER_OS" = Windows ]; then
-            7z a anarchy-bot-${{ matrix.name }}.zip ./target/release/anarchy-bot.exe ./target/release/anarchy-botw.exe ./target/release/anarchy-voice.exe
+            7z a anarchy-bot-${{ matrix.name }}.zip ./target/release/{anarchy-bot.exe,anarchy-botw.exe,anarchy-voice.exe,LICENSE.md,NOTICES.txt}
           else
-            tar --create --gzip --file anarchy-bot-${{ matrix.name }}.tar.gz --directory target/release anarchy-bot anarchy-voice
+            tar --create --gzip --file anarchy-bot-${{ matrix.name }}.tar.gz --directory target/release anarchy-bot anarchy-voice LICENSE.md NOTICES.txt
           fi
           ls -l target/release/anarchy-bot* target/release/anarchy-voice* anarchy-bot-*
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

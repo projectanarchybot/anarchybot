@@ -10,9 +10,10 @@ RUN npm run build
 FROM rust:1.100.1-bookworm AS program
 WORKDIR /source
 COPY Cargo.toml Cargo.lock ./
-COPY docker/sherpa-lib docker/
+COPY docker/sherpa-lib docker/notices docker/
 RUN docker/sherpa-lib /sherpa > /sherpa.dir
 COPY crates crates
+RUN --mount=type=bind,from=web,source=/web/node_modules,target=/modules docker/notices /modules > /NOTICES.txt
 COPY web/content-security-policy.txt web/
 COPY --from=web /web/dist /screen
 RUN SHERPA_ONNX_LIB_DIR=$(cat /sherpa.dir) ANARCHY_WEB=/screen cargo build --release --locked \
@@ -43,6 +44,8 @@ RUN mkdir /usr/local/agent \
     && ln -s /usr/local/bin/as-agent /usr/local/agent/find \
     && if command -v chromium > /dev/null; then ln -s /usr/local/bin/as-agent /usr/local/agent/chromium; fi
 COPY --from=program /source/target/release/anarchy-bot /source/target/release/anarchy-voice /usr/local/bin/
+COPY LICENSE.md /usr/share/doc/anarchy-bot/
+COPY --from=program /NOTICES.txt /usr/share/doc/anarchy-bot/
 WORKDIR /projects
 VOLUME ["/data", "/projects", "/home/node"]
 EXPOSE 4317 4318
