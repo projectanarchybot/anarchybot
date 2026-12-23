@@ -2450,6 +2450,7 @@ impl Change {
             Event::Workspace
             | Event::Routines
             | Event::Items
+            | Event::Files
             | Event::Pages
             | Event::Calendar
             | Event::Mail
