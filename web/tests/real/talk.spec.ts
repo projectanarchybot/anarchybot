@@ -72,8 +72,12 @@ test('a table with thirty columns stays readable on a phone', async ({ page, ser
 test('the bot is stopped by sending, and a conversation is marked as not read', async ({ page, server }) => {
   const problems = problemsOf(page)
   await enter(page, server)
+  // The first bot of a person is the main one, which has nothing to be marked by.
+  await createAgent(page, 'Lia')
   await createAgent(page, 'Nina')
-  await begin(page, 'slow')
+  await page.evaluate(() => (location.hash = '#/conversas'))
+  await lineOf(botList(page), 'Nina').click()
+  await say(page, 'slow')
   await expect(answers(page).last()).toContainText('...')
 
   await composer(page).fill('echo só o hotel')

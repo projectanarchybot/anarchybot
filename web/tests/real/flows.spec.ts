@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test'
 import { makeFolder, saveGroup } from '../organize'
 import { problemsOf } from '../problems'
-import { begin, createAgent, test, enter, startNew, composer, meetAssistant } from './server'
+import { begin, createAgent, test, enter, startNew, composer, meetAssistant, settled } from './server'
 
 /** Runs the flow on screen with what is asked of it. */
 async function runNow(page: Page, request: string) {
@@ -24,6 +24,8 @@ test('a group, a folder and a flow of three steps that waits', async ({ page, se
   await page.keyboard.press('Escape')
 
   await begin(page, 'echo Oi.')
+  // An answer that came after the next subject would make this one the latest again.
+  await settled(page, 2)
   // Touching the bot opens its latest subject; the one before it is in the list, and can be kept.
   await begin(page, 'echo Outra.')
   const list = page.getByRole('navigation', { name: 'Conversas' })

@@ -6,6 +6,8 @@ import { begin, createAgent, enter, test } from './server'
 test('a paused bot answers after, and a hidden one comes back', async ({ page, server }) => {
   const problems = problemsOf(page)
   await enter(page, server)
+  // The first bot of a person is the main one, which is never hidden.
+  await createAgent(page, 'Lia')
   await createAgent(page, 'Nina')
   // The page of a bot has no contacts: the menu of the bots is with them.
   await page.evaluate(() => (location.hash = '#/conversas'))
