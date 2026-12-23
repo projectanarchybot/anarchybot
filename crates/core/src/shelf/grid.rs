@@ -292,7 +292,7 @@ pub(super) fn address(text: &str) -> Option<(u32, u32)> {
         column = column * 26 + (u32::from(one.to_ascii_uppercase()) - u32::from('A') + 1);
     }
     let row: u32 = row.parse().ok()?;
-    (row >= 1 && row <= MOST_ROWS && column <= MOST_COLUMNS).then(|| (row - 1, column - 1))
+    ((1..=MOST_ROWS).contains(&row) && column <= MOST_COLUMNS).then(|| (row - 1, column - 1))
 }
 
 pub(super) fn name_of(row: u32, column: u32) -> String {

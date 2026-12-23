@@ -4,11 +4,11 @@
   import { Asking } from '../lib/asking.svelte'
   import { latest } from '../lib/latest.svelte'
   import { t } from '../lib/page-texts'
-  import type { FileChange, FileEntry, TextFile as Read } from '../lib/protocol'
+  import type { ShelfChange, FileEntry, TextFile as Read } from '../lib/protocol'
   import Alert from '../ui/Alert.svelte'
   import Button from '../ui/Button.svelte'
 
-  type Props = { file: FileEntry; rev: string; onchange: (change?: FileChange) => void }
+  type Props = { file: FileEntry; rev: string; onchange: (change?: ShelfChange) => void }
   let { file, rev, onchange }: Props = $props()
 
   const app = useApp()

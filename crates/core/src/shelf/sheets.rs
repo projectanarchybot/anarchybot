@@ -71,7 +71,7 @@ impl Loaded {
         }
     }
 
-    fn from_1904(&self) -> bool {
+    fn dates_from_1904(&self) -> bool {
         matches!(&self.source, Source::Xlsx(book) if book.from_1904)
     }
 
@@ -89,7 +89,7 @@ impl Loaded {
         let shown = match &cell.formula {
             // A formula nothing counted says itself.
             Some(formula) if value == Value::Empty => format!("={formula}"),
-            _ => written.shown(&value, &format, self.from_1904()),
+            _ => written.shown(&value, &format, self.dates_from_1904()),
         };
         let number = matches!(value, Value::Number(_));
         // A file of text keeps its numbers written as they were.
@@ -101,7 +101,7 @@ impl Loaded {
             }
             _ => shown,
         };
-        let typed = written.typed_back(cell, &format, self.from_1904());
+        let typed = written.typed_back(cell, &format, self.dates_from_1904());
         CellView {
             typed: (typed != shown).then_some(typed),
             shown,
@@ -343,7 +343,6 @@ impl Core {
     /// # Errors
     ///
     /// Fails when there is no such file, or it cannot be read as a sheet.
-    #[expect(clippy::too_many_arguments, reason = "the window that is asked for")]
     pub async fn sheet(
         &self,
         hand: &Hand,
@@ -401,6 +400,7 @@ impl Core {
     /// # Errors
     ///
     /// Fails when there is no such file or cell, or it cannot be written.
+    #[expect(clippy::too_many_arguments, reason = "where, what and who")]
     pub async fn set_cells(
         &self,
         hand: &Hand,

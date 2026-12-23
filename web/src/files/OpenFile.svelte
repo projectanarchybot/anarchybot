@@ -5,7 +5,7 @@
   import { timeOfDay } from '../lib/format'
   import { fileSize } from '../lib/page-format'
   import { t } from '../lib/page-texts'
-  import type { FileChange, FileEntry, Workspace } from '../lib/protocol'
+  import type { ShelfChange, FileEntry, Workspace } from '../lib/protocol'
   import { FILES, fileHref } from '../lib/route'
   import Alert from '../ui/Alert.svelte'
   import Button from '../ui/Button.svelte'
@@ -27,11 +27,11 @@
   const address = $derived(addressOf(file))
 
   /** The latest change, told by what shows the content. */
-  let latestChange = $state<FileChange>()
+  let latestChange = $state<ShelfChange>()
   let chosen = $state('')
-  let history = $state<FileChange[]>()
+  let history = $state<ShelfChange[]>()
 
-  const whoOf = (change: FileChange) => authorName(app, workspace, change.person, change.agent)
+  const whoOf = (change: ShelfChange) => authorName(app, workspace, change.person, change.agent)
 
   const said = $derived.by(() => {
     if (!latestChange) return lineOf(app, workspace, file, roughNow())

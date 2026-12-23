@@ -1,5 +1,5 @@
 /** The files of the drawing, and what the app of the files does with them in the demo. */
-import { Refusal, type FileChange, type FileEntry, type FileFolder, type FilesQuestion, type SheetCell, type SheetView, type TextFile } from '../protocol'
+import { Refusal, type ShelfChange, type FileEntry, type FileFolder, type FilesQuestion, type SheetCell, type SheetView, type TextFile } from '../protocol'
 import { newId } from '../route'
 import { at, DAY, yesterday } from './data'
 import { replaced, without } from './settings'
@@ -57,7 +57,7 @@ export class DemoFiles {
   #files: FileEntry[]
   #cells = rows()
   #texts = new Map<string, string>()
-  #changes = new Map<string, FileChange[]>()
+  #changes = new Map<string, ShelfChange[]>()
   #seq = 0
 
   /** Only the scene of the drawing has files before the person brings one. */

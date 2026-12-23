@@ -1061,7 +1061,7 @@ export type FileFolder = { id: string; name: string; parent?: string; count: num
 /** `total` counts every file the person sees, whatever was asked. */
 export type FileList = { folders: FileFolder[]; total: number; files: FileEntry[] }
 
-export type FileChange = { seq: number; at: number; person?: string; agent?: string; tab: number; cell?: string; before: string; after: string }
+export type ShelfChange = { seq: number; at: number; person?: string; agent?: string; tab: number; cell?: string; before: string; after: string }
 
 export type SheetCell = { shown: string; typed?: string; number?: boolean }
 
@@ -1077,7 +1077,7 @@ export type SheetView = {
   widths: number[]
   merges: { row: number; column: number; rows: number; columns: number }[]
   rows: SheetCell[][]
-  changed?: FileChange
+  changed?: ShelfChange
   /** The next change is saved as a copy. */
   copies: boolean
 }
@@ -1086,7 +1086,7 @@ export type SheetView = {
 export type CellSaved = { id: string; copy: boolean; over?: string }
 
 /** A text as it is now. `version` is what a save is made over. */
-export type TextFile = { id: string; name: string; text: string; version: number; merged: boolean; history: FileChange[] }
+export type TextFile = { id: string; name: string; text: string; version: number; merged: boolean; history: ShelfChange[] }
 
 export type FilesQuestion =
   | { type: 'files'; folder?: string; search?: string }
@@ -2432,7 +2432,7 @@ type ReplyData = {
   sheet: SheetView
   cellSaved: CellSaved
   textFile: TextFile
-  fileChanges: FileChange[]
+  fileChanges: ShelfChange[]
   imported: number
   findings: Findings
   skills: Skills

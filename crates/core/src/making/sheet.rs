@@ -156,7 +156,7 @@ mod tests {
     #[test]
     fn columns_are_named_as_a_sheet_names_them() {
         assert_eq!(
-            [0, 25, 26, 51, 52, 701, 702].map(column),
+            [0, 25, 26, 51, 52, 701, 702].map(column_name),
             ["A", "Z", "AA", "AZ", "BA", "ZZ", "AAA"]
         );
     }

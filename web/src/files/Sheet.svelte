@@ -3,7 +3,7 @@
   import { Asking } from '../lib/asking.svelte'
   import { latest } from '../lib/latest.svelte'
   import { t } from '../lib/page-texts'
-  import type { FileChange, FileEntry, SheetCell, SheetView } from '../lib/protocol'
+  import type { ShelfChange, FileEntry, SheetCell, SheetView } from '../lib/protocol'
   import Alert from '../ui/Alert.svelte'
   import IconButton from '../ui/IconButton.svelte'
   import Segmented from '../ui/Segmented.svelte'
@@ -11,7 +11,7 @@
   type Props = {
     file: FileEntry
     rev: string
-    onchange: (change?: FileChange) => void
+    onchange: (change?: ShelfChange) => void
     /** The cells chosen, as "B3" or "B2:C4". */
     onchoose: (cells: string) => void
     /** The change went to another file. */
