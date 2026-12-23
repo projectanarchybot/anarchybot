@@ -54,6 +54,8 @@ for (const [device, viewport] of [
     await page.goto('/?scene=still#/conversa/pix')
     await choose(page, /^Anexos/)
     const sheet = page.getByRole('dialog', { name: 'Anexos' })
+    // A press on it while it still rises may land where the button no longer is.
+    await sheet.evaluate((dialog) => Promise.all(dialog.getAnimations().map(({ finished }) => finished)))
     const chooser = page.waitForEvent('filechooser')
     await sheet.getByRole('button', { name: 'Anexar' }).click()
     await (await chooser).setFiles({ name: 'nota.txt', mimeType: 'text/plain', buffer: Buffer.alloc(3000) })
