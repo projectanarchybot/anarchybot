@@ -1475,6 +1475,7 @@ const pt = {
     bringBack: 'Trazer de volta',
     held: 'Em pausa',
     go: 'Continuar',
+    mission: (name: string) => `Missão: ${name}`,
     awaits: 'Espera uma decisão sua',
     going: 'Andando',
     you: 'Você',

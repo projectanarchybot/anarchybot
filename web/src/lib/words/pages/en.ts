@@ -1468,6 +1468,7 @@ const en: PageWords = {
     bringBack: 'Bring back',
     held: 'Paused',
     go: 'Go on',
+    mission: (name: string) => `Mission: ${name}`,
     awaits: 'Waiting for your decision',
     going: 'Under way',
     you: 'You',

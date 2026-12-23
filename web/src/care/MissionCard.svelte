@@ -27,7 +27,7 @@
   }
 </script>
 
-<section class="flex flex-none flex-col gap-3 rounded-3xl surface p-5" aria-label={run.name}>
+<section class="flex flex-none flex-col gap-3 rounded-3xl surface p-5" aria-label={t.care.mission(run.name)}>
   <header class="flex items-center gap-3">
     <Bot agent={lead} size={44} state={theirs ? 'waiting' : 'working'} />
     <div class="min-w-0 flex-1">
