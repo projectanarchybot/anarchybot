@@ -1,0 +1,43 @@
+//! How much room the machine has.
+
+use std::{io, path::Path};
+
+use sysinfo::{Disks, System};
+
+/// The bytes that may still be written where `folder` is.
+///
+/// # Errors
+///
+/// Fails when the folder is on no disk the system lists.
+pub fn free_space(folder: &Path) -> io::Result<u64> {
+    let folder = super::files::canonicalize(folder)?;
+    Disks::new_with_refreshed_list()
+        .map_err(io::Error::other)?
+        .iter()
+        .filter(|disk| folder.starts_with(disk.mount_point()))
+        .max_by_key(|disk| disk.mount_point().as_os_str().len())
+        .map(sysinfo::Disk::available_space)
+        .ok_or_else(|| io::ErrorKind::NotFound.into())
+}
+
+/// All the memory of the machine, where it can be told.
+#[must_use]
+pub fn memory() -> Option<u64> {
+    let mut system = System::new().ok()?;
+    system.refresh_memory();
+    Some(system.total_memory()).filter(|bytes| *bytes > 0)
+}
+
+#[cfg(test)]
+mod tests {
+    use anyhow::{Context, Result, ensure};
+
+    use super::*;
+
+    #[test]
+    fn the_machine_says_what_it_has() -> Result<()> {
+        ensure!(free_space(&std::env::temp_dir())? > 0);
+        ensure!(memory().context("no memory told")? > 1_000_000_000);
+        Ok(())
+    }
+}

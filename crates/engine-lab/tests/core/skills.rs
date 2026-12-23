@@ -1,7 +1,6 @@
 //! The skills of the team: what agents are told, what they may read, and what waits.
 
-use std::os::unix::fs::symlink;
-
+use anarchy_platform::files::symlink;
 use anarchy_store::{
     AgentId, Color, ProposalId, SkillDraft, SkillIcon, SkillId, SkillProposal, StepKind,
 };
@@ -230,7 +229,7 @@ async fn skills_are_read_from_a_folder_without_following_what_leads_out() -> Res
         fs::create_dir_all(&folder)?;
         fs::write(folder.join("SKILL.md"), "---\nname: Boa\n---\n# Faz\ntudo")?;
     }
-    symlink(&outside, root.join("fora"))?;
+    symlink(&outside, &root.join("fora"))?;
     let root = root.to_str().context("a folder without a name")?;
 
     let found = team.core.read_skill_folder(root).await?;

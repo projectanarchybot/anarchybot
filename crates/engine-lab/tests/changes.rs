@@ -3,6 +3,7 @@
 use std::{fs, path::Path, time::Duration};
 
 use anarchy_core::{Changes, Event, FileChange, LineKind};
+use anarchy_platform::files;
 use anarchy_store::{AgentId, ConversationId, Engine};
 use anyhow::{Context, Result, ensure};
 use engine_lab::{Team, events_until, git, repository};
@@ -158,7 +159,7 @@ async fn nothing_the_repository_configures_runs() -> Result<()> {
     let evil = folder.with_file_name("evil.sh");
     fs::write(
         &evil,
-        format!("#!/bin/sh\necho ran >> {}\ncat\n", marker.display()),
+        format!("#!/bin/sh\necho ran >> {}\ncat\n", slashed(&marker)),
     )?;
     git(&folder, &["config", "core.hooksPath", ".."])?;
     for key in [
@@ -170,7 +171,7 @@ async fn nothing_the_repository_configures_runs() -> Result<()> {
         "filter.evil.smudge",
         "filter.evil.process",
     ] {
-        let script = format!("sh {}", evil.display());
+        let script = format!("sh {}", slashed(&evil));
         git(&folder, &["config", key, &script])?;
     }
     fs::write(folder.join(".gitignore"), "ignored\n")?;
@@ -199,4 +200,9 @@ async fn without_git_there_is_nothing_to_tell() -> Result<()> {
     assert_eq!(opened.changes, None);
     team.core.shutdown().await;
     Ok(())
+}
+
+/// A path as a shell takes it on every system.
+fn slashed(path: &Path) -> String {
+    files::slashed(&path.to_string_lossy()).into_owned()
 }

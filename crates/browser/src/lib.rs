@@ -5,7 +5,6 @@ mod act;
 mod address;
 mod cdp;
 mod dom;
-mod find;
 mod page;
 mod pool;
 mod process;
@@ -19,7 +18,7 @@ mod wall;
 mod window;
 
 pub use act::{Area, Done, Intent};
-pub use find::find;
+pub use anarchy_platform::program::browser as find;
 pub use page::{Frame, Input, MouseButton, MouseKind, Place, Size};
 pub use pool::{AT_ONCE, Browsers, IDLE, Setup};
 pub use tools::{Direction, Request, browser_tools};

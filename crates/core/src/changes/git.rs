@@ -2,13 +2,13 @@
 //! obeyed: it gets a repository folder of our own, which only borrows their files and objects.
 
 use std::{
-    ffi::OsString,
     fs, io,
     path::{Path, PathBuf},
     process::Stdio,
     time::Duration,
 };
 
+use anarchy_platform::{env, files, process};
 use anarchy_store::{Before, MessageId};
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
@@ -119,7 +119,8 @@ impl Git {
         let theirs = git.repository.common.join("info/exclude");
         let mut excluded = fs::read_to_string(theirs).unwrap_or_default();
         if let Ok(inside) = data.strip_prefix(&git.repository.root) {
-            excluded.push_str(&format!("\n/{}/\n", inside.display()));
+            let inside = inside.to_string_lossy();
+            excluded.push_str(&format!("\n/{}/\n", files::slashed(&inside)));
         }
         fs::write(own.join("info/exclude"), excluded)?;
         Ok(git)
@@ -284,15 +285,10 @@ impl Git {
     }
 
     async fn run(&self, index: &str, args: &[&str], input: Vec<u8>) -> Result<Vec<u8>, CoreError> {
-        let inherited = ["PATH", "HOME", "XDG_CONFIG_HOME"]
-            .into_iter()
-            .filter_map(|name| Some((name, std::env::var_os(name)?)));
-        let alternates: Vec<OsString> = self
-            .alternates
-            .iter()
-            .map(|path| path.as_os_str().to_owned())
-            .collect();
-        let mut child = Command::new("git")
+        let alternates = std::env::join_paths(&self.alternates).map_err(io::Error::other)?;
+        let mut command = Command::new("git");
+        process::without_window(&mut command);
+        let mut child = command
             .args([
                 "-c",
                 "core.hooksPath=/dev/null",
@@ -300,10 +296,11 @@ impl Git {
                 "core.fsmonitor=false",
             ])
             .args(["-c", "core.quotePath=false", "-c", BIG_FILE])
+            .args(env::GIT_SETTINGS)
             .args(args)
             .current_dir(&self.repository.root)
             .env_clear()
-            .envs(inherited)
+            .envs(env::present(env::GIT))
             .env("GIT_CONFIG_NOSYSTEM", "1")
             .env("GIT_CONFIG_GLOBAL", "/dev/null")
             .env("GIT_ATTR_NOSYSTEM", "1")
@@ -311,10 +308,7 @@ impl Git {
             .env("GIT_WORK_TREE", &self.repository.root)
             .env("GIT_INDEX_FILE", self.scratch.join(index))
             .env("GIT_OBJECT_DIRECTORY", self.scratch.join("objects"))
-            .env(
-                "GIT_ALTERNATE_OBJECT_DIRECTORIES",
-                alternates.join(":".as_ref()),
-            )
+            .env("GIT_ALTERNATE_OBJECT_DIRECTORIES", alternates)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())

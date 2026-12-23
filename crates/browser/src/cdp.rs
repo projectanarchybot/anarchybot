@@ -12,8 +12,7 @@ use std::{
 
 use serde_json::{Value, json};
 use tokio::{
-    io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
-    process::{ChildStdin, ChildStdout},
+    io::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader},
     sync::{broadcast, mpsc, oneshot},
     time::timeout,
 };
@@ -49,7 +48,10 @@ fn lock(waiting: &Waiting) -> MutexGuard<'_, Option<HashMap<u64, oneshot::Sender
 }
 
 impl Cdp {
-    pub(crate) fn start(mut input: ChildStdin, output: ChildStdout) -> Self {
+    pub(crate) fn start(
+        mut input: impl AsyncWrite + Send + Unpin + 'static,
+        output: impl AsyncRead + Send + Unpin + 'static,
+    ) -> Self {
         let (out, mut queued) = mpsc::unbounded_channel::<Vec<u8>>();
         let cdp = Self {
             out,
@@ -60,7 +62,8 @@ impl Cdp {
         // Ends with the last `Cdp`, and with it closes the pipe, which ends the browser.
         tokio::spawn(async move {
             while let Some(message) = queued.recv().await {
-                if input.write_all(&message).await.is_err() {
+                // Flushed: a pipe written through a file keeps what it was given until then.
+                if input.write_all(&message).await.is_err() || input.flush().await.is_err() {
                     break;
                 }
             }

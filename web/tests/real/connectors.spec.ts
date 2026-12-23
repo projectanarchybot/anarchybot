@@ -37,6 +37,8 @@ test('a connector added by the person gives its tool to an agent, who asks to us
   await createAgent(page, 'Nina')
   await page.getByRole('switch', { name: /Crm/ }).check()
   await page.getByRole('button', { name: 'Salvar' }).click()
+  // Left before it is kept, the page asks whether to drop the changes.
+  await expect(page.getByText('Salvo', { exact: true })).toBeVisible()
   await begin(page, 'tool crm_say {"text":"oi"}')
   await page.getByRole('button', { name: 'Autorizar' }).click()
 

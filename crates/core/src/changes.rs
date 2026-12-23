@@ -21,6 +21,7 @@ use std::{
     time::{Duration, SystemTime},
 };
 
+use anarchy_platform::files;
 use anarchy_store::{AgentId, Before, Changed, ConversationId, StartedTurn, StoreError};
 use serde::Serialize;
 use tokio::task::JoinHandle;
@@ -84,7 +85,7 @@ struct Snapshot {
 impl Tracking {
     /// Blocks for a moment.
     pub(crate) fn new(data: &Path) -> io::Result<Self> {
-        let data = fs::canonicalize(data)?;
+        let data = files::canonicalize(data)?;
         let folder = data.join("changes");
         match fs::remove_dir_all(folder.join(SCRATCH)) {
             Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
@@ -353,15 +354,7 @@ async fn snapshot(
 
 /// Whether a file, or its absence, is from after `since`.
 fn touched_since(path: &Path, since: SystemTime) -> bool {
-    use std::os::unix::fs::MetadataExt;
-
-    // The change time also moves when a time of modification is set back.
-    let changed = |path: &Path| {
-        let metadata = fs::symlink_metadata(path).ok()?;
-        let seconds = u64::try_from(metadata.ctime()).ok()?;
-        let nanos = u32::try_from(metadata.ctime_nsec()).ok()?;
-        Some(SystemTime::UNIX_EPOCH + Duration::new(seconds, nanos))
-    };
+    let changed = |path: &Path| files::changed_at(&fs::symlink_metadata(path).ok()?);
     // A file that is gone left its mark on the closest folder still there.
     path.ancestors()
         .find_map(changed)

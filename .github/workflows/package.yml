@@ -47,11 +47,13 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: linux-x64, os: ubuntu-22.04 }
-          - { name: linux-arm64, os: ubuntu-22.04-arm }
-          - { name: macos-arm64, os: macos-15 }
+          - { name: linux-x64, os: ubuntu-22.04, archive: tar.gz }
+          - { name: linux-arm64, os: ubuntu-22.04-arm, archive: tar.gz }
+          - { name: macos-arm64, os: macos-15, archive: tar.gz }
+          - { name: windows-x64, os: windows-2025, archive: zip }
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    # Windows takes the longest to link.
+    timeout-minutes: 40
     steps:
       - *checkout
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
@@ -59,15 +61,22 @@ jobs:
         with:
           name: screen
           path: screen
-      - run: |
+      - shell: bash
+        run: |
           SHERPA_ONNX_LIB_DIR=$(docker/sherpa-lib "$RUNNER_TEMP/sherpa")
           export SHERPA_ONNX_LIB_DIR
-          cargo build --release --locked --bin anarchy-bot --bin anarchy-voice --features anarchy-voice/sherpa
+          windows=()
+          if [ "$RUNNER_OS" = Windows ]; then
+            windows=(--bin anarchy-botw --features anarchy-server/windowless)
+          fi
+          cargo build --release --locked --bin anarchy-bot --bin anarchy-voice --features anarchy-voice/sherpa "${windows[@]}"
         env:
           ANARCHY_WEB: ${{ github.workspace }}/screen
       - name: The voice program answers, with nothing downloaded
+        shell: bash
         run: echo '{"id":1,"ask":"status"}' | target/release/anarchy-voice --data "$RUNNER_TEMP/voice" | grep '"state":"off"'
       - name: It starts alone, shows the screen and says it is well
+        shell: bash
         run: |
           mkdir try && cd try
           ../target/release/anarchy-bot --data data > said &
@@ -75,13 +84,41 @@ jobs:
           ../target/release/anarchy-bot health
           curl --fail --silent http://127.0.0.1:4317/ | grep --quiet '<title>'
           grep --quiet '^Open http://127.0.0.1:4317/enter' said
-          kill %1 && wait %1
-      - run: tar --create --gzip --file anarchy-bot-${{ matrix.name }}.tar.gz --directory target/release anarchy-bot anarchy-voice
-      - run: ls -l target/release/anarchy-bot target/release/anarchy-voice *.tar.gz
+          kill %1
+          # Ended in order, except where no signal asks for that.
+          wait %1 || [ "$RUNNER_OS" = Windows ]
+      - name: Pack it
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then
+            7z a anarchy-bot-${{ matrix.name }}.zip ./target/release/anarchy-bot.exe ./target/release/anarchy-botw.exe ./target/release/anarchy-voice.exe
+          else
+            tar --create --gzip --file anarchy-bot-${{ matrix.name }}.tar.gz --directory target/release anarchy-bot anarchy-voice
+          fi
+          ls -l target/release/anarchy-bot* target/release/anarchy-voice* anarchy-bot-*
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: anarchy-bot-${{ matrix.name }}
-          path: anarchy-bot-${{ matrix.name }}.tar.gz
+          path: anarchy-bot-${{ matrix.name }}.${{ matrix.archive }}
+          retention-days: 7
+      - name: Build the installer of Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $version = (cargo metadata --no-deps --format-version 1 | ConvertFrom-Json).packages[0].version
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Q "/DVersion=$version" "/DBuild=$PWD\target\release" windows\anarchy-bot.iss
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Get-Item target\release\anarchy-bot-setup-x64.exe | ForEach-Object Length
+      - name: Install, start, answer, update, stop and remove it
+        if: runner.os == 'Windows'
+        timeout-minutes: 8
+        shell: pwsh
+        run: .github/scripts/windows-install-try.ps1 -Setup "$PWD\target\release\anarchy-bot-setup-x64.exe"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: runner.os == 'Windows'
+        with:
+          name: anarchy-bot-${{ matrix.name }}-setup
+          path: target/release/anarchy-bot-setup-x64.exe
           retention-days: 7
 
   image:
@@ -187,7 +224,7 @@ jobs:
         with:
           pattern: anarchy-bot-*
           merge-multiple: true
-      - run: sha256sum *.tar.gz > SHA256SUMS
-      - run: gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --generate-notes *.tar.gz SHA256SUMS
+      - run: sha256sum *.tar.gz *.zip *.exe > SHA256SUMS
+      - run: gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --generate-notes *.tar.gz *.zip *.exe SHA256SUMS
         env:
           GH_TOKEN: ${{ github.token }}

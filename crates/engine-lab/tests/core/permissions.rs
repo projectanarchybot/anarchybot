@@ -131,6 +131,14 @@ async fn each_level_lets_pass_asks_or_refuses() -> Result<()> {
             let (asked, said) = asking.refusing_all().await?;
 
             let what = format!("{engine:?} {:?}", case.autonomy);
+            // Codex names files by their whole path, which on Windows gives a rooted one a drive.
+            let asked: Vec<&str> = asked
+                .iter()
+                .map(|one| match one.split_once(':') {
+                    Some((drive, rest)) if cfg!(windows) && drive.len() == 1 => rest,
+                    _ => one.as_str(),
+                })
+                .collect();
             assert_eq!(asked, case.asked, "{what}");
             assert_eq!(said, case.said, "{what}");
         }

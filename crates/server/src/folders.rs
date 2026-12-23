@@ -6,6 +6,7 @@ use std::{
     path::Path,
 };
 
+use anarchy_platform::files;
 use anarchy_store::Project;
 
 use crate::{
@@ -22,13 +23,20 @@ pub(crate) fn list(home: &Home, typed: &str, projects: &[Project]) -> Option<Fol
         "" | "~" => home.expand("~/"),
         typed => home.expand(typed),
     };
+    let typed = files::slashed(&typed);
     let (parent, start) = typed.rsplit_once('/')?;
-    let parent = if parent.is_empty() { "/" } else { parent };
+    // The top of everything, and of a drive, is written with its slash.
+    let top = format!("{parent}/");
+    let parent = if parent.is_empty() || parent.ends_with(':') {
+        &top
+    } else {
+        parent
+    };
     if !Path::new(parent).is_absolute() {
         return None;
     }
     // The real one, so that a folder is recognized as a project whatever way led to it.
-    let real = fs::canonicalize(parent).unwrap_or_else(|_| parent.into());
+    let real = files::canonicalize(Path::new(parent)).unwrap_or_else(|_| parent.into());
     let entries = fs::read_dir(&real).into_iter().flatten().flatten();
     let mut names: Vec<_> = entries
         .filter_map(|entry| Some((folder_name(&entry, start)?, entry)))
@@ -40,7 +48,7 @@ pub(crate) fn list(home: &Home, typed: &str, projects: &[Project]) -> Option<Fol
         .map(|(name, entry)| {
             let mut path = entry.path();
             if entry.file_type().is_ok_and(|kind| kind.is_symlink()) {
-                path = fs::canonicalize(&path).unwrap_or(path);
+                path = files::canonicalize(&path).unwrap_or(path);
             }
             let project = projects
                 .iter()

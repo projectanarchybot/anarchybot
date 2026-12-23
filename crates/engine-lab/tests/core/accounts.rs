@@ -120,7 +120,11 @@ async fn an_account_is_signed_in_by_the_person_in_its_folder() -> Result<()> {
     };
     let before = find().await?;
     assert!(!before.signed_in);
-    let expected = format!("CLAUDE_CONFIG_DIR={}", folder.display());
+    let expected = if cfg!(windows) {
+        format!("$env:CLAUDE_CONFIG_DIR='{}'; ", folder.display())
+    } else {
+        format!("CLAUDE_CONFIG_DIR={}", folder.display())
+    };
     let command = before.command.context("no command")?;
     assert!(command.contains(&expected), "{command}");
     assert!(command.ends_with(" auth login"), "{command}");

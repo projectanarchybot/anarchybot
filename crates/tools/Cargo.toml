@@ -8,6 +8,7 @@ publish.workspace = true
 
 [dependencies]
 anarchy-engine.workspace = true
+anarchy-platform.workspace = true
 base64.workspace = true
 http-body-util.workspace = true
 hyper.workspace = true
@@ -27,9 +28,14 @@ tower-service.workspace = true
 webpki-roots.workspace = true
 zeroize.workspace = true
 
+[target.'cfg(windows)'.dependencies]
+# Which folder a process works in, for the ports of the preview.
+sysinfo = { workspace = true, features = ["system"] }
+
 [dev-dependencies]
 anyhow.workspace = true
 tempfile.workspace = true
+tokio = { workspace = true, features = ["macros", "rt"] }
 
 [lints]
 workspace = true

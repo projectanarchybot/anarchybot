@@ -9,6 +9,7 @@ publish.workspace = true
 [dependencies]
 anarchy-browser.workspace = true
 anarchy-engine.workspace = true
+anarchy-platform.workspace = true
 anarchy-store.workspace = true
 anarchy-tools.workspace = true
 anarchy-voice.workspace = true
@@ -27,6 +28,10 @@ tokio-util = { workspace = true, features = ["rt"] }
 tracing.workspace = true
 uuid.workspace = true
 zeroize.workspace = true
+
+# Windows has no database of time zones: one goes inside the program there.
+[target.'cfg(windows)'.dependencies]
+jiff = { workspace = true, features = ["tzdb-bundle-platform"] }
 
 [dev-dependencies]
 anyhow.workspace = true

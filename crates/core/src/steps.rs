@@ -3,6 +3,7 @@
 use std::{path::Path, time::Instant};
 
 use anarchy_engine::{Action, Deed, LineChanges, ToolCall};
+use anarchy_platform::files;
 use anarchy_store::{MessageId, Step, StepKind, StepStatus};
 use anarchy_tools::text::clean;
 
@@ -172,5 +173,5 @@ fn shown(folder: &Path, path: &str) -> String {
         Ok(inside) => inside,
         Err(_) => &real,
     };
-    shown.display().to_string()
+    files::slashed(&shown.display().to_string()).into_owned()
 }

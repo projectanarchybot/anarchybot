@@ -26,6 +26,7 @@ import type {
   Workspace,
   Sound,
 } from './protocol'
+import { Newest } from './newest'
 import { CHATS, composingIn, conversationHref, LIMITS, NEW_CONVERSATION, newId, panelHref, readRoute, type PanelName, type Route } from './route'
 import { botState, type BotState } from './state'
 import { remembered } from './storage'
@@ -90,6 +91,7 @@ export class App {
   readonly canAttach: boolean
 
   #connection: Connection
+  #newestSettings = new Newest()
   #seen = readSeen()
   /** The conversation on screen in a visible tab. */
   #watched: string | undefined
@@ -218,7 +220,8 @@ export class App {
 
   /** Asks for the settings, or changes one, and keeps how they stand after it. */
   async change(question: SettingsQuestion): Promise<void> {
-    this.settings = await this.ask(question)
+    const settings = await this.#newestSettings.answer(this.ask(question), question.type === 'settings')
+    if (settings) this.settings = settings
   }
 
   async askLimits(): Promise<void> {

@@ -105,7 +105,15 @@ pub(crate) const PROGRAM: Option<File> = Some(File {
     bytes: 7696220,
     sha256: "ee9ca6c7c000ee72c5846e3a8ba01d08f56636d94a614d2259c3f12b8fd69afa",
 });
+#[cfg(all(target_os = "windows", target_arch = "x86_64"))]
+pub(crate) const PROGRAM: Option<File> = Some(File {
+    name: "pocket-tts.zip",
+    address: "https://github.com/kyutai-labs/pocket-tts/releases/download/v4.0.1/pocket-tts-3.3.0-x86_64-pc-windows-msvc.zip",
+    bytes: 7914990,
+    sha256: "98753041f2e65744b989776f87bccb93f1f574a08afe1890c5427ec94cd6309c",
+});
 #[cfg(not(any(
+    all(target_os = "windows", target_arch = "x86_64"),
     all(target_os = "linux", target_arch = "x86_64"),
     all(target_os = "linux", target_arch = "aarch64"),
     all(target_os = "macos", target_arch = "aarch64")

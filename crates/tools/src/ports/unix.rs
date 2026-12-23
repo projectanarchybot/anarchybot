@@ -4,14 +4,12 @@
 use std::{
     collections::{BTreeSet, HashMap, HashSet},
     path::{Path, PathBuf},
-    process::Stdio,
-    time::Duration,
 };
 
-use anarchy_engine::inherited_env;
-use tokio::{process::Command, time::timeout};
+use tokio::process::Command;
 
-const PATIENCE: Duration = Duration::from_secs(5);
+use super::said_by;
+
 /// The state of a listening socket in `/proc/net/tcp`.
 const LISTENING: &str = "0A";
 
@@ -27,7 +25,8 @@ pub async fn listening(find: &Path, folder: &Path) -> Vec<u16> {
         return Vec::new();
     }
     // It says with an error that some processes are not to be looked at, and lists the others.
-    let listed = Command::new(find)
+    let mut listing = Command::new(find);
+    listing
         .args([
             "/proc/",
             "-maxdepth",
@@ -43,17 +42,11 @@ pub async fn listening(find: &Path, folder: &Path) -> Vec<u16> {
             "-lname",
             "socket:*",
         ])
-        .args([")", "-printf", "%p %l\n"])
-        .env_clear()
-        .envs(inherited_env())
-        .stdin(Stdio::null())
-        .stderr(Stdio::null())
-        .kill_on_drop(true)
-        .output();
-    let Ok(Ok(listed)) = timeout(PATIENCE, listed).await else {
+        .args([")", "-printf", "%p %l\n"]);
+    let Some(listed) = said_by(listing).await else {
         return Vec::new();
     };
-    let inodes = sockets_in(&String::from_utf8_lossy(&listed.stdout), folder);
+    let inodes = sockets_in(&String::from_utf8_lossy(&listed), folder);
     let found: BTreeSet<u16> = inodes
         .iter()
         .filter_map(|inode| ports.get(inode).copied())
