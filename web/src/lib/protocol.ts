@@ -72,6 +72,8 @@ export type Profile = {
   tools: { files: boolean; commands: boolean; web: boolean; browser: boolean; connectors: string[]; skills: string[]; calendar?: boolean; mail?: boolean }
   limitUsd?: number
   team: Teamwork
+  /** How much it thinks before it answers. */
+  care?: 'fast' | 'balanced' | 'careful'
 }
 
 /** Paths under the home folder come shortened with `~`. */

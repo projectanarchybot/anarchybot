@@ -168,6 +168,8 @@ struct Turn<'a> {
     service: &'a str,
     /// The model it was told to answer with.
     model: &'a str,
+    /// How hard it was told to think.
+    effort: &'a str,
     /// Sends one piece of the answer.
     say: &'a dyn Fn(&str),
     /// Uses a tool on something, asking first. Returns whether it was allowed.
@@ -378,6 +380,7 @@ impl Turn<'_> {
                 (self.say)(&format!("{} ", unix_nanos()));
             }),
             "flood" => (0..count).for_each(|_| (self.say)("word ")),
+            "effort" => (self.say)(&format!("effort: {}", self.effort)),
             "pid" => (self.say)(&std::process::id().to_string()),
             // Says the conversation became this big, as Claude Code tells with each answer.
             "big" => {
@@ -592,6 +595,11 @@ fn claude() -> io::Result<()> {
         .find(|pair| pair[0] == "--model")
         .map(|pair| pair[1].clone())
         .unwrap_or_default();
+    let mut effort = args
+        .windows(2)
+        .find(|pair| pair[0] == "--effort")
+        .map(|pair| pair[1].clone())
+        .unwrap_or_default();
     let stop = Arc::new(AtomicBool::new(false));
     let answers = Answers::default();
     let mut turns = 0_u32;
@@ -610,6 +618,10 @@ fn claude() -> io::Result<()> {
                     Some(limits) => told = limits,
                     None => continue,
                 },
+                Some("apply_flag_settings") => {
+                    let level = &message["request"]["settings"]["effortLevel"];
+                    effort = level.as_str().unwrap_or_default().to_owned();
+                }
                 _ => stop.store(true, Ordering::Release),
             }
             let response = json!({
@@ -655,6 +667,7 @@ fn claude() -> io::Result<()> {
         let read_also = read_also.clone();
         let told = told.clone();
         let model = model.clone();
+        let effort = effort.clone();
         let answers = answers.clone();
         let (sender, said) = mpsc::channel();
         saying = Some(sender);
@@ -666,6 +679,7 @@ fn claude() -> io::Result<()> {
                 read_also: &read_also,
                 told: &told,
                 model: &model,
+                effort: &effort,
                 number: turns,
                 has_tools,
                 said,
@@ -798,6 +812,7 @@ struct ClaudeGiven<'a> {
     read_also: &'a [String],
     told: &'a str,
     model: &'a str,
+    effort: &'a str,
     number: u32,
     has_tools: bool,
     said: mpsc::Receiver<Told>,
@@ -830,6 +845,7 @@ fn claude_turn(
         told: given.told,
         service: "own",
         model: given.model,
+        effort: given.effort,
         say: &say,
         act: &|kind, target| claude_use(answers, kind, target),
         offered: &|| {
@@ -1138,6 +1154,7 @@ fn codex_turn(params: &Value, turn: &str, given: &Given, stop: &AtomicBool, answ
         service: given.service,
         // The last word of what the service of the thread is described by.
         model: given.service.rsplit(' ').next().unwrap_or_default(),
+        effort: params["effort"].as_str().unwrap_or_default(),
         say: &|text| {
             notify(
                 "item/agentMessage/delta",

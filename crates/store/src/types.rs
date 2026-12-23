@@ -217,6 +217,9 @@ text_enums! {
     }
     /// How an assistant talks.
     Manner { Direct = "direct", Close = "close", Formal = "formal" }
+    /// How much a bot thinks before it answers.
+    #[derive(Default)]
+    Care { Fast = "fast", #[default] Balanced = "balanced", Careful = "careful" }
     /// How long its answers are.
     AnswerLength { Short = "short", Medium = "medium", Complete = "complete" }
     /// What a person wants help with.
@@ -437,6 +440,8 @@ pub struct Profile {
     pub limit_usd: Option<f64>,
     #[serde(default)]
     pub team: Teamwork,
+    #[serde(default)]
+    pub care: Care,
 }
 
 impl Profile {
@@ -456,6 +461,7 @@ impl Profile {
             tools: Tools::default(),
             limit_usd: None,
             team: Teamwork::default(),
+            care: Care::default(),
         }
     }
 }

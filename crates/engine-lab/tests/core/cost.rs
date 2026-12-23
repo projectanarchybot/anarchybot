@@ -4,7 +4,9 @@
 use std::time::Duration;
 
 use anarchy_core::Summaries;
-use anarchy_store::{AgentId, Answer, Autonomy, ConversationId, Engine, PersonId, Profile, Tools};
+use anarchy_store::{
+    AgentId, Answer, Autonomy, Care, ConversationId, Engine, PersonId, Profile, Tools,
+};
 use anyhow::{Context, Result, bail};
 use engine_lab::Team;
 use jiff::Timestamp;
@@ -240,5 +242,27 @@ async fn claude_code_is_told_when_to_make_room() -> Result<()> {
 
     let names = last_text(&team, &id).await?;
     assert!(names.contains("CLAUDE_CODE_AUTO_COMPACT_WINDOW"), "{names}");
+    Ok(())
+}
+
+#[tokio::test]
+async fn how_much_a_bot_thinks_changes_without_starting_the_tool_again() -> Result<()> {
+    for engine in ENGINES {
+        let (team, nina) = team_of_one(engine, 4).await?;
+        let id = converse_and_wait(&team, &nina, "effort").await?;
+        let balanced = last_text(&team, &id).await?;
+        let process = say(&team, &nina, &id, "pid").await?;
+
+        let careful = Profile {
+            care: Care::Careful,
+            ..Profile::new("Nina", engine, "fake")
+        };
+        team.core.update_agent(nina.clone(), careful).await?;
+        let told = say(&team, &nina, &id, "effort").await?;
+
+        assert_eq!(balanced, "effort: ", "{engine:?}");
+        assert_eq!(told, "effort: high", "{engine:?}");
+        assert_eq!(say(&team, &nina, &id, "pid").await?, process, "{engine:?}");
+    }
     Ok(())
 }

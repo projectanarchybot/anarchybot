@@ -928,7 +928,7 @@ async fn existing_folder(folder: &str) -> Result<String, CoreError> {
 
 #[cfg(test)]
 mod tests {
-    use anarchy_store::{Autonomy, Color, Shape, Teamwork, Tools};
+    use anarchy_store::{Autonomy, Care, Color, Shape, Teamwork, Tools};
 
     use super::*;
 
@@ -946,6 +946,7 @@ mod tests {
             tools: Tools::default(),
             limit_usd: None,
             team: Teamwork::default(),
+            care: Care::default(),
         }
     }
 

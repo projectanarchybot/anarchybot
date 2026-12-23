@@ -18,3 +18,6 @@ CREATE INDEX sessions_to_summarize ON sessions (quiet_at) WHERE quiet_at IS NOT 
 -- anew, which an empty `session` says, and they stay for as long as the row does.
 ALTER TABLE sessions ADD COLUMN summary TEXT;
 ALTER TABLE sessions ADD COLUMN summary_upto INTEGER NOT NULL DEFAULT 0;
+
+-- How much a bot thinks before it answers: 'fast', 'balanced' or 'careful'.
+ALTER TABLE agents ADD COLUMN care TEXT NOT NULL DEFAULT 'balanced';

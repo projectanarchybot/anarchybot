@@ -51,6 +51,9 @@ pub struct ClaudeOptions {
     pub resume: bool,
     /// What it adds to a resumed session goes to a copy of it, and the session stays as it was.
     pub fork: bool,
+    /// How hard it thinks: `low`, `medium` or `high`. Absent, the tool chooses. A live process is
+    /// told of a change and is not started again.
+    pub effort: Option<&'static str>,
 }
 
 impl ClaudeOptions {
@@ -77,6 +80,8 @@ pub use limits::account_limits;
 #[derive(Debug)]
 pub struct ClaudeConversation {
     options: ClaudeOptions,
+    /// The process is to be told how hard to think before the next prompt.
+    rethink: bool,
     process: CliProcess,
     turn: Arc<TurnFlags>,
     parser: Parser,
@@ -178,11 +183,15 @@ impl ClaudeConversation {
         if options.fork {
             args.push("--fork-session");
         }
+        if let Some(effort) = options.effort {
+            args.extend(["--effort", effort]);
+        }
         let process = CliProcess::spawn(&launch, &args)?;
         if !options.offered.is_empty() {
             let request = ControlRequest {
                 subtype: "initialize",
                 sdk_mcp_servers: Some([SERVER]),
+                settings: None,
             };
             let line = encode(&ControlLine::new("initialize".to_owned(), request))?;
             // Nothing was written yet, so there is room.
@@ -196,10 +205,18 @@ impl ClaudeConversation {
         };
         Ok(Self {
             options,
+            rethink: false,
             process,
             turn: Arc::default(),
             parser,
         })
+    }
+
+    pub(crate) fn think(&mut self, effort: Option<&'static str>) {
+        if self.options.effort != effort {
+            self.options.effort = effort;
+            self.rethink = true;
+        }
     }
 
     #[must_use]
@@ -226,6 +243,15 @@ impl Conversation for ClaudeConversation {
             return Err(EngineError::TurnInProgress);
         }
         let line = encode(&UserLine::new(prompt, None))?;
+        if std::mem::take(&mut self.rethink) {
+            let request = ControlRequest {
+                subtype: "apply_flag_settings",
+                sdk_mcp_servers: None,
+                settings: Some(json!({"effortLevel": self.options.effort})),
+            };
+            let change = encode(&ControlLine::new("effort".to_owned(), request))?;
+            self.process.stdin.send(change).await?;
+        }
         self.turn.interrupted.store(false, Ordering::Release);
         self.parser.asked.clear();
         self.parser.called.clear();
@@ -355,6 +381,7 @@ impl ClaudeInterrupt {
         let request = ControlRequest {
             subtype: "interrupt",
             sdk_mcp_servers: None,
+            settings: None,
         };
         let line = encode(&ControlLine::new(format!("interrupt-{number}"), request))?;
         self.stdin.send(line).await?;
@@ -453,6 +480,8 @@ struct ControlRequest {
     /// The servers we answer for ourselves.
     #[serde(rename = "sdkMcpServers", skip_serializing_if = "Option::is_none")]
     sdk_mcp_servers: Option<[&'static str; 1]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    settings: Option<Value>,
 }
 
 /// The answer to a request of the process.

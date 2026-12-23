@@ -15,8 +15,8 @@ use anarchy_engine::{
     codex::{CodexAccess, CodexOptions, CodexServer},
 };
 use anarchy_store::{
-    Agent, AgentId, Autonomy, Briefing, ConversationId, Engine, Profile, ReadyToStart, Resting,
-    StartedTurn, make_folder, model_of,
+    Agent, AgentId, Autonomy, Briefing, Care, ConversationId, Engine, Profile, ReadyToStart,
+    Resting, StartedTurn, make_folder, model_of,
 };
 use tokio::sync::Mutex;
 use tokio_util::sync::CancellationToken;
@@ -177,6 +177,12 @@ impl Engines {
                     provider: access.provider.clone(),
                     ..codex_options(&turn.agent, briefing, kept.map(|(thread, _)| thread), files)
                 };
+                // Balanced is the thread's own, and is only said to undo what was said before.
+                let own = options.provider.is_none() && options.resume.is_some();
+                let options = CodexOptions {
+                    effort: effort(turn.agent.profile.care).or(own.then_some("medium")),
+                    ..options
+                };
                 let server = self.codex(access).await?;
                 let mut limits = server.quota();
                 limits.mark_unchanged();
@@ -234,6 +240,7 @@ impl Engines {
                     session_id: Uuid::new_v4(),
                     resume: false,
                     fork: false,
+                    effort: None,
                 };
                 let mut conversation = ClaudeConversation::start(options)?;
                 coordinate(&mut conversation, goal, proposal, stop).await
@@ -249,6 +256,7 @@ impl Engines {
                     web: false,
                     offered,
                     read_also: Vec::new(),
+                    effort: None,
                 };
                 let server = self.codex(access).await?;
                 let mut conversation = server.open(folder, &options).await?;
@@ -395,6 +403,7 @@ impl Engines {
             session_id,
             resume,
             fork: false,
+            effort: effort(profile.care),
         }
     }
 
@@ -414,6 +423,15 @@ impl Engines {
             program: program.display().to_string(),
             source,
         }
+    }
+}
+
+/// How hard a tool is asked to think. Balanced leaves it to the tool.
+fn effort(care: Care) -> Option<&'static str> {
+    match care {
+        Care::Fast => Some("low"),
+        Care::Balanced => None,
+        Care::Careful => Some("high"),
     }
 }
 
@@ -460,6 +478,7 @@ fn codex_options(
         web: tools.web && changes,
         offered: Arc::default(),
         provider: None,
+        effort: None,
         read_also: tools.files.then(|| files.to_owned()).into_iter().collect(),
     }
 }
