@@ -18,9 +18,9 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 use crate::{
-    Action, Conversation, Decision, EngineError, EngineEvent, FailureKind, InterruptHandle, Launch,
-    LineChanges, OfferedTool, QuotaWindow, TokenUsage, ToolCall, ToolReply, TurnFailure,
-    TurnOutcome, TurnStatus,
+    Action, CONTEXT_CEILING, Conversation, Decision, EngineError, EngineEvent, FailureKind,
+    InterruptHandle, Launch, LineChanges, OfferedTool, QuotaWindow, TokenUsage, ToolCall,
+    ToolReply, TurnFailure, TurnOutcome, TurnStatus,
     conversation::InterruptTarget,
     lines::{LineWriter, encode},
     process::CliProcess,
@@ -102,6 +102,12 @@ impl ClaudeConversation {
         ] {
             launch.env.push((name.into(), "1".into()));
         }
+        // The tool makes room for itself from here on, even on a model that holds more: what is
+        // behind is paid for at every turn. One too old to know the setting ignores it.
+        let ceiling = CONTEXT_CEILING.to_string();
+        launch
+            .env
+            .push(("CLAUDE_CODE_AUTO_COMPACT_WINDOW".into(), ceiling.into()));
         launch.harden();
         // One of our tools may be a request to a teammate, which takes as long as their answer
         // does. The tool would give up on a silent one after a few minutes.

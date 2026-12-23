@@ -133,3 +133,14 @@ async fn the_day_goes_after_the_message_and_only_to_who_may_see_it() -> Result<(
     assert!(!told.contains("Pagar a luz"), "{told}");
     Ok(())
 }
+
+#[tokio::test]
+async fn claude_code_is_told_when_to_make_room() -> Result<()> {
+    let (team, nina) = team_of_one(Engine::Claude, 4).await?;
+
+    let id = converse_and_wait(&team, &nina, "env").await?;
+
+    let names = last_text(&team, &id).await?;
+    assert!(names.contains("CLAUDE_CODE_AUTO_COMPACT_WINDOW"), "{names}");
+    Ok(())
+}
