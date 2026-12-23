@@ -1,7 +1,7 @@
 //! Services of models that speak the protocol of OpenAI, on the person's machine or elsewhere.
 
 use anarchy_store::{Provider, ProviderId};
-use anarchy_tools::{Address, ServiceProblem, check_service, usable_model};
+use anarchy_tools::{Address, Service, ServiceProblem, check_service, usable_model};
 
 use crate::{Core, CoreError, Event, connectors::LONGEST_KEY, named, vault::Secret};
 
@@ -42,18 +42,25 @@ impl Core {
         let inner = &self.inner;
         let name = named(name)?;
         let address = address.trim().to_owned();
-        if !may_be_called(&address).await {
+        let Some(parsed) = may_be_called(&address).await else {
             return Err(CoreError::Invalid("this address cannot be used"));
-        }
+        };
         models.retain(|model| usable_model(model));
         models.dedup();
         if models.is_empty() {
             return Err(CoreError::Invalid("choose at least one model"));
         }
         let providers = inner.store.providers().await?;
-        let moved = providers
-            .iter()
-            .any(|one| one.id == id && one.address != address);
+        let before = providers.iter().find(|one| one.id == id);
+        let moved = before.is_some_and(|one| one.address != address);
+        let tried = self
+            .try_service(Some(&id), &address, &parsed, key.as_ref())
+            .await?;
+        // One that does not answer now keeps what was known of it.
+        let chat_only = tried.map_or_else(
+            |_| before.is_some_and(|one| !moved && one.chat_only),
+            |service| service.chat_only,
+        );
         let typed = inner
             .accounts
             .seal_typed(&key_id(&id), key.as_ref(), LONGEST_KEY)?;
@@ -64,6 +71,7 @@ impl Core {
             address,
             key: None,
             models,
+            chat_only,
         };
         inner.store.put_provider(provider, key).await?;
         inner.engines.discard_service(id.as_str()).await;
@@ -96,46 +104,54 @@ impl Core {
         address: &str,
         key: Option<Secret>,
     ) -> Result<Result<Vec<String>, ProviderProblem>, CoreError> {
-        let inner = &self.inner;
         let address = address.trim();
-        if !may_be_called(address).await {
-            return Ok(Err(ProviderProblem::Address));
-        }
-        let Ok(parsed) = Address::parse(address) else {
+        let Some(parsed) = may_be_called(address).await else {
             return Ok(Err(ProviderProblem::Address));
         };
-        let key = match (key.filter(|key| !key.expose().is_empty()), id) {
-            (Some(key), _) => Some(key),
+        let tried = self
+            .try_service(id.as_ref(), address, &parsed, key.as_ref())
+            .await?;
+        Ok(match tried {
+            Ok(service) if service.models.is_empty() => Err(ProviderProblem::NoModels),
+            Ok(service) => Ok(service.models),
+            Err(problem) => Err(ProviderProblem::Service(problem)),
+        })
+    }
+
+    /// Asks a service what it has, with the key typed or, at the address it was given for only,
+    /// the one kept.
+    async fn try_service(
+        &self,
+        id: Option<&ProviderId>,
+        address: &str,
+        parsed: &Address,
+        key: Option<&Secret>,
+    ) -> Result<Result<Service, ServiceProblem>, CoreError> {
+        let inner = &self.inner;
+        let kept = match (key.filter(|key| !key.expose().is_empty()), id) {
             (None, Some(id)) => {
                 let providers = inner.store.providers().await?;
                 providers
                     .into_iter()
-                    .find(|one| one.id == id && one.address == address)
-                    .and_then(|one| inner.unsealed(&key_id(&id), one.key.as_ref()))
+                    .find(|one| one.id == *id && one.address == address)
+                    .and_then(|one| inner.unsealed(&key_id(id), one.key.as_ref()))
             }
-            (None, None) => None,
+            _ => None,
         };
-        let key = key.as_ref().map(Secret::expose);
-        let checked = check_service(&inner.connectors.http, &parsed, key).await;
-        Ok(match checked {
-            Ok(models) if models.is_empty() => Err(ProviderProblem::NoModels),
-            Ok(models) => Ok(models),
-            Err(problem) => Err(ProviderProblem::Service(problem)),
-        })
+        let key = key.filter(|key| !key.expose().is_empty()).or(kept.as_ref());
+        let key = key.map(Secret::expose);
+        Ok(check_service(&inner.connectors.http, parsed, key).await)
     }
 }
 
-/// Whether the conversation and a key may be sent there: `https`, or `http` on this machine or a
+/// The address a conversation and a key may be sent to: `https`, or `http` on this machine or a
 /// private network, and never the address where a cloud gives out its credentials.
-async fn may_be_called(address: &str) -> bool {
-    match Address::parse(address) {
-        Ok(address) => {
-            address.may_carry_a_key()
-                && !address.is_metadata()
-                && !address.resolves_to_metadata().await
-        }
-        Err(_) => false,
-    }
+async fn may_be_called(address: &str) -> Option<Address> {
+    let address = Address::parse(address).ok()?;
+    let may = address.may_carry_a_key()
+        && !address.is_metadata()
+        && !address.resolves_to_metadata().await;
+    may.then_some(address)
 }
 
 /// What the key of a service is sealed under.

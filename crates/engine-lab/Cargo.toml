@@ -13,6 +13,7 @@ anarchy-engine.workspace = true
 anarchy-platform.workspace = true
 anarchy-server.workspace = true
 anarchy-store.workspace = true
+anarchy-tools.workspace = true
 anarchy-voice.workspace = true
 anyhow.workspace = true
 axum = { workspace = true, features = ["json", "query"] }
@@ -29,6 +30,7 @@ tempfile.workspace = true
 tokio.workspace = true
 tokio-tungstenite = "0.29"
 tokio-util.workspace = true
+tracing-subscriber.workspace = true
 uuid.workspace = true
 
 [target.'cfg(windows)'.dependencies]

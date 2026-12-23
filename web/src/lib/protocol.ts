@@ -4,7 +4,10 @@ import type { Language } from './preferences'
 
 export type AgentShape = 'petals' | 'arch' | 'clover' | 'leaf' | 'shield' | 'burst'
 export type AgentColor = 'orange' | 'blue' | 'green' | 'violet' | 'pink' | 'yellow'
-export type Engine = 'claude' | 'codex'
+/** The programs of the two companies, which have accounts. */
+export type CliEngine = 'claude' | 'codex'
+/** `acp` is any other tool; which one is said by the model, `@id:model`. */
+export type Engine = CliEngine | 'acp'
 
 export type Agent = {
   id: string
@@ -217,8 +220,11 @@ export type Workspace = {
   project?: Project
   projects: (Project & { conversations: number })[]
   /** What can be chosen for an agent. */
-  /** `providers`: the services of models added by the person, whose models run through Codex. */
-  models: Record<Engine, string[]> & { providers?: ProviderModels[] }
+  /**
+   * `providers`: the services of models added by the person, whose models run through Codex.
+   * `tools`: the other tools that are ready, with the models each says it has.
+   */
+  models: Record<CliEngine, string[]> & { providers?: ProviderModels[]; tools?: ProviderModels[]; newBot?: Spare }
   /** The machine of the server has a browser to give to agents. */
   browser?: true
   /** The server can hear and speak, once its voice is on. Absent where it cannot. */
@@ -239,6 +245,8 @@ export type Workspace = {
   spend?: Spend
   /** Every request waiting for the person, of all projects. */
   requests: Request[]
+  /** Another one means the pages are to be asked for again. */
+  pagesRev?: number
   /** Another one means the things are to be asked for again. */
   itemsRev?: number
   /** Another one means the events are to be asked for again. */
@@ -348,7 +356,7 @@ export type LimitWindow = {
 export type AccountLimit = {
   id: string
   /** Absent for a service of models. */
-  engine?: Engine
+  engine?: CliEngine
   /** Empty while the person has given it none. */
   name: string
   plan?: string
@@ -456,7 +464,7 @@ export type Switched = { account: string; why: 'limit' | 'changed' | 'spare' | '
 
 export type Chosen = { agentId: string; why: 'last' | 'role' | 'only' }
 
-export type FailureKind = 'signedOut' | 'quotaExceeded' | 'overloaded' | 'contextFull' | 'serverStopped' | 'silent' | 'other'
+export type FailureKind = 'signedOut' | 'quotaExceeded' | 'overloaded' | 'contextFull' | 'serverStopped' | 'silent' | 'unasked' | 'other'
 
 /** What one agent is doing in a conversation. An agent with nothing to show has no activity. */
 export type Activity = { agentId: string } & (
@@ -603,6 +611,54 @@ export type When =
   | { kind: 'clock'; days: number[]; at: string; monthDay?: number }
   | { kind: 'every'; minutes: number }
   | { kind: 'call' }
+
+/** What a block of a page holds. Never markup, a style nor an address. */
+export type BlockBody =
+  | { kind: 'text'; title?: string; text: string }
+  | { kind: 'table'; title?: string; columns: string[]; rows: string[][] }
+  | { kind: 'chart'; title: string; unit?: string; points: [string, number][] }
+  | { kind: 'numbers'; items: { label: string; value: string; note?: string; tone?: 'good' | 'attention' }[] }
+  | { kind: 'checklist'; title?: string; items: { text: string; done: boolean }[] }
+  /** `at` is `HH:MM`, for when it is asked every day. */
+  | { kind: 'button'; label: string; does: string; ask: string; question?: string; minutes?: number; at?: string }
+  /** `data` in place of `file` in the copy of a link, which has no other way to a picture. */
+  | { kind: 'image'; file?: string; data?: string; alt: string }
+
+export type Block = { id: number; body: BlockBody }
+
+/** A page a bot keeps for a person. */
+export type LivePage = {
+  id: string
+  title: string
+  icon: string
+  agentId: string
+  conversationId?: string
+  version: number
+  changedAt: number
+  /** Among the pages, and not only shown in a conversation. */
+  kept: boolean
+  everybody: boolean
+  /** Of who asked for it, who alone changes it. */
+  mine: boolean
+  blocks: Block[]
+  link?: { until: number; password: boolean }
+  /** Whether people of other machines reach the program, so that a link can be made. */
+  linkable: boolean
+}
+
+export type LivePageLine = Pick<LivePage, 'id' | 'title' | 'icon' | 'agentId' | 'changedAt' | 'mine'>
+
+/** Something a bot made: a page it keeps or a file it created. */
+export type Made = { id: string; kind: 'page' | 'text' | 'photo'; title: string; at: number; icon?: string; conversationId?: string }
+
+export type LivePageQuestion =
+  | { type: 'livePages' }
+  | { type: 'livePage' | 'keepPage' | 'restorePage' | 'removePage' | 'unlinkPage'; id: string }
+  | { type: 'madeBy'; agentId: string }
+  | { type: 'tickPage'; id: string; block: number; item: number; done: boolean }
+  | { type: 'sharePage'; id: string; everybody: boolean }
+  /** `password` absent keeps the one there is, and empty takes it off. */
+  | { type: 'linkPage'; id: string; password?: string; days: number }
 
 /** What the person decides about a routine. */
 export type RoutinePlan = {
@@ -1033,7 +1089,7 @@ export class Refusal extends Error {
 export type Refused = { type: 'refused'; command: 'create' | 'send' | 'steer'; conversationId: string; message: NewMessage; reason: Reason }
 
 export type EngineInfo = {
-  engine: Engine
+  engine: CliEngine
   installed: boolean
   version?: string
   account?: 'login' | 'key'
@@ -1044,7 +1100,7 @@ export type EngineInfo = {
 /** One of the accounts of a tool. Only one of each tool is in use. */
 export type AccountInfo = {
   id: string
-  engine: Engine
+  engine: CliEngine
   /** Empty while the person has given it none. */
   name: string
   chosen?: true
@@ -1264,7 +1320,7 @@ export type Adjustment = { id: string; setting: string; name?: string; before?: 
 export type Proposed = { setting: string; name?: string; before: string; after: string }
 
 /** What can be put in order. */
-export type Arrangeable = 'bot' | 'group' | 'app'
+export type Arrangeable = 'bot' | 'group' | 'app' | 'made'
 
 /** The order of one person, each list in it. */
 export type Arrangement = {
@@ -1274,6 +1330,8 @@ export type Arrangement = {
   groups: string[]
   /** The apps of the menu. Empty until the person chooses. */
   apps: string[]
+  /** What was pinned of what the bots made. */
+  made?: string[]
 }
 
 export type Arranged = { type: 'arranged'; order: Arrangement }
@@ -1374,7 +1432,9 @@ export type Question =
   | { type: 'assemble'; goal: string; engine: Engine; model: string }
   | { type: 'stopAssembly' }
   | SettingsQuestion
+  | ToolQuestion
   | RoutineQuestion
+  | LivePageQuestion
   | WaitQuestion
   | AutomationQuestion
   | ItemQuestion
@@ -1398,6 +1458,55 @@ export type Question =
   | DeskQuestion
 
 /** The owner's alone. Each is answered with how the people stand after it, or with a link. */
+/** About the other tools. All but `tryTool` are answered with how they stand. */
+export type ToolQuestion =
+  /** When `look`, those not signed in are asked again and newer versions are looked for. */
+  | { type: 'tools'; look?: boolean }
+  | { type: 'installTool' | 'updateTool' | 'removeTool'; id: string }
+  /** Stops the installation that runs, or puts away one that failed. */
+  | { type: 'stopInstalling' }
+  | { type: 'tryTool'; command: string }
+  | { type: 'saveTool'; id?: string; name: string; command: string }
+  /** What a new bot answers with. */
+  | { type: 'setNewBot'; engine: Engine; model: string }
+
+export type ToolInfo = {
+  id: string
+  name: string
+  version?: string
+  signedIn?: true
+  /** It changed something without asking, and now only reads, or runs only where it is held. */
+  unasked?: true
+  newer?: { version: string; bytes?: number; summed: boolean }
+  /** Of a tool of the person. */
+  command?: string
+  /** What the person types to sign it in. */
+  signIn?: string
+  licence?: string
+  from?: string
+}
+
+export type ToolOffer = { id: string; name: string; licence: string; from: string; bytes: number; lacksNode?: true }
+
+export type Installation = {
+  id: string
+  name: string
+  done: number
+  total?: number
+  step: 'download' | 'check'
+  failed?: 'network' | 'checksum' | 'disk' | 'broken'
+}
+
+export type ToolsStatus = {
+  added: ToolInfo[]
+  offers: ToolOffer[]
+  installing?: Installation
+  /** The person may add one of their own. */
+  ownAllowed: boolean
+}
+
+export type ToolTrial = { answered: boolean; signedIn: boolean; asks?: boolean }
+
 export type PeopleQuestion =
   | { type: 'people' }
   | { type: 'invite'; label: string; role: Role }
@@ -1645,11 +1754,11 @@ export type KnownQuestion =
 export type SettingsQuestion =
   | { type: 'settings' }
   /** Without a key, removes the one there is. */
-  | { type: 'setKey'; engine: Engine; key?: string }
+  | { type: 'setKey'; engine: CliEngine; key?: string }
   /** Opens the login of the tool on the computer of the server; answered when it ends. */
-  | { type: 'connect'; engine: Engine }
+  | { type: 'connect'; engine: CliEngine }
   /** Creates an account, or changes its name or key. Without a key keeps it, and an empty one removes it. */
-  | { type: 'putAccount'; id: string; engine: Engine; name: string; key?: string }
+  | { type: 'putAccount'; id: string; engine: CliEngine; name: string; key?: string }
   | { type: 'useAccount'; id: string }
   | { type: 'removeAccount'; id: string }
   | { type: 'setAccountChoices'; autoSwitch: boolean; autoWait: boolean }
@@ -1713,6 +1822,9 @@ type ReplyData = {
   accountLimits: AccountLimit[]
   flows: Flow[]
   routines: Routines
+  livePages: LivePageLine[]
+  livePage: LivePage
+  made: Made[]
   automations: Automations
   calendars: Calendar[]
   agenda: Agenda
@@ -1761,6 +1873,8 @@ type ReplyData = {
   link: string
   exportPlan: MovePlan
   voice: VoiceStatus
+  tools: ToolsStatus
+  toolTrial: ToolTrial
   callId: string
   changedSince: string
 }
@@ -1771,6 +1885,14 @@ export const ANSWERED_IN = {
   voiceInstall: 'voice',
   voiceCancel: 'voice',
   voiceRemove: 'voice',
+  tools: 'tools',
+  installTool: 'tools',
+  updateTool: 'tools',
+  stopInstalling: 'tools',
+  removeTool: 'tools',
+  tryTool: 'toolTrial',
+  saveTool: 'tools',
+  setNewBot: 'tools',
   callStart: 'callId',
   older: 'older',
   search: 'found',
@@ -1817,6 +1939,10 @@ export const ANSWERED_IN = {
   newCode: 'code',
   exportPlan: 'exportPlan',
   export: 'link',
+  livePages: 'livePages',
+  livePage: 'livePage',
+  madeBy: 'made',
+  linkPage: 'link',
   routines: 'routines',
   flows: 'flows',
   putFlow: 'flows',

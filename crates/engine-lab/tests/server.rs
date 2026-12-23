@@ -26,6 +26,8 @@ mod moving;
 mod notices;
 #[path = "server/oauth.rs"]
 mod oauth;
+#[path = "server/pages.rs"]
+mod pages;
 #[path = "server/people.rs"]
 mod people;
 #[path = "server/permissions.rs"]
@@ -46,6 +48,8 @@ mod skills;
 mod team;
 #[path = "server/terminal.rs"]
 mod terminal;
+#[path = "server/tools.rs"]
+mod tools;
 
 use std::{
     collections::HashMap,
@@ -149,6 +153,9 @@ impl Folders {
             accounts: None,
             sign_in_with: None,
             keys_only: false,
+            tools: None,
+            tool_runner: None,
+            tool_bridge: None,
             search_tools: false,
             ping_every,
             telegram_api: self.away.clone(),

@@ -21,7 +21,7 @@ use tokio_util::task::AbortOnDropHandle;
 use crate::{
     App, folders, http,
     hub::{Moment, Tab},
-    oauth, roles, settings, talking,
+    oauth, roles, settings, talking, tools,
     wire::{
         CallAddress, CameFrom, Change, ClientTyped, Command, Conversation, Doing, Findings, Listed,
         Notice, Older, Payload, Reason, Recap, Refusal, Shown, Stamped, Topic, Written, frame,
@@ -356,6 +356,14 @@ impl Session {
             | Command::VoiceInstall { .. }
             | Command::VoiceCancel
             | Command::VoiceRemove) => return self.voice(request, command),
+            command @ (Command::Tools { .. }
+            | Command::InstallTool { .. }
+            | Command::UpdateTool { .. }
+            | Command::StopInstalling
+            | Command::RemoveTool { .. }
+            | Command::TryTool { .. }
+            | Command::SaveTool { .. }
+            | Command::SetNewBot { .. }) => return self.tools(request, command),
             command @ (Command::Terminals
             | Command::OpenTerminal { .. }
             | Command::ResizeTerminal { .. }
@@ -824,6 +832,16 @@ impl Session {
                 }
                 return Ok(Some(Payload::Quiet(core.quiet(person).await?)));
             }
+            command @ (Command::LivePages
+            | Command::LivePage { .. }
+            | Command::MadeBy { .. }
+            | Command::TickPage { .. }
+            | Command::KeepPage { .. }
+            | Command::SharePage { .. }
+            | Command::RestorePage { .. }
+            | Command::RemovePage { .. }
+            | Command::LinkPage { .. }
+            | Command::UnlinkPage { .. }) => return self.pages(command).await,
             Command::Routines => return self.routines().await,
             Command::PutRoutine { routine } => {
                 let by = self.who.person.clone();
@@ -1055,15 +1073,22 @@ impl Session {
             Command::Start { .. }
             | Command::Older { .. }
             | Command::Settings
+            | Command::Tools { .. }
+            | Command::InstallTool { .. }
             | Command::SetKey { .. }
             | Command::Connect { .. }
             | Command::PutAccount { .. }
             | Command::UseAccount { .. }
             | Command::RemoveAccount { .. }
+            | Command::RemoveTool { .. }
+            | Command::UpdateTool { .. }
             | Command::SetAccountChoices { .. }
+            | Command::SetNewBot { .. }
             | Command::PutProvider { .. }
             | Command::RemoveProvider { .. }
             | Command::TestProvider { .. }
+            | Command::TryTool { .. }
+            | Command::SaveTool { .. }
             | Command::PutSecret { .. }
             | Command::RemoveSecret { .. }
             | Command::PutConnector { .. }
@@ -1072,6 +1097,7 @@ impl Session {
             | Command::FinishSignIn { .. }
             | Command::SignOut { .. }
             | Command::BackUp
+            | Command::StopInstalling
             | Command::EndSession { .. }
             | Command::WholeFile { .. }
             | Command::Assemble { .. }
@@ -1327,6 +1353,16 @@ impl Session {
                 request,
                 status.map(|status| Some(Payload::Voice(status))),
             ));
+        });
+    }
+
+    /// The other tools may take a while to answer, and the tab goes on.
+    fn tools(&self, request: u64, command: Command) {
+        let app = Arc::clone(&self.app);
+        let sender = self.tab.sender();
+        self.app.spawn(async move {
+            let payload = tools::answer(&app.core, command).await;
+            sender.send(reply(request, payload.map(Some)));
         });
     }
 

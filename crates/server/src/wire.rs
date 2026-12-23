@@ -12,13 +12,13 @@ use anarchy_store::{
     AutomationPlan, BrowserId, CalendarId, Call, CallId, Chosen, Color, ConnectorError,
     ConnectorId, ConversationFolder, ConversationId, Document, Engine, Fact, FactSubject, Finding,
     FindingId, Flow, FlowId, FlowRun, FlowRunId, FolderId, Former, Found, Group, GroupId, Handoff,
-    Home, InvitationId, Item, ItemChange, ItemId, KindCount, Language, ListChange, MailAccountId,
-    MailAwaited, MailDraft, MailDraftId, MemoryOverview, MemoryPage, Message, MessageId, Mode,
-    Money, MonthUsage, Note, NoteId, NoticeKinds, NoticePreferences, NoticeWay, PageDraft,
-    PageFound, PageId, PageVersion, PathStep, PersonId, PersonName, Persona, Profile, ProjectId,
-    ProposalId, ProviderId, Quiet, Role, Routine, RoutineId, RoutinePlan, SecretId, Shape,
-    ShownSource, Skill, SkillDraft, SkillId, SkillVersion, SkillsOverview, Spare, Stage, Step,
-    StepKind, Teamwork, Verdict, Wait, WaitId,
+    Home, InvitationId, Item, ItemChange, ItemId, KindCount, Language, ListChange, LivePage,
+    LivePageId, LivePageLine, Made, MailAccountId, MailAwaited, MailDraft, MailDraftId,
+    MemoryOverview, MemoryPage, Message, MessageId, Mode, Money, MonthUsage, Note, NoteId,
+    NoticeKinds, NoticePreferences, NoticeWay, PageDraft, PageFound, PageId, PageVersion, PathStep,
+    PersonId, PersonName, Persona, Profile, ProjectId, ProposalId, ProviderId, Quiet, Role,
+    Routine, RoutineId, RoutinePlan, SecretId, Shape, ShownSource, Skill, SkillDraft, SkillId,
+    SkillVersion, SkillsOverview, Spare, Stage, Step, StepKind, Teamwork, Verdict, Wait, WaitId,
 };
 use axum::extract::ws::Utf8Bytes;
 use serde::{Deserialize, Serialize};
@@ -42,6 +42,45 @@ pub(crate) enum Command {
         project_id: Option<ProjectId>,
         /// The time zone of the browser, in which the person reads times.
         zone: Option<String>,
+    },
+    LivePages,
+    LivePage {
+        id: LivePageId,
+    },
+    /// The pages a bot keeps and the files it created.
+    MadeBy {
+        agent_id: AgentId,
+    },
+    /// A touch on a line of a checklist.
+    TickPage {
+        id: LivePageId,
+        block: u32,
+        item: usize,
+        done: bool,
+    },
+    /// Keeps among the pages what was shown in a conversation.
+    KeepPage {
+        id: LivePageId,
+    },
+    SharePage {
+        id: LivePageId,
+        everybody: bool,
+    },
+    /// Back to what it was before its last change.
+    RestorePage {
+        id: LivePageId,
+    },
+    RemovePage {
+        id: LivePageId,
+    },
+    /// Makes or changes the link to look. Without a password, the one it has stays.
+    LinkPage {
+        id: LivePageId,
+        password: Option<Secret>,
+        days: u32,
+    },
+    UnlinkPage {
+        id: LivePageId,
     },
     Open {
         conversation_id: ConversationId,
@@ -288,6 +327,38 @@ pub(crate) enum Command {
         id: AccountId,
     },
     /// What is done at a usage limit.
+    /// The other tools: what there is and may be had. When `look`, they are asked how they
+    /// stand and newer versions are looked for.
+    Tools {
+        #[serde(default)]
+        look: bool,
+    },
+    /// Installs one of the list, which the person said yes to.
+    InstallTool {
+        id: ProviderId,
+    },
+    UpdateTool {
+        id: ProviderId,
+    },
+    /// Stops the installation that runs, or puts away one that failed.
+    StopInstalling,
+    RemoveTool {
+        id: ProviderId,
+    },
+    /// Opens a tool of the person by its command and sees whether it asks before it acts.
+    TryTool {
+        command: String,
+    },
+    SaveTool {
+        id: Option<ProviderId>,
+        name: String,
+        command: String,
+    },
+    /// What a new bot answers with.
+    SetNewBot {
+        engine: Engine,
+        model: String,
+    },
     SetAccountChoices {
         auto_switch: bool,
         auto_wait: bool,
@@ -1015,6 +1086,8 @@ pub(crate) enum Payload {
     Settings(Settings),
     AccountLimits(Vec<AccountLimit>),
     Voice(VoiceStatus),
+    Tools(Tools),
+    ToolTrial(ToolTrial),
     CallId(CallId),
     Code(String),
     Lines(Vec<DiffLine>),
@@ -1039,6 +1112,9 @@ pub(crate) enum Payload {
     Items(Vec<Item>),
     Item(Box<Item>),
     Money(Box<Money>),
+    LivePages(Vec<LivePageLine>),
+    LivePage(Box<ShownPage>),
+    Made(Vec<Made>),
     ItemLists(Vec<KindCount>),
     ItemChanges(Vec<ListChange>),
     ItemHistory(Vec<ItemChange>),
@@ -1071,6 +1147,15 @@ pub(crate) enum Payload {
     ExportPlan(Plan),
     /// Nothing was undone: it was changed since, and this is how it is now.
     ChangedSince(String),
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ShownPage {
+    #[serde(flatten)]
+    pub(crate) page: LivePage,
+    /// A link to look at it can be made: the program is reached from other machines.
+    pub(crate) linkable: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -1406,6 +1491,9 @@ pub(crate) struct Workspace<'a> {
     /// Another one means the things are to be asked for again.
     #[serde(rename = "itemsRev", skip_serializing_if = "is_zero")]
     pub(crate) items_rev: u32,
+    /// Another one means the pages are to be asked for again.
+    #[serde(rename = "pagesRev", skip_serializing_if = "is_zero")]
+    pub(crate) pages_rev: u32,
     /// Another one means the events are to be asked for again.
     #[serde(rename = "calendarRev", skip_serializing_if = "is_zero")]
     pub(crate) calendar_rev: u32,
@@ -1471,9 +1559,15 @@ pub(crate) struct Choices<'a> {
     pub(crate) codex: &'a [String],
     #[serde(skip_serializing_if = "<[_]>::is_empty")]
     pub(crate) providers: &'a [ProviderModels],
+    /// The other tools that can answer.
+    #[serde(skip_serializing_if = "<[_]>::is_empty")]
+    pub(crate) tools: &'a [ProviderModels],
+    /// What a new bot answers with, when the person chose.
+    #[serde(rename = "newBot", skip_serializing_if = "Option::is_none")]
+    pub(crate) new_bot: Option<&'a ModelPick>,
 }
 
-/// The models of one service, which run through Codex.
+/// The models of one service, which run through Codex, or of another tool.
 #[derive(Debug, Serialize)]
 pub(crate) struct ProviderModels {
     pub(crate) id: ProviderId,
@@ -1889,6 +1983,7 @@ impl Change {
             Event::Workspace
             | Event::Routines
             | Event::Items
+            | Event::Pages
             | Event::Calendar
             | Event::Mail
             | Event::Flows
@@ -2103,4 +2198,88 @@ pub(crate) fn frame(value: &impl Serialize) -> Utf8Bytes {
         .inspect_err(|error| tracing::error!(%error, "could not write a frame"))
         .unwrap_or_default()
         .into()
+}
+
+/// The other tools, for the card of the settings.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Tools {
+    pub(crate) added: Vec<ToolInfo>,
+    pub(crate) offers: Vec<ToolOfferInfo>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) installing: Option<InstallationInfo>,
+    pub(crate) own_allowed: bool,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ToolInfo {
+    pub(crate) id: ProviderId,
+    pub(crate) name: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub(crate) version: String,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) signed_in: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) unasked: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) newer: Option<NewerInfo>,
+    /// Of a tool of the person.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) command: Option<String>,
+    /// What the person types to sign it in.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) sign_in: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) licence: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) from: Option<&'static str>,
+}
+
+#[derive(Debug, Serialize)]
+pub(crate) struct NewerInfo {
+    pub(crate) version: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) bytes: Option<u64>,
+    /// Whether its makers publish a sum to check it by.
+    pub(crate) summed: bool,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ToolOfferInfo {
+    pub(crate) id: &'static str,
+    pub(crate) name: &'static str,
+    pub(crate) licence: &'static str,
+    pub(crate) from: &'static str,
+    pub(crate) bytes: u64,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) lacks_node: bool,
+}
+
+#[derive(Debug, Serialize)]
+pub(crate) struct InstallationInfo {
+    pub(crate) id: &'static str,
+    pub(crate) name: &'static str,
+    pub(crate) done: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) total: Option<u64>,
+    pub(crate) step: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) failed: Option<&'static str>,
+}
+
+#[derive(Debug, Serialize)]
+pub(crate) struct ModelPick {
+    pub(crate) engine: Engine,
+    pub(crate) model: String,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ToolTrial {
+    pub(crate) answered: bool,
+    pub(crate) signed_in: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) asks: Option<bool>,
 }

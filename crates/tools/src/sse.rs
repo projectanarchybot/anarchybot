@@ -34,13 +34,22 @@ pub(crate) async fn find<T>(
 
 /// Lines put back together across the pieces they arrive in.
 #[derive(Default)]
-struct Events {
+pub(crate) struct Events {
     line: Vec<u8>,
     data: String,
 }
 
 impl Events {
-    fn push<T>(&mut self, piece: &[u8], take: &mut impl FnMut(&str) -> Option<T>) -> Option<T> {
+    /// The bytes of what has not ended yet.
+    pub(crate) fn held(&self) -> usize {
+        self.line.len() + self.data.len()
+    }
+
+    pub(crate) fn push<T>(
+        &mut self,
+        piece: &[u8],
+        take: &mut impl FnMut(&str) -> Option<T>,
+    ) -> Option<T> {
         for &byte in piece {
             if byte != b'\n' {
                 self.line.push(byte);

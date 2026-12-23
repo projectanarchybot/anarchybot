@@ -35,6 +35,7 @@ use crate::{
     lines::{LineWriter, encode},
     lock,
     process::CliProcess,
+    rpc::{Answer, Incoming, Notification, Request, RpcError, UNKNOWN_METHOD},
 };
 
 pub use access::{CodexAccess, CodexProvider, PROVIDER_KEY, clean_home, private_home};
@@ -194,8 +195,10 @@ impl CodexServer {
             },
         };
         let _: serde::de::IgnoredAny = server.shared.call("initialize", &client).await?;
-        let ready = encode(&Notification {
+        let ready = encode(&Notification::<()> {
+            jsonrpc: None,
             method: "initialized",
+            params: None,
         })?;
         server.shared.writer.send(ready).await?;
         Ok(server)
@@ -304,7 +307,12 @@ impl Shared {
         R: DeserializeOwned,
     {
         let id = self.next_request.fetch_add(1, Ordering::Relaxed);
-        let line = encode(&Request { id, method, params })?;
+        let line = encode(&Request {
+            jsonrpc: None,
+            id,
+            method,
+            params,
+        })?;
         let (sender, reply) = oneshot::channel();
         self.with_links(|links| links.replies.insert(id, sender))?;
         self.writer.send(line).await?;
@@ -340,6 +348,7 @@ impl Shared {
     /// Asks a turn to stop without waiting for the answer.
     fn request_interrupt(&self, thread_id: &str, turn_id: &str) -> Result<(), EngineError> {
         let line = encode(&Request {
+            jsonrpc: None,
             id: self.next_request.fetch_add(1, Ordering::Relaxed),
             method: "turn/interrupt",
             params: &InterruptParams { thread_id, turn_id },
@@ -430,10 +439,11 @@ fn ask(method: &str, id: &RawValue, params: &str, shared: &Shared) -> Option<Vec
         CHANGE_APPROVAL => parse(params).map(Ask::Change),
         _ => {
             return encode(&Answer::<()> {
+                jsonrpc: None,
                 id,
                 result: None,
                 error: Some(RpcError {
-                    code: -32601,
+                    code: UNKNOWN_METHOD,
                     message: "not supported by this client".to_owned(),
                 }),
             })
@@ -466,6 +476,7 @@ fn tool_answer(id: &RawValue, reply: &ToolReply) -> Result<Vec<u8>, EngineError>
             image_url: format!("data:image/jpeg;base64,{picture}"),
         });
     encode(&Answer {
+        jsonrpc: None,
         id,
         result: Some(ToolResult {
             content_items: std::iter::once(text).chain(picture).collect(),
@@ -478,6 +489,7 @@ fn tool_answer(id: &RawValue, reply: &ToolReply) -> Result<Vec<u8>, EngineError>
 fn decision(id: &RawValue, accept: bool) -> Result<Vec<u8>, EngineError> {
     let decision = if accept { "accept" } else { "decline" };
     encode(&Answer {
+        jsonrpc: None,
         id,
         result: Some(ApprovalResult { decision }),
         error: None,
@@ -716,6 +728,7 @@ impl Conversation for CodexConversation {
             input: [TextInput { kind: "text", text }],
         };
         let line = encode(&Request {
+            jsonrpc: None,
             id: self.shared.next_request.fetch_add(1, Ordering::Relaxed),
             method: "turn/steer",
             params: &params,
@@ -838,27 +851,6 @@ fn parse<'a, T: Deserialize<'a>>(json: &'a [u8]) -> Option<T> {
 }
 
 #[derive(Serialize)]
-struct Request<'a, P> {
-    id: u64,
-    method: &'static str,
-    params: &'a P,
-}
-
-#[derive(Serialize)]
-struct Notification {
-    method: &'static str,
-}
-
-#[derive(Serialize)]
-struct Answer<'a, R> {
-    id: &'a RawValue,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    result: Option<R>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    error: Option<RpcError>,
-}
-
-#[derive(Serialize)]
 struct ApprovalResult {
     decision: &'static str,
 }
@@ -967,26 +959,6 @@ struct TextInput<'a> {
 struct InterruptParams<'a> {
     thread_id: &'a str,
     turn_id: &'a str,
-}
-
-#[derive(Deserialize)]
-struct Incoming<'a> {
-    #[serde(borrow, default)]
-    id: Option<&'a RawValue>,
-    #[serde(default)]
-    method: Option<String>,
-    #[serde(borrow, default)]
-    params: Option<&'a RawValue>,
-    #[serde(borrow, default)]
-    result: Option<&'a RawValue>,
-    #[serde(default)]
-    error: Option<RpcError>,
-}
-
-#[derive(Debug, Serialize, Deserialize)]
-struct RpcError {
-    code: i64,
-    message: String,
 }
 
 #[derive(Deserialize)]

@@ -9,7 +9,9 @@ import { atDrawingHour } from './drawingDay'
 import { Server, showCart, workspace } from './imitated'
 import { jumpList, showTrip, trip } from './longScene'
 import { makeFolder, saveGroup } from './organize'
+import { tryOwnTool } from './ownTool'
 import { problemsOf } from './problems'
+import { publicCopy } from './publicCopy'
 import { signedOut } from './signedOut'
 import { shareBill } from './sharing'
 import { composer, QUIET, say } from './steer'
@@ -138,6 +140,21 @@ const waitsShown = async (page: Page) => page.getByRole('button', { name: /^Canc
 const opening = (button: string | RegExp) => async (page: Page) => {
   await press(page, button)
   await expect(page.getByRole('dialog')).toBeVisible()
+}
+
+const picking = opening('Pôr outra ferramenta')
+const consenting = async (page: Page) => {
+  await picking(page)
+  await page.getByRole('dialog').getByRole('button', { name: 'Instalar' }).first().click()
+  await expect(page.getByRole('dialog', { name: 'Instalar o Goose?' })).toBeVisible()
+}
+const installing = async (page: Page) => {
+  await consenting(page)
+  await page.getByRole('dialog').getByRole('button', { name: 'Instalar' }).click()
+  await expect(page.locator('[aria-current="step"]')).toContainText('Conferir')
+}
+const tried = async (page: Page) => {
+  await tryOwnTool(page, 'Assistente da loja', '/opt/loja/assistente --acp')
 }
 
 /** The app of what is known, once the list and the question beside it are on screen. */
@@ -630,6 +647,19 @@ const screens: Screen[] = [
   { name: 'config', path: '/?scene=still#/configuracoes', prepare: settingsLoaded },
   { name: 'tablet-config', path: '/?scene=still#/configuracoes', size: tablet, prepare: settingsLoaded },
   { name: 'celular-config', path: '/?scene=still#/configuracoes', size: phone, prepare: settingsLoaded },
+  ...[
+    { name: 'config-ferramentas', size: undefined },
+    { name: 'tablet-config-ferramentas', size: tablet },
+    { name: 'celular-config-ferramentas', size: phone },
+  ].flatMap(({ name, size }): Screen[] =>
+    Object.entries({ '': undefined, '-escolher': picking, '-instalar': consenting, '-instalando': installing, '-sua': tried }).map(([state, prepare]) => ({
+      name: `${name}${state}`,
+      path: '/?scene=still#/configuracoes/ferramentas',
+      size,
+      // On a phone the group is named by the screen and, unseen, by its only card.
+      prepare: prepare ?? (async (page: Page) => expect(page.getByRole('heading', { level: 2, name: 'Outras ferramentas' })).toBeVisible()),
+    })),
+  ),
   ...(['modelos', 'servicos', 'limite', 'avisos', 'conectores', 'cofre', 'backup', 'acesso'] as const).map(
     (group): Screen => ({ name: `celular-config-${group}`, path: `/?scene=still#/configuracoes/${group}`, size: phone }),
   ),
@@ -699,6 +729,36 @@ const screens: Screen[] = [
     ] satisfies Screen[]
   ).map((screen): Screen => ({ ...screen, path: `/?scene=day#/sobre${screen.path}`, setup: atDrawingHour })),
 ]
+
+/** The pages of the bots, in the drawings' day, and the link to look at one. */
+const pagesShown = (name: string, address: string, more: Partial<Screen> = {}): Screen => ({ name, path: `/?scene=pages${address}`, setup: atDrawingHour, ...more })
+const titled = appears('heading', 'Viagem para Recife')
+const dialogOf = (button: string, name: string) => async (page: Page) => {
+  await press(page, button)
+  await appears('dialog', name)(page)
+}
+
+screens.push(
+  pagesShown('paginas', '#/paginas/viagem', { prepare: titled }),
+  pagesShown('tablet-paginas', '#/paginas/viagem', { size: tablet, prepare: titled }),
+  pagesShown('celular-paginas', '#/paginas', { size: phone }),
+  pagesShown('celular-pagina', '#/paginas/viagem', { size: phone, prepare: titled }),
+  pagesShown('paginas-mudar', '#/paginas/viagem', { prepare: dialogOf('Mudar aqui: Dias', 'Mudar aqui') }),
+  pagesShown('paginas-botao', '#/paginas/viagem', { prepare: dialogOf('Atualizar preços', 'Atualizar os preços?') }),
+  pagesShown('paginas-link', '#/paginas/viagem', {
+    prepare: async (page) => {
+      await dialogOf('Compartilhar', 'Compartilhar esta página')(page)
+      await page.getByRole('switch', { name: /Link para ver/ }).check()
+      await expect(page.getByRole('textbox', { name: 'Link' })).toBeVisible()
+    },
+  }),
+  pagesShown('paginas-feito', '#/agentes/rui/feito', { prepare: appears('heading', 'Rui') }),
+  pagesShown('paginas-lista-conversa', '#/conversa/casa', { prepare: (page: Page) => expect(page.getByRole('button', { name: 'Pronto, 2 marcados' })).toBeVisible() }),
+  pagesShown('paginas-grafico-conversa', '#/conversa/luz', { prepare: (page: Page) => expect(page.getByRole('button', { name: 'Guardar como página' })).toBeVisible() }),
+  { name: 'paginas-vazia', path: '/?scene=still#/paginas' },
+  { name: 'paginas-publica', path: '/p/demo', setup: (page) => publicCopy(page), prepare: titled },
+  { name: 'celular-paginas-publica', path: '/p/demo', size: phone, setup: (page) => publicCopy(page), prepare: titled },
+)
 
 /** Takes the picture of what is on the page and finds what is wrong with it. */
 async function looked(page: Page, name: string, problems: string[], expected?: RegExp): Promise<void> {

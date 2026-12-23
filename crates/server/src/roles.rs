@@ -45,6 +45,9 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::Profile { .. }
         | Command::Project { .. }
         | Command::Routines
+        | Command::LivePages
+        | Command::LivePage { .. }
+        | Command::MadeBy { .. }
         | Command::Search { .. }
         | Command::SearchMemory { .. }
         | Command::Settings
@@ -84,10 +87,14 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::Facts { .. }
         | Command::ImportMemory { .. }
         | Command::KeepDocument { .. }
+        | Command::KeepPage { .. }
+        | Command::LinkPage { .. }
         | Command::MemoryFindings
         | Command::PinFact { .. }
         | Command::PrivateConversations
+        | Command::RemovePage { .. }
         | Command::RestoreFact { .. }
+        | Command::RestorePage { .. }
         | Command::SetTidying { .. }
         | Command::Assemble { .. }
         | Command::CancelWait { .. }
@@ -139,6 +146,7 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::RunRoutine { .. }
         | Command::SaveItem { .. }
         | Command::SendMailDraft { .. }
+        | Command::SharePage { .. }
         | Command::SortMail { .. }
         | Command::StopAwaitingMail { .. }
         | Command::Send { .. }
@@ -155,9 +163,11 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::StopAssembly
         | Command::StopFlow { .. }
         | Command::TestAutomation { .. }
+        | Command::TickPage { .. }
         | Command::Typing { .. }
         | Command::UndoItem { .. }
         | Command::UndoMailSort
+        | Command::UnlinkPage { .. }
         | Command::UnsubscribeMail { .. }
         | Command::UpdateAgent { .. }
         | Command::WaitReset { .. } => Role::Member,
@@ -175,6 +185,7 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::DisconnectTelegram
         | Command::FinishSignIn { .. }
         | Command::Folders { .. }
+        | Command::InstallTool { .. }
         | Command::Invite { .. }
         | Command::InviteLink { .. }
         | Command::NewCode
@@ -191,21 +202,28 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::RemovePerson { .. }
         | Command::RemoveProvider { .. }
         | Command::RemoveSecret { .. }
+        | Command::RemoveTool { .. }
         | Command::Rename { .. }
         | Command::ResizeTerminal { .. }
+        | Command::SaveTool { .. }
         | Command::SetAccountChoices { .. }
         | Command::SetDayLimit { .. }
         | Command::SetKeptPercent { .. }
         | Command::SetKey { .. }
         | Command::SetLimit { .. }
+        | Command::SetNewBot { .. }
         | Command::SetRole { .. }
         | Command::SetSpare { .. }
         | Command::SetTerminal { .. }
         | Command::SignIn { .. }
         | Command::SignOut { .. }
         | Command::SkillFolder { .. }
+        | Command::StopInstalling
         | Command::Terminals
         | Command::TestProvider { .. }
+        | Command::Tools { .. }
+        | Command::TryTool { .. }
+        | Command::UpdateTool { .. }
         | Command::UseAccount { .. }
         | Command::VoiceCancel
         | Command::VoiceInstall { .. }
@@ -255,7 +273,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 194);
+        assert_eq!(kinds.len(), 212);
         Ok(())
     }
 }

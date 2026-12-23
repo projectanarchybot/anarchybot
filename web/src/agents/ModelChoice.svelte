@@ -1,5 +1,6 @@
 <script lang="ts">
-  import type { Engine, ProviderModels, Workspace } from '../lib/protocol'
+  import { modelGroups } from '../lib/page-agents'
+  import type { Engine, Workspace } from '../lib/protocol'
   import { t } from '../lib/page-texts'
   import { engineOptions } from '../lib/texts'
   import Segmented from '../ui/Segmented.svelte'
@@ -9,38 +10,43 @@
   type Props = { workspace: Workspace; engine: Engine; model: string }
   let { workspace, engine = $bindable(), model = $bindable() }: Props = $props()
 
-  /** The models of the services run through Codex. */
-  const services = $derived(engine === 'codex' ? (workspace.models.providers ?? []) : [])
-  const listed = $derived(services.flatMap((service) => service.models.map((one) => serviceModel(service, one))))
-
-  /** How a model of a service is told apart from those of the tool. */
-  function serviceModel({ id }: ProviderModels, one: string): string {
-    return `@${id}:${one}`
-  }
+  const tools = $derived(workspace.models.tools ?? [])
+  /** Another tool is told by the id its models begin with. */
+  const chosen = $derived(engine === 'acp' ? model.slice(0, model.indexOf(':')) : engine)
+  const groups = $derived(
+    modelGroups(workspace).filter(({ options }) => options[0]?.engine === engine && (engine !== 'acp' || options[0].model.startsWith(`${chosen}:`))),
+  )
+  const listed = $derived(groups.some(({ options }) => options.some((one) => one.model === model)))
+  /** Alone, a group needs no name over it. */
+  const bare = $derived(engine === 'acp')
 </script>
 
 <Segmented
   label={t.form.engine}
   fill
-  options={engineOptions}
+  options={[...engineOptions, ...tools.map(({ id, name }) => ({ value: `@${id}`, label: name }))]}
   bind:value={
-    () => engine,
-    (chosen) => {
-      engine = chosen
+    () => chosen,
+    (value) => {
+      engine = value === 'claude' || value === 'codex' ? value : 'acp'
       // A model belongs to one program.
-      model = workspace.models[chosen][0] ?? ''
+      model = value === 'claude' || value === 'codex' ? (workspace.models[value][0] ?? '') : `${value}:`
     }
   }
 />
-<Select aria-label={t.form.model} value={model} onchoose={(chosen) => (model = chosen)}>
-  {#each new Set([...workspace.models[engine], ...(listed.includes(model) ? [] : [model])]) as one (one)}
-    <option value={one}>{one}</option>
-  {/each}
-  {#each services as service (service.id)}
-    <optgroup label={service.name}>
-      {#each service.models as one (one)}
-        <option value={serviceModel(service, one)}>{one}</option>
+<Select aria-label={t.form.model} value={model} onchoose={(value) => (model = value)}>
+  {#if !listed}<option value={model}>{model}</option>{/if}
+  {#each groups as group (group.name)}
+    {#if group.own || bare}
+      {#each group.options as one (one.model)}
+        <option value={one.model}>{one.label}</option>
       {/each}
-    </optgroup>
+    {:else}
+      <optgroup label={group.name}>
+        {#each group.options as one (one.model)}
+          <option value={one.model}>{one.label}</option>
+        {/each}
+      </optgroup>
+    {/if}
   {/each}
 </Select>

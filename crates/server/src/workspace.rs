@@ -16,8 +16,8 @@ use crate::{
     App,
     hub::Tab,
     wire::{
-        Choices, Member, Notice, Project, ProjectListing, ProviderModels, Spend, Summary,
-        Workspace, frame,
+        Choices, Member, ModelPick, Notice, Project, ProjectListing, ProviderModels, Spend,
+        Summary, Workspace, frame,
     },
 };
 
@@ -32,6 +32,8 @@ struct Common {
     free_since: HashMap<AgentId, i64>,
     models: Models,
     providers: Vec<ProviderModels>,
+    tools: Vec<ProviderModels>,
+    new_bot: Option<ModelPick>,
     requests: Vec<Asked>,
     groups: Vec<Group>,
     folders: Vec<ConversationFolder>,
@@ -57,6 +59,8 @@ async fn common(app: &App) -> Result<Common, CoreError> {
         modes,
         calendar_of,
         mail_of,
+        tools,
+        new_bot,
     ) = tokio::try_join!(
         app.core.project_uses(),
         app.core.agents(),
@@ -71,6 +75,8 @@ async fn common(app: &App) -> Result<Common, CoreError> {
         app.core.modes(),
         app.core.calendar_people(),
         app.core.mail_people(),
+        app.core.ready_tools(),
+        app.core.new_bot(),
     )?;
     Ok(Common {
         projects,
@@ -80,12 +86,21 @@ async fn common(app: &App) -> Result<Common, CoreError> {
         mail_of,
         free_since,
         models: app.core.models(),
+        new_bot: new_bot.map(|(engine, model)| ModelPick { engine, model }),
         providers: providers
             .into_iter()
             .map(|provider| ProviderModels {
                 id: provider.id,
                 name: provider.name,
                 models: provider.models,
+            })
+            .collect(),
+        tools: tools
+            .into_iter()
+            .map(|tool| ProviderModels {
+                id: tool.id,
+                name: tool.name,
+                models: tool.models,
             })
             .collect(),
         requests,
@@ -180,6 +195,8 @@ async fn read(app: &App, common: &Common, shown: &ProjectUse) -> Result<Utf8Byte
             claude: common.models.claude,
             codex: &common.models.codex,
             providers: &common.providers,
+            tools: &common.tools,
+            new_bot: common.new_bot.as_ref(),
         },
         conversations,
         groups: &common.groups,
@@ -191,6 +208,7 @@ async fn read(app: &App, common: &Common, shown: &ProjectUse) -> Result<Utf8Byte
         requests: &common.requests,
         // What was written, and what an agent's work moved.
         items_rev: app.hub.items_rev().wrapping_add(common.board_rev),
+        pages_rev: app.hub.pages_rev(),
         calendar_rev: app.hub.calendar_rev(),
         mail_rev: app.hub.mail_rev(),
         routines_rev: app.hub.routines_rev(),

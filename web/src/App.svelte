@@ -53,9 +53,12 @@
   const assembleDialog = later(() => import('./team/AssembleDialog.svelte'))
   const shareSheet = lazy(() => import('./share/ShareSheet.svelte'))
   // Only for who opens them: their apps are off the bar until put there.
-  const moneyPage = lazy(() => import('./things/MoneyPage.svelte'))
-  const listsPage = lazy(() => import('./things/ListsPage.svelte'))
-  const healthPage = lazy(() => import('./things/HealthPage.svelte'))
+  const ofLife = {
+    money: lazy(() => import('./things/MoneyPage.svelte')),
+    lists: lazy(() => import('./things/ListsPage.svelte')),
+    health: lazy(() => import('./things/HealthPage.svelte')),
+    paginas: lazy(() => import('./live-pages/PagesPage.svelte')),
+  }
   const quickNote = lazy(() => import('./things/QuickNote.svelte'))
 
   const callScreen = lazy(() => import('./calls/CallScreen.svelte'))
@@ -219,12 +222,8 @@
       {:else if app.route.page === 'memory' || app.route.page === 'about'}
         <!-- Who only reads is not told what is known of anybody, and reads the pages. -->
         {@render memory(workspace)}
-      {:else if app.route.page === 'money'}
-        {#await moneyPage() then { default: MoneyPage }}<MoneyPage {workspace} />{/await}
-      {:else if app.route.page === 'lists'}
-        {#await listsPage() then { default: ListsPage }}<ListsPage {workspace} />{/await}
-      {:else if app.route.page === 'health'}
-        {#await healthPage() then { default: HealthPage }}<HealthPage {workspace} />{/await}
+      {:else if app.route.page === 'money' || app.route.page === 'lists' || app.route.page === 'health' || app.route.page === 'paginas'}
+        {#await ofLife[app.route.page]() then { default: Page }}<Page {workspace} />{/await}
       {:else if app.route.page === 'folder' && narrow.current}
         {#await openFolder() then { default: FolderPage }}<FolderPage {workspace} id={app.route.id} />{/await}
       {:else if app.route.page === 'settings'}

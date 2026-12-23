@@ -2,7 +2,7 @@
 
 use anarchy_store::{
     AgentId, Autonomy, Care, Color, Conversation, ConversationId, DEEPEST, Engine, Home, MessageId,
-    Mode, PersonId, Persona, Profile, ProjectId, Shape, Teamwork, Tools, make_folder,
+    Mode, PersonId, Persona, Profile, ProjectId, Shape, Teamwork, Tools, Via, make_folder,
 };
 use anarchy_tools::text::is_hidden;
 
@@ -200,25 +200,15 @@ impl Core {
         Ok(folder.to_str().ok_or(CoreError::Folder)?.to_owned())
     }
 
-    /// The engine with an account, its usual model, a folder of its own, and the person asked
-    /// before anything that cannot be taken back.
+    /// What the person chose for new bots, or else the engine with an account and its usual
+    /// model; a folder of its own, and the person asked before anything that cannot be taken back.
     async fn assistant_profile(
         &self,
         name: String,
         shape: Shape,
         color: Color,
     ) -> Result<Profile, CoreError> {
-        let engine = self.connected_engine().await?;
-        let model = match engine {
-            Engine::Claude => CLAUDE_MODELS[0].to_owned(),
-            Engine::Codex => {
-                if self.models().codex.is_empty() {
-                    self.learn_codex_models().await;
-                }
-                let models = self.models().codex;
-                models.into_iter().next().ok_or(CoreError::Unanswered)?
-            }
-        };
+        let (engine, model) = self.new_bot_engine().await?;
         let folder = self.own_folder()?;
         checked(Profile {
             name,
@@ -243,6 +233,37 @@ impl Core {
             care: Care::default(),
         })
         .await
+    }
+
+    async fn new_bot_engine(&self) -> Result<(Engine, String), CoreError> {
+        if let Some((engine, model)) = self.inner.store.new_bot().await? {
+            let usable = match self.inner.store.via_of(engine, model.clone()).await? {
+                Via::Account(_) => self.connected_engine().await.ok() == Some(engine),
+                Via::Provider(_) => true,
+                Via::Tool(tool) => tool.signed_in,
+                Via::Gone => false,
+            };
+            if usable {
+                return Ok((engine, model));
+            }
+        }
+        let engine = self.connected_engine().await?;
+        Ok((engine, self.usual_model(engine).await?))
+    }
+
+    /// The model a program answers with when none was chosen.
+    async fn usual_model(&self, engine: Engine) -> Result<String, CoreError> {
+        match engine {
+            Engine::Claude => Ok(CLAUDE_MODELS[0].to_owned()),
+            Engine::Codex => {
+                if self.models().codex.is_empty() {
+                    self.learn_codex_models().await;
+                }
+                let models = self.models().codex;
+                models.into_iter().next().ok_or(CoreError::Unanswered)
+            }
+            Engine::Acp => Err(CoreError::Invalid("this model names no tool")),
+        }
     }
 
     async fn connected_engine(&self) -> Result<Engine, CoreError> {

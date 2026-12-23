@@ -16,6 +16,8 @@ pub enum EngineEvent {
         ok: bool,
         changes: Option<LineChanges>,
     },
+    /// A tool changed something with no request for it.
+    Unasked(ToolCall),
     /// The engine waits to be told whether the tool may be used.
     Permission {
         /// What [`Conversation::answer`](crate::Conversation::answer) takes.

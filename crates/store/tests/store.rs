@@ -12,6 +12,8 @@ mod history;
 mod items;
 #[path = "store/known.rs"]
 mod known;
+#[path = "store/live_pages.rs"]
+mod live_pages;
 #[path = "store/long.rs"]
 mod long;
 #[path = "store/memory.rs"]
