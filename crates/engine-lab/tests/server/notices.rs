@@ -15,6 +15,8 @@ const AUTH: &str = "BTBZMqHH6r4Tts7J_aSIgg";
 /// Who ties the chat.
 pub(super) const PERSON: i64 = 10;
 const STRANGER: i64 = 20;
+/// What is said for the two answers that waited.
+const TWO_HELD: &str = "anarchy: 2 avisos esperaram o fim do silêncio";
 /// Time enough for what would be done to have been done.
 const SETTLED: Duration = Duration::from_millis(500);
 
@@ -345,16 +347,21 @@ fn quiet_across_midnight(days: &[u8]) -> Result<Value> {
     Ok(json!({"from": "23:00", "to": "02:00", "zone": zone, "days": days}))
 }
 
-#[tokio::test]
-async fn quiet_hours_hold_every_notice_and_tell_them_once_at_their_end() -> Result<()> {
+/// A team in quiet hours, with two answers ended meanwhile.
+async fn two_held() -> Result<(FakeAway, Team)> {
     let (fake, mut team) = away_and_tied().await?;
     let quiet = quiet_across_midnight(&[1, 2, 3, 4, 5, 6, 7])?;
     team.tab
         .done(json!({"type": "quiet", "set": quiet}))
         .await?;
-
     team.answered("echo um").await?;
     team.answered("echo dois").await?;
+    Ok((fake, team))
+}
+
+#[tokio::test]
+async fn quiet_hours_hold_every_notice_and_tell_them_once_at_their_end() -> Result<()> {
+    let (fake, mut team) = two_held().await?;
     // A request waiting for a yes is never held.
     team.tab
         .done(create(&new_id(), &team.nina, "use bash make"))
@@ -366,23 +373,14 @@ async fn quiet_hours_hold_every_notice_and_tell_them_once_at_their_end() -> Resu
     team.tab.done(json!({"type": "quiet", "set": none})).await?;
 
     let held = fake.called("sendMessage", 3).await?;
-    assert_eq!(
-        held["text"],
-        "anarchy: 2 avisos esperaram o fim do silêncio"
-    );
+    assert_eq!(held["text"], TWO_HELD);
     team.running.server.shutdown().await;
     Ok(())
 }
 
 #[tokio::test]
 async fn what_the_quiet_hours_held_waits_across_a_restart_and_is_told_once() -> Result<()> {
-    let (fake, mut team) = away_and_tied().await?;
-    let quiet = quiet_across_midnight(&[1, 2, 3, 4, 5, 6, 7])?;
-    team.tab
-        .done(json!({"type": "quiet", "set": quiet}))
-        .await?;
-    team.answered("echo um").await?;
-    team.answered("echo dois").await?;
+    let (fake, mut team) = two_held().await?;
     // The notice is counted right after the answer ends.
     tokio::time::sleep(SETTLED).await;
 
@@ -396,10 +394,7 @@ async fn what_the_quiet_hours_held_waits_across_a_restart_and_is_told_once() -> 
     let none = quiet_across_midnight(&[])?;
     tab.done(json!({"type": "quiet", "set": none})).await?;
     let held = fake.called("sendMessage", 2).await?;
-    assert_eq!(
-        held["text"],
-        "anarchy: 2 avisos esperaram o fim do silêncio"
-    );
+    assert_eq!(held["text"], TWO_HELD);
 
     running.server.shutdown().await;
     let running = Running::over(running.folders, PING_EVERY).await?;
