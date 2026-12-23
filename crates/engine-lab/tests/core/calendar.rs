@@ -148,13 +148,21 @@ async fn the_hour_of_a_zone_holds_over_the_change_of_the_clocks() -> Result<()> 
     Ok(())
 }
 
-#[tokio::test]
-async fn nothing_new_writes_nothing_and_one_that_fails_comes_back() -> Result<()> {
+/// The owner reads a calendar that has one appointment.
+async fn team_with_a_feed() -> Result<(Team, FakeCalendar)> {
     let (team, _) = team_of_one(Engine::Claude, 4).await?;
     let server = FakeCalendar::start().await?;
     server.serve(&[meeting("a", "Dentista", 2)?]);
+    team.core
+        .add_calendar(PersonId::owner(), feed(&server))
+        .await?;
+    Ok((team, server))
+}
+
+#[tokio::test]
+async fn nothing_new_writes_nothing_and_one_that_fails_comes_back() -> Result<()> {
+    let (team, server) = team_with_a_feed().await?;
     let owner = PersonId::owner;
-    team.core.add_calendar(owner(), feed(&server)).await?;
     let mut events = team.core.watch();
 
     team.core.refresh_calendars(owner()).await?;
@@ -373,11 +381,8 @@ async fn a_person_writes_changes_and_removes_an_event_without_being_asked() -> R
 
 #[tokio::test]
 async fn a_person_changes_nothing_of_a_calendar_that_is_only_read() -> Result<()> {
-    let (team, _) = team_of_one(Engine::Claude, 4).await?;
-    let server = FakeCalendar::start().await?;
-    server.serve(&[meeting("a", "Dentista", 2)?]);
+    let (team, server) = team_with_a_feed().await?;
     let owner = PersonId::owner;
-    team.core.add_calendar(owner(), feed(&server)).await?;
     let events = agenda(&team).await?.events;
     let dentist = events.first().context("no event")?;
 
