@@ -242,7 +242,8 @@ test('a conversation that keeps nothing has no name to open and nothing to pin',
   await expect(page.locator('article')).toHaveCount(2)
   await expect(nameButton(page)).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Opções do que você disse' })).toHaveCount(0)
-  await press(page, 'Anexar arquivo')
+  // What is happening now, beside it, has a field of its own.
+  await page.getByRole('main').getByRole('button', { name: 'Anexar arquivo' }).click()
   await expect(page.getByRole('button', { name: 'Usar habilidade ou app' })).toBeVisible()
   expect(problems).toEqual([])
 })

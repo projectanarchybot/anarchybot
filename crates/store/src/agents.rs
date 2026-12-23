@@ -174,8 +174,11 @@ impl Store {
     ///
     /// Fails when there is no such agent.
     pub async fn agent(&self, id: AgentId) -> Result<Agent, StoreError> {
-        self.read(move |connection| Ok(agent(connection, &id)?))
-            .await
+        self.read(move |connection| {
+            let found = agent(connection, &id).optional()?;
+            found.ok_or(StoreError::NotFound("agent"))
+        })
+        .await
     }
 
     /// Every agent, removed ones included, oldest first.
