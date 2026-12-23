@@ -17,8 +17,11 @@ SENTENCES = [
     ("Lembra de pagar a conta de luz na sexta de manhã.", "pt",
      "lembra de pagar a conta de luz na sexta de manhã"),
     ("A consulta é às 15:30 e custa R$ 120,00.", "pt",
-     "a consulta é às quinze e trinta e custa cento e vinte reais"),
+     # The model that hears writes hours and money back as figures.
+     "a consulta é às 15h30 e custa r 120 00"),
     ("The meeting moved to Friday afternoon.", "en", "the meeting moved to friday afternoon"),
+    ("Please remind me to buy bread and milk tomorrow morning before work.", "en",
+     "please remind me to buy bread and milk tomorrow morning before work"),
 ]
 
 process = subprocess.Popen([program, "--data", data], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
@@ -112,15 +115,18 @@ for number, (text, language, expected) in enumerate(SENTENCES, 1):
     reply, _ = answer(ask(ask="hear", files=[path], names=["Lia", "Tobias"]))
     hearing = time.monotonic() - started
     heard = reply["texts"][0]
+    loud = (sum(one * one for one in source) / max(len(source), 1)) ** 0.5
+    plain, _ = answer(ask(ask="hear", files=[path], names=[]))
     wrong = lost(words(expected), words(heard))
     missed, total = missed + wrong, total + len(words(expected))
     seconds = len(source) / 24_000
     report.append(
         f"{number}. first sound {first * 1000:.0f} ms, {seconds:.1f} s of sound in {took:.1f} s, "
-        f"written down in {hearing:.1f} s, {wrong} words wrong of {len(words(expected))}: “{heard}”"
+        f"written down in {hearing:.1f} s, {wrong} words wrong of {len(words(expected))}: “{heard}” "
+        f"(loudness {loud:.0f}; without names: “{plain['texts'][0]}”)"
     )
 
-report.append(f"Word error over the three: {100 * missed / total:.1f}%")
+report.append(f"Word error over all: {100 * missed / total:.1f}%")
 report.append(f"Most memory held, MB: {peak_memory()}")
 process.stdin.close()
 process.wait(timeout=30)

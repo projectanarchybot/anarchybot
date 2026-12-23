@@ -1,12 +1,13 @@
 import { expect, test } from '@playwright/test'
 import { speak } from '../talking'
-import { begin, composer, enter, RealServer } from './server'
+import { begin, composer, createAgent, enter, RealServer } from './server'
 
 test('the voice is turned on, something is said and the answer is listened to', async ({ page }) => {
   const server = await RealServer.start(undefined, { voice: true })
   try {
     await enter(page, server)
-    await begin(page, 'oi')
+    await createAgent(page, 'Nina')
+    await begin(page, 'echo oi')
     await page.getByRole('button', { name: 'Falar' }).click()
     const dialog = page.getByRole('dialog', { name: 'Voz' })
     await dialog.getByRole('button', { name: 'Baixar e ligar' }).click()
