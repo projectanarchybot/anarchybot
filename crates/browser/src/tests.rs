@@ -504,7 +504,9 @@ async fn a_bot_kept_to_some_sites_loads_no_other() -> Result<()> {
     assert_eq!(visits.load(Ordering::Relaxed), 0);
 
     // The person goes anywhere, and so does a bot that is not kept.
-    let viewer = ground.browsers.watch("with-nina", true);
+    let mut viewer = ground.browsers.watch("with-nina", true);
+    // It has the page once it told where it is.
+    viewer.next().await;
     assert!(viewer.go(&elsewhere).await?);
     timeout(Duration::from_secs(15), async {
         while visits.load(Ordering::Relaxed) == 0 {
