@@ -255,7 +255,7 @@ impl Diary {
                 let title = shown.lines().nth(1).unwrap_or_default().to_owned();
                 // Without a mark of what was left there, one changed since could not be told
                 // apart, and taking it back could lose that change.
-                let back = (after.as_deref() != Some("")).then(|| TakeBack::Event {
+                let back = (after.as_deref() != Some("")).then_some(TakeBack::Event {
                     source,
                     href,
                     before,
