@@ -12,6 +12,7 @@ use anarchy_store::{
 };
 use anarchy_voice::{Language, SAMPLE_RATE, wav_file};
 use serde::Serialize;
+use serde_json::Value;
 use sha2::{Digest, Sha256};
 use tokio::fs;
 
@@ -207,7 +208,7 @@ fn said(one: Hearable) -> Piece {
 
 /// A thing kept to be read later, or a word: its name and what is written of it, never its address.
 fn written(item: Item) -> Piece {
-    let summary = item.data.get("summary").and_then(|value| value.as_str());
+    let summary = item.data.get("summary").and_then(Value::as_str);
     let text = [Some(item.title.as_str()), Some(item.text.as_str()), summary]
         .into_iter()
         .flatten()
