@@ -100,7 +100,7 @@ use std::{
 use anarchy_platform::files::private_options;
 use rusqlite::Connection;
 
-pub use access::{BotLimits, May, Named};
+pub use access::{BotLimits, BotList, May, Named};
 pub use accounts::{Account, Choices, Provider, Via, model_of};
 pub use acp_tools::{AcpRelease, AcpTool};
 pub use adjustments::{Adjusted, Adjusting, Adjustment, Held, Removable};

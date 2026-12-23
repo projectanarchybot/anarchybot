@@ -14,7 +14,7 @@ use anarchy_core::{
 use anarchy_store::{
     AgentId, BrowserId, Choices, ConnectorId, ConversationId, Engine, ItemFilter, LongView, May,
     MessageId, Month, Move, Named, NoticeWay, Profile, ProjectId, ProposalAnswer, ProviderId,
-    PushSubscription, Role, RoutineId, StoreError,
+    PushSubscription, Role, RoutineId, Skill, StoreError,
 };
 use axum::extract::ws::{Utf8Bytes, close_code};
 use tokio_util::task::AbortOnDropHandle;
@@ -438,6 +438,13 @@ impl Session {
             command => self.act(command).await,
         };
         self.tab.send(reply(request, done));
+    }
+
+    /// A skill as this person is shown it, without the bots they do not use.
+    async fn shown_skill(&self, mut skill: Skill) -> Result<Option<Payload>, CoreError> {
+        let unused = self.app.core.bot_limits(&self.who.person).await?.unused;
+        named::out_of_sight(&mut skill.card.agent_ids, &unused);
+        Ok(Some(Payload::Skill(skill)))
     }
 
     /// The commands about taking a bot elsewhere and receiving one.
@@ -1266,12 +1273,17 @@ impl Session {
             | Command::UndoDeed { .. }
             | Command::WriteFrom { .. }) => return self.trusting(command).await,
             Command::Skills => {
-                return Ok(Some(Payload::Skills(core.skills(self.who.sight()).await?)));
+                let mut shown = core.skills(self.who.sight()).await?;
+                let unused = core.bot_limits(&self.who.person).await?.unused;
+                for skill in &mut shown.skills {
+                    named::out_of_sight(&mut skill.agent_ids, &unused);
+                }
+                return Ok(Some(Payload::Skills(shown)));
             }
-            Command::Skill { id } => return Ok(Some(Payload::Skill(core.skill(id).await?))),
+            Command::Skill { id } => return self.shown_skill(core.skill(id).await?).await,
             Command::PutSkill { skill, answers } => {
                 let skill = core.save_skill(skill, answers).await?;
-                return Ok(Some(Payload::Skill(skill)));
+                return self.shown_skill(skill).await;
             }
             Command::RemoveSkill { id } => core.remove_skill(id).await?,
             Command::SkillVersions { id } => {
@@ -1280,7 +1292,7 @@ impl Session {
             }
             Command::RestoreSkillVersion { id, version } => {
                 let skill = core.restore_skill_version(id, version).await?;
-                return Ok(Some(Payload::Skill(skill)));
+                return self.shown_skill(skill).await;
             }
             Command::RefuseSkillProposal { id } => core.refuse_skill_proposal(id).await?,
             command @ (Command::People
@@ -1403,17 +1415,22 @@ impl Session {
     /// the person uses and may not change.
     async fn keep_to_sight(&self, command: &mut Command) -> Result<bool, CoreError> {
         let mut things = named::things(command);
-        let asked: Vec<Named> = things.iter().flat_map(Thing::named).collect();
-        if asked.is_empty() {
+        // A list emptied of what is in sight still has what is out of it to keep.
+        if things.is_empty() {
             return Ok(false);
         }
+        let asked: Vec<Named> = things.iter().flat_map(Thing::named).collect();
         let may = self.app.core.may(&self.who.person, asked).await?;
         let mut may = may.into_iter();
         for thing in &mut things {
-            if let Thing::Bots(ids) = thing {
+            if let Thing::Bots(ids, list) = thing {
                 let asked: Vec<_> = may.by_ref().take(ids.len()).collect();
                 let mut asked = asked.into_iter();
                 ids.retain(|_| asked.next().is_some_and(|may| may > May::Nothing));
+                if let Some(list) = list.take() {
+                    let person = self.who.person.clone();
+                    ids.extend(self.app.core.bots_out_of_sight(list, person).await?);
+                }
                 continue;
             }
             match (may.next().unwrap_or(May::Nothing), thing) {

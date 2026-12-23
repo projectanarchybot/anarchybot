@@ -1,6 +1,8 @@
 //! What a person may see and do, asked of the one rule of the store.
 
-use anarchy_store::{Agent, BotLimits, ConversationId, May, Named, PersonId, Sight, StoreError};
+use anarchy_store::{
+    Agent, AgentId, BotLimits, BotList, ConversationId, May, Named, PersonId, Sight, StoreError,
+};
 
 use crate::{Core, CoreError, Inner};
 
@@ -25,6 +27,19 @@ impl Core {
     /// Fails when the database cannot be read.
     pub async fn may(&self, person: &PersonId, things: Vec<Named>) -> Result<Vec<May>, CoreError> {
         Ok(self.inner.store.may(person.clone(), things).await?)
+    }
+
+    /// The bots of a kept list that `person` does not see.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn bots_out_of_sight(
+        &self,
+        list: BotList,
+        person: PersonId,
+    ) -> Result<Vec<AgentId>, CoreError> {
+        Ok(self.inner.store.bots_out_of_sight(list, person).await?)
     }
 
     /// The bots `person` does not use, and those they may not change.

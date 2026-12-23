@@ -3,7 +3,7 @@
 //! changed for one nothing has.
 
 use anarchy_store::{
-    AgentId, ApprovalId, AttachmentId, ConversationId, FlowRunId, FolderId, Named, PageId,
+    AgentId, ApprovalId, AttachmentId, BotList, ConversationId, FlowRunId, FolderId, Named, PageId,
     ProposalId, RoutineId,
 };
 
@@ -18,8 +18,9 @@ pub(crate) enum Thing<'a> {
     Made(Named),
     Bot(&'a mut AgentId),
     ChangedBot(&'a mut AgentId),
-    /// Those of a list that are not usable are left out of it.
-    Bots(&'a mut Vec<AgentId>),
+    /// Those of a list that are not usable are left out of it. When the list replaces one that
+    /// is kept, the ones of that one out of sight stay in it.
+    Bots(&'a mut Vec<AgentId>, Option<BotList>),
     Routine(&'a mut RoutineId),
     Folder(&'a mut FolderId),
     Page(&'a mut PageId),
@@ -36,7 +37,7 @@ impl Thing<'_> {
             Self::Conversation(id) => vec![Named::Conversation((*id).clone())],
             Self::Made(named) => vec![named.clone()],
             Self::Bot(id) | Self::ChangedBot(id) => vec![Named::Agent((*id).clone())],
-            Self::Bots(ids) => ids.iter().cloned().map(Named::Agent).collect(),
+            Self::Bots(ids, _) => ids.iter().cloned().map(Named::Agent).collect(),
             Self::Routine(id) => vec![Named::Routine((*id).clone())],
             Self::Folder(id) => vec![Named::Folder((*id).clone())],
             Self::Page(id) => vec![Named::Page((*id).clone())],
@@ -60,9 +61,14 @@ impl Thing<'_> {
             Self::Attachment(id) => **id = AttachmentId::random(),
             Self::SkillProposal(id) => **id = ProposalId::random(),
             // Refused whole, and filtered one by one.
-            Self::Made(_) | Self::Bots(_) => {}
+            Self::Made(_) | Self::Bots(..) => {}
         }
     }
+}
+
+/// Takes out of a list that is shown the bots the person does not use.
+pub(crate) fn out_of_sight(ids: &mut Vec<AgentId>, unused: &[AgentId]) {
+    ids.retain(|id| !unused.contains(id));
 }
 
 /// Everything of somebody's that `command` names. Without a wildcard, so that a new command does
@@ -257,21 +263,32 @@ pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
         Command::Deeds { agent_id } | Command::Items { agent_id, .. } => {
             agent_id.iter_mut().map(Bot).collect()
         }
-        Command::PutGroup { agent_ids, .. }
-        | Command::PutSecret { agent_ids, .. }
-        | Command::PutSitePassword { agent_ids, .. } => {
-            vec![Bots(agent_ids)]
+        Command::PutGroup { id, agent_ids, .. } => {
+            vec![Bots(agent_ids, Some(BotList::Group(id.clone())))]
         }
-        Command::PutRole { named } => named.bots.iter_mut().map(Bots).collect(),
+        Command::PutSecret { id, agent_ids, .. } => {
+            vec![Bots(agent_ids, Some(BotList::Secret(id.clone())))]
+        }
+        Command::PutSitePassword { id, agent_ids, .. } => {
+            vec![Bots(agent_ids, Some(BotList::SitePassword(id.clone())))]
+        }
+        Command::PutRole { named } => {
+            let list = BotList::Role(named.id.clone());
+            let bots = named.bots.iter_mut();
+            bots.map(|bots| Bots(bots, Some(list.clone()))).collect()
+        }
         Command::PutSkill { skill, answers } => {
-            let mut things = vec![Bots(&mut skill.agent_ids)];
+            let list = BotList::Skill(skill.id.clone());
+            let mut things = vec![Bots(&mut skill.agent_ids, Some(list))];
             things.extend(answers.iter_mut().map(SkillProposal));
             things
         }
         Command::RefuseSkillProposal { id } => vec![SkillProposal(id)],
-        Command::General(GeneralCommand::SetBotDefault { agents, .. }) => vec![Bots(agents)],
+        Command::General(GeneralCommand::SetBotDefault { agents, .. }) => {
+            vec![Bots(agents, None)]
+        }
         // A key reaches only bots its maker uses.
-        Command::Care(CareCommand::MakeAppKey { bots, .. }) => vec![Bots(bots)],
+        Command::Care(CareCommand::MakeAppKey { bots, .. }) => vec![Bots(bots, None)],
         // What these name is theirs who asks by the query that does them, is everybody's, or is
         // made anew.
         // By name, so that a new one finds its place.
@@ -496,7 +513,7 @@ fn of_team_care(command: &mut TeamCareCommand) -> Vec<Thing<'_>> {
     match command {
         TeamCareCommand::Pause { agent_ids, .. } => agent_ids.iter_mut().map(ChangedBot).collect(),
         TeamCareCommand::PauseRun { run_id, .. } => vec![FlowRun(run_id)],
-        TeamCareCommand::Hide { agent_ids, .. } => vec![Bots(agent_ids)],
+        TeamCareCommand::Hide { agent_ids, .. } => vec![Bots(agent_ids, None)],
         TeamCareCommand::Retiring { agent_id } | TeamCareCommand::Unretire { agent_id } => {
             vec![ChangedBot(agent_id)]
         }

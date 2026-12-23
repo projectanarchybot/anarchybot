@@ -4,7 +4,7 @@ use anarchy_core::{CoreError, Several};
 use anarchy_store::{BrowserId, PersonId, Role};
 
 use crate::{
-    App, access,
+    App, access, named,
     session::Session,
     wire::{Command, InvitationInfo, Payload, PeopleReport, PersonInfo},
 };
@@ -93,6 +93,11 @@ impl Session {
     async fn report(&self) -> Result<PeopleReport, CoreError> {
         let core = &self.app.core;
         let (people, invitations) = core.people().await?;
+        let unused = core.bot_limits(&self.who.person).await?.unused;
+        let mut roles = core.named_roles().await?;
+        for bots in roles.iter_mut().filter_map(|role| role.bots.as_mut()) {
+            named::out_of_sight(bots, &unused);
+        }
         let present = self.app.hub.present();
         let mut listed = Vec::with_capacity(people.len());
         for person in people {
@@ -127,7 +132,7 @@ impl Session {
                     used: invitation.used,
                 })
                 .collect(),
-            roles: core.named_roles().await?,
+            roles,
             public: self.app.access.is_public(),
         })
     }

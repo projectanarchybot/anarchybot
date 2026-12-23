@@ -5,8 +5,9 @@
 use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::{
-    AgentId, ApprovalId, AttachmentId, ConversationId, FlowRunId, FolderId, PageId, PersonId,
-    ProposalId, RoutineId, Sight, Store, StoreError,
+    AgentId, ApprovalId, AttachmentId, ConversationId, FlowRunId, FolderId, GroupId, PageId,
+    PersonId, ProposalId, RoleId, RoutineId, SecretId, Sight, SitePasswordId, SkillId, Store,
+    StoreError,
 };
 
 /// The one rule of what has an owner, for a query of one table: theirs, or of everybody. The
@@ -160,6 +161,60 @@ impl Store {
 pub struct BotLimits {
     pub unused: Vec<AgentId>,
     pub use_only: Vec<AgentId>,
+}
+
+/// A list of bots that is kept and saved whole.
+#[derive(Debug, Clone)]
+pub enum BotList {
+    Skill(SkillId),
+    Secret(SecretId),
+    SitePassword(SitePasswordId),
+    Group(GroupId),
+    Role(RoleId),
+}
+
+impl Store {
+    /// The bots of a list that `person` does not see: saving it keeps them as they were.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn bots_out_of_sight(
+        &self,
+        list: BotList,
+        person: PersonId,
+    ) -> Result<Vec<AgentId>, StoreError> {
+        self.read(move |connection| {
+            let (of, id) = match &list {
+                BotList::Skill(id) => (
+                    "SELECT agent_id FROM skill_agents WHERE skill_id = ?1",
+                    id.as_str(),
+                ),
+                BotList::Secret(id) => (
+                    "SELECT agent_id FROM secret_agents WHERE secret_id = ?1",
+                    id.as_str(),
+                ),
+                BotList::SitePassword(id) => (
+                    "SELECT agent_id FROM site_password_agents WHERE password_id = ?1",
+                    id.as_str(),
+                ),
+                BotList::Group(id) => (
+                    "SELECT agent_id FROM group_agents WHERE group_id = ?1",
+                    id.as_str(),
+                ),
+                BotList::Role(id) => (
+                    "SELECT j.value FROM roles r, json_each(r.bots) j WHERE r.id = ?1",
+                    id.as_str(),
+                ),
+            };
+            let used = used("a", "?2");
+            let sql = format!("SELECT a.id FROM agents a WHERE a.id IN ({of}) AND NOT {used}");
+            let mut query = connection.prepare_cached(&sql)?;
+            let kept = query.query_map(params![id, person], |row| row.get(0))?;
+            Ok(kept.collect::<Result<_, _>>()?)
+        })
+        .await
+    }
 }
 
 /// Who changes a bot of `table` they use: whose it is, who was chosen to, and anyone when it is

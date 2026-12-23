@@ -1,10 +1,10 @@
 //! What the settings screen shows.
 
 use anarchy_core::{AccountStatus, CoreError, NoticeStatus, Who, now};
-use anarchy_store::{Browser, Connector, Provider, Role, SecretSummary};
+use anarchy_store::{AgentId, Browser, Connector, Provider, Role, SecretSummary};
 
 use crate::{
-    App,
+    App, named,
     wire::{
         Account, AccountChoices, AccountInfo, BackupReport, BotInfo, BrowserSession, ChatInfo,
         ConnectorInfo, EngineInfo, NoticeInfo, NumberInfo, NumberSetup, ProviderInfo, SecretInfo,
@@ -35,6 +35,7 @@ pub(crate) async fn read(
             app.core.spending(),
             app.core.notices(asking, &who.person),
         )?;
+    let unused = app.core.bot_limits(&who.person).await?.unused;
     let sessions = browsers.into_iter().map(|browser| session(browser, who));
     let engines = accounts.iter().filter(|status| status.account.chosen);
     let at = now();
@@ -50,7 +51,10 @@ pub(crate) async fn read(
             auto_wait: choices.auto_wait,
         },
         connectors: connectors.into_iter().map(connector).collect(),
-        secrets: secrets.into_iter().map(secret).collect(),
+        secrets: secrets
+            .into_iter()
+            .map(|one| secret(one, &unused))
+            .collect(),
         backup: app.backups.report(&app.home).await?,
         sessions: sessions.collect(),
         notices: notice_info(notices, true),
@@ -230,7 +234,8 @@ fn connector(connector: Connector) -> ConnectorInfo {
     }
 }
 
-fn secret(secret: SecretSummary) -> SecretInfo {
+fn secret(mut secret: SecretSummary, unused: &[AgentId]) -> SecretInfo {
+    named::out_of_sight(&mut secret.agent_ids, unused);
     SecretInfo {
         id: secret.id,
         name: secret.name,
