@@ -52,6 +52,8 @@ const appears = (role: 'dialog' | 'textbox' | 'heading', name: string) => (page:
 const newConversation = appears('dialog', 'Nova conversa')
 const form = appears('textbox', 'Nome')
 
+const readyBots = async (page: Page) => page.getByRole('button', { name: 'Usar Cora' }).scrollIntoViewIfNeeded()
+
 const press = async (page: Page, name: string | RegExp) => page.getByRole('button', { name }).click()
 
 const typeCode = (page: Page) => page.getByRole('textbox', { name: 'Código de 6 números' }).fill('482')
@@ -622,8 +624,9 @@ const screens: Screen[] = [
   { name: 'nova-chamar', path: '/?scene=still#/nova', prepare: callInDialog },
   { name: 'bot', path: '/?scene=still#/agentes/nina', prepare: form },
   { name: 'bot-novo', path: '/?scene=still#/agentes/novo', prepare: form },
-  { name: 'tablet-bot-novo', path: '/?scene=still#/agentes/novo', size: tablet, prepare: form },
-  { name: 'celular-bot-novo', path: '/?scene=still#/agentes/novo', size: phone, prepare: form },
+  { name: 'bot-prontos', path: '/?scene=still#/agentes/novo', prepare: readyBots },
+  { name: 'tablet-bot-prontos', path: '/?scene=still#/agentes/novo', size: tablet, prepare: readyBots },
+  { name: 'celular-bot-prontos', path: '/?scene=still#/agentes/novo', size: phone, prepare: readyBots },
   { name: 'bot-apagar', path: '/?scene=still#/agentes/nina', prepare: removing },
   { name: 'organograma', path: '/?scene=still#/agentes/organograma', prepare: chartLoaded },
   { name: 'tablet-organograma', path: '/?scene=still#/agentes/organograma', size: tablet, prepare: chartLoaded },
