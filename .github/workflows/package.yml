@@ -3,7 +3,7 @@ name: Package
 # What people install. Only a tag of a version is published; the rest is built, tried and thrown away.
 on:
   push:
-    branches: [main, empacotar]
+    branches: [main, empacotar, windows-nativo]
     tags: ['v*']
   workflow_dispatch:
 
