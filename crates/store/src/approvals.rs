@@ -89,8 +89,10 @@ impl Store {
         self.writer.write(change).await
     }
 
-    /// Whether the person already allowed exactly this. A "yes, once" is spent by asking, and with
-    /// `once` an "always" is no more than that: what leaves is asked each time.
+    /// The yes by which the person already allowed exactly this, now marked as started. A
+    /// "yes, once" is spent by asking, and with `once` an "always" is no more than that: what
+    /// leaves is asked each time. So is what was started and not seen to end, until they say yes
+    /// again.
     ///
     /// # Errors
     ///
@@ -101,12 +103,16 @@ impl Store {
         agent_id: AgentId,
         exact: Exact,
         once: bool,
-    ) -> Result<bool, StoreError> {
+    ) -> Result<Option<ApprovalId>, StoreError> {
         let change = move |connection: &Connection| {
-            let sql = "SELECT id, answer FROM approvals
+            let sql = "SELECT id, answer FROM approvals a
                 WHERE conversation_id = ?1 AND agent_id = ?2 AND tool = ?4 AND folder = ?3
                     AND input = ?5 AND (answer = 'always' AND NOT ?6
                         OR answer IN ('once', 'always') AND used = 0)
+                    AND NOT EXISTS (SELECT 1 FROM approvals x
+                        WHERE x.conversation_id = ?1 AND x.agent_id = ?2 AND x.tool = ?4
+                            AND x.folder = ?3 AND x.input = ?5 AND x.unfinished NOT IN (0, 1)
+                            AND x.rowid >= a.rowid)
                 ORDER BY answer LIMIT 1";
             let grant: Option<(ApprovalId, Answer)> = connection
                 .prepare_cached(sql)?
@@ -122,13 +128,39 @@ impl Store {
                     |row| Ok((row.get(0)?, row.get(1)?)),
                 )
                 .optional()?;
-            if let Some((id, answer)) = &grant
-                && (once || *answer == Answer::Once)
-            {
-                spend(connection, id)?;
+            if let Some((id, answer)) = &grant {
+                if once || *answer == Answer::Once {
+                    spend(connection, id)?;
+                }
+                start(connection, id)?;
             }
-            Ok(grant.is_some())
+            Ok(grant.map(|(id, _)| id))
         };
+        self.writer.write(change).await
+    }
+
+    /// What was allowed by this yes ran to its end. Without waiting.
+    pub fn action_ended(&self, id: ApprovalId) {
+        self.writer.write_later(move |connection| {
+            let sql = "UPDATE approvals SET unfinished = 0 WHERE id = ?1";
+            connection.prepare_cached(sql)?.execute([&id])?;
+            Ok(())
+        });
+    }
+
+    /// Takes what an agent was allowed to do in a conversation, and was not seen to end, as
+    /// cut short.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn actions_cut(
+        &self,
+        conversation_id: ConversationId,
+        agent_id: AgentId,
+    ) -> Result<(), StoreError> {
+        let change =
+            move |connection: &Connection| Ok(cut_short(connection, &conversation_id, &agent_id)?);
         self.writer.write(change).await
     }
 
@@ -170,6 +202,9 @@ impl Store {
                     let sql = "UPDATE approvals SET told = 1 WHERE id = ?1";
                     connection.prepare_cached(sql)?.execute([&id])?;
                     spend(connection, &id)?;
+                    if matches!(answer, Answer::Once | Answer::Always) {
+                        start(connection, &id)?;
+                    }
                 } else {
                     release(connection, &asked, at)?;
                 }
@@ -353,6 +388,45 @@ pub(crate) fn forget_unused(
         .prepare_cached(sql)?
         .execute(params![conversation_id, agent_id])?;
     Ok(())
+}
+
+/// Marks what was allowed as started, in the same change that lets it run.
+fn start(connection: &Connection, id: &ApprovalId) -> rusqlite::Result<()> {
+    let sql = "UPDATE approvals SET unfinished = 1 WHERE id = ?1";
+    connection.prepare_cached(sql)?.execute([id])?;
+    Ok(())
+}
+
+pub(crate) fn cut_short(
+    connection: &Connection,
+    conversation_id: &ConversationId,
+    agent_id: &AgentId,
+) -> rusqlite::Result<()> {
+    let sql = "UPDATE approvals SET unfinished = 2
+        WHERE conversation_id = ?1 AND agent_id = ?2 AND unfinished = 1";
+    connection
+        .prepare_cached(sql)?
+        .execute(params![conversation_id, agent_id])?;
+    Ok(())
+}
+
+/// What an agent was allowed to do in a conversation and may not have finished, as `tool target`,
+/// which it is told of in this turn.
+pub(crate) fn take_unfinished(
+    connection: &Connection,
+    conversation_id: &ConversationId,
+    agent_id: &AgentId,
+    turn: TurnId,
+) -> rusqlite::Result<Vec<String>> {
+    let sql = "UPDATE approvals SET unfinished = ?3
+        WHERE conversation_id = ?1 AND agent_id = ?2 AND unfinished = 2
+        RETURNING tool || ' ' || ifnull(command, target)";
+    connection
+        .prepare_cached(sql)?
+        .query_map(params![conversation_id, agent_id, -turn.0], |row| {
+            row.get(0)
+        })?
+        .collect()
 }
 
 fn spend(connection: &Connection, id: &ApprovalId) -> rusqlite::Result<()> {

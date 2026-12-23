@@ -640,6 +640,7 @@ impl CodexConversation {
                     Item::UserMessage { client_id } => {
                         client_id.map(|id| EngineEvent::Steered { id })
                     }
+                    Item::ContextCompaction {} => Some(EngineEvent::Summarizing),
                     item => item.started().map(EngineEvent::StepStarted),
                 }
             }

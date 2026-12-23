@@ -12,6 +12,8 @@ mod calendar;
 mod connectors;
 #[path = "core/conversations.rs"]
 mod conversations;
+#[path = "core/firm.rs"]
+mod firm;
 #[path = "core/flows.rs"]
 mod flows;
 #[path = "core/items.rs"]
@@ -50,7 +52,7 @@ use anarchy_store::{
     Role, StoreError,
 };
 use anyhow::{Context, Result, bail};
-use engine_lab::{LOST_SESSIONS, RECORD_STARTS, Team, events_until, request};
+use engine_lab::{FOR_EVER, LOST_SESSIONS, RECORD_STARTS, Team, events_until, request};
 use tokio::sync::broadcast::Receiver;
 
 const ENGINES: [Engine; 2] = [Engine::Claude, Engine::Codex];
@@ -553,17 +555,28 @@ async fn a_failure_of_the_tool_is_told() -> Result<()> {
 }
 
 #[tokio::test]
-async fn an_answer_cut_by_a_shutdown_is_left_for_the_person_to_resume() -> Result<()> {
+async fn an_answer_cut_by_a_shutdown_again_and_again_is_left_for_the_person() -> Result<()> {
     let (team, nina) = team_of_one(Engine::Claude, 4).await?;
-    let (_, id) = busy(&team, &nina).await?;
+    let mut events = team.core.watch();
+    let id = team.converse(&[&nina], FOR_EVER).await?;
+    until_text(&mut events, &id).await?;
 
-    let team = team.restart().await?;
+    // Twice it goes on by itself.
+    let team = restart_at_work(team, &id, &nina).await?;
+    let team = restart_at_work(team, &id, &nina).await?;
+    let (team, opened) = restart_cut(team, &id).await?;
 
-    let opened = open(&team, &id).await?;
-    assert_cut(&opened);
     assert_kept(&opened.latest.messages);
     resumed_until_done(&team, &id, &nina).await?;
     Ok(())
+}
+
+/// Starts the team again, after which the answer is left as cut by the server.
+async fn restart_cut(team: Team, id: &ConversationId) -> Result<(Team, OpenConversation)> {
+    let team = team.restart().await?;
+    let opened = open(&team, id).await?;
+    assert_cut(&opened);
+    Ok((team, opened))
 }
 
 /// Starts the team again and waits until the agent is at work.
@@ -586,11 +599,9 @@ async fn a_turn_that_said_nothing_runs_again_but_not_forever() -> Result<()> {
     until_answering(&mut events, &nina).await?;
 
     let team = restart_at_work(team, &id, &nina).await?;
-    let team = team.restart().await?;
+    let (_team, opened) = restart_cut(team, &id).await?;
 
-    let opened = open(&team, &id).await?;
     assert_eq!(opened.latest.messages.len(), 1);
-    assert_cut(&opened);
     Ok(())
 }
 

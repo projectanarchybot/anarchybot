@@ -425,7 +425,7 @@ export type Switched = { account: string; why: 'limit' | 'changed' | 'spare' | '
 
 export type Chosen = { agentId: string; why: 'last' | 'role' | 'only' }
 
-export type FailureKind = 'signedOut' | 'quotaExceeded' | 'overloaded' | 'contextFull' | 'serverStopped' | 'other'
+export type FailureKind = 'signedOut' | 'quotaExceeded' | 'overloaded' | 'contextFull' | 'serverStopped' | 'silent' | 'other'
 
 /** What one agent is doing in a conversation. An agent with nothing to show has no activity. */
 export type Activity = { agentId: string } & (
@@ -435,8 +435,8 @@ export type Activity = { agentId: string } & (
   | { state: 'waiting'; since: number; messageId: string; approval: Doing }
   | { state: 'done'; tookMs: number }
   | { state: 'stopped' }
-  /** A usage limit was reached, and it goes on by itself at `until`. */
-  | { state: 'paused'; until: number; kept?: true }
+  /** A usage limit was reached, or with `down` the service is, and it goes on by itself at `until`. */
+  | { state: 'paused'; until: number; down?: true; kept?: true }
   /** `message` is technical, shown only when the kind says nothing. */
   | { state: 'failed'; kind: FailureKind; message: string; resetsAt?: number }
   | { state: 'limit'; usedUsd: number; limitUsd: number; of: 'agent' | 'all'; estimated?: true; day?: true }

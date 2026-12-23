@@ -137,9 +137,11 @@ pub enum ActivityState {
         took_ms: i64,
     },
     Stopped,
-    /// Waiting for a usage limit to come back, to go on by itself.
+    /// Waiting for a usage limit or a service to come back, to go on by itself.
     Paused {
         until: i64,
+        /// It is the service that is down.
+        down: bool,
         /// It did not start: what is left of the limit is kept for the person.
         kept: bool,
     },
@@ -191,6 +193,7 @@ pub(crate) fn activities(turns: Vec<AgentTurn>) -> Vec<Activity> {
                     ..
                 }) => ActivityState::Paused {
                     until,
+                    down: kind == FailureKind::Overloaded,
                     kept: kind == FailureKind::Kept,
                 },
                 _ => continue,

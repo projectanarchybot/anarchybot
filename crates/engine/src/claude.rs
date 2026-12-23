@@ -505,6 +505,12 @@ impl Parser {
             }
             "user" => self.tool_results(parse(line)?),
             "control_request" => return self.control(parse(line)?),
+            "system" => {
+                let status = parse::<SystemLine>(line)?.status;
+                if status.as_deref() == Some("compacting") {
+                    self.events.push_back(EngineEvent::Summarizing);
+                }
+            }
             "rate_limit_event" => self.events.extend(parse::<QuotaLine>(line)?.into_event()),
             "result" => {
                 // A result always ends the turn, even one that cannot be read.
@@ -877,6 +883,13 @@ fn changes_of(result: &Value) -> Option<LineChanges> {
         changes.added = u32::try_from(lines).unwrap_or(u32::MAX);
     }
     Some(changes)
+}
+
+#[derive(Deserialize)]
+struct SystemLine {
+    /// `compacting` while the conversation is summarized.
+    #[serde(default)]
+    status: Option<String>,
 }
 
 #[derive(Deserialize)]

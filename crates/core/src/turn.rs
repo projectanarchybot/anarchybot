@@ -10,9 +10,9 @@ use anarchy_engine::{
     TurnStatus,
 };
 use anarchy_store::{
-    Autonomy, ConversationId, Engine, Failure, FailureKind, Guard, Message, MessageId, Next,
-    StartedTurn, Step, StepStatus, StoreError, SwitchWhy, Switched, TurnEnd, TurnResult, Usage,
-    Via, is_not_so, model_of,
+    Autonomy, ConversationId, CutBy, Down, Engine, Failure, FailureKind, Guard, Interrupted,
+    Message, MessageId, Next, StartedTurn, Step, StepKind, StepStatus, StoreError, SwitchWhy,
+    Switched, TurnEnd, TurnResult, Usage, Via, is_not_so, model_of,
 };
 use tokio::{
     task::JoinSet,
@@ -22,6 +22,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::{
     Activity, ActivityState, Event, Inner, Signals,
+    checks::{self, Used},
     engines::{Answer, Told},
     limits::{AtLimit, reset_of},
     log,
@@ -100,6 +101,8 @@ pub(crate) struct Draft<'a> {
     pub(crate) steps: HashMap<String, (Step, Instant, MessageId)>,
     /// The person did not answer in time: the answer ends waiting for them.
     pub(crate) gave_up: bool,
+    /// What the engine was at when it was ended for saying nothing.
+    pub(crate) silent: Option<String>,
     /// Our own tools this turn offers.
     pub(crate) toolbox: Arc<Toolbox>,
     /// How much of the usage limits was used, when the tool said.
@@ -234,7 +237,7 @@ impl Inner {
     async fn until_due(&self) -> Option<Duration> {
         let next = async {
             let expiry = self.store.next_expiry().await?;
-            let resume = self.store.next_resume().await?;
+            let resume = self.store.next_resume(now()).await?;
             Ok::<_, StoreError>(expiry.into_iter().chain(resume).min())
         };
         match next.await {
@@ -292,6 +295,7 @@ impl Inner {
             saved: None,
             steps: HashMap::new(),
             gave_up: false,
+            silent: None,
             toolbox: self
                 .toolbox(&turn.agent, &turn.conversation_id, true, Some(&turn))
                 .await,
@@ -306,6 +310,15 @@ impl Inner {
         }
         // Who in the end was asked, which what it cost and the session it left are of.
         let ran = spared.as_ref().unwrap_or(&turn);
+        let resumed = match draft.silent.clone() {
+            Some(at) if !stop.is_cancelled() => self.after_silence(ran, at, &mut draft).await,
+            _ => None,
+        };
+        if let Some(next) = &resumed {
+            draft.silent = None;
+            answer = self.answer(next, &stop, &mut draft).await;
+        }
+        let ran = resumed.as_ref().unwrap_or(ran);
         if let Via::Account(account) = &ran.via
             && !draft.quota_is_old
         {
@@ -317,10 +330,19 @@ impl Inner {
         }
         let did_something = draft.did_something();
         let resets_at = reset_of(&draft.quota, now());
+        let used = used_by(&draft.steps);
+        let silent = draft.silent.filter(|_| !stop.is_cancelled());
         let (text, gave_up, answer_id) = (draft.text, draft.gave_up, draft.answer_id);
 
         let at = now();
         let mut end = conclude(ran, answer, text, at);
+        if let Some(message) = silent {
+            end.result = TurnResult::Failed(Failure {
+                kind: FailureKind::Silent,
+                message,
+                resets_at: None,
+            });
+        }
         let mut switch_to = None;
         if let TurnResult::Failed(failure) = &mut end.result
             && failure.kind == FailureKind::QuotaExceeded
@@ -335,6 +357,16 @@ impl Inner {
                 AtLimit::Wait => end.result = TurnResult::Paused(failure.clone()),
                 AtLimit::Switch(account) => switch_to = Some(account),
             }
+        } else if let TurnResult::Failed(failure) = &mut end.result
+            && failure.kind == FailureKind::Overloaded
+            && turn.errand.is_none()
+            && guard != Some(Guard::Test)
+            && let Some((down, again_at)) = self.wait_for_service(&turn, at)
+        {
+            failure.resets_at = Some(again_at);
+            end.down = Some(down);
+            end.session = end.session.filter(|_| did_something);
+            end.result = TurnResult::Paused(failure.clone());
         } else if let TurnResult::Failed(_) = end.result {
             // The request may not have entered the session, so it goes again next time.
             end.session = None;
@@ -380,6 +412,9 @@ impl Inner {
         // What it read and wrote is taken away: the next turn goes on from before it.
         if quiet.is_some() {
             end.session = None;
+        }
+        if end.result == TurnResult::Done && turn.errand.is_none() && turn.step.is_none() {
+            self.check(&turn, &end.text, used, at);
         }
         let engine = ran.agent.profile.engine;
         let session = end.session.clone();
@@ -431,6 +466,92 @@ impl Inner {
         }
         self.tell_activities(conversation_id, done).await;
         self.tell(Event::Workspace);
+    }
+
+    /// When to try a service that is down again, and the wait it is part of. `None` once it was
+    /// down for too long.
+    fn wait_for_service(&self, turn: &StartedTurn, at: i64) -> Option<(Down, i64)> {
+        let down = turn.down.unwrap_or(Down {
+            since: turn.answer.at,
+            tries: 0,
+        });
+        let down_for = u64::try_from(at.saturating_sub(down.since)).unwrap_or_default();
+        let pause = self
+            .retries
+            .pause(down.tries, Duration::from_millis(down_for))?;
+        let pause = i64::try_from(pause.as_millis()).unwrap_or(i64::MAX);
+        let next = Down {
+            tries: down.tries.saturating_add(1),
+            ..down
+        };
+        Some((next, at.saturating_add(pause)))
+    }
+
+    /// The turn that takes up what an engine left when it was ended for saying nothing: it is
+    /// told what stopped, what was done and what was said, over the whole conversation.
+    async fn after_silence(
+        &self,
+        turn: &StartedTurn,
+        at: String,
+        draft: &mut Draft<'_>,
+    ) -> Option<StartedTurn> {
+        let news = match self.store.whole_story(turn.id).await {
+            Ok(news) => news,
+            Err(error) => {
+                log("could not read the conversation again", &error);
+                return None;
+            }
+        };
+        // What it was allowed to do and had not ended does not run again without a new yes.
+        let conversation_id = turn.conversation_id.clone();
+        let cut = self
+            .store
+            .actions_cut(conversation_id, turn.agent.id.clone());
+        if let Err(error) = cut.await {
+            log("could not note what was cut short", &error);
+            return None;
+        }
+        let (mut done, mut unfinished, mut running) = (Vec::new(), Vec::new(), Vec::new());
+        for (id, (step, ..)) in &draft.steps {
+            let what = (step.kind, step.target.clone());
+            match step.status {
+                StepStatus::Done => done.push(what),
+                StepStatus::Running => {
+                    running.push(id.clone());
+                    unfinished.push(what);
+                }
+                StepStatus::Failed => unfinished.push(what),
+                // The person said no to it.
+                StepStatus::Refused => {}
+            }
+        }
+        for id in running {
+            draft.end_step(&id, false, None).await;
+        }
+        let mut next = turn.clone();
+        next.session = None;
+        next.news = news;
+        next.interrupted = Some(Interrupted {
+            why: CutBy::Silence(at),
+            done,
+            unfinished,
+            said: draft.text.clone(),
+        });
+        if !draft.text.is_empty() {
+            draft.open_page(None).await;
+        }
+        Some(next)
+    }
+
+    /// Notes what the checks find in an answer to the person. It changes nothing they see.
+    fn check(&self, turn: &StartedTurn, answer: &str, used: Used, at: i64) {
+        let Some(asked) = turn.news.iter().rfind(|line| line.by_person) else {
+            return;
+        };
+        let found = checks::found(&asked.text, answer, used);
+        if !found.is_empty() {
+            self.store.count_checks(found, at);
+        }
     }
 
     /// Counts how the run of a routine went, and returns the one notice of the third failure in
@@ -526,7 +647,7 @@ impl Inner {
         };
         let session = turn.session.as_deref();
         let files = self.files.of(&turn.conversation_id);
-        let interrupted = turn.interrupted.as_deref();
+        let interrupted = turn.interrupted.as_ref();
         let told = match (&turn.step, &turn.errand, &turn.wake) {
             (Some(step), ..) => prompt::step(step),
             (None, Some(errand), _) => prompt::errand(&turn.news, &errand.from, &errand.task),
@@ -534,7 +655,8 @@ impl Inner {
             (None, None, None) => prompt::prompt(&turn.news),
         };
         let time = self.time_line(turn.id).await;
-        let news = with_interruption(with_answers(told, &turn.answered), interrupted)
+        let told = with_answers(told, &turn.answered);
+        let news = with_interruption(told, interrupted, &turn.unfinished)
             + &self.files.told(&turn.conversation_id, &turn.files, false)
             + &time;
         let answer = self
@@ -561,7 +683,8 @@ impl Inner {
                     Some(wake) => prompt::woken(&story, wake),
                     None => prompt::prompt(&story),
                 };
-                with_interruption(with_answers(story, &turn.answered), interrupted)
+                let story = with_answers(story, &turn.answered);
+                with_interruption(story, interrupted, &turn.unfinished)
                     + &self.files.told(&turn.conversation_id, &turn.files, true)
                     + &time
             }
@@ -663,6 +786,7 @@ fn conclude(
                 session: None,
                 usage: Usage::default(),
                 retried: false,
+                down: None,
             };
         }
     };
@@ -684,6 +808,19 @@ fn conclude(
         session,
         usage,
         retried: false,
+        down: None,
+    }
+}
+
+/// What the answer used, for the checks on it.
+fn used_by(steps: &HashMap<String, (Step, Instant, MessageId)>) -> Used {
+    let acted = steps.values().any(|(step, ..)| {
+        step.status == StepStatus::Done
+            && !matches!(step.kind, StepKind::Read | StepKind::Search | StepKind::Web)
+    });
+    Used {
+        any: !steps.is_empty(),
+        acted,
     }
 }
 

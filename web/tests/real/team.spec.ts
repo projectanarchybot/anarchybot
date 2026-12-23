@@ -97,10 +97,12 @@ test('the server crashes in the middle of an answer and what was saved is still 
   await expect(page.getByText('Conectado de novo')).toBeVisible({ timeout: 15_000 })
   await expect(page.locator('article').nth(1)).toContainText(seen)
   await expect(answer).toContainText('Escrita sem servidor.')
-  await expect(page.locator('article')).toHaveCount(4)
+  // The answer that was cut went on by itself when the server came back.
+  await expect(page.locator('article').nth(2)).toContainText('server restarted')
+  await expect(page.locator('article')).toHaveCount(5)
 
   await page.reload()
-  await expect(page.locator('article')).toHaveCount(4)
+  await expect(page.locator('article')).toHaveCount(5)
   await expect(composer(page)).toBeEnabled()
 })
 

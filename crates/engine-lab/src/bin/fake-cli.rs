@@ -20,7 +20,7 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
-use engine_lab::{LOST_SESSIONS, RECORD_STARTS, TRIES_MORE, unix_nanos};
+use engine_lab::{FOR_EVER, LOST_SESSIONS, RECORD_STARTS, TRIES_MORE, unix_nanos};
 use serde_json::{Value, json};
 
 fn main() -> io::Result<()> {
@@ -223,6 +223,17 @@ impl Turn<'_> {
             (self.say)(&format!("resumed: {}", self.session));
             return End::Completed;
         }
+        // Talks until stopped, also when it comes back after a restart, and not when the person
+        // asks again.
+        if self.prompt.contains(FOR_EVER)
+            && (self.prompt.starts_with(FOR_EVER) || self.prompt.contains("server restarted"))
+        {
+            while !self.stop.load(Ordering::Acquire) {
+                (self.say)(".");
+                thread::sleep(Duration::from_millis(5));
+            }
+            return End::Interrupted;
+        }
         if self.prompt.contains("The person was asked about ") {
             self.go_on();
             return End::Completed;
@@ -408,6 +419,28 @@ impl Turn<'_> {
                 emit("");
                 emit(r#"{"type":"from_the_future","method":"from/the/future","params":{}}"#);
                 (self.say)("fine");
+            }
+            // Says nothing until it is told that it was stopped for that, and then repeats it.
+            "hush" => {
+                if self.prompt.contains("saying nothing") {
+                    (self.say)(self.prompt);
+                    return End::Completed;
+                }
+                while !self.stop.load(Ordering::Acquire) {
+                    thread::sleep(Duration::from_millis(5));
+                }
+                return End::Interrupted;
+            }
+            // The service is down for this many tries, counted in the folder of work.
+            "flaky" => {
+                let record = self.folder.join("tries");
+                let tries = fs::read_to_string(&record).map_or(0, |tries| tries.len() as u64);
+                if tries < count {
+                    // Failing shows in the test as a service that stays down.
+                    let _ = fs::write(&record, "x".repeat(tries as usize + 1));
+                    return End::Overloaded;
+                }
+                (self.say)("back");
             }
             "signed-out" => return End::SignedOut,
             // The provider of this model fails, and any other answers with its own name:

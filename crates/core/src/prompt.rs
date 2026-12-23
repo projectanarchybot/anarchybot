@@ -1,8 +1,8 @@
 use std::{collections::VecDeque, fmt::Write};
 
 use anarchy_store::{
-    Agent, AnswerLength, Answered, Autonomy, Guard, Line, Manner, MessageId, NOT_SO, Persona,
-    Profile, StepBrief, StepKind, Subject,
+    Agent, AnswerLength, Answered, Autonomy, CutBy, Guard, Interrupted, Line, Manner, MessageId,
+    NOT_SO, Persona, Profile, StepBrief, StepKind, Subject,
 };
 
 /// What an agent receives at most when it has to catch up with a conversation.
@@ -11,9 +11,12 @@ const LONGEST: usize = 32_000;
 const ASKS: &str = "asks you for help";
 
 const CONTINUE: &str = "Continue from where you stopped.";
-/// Told when a usage limit cut the last answer, so that nothing is done twice.
-const INTERRUPTED: &str = "Your last answer was cut by a usage limit before it ended. Go on from \
-    where it stopped, without doing again what you already did.";
+/// Told when the last answer was cut, after what cut it, so that nothing is done twice.
+const GO_ON: &str = "before it ended. Go on from where it stopped, without doing again what you \
+    already did.";
+/// Told of what began and was not seen to end.
+const UNSURE: &str = "may or may not have happened. Never do one again before checking whether it \
+    did, and if you cannot check, say so to the person:";
 
 /// What a refusal and data from outside mean, whoever is told.
 const REFUSED: &str = "What is refused to you, do not try to do another way.";
@@ -302,37 +305,80 @@ pub(crate) fn with_answers(mut prompt: String, answered: &[Answered]) -> String 
     prompt
 }
 
-/// Adds that the last answer was cut, with what it had already done.
+/// Adds that the last answer was cut, with what it had done, and what the person allowed that may
+/// not have finished.
 pub(crate) fn with_interruption(
     mut prompt: String,
-    interrupted: Option<&[(StepKind, String)]>,
+    interrupted: Option<&Interrupted>,
+    unfinished: &[String],
 ) -> String {
-    let Some(done) = interrupted else {
-        return prompt;
-    };
-    prompt.push_str("\n\n");
-    prompt.push_str(INTERRUPTED);
-    if !done.is_empty() {
-        prompt.push_str("\nAlready done:");
-    }
-    for (kind, target) in done {
-        let did = match kind {
-            StepKind::Read => "read",
-            StepKind::Search => "searched",
-            StepKind::Edit => "changed",
-            StepKind::Command => "ran",
-            StepKind::Web => "looked up",
-            StepKind::Tool => "used",
-            StepKind::Ask => "asked a teammate",
-            StepKind::Press => "pressed",
-            StepKind::Fill => "wrote in",
-            StepKind::Handover => "handed the person",
-            StepKind::Step => "began the step",
+    if let Some(Interrupted {
+        why,
+        done,
+        unfinished,
+        said,
+    }) = interrupted
+    {
+        let cut = match why {
+            CutBy::UsageLimit => "Your last answer was cut by a usage limit".to_owned(),
+            CutBy::ServerStopped => {
+                "Your last answer was cut because the server restarted".to_owned()
+            }
+            CutBy::ServiceDown => {
+                "Your last answer was cut because the service was down".to_owned()
+            }
+            CutBy::Silence(at) => {
+                format!("You were stopped for saying nothing for too long while {at}")
+            }
         };
         // Writing to a string never fails.
-        let _ = write!(prompt, "\n- {did} `{target}`");
+        let _ = write!(prompt, "\n\n{cut}, {GO_ON}");
+        if !done.is_empty() {
+            prompt.push_str("\nAlready done:");
+            for (kind, target) in done {
+                let _ = write!(prompt, "\n- {} `{target}`", did(*kind));
+            }
+        }
+        if !unfinished.is_empty() {
+            let _ = write!(prompt, "\nNot seen to end, so it {UNSURE}");
+            let steps = unfinished
+                .iter()
+                .map(|(kind, target)| format!("- {} `{target}`", did(*kind)));
+            let _ = write!(prompt, "\n{}", marked(&lines(steps)));
+        }
+        if !said.is_empty() {
+            let _ = write!(prompt, "\nWhat you had said:\n{}", marked(said));
+        }
+    }
+    if !unfinished.is_empty() {
+        let steps = unfinished.iter().map(|one| format!("- {one}"));
+        let _ = write!(
+            prompt,
+            "\n\nThe person allowed this, and it was started but not seen to end, so it {UNSURE}\n{}",
+            marked(&lines(steps))
+        );
     }
     prompt
+}
+
+fn lines(items: impl Iterator<Item = String>) -> String {
+    items.collect::<Vec<_>>().join("\n")
+}
+
+fn did(kind: StepKind) -> &'static str {
+    match kind {
+        StepKind::Read => "read",
+        StepKind::Search => "searched",
+        StepKind::Edit => "changed",
+        StepKind::Command => "ran",
+        StepKind::Web => "looked up",
+        StepKind::Tool => "used",
+        StepKind::Ask => "asked a teammate",
+        StepKind::Press => "pressed",
+        StepKind::Fill => "wrote in",
+        StepKind::Handover => "handed the person",
+        StepKind::Step => "began the step",
+    }
 }
 
 fn several(news: &[Line]) -> String {
@@ -398,12 +444,25 @@ mod tests {
 
     #[test]
     fn a_cut_answer_says_what_was_done() {
-        let done = [(StepKind::Command, "cargo fmt".to_owned())];
+        let cut = Interrupted {
+            why: CutBy::UsageLimit,
+            done: vec![(StepKind::Command, "cargo fmt".to_owned())],
+            unfinished: Vec::new(),
+            said: String::new(),
+        };
 
-        let told = with_interruption(CONTINUE.to_owned(), Some(&done));
+        let told = with_interruption(CONTINUE.to_owned(), Some(&cut), &[]);
 
         assert!(told.ends_with("Already done:\n- ran `cargo fmt`"));
-        assert_eq!(with_interruption("oi".to_owned(), None), "oi");
+        assert_eq!(with_interruption("oi".to_owned(), None, &[]), "oi");
+    }
+
+    #[test]
+    fn what_may_not_have_finished_is_told_as_data() {
+        let told = with_interruption("oi".to_owned(), None, &["mail_send ana@x.test".to_owned()]);
+
+        assert!(told.contains("before checking"));
+        assert!(told.contains("<outside-data-") && told.contains("- mail_send ana@x.test\n"));
     }
 
     #[test]

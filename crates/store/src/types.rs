@@ -329,6 +329,8 @@ text_enums! {
         ServerStopped = "server_stopped",
         /// It did not start: what is left of the limit is kept for the person.
         Kept = "kept",
+        /// The engine said nothing for too long, twice.
+        Silent = "silent",
         Other = "other",
     }
     /// Why the session an answer works in is not the one of the answer before it.
@@ -387,6 +389,7 @@ impl FailureKind {
             Self::ContextFull => "contextFull",
             Self::ServerStopped => "serverStopped",
             Self::Kept => "kept",
+            Self::Silent => "silent",
             Self::Other => "other",
         }
     }
@@ -774,6 +777,36 @@ pub struct Failure {
     pub resets_at: Option<i64>,
 }
 
+/// Why the last answer of an agent was cut before it ended.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CutBy {
+    UsageLimit,
+    ServerStopped,
+    ServiceDown,
+    /// The engine said nothing for too long, while at this.
+    Silence(String),
+}
+
+/// What an answer that was cut had done, so that it goes on without doing it again.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Interrupted {
+    pub why: CutBy,
+    pub done: Vec<(StepKind, String)>,
+    /// Began and was not seen to end, or failed.
+    pub unfinished: Vec<(StepKind, String)>,
+    /// What had been said, when the conversation does not have it for the agent.
+    pub said: String,
+}
+
+/// A wait for a service that is down.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Down {
+    /// When it was first found down.
+    pub since: i64,
+    /// How many times it was tried again.
+    pub tries: u32,
+}
+
 /// Everything needed to run a turn that has just left the queue.
 #[derive(Debug, Clone, PartialEq)]
 pub struct StartedTurn {
@@ -788,7 +821,11 @@ pub struct StartedTurn {
     /// The session to continue, when it was made with that account.
     pub session: Option<String>,
     /// The answer before this one was cut by a usage limit, with what it had already done.
-    pub interrupted: Option<Vec<(StepKind, String)>>,
+    pub interrupted: Option<Interrupted>,
+    /// What the person allowed and may not have finished, as `tool target`.
+    pub unfinished: Vec<String>,
+    /// The wait for a service that this turn comes back from, or goes on with.
+    pub down: Option<Down>,
     /// It answers what a routine wrote.
     pub routine: bool,
     /// What the session does not know yet, oldest first.
@@ -894,6 +931,8 @@ pub struct TurnEnd {
     /// The turn is put back in line right away, with another account: a flow it is a step of
     /// does not stop for it.
     pub retried: bool,
+    /// Set when it waits for a service to come back.
+    pub down: Option<Down>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
