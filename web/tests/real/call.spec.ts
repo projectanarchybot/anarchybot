@@ -61,7 +61,7 @@ test('a call: what is heard, spoken over, muted, minimized, written, a fall of t
     await writeFile(join(server.home, 'data', 'fake-voice-says'), 'echo Um. Dois. Três. Quatro. Cinco. Seis. Sete. Oito.')
     await press(page, 'Ligar')
 
-    await expect(page.getByText('Falando', { exact: true })).toBeVisible()
+    await expect.poll(() => news.some((one) => one.includes('"state":"speaking"'))).toBe(true)
     await expect(page.getByText('Você disse')).toBeVisible()
     await expect.poll(() => news.some((one) => one.includes('"news":"hush"'))).toBe(true)
 

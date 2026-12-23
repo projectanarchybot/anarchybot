@@ -9,18 +9,18 @@ export type CallScene = (typeof CALL_STATES)[number]
 export const callConversation: Conversation = {
   id: 'presente',
   title: 'Presente da mamãe',
-  agentIds: ['lia'],
+  agentIds: ['dora'],
   hasOlder: false,
   messages: [
     { id: 'presente-1', at: at(14, 30), text: 'Quero um presente para minha mãe.' },
-    { id: 'presente-2', agentId: 'lia', at: at(14, 31), text: 'Que tal um kit de ervas?' },
+    { id: 'presente-2', agentId: 'dora', at: at(14, 31), text: 'Que tal um kit de ervas?' },
     { id: 'presente-3', at: at(14, 32), text: 'Pode ser.' },
   ],
-  activities: [{ agentId: 'rui', state: 'working', since: at(14, 30), step: { kind: 'web', target: 'Rui compara preços e entrega' } }],
+  activities: [{ agentId: 'ivo', state: 'working', since: at(14, 30), step: { kind: 'web', target: 'Ivo compara preços e entrega' } }],
   calls: [
     {
       id: 'call-1',
-      agentId: 'lia',
+      agentId: 'dora',
       startedAt: at(14, 30),
       endedAt: at(14, 33),
       summary: 'Você escolheu o kit de ervas, R$ 149. Chega na quinta.',

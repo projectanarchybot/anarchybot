@@ -65,14 +65,20 @@
 {#snippet cards()}
   {#if others.length > 0}
     <section class="card flex-none" aria-label={t.call.meanwhile}>
-      <h2 class="flex h-8 items-center text-16 font-semibold">{t.call.meanwhile}</h2>
+      <!-- A phone has room for one line of each. -->
+      {#if !narrow.current}<h2 class="flex h-8 items-center text-16 font-semibold">{t.call.meanwhile}</h2>{/if}
       {#each others as activity (activity.agentId)}
         {const other = $derived(app.agent(activity.agentId))}
         <div class="flex items-center gap-3">
           <Bot agent={other} size={40} state="working" />
+          {const doing = $derived((activity.state === 'working' && activity.step?.target) || other.role)}
           <p class="min-w-0 flex-1">
-            <span class="block truncate font-semibold">{other.name}</span>
-            <span class="block truncate text-13 text-green-ink">{(activity.state === 'working' && activity.step?.target) || other.role}</span>
+            {#if narrow.current}
+              <span class="block truncate text-13">{doing}</span>
+            {:else}
+              <span class="block truncate font-semibold">{other.name}</span>
+              <span class="block truncate text-13 text-green-ink">{doing}</span>
+            {/if}
           </p>
         </div>
       {/each}
@@ -84,7 +90,8 @@
       <div class="min-w-0 overflow-x-auto"><Markdown blocks={shown} /></div>
     </section>
   {/if}
-  {#if call.said}
+  <!-- On a phone what was said takes the place of the answer, until there is one. -->
+  {#if call.said && !narrow.current}
     <section class="card flex-none" aria-label={t.call.said}>
       <h2 class="flex h-8 items-center text-16 font-semibold">{t.call.said}</h2>
       <p class="leading-[21px] text-muted [overflow-wrap:anywhere]">{call.said}</p>
@@ -121,10 +128,17 @@
             <Button onclick={() => call.hangUp()}>{t.back}</Button>
           </div>
         {:else}
-          <p class="text-13 font-medium text-muted" aria-hidden="true">{t.call.states[call.state]}</p>
+          <!-- The face says the rest. -->
+          {#if call.state === 'calling' || call.state === 'onHold'}
+            <p class="text-13 font-medium text-muted" aria-hidden="true">{t.call.states[call.state]}</p>
+          {/if}
           <!-- Read by the eyes only: the voice is saying it. -->
-          <div class="w-full max-w-150 text-center text-24 leading-[34px] font-medium max-mid:text-20 max-mid:leading-7" aria-hidden="true">
-            {#if call.current}<p>{call.current.text}</p>{/if}
+          <div class="w-full max-w-150 text-center text-[24px] leading-[34px] font-medium max-mid:text-20 max-mid:leading-7" aria-hidden="true">
+            {#if call.current}
+              <p>{call.current.text}</p>
+            {:else if narrow.current}
+              <p>{call.said}</p>
+            {/if}
             {#if call.next}<p class="text-outline">{call.next.text}</p>{/if}
           </div>
           {#if call.endingSoon !== undefined}<p class="text-13 text-muted">{t.call.endingSoon(call.endingSoon)}</p>{/if}
