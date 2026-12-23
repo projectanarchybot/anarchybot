@@ -447,9 +447,13 @@ async fn a_bot_kept_to_some_sites_loads_no_other() -> Result<()> {
     // The same machine by another name, which is another site.
     let there = format!("http://localhost:{away}/away");
     let link = format!("<a href=\"{there}\">Out</a>");
+    let late =
+        format!("<button onclick=\"setTimeout(() => location = '{there}', 600)\">Late</button>");
+    let elsewhere = there.clone();
     let port = serve(
         Router::new()
             .route("/", get(move || async move { Html(link) }))
+            .route("/late", get(move || async move { Html(late) }))
             .route(
                 "/redirect",
                 get(move || async move {
@@ -487,10 +491,30 @@ async fn a_bot_kept_to_some_sites_loads_no_other() -> Result<()> {
         assert!(!done.ok && done.page.is_none(), "{}", done.text);
         assert!(done.text.contains("only some sites"), "{}", done.text);
     }
+    // What a press begins may load after the press was told as done.
+    let page = ground.allowed(kept(Request::Open {
+        url: ground.url("/late"),
+    }));
+    let page = page.await.page.context("no reading")?;
+    let late = Request::Click {
+        r#ref: mark(&page, "\"Late\"")?,
+    };
+    ground.allowed(kept(late)).await;
+    sleep(Duration::from_secs(2)).await;
     assert_eq!(visits.load(Ordering::Relaxed), 0);
 
+    // The person goes anywhere, and so does a bot that is not kept.
+    let viewer = ground.browsers.watch("with-nina", true);
+    assert!(viewer.go(&elsewhere).await?);
+    timeout(Duration::from_secs(15), async {
+        while visits.load(Ordering::Relaxed) == 0 {
+            sleep(Duration::from_millis(50)).await;
+        }
+    })
+    .await?;
+    viewer.give_back();
     ground.open("nina", "/redirect").await?;
-    assert_eq!(visits.load(Ordering::Relaxed), 1);
+    assert_eq!(visits.load(Ordering::Relaxed), 2);
     ground.browsers.shutdown().await;
     Ok(())
 }

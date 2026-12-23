@@ -170,6 +170,7 @@ impl Viewer {
         match self.shown() {
             Some(shown) if self.window.is_held() => {
                 shown.running.touch();
+                shown.page.keep_to(None).await?;
                 shown.page.input(input).await
             }
             _ => Ok(()),
@@ -192,6 +193,7 @@ impl Viewer {
         }
         if let Some(shown) = self.shown() {
             self.window.take_over();
+            shown.page.keep_to(None).await?;
             // Not waited for: the pictures show it loading.
             shown.page.tell("Page.navigate", json!({"url": address}))?;
         }
@@ -206,6 +208,7 @@ impl Viewer {
     pub async fn travel(&self, by: i64) -> Result<(), BrowserError> {
         if let Some(shown) = self.shown() {
             self.window.take_over();
+            shown.page.keep_to(None).await?;
             if let Some(entry) = shown.page.entry(by).await? {
                 shown
                     .page
