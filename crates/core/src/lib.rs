@@ -807,19 +807,25 @@ impl Inner {
         Ok(())
     }
 
-    async fn send(&self, id: ConversationId, message: NewMessage) -> Result<(), CoreError> {
+    /// Who is to answer what is written in a conversation now, as [`answering`] says it.
+    async fn answerers(
+        &self,
+        id: &ConversationId,
+        text: &str,
+    ) -> Result<(Conversation, (Vec<AgentId>, Option<Chosen>)), CoreError> {
         let store = &self.store;
         let (conversation, agents, last) = tokio::try_join!(
             store.conversation(id.clone()),
             store.agents(),
             store.last_asked(id.clone()),
         )?;
-        let (answering, answered) = answering(
-            &message.text,
-            &agents,
-            &conversation.agent_ids,
-            last.as_ref(),
-        );
+        let who = answering(text, &agents, &conversation.agent_ids, last.as_ref());
+        Ok((conversation, who))
+    }
+
+    async fn send(&self, id: ConversationId, message: NewMessage) -> Result<(), CoreError> {
+        let store = &self.store;
+        let (conversation, (answering, answered)) = self.answerers(&id, &message.text).await?;
         let message = NewMessage {
             answered,
             ..message

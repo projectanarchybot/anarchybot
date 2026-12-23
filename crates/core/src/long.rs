@@ -6,7 +6,7 @@ use anarchy_store::{
     PersonId, SoFar, Topic,
 };
 
-use crate::{Core, CoreError, Event, Inner, answering, choose::word_set, mention, now, title};
+use crate::{Core, CoreError, Event, Inner, choose::word_set, mention, now, title};
 
 /// Days away after which a person is told where they stopped.
 const AWAY_MS: i64 = 3 * 24 * 60 * 60 * 1000;
@@ -91,26 +91,11 @@ impl Core {
         else {
             return Ok(());
         };
-        let (conversation, agents, last) = tokio::try_join!(
-            store.conversation(id.clone()),
-            store.agents(),
-            store.last_asked(id.clone()),
-        )?;
-        let (answering, answered) = answering(
-            &message.text,
-            &agents,
-            &conversation.agent_ids,
-            last.as_ref(),
-        );
+        let (_, who) = inner.answerers(&id, &message.text).await?;
+        let answered = who.1.clone();
         let order = inner.order.lock().await;
         let kept = store
-            .keep_here(
-                id.clone(),
-                message_id.clone(),
-                person,
-                answered.clone(),
-                answering,
-            )
+            .answer_held(id.clone(), message_id.clone(), person, None, who)
             .await?;
         if !kept {
             return Ok(());
@@ -148,13 +133,7 @@ impl Core {
         else {
             return Ok(());
         };
-        let (old, agents, last) = tokio::try_join!(
-            store.conversation(from.clone()),
-            store.agents(),
-            store.last_asked(from.clone()),
-        )?;
-        let (answering, answered) =
-            answering(&message.text, &agents, &old.agent_ids, last.as_ref());
+        let (old, who) = inner.answerers(&from, &message.text).await?;
         // In place before anyone is put to answer.
         for file in &files {
             inner.files.copy((&from, file), (&to, file)).await?;
@@ -166,15 +145,9 @@ impl Core {
             agent_ids: old.agent_ids,
         };
         let order = inner.order.lock().await;
+        let apart = Some(conversation);
         let separated = store
-            .separate(
-                from.clone(),
-                conversation,
-                message_id.clone(),
-                person,
-                answered,
-                answering,
-            )
+            .answer_held(from.clone(), message_id.clone(), person, apart, who)
             .await?;
         if !separated {
             return Ok(());
