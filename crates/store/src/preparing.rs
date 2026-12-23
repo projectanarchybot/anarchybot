@@ -108,7 +108,7 @@ mod tests {
     use anyhow::Result;
     use rusqlite::Connection;
 
-    use crate::schema::{VERSION, upgraded};
+    use crate::schema::upgraded;
 
     fn preparing(connection: &Connection) -> rusqlite::Result<Option<u8>> {
         connection.query_row("SELECT preparing FROM settings", [], |row| row.get(0))
@@ -116,17 +116,17 @@ mod tests {
 
     #[test]
     fn only_a_server_nobody_used_is_prepared() -> Result<()> {
-        // Every step before the one of the preparing, which is the last.
-        let before = VERSION - 1;
+        /// The migrations before the one of the preparing.
+        const BEFORE: usize = 50;
         let bot = "INSERT INTO agents
             (id, name, role, instructions, engine, model, shape, color, created_at)
             VALUES ('a', 'Nina', '', '', 'claude', 'm', 'leaf', 'blue', 0)";
         let person = "INSERT INTO people (id, name, role, joined_at, seen_at)
             VALUES ('bia', 'Bia', 'member', 0, 0)";
 
-        assert_eq!(preparing(&upgraded(before, "")?)?, Some(0));
-        assert_eq!(preparing(&upgraded(before, bot)?)?, None);
-        assert_eq!(preparing(&upgraded(before, person)?)?, None);
+        assert_eq!(preparing(&upgraded(BEFORE, "")?)?, Some(0));
+        assert_eq!(preparing(&upgraded(BEFORE, bot)?)?, None);
+        assert_eq!(preparing(&upgraded(BEFORE, person)?)?, None);
         Ok(())
     }
 }

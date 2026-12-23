@@ -14,6 +14,7 @@ import { problemsOf } from './problems'
 import { publicCopy } from './publicCopy'
 import { bringingFolder, learning, receiving, takingAlong } from './botSharing'
 import { signedOut } from './signedOut'
+import { sharedScreen } from './sharedScreen'
 import { shareBill } from './sharing'
 import { connectAccount, toStep, turnOnHouse } from './preparing'
 import { PASSWORDS } from './sitesFile'
@@ -436,6 +437,18 @@ const profileOpened = async (page: Page) => {
   await expect(page.getByRole('dialog', { name: 'Trabalho' })).toBeVisible()
 }
 
+/** Offered only where a screen can be shared, which a phone does not. */
+const piece: Screen = {
+  name: 'recorte',
+  path: '/?scene=still#/conversa/pix',
+  setup: (page) => page.addInitScript(sharedScreen, false),
+  prepare: async (page) => {
+    await page.getByRole('button', { name: 'Anexar arquivo' }).first().click()
+    await page.getByRole('button', { name: 'Pedaço da tela' }).click()
+    await expect(page.getByRole('dialog', { name: 'Mostrar um pedaço da tela' }).getByRole('button', { name: 'Usar' })).toBeEnabled()
+  },
+}
+
 const browsing = (prefix: string, size?: Screen['size']): Screen[] => {
   const onPhone = size?.width === phone.width
   const own: Screen[] = [
@@ -454,11 +467,13 @@ const browsing = (prefix: string, size?: Screen['size']): Screen[] => {
         ]),
   ].map((screen) => ({ ...screen, path: '/?scene=still#/navegador/pix' }))
   const nearby: Screen[] = [
-    { name: 'localizacao', path: '/?scene=nearby#/conversa/farmacia', prepare: (page) => expect(page.getByRole('heading', { name: 'Usar sua localização agora?' })).toBeVisible() },
-    { name: 'perfis', path: '/?scene=nearby#/configuracoes/senhas', prepare: (page) => expect(workProfile(page)).toBeVisible() },
+    // Its buttons come after the card, with their own code.
+    { name: 'localizacao', path: '/?scene=nearby#/conversa/farmacia', prepare: (page) => expect(page.getByRole('button', { name: 'Só desta vez' })).toBeVisible() },
+    // Far down the page of the passwords.
+    { name: 'perfis', path: '/?scene=nearby#/configuracoes/senhas', prepare: (page) => workProfile(page).scrollIntoViewIfNeeded() },
     { name: 'perfil', path: '/?scene=nearby#/configuracoes/senhas', prepare: profileOpened },
   ]
-  return [...own, ...nearby].map((screen) => ({ ...screen, name: `${prefix}${screen.name}`, size }))
+  return [...own, ...nearby, ...(onPhone ? [] : [piece])].map((screen) => ({ ...screen, name: `${prefix}${screen.name}`, size }))
 }
 
 const limitsWindow = async (page: Page) => {

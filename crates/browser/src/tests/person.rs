@@ -340,3 +340,61 @@ async fn bots_of_one_profile_share_its_cookies_and_a_private_one_is_not_shown() 
     ground.browsers.shutdown().await;
     Ok(())
 }
+
+/// Temporary: which way of waking a rested window has it drawing again.
+#[tokio::test(flavor = "multi_thread")]
+async fn probe_waking() -> Result<()> {
+    let ground = shop().await?;
+    ground.open("nina", "/").await?;
+    let page = page_of(&ground)?;
+    let mut report = String::new();
+    for way in ["none", "focus", "front", "window", "all"] {
+        if way != "none" {
+            page.rest(true);
+        }
+        sleep(Duration::from_millis(700)).await;
+        let active = json!({"state": "active"});
+        let focus = json!({"enabled": true});
+        if way == "focus" || way == "all" {
+            page.call("Emulation.setFocusEmulationEnabled", focus)
+                .await?;
+        }
+        if way != "none" {
+            page.call("Page.setWebLifecycleState", active).await?;
+        }
+        if way == "front" || way == "all" {
+            page.call("Page.bringToFront", json!({})).await?;
+        }
+        if way == "window" || way == "all" {
+            let window = page.call("Browser.getWindowForTarget", json!({})).await?;
+            for state in ["minimized", "normal"] {
+                let bounds = json!({"windowId": window["windowId"],
+                    "bounds": {"windowState": state}});
+                page.call("Browser.setWindowBounds", bounds).await?;
+                sleep(Duration::from_millis(200)).await;
+            }
+        }
+        sleep(Duration::from_millis(700)).await;
+        let ask = "requestAnimationFrame(() => document.body.dataset.raf = 'yes'); ''";
+        run_script(&ground, ask).await?;
+        sleep(Duration::from_millis(700)).await;
+        let drew = run_script(&ground, "document.body.dataset.raf ?? 'no'").await?;
+        run_script(&ground, "delete document.body.dataset.raf; ''").await?;
+        let seen = run_script(&ground, VISIBILITY).await?;
+        let started = std::time::Instant::now();
+        let moved = json!({"type": "mouseMoved", "x": 5, "y": 5});
+        let moved = tokio::time::timeout(
+            Duration::from_secs(5),
+            page.call("Input.dispatchMouseEvent", moved),
+        )
+        .await;
+        report += &format!(
+            "\n{way}: {seen} drew={drew} moved={} in {:?}",
+            moved.is_ok(),
+            started.elapsed()
+        );
+        page.rest(false);
+        sleep(Duration::from_millis(700)).await;
+    }
+    bail!("{report}")
+}

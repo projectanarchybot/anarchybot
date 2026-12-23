@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { pictureFillsRoom } from './browserPicture'
 import { problemsOf } from './problems'
+import { sharedScreen } from './sharedScreen'
 
 test('the browser of an agent is watched, taken over and given back', async ({ page }) => {
   const problems = problemsOf(page)
@@ -177,19 +178,6 @@ test('a browser that does not let the place be seen is said, and nothing goes', 
   await card.getByRole('button', { name: 'Não' }).click()
   await expect(card).toHaveCount(0)
 })
-
-/** A screen that is shared without the question only a person can answer. */
-function sharedScreen(refused: boolean) {
-  navigator.mediaDevices.getDisplayMedia = async () => {
-    if (refused) throw new DOMException('denied', 'NotAllowedError')
-    const canvas = document.createElement('canvas')
-    canvas.width = 800
-    canvas.height = 600
-    // A picture comes only of what is drawn.
-    setInterval(() => canvas.getContext('2d')?.fillRect(0, 0, 800, 600), 50)
-    return canvas.captureStream()
-  }
-}
 
 test('a piece of the screen is chosen and attached', async ({ page }) => {
   const problems = problemsOf(page)
