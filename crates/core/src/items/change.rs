@@ -230,7 +230,8 @@ impl Writing {
             (item.day, item.due_at) = (Some(day.to_string()), None);
             item.zone.clone_from(&self.zone_name);
         }
-        let changed = |name: &str| before.is_none_or(|before| before.data.get(name) != item.data.get(name));
+        let changed =
+            |name: &str| before.is_none_or(|before| before.data.get(name) != item.data.get(name));
         if item.data.contains_key("times") && (changed("times") || changed("until")) {
             self.first_dose(item)?;
         }
@@ -410,9 +411,11 @@ impl Writing {
     fn planned(&self, kind: &Kind, item: &Item) -> Option<i64> {
         // With no time left on its last day, a medicine only waits for the day to end.
         if kind.name == MEDICINE && item.due_at.is_none() {
-            return item.data.get("until").and_then(Value::as_str).and_then(|until| {
-                schedule::end_of(&self.zone, until)
-            });
+            return item
+                .data
+                .get("until")
+                .and_then(Value::as_str)
+                .and_then(|until| schedule::end_of(&self.zone, until));
         }
         let (day, warns) = item.day.as_deref().zip(kind.warns)?;
         schedule::first_reminder(&self.zone, day, item.due_at, warns, self.now)

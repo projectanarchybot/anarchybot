@@ -4,8 +4,8 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 
 use crate::{
     AgentId, Attached, Attachment, AttachmentId, AttachmentKind, ConversationId, FILE_ARRIVED,
-    Happening,
-    MessageId, PersonId, Store, StoreError, TurnId, automations, conversations::is_removed,
+    Happening, MessageId, PersonId, Store, StoreError, TurnId, automations,
+    conversations::is_removed,
 };
 
 const COLUMNS: &str = "id, name, bytes, kind, extension, heard, said_in, pages, made";
@@ -131,13 +131,15 @@ impl Store {
                 }
                 None => Vec::new(),
             };
-            Ok(if brought.iter().any(|one| one.kind == AttachmentKind::Image) {
-                "photo"
-            } else if brought.iter().any(|one| one.said_in.is_some()) {
-                "voice"
-            } else {
-                "written"
-            })
+            Ok(
+                if brought.iter().any(|one| one.kind == AttachmentKind::Image) {
+                    "photo"
+                } else if brought.iter().any(|one| one.said_in.is_some()) {
+                    "voice"
+                } else {
+                    "written"
+                },
+            )
         })
         .await
     }

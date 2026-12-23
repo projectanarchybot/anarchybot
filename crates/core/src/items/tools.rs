@@ -242,9 +242,8 @@ impl Counter {
 
     /// A new spending keeps how it reached us, which the model is not trusted to say.
     async fn say_whence(&self, items: &mut [ItemInput]) -> Result<(), CoreError> {
-        let new_expense = |item: &&mut ItemInput| {
-            item.id.is_none() && item.kind.as_deref() == Some("expense")
-        };
+        let new_expense =
+            |item: &&mut ItemInput| item.id.is_none() && item.kind.as_deref() == Some("expense");
         if !items.iter_mut().any(|item| new_expense(&item)) {
             return Ok(());
         }
