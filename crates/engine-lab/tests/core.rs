@@ -50,6 +50,8 @@ mod steering;
 mod team;
 #[path = "core/waits.rs"]
 mod waits;
+#[path = "core/watches.rs"]
+mod watches;
 
 use std::{
     fs,

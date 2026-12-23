@@ -95,7 +95,7 @@ fn days_as_text(days: &[u8]) -> String {
 
 impl Inner {
     /// A handle on the whole team, for the functions the screen calls.
-    fn as_core(self: &Arc<Self>) -> Core {
+    pub(crate) fn as_core(self: &Arc<Self>) -> Core {
         Core {
             inner: Arc::clone(self),
             stop: None,

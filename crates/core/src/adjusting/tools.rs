@@ -74,6 +74,9 @@ const TOOLS: [(&str, Answers); 28] = [
     ("mail_unsubscribe", Answers::Own),
     ("automation_propose", Answers::Own),
     ("flow_propose", Answers::Own),
+    ("watch_start", Answers::Own),
+    ("research_begin", Answers::Own),
+    ("report_deliver", Answers::Own),
     (FIND, Answers::Own),
     (CHANGE, Answers::Own),
 ];

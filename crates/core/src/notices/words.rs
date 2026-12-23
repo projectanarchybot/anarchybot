@@ -1,13 +1,20 @@
 //! What the notices say. A push service and a Telegram chat show text as it comes, so these are
 //! the only words the server writes for a person.
 
-use anarchy_store::{FailureKind, Language, Proposed};
+use anarchy_store::{FailureKind, Language, News, Proposed};
+
+use crate::watches::money_of;
 
 pub(super) struct Words {
     pub(super) request: &'static str,
     pub(super) answered: &'static str,
     pub(super) failed: &'static str,
     pub(super) routine_failed: &'static str,
+    pub(super) watch_stopped: &'static str,
+    /// What a watched price did: fell, rose, is now at, and what changed of a page.
+    moved: [&'static str; 4],
+    /// Before the value it had.
+    was: &'static str,
     pub(super) automation_off: &'static str,
     pub(super) too_often: &'static str,
     pub(super) near_limit: &'static str,
@@ -110,6 +117,27 @@ fn capitalized(word: &str) -> String {
     first.chain(letters).collect()
 }
 
+/// A change of what is watched, in a title and, when it had a value, what it was.
+pub(crate) fn news_words(language: Language, news: &News) -> (String, Option<String>) {
+    let words = of(language);
+    let [fell, rose, now_at, changed] = words.moved;
+    let subject = news.watch.subject.as_deref().unwrap_or(&news.name);
+    let Some(after) = &news.after else {
+        return (format!("{subject} {changed}"), None);
+    };
+    let moved = match &news.before {
+        Some(before) if before.currency == after.currency && after.cents < before.cents => fell,
+        Some(before) if before.currency == after.currency => rose,
+        _ => now_at,
+    };
+    let was = news.before.as_ref();
+    let was = was.map(|before| format!("{} {}", words.was, money_of(before, language)));
+    (
+        format!("{subject} {moved} {}", money_of(after, language)),
+        was,
+    )
+}
+
 /// The title and the question asked of who has not come for long.
 pub(crate) fn away_words(language: Language) -> (&'static str, &'static str) {
     let words = of(language);
@@ -121,6 +149,9 @@ const PT: Words = Words {
     answered: "Respondeu",
     failed: "Não conseguiu responder",
     routine_failed: "A rotina falhou",
+    watch_stopped: "O site que está sendo olhado não respondeu. Vou olhar com menos frequência.",
+    moved: ["caiu para", "subiu para", "agora está em", "mudou"],
+    was: "Era",
     automation_off: "A automação foi desligada: um bot ou uma pasta dela não existe mais",
     too_often: "A automação foi desligada: rodou vezes demais em uma hora",
     near_limit: "O time já gastou 80% do limite do mês",
@@ -198,6 +229,9 @@ const EN: Words = Words {
     answered: "Answered",
     failed: "Could not answer",
     routine_failed: "The routine failed",
+    watch_stopped: "The watched site did not answer. I will look less often.",
+    moved: ["fell to", "rose to", "is now at", "changed"],
+    was: "It was",
     automation_off: "The automation was turned off: one of its bots or folders is gone",
     too_often: "The automation was turned off: it ran too many times in an hour",
     near_limit: "The team already spent 80% of the limit of the month",

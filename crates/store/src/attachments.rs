@@ -7,9 +7,9 @@ use crate::{
     Store, StoreError, TurnId, automations, conversations::is_removed,
 };
 
-const COLUMNS: &str = "id, name, bytes, kind, extension, heard, said_in";
+const COLUMNS: &str = "id, name, bytes, kind, extension, heard, said_in, made";
 /// How many they are, for what is selected after them.
-const COUNT: usize = 7;
+const COUNT: usize = 8;
 
 /// What one conversation may hold.
 const MOST_FILES: u32 = 100;
@@ -22,8 +22,11 @@ pub(crate) fn insert(
     at: i64,
 ) -> rusqlite::Result<()> {
     let sql = "INSERT INTO attachments
-        (id, conversation_id, name, extension, kind, bytes, at, heard, said_in)
-        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)";
+        (id, conversation_id, name, extension, kind, bytes, at, heard, said_in, made)
+        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)";
+    // Only strings, which always become JSON.
+    let made = attachment.made.as_ref();
+    let made = made.and_then(|made| serde_json::to_string(made).ok());
     connection.prepare_cached(sql)?.execute(params![
         attachment.id,
         conversation_id,
@@ -33,7 +36,8 @@ pub(crate) fn insert(
         attachment.bytes,
         at,
         attachment.heard,
-        attachment.said_in
+        attachment.said_in,
+        made
     ])?;
     Ok(())
 }
@@ -63,8 +67,9 @@ impl Store {
                 return Err(StoreError::Full);
             }
             insert(connection, &conversation_id, &attachment, at)?;
-            // What the person said is a message, not a file given.
-            if attachment.said_in.is_some() {
+            // What the person said is a message and what a bot made is its answer: neither is a
+            // file given.
+            if attachment.said_in.is_some() || attachment.made.is_some() {
                 return Ok(());
             }
             let happening = Happening {
@@ -214,5 +219,6 @@ fn read(row: &Row<'_>) -> rusqlite::Result<Attachment> {
         extension: row.get(4)?,
         heard: row.get(5)?,
         said_in: row.get(6)?,
+        made: row.get(7)?,
     })
 }
