@@ -7,7 +7,7 @@ mod place;
 mod walk;
 
 use std::{
-    fs::{self, File},
+    fs,
     io::{self, BufWriter, Write},
     path::{Path, PathBuf},
 };
