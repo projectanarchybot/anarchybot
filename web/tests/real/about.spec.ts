@@ -1,9 +1,5 @@
-import { expect, type Page } from '@playwright/test'
-import { begin, createAgent, enter, say, test } from './server'
-
-const press = (page: Page, name: string) => page.getByRole('button', { name, exact: true }).click()
-const said = (page: Page, text: string) => page.getByText(text, { exact: true })
-const go = (page: Page, hash: string) => page.evaluate((to) => (location.hash = to), hash)
+import { expect } from '@playwright/test'
+import { begin, createAgent, enter, go, press, said, say, test } from './server'
 
 test('what a bot was told is seen, corrected and forgotten, a file is kept, and a talk without memory leaves nothing', async ({ page, server }) => {
   await enter(page, server)

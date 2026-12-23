@@ -118,6 +118,12 @@ export async function enter(page: Page, server: RealServer): Promise<void> {
   await page.goto(`${new URL(server.link).origin}/#/conversas`)
 }
 
+/** Presses the button of exactly this name. */
+export const press = (page: Page, name: string) => page.getByRole('button', { name, exact: true }).click()
+export const said = (page: Page, text: string) => page.getByText(text, { exact: true })
+/** Goes to a screen without loading the page again. */
+export const go = (page: Page, hash: string) => page.evaluate((to) => (location.hash = to), hash)
+
 export const composer = (page: Page) => page.getByRole('textbox', { name: 'Peça, anote ou pergunte' })
 
 export async function createAgent(page: Page, name: string): Promise<void> {
