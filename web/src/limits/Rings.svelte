@@ -32,15 +32,17 @@
 </script>
 
 <ul class="mb-1.5 flex w-full flex-none flex-col gap-1">
+  <!-- The name comes first in the page, so that what is said of the button begins with what is seen in it. -->
   {#each rings as ring (ring.engine)}
     {const name = $derived(engineNames[ring.engine])}
     <li>
       <button
         type="button"
-        class="flex h-16 w-full flex-col items-center justify-center gap-1 rounded-[18px]"
+        class="flex h-16 w-full flex-col-reverse items-center justify-center gap-1 rounded-[18px]"
         aria-label={ring.left === 0 ? t.limits.ringAtLimit(name) : t.limits.ring(name, ring.left)}
         onclick={() => app.showLimits()}
       >
+        <span class="text-12 font-medium text-muted">{name}</span>
         <span class="relative flex size-9 items-center justify-center">
           <svg class="absolute inset-0 -rotate-90" viewBox="0 0 36 36" fill="none" stroke-width="4" aria-hidden="true">
             <circle cx="18" cy="18" r="16" stroke={ring.left === 0 ? COLORS[ring.tone] : 'var(--line)'} />
@@ -54,7 +56,6 @@
             <span class="text-12 font-semibold tabular-nums">{ring.left}</span>
           {/if}
         </span>
-        <span class="text-12 font-medium text-muted">{name}</span>
       </button>
     </li>
   {/each}

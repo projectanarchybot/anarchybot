@@ -47,8 +47,8 @@ test('an account is added from the window, which stays open', async ({ page }) =
 
 test('the rings at the foot of the bar tell what is least left, and open the window', async ({ page }) => {
   await open(page, '/?scene=still#/')
-  await expect(page.getByRole('button', { name: 'Limite de Codex: chegou no limite' })).toBeVisible()
-  await page.getByRole('button', { name: 'Limite de Claude: 25% restante' }).click()
+  await expect(page.getByRole('button', { name: 'Codex: chegou no limite' })).toBeVisible()
+  await page.getByRole('button', { name: 'Claude 25% restante do limite' }).click()
   await expect(limitsWindow(page)).toBeVisible()
 })
 
@@ -58,7 +58,7 @@ test('on the phone the limits are a screen of their own, with the way back to th
   await page.getByRole('button', { name: 'Limites das contas' }).click()
   await expect(page.getByRole('heading', { level: 2, name: 'Limites das contas' })).toBeVisible()
   await expect(account(page, 'Claude, Pessoal')).toContainText('25% restante')
-  await expect(page.getByRole('button', { name: /^Limite de / })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /restante do limite|chegou no limite/ })).toHaveCount(0)
   await page.getByRole('link', { name: 'Voltar' }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Uso' })).toBeVisible()
 })

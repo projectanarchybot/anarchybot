@@ -514,8 +514,8 @@ const en: PageWords = {
     noAnswer: 'No answer now.',
     noAnswerSince: (when) => `No answer now. Seen ${when}.`,
     legend: 'The line is the time left until it renews. A bar that ends before the line: it is going fast.',
-    ring: (name, percent) => `Limit of ${name}: ${percent}% left`,
-    ringAtLimit: (name) => `Limit of ${name}: reached`,
+    ring: (name, percent) => `${name} ${percent}% left of the limit`,
+    ringAtLimit: (name) => `${name}: limit reached`,
   },
   tight: {
     change: 'Change',

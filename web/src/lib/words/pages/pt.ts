@@ -519,8 +519,8 @@ const pt = {
     noAnswer: 'Não respondeu agora.',
     noAnswerSince: (when: string) => `Não respondeu agora. Visto ${when}.`,
     legend: 'O traço é o tempo que falta para renovar. Barra antes do traço: está gastando rápido.',
-    ring: (name: string, percent: number) => `Limite de ${name}: ${percent}% restante`,
-    ringAtLimit: (name: string) => `Limite de ${name}: chegou no limite`,
+    ring: (name: string, percent: number) => `${name} ${percent}% restante do limite`,
+    ringAtLimit: (name: string) => `${name}: chegou no limite`,
   },
   tight: {
     change: 'Mudar',
