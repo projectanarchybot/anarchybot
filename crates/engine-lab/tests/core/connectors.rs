@@ -81,7 +81,12 @@ async fn an_agent_is_offered_the_tools_of_its_connectors_and_each_use_is_judged(
             let what = format!("{engine:?} {way} {autonomy:?}");
 
             let (_, listed, _) = allowing_all(&team, &nina, "tools").await?;
-            assert_eq!(listed, WITH_CRM, "{what}");
+            // One that only reads changes nothing, so it has no plan to show.
+            let offered = match autonomy {
+                Autonomy::Read => WITH_CRM.replace(" plan_show", ""),
+                _ => WITH_CRM.to_owned(),
+            };
+            assert_eq!(listed, offered, "{what}");
 
             let text = r#"tool crm_say {"text":"oi"}"#;
             let (asked, answered, id) = allowing_all(&team, &nina, text).await?;

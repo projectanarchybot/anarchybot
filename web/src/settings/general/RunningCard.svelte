@@ -29,7 +29,7 @@
         <li class="flex items-center gap-3 rounded-2xl bg-field px-3.5 py-2">
           {#if agent}<Bot {agent} size={36} state="working" />{:else}<IconTile icon="play" tone="field" />{/if}
           <span class="min-w-0 flex-1">
-            <span class="block truncate leading-5 font-semibold" title={program.command}>{program.command}</span>
+            <span class="line-clamp-2 leading-5 font-semibold wrap-anywhere" title={program.command}>{program.command}</span>
             <span class="block truncate text-13 text-muted">{t.general.runningSince(agent?.name ?? t.general.aBot, lasting(program.seconds))}</span>
           </span>
           <Button

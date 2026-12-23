@@ -214,11 +214,17 @@ async fn a_restart_waits_for_the_bots_unless_it_is_wanted_at_once() -> Result<()
     tab.done(create(&new_id(), &nina, "use bash make")).await?;
     tab.workspace_where(|it| it["requests"][0]["approval"]["command"] == "make")
         .await?;
+    // One waits for the person, and another talks on: only that one is waited for.
+    let talking = new_id();
+    tab.done(create(&talking, &nina, "slow")).await?;
+    tab.until(|frame| frame["type"] == "text" && frame["conversationId"] == talking.as_str())
+        .await?;
 
     let told = tab
         .general(json!({"type": "restart", "atOnce": false}))
         .await?;
 
+    assert_eq!(told["atWork"].as_array().map(Vec::len), Some(1), "{told}");
     assert_eq!(told["atWork"][0]["agentId"], nina.as_str());
     assert_eq!(told["program"]["busy"], "restarting");
     let early = timeout(Duration::from_secs(1), &mut asked).await;
