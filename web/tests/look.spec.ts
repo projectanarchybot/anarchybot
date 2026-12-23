@@ -465,7 +465,10 @@ const screens: Screen[] = [
     { name: 'tablet-regras', size: tablet },
   ].map((screen): Screen => ({ ...screen, path: '/?scene=rules#/rotinas/passagem', setup: atDrawingHour, prepare: form })),
   { name: 'celular-regras', path: '/?scene=rules#/rotinas/passagem', size: phone, setup: atDrawingHour, prepare: rulesShown },
-  { name: 'celular-retomadas', path: '/?scene=rules#/rotinas', size: phone, setup: atDrawingHour, prepare: waitsShown },
+  ...[
+    { name: 'retomadas', size: undefined },
+    { name: 'celular-retomadas', size: phone },
+  ].map((screen): Screen => ({ ...screen, path: '/?scene=rules#/rotinas', setup: atDrawingHour, prepare: waitsShown })),
   // Who comes back after long, and what is offered once something is linked.
   ...[
     { name: 'voltar', path: '/?scene=away', prepare: appears('heading', 'Continuo com as rotinas?') },

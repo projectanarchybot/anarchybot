@@ -72,7 +72,7 @@
 
   const routeId = $derived(app.route.page === 'email' ? app.route.id : undefined)
   /** On a wide screen, the first reply that waits is open until it is closed. */
-  const chosen = $derived(routeId ?? (narrow.current || closed ? undefined : groups.ready[0]?.draft.id))
+  const chosen = $derived(routeId ?? (narrow.current || closed || offering ? undefined : groups.ready[0]?.draft.id))
   // Opening a message answers the offer too.
   $effect(() => {
     if (routeId !== undefined && routeId !== LINK_ID) offering = false
@@ -293,7 +293,7 @@
 {:else}
   {@render page()}
   {#if !narrow.current}
-    {#if offering && routeId === undefined}
+    {#if offering && chosen === undefined}
       <LinkedOffers app="email" {workspace} class="w-80 wide:w-110" ondone={() => (offering = false)} />
     {:else if subject !== undefined && chosen !== undefined}
       <Letter {subject} {message} {menu} back={EMAIL} onclose={close} {reply} />
