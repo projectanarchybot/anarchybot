@@ -133,6 +133,23 @@ pub fn open_in_browser(address: &str) -> io::Result<()> {
         .map(drop)
 }
 
+/// Here the installer offers it, and Windows turns it on and off.
+///
+/// # Errors
+///
+/// Always.
+pub fn autostart(
+    _on: bool,
+    _program: &Path,
+    _start: &[OsString],
+    _stop: &[OsString],
+) -> io::Result<()> {
+    Err(io::Error::new(
+        io::ErrorKind::Unsupported,
+        "on Windows, the installer offers to start with it",
+    ))
+}
+
 /// The program of Tailscale: in `PATH`, or where its installer puts it.
 #[must_use]
 pub fn tailscale() -> Option<PathBuf> {

@@ -60,6 +60,26 @@ jobs:
         run: |
           fsutil 8dot3name set C: 0
           "PATH=$env:PATH;C:\Program Files\Git\usr\bin" >> $env:GITHUB_ENV
+      # A certificate authority of the ACME protocol on this machine, for the tests of HTTPS.
+      - name: Pebble
+        shell: bash
+        run: |
+          case "$RUNNER_OS" in
+            Windows)
+              asset=pebble-windows-amd64.zip
+              sum=1c1daa3fc386cef5e37ad25e8fbb08d0b5d90a39d07aa23543a2d713fc2a2f1a ;;
+            *)
+              asset=pebble-linux-amd64.tar.gz
+              sum=7e33cf3e426b67e9e647c44e8cc91683caa8ab331f7a99e5e27fcee291c4c7e2 ;;
+          esac
+          folder=$(mktemp -d)
+          cd "$folder"
+          curl -sSfLO "https://github.com/letsencrypt/pebble/releases/download/v2.10.3/$asset"
+          echo "$sum  $asset" | sha256sum --check
+          if [[ $asset == *.zip ]]; then unzip -q "$asset"; else tar -xzf "$asset"; fi
+          program=$(find "$folder" -type f \( -name pebble -o -name pebble.exe \))
+          if [[ $RUNNER_OS == Windows ]]; then program=$(cygpath -w "$program"); fi
+          echo "PEBBLE=$program" >> "$GITHUB_ENV"
       - run: cargo test --workspace --locked --no-fail-fast
 
   measure:

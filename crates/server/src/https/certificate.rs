@@ -368,7 +368,7 @@ fn time(tag: u8, written: &[u8]) -> Option<SystemTime> {
     };
     let whole = format!("{century}{written}");
     let time = DateTime::strptime("%Y%m%d%H%M%SZ", whole).ok()?;
-    let time: Timestamp = time.to_zoned(TimeZone::UTC).ok()?.timestamp();
+    let time: Timestamp = TimeZone::UTC.to_timestamp(time).ok()?;
     Some(time.into())
 }
 

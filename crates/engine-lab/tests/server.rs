@@ -14,6 +14,8 @@ mod entering;
 mod files;
 #[path = "server/history.rs"]
 mod history;
+#[path = "server/https.rs"]
+mod https;
 #[path = "server/items.rs"]
 mod items;
 #[path = "server/memory.rs"]
@@ -28,6 +30,8 @@ mod oauth;
 mod people;
 #[path = "server/permissions.rs"]
 mod permissions;
+#[path = "server/places.rs"]
+mod places;
 #[path = "server/preview.rs"]
 mod preview;
 #[path = "server/projects.rs"]
@@ -64,7 +68,7 @@ use futures_util::{SinkExt, StreamExt};
 use serde_json::{Value, json};
 use tempfile::TempDir;
 use tokio::{
-    io::{AsyncReadExt, AsyncWriteExt},
+    io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt},
     net::TcpStream,
     time::timeout,
 };
@@ -169,6 +173,19 @@ async fn exchange(
     headers: &[(&str, &str)],
     body: &[u8],
 ) -> Result<Answer> {
+    let socket = TcpStream::connect(host).await?;
+    exchange_over(socket, host, method, path, headers, body).await
+}
+
+/// The same over a connection already made.
+async fn exchange_over(
+    mut socket: impl AsyncRead + AsyncWrite + Unpin,
+    host: &str,
+    method: &str,
+    path: &str,
+    headers: &[(&str, &str)],
+    body: &[u8],
+) -> Result<Answer> {
     let mut request = format!("{method} {path} HTTP/1.1\r\nConnection: close\r\n");
     if !headers.iter().any(|(name, _)| *name == "Host") {
         request.push_str(&format!("Host: {host}\r\n"));
@@ -180,7 +197,6 @@ async fn exchange(
         request.push_str(&format!("Content-Length: {}\r\n", body.len()));
     }
     request.push_str("\r\n");
-    let mut socket = TcpStream::connect(host).await?;
     socket.write_all(request.as_bytes()).await?;
     socket.write_all(body).await?;
     let mut answer = Vec::new();

@@ -5,7 +5,10 @@ use std::{
     ffi::OsString,
     io,
     path::{Path, PathBuf},
+    process::{Command, Stdio},
 };
+
+pub use super::autostart::autostart;
 
 /// What to run for a program given by name or path, with the arguments that go before the others.
 ///
@@ -57,6 +60,29 @@ pub fn browser(asked: Option<&Path>) -> Option<PathBuf> {
             .iter()
             .find_map(|name| find(Path::new(name)))
             .or_else(|| APPLICATIONS.iter().map(PathBuf::from).find_map(there)),
+    }
+}
+
+/// Opens an address or a file as a click on it would.
+///
+/// # Errors
+///
+/// Fails when the system cannot open it.
+pub fn open_in_browser(what: &str) -> io::Result<()> {
+    let opener = if cfg!(target_os = "macos") {
+        "open"
+    } else {
+        "xdg-open"
+    };
+    let opened = Command::new(opener)
+        .arg(what)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .status()?;
+    if opened.success() {
+        Ok(())
+    } else {
+        Err(io::Error::other(format!("{opener} could not open it")))
     }
 }
 

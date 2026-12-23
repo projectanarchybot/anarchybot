@@ -15,7 +15,7 @@ use anyhow::{Result, ensure};
 use instant_acme::LetsEncrypt;
 use rustls::pki_types::DnsName;
 
-pub(crate) use certificate::{Certificates, Problem, Report, current};
+pub(crate) use certificate::{Certificates, Report, current};
 pub(crate) use listen::{Ports, bind};
 
 /// How soon a certificate that was not had is asked for again, and files are looked at again.

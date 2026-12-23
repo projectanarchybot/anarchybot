@@ -1,22 +1,57 @@
-//! Being asked to end.
+//! Being asked to end: by the signals of the system, which another run of this program sends to
+//! the server whose number is kept in the data folder.
 
-use std::{io, path::Path};
-
-use tokio::signal::{
-    self,
-    unix::{SignalKind, signal},
+use std::{
+    fs::{self, File, OpenOptions},
+    io::{self, Write},
+    path::Path,
+    process,
+    time::Duration,
 };
 
-/// What a server waits on to end. Here it is the signals of the system, with nothing to prepare.
+use nix::{
+    sys::signal::{Signal, kill},
+    unistd::Pid,
+};
+use tokio::{
+    signal::{
+        self,
+        unix::{SignalKind, signal},
+    },
+    time::sleep,
+};
+
+use super::files;
+
+/// Holds the number of the server of a data folder, locked while it runs.
+const RUNNING: &str = "server.pid";
+/// How often it is looked whether the server is gone, and how many times.
+const LOOK_EVERY: Duration = Duration::from_millis(100);
+const LOOKS: u32 = 600;
+
+/// What a server waits on to end.
 #[derive(Debug)]
-pub struct Stop;
+pub struct Stop(File);
 
 impl Stop {
+    /// Keeps where to reach the server of `data`.
+    ///
     /// # Errors
     ///
-    /// Never fails.
-    pub fn listen(_data: &Path) -> io::Result<Self> {
-        Ok(Self)
+    /// Fails when nothing can be written there.
+    pub fn listen(data: &Path) -> io::Result<Self> {
+        files::create_private_folder(data)?;
+        let mut file = files::private_options()
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(data.join(RUNNING))?;
+        // Held by another server of the same data, this one is refused when it opens the data.
+        if file.try_lock().is_ok() {
+            file.set_len(0)?;
+            write!(file, "{}", process::id())?;
+        }
+        Ok(Self(file))
     }
 
     /// Waits until the program is asked to end: `SIGINT` or `SIGTERM`.
@@ -32,6 +67,56 @@ impl Stop {
         }
     }
 
-    /// Keeps whoever asked waiting until this program is gone.
-    pub fn keep_until_exit(self) {}
+    /// Keeps whoever asked waiting until this program is gone: the system frees the lock then.
+    pub fn keep_until_exit(self) {
+        std::mem::forget(self.0);
+    }
+}
+
+/// Asks the server of `data` to end and waits until it has. `false` when none is running.
+///
+/// # Errors
+///
+/// Fails when it cannot be asked, or does not end.
+pub async fn ask_to_stop(data: &Path) -> io::Result<bool> {
+    let kept = data.join(RUNNING);
+    let file = match OpenOptions::new().write(true).open(&kept) {
+        Ok(file) => file,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(false),
+        Err(error) => return Err(error),
+    };
+    let mut asked = false;
+    for _ in 0..LOOKS {
+        // Free when no server holds it: what is written there is of one that is gone.
+        if file.try_lock().is_ok() {
+            return Ok(asked);
+        }
+        // Empty for the moment between the lock and the writing.
+        if !asked && let Ok(number) = fs::read_to_string(&kept)?.parse() {
+            kill(Pid::from_raw(number), Signal::SIGTERM)?;
+            asked = true;
+        }
+        sleep(LOOK_EVERY).await;
+    }
+    Err(io::Error::new(
+        io::ErrorKind::TimedOut,
+        "the server did not end",
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use anyhow::{Result, ensure};
+
+    use super::*;
+
+    #[tokio::test]
+    async fn only_a_running_server_is_asked_to_end() -> Result<()> {
+        let data = tempfile::tempdir()?;
+        ensure!(!ask_to_stop(data.path()).await?, "nothing was started");
+        drop(Stop::listen(data.path())?);
+
+        ensure!(!ask_to_stop(data.path()).await?, "the server is gone");
+        Ok(())
+    }
 }
