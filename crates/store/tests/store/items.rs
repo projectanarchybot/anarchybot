@@ -219,3 +219,32 @@ async fn a_conversation_is_undone_but_not_what_changed_since() -> Result<()> {
     assert_eq!(things.titles(ana, None).await?, ["depois"]);
     Ok(())
 }
+
+#[tokio::test]
+async fn only_what_was_done_since_a_moment_is_found() -> Result<()> {
+    let things = things()?;
+    let before = things.add(None, "antes").await?;
+    let after = things.add(None, "depois").await?;
+    for (id, done_at) in [(&before, AT - 1), (&after, AT)] {
+        things
+            .change(Some(PersonId::owner()), id, move |item| {
+                item.map(|item| Item {
+                    done_at: Some(done_at),
+                    ..item
+                })
+            })
+            .await?;
+    }
+
+    let filter = ItemFilter {
+        done_since: Some(AT),
+        ..ItemFilter::default()
+    };
+    let found = things.store.items(Some(PersonId::owner()), filter).await?;
+
+    assert_eq!(
+        found.iter().map(|item| &item.title).collect::<Vec<_>>(),
+        ["depois"]
+    );
+    Ok(())
+}

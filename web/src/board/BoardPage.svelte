@@ -1,0 +1,199 @@
+<script lang="ts">
+  import { choosable } from '../lib/agents'
+  import { narrow, useApp } from '../lib/app.svelte'
+  import { Asking } from '../lib/asking.svelte'
+  import { latest } from '../lib/latest.svelte'
+  import type { Agent, Item, Stage, Workspace } from '../lib/protocol'
+  import { BOARD, NEW_TASK_ID, taskHref } from '../lib/route'
+  import { t } from '../lib/page-texts'
+  import SectionPage from '../SectionPage.svelte'
+  import AddLink from '../ui/AddLink.svelte'
+  import Alert from '../ui/Alert.svelte'
+  import Bot from '../ui/Bot.svelte'
+  import Button from '../ui/Button.svelte'
+  import Confirm from '../ui/Confirm.svelte'
+  import WindowedList from '../ui/WindowedList.svelte'
+  import { planMove, STAGES } from './board'
+  import Card from './Card.svelte'
+  import Column from './Column.svelte'
+  import { loadBoard } from './load'
+  import { STAGE_CHOSEN } from './look'
+  import PickDialog from './PickDialog.svelte'
+  import TaskDialog from './TaskDialog.svelte'
+
+  type Props = { workspace: Workspace }
+  let { workspace }: Props = $props()
+
+  const app = useApp()
+  const doing = new Asking()
+
+  const rev = $derived(workspace.itemsRev)
+  const cards = latest(() => {
+    void rev
+    return () => loadBoard(app, Date.now())
+  })
+  const bots = $derived(choosable(workspace.agents))
+
+  /** Whose cards are shown; without one, everybody's. */
+  let only = $state<string>()
+  let chosen = $state<Stage>()
+  /** What is asked of the person before a card goes on. */
+  let picking = $state<{ item: Item; start: boolean }>()
+  let removing = $state<Item>()
+  let refused = $state<string>()
+  /** What a screen reader is told of what moved. */
+  let told = $state('')
+  /** The title an example begins a new task with. */
+  let example = $state('')
+
+  const shown = $derived((cards.value ?? []).filter((item) => only === undefined || item.agentId === only))
+  const columns = $derived(
+    Object.fromEntries(STAGES.map((stage) => [stage, shown.filter((item) => item.stage === stage)])) as Record<Stage, Item[]>,
+  )
+  const stage = $derived(chosen ?? (columns.waiting.length > 0 ? 'waiting' : 'todo'))
+
+  const route = $derived(app.route.page === 'board' ? app.route.id : undefined)
+  const changed = $derived(cards.value?.find((item) => item.id === route))
+  const close = () => (location.hash = BOARD)
+
+  async function start(item: Item, bot?: Agent) {
+    refused = undefined
+    await doing.run(async () => {
+      if (bot) await app.ask({ type: 'saveItem', item: { id: item.id, agent: bot.name, version: item.version } })
+      await app.ask({ type: 'startItem', id: item.id })
+      told = t.board.moved(item.title, t.board.columns.doing)
+    })
+  }
+
+  function move(id: string, to: Stage, before?: string) {
+    const item = cards.value?.find((one) => one.id === id)
+    if (!item || !app.participates) return
+    refused = undefined
+    const plan = planMove(item, to, before)
+    if (plan.kind === 'repeats') refused = t.board.repeats
+    else if (plan.kind === 'start') {
+      if (item.agentId === undefined) picking = { item, start: true }
+      else void start(item)
+    } else if (plan.kind === 'move') {
+      void doing.run(async () => {
+        await app.ask({ type: 'moveItem', id, stage: plan.stage, before: plan.before })
+        told = t.board.moved(item.title, t.board.columns[plan.stage])
+      })
+    }
+  }
+
+  function pick(item: Item) {
+    refused = item.repeat ? t.board.repeats : undefined
+    if (!item.repeat) picking = { item, start: false }
+  }
+
+  function picked(bot: Agent) {
+    const asked = picking
+    picking = undefined
+    if (!asked) return
+    if (asked.start) void start(asked.item, bot)
+    else void doing.run(() => app.ask({ type: 'saveItem', item: { id: asked.item.id, agent: bot.name, version: asked.item.version } }))
+  }
+
+  function begin(title: string) {
+    example = title
+    location.hash = taskHref(NEW_TASK_ID)
+  }
+</script>
+
+{#snippet add()}
+  <!-- Whoever only reads adds nothing. -->
+  {#if app.participates}<AddLink label={t.board.add} href={taskHref(NEW_TASK_ID)} />{/if}
+{/snippet}
+
+{#snippet card(item: Item)}
+  <Card {workspace} {item} column={columns[item.stage ?? 'todo']} onmove={move} onpick={pick} onremove={(one) => (removing = one)} />
+{/snippet}
+
+<!-- A board with nothing at all shows how to begin. -->
+{#snippet examples()}
+  {#if cards.value?.length === 0 && app.participates}
+    <ul class="flex flex-col gap-2" aria-label={t.board.examplesTitle}>
+      {#each t.board.examples as title (title)}
+        <li class="flex items-center gap-3 rounded-[20px] border border-line bg-card p-4">
+          <span class="min-w-0 flex-1 text-15 font-medium">{title}</span>
+          <Button class="h-10 px-4" aria-label={t.board.useNamed(title)} onclick={() => begin(title)}>{t.board.use}</Button>
+        </li>
+      {/each}
+    </ul>
+  {/if}
+{/snippet}
+
+<SectionPage app="quadro" aside={add} close>
+  <div class="flex h-full min-h-0 flex-col gap-3.5 mid:-mx-2 mid:-mb-2 mid:h-[calc(100%+8px)] mid:gap-4.5">
+    <p class="sr-only" aria-live="polite">{told}</p>
+    {#if cards.failure ?? doing.failure ?? refused}<Alert>{cards.failure ?? doing.failure ?? refused}</Alert>{/if}
+    {#if narrow.current}
+      <div class="flex flex-none gap-1.5" role="group" aria-label={t.board.columnsName}>
+        {#each STAGES as one (one)}
+          <button
+            type="button"
+            class={['flex h-14 flex-1 flex-col items-center justify-center rounded-[18px]', stage === one ? STAGE_CHOSEN[one] : 'surface']}
+            aria-pressed={stage === one}
+            aria-label="{t.board.columns[one]}, {columns[one].length}"
+            onclick={() => (chosen = one)}
+          >
+            <span class="text-[17px] leading-[22px] font-semibold tabular-nums">{columns[one].length}</span>
+            <span class={['text-12 font-medium', stage !== one && 'text-muted']}>{t.board.short[one]}</span>
+          </button>
+        {/each}
+      </div>
+      <p class="flex-none text-muted">{t.board.hints[stage]}</p>
+      <WindowedList items={columns[stage]} label={t.board.columns[stage]} gap={14} row={card} after={stage === 'todo' ? examples : undefined} />
+    {:else}
+      <div class="flex flex-none gap-2 overflow-x-auto p-0.5 mid:px-2" role="group" aria-label={t.board.filter}>
+        <button
+          type="button"
+          class={['h-11 flex-none rounded-full px-4 font-medium', only === undefined ? 'bg-strong text-on-strong' : 'border border-line']}
+          aria-pressed={only === undefined}
+          onclick={() => (only = undefined)}
+        >
+          {t.board.all}
+        </button>
+        {#each bots as bot (bot.id)}
+          <button
+            type="button"
+            class={['flex h-11 flex-none items-center gap-2 rounded-full pr-3.5 pl-2 font-medium', only === bot.id ? 'bg-strong text-on-strong' : 'border border-line']}
+            aria-pressed={only === bot.id}
+            onclick={() => (only = only === bot.id ? undefined : bot.id)}
+          >
+            <Bot agent={bot} size={30} state={app.stateOf(bot.id)} />{bot.name}
+          </button>
+        {/each}
+      </div>
+      <div class="flex min-h-0 flex-1 gap-3">
+        {#each STAGES as one (one)}
+          <Column stage={one} items={columns[one]} {card} after={one === 'todo' ? examples : undefined} ondrop={(id) => move(id, one)} />
+        {/each}
+      </div>
+    {/if}
+  </div>
+</SectionPage>
+
+{#if route === NEW_TASK_ID && app.participates}
+  <TaskDialog {bots} title={example} onclose={() => ((example = ''), close())} />
+{:else if changed && app.participates}
+  {#key changed.id}<TaskDialog {bots} item={changed} onclose={close} />{/key}
+{/if}
+{#if picking}
+  <PickDialog {bots} submitLabel={picking.start ? t.board.start : t.board.choose} onclose={() => (picking = undefined)} onpick={picked} />
+{/if}
+{#if removing}
+  <Confirm
+    icon="trash"
+    title={t.form.removeTitle(removing.title)}
+    text={t.board.removeText}
+    confirmLabel={t.form.removeConfirm(removing.title)}
+    onconfirm={() => {
+      const id = removing!.id
+      removing = undefined
+      void doing.run(() => app.ask({ type: 'removeItem', id }))
+    }}
+    oncancel={() => (removing = undefined)}
+  />
+{/if}

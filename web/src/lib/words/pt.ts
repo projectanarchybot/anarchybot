@@ -16,6 +16,8 @@ const pt = {
   apps: {
     inicio: 'Início',
     conversas: 'Conversas',
+    quadro: 'Quadro',
+    automacoes: 'Automações',
     rotinas: 'Rotinas',
     fluxos: 'Fluxos',
     apps: 'Apps',

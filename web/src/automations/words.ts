@@ -1,0 +1,11 @@
+import { dayOf, timeOfDay } from '../lib/format'
+import { t } from '../lib/page-texts'
+import type { AutomationRun } from '../lib/protocol'
+
+export const moment = (at: number, now: number): string => t.automations.moment(dayOf(at, now), timeOfDay(at))
+
+export function reasonOf({ reason }: AutomationRun, engine: string): string {
+  // Only the reasons that have words of their own: what a tool said by itself is in the conversation.
+  if (!reason || reason === 'other') return t.automations.unknownReason
+  return t.pill.failure[reason](engine)
+}

@@ -6,7 +6,7 @@
   import Icon from '../ui/Icon.svelte'
 
   const app = useApp()
-  const tabs: AppKey[] = ['inicio', 'conversas', 'rotinas', 'apps']
+  const tabs: AppKey[] = ['inicio', 'conversas', 'quadro', 'apps']
   // What is reached from the page of apps is marked there.
   const current = $derived.by(() => {
     const key = appOfPage(app.route.page)?.key

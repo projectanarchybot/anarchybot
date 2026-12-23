@@ -1,0 +1,78 @@
+import { expect, test, type Page } from '@playwright/test'
+
+const press = (page: Page, name: string) => page.getByRole('button', { name, exact: true }).click()
+const inList = (page: Page, name: string) => page.getByRole('main').getByRole('link', { name: new RegExp(name) })
+const title = (page: Page) => page.getByRole('textbox', { name: 'Nome da automação' })
+
+async function open(page: Page) {
+  await page.goto('/?scene=day#/conversas')
+  await page.getByRole('link', { name: 'Automações' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Automações' })).toBeVisible()
+}
+
+test('an automation is made from an example, saved, tested and removed', async ({ page }) => {
+  await open(page)
+  await press(page, 'Usar: Marcam uma reunião')
+  await expect(title(page)).toHaveValue('Marcam uma reunião')
+  await press(page, 'Salvar')
+  await expect(inList(page, 'Marcam uma reunião')).toHaveAttribute('aria-current', 'page')
+
+  await press(page, 'Testar')
+  await expect(page.getByRole('link', { name: 'Ver', exact: true })).toBeVisible()
+
+  await press(page, 'Mais sobre Quando')
+  await press(page, 'Apagar automação')
+  await page.getByRole('dialog').getByRole('button', { name: 'Apagar automação' }).click()
+  await expect(inList(page, 'Marcam uma reunião')).toHaveCount(0)
+})
+
+test('the words of the sentence are changed and kept', async ({ page }) => {
+  await open(page)
+  await inList(page, 'Chega e-mail da escola').click()
+  await page.getByRole('textbox', { name: 'De quem' }).fill('Direção')
+  await press(page, 'Outro bot')
+  await page.getByRole('textbox', { name: 'O que o bot faz' }).nth(1).fill('anota na agenda')
+  await press(page, 'Salvar')
+  await inList(page, 'Mando foto de um recibo').click()
+  await inList(page, 'Chega e-mail da escola').click()
+  await expect(page.getByRole('textbox', { name: 'De quem' })).toHaveValue('Direção')
+  await expect(page.getByRole('textbox', { name: 'O que o bot faz' }).nth(1)).toHaveValue('anota na agenda')
+})
+
+test('an automation is turned off in the list, and a proposal is accepted', async ({ page }) => {
+  await open(page)
+  const on = page.getByRole('switch', { name: 'Ligar Mando foto de um recibo' })
+  await on.click()
+  await expect(on).not.toBeChecked()
+
+  await inList(page, 'Lembrar do que atrasou').click()
+  await press(page, 'Ligar')
+  await expect(page.getByRole('switch', { name: 'Ligar Lembrar do que atrasou' })).toBeChecked()
+})
+
+test('why the last time did not work is said', async ({ page }) => {
+  await open(page)
+  await inList(page, 'Chega e-mail da escola').click()
+  await page.getByRole('button', { name: /Funcionou 12 vezes/ }).click()
+  await expect(page.getByRole('dialog', { name: 'Últimas vezes' })).toContainText('O limite de uso acabou')
+})
+
+test('what was not saved is only lost when the person says so', async ({ page }) => {
+  await open(page)
+  await inList(page, 'Chega e-mail da escola').click()
+  await title(page).fill('Outro nome')
+  await inList(page, 'Mando foto de um recibo').click()
+  const question = page.getByRole('dialog', { name: 'Descartar as mudanças?' })
+  await question.getByRole('button', { name: 'Continuar editando' }).click()
+  await expect(title(page)).toHaveValue('Outro nome')
+})
+
+test('on a phone an automation opens on a screen of its own', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/?scene=day#/automacoes')
+  await inList(page, 'Chove na hora de sair').click()
+  await expect(title(page)).toHaveValue('Chove na hora de sair')
+  await expect(page.getByRole('heading', { level: 1, name: 'Automações' })).toHaveCount(0)
+  await page.getByRole('link', { name: 'Voltar' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Automações' })).toBeVisible()
+})

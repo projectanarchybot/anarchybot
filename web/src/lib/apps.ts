@@ -4,11 +4,13 @@
  */
 import type { IconName } from '../ui/icons'
 import type { AgentColor } from './protocol'
-import { APPS, AGENTS, CHATS, FLOWS, MEMORY, panelHref, ROUTINES, settingsHref, SKILLS, USAGE, type Route } from './route'
+import { APPS, AGENTS, AUTOMATIONS, BOARD, CHATS, FLOWS, MEMORY, panelHref, ROUTINES, settingsHref, SKILLS, USAGE, type Route } from './route'
 
 export type AppKey =
   | 'inicio'
   | 'conversas'
+  | 'quadro'
+  | 'automacoes'
   | 'rotinas'
   | 'fluxos'
   | 'apps'
@@ -39,7 +41,9 @@ export type AppEntry = {
 export const apps: readonly AppEntry[] = [
   { key: 'inicio', icon: 'house', group: 'fixed', href: '#/', pages: ['home'] },
   { key: 'conversas', icon: 'messageCircle', color: 'green', group: 'fixed', href: CHATS, pages: ['chats', 'conversation', 'browser', 'folder'] },
+  { key: 'quadro', icon: 'squareKanban', color: 'violet', group: 'work', href: BOARD, pages: ['board'], starts: true },
   { key: 'rotinas', icon: 'alarmClock', color: 'blue', group: 'work', href: ROUTINES, pages: ['routines'], starts: true },
+  { key: 'automacoes', icon: 'zap', color: 'orange', group: 'work', href: AUTOMATIONS, pages: ['automations'], starts: true },
   { key: 'fluxos', icon: 'waypoints', color: 'pink', group: 'work', href: FLOWS, pages: ['flows'], starts: true },
   { key: 'sobre', icon: 'bookHeart', color: 'pink', group: 'life', href: MEMORY, pages: ['memory'] },
   { key: 'agentes', icon: 'users', color: 'violet', group: 'more', href: AGENTS, pages: ['agents'], advanced: true, starts: true },

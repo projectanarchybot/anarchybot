@@ -585,6 +585,7 @@ impl Session {
                 done,
                 stage,
                 agent_id,
+                done_since,
                 page,
             } => {
                 let filter = ItemFilter {
@@ -596,6 +597,7 @@ impl Session {
                     done,
                     stage,
                     agent_id,
+                    done_since,
                     ..ItemFilter::default()
                 };
                 let items = core.items(self.sight(), filter, page).await?;

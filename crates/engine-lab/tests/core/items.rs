@@ -239,3 +239,22 @@ async fn a_dragged_card_takes_its_place_without_touching_the_others() -> Result<
     assert_eq!(read(&team, &ids[0]).await?.stage, Some(Stage::Todo));
     Ok(())
 }
+
+#[tokio::test]
+async fn taking_a_card_from_its_agent_stops_the_turn() -> Result<()> {
+    let (team, nina) = team_of_one(Engine::Claude, 4).await?;
+    let id = card(&team, "wait").await?;
+    let mut events = team.core.watch();
+    start(&team, &id).await?;
+    until_answering(&mut events, &nina).await?;
+
+    team.core
+        .move_item(PersonId::owner(), id.clone(), Stage::Todo, None)
+        .await?;
+
+    events_until(&mut events, |event| matches!(event, Event::Closed { .. })).await?;
+    let card = read(&team, &id).await?;
+    // Where the person put it, with nothing said about a work that did not finish.
+    assert_eq!((card.stage, card.reason), (Some(Stage::Todo), None));
+    Ok(())
+}

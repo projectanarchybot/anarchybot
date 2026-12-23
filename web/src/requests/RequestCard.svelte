@@ -1,14 +1,12 @@
 <script lang="ts">
-  import AnswerButtons from '../conversation/AnswerButtons.svelte'
   import { asking, sends } from '../conversation/describe'
   import { narrow, useApp } from '../lib/app.svelte'
   import { now } from '../lib/clock.svelte'
   import { minutesUntil } from '../lib/format'
   import type { Request } from '../lib/protocol'
-  import { conversationHref } from '../lib/route'
   import { t } from '../lib/page-texts'
   import Bot from '../ui/Bot.svelte'
-  import Button from '../ui/Button.svelte'
+  import RequestAnswer from './RequestAnswer.svelte'
 
   /** `first` is the one that has waited the longest, drawn to be answered before the others. */
   type Props = { request: Request; first: boolean }
@@ -22,7 +20,6 @@
   const agent = $derived(app.agent(request.agentId))
   const approval = $derived(request.approval)
   const out = $derived(sends(approval))
-  const step = $derived(approval.kind === 'step')
   const minutes = $derived(minutesUntil(approval.expiresAt, now()))
   const left = $derived(minutes < SOON ? t.requests.expiresIn(minutes) : undefined)
   const under = $derived.by(() => {
@@ -33,22 +30,7 @@
   // What will be done is read before saying yes: a phone leaves out only the reason.
   const what = $derived(out ? approval.command : (approval.command ?? approval.target))
   const why = $derived(narrow.current ? undefined : approval.reason)
-
-  async function openConversation(toWrite = false) {
-    // A conversation is shown under its own project.
-    await app.changeProject(request.projectId)
-    app.wantsToWrite = toWrite
-    location.hash = conversationHref(request.conversationId)
-  }
 </script>
-
-{#snippet other()}
-  {#if narrow.current}
-    <Button class="h-12 flex-1" onclick={() => void openConversation()}>{t.requests.read}</Button>
-  {:else}
-    <Button class="h-11 flex-1" onclick={() => void openConversation(true)}>{t.requests.change}</Button>
-  {/if}
-{/snippet}
 
 <article class={['card', first && 'first']} aria-labelledby={id}>
   <div class="flex items-center gap-3">
@@ -67,15 +49,7 @@
     </div>
   {/if}
 
-  <AnswerButtons
-    {approval}
-    conversationId={request.conversationId}
-    home={{
-      allow: out ? t.send : step ? t.goOn : t.authorize,
-      refuse: out ? t.requests.dontSend : step ? t.stopHere : t.requests.dontAuthorize,
-      other,
-    }}
-  />
+  <RequestAnswer {request} />
 </article>
 
 <style>

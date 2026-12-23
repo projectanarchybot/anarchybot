@@ -1,12 +1,14 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte'
   import { hangUnder } from './hang'
   import IconButton from './IconButton.svelte'
   import type { IconSource } from './icons'
   import Popover from './Popover.svelte'
 
   type Item = { name: string; danger?: boolean; chosen: () => void }
-  type Props = { label: string; size?: number; icon?: IconSource; iconSize?: number; items: Item[] }
-  let { label, size = 40, icon = 'ellipsis', iconSize, items }: Props = $props()
+  /** `trigger` draws the button in place of the usual one; it opens the menu of the id it is given. */
+  type Props = { label: string; size?: number; icon?: IconSource; iconSize?: number; items: Item[]; trigger?: Snippet<[string]> }
+  let { label, size = 40, icon = 'ellipsis', iconSize, items, trigger }: Props = $props()
 
   const id = $props.id()
 
@@ -21,8 +23,12 @@
 </script>
 
 <!-- What can be done with one line of a list, or added under a title, behind one button. -->
-<span class="flex flex-none" bind:this={opener}>
-  <IconButton {icon} {label} {size} {iconSize} popovertarget={id} />
+<span class={['flex', trigger ? 'min-w-0' : 'flex-none']} bind:this={opener}>
+  {#if trigger}
+    {@render trigger(id)}
+  {:else}
+    <IconButton {icon} {label} {size} {iconSize} popovertarget={id} />
+  {/if}
 </span>
 <Popover
   {id}

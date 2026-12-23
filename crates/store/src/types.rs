@@ -366,6 +366,21 @@ text_enums! {
     AttachmentKind { Image = "image", Text = "text", Other = "other" }
 }
 
+impl FailureKind {
+    /// As the screens are told it.
+    #[must_use]
+    pub fn told(self) -> &'static str {
+        match self {
+            Self::SignedOut => "signedOut",
+            Self::QuotaExceeded => "quotaExceeded",
+            Self::Overloaded => "overloaded",
+            Self::ContextFull => "contextFull",
+            Self::ServerStopped => "serverStopped",
+            Self::Other => "other",
+        }
+    }
+}
+
 /// Orders the turns, and never repeats.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct TurnId(pub(crate) i64);

@@ -3,27 +3,42 @@ import type { Automation, AutomationQuestion } from '../protocol'
 import { at, yesterday } from './data'
 import { replaced, without } from './settings'
 
-export const demoAutomations: Automation[] = [
+/** What the approved drawing shows. */
+export const drawnAutomations: Automation[] = [
   {
-    id: 'recibos',
-    name: 'Guardar recibos',
-    event: 'file_arrived',
-    with: { type: 'image' },
-    onlyIf: { kind: 'sentence', text: 'a foto é de um recibo' },
-    steps: [{ agentId: 'nina', task: 'Anote o valor e a data nas contas.', wait: false }],
+    id: 'escola',
+    name: 'Chega e-mail da escola',
+    event: 'mail_arrived',
+    with: { from: 'Escola do Théo' },
+    onlyIf: { kind: 'sentence', text: 'o assunto falar de passeio ou reunião' },
+    steps: [{ agentId: 'ivo', task: 'resume e avisa', wait: false }],
     ask: 'outside',
     on: true,
     projectId: 'agenda',
-    times: 2,
-    lastAt: at(9, 0),
-    runs: [{ at: at(9, 0), state: 'done', conversationId: 'agenda' }, { at: yesterday(18), state: 'skipped' }],
+    times: 12,
+    lastAt: at(9, 30),
+    runs: [
+      { at: at(9, 30), state: 'done', conversationId: 'agenda' },
+      { at: yesterday(18), state: 'failed', reason: 'quotaExceeded', conversationId: 'agenda' },
+    ],
   },
+  drawn('recibos', 'Mando foto de um recibo', 'tobias', 'anota o gasto', true, { event: 'file_arrived', with: { type: 'image' } }),
+  drawn('chuva', 'Chove na hora de sair', 'nina', 'avisa 1 hora antes', true, { event: 'event_soon', with: { before: '60' } }),
+  drawn('voo', 'O voo fica mais barato', 'rui', 'manda o link', false, { event: 'mail_arrived', with: { from: 'passagens' } }),
+]
+
+function drawn(id: string, name: string, agentId: string, task: string, on: boolean, when: Pick<Automation, 'event' | 'with'>): Automation {
+  return { id, name, ...when, steps: [{ agentId, task, wait: false }], ask: 'outside', on, projectId: 'agenda', times: 0, runs: [] }
+}
+
+export const demoAutomations: Automation[] = [
+  ...drawnAutomations,
   {
     id: 'atrasadas',
     name: 'Lembrar do que atrasou',
     event: 'item_late',
     with: { kind: 'bill' },
-    steps: [{ agentId: 'ivo', task: 'Diga o que venceu e quanto é.', wait: false }],
+    steps: [{ agentId: 'ivo', task: 'diz o que venceu e quanto é', wait: false }],
     ask: 'always',
     on: false,
     proposed: true,

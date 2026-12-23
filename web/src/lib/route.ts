@@ -9,6 +9,10 @@ export type Route =
   | { page: 'agents'; id?: string; suggestedName?: string }
   /** `id` is absent on the list alone and `NEW_ROUTINE_ID` on the form of a new one. */
   | { page: 'routines'; id?: string }
+  /** The board: `id` is a task being changed, `NEW_TASK_ID` a new one. */
+  | { page: 'board'; id?: string }
+  /** `id` is absent on the list alone and `NEW_AUTOMATION_ID` on the form of a new one. */
+  | { page: 'automations'; id?: string }
   /** Beside the routines: `id` is absent on the list alone and `NEW_FLOW_ID` on a new one. */
   | { page: 'flows'; id?: string }
   /** `id` is a page and `NEW_PAGE_ID` the form of a new one; `notes` is the agent whose notes are shown. */
@@ -42,6 +46,10 @@ export const ROUTINES = '#/rotinas'
 export const NEW_ROUTINE_ID = 'nova'
 export const FLOWS = '#/fluxos'
 export const NEW_FLOW_ID = 'novo'
+export const BOARD = '#/quadro'
+export const NEW_TASK_ID = 'nova'
+export const AUTOMATIONS = '#/automacoes'
+export const NEW_AUTOMATION_ID = 'nova'
 export const MEMORY = '#/memoria'
 export const NEW_PAGE_ID = 'nova'
 export const SKILLS = '#/skills'
@@ -67,6 +75,8 @@ export const browserHref = (id: string): string => `#/navegador/${encodeURICompo
 export const folderHref = (id: string): string => `#/pasta/${encodeURIComponent(id)}`
 export const routineHref = (id: string): string => `${ROUTINES}/${encodeURIComponent(id)}`
 export const flowHref = (id: string): string => `${FLOWS}/${encodeURIComponent(id)}`
+export const taskHref = (id: string): string => `${BOARD}/${encodeURIComponent(id)}`
+export const automationHref = (id: string): string => `${AUTOMATIONS}/${encodeURIComponent(id)}`
 export const pageHref = (id: string): string => `${MEMORY}/${encodeURIComponent(id)}`
 export const notesHref = (agentId: string): string => `${MEMORY}/notas/${encodeURIComponent(agentId)}`
 /** The form of a new page, with the title a link was looking for. */
@@ -95,6 +105,10 @@ export function readRoute(hash: string): Route {
   if (routines) return { page: 'routines', id: routines[1] && decodeURIComponent(routines[1]) }
   const flows = /^#\/fluxos(?:\/(.+))?$/.exec(hash)
   if (flows) return { page: 'flows', id: flows[1] && decodeURIComponent(flows[1]) }
+  const board = /^#\/quadro(?:\/(.+))?$/.exec(hash)
+  if (board) return { page: 'board', id: board[1] && decodeURIComponent(board[1]) }
+  const automations = /^#\/automacoes(?:\/(.+))?$/.exec(hash)
+  if (automations) return { page: 'automations', id: automations[1] && decodeURIComponent(automations[1]) }
   const skills = /^#\/skills(?:\/([^/]+)(?:\/(abrir|mudar))?)?$/.exec(hash)
   if (skills) {
     const [, id, mode] = skills

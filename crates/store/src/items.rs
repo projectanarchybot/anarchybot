@@ -133,6 +133,8 @@ pub struct ItemFilter {
     pub done: Option<bool>,
     pub stage: Option<Stage>,
     pub agent_id: Option<AgentId>,
+    /// Only what was done from this moment on.
+    pub done_since: Option<i64>,
     pub limit: u32,
     pub offset: u32,
 }
@@ -199,7 +201,8 @@ pub struct Advance {
 
 impl Store {
     /// Puts a card where it was dragged to: `change` says what the item becomes, and it goes right
-    /// above `before`, or to the end of its stage.
+    /// above `before`, or to the end of its stage. Returns the work of a bot the card no longer
+    /// follows, for it to be stopped.
     ///
     /// # Errors
     ///
@@ -213,7 +216,7 @@ impl Store {
         author: Author,
         at: i64,
         change: impl FnOnce(Item) -> Result<Item, StoreError> + Send + 'static,
-    ) -> Result<(), StoreError> {
+    ) -> Result<Option<(ConversationId, AgentId)>, StoreError> {
         let write = move |connection: &Connection| {
             let current = seen(connection, sight.as_ref(), &id)?;
             let current = current.ok_or(StoreError::NotFound("item"))?;
@@ -227,8 +230,15 @@ impl Store {
                 None => None,
             };
             after.position = board::place(connection, &after, next.as_ref())?;
+            let followed = match (current.stage == after.stage, &current.conversation_id) {
+                (false, Some(conversation)) if board::follows(connection, &id)? => current
+                    .agent_id
+                    .clone()
+                    .map(|agent| (conversation.clone(), agent)),
+                _ => None,
+            };
             apply(connection, &id, Some(current), Some(after), &author, at)?;
-            Ok(())
+            Ok(followed)
         };
         self.writer.write(write).await
     }
@@ -529,6 +539,9 @@ fn find(
     }
     if let Some(agent) = &filter.agent_id {
         and("agent_id = ?", Sql::Text(agent.to_string()));
+    }
+    if let Some(since) = filter.done_since {
+        and("done_at >= ?", Sql::Integer(since));
     }
     // The cards of a stage go as they were placed.
     let order = match filter.stage {

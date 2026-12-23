@@ -15,6 +15,8 @@ const en: Words = {
   apps: {
     inicio: 'Home',
     conversas: 'Chats',
+    quadro: 'Board',
+    automacoes: 'Automations',
     rotinas: 'Routines',
     fluxos: 'Flows',
     apps: 'Apps',
