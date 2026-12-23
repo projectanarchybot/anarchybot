@@ -23,6 +23,8 @@
   // Only in a conversation that keeps nothing.
   const unkeptHeader = lazy(() => import('./UnkeptHeader.svelte'))
   const unkeptNotice = lazy(() => import('./UnkeptNotice.svelte'))
+  /** Messages in the page past which only what is near the screen is drawn. */
+  const LONG = 30
 </script>
 
 <script lang="ts">
@@ -41,6 +43,7 @@
   import LineCount from '../ui/LineCount.svelte'
   import Composer from './Composer.svelte'
   import { yesOrNo } from './describe'
+  import { loadLong } from './loadLong'
   import { Follower, whenNear } from './follow.svelte'
   import MessageRow from './MessageRow.svelte'
   import MoreMenu from './MoreMenu.svelte'
@@ -70,6 +73,11 @@
     conversation.activities.find((activity) => activity.state === 'working' || activity.state === 'waiting')?.agentId,
   )
   let when = $state<'now' | 'after'>('now')
+  /** The message the recap goes under; empty when it was not loaded. */
+  const recapAfter = $derived.by(() => {
+    const told = conversation.beside.recap
+    return told && (conversation.message(told.after)?.id ?? '')
+  })
 
   const follower = new Follower(() => untrack(() => conversation.messages[0]?.id))
 
@@ -229,8 +237,22 @@
                 <p class="text-center text-13 text-muted" {@attach whenNear(() => void app.loadOlder(conversation))}>{t.loadingOlder}</p>
               {/key}
             {/if}
+            {#if conversation.messages.length > LONG}
+              {#await loadLong() then { LongKeeping }}<LongKeeping {conversation} {follower} />{/await}
+            {/if}
+            {#if conversation.beside.from && !conversation.hasOlder}
+              {#await loadLong() then { CameFrom }}<CameFrom from={conversation.beside.from!} />{/await}
+            {/if}
+            <!-- Above what is new; above all that was loaded when that is all new. -->
+            {#snippet recap(after: string)}
+              {#if after === recapAfter}
+                {#await loadLong() then { Recap }}<Recap recap={conversation.beside.recap!} />{/await}
+              {/if}
+            {/snippet}
+            {@render recap('')}
             {#snippet messageRow(message: MessageView)}
               <MessageRow {conversation} {message} newest={message.id === newest} joined={joined.some((one) => one.approval.id === message.approval?.id)} />
+              {@render recap(message.id)}
             {/snippet}
             {#if conversation.calls.length > 0}
               {#await callThread() then { default: CallThread }}<CallThread {conversation} row={messageRow} />{/await}
@@ -280,6 +302,9 @@
             />
           {/await}
         </div>
+      {/if}
+      {#if conversation.beside.offer}
+        {#await loadLong() then { SubjectOffer }}<SubjectOffer {conversation} offer={conversation.beside.offer!} onleave={() => field?.focus()} />{/await}
       {/if}
       {#if app.participates}
         <Composer {conversation} bind:field onsend={send} onspeak={speak} onattach={attach} />

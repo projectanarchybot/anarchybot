@@ -5,7 +5,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::{
     Agent, AgentId, ConversationId, Engine, KeptBriefing, Line, StepKind, Store, StoreError, Usage,
-    Via, accounts, agents::agent, briefing, limits, spending, turns,
+    Via, accounts, agents::agent, briefing, limits, long, spending, turns,
 };
 
 /// Messages that stay word for word after a summary.
@@ -28,11 +28,21 @@ pub struct Resting {
     pub used_at: i64,
 }
 
+/// What a session left as it rested: notes for itself and, when it wrote them, two lines for
+/// the person.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Notes {
+    pub own: String,
+    pub recap: Option<String>,
+}
+
 /// What an agent takes up of a conversation that was summarized: its own notes, and word for word
 /// what was done, what the person answered and what they said.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Recalled {
     pub notes: String,
+    /// The notes are of the conversation this one was separated from.
+    pub carried: bool,
     pub done: Vec<(StepKind, String)>,
     /// The tool, on what, and whether the person allowed it.
     pub answered: Vec<(String, String, bool)>,
@@ -90,7 +100,7 @@ impl Store {
         conversation_id: ConversationId,
         agent_id: AgentId,
         used_at: i64,
-        notes: Option<String>,
+        notes: Option<Notes>,
         usage: Usage,
     ) -> Result<(), StoreError> {
         let change = move |connection: &Connection| {
@@ -113,15 +123,17 @@ impl Store {
                     usage.cost_usd
                 ],
             )?;
-            let Some(notes) = notes else {
+            let Some(Notes { own, recap }) = notes else {
                 return Ok(());
             };
             let sql = "UPDATE sessions SET session = '', summary = ?4, summary_upto = seen,
-                    rules = NULL, memory = NULL, heard_rules = NULL, heard_memory = NULL
+                    rules = NULL, memory = NULL, heard_rules = NULL, heard_memory = NULL,
+                    recap = ?5, recap_upto = (SELECT ifnull(max(seq), 0) FROM messages
+                        WHERE conversation_id = ?1)
                 WHERE conversation_id = ?1 AND agent_id = ?2 AND used_at = ?3
                     AND NOT EXISTS (SELECT 1 FROM turns
                         WHERE conversation_id = ?1 AND state IN ('queued', 'running'))";
-            connection.execute(sql, params![conversation_id, agent_id, used_at, notes])?;
+            connection.execute(sql, params![conversation_id, agent_id, used_at, own, recap])?;
             Ok(())
         };
         self.writer.write(change).await
@@ -248,6 +260,7 @@ pub(crate) fn recall(
     said.reverse();
     let recalled = Recalled {
         notes,
+        carried: false,
         done,
         answered,
         said,
@@ -264,7 +277,14 @@ pub(crate) fn from_the_start(
     until: i64,
 ) -> rusqlite::Result<(Vec<Line>, Option<Recalled>)> {
     let recalled = recall(connection, conversation_id, agent_id, asker)?;
-    let (recalled, after) = recalled.unzip();
+    let (mut recalled, after) = recalled.unzip();
+    if recalled.is_none() {
+        recalled = long::carried(connection, conversation_id)?.map(|notes| Recalled {
+            notes,
+            carried: true,
+            ..Recalled::default()
+        });
+    }
     let lines = turns::news(
         connection,
         conversation_id,

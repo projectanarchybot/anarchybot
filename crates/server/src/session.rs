@@ -11,9 +11,9 @@ use anarchy_core::{
     CoreError, NewAssistant, NewBot, OpenConversation, READY_BOTS, Request, Secret, Who,
 };
 use anarchy_store::{
-    AgentId, BrowserId, Choices, ConnectorId, ConversationId, Engine, ItemFilter, MessageId, Month,
-    Move, Profile, ProjectId, ProposalAnswer, ProviderId, PushSubscription, Role, RoutineId,
-    StoreError,
+    AgentId, BrowserId, Choices, ConnectorId, ConversationId, Engine, ItemFilter, LongView,
+    MessageId, Month, Move, Profile, ProjectId, ProposalAnswer, ProviderId, PushSubscription, Role,
+    RoutineId, StoreError,
 };
 use axum::extract::ws::{Utf8Bytes, close_code};
 use tokio_util::task::AbortOnDropHandle;
@@ -23,8 +23,8 @@ use crate::{
     hub::{Moment, Tab},
     oauth, roles, settings, talking,
     wire::{
-        CallAddress, Change, ClientTyped, Command, Conversation, Doing, Findings, Listed, Notice,
-        Older, Payload, Reason, Refusal, Shown, Stamped, Written, frame,
+        CallAddress, CameFrom, Change, ClientTyped, Command, Conversation, Doing, Findings, Listed,
+        Notice, Older, Payload, Reason, Recap, Refusal, Shown, Stamped, Topic, Written, frame,
     },
     workspace,
     workspace::summaries,
@@ -450,18 +450,37 @@ impl Session {
                     core.move_conversation(conversation_id.clone(), folder_id)
                         .await?;
                 }
-                // A message that had already arrived makes no conversation to show.
-                match self.show(&[conversation_id]).await {
-                    Err(error) if is_missing(&error) => {}
-                    shown => shown?,
-                }
+                self.show_made(conversation_id).await?;
             }
             Command::Send {
                 conversation_id,
                 message,
             } => {
                 core.spoke_from(conversation_id.clone(), Some(self.who.browser.clone()));
-                core.send(conversation_id, self.said(message)).await?;
+                core.send_typed(conversation_id, self.said(message)).await?;
+            }
+            Command::Topics { conversation_id } => {
+                let topics = core.topics(conversation_id).await?;
+                let topics = topics.into_iter().map(Topic::from).collect();
+                return Ok(Some(Payload::Topics(topics)));
+            }
+            Command::KeepHere {
+                conversation_id,
+                message_id,
+            } => {
+                let person = self.who.person.clone();
+                core.keep_here(conversation_id, message_id, person).await?;
+            }
+            Command::Separate {
+                conversation_id,
+                message_id,
+                new_conversation_id,
+            } => {
+                let to = new_conversation_id.clone();
+                let person = self.who.person.clone();
+                core.separate(conversation_id, message_id, to, person)
+                    .await?;
+                self.show_made(new_conversation_id).await?;
             }
             Command::Steer {
                 conversation_id,
@@ -1361,6 +1380,15 @@ impl Session {
         }
     }
 
+    /// Shows a conversation that was just asked for: a message that had already arrived makes
+    /// none.
+    async fn show_made(&self, id: ConversationId) -> Result<(), CoreError> {
+        match self.show(&[id]).await {
+            Err(error) if is_missing(&error) => Ok(()),
+            shown => shown,
+        }
+    }
+
     async fn show(&self, conversation_ids: &[ConversationId]) -> Result<(), CoreError> {
         loop {
             let moment = self.tab.hold(conversation_ids);
@@ -1369,13 +1397,16 @@ impl Session {
             let mut failed = Ok(());
             for id in conversation_ids {
                 let opened = match self.app.core.reach(&self.who.person, id) {
-                    Ok(()) => self.app.core.open(id.clone(), PAGE).await,
+                    Ok(()) => tokio::try_join!(
+                        self.app.core.open(id.clone(), PAGE),
+                        self.app.core.long_view(id.clone(), self.who.person.clone()),
+                    ),
                     Err(error) => Err(error),
                 };
                 match opened {
-                    Ok(open) => {
+                    Ok((open, beside)) => {
                         follow.push(id.clone());
-                        frames.push(snapshot(&moment, open));
+                        frames.push(snapshot(&moment, open, beside));
                     }
                     // Anything else matters more than a conversation that is not there.
                     Err(error) => {
@@ -1434,7 +1465,7 @@ impl Session {
     }
 }
 
-fn snapshot(moment: &Moment, open: OpenConversation) -> Utf8Bytes {
+fn snapshot(moment: &Moment, open: OpenConversation, beside: LongView) -> Utf8Bytes {
     let OpenConversation {
         conversation,
         mut latest,
@@ -1455,6 +1486,13 @@ fn snapshot(moment: &Moment, open: OpenConversation) -> Utf8Bytes {
             attachments,
             changes,
             calls,
+            recap: beside.recap.map(|recap| Recap {
+                text: recap.text,
+                at: recap.at,
+                after: recap.after,
+            }),
+            offer: beside.offer,
+            from: beside.from.map(|(id, title)| CameFrom { id, title }),
         },
     };
     frame(&Stamped {

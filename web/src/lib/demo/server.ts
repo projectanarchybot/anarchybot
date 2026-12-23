@@ -284,6 +284,12 @@ export class DemoServer implements Connection {
         return this.#call?.ask(question.type)
       case 'older':
         return olderThan(question.before, question.until)
+      // Nothing is kept here of subjects, and none is offered apart.
+      case 'topics':
+        return { topics: [] }
+      case 'keepHere':
+      case 'separate':
+        return undefined
       case 'search':
         return this.#search(question.text, question.projectId)
       case 'usage':

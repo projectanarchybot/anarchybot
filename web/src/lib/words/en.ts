@@ -160,6 +160,7 @@ const en: Words = {
     remove: 'Delete conversation',
     removeTitle: (title) => `Delete “${title}”?`,
     removeText: 'The messages, attachments and requests of this conversation are gone. What the bots changed in the project stays.',
+    jump: 'Jump in the conversation',
   },
   atTime: (time: string) => `at ${time}`,
   onDay: (day) => `on ${day}`,

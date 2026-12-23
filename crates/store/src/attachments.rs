@@ -3,8 +3,8 @@
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
 use crate::{
-    AgentId, Attached, Attachment, AttachmentId, ConversationId, FILE_ARRIVED, Happening, PersonId,
-    Store, StoreError, TurnId, automations, conversations::is_removed,
+    AgentId, Attached, Attachment, AttachmentId, ConversationId, FILE_ARRIVED, Happening,
+    MessageId, PersonId, Store, StoreError, TurnId, automations, conversations::is_removed,
 };
 
 const COLUMNS: &str = "id, name, bytes, kind, extension, heard, said_in";
@@ -202,6 +202,25 @@ pub(crate) fn for_turn(
                 })
             },
         )?
+        .collect()
+}
+
+/// The files that came with a message: what was said in it, and what was given since the one
+/// before.
+pub(crate) fn given_with(
+    connection: &Connection,
+    conversation_id: &ConversationId,
+    message_id: &MessageId,
+) -> rusqlite::Result<Vec<Attachment>> {
+    let sql = format!(
+        "SELECT {COLUMNS} FROM attachments a, (SELECT seq, at FROM messages WHERE id = ?2) m
+        WHERE a.conversation_id = ?1 AND (a.said_in = ?2 OR a.said_in IS NULL AND a.at <= m.at
+            AND a.at > ifnull((SELECT max(at) FROM messages
+                WHERE conversation_id = ?1 AND seq < m.seq), 0))"
+    );
+    connection
+        .prepare_cached(&sql)?
+        .query_map(params![conversation_id, message_id], read)?
         .collect()
 }
 

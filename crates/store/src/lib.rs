@@ -35,6 +35,7 @@ mod groups;
 mod items;
 mod limits;
 mod logins;
+mod long;
 mod mail;
 mod memory;
 mod moving;
@@ -112,6 +113,7 @@ pub use items::{
     MoneyMonth, Period, Progress, Repeat, Sight, Subscriptions, Undo, Undone,
 };
 pub use limits::{LimitChoices, Spare, Spent};
+pub use long::{LongView, Recap, SoFar, Topic};
 pub use mail::{MailAccount, MailAwaited, MailDraft, MailLook, MailMove, MailNews, MailServer};
 pub use memory::{MemoryPage, Origin, PageDraft, PageFound, PageName, PageVersion, Source};
 pub use moving::{Forget, ToMove, TypedAgain, copy_to_move, to_move};
@@ -125,7 +127,7 @@ pub use proposals::{
     Kept, KeptNote, MemoryOverview, NewNote, Note, NoteCount, PageListing, Proposal,
     ProposalAnswer, ProposedPage,
 };
-pub use resting::{Recalled, Resting};
+pub use resting::{Notes, Recalled, Resting};
 pub use routines::{Check, Fired, Firing, Routine, RoutinePlan, RoutineRun, Rules, When};
 pub use schema::VERSION as SCHEMA_VERSION;
 pub use search::{Found, Within};

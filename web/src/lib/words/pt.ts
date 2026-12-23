@@ -161,6 +161,7 @@ const pt = {
     remove: 'Apagar conversa',
     removeTitle: (title: string) => `Apagar “${title}”?`,
     removeText: 'Somem as mensagens, os anexos e os pedidos desta conversa. O que os bots mudaram no projeto continua lá.',
+    jump: 'Pular na conversa',
   },
   atTime: (time: string) => `às ${time}`,
   onDay: (day: string) => `em ${day}`,

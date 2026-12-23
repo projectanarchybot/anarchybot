@@ -13,6 +13,18 @@ const en: PageWords = {
     unreachable: 'Could not reach the program. Try again.',
     link: 'The link the program opens already gets in, with no code.',
   },
+  long: {
+    all: 'See all',
+    more: (pages: number) => (pages === 1 ? '1 more page' : `${pages} more pages`),
+    recap: (days: number) => `Where we stopped, ${days} days ago`,
+    today: (time: string) => `Today, ${time}`,
+    nowhere: 'There is nowhere to jump to yet.',
+    other: 'This looks like another subject',
+    otherNote: 'Takes only what matters',
+    separate: 'Separate',
+    stay: 'Stay here',
+    from: 'Separated from',
+  },
   tomorrow: 'tomorrow',
   share: {
     title: 'What should I do with this?',

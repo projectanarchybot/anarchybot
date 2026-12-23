@@ -29,6 +29,7 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::EndSession { .. }
         | Command::Flows
         | Command::Handoffs { .. }
+        | Command::Topics { .. }
         | Command::ItemChanges { .. }
         | Command::ItemHistory { .. }
         | Command::ItemLists
@@ -140,6 +141,8 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::SortMail { .. }
         | Command::StopAwaitingMail { .. }
         | Command::Send { .. }
+        | Command::KeepHere { .. }
+        | Command::Separate { .. }
         | Command::CallStart { .. }
         | Command::CallBack { .. }
         | Command::CallHangUp { .. }
@@ -251,7 +254,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 191);
+        assert_eq!(kinds.len(), 194);
         Ok(())
     }
 }

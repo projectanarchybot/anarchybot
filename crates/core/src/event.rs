@@ -3,7 +3,7 @@ use anarchy_store::{
     ConversationId, Failure, FailureKind, Message, MessageId, PersonId, Step, StepKind, TurnState,
 };
 
-use crate::Changes;
+use crate::{Changes, Offer};
 
 /// Something that happened, for whoever is watching.
 #[derive(Debug, Clone, PartialEq)]
@@ -57,6 +57,12 @@ pub enum Event {
         message_id: MessageId,
         answered: Option<Chosen>,
         read_by: Option<AgentId>,
+    },
+    /// A message was offered to be taken apart, or no longer waits for that.
+    Offer {
+        conversation_id: ConversationId,
+        message_id: MessageId,
+        offer: Offer,
     },
     /// The conversation has another name.
     Title {

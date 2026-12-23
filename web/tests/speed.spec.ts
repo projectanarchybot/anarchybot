@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
-import { openConversation } from './imitated'
+import { openConversation, type Server } from './imitated'
+import { said } from './longScene'
 import { composer } from './steer'
 
 // The targets of the product, measured in a real browser on the CI machine.
@@ -10,6 +11,55 @@ const SWITCH_MS = 50
 
 const median = (values: number[]) => values.toSorted((a, b) => a - b)[Math.floor(values.length / 2)] ?? Number.NaN
 const show = (values: number[]) => values.map((value) => value.toFixed(1)).join(', ')
+
+/** Keeps the long tasks of the page from now on. */
+const watchHolds = (page: Page) =>
+  page.evaluate(() => {
+    const holds: number[] = []
+    Object.assign(window, { holds })
+    new PerformanceObserver((list) => holds.push(...list.getEntries().map((entry) => entry.duration))).observe({ type: 'longtask' })
+  })
+const holdsOf = (page: Page) => page.evaluate(() => (window as unknown as { holds: number[] }).holds.splice(0))
+
+/** Keeps, for each key from now on, the time from it to the frame that shows it. */
+const watchTyping = (page: Page) =>
+  page.evaluate(() => {
+    const typed: number[] = []
+    Object.assign(window, { typed })
+    addEventListener(
+      'keydown',
+      () => {
+        const start = performance.now()
+        requestAnimationFrame(() => {
+          const { port1, port2 } = new MessageChannel()
+          port1.onmessage = () => typed.push(performance.now() - start)
+          port2.postMessage(null)
+        })
+      },
+      true,
+    )
+  })
+const typingOf = (page: Page) => page.evaluate(() => (window as unknown as { typed: number[] }).typed)
+
+/** Reads what the browser counts of the page, by name. */
+async function metrics(page: Page) {
+  const inspector = await page.context().newCDPSession(page)
+  await inspector.send('Performance.enable')
+  return async (name: string) =>
+    (await inspector.send('Performance.getMetrics')).metrics.find((one) => one.name === name)?.value ?? Number.NaN
+}
+
+/** Two frames: what arrived is on screen and in its place, as whoever scrolls sees it. */
+const painted = (page: Page) => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
+
+/** Writes the answer `r1` piece by piece, and ends it. */
+async function write(page: Page, server: Server, pieces: string[]) {
+  for (const text of pieces) {
+    server.tell({ type: 'text', conversationId: 'c1', messageId: 'r1', text })
+    await page.waitForTimeout(8)
+  }
+  server.tell({ type: 'closed', conversationId: 'c1', messageId: 'r1' })
+}
 
 test('opens fast with everything cached', async ({ page }) => {
   await page.goto('/?scene=still#/conversas')
@@ -69,15 +119,11 @@ test('changes conversation without a wait', async ({ page }) => {
 test('text arriving never holds the page', async ({ page }) => {
   await page.goto('/?scene=still#/conversas')
   await expect(page.locator('article').first()).toBeVisible()
-  await page.evaluate(() => {
-    const holds: number[] = []
-    Object.assign(window, { holds })
-    new PerformanceObserver((list) => holds.push(...list.getEntries().map((entry) => entry.duration))).observe({ type: 'longtask' })
-  })
+  await watchHolds(page)
   await page.getByRole('textbox', { name: 'Peça, anote ou pergunte' }).fill('@Nina, explica')
   await page.keyboard.press('Enter')
   await expect(page.getByText('volto com o resultado')).toBeVisible()
-  const holds = await page.evaluate(() => (window as unknown as { holds: number[] }).holds)
+  const holds = await holdsOf(page)
   console.log(`tasks over 50 ms while writing: ${holds.length} (${show(holds)})`)
   expect(holds.filter((hold) => hold > 100)).toEqual([])
 })
@@ -88,51 +134,74 @@ test('a long answer costs little and typing goes on while it comes', async ({ pa
   server.tell({ type: 'message', conversationId: 'c1', message: { id: 'r1', agentId: 'nina', at: Date.now(), text: '', open: true } })
   server.activities({ agentId: 'nina', state: 'working', since: Date.now() })
   await composer(page).focus()
-  await page.evaluate(() => {
-    const holds: number[] = []
-    const typed: number[] = []
-    Object.assign(window, { holds, typed })
-    new PerformanceObserver((list) => holds.push(...list.getEntries().map((entry) => entry.duration))).observe({ type: 'longtask' })
-    // From the key to the frame that shows it.
-    addEventListener(
-      'keydown',
-      () => {
-        const start = performance.now()
-        requestAnimationFrame(() => {
-          const { port1, port2 } = new MessageChannel()
-          port1.onmessage = () => typed.push(performance.now() - start)
-          port2.postMessage(null)
-        })
-      },
-      true,
-    )
-  })
-  const inspector = await page.context().newCDPSession(page)
-  await inspector.send('Performance.enable')
-  const busy = async () =>
-    (await inspector.send('Performance.getMetrics')).metrics.find((one) => one.name === 'TaskDuration')?.value ?? Number.NaN
+  await watchHolds(page)
+  await watchTyping(page)
+  const metric = await metrics(page)
+  const busy = () => metric('TaskDuration')
 
   const before = await busy()
-  const pieces = 500
-  const arriving = (async () => {
-    for (let i = 0; i < pieces; i++) {
-      server.tell({ type: 'text', conversationId: 'c1', messageId: 'r1', text: i % 25 === 24 ? 'de novo.\n\n' : 'mais um pouco ' })
-      await page.waitForTimeout(8)
-    }
-    server.tell({ type: 'text', conversationId: 'c1', messageId: 'r1', text: 'Terminei.' })
-    server.tell({ type: 'closed', conversationId: 'c1', messageId: 'r1' })
-  })()
+  const pieces = Array.from({ length: 500 }, (_, i) => (i % 25 === 24 ? 'de novo.\n\n' : 'mais um pouco '))
+  const arriving = write(page, server, [...pieces, 'Terminei.'])
   await composer(page).pressSequentially('enquanto a resposta chega eu escrevo', { delay: 100 })
   await arriving
   await expect(page.getByText('Terminei.')).toBeVisible()
   const spent = (await busy()) - before
 
-  const { holds, typed } = await page.evaluate(() => {
-    const measured = window as unknown as { holds: number[]; typed: number[] }
-    return { holds: measured.holds, typed: measured.typed }
-  })
+  const holds = await holdsOf(page)
+  const typed = await typingOf(page)
   console.log(
     `long answer: ${(spent * 1000).toFixed(0)} ms of work, ${holds.length} tasks over 50 ms; typing meanwhile: median ${median(typed).toFixed(1)} ms, worst ${Math.max(...typed).toFixed(1)} ms`,
   )
+  expect(median(typed)).toBeLessThan(SWITCH_MS)
+})
+
+test('a conversation of 5,000 messages opens, scrolls up and is written in without holding the page', async ({ page }) => {
+  test.setTimeout(120_000)
+  const server = await openConversation(page)
+  const PAGES = 50
+  const EACH = 100
+  const batch = (from: number) =>
+    Array.from({ length: EACH }, (_, i) =>
+      said(`m${from + i}`, `Recado **número** ${from + i}, com algumas palavras a mais.`, from + i, (from + i) % 2 ? 'nina' : undefined),
+    )
+  const metric = await metrics(page)
+  const listeners = async () => (await metric('JSEventListeners')) / (await page.locator('article').count())
+
+  server.tell({
+    type: 'conversation',
+    conversation: { id: 'c1', title: 'Carrinho vazio', agentIds: ['nina'], messages: batch((PAGES - 1) * EACH), hasOlder: true, activities: [] },
+  })
+  await expect(page.locator('article')).toHaveCount(EACH)
+  await watchHolds(page)
+
+  let afterFirst = Number.NaN
+  for (let older = PAGES - 2; older >= 0; older--) {
+    // Before that, the place being kept would take back a scroll made in the same frame.
+    await painted(page)
+    await page.locator('[data-scroller]').evaluate((list) => (list.scrollTop = 0))
+    await server.reply('older', { older: { messages: batch(older * EACH), hasOlder: older > 0 } })
+    await expect(page.locator(`#message-m${older * EACH}`)).toBeAttached()
+    if (older === PAGES - 2) afterFirst = await listeners()
+  }
+  const scrolling = await holdsOf(page)
+  const atLast = await listeners()
+  console.log(
+    `5000 messages: ${scrolling.length} tasks over 50 ms while scrolling up (worst ${Math.max(0, ...scrolling).toFixed(0)} ms); listeners per message ${afterFirst.toFixed(2)} then ${atLast.toFixed(2)}`,
+  )
+  expect(atLast).toBeLessThanOrEqual(afterFirst)
+
+  // Read from the middle: at the end, the oldest would be let go.
+  await page.locator('[data-scroller]').evaluate((list) => (list.scrollTop = list.scrollHeight / 2))
+  await holdsOf(page)
+  server.tell({ type: 'message', conversationId: 'c1', message: { id: 'r1', agentId: 'nina', at: Date.now(), text: '', open: true } })
+  await composer(page).focus()
+  await watchTyping(page)
+  const arriving = write(page, server, Array<string>(200).fill('mais um pouco '))
+  await composer(page).pressSequentially('enquanto a resposta chega', { delay: 60 })
+  await arriving
+  const holds = await holdsOf(page)
+  const typed = await typingOf(page)
+  console.log(`5000 messages, a new one being written: ${holds.length} tasks over 50 ms (${show(holds)}); typing median ${median(typed).toFixed(1)} ms`)
+  expect(holds.filter((hold) => hold > 100)).toEqual([])
   expect(median(typed)).toBeLessThan(SWITCH_MS)
 })
