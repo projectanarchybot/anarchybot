@@ -1,5 +1,5 @@
 /** What the page of health counts from the things: the doses of today and a measure over a week. */
-import { dateOf } from '../lib/format'
+import { dateOf } from '../lib/page-format'
 import type { Item } from '../lib/protocol'
 import { addDays } from './dates'
 

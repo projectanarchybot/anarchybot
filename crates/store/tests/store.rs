@@ -19,8 +19,8 @@ use anarchy_store::{
     AgentId, AgentTurn, Answer, Approval, ApprovalId, Ask, Attachment, AttachmentId,
     AttachmentKind, Color, Conversation, ConversationId, Engine, Exact, Failure, FailureKind, Line,
     MessageId, NewMessage, Next, Page, PersonId, Profile, Project, ProjectId, Sent, Shape,
-    StartedTurn, Step, StepKind, StepStatus, Store, StoreError, TurnEnd, TurnResult, TurnState,
-    Usage, backups, restore,
+    StartedTurn, Step, StepKind, StepStatus, Store, StoreError, Times, TurnEnd, TurnResult,
+    TurnState, Usage, backups, restore,
 };
 use anyhow::{Context, Result, bail};
 use tempfile::TempDir;
@@ -65,6 +65,7 @@ fn end(text: &str, result: TurnResult) -> TurnEnd {
         usage: Usage::default(),
         retried: false,
         down: None,
+        spent: Times::default(),
     }
 }
 

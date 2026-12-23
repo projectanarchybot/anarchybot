@@ -10,7 +10,7 @@ use std::{
 };
 
 use anarchy_core::Who;
-use anarchy_store::ConversationId;
+use anarchy_store::{ConversationId, counting};
 use axum::{
     body::Bytes,
     extract::ws::{CloseFrame, Message, Utf8Bytes, WebSocket, close_code},
@@ -19,6 +19,7 @@ use futures_util::{
     SinkExt, StreamExt,
     stream::{SplitSink, SplitStream},
 };
+use serde::Deserialize;
 use tokio::{
     sync::mpsc,
     time::{Instant, interval_at, timeout},
@@ -38,6 +39,14 @@ const BATCH: usize = 64;
 const START_WITHIN: Duration = Duration::from_secs(10);
 /// How long the last frames have to leave.
 const GOODBYE: Duration = Duration::from_secs(1);
+/// A request of a tab that takes this long goes to the log.
+const SLOW: Duration = Duration::from_millis(500);
+
+#[derive(Deserialize)]
+struct Kind<'a> {
+    #[serde(rename = "type")]
+    kind: &'a str,
+}
 
 pub(crate) async fn serve(
     app: Arc<App>,
@@ -193,7 +202,14 @@ async fn read(
         if matches!(command, Command::Start { .. }) {
             return Some(close_code::POLICY);
         }
-        session.handle(request, command).await;
+        let began = Instant::now();
+        let ((), questions) = counting(session.handle(request, command)).await;
+        let took = began.elapsed();
+        if took >= SLOW {
+            // Only what it was, since the rest is what the person wrote.
+            let kind = serde_json::from_str(&text).map_or("", |Kind { kind }| kind);
+            tracing::warn!(kind, ?took, questions, "a request of a tab took long");
+        }
     }
 }
 

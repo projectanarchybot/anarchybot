@@ -1,5 +1,6 @@
 /** What a week of the calendar is made of, and where each thing of it goes. */
-import { dateOf, startOfDay } from '../lib/format'
+import { startOfDay } from '../lib/format'
+import { dateOf } from '../lib/page-format'
 import type { Agenda } from '../lib/protocol'
 
 const HOUR = 3_600_000

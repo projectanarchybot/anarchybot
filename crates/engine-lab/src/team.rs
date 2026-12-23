@@ -2,6 +2,10 @@
 
 use std::{
     path::{Path, PathBuf},
+    sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering},
+    },
     time::Duration,
 };
 
@@ -16,6 +20,8 @@ use tokio::{sync::broadcast::Receiver, time::timeout};
 /// An event that takes longer than this is not coming.
 const PATIENCE: Duration = Duration::from_secs(10);
 const DATABASE: &str = "team.db";
+/// More memory than any machine has left.
+const SCARCE: u64 = u64::MAX;
 
 #[derive(Debug)]
 pub struct Team {
@@ -53,6 +59,8 @@ impl Team {
         };
         let data = folder.path().to_owned();
         let mut settings = Settings::new(programs, data, turns_at_once);
+        // Nothing starts before it is asked for unless a test wants it to.
+        settings.ahead.to_spare = Arc::new(AtomicU64::new(SCARCE));
         adjust(&mut settings);
         let core = core(&folder, settings.clone()).await?;
         let path = project_folder(&folder);
@@ -64,6 +72,15 @@ impl Team {
             settings,
             folder,
         })
+    }
+
+    /// Has the team see memory to spare, or none.
+    pub fn memory_to_spare(&self, there_is: bool) {
+        let to_spare = if there_is { 0 } else { SCARCE };
+        self.settings
+            .ahead
+            .to_spare
+            .store(to_spare, Ordering::Relaxed);
     }
 
     /// The database of the team.

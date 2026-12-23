@@ -92,7 +92,7 @@
         <div class="page"><Markdown {blocks} {wiki} /></div>
         {#if page.conversation}
           <p class="mt-auto flex flex-none items-center gap-3 rounded-2xl bg-field px-4 py-3">
-            <Icon name="messages" size={18} class="text-muted" />
+            <Icon name={more.messages} size={18} class="text-muted" />
             <span class="min-w-0 flex-1">{t.memoryPage.cameFrom(page.conversation.title)}</span>
             <a class="flex-none px-2 font-medium" href={conversationHref(page.conversation.id)}>{t.memoryPage.openIt}</a>
           </p>

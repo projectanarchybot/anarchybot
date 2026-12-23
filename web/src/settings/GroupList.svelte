@@ -1,6 +1,7 @@
 <script lang="ts">
   import { now } from '../lib/clock.svelte'
-  import { dayOf, list, timeOfDay, usd } from '../lib/format'
+  import { list, timeOfDay, usd } from '../lib/format'
+  import { dayOf } from '../lib/page-format'
   import type { Settings } from '../lib/protocol'
   import { settingsHref, type SettingsGroup } from '../lib/route'
   import { t } from '../lib/page-texts'

@@ -23,9 +23,19 @@ pub fn free_space(folder: &Path) -> io::Result<u64> {
 /// All the memory of the machine, where it can be told.
 #[must_use]
 pub fn memory() -> Option<u64> {
+    told(System::total_memory)
+}
+
+/// The memory the system still has to give, where it can be told.
+#[must_use]
+pub fn memory_left() -> Option<u64> {
+    told(System::available_memory)
+}
+
+fn told(bytes: impl FnOnce(&System) -> u64) -> Option<u64> {
     let mut system = System::new().ok()?;
     system.refresh_memory();
-    Some(system.total_memory()).filter(|bytes| *bytes > 0)
+    Some(bytes(&system)).filter(|bytes| *bytes > 0)
 }
 
 #[cfg(test)]
@@ -37,7 +47,9 @@ mod tests {
     #[test]
     fn the_machine_says_what_it_has() -> Result<()> {
         ensure!(free_space(&std::env::temp_dir())? > 0);
-        ensure!(memory().context("no memory told")? > 1_000_000_000);
+        let all = memory().context("no memory told")?;
+        ensure!(all > 1_000_000_000);
+        ensure!(memory_left().context("no memory left told")? < all);
         Ok(())
     }
 }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { duration, fileSize, minutesSince, minutesUntil, since, stopwatch } from './format'
+import { duration, since, stopwatch } from './format'
+import { fileSize, minutesSince, minutesUntil } from './page-format'
 import { t } from './texts'
 
 describe('stopwatch', () => {

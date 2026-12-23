@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { FileChange } from '../lib/protocol'
-  import { t } from '../lib/texts'
+  import { t } from '../lib/page-texts'
   import Tag from '../ui/Tag.svelte'
 
   type Props = { file: FileChange }

@@ -1,5 +1,5 @@
 /** The board of the approved drawing, and what asking about the things does to it in the demo. */
-import { dateOf } from '../format'
+import { dateOf } from '../page-format'
 import type { Item, ItemInput, ItemQuestion, Request, Stage, Workspace } from '../protocol'
 import { at, DAY } from './data'
 import { dayWorkspace } from './day'

@@ -1,7 +1,8 @@
 <script lang="ts">
   import AnswerButtons from '../conversation/AnswerButtons.svelte'
   import { narrow, useApp } from '../lib/app.svelte'
-  import { timeOfDay, weekdayName } from '../lib/format'
+  import { timeOfDay } from '../lib/format'
+  import { weekdayName } from '../lib/page-format'
   import { t } from '../lib/page-texts'
   import type { Request } from '../lib/protocol'
   import Bot from '../ui/Bot.svelte'

@@ -9,7 +9,7 @@ use crate::{
     agents::agent,
     approvals, asker, attachments, automations, board, briefing,
     conversations::{is_removed, touch},
-    flows, limits, resting, routines, spending, steering, team,
+    flows, limits, resting, routines, spending, steering, team, together,
 };
 
 /// Times a turn cut by the server going down goes on by itself.
@@ -50,6 +50,9 @@ impl Store {
                     WHERE r.conversation_id = t.conversation_id AND r.state = 'running'
                         AND (r.aside = 0 OR r.agent_id = t.agent_id OR t.asked = 0))
                     AND (t.resets_at IS NULL OR t.resets_at <= ?1)
+                    -- It waits to be answered with another, for as long as that one does.
+                    AND NOT EXISTS (
+                        SELECT 1 FROM turns l WHERE l.id = t.joined AND l.state = 'queued')
                 ORDER BY id LIMIT 1";
             let next = connection
                 .prepare_cached(sql)?
@@ -78,17 +81,37 @@ impl Store {
                 ])?;
                 return Ok(Some(Next::OverLimit(conversation_id)));
             }
-            begin(
+            let mut turn = begin(
                 connection,
                 TurnId(id),
                 conversation_id,
                 agent_id,
                 answer_id,
                 at,
-            )
-            .map(|turn| Some(Next::Started(Box::new(turn))))
+            )?;
+            // One the person wrote to meanwhile answers by itself, and the others after it.
+            if turn.routine && turn.news.len() == 1 {
+                turn.joined = together::begin_joined(connection, &turn, at)?;
+            }
+            Ok(Some(Next::Started(Box::new(turn))))
         };
         self.writer.write(change).await
+    }
+
+    /// Whether any turn is in line for its place to run.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn turns_waiting(&self, at: i64) -> Result<bool, StoreError> {
+        self.read(move |connection| {
+            let sql = "SELECT EXISTS (SELECT 1 FROM turns
+                WHERE state = 'queued' AND (resets_at IS NULL OR resets_at <= ?1))";
+            Ok(connection
+                .prepare_cached(sql)?
+                .query_row([at], |row| row.get(0))?)
+        })
+        .await
     }
 
     /// What the next turn of an agent in a conversation would start with. Absent when one is
@@ -119,6 +142,12 @@ impl Store {
             }
             let agent = agent(connection, &agent_id)?;
             let via = via(connection, &agent)?;
+            // An account out of its limit starts nothing.
+            if let Via::Account(account) = &via
+                && account.resets_at.is_some_and(|back| back > at)
+            {
+                return Ok(None);
+            }
             let (session, briefing) =
                 match session(connection, &conversation_id, &agent, &via, &asker, at)? {
                     Some(kept) => (Some(kept.session), kept.briefing),
@@ -434,6 +463,8 @@ impl Store {
                 "UPDATE steps SET status = 'failed' WHERE status = 'running'",
                 [],
             )?;
+            // Those answered together go on each by itself.
+            connection.execute("UPDATE turns SET joined = NULL WHERE state = 'running'", [])?;
             // What waits for the person still waits.
             connection.execute(
                 "UPDATE turns SET state = 'waiting', ended_at = ?1 WHERE state = 'running'
@@ -555,7 +586,7 @@ pub(crate) fn enqueue(
     Ok(())
 }
 
-fn begin(
+pub(crate) fn begin(
     connection: &Connection,
     id: TurnId,
     conversation_id: ConversationId,
@@ -670,6 +701,7 @@ fn begin(
         .unwrap_or(false);
     let unfinished = approvals::take_unfinished(connection, &conversation_id, &agent_id, id)?;
     Ok(StartedTurn {
+        joined: Vec::new(),
         wake,
         only_news,
         id,
@@ -997,7 +1029,10 @@ fn finish(
     };
     let sql = "UPDATE turns SET state = ?2, ended_at = ?3, failure = ?4, failure_message = ?5,
         input_tokens = ?6, cached_input_tokens = ?7, output_tokens = ?8, cost_usd = ?9,
-        cost_estimated = ?10, resets_at = ?11, down_since = ?12, down_tries = ?13, aside = 0
+        cost_estimated = ?10, resets_at = ?11, down_since = ?12, down_tries = ?13, aside = 0,
+        waited_ms = max(started_at - ifnull(queued_at, started_at), 0), opened_ms = ?14,
+        thought_ms = ?15, tools_ms = ?16,
+        wrote_ms = max(?3 - started_at - ?14 - ?15 - ?16, 0)
         WHERE id = ?1";
     connection.prepare_cached(sql)?.execute(params![
         turn.0,
@@ -1013,6 +1048,9 @@ fn finish(
         failure.and_then(|failure| failure.resets_at),
         end.down.map(|down| down.since),
         end.down.map_or(0, |down| down.tries),
+        end.spent.opened,
+        end.spent.thought,
+        end.spent.tools,
     ])?;
     if removed {
         return Ok(true);

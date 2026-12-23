@@ -1,7 +1,7 @@
 <script lang="ts">
   import { narrow, useApp } from '../lib/app.svelte'
   import { now } from '../lib/clock.svelte'
-  import { writtenAt } from '../lib/format'
+  import { writtenAt } from '../lib/page-format'
   import { latest } from '../lib/latest.svelte'
   import type { Found } from '../lib/protocol'
   import { t } from '../lib/page-texts'

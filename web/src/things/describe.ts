@@ -1,5 +1,6 @@
 /** What one row says of a thing, whatever its kind: one function, so that there is one row. */
-import { amountIn, monthName, shortDay, startOfDay } from '../lib/format'
+import { monthName, startOfDay } from '../lib/format'
+import { amountIn, shortDay } from '../lib/page-format'
 import { t } from '../lib/page-texts'
 import type { Item } from '../lib/protocol'
 import { READY_LIST } from '../lib/route'

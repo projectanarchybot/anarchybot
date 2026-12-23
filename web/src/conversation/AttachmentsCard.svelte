@@ -8,7 +8,7 @@
 <script lang="ts">
   import { useApp } from '../lib/app.svelte'
   import type { Attachment } from '../lib/protocol'
-  import { t } from '../lib/texts'
+  import { t } from '../lib/page-texts'
   import IconButton from '../ui/IconButton.svelte'
 
   type Props = { attachments: Attachment[]; onadd?: () => void; onremove: (id: string) => void }

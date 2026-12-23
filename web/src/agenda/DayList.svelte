@@ -1,7 +1,8 @@
 <script lang="ts">
   import type { Snippet } from 'svelte'
   import { roughNow } from '../lib/clock.svelte'
-  import { dateOf, daysBetween, timeOfDay, weekdayName } from '../lib/format'
+  import { daysBetween, timeOfDay } from '../lib/format'
+  import { dateOf, weekdayName } from '../lib/page-format'
   import { t } from '../lib/page-texts'
   import Button from '../ui/Button.svelte'
   import { onDay, TONES, type Entry } from './week'

@@ -29,6 +29,7 @@ use crate::{
     Inner, Patience, log, now,
     policy::{self, TOOL_OFF, Verdict, judge},
     steps::{command_of, cut, kind_of, target_of},
+    together::APART,
     toolbox::{self, Use},
     turn::Draft,
 };
@@ -103,7 +104,8 @@ struct Wanted {
 /// Our tools being used right now.
 #[derive(Default)]
 struct Running {
-    tasks: JoinSet<(String, ToolReply, Option<ApprovalId>)>,
+    /// With each, whether what it answered may be cut for being long.
+    tasks: JoinSet<(String, ToolReply, Option<ApprovalId>, bool)>,
     requests: Vec<String>,
     /// The yes each use the engine does itself goes ahead by, by the id of its step.
     allowed: HashMap<String, ApprovalId>,
@@ -135,7 +137,8 @@ impl Running {
             }
             (Some(run), Decision::Allow) => {
                 self.requests.push(request.clone());
-                let used = async move { (request, run.run().await, approved) };
+                let long = !run.is_instructions();
+                let used = async move { (request, run.run().await, approved, long) };
                 self.tasks.spawn(self.tracker.track_future(used));
                 Ok(())
             }
@@ -206,7 +209,7 @@ enum Next {
     Said,
     GaveNoSign,
     Heard(Option<Answer>),
-    Used(String, ToolReply, Option<ApprovalId>),
+    Used(String, ToolReply, Option<ApprovalId>, bool),
     Event(Result<EngineEvent, EngineError>),
 }
 
@@ -238,6 +241,8 @@ pub(crate) async fn converse(
     let mut silent_at = pin!(sleep_until(quiet.since + inner.patience.model));
     let mut look_again = false;
     loop {
+        // The engine is open once it was sent to; from then on, what happened says what it is at.
+        draft.keep_time();
         // One at a time is put to the person; the others wait their turn.
         while open.is_none()
             && let Some((wanted, call)) = queue.pop_front()
@@ -267,7 +272,7 @@ pub(crate) async fn converse(
             }
             answer = hear(open.as_mut()) => Next::Heard(answer),
             Some(used) = running.tasks.join_next() => match used {
-                Ok((request, reply, approved)) => Next::Used(request, reply, approved),
+                Ok((request, reply, approved, long)) => Next::Used(request, reply, approved, long),
                 // It was given up.
                 Err(_) => continue,
             },
@@ -321,7 +326,9 @@ pub(crate) async fn converse(
                 }
             }
             Next::Silent | Next::Stop => {}
-            Next::Said => draft.hand_over(conversation).await?,
+            // What is written to one of those answered together waits for its own turn.
+            Next::Said if draft.together.is_none() => draft.hand_over(conversation).await?,
+            Next::Said => {}
             Next::GaveNoSign => return Ok(stopped()),
             Next::Heard(answer) => {
                 let Some(mut asked) = open.take() else {
@@ -349,7 +356,7 @@ pub(crate) async fn converse(
                     .await;
                 running.settle(conversation, wanted, decision).await?;
             }
-            Next::Used(request, reply, approved) => {
+            Next::Used(request, mut reply, approved, long) => {
                 quiet.heard();
                 if let Some(approved) = approved {
                     inner.store.action_ended(approved);
@@ -357,6 +364,9 @@ pub(crate) async fn converse(
                 running.requests.retain(|waiting| *waiting != request);
                 // What it says after a teammate answered goes below that answer.
                 draft.read_more |= draft.toolbox.take_answered();
+                if long {
+                    reply = draft.toolbox.trimmed(reply).await;
+                }
                 conversation.reply(&request, reply).await?;
             }
             Next::Event(Ok(EngineEvent::Quota(windows))) => draft.quota = windows,
@@ -504,6 +514,13 @@ impl<'a> Draft<'a> {
             }
         };
         let guard = self.turn.step.as_ref().and_then(|step| step.guard);
+        let verdict = match &mut self.together {
+            Some(together) if guarded(Some(Guard::Test), &call, verdict) != Verdict::Allow => {
+                together.apart = true;
+                Verdict::Refuse(APART)
+            }
+            _ => verdict,
+        };
         let refusal = match guarded(guard, &call, verdict) {
             Verdict::Allow => return Decided::Now(wanted, Decision::Allow),
             Verdict::Refuse(why) => why,

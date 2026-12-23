@@ -8,6 +8,8 @@ mod assistant;
 mod automations;
 #[path = "core/calendar.rs"]
 mod calendar;
+#[path = "core/cheaper.rs"]
+mod cheaper;
 #[path = "core/connectors.rs"]
 mod connectors;
 #[path = "core/conversations.rs"]

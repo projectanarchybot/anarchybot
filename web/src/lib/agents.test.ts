@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { nameProblem, newProfile, sameProfile } from './agents'
+import { nameProblem, newProfile, sameProfile } from './page-agents'
 import type { Agent, Workspace } from './protocol'
 
 const nina: Agent = { id: 'n', name: 'Nina', role: '', engine: 'claude', model: 'a', shape: 'petals', color: 'violet' }

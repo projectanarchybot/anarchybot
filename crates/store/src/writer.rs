@@ -7,7 +7,7 @@ use std::{
 use rusqlite::{Connection, Transaction};
 use tokio::sync::oneshot;
 
-use crate::StoreError;
+use crate::{StoreError, asked};
 
 /// Changes saved together at most, so that the first one never waits long for the last.
 const BATCH: usize = 256;
@@ -49,6 +49,7 @@ impl Writer {
         change: impl FnOnce(&Connection) -> Result<T, StoreError> + Send + 'static,
     ) -> Result<T, StoreError> {
         let (sender, answer) = oneshot::channel();
+        asked::note();
         // Whoever asked may have given up waiting.
         self.queue(change, move |result| drop(sender.send(result)))?;
         answer.await.map_err(|_| StoreError::Stopped)?

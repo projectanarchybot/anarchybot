@@ -20,12 +20,13 @@ use serde_json::Value;
 
 use crate::{
     CoreError, Inner,
-    agent_browser::{self, Browse},
+    agent_browser::{self, Browse, Readings},
     calendar::tools::{CalendarRequest, Diary, calendar_tools},
     connectors::Link,
     flows::tools::{ChoiceRequest, Chooser, choose_tool},
     items::tools::{Counter, ThingsRequest, thing_tools},
     log,
+    long_results::{self, LONGEST, Wanted},
     mail::tools::{MailRequest, PostOffice, mail_tools},
     memory::tools::{Desk, MemoryRequest, memory_tools},
     proposing::{ProposeRequest, Proposer, proposing_tools},
@@ -131,6 +132,8 @@ pub(crate) struct Toolbox {
     envoy: Option<Arc<Envoy>>,
     /// The browser of the agent here, when it has one.
     browsing: Option<(Arc<Browsers>, BrowserOf)>,
+    /// What the pages read in this turn said.
+    readings: Arc<Readings>,
 }
 
 /// Whose browser a turn uses, and from where.
@@ -194,6 +197,12 @@ pub(crate) enum Use {
         toolbox: Arc<Toolbox>,
     },
     Browse(Box<Browse>),
+    /// The rest of an answer too long to have gone whole.
+    Kept {
+        number: u32,
+        wanted: Wanted,
+        toolbox: Arc<Toolbox>,
+    },
 }
 
 impl Use {
@@ -231,7 +240,17 @@ impl Use {
                 request.send(&toolbox.http, &secrets).await
             }
             Self::Browse(browse) => browse.run().await,
+            Self::Kept {
+                number,
+                wanted,
+                toolbox,
+            } => toolbox.kept(number, &wanted).await,
         }
+    }
+
+    /// What it answers is to be followed, and goes whole however long it is.
+    pub(crate) fn is_instructions(&self) -> bool {
+        matches!(self, Self::Skill { .. })
     }
 }
 
@@ -416,6 +435,35 @@ impl Toolbox {
                 || ProposeRequest::parse(tool, input).is_some())
     }
 
+    /// The one place where an answer of a tool of ours that is too long is cut.
+    pub(crate) async fn trimmed(&self, mut reply: ToolReply) -> ToolReply {
+        let Some(turn) = self.desk.turn().filter(|_| reply.text.len() > LONGEST) else {
+            return reply;
+        };
+        match self.inner.store.keep_result(turn, reply.text.clone()).await {
+            Ok(Some(number)) => reply.text = long_results::beginning(&reply.text, number),
+            // The conversation is gone, and nobody will read it.
+            Ok(None) => {}
+            Err(error) => log("could not keep a long answer of a tool", &error),
+        }
+        reply
+    }
+
+    async fn kept(&self, number: u32, wanted: &Wanted) -> ToolReply {
+        let kept = match self.desk.turn() {
+            Some(turn) => self.inner.store.kept_result(turn, number).await,
+            None => Ok(None),
+        };
+        match kept {
+            Ok(Some(text)) => ToolReply::done(long_results::rest(&text, number, wanted)),
+            Ok(None) => ToolReply::failed("Nothing is kept here under that number."),
+            Err(error) => {
+                log("could not read a long answer of a tool", &error);
+                ToolReply::failed("It could not be read.")
+            }
+        }
+    }
+
     /// What a use would do, or why it cannot be done.
     pub(crate) fn prepare(self: &Arc<Self>, call: &ToolCall) -> Result<Use, ToolReply> {
         if let Some((browsers, using)) = self.browsing(&call.tool, &call.input) {
@@ -429,6 +477,7 @@ impl Toolbox {
                 using,
                 needs: *needs,
                 at: at.clone(),
+                readings: Arc::clone(&self.readings),
             })));
         }
         if let Some(envoy) = &self.envoy
@@ -443,8 +492,16 @@ impl Toolbox {
             return Err(ToolReply::failed("Nothing is kept in this conversation."));
         }
         if let Some(request) = MemoryRequest::parse(&call.tool, &call.input) {
+            let request = request.map_err(ToolReply::failed)?;
+            if let Some((number, wanted)) = request.kept() {
+                return Ok(Use::Kept {
+                    number,
+                    wanted,
+                    toolbox: Arc::clone(self),
+                });
+            }
             return Ok(Use::Memory {
-                request: request.map_err(ToolReply::failed)?,
+                request,
                 desk: Arc::clone(&self.desk),
             });
         }
@@ -618,7 +675,8 @@ impl Inner {
             agent.profile.name.clone(),
         );
         offered.extend(waiting_tools().into_iter().map(OfferedTool::rare));
-        if turn.is_some_and(|turn| turn.only_news) {
+        // One that answers several says which had nothing to tell in its answer.
+        if turn.is_some_and(|turn| turn.only_news && turn.joined.is_empty()) {
             offered.push(nothing_new_tool());
         }
         if agent.persona.is_some() {
@@ -738,6 +796,7 @@ impl Inner {
             http: self.connectors.http.clone(),
             envoy,
             browsing,
+            readings: Arc::default(),
         })
     }
 }
