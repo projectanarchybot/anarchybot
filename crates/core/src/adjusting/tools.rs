@@ -673,9 +673,11 @@ mod tests {
         mail::tools::mail_tools,
         memory::tools::memory_tools,
         proposing::proposing_tools,
+        reports::report_tools,
         skills::tools::skill_tools,
         toolbox::told_size,
         waiting::tools::{keep_tool, nothing_new_tool, waiting_tools},
+        watches::tools::watching_tool,
     };
 
     /// A new tool of ours has to be decided: does its answer bring what others wrote?
@@ -690,6 +692,8 @@ mod tests {
         offered.extend(mail_tools());
         offered.extend(proposing_tools());
         offered.extend(adjusting_tools());
+        offered.extend(report_tools());
+        offered.push(watching_tool());
 
         let offered: BTreeSet<_> = offered.iter().map(|tool| tool.name.as_str()).collect();
         let decided: BTreeSet<_> = TOOLS.iter().map(|(name, _)| *name).collect();

@@ -31,6 +31,7 @@ const comparison: Conversation = {
   title: 'Viagem para Recife',
   agentIds: ['lia', 'rui'],
   hasOlder: false,
+  activities: [],
   messages: [
     { id: 'olho-1', at: at(9, 11), text: 'Compara três pousadas. Quero ficar perto da praia.' },
     {

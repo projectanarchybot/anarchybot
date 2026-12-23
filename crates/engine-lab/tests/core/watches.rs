@@ -64,7 +64,7 @@ async fn look(team: &Team, time: i64) -> Result<Routine> {
         let id = routine.conversation_id.context("no conversation")?;
         until_done(&mut events, &id, &routine.plan.agent_id).await?;
     }
-    Ok(kept(team).await?)
+    kept(team).await
 }
 
 fn reais(reais: i64) -> Price {
@@ -196,7 +196,7 @@ async fn a_report_is_kept_as_a_file_under_the_answer_with_its_sources() -> Resul
 #[tokio::test]
 async fn a_research_stops_at_its_ceiling_and_a_stopped_one_delivers_what_it_found() -> Result<()> {
     let (team, nina) = researching().await?;
-    let searches = vec!["search pousadas"; 9].join(" ; ");
+    let searches = ["search pousadas"; 9].join(" ; ");
     let asked = format!("all {} && use {searches} && slow", research());
     let mut events = team.core.watch();
     let id = team.converse(&[&nina], &asked).await?;

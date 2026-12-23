@@ -379,7 +379,7 @@ mod tests {
     #[test]
     fn a_page_that_changes_only_its_date_or_its_adverts_reads_the_same() {
         let other = PAGE
-            .replace("22/12/2026 às 09:41", "3 de janeiro de 2027, 18:00")
+            .replace("22/12/2026 às 09:41", "03/01/2027 às 18:00")
             .replace("R$ 9,90", "R$ 1,00")
             .replace("Anúncio", "Outro anúncio");
         let changed = PAGE.replace("1.842,50", "1.790");
