@@ -25,6 +25,7 @@
   import Select from '../ui/Select.svelte'
   import Spinner from '../ui/Spinner.svelte'
   import Initial from './Initial.svelte'
+  import InviteMail from './InviteMail.svelte'
   import NamedRolesCard from './NamedRolesCard.svelte'
   import PersonRow from './PersonRow.svelte'
   import RoleOptions from './RoleOptions.svelte'
@@ -42,6 +43,8 @@
   let report = $state.raw<People>()
   /** Told once: only the hash of it is kept. */
   let link = $state<string>()
+  /** What was typed about whom the last link was made for. */
+  let invitedAs = $state('')
   let label = $state('')
   let role = $state<Role>('member')
   let renaming = $state(false)
@@ -68,13 +71,17 @@
   async function make(question: Extract<PeopleQuestion, { type: 'invite' | 'inviteLink' }>) {
     return asking.run(async () => {
       link = await app.ask(question)
+      if (question.type === 'inviteLink') invitedAs = report?.invitations.find((one) => one.id === question.id)?.label ?? ''
       await reload()
     })
   }
 
   async function invite() {
-    if (label.trim() === '') return
-    if (await make({ type: 'invite', label: label.trim(), role })) label = ''
+    const typed = label.trim()
+    if (typed === '') return
+    if (!(await make({ type: 'invite', label: typed, role }))) return
+    invitedAs = typed
+    label = ''
   }
 </script>
 
@@ -144,7 +151,7 @@
             <div role="status" class="flex flex-col gap-2 empty:hidden">
               {#if link}
                 <Command command={link} label={t.people.copyLink} />
-                <p class="text-13 text-muted">{t.people.send}</p>
+                <InviteMail address={invitedAs} {link} />
                 {#if !report.public}<p class="text-13 text-orange-ink">{t.people.onlyHere}</p>{/if}
               {/if}
             </div>

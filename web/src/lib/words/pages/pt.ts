@@ -817,6 +817,11 @@ const pt = {
     copy: 'Copiar',
     severalLink: 'Link para várias pessoas',
     severalHelp: 'Cada pessoa põe o próprio nome ao entrar.',
+    sendByMail: 'Enviar por e-mail',
+    sentTo: (address: string) => `Enviado para ${address}.`,
+    mailSubject: 'Convite para o anarchy',
+    mailText: (from: string, link: string) =>
+      `${from ? `${from} convidou você` : 'Você recebeu um convite'} para o anarchy.\n\nAbra este link para entrar:\n${link}\n\nEle vale por 7 dias e serve para uma pessoa só.`,
     entered: (used: number, places: number) => `${used} de ${places} entraram`,
   },
   sharing: {

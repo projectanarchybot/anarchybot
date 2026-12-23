@@ -811,6 +811,11 @@ const en: PageWords = {
     copy: 'Copy',
     severalLink: 'Link for several people',
     severalHelp: 'Each person puts their own name on coming in.',
+    sendByMail: 'Send by e-mail',
+    sentTo: (address) => `Sent to ${address}.`,
+    mailSubject: 'Invitation to anarchy',
+    mailText: (from, link) =>
+      `${from ? `${from} invited you` : 'You were invited'} to anarchy.\n\nOpen this link to come in:\n${link}\n\nIt lasts 7 days and works for one person only.`,
     entered: (used, places) => `${used} of ${places} came in`,
   },
   sharing: {

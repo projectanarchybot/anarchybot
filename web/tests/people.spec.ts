@@ -68,3 +68,12 @@ test('who uses a bot is chosen on its page', async ({ page }) => {
   await uses.getByRole('radio', { name: 'Só eu' }).check()
   await expect(uses.getByRole('listitem')).toHaveCount(0)
 })
+
+test('a link for an address is sent by the account of e-mail there is', async ({ page }) => {
+  await page.goto('/?scene=life#/configuracoes/pessoas')
+  const invite = card(page, 'Convidar alguém')
+  await invite.getByRole('textbox', { name: 'Nome ou e-mail' }).fill('rita@exemplo.com')
+  await invite.getByRole('button', { name: 'Criar convite' }).click()
+  await invite.getByRole('button', { name: 'Enviar por e-mail' }).click()
+  await expect(invite).toContainText('Enviado para rita@exemplo.com.')
+})
