@@ -220,7 +220,10 @@ test('what was understood of a note can be changed before it is kept', async ({ 
 test('on a phone the note opens from the lists, and a list from its line', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await open(page, '#/listas')
-  await press(page, 'Anotar')
+  const note = page.getByRole('button', { name: 'Anotar', exact: true })
+  await expect(note).toHaveAttribute('aria-keyshortcuts', 'N')
+  await expect(note).toHaveAttribute('title', 'Anotar (N)')
+  await note.click()
   await expect(dialog(page, 'Anotar')).toBeVisible()
   await press(page, 'Fechar')
   await page.getByRole('link', { name: /Compras/ }).click()

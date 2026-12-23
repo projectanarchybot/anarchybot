@@ -168,7 +168,7 @@
 {#snippet actions()}
   <div class="flex items-center gap-2">
     <IconButton icon="search" label={t.things.searchAll} size={44} pressed={searching} onclick={() => ((searching = !searching), (words = ''))} />
-    {#if app.participates}<IconButton icon="plus" label={t.things.note} size={44} look="strong" onclick={() => (app.noting = true)} />{/if}
+    {#if app.participates}<IconButton icon="plus" label={t.things.note} keys="N" size={44} look="strong" onclick={() => (app.noting = true)} />{/if}
   </div>
 {/snippet}
 
