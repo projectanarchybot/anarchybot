@@ -176,7 +176,8 @@ fn keep_today(built: &Path, today: &Path, now: i64) -> Result<(), StoreError> {
     }
     transaction.execute_batch(AS_TODAY)?;
     // What only an app wrote goes with its key, as when the person takes it away.
-    let without = "app_key NOT IN (SELECT id FROM main.app_keys)";
+    // Of no key at all is not the same: with no key left, `NOT IN` is true even of NULL.
+    let without = "app_key IS NOT NULL AND app_key NOT IN (SELECT id FROM main.app_keys)";
     conversations::remove_where(&transaction, without, now)?;
     transaction.commit()?;
     Ok(())
