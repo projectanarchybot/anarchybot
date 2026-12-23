@@ -470,9 +470,21 @@ async fn let_browse(tab: &mut Tab, conversation: &str) -> Result<()> {
         let requests = it["requests"].as_array();
         requests.into_iter().flatten().find(of_it).cloned()
     };
-    let workspace = tab.workspace_where(|it| asked(it).is_some()).await;
-    let workspace = workspace.context("nothing asked to open")?;
-    let request = asked(&workspace).context("nothing asked")?;
+    let mut came = Vec::new();
+    let request = loop {
+        if let Some(request) = asked(&tab.workspace) {
+            break request;
+        }
+        let frame = tab.next().await;
+        let frame = frame.with_context(|| format!("nothing asked to open: {came:?}"))?;
+        ensure!(
+            frame["activities"][0]["state"] != "done",
+            "it did not ask: {came:?} {frame}"
+        );
+        if frame["type"] != "workspace" {
+            came.push(frame);
+        }
+    };
     let id = request["approval"]["id"].clone();
     tab.done(json!({"type": "answer", "approvalId": id, "answer": "once"}))
         .await
