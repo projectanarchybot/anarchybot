@@ -197,6 +197,15 @@ async fn a_conversation_that_keeps_nothing_is_only_listed_to_its_owner() -> Resu
             .is_empty()
     );
 
+    // Nor does a copy of the database made while it is open.
+    let copies = fixture.folder.path().join("copies");
+    let files = fixture.folder.path().join("files");
+    store.back_up(copies.clone(), files, 40).await?;
+    for copy in std::fs::read_dir(&copies)? {
+        let bytes = std::fs::read(copy?.path())?;
+        assert!(!bytes.windows(8).any(|window| window == b"girassol"));
+    }
+
     store.remove_conversation(conversation.id, 50).await?;
     store.scrub().await?;
     for file in ["test.db", "test.db-wal"] {

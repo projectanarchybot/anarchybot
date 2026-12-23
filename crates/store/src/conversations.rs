@@ -103,57 +103,9 @@ impl Store {
         id: ConversationId,
         at: i64,
     ) -> Result<Option<Removed>, StoreError> {
-        let change = move |connection: &Connection| {
-            let sql = "UPDATE conversations SET removed_at = ?2, title = ''
-                WHERE id = ?1 AND removed_at IS NULL";
-            if connection.execute(sql, params![id, at])? == 0 {
-                return Ok(None);
-            }
-            let sql = "SELECT id FROM turns WHERE conversation_id = ?1 AND state = 'running'";
-            let running = connection
-                .prepare_cached(sql)?
-                .query_map([&id], |row| row.get(0).map(TurnId))?
-                .collect::<rusqlite::Result<_>>()?;
-            let sql = "SELECT session FROM sessions WHERE conversation_id = ?1 AND engine = ?2";
-            let sessions = connection
-                .prepare_cached(sql)?
-                .query_map(params![id, Engine::Claude], |row| row.get(0))?
-                .collect::<rusqlite::Result<_>>()?;
-            // Messages take their steps and requests with them.
-            for sql in [
-                "DELETE FROM handoffs WHERE turn IN
-                    (SELECT id FROM turns WHERE conversation_id = ?1)",
-                "DELETE FROM turns WHERE conversation_id = ?1 AND state IN ('queued', 'limit', 'paused')",
-                "UPDATE turns SET failure = NULL, failure_message = NULL, wake = NULL
-                    WHERE conversation_id = ?1",
-                "DELETE FROM flow_runs WHERE conversation_id = ?1",
-                "DELETE FROM waits WHERE conversation_id = ?1",
-                "DELETE FROM messages WHERE conversation_id = ?1",
-                "DELETE FROM participants WHERE conversation_id = ?1",
-                "DELETE FROM sessions WHERE conversation_id = ?1",
-                "DELETE FROM attachments WHERE conversation_id = ?1",
-                "DELETE FROM changes WHERE conversation_id = ?1",
-                // The next run starts another.
-                "UPDATE routines SET conversation_id = NULL WHERE conversation_id = ?1",
-                "UPDATE automations SET conversation_id = NULL WHERE conversation_id = ?1",
-                "UPDATE automation_runs SET conversation_id = NULL WHERE conversation_id = ?1",
-                // What was kept stays, and no longer leads here.
-                "UPDATE memory_pages SET conversation_id = NULL WHERE conversation_id = ?1",
-                "UPDATE memory_notes SET conversation_id = NULL WHERE conversation_id = ?1",
-                "UPDATE memory_proposals SET conversation_id = NULL WHERE conversation_id = ?1",
-                "UPDATE items SET conversation_id = NULL WHERE conversation_id = ?1",
-                "UPDATE item_changes SET conversation = NULL WHERE conversation = ?1",
-            ] {
-                connection.execute(sql, [&id])?;
-            }
-            let sql = "UPDATE turns SET state = 'stopped', ended_at = ifnull(ended_at, ?2)
-                WHERE conversation_id = ?1 AND state IN ('running', 'waiting')";
-            connection.execute(sql, params![id, at])?;
-            // What was being done in it comes back undone.
-            board::settle(connection, at)?;
-            Ok(Some(Removed { running, sessions }))
-        };
-        self.writer.write(change).await
+        self.writer
+            .write(move |connection| remove(connection, &id, at))
+            .await
     }
 
     /// The conversations of a project, the most recently used first.
@@ -534,4 +486,60 @@ fn participants(connection: &Connection, id: &ConversationId) -> rusqlite::Resul
         .prepare_cached(sql)?
         .query_map([id], |row| row.get(0))?
         .collect()
+}
+
+/// What [`Store::remove_conversation`] does, also done to a copy of the database.
+pub(crate) fn remove(
+    connection: &Connection,
+    id: &ConversationId,
+    at: i64,
+) -> Result<Option<Removed>, StoreError> {
+    let sql = "UPDATE conversations SET removed_at = ?2, title = ''
+                WHERE id = ?1 AND removed_at IS NULL";
+    if connection.execute(sql, params![id, at])? == 0 {
+        return Ok(None);
+    }
+    let sql = "SELECT id FROM turns WHERE conversation_id = ?1 AND state = 'running'";
+    let running = connection
+        .prepare_cached(sql)?
+        .query_map([id], |row| row.get(0).map(TurnId))?
+        .collect::<rusqlite::Result<_>>()?;
+    let sql = "SELECT session FROM sessions WHERE conversation_id = ?1 AND engine = ?2";
+    let sessions = connection
+        .prepare_cached(sql)?
+        .query_map(params![id, Engine::Claude], |row| row.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    // Messages take their steps and requests with them.
+    for sql in [
+        "DELETE FROM handoffs WHERE turn IN
+                    (SELECT id FROM turns WHERE conversation_id = ?1)",
+        "DELETE FROM turns WHERE conversation_id = ?1 AND state IN ('queued', 'limit', 'paused')",
+        "UPDATE turns SET failure = NULL, failure_message = NULL, wake = NULL
+                    WHERE conversation_id = ?1",
+        "DELETE FROM flow_runs WHERE conversation_id = ?1",
+        "DELETE FROM waits WHERE conversation_id = ?1",
+        "DELETE FROM messages WHERE conversation_id = ?1",
+        "DELETE FROM participants WHERE conversation_id = ?1",
+        "DELETE FROM sessions WHERE conversation_id = ?1",
+        "DELETE FROM attachments WHERE conversation_id = ?1",
+        "DELETE FROM changes WHERE conversation_id = ?1",
+        // The next run starts another.
+        "UPDATE routines SET conversation_id = NULL WHERE conversation_id = ?1",
+        "UPDATE automations SET conversation_id = NULL WHERE conversation_id = ?1",
+        "UPDATE automation_runs SET conversation_id = NULL WHERE conversation_id = ?1",
+        // What was kept stays, and no longer leads here.
+        "UPDATE memory_pages SET conversation_id = NULL WHERE conversation_id = ?1",
+        "UPDATE memory_notes SET conversation_id = NULL WHERE conversation_id = ?1",
+        "UPDATE memory_proposals SET conversation_id = NULL WHERE conversation_id = ?1",
+        "UPDATE items SET conversation_id = NULL WHERE conversation_id = ?1",
+        "UPDATE item_changes SET conversation = NULL WHERE conversation = ?1",
+    ] {
+        connection.execute(sql, [id])?;
+    }
+    let sql = "UPDATE turns SET state = 'stopped', ended_at = ifnull(ended_at, ?2)
+                WHERE conversation_id = ?1 AND state IN ('running', 'waiting')";
+    connection.execute(sql, params![id, at])?;
+    // What was being done in it comes back undone.
+    board::settle(connection, at)?;
+    Ok(Some(Removed { running, sessions }))
 }
