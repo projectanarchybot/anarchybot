@@ -12,7 +12,7 @@ async function open(page: Page) {
 
 test('an automation is made from an example, saved, tested and removed', async ({ page }) => {
   await open(page)
-  await press(page, 'Usar: Marcam uma reunião')
+  await press(page, 'Usar Marcam uma reunião')
   await expect(title(page)).toHaveValue('Marcam uma reunião')
   await press(page, 'Salvar')
   await expect(inList(page, 'Marcam uma reunião')).toHaveAttribute('aria-current', 'page')

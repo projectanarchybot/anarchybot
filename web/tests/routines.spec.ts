@@ -40,7 +40,22 @@ test('a routine is turned off in the list', async ({ page }) => {
   await expect(on).toBeChecked()
   await on.click()
   await expect(on).not.toBeChecked()
-  await expect(inList(page, 'Conferir os testes da noite')).toContainText('Desligada')
+  await expect(inList(page, 'Conferir os testes da noite')).toContainText('Pausada')
+})
+
+test('the line of the day shows each bot at its hour, and an example fills a new routine', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-22T09:41:00-03:00'))
+  await page.goto('/?scene=hours#/rotinas')
+  const day = page.getByRole('region', { name: 'O que cada bot faz hoje' })
+  await expect(day.getByRole('listitem')).toContainText(['Lembrar o remédio', 'Resumo do e-mail', 'Contas que vencem', 'O que falta em casa', 'Resumo da noite'])
+  await expect(day).not.toContainText('Promoções de voo')
+  await expect(inList(page, 'Resumo do e-mail')).toContainText('Feita hoje')
+  await expect(inList(page, 'Contas que vencem')).toContainText('Em 2 horas')
+
+  await page.getByRole('button', { name: 'Usar Fechar o mês' }).click()
+  await expect(name(page)).toHaveValue('Fechar o mês')
+  await save(page)
+  await expect(inList(page, 'Fechar o mês')).toContainText('Último dia do mês, 18:00')
 })
 
 test('a new address is shown once, after the person agrees', async ({ page }) => {

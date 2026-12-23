@@ -133,6 +133,7 @@ const en: Words = {
   authorizeAlways: 'Always in this conversation',
   goOn: 'Go on',
   stopHere: 'Stop',
+  chooseWay: 'Choose the way',
   addForStep: 'Add something (optional)',
   wentOn: 'Went on',
   refuse: 'Refuse',

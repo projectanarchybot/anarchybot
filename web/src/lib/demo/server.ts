@@ -77,6 +77,7 @@ import {
   TYPED_CLIENT_ADDRESS,
   without,
 } from './settings'
+import { drawnConversations, drawnFlows, drawnMonthly, drawnRoutines, drawnWorkspace } from './drawings'
 import { changeFlows, demoFlows, startedRun } from './flows'
 import { limitsOf } from './limits'
 import { usageOf } from './usage'
@@ -91,8 +92,8 @@ const READY_BOTS: ReadyBot[] = [
 
 type Started = Extract<Question, { type: 'startAssistant' }>
 
-/** `live` keeps going by itself. The others stand still, to be looked at and measured. `first` is before any choice, `keys` the same where only API keys are taken, `viewer` is someone who only reads, `day` a day of the simple screens, `asks` the same when a bot asks for three things, `board` the same with what the drawings of its apps show, and `crowd` a board with hundreds of cards. */
-export type Scene = 'live' | 'still' | 'states' | 'limits' | 'offline' | 'hostile' | 'first' | 'keys' | 'team' | 'viewer' | 'day' | 'asks' | 'board' | 'crowd'
+/** `live` keeps going by itself. The others stand still, to be looked at and measured. `first` is before any choice, `keys` the same where only API keys are taken, `viewer` is someone who only reads, `day` a day of the simple screens, `asks` the same when a bot asks for three things, `board` the same with what the drawings of its apps show, `crowd` a board with hundreds of cards, and `hours` and `paths` the same as the drawings of Rotinas and Fluxos show it. */
+export type Scene = 'live' | 'still' | 'states' | 'limits' | 'offline' | 'hostile' | 'first' | 'keys' | 'team' | 'viewer' | 'day' | 'asks' | 'board' | 'crowd' | 'hours' | 'paths'
 
 type Turn = { conversationId: string; agentId: string; text: string }
 
@@ -141,11 +142,13 @@ export class DemoServer implements Connection {
         ? [{ ...hostile, id: pix.id }]
         : scene === 'team'
           ? [teamwork]
-          : scene === 'day' || scene === 'board'
+          : scene === 'day' || scene === 'board' || scene === 'hours'
             ? dayConversations
-            : scene === 'asks'
-              ? askingConversations
-              : conversations
+            : scene === 'paths'
+              ? drawnConversations
+              : scene === 'asks'
+                ? askingConversations
+                : conversations
     this.#conversations = new Map(list.map((conversation) => [conversation.id, conversation]))
     const isNew = scene === 'first' || scene === 'keys'
     this.#board = new DemoBoard(isNew ? [] : scene === 'crowd' ? crowdItems : boardItems, (name) => this.#workspace.agents.find((one) => one.name === name)?.id)
@@ -156,6 +159,13 @@ export class DemoServer implements Connection {
       this.#workspace = scene === 'day' ? dayWorkspace : scene === 'asks' ? askingWorkspace : boardWorkspace
       this.#flows = []
       this.#routines = dayRoutines
+      return
+    }
+    if (scene === 'hours' || scene === 'paths') {
+      // The drawing of Rotinas has nothing waiting for the person.
+      this.#workspace = scene === 'hours' ? { ...drawnWorkspace, requests: [], runs: [] } : drawnWorkspace
+      this.#flows = drawnFlows
+      this.#routines = scene === 'hours' ? drawnRoutines() : drawnMonthly
       return
     }
     if (!isNew) {
@@ -835,7 +845,7 @@ export class DemoServer implements Connection {
   }
 }
 
-const SCENES: readonly Scene[] = ['board', 'crowd', 'live', 'still', 'states', 'limits', 'offline', 'hostile', 'first', 'keys', 'team', 'viewer', 'day', 'asks']
+const SCENES: readonly Scene[] = ['board', 'crowd', 'live', 'still', 'states', 'limits', 'offline', 'hostile', 'first', 'keys', 'team', 'viewer', 'day', 'asks', 'hours', 'paths']
 
 export function readScene(wanted: string): Scene {
   return SCENES.find((scene) => scene === wanted) ?? 'live'

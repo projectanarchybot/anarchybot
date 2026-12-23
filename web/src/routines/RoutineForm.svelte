@@ -21,20 +21,22 @@
     workspace: Workspace
     /** Absent for a new one. */
     routine?: Routine
+    /** What a new one begins with, taken from an example. */
+    example?: RoutinePlan
     public: boolean
     /** The address just made, which the page keeps while this routine is the one open. */
     address?: CallAddress
     onaddress: (id: string, address: CallAddress) => void
     onchange: (routines: Routines) => void
   }
-  let { workspace, routine, public: reachable, address, onaddress, onchange }: Props = $props()
+  let { workspace, routine, example, public: reachable, address, onaddress, onchange }: Props = $props()
 
   const app = useApp()
   const saving = new Asking()
 
   /** As the server has it, or as a new one starts. The page makes another form for another routine. */
   // svelte-ignore state_referenced_locally
-  let saved = $state.raw<RoutinePlan>(routine ? planOf(routine) : newPlan(workspace, newId()))
+  let saved = $state.raw<RoutinePlan>(routine ? planOf(routine) : (example ?? newPlan(workspace, newId())))
   // svelte-ignore state_referenced_locally
   let draft = $state<RoutinePlan>(structuredClone(saved))
   let replacing = $state(false)

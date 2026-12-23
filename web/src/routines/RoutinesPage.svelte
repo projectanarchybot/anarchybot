@@ -2,15 +2,20 @@
   import { untrack } from 'svelte'
   import { narrow, useApp } from '../lib/app.svelte'
   import { Asking } from '../lib/asking.svelte'
-  import type { CallAddress, Routine, Routines, Workspace } from '../lib/protocol'
-  import { APPS, NEW_ROUTINE_ID, routineHref } from '../lib/route'
+  import type { CallAddress, Routine, RoutinePlan, Routines, Workspace } from '../lib/protocol'
+  import { APPS, NEW_ROUTINE_ID, newId, routineHref } from '../lib/route'
   import { t } from '../lib/page-texts'
   import SectionPage from '../SectionPage.svelte'
   import AddLink from '../ui/AddLink.svelte'
   import Alert from '../ui/Alert.svelte'
+  import Button from '../ui/Button.svelte'
+  import Examples from '../ui/Examples.svelte'
+  import DayLine from './DayLine.svelte'
+  import { fromExample, ROUTINE_EXAMPLES, SHOWN_EXAMPLES, suited } from './examples'
   import { planOf } from './plan'
+  import RoutineCards from './RoutineCards.svelte'
   import RoutineForm from './RoutineForm.svelte'
-  import RoutineList from './RoutineList.svelte'
+  import { briefWhen } from './words'
 
   type Props = { workspace: Workspace }
   let { workspace }: Props = $props()
@@ -21,16 +26,26 @@
   let routines = $state.raw<Routines>()
   /** Told once by the server: here so that the form of a new routine can give way to its own. */
   let told = $state.raw<{ id: string; address: CallAddress }>()
+  /** What the next new one begins with. */
+  let example = $state.raw<RoutinePlan>()
+  let all = $state(false)
 
   const id = $derived(app.route.page === 'routines' ? app.route.id : undefined)
   const selected = $derived(routines?.list.find((one) => one.id === id))
   const open = $derived(id !== undefined && (id === NEW_ROUTINE_ID || selected !== undefined))
+  const examples = $derived(
+    ROUTINE_EXAMPLES.slice(0, all ? undefined : SHOWN_EXAMPLES).flatMap(({ key, color, when }) => {
+      const agent = suited(workspace.agents, color)
+      return agent ? [{ key, agent, name: t.routinesPage.examples[key].name, detail: briefWhen(when) }] : []
+    }),
+  )
 
   // Shown only until the person goes elsewhere.
   $effect(() => {
     const current = id
     untrack(() => {
       if (told?.id !== current) told = undefined
+      if (current !== NEW_ROUTINE_ID) example = undefined
     })
   })
 
@@ -46,19 +61,41 @@
   function turn(routine: Routine, on: boolean) {
     void changing.run(async () => (routines = await app.ask({ type: 'putRoutine', routine: { ...planOf(routine), on } })))
   }
+
+  function use(key: string) {
+    example = fromExample(workspace, key as keyof typeof t.routinesPage.examples, newId())
+    location.hash = routineHref(NEW_ROUTINE_ID)
+  }
 </script>
 
 {#snippet add()}
   <!-- Whoever only reads adds nothing. -->
-  {#if app.participates}<AddLink label={t.routinesPage.add} href={routineHref(NEW_ROUTINE_ID)} />{/if}
+  {#if app.participates}<AddLink label={t.routinesPage.add} href={routineHref(NEW_ROUTINE_ID)} tall />{/if}
 {/snippet}
 
 {#if !narrow.current || !open}
-  <SectionPage app="rotinas" back={narrow.current ? APPS : undefined} aside={add}>
-    <!-- The rows have room of their own around them. -->
-    <div class="mid:-mx-3">
+  <SectionPage app="rotinas" back={narrow.current ? APPS : undefined} aside={add} close>
+    <div class="flex flex-col gap-5">
       {#if changing.failure}<Alert>{changing.failure}</Alert>{/if}
-      {#if routines}<RoutineList routines={routines.list} selected={id} onturn={turn} />{/if}
+      {#if routines}
+        {#if routines.list.length > 0}
+          <DayLine routines={routines.list} />
+          <RoutineCards routines={routines.list} selected={id} onturn={turn} />
+        {:else}
+          <p class="text-muted">{t.routinesPage.none}</p>
+        {/if}
+        {#if app.participates && examples.length > 0}
+          <section class="flex flex-col gap-2" aria-labelledby="examples">
+            <header class="flex items-center gap-2">
+              <h2 class="flex-1 text-16 font-semibold" id="examples">{t.routinesPage.examplesTitle}</h2>
+              <Button look="quiet" class="h-10 px-2" aria-expanded={all} onclick={() => (all = !all)}>
+                {all ? t.routinesPage.seeFewer : t.routinesPage.seeAll}
+              </Button>
+            </header>
+            <Examples label={t.routinesPage.examplesTitle} {examples} onuse={use} />
+          </section>
+        {/if}
+      {/if}
     </div>
   </SectionPage>
 {/if}
@@ -67,6 +104,7 @@
     <RoutineForm
       {workspace}
       routine={selected}
+      {example}
       public={routines.public}
       address={told?.id === id ? told?.address : undefined}
       onaddress={(of, address) => (told = { id: of, address })}

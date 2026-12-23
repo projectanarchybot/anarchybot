@@ -3,6 +3,7 @@
   import { now } from '../lib/clock.svelte'
   import type { Flow, Routine, Workspace } from '../lib/protocol'
   import { flowHref } from '../lib/route'
+  import { progressOf } from './path'
   import { t } from '../lib/page-texts'
   import { standing } from '../routines/words'
   import BotStack from '../ui/BotStack.svelte'
@@ -33,11 +34,13 @@
           <span class="truncate text-15 font-semibold">{flow.name}</span>
           <span class="truncate text-13 text-muted">{about(flow, routine)}</span>
         </span>
-        {#if run?.waiting}
+        {#if flow.proposed}
+          <Tag tone="blue">{t.flows.proposed}</Tag>
+        {:else if run?.waiting}
           <Tag tone="orange">{t.flows.waiting}</Tag>
         {:else if run}
           <span class="flex flex-none items-center gap-1.5 text-13 font-medium text-green-ink">
-            <span class="size-2 rounded-full bg-green"></span>{t.flows.atStep(run.step + 1, run.steps.length)}
+            <span class="size-2 rounded-full bg-green"></span>{t.flows.atStep(...progressOf(run))}
           </span>
         {:else if routine}
           <span class="flex-none text-13 text-muted">{standing(routine, now())}</span>

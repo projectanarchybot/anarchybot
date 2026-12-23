@@ -1,4 +1,4 @@
-import { daysBetween, list, timeOfDay } from '../lib/format'
+import { daysBetween, list, minutesUntil, timeOfDay } from '../lib/format'
 import type { Routine, When } from '../lib/protocol'
 import { t } from '../lib/page-texts'
 
@@ -43,6 +43,47 @@ export function describeWhen(when: When): string {
   const [only] = days
   if (days.length === 1 && only !== undefined) return t.routinesPage.oneDay(dayName(only), only > 5, time)
   return t.routinesPage.someDays(capitalized(list(days.map(shortName))), time)
+}
+
+const longDate = new Intl.DateTimeFormat(t.language, { day: 'numeric', month: 'long' })
+/** "Terça, 22 de dezembro". */
+export const todayName = (now: number): string => `${capitalized(dayName(((new Date(now).getDay() + 6) % 7) + 1))}, ${longDate.format(now)}`
+
+/** When it runs, as short as the tag of a card: "Dias úteis, 8:40". */
+export function briefWhen(when: When): string {
+  if (when.kind !== 'clock') return describeWhen(when)
+  const { days, monthDay } = when
+  const on = (): string => {
+    if (monthDay !== undefined) return monthDay === 31 ? t.routinesPage.lastDay : t.routinesPage.dayOfMonth(monthDay)
+    if (days.length === 7) return t.routinesPage.daily
+    if (days.join() === '1,2,3,4,5') return t.routinesPage.workdays
+    return capitalized(list(days.map(days.length > 2 ? shortName : dayName)))
+  }
+  return `${on()}, ${clockTime(when.at)}`
+}
+
+export type Standing = { text: string; tone: string }
+
+const TONES = { running: 'font-medium text-green-ink', waiting: 'font-medium text-orange-ink', failed: 'font-medium text-red-ink', quiet: 'text-muted' }
+
+/** What a card says of a routine: how it stands now, what the last run gave, or when the next one is. */
+export function cardStanding(routine: Routine, now: number): Standing {
+  const say = (text: string, tone: keyof typeof TONES = 'quiet'): Standing => ({ text, tone: TONES[tone] })
+  if (routine.off) return say(t.routinesPage.offReasons[routine.off])
+  const [latest] = routine.runs
+  const status = latest?.status
+  if (status === 'queued' || status === 'running') return say(t.routinesPage.status[status], 'running')
+  if (status === 'waiting' || status === 'paused') return say(t.routinesPage.status[status], 'waiting')
+  if (!routine.on) return say(t.routinesPage.paused)
+  if (status === 'failed' || status === 'limit') return say(t.routinesPage.status[status], 'failed')
+  if (status === 'stopped') return say(t.routinesPage.status[status])
+  if (latest && daysBetween(latest.at, now) === 0) return say(t.routinesPage.doneToday)
+  const { next } = routine
+  if (next === undefined) return say(t.routinesPage.waiting)
+  if (daysBetween(next, now) !== 0) return say(moment(next, now))
+  const minutes = minutesUntil(next, now)
+  if (minutes >= 3 * HOUR) return say(capitalized(t.today))
+  return say(minutes < HOUR ? t.routinesPage.inMinutes(Math.max(1, minutes)) : t.routinesPage.inHours(Math.floor(minutes / HOUR)))
 }
 
 /** What the list says at the end of a row. */

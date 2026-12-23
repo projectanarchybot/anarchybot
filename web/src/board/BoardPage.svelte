@@ -117,7 +117,7 @@
       {#each t.board.examples as title (title)}
         <li class="flex items-center gap-3 rounded-[20px] border border-line bg-card p-4">
           <span class="min-w-0 flex-1 text-15 font-medium">{title}</span>
-          <Button class="h-10 px-4" aria-label={t.board.useNamed(title)} onclick={() => begin(title)}>{t.board.use}</Button>
+          <Button class="h-10 px-4" aria-label={t.useNamed(title)} onclick={() => begin(title)}>{t.use}</Button>
         </li>
       {/each}
     </ul>

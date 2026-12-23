@@ -7,7 +7,7 @@
   import { t } from '../lib/page-texts'
   import AppIcon from '../ui/AppIcon.svelte'
   import Bot from '../ui/Bot.svelte'
-  import Switch from '../ui/Switch.svelte'
+  import RoutineSwitch from './RoutineSwitch.svelte'
   import { describeWhen, standing } from './words'
 
   /** `byApp` on the page of a bot, where who does them is already said. */
@@ -43,12 +43,7 @@
           {standing(routine, now())}
         </span>
       </a>
-      <Switch
-        disabled={!app.participates}
-        aria-label={t.routinesPage.turn(routine.name)}
-        checked={routine.on}
-        onchange={(event) => onturn(routine, event.currentTarget.checked)}
-      />
+      <RoutineSwitch {routine} {onturn} />
     </li>
   {:else}
     <li class="flex flex-col items-start gap-3 rounded-[26px] border border-line bg-card p-6">

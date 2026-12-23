@@ -74,7 +74,7 @@
               <span class="font-medium">{plan.name}</span>
               <span class="text-13 text-muted">{words.sentence(agent.name, does)}</span>
             </span>
-            <Button class="h-10 px-4 max-mid:h-11" aria-label={words.useNamed(plan.name)} onclick={() => onexample(plan)}>{words.use}</Button>
+            <Button class="h-10 px-4 max-mid:h-11" aria-label={t.useNamed(plan.name)} onclick={() => onexample(plan)}>{t.use}</Button>
           </li>
         {/each}
       </ul>
