@@ -4,6 +4,7 @@
 //! asked about or refused.
 
 use std::{
+    borrow::Cow,
     fs,
     io::ErrorKind,
     path::{Component, Path, PathBuf, Prefix},
@@ -18,6 +19,18 @@ pub(super) const PLAIN: &str = " ._/:=+-";
 /// Whether a pattern names a place by a way only this system has: a drive or a stream.
 pub(super) fn names_another_place(pattern: &str) -> bool {
     pattern.contains(':')
+}
+
+/// A path that begins at the root of whatever drive one is on, said with the drive of `from`.
+pub(super) fn on_drive<'a>(from: &Path, path: &'a str) -> Cow<'a, str> {
+    let rooted = matches!(path.as_bytes(), [b'\\' | b'/', rest @ ..]
+        if !matches!(rest.first(), Some(b'\\' | b'/')));
+    match from.components().next() {
+        Some(Component::Prefix(drive)) if rooted => {
+            format!("{}{path}", drive.as_os_str().to_string_lossy()).into()
+        }
+        _ => path.into(),
+    }
 }
 
 /// Where `full`, the folder and the `asked` path together, really leads.

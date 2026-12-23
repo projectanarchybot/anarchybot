@@ -309,6 +309,10 @@ mod tests {
         }
     }
 
+    /// An area and a use of it, with the verdicts of the four levels before and after one of the
+    /// three levels of the area is chosen.
+    type Case<'a> = (Area, &'a str, &'a Action, [Verdict; 4], [[Verdict; 4]; 3]);
+
     #[test]
     fn each_area_at_each_level_against_each_kind_of_use() {
         let outside = Action::Outside {
@@ -322,7 +326,7 @@ mod tests {
         };
         // What leaves is asked at every level that changes anything.
         let leaves = [NO, ASK, ASK, ASK];
-        let cases: [(Area, &str, &Action, [Verdict; 4], [[Verdict; 4]; 3]); 6] = [
+        let cases: [Case<'_>; 6] = [
             (
                 Area::Calendar,
                 "calendar_put",

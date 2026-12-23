@@ -253,15 +253,17 @@ impl Diary {
                 };
                 // What it is called follows the calendar it is of.
                 let title = shown.lines().nth(1).unwrap_or_default().to_owned();
-                let back = TakeBack::Event {
+                // Without a mark of what was left there, one changed since could not be told
+                // apart, and taking it back could lose that change.
+                let back = (after.as_deref() != Some("")).then(|| TakeBack::Event {
                     source,
                     href,
                     before,
                     after,
-                };
+                });
                 let agent = self.agent_id.clone();
                 self.inner
-                    .keep_deed(self.turn, agent, kind, title, cause, Some(back))
+                    .keep_deed(self.turn, agent, kind, title, cause, back)
                     .await;
                 Ok(format!("Done.\n{}", marked(shown)))
             }

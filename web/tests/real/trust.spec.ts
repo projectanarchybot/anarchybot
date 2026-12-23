@@ -18,7 +18,8 @@ test('a yes for this request lets the same pass until it ends', async ({ page, s
   await settled(page, 2)
 
   await say(page, 'use bash make')
-  await expect(card.getByRole('code')).toHaveText('make')
+  // Asked again, where the first card only tells what was answered.
+  await expect(card.getByRole('button', { name: 'Só neste pedido' })).toBeVisible()
 })
 
 test('a level chosen in the page of the bot holds, and a rule is kept', async ({ page, server }) => {

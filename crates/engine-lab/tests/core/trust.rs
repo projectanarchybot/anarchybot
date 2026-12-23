@@ -5,7 +5,7 @@ use std::{collections::BTreeMap, fs};
 
 use anarchy_core::{FilledForm, Make};
 use anarchy_store::{
-    Answer, Area, Autonomy, Back, Deed, Engine, ItemFilter, Level, PersonId, Reach, Trust, When,
+    Answer, Area, Autonomy, Back, Engine, ItemFilter, Level, PersonId, Reach, Trust, When,
 };
 use anyhow::{Context, Result, bail};
 use engine_lab::{FakeMcp, TRIES_MORE, Team};
@@ -193,6 +193,7 @@ async fn what_was_noted_is_listed_and_taken_back_unless_it_changed_since() -> Re
         .items(Some(owner.clone()), ItemFilter::default(), 0)
         .await?;
     let item = items.into_iter().next().context("no item")?;
+    let bread_item = item.id.clone();
     team.core.finish_item(owner.clone(), item.id, true).await?;
     assert!(team.core.undo_deed(owner.clone(), &bread).await.is_err());
 
@@ -206,10 +207,15 @@ async fn what_was_noted_is_listed_and_taken_back_unless_it_changed_since() -> Re
         .items(Some(owner.clone()), ItemFilter::default(), 0)
         .await?;
     assert!(left.iter().all(|item| item.title != "leite"));
-    // What was undone is still told of, by its name.
+    // Taken back, the record goes with the thing. One removed since is still told of, by its
+    // name, and no longer comes back.
+    team.core.remove_item(owner.clone(), bread_item).await?;
     let deeds = team.core.deeds(owner, None).await?;
-    let kept = |deed: &&Deed| deed.title == "leite" && deed.back == Back::Never;
-    assert!(deeds.iter().any(|deed| kept(&deed)), "{deeds:?}");
+    let told: Vec<_> = deeds
+        .iter()
+        .map(|deed| (deed.title.as_str(), deed.back))
+        .collect();
+    assert_eq!(told, [("comprar pão", Back::Never)]);
     Ok(())
 }
 

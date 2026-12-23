@@ -6,7 +6,7 @@ use std::path::Path;
 
 use anarchy_engine::Action;
 
-use super::{apps, resolve};
+use super::{apps, resolve, system};
 
 pub(crate) const NEVER: &str = "This is never done here, not even with a yes: wiping a whole \
     folder or disk, turning the machine off, or touching what this program itself keeps. Do not \
@@ -75,7 +75,8 @@ impl Ground<'_> {
     /// Whether a path leads to what the program keeps for itself: its database, keys and accounts.
     /// A folder of its own that a bot works in, and what was attached, are not of that.
     fn holds(&self, from: &Path, path: &str) -> bool {
-        let (Some(real), Some(kept)) = (resolve(from, path), resolve(self.kept, "")) else {
+        let path = system::on_drive(from, path);
+        let (Some(real), Some(kept)) = (resolve(from, &path), resolve(self.kept, "")) else {
             return false;
         };
         let inside = |root: &Path| resolve(root, "").filter(|root| real.starts_with(root));
@@ -96,7 +97,7 @@ impl Ground<'_> {
         if drive || WHOLE.iter().any(|one| trimmed.eq_ignore_ascii_case(one)) {
             return true;
         }
-        let real = resolve(from, trimmed);
+        let real = resolve(from, &system::on_drive(from, trimmed));
         let folder = resolve(self.folder, "");
         real.zip(folder)
             .is_some_and(|(real, folder)| folder.starts_with(real))
@@ -195,7 +196,25 @@ impl Ground<'_> {
 
 #[cfg(test)]
 mod tests {
+    use std::path::PathBuf;
+
     use super::*;
+
+    /// What a full path of this system begins with.
+    const DRIVE: &str = if cfg!(windows) { "C:" } else { "" };
+
+    /// Where one works and where the program keeps its own, as full paths.
+    fn places(folder: &str) -> [PathBuf; 3] {
+        [folder, "/data/files", "/data"].map(|path| PathBuf::from(format!("{DRIVE}{path}")))
+    }
+
+    fn ground([folder, attached, kept]: &[PathBuf; 3]) -> Ground<'_> {
+        Ground {
+            folder,
+            attached,
+            kept,
+        }
+    }
 
     fn run(line: &str) -> Action {
         Action::Command {
@@ -207,11 +226,8 @@ mod tests {
 
     #[test]
     fn what_wipes_or_turns_off_is_never_done() {
-        let ground = Ground {
-            folder: Path::new("/work/shop"),
-            attached: Path::new("/data/files"),
-            kept: Path::new("/data"),
-        };
+        let places = places("/work/shop");
+        let ground = ground(&places);
         let never = [
             "rm -rf /",
             "rm -fr ~/",
@@ -252,11 +268,8 @@ mod tests {
 
     #[test]
     fn what_the_program_keeps_is_not_written_but_a_folder_of_a_bot_is() {
-        let ground = Ground {
-            folder: Path::new("/data/bots/nina"),
-            attached: Path::new("/data/files"),
-            kept: Path::new("/data"),
-        };
+        let places = places("/data/bots/nina");
+        let ground = ground(&places);
         let write = |path: &str| Action::Write {
             paths: vec![path.to_owned()],
         };

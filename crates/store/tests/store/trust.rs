@@ -65,7 +65,7 @@ async fn a_restart_ends_it_only_for_the_turn_that_was_running() -> Result<()> {
     let (fixture, turn) = gone_on().await?;
     let fixture = fixture.restart_at(NOW).await?;
     let again = fixture.started().await?;
-    assert_eq!(again.id, turn.id);
+    assert!(!fixture.holds(turn.id, false).await?);
     assert!(!fixture.holds(again.id, false).await?);
 
     // Answered and not begun: the request is still to be answered.
