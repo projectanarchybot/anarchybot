@@ -1,15 +1,24 @@
+<script module lang="ts">
+  import { later } from '../lib/lazy'
+
+  // Only in the complete mode, under an answer that ended.
+  const took = later(() => import('./Took.svelte'))
+</script>
+
 <script lang="ts">
-  import { narrow } from '../lib/app.svelte'
+  import { narrow, useApp } from '../lib/app.svelte'
   import { duration } from '../lib/format'
-  import type { Step } from '../lib/protocol'
+  import type { AnswerTimes, Step } from '../lib/protocol'
   import { t } from '../lib/texts'
   import Icon from '../ui/Icon.svelte'
   import LineCount from '../ui/LineCount.svelte'
   import Spinner from '../ui/Spinner.svelte'
   import { doing } from './describe'
 
-  type Props = { steps: Step[] }
-  let { steps }: Props = $props()
+  type Props = { steps: Step[]; spent?: AnswerTimes }
+  let { steps, spent }: Props = $props()
+
+  const app = useApp()
 
   const last = $derived(steps.at(-1))
 </script>
@@ -43,6 +52,9 @@
       </li>
     {/each}
   </ul>
+  {#if spent && app.advanced}
+    {#await took() then { default: Took }}<Took {spent} />{/await}
+  {/if}
 {/snippet}
 
 {#if narrow.current && steps.length > 1 && last}

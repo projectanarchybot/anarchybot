@@ -193,6 +193,17 @@ const noting = async (page: Page) => {
   await page.getByRole('dialog').getByRole('textbox').fill('paguei 180 de combustível ontem')
 }
 
+const lastDay = async (page: Page) => {
+  await page.getByRole('button', { name: /^Losartana 1 comprimido/ }).click()
+  await page.getByRole('dialog').getByLabel('Até quando').fill('2099-01-10')
+}
+
+/** On a phone the steps are closed until touched. */
+const timeShown = async (page: Page) => {
+  if ((page.viewportSize()?.width ?? 0) < 500) await page.getByText('3 passos').click()
+  await expect(page.getByText(/^Levou /)).toBeVisible()
+}
+
 const linkingMail = async (page: Page) => {
   await page.getByLabel('Seu e-mail').fill('marina@exemplo.com')
   await page.getByLabel('Senha de aplicativo').fill('senha-do-app')
@@ -788,6 +799,19 @@ const screens: Screen[] = [
   { name: 'remedio-novo', path: '/?scene=things#/saude', setup: atDrawingHour, prepare: opening('Anotar') },
   { name: 'nota', path: '/?scene=things#/listas', setup: atDrawingHour, prepare: noting },
   { name: 'celular-nota', path: '/?scene=things#/listas', size: phone, setup: atDrawingHour, prepare: noting },
+  ...[
+    { name: 'compras-com-voz', path: '/?scene=things&voice=on#/listas/Compras', prepare: (page: Page) => expect(page.getByText('Tomate', { exact: true })).toBeVisible() },
+    { name: 'remedio-ate-quando', path: '/?scene=things#/saude', prepare: lastDay },
+  ].flatMap(atEverySize),
+  // A dialog and lines in a card: a tablet shows them as a computer does.
+  ...[
+    { name: 'nota-com-voz', path: '/?scene=things&voice=on#/listas', prepare: noting },
+    { name: 'pedido-toda-vez', path: '/?scene=still&each' },
+    { name: 'resposta-quanto-levou', path: '/?scene=still&took#/conversa/pix', prepare: timeShown },
+  ].flatMap((screen): Screen[] => [
+    { ...screen, setup: atDrawingHour },
+    { ...screen, name: `celular-${screen.name}`, size: phone, setup: atDrawingHour },
+  ]),
   { name: 'tablet-quadro', path: '/?scene=board#/quadro', size: tablet, setup: atDrawingHour },
   { name: 'tablet-automacoes', path: '/?scene=board#/automacoes', size: tablet, setup: atDrawingHour },
   { name: 'tablet-agenda', path: '/?scene=life#/agenda', size: tablet, setup: atDrawingHour, prepare: agendaLoaded },

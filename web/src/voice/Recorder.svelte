@@ -20,7 +20,8 @@
   type Props = {
     mode: Talking
     ondictate: (text: string) => void
-    onspeak: (recording: File) => Promise<boolean>
+    /** Absent where only the words are wanted: then it is never sent as it is. */
+    onspeak?: (recording: File) => Promise<boolean>
     onsend: () => void
     onclose: () => void
   }
@@ -69,12 +70,12 @@
     taken = undefined
     clearInterval(clock)
     understanding = true
-    const asText = mode === 'dictate'
+    const asText = mode === 'dictate' || !onspeak
     try {
       const recording = await recorded.stop()
       if (!recording) return void (problem = t.voice.unheard)
       if (!asText) {
-        if (!(await onspeak(recording))) return void (problem = t.voice.unheard)
+        if (!(await onspeak!(recording))) return void (problem = t.voice.unheard)
       } else {
         const text = (await app.dictate(recording)).trim()
         if (text === '') return void (problem = t.voice.unheard)
@@ -87,7 +88,8 @@
   }
 </script>
 
-<svelte:window onkeydown={(event) => event.key === 'Escape' && !understanding && onclose()} />
+<!-- Prevented, so that a dialog the recording is in stays open. -->
+<svelte:window onkeydown={(event) => event.key === 'Escape' && !understanding && (event.preventDefault(), onclose())} />
 
 <div class="flex flex-col gap-2.5">
   {#if problem}
@@ -124,7 +126,7 @@
     {#if !understanding}
       <p class="text-center text-13 text-muted">
         {mode === 'dictate' ? t.voice.pick : t.voice.release}
-        {#if mode === 'dictate'}
+        {#if mode === 'dictate' && onspeak}
           <button type="button" class="min-h-11 px-2 font-medium text-blue-ink underline" onclick={onsend}>{t.voice.asAudio}</button>
         {/if}
       </p>

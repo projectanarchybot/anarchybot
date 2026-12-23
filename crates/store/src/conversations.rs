@@ -2,9 +2,9 @@ use rusqlite::{Connection, OptionalExtension, Row, params, types::Type};
 use serde::de::DeserializeOwned;
 
 use crate::{
-    AgentId, Attachment, Chosen, Conversation, ConversationId, ConversationSummary, Engine,
-    Message, MessageId, NewMessage, News, Page, PersonId, ProjectId, Sight, Store, StoreError,
-    SwitchWhy, Switched, TurnId, Why,
+    AgentId, AnswerTimes, Attachment, Chosen, Conversation, ConversationId, ConversationSummary,
+    Engine, Message, MessageId, NewMessage, News, Page, PersonId, ProjectId, Sight, Store,
+    StoreError, SwitchWhy, Switched, TurnId, Why,
     access::{owner_of_new, seen},
     approvals, attachments, board, conversing, long, steps, team,
     turns::enqueue,
@@ -201,7 +201,10 @@ impl Store {
                             ORDER BY at, id) a),
                     (SELECT r.news FROM routine_runs r CROSS JOIN turns x ON x.id = r.turn
                         WHERE r.news IS NOT NULL AND x.answer = m.seq),
-                    EXISTS (SELECT 1 FROM answer_sources WHERE message = m.seq), m.app
+                    EXISTS (SELECT 1 FROM answer_sources WHERE message = m.seq), m.app,
+                    (SELECT json_object('waited', x.waited_ms, 'opened', x.opened_ms, 'thought',
+                            x.thought_ms, 'tools', x.tools_ms, 'wrote', x.wrote_ms)
+                        FROM turns x WHERE x.answer = m.seq AND x.waited_ms IS NOT NULL)
                 FROM messages m LEFT JOIN turns t
                     ON t.conversation_id = m.conversation_id AND t.state = 'running'
                     AND t.answer = m.seq
@@ -246,6 +249,7 @@ impl Store {
                     reactions: listed(row, 15)?,
                     next: row.get(16)?,
                     news: row.get::<_, Option<News>>(18)?.map(Box::new),
+                    spent: spent(row, 21)?,
                 });
             }
             messages.reverse();
@@ -253,6 +257,29 @@ impl Store {
                 messages,
                 has_older,
             })
+        })
+        .await
+    }
+
+    /// Where the time of an answer went, once its turn ended.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn answer_spent(
+        &self,
+        message_id: MessageId,
+    ) -> Result<Option<AnswerTimes>, StoreError> {
+        self.read(move |connection| {
+            let sql = "SELECT json_object('waited', x.waited_ms, 'opened', x.opened_ms, 'thought',
+                    x.thought_ms, 'tools', x.tools_ms, 'wrote', x.wrote_ms)
+                FROM messages m JOIN turns x ON x.answer = m.seq
+                WHERE m.id = ?1 AND x.waited_ms IS NOT NULL";
+            let found = connection
+                .prepare_cached(sql)?
+                .query_row([&message_id], |row| spent(row, 0))
+                .optional()?;
+            Ok(found.flatten())
         })
         .await
     }
@@ -267,6 +294,15 @@ impl Store {
             Ok(())
         });
     }
+}
+
+/// The times of an answer, when its turn ended and kept them.
+fn spent(row: &Row<'_>, column: usize) -> rusqlite::Result<Option<AnswerTimes>> {
+    let written: Option<String> = row.get(column)?;
+    let read = written.map(|written| serde_json::from_str(&written));
+    read.transpose().map_err(|error| {
+        rusqlite::Error::FromSqlConversionFailure(column, Type::Text, error.into())
+    })
 }
 
 /// A list the database wrote as JSON.

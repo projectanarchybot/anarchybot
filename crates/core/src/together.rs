@@ -232,6 +232,7 @@ impl Inner {
             conversation_id: conversation_id.clone(),
             message_id: turn.answer.id.clone(),
             next: None,
+            spent: None,
         });
         drop(order);
         if let Some(task) = quiet {

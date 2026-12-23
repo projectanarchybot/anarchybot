@@ -207,7 +207,8 @@ impl Counter {
                 }
                 Ok(told)
             }
-            ThingsRequest::Put { items } => {
+            ThingsRequest::Put { mut items } => {
+                self.say_whence(&mut items).await?;
                 let writing = self.writing(sight).await?;
                 let kept = self.inner.put_items(writing, items).await?;
                 Ok(told("Nothing to keep.", kept))
@@ -237,6 +238,25 @@ impl Counter {
                 Ok(said)
             }
         }
+    }
+
+    /// A new spending keeps how it reached us, which the model is not trusted to say.
+    async fn say_whence(&self, items: &mut [ItemInput]) -> Result<(), CoreError> {
+        let new_expense =
+            |item: &&mut ItemInput| item.id.is_none() && item.kind.as_deref() == Some("expense");
+        if !items.iter_mut().any(|item| new_expense(&item)) {
+            return Ok(());
+        }
+        let came = match self.turn {
+            Some(turn) => self.inner.store.turn_came_as(turn).await?,
+            None => "written",
+        };
+        for item in items.iter_mut().filter(new_expense) {
+            item.data
+                .get_or_insert_default()
+                .insert("from".to_owned(), came.into());
+        }
+        Ok(())
     }
 
     async fn writing(&self, sight: Sight) -> Result<Writing, StoreError> {

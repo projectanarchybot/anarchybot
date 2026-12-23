@@ -851,27 +851,8 @@ mod tests {
 
     fn message(id: &MessageId, text: &str, open: bool) -> Message {
         Message {
-            id: id.clone(),
-            agent_id: Some(AgentId::random()),
-            routine: None,
-            automation: None,
-            by: None,
-            at: 1,
-            text: text.to_owned(),
             open,
-            steps: Vec::new(),
-            approval: None,
-            answered: None,
-            read_by: None,
-            switched: None,
-            asked: None,
-            adjustments: Vec::new(),
-            quotes: Vec::new(),
-            reactions: Vec::new(),
-            next: None,
-            news: None,
-            app: None,
-            sourced: false,
+            ..Message::plain(id.clone(), Some(AgentId::random()), 1, text.to_owned())
         }
     }
 
@@ -982,6 +963,7 @@ mod tests {
             conversation_id: conversation_id.clone(),
             message_id,
             next: None,
+            spent: None,
         });
         assert_eq!(watcher.inbox.stale.try_recv()?, conversation_id);
         Ok(())

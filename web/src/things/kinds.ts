@@ -17,6 +17,7 @@ type FieldName =
   | 'used'
   | 'dose'
   | 'times'
+  | 'until'
   | 'where'
   | 'bring'
   | 'measure'
@@ -61,7 +62,12 @@ export const SCREEN_KINDS = {
     day: 'due',
     fields: [amount, { name: 'every', type: 'every', needed: true }, { name: 'used', type: 'date' }, text('how_to_cancel')],
   },
-  medicine: { icon: more.pill, tone: 'red', insists: true, fields: [text('dose'), { name: 'times', type: 'times', needed: true }] },
+  medicine: {
+    icon: more.pill,
+    tone: 'red',
+    insists: true,
+    fields: [text('dose'), { name: 'times', type: 'times', needed: true }, { name: 'until', type: 'date' }],
+  },
   appointment: { icon: 'calendar', tone: 'red', day: 'when', fields: [text('where'), text('bring')] },
   health: { icon: more.notebookPen, tone: 'field', day: 'when', fields: [text('measure'), { name: 'value', type: 'number' }] },
   entry: { icon: 'shoppingBasket', tone: 'violet', fields: [text('quantity')] },

@@ -21,8 +21,11 @@
   import { ago } from './dates'
   import { describe, doneToday, textOf } from './describe'
   import ItemForm from './ItemForm.svelte'
+  import MenuCard from './MenuCard.svelte'
   import type { KindName, ReadyKind } from './kinds'
   import { namesOf } from './me'
+  import Talk from '../voice/Talk.svelte'
+  import { dictated } from '../voice/talking'
   import Row from './Row.svelte'
   import { quantityOf, splitMany } from './understand'
 
@@ -197,17 +200,28 @@
         <Icon name="plus" />{t.things.kinds[ready].add}
       </Button>
     {:else}
-      <form
-        class="flex h-13 flex-none items-center gap-3 rounded-[18px] border border-outline bg-field px-4 focus-within:border-blue max-mid:h-15 max-mid:rounded-full max-mid:bg-card max-mid:pr-2"
-        onsubmit={(event) => {
-          event.preventDefault()
-          void add()
-        }}
-      >
-        <Icon name="plus" class="flex-none text-muted" />
-        <input class="h-full min-w-0 flex-1 bg-transparent text-15 outline-none placeholder:text-muted max-mid:text-16" aria-label={t.things.composer(title)} placeholder={narrow.current ? t.things.composerShort : t.things.composerHint} autocomplete="off" bind:value={typed} />
-        {#if typed.trim() !== ''}<IconButton icon="arrowUp" label={t.send} look="strong" type="submit" size={44} />{/if}
-      </form>
+      <Talk only ondictate={(said) => (typed = dictated(typed, said))}>
+        {#snippet children(mic, recording)}
+          <form
+            class={[
+              'flex h-13 flex-none items-center gap-3 rounded-[18px] border border-outline bg-field pr-[3px] pl-4 focus-within:border-blue max-mid:h-15 max-mid:rounded-full max-mid:bg-card max-mid:pr-2',
+              recording && 'hidden',
+            ]}
+            onsubmit={(event) => {
+              event.preventDefault()
+              void add()
+            }}
+          >
+            <Icon name="plus" class="flex-none text-muted" />
+            <input class="h-full min-w-0 flex-1 bg-transparent text-15 outline-none placeholder:text-muted max-mid:text-16" aria-label={t.things.composer(title)} placeholder={narrow.current ? t.things.composerShort : t.things.composerHint} autocomplete="off" bind:value={typed} />
+            {#if typed.trim() === ''}
+              {@render mic(true)}
+            {:else}
+              <IconButton icon="arrowUp" label={t.send} look="strong" type="submit" size={44} />
+            {/if}
+          </form>
+        {/snippet}
+      </Talk>
     {/if}
   {/if}
 {/snippet}
@@ -225,6 +239,7 @@
   <div class="flex min-h-0 flex-1 flex-col gap-2 px-3 max-mid:px-4">
     {#if items.failure ?? doing.failure}<Alert>{items.failure ?? doing.failure}</Alert>{/if}
     {#if subtitle && narrow.current}<p class="flex-none px-1 text-13 text-muted">{subtitle}</p>{/if}
+    {#if shopping && narrow.current && !ready}<MenuCard list={name} {everybody} {rev} />{/if}
     {#if !narrow.current}<div class="flex-none px-3 pb-0.5">{@render composer()}</div>{/if}
     {#if cleared.length > 0}
       <p class="flex flex-none items-center gap-3 px-3" role="status">

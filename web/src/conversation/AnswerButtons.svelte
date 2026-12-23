@@ -87,11 +87,18 @@
   <Button {look} class={size} inert={answer !== undefined} onclick={() => reply('turn')}>{t.authorizeTurn}</Button>
 {/snippet}
 
+<!-- The server says which requests are asked every time: there "always" would promise nothing. -->
+{#snippet always(look: 'quiet' | 'outline', size?: string)}
+  {#if !approval.eachTime}
+    <Button {look} class={size} inert={answer !== undefined} onclick={() => reply('always')}>{t.authorizeAlways}</Button>
+  {/if}
+{/snippet}
+
 <!-- Reaches further than the other two, so it stands apart from them. -->
 {#snippet forGood()}
   <div class="flex flex-wrap justify-center gap-1">
     {@render forThis('quiet', 'h-11')}
-    <Button look="quiet" class="h-11" inert={answer !== undefined} onclick={() => reply('always')}>{t.authorizeAlways}</Button>
+    {@render always('quiet', 'h-11')}
   </div>
 {/snippet}
 
@@ -140,7 +147,7 @@
     {@render authorize('h-10 px-4.5')}
     {#if !once}
       {@render forThis('outline', '')}
-      <Button inert={answer !== undefined} onclick={() => reply('always')}>{t.authorizeAlways}</Button>
+      {@render always('outline')}
     {/if}
     {@render more?.()}
     <span class="flex-1"></span>

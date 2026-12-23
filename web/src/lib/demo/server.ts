@@ -115,7 +115,7 @@ import { changeFlows, demoFlows, startedRun } from './flows'
 import { limitsOf } from './limits'
 import { usageOf } from './usage'
 import { DemoPlaces, type PlacesStart, WINDOW_CODE } from './places'
-import { DemoVoice, HEARD, type VoiceStart } from './voice'
+import { DemoVoice, heard, type VoiceStart } from './voice'
 
 /** A ready bot that only writes in the lists of the person. */
 const NOTHING = { web: false, files: false, calendar: false, mail: false }
@@ -1211,18 +1211,19 @@ export class DemoServer implements Connection {
   }
 
   async hear(recording: File, keep?: Keep): Promise<string> {
-    if (!keep) return HEARD
+    const said = heard()
+    if (!keep) return said
     const kept: Attachment = {
       id: this.#newId(),
       name: recording.name,
       bytes: recording.size,
       kind: 'other',
-      heard: HEARD,
+      heard: said,
       saidIn: keep.messageId,
     }
     if (this.#conversations.has(keep.conversationId)) this.#setAttachments(keep.conversationId, (all) => [...all, kept])
     else this.#kept.set(keep.conversationId, [kept])
-    return HEARD
+    return said
   }
 
   async sound(_: Sound): Promise<ReadableStream<Uint8Array>> {

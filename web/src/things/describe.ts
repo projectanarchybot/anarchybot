@@ -126,6 +126,8 @@ export function describe(item: Item, now: number, mine: (by: string) => boolean,
       return habit(item, now)
     case 'bookmark':
       return bookmark(item)
+    case 'meal':
+      return { lead: { icon: more.utensils, tone: 'pink' }, title: item.title, sub: item.day ? dayLabel(item.day, now) : undefined }
     case 'expense':
     case 'bill':
     case 'subscription':

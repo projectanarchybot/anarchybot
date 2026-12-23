@@ -476,6 +476,8 @@ export type Approval = Doing & {
   by?: string
   /** What an `adjust` request would change. */
   change?: Proposed
+  /** Asked every time, so "always" is not offered. */
+  eachTime?: true
 }
 
 /** A request, with where it was made. */
@@ -556,7 +558,12 @@ export type Message = {
   reactions?: Reaction[]
   /** What it suggests the person ask next. */
   next?: string
+  /** Where the time of an answer that ended went. */
+  spent?: AnswerTimes
 }
+
+/** Milliseconds: in line, opening what answers, thinking until the first word, using tools and writing. */
+export type AnswerTimes = { waited: number; opened: number; thought: number; tools: number; wrote: number }
 
 export type Quote = { messageId: string; piece: string }
 /** The signs a message can be given. */
@@ -1675,7 +1682,7 @@ export type ConversationEvent =
   | { type: 'text'; conversationId: string; messageId: string; text: string }
   | { type: 'step'; conversationId: string; messageId: string; step: Step }
   | { type: 'approval'; conversationId: string; messageId: string; approval: Approval }
-  | { type: 'closed'; conversationId: string; messageId: string; next?: string }
+  | { type: 'closed'; conversationId: string; messageId: string; next?: string; spent?: AnswerTimes }
   | { type: 'reacted'; conversationId: string; messageId: string; reactions: Reaction[] }
   /** Every line: it replaces the ones before. */
   | { type: 'trips'; conversationId: string; trips: Trip[] }

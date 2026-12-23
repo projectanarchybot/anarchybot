@@ -3,8 +3,9 @@
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
 use crate::{
-    AgentId, Attached, Attachment, AttachmentId, ConversationId, FILE_ARRIVED, Happening,
-    MessageId, PersonId, Store, StoreError, TurnId, automations, conversations::is_removed,
+    AgentId, Attached, Attachment, AttachmentId, AttachmentKind, ConversationId, FILE_ARRIVED,
+    Happening, MessageId, PersonId, Store, StoreError, TurnId, automations,
+    conversations::is_removed,
 };
 
 const COLUMNS: &str = "id, name, bytes, kind, extension, heard, said_in, pages, made";
@@ -106,6 +107,41 @@ impl Store {
     ) -> Result<Vec<Attachment>, StoreError> {
         self.read(move |connection| Ok(of(connection, &conversation_id)?))
             .await
+    }
+
+    /// How what began a turn reached the server: `photo` with a picture, `voice` said in a
+    /// recording, else `written`.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn turn_came_as(&self, turn: TurnId) -> Result<&'static str, StoreError> {
+        self.read(move |connection| {
+            let sql = "SELECT m.conversation_id, m.id FROM turns t
+                JOIN messages m ON m.conversation_id = t.conversation_id AND m.agent_id IS NULL
+                    AND m.seq <= t.seen
+                WHERE t.id = ?1 ORDER BY m.seq DESC LIMIT 1";
+            let began: Option<(ConversationId, MessageId)> = connection
+                .prepare_cached(sql)?
+                .query_row([turn.0], |row| Ok((row.get(0)?, row.get(1)?)))
+                .optional()?;
+            let brought = match began {
+                Some((conversation_id, message_id)) => {
+                    given_with(connection, &conversation_id, &message_id)?
+                }
+                None => Vec::new(),
+            };
+            Ok(
+                if brought.iter().any(|one| one.kind == AttachmentKind::Image) {
+                    "photo"
+                } else if brought.iter().any(|one| one.said_in.is_some()) {
+                    "voice"
+                } else {
+                    "written"
+                },
+            )
+        })
+        .await
     }
 
     /// One attachment and the conversation it belongs to.

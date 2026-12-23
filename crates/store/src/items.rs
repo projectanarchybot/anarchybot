@@ -200,6 +200,8 @@ pub struct Advance {
     pub first_told: Option<i64>,
     /// The time of the notice to send, when there is one.
     pub telling: Option<i64>,
+    /// When it ended by itself, such as a medicine past its last day.
+    pub done_at: Option<i64>,
 }
 
 impl Store {
@@ -466,9 +468,9 @@ impl Store {
         to: Advance,
     ) -> Result<(), StoreError> {
         let write = move |connection: &Connection| {
-            let sql = "UPDATE items SET version = version + (day IS NOT ?3), day = ?3,
-                    due_at = ?4, remind_at = ?5, told = ?6, first_told = ?7,
-                    telling = ifnull(?8, telling)
+            let sql = "UPDATE items SET version = version + (day IS NOT ?3 OR ?9 IS NOT NULL),
+                    day = ?3, due_at = ?4, remind_at = ?5, told = ?6, first_told = ?7,
+                    telling = ifnull(?8, telling), done_at = ifnull(?9, done_at)
                 WHERE id = ?1 AND remind_at = ?2";
             connection.prepare_cached(sql)?.execute(params![
                 id,
@@ -478,7 +480,8 @@ impl Store {
                 to.remind_at,
                 to.told,
                 to.first_told,
-                to.telling
+                to.telling,
+                to.done_at
             ])?;
             Ok(())
         };

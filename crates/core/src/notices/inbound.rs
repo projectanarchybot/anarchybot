@@ -378,7 +378,7 @@ impl Inner {
             return Ok(None);
         }
         let limit = usize::try_from(LARGEST_FILE).map_err(|_| CoreError::TooBig)?;
-        let bytes = match service.fetch(&file.id, limit).await {
+        let mut bytes = match service.fetch(&file.id, limit).await {
             Ok(bytes) => bytes,
             Err(error) => {
                 log("could not fetch a file of a chat", &error);
@@ -386,14 +386,24 @@ impl Inner {
                 return Ok(None);
             }
         };
-        // Only this kind is heard here.
-        let recording = bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WAVE");
-        if file.voice && !(recording && self.voice_is_on()) {
-            self.say(service, &chat.chat, words.cannot_hear).await;
-            return Ok(None);
+        if file.voice {
+            // Making it a WAV takes the processor for a while: not on the threads that serve.
+            let heard = if self.voice_is_on() {
+                tokio::task::spawn_blocking(move || anarchy_voice::recording(bytes))
+                    .await
+                    .ok()
+                    .flatten()
+            } else {
+                None
+            };
+            let Some(wav) = heard else {
+                self.say(service, &chat.chat, words.cannot_hear).await;
+                return Ok(None);
+            };
+            bytes = wav;
         }
         // Theirs is only what they see: the file is kept under a name of ours.
-        let name = file.name.as_deref();
+        let name = file.name.as_deref().filter(|_| !file.voice);
         let name = name.and_then(|name| name.rsplit(['/', '\\']).next());
         let name = name
             .filter(|name| !name.is_empty())

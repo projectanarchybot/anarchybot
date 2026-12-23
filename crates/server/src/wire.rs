@@ -11,20 +11,20 @@ use anarchy_core::{
     ServiceProblem, SpokenLanguage, VoiceStatus,
 };
 use anarchy_store::{
-    AccountId, Adjustment, Agent, AgentId, AgentSpending, Answer, Approval, ApprovalId,
-    Arrangeable, Arrangement, Asked, Attachment, AttachmentId, Audience, Automation, AutomationId,
-    AutomationPlan, BotLimits, BotUsers, BrowserId, CalendarId, Call, CallId, Chosen, Color,
-    ConnectorError, ConnectorId, ConversationFolder, ConversationId, Deed, Document, Engine, Fact,
-    FactSubject, Finding, FindingId, Flow, FlowId, FlowRun, FlowRunId, FolderId, Former, Found,
-    Group, GroupId, Handoff, Home, InvitationId, Item, ItemChange, ItemId, KindCount, Language,
-    ListChange, LivePage, LivePageId, LivePageLine, Made, MailAccountId, MailAwaited, MailDraft,
-    MailDraftId, Meeting, MeetingEdit, MeetingId, MemoryOverview, MemoryPage, Message, MessageId,
-    Mode, Money, MonthUsage, MutedKind, NamedRole, Note, NoteId, NoticeKinds, NoticePreferences,
-    NoticeWay, PageDraft, PageFound, PageId, PageVersion, PathStep, PersonId, PersonName, Persona,
-    PersonalData, Profile, ProjectId, ProposalId, ProviderId, Quiet, Quote, Reaction, Role, RoleId,
-    Routine, RoutineId, RoutinePlan, Rule, SecretId, Shape, Share, ShownSource, Sign,
-    SitePasswordId, Skill, SkillDraft, SkillId, SkillVersion, SkillsOverview, Spare, Stage, Step,
-    StepKind, Teamwork, Trip, Trust, UsesBot, Verdict, Wait, WaitId,
+    AccountId, Adjustment, Agent, AgentId, AgentSpending, Answer, AnswerTimes, Approval,
+    ApprovalId, Arrangeable, Arrangement, Asked, Attachment, AttachmentId, Audience, Automation,
+    AutomationId, AutomationPlan, BotLimits, BotUsers, BrowserId, CalendarId, Call, CallId, Chosen,
+    Color, ConnectorError, ConnectorId, ConversationFolder, ConversationId, Deed, Document, Engine,
+    Fact, FactSubject, Finding, FindingId, Flow, FlowId, FlowRun, FlowRunId, FolderId, Former,
+    Found, Group, GroupId, Handoff, Home, InvitationId, Item, ItemChange, ItemId, KindCount,
+    Language, ListChange, LivePage, LivePageId, LivePageLine, Made, MailAccountId, MailAwaited,
+    MailDraft, MailDraftId, Meeting, MeetingEdit, MeetingId, MemoryOverview, MemoryPage, Message,
+    MessageId, Mode, Money, MonthUsage, MutedKind, NamedRole, Note, NoteId, NoticeKinds,
+    NoticePreferences, NoticeWay, PageDraft, PageFound, PageId, PageVersion, PathStep, PersonId,
+    PersonName, Persona, PersonalData, Profile, ProjectId, ProposalId, ProviderId, Quiet, Quote,
+    Reaction, Role, RoleId, Routine, RoutineId, RoutinePlan, Rule, SecretId, Shape, Share,
+    ShownSource, Sign, SitePasswordId, Skill, SkillDraft, SkillId, SkillVersion, SkillsOverview,
+    Spare, Stage, Step, StepKind, Teamwork, Trip, Trust, UsesBot, Verdict, Wait, WaitId,
 };
 use axum::extract::ws::Utf8Bytes;
 use serde::{Deserialize, Serialize};
@@ -2356,6 +2356,8 @@ pub(crate) enum Change {
         message_id: MessageId,
         #[serde(skip_serializing_if = "Option::is_none")]
         next: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        spent: Option<AnswerTimes>,
     },
     /// Who was chosen for a message of the person, and who read it, as it stands now.
     Marked {
@@ -2513,12 +2515,14 @@ impl Change {
                 conversation_id,
                 message_id,
                 next,
+                spent,
             } => (
                 conversation_id.clone(),
                 Self::Closed {
                     conversation_id,
                     message_id,
                     next,
+                    spent,
                 },
             ),
             Event::Reacted {

@@ -95,7 +95,9 @@
 
   const whenAdded = (item: Item) => {
     const when = item.day === today() ? t.things.today : ago(dayStart(item.day ?? today()), roughNow())
-    return names.mine(item.madeBy) ? when : `${when}, ${t.things.by(item.madeBy)}`
+    // One written, as an older one, says only the day.
+    const how = item.data.from === 'photo' ? t.things.fromPhoto : item.data.from === 'voice' ? t.things.fromVoice : undefined
+    return [when, how, names.mine(item.madeBy) ? undefined : t.things.by(item.madeBy)].filter(Boolean).join(', ')
   }
 </script>
 

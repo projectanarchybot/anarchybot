@@ -52,6 +52,12 @@ pub(crate) fn typed(zone: &TimeZone, text: &str) -> Option<(Date, Option<i64>)> 
     }
 }
 
+/// The instant a day is over in the zone.
+pub(crate) fn end_of(zone: &TimeZone, day: &str) -> Option<i64> {
+    let after = date(day)?.tomorrow().ok()?;
+    instant(zone, after.to_datetime(Time::midnight()))
+}
+
 /// Minutes before the date a thing is told, when its kind says nothing.
 pub(crate) fn lead(warns: Option<u32>) -> u32 {
     warns.unwrap_or(0)

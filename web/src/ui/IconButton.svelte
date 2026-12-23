@@ -16,6 +16,8 @@
     icon: IconSource
     /** Said by screen readers and shown when the pointer rests on it. */
     label: string
+    /** The key that does the same, told with the label. */
+    keys?: string
     look?: keyof typeof LOOKS
     /** At least 44 where fingers press. */
     size?: number
@@ -32,7 +34,7 @@
     /** For what is held down, as to talk. */
     onpointerdown?: (event: PointerEvent) => void
   }
-  let { icon, label, look = 'bare', size = 40, iconSize = 18, href, type = 'button', disabled, pressed, popovertarget, onclick, onpointerdown }: Props = $props()
+  let { icon, label, keys, look = 'bare', size = 40, iconSize = 18, href, type = 'button', disabled, pressed, popovertarget, onclick, onpointerdown }: Props = $props()
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions (it is always a real link or a real button) -->
@@ -42,7 +44,8 @@
   style:width="{size}px"
   style:height="{size}px"
   aria-label={label}
-  title={label}
+  aria-keyshortcuts={keys}
+  title={keys ? `${label} (${keys})` : label}
   {href}
   type={href ? undefined : type}
   {disabled}
