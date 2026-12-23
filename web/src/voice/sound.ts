@@ -11,7 +11,8 @@ const PIECE = 10 * 60 * HEARD_RATE
 export type Capture = {
   /** How loud it is now, from 0 to 1. */
   level: () => number
-  stop: () => Promise<File>
+  /** Nothing when it was stopped before anything was recorded. */
+  stop: () => Promise<File | undefined>
   cancel: () => void
 }
 
@@ -43,8 +44,10 @@ export async function capture(): Promise<Capture> {
         recorder.stop()
       })
       end()
-      const [whole] = await wavPieces(new Blob(chunks), 'gravacao')
-      return whole!
+      const sound = new Blob(chunks)
+      if (sound.size === 0) return
+      const [whole] = await wavPieces(sound, 'gravacao')
+      return whole
     },
     cancel() {
       recorder.stop()

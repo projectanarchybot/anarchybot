@@ -71,6 +71,7 @@
     const asText = mode === 'dictate'
     try {
       const recording = await recorded.stop()
+      if (!recording) return void (problem = t.voice.unheard)
       if (!asText) {
         if (!(await onspeak(recording))) return void (problem = t.voice.unheard)
       } else {
