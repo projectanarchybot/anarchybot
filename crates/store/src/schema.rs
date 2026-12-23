@@ -140,4 +140,27 @@ mod tests {
         assert_eq!(shapes, ["arch", "clover", "leaf", "shield"]);
         Ok(())
     }
+
+    #[test]
+    fn answers_of_before_keep_no_times_and_new_ones_do() -> Result<()> {
+        /// The migrations before the one of the times.
+        const BEFORE: usize = 34;
+        let connection = upgraded(
+            BEFORE,
+            "PRAGMA foreign_keys = OFF;
+            INSERT INTO turns (conversation_id, agent_id, state) VALUES ('c', 'a', 'done');",
+        )?;
+        connection.execute_batch(
+            "INSERT INTO turns (conversation_id, agent_id, state) VALUES ('c', 'a', 'queued');",
+        )?;
+        let sql = "SELECT group_concat(state || ':' || (queued_at > 1000000000000), ';') FROM
+            (SELECT state, queued_at FROM turns ORDER BY id)";
+        let told: String = connection.query_row(sql, [], |row| row.get(0))?;
+        // What was there before has no time, and `||` with none gives none.
+        assert_eq!(told, "queued:1");
+        let joined = "SELECT count(*) FROM turns WHERE joined IS NULL AND waited_ms IS NULL";
+        let untouched: i64 = connection.query_row(joined, [], |row| row.get(0))?;
+        assert_eq!(untouched, 2);
+        Ok(())
+    }
 }
