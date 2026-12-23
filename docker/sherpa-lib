@@ -18,7 +18,10 @@ curl --fail --silent --show-error --location --output "$1/$file.tar.bz2" \
   "https://github.com/k2-fsa/sherpa-onnx/releases/download/v$version/$file.tar.bz2"
 # From inside the folder: the `tar` of Git reads a drive letter as the name of a machine.
 cd "$1"
-echo "$sum  $file.tar.bz2" | shasum -a 256 --check >&2
+# Git for Windows has the first of these, macOS the second.
+check=sha256sum
+command -v $check > /dev/null || check="shasum -a 256"
+echo "$sum  $file.tar.bz2" | $check --check >&2
 tar -xjf "$file.tar.bz2"
 rm "$file.tar.bz2"
 # The build of Windows wants the path as Windows writes it.
