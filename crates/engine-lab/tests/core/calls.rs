@@ -45,7 +45,12 @@ async fn called(times: CallTimes) -> Result<Call> {
         settings.call_times = times;
     })
     .await?;
-    let nina = team.agent("Nina", Engine::Claude).await?;
+    // One that asks before it changes anything.
+    let nina = team
+        .agent_with("Nina", Engine::Claude, |profile| {
+            profile.autonomy = Autonomy::Ask;
+        })
+        .await?;
     team.core.voice_install(false).await?;
     timeout(PATIENCE, async {
         while !team.core.voice_status().await?.ready {
@@ -179,6 +184,8 @@ async fn what_is_said_is_answered_aloud_and_kept() -> Result<()> {
         }),
         "{told:?}"
     );
+    // All the sound of the answer has to be out before it is said to have played.
+    sleep(Duration::from_millis(500)).await;
     call.played(1, true).await?;
     call.state(CallState::Listening).await?;
     call.control(CallControl::HangUp).await?;
@@ -203,7 +210,8 @@ async fn speaking_over_hushes_the_bot_which_is_told_how_far_it_was_heard() -> Re
     call.played(1, false).await?;
     // Said before the person speaks over, so that the order is taken first.
     sleep(Duration::from_millis(200)).await;
-    call.will_say("echo Outra.")?;
+    // Says what it was told after the message.
+    call.will_say("day")?;
     call.loud();
     call.until(|news| *news == CallNews::Hush).await?;
     let mut events = call.team.core.watch();
