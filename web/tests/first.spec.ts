@@ -77,7 +77,9 @@ test('going in without a bot ends the preparing', async ({ page }) => {
   await press(page, 'Voltar')
   await expect(heading(page, 'Seu servidor está pronto')).toBeVisible()
   await press(page, 'Entrar sem criar')
-  await expect(page.getByRole('textbox', { name: 'Peça, anote ou pergunte' })).toHaveValue('')
+  // A home with no bot says so, and has no one to write to.
+  await expect(page.getByText('Nenhum bot ainda').first()).toBeVisible()
+  await expect(page.getByRole('textbox', { name: 'Peça, anote ou pergunte' })).toHaveCount(0)
   await expect(heading(page, 'Vamos preparar o seu servidor')).toHaveCount(0)
 })
 
@@ -139,8 +141,11 @@ test('the whole of it is done with the keyboard alone', async ({ page }) => {
   await page.keyboard.type('Bia')
   await tabTo(page, page.getByRole('radio', { name: 'Pétalas' }))
   await page.keyboard.press('Space')
-  await tabTo(page, page.getByRole('radio', { name: 'Laranja' }))
-  await page.keyboard.press('Space')
+  // The colours are one group more: the arrows go along it.
+  await page.keyboard.press('Tab')
+  const orange = page.getByRole('radio', { name: 'Laranja' })
+  for (let tries = 0; tries < 8 && !(await orange.isChecked()); tries += 1) await page.keyboard.press('ArrowRight')
+  await expect(orange).toBeChecked()
   await enter('Criar bot')
   await expect(page.getByRole('navigation', { name: 'Conversas' }).getByRole('link', { name: /Bia/ })).toBeVisible()
 })
@@ -155,5 +160,6 @@ test('a phone prepares the server too', async ({ page }) => {
   await face.getByRole('radio', { name: 'Verde' }).check()
   await face.getByRole('button', { name: 'Pronto' }).click()
   await press(page, 'Criar bot')
-  await expect(page.getByRole('navigation', { name: 'Conversas' }).getByRole('link', { name: /Bia/ })).toBeVisible()
+  // A phone lands on the home, which lists what the bot can do.
+  await expect(page.getByRole('link', { name: /Bia/ }).first()).toBeVisible()
 })
