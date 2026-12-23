@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { keepThirty, limitForDay, openLimit, saveForDay, tightCard } from './tight'
 
 /** The hour of the drawings, a Tuesday. */
 const NOW = '2026-12-22T14:33:00-03:00'
@@ -72,27 +73,19 @@ test('the month tells what kind of asking it went to', async ({ page }) => {
 
 test('the part kept, the spare and the limit of the day are changed in the settings', async ({ page }) => {
   await open(page, '/?scene=still#/configuracoes')
-  const card = page.getByRole('region', { name: 'Quando uma conta aperta' })
+  const card = tightCard(page)
   await expect(card).toContainText('20% de cada limite fica só para as suas conversas')
-  await card.getByRole('button', { name: 'Mudar a parte guardada' }).click()
-  const keeping = page.getByRole('dialog', { name: 'Guardar para você' })
-  await keeping.getByRole('radio', { name: '30%' }).check()
-  await keeping.getByRole('button', { name: 'Salvar' }).click()
-  await expect(card).toContainText('30% de cada limite')
+  await keepThirty(page)
 
   await expect(card).toContainText('Codex, GPT-5.6. Responde se a principal cair')
   await card.getByRole('button', { name: 'Mudar a reserva' }).click()
   await page.getByRole('dialog', { name: 'Reserva' }).getByRole('button', { name: 'Sem reserva' }).click()
   await expect(card).toContainText('Nenhuma conta responde se a principal cair')
 
-  const limit = page.getByRole('region', { name: 'Limite de todos' })
-  const forDay = page.getByRole('spinbutton', { name: 'Limite por dia, em US$' })
-  await limit.getByRole('button', { name: 'Mudar limite' }).click()
-  await expect(forDay).toHaveValue('3')
-  await forDay.fill('5')
-  await forDay.press('Enter')
-  await expect(forDay).toHaveCount(0)
-  await limit.getByRole('button', { name: 'Mudar limite' }).click()
-  await expect(forDay).toHaveValue('5')
+  await openLimit(page)
+  await expect(limitForDay(page)).toHaveValue('3')
+  await saveForDay(page, '5')
+  await openLimit(page)
+  await expect(limitForDay(page)).toHaveValue('5')
   await expect(page.getByRole('spinbutton', { name: 'Limite do mês, em US$' })).toHaveValue('50')
 })

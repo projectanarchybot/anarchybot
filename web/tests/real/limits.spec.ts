@@ -1,6 +1,7 @@
 import { readdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, type Page } from '@playwright/test'
+import { keepThirty, limitForDay, openLimit, saveForDay, tightCard } from '../tight'
 import { begin, createAgent, enter, test, type RealServer } from './server'
 
 /** What the fake tool of an account answers when asked about its limits. */
@@ -49,22 +50,12 @@ test('an account at its limit is seen, another is chosen, and what is kept is ch
   await page.getByRole('dialog', { name: 'Limites das contas' }).getByRole('button', { name: 'Fechar' }).click()
 
   await page.evaluate(() => (location.hash = '#/configuracoes'))
-  const card = page.getByRole('region', { name: 'Quando uma conta aperta' })
-  await card.getByRole('button', { name: 'Mudar a parte guardada' }).click()
-  const keeping = page.getByRole('dialog', { name: 'Guardar para você' })
-  await keeping.getByRole('radio', { name: '30%' }).check()
-  await keeping.getByRole('button', { name: 'Salvar' }).click()
-  await expect(card).toContainText('30% de cada limite')
-
-  const limit = page.getByRole('region', { name: 'Limite de todos' })
-  const forDay = page.getByRole('spinbutton', { name: 'Limite por dia, em US$' })
-  await limit.getByRole('button', { name: 'Mudar limite' }).click()
-  await forDay.fill('5')
-  await forDay.press('Enter')
-  await expect(forDay).toHaveCount(0)
+  await keepThirty(page)
+  await openLimit(page)
+  await saveForDay(page, '5')
 
   await page.reload()
-  await expect(card).toContainText('30% de cada limite')
-  await limit.getByRole('button', { name: 'Mudar limite' }).click()
-  await expect(forDay).toHaveValue('5')
+  await expect(tightCard(page)).toContainText('30% de cada limite')
+  await openLimit(page)
+  await expect(limitForDay(page)).toHaveValue('5')
 })
