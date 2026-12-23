@@ -317,7 +317,7 @@ impl Turn<'_> {
             .run();
         }
         // What a teammate or the person asked for is what picks what the turn does.
-        if let Some(task) = asked(self.prompt) {
+        if let Some(task) = asked(self.prompt).or_else(|| setting_asked_by_name(self.prompt)) {
             return Turn {
                 prompt: task,
                 ..*self
@@ -586,6 +586,16 @@ fn asked(prompt: &str) -> Option<&str> {
     }
     let (_, rest) = prompt.split_once("a teammate, asks you for help")?;
     outside(rest)
+}
+
+/// The use of a setting tool asked by somebody other than the owner, whose message comes with
+/// their name around it.
+fn setting_asked_by_name(prompt: &str) -> Option<&str> {
+    let (_, told) = prompt
+        .strip_prefix("<message from=\"")?
+        .split_once("\">\n")?;
+    let (text, _) = told.split_once("\n</message>")?;
+    text.starts_with("tool settings_").then_some(text)
 }
 
 /// What the first block of outside data in a prompt holds.

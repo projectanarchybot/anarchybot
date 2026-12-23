@@ -1,6 +1,6 @@
 //! Changing the program by talking to the main bot.
 
-use anarchy_core::Look;
+use anarchy_core::{Look, Request};
 use anarchy_store::{Adjustment, Answer, BrowserId, Manner, StepKind, When};
 use anyhow::Context;
 use serde_json::{Value, json};
@@ -59,8 +59,20 @@ impl Assistant {
 
     /// Says something that has to ask, and refuses it.
     async fn asks(&self, text: &str) -> Result<Approval> {
-        let asked = self.say_and_answer(text, Answer::Refuse).await?;
+        let mut events = self.team.core.watch();
+        self.team.send(&self.id, text).await?;
+        let mut asked = asked_of_person(&mut events).await?;
+        // What reads from the web waits for a yes of its own, before the change does.
+        if asked.kind == StepKind::Web {
+            self.team.core.answer(asked.id, Answer::Once).await?;
+            asked = asked_of_person(&mut events).await?;
+        }
         assert_eq!(asked.kind, StepKind::Adjust, "{asked:?}");
+        self.team
+            .core
+            .answer(asked.id.clone(), Answer::Refuse)
+            .await?;
+        until_done(&mut events, &self.id, &self.lia).await?;
         Ok(asked)
     }
 
@@ -262,18 +274,16 @@ async fn a_bot_that_only_reads_changes_nothing() -> Result<()> {
 async fn who_asked_changes_only_what_their_role_reaches() -> Result<()> {
     let at = assistant().await?;
     let bia = joined(&at.team, "Bia").await?;
-    // Run by her, as a message of another person is read with her name around it, where the
-    // imitated engine takes no command from.
-    let routine = plan(&at.lia, &change("manner", "formal"), When::Call);
-    save(&at.team, &routine).await?;
     let mut events = at.team.core.watch();
 
-    at.team.core.run_routine(routine.id, bia.clone()).await?;
-    let run = kept(&at.team).await?.conversation_id;
-    let run = run.context("no conversation")?;
-    until_done(&mut events, &run, &at.lia).await?;
+    let asked = Request {
+        by: Some(bia.clone()),
+        ..request(&change("manner", "formal"))
+    };
+    at.team.core.send(at.id.clone(), asked).await?;
+    until_done(&mut events, &at.id, &at.lia).await?;
 
-    let said = last_text(&at.team, &run).await?;
+    let said = last_text(&at.team, &at.id).await?;
     assert!(said.contains("role"), "{said}");
     assert_eq!(at.manner().await?, Manner::Close);
 
