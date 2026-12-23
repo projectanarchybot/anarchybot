@@ -68,8 +68,10 @@ impl Live {
         let (mut speech, mut interrupted) = (0, false);
         while let Some(frame) = sound.blocking_recv() {
             let samples: Vec<f32> = frame
-                .chunks_exact(2)
-                .map(|two| f32::from(i16::from_le_bytes([two[0], two[1]])) / 32_768.0)
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .map(|two| f32::from(i16::from_le_bytes(*two)) / 32_768.0)
                 .collect();
             detector.accept_waveform(&samples);
             let speaking = detector.detected();

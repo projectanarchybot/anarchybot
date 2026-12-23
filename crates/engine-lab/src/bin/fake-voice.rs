@@ -108,8 +108,10 @@ impl Engine for Fake {
         while let Some(frame) = sound.recv().await {
             let samples = frame.len() / 2;
             let speaks = frame
-                .chunks_exact(2)
-                .any(|two| i16::from_le_bytes([two[0], two[1]]).saturating_abs() > LOUD);
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .any(|two| i16::from_le_bytes(*two).saturating_abs() > LOUD);
             let mut told = Vec::new();
             if speaks {
                 if loud == 0 {

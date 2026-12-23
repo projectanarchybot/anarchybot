@@ -120,7 +120,7 @@ impl Installed {
             return Err(Failure::Disk);
         }
         let http = Http::guarded().map_err(|_| Failure::Network)?;
-        for file in wanted(english) {
+        for file in wanted(true) {
             let into = self.folder.join(file.name);
             download(&http, file.wanted(), &into, &self.done, cancel)
                 .await
@@ -389,7 +389,7 @@ mod tests {
 
     #[test]
     fn every_file_has_a_sum_and_an_encrypted_address() {
-        for file in wanted(english) {
+        for file in wanted(true) {
             assert_eq!(file.sha256.len(), 64, "{}", file.name);
             assert!(file.address.starts_with("https://"), "{}", file.name);
         }
