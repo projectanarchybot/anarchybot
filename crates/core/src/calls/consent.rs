@@ -28,16 +28,30 @@ pub(super) fn may_be_spoken(call: &ToolCall) -> bool {
 
 /// Whether what was said is a yes, and nothing besides.
 pub(super) fn is_yes(said: &str, language: Language) -> bool {
+    let yes: &[&str] = match language {
+        Language::Pt => &["pode", "sim", "pode sim"],
+        Language::En => &["yes", "go ahead"],
+    };
+    yes.contains(&spoken_alone(said).as_str())
+}
+
+/// Whether what was said in a meeting only gives the floor to the next.
+pub(super) fn is_pass(said: &str, language: Language) -> bool {
+    let pass: &[&str] = match language {
+        Language::Pt => &["passa", "passa a vez", "passar a vez", "próximo", "próxima"],
+        Language::En => &["pass", "next"],
+    };
+    pass.contains(&spoken_alone(said).as_str())
+}
+
+/// The words of what was said, without what the hearing puts around them.
+fn spoken_alone(said: &str) -> String {
     let words: Vec<_> = said
         .split(|letter: char| !letter.is_alphanumeric())
         .filter(|word| !word.is_empty())
         .map(str::to_lowercase)
         .collect();
-    let yes: &[&str] = match language {
-        Language::Pt => &["pode", "sim", "pode sim"],
-        Language::En => &["yes", "go ahead"],
-    };
-    yes.contains(&words.join(" ").as_str())
+    words.join(" ")
 }
 
 #[cfg(test)]

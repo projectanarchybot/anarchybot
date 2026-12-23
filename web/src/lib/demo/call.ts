@@ -29,15 +29,24 @@ export const callConversation: Conversation = {
   ],
 }
 
-const SENTENCES = ['Achei três opções até duzentos reais.', 'A primeira é um kit de ervas, por cento e quarenta e nove.']
+/** What is heard, shown and said in a call of the demo. */
+export type CallScript = { heard: string; shown?: string; sentences: [string, string] }
+
+const PRESENT: CallScript = {
+  heard: 'Ela gosta de planta.',
+  shown: '1. Kit de ervas, R$ 149\n2. Vaso de cerâmica, R$ 180\n3. Orquídea, R$ 95',
+  sentences: ['Achei três opções até duzentos reais.', 'A primeira é um kit de ervas, por cento e quarenta e nove.'],
+}
 
 /** Plays a call that stands still in one state, with what a screen of it shows. */
 export class DemoCall {
   #scene: CallScene
+  #script: CallScript
   #listener: CallListener | undefined
 
-  constructor(scene: CallScene) {
+  constructor(scene: CallScene, script: CallScript = PRESENT) {
     this.#scene = scene
+    this.#script = script
   }
 
   listen(listener?: CallListener): void {
@@ -55,17 +64,18 @@ export class DemoCall {
 
   #play(): void {
     this.#tell({ news: 'state', state: this.#scene })
-    this.#tell({ news: 'heard', text: 'Ela gosta de planta.', done: true })
+    this.#tell({ news: 'heard', text: this.#script.heard, done: true })
     if (this.#scene === 'asking') {
       this.#tell({ news: 'sentence', number: 1, text: 'Você ainda está aí?' })
       this.#listener?.sound(new ArrayBuffer(4800))
     }
     if (this.#scene !== 'speaking') return
-    this.#tell({ news: 'shown', markdown: '1. Kit de ervas, R$ 149\n2. Vaso de cerâmica, R$ 180\n3. Orquídea, R$ 95' })
-    this.#tell({ news: 'sentence', number: 1, text: SENTENCES[0]! })
+    const { shown, sentences } = this.#script
+    if (shown) this.#tell({ news: 'shown', markdown: shown })
+    this.#tell({ news: 'sentence', number: 1, text: sentences[0] })
     // A moment of silence, so that the first sentence is the one that sounds.
     this.#listener?.sound(new ArrayBuffer(4800))
-    this.#tell({ news: 'sentence', number: 2, text: SENTENCES[1]! })
+    this.#tell({ news: 'sentence', number: 2, text: sentences[1] })
   }
 
   #tell(news: DistributiveOmit<CallNews, 'type' | 'callId'>): void {

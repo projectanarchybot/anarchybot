@@ -3,7 +3,7 @@
 
 use std::{fmt::Write as _, sync::Arc};
 
-use anarchy_store::{Arrangeable, Move, PersonId, StoreError, plain};
+use anarchy_store::{AgentId, Arrangeable, Move, PersonId, StoreError, plain};
 use serde_json::{Value, json};
 
 use super::{Of, Setting, apply::Current};
@@ -83,12 +83,14 @@ pub(super) fn wanted_place(asked: &str) -> Result<String, CoreError> {
 }
 
 impl Inner {
-    async fn assistant_of(&self, person: &PersonId) -> Result<Option<String>, CoreError> {
+    /// The main bot of a person.
+    pub(crate) async fn assistant_of(
+        &self,
+        person: &PersonId,
+    ) -> Result<Option<AgentId>, CoreError> {
         let modes = self.store.modes().await?;
         let mode = modes.into_iter().find(|mode| mode.person_id == *person);
-        Ok(mode
-            .and_then(|mode| mode.assistant_id)
-            .map(|id| id.to_string()))
+        Ok(mode.and_then(|mode| mode.assistant_id))
     }
 
     /// The apps of the menu that may move: as kept, or as the browser it is asked from shows them.
@@ -112,7 +114,7 @@ impl Inner {
                     .await?
                     .into_iter()
                     .filter(|one| !one.removed && !unused.contains(&one.id))
-                    .filter(|one| Some(one.id.as_str()) != main.as_deref())
+                    .filter(|one| Some(&one.id) != main.as_ref())
                     .map(|one| {
                         let id = one.id.to_string();
                         let pinned = arrangement

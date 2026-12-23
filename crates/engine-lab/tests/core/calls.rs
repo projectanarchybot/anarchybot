@@ -4,7 +4,7 @@
 use std::{fs, time::Duration};
 
 use anarchy_core::{CallControl, CallEnd, CallNews, CallState, CallTimes, Caller};
-use anarchy_store::{BrowserId, CallId};
+use anarchy_store::{BrowserId, CallId, MeetingState};
 use anarchy_voice::Language;
 use engine_lab::Team;
 use tokio::{
@@ -38,19 +38,13 @@ fn caller(holder: &BrowserId) -> Caller {
     }
 }
 
-/// A call just answered, in a conversation with one bot.
-async fn called(times: CallTimes) -> Result<Call> {
+/// A team whose voice is installed and ready.
+async fn voiced(times: CallTimes) -> Result<Team> {
     let team = Team::start_with(fake(), 4, |settings| {
         settings.voice = Some(env!("CARGO_BIN_EXE_fake-voice").into());
         settings.call_times = times;
     })
     .await?;
-    // One that asks before it changes anything.
-    let nina = team
-        .agent_with("Nina", Engine::Claude, |profile| {
-            profile.autonomy = Autonomy::Ask;
-        })
-        .await?;
     team.core.voice_install(false).await?;
     timeout(PATIENCE, async {
         while !team.core.voice_status().await?.ready {
@@ -59,6 +53,18 @@ async fn called(times: CallTimes) -> Result<Call> {
         anyhow::Ok(())
     })
     .await??;
+    Ok(team)
+}
+
+/// A call just answered, in a conversation with one bot.
+async fn called(times: CallTimes) -> Result<Call> {
+    let team = voiced(times).await?;
+    // One that asks before it changes anything.
+    let nina = team
+        .agent_with("Nina", Engine::Claude, |profile| {
+            profile.autonomy = Autonomy::Ask;
+        })
+        .await?;
     let mut events = team.core.watch();
     let conversation = team.converse(&[&nina], "echo oi").await?;
     until_done(&mut events, &conversation, &nina).await?;
@@ -198,6 +204,74 @@ async fn what_is_said_is_answered_aloud_and_kept() -> Result<()> {
     assert!(kept.first_message.is_some() && kept.last_message.is_some());
     let texts: Vec<_> = open.latest.messages.iter().map(|one| &one.text).collect();
     assert!(texts.iter().any(|text| *text == HEARD), "{texts:?}");
+    Ok(())
+}
+
+/// A call of a group, which begins the meeting marked in it.
+async fn met() -> Result<Call> {
+    let team = voiced(CallTimes::default()).await?;
+    let nina = team.agent("Nina", Engine::Claude).await?;
+    let ivo = team.agent("Ivo", Engine::Claude).await?;
+    let mut events = team.core.watch();
+    let conversation = team.converse(&[&nina, &ivo], "@Nina echo oi").await?;
+    until_done(&mut events, &conversation, &nina).await?;
+    let core = &team.core;
+    let owner = PersonId::owner();
+    core.plan_meeting(conversation.clone(), "UTC".to_owned(), owner)
+        .await?;
+    let holder = BrowserId::random();
+    let (id, news) = core
+        .start_call(conversation.clone(), caller(&holder))
+        .await?;
+    Ok(Call {
+        team,
+        nina,
+        conversation,
+        id,
+        holder,
+        news,
+    })
+}
+
+#[tokio::test]
+async fn a_meeting_left_in_the_middle_goes_on_in_writing() -> Result<()> {
+    let mut call = met().await?;
+    call.until(|news| matches!(news, CallNews::Sentence { .. }))
+        .await?;
+    let mut events = call.team.core.watch();
+
+    call.control(CallControl::HangUp).await?;
+
+    let over = |event: &Event| {
+        matches!(event, Event::Meetings { meetings, .. }
+            if meetings.iter().any(|one| one.state == MeetingState::Ended))
+    };
+    events_until(&mut events, over).await?;
+    // Whoever opens the group, on whatever device, finds how it ended.
+    let open = open(&call.team, &call.conversation).await?;
+    let held = open.meetings.iter().find(|one| one.turns == 3);
+    assert_eq!(held.context("it did not go on")?.state, MeetingState::Ended);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_meeting_by_voice_waits_for_each_to_be_heard_and_ends_the_call() -> Result<()> {
+    let mut call = met().await?;
+
+    // Ivo, then Nina on the next steps, then the record.
+    for spoken in 1..=3_u32 {
+        call.until(|news| matches!(news, CallNews::Sentence { number, .. } if *number == spoken))
+            .await?;
+        // All the sound of it has to be out, and nobody else was given the floor meanwhile.
+        sleep(Duration::from_millis(500)).await;
+        let open = open(&call.team, &call.conversation).await?;
+        let meeting = open.meetings.iter().find(|meeting| meeting.by_voice);
+        assert_eq!(meeting.context("no meeting by voice")?.turns, spoken);
+        call.played(spoken, true).await?;
+    }
+    assert_eq!(call.ended().await?, CallEnd::HungUp);
+    let open = open(&call.team, &call.conversation).await?;
+    assert_eq!(open.calls, []);
     Ok(())
 }
 

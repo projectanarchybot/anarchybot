@@ -122,7 +122,7 @@ export class App {
   /** On a wide screen, the page of conversations is already the latest one. */
   currentId = $derived.by(() => {
     const { page } = this.route
-    if (page === 'conversation' || page === 'browser' || page === 'call') return this.route.id
+    if (page === 'conversation' || page === 'browser' || page === 'call' || page === 'meeting') return this.route.id
     const latest = this.route.page === 'chats' || this.route.page === 'folder'
     if (latest && !narrow.current) return this.workspace?.conversations[0]?.id
     return undefined
@@ -699,6 +699,9 @@ export class App {
         break
       case 'calls':
         conversation.calls = event.calls
+        break
+      case 'meetings':
+        conversation.meetings = event.meetings
         break
       case 'upload':
         conversation.putUpload(event.upload)

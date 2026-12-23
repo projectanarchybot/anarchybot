@@ -668,6 +668,8 @@ export type Conversation = Beside & {
   attachments?: Attachment[]
   /** The ended calls, the oldest first. */
   calls?: Call[]
+  /** The one marked or going on, and the ended ones, the oldest first. */
+  meetings?: Meeting[]
 }
 
 /** A call that ended, as its conversation shows it. */
@@ -680,6 +682,95 @@ export type Call = {
   summary?: string
   /** The titles of what was made during it. */
   arranged?: string[]
+}
+
+export type MeetingState = 'planned' | 'going' | 'ended'
+export type Every = 'once' | 'week' | 'day'
+
+export type MeetingBot = {
+  agentId: string
+  /** It prepared what it is going to say. */
+  ready: boolean
+  /** It did not answer in its turn, or was not ready in time. */
+  missed: boolean
+  /** The first task of theirs that is open. */
+  task?: string
+}
+
+export type MeetingTopic = {
+  id: number
+  title: string
+  agentId?: string
+  minutes: number
+  state: 'done' | 'now' | 'next'
+  /** Of what was agreed the time before. */
+  recap: boolean
+}
+
+export type MeetingPoint = {
+  id: string
+  /** `open`: something only the person can decide. */
+  kind: 'decided' | 'task' | 'open'
+  text: string
+  agentId?: string
+  /** `YYYY-MM-DD`. */
+  due?: string
+  topic: string
+  options?: string[]
+  /** The switch of a task. */
+  kept: boolean
+  confirmed: boolean
+}
+
+/** A meeting of the bots of a group, marked, going on or ended. */
+export type Meeting = {
+  id: string
+  conversationId: string
+  title: string
+  /** The bot that conducts it and writes what was said. */
+  chair: string
+  state: MeetingState
+  byVoice: boolean
+  /** Began by the clock, without the person. */
+  alone: boolean
+  toBoard: boolean
+  every: Every
+  /** Monday is 1. */
+  weekday: number
+  /** `HH:MM`, empty when no hour was set. */
+  at: string
+  zone: string
+  turnLimit?: number
+  turns: number
+  /** A question to the person waits for their answer. */
+  asking: boolean
+  bots: MeetingBot[]
+  topics: MeetingTopic[]
+  points: MeetingPoint[]
+  /** Who asked to speak. */
+  hands: string[]
+  speaker?: string
+  /** Put on the screen by the latest who showed something. */
+  shown?: BlockBody[]
+  /** What was said last to close it. */
+  summary?: string
+  firstMessage?: string
+  lastMessage?: string
+  startedAt?: number
+  endedAt?: number
+  /** When the clock begins it. */
+  nextAt?: number
+  /** Another one ended in this conversation before. */
+  previous: boolean
+  /** About how many requests it takes. */
+  requests: number
+}
+
+/** What the person changes of a meeting that is marked. A topic without `id` is new. */
+export type MeetingEdit = Pick<Meeting, 'toBoard' | 'every' | 'weekday' | 'at' | 'turnLimit'> & {
+  /** Who sits in it, the chair among them. */
+  bots: string[]
+  topics: { id?: number; title: string; agentId?: string; minutes: number }[]
 }
 
 export type CallState = 'calling' | 'listening' | 'thinking' | 'speaking' | 'asking' | 'onHold'
@@ -1598,6 +1689,7 @@ export type ConversationEvent =
   | { type: 'changes'; conversationId: string; changes?: Changes }
   | { type: 'attachments'; conversationId: string; attachments: Attachment[] }
   | { type: 'calls'; conversationId: string; calls: Call[] }
+  | { type: 'meetings'; conversationId: string; meetings: Meeting[] }
 
 type WorkspaceEvent = { type: 'workspace'; workspace: Workspace }
 
@@ -1675,6 +1767,17 @@ export type NewMessage = Pick<Message, 'id' | 'text' | 'quotes'>
 
 /** A command whose answer, or whose refusal, the screen waits for, because the person can do something about it. */
 /** What is done to the bots, and the line of the board: the screen waits to say it could not. */
+export type MeetingQuestion =
+  /** Marks a meeting of a group, when none is marked. `zone` is the one of the browser. */
+  | { type: 'meetingPlan'; conversationId: string; zone: string }
+  | { type: 'meetingSave'; id: string; edit: MeetingEdit }
+  /** Begins it in writing: by voice, the call begins it. `meetingPass` gives the word to the next. */
+  | { type: 'meetingStart' | 'meetingPass' | 'meetingEnd'; id: string }
+  /** The switch of a task of the record. */
+  | { type: 'meetingKeep'; id: string; point: string; kept: boolean }
+  /** Puts on the board the tasks that are switched on. */
+  | { type: 'meetingConfirm'; id: string }
+
 export type TeamCareQuestion =
   /** Without an hour, they go on. */
   | { type: 'pause'; agentIds: string[]; until?: number }
@@ -1696,6 +1799,7 @@ export type Question =
   | { type: 'bringBack'; conversationId: string; messageId: string }
   | { type: 'linkCard'; conversationId: string; messageId: string; url: string }
   | TeamCareQuestion
+  | MeetingQuestion
   /** Where an answer came from. */
   | { type: 'sources'; conversationId: string; messageId: string }
   /** `until` is an older message that has to come, with everything in between. */

@@ -142,6 +142,8 @@ struct Live {
     holder: BrowserId,
     conversation_id: ConversationId,
     agent_id: AgentId,
+    /// Of a meeting, where any bot of it speaks.
+    meeting: bool,
     orders: mpsc::Sender<Order>,
     microphone: Microphone,
     on_hold: bool,
@@ -176,9 +178,9 @@ impl Calls {
         agent_id: &AgentId,
     ) -> Option<String> {
         let mut live = lock(&self.live);
-        let call = live
-            .values_mut()
-            .find(|call| call.conversation_id == *conversation_id && call.agent_id == *agent_id)?;
+        let call = live.values_mut().find(|call| {
+            call.conversation_id == *conversation_id && (call.meeting || call.agent_id == *agent_id)
+        })?;
         let mut note =
             "\n\nThe person is on a live call with you and hears your answer. Answer in \
             a few short sentences, made to be heard. Leave lists, tables, code and addresses for \
@@ -273,7 +275,8 @@ pub struct Caller {
 }
 
 impl Core {
-    /// Calls the one bot of a conversation. What comes back is told until the call ends.
+    /// Calls the one bot of a conversation, or the meeting of a group, which begins with the call
+    /// when it is only marked. What comes back is told until the call ends.
     ///
     /// # Errors
     ///
@@ -287,16 +290,27 @@ impl Core {
         self.reach(&caller.person, &conversation_id).await?;
         let inner = &self.inner;
         let conversation = inner.store.conversation(conversation_id.clone()).await?;
-        let [agent_id] = conversation.agent_ids.as_slice() else {
-            return Err(CoreError::Invalid("a call is with one bot"));
+        let meeting = match conversation.agent_ids.as_slice() {
+            [_] => None,
+            _ => Some(
+                self.meeting_to_call(&conversation_id, &caller.person)
+                    .await?,
+            ),
+        };
+        // The chair stands for a meeting in what is kept of who is on the line.
+        let agent_id = match &meeting {
+            Some(meeting) => meeting.chair.clone(),
+            None => conversation.agent_ids[0].clone(),
         };
         let bot = vec![Named::Agent(agent_id.clone())];
         if self.may(&caller.person, bot).await?.first() == Some(&May::Nothing) {
             return Err(StoreError::NotFound("agent").into());
         }
-        let agent = inner.store.agent(agent_id.clone()).await?;
-        if agent.removed || agent.paused_until.is_some_and(|until| until > now()) {
-            return Err(CoreError::Invalid("this bot is paused or retired"));
+        if meeting.is_none() {
+            let agent = inner.store.agent(agent_id.clone()).await?;
+            if agent.removed || agent.paused_until.is_some_and(|until| until > now()) {
+                return Err(CoreError::Invalid("this bot is paused or retired"));
+            }
         }
         let client = inner.voice_client()?;
         let status = client.status().await?;
@@ -321,16 +335,19 @@ impl Core {
         }
         let (microphone, listening) = client.listen(caller.language).await?;
         let id = CallId::random();
-        inner
-            .store
-            .start_call(CallStart {
-                id: id.clone(),
-                conversation_id: conversation_id.clone(),
-                agent_id: agent_id.clone(),
-                by: caller.by.clone(),
-                at: now(),
-            })
-            .await?;
+        // A meeting keeps its own record.
+        if meeting.is_none() {
+            inner
+                .store
+                .start_call(CallStart {
+                    id: id.clone(),
+                    conversation_id: conversation_id.clone(),
+                    agent_id: agent_id.clone(),
+                    by: caller.by.clone(),
+                    at: now(),
+                })
+                .await?;
+        }
         let (orders, ordered) = mpsc::channel(WAITING);
         let (news, told) = mpsc::channel(WAITING);
         lock(&inner.calls.live).insert(
@@ -340,23 +357,26 @@ impl Core {
                 holder: caller.holder.clone(),
                 conversation_id: conversation_id.clone(),
                 agent_id: agent_id.clone(),
+                meeting: meeting.is_some(),
                 orders,
                 microphone,
                 on_hold: false,
                 interrupted: None,
             },
         );
+        let warm = meeting.is_none();
         let session = session::Session::new(
             Arc::clone(inner),
             id.clone(),
             conversation_id.clone(),
-            agent_id.clone(),
+            agent_id,
+            meeting,
             caller.clone(),
             news,
         );
         inner.spawn(session.run(ordered, listening));
         // So that the first answer does not wait for the tool to start.
-        if let Err(error) = self.warm(conversation_id, "", caller.person).await {
+        if warm && let Err(error) = self.warm(conversation_id, "", caller.person).await {
             log("could not start the bot of a call ahead", &error);
         }
         Ok((id, told))

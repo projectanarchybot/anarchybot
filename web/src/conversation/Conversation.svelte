@@ -5,15 +5,20 @@
   const attachmentsSheet = later(() => import('./AttachmentsSheet.svelte'))
   const changesDrawer = later(() => import('./ChangesDrawer.svelte'))
   const sideCards = later(() => import('./SideCards.svelte'))
+  // Only while a meeting of the group goes on.
+  const meetingSide = lazy(() => import('../meetings/Side.svelte'))
+  const meetingStrip = lazy(() => import('../meetings/Strip.svelte'))
   // Only where a flow runs.
   const runStrip = later(() => import('./RunStrip.svelte'))
   const stopRun = later(() => import('../flows/StopRun.svelte'))
   // Only while two or more requests wait.
   const joinedRequests = later(() => import('./JoinedRequests.svelte'))
-  // Only where there is a call, or one was made.
+  // Only where there is a call, or one was made, or a meeting ended.
   const phoneButton = lazy(() => import('../calls/PhoneButton.svelte'))
   const callBar = lazy(() => import('../calls/CallBar.svelte'))
-  const callThread = lazy(() => import('../calls/CallThread.svelte'))
+  const cardThread = lazy(() => import('./CardThread.svelte'))
+  // Only in a group, which is where meetings are held.
+  const meetingButton = lazy(() => import('../meetings/MeetingButton.svelte'))
   // Only once what was said is scrolled away from.
   const toEnd = later(() => import('./ToEnd.svelte'))
   // Only while a bot answers and something is being written.
@@ -235,6 +240,9 @@
         {const agentId = $derived(agents[0]!.id)}
         {#await phoneButton() then { default: PhoneButton }}<PhoneButton {conversation} {agentId} />{/await}
       {/if}
+      {#if app.participates && agents.length > 1}
+        {#await meetingButton() then { default: MeetingButton }}<MeetingButton {conversation} />{/await}
+      {/if}
       {#if !narrow.current && app.participates}
         <IconButton icon="userPlus" label={t.callAgent} look="outline" onclick={callSomeone} />
       {/if}
@@ -245,6 +253,9 @@
       </div>
       {#if run}
         {#await runStrip() then { default: RunStrip }}<RunStrip {run} />{/await}
+      {/if}
+      {#if conversation.going && !beside}
+        {#await meetingStrip() then { default: MeetingStrip }}<MeetingStrip meeting={conversation.going!} />{/await}
       {/if}
     </header>
 
@@ -285,8 +296,8 @@
                 {#await loadConversing() then { TripLines }}<TripLines trips={here} />{/await}
               {/if}
             {/snippet}
-            {#if conversation.calls.length > 0}
-              {#await callThread() then { default: CallThread }}<CallThread {conversation} row={messageRow} />{/await}
+            {#if conversation.cards.length > 0}
+              {#await cardThread() then { default: CardThread }}<CardThread {conversation} row={messageRow} />{/await}
             {:else}
               {#each conversation.messages as message (message.id)}
                 {@render messageRow(message)}
@@ -363,9 +374,13 @@
   {#await panelPart() then { default: Panel }}<Panel name="preview" />{/await}
 {:else if beside}
   <aside class="flex w-74 flex-none flex-col gap-3 overflow-y-auto" aria-label={t.live}>
-    {#await sideCards() then { default: SideCards }}
-      <SideCards {conversation} {totals} oncall={callSomeone} onreview={() => (reviewing = true)} onadd={attach} onremove={takeOut} />
-    {/await}
+    {#if conversation.going}
+      {#await meetingSide() then { default: MeetingSide }}<MeetingSide meeting={conversation.going!} />{/await}
+    {:else}
+      {#await sideCards() then { default: SideCards }}
+        <SideCards {conversation} {totals} oncall={callSomeone} onreview={() => (reviewing = true)} onadd={attach} onremove={takeOut} />
+      {/await}
+    {/if}
   </aside>
 {/if}
 

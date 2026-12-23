@@ -12,8 +12,8 @@ use std::{
 use anarchy_browser::{Request, browser_tools};
 use anarchy_engine::{Action, OfferedTool, ToolCall, ToolReply, tool_use};
 use anarchy_store::{
-    Agent, Autonomy, Cause, ConnectorId, ConversationId, MessageId, PersonId, Sight, StartedTurn,
-    StoreError, Tools, TurnId,
+    Agent, Autonomy, Cause, ConnectorId, ConversationId, MeetingPart, MessageId, PersonId, Sight,
+    StartedTurn, StoreError, Tools, TurnId,
 };
 use anarchy_tools::{Http, REQUEST_TOOL, SecretRequest, request_tool, text::slug};
 use serde::de::DeserializeOwned;
@@ -33,6 +33,7 @@ use crate::{
     long_results::{self, LONGEST, Wanted},
     mail::tools::{MailRequest, PostOffice, mail_tools},
     making::tools::{Delivery, FileRequest, file_tool},
+    meetings::tools::{self as meeting, MeetingRequest, Minutes, meeting_tools},
     memory::tools::{self as memory, Desk, MemoryRequest, memory_tools},
     planning::{PLAN, PlanRequest, plan_tool},
     proposing::{ProposeRequest, Proposer, proposing_tools},
@@ -67,7 +68,7 @@ pub(crate) async fn asker_of(
 }
 
 /// Our tools that change nothing of what the team keeps.
-const ONLY_READ: [&str; 15] = [
+const ONLY_READ: [&str; 18] = [
     PLAN,
     "nothing_new",
     "research_begin",
@@ -76,6 +77,10 @@ const ONLY_READ: [&str; 15] = [
     "read_skill",
     "things_find",
     "flow_choose",
+    // Only of the meeting itself.
+    meeting::NOTE,
+    meeting::RAISE,
+    meeting::SHOW,
     "calendar_find",
     "calendar_free",
     "mail_find",
@@ -164,6 +169,8 @@ pub(crate) struct Toolbox {
     learns_nothing: bool,
     /// Only in the turn of a step of a flow with more than one way.
     chooser: Option<Arc<Chooser>>,
+    /// Only in a turn that speaks in a meeting.
+    minutes: Option<Arc<Minutes>>,
     /// What the agent is told is kept in memory, and the skills it has. Empty when there is none.
     brief: String,
     /// Whose memory `brief` holds, empty for nobody's: a process told it serves no other's turn.
@@ -264,6 +271,10 @@ pub(crate) enum Use {
         request: ChoiceRequest,
         chooser: Arc<Chooser>,
     },
+    Meeting {
+        request: MeetingRequest,
+        minutes: Arc<Minutes>,
+    },
     Connector {
         inner: Arc<Inner>,
         link: Arc<Link>,
@@ -340,6 +351,7 @@ impl Use {
                 agreed,
             } => adjuster.run(request, agreed.as_deref()).await,
             Self::Choice { request, chooser } => chooser.run(request).await,
+            Self::Meeting { request, minutes } => minutes.run(request).await,
             Self::Connector {
                 inner,
                 link,
@@ -560,6 +572,10 @@ impl Toolbox {
             })
             .or_else(|| {
                 ChoiceRequest::parse(&call.tool, &call.input)
+                    .map(|request| request.map(|request| request.about()))
+            })
+            .or_else(|| {
+                MeetingRequest::parse(&call.tool, &call.input)
                     .map(|request| request.map(|request| request.about()))
             })
             .or_else(|| {
@@ -842,6 +858,14 @@ impl Toolbox {
                 chooser: Arc::clone(chooser),
             });
         }
+        if let Some(minutes) = &self.minutes
+            && let Some(request) = MeetingRequest::parse(&call.tool, &call.input)
+        {
+            return Ok(Use::Meeting {
+                request: request.map_err(ToolReply::failed)?,
+                minutes: Arc::clone(minutes),
+            });
+        }
         if let Some((link, tool)) = self.connected.get(&call.tool) {
             return Ok(Use::Connector {
                 inner: Arc::clone(&self.inner),
@@ -1001,7 +1025,8 @@ impl Inner {
             Ok(false) => {}
             Err(error) => log("could not read what a bot has done", &error),
         }
-        if let Some(turn) = turn {
+        // In a meeting each speaks in its turn.
+        if let Some(turn) = turn.filter(|turn| turn.meeting.is_none()) {
             match self.store.answered_by_another(turn.id).await {
                 Ok(true) => offered.push(stay_quiet_tool()),
                 Ok(false) => {}
@@ -1033,14 +1058,24 @@ impl Inner {
             );
         }
         // A process started ahead waits for what a person writes.
-        let attended =
-            turn.is_none_or(|turn| !turn.routine && turn.step.is_none() && turn.errand.is_none());
+        let attended = turn.is_none_or(|turn| {
+            !turn.routine && turn.step.is_none() && turn.errand.is_none() && turn.meeting.is_none()
+        });
         let waiter = Waiter::new(
             Arc::clone(self),
             turn.map(|turn| turn.id),
             agent.id.clone(),
             conversation_id.clone(),
         );
+        let minutes = turn.and_then(|turn| {
+            turn.meeting
+                .as_ref()
+                .filter(|meeting| meeting.part != MeetingPart::Prepare)?;
+            offered.extend(meeting_tools());
+            let conversation_id = turn.conversation_id.clone();
+            let minutes = Minutes::new(Arc::clone(self), turn.id, conversation_id);
+            Some(Arc::new(minutes))
+        });
         let chooser = turn.and_then(|turn| {
             let step = turn.step.as_ref().filter(|step| !step.ways.is_empty())?;
             offered.push(choose_tool(&step.ways));
@@ -1218,6 +1253,7 @@ impl Inner {
             attended,
             learns_nothing: !learns && !attended,
             chooser,
+            minutes,
             brief,
             whose,
             unkept: self.unkept.has(conversation_id),
