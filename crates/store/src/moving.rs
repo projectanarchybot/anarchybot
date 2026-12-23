@@ -286,7 +286,7 @@ fn move_folders(
     relocate: &impl Fn(&str) -> Option<String>,
 ) -> rusqlite::Result<()> {
     for [list, movement, unmark] in FOLDERS {
-        for folder in column(connection, list)? {
+        for folder in column::<String>(connection, list)? {
             if let Some(new) = relocate(&folder) {
                 connection.execute(movement, params![folder, format!("{MOVED}{new}")])?;
             }
@@ -354,7 +354,7 @@ mod tests {
         let mut connection = Connection::open_in_memory()?;
         migrate(&mut connection)?;
 
-        let found = column(
+        let found = column::<String>(
             &connection,
             "SELECT m.name || '.' || c.name FROM pragma_table_list AS m,
                  pragma_table_info(m.name) AS c
@@ -412,7 +412,7 @@ mod tests {
 
         connection.execute_batch(LEFT_HERE)?;
 
-        let seen = column(
+        let seen = column::<String>(
             &connection,
             "SELECT ifnull(seen, '-') FROM waits ORDER BY watch",
         )?;
