@@ -255,6 +255,9 @@ pub(crate) struct Notices {
     heard: Limit,
     /// Held while what WhatsApp sent is done.
     incoming: tokio::sync::Mutex<()>,
+    /// Held while a message of a chat is waited for and queued, and while a wait is settled: an
+    /// answer settled in between would take away the wait of the message.
+    settling: tokio::sync::Mutex<()>,
     /// The bot was connected or forgotten.
     reconnected: Notify,
     http: Http,
@@ -281,6 +284,7 @@ impl Notices {
             chats: Mutex::default(),
             heard: Limit::new(HEARD_A_MINUTE),
             incoming: tokio::sync::Mutex::default(),
+            settling: tokio::sync::Mutex::default(),
             reconnected: Notify::new(),
             http,
             telegram_api,

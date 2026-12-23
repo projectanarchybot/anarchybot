@@ -3,6 +3,7 @@
 
 mod apply;
 mod device;
+mod placing;
 mod tools;
 
 use anarchy_store::{BrowserId, PersonId, ProjectId, Role};
@@ -74,6 +75,8 @@ settings! {
     Connectors = "connectors",
     Models = "models",
     Spending = "spending",
+    Pin = "pin",
+    Place = "place",
 }
 
 /// What a setting is, for the tools and for the roles.
@@ -171,6 +174,18 @@ impl Setting {
             ),
             Self::AutomationBot => row(Shown, Member, "bot name", "automação bot automation"),
             Self::Flow => row(Shown, Member, "removed", "fluxo fluxos flow apagar"),
+            Self::Pin => row(
+                Now,
+                Viewer,
+                "on|off; which: name of a bot or group",
+                "fixar fixa fixado desafixar topo pin unpin bot grupo group",
+            ),
+            Self::Place => row(
+                Now,
+                Viewer,
+                "before <name>|last; which: name of a bot or group, or app of the menu",
+                "ordem lugar mover antes subir descer order move menu app bot grupo group",
+            ),
             Self::Keys => on_screen("chave chaves senha senhas key password segredo"),
             Self::Accounts => on_screen("conta contas entrar login account sign"),
             Self::MailAccount => on_screen("e-mail email correio mail senha conta"),

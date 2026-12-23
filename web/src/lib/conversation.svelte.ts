@@ -1,12 +1,25 @@
-import type { Token } from 'marked'
 import { onNextFrame } from './frames'
 import { MarkdownStream } from './markdown'
-import type { Activity, Adjustment, Approval, Attachment, Call, Changes, Conversation, Message, Reason, Step, Upload } from './protocol'
+import type { Block } from './markdown-blocks'
+import { portion } from './pace'
+import type { Activity, Adjustment, Approval, Attachment, Beside, Call, Changes, Conversation, Message, Reason, Step, Upload } from './protocol'
 
 /** Messages loaded at a time: enough to fill a tall screen, few enough to open at once. */
 export const PAGE = 15
 
 const DONE_STAYS_MS = 4000
+/** For how long a piece of the answer is still coming into sight. */
+const FADE_MS = 250
+/** What comes this close together comes into sight as one piece. */
+const TOGETHER_MS = 80
+/** Text is drawn at most this often, every other frame of most screens: drawing it is what costs. */
+const DRAW_EVERY_MS = 30
+
+/** A piece of the answer that just came, by the characters it added. */
+export type Piece = { id: number; length: number; at: number }
+
+/** The answers this tab shows whole: the ones it saw being written, and the ones opened here. */
+export const whole = new Set<string>()
 
 export class MessageView {
   readonly id: string
@@ -19,17 +32,25 @@ export class MessageView {
   readonly at: number
   /** What the person wrote, shown as it is. Agents write markdown, shown through `blocks`. */
   readonly plainText: string
-  blocks = $state.raw<Token[]>([])
+  blocks = $state.raw<Block[]>([])
   steps = $state.raw<Step[]>([])
   /** The request on screen. One answered before it was ever shown is only told by its step. */
   approval = $state.raw<Approval | undefined>()
   #asked: boolean
   open = $state(false)
+  /** Words of the answer are coming: the last thing it did was to write. */
+  coming = $state(false)
+  /** The newest pieces, the oldest first, so that each comes into sight by itself. */
+  fresh = $state.raw<Piece[]>([])
   adjustments = $state.raw<Adjustment[]>([])
   answered = $state.raw<Message['answered']>()
   readBy = $state<string | undefined>()
   #markdown = new MarkdownStream()
   #arrived = ''
+  /** The line being shown, up to where it got. */
+  #line = ''
+  #pieces = 0
+  #drawn = 0
   #hasText: boolean
 
   constructor(message: Message) {
@@ -49,6 +70,8 @@ export class MessageView {
     this.answered = message.answered
     this.readBy = message.readBy
     this.#hasText = message.text !== ''
+    this.coming = this.open && this.#hasText && !this.steps.some((step) => step.status === 'running')
+    this.#line = lastLine(message.text)
     if (message.agentId) {
       this.#markdown.push(message.text)
       if (!this.open) this.#markdown.close()
@@ -65,24 +88,43 @@ export class MessageView {
     if (!this.open) return
     this.#hasText ||= piece !== ''
     this.#arrived += piece
+    this.coming = true
     onNextFrame(this)
   }
 
+  /** Shows one more portion of what arrived, and asks for another frame while some waits. */
   flush(): void {
     if (this.#arrived === '') return
-    this.#markdown.push(this.#arrived)
-    this.#arrived = ''
+    const now = performance.now()
+    if (now - this.#drawn < DRAW_EVERY_MS) return onNextFrame(this)
+    this.#drawn = now
+    const length = portion(this.#line, this.#arrived)
+    const piece = this.#arrived.slice(0, length)
+    this.#arrived = this.#arrived.slice(length)
+    this.#line = lastLine(this.#line + piece)
+    const fading = this.fresh.filter((one) => now - one.at < FADE_MS)
+    const last = fading.at(-1)
+    if (last && now - last.at < TOGETHER_MS) fading[fading.length - 1] = { ...last, length: last.length + length }
+    else fading.push({ id: ++this.#pieces, length, at: now })
+    this.fresh = fading
+    this.#markdown.push(piece)
     this.#show()
+    if (this.#arrived !== '') onNextFrame(this)
   }
 
+  /** The end waits for no pace: all of it is shown. */
   close(): void {
-    this.flush()
+    if (this.#arrived !== '') this.#markdown.push(this.#arrived)
+    this.#arrived = ''
+    this.fresh = []
     this.#markdown.close()
     this.#show()
     this.open = false
+    whole.add(this.id)
   }
 
   putStep(step: Step): void {
+    if (step.status === 'running') this.coming = false
     this.steps = put(this.steps, step)
   }
 
@@ -101,6 +143,10 @@ export class MessageView {
   }
 }
 
+function lastLine(text: string): string {
+  return text.slice(text.lastIndexOf('\n') + 1)
+}
+
 /** The list with this one in the place of what had its id, or at the end. */
 const put = <T extends { id: string }>(list: T[], one: T): T[] =>
   list.some((other) => other.id === one.id) ? list.map((other) => (other.id === one.id ? one : other)) : [...list, one]
@@ -115,12 +161,15 @@ export class ConversationView {
   changes = $state.raw<Changes | undefined>()
   attachments = $state.raw<Attachment[]>([])
   calls = $state.raw<Call[]>([])
+  beside = $state.raw<Beside>({})
   /** Files being sent from this tab, and the ones refused until the person has seen why. */
   uploads = $state.raw<Upload[]>([])
   /** What the person was writing, kept while they look at another conversation. */
   draft = $state('')
   /** Why the server did not take the last message, until the next one is sent. */
   refused = $state<Reason | undefined>()
+  /** The answer shown as soon as a message goes, until the server says something of it. */
+  expected = $state.raw<{ answer: MessageView; after: string } | undefined>()
 
   constructor(conversation: Conversation) {
     this.id = conversation.id
@@ -133,10 +182,13 @@ export class ConversationView {
     this.agentIds = conversation.agentIds
     this.messages = conversation.messages.map((message) => new MessageView(message))
     this.hasOlder = conversation.hasOlder
+    if (this.messages.at(-1)?.id !== this.expected?.after) this.expected = undefined
     this.setActivities(conversation.activities)
     this.changes = conversation.changes
     this.attachments = conversation.attachments ?? []
     this.calls = conversation.calls ?? []
+    const { recap, offer, from } = conversation
+    this.beside = { recap, offer, from }
   }
 
   /** One that arrived is listed with the attachments, by the server. */
@@ -157,9 +209,14 @@ export class ConversationView {
 
   /** Adds a message unless it is already here: the person's own message appears before the server confirms it, with who it chose to answer. */
   add(message: Message): void {
+    if (message.agentId !== undefined) this.expected = undefined
     const known = this.message(message.id)
-    if (!known) this.messages = [...this.messages, new MessageView(message)]
-    else if (message.answered) known.answered = message.answered
+    if (!known) {
+      // Where the person stopped is behind them, and what waited is read with this.
+      const written = message.agentId === undefined && message.routine === undefined
+      if (written && (this.beside.recap || this.beside.offer)) this.beside = { from: this.beside.from }
+      this.messages = [...this.messages, new MessageView(message)]
+    } else if (message.answered) known.answered = message.answered
   }
 
   mark(messageId: string, { answered, readBy }: Pick<Message, 'answered' | 'readBy'>): void {
@@ -167,6 +224,25 @@ export class ConversationView {
     if (!message) return
     message.answered = answered
     message.readBy = readBy
+    if (answered && answered.agentId !== this.expected?.answer.agentId) this.expected = undefined
+  }
+
+  /** Only where it is certain who answers message `after`, and that they begin at once. */
+  expect(agentId: string, after: string): void {
+    this.expected = { after, answer: new MessageView({ id: 'expected', agentId, at: Date.now(), text: '', open: true }) }
+  }
+
+  /** Whether words of an answer of this bot are coming. Undefined without an answer open here. */
+  writing(agentId: string): boolean | undefined {
+    return this.messages.findLast((message) => message.open && message.agentId === agentId)?.coming
+  }
+
+  /** The answer of a bot that has just ended well, whose face still says so. */
+  justDone(message: MessageView): boolean {
+    return (
+      this.activities.some((activity) => activity.agentId === message.agentId && activity.state === 'done') &&
+      this.messages.findLast((one) => one.agentId === message.agentId) === message
+    )
   }
 
   close(messageId: string): void {
@@ -183,6 +259,7 @@ export class ConversationView {
   /** A message that did not go goes back to where it was typed, with the reason. */
   giveBack({ id, text }: Pick<Message, 'id' | 'text'>, reason: Reason): void {
     this.remove(id)
+    if (this.expected?.after === id) this.expected = undefined
     this.draft = this.draft === '' ? text : `${this.draft}\n${text}`
     this.refused = reason
   }
@@ -193,9 +270,9 @@ export class ConversationView {
   }
 
   /** Forgets what was loaded by scrolling back, so returning here is as fast as the first time. An answer still being written stays, as the server would send it again. */
-  trim(): void {
+  trim(keep = PAGE): void {
     const writing = this.messages.findIndex((message) => message.open)
-    const from = Math.min(this.messages.length - PAGE, writing < 0 ? Infinity : writing)
+    const from = Math.min(this.messages.length - keep, writing < 0 ? Infinity : writing)
     if (from <= 0) return
     this.messages = this.messages.slice(from)
     this.hasOlder = true
@@ -206,6 +283,9 @@ export class ConversationView {
     const listed = new Set(activities.map((activity) => activity.agentId))
     const finished = this.activities.filter((activity) => activity.state === 'done' && !listed.has(activity.agentId))
     this.activities = [...activities, ...finished].sort(byUrgency)
+    // It did not begin: it waits its turn, or for something else.
+    const agentId = this.expected?.answer.agentId
+    if (activities.some((activity) => activity.agentId === agentId && activity.state !== 'working')) this.expected = undefined
     for (const activity of activities) {
       if (activity.state !== 'done') continue
       setTimeout(() => (this.activities = this.activities.filter((other) => other !== activity)), DONE_STAYS_MS)

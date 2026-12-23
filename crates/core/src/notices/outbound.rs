@@ -299,6 +299,7 @@ impl Inner {
         text: &str,
         made: &[PathBuf],
     ) -> Result<Vec<(NoticeWay, PersonId)>, CoreError> {
+        let settling = self.notices.settling.lock().await;
         let awaiting = self.store.awaiting(conversation_id.clone()).await?;
         let mut answered = Vec::new();
         if awaiting.is_empty() {
@@ -318,6 +319,7 @@ impl Inner {
         if !more_to_come {
             self.store.stop_awaiting(conversation_id.clone()).await?;
         }
+        drop(settling);
         for Awaiting { chat, voice } in awaiting {
             let Some((service, _)) = self.service(chat.way).await? else {
                 continue;

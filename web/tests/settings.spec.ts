@@ -243,6 +243,15 @@ test('on the phone, a list of groups and one screen for each', async ({ page }) 
   await expect(page.getByRole('heading', { level: 1, name: 'Configurações' })).toBeVisible()
 })
 
+/** Disconnects the bot the demo comes with, and returns its dialog, left open. */
+async function disconnectTelegram(page: Page) {
+  await card(page, 'Onde avisar').getByRole('button', { name: /^Telegram/ }).click()
+  const form = dialog(page, 'Telegram')
+  await form.getByRole('button', { name: 'Desconectar' }).click()
+  await dialog(page, 'Desconectar o Telegram?').getByRole('button', { name: 'Desconectar' }).click()
+  return form
+}
+
 test('notices are chosen for each way, and Telegram is connected by a code', async ({ page }) => {
   await openSettings(page)
   const notices = card(page, 'Avisos')
@@ -258,10 +267,7 @@ test('notices are chosen for each way, and Telegram is connected by a code', asy
 
   const places = card(page, 'Onde avisar')
   await expect(places).toContainText('Conversa com @seu_time_bot')
-  await places.getByRole('button', { name: /^Telegram/ }).click()
-  const form = dialog(page, 'Telegram')
-  await form.getByRole('button', { name: 'Desconectar' }).click()
-  await dialog(page, 'Desconectar o Telegram?').getByRole('button', { name: 'Desconectar' }).click()
+  const form = await disconnectTelegram(page)
   const token = form.getByLabel('Token do bot')
   await expect(token).toHaveAttribute('type', 'password')
   await expect(form).toContainText('aparece no Telegram')
@@ -290,6 +296,10 @@ test('the owner links a number of WhatsApp, which then has notices of its own', 
   await expect(form).toContainText('bot_request')
   await form.getByRole('button', { name: 'Fechar' }).last().click()
   await expect(places).toContainText('Falta mandar o código')
+  // The card holds two ways: WhatsApp takes the second one only when Telegram leaves it.
+  await expect(notices.getByRole('radio', { name: 'WhatsApp' })).toHaveCount(0)
+  const telegram = await disconnectTelegram(page)
+  await telegram.getByRole('button', { name: 'Fechar' }).first().click()
   await expect(notices.getByRole('radio', { name: 'WhatsApp' })).toBeVisible()
 })
 

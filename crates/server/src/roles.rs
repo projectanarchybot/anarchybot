@@ -29,6 +29,7 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::EndSession { .. }
         | Command::Flows
         | Command::Handoffs { .. }
+        | Command::Topics { .. }
         | Command::ItemChanges { .. }
         | Command::ItemHistory { .. }
         | Command::ItemLists
@@ -63,6 +64,10 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::NewTelegramCode
         | Command::NewWhatsappCode
         | Command::UntieChat { .. }
+        // The order of one's own lists, which changes nothing of the others: who only reads
+        // arranges theirs too.
+        | Command::Arrange { .. }
+        | Command::StartMenu { .. }
         // Whose change it is, and the role it takes, are looked at where it is done.
         | Command::UndoAdjustment { .. }
         | Command::Watching { .. }
@@ -77,6 +82,7 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::AnswerImports { .. }
         | Command::ConfirmFact { .. }
         | Command::CorrectFact { .. }
+        | Command::DocumentFiles
         | Command::FactHistory { .. }
         | Command::Facts { .. }
         | Command::ImportMemory { .. }
@@ -139,6 +145,8 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::SortMail { .. }
         | Command::StopAwaitingMail { .. }
         | Command::Send { .. }
+        | Command::KeepHere { .. }
+        | Command::Separate { .. }
         | Command::CallStart { .. }
         | Command::CallBack { .. }
         | Command::CallHangUp { .. }
@@ -251,7 +259,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 192);
+        assert_eq!(kinds.len(), 198);
         Ok(())
     }
 }

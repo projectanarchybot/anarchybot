@@ -30,6 +30,8 @@ mod items;
 mod known;
 #[path = "core/limits.rs"]
 mod limits;
+#[path = "core/long.rs"]
+mod long;
 #[path = "core/mail.rs"]
 mod mail;
 #[path = "core/memory.rs"]

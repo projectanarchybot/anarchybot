@@ -21,3 +21,7 @@ test('an app that is not in view marks the page of apps, where it is reached fro
   expect(marked('money', inView)).toBe('apps')
   expect(marked('settings', inView)).toBeUndefined()
 })
+
+test('the menu keeps the order the person gave, between home and the page of apps', () => {
+  expect(keys(false, ['agenda', 'conversas', 'quadro'])).toEqual(['inicio', 'agenda', 'conversas', 'quadro', 'apps'])
+})

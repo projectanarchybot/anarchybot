@@ -19,7 +19,8 @@
   const ways = $derived([
     { value: 'push' as const, label: t.notices.browser },
     ...(notices.bot ? [{ value: 'telegram' as const, label: 'Telegram' }] : []),
-    ...(notices.number ? [{ value: 'whatsapp' as const, label: 'WhatsApp' }] : []),
+    // A third does not fit the card: beside Telegram, WhatsApp has no choices of its own here.
+    ...(!notices.bot && notices.number ? [{ value: 'whatsapp' as const, label: 'WhatsApp' }] : []),
   ])
   let chosen = $state<NoticeWay>('push')
   const way = $derived(ways.some((one) => one.value === chosen) ? chosen : 'push')

@@ -25,9 +25,12 @@ export const weekdayName = (at: number): string => capitalized(weekday.format(at
 
 export const capitalized = (words: string): string => words.charAt(0).toLocaleUpperCase(t.language) + words.slice(1)
 
-/** The name of a month, with its year when that is not this one. */
-export const monthTitle = (first: Date, now: number): string =>
-  capitalized((first.getFullYear() === new Date(now).getFullYear() ? month : monthAndYear).format(first))
+/** A month as said within a sentence, with its year when that is not this one. */
+export const monthSaid = (at: number, now: number): string =>
+  (new Date(at).getFullYear() === new Date(now).getFullYear() ? month : monthAndYear).format(at)
+
+/** The name of a month, as a title. */
+export const monthTitle = (first: Date, now: number): string => capitalized(monthSaid(first.getTime(), now))
 
 export const shortDay = (at: number | Date): string => day.format(at)
 

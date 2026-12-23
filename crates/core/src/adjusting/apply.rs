@@ -251,6 +251,7 @@ impl Inner {
                     None => Current::of(REMOVED),
                 }
             }
+            Setting::Pin | Setting::Place => self.placed_now(setting, of, target).await?,
             _ => return Err(CoreError::Invalid("only the person does this")),
         })
     }
@@ -362,6 +363,9 @@ impl Inner {
                 } else {
                     self.put_back(Removable::Flow, kept).await?;
                 }
+            }
+            Setting::Pin | Setting::Place => {
+                self.move_placed(setting, of, target, value, kept).await?;
             }
             _ => return Err(CoreError::Invalid("only the person does this")),
         }

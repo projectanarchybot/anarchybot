@@ -1,7 +1,8 @@
 //! The files the person keeps: each tied to its thing of kind `document`, whose removal takes the
-//! file and the text with it.
+//! file and the text with it, once it can no longer be undone.
 
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, OptionalExtension, Row, params};
+use serde::Serialize;
 
 use crate::{
     AttachmentKind, ItemId, Sight, Store, StoreError,
@@ -10,8 +11,12 @@ use crate::{
     search::{AROUND, END, MOST, START, parts},
 };
 
+/// What the document of a removed thing is tied to while the removal can still be undone.
+const ASIDE: &str = "removed:";
+
 /// A file kept.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Document {
     pub item_id: ItemId,
     /// As the person typed it. It is shown, and never used as a path.
@@ -78,23 +83,28 @@ impl Store {
     /// Fails when the person sees no document with this id.
     pub async fn document(&self, sight: Sight, item_id: ItemId) -> Result<Document, StoreError> {
         self.read(move |connection| {
-            let sql = format!(
-                "SELECT d.name, d.extension, d.kind, d.bytes FROM documents d
-                JOIN items i ON i.id = d.item_id WHERE d.item_id = ?2 AND {SEEN}"
-            );
+            let sql = format!("{} AND d.item_id = ?2", listed());
             connection
                 .prepare_cached(&sql)?
-                .query_row(params![sight, item_id], |row| {
-                    Ok(Document {
-                        item_id: item_id.clone(),
-                        name: row.get(0)?,
-                        extension: row.get(1)?,
-                        kind: row.get(2)?,
-                        bytes: row.get(3)?,
-                    })
-                })
+                .query_row(params![sight, item_id], read_document)
                 .optional()?
                 .ok_or(StoreError::NotFound("document"))
+        })
+        .await
+    }
+
+    /// The documents of the things the person sees.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn documents(&self, sight: Sight) -> Result<Vec<Document>, StoreError> {
+        self.read(move |connection| {
+            let documents = connection
+                .prepare_cached(&listed())?
+                .query_map(params![sight], read_document)?
+                .collect::<rusqlite::Result<_>>()?;
+            Ok(documents)
         })
         .await
     }
@@ -178,4 +188,60 @@ impl Store {
             Ok(())
         });
     }
+}
+
+/// The documents of the things `?1` sees.
+fn listed() -> String {
+    format!(
+        "SELECT d.item_id, d.name, d.extension, d.kind, d.bytes FROM documents d
+        JOIN items i ON i.id = d.item_id WHERE {SEEN}"
+    )
+}
+
+fn read_document(row: &Row<'_>) -> rusqlite::Result<Document> {
+    Ok(Document {
+        item_id: row.get(0)?,
+        name: row.get(1)?,
+        extension: row.get(2)?,
+        kind: row.get(3)?,
+        bytes: row.get(4)?,
+    })
+}
+
+/// Keeps the document of a thing about to be removed out of the way of its removal.
+pub(crate) fn set_aside(connection: &Connection, id: &ItemId) -> rusqlite::Result<()> {
+    let sql = "UPDATE documents SET item_id = ?2 || item_id WHERE item_id = ?1";
+    connection
+        .prepare_cached(sql)?
+        .execute(params![id, ASIDE])?;
+    Ok(())
+}
+
+/// Ties a document set aside to its thing again.
+pub(crate) fn take_back(connection: &Connection, id: &ItemId) -> rusqlite::Result<()> {
+    let sql = "UPDATE documents SET item_id = ?1 WHERE item_id = ?2 || ?1";
+    connection
+        .prepare_cached(sql)?
+        .execute(params![id, ASIDE])?;
+    Ok(())
+}
+
+/// Lets go of the documents set aside whose removal can no longer be undone.
+pub(crate) fn drop_forgotten(connection: &Connection) -> rusqlite::Result<()> {
+    // A range of the unique index, which holds nothing most of the time. `;` follows `:`.
+    let sql = "SELECT substr(item_id, length(?1) + 1) FROM documents
+        WHERE item_id >= ?1 AND item_id < 'removed;' AND NOT EXISTS (
+            SELECT 1 FROM item_changes WHERE item = substr(documents.item_id, length(?1) + 1))";
+    let forgotten = connection
+        .prepare_cached(sql)?
+        .query_map([ASIDE], |row| row.get(0))?
+        .collect::<rusqlite::Result<Vec<ItemId>>>()?;
+    for id in forgotten {
+        take_back(connection, &id)?;
+        // Which notes the file, for it to be deleted.
+        connection
+            .prepare_cached("DELETE FROM documents WHERE item_id = ?1")?
+            .execute([&id])?;
+    }
+    Ok(())
 }

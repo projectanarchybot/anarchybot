@@ -40,8 +40,9 @@ pub(crate) struct Files {
 /// A file being received. Dropped before it is kept, it leaves nothing behind.
 #[derive(Debug)]
 pub struct Upload {
-    conversation_id: ConversationId,
-    by: PersonId,
+    /// Absent: a document, which belongs to no conversation.
+    conversation_id: Option<ConversationId>,
+    pub(crate) by: PersonId,
     name: String,
     file: File,
     temporary: Temporary,
@@ -63,6 +64,21 @@ impl Drop for Temporary {
 }
 
 impl Upload {
+    /// What arrived, as an attachment with a new id.
+    pub(crate) async fn arrived(&mut self) -> Result<Attachment, CoreError> {
+        self.file.flush().await?;
+        let (kind, extension) = detect(&self.head);
+        Ok(Attachment {
+            id: AttachmentId::random(),
+            name: self.name.clone(),
+            bytes: i64::try_from(self.bytes).map_err(|_| CoreError::TooBig)?,
+            kind,
+            extension: extension.to_owned(),
+            heard: self.heard.take(),
+            said_in: self.said_in.take(),
+        })
+    }
+
     /// Where the bytes are until it is kept.
     pub(crate) async fn path(&mut self) -> io::Result<PathBuf> {
         self.file.flush().await?;
@@ -115,6 +131,15 @@ impl Files {
             tokio::fs::copy(&source, &target).await?;
         }
         Ok(())
+    }
+
+    /// Takes away the file of an attachment that went elsewhere.
+    pub(crate) async fn remove(
+        &self,
+        conversation_id: &ConversationId,
+        attachment: &Attachment,
+    ) -> io::Result<()> {
+        remove_if_there(&self.path(conversation_id, attachment)).await
     }
 
     /// What the person called the file at a path, when it is one of these.
@@ -237,6 +262,24 @@ impl Core {
         by: PersonId,
     ) -> Result<Upload, CoreError> {
         self.reach(&by, &conversation_id)?;
+        self.receive(Some(conversation_id), name, by).await
+    }
+
+    /// Begins to receive a document a person keeps.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the file cannot be created.
+    pub async fn upload_document(&self, name: &str, by: PersonId) -> Result<Upload, CoreError> {
+        self.receive(None, name, by).await
+    }
+
+    async fn receive(
+        &self,
+        conversation_id: Option<ConversationId>,
+        name: &str,
+        by: PersonId,
+    ) -> Result<Upload, CoreError> {
         let path = self.inner.files.folder.join(INCOMING);
         let path = path.join(AttachmentId::random().to_string());
         let file = File::options()
@@ -264,28 +307,22 @@ impl Core {
     ///
     /// Fails when it cannot be saved, or the conversation holds as much as it may.
     pub async fn attach(&self, mut upload: Upload) -> Result<Attachment, CoreError> {
-        upload.file.flush().await?;
-        let (kind, extension) = detect(&upload.head);
-        let attachment = Attachment {
-            id: AttachmentId::random(),
-            name: upload.name,
-            bytes: i64::try_from(upload.bytes).map_err(|_| CoreError::TooBig)?,
-            kind,
-            extension: extension.to_owned(),
-            heard: upload.heard,
-            said_in: upload.said_in,
-        };
+        let attachment = upload.arrived().await?;
+        let conversation_id = upload
+            .conversation_id
+            .take()
+            .ok_or(CoreError::Invalid("a document goes to no conversation"))?;
         let files = &self.inner.files;
-        make_folder(&files.of(&upload.conversation_id))?;
-        let path = files.path(&upload.conversation_id, &attachment);
+        make_folder(&files.of(&conversation_id))?;
+        let path = files.path(&conversation_id, &attachment);
         tokio::fs::rename(&upload.temporary.0, &path).await?;
         let added = self
             .inner
             .store
             .add_attachment(
-                upload.conversation_id.clone(),
+                conversation_id.clone(),
                 attachment.clone(),
-                upload.by,
+                upload.by.clone(),
                 now(),
             )
             .await;
@@ -294,7 +331,7 @@ impl Core {
             return Err(error.into());
         }
         self.inner.rescheduled.notify_one();
-        self.inner.tell_attachments(upload.conversation_id).await?;
+        self.inner.tell_attachments(conversation_id).await?;
         Ok(attachment)
     }
 

@@ -1,20 +1,27 @@
 <script module lang="ts">
   import { later, lazy } from '../lib/lazy'
 
+  // Only while an answer is on its way, and there before the first message is likely to be sent.
+  const answering = later(() => import('./Answering.svelte'))
   // Only while an agent asks for something.
   const approvalCard = later(() => import('./ApprovalCard.svelte'))
   // Only under an answer that changed a setting, or offers to.
   const adjustmentRows = later(() => import('./Adjustments.svelte'))
+  // Only under an answer whose work was shared out.
+  const plan = later(() => import('./Plan.svelte'))
   // Only where something was recorded, or the voice is on.
   const audioMessage = later(() => import('../voice/AudioMessage.svelte'))
   const listen = later(() => import('../voice/Listen.svelte'))
   // Only under a message whose answerer the server chose.
   const chosenLine = lazy(() => import('./ChosenLine.svelte'))
+  /** Characters under which no answer is folded, so that nothing is downloaded to say so. */
+  const SHORT = 600
 </script>
 
 <script lang="ts">
   import { narrow, useApp } from '../lib/app.svelte'
-  import type { ConversationView, MessageView } from '../lib/conversation.svelte'
+  import { whole, type ConversationView, type MessageView } from '../lib/conversation.svelte'
+  import type { BotState } from '../lib/state'
   import { timeOfDay } from '../lib/format'
   import { engineNames, t } from '../lib/texts'
   import Bot from '../ui/Bot.svelte'
@@ -22,7 +29,7 @@
   import Markdown from '../ui/Markdown.svelte'
   import Tag from '../ui/Tag.svelte'
   import Aside from './Aside.svelte'
-  import Plan from './Plan.svelte'
+  import { loadLong } from './loadLong'
   import Steps from './Steps.svelte'
 
   /** `newest`: the last thing the person said. `joined`: what it asks is with the others, above the field. */
@@ -38,6 +45,9 @@
   const shares = $derived(message.steps.some((step) => step.kind === 'ask'))
   const steps = $derived(shares ? message.steps.filter((step) => step.kind !== 'ask' || step.status !== 'done') : message.steps)
 
+  // One seen being written stays as it was drawn.
+  const mayFold = $derived(!message.open && message.plainText.length > SHORT && !whole.has(message.id))
+
   const recording = $derived(conversation.attachments.find((one) => one.saidIn === message.id))
   // A bot is listened to once it is done writing. Asked aloud, the button is in sight.
   const listens = $derived(app.voice === 'on' && agent !== undefined && !message.open && message.blocks.length > 0)
@@ -46,6 +56,15 @@
     const before = conversation.messages.slice(0, conversation.messages.indexOf(message))
     const asked = before.findLast((one) => one.agentId === undefined)?.id
     return asked !== undefined && conversation.attachments.some((one) => one.saidIn === asked)
+  })
+
+  // Only the answer being written moves, and one that has just ended: the older ones stay still.
+  const face = $derived.by((): BotState | undefined => {
+    if (message.open) {
+      if (message.approval) return 'waiting'
+      return message.coming || message.steps.some((step) => step.status === 'running') ? 'working' : 'thinking'
+    }
+    return conversation.justDone(message) ? 'done' : undefined
   })
 
   let row = $state<HTMLElement>()
@@ -65,10 +84,11 @@
     class="group grid grid-cols-[auto_1fr] gap-x-2 mid:gap-x-3.5"
     id="message-{message.id}"
     data-found={found}
+    data-open={message.open || undefined}
     tabindex="-1"
     bind:this={row}
   >
-    <div class="flex items-start mid:row-span-2"><Bot {agent} size={narrow.current ? 30 : 40} /></div>
+    <div class="flex items-start mid:row-span-2"><Bot {agent} size={narrow.current ? 30 : 40} state={face} /></div>
     <header class="flex min-h-[30px] items-center gap-2 mid:min-h-6">
       <h2 class="font-semibold">{agent.name}</h2>
       {#if app.advanced}<span class="text-13 text-muted max-mid:hidden">{engineNames[agent.engine]}</span>{/if}
@@ -89,12 +109,21 @@
           {#if instead !== undefined}<span>{t.insteadOf(app.agent(instead).name)}</span>{/if}
         </Aside>
       {/if}
-      {#if message.blocks.length > 0 || message.open}<Markdown blocks={message.blocks} caret={message.open} />{/if}
+      {#if mayFold}
+        {#await loadLong() then { LongAnswer }}<LongAnswer {conversation} {message} />{/await}
+      {:else if message.blocks.length > 0}
+        <Markdown blocks={message.blocks} caret={message.open && message.coming ? `var(--${agent.color})` : undefined} fresh={message.fresh} />
+      {/if}
+      {#if message.open && !message.approval}
+        {#await answering() then { default: Answering }}<Answering {message} />{/await}
+      {/if}
       {#if listens}
         {#await listen() then { default: Listen }}<Listen messageId={message.id} {spoken} />{/await}
       {/if}
       {#if steps.length > 0}<Steps {steps} />{/if}
-      {#if shares}<Plan {conversation} {message} />{/if}
+      {#if shares}
+        {#await plan() then { default: Plan }}<Plan {conversation} {message} />{/await}
+      {/if}
       {#if message.adjustments.length > 0}
         {#await adjustmentRows() then { default: Adjustments }}<Adjustments {conversation} adjustments={message.adjustments} />{/await}
       {/if}

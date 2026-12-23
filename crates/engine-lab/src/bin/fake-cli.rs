@@ -309,6 +309,9 @@ impl Turn<'_> {
             } else {
                 "Notes of the session itself."
             });
+            (self.say)(
+                "\n=== FOR THE PERSON ===\nYou chose the hotel.\nThe transfer is still open.",
+            );
             return End::Completed;
         }
         // What a summary left comes before the message: `recite` in it repeats all.

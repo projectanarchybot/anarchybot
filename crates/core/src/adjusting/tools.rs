@@ -18,6 +18,7 @@ use serde_json::{Value, json};
 use super::{
     Level, Of, Setting,
     apply::{Current, KINDS, WAYS, switched},
+    placing::wanted_place,
 };
 use crate::{
     CoreError, Event, Inner, now,
@@ -116,7 +117,10 @@ pub(crate) fn adjusting_tools() -> [OfferedTool; 2] {
                 ("to", text_property("New value")),
                 (
                     "which",
-                    text_property("Name of the routine, automation or flow; or way.kind of notice"),
+                    text_property(
+                        "Name of the routine, automation, flow, bot, group or app; or way.kind \
+                         of notice",
+                    ),
                 ),
             ],
             &["what", "to"],
@@ -171,12 +175,21 @@ struct Plan {
 }
 
 impl Plan {
+    /// How it is now, in the words the value asked for is written in: a pin is kept with the
+    /// place it was at.
+    fn before(&self) -> &str {
+        match self.setting {
+            Setting::Pin => self.now.value.split(':').next().unwrap_or_default(),
+            _ => &self.now.value,
+        }
+    }
+
     /// What the person is shown when their yes is waited for, written the same every time.
     fn card(&self) -> String {
         let proposed = Proposed {
             setting: self.setting.key().to_owned(),
             name: self.now.name.clone(),
-            before: self.now.value.clone(),
+            before: self.before().to_owned(),
             after: self.to.clone(),
         };
         // Only maps with keys that are not text fail, and there are none here.
@@ -249,7 +262,7 @@ impl Adjuster {
     }
 
     fn asks(&self, plan: &Plan) -> bool {
-        plan.to != plan.now.value
+        plan.to != plan.before()
             && (plan.setting.level(&plan.to) == Level::Shown
                 || !self.person_wrote
                 || self.read_outside.load(Ordering::Relaxed)
@@ -387,6 +400,8 @@ impl Adjuster {
                 Ok(found.map(|agent| agent.profile.name).unwrap_or_default())
             }
             Setting::Flow => one_of(&["removed"]),
+            Setting::Pin => one_of(&["on", "off"]),
+            Setting::Place => wanted_place(asked),
             _ => Err(refused),
         }
     }
@@ -399,6 +414,9 @@ impl Adjuster {
         which: Option<&str>,
     ) -> Result<Option<String>, CoreError> {
         let which = which.map(str::trim).filter(|which| !which.is_empty());
+        if matches!(setting, Setting::Pin | Setting::Place) {
+            return self.inner.placed_target(setting, of, which).await.map(Some);
+        }
         let named: Vec<(String, String, Option<String>)> = match setting {
             Setting::Notices => return Ok(which.map(str::to_lowercase)),
             Setting::Routine
@@ -462,7 +480,7 @@ impl Adjuster {
                 .await?;
             return Ok(OPENED.to_owned());
         }
-        if plan.to == plan.now.value {
+        if plan.to == plan.before() {
             return Ok("It is already so. Nothing was changed.".to_owned());
         }
         if self.asks(&plan) && agreed != Some(plan.card().as_str()) {
@@ -483,7 +501,7 @@ impl Adjuster {
             _ => plan.now.kept.clone(),
         };
         let name = plan.now.name.clone();
-        let to = plan.to.clone();
+        let mut to = plan.to.clone();
         if let Some(event) = inner.set(setting, &plan.of, target, &to, None).await? {
             match setting {
                 // It opens the page again, which would cut the answer short.
@@ -493,6 +511,13 @@ impl Adjuster {
                     .unwrap_or_else(PoisonError::into_inner)
                     .push(event),
                 _ => inner.tell(event),
+            }
+        }
+        // A move is shown by where it ended, which only the list says.
+        if matches!(setting, Setting::Pin | Setting::Place) {
+            to = inner.current(setting, &plan.of, target).await?.value;
+            if to == plan.now.value {
+                return Ok("It is already so. Nothing was changed.".to_owned());
             }
         }
         let adjustment = Adjustment {
@@ -620,6 +645,9 @@ impl Adjuster {
                 let plan = one.plan;
                 let _ = writeln!(told, "automation \"{}\": {}", plan.name, switched(plan.on));
             }
+        }
+        if asks(Setting::Pin) || asks(Setting::Place) {
+            told.push_str(&self.inner.told_places(&of).await?);
         }
         if asks(Setting::Flow) {
             for flow in self.inner.store.flows(of.project.clone()).await? {

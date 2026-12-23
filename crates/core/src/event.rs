@@ -1,9 +1,9 @@
 use anarchy_store::{
-    Adjustment, AgentId, AgentTurn, Approval, Attachment, BrowserId, Call, Chosen, ConversationId,
-    Failure, FailureKind, Message, MessageId, Step, StepKind, TurnState,
+    Adjustment, AgentId, AgentTurn, Approval, Arrangement, Attachment, BrowserId, Call, Chosen,
+    ConversationId, Failure, FailureKind, Message, MessageId, PersonId, Step, StepKind, TurnState,
 };
 
-use crate::Changes;
+use crate::{Changes, Offer};
 
 /// Something that happened, for whoever is watching.
 #[derive(Debug, Clone, PartialEq)]
@@ -58,6 +58,12 @@ pub enum Event {
         answered: Option<Chosen>,
         read_by: Option<AgentId>,
     },
+    /// A message was offered to be taken apart, or no longer waits for that.
+    Offer {
+        conversation_id: ConversationId,
+        message_id: MessageId,
+        offer: Offer,
+    },
     /// The conversation has another name.
     Title {
         conversation_id: ConversationId,
@@ -94,6 +100,11 @@ pub enum Event {
     Attachments {
         conversation_id: ConversationId,
         attachments: Vec<Attachment>,
+    },
+    /// A person has another order of bots, groups or apps, for their tabs alone.
+    Arranged {
+        person: PersonId,
+        arrangement: Arrangement,
     },
     /// A bot changed a setting, opened a place or gave examples under a message, or a change was
     /// undone.

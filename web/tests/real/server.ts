@@ -135,6 +135,12 @@ export async function meetAssistant(page: Page, server: RealServer): Promise<voi
   await page.getByRole('button', { name: 'Escolher depois' }).click()
 }
 
+/** Presses the button of exactly this name. */
+export const press = (page: Page, name: string) => page.getByRole('button', { name, exact: true }).click()
+export const said = (page: Page, text: string) => page.getByText(text, { exact: true })
+/** Goes to a screen without loading the page again. */
+export const go = (page: Page, hash: string) => page.evaluate((to) => (location.hash = to), hash)
+
 export const composer = (page: Page) => page.getByRole('textbox', { name: 'Peça, anote ou pergunte' })
 
 export async function createAgent(page: Page, name: string): Promise<void> {
@@ -158,10 +164,11 @@ export async function begin(page: Page, request: string): Promise<void> {
   await expect(dialog).toHaveCount(0)
 }
 
-/** There are `count` messages and nobody is still answering. */
+/** There are `count` messages, and the server said that each is whole. */
 export async function settled(page: Page, count: number): Promise<void> {
-  await expect(page.locator('article')).toHaveCount(count)
-  await expect(page.locator('.caret')).toHaveCount(0)
+  // Asked at once: what stands for an answer goes away before the answer comes, and the mark after
+  // the words leaves in any pause of who writes.
+  await expect(page.locator('article:not([data-open])')).toHaveCount(count)
 }
 
 export async function say(page: Page, text: string): Promise<void> {

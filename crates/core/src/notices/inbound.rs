@@ -455,6 +455,7 @@ impl Inner {
         }
         self.rescheduled.notify_one();
         let conversation_id = target.id().clone();
+        let settling = self.notices.settling.lock().await;
         // Before it is sent, so that no answer comes first.
         self.store
             .await_answer(way, person.clone(), conversation_id.clone(), voice)
@@ -469,6 +470,7 @@ impl Inner {
             Target::Going(id) => self.send(id, accepted(request)?).await,
             Target::New(id) => self.begin(chat, id, called, request).await,
         };
+        drop(settling);
         if let Err(error) = sent {
             log("could not take a message of a chat", &error);
             let words = words::of(chat.language);

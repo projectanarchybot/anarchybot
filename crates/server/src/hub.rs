@@ -314,8 +314,16 @@ impl Hub {
             | Event::Gone { .. }
             | Event::Step { .. }
             | Event::Marked { .. }
+            | Event::Offer { .. }
             | Event::Approval { .. }
             | Event::Adjusted { .. } => {}
+            Event::Arranged {
+                person,
+                arrangement,
+            } => {
+                let told = frame(&Notice::Arranged { order: arrangement });
+                state.send_where(&told, |tab| tab.who.person == *person);
+            }
             Event::Appearance {
                 browser,
                 setting,
@@ -757,7 +765,7 @@ fn replay(kept: &VecDeque<Kept>, tab: &Follower, after: impl Fn(&ConversationId)
 
 #[cfg(test)]
 mod tests {
-    use anarchy_store::AgentId;
+    use anarchy_store::{AgentId, Arrangement};
     use anyhow::{Context, Result};
     use serde_json::Value;
 
@@ -955,6 +963,32 @@ mod tests {
 
         assert!(watcher.inbox.gone.is_cancelled());
         assert!(hub.lock().tabs.is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn the_order_of_a_person_reaches_only_their_tabs() -> Result<()> {
+        let hub = Hub::new();
+        let mut owner = Watcher::join(&hub)?;
+        let bia = Who {
+            browser: BrowserId::random(),
+            person: PersonId::random(),
+            role: Role::Viewer,
+        };
+        let person = bia.person.clone();
+        let (_tab, mut inbox) = hub.join("".into(), bia).context("no room")?;
+
+        hub.apply(Event::Arranged {
+            person,
+            arrangement: Arrangement::default(),
+        });
+
+        assert!(owner.read()?.is_empty());
+        let mut told = String::new();
+        while let Ok(Out::Frame(frame)) = inbox.out.try_recv() {
+            told.push_str(&frame);
+        }
+        assert!(told.contains(r#""type":"arranged""#), "{told}");
         Ok(())
     }
 
