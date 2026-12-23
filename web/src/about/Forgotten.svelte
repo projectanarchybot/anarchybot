@@ -24,7 +24,7 @@
     {#if facts.length === 0}<p class="text-muted">{t.about.nothingForgotten}</p>{/if}
   {/if}
   {#each facts as fact (fact.id)}
-    <Row view={{ lead: SUBJECTS[fact.subject], title: fact.text, sub: t.about.unusedSince(monthSaid(fact.usedAt, now)) }} card={narrow.current}>
+    <Row view={{ lead: SUBJECTS[fact.subject], title: fact.text, sub: t.about.unusedSince(monthSaid(fact.usedAt, now)) }} card={narrow.current} whole>
       {#snippet end()}
         <Button class="h-11 px-4" aria-label={`${t.about.bringBack}: ${fact.text}`} onclick={() => onbring(fact.id)}>{t.about.bringBack}</Button>
       {/snippet}

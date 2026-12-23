@@ -29,6 +29,8 @@
     href?: string
     /** A box of its own on a phone, taller. */
     card?: boolean
+    /** The title in as many lines as it takes, where it is a sentence with nowhere else to be read. */
+    whole?: boolean
     /** Marks or unmarks; absent for who only reads. */
     onmark?: (done: boolean) => void
     /** Inside one card of a phone, where the first and the last round its corners. */
@@ -36,7 +38,7 @@
     /** At the end of the line, after the word that ends it. */
     end?: Snippet
   }
-  let { view, onopen, href, card = false, onmark, edge, end }: Props = $props()
+  let { view, onopen, href, card = false, whole = false, onmark, edge, end }: Props = $props()
 
   const lead = $derived(view.lead)
   const check = $derived(lead && 'check' in lead ? lead : undefined)
@@ -86,7 +88,7 @@
       onclick={onopen}
     >
       <span class="flex min-w-0 flex-1 flex-col">
-        <span class={['truncate text-15 max-mid:text-16', check?.check ? 'text-muted' : plain ? '' : 'font-semibold']}>{view.title}</span>
+        <span class={[whole ? '[overflow-wrap:anywhere]' : 'truncate', 'text-15 max-mid:text-16', check?.check ? 'text-muted' : plain ? '' : 'font-semibold']}>{view.title}</span>
         {#if under}<span class="truncate text-13 text-muted">{under}</span>{/if}
       </span>
       {#if view.week}<span class="flex-none text-13 text-muted tabular-nums">{t.things.ofWeek(view.week.done, view.week.of)}</span>{/if}

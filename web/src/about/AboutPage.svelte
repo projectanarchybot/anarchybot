@@ -120,9 +120,9 @@
   {#if wanted !== ''}<h2 class="pt-1 text-18 font-semibold">{name}</h2>{/if}
 {/snippet}
 
-<SectionPage app="sobre" back={narrow.current ? APPS : undefined} aside={actions}>
-  <div class="flex flex-col gap-3 mid:-mt-1.5">
-    <div class="flex flex-none mid:self-start">
+<SectionPage app="sobre" back={narrow.current ? APPS : undefined} aside={actions} close>
+  <div class="flex flex-col gap-3">
+    <div class="flex flex-none mid:mb-2 mid:self-start">
       <Segmented
         label={t.about.parts}
         fill={narrow.current}

@@ -119,7 +119,8 @@ const opening = (button: string | RegExp) => async (page: Page) => {
 
 /** The app of what is known, once the list and the question beside it are on screen. */
 const aboutLoaded = async (page: Page) => {
-  await expect(page.getByText('Mora em Recife', { exact: true })).toBeVisible()
+  // A phone has the sentence a second time, at the head of the sheet of what can be done with it.
+  await expect(page.getByText('Mora em Recife', { exact: true }).first()).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Posso lembrar disto?' })).toBeVisible()
 }
 const rowMenu = (text: string) => async (page: Page) => {

@@ -61,7 +61,8 @@
       {t.about.forget}
     </Button>
   {/snippet}
-  <div class="flex flex-col gap-4">
+  <!-- The ring of the first field is drawn outside it, where the dialog would cut it. -->
+  <div class="flex flex-col gap-4 pt-0.5">
     {#if saving.failure}<Alert>{saving.failure}</Alert>{/if}
     <input class="control h-12 max-mid:text-16" aria-label={t.about.sentence} autocomplete="off" required maxlength="2000" data-autofocus bind:value={text} />
     <Field label={t.about.subject}>
