@@ -56,6 +56,16 @@ impl Asking {
         asked_of_person(&mut self.events).await
     }
 
+    /// An agent that asked to run `make` and was left unanswered, which tries another thing too
+    /// once it goes on. With what it asked.
+    pub(super) async fn unanswered(engine: Engine) -> Result<(Self, ApprovalId)> {
+        let mut asking = Self::start(engine, "use bash make", short_wait, |_| {}).await?;
+        fs::write(asking.team.folder().join(TRIES_MORE), "")?;
+        let request = asking.request().await?;
+        asking.gave_up().await?;
+        Ok((asking, request.id))
+    }
+
     /// Answers what was asked and leaves unanswered the other thing asked for after it.
     pub(super) async fn answer_then_ignore(
         &mut self,
@@ -253,14 +263,11 @@ async fn an_answer_after_the_turn_lets_only_the_same_pass() -> Result<()> {
             (Answer::Once, "yes no no "),
             (Answer::Always, "yes no yes "),
         ] {
-            let mut asking = Asking::start(engine, "use bash make", short_wait, |_| {}).await?;
-            fs::write(asking.team.folder().join(TRIES_MORE), "")?;
-            let request = asking.request().await?;
-            asking.gave_up().await?;
+            let (mut asking, asked) = Asking::unanswered(engine).await?;
             assert_eq!(last_text(&asking.team, &asking.id).await?, "no ");
 
             // The different one is asked about, and nobody answers.
-            asking.answer_then_ignore(request.id, answer).await?;
+            asking.answer_then_ignore(asked, answer).await?;
 
             let text = last_text(&asking.team, &asking.id).await?;
             assert_eq!(text, said, "{engine:?} {answer:?}");

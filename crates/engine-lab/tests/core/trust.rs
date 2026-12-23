@@ -109,13 +109,9 @@ async fn a_rule_is_told_and_never_opens_what_is_asked() -> Result<()> {
 #[tokio::test]
 async fn a_yes_for_this_request_ends_with_it() -> Result<()> {
     for engine in ENGINES {
-        let mut asking = Asking::start(engine, "use bash make", short_wait, |_| {}).await?;
-        fs::write(asking.team.folder().join(TRIES_MORE), "")?;
-        let request = asking.request().await?;
-        asking.gave_up().await?;
-
+        let (mut asking, asked) = Asking::unanswered(engine).await?;
         // Another command is another matter, and nobody answers.
-        asking.answer_then_ignore(request.id, Answer::Turn).await?;
+        asking.answer_then_ignore(asked, Answer::Turn).await?;
         // The same one passes again while the request lasts.
         let text = last_text(&asking.team, &asking.id).await?;
         assert_eq!(text, "yes no yes ", "{engine:?}");
