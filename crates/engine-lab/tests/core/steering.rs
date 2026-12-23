@@ -6,9 +6,7 @@ use anyhow::{Context, Result};
 use engine_lab::{Team, request};
 use tokio::sync::broadcast::Receiver;
 
-use super::{
-    ENGINES, ask, last_text, messages, team_of_one, until_done, until_stopped, until_text,
-};
+use super::{ENGINES, ask, messages, team_of_one, until_done, until_stopped, until_text};
 
 /// A conversation with an agent that is in the middle of answering `first`.
 async fn answering(
