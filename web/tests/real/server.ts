@@ -118,6 +118,15 @@ export async function enter(page: Page, server: RealServer): Promise<void> {
   await page.goto(`${new URL(server.link).origin}/#/conversas`)
 }
 
+/** Turns the voice on from the button that first asks for it. */
+export async function turnVoiceOn(page: Page, button: string): Promise<void> {
+  await page.getByRole('button', { name: button }).click()
+  const dialog = page.getByRole('dialog', { name: 'Voz' })
+  await dialog.getByRole('button', { name: 'Baixar e ligar' }).click()
+  await expect(dialog.getByText('A voz está ligada.')).toBeVisible()
+  await dialog.getByRole('button', { name: 'Voltar' }).click()
+}
+
 export const composer = (page: Page) => page.getByRole('textbox', { name: 'Peça, anote ou pergunte' })
 
 export async function createAgent(page: Page, name: string): Promise<void> {

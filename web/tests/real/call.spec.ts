@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
 import { TALK } from '../talking'
-import { begin, composer, createAgent, enter, RealServer } from './server'
+import { begin, composer, createAgent, enter, RealServer, turnVoiceOn } from './server'
 
 const HEARD = 'Lembra de pagar a conta de luz sexta.'
 const RATE = 48_000
@@ -37,11 +37,7 @@ async function readyToCall(page: Page, server: RealServer): Promise<void> {
   await enter(page, server)
   await createAgent(page, 'Nina')
   await begin(page, 'echo oi')
-  await page.getByRole('button', { name: 'Ligar' }).click()
-  const dialog = page.getByRole('dialog', { name: 'Voz' })
-  await dialog.getByRole('button', { name: 'Baixar e ligar' }).click()
-  await expect(dialog.getByText('A voz está ligada.')).toBeVisible()
-  await dialog.getByRole('button', { name: 'Voltar' }).click()
+  await turnVoiceOn(page, 'Ligar')
 }
 
 const press = (page: Page, name: string) => page.getByRole('button', { name }).click()
