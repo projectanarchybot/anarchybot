@@ -59,11 +59,12 @@ jobs:
         run: >
           gradle -p android wrapper --gradle-version 9.9.4
           --gradle-distribution-sha256-sum b2e9488498a2495d12f499d55c9a16fc48b1961ef051d384e13276e333de9f9b
-      # Without the list of checksums there is nothing to verify against yet, and this run writes it.
+      # Without the list of checksums there is nothing to verify against yet, and this run writes it,
+      # asking for everything again: what is read from a cache is otherwise left out of the list.
       - name: Lock and verify dependencies
         run: |
           if [ ! -f android/gradle/verification-metadata.xml ]; then
-            echo 'GRADLE_FLAGS=--write-locks --write-verification-metadata sha256' >> "$GITHUB_ENV"
+            echo 'GRADLE_FLAGS=--write-locks --write-verification-metadata sha256 --refresh-dependencies' >> "$GITHUB_ENV"
           fi
 
       - name: Server with the imitated engine
@@ -128,8 +129,9 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+      # Without a server there is nothing to try, and no emulator to start.
       - name: Flows and pictures
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && env.FLOWS_CODE != '' }}
         timeout-minutes: 25
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
@@ -142,7 +144,7 @@ jobs:
           disable-animations: true
           script: android/ci/emulator flows
       - name: Profile and measures
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && env.MEASURE_CODE != '' }}
         timeout-minutes: 40
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
