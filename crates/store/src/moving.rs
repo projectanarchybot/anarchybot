@@ -83,6 +83,7 @@ const LEFT_HERE: &str = "
     UPDATE secrets SET nonce = x'', value = x'', tail = '';
     DELETE FROM site_passwords;
     DELETE FROM cards;
+    UPDATE browser_profiles SET nonce = NULL, value = NULL;
     UPDATE providers SET nonce = NULL, value = NULL, tail = '';
     UPDATE connectors SET nonce = NULL, value = NULL;
     UPDATE routines SET secret_nonce = NULL, secret = NULL;
@@ -304,12 +305,14 @@ mod tests {
     use crate::schema::migrate;
 
     /// Sealed values and hashes of tokens, which `LEFT_HERE` empties or takes with their rows.
-    const LEFT: [&str; 34] = [
+    const LEFT: [&str; 36] = [
         "accounts.nonce",
         "accounts.value",
         "app_keys.token_hash",
         "automations.secret",
         "automations.secret_nonce",
+        "browser_profiles.nonce",
+        "browser_profiles.value",
         "browsers.token_hash",
         "calendar_feeds.hash",
         "calendar_sources.address",

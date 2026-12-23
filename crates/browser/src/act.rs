@@ -10,14 +10,16 @@ use tokio::time::{Instant, sleep, timeout};
 use crate::{
     BrowserError,
     cdp::Cdp,
+    cookies,
     dom::{Dom, Element},
     page::Page,
     read,
     sites::after_scheme,
-    tools::{Direction, Request},
+    tools::{Direction, Field, Request},
 };
 
 const LONGEST_WAIT: u64 = 30;
+const MOST_FIELDS: usize = 30;
 const USUAL_WAIT: u64 = 10;
 const DOWNLOAD_WITHIN: Duration = Duration::from_secs(60);
 const LARGEST_DOWNLOAD: f64 = 100.0 * 1024.0 * 1024.0;
@@ -45,6 +47,8 @@ const CHOOSE: &str = "function(wanted) { const options = [...this.options]; \
     if (!found) return options.slice(0, 30).map(o => o.label.trim()); this.value = found.value; \
     for (const type of ['input', 'change']) this.dispatchEvent(new Event(type, { bubbles: true })); \
     return true }";
+const IS_BOX: &str = "function() { return this.type === 'checkbox' || this.type === 'radio' \
+    ? this.checked : null }";
 /// Added after what an element has, to leave it out of a picture whatever is inside it.
 const UNSEEN: &str = ";transition:none!important;animation:none!important;\
     opacity:0!important;visibility:hidden!important";
@@ -167,6 +171,25 @@ async fn focused<'a>(page: &Page, dom: &'a Dom) -> Result<Option<Element<'a>>, B
     Ok(node.and_then(|node| dom.element(node)))
 }
 
+/// Where on the page a use is about to act, when it acts on one thing of it.
+pub(crate) async fn target(page: &Page, request: &Request) -> Result<Option<Area>, BrowserError> {
+    let mark = match request {
+        Request::Click { r#ref }
+        | Request::Type { r#ref, .. }
+        | Request::Choose { r#ref, .. }
+        | Request::Download { r#ref } => r#ref,
+        Request::Fill { fields } => match fields.first() {
+            Some(field) => &field.r#ref,
+            None => return Ok(None),
+        },
+        _ => return Ok(None),
+    };
+    match backend_of(mark) {
+        Some(backend) => area_of(page, backend).await,
+        None => Ok(None),
+    }
+}
+
 /// What a use would do. `here` is the address of the page, empty when there is none.
 pub(crate) async fn intend(
     page: Option<&Page>,
@@ -231,6 +254,26 @@ pub(crate) async fn intend(
                 }
             }
         }
+        Request::Fill { fields } => {
+            intent.on = fields.len().to_string();
+            intent.site = site_of(here);
+            if let Some(page) = page {
+                let (dom, secrets) = page.dom().await?;
+                let known = page.known();
+                let mut names = Vec::new();
+                for field in fields.iter().take(MOST_FIELDS) {
+                    if let Some(element) = backend_of(&field.r#ref).and_then(|at| dom.element(at)) {
+                        names.push(element.control().label_without(&known));
+                        if secrets.contains(&element.backend()) {
+                            intent.needs = Needs::Person;
+                        }
+                    }
+                }
+                if !names.is_empty() {
+                    intent.on = shown(&names.join(", "));
+                }
+            }
+        }
         Request::Press { key } => {
             intent.on.clone_from(key);
             intent.site = site_of(here);
@@ -267,7 +310,10 @@ pub(crate) async fn perform(
             }
             match page.go(url).await? {
                 Some(why) => Done::failed(format!("The page did not open: {why}.")),
-                None => at_now(page, "Opened.", Some(1)).await?,
+                None => {
+                    cookies::refuse(page).await?;
+                    at_now(page, "Opened.", Some(1)).await?
+                }
             }
         }
         Request::Read { part } => at_now(page, "The page now:", Some(*part)).await?,
@@ -307,7 +353,10 @@ pub(crate) async fn perform(
             let (done, at) = click(page, r#ref, false).await?;
             area = at;
             match done {
-                None => at_now(page, "Pressed.", None).await?,
+                None => {
+                    cookies::refuse(page).await?;
+                    at_now(page, "Pressed.", None).await?
+                }
                 Some(refusal) => refusal,
             }
         }
@@ -326,33 +375,14 @@ pub(crate) async fn perform(
             done
         }
         Request::Choose { r#ref, option } => {
-            let (dom, secrets) = page.dom().await?;
-            let Some(element) = backend_of(r#ref).and_then(|at| dom.element(at)) else {
-                return Ok((Done::failed(NO_MARK), None));
-            };
-            if secrets.contains(&element.backend()) {
-                return Ok((Done::failed(PERSONS), None));
-            }
-            if element.name() != "SELECT" {
-                return Ok((
-                    Done::failed("This is not a list: press on it instead."),
-                    None,
-                ));
-            }
-            area = area_of(page, element.backend()).await?;
-            let chosen = page
-                .on_node(element.backend(), CHOOSE, json!(option))
-                .await?;
-            match chosen {
-                Value::Bool(true) => {
-                    page.settle().await;
-                    at_now(page, "Chosen.", None).await?
-                }
-                options => Done {
-                    page: Some(page.known().scrub(&options.to_string()).into_owned()),
-                    ..Done::failed("There is no such option. These there are:")
-                },
-            }
+            let (done, at) = choose(page, r#ref, option).await?;
+            area = at;
+            done
+        }
+        Request::Fill { fields } => {
+            let (done, at) = fill(page, fields).await?;
+            area = at;
+            done
         }
         Request::Press { key } => press(page, key).await?,
     };
@@ -479,6 +509,85 @@ async fn click(
     }
     page.settle().await;
     Ok((None, Some(area)))
+}
+
+async fn choose(
+    page: &Page,
+    mark: &str,
+    option: &str,
+) -> Result<(Done, Option<Area>), BrowserError> {
+    let (dom, secrets) = page.dom().await?;
+    let Some(element) = backend_of(mark).and_then(|at| dom.element(at)) else {
+        return Ok((Done::failed(NO_MARK), None));
+    };
+    if secrets.contains(&element.backend()) {
+        return Ok((Done::failed(PERSONS), None));
+    }
+    if element.name() != "SELECT" {
+        let not = "This is not a list: press on it instead.";
+        return Ok((Done::failed(not), None));
+    }
+    let area = area_of(page, element.backend()).await?;
+    let chosen = page
+        .on_node(element.backend(), CHOOSE, json!(option))
+        .await?;
+    let done = match chosen {
+        Value::Bool(true) => {
+            page.settle().await;
+            at_now(page, "Chosen.", None).await?
+        }
+        options => Done {
+            page: Some(page.known().scrub(&options.to_string()).into_owned()),
+            ..Done::failed("There is no such option. These there are:")
+        },
+    };
+    Ok((done, area))
+}
+
+/// Fills the fields one after the other, up to the first that fails.
+async fn fill(page: &Page, fields: &[Field]) -> Result<(Done, Option<Area>), BrowserError> {
+    if fields.len() > MOST_FIELDS {
+        return Ok((Done::failed("Too many fields at once."), None));
+    }
+    let mut area = None;
+    for (filled, field) in fields.iter().enumerate() {
+        let (done, at) = fill_one(page, field).await?;
+        area = at.or(area);
+        if !done.ok {
+            let why = format!(
+                "{filled} of {} fields were filled. {}",
+                fields.len(),
+                done.text
+            );
+            let failed = Done {
+                page: done.page,
+                ..Done::failed(why)
+            };
+            return Ok((failed, area));
+        }
+    }
+    Ok((at_now(page, "Filled.", None).await?, area))
+}
+
+async fn fill_one(page: &Page, field: &Field) -> Result<(Done, Option<Area>), BrowserError> {
+    if let Some(text) = &field.text {
+        return type_in(page, &field.r#ref, text, false).await;
+    }
+    if let Some(option) = &field.option {
+        return choose(page, &field.r#ref, option).await;
+    }
+    let (Some(wanted), Some(backend)) = (field.check, backend_of(&field.r#ref)) else {
+        return Ok((Done::failed(NO_MARK), None));
+    };
+    let Ok(Value::Bool(checked)) = page.on_node(backend, IS_BOX, Value::Null).await else {
+        let not = "This is not a box to check.";
+        return Ok((Done::failed(not), None));
+    };
+    if checked == wanted {
+        return Ok((Done::said("Checked."), None));
+    }
+    let (refused, area) = click(page, &field.r#ref, false).await?;
+    Ok((refused.unwrap_or_else(|| Done::said("Checked.")), area))
 }
 
 async fn type_in(

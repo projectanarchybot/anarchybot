@@ -56,7 +56,13 @@ pub(crate) async fn schedule(inner: Arc<Inner>, stop: CancellationToken) {
             match inner.next_turn().await {
                 Ok(Some(turn)) => {
                     let inner = Arc::clone(&inner);
-                    running.spawn(async move { inner.run(turn).await });
+                    let (conversation, agent) =
+                        (turn.conversation_id.to_string(), turn.agent.id.to_string());
+                    running.spawn(async move {
+                        inner.run(turn).await;
+                        // The bot waits for nothing in its browser anymore.
+                        inner.browsers.rest(&conversation, &agent);
+                    });
                 }
                 Ok(None) => break,
                 // Tried again at the next sign of life, or in a minute.

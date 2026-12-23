@@ -49,6 +49,19 @@ pub enum Request {
     HandOver {
         task: String,
     },
+    Fill {
+        fields: Vec<Field>,
+    },
+}
+
+/// One field of a form, with what goes in it: a text, an option of a list, or whether a box is
+/// checked.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct Field {
+    pub r#ref: String,
+    pub text: Option<String>,
+    pub option: Option<String>,
+    pub check: Option<bool>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
@@ -77,7 +90,7 @@ impl Request {
             Self::Open { .. } => Deed::Open,
             Self::Read { .. } => Deed::Look,
             Self::Click { .. } => Deed::Click,
-            Self::Type { .. } => Deed::Type,
+            Self::Type { .. } | Self::Fill { .. } => Deed::Type,
             Self::Choose { .. } => Deed::Choose,
             Self::Press { .. } => Deed::Key,
             Self::Scroll { .. } => Deed::Scroll,
@@ -182,6 +195,23 @@ pub fn browser_tools(changes: bool) -> Vec<OfferedTool> {
                 &["ref", "text"],
             ),
             tool(
+                "fill",
+                "Fills several fields of a form in one go and stops at the first that fails. It \
+                 sends nothing: press the button after. Never passwords, codes or cards.",
+                &[(
+                    "fields",
+                    json!({"type": "array", "description": "At most 30", "items": {
+                        "type": "object", "required": ["ref"], "properties": {
+                            "ref": {"type": "string", "description": "The mark of the field"},
+                            "text": {"type": "string", "description": "What to write in it"},
+                            "option": {"type": "string", "description": "For a list"},
+                            "check": {"type": "boolean", "description": "For a box"},
+                        },
+                    }}),
+                )],
+                &["fields"],
+            ),
+            tool(
                 "choose",
                 "Chooses an option of a list.",
                 &[
@@ -215,7 +245,7 @@ mod tests {
 
     #[test]
     fn every_tool_offered_is_understood() {
-        let input = json!({"url": "u", "ref": "e1", "text": "t", "option": "o", "key": "Tab", "direction": "up", "task": "t"});
+        let input = json!({"url": "u", "ref": "e1", "text": "t", "option": "o", "key": "Tab", "direction": "up", "task": "t", "fields": []});
         for tool in browser_tools(true) {
             let parsed = Request::parse(&tool.name, &input);
             assert!(matches!(parsed, Some(Ok(_))), "{}: {parsed:?}", tool.name);

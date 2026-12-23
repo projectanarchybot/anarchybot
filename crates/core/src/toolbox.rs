@@ -9,7 +9,7 @@ use std::{
     sync::Arc,
 };
 
-use anarchy_browser::{Browsers, Request, Use as Browsed, browser_tools};
+use anarchy_browser::{Browsers, Profile, Request, Use as Browsed, browser_tools};
 use anarchy_engine::{Action, OfferedTool, ToolCall, ToolReply, tool_use};
 use anarchy_store::{
     Agent, Autonomy, Cause, ConnectorId, ConversationId, MessageId, PersonId, Sight, StartedTurn,
@@ -177,6 +177,7 @@ struct BrowserOf {
     conversation: String,
     agent: String,
     folder: PathBuf,
+    profile: Profile,
 }
 
 /// One use of one of these tools, ready to be done.
@@ -566,6 +567,7 @@ impl Toolbox {
             folder: of.folder.clone(),
             request,
             sites: None,
+            profile: of.profile.clone(),
         });
         Some((browsers, using))
     }
@@ -908,6 +910,7 @@ impl Inner {
         );
         let skills = SkillDesk::new(Arc::clone(self), agent.id.clone());
         let sight = desk.sight().await;
+        let whose_browser = sight.clone();
         let whose = sight.as_ref().map(ToString::to_string).unwrap_or_default();
         let mut brief = desk.brief(sight.clone()).await + &skills.brief().await;
         brief.push_str(&self.rules_brief(sight).await);
@@ -1055,7 +1058,15 @@ impl Inner {
                 agent: agent.id.clone(),
             })
         });
-        let browsing = has_browser.then(|| {
+        let profile = match has_browser {
+            true => self
+                .browser_profile(agent.id.clone(), whose_browser)
+                .await
+                .inspect_err(|error| log("could not read the profile of a browser", error))
+                .ok(),
+            false => None,
+        };
+        let browsing = profile.map(|profile| {
             let changes = agent.profile.autonomy != Autonomy::Read;
             offered.extend(browser_tools(changes).into_iter().map(OfferedTool::rare));
             // A process started ahead only offers the tools: it uses none before its turn.
@@ -1064,6 +1075,7 @@ impl Inner {
                 conversation: conversation_id.to_string(),
                 agent: agent.id.to_string(),
                 folder,
+                profile,
             };
             (Arc::clone(&self.browsers), of)
         });

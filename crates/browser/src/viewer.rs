@@ -3,6 +3,7 @@
 
 use std::sync::Arc;
 
+use hyper::body::Bytes;
 use serde_json::json;
 use tokio::sync::watch;
 
@@ -23,6 +24,8 @@ struct Looked {
 /// The person looking. Looking ends when it is dropped.
 pub struct Viewer {
     window: Arc<Window>,
+    /// Who they are: what is private to another is not shown to them.
+    person: String,
     /// Whether they may take it over.
     acts: bool,
     changed: watch::Receiver<()>,
@@ -37,12 +40,13 @@ pub struct Viewer {
 impl Browsers {
     /// Someone who looks, and who may take it over when `acts`.
     #[must_use]
-    pub fn watch(&self, conversation: &str, acts: bool) -> Viewer {
+    pub fn watch(&self, conversation: &str, acts: bool, person: &str) -> Viewer {
         let window = self.window(conversation);
         window.come(acts);
         let changed = window.changed.subscribe();
         Viewer {
             window,
+            person: person.to_owned(),
             acts,
             changed,
             page: None,
@@ -69,7 +73,7 @@ impl Viewer {
             // Kept until it is told, so that giving up halfway loses nothing.
             if self.pending {
                 self.follow().await;
-                let view = self.window.view().await;
+                let view = self.window.view(Some(&self.person)).await;
                 self.pending = false;
                 return Seen::View(Box::new(view));
             }
@@ -97,6 +101,7 @@ impl Viewer {
     /// Takes the page the window shows now as the one looked at.
     async fn follow(&mut self) {
         let shown = self.window.shown();
+        let shown = shown.filter(|shown| !shown.hidden_from(&self.person));
         let same = match (&shown, &self.page) {
             (Some(shown), Some(before)) => Arc::ptr_eq(&shown.page, &before.shown.page),
             (None, None) => true,
@@ -224,6 +229,111 @@ impl Viewer {
             shown.page.tell("Page.reload", json!({}))?;
         }
         Ok(())
+    }
+
+    /// Pictures what moves smaller, for a slow line, or as large as it is looked at.
+    ///
+    /// # Errors
+    ///
+    /// When the browser does not answer.
+    pub async fn lighter(&self, light: bool) -> Result<(), BrowserError> {
+        match self.shown() {
+            Some(shown) => shown.page.lighter(light).await,
+            None => Ok(()),
+        }
+    }
+
+    /// One clear picture of a page that is still.
+    ///
+    /// # Errors
+    ///
+    /// When the browser does not answer.
+    pub async fn sharp(&self) -> Result<Option<Bytes>, BrowserError> {
+        match self.shown() {
+            Some(shown) => shown.page.sharp().await.map(Some),
+            None => Ok(None),
+        }
+    }
+
+    /// Another tab, which takes the browser over. False when it holds as many as it may.
+    ///
+    /// # Errors
+    ///
+    /// When the browser does not answer.
+    pub async fn new_tab(&self) -> Result<bool, BrowserError> {
+        match self.shown() {
+            Some(shown) => {
+                self.window.take_over();
+                shown.page.new_tab().await
+            }
+            None => Ok(true),
+        }
+    }
+
+    /// Shows another tab, which takes the browser over.
+    ///
+    /// # Errors
+    ///
+    /// When the browser does not answer.
+    pub async fn switch_tab(&self, tab: &str) -> Result<(), BrowserError> {
+        match self.shown() {
+            Some(shown) => {
+                self.window.take_over();
+                shown.page.switch_tab(tab).await
+            }
+            None => Ok(()),
+        }
+    }
+
+    /// Closes a tab, which takes the browser over.
+    ///
+    /// # Errors
+    ///
+    /// When the browser does not answer.
+    pub async fn close_tab(&self, tab: &str) -> Result<(), BrowserError> {
+        match self.shown() {
+            Some(shown) => {
+                self.window.take_over();
+                shown.page.close_tab(tab).await
+            }
+            None => Ok(()),
+        }
+    }
+
+    /// What is selected in the page. Nothing unless the person has taken it over.
+    ///
+    /// # Errors
+    ///
+    /// When the browser does not answer.
+    pub async fn copy(&self) -> Result<String, BrowserError> {
+        match self.shown() {
+            Some(shown) if self.window.is_held() => shown.page.selection().await,
+            _ => Ok(String::new()),
+        }
+    }
+
+    /// The site of the page looked at.
+    ///
+    /// # Errors
+    ///
+    /// When the browser does not answer.
+    pub async fn site(&self) -> Result<Option<String>, BrowserError> {
+        match self.shown() {
+            Some(shown) => Ok(site_of(&shown.page.place().await?.url)),
+            None => Ok(None),
+        }
+    }
+
+    /// Loads the page again, once what is fetched at its site changed.
+    ///
+    /// # Errors
+    ///
+    /// When the browser does not answer.
+    pub fn whole_changed(&self) -> Result<(), BrowserError> {
+        if let Some(shown) = self.shown() {
+            shown.page.whole_changed();
+        }
+        self.reload()
     }
 
     /// The page as text, for who cannot see the picture.

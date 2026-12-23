@@ -28,7 +28,7 @@ use tokio::{
 };
 
 use crate::{
-    AT_ONCE, Browsers, Direction, Done, IDLE, LocalPorts, Request, Seen, Setup, Use, find,
+    AT_ONCE, Browsers, Direction, Done, IDLE, LocalPorts, Profile, Request, Seen, Setup, Use, find,
 };
 
 mod filling;
@@ -178,6 +178,7 @@ impl Ground {
             folder: self.folder.path().to_owned(),
             request,
             sites: None,
+            profile: Profile::default(),
         }
     }
 
@@ -492,7 +493,7 @@ async fn taken_over_the_tools_wait_and_then_are_told() -> Result<()> {
         r#ref: mark(&page, "\"Greet\"")?,
     };
 
-    let viewer = ground.browsers.watch("with-nina", true);
+    let viewer = ground.browsers.watch("with-nina", true, "owner");
     viewer.take_over();
     let using = ground.using("nina", greet);
     let intent = ground.browsers.inspect(&using).await;
@@ -517,8 +518,8 @@ async fn taken_over_the_tools_wait_and_then_are_told() -> Result<()> {
 async fn taken_over_and_left_it_is_given_back_whoever_only_looks() -> Result<()> {
     let ground = Ground::new().await?;
     let window = ground.browsers.window("with-nina");
-    let _looking = ground.browsers.watch("with-nina", false);
-    let acting = ground.browsers.watch("with-nina", true);
+    let _looking = ground.browsers.watch("with-nina", false, "owner");
+    let acting = ground.browsers.watch("with-nina", true, "owner");
     acting.take_over();
     window.give_back_if_left(Duration::ZERO);
     assert!(window.is_held());
@@ -538,7 +539,7 @@ async fn pictures_are_taken_only_while_somebody_looks() -> Result<()> {
     let page = window.shown().context("no page")?.page;
     assert!(page.frames.borrow().is_none());
 
-    let mut viewer = ground.browsers.watch("with-nina", true);
+    let mut viewer = ground.browsers.watch("with-nina", true, "owner");
     let frame = timeout(Duration::from_secs(10), async {
         loop {
             if let Seen::Frame(frame) = viewer.next().await {
@@ -633,7 +634,7 @@ async fn holds_a_browser_until_killed() -> Result<()> {
         return Ok(());
     };
     let browsers = browsers(Path::new(&profiles), Vec::new())?;
-    browsers.running_for("nina").await?;
+    browsers.running_for("nina", &Profile::default()).await?;
     println!("ready");
     sleep(Duration::from_secs(60)).await;
     Ok(())

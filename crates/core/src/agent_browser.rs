@@ -7,11 +7,16 @@ use std::{
     time::Duration,
 };
 
-use anarchy_browser::{Browsers, IDLE, LocalPorts, Request, Setup, Use, Viewer};
+use anarchy_browser::{Browsers, IDLE, LocalPorts, Profile, Proxy, Request, Setup, Use, Viewer};
 use anarchy_engine::{Deed, Needs, ToolReply};
-use anarchy_store::{Answer, ConversationId, PersonId, StepKind};
+use anarchy_store::{
+    AgentId, Answer, BrowserProfile, ConversationId, PersonId, ProfileId, StepKind,
+};
 
-use crate::{Core, CoreError, prompt};
+use crate::{Core, CoreError, prompt, vault::Secret};
+
+const LONGEST_PROFILE_NAME: usize = 60;
+const LONGEST_PROXY_WORD: usize = 500;
 
 /// What the browser of the agents is run with.
 #[derive(Debug, Clone)]
@@ -195,11 +200,114 @@ impl Core {
         &self,
         conversation_id: ConversationId,
         acts: bool,
+        person: &PersonId,
     ) -> Result<Viewer, CoreError> {
         let browsers = &self.inner.browsers;
-        let viewer = browsers.watch(&conversation_id.to_string(), acts);
+        let viewer = browsers.watch(&conversation_id.to_string(), acts, &person.to_string());
         self.inner.store.conversation(conversation_id).await?;
         Ok(viewer)
+    }
+
+    /// Fetches everything at a site, advertising included, or no longer.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be written.
+    pub async fn keep_browser_whole(&self, site: String, whole: bool) -> Result<(), CoreError> {
+        self.inner
+            .store
+            .keep_browser_whole(site.clone(), whole)
+            .await?;
+        self.inner.browsers.keep_whole(&site, whole);
+        Ok(())
+    }
+
+    /// The profiles of the browser a person sees.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn browser_profiles(
+        &self,
+        person: PersonId,
+    ) -> Result<Vec<BrowserProfile>, CoreError> {
+        Ok(self.inner.store.browser_profiles(person).await?)
+    }
+
+    /// Creates or changes a profile. Without a password, keeps the one it has.
+    ///
+    /// # Errors
+    ///
+    /// Fails when a name or the other address cannot be used, or it cannot be saved.
+    pub async fn put_browser_profile(
+        &self,
+        person: PersonId,
+        mut profile: BrowserProfile,
+        password: Option<Secret>,
+    ) -> Result<(), CoreError> {
+        profile.name = profile.name.trim().to_owned();
+        let word = |text: &str, longest| {
+            text.chars().count() <= longest && !text.contains(char::is_control)
+        };
+        if !word(&profile.name, LONGEST_PROFILE_NAME)
+            || (profile.name.is_empty() && !profile.id.is_first())
+        {
+            return Err(CoreError::Invalid("this name cannot be kept"));
+        }
+        let kept = |text: Option<String>| text.map(|one| one.trim().to_owned());
+        profile.proxy = kept(profile.proxy).filter(|one| !one.is_empty());
+        profile.proxy_user =
+            kept(profile.proxy_user).filter(|one| !one.is_empty() && profile.proxy.is_some());
+        let password = password.filter(|_| profile.proxy_user.is_some());
+        let words = [
+            profile.proxy_user.as_deref(),
+            password.as_ref().map(Secret::expose),
+        ];
+        if !words
+            .into_iter()
+            .flatten()
+            .all(|one| word(one, LONGEST_PROXY_WORD))
+        {
+            return Err(CoreError::Invalid("this cannot be kept"));
+        }
+        if let Some(address) = &profile.proxy {
+            let proxy = Proxy {
+                address: address.clone(),
+                user: None,
+                password: None,
+                local: person == PersonId::owner(),
+            };
+            if !proxy.is_reachable().await {
+                return Err(CoreError::Invalid("this address cannot be used"));
+            }
+        }
+        let sealed = match password {
+            Some(password) => {
+                let vault = self.inner.accounts.vault()?;
+                Some(vault.seal(&proxy_id(&profile.id), &password)?)
+            }
+            None => None,
+        };
+        let store = &self.inner.store;
+        Ok(store.put_browser_profile(person, profile, sealed).await?)
+    }
+
+    /// Removes a profile, with what it was signed in to. Its bots go back to the first.
+    ///
+    /// # Errors
+    ///
+    /// Fails when there is no such profile, or what it kept cannot be erased.
+    pub async fn remove_browser_profile(
+        &self,
+        person: PersonId,
+        id: ProfileId,
+    ) -> Result<(), CoreError> {
+        self.inner
+            .store
+            .remove_browser_profile(person, id.clone())
+            .await?;
+        self.inner.browsers.forget(&folder_of(&id)).await?;
+        Ok(())
     }
 
     /// The person gives the browser back, which answers whoever waited for them to do something
@@ -223,6 +331,54 @@ impl Core {
                     .answer_request(asked.approval.id, Answer::Once, by.clone())
                     .await?;
             }
+        }
+        Ok(())
+    }
+}
+
+/// The folder of a profile besides the first.
+fn folder_of(id: &ProfileId) -> String {
+    format!("p-{id}")
+}
+
+/// What the password of the other address of a profile is sealed for.
+fn proxy_id(id: &ProfileId) -> String {
+    format!("browser:{id}")
+}
+
+impl crate::Inner {
+    /// The profile a bot browses with when it answers this person. One private to another is not
+    /// used. Without its password, the other address lets nothing out.
+    pub(crate) async fn browser_profile(
+        &self,
+        agent_id: AgentId,
+        person: Option<PersonId>,
+    ) -> Result<Profile, CoreError> {
+        let (kept, sealed) = self.store.browser_profile_of(agent_id, person).await?;
+        let password = match &sealed {
+            Some(sealed) => {
+                let opened = self.accounts.vault()?.unseal(&proxy_id(&kept.id), sealed)?;
+                Some(opened.expose().to_owned())
+            }
+            None => None,
+        };
+        let proxy = kept.proxy.map(|address| Proxy {
+            address,
+            user: kept.proxy_user,
+            password,
+            local: kept.proxy_local,
+        });
+        Ok(Profile {
+            shared: (!kept.id.is_first()).then(|| folder_of(&kept.id)),
+            only: kept.private.then(|| kept.owner.to_string()),
+            proxy,
+        })
+    }
+
+    /// Gives the browsers what the person chose for them.
+    pub(crate) async fn load_browser(&self) -> Result<(), CoreError> {
+        for site in self.store.browser_whole().await? {
+            self.browsers.keep_whole(&site, true);
         }
         Ok(())
     }

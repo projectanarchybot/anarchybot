@@ -13,17 +13,17 @@ use anarchy_core::{
 use anarchy_store::{
     AccountId, Adjustment, Agent, AgentId, AgentSpending, Answer, Approval, ApprovalId,
     Arrangeable, Arrangement, Asked, Attachment, AttachmentId, Automation, AutomationId,
-    AutomationPlan, BrowserId, CalendarId, Call, CallId, Chosen, Color, ConnectorError,
-    ConnectorId, ConversationFolder, ConversationId, Deed, Document, Engine, Fact, FactSubject,
-    Finding, FindingId, Flow, FlowId, FlowRun, FlowRunId, FolderId, Former, Found, Group, GroupId,
-    Handoff, Home, InvitationId, Item, ItemChange, ItemId, KindCount, Language, ListChange,
-    LivePage, LivePageId, LivePageLine, Made, MailAccountId, MailAwaited, MailDraft, MailDraftId,
-    MemoryOverview, MemoryPage, Message, MessageId, Mode, Money, MonthUsage, Note, NoteId,
-    NoticeKinds, NoticePreferences, NoticeWay, PageDraft, PageFound, PageId, PageVersion, PathStep,
-    PersonId, PersonName, Persona, PersonalData, Profile, ProjectId, ProposalId, ProviderId, Quiet,
-    Role, Routine, RoutineId, RoutinePlan, Rule, SecretId, Shape, ShownSource, SitePasswordId,
-    Skill, SkillDraft, SkillId, SkillVersion, SkillsOverview, Spare, Stage, Step, StepKind,
-    Teamwork, Trust, Verdict, Wait, WaitId,
+    AutomationPlan, BrowserId, BrowserProfile, CalendarId, Call, CallId, Chosen, Color,
+    ConnectorError, ConnectorId, ConversationFolder, ConversationId, Deed, Document, Engine, Fact,
+    FactSubject, Finding, FindingId, Flow, FlowId, FlowRun, FlowRunId, FolderId, Former, Found,
+    Group, GroupId, Handoff, Home, InvitationId, Item, ItemChange, ItemId, KindCount, Language,
+    ListChange, LivePage, LivePageId, LivePageLine, Made, MailAccountId, MailAwaited, MailDraft,
+    MailDraftId, MemoryOverview, MemoryPage, Message, MessageId, Mode, Money, MonthUsage, Note,
+    NoteId, NoticeKinds, NoticePreferences, NoticeWay, PageDraft, PageFound, PageId, PageVersion,
+    PathStep, PersonId, PersonName, Persona, PersonalData, Profile, ProfileId, ProjectId,
+    ProposalId, ProviderId, Quiet, Role, Routine, RoutineId, RoutinePlan, Rule, SecretId, Shape,
+    ShownSource, SitePasswordId, Skill, SkillDraft, SkillId, SkillVersion, SkillsOverview, Spare,
+    Stage, Step, StepKind, Teamwork, Trust, Verdict, Wait, WaitId,
 };
 use axum::extract::ws::Utf8Bytes;
 use serde::{Deserialize, Serialize};
@@ -425,6 +425,22 @@ pub(crate) enum Command {
     },
     RemoveSecret {
         id: SecretId,
+    },
+    /// The profiles of the browser of the bots.
+    BrowserProfiles,
+    PutBrowserProfile {
+        id: ProfileId,
+        name: String,
+        color: Color,
+        private: bool,
+        proxy: Option<String>,
+        proxy_user: Option<String>,
+        /// Without one, the password stays as it is, unless the address changed.
+        password: Option<Secret>,
+        agent_ids: Vec<AgentId>,
+    },
+    RemoveBrowserProfile {
+        id: ProfileId,
     },
     /// What the person keeps to be written into pages.
     KeptForPages,
@@ -1310,6 +1326,7 @@ pub(crate) enum Payload {
     Proposals(Vec<Profile>),
     Settings(Box<Settings>),
     Kept(Kept),
+    BrowserProfiles(Vec<BrowserProfile>),
     AccountLimits(Vec<AccountLimit>),
     Voice(VoiceStatus),
     Tools(Tools),

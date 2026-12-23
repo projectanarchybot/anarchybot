@@ -20,8 +20,9 @@ const PRESSES: usize = 100;
 const FAR_PRESSES: usize = 30;
 /// How long each far line takes to go and come back, in milliseconds.
 const FAR: [u64; 3] = [20, 60, 120];
-/// Longer than the browser takes to draw what is left of the press before.
-const QUIET: Duration = Duration::from_millis(100);
+/// Longer than the browser takes to draw what is left of the press before, the clear picture of
+/// a page that is still again included.
+const QUIET: Duration = Duration::from_millis(300);
 /// How long a page that moves is looked at.
 const MOVING_FOR: Duration = Duration::from_secs(3);
 /// How long what a browser takes is let settle, and then looked at.

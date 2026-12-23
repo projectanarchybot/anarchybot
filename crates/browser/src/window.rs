@@ -12,8 +12,9 @@ use tokio::{sync::watch, time::Instant};
 
 use crate::{
     act::{Area, Intent, site_of},
-    page::{Frame, Page, Place, Size},
-    pool::Running,
+    page::{Frame, Page, Place, Size, TabSeen},
+    pool::{Running, key_of},
+    use_of::Use,
 };
 
 const MOST_REMEMBERED: usize = 50;
@@ -44,6 +45,9 @@ pub struct View {
     pub held: bool,
     /// Where the agent last acted.
     pub mark: Option<Area>,
+    pub tabs: Vec<TabSeen>,
+    /// Whether everything is fetched at the site shown, advertising included.
+    pub whole: bool,
     pub log: Vec<Did>,
 }
 
@@ -52,6 +56,15 @@ pub struct View {
 pub(crate) struct Shown {
     pub(crate) page: Arc<Page>,
     pub(crate) running: Arc<Running>,
+}
+
+impl Shown {
+    pub(crate) fn hidden_from(&self, person: &str) -> bool {
+        self.running
+            .only
+            .as_deref()
+            .is_some_and(|only| only != person)
+    }
 }
 
 #[derive(Default)]
@@ -72,6 +85,8 @@ struct State {
     able: usize,
     /// When the last one who may act left.
     unattended: Option<Instant>,
+    /// Whether the turn that last used it ended.
+    done: bool,
 }
 
 pub(crate) struct Window {
@@ -108,9 +123,16 @@ impl Window {
     }
 
     /// The page of this agent.
-    pub(crate) fn shown_to(&self, agent: &str) -> Option<Shown> {
+    pub(crate) fn shown_of(&self, agent: &str) -> Option<Shown> {
         let is_theirs = self.state().agent.as_deref() == Some(agent);
         self.shown().filter(|_| is_theirs)
+    }
+
+    /// The page of the agent that uses it, in the profile it now uses.
+    pub(crate) fn shown_to(&self, using: &Use) -> Option<Shown> {
+        let key = key_of(&using.agent, &using.profile);
+        let shown = self.shown_of(&using.agent);
+        shown.filter(|shown| shown.running.key == key && shown.running.only == using.profile.only)
     }
 
     /// Takes a page as the one of this conversation, and gives back the one it replaces.
@@ -123,6 +145,11 @@ impl Window {
             state.agent = Some(agent.to_owned());
         }
         state.mark = None;
+        // What was done in a private profile is told to nobody else.
+        let private = state.shown.as_ref().map(|before| &before.running.only);
+        if private.is_some_and(|private| *private != shown.running.only) {
+            state.log.clear();
+        }
         let before = state.shown.replace(shown);
         drop(state);
         self.tell();
@@ -137,6 +164,9 @@ impl Window {
             .as_ref()
             .is_some_and(|shown| Arc::ptr_eq(&shown.running, running));
         if is_it {
+            if running.only.is_some() {
+                state.log.clear();
+            }
             state.shown = None;
             state.mark = None;
             drop(state);
@@ -174,6 +204,7 @@ impl Window {
 
     pub(crate) fn begin(&self, deed: Deed, on: String) {
         let mut state = self.state();
+        state.done = false;
         let began = *state.began.get_or_insert_with(Instant::now);
         state.mark = None;
         if state.log.len() == MOST_REMEMBERED {
@@ -186,6 +217,12 @@ impl Window {
             after: began.elapsed(),
         });
         drop(state);
+        self.tell();
+    }
+
+    /// Shows who looks where the bot is about to act, at this address.
+    pub(crate) fn point(&self, area: Area, at: String) {
+        self.state().mark = Some((area, at));
         self.tell();
     }
 
@@ -225,8 +262,26 @@ impl Window {
         self.state().watchers > 0
     }
 
+    /// The bot waits for nothing here anymore.
+    pub(crate) fn rest(&self, agent: &str) {
+        let shown = {
+            let mut state = self.state();
+            if state.agent.as_deref() != Some(agent) {
+                return;
+            }
+            state.done = true;
+            state.shown.clone().filter(|_| state.watchers == 0)
+        };
+        if let Some(shown) = shown {
+            shown.page.rest(true);
+        }
+    }
+
     pub(crate) fn come(&self, acts: bool) {
         let mut state = self.state();
+        if let Some(shown) = &state.shown {
+            shown.page.rest(false);
+        }
         state.watchers += 1;
         if acts {
             state.able += 1;
@@ -242,6 +297,12 @@ impl Window {
             state.able = state.able.saturating_sub(1);
             state.unattended = (state.able == 0).then(Instant::now);
         }
+        if state.watchers == 0
+            && state.done
+            && let Some(shown) = &state.shown
+        {
+            shown.page.rest(true);
+        }
         state.watchers
     }
 
@@ -256,8 +317,14 @@ impl Window {
         }
     }
 
-    pub(crate) async fn view(&self) -> View {
+    /// What is seen beside the picture, by `person` when it is for one.
+    pub(crate) async fn view(&self, person: Option<&str>) -> View {
         let shown = self.shown();
+        if let (Some(shown), Some(person)) = (&shown, person)
+            && shown.hidden_from(person)
+        {
+            return View::default();
+        }
         let place = match &shown {
             Some(shown) => shown.page.place().await.unwrap_or_default(),
             None => Place::default(),
@@ -278,6 +345,10 @@ impl Window {
                 .filter(|(_, at)| *at == place.url)
                 .map(|(area, _)| *area),
             log: state.log.clone(),
+            whole: shown.as_ref().is_some_and(|shown| {
+                site_of(&place.url).is_some_and(|site| shown.running.rule.whole.has(&site))
+            }),
+            tabs: shown.map(|shown| shown.page.tabs()).unwrap_or_default(),
             place,
         }
     }

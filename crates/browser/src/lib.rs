@@ -3,7 +3,9 @@
 
 mod act;
 mod address;
+mod adverts;
 mod cdp;
+mod cookies;
 mod dom;
 mod fill;
 mod hush;
@@ -11,6 +13,7 @@ mod money;
 mod page;
 mod pool;
 mod process;
+mod profile;
 mod read;
 mod sites;
 #[cfg(test)]
@@ -24,10 +27,11 @@ mod window;
 pub use act::{Area, Done, Intent};
 pub use anarchy_platform::program::browser as find;
 pub use fill::{Details, Fill, Filled, Survey, Unfilled, Want, site_of_address};
-pub use page::{Frame, Input, MouseButton, MouseKind, Place, Size};
+pub use page::{Frame, Input, MouseButton, MouseKind, Place, Size, TabSeen};
 pub use pool::{AT_ONCE, Browsers, IDLE, Setup};
+pub use profile::{Profile, Proxy, proxy_address};
 pub use sites::{allows_site, site_named};
-pub use tools::{Direction, Request, browser_tools};
+pub use tools::{Direction, Field, Request, browser_tools};
 pub use use_of::Use;
 pub use viewer::Viewer;
 pub use wall::LocalPorts;

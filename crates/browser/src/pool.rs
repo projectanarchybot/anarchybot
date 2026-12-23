@@ -18,9 +18,11 @@ use tokio::time::Instant;
 
 use crate::{
     BrowserError,
+    adverts::Whole,
     cdp::Cdp,
     hush::Hush,
     process::{self, Chromium},
+    profile::{Profile, Proxy},
     wall::{LocalPorts, Rule, Wall},
     window::Window,
 };
@@ -49,11 +51,18 @@ pub struct Setup {
 }
 
 pub(crate) struct Running {
+    /// Its folder among the profiles.
+    pub(crate) key: String,
+    /// The person alone who may see it.
+    pub(crate) only: Option<String>,
+    way: Option<Proxy>,
     pub(crate) cdp: Cdp,
     pub(crate) rule: Arc<Rule>,
     /// Uses of the tools under way in it.
     busy: AtomicUsize,
     used: Mutex<Instant>,
+    /// How many tabs its pages hold.
+    pub(crate) tabs: Arc<AtomicUsize>,
     chromium: tokio::sync::Mutex<Chromium>,
     _wall: Wall,
 }
@@ -94,12 +103,14 @@ impl Running {
 
 pub struct Browsers {
     pub(crate) setup: Setup,
-    /// By agent. Also what keeps two from being started at the same time.
+    /// By profile folder. Also what keeps two from being started at the same time.
     running: tokio::sync::Mutex<HashMap<String, Arc<Running>>>,
     /// By conversation.
     windows: Mutex<HashMap<String, Arc<Window>>>,
-    /// By agent: what was written for a person into its pages.
+    /// By profile folder: what was written for a person into its pages.
     hushed: Mutex<HashMap<String, Arc<Hush>>>,
+    /// The sites where advertising is fetched too.
+    whole: Arc<Whole>,
 }
 
 impl std::fmt::Debug for Browsers {
@@ -118,7 +129,13 @@ impl Browsers {
             running: tokio::sync::Mutex::default(),
             windows: Mutex::default(),
             hushed: Mutex::default(),
+            whole: Arc::default(),
         })
+    }
+
+    /// Fetches everything at a site, advertising included, or no longer.
+    pub fn keep_whole(&self, site: &str, whole: bool) {
+        self.whole.set(site, whole);
     }
 
     /// Whether there is a browser on this machine to give to agents.
@@ -132,9 +149,18 @@ impl Browsers {
         Arc::clone(windows.entry(conversation.to_owned()).or_default())
     }
 
-    pub(crate) fn hush_of(&self, agent: &str) -> Arc<Hush> {
+    /// Lets the page of a conversation stop, once the bot waits for nothing in it: it wakes when
+    /// somebody looks at it or the bot uses it again.
+    pub fn rest(&self, conversation: &str, agent: &str) {
+        let window = lock(&self.windows).get(conversation).cloned();
+        if let Some(window) = window {
+            window.rest(agent);
+        }
+    }
+
+    pub(crate) fn hush_of(&self, key: &str) -> Arc<Hush> {
         let mut hushed = lock(&self.hushed);
-        Arc::clone(hushed.entry(agent.to_owned()).or_default())
+        Arc::clone(hushed.entry(key.to_owned()).or_default())
     }
 
     fn windows(&self) -> Vec<Arc<Window>> {
@@ -150,14 +176,20 @@ impl Browsers {
         })
     }
 
-    /// The browser of an agent, started if it is not running.
-    pub(crate) async fn running_for(&self, agent: &str) -> Result<Arc<Running>, BrowserError> {
+    /// The browser of a profile of an agent, started if it is not running.
+    pub(crate) async fn running_for(
+        &self,
+        agent: &str,
+        profile: &Profile,
+    ) -> Result<Arc<Running>, BrowserError> {
+        let key = key_of(agent, profile);
         let mut running = self.running.lock().await;
-        if let Some(found) = running.get(agent) {
-            if !found.cdp.is_gone() {
+        if let Some(found) = running.get(&key) {
+            // One whose way out changed starts over.
+            if !found.cdp.is_gone() && found.way == profile.proxy && found.only == profile.only {
                 return Ok(Arc::clone(found));
             }
-            if let Some(gone) = running.remove(agent) {
+            if let Some(gone) = running.remove(&key) {
                 self.end(&gone).await;
             }
         }
@@ -173,18 +205,21 @@ impl Browsers {
                 self.end(&oldest).await;
             }
         }
-        let started = Arc::new(self.start(agent).await?);
-        running.insert(agent.to_owned(), Arc::clone(&started));
+        let started = Arc::new(self.start(&key, profile).await?);
+        running.insert(key, Arc::clone(&started));
         Ok(started)
     }
 
-    async fn start(&self, agent: &str) -> Result<Running, BrowserError> {
+    async fn start(&self, key: &str, profile: &Profile) -> Result<Running, BrowserError> {
         let program = self.setup.program.as_ref().ok_or(BrowserError::Missing)?;
-        let profile = self.profile(agent);
-        private_folder(&profile).await?;
+        // Ids are ours, and hold nothing that leaves the folder.
+        let folder = self.setup.profiles.join(key);
+        private_folder(&folder).await?;
         let rule = Arc::new(Rule::new(
             self.setup.closed.clone(),
             Arc::clone(&self.setup.ports),
+            Arc::clone(&self.whole),
+            profile.proxy.clone(),
         ));
         let wall = Wall::start(Arc::clone(&rule)).await?;
         let Driven {
@@ -192,7 +227,7 @@ impl Browsers {
             input,
             output,
             errors,
-        } = process::launch(program, &profile, wall.address, self.setup.sandbox)?;
+        } = process::launch(program, &folder, wall.address, self.setup.sandbox)?;
         let mut chromium = Chromium::new(tree, errors);
         let cdp = Cdp::start(input, output);
         let ready = async {
@@ -213,18 +248,17 @@ impl Browsers {
             return Err(BrowserError::NoStart);
         }
         Ok(Running {
+            key: key.to_owned(),
+            only: profile.only.clone(),
+            way: profile.proxy.clone(),
             cdp,
             rule,
             busy: AtomicUsize::new(0),
             used: Mutex::new(Instant::now()),
+            tabs: Arc::default(),
             chromium: tokio::sync::Mutex::new(chromium),
             _wall: wall,
         })
-    }
-
-    fn profile(&self, agent: &str) -> PathBuf {
-        // Ids are ours, and hold nothing that leaves the folder.
-        self.setup.profiles.join(agent)
     }
 
     /// Closes a browser and leaves nothing of it behind.
@@ -265,20 +299,26 @@ impl Browsers {
         }
     }
 
-    /// Closes the browser of an agent and erases what it was signed in to.
+    /// Closes the browser of an agent, or of a shared profile, and erases what it was signed in
+    /// to.
     ///
     /// # Errors
     ///
     /// When the profile is there and cannot be erased.
-    pub async fn forget(&self, agent: &str) -> io::Result<()> {
+    pub async fn forget(&self, key: &str) -> io::Result<()> {
         let mut running = self.running.lock().await;
-        if let Some(one) = running.remove(agent) {
+        if let Some(one) = running.remove(key) {
             self.end(&one).await;
         }
-        lock(&self.hushed).remove(agent);
+        lock(&self.hushed).remove(key);
         // In a container the profile is of another user, so it is not removed from here.
-        files::erase(&self.setup.find, &self.setup.profiles, agent).await
+        files::erase(&self.setup.find, &self.setup.profiles, key).await
     }
+}
+
+/// The folder of the profile an agent uses.
+pub(crate) fn key_of(agent: &str, profile: &Profile) -> String {
+    profile.shared.clone().unwrap_or_else(|| agent.to_owned())
 }
 
 /// A folder only who runs the server reads.

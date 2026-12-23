@@ -1,24 +1,34 @@
 //! The socket of the browser of a conversation, apart from the one of the conversations: pictures
-//! go out as binary frames, one at a time, and what the person does comes in. What they type is
-//! passed on to the page and nothing else.
+//! go out as binary frames, a few at a time and never queued, and what the person does comes in.
+//! What they type is passed on to the page and nothing else.
 
 use std::{
-    collections::HashMap,
+    collections::{HashMap, VecDeque},
     sync::{Arc, Mutex, PoisonError},
     time::Duration,
 };
 
-use anarchy_browser::{Area, Did, Frame, Input, Seen, Size, View, Viewer};
+use anarchy_browser::{Area, Did, Frame, Input, Seen, Size, TabSeen, View, Viewer};
 use anarchy_core::Who;
 use anarchy_engine::Deed;
 use anarchy_store::{BrowserId, ConversationId};
 use axum::extract::ws::{Message, WebSocket};
 use futures_util::{SinkExt, StreamExt};
 use serde::{Deserialize, Serialize};
-use tokio::time::{Instant, interval_at};
+use tokio::time::{Instant, interval_at, sleep_until};
 use tokio_util::sync::CancellationToken;
 
 use crate::{App, roles, wire};
+
+/// A line on which a picture takes longer than this to be shown has room for one more on its way.
+const FAR: Duration = Duration::from_millis(80);
+/// Slower than this gets smaller pictures of what moves, and faster than `FAST`, large ones again.
+const SLOW: Duration = Duration::from_millis(100);
+const FAST: Duration = Duration::from_millis(60);
+/// Smaller pictures also take less time: what was chosen is kept for a while.
+const KEPT_FOR: Duration = Duration::from_secs(5);
+/// How long a page is still before one clear picture of it is taken.
+const STILL: Duration = Duration::from_millis(200);
 
 /// Who is watching, by the browser they signed in with, to stop them when its session ends.
 #[derive(Default)]
@@ -56,6 +66,19 @@ pub(crate) enum Command {
     Reload,
     /// Asks for the page as text.
     Read,
+    /// Asks for what is selected in the page.
+    Copy,
+    NewTab,
+    SwitchTab {
+        id: String,
+    },
+    CloseTab {
+        id: String,
+    },
+    /// Fetches everything at the site shown, advertising included, or no longer.
+    Whole {
+        on: bool,
+    },
     Input {
         input: Input,
     },
@@ -81,7 +104,13 @@ enum Told<'a> {
         height: u32,
         mark: Option<Area>,
         log: Vec<Line<'a>>,
+        tabs: &'a [TabSeen],
+        whole: bool,
     },
+    Copied {
+        text: String,
+    },
+    TooManyTabs,
     Text {
         text: String,
     },
@@ -124,37 +153,104 @@ fn state(view: &View) -> Message {
         height: view.size.height,
         mark: view.mark,
         log: view.log.iter().map(Line::from).collect(),
+        tabs: &view.tabs,
+        whole: view.whole,
     }))
 }
 
-/// The picture on its way to the screen, and the newest one that came meanwhile. A slow screen
+/// The pictures on their way to the screen, and the newest one that came meanwhile. A slow screen
 /// never piles them up.
 #[derive(Default)]
 struct Pictures {
-    on_the_way: Option<Arc<Frame>>,
+    /// When each one not yet shown was sent, the oldest first.
+    sent: VecDeque<Instant>,
+    /// Those sent that the browser was not told of yet: until it is, it takes no more.
+    owed: VecDeque<Arc<Frame>>,
     next: Option<Arc<Frame>>,
+    /// How long one takes to be shown, evened out.
+    takes: Duration,
+    /// Whether what moves is pictured smaller, and since when.
+    light: bool,
+    since: Option<Instant>,
+    /// When the page last changed, while no clear picture followed.
+    moved: Option<Instant>,
+    /// When the last clear one was taken, which is not a change of the page.
+    cleared: Option<Instant>,
 }
 
 impl Pictures {
+    fn room(&self) -> usize {
+        if self.takes > FAR { 3 } else { 2 }
+    }
+
     /// What to send now, if anything.
     fn came(&mut self, viewer: &Viewer, frame: Arc<Frame>) -> Option<Message> {
-        if self.on_the_way.is_some() {
+        if self.cleared.is_none_or(|at| at.elapsed() > STILL / 2) {
+            self.moved = Some(Instant::now());
+        }
+        if self.sent.len() >= self.room() {
             if let Some(dropped) = self.next.replace(frame) {
                 viewer.received(&dropped);
             }
             return None;
         }
-        let message = Message::Binary(frame.jpeg.clone());
-        self.on_the_way = Some(frame);
-        Some(message)
+        Some(self.send(viewer, frame))
     }
 
-    fn shown(&mut self, viewer: &Viewer) -> Option<Message> {
-        if let Some(shown) = self.on_the_way.take() {
-            viewer.received(&shown);
+    fn send(&mut self, viewer: &Viewer, frame: Arc<Frame>) -> Message {
+        let message = Message::Binary(frame.jpeg.clone());
+        self.sent.push_back(Instant::now());
+        if self.sent.len() < self.room() {
+            viewer.received(&frame);
+        } else {
+            self.owed.push_back(frame);
+        }
+        message
+    }
+
+    async fn shown(&mut self, viewer: &Viewer) -> Option<Message> {
+        if let Some(at) = self.sent.pop_front() {
+            let took = at.elapsed();
+            self.takes = match self.takes.is_zero() {
+                true => took,
+                false => (self.takes * 3 + took) / 4,
+            };
+        }
+        if let Some(owed) = self.owed.pop_front() {
+            viewer.received(&owed);
+        }
+        let light = if self.light {
+            self.takes >= FAST
+        } else {
+            self.takes > SLOW
+        };
+        if light != self.light && self.since.is_none_or(|at| at.elapsed() > KEPT_FOR) {
+            self.light = light;
+            self.since = Some(Instant::now());
+            if let Err(error) = viewer.lighter(light).await {
+                tracing::debug!(%error, "could not change the pictures");
+            }
         }
         let next = self.next.take()?;
-        self.came(viewer, next)
+        Some(self.send(viewer, next))
+    }
+
+    /// When a clear picture of a still page is due, if one is.
+    fn due(&self) -> Option<Instant> {
+        self.moved.filter(|_| self.light).map(|at| at + STILL)
+    }
+
+    /// The clear picture, or none while others are still on their way.
+    async fn clear(&mut self, viewer: &Viewer) -> Option<Message> {
+        if self.sent.len() >= self.room() || self.next.is_some() {
+            self.moved = Some(Instant::now());
+            return None;
+        }
+        self.moved = None;
+        let jpeg = viewer.sharp().await.ok()??;
+        self.cleared = Some(Instant::now());
+        self.sent.push_back(Instant::now());
+        Some(Message::Binary(jpeg))
     }
 }
 
@@ -175,7 +271,7 @@ async fn obey(
             viewer.resize(size).await;
             Ok(())
         }
-        Command::Shown => return pictures.shown(viewer),
+        Command::Shown => return pictures.shown(viewer).await,
         Command::Take => {
             viewer.take_over();
             Ok(())
@@ -202,6 +298,26 @@ async fn obey(
             Err(error) => Err(error),
         },
         Command::Input { input } => viewer.input(input).await,
+        Command::Copy => match viewer.copy().await {
+            Ok(text) => return Some(Message::Text(wire::frame(&Told::Copied { text }))),
+            Err(error) => Err(error),
+        },
+        Command::NewTab => match viewer.new_tab().await {
+            Ok(false) => return Some(Message::Text(wire::frame(&Told::TooManyTabs))),
+            other => other.map(drop),
+        },
+        Command::SwitchTab { id } => viewer.switch_tab(&id).await,
+        Command::CloseTab { id } => viewer.close_tab(&id).await,
+        Command::Whole { on } => match viewer.site().await {
+            Ok(Some(site)) => match app.core.keep_browser_whole(site, on).await {
+                Ok(()) => viewer.whole_changed(),
+                Err(error) => {
+                    tracing::warn!(%error, "could not keep what is fetched at a site");
+                    Ok(())
+                }
+            },
+            other => other.map(drop),
+        },
     };
     if let Err(error) = done {
         tracing::debug!(%error, "the browser did not do what the person asked");
@@ -226,6 +342,7 @@ pub(crate) async fn serve(
     let mut heard = Instant::now();
     let serving = async {
         loop {
+            let due = pictures.due();
             let message = tokio::select! {
                 seen = viewer.next() => match seen {
                     Seen::View(view) => Some(state(&view)),
@@ -243,6 +360,9 @@ pub(crate) async fn serve(
                         Some(Ok(Message::Ping(_) | Message::Pong(_))) => None,
                         _ => break,
                     }
+                }
+                () = sleep_until(due.unwrap_or_else(Instant::now)), if due.is_some() => {
+                    pictures.clear(&viewer).await
                 }
                 _ = ping.tick() => {
                     if heard.elapsed() > silence {

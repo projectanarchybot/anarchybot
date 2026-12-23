@@ -70,6 +70,16 @@ UPDATE main.personal_data SET data = n.data
 DELETE FROM main.personal_data_sites WHERE (owner, site) NOT IN
     (SELECT owner, site FROM today.personal_data_sites);
 
+-- The profiles of the browser: whose they are, who is private and where each goes out by.
+DELETE FROM main.browser_profiles WHERE id NOT IN (SELECT id FROM today.browser_profiles);
+UPDATE main.browser_profiles SET owner = n.owner, private = n.private, proxy = n.proxy,
+    proxy_user = n.proxy_user, nonce = n.nonce, value = n.value
+    FROM today.browser_profiles n WHERE n.id = main.browser_profiles.id;
+DELETE FROM main.browser_profile_agents;
+INSERT INTO main.browser_profile_agents SELECT * FROM today.browser_profile_agents
+    WHERE agent_id IN (SELECT id FROM main.agents)
+    AND profile_id IN (SELECT id FROM main.browser_profiles);
+
 DELETE FROM main.connectors WHERE id NOT IN (SELECT id FROM today.connectors);
 UPDATE main.connectors SET nonce = n.nonce, value = n.value, enabled = n.enabled
     FROM today.connectors n WHERE n.id = main.connectors.id;

@@ -291,7 +291,11 @@ async fn browser_of(
     upgrade: WebSocketUpgrade,
 ) -> Response {
     let acts = who.role >= roles::least_in_browser(&browsing::Command::Take);
-    let Ok(viewer) = app.core.watch_browser(conversation.clone(), acts).await else {
+    let Ok(viewer) = app
+        .core
+        .watch_browser(conversation.clone(), acts, &who.person)
+        .await
+    else {
         return StatusCode::NOT_FOUND.into_response();
     };
     let tracked = app.tasks.token();

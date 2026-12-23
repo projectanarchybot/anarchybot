@@ -37,6 +37,8 @@ const OPTIONS: &[&str] = &[
     "--password-store=basic",
     "--use-mock-keychain",
     "--mute-audio",
+    // No video plays before somebody asks it to.
+    "--autoplay-policy=document-user-activation-required",
 ];
 
 /// Only in a container, which keeps the browser in by itself and lets it make no sandbox.

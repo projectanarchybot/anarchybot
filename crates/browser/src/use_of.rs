@@ -1,20 +1,23 @@
 //! One use of the tools by an agent, from what it would take to what came of it.
 
-use std::{path::PathBuf, sync::Arc};
+use std::{path::PathBuf, sync::Arc, time::Duration};
 
 use anarchy_engine::{Deed, Needs};
-use tokio::sync::watch;
+use tokio::{sync::watch, time::sleep};
 
 use crate::{
     BrowserError,
     act::{self, Done, Intent, site_of},
     page::{Page, Size},
-    pool::Browsers,
+    pool::{Browsers, key_of},
+    profile::Profile,
     sites::allows_site,
     tools::Request,
     window::{Shown, Window},
 };
 
+/// How long where it is about to act shows before it acts.
+const POINTING: Duration = Duration::from_millis(400);
 const NO_PAGE: &str = "There is no page open. Open an address first.";
 const TAKEN: &str = "The person took the browser over and did things in it, so nothing was done. \
     Read the page again before going on.";
@@ -36,13 +39,21 @@ pub struct Use {
     pub request: Request,
     /// The only sites it may be at. Absent: any.
     pub sites: Option<Vec<String>>,
+    /// Whose cookies it has, and the way it goes out.
+    pub profile: Profile,
 }
 
 impl Browsers {
     /// What this use would do and take, without doing it and without starting a browser.
     pub async fn inspect(&self, using: &Use) -> Intent {
         let window = self.window(&using.conversation);
-        let shown = window.shown_to(&using.agent);
+        let shown = window.shown_to(using);
+        if let Some(shown) = &shown
+            && !window.is_held()
+        {
+            // One that does not answer is found out below.
+            let _ = shown.page.to_bot().await;
+        }
         let found = intent(shown.as_ref().map(|shown| &*shown.page), &using.request).await;
         // A page that does not answer is found out when it is used.
         let found = match found {
@@ -84,16 +95,17 @@ impl Browsers {
         let news = window.take_news();
         if news && deed.changes() {
             return Ok(Done {
-                page: Some(act::without_secrets(&window.view().await.place.url)),
+                page: Some(act::without_secrets(&window.view(None).await.place.url)),
                 ..Done::failed(format!("{TAKEN} The page is now at the address below."))
             });
         }
-        let shown = match window.shown_to(&using.agent) {
+        let shown = match window.shown_to(using) {
             Some(shown) => shown,
-            None if deed == Deed::Open => self.open_window(window, &using.agent).await?,
+            None if deed == Deed::Open => self.open_window(window, using).await?,
             None => return Ok(Done::failed(NO_PAGE)),
         };
         let _busy = shown.running.busy();
+        shown.page.to_bot().await?;
         shown
             .running
             .rule
@@ -138,6 +150,13 @@ impl Browsers {
         }
 
         window.begin(deed, now.on);
+        if window.is_watched()
+            && let Some(area) = act::target(&shown.page, &using.request).await?
+        {
+            window.point(area, shown.page.place().await?.url);
+            // Long enough to be seen before the page changes.
+            sleep(POINTING).await;
+        }
         let performing = act::perform(&shown.page, &using.request, &using.folder);
         let (done, area) = tokio::select! {
             done = performing => done?,
@@ -155,14 +174,15 @@ impl Browsers {
         Ok(done)
     }
 
-    async fn open_window(&self, window: &Window, agent: &str) -> Result<Shown, BrowserError> {
-        let running = self.running_for(agent).await?;
-        let page = Page::open(running.cdp.clone(), Size::default(), self.hush_of(agent)).await?;
+    async fn open_window(&self, window: &Window, using: &Use) -> Result<Shown, BrowserError> {
+        let running = self.running_for(&using.agent, &using.profile).await?;
+        let hushed = self.hush_of(&key_of(&using.agent, &using.profile));
+        let page = Page::open(Arc::clone(&running), Size::default(), hushed).await?;
         if window.is_watched() {
             page.cast(true).await?;
         }
         let shown = Shown { page, running };
-        if let Some(before) = window.show(agent, shown.clone()) {
+        if let Some(before) = window.show(&using.agent, shown.clone()) {
             before.page.close().await;
         }
         Ok(shown)

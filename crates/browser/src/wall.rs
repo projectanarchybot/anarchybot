@@ -31,7 +31,11 @@ use tokio::{
 };
 use tokio_util::sync::{CancellationToken, DropGuard};
 
-use crate::address::{Place, place};
+use crate::{
+    address::{Place, place},
+    adverts::{Whole, unwanted},
+    profile::{Proxy, Reached},
+};
 
 const RESOLVE_WITHIN: Duration = Duration::from_secs(10);
 const CONNECT_WITHIN: Duration = Duration::from_secs(10);
@@ -55,6 +59,11 @@ pub(crate) struct Rule {
     /// The folders whose apps are reached: those the agent worked in with this browser.
     folders: std::sync::Mutex<BTreeSet<String>>,
     seen: Mutex<Option<(Instant, Vec<u16>)>>,
+    pub(crate) whole: Arc<Whole>,
+    /// The other address everything public goes out by.
+    way: Option<Proxy>,
+    /// The tabs now at a site where everything is fetched. While there is one, all is.
+    through: std::sync::Mutex<BTreeSet<String>>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
@@ -66,12 +75,34 @@ pub(crate) enum Unreached {
 }
 
 impl Rule {
-    pub(crate) fn new(closed: Vec<String>, ports: LocalPorts) -> Self {
+    pub(crate) fn new(
+        closed: Vec<String>,
+        ports: LocalPorts,
+        whole: Arc<Whole>,
+        way: Option<Proxy>,
+    ) -> Self {
         Self {
             closed,
             ports,
             folders: std::sync::Mutex::default(),
             seen: Mutex::default(),
+            whole,
+            through: std::sync::Mutex::default(),
+            way,
+        }
+    }
+
+    fn through(&self) -> std::sync::MutexGuard<'_, BTreeSet<String>> {
+        // Nothing done under this lock can panic halfway.
+        self.through.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// A tab is now at this site, or is gone when there is none.
+    pub(crate) fn at(&self, tab: &str, site: Option<&str>) {
+        if site.is_some_and(|site| self.whole.has(site)) {
+            self.through().insert(tab.to_owned());
+        } else {
+            self.through().remove(tab);
         }
     }
 
@@ -88,7 +119,7 @@ impl Rule {
     pub(crate) async fn check(&self, host: &str, port: u16) -> Result<Vec<SocketAddr>, Unreached> {
         let bare = host.trim_start_matches('[').trim_end_matches(']');
         let name = bare.trim_end_matches('.').to_ascii_lowercase();
-        if self.closed.contains(&name) {
+        if self.closed.contains(&name) || (unwanted(&name) && self.through().is_empty()) {
             return Err(Unreached::Forbidden);
         }
         let found = timeout(RESOLVE_WITHIN, lookup_host((bare, port))).await;
@@ -128,10 +159,21 @@ impl Rule {
         found
     }
 
-    async fn reach(&self, host: &str, port: u16) -> Result<TcpStream, Unreached> {
+    async fn reach(&self, host: &str, port: u16) -> Result<Reached, Unreached> {
         for address in self.check(host, port).await? {
-            if let Ok(Ok(stream)) = timeout(CONNECT_WITHIN, TcpStream::connect(address)).await {
-                return Ok(stream);
+            // The apps of the project are on this computer, which no other address reaches.
+            match &self.way {
+                Some(way) if place(address.ip()) == Place::Public => {
+                    if let Some(stream) = way.tunnel(address).await {
+                        return Ok(stream);
+                    }
+                }
+                _ => {
+                    let connecting = TcpStream::connect(address);
+                    if let Ok(Ok(stream)) = timeout(CONNECT_WITHIN, connecting).await {
+                        return Ok(Box::new(stream));
+                    }
+                }
             }
         }
         Err(Unreached::Unreachable)

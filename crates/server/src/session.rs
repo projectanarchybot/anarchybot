@@ -1206,6 +1206,9 @@ impl Session {
             | Command::SetRole { .. }
             | Command::RemovePerson { .. }
             | Command::Rename { .. }) => return self.people(command).await,
+            command @ (Command::BrowserProfiles
+            | Command::PutBrowserProfile { .. }
+            | Command::RemoveBrowserProfile { .. }) => return self.profiles(command).await,
             command @ (Command::KeptForPages
             | Command::PutSitePassword { .. }
             | Command::RemoveSitePassword { .. }

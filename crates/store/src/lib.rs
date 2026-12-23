@@ -18,6 +18,7 @@ mod automations;
 mod away;
 mod backup;
 mod board;
+mod bot_browser;
 mod briefing;
 mod browsers;
 mod calendar;
@@ -109,6 +110,7 @@ pub use automations::{
 };
 pub use backup::{Backup, back_up, backups, restore};
 pub use board::Start;
+pub use bot_browser::{BrowserProfile, Taught};
 pub use briefing::{Briefing, Kept as KeptBriefing};
 pub use browsers::Browser;
 pub use calendar::{CalendarObject, CalendarSource, CalendarSync, KeptObject};
@@ -180,11 +182,11 @@ pub use types::{
     FailureKind, FindingId, FindingKind, FlowId, FlowRunId, FolderId, GroupId, Guard, Interrupted,
     InvalidId, InvitationId, ItemId, Language, Learned, Line, LivePageId, MadeFile, MailAccountId,
     MailDraftId, Manner, Message, MessageId, NewMessage, NoteId, NoticeWay, OffReason, Page,
-    PageId, PersonId, Persona, Place, Profile, Project, ProjectId, ProposalId, Proposed,
+    PageId, PersonId, Persona, Place, Profile, ProfileId, Project, ProjectId, ProposalId, Proposed,
     ProviderId, ReadyToStart, Removal, Role, RoutineId, RunState, SecretId, Shape, Site,
     SitePasswordId, SkillIcon, SkillId, SourceError, SourceKind, Stage, StartedTurn, Step,
-    StepKind, StepStatus, Subject, SwitchWhy, Switched, Teamwork, Times, Tools, TurnEnd, TurnId,
-    TurnResult, TurnState, Usage, WaitId, Why,
+    StepKind, StepStatus, Subject, SwitchWhy, Switched, TaughtId, Teamwork, Times, Tools, TurnEnd,
+    TurnId, TurnResult, TurnState, Usage, WaitId, Why,
 };
 pub use usage::{AgentUsage, Month, MonthUsage, SourceUsage};
 pub use waits::{NewWait, Wait, Woken};

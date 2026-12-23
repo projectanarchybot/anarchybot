@@ -91,6 +91,10 @@ pub(crate) fn least(command: &Command) -> Role {
         // What is written in a request answers it.
         | Command::WriteSignIn { .. }
         | Command::WritePayment { .. }
+        // The profiles of the browser, each seen as the one who asks sees it.
+        | Command::BrowserProfiles
+        | Command::PutBrowserProfile { .. }
+        | Command::RemoveBrowserProfile { .. }
         // What each person keeps of their own to be filled into pages.
         | Command::KeptForPages
         | Command::PutSitePassword { .. }
@@ -283,7 +287,12 @@ pub(crate) fn least_in_browser(command: &browsing::Command) -> Role {
         | Asked::Input { .. }
         | Asked::Reload
         | Asked::Size(_)
-        | Asked::Take => Role::Member,
+        | Asked::Take
+        | Asked::Copy
+        | Asked::NewTab
+        | Asked::SwitchTab { .. }
+        | Asked::CloseTab { .. }
+        | Asked::Whole { .. } => Role::Member,
     }
 }
 
@@ -312,7 +321,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 267);
+        assert_eq!(kinds.len(), 270);
         Ok(())
     }
 }

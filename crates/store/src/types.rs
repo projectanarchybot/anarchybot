@@ -107,8 +107,23 @@ text_ids!(
     CalendarId,
     MailAccountId,
     MailDraftId,
-    WaitId
+    WaitId,
+    ProfileId,
+    TaughtId
 );
+
+impl ProfileId {
+    /// The profile there always was, which every bot without another uses.
+    #[must_use]
+    pub fn first() -> Self {
+        Self("first".into())
+    }
+
+    #[must_use]
+    pub fn is_first(&self) -> bool {
+        &*self.0 == "first"
+    }
+}
 
 impl PersonId {
     /// Whoever holds the code of the server, there from the start.

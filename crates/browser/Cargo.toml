@@ -14,12 +14,15 @@ base64.workspace = true
 hyper = { workspace = true, features = ["server"] }
 hyper-util.workspace = true
 http-body-util.workspace = true
+rustls.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
-tokio = { workspace = true, features = ["net"] }
+tokio = { workspace = true, features = ["io-util", "net"] }
+tokio-rustls.workspace = true
 tokio-util = { workspace = true, features = ["rt"] }
 tracing.workspace = true
+webpki-roots.workspace = true
 
 [target.'cfg(windows)'.dev-dependencies]
 # Which processes run in a folder, for the tests that none is left behind.
