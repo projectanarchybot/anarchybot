@@ -71,7 +71,7 @@ import { callConversation, DemoCall, type CallScene } from './call'
 import { DemoDesk } from './desk'
 import { DemoGeneral } from './general'
 import { DemoMemory } from './memory'
-import { asViewer, DemoPeople } from './people'
+import { asHouse, asViewer, DemoPeople } from './people'
 import { DemoSkills } from './skills'
 import { changeAutomations, demoAutomations, drawnAutomations } from './automations'
 import { arranged } from './arranging'
@@ -118,8 +118,8 @@ const READY_BOTS: ReadyBot[] = [
 
 type Started = Extract<Question, { type: 'startAssistant' }>
 
-/** `things` has the money, the lists and the health of their drawings. `live` keeps going by itself. The others stand still, to be looked at and measured. `first` is before any choice, `keys` the same where only API keys are taken, `viewer` is someone who only reads, `day` a day of the simple screens, `asks` the same when a bot asks for three things, `board` the same with what the drawings of its apps show, `crowd` a board with hundreds of cards, `hours` and `paths` the same as the drawings of Rotinas and Fluxos show it, `rules` as the one of the rules of a routine, `sources` as an answer that says where it came from, `away` as the one of who comes back after long, `watch` with what is watched and compared, and `life` with a calendar and e-mail linked, as those of Agenda and E-mail. */
-export type Scene = 'live' | 'still' | 'states' | 'limits' | 'offline' | 'hostile' | 'first' | 'keys' | 'team' | 'viewer' | 'day' | 'asks' | 'board' | 'crowd' | 'hours' | 'paths' | 'life' | 'things' | 'rules' | 'away' | 'watch' | 'pages' | 'sources'
+/** `things` has the money, the lists and the health of their drawings. `live` keeps going by itself. The others stand still, to be looked at and measured. `first` is before any choice, `keys` the same where only API keys are taken, `viewer` is someone who only reads, `day` a day of the simple screens, `asks` the same when a bot asks for three things, `board` the same with what the drawings of its apps show, `crowd` a board with hundreds of cards, `hours` and `paths` the same as the drawings of Rotinas and Fluxos show it, `rules` as the one of the rules of a routine, `sources` as an answer that says where it came from, `house` with the people of the drawings, who divide things and use a bot, `away` as the one of who comes back after long, `watch` with what is watched and compared, and `life` with a calendar and e-mail linked, as those of Agenda and E-mail. */
+export type Scene = 'live' | 'still' | 'states' | 'limits' | 'offline' | 'hostile' | 'first' | 'keys' | 'team' | 'viewer' | 'day' | 'asks' | 'board' | 'crowd' | 'hours' | 'paths' | 'life' | 'things' | 'rules' | 'away' | 'watch' | 'pages' | 'sources' | 'house'
 
 type Turn = { conversationId: string; agentId: string; text: string }
 
@@ -137,7 +137,7 @@ export class DemoServer implements Connection {
   #settings: Settings = demoSettings
   #signingIn: string | undefined
   #answered: AnsweredRequest[] = answeredBefore
-  #people = new DemoPeople()
+  #people: DemoPeople
   #routines = demoRoutines
   #persona: Persona = { callsMe: 'Marina', manner: 'close', length: 'medium', remember: '', subjects: [] }
   #automations = demoAutomations
@@ -177,6 +177,7 @@ export class DemoServer implements Connection {
   constructor(scene: Scene, voice?: VoiceStart, call?: CallScene, places?: PlacesStart) {
     this.#scene = scene
     this.#places = new DemoPlaces(places)
+    this.#people = new DemoPeople(scene === 'house')
     if (call) this.#call = new DemoCall(call)
     if (voice) this.#voice = new DemoVoice(voice, (voice) => this.#setWorkspace({ voice }))
     const shownFirst = scene === 'states' ? states : scene === 'limits' ? limits : undefined
@@ -263,7 +264,7 @@ export class DemoServer implements Connection {
       return
     }
     if (!isNew) {
-      this.#workspace = { ...workspace, proposals: this.#memory.waiting, skillProposals: this.#skills.waiting, ...(scene === 'viewer' && asViewer) }
+      this.#workspace = { ...workspace, proposals: this.#memory.waiting, skillProposals: this.#skills.waiting, ...(scene === 'viewer' && asViewer), ...(scene === 'house' && asHouse) }
       return
     }
     const { models, modes } = workspace
@@ -569,8 +570,14 @@ export class DemoServer implements Connection {
       case 'inviteLink':
       case 'removeInvite':
       case 'setRole':
+      case 'putRole':
+      case 'removeRole':
       case 'removePerson':
       case 'rename':
+      case 'botPeople':
+      case 'setBotPeople':
+      case 'shares':
+      case 'setShare':
         return this.#people.answer(question)
       case 'items':
         if (question.stage) return this.#board.list(question)
@@ -1169,7 +1176,7 @@ export class DemoServer implements Connection {
   }
 }
 
-const SCENES: readonly Scene[] = ['board', 'life', 'crowd', 'live', 'still', 'states', 'limits', 'offline', 'hostile', 'first', 'keys', 'team', 'viewer', 'day', 'asks', 'hours', 'paths', 'things', 'rules', 'away', 'watch', 'pages', 'sources']
+const SCENES: readonly Scene[] = ['board', 'life', 'crowd', 'live', 'still', 'states', 'limits', 'offline', 'hostile', 'first', 'keys', 'team', 'viewer', 'day', 'asks', 'hours', 'paths', 'things', 'rules', 'away', 'watch', 'pages', 'sources', 'house']
 
 export function readScene(wanted: string): Scene {
   return SCENES.find((scene) => scene === wanted) ?? 'live'

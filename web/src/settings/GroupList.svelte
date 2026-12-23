@@ -10,7 +10,7 @@
   import { useApp } from '../lib/app.svelte'
   import DeedsCard from '../deeds/DeedsCard.svelte'
   import LinkRow from '../ui/LinkRow.svelte'
-  import { ADVANCED_GROUPS, groupLooks, SHARED_GROUPS } from './groups'
+  import { ADVANCED_GROUPS, groupLooks, hasGroup } from './groups'
   import LanguageCard from './LanguageCard.svelte'
   import RulesCard from './RulesCard.svelte'
   import ThemeCard from './ThemeCard.svelte'
@@ -41,14 +41,14 @@
     conectores: broken > 0 ? t.connectors.needAttention(broken) : t.connectors.count(settings.connectors.length),
     cofre: t.vault.count(settings.secrets.length),
     backup: settings.backup.at === undefined ? t.backup.none : `${dayOf(settings.backup.at, now())}, ${timeOfDay(settings.backup.at)}`,
-    pessoas: t.people.note,
+    pessoas: app.manages ? t.people.note : t.sharing.title,
     acesso: t.access.count(settings.sessions.length),
     lugar: t.places.note,
   })
 </script>
 
 {#snippet group(all: SettingsGroup[])}
-  {const groups = $derived(all.filter((name) => (app.owns || SHARED_GROUPS.includes(name)) && (app.advanced || !ADVANCED_GROUPS.includes(name))))}
+  {const groups = $derived(all.filter((name) => hasGroup(name, app) && (app.advanced || !ADVANCED_GROUPS.includes(name))))}
   <ul class="flex flex-none flex-col rounded-3xl surface empty:hidden">
     {#each groups as name (name)}
       <li>

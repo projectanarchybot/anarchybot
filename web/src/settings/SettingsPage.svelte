@@ -1,7 +1,7 @@
 <script module lang="ts">
   import { later } from '../lib/lazy'
 
-  // Only for the owner, who may never open it.
+  // Only for who has people to live with, who may never open it.
   const peoplePage = later(() => import('../people/PeoplePage.svelte'))
 </script>
 
@@ -28,7 +28,7 @@
   import RunningCard from './general/RunningCard.svelte'
   import TimeCard from './general/TimeCard.svelte'
   import GroupList from './GroupList.svelte'
-  import { ADVANCED_GROUPS, groupLooks, SHARED_GROUPS } from './groups'
+  import { ADVANCED_GROUPS, groupLooks, hasGroup } from './groups'
   import InstallCard from './InstallCard.svelte'
   import LanguageCard from './LanguageCard.svelte'
   import ModeCard from './ModeCard.svelte'
@@ -68,7 +68,7 @@
 </script>
 
 {#snippet card(name: SettingsGroup)}
-  {#if settings && (app.owns || SHARED_GROUPS.includes(name)) && (app.advanced || !ADVANCED_GROUPS.includes(name) || group === name)}
+  {#if settings && hasGroup(name, app) && (app.advanced || !ADVANCED_GROUPS.includes(name) || group === name)}
     {#if name === 'modelos'}
       <AccountsCard {settings} wanted={group === name} />
     {:else if name === 'servicos'}
@@ -126,7 +126,7 @@
   {#if !narrow.current}<p class="text-13 text-muted">{t.settingsPage.keptHere}</p>{/if}
 {/snippet}
 
-{#if group === 'pessoas' && app.owns}
+{#if group === 'pessoas' && app.participates}
   {#await peoplePage() then { default: PeoplePage }}<PeoplePage {workspace} />{/await}
 {:else}
   <SectionPage
@@ -166,9 +166,9 @@
           <ModeCard />
           {@render program()}
           {@render card('backup')}
-          {#if app.owns}
+          {#if app.participates}
             <div class="flex-none rounded-3xl surface">
-              <LinkRow href={settingsHref('pessoas')} {...groupLooks.pessoas} title={t.settingsPage.groups.pessoas} note={t.people.note} />
+              <LinkRow href={settingsHref('pessoas')} {...groupLooks.pessoas} title={t.settingsPage.groups.pessoas} note={app.manages ? t.people.note : t.sharing.title} />
             </div>
           {/if}
           {@render card('acesso')}

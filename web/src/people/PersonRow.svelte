@@ -7,7 +7,7 @@
 <script lang="ts">
   import { now } from '../lib/clock.svelte'
   import { writtenAt } from '../lib/page-format'
-  import type { Person, PeopleQuestion, Role } from '../lib/protocol'
+  import type { NamedRole, Person, PeopleQuestion, Role } from '../lib/protocol'
   import { t } from '../lib/page-texts'
   import { t as first } from '../lib/texts'
   import IconButton from '../ui/IconButton.svelte'
@@ -22,11 +22,19 @@
     /** Whether it is the one looking. */
     you: boolean
     tone: number
+    /** The roles with a name, which can be given too. */
+    roles: NamedRole[]
     ask: (question: PeopleQuestion) => void
     /** Opens the writing of the name of who looks. */
     onrename: () => void
   }
-  let { person, you, tone, ask, onrename }: Props = $props()
+  let { person, you, tone, roles, ask, onrename }: Props = $props()
+
+  /** A role with a name is chosen as `role:` and its id. */
+  function give(chosen: string) {
+    const named = roles.find((one) => `role:${one.id}` === chosen)
+    ask({ type: 'setRole', id: person.id, ...(named ? { role: named.role, roleId: named.id } : { role: chosen as Role }) })
+  }
 
   const name = $derived(person.name || (you ? first.you : first.owner))
   const detail = $derived.by(() => {
@@ -47,8 +55,8 @@
     <Tag>{t.people.roles.owner}</Tag>
     {#if you}<IconButton icon="pencil" label={t.people.rename} onclick={onrename} />{/if}
   {:else}
-    <Select class="w-37.5 flex-none max-mid:w-30 [&>select]:h-10 [&>select]:w-full max-mid:[&>select]:h-11 max-mid:[&>select]:pr-8 max-mid:[&>select]:pl-3" aria-label={t.people.roleOf(name)} value={person.role} onchoose={(role) => ask({ type: 'setRole', id: person.id, role: role as Role })}>
-      <RoleOptions />
+    <Select class="w-37.5 flex-none max-mid:w-30 [&>select]:h-10 [&>select]:w-full max-mid:[&>select]:h-11 max-mid:[&>select]:pr-8 max-mid:[&>select]:pl-3" aria-label={t.people.roleOf(name)} value={person.roleId ? `role:${person.roleId}` : person.role} onchoose={give}>
+      <RoleOptions named={roles} />
     </Select>
     <RowMenu label={t.people.more(name)} items={[{ name: t.people.remove, danger: true, chosen: () => (removing = true) }]} />
   {/if}

@@ -7,6 +7,7 @@
 <script lang="ts">
   import { useApp, wide } from '../lib/app.svelte'
   import { Asking } from '../lib/asking.svelte'
+  import { choosable } from '../lib/agents'
   import { now } from '../lib/clock.svelte'
   import { daysBetween } from '../lib/format'
   import type { Invitation, People, PeopleQuestion, Role, Workspace } from '../lib/protocol'
@@ -20,18 +21,23 @@
   import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
   import { more } from '../ui/moreIcons'
+  import Segmented from '../ui/Segmented.svelte'
   import Select from '../ui/Select.svelte'
   import Spinner from '../ui/Spinner.svelte'
   import Initial from './Initial.svelte'
+  import NamedRolesCard from './NamedRolesCard.svelte'
   import PersonRow from './PersonRow.svelte'
   import RoleOptions from './RoleOptions.svelte'
   import RolesCard from './RolesCard.svelte'
+  import SeveralInvite from './SeveralInvite.svelte'
+  import SharingCard from './SharingCard.svelte'
 
   type Props = { workspace: Workspace }
   let { workspace }: Props = $props()
 
   const app = useApp()
   const asking = new Asking()
+  const id = $props.id()
 
   let report = $state.raw<People>()
   /** Told once: only the hash of it is kept. */
@@ -39,14 +45,17 @@
   let label = $state('')
   let role = $state<Role>('member')
   let renaming = $state(false)
+  let invited = $state<'one' | 'several'>('one')
 
-  // Someone may have come in, or changed, meanwhile.
+  async function reload(): Promise<People> {
+    report = await app.ask({ type: 'people' })
+    return report
+  }
+
+  // Someone may have come in, or changed, meanwhile. Only who takes care of the people is told of them.
   $effect(() => {
     void workspace
-    app.ask({ type: 'people' }).then(
-      (latest) => (report = latest),
-      (error: unknown) => (asking.failure = why(error)),
-    )
+    if (app.manages) void reload().catch((error: unknown) => (asking.failure = why(error)))
   })
 
   const you = $derived(report?.people.find((person) => person.id === report?.you))
@@ -59,7 +68,7 @@
   async function make(question: Extract<PeopleQuestion, { type: 'invite' | 'inviteLink' }>) {
     return asking.run(async () => {
       link = await app.ask(question)
-      report = await app.ask({ type: 'people' })
+      await reload()
     })
   }
 
@@ -70,16 +79,19 @@
 </script>
 
 {#snippet invitation(one: Invitation, tone: number)}
+  {const name = one.label || t.people.severalLink}
   <li class="flex min-h-18 items-center gap-3 py-3.5 max-mid:gap-2">
-    <Initial name={one.label} {tone} />
+    <Initial {name} {tone} />
     <span class="flex min-w-0 flex-1 flex-col">
-      <span class="truncate leading-5 font-medium">{one.label}</span>
-      <span class="text-13 text-muted mid:truncate">{t.people.ends(daysBetween(now(), one.endsAt))}</span>
+      <span class="truncate leading-5 font-medium">{name}</span>
+      <span class="text-13 text-muted mid:truncate">
+        {#if one.places > 1}{t.people.entered(one.used, one.places)} · {/if}{t.people.ends(daysBetween(now(), one.endsAt))}
+      </span>
     </span>
     <Button class="flex h-9 items-center gap-2 px-3.5 max-mid:h-11" onclick={() => void make({ type: 'inviteLink', id: one.id })}>
       <Icon name={more.link} size={16} /><span class="max-mid:sr-only">{t.people.copyLink}</span>
     </Button>
-    <IconButton icon="x" label={t.people.cancelInvite(one.label)} onclick={() => change({ type: 'removeInvite', id: one.id })} />
+    <IconButton icon="x" label={one.places > 1 ? t.people.turnOff : t.people.cancelInvite(name)} onclick={() => change({ type: 'removeInvite', id: one.id })} />
   </li>
 {/snippet}
 
@@ -87,41 +99,57 @@
 <div class="flex min-h-0 min-w-0 flex-1 gap-3.5 max-mid:h-full">
   <SectionPage title={t.settingsPage.groups.pessoas} back={SETTINGS}>
     {#if asking.failure}<Alert>{asking.failure}</Alert>{/if}
-    {#if !report}
+    {#if !app.manages}
+      <SharingCard />
+    {:else if !report}
       {#if !asking.failure}<Spinner label={t.settingsPage.loading} />{/if}
     {:else}
       <div class="flex min-w-0 flex-col gap-3.5">
-        <section class="card flex-none gap-3! rounded-3xl! p-5!">
-          <h2 class="text-16 font-semibold">{t.people.invite}</h2>
-          <form
-            class="flex flex-wrap gap-2"
-            onsubmit={(event) => {
-              event.preventDefault()
-              void invite()
-            }}
-          >
-            <input
-              class="control h-12 min-w-48 flex-1 max-mid:text-16"
-              aria-label={t.people.who}
-              placeholder={t.people.whoPlaceholder}
-              autocomplete="off"
-              required
-              maxlength={80}
-              bind:value={label}
-            />
-            <Select aria-label={t.people.role} value={role} onchoose={(chosen) => (role = chosen as Role)}>
-              <RoleOptions />
-            </Select>
-            <Button look="strong" type="submit" class="h-12 px-4.5" aria-busy={asking.busy}>{t.people.create}</Button>
-          </form>
-          <p class="text-13 text-muted">{t.people.lasts}</p>
-          <div role="status" class="flex flex-col gap-2 empty:hidden">
-            {#if link}
-              <Command command={link} label={t.people.copyLink} />
-              <p class="text-13 text-muted">{t.people.send}</p>
-              {#if !report.public}<p class="text-13 text-orange-ink">{t.people.onlyHere}</p>{/if}
-            {/if}
-          </div>
+        <section class="card flex-none gap-3! rounded-3xl! p-5!" aria-labelledby="{id}-invite">
+          <h2 class="text-16 font-semibold" id="{id}-invite">{t.people.invite}</h2>
+          <Segmented
+            label={t.people.howMany}
+            fill
+            options={[
+              { value: 'one', label: t.people.one },
+              { value: 'several', label: t.people.several },
+            ]}
+            bind:value={invited}
+          />
+          {#if invited === 'several'}
+            <SeveralInvite invitations={report.invitations} {reload} />
+          {:else}
+            <form
+              class="flex flex-wrap gap-2"
+              onsubmit={(event) => {
+                event.preventDefault()
+                void invite()
+              }}
+            >
+              <input
+                class="control h-12 min-w-48 flex-1 max-mid:text-16"
+                aria-label={t.people.who}
+                placeholder={t.people.whoPlaceholder}
+                autocomplete="off"
+                required
+                maxlength={80}
+                bind:value={label}
+              />
+              <Select aria-label={t.people.role} value={role} onchoose={(chosen) => (role = chosen as Role)}>
+                <RoleOptions />
+              </Select>
+              <Button look="strong" type="submit" class="h-12 px-4.5" aria-busy={asking.busy}>{t.people.create}</Button>
+            </form>
+            <p class="text-13 text-muted">{t.people.lasts}</p>
+            <div role="status" class="flex flex-col gap-2 empty:hidden">
+              {#if link}
+                <Command command={link} label={t.people.copyLink} />
+                <p class="text-13 text-muted">{t.people.send}</p>
+                {#if !report.public}<p class="text-13 text-orange-ink">{t.people.onlyHere}</p>{/if}
+              {/if}
+            </div>
+          {/if}
+          {#if !report.public && invited === 'several'}<p class="text-13 text-orange-ink">{t.people.onlyHere}</p>{/if}
           <p class="text-13 text-muted">{t.people.trust}</p>
         </section>
         <section class="card flex-none gap-3! rounded-3xl! p-5!">
@@ -131,18 +159,20 @@
           </header>
           <ul class="flex flex-col divide-y divide-line border-t border-line">
             {#each report.people as person, index (person.id)}
-              <PersonRow {person} you={person.id === report.you} tone={index} ask={change} onrename={() => (renaming = true)} />
+              <PersonRow {person} you={person.id === report.you} tone={index} roles={report.roles} ask={change} onrename={() => (renaming = true)} />
             {/each}
             {#each report.invitations as one, index (one.id)}
               {@render invitation(one, report.people.length + index)}
             {/each}
           </ul>
         </section>
+        {#if report.people.length > 1}<SharingCard />{/if}
+        <NamedRolesCard roles={report.roles} people={report.people} agents={choosable(workspace.agents)} ask={change} />
         {#if !wide.current}<RolesCard />{/if}
       </div>
     {/if}
   </SectionPage>
-  {#if wide.current}<RolesCard class="w-100 overflow-y-auto" />{/if}
+  {#if wide.current && app.manages}<RolesCard class="w-100 overflow-y-auto" />{/if}
 </div>
 
 {#if renaming && you}

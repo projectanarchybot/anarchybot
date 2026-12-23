@@ -14,7 +14,11 @@ export type Look = { icon: IconSource; tone: 'blue' | 'violet' | 'green' | 'oran
 export const ADVANCED_GROUPS: SettingsGroup[] = ['servicos', 'ferramentas', 'conectores', 'cofre']
 
 /** The ones with something for who is not the owner. */
-export const SHARED_GROUPS: SettingsGroup[] = ['avisos', 'acesso']
+const SHARED_GROUPS: SettingsGroup[] = ['avisos', 'acesso']
+
+/** Whether this person has this group. The people are also of who only divides things with them. */
+export const hasGroup = (name: SettingsGroup, { owns, participates }: { owns: boolean; participates: boolean }): boolean =>
+  owns || SHARED_GROUPS.includes(name) || (name === 'pessoas' && participates)
 
 export const groupLooks: Record<CardName, Look> = {
   modelos: { icon: more.cpu, tone: 'blue' },
