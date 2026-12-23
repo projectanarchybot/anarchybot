@@ -49,6 +49,9 @@ async function metrics(page: Page) {
     (await inspector.send('Performance.getMetrics')).metrics.find((one) => one.name === name)?.value ?? Number.NaN
 }
 
+/** Two frames: what arrived is on screen and in its place, as whoever scrolls sees it. */
+const painted = (page: Page) => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
+
 /** Writes the answer `r1` piece by piece, and ends it. */
 async function write(page: Page, server: Server, pieces: string[]) {
   for (const text of pieces) {
@@ -173,6 +176,8 @@ test('a conversation of 5,000 messages opens, scrolls up and is written in witho
 
   let afterFirst = Number.NaN
   for (let older = PAGES - 2; older >= 0; older--) {
+    // Before that, the place being kept would take back a scroll made in the same frame.
+    await painted(page)
     await page.locator('[data-scroller]').evaluate((list) => (list.scrollTop = 0))
     await server.reply('older', { older: { messages: batch(older * EACH), hasOlder: older > 0 } })
     await expect(page.locator(`#message-m${older * EACH}`)).toBeAttached()
