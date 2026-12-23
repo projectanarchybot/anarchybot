@@ -17,6 +17,8 @@ export const ROUTINE_EXAMPLES: { key: Key; color: AgentColor; when: When; watch?
   { key: 'mail', color: 'green', when: at('08:00', [1, 2, 3, 4, 5]) },
   { key: 'bills', color: 'blue', when: at('12:00') },
   { key: 'night', color: 'orange', when: at('21:00') },
+  { key: 'week', color: 'orange', when: at('18:00', [7]) },
+  { key: 'meetings', color: 'orange', when: at('07:30', [1, 2, 3, 4, 5]) },
   { key: 'news', color: 'yellow', when: at('08:00'), watch: { kind: 'news' } },
   { key: 'study', color: 'violet', when: at('19:00', [1, 2, 3, 4, 5]) },
   { key: 'words', color: 'yellow', when: at('09:00') },

@@ -11,7 +11,7 @@ use std::{
     time::Duration,
 };
 
-use anarchy_core::now;
+use anarchy_core::{Core, CoreError, now};
 use anarchy_store::{Looking, backups};
 use anarchy_tools::{DownloadError, Http, Wanted, download, read};
 use anyhow::{Context, Result, bail};
@@ -167,17 +167,23 @@ impl Program {
         state.problem = problem;
     }
 
-    pub(crate) fn report(&self, looking: Looking) -> ProgramState {
-        let state = self.state();
-        ProgramState {
+    pub(crate) async fn report(&self, core: &Core) -> Result<ProgramState, CoreError> {
+        // Read first: once a look is over, when it was is already kept.
+        let (latest, busy, problem) = {
+            let state = self.state();
+            let latest = state.newer.as_ref().map(|release| release.version.clone());
+            (latest, state.busy, state.problem)
+        };
+        let looking = core.looking().await?;
+        Ok(ProgramState {
             version: env!("CARGO_PKG_VERSION"),
-            latest: state.newer.as_ref().map(|release| release.version.clone()),
+            latest,
             looked_at: looking.looked_at,
             self_update: looking.self_update,
             contained: self.contained,
-            busy: state.busy,
-            problem: state.problem,
-        }
+            busy,
+            problem,
+        })
     }
 
     /// The release that is newer than this program and has a package of this computer.

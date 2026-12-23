@@ -21,8 +21,8 @@ pub struct RestorePoint {
     pub name: String,
 }
 
-/// What of the database of today is kept as it is when going back: who may enter, and every key
-/// and link that lets something in or out. Each one that was there at the moment and is not there
+/// What of the database of today is kept as it is when going back: who may enter, what bots may do
+/// without asking, and every key and link that lets something in or out. Each one that was there at the moment and is not there
 /// today is dropped, and one that was changed since stays changed.
 const AS_TODAY: &str = "
 DELETE FROM main.browsers;
@@ -30,6 +30,15 @@ DELETE FROM main.invitations;
 DELETE FROM main.push_subscriptions;
 
 UPDATE main.people SET role = n.role FROM today.people n WHERE n.id = main.people.id;
+
+-- How far each bot goes by itself and the rules of each person: none of it loosens again.
+UPDATE main.agents SET autonomy = n.autonomy FROM today.agents n WHERE n.id = main.agents.id;
+DELETE FROM main.trust;
+INSERT INTO main.trust SELECT * FROM today.trust WHERE agent_id IN (SELECT id FROM main.agents);
+DELETE FROM main.rules;
+INSERT INTO main.rules SELECT * FROM today.rules;
+-- A Codex thread keeps what it was allowed when it began.
+DELETE FROM main.sessions WHERE engine = 'codex';
 
 DELETE FROM main.app_keys WHERE id NOT IN (SELECT id FROM today.app_keys);
 UPDATE main.app_keys SET name = n.name, bots = n.bots, until = n.until

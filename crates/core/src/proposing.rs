@@ -17,14 +17,14 @@ use crate::{
     triggers::TRIGGERS,
 };
 
-const AUTOMATION: &str = "automation_propose";
+pub(crate) const AUTOMATION: &str = "automation_propose";
 const FLOW: &str = "flow_propose";
 
 pub(crate) fn proposing_tools() -> [OfferedTool; 2] {
     [automation_tool(), flow_tool()]
 }
 
-fn automation_tool() -> OfferedTool {
+pub(crate) fn automation_tool() -> OfferedTool {
     let events: Vec<_> = TRIGGERS.iter().map(|trigger| trigger.name).collect();
     let step = json!({"type": "object", "properties": {
         "bot": {"type": "string"},
@@ -194,50 +194,17 @@ impl Proposer {
         Ok((by, store.agents().await?))
     }
 
-    async fn automation(&self, proposal: Proposal) -> Result<String, CoreError> {
+    async fn automation(&self, mut proposal: Proposal) -> Result<String, CoreError> {
         let store = &self.inner.store;
         let (by, agents) = self.asked().await?;
-        let replaced = match proposal.replaces {
+        let replaced = match proposal.replaces.take() {
             Some(name) => {
                 let found = store.routine_named(by.clone(), name).await;
                 Some(found.map_err(|_| CoreError::Invalid("there is no routine by that name"))?)
             }
             None => None,
         };
-        let mut steps = Vec::new();
-        for step in proposal.then {
-            steps.push(FlowStep {
-                agent_id: bot(&agents, &step.bot)?,
-                task: step.task,
-                wait: false,
-            });
-        }
-        let mut with = std::collections::BTreeMap::new();
-        for (name, value) in proposal.with {
-            let text = match value {
-                Value::String(text) => text,
-                other => other.to_string(),
-            };
-            let text = match name.as_str() {
-                "bot" => bot(&agents, &text)?.to_string(),
-                _ => text,
-            };
-            with.insert(name, text);
-        }
-        let plan = AutomationPlan {
-            id: AutomationId::random(),
-            name: proposal.name,
-            event: proposal.when,
-            with,
-            only_if: proposal
-                .only_if
-                .filter(|text| !text.trim().is_empty())
-                .map(|text| Condition::Sentence { text }),
-            steps,
-            ask: proposal.ask.unwrap_or(AskBefore::Outside),
-            on: false,
-        };
-        let plan = self.inner.checked_automation(plan).await?;
+        let plan = self.inner.planned(proposal, &agents).await?;
         let conversation = self.conversation_id.clone();
         let project = store.conversation(conversation.clone()).await?.project_id;
         let id = plan.id.clone();
@@ -287,8 +254,52 @@ impl Proposer {
     }
 }
 
+impl Inner {
+    /// What a proposal says, as a plan that is still off.
+    pub(crate) async fn planned(
+        &self,
+        proposal: Proposal,
+        agents: &[Agent],
+    ) -> Result<AutomationPlan, CoreError> {
+        let mut steps = Vec::new();
+        for step in proposal.then {
+            steps.push(FlowStep {
+                agent_id: bot(agents, &step.bot)?,
+                task: step.task,
+                wait: false,
+            });
+        }
+        let mut with = std::collections::BTreeMap::new();
+        for (name, value) in proposal.with {
+            let text = match value {
+                Value::String(text) => text,
+                other => other.to_string(),
+            };
+            let text = match name.as_str() {
+                "bot" => bot(agents, &text)?.to_string(),
+                _ => text,
+            };
+            with.insert(name, text);
+        }
+        let plan = AutomationPlan {
+            id: AutomationId::random(),
+            name: proposal.name,
+            event: proposal.when,
+            with,
+            only_if: proposal
+                .only_if
+                .filter(|text| !text.trim().is_empty())
+                .map(|text| Condition::Sentence { text }),
+            steps,
+            ask: proposal.ask.unwrap_or(AskBefore::Outside),
+            on: false,
+        };
+        self.checked_automation(plan).await
+    }
+}
+
 /// The bot of the team by that name, without regard to case.
-fn bot(agents: &[Agent], asked: &str) -> Result<AgentId, CoreError> {
+pub(crate) fn bot(agents: &[Agent], asked: &str) -> Result<AgentId, CoreError> {
     let asked = asked.trim().to_lowercase();
     agents
         .iter()

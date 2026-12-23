@@ -148,9 +148,18 @@ async fn going_back_brings_what_there_was_and_not_who_was_taken_away() -> Result
     team.answered("echo Depois").await?;
     let id = care(&mut team.tab, json!({"type": "appKeys"})).await?["keys"][0]["id"].clone();
     care(&mut team.tab, json!({"type": "removeAppKey", "id": id})).await?;
+    let trust = json!({"areas": {"files": "looks"}, "apps": {}});
+    team.tab
+        .done(json!({"type": "setTrust", "agentId": team.nina, "trust": trust}))
+        .await?;
+    team.tab
+        .done(json!({"type": "addRule", "text": "Nada depois das dez"}))
+        .await?;
 
     let Team {
-        running, mut tab, ..
+        running,
+        mut tab,
+        nina,
     } = team;
     let asked = running.server.restart_asked();
     tab.done(json!({"type": "goBack", "at": moment})).await?;
@@ -172,6 +181,13 @@ async fn going_back_brings_what_there_was_and_not_who_was_taken_away() -> Result
     let titles = workspace["conversations"].to_string();
     assert!(titles.contains("echo Antes"), "{titles}");
     assert!(!titles.contains("echo Depois"), "{titles}");
+    // What was taken from a bot after that moment is not given back.
+    let kept = tab
+        .reply_to(json!({"type": "trust", "agentId": nina}), "trust")
+        .await?;
+    assert_eq!(kept, trust);
+    let rules = tab.reply_to(json!({"type": "rules"}), "rules").await?;
+    assert_eq!(rules[0]["text"], "Nada depois das dez", "{rules}");
     let moments = care(&mut tab, json!({"type": "moments"})).await?;
     assert_eq!(moments["went"]["failed"], false, "{moments}");
     let (status, ..) = ask(&running, &key, "Nina", "echo oi").await?;

@@ -452,7 +452,7 @@ impl Inner {
             };
             let words = words::of(chat.language);
             let verdict = match asked.approval.answer {
-                Some(Answer::Once | Answer::Always) => words.allowed,
+                Some(Answer::Once | Answer::Always | Answer::Turn) => words.allowed,
                 Some(Answer::Refuse) => words.refused,
                 Some(Answer::Expired) | None => words.expired,
             };

@@ -1,6 +1,9 @@
 {
   "viewer": [
     {"type": "persona"},
+    {"type": "trust", "agentId": "a"},
+    {"type": "rules"},
+    {"type": "deeds", "agentId": null},
     {"type": "newTelegramCode"},
     {"type": "newWhatsappCode"},
     {"type": "untieChat", "way": "telegram"},
@@ -57,6 +60,11 @@
     {"type": "endSession", "id": "a"}
   ],
   "member": [
+    {"type": "setTrust", "agentId": "a", "trust": {}},
+    {"type": "addRule", "text": "x"},
+    {"type": "removeRule", "id": "a"},
+    {"type": "undoDeed", "id": "deed:1"},
+    {"type": "writeFrom", "what": "routine", "sentence": "x"},
     {"type": "changeList", "list": "a"},
     {"type": "addCalendar", "calendar": {"kind": "ics", "address": "a"}},
     {"type": "removeCalendar", "id": "a"},
