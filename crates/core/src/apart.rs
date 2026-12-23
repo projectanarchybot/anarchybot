@@ -16,7 +16,7 @@ use anarchy_store::{
     AgentId, Apart, Autonomy, Briefing, ConversationId, Engine, MessageId, Named, NewMessage,
     PersonId,
 };
-use tokio::time::timeout;
+use tokio::{sync::OnceCell, time::timeout};
 
 use crate::{
     Core, CoreError, Event, Inner,
@@ -47,9 +47,16 @@ pub struct Aside {
 
 #[derive(Debug, Default)]
 pub(crate) struct Held {
-    /// Who is being answered, once for each question.
-    asking: Vec<PersonId>,
+    /// The questions being answered, each once.
+    asking: Vec<Pending>,
     answered: VecDeque<Answered>,
+}
+
+#[derive(Debug)]
+struct Pending {
+    person: PersonId,
+    id: String,
+    aside: Arc<OnceCell<Aside>>,
 }
 
 #[derive(Debug, Clone)]
@@ -80,22 +87,31 @@ impl Core {
             return Err(CoreError::Invalid("write a shorter question"));
         }
         let inner = &self.inner;
-        let _asking = inner.asking(person.clone())?;
-        let aside = inner
-            .answer_apart(person.clone(), &conversation_id, &question)
-            .await?;
-        let mut held = inner.apart();
-        if held.answered.len() >= HELD {
-            held.answered.pop_front();
+        // Sent again after a connection that fell, a question is not asked anew: it takes the
+        // answer already given, or waits for the one on its way.
+        let held = inner.apart().answer(&person, &id);
+        if let Some(aside) = held {
+            return Ok(aside);
         }
-        held.answered.push_back(Answered {
-            person,
-            id,
-            conversation_id,
-            question,
-            aside: aside.clone(),
-        });
-        Ok(aside)
+        let asking = inner.asking(&person, &id)?;
+        let answer = || async {
+            let aside = inner
+                .answer_apart(person.clone(), &conversation_id, &question)
+                .await?;
+            let mut held = inner.apart();
+            if held.answered.len() >= HELD {
+                held.answered.pop_front();
+            }
+            held.answered.push_back(Answered {
+                person: person.clone(),
+                id: id.clone(),
+                conversation_id: conversation_id.clone(),
+                question: question.clone(),
+                aside: aside.clone(),
+            });
+            Ok::<_, CoreError>(aside)
+        };
+        Ok(asking.aside.get_or_try_init(answer).await?.clone())
     }
 
     /// Puts a question asked apart, and its answer, in the conversation, as written by who they
@@ -163,18 +179,25 @@ impl Core {
     }
 }
 
+impl Held {
+    fn answer(&self, person: &PersonId, id: &str) -> Option<Aside> {
+        let mut all = self.answered.iter();
+        all.find(|one| one.person == *person && one.id == id)
+            .map(|one| one.aside.clone())
+    }
+}
+
 /// One question being answered, for as long as it is held.
 struct Asking<'a> {
     inner: &'a Inner,
-    person: PersonId,
+    aside: Arc<OnceCell<Aside>>,
 }
 
 impl Drop for Asking<'_> {
     fn drop(&mut self) {
         let mut held = self.inner.apart();
-        if let Some(at) = held.asking.iter().position(|one| *one == self.person) {
-            held.asking.swap_remove(at);
-        }
+        held.asking
+            .retain(|one| !Arc::ptr_eq(&one.aside, &self.aside));
     }
 }
 
@@ -184,17 +207,30 @@ impl Inner {
         self.apart.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn asking(&self, person: PersonId) -> Result<Asking<'_>, CoreError> {
+    /// Where the answer to this question comes, which is one already on its way for the same.
+    fn asking(&self, person: &PersonId, id: &str) -> Result<Asking<'_>, CoreError> {
         let mut held = self.apart();
-        if held.asking.iter().filter(|one| **one == person).count() >= AT_ONCE {
-            return Err(CoreError::Busy);
-        }
-        held.asking.push(person.clone());
+        let same = held
+            .asking
+            .iter()
+            .find(|one| one.person == *person && one.id == id);
+        let aside = if let Some(one) = same {
+            Arc::clone(&one.aside)
+        } else {
+            let of_theirs = held.asking.iter().filter(|one| one.person == *person);
+            if of_theirs.count() >= AT_ONCE {
+                return Err(CoreError::Busy);
+            }
+            let aside = Arc::default();
+            held.asking.push(Pending {
+                person: person.clone(),
+                id: id.to_owned(),
+                aside: Arc::clone(&aside),
+            });
+            aside
+        };
         drop(held);
-        Ok(Asking {
-            inner: self,
-            person,
-        })
+        Ok(Asking { inner: self, aside })
     }
 
     /// Makes the copy, asks it and hears it to the end.

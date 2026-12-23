@@ -1224,13 +1224,13 @@ screens.push(
     { name: 'tabelas', path: 'tabelas/nina', prepare: (page: Page) => expect(page.getByRole('link', { name: /Gastos da casa/ })).toBeVisible() },
     { name: 'tabela', path: 'tabela/gastos', prepare: (page: Page) => expect(page.getByRole('cell', { name: 'Internet' })).toBeVisible() },
   ].flatMap((screen): Screen[] => {
-    const shown = { ...screen, path: `/?scene=inside#/${screen.path}`, setup: atDrawingHour }
+    const shown = { ...screen, path: `/?scene=inside#/${screen.path}`, setup: atCareHour }
     return [shown, { ...shown, name: `celular-${screen.name}`, size: phone }]
   }),
   ...[
     { name: 'tablet-conversa-modelo', prepare: modelList },
     { name: 'tablet-bot-detalhes', prepare: botDetails },
-  ].map((screen): Screen => ({ ...screen, path: '/?scene=inside#/conversa/dentista', setup: atDrawingHour, size: tablet })),
+  ].map((screen): Screen => ({ ...screen, path: '/?scene=inside#/conversa/dentista', setup: atCareHour, size: tablet })),
 )
 
 /** Takes the picture of what is on the page and finds what is wrong with it. */

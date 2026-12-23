@@ -76,6 +76,12 @@ async fn a_question_apart_reads_the_conversation_and_stays_out_of_it() -> Result
     }
     let heard = answers[&one].as_str().context("no answer")?;
     assert!(heard.contains("qual a cor"), "{heard}");
+    // Sent again, as after a connection that fell, it has the same answer and is not asked anew.
+    let again = team
+        .tab
+        .reply_to(ask("outra coisa", &first), "aside")
+        .await?;
+    assert_eq!(again["text"], heard);
     let again = team.running.tab().await?;
     let listed = again.workspace["conversations"].as_array().map(Vec::len);
     assert_eq!(listed, Some(1));

@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { askApart, inMenu, nameButton, openModels } from './conversationMenu'
 import { Server, workspace } from './imitated'
 import { problemsOf } from './problems'
-import { composer } from './steer'
+import { composer, say } from './steer'
 import { makeTable } from './tables'
 import { chooseIn, messageOf } from './talk'
 
@@ -206,16 +206,49 @@ test('a table of a bot is read, gets a row and a new table is made', async ({ pa
   expect(problems).toEqual([])
 })
 
-test('the details of a bot close when it is removed elsewhere', async ({ page }) => {
+const alone = { ...workspace, conversations: [{ id: 'c1', title: 'Carrinho vazio', agentIds: ['nina'], latest: 'Ontem' }] }
+
+/** Opens a conversation of one bot on a server the test speaks for. */
+async function withOne(page: Page): Promise<Server> {
   const server = await Server.on(page)
   await page.goto('/#/conversas')
-  await server.welcome({ ...workspace, conversations: [{ id: 'c1', title: 'Carrinho vazio', agentIds: ['nina'], latest: 'Ontem' }] })
+  await server.welcome(alone)
   await page.goto('/#/conversa/c1')
   await server.next('open')
   server.tell({
     type: 'conversation',
     conversation: { id: 'c1', title: 'Carrinho vazio', agentIds: ['nina'], messages: [], hasOlder: false, activities: [] },
   })
+  return server
+}
+
+test('a question apart cut by the network is sent again and answered once', async ({ page }) => {
+  const server = await withOne(page)
+  const aside = await askApart(page, 'E amanhã?')
+  const asked = await server.next('askApart')
+  await server.drop()
+  await server.welcome(alone)
+  const again = await server.reply('askApart', { aside: { agentId: 'nina', text: 'Amanhã também.' } })
+  expect(again.id).toBe(asked.id)
+  await expect(aside.getByText('Amanhã também.')).toBeVisible()
+  await expect(aside.getByRole('button', { name: 'Pôr na conversa' })).toHaveCount(1)
+})
+
+test('a conversation that keeps nothing has no name to open and nothing to pin', async ({ page }) => {
+  const problems = problemsOf(page)
+  await page.goto('/?scene=still#/sobre')
+  await press(page, 'Começar uma')
+  await say(page, 'Que presente surpresa posso dar para o Caio?')
+  await expect(page.locator('article')).toHaveCount(2)
+  await expect(nameButton(page)).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Opções do que você disse' })).toHaveCount(0)
+  await press(page, 'Anexar arquivo')
+  await expect(page.getByRole('button', { name: 'Usar habilidade ou app' })).toBeVisible()
+  expect(problems).toEqual([])
+})
+
+test('the details of a bot close when it is removed elsewhere', async ({ page }) => {
+  const server = await withOne(page)
   await nameButton(page).click()
   await press(page, 'Detalhes de Nina')
   await expect(page.getByRole('link', { name: 'Avançado' })).toBeVisible()
