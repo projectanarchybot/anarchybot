@@ -1,0 +1,57 @@
+<script lang="ts">
+  import { useApp } from '../lib/app.svelte'
+  import { now } from '../lib/clock.svelte'
+  import { t } from '../lib/page-texts'
+  import type { Agent } from '../lib/protocol'
+  import { why } from '../lib/refusal'
+  import Alert from '../ui/Alert.svelte'
+  import RowMenu from '../ui/RowMenu.svelte'
+  import { untilAt } from './hours'
+  import RetireDialog from './RetireDialog.svelte'
+
+  type Props = { agent: Agent; main: boolean; onretired: () => void }
+  let { agent, main, onretired }: Props = $props()
+
+  const app = useApp()
+  const hidden = $derived(app.order.hidden?.includes(agent.id) === true)
+  let retiring = $state(false)
+  let failure = $state<string>()
+
+  function ask(command: Parameters<typeof app.ask>[0]) {
+    failure = undefined
+    app.ask(command).catch((error: unknown) => (failure = why(error)))
+  }
+
+  const items = $derived(
+    agent.retired
+      ? [{ name: t.care.bringBack, chosen: () => ask({ type: 'bringBack', agentId: agent.id }) }]
+      : [
+          agent.pausedUntil === undefined
+            ? { name: t.care.pauseTomorrow, chosen: () => ask({ type: 'pause', agentIds: [agent.id], until: untilAt('tomorrow', now()) }) }
+            : { name: t.care.resume, chosen: () => ask({ type: 'pause', agentIds: [agent.id] }) },
+          // The one the person talks to first is never out of the lists nor out of work.
+          ...(main
+            ? []
+            : [
+                {
+                  name: hidden ? t.care.showInList : t.care.hide,
+                  chosen: () => ask({ type: 'hide', agentIds: [agent.id], hidden: !hidden }),
+                },
+                { name: t.care.retireMenu, chosen: () => (retiring = true) },
+              ]),
+        ],
+  )
+</script>
+
+<RowMenu label={t.care.more} size={44} {items} />
+{#if failure}<Alert>{failure}</Alert>{/if}
+{#if retiring}
+  <RetireDialog
+    {agent}
+    onclose={() => (retiring = false)}
+    onretired={() => {
+      retiring = false
+      onretired()
+    }}
+  />
+{/if}

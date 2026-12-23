@@ -76,6 +76,8 @@ export function describe(
         title: (activity.down ? t.pill.serviceDown : activity.kept ? t.pill.keptForYou : t.pill.paused)(name),
         detail: t.pill.backAt(comingAt(activity.until, now())),
       }
+    case 'held':
+      return { title: t.pill.held(name), detail: t.pill.backAt(comingAt(activity.until, now())) }
     case 'failed': {
       const detail =
         activity.resetsAt === undefined

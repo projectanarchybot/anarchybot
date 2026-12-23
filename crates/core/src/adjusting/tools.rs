@@ -17,7 +17,7 @@ use serde_json::{Value, json};
 
 use super::{
     Level, Of, Setting,
-    apply::{AUTO, Current, KINDS, WAYS, switched},
+    apply::{ALL_BOTS, AUTO, Current, KINDS, WAYS, switched},
     placing::wanted_place,
 };
 use crate::{
@@ -410,7 +410,7 @@ impl Adjuster {
                 Ok(found.map(|agent| agent.profile.name).unwrap_or_default())
             }
             Setting::Flow => one_of(&["removed"]),
-            Setting::Pin => one_of(&["on", "off"]),
+            Setting::Pin | Setting::Pause | Setting::Hide => one_of(&["on", "off"]),
             Setting::Place => wanted_place(asked),
             Setting::TimeZone if lower == AUTO => Ok(lower),
             Setting::TimeZone => jiff::tz::TimeZone::get(asked)
@@ -439,6 +439,17 @@ impl Adjuster {
         let which = which.map(str::trim).filter(|which| !which.is_empty());
         if matches!(setting, Setting::Pin | Setting::Place) {
             return self.inner.placed_target(setting, of, which).await.map(Some);
+        }
+        if matches!(setting, Setting::Pause) && which.is_none_or(|which| which == ALL_BOTS) {
+            return Ok(Some(ALL_BOTS.to_owned()));
+        }
+        if matches!(setting, Setting::Pause | Setting::Hide) {
+            let which = which.ok_or(CoreError::Invalid("say which bot, by its name"))?;
+            let id = self.inner.bot_named(which).await?;
+            if setting == Setting::Hide && self.inner.is_main(&id).await? {
+                return Err(CoreError::Invalid("the main bot is never out of the lists"));
+            }
+            return Ok(Some(id.to_string()));
         }
         let named: Vec<(String, String, Option<String>)> = match setting {
             Setting::Notices => return Ok(which.map(str::to_lowercase)),

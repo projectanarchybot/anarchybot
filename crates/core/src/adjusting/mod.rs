@@ -86,6 +86,8 @@ settings! {
     Restart = "restart",
     Running = "running",
     BotDefaults = "bot_defaults",
+    Pause = "pause",
+    Hide = "hide",
 }
 
 /// What a setting is, for the tools and for the roles.
@@ -230,6 +232,18 @@ impl Setting {
             Self::Restart => on_screen("reiniciar restart"),
             Self::Running => on_screen("rodando segundo plano parar background running stop"),
             Self::BotDefaults => on_screen("padrão todos bots default every"),
+            Self::Pause => row(
+                Now,
+                Member,
+                "on|off; which: name of a bot, or all. on lasts until tomorrow 7:00",
+                "pausar pausa retomar parar bot pause resume",
+            ),
+            Self::Hide => row(
+                Now,
+                Viewer,
+                "on|off; which: name of a bot",
+                "esconder escondido mostrar lista bot hide hidden show list",
+            ),
         }
     }
 
@@ -250,6 +264,8 @@ impl Setting {
             (Self::Routine | Self::Automation, "off") => Level::Now,
             // Working without showing the plan first is looser.
             (Self::PlanFirst, "off") => Level::Shown,
+            // Work that was held starts again.
+            (Self::Pause, "off") => Level::Shown,
             _ => self.row().level,
         }
     }

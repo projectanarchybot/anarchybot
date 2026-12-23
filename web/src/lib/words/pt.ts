@@ -206,6 +206,8 @@ const pt = {
     waitReset: 'Esperar',
     backAt: (when: string) => `Volta ${when}`,
     paused: (name: string) => `${name} espera o limite`,
+    held: (name: string) => `${name} está em pausa`,
+    pausedLine: (when: string) => `Em pausa, volta ${when}`,
     keptForYou: (name: string) => `${name} espera: o que resta é seu`,
     serviceDown: (name: string) => `${name} espera o serviço voltar`,
     cancel: 'Cancelar',

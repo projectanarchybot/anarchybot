@@ -204,6 +204,8 @@ const en: Words = {
     waitReset: 'Wait',
     backAt: (when: string) => `Back ${when}`,
     paused: (name: string) => `${name} is waiting for the limit`,
+    held: (name: string) => `${name} is paused`,
+    pausedLine: (when: string) => `Paused, back ${when}`,
     keptForYou: (name: string) => `${name} is waiting: what is left is yours`,
     serviceDown: (name: string) => `${name} is waiting for the service to come back`,
     cancel: 'Cancel',

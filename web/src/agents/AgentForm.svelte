@@ -30,6 +30,7 @@
   import ToolList from './ToolList.svelte'
   import { TALKS, talkOf, type Talk } from './talk'
   import TalkPicker from './TalkPicker.svelte'
+  import BotMore from '../care/BotMore.svelte'
 
   /** The page shows one form per agent, made again for another one. */
   type Props = { workspace: Workspace; agentId: string; suggestedName?: string }
@@ -162,7 +163,10 @@
         <IconButton icon={more.arrowLeft} label={t.back} size={44} iconSize={20} href={back} />
         <!-- A phone says the name under the header, beside the face. -->
         {#if narrow.current}<span class="flex-1"></span>{:else}<h1 class="min-w-0 flex-1 truncate text-18 font-semibold">{saved?.name || t.form.newAgent}</h1>{/if}
-        {#if app.participates && !isNew}{@render talkTo()}{/if}
+        {#if app.participates && !isNew}
+          {@render talkTo()}
+          <BotMore {agent} main={assistant} onretired={() => location.replace(app.advanced ? AGENTS : CHATS)} />
+        {/if}
         {#if app.participates && narrow.current}{@render saveButton()}{/if}
       </header>
       {#if !isNew}<MadeTabs {agentId} shown="profile" />{/if}

@@ -40,6 +40,9 @@
       { name: t.board.up, to: moves.up, pins: false },
       { name: t.board.down, to: moves.down, pins: false },
     ].flatMap(({ name, to, pins }) => (to ? [{ name, chosen: () => move(to, pins) }] : []))
+    if (kind === 'bot' && app.participates) {
+      items = [...items, { name: t.care.hide, chosen: () => void app.ask({ type: 'hide', agentIds: [id], hidden: true }) }]
+    }
   }
 
   /** Beside the icon of the bar, or under the button of a line, and always whole on screen. */
