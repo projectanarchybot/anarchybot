@@ -111,10 +111,10 @@ pub(crate) async fn run(limit: Option<Duration>) -> Result<()> {
     }
     taken(&profiles, "four pages").await?;
     // On a screen of twice as many points, where a far line is given lighter pictures.
-    for round_trip in [0, FAR[2]] {
+    for (round_trip, showing) in [(0, "Moving"), (FAR[2], "Detailed")] {
         let via = delayed(tab.host(), Duration::from_millis(round_trip / 2)).await?;
         let mut watching = tab.watch_via(&via, "measured").await?;
-        held(&mut watching, "Moving").await?;
+        held(&mut watching, showing).await?;
         let size = json!({"type": "size", "width": 800, "height": 600, "scale": 2});
         watching.say(size).await?;
         let name = format!("detailed, {round_trip} ms away");
