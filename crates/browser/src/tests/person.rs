@@ -343,46 +343,55 @@ async fn bots_of_one_profile_share_its_cookies_and_a_private_one_is_not_shown() 
     Ok(())
 }
 
-/// Temporary: which way of waking a rested window has it drawing again.
+/// Temporary: the flow of the screen, several times over, with and without the window shown anew.
+fn pixels(jpeg: &[u8]) -> Option<(u16, u16)> {
+    let at = jpeg
+        .windows(2)
+        .position(|two| two[0] == 0xff && (two[1] == 0xc0 || two[1] == 0xc2))?;
+    let number = |from: usize| Some(u16::from_be_bytes([*jpeg.get(from)?, *jpeg.get(from + 1)?]));
+    Some((number(at + 7)?, number(at + 5)?))
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn probe_waking() -> Result<()> {
     let ground = shop().await?;
     ground.open("nina", "/").await?;
-    let page = page_of(&ground)?;
+    let window = ground.browsers.window("with-nina");
     let mut report = String::new();
-    for way in ["none", "focus", "front", "window", "all"] {
-        if way != "none" {
-            page.rest(true);
-        }
-        sleep(Duration::from_millis(700)).await;
-        let active = json!({"state": "active"});
-        let focus = json!({"enabled": true});
-        if way == "focus" || way == "all" {
-            page.call("Emulation.setFocusEmulationEnabled", focus)
-                .await?;
-        }
-        if way != "none" {
-            page.call("Page.setWebLifecycleState", active).await?;
-        }
-        if way == "front" || way == "all" {
-            page.call("Page.bringToFront", json!({})).await?;
-        }
-        if way == "window" || way == "all" {
-            let window = page.call("Browser.getWindowForTarget", json!({})).await?;
+    for (round, rested) in [6000, 6000, 700, 6000, 6000, 700, 6000, 6000]
+        .into_iter()
+        .enumerate()
+    {
+        let shown_anew = round % 2 == 1;
+        window.rest("nina");
+        sleep(Duration::from_millis(rested)).await;
+        let mut viewer = looking(&ground).await;
+        let page = page_of(&ground)?;
+        if shown_anew {
+            let found = page.call("Browser.getWindowForTarget", json!({})).await?;
             for state in ["minimized", "normal"] {
-                let bounds = json!({"windowId": window["windowId"],
+                let bounds = json!({"windowId": found["windowId"],
                     "bounds": {"windowState": state}});
                 page.call("Browser.setWindowBounds", bounds).await?;
-                sleep(Duration::from_millis(200)).await;
             }
         }
-        sleep(Duration::from_millis(700)).await;
-        let ask = "requestAnimationFrame(() => document.body.dataset.raf = 'yes'); ''";
-        run_script(&ground, ask).await?;
-        sleep(Duration::from_millis(700)).await;
-        let drew = run_script(&ground, "document.body.dataset.raf ?? 'no'").await?;
-        run_script(&ground, "delete document.body.dataset.raf; ''").await?;
-        let seen = run_script(&ground, VISIBILITY).await?;
+        let width = 690 + u32::try_from(round)?;
+        viewer
+            .resize(crate::page::Size {
+                width,
+                height: 500,
+                scale: 1.0,
+            })
+            .await;
+        let mut last = None;
+        let mut frames = 0;
+        while let Ok(seen) = timeout(Duration::from_secs(2), viewer.next()).await {
+            if let Seen::Frame(frame) = seen {
+                viewer.received(&frame);
+                last = pixels(&frame.jpeg);
+                frames += 1;
+            }
+        }
         let started = tokio::time::Instant::now();
         let moved = json!({"type": "mouseMoved", "x": 5, "y": 5});
         let moved = timeout(
@@ -390,13 +399,13 @@ async fn probe_waking() -> Result<()> {
             page.call("Input.dispatchMouseEvent", moved),
         )
         .await;
+        let seen = run_script(&ground, "document.visibilityState + ' ' + innerWidth").await?;
         report += &format!(
-            "\n{way}: {seen} drew={drew} moved={} in {:?}",
+            "\nround {round} rested={rested} anew={shown_anew}: {seen} frames={frames} \
+             last={last:?} moved={} in {:?}",
             moved.is_ok(),
             started.elapsed()
         );
-        page.rest(false);
-        sleep(Duration::from_millis(700)).await;
     }
     bail!("{report}")
 }
