@@ -14,7 +14,7 @@ mod git;
 mod patch;
 
 use std::{
-    collections::{BTreeMap, HashMap},
+    collections::{BTreeMap, HashMap, HashSet},
     fs, io,
     path::{Path, PathBuf},
     sync::{Arc, Mutex, PoisonError},
@@ -215,17 +215,17 @@ impl Inner {
         };
         let Snapshot { git, index, tree } = before;
         let after = git.add_all().await?;
-        let mut files: BTreeMap<String, Option<(u32, String)>> = git
-            .differences(&tree, &after)
-            .await?
+        let later = git.differences(&tree, &after).await?;
+        let early = git.differences(&index, &tree).await?;
+        let early = since_it_began(early, &later, |path| {
+            touched_since(&git.root().join(path), watch.started)
+        });
+        // Of a file in both, what the index says is how it was before.
+        let files: BTreeMap<String, Option<(u32, String)>> = later
             .into_iter()
-            .map(|Entry { path, before }| (path, before))
+            .chain(early)
+            .map(|entry| (entry.path, entry.before))
             .collect();
-        for Entry { path, before } in git.differences(&index, &tree).await? {
-            if touched_since(&git.root().join(&path), watch.started) {
-                files.insert(path, before);
-            }
-        }
         if files.is_empty() {
             return Ok(true);
         }
@@ -352,6 +352,28 @@ async fn snapshot(
     Ok(Snapshot { git, index, tree })
 }
 
+/// Of what already differed in the first snapshot, what the turn did. Not every system dates a
+/// change of name: a new file with what one that just went away had is that one.
+fn since_it_began(
+    differed: Vec<Entry>,
+    later: &[Entry],
+    touched: impl Fn(&str) -> bool,
+) -> Vec<Entry> {
+    let (mut found, rest): (Vec<_>, Vec<_>) =
+        differed.into_iter().partition(|entry| touched(&entry.path));
+    let gone: HashSet<String> = found
+        .iter()
+        .chain(later)
+        .filter(|entry| entry.after.is_none())
+        .filter_map(|entry| Some(entry.before.as_ref()?.1.clone()))
+        .collect();
+    let renamed = |entry: &Entry| {
+        entry.before.is_none() && entry.after.as_ref().is_some_and(|id| gone.contains(id))
+    };
+    found.extend(rest.into_iter().filter(renamed));
+    found
+}
+
 /// Whether a file, or its absence, is from after `since`.
 fn touched_since(path: &Path, since: SystemTime) -> bool {
     let changed = |path: &Path| files::changed_at(&fs::symlink_metadata(path).ok()?);
@@ -376,4 +398,37 @@ fn logged<T>(result: Result<T, CoreError>) -> Option<T> {
 fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     // Nothing done under these locks can panic halfway.
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn entry(path: &str, before: Option<&str>, after: Option<&str>) -> Entry {
+        Entry {
+            path: path.to_owned(),
+            before: before.map(|id| (0o100_644, id.to_owned())),
+            after: after.map(str::to_owned),
+        }
+    }
+
+    #[test]
+    fn a_new_name_is_of_the_turn_even_when_its_time_is_old() {
+        let differed = vec![
+            entry("mine", None, Some("a")),
+            entry("old", Some("b"), None),
+            entry("renamed", None, Some("b")),
+            entry("written", Some("c"), Some("d")),
+            entry("seen under both names", None, Some("e")),
+        ];
+        let later = [entry("went after", Some("e"), None)];
+
+        let found = since_it_began(differed, &later, |path| ["old", "written"].contains(&path));
+
+        let paths: Vec<_> = found.iter().map(|entry| entry.path.as_str()).collect();
+        assert_eq!(
+            paths,
+            ["old", "written", "renamed", "seen under both names"]
+        );
+    }
 }
