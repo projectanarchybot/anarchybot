@@ -14,7 +14,7 @@ const skill = (name: string, about: string): ShownSkill => ({ name, about, text:
 
 const DORA: ShownBot = {
   name: 'Dora',
-  role: 'Desenha as telas',
+  role: 'Casa e compras',
   shape: 'shield',
   color: 'pink',
   way: 'Fala com calma e mostra um exemplo antes de explicar.',
