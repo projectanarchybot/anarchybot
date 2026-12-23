@@ -110,6 +110,7 @@ dependencies = [
  "sysinfo",
  "tempfile",
  "tokio",
+ "win32job",
 ]
 
 [[package]]

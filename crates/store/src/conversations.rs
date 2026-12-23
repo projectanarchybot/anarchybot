@@ -1,4 +1,4 @@
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, OptionalExtension, params, types::Type};
 
 use crate::{
     AgentId, Attachment, Chosen, Conversation, ConversationId, ConversationSummary, Engine,
@@ -182,7 +182,12 @@ impl Store {
         self.read(move |connection| {
             let sql = "SELECT m.id, m.agent_id, m.at, m.text, t.id IS NOT NULL, m.seq, m.routine,
                     m.answered_by, m.answered_why, m.read_by, m.switched_to, m.switched_why,
-                    m.person_id, m.automation
+                    m.person_id, m.automation,
+                    (SELECT json_group_array(json_object('id', a.id, 'setting', a.setting,
+                            'name', a.name, 'before', a.before, 'after', a.after, 'undone',
+                            json(iif(a.undone_at IS NULL, 'false', 'true'))))
+                        FROM (SELECT * FROM adjustments WHERE message = m.seq
+                            ORDER BY at, id) a)
                 FROM messages m LEFT JOIN turns t
                     ON t.conversation_id = m.conversation_id AND t.state = 'running'
                     AND t.answer = m.seq
@@ -220,6 +225,11 @@ impl Store {
                     switched: switched(row.get(10)?, row.get(11)?),
                     asked: team::asked_by(connection, seq)?,
                     by: row.get(12)?,
+                    adjustments: serde_json::from_str(&row.get::<_, String>(14)?).map_err(
+                        |error| {
+                            rusqlite::Error::FromSqlConversionFailure(14, Type::Text, error.into())
+                        },
+                    )?,
                 });
             }
             messages.reverse();

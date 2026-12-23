@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { lineOf } from './adjusted'
   import { SvelteSet } from 'svelte/reactivity'
   import { useApp } from '../lib/app.svelte'
   import { Asking } from '../lib/asking.svelte'
@@ -30,9 +31,9 @@
   const several = $derived(new Set(requests.map((one) => one.agentId)).size > 1)
   const rows = $derived(
     requests.map(({ approval, agentId }) => {
-      const { id, kind, target, command, reason } = approval
+      const { id, kind, target, command, reason, change } = approval
       const out = sends(approval)
-      const line = command ?? (out ? (reason ?? target) : target)
+      const line = change ? lineOf(change) : (command ?? (out ? (reason ?? target) : target))
       const shown = lines[id]
       const icon: IconSource = out ? 'send' : kind === 'web' ? 'globe' : kind === 'command' ? 'squareTerminal' : 'hand'
       return {

@@ -7,7 +7,7 @@ use anarchy_platform::files;
 use anarchy_store::{MessageId, Step, StepKind, StepStatus};
 use anarchy_tools::text::clean;
 
-use crate::{Event, agent_browser, log, policy::resolve, turn::Draft};
+use crate::{Event, adjusting, agent_browser, log, policy::resolve, turn::Draft};
 
 /// Characters kept of what a step was about.
 const LONGEST_TARGET: usize = 500;
@@ -16,7 +16,7 @@ impl Draft<'_> {
     pub(crate) async fn begin_step(&mut self, call: &ToolCall) {
         let step = Step {
             id: call.id.clone(),
-            kind: kind_of(&call.action),
+            kind: kind_of(call),
             target: cut(&self.step_target(call)),
             status: StepStatus::Running,
             took_ms: None,
@@ -93,8 +93,10 @@ impl Draft<'_> {
     }
 }
 
-pub(crate) fn kind_of(action: &Action) -> StepKind {
-    match action {
+pub(crate) fn kind_of(call: &ToolCall) -> StepKind {
+    match &call.action {
+        // Its request is shown as a change, before and after.
+        Action::Outside { .. } if call.tool == adjusting::CHANGE => StepKind::Adjust,
         Action::Read { .. } => StepKind::Read,
         Action::Search { .. } => StepKind::Search,
         Action::Write { .. } => StepKind::Edit,

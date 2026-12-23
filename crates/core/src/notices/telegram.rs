@@ -101,6 +101,10 @@ fn new_code() -> Result<Code, CoreError> {
 pub(super) fn asked_for(asked: &Asked) -> String {
     let approval = &asked.approval;
     let text = approval.command.as_ref().unwrap_or(&approval.target);
+    visible(text)
+}
+
+pub(super) fn visible(text: &str) -> String {
     text.chars().fold(String::new(), |mut shown, c| {
         if is_hidden(c) {
             shown.push_str(&format!("<U+{:04X}>", u32::from(c)));
@@ -422,6 +426,7 @@ impl Inner {
                     text: text.to_owned(),
                     by: None,
                 };
+                self.devices.spoke(conversation_id.clone(), None);
                 self.send(conversation_id, accepted(request)?).await.is_ok()
             }
             None => false,
@@ -449,8 +454,8 @@ impl Inner {
         });
         let (text, buttons) = match (&notice.approval_id, notice.kind) {
             (Some(approval_id), Kind::Request) => {
-                let (text, whole) = request_text(&notice.who, &notice.about, language);
                 let words = words::of(language);
+                let (text, whole) = request_text(&notice.who, &notice.about_in(words), language);
                 let buttons = if whole {
                     let ways = self.store.ways_asked(approval_id.clone()).await?;
                     request_buttons(approval_id, &ways, words)
@@ -554,7 +559,12 @@ impl Inner {
             Some(Answer::Expired) | None => words.expired,
         };
         let who = self.agent_name(&asked.agent_id).await?;
-        let (text, _) = request_text(&who, &asked_for(asked), language);
+        let about = asked
+            .approval
+            .change
+            .as_ref()
+            .map_or_else(|| asked_for(asked), |change| visible(&words.change(change)));
+        let (text, _) = request_text(&who, &about, language);
         let text = within_limit(format!("{verdict}\n\n{text}"));
         for message_id in messages {
             if let Err(error) = bot.edit(chat, message_id, &text).await {

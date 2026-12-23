@@ -22,6 +22,7 @@ import {
   type Upload,
   type Keep,
   type Sound,
+  type Look,
 } from './protocol'
 import { remembered } from './storage'
 
@@ -75,6 +76,8 @@ export class LiveServer implements Connection {
   #me: Me | undefined
   /** The conversation on screen while the tab is visible, said again on every new connection. */
   #watched: string | undefined
+  /** How this browser looks, said again on every new connection. */
+  #look: Look | undefined
   /** The project this tab shows, asked for again on every new connection. */
   #projectId = remembered.read(PROJECT_KEY)
   #failures = 0
@@ -154,6 +157,15 @@ export class LiveServer implements Connection {
     this.#write({ type: 'watching', conversationId: this.#watched, request: ++this.#requests })
   }
 
+  device(look: Look): void {
+    this.#look = look
+    this.#writeLook()
+  }
+
+  #writeLook(): void {
+    if (this.#look) this.#write({ type: 'setDevice', look: this.#look, request: ++this.#requests })
+  }
+
   send(conversationId: string, { id, text }: Message): void {
     this.#command({ type: 'send', conversationId, message: { id, text } })
   }
@@ -207,6 +219,7 @@ export class LiveServer implements Connection {
     this.#socket = socket
     socket.onopen = () => {
       this.#write({ type: 'start', run: this.#run, projectId: this.#projectId, zone: Intl.DateTimeFormat().resolvedOptions().timeZone, open: [...this.#shown].map(([id, seq]) => ({ id, seq })) })
+      this.#writeLook()
       if (this.#watched !== undefined) this.#writeWatched()
       for (const { frame } of this.#waiting.values()) this.#write(frame)
     }
@@ -328,7 +341,7 @@ export class LiveServer implements Connection {
         this.#hearsAttached = frame.workspace.voice === 'on'
       }
       else if (frame.type === 'removed') this.#shown.delete(frame.conversationId)
-      else this.#shown.set(frame.conversationId, frame.seq)
+      else if (frame.type !== 'appearance') this.#shown.set(frame.conversationId, frame.seq)
       this.#emit(frame.type === 'workspace' && this.#me ? { ...frame, workspace: { ...frame.workspace, me: this.#me } } : frame)
     }
   }

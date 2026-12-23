@@ -125,6 +125,8 @@ const signingIn = async (page: Page) => {
   await expect(page.getByRole('dialog')).toContainText('contas.example.com')
 }
 
+const adjustmentsLoaded = async (page: Page) => expect(page.getByRole('button', { name: 'Abrir: Conta de e-mail' })).toBeVisible()
+
 const stepsLoaded = async (page: Page) => expect(page.getByRole('heading', { name: 'Quem vai estar com você?' })).toBeVisible()
 
 const choosingHelpers = async (page: Page) => {
@@ -373,6 +375,25 @@ const screens: Screen[] = [
   { name: 'fluxo-proposto', path: '/?scene=still#/fluxos/semana', prepare: appears('textbox', 'Nome do fluxo') },
   { name: 'celular-fluxo-proposto', path: '/?scene=still#/fluxos/semana', size: phone, prepare: appears('textbox', 'Nome do fluxo') },
   { name: 'conversa', path: '/?scene=still#/conversas' },
+  // The whole of it, as the drawing has it, and what a window shows of it.
+  { name: 'ajustes', path: '/?scene=still#/conversa/ajustes', size: { width: 1440, height: 1700 }, prepare: adjustmentsLoaded },
+  { name: 'celular-ajustes', path: '/?scene=still#/conversa/ajustes', size: { width: 390, height: 1900 }, prepare: adjustmentsLoaded },
+  { name: 'celular-ajustes-fim', path: '/?scene=still#/conversa/ajustes', size: phone, prepare: adjustmentsLoaded },
+  // The main pages with the letters at their two larger sizes.
+  ...['large', 'larger'].flatMap((letters) =>
+    [
+      { name: 'inicio', path: '/?scene=still' },
+      { name: 'conversa', path: '/?scene=still#/conversa/pix' },
+      { name: 'ajustes', path: '/?scene=still#/conversa/ajustes' },
+      { name: 'configuracoes', path: '/?scene=still#/configuracoes' },
+    ].flatMap((screen) => {
+      const setup = (page: Page) => page.addInitScript((size) => localStorage.setItem('letters', size), letters)
+      return [
+        { ...screen, name: `letras-${letters}-${screen.name}`, setup },
+        { ...screen, name: `letras-${letters}-celular-${screen.name}`, size: phone, setup },
+      ]
+    }),
+  ),
   ...conversationMenu(''),
   ...conversationMenu('tablet-', tablet),
   ...conversationMenu('celular-', phone),

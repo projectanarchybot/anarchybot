@@ -96,8 +96,8 @@ export class RealServer {
 
   async remove(): Promise<void> {
     await this.stop('SIGKILL')
-    // Windows holds a program for some seconds after it was killed, when it had only begun.
-    await rm(this.home, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
+    // Windows holds a folder for a moment after the processes in it were killed.
+    await rm(this.home, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 })
   }
 }
 
@@ -116,6 +116,14 @@ export async function enter(page: Page, server: RealServer): Promise<void> {
   await page.getByRole('switch', { name: 'Modo avançado' }).check()
   await expect(page.getByRole('link', { name: 'Bots' })).toBeVisible()
   await page.goto(`${new URL(server.link).origin}/#/conversas`)
+}
+
+/** The first use, up to the main bot, `Lia`, with nobody else chosen. */
+export async function meetAssistant(page: Page, server: RealServer): Promise<void> {
+  await page.goto(server.link)
+  await page.getByRole('textbox', { name: 'Nome', exact: true }).fill('Lia')
+  await page.getByRole('button', { name: 'Continuar' }).click()
+  await page.getByRole('button', { name: 'Escolher depois' }).click()
 }
 
 export const composer = (page: Page) => page.getByRole('textbox', { name: 'Peça, anote ou pergunte' })

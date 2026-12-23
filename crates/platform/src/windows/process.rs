@@ -12,6 +12,7 @@ use std::{
 
 use process_wrap::tokio::{ChildWrapper, CommandWrap, CreationFlags, JobObject, KillOnDrop};
 use tokio::process::{ChildStderr, ChildStdin, ChildStdout, Command};
+use win32job::{ExtendedLimitInfo, Job};
 
 /// A console of its own that nobody sees: what is typed into the window of the server, Ctrl+C
 /// included, does not reach it.
@@ -95,6 +96,23 @@ pub fn helper(command: Command) -> io::Result<(Helper, ChildStdin, ChildStdout)>
 /// Keeps a program from opening a window of its own, which it would when the server has none.
 pub fn without_window(command: &mut Command) {
     command.creation_flags(CREATE_NO_WINDOW);
+}
+
+/// Has Windows end with this program everything it starts from now on, however it ends. One killed
+/// while it starts another would leave that one stopped for good, holding its files, because a
+/// [`Tree`] is only put in its job after it exists.
+///
+/// # Errors
+///
+/// Fails when Windows refuses the job.
+pub fn end_all_with_this() -> io::Result<()> {
+    let mut ends_all = ExtendedLimitInfo::new();
+    ends_all.limit_kill_on_job_close();
+    let job = Job::create_with_limit_info(&ends_all).map_err(io::Error::other)?;
+    job.assign_current_process().map_err(io::Error::other)?;
+    // Closed by Windows, when this program is no more.
+    let _ = job.into_handle();
+    Ok(())
 }
 
 /// Starts a program that goes on after this one: no window, no console of this one, nothing typed

@@ -148,7 +148,7 @@
     flex-direction: column;
     gap: 10px;
     min-width: 0;
-    font-size: 15px;
+    font-size: calc(15px * var(--letters, 1));
     line-height: 23px;
     overflow-wrap: anywhere;
   }
@@ -157,7 +157,7 @@
   h4,
   h5,
   h6 {
-    font-size: 16px;
+    font-size: calc(16px * var(--letters, 1));
     font-weight: 600;
   }
 
@@ -180,7 +180,7 @@
     border-radius: 6px;
     background: var(--field);
     font-family: var(--font-mono);
-    font-size: 13px;
+    font-size: calc(13px * var(--letters, 1));
   }
 
   pre {
@@ -231,7 +231,7 @@
 
   table {
     min-width: 100%;
-    font-size: 14px;
+    font-size: calc(14px * var(--letters, 1));
     line-height: 20px;
   }
 

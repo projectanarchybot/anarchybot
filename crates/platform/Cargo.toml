@@ -17,10 +17,12 @@ nix = { workspace = true, features = ["fs"] }
 interprocess = { version = "2", default-features = false }
 # Gives the plain `C:\` form of a canonical path, which programs and people understand.
 dunce = "1"
-# Puts a child in a Job Object before it runs, which needs `unsafe` to do by hand.
 # Free room on the disks and the memory of the machine.
 sysinfo = { workspace = true, features = ["disk", "system"] }
+# Puts a child in a Job Object before it runs, which needs `unsafe` to do by hand.
 process-wrap = { version = "11", default-features = false, features = ["creation-flags", "job-object", "kill-on-drop", "tokio1"] }
+# Puts the program itself in one.
+win32job.workspace = true
 
 [dev-dependencies]
 anyhow.workspace = true

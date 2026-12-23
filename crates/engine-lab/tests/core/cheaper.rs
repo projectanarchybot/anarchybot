@@ -3,7 +3,7 @@
 
 use std::{collections::HashSet, time::Duration};
 
-use anarchy_store::{PageDraft, PageId, PersonId, Place, RoutinePlan, TurnState, When};
+use anarchy_store::{PageDraft, PageId, PersonId, Place, RoutinePlan, StepKind, TurnState, When};
 use engine_lab::Team;
 use rusqlite::Connection;
 use serde_json::json;
@@ -155,6 +155,27 @@ async fn one_routine_that_fails_does_not_take_the_others() -> Result<()> {
     let ended = outcomes(&team).await?;
     assert_eq!(ended[0], done("a", "um"));
     assert_eq!(ended[1].1, TurnState::Failed, "{ended:?}");
+    Ok(())
+}
+
+#[tokio::test]
+async fn routines_answered_together_change_no_setting() -> Result<()> {
+    let (team, new) = started().await?;
+    let change = json!({"what": "mode", "to": "complete"});
+    let task = format!("tool settings_change {change}");
+    let plans = [
+        at_noon(&new.agent_id, "a", "echo um"),
+        at_noon(&new.agent_id, "b", &task),
+    ];
+    let mut events = team.core.watch();
+
+    run_at_once(&team, &plans).await?;
+
+    // Put to run by itself, where no message of a person asked for it either.
+    let asked = asked_of_person(&mut events).await?;
+    assert_eq!(asked.kind, StepKind::Adjust);
+    assert!(team.core.modes().await?.iter().all(|one| !one.advanced));
+    assert_eq!(joined_turns(&team)?, 0);
     Ok(())
 }
 
