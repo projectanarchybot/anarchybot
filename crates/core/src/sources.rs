@@ -7,8 +7,7 @@ use anarchy_store::{
 use jiff::tz::TimeZone;
 
 use crate::{
-    Core, CoreError, Event, Inner, calendar::CalendarEvent, items::schedule, log,
-    mail::reading::MailHead,
+    Core, CoreError, Event, Inner, calendar::CalendarEvent, items::schedule, log, mail::MailHead,
 };
 
 impl Core {
