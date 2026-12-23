@@ -74,7 +74,7 @@ impl Store {
             let Some((conversation_id, agent_id)) = taken else {
                 return Ok(None);
             };
-            Ok(resting(connection, conversation_id, agent_id, at, late)?)
+            resting(connection, conversation_id, agent_id, at, late)
         };
         self.writer.write(change).await
     }
@@ -134,7 +134,7 @@ fn resting(
     agent_id: AgentId,
     at: i64,
     late: i64,
-) -> rusqlite::Result<Option<Resting>> {
+) -> Result<Option<Resting>, StoreError> {
     let sql = format!(
         "SELECT session, account, {} FROM sessions s
             WHERE conversation_id = ?1 AND agent_id = ?2 AND engine = ?3 AND session <> ''
