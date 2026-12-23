@@ -8,6 +8,7 @@ import {
   type Answer,
   type AnsweredRequest,
   type Attachment,
+  type CallListener,
   type Chosen,
   type Connection,
   type Conversation,
@@ -61,6 +62,7 @@ import {
 import { askingConversations, askingWorkspace, dayConversations, dayHome, dayWorkspace } from './day'
 import { boardItems, boardWorkspace, crowdItems, DemoBoard } from './board'
 import { DemoBrowser } from './browser'
+import { callConversation, DemoCall, type CallScene } from './call'
 import { DemoDesk } from './desk'
 import { DemoMemory } from './memory'
 import { asViewer, DemoPeople } from './people'
@@ -146,8 +148,11 @@ export class DemoServer implements Connection {
   /** Recordings kept for conversations that do not exist yet. */
   #kept = new Map<string, Attachment[]>()
 
-  constructor(scene: Scene, voice?: VoiceStart) {
+  #call: DemoCall | undefined
+
+  constructor(scene: Scene, voice?: VoiceStart, call?: CallScene) {
     this.#scene = scene
+    if (call) this.#call = new DemoCall(call)
     if (voice) this.#voice = new DemoVoice(voice, (voice) => this.#setWorkspace({ voice }))
     const shownFirst = scene === 'states' ? states : scene === 'limits' ? limits : undefined
     const list = shownFirst
@@ -210,9 +215,25 @@ export class DemoServer implements Connection {
     this.#elsewhere.clear()
   }
 
+  onCall(listener?: CallListener): void {
+    this.#call?.listen(listener)
+  }
+
+  /** What is said to the demo is not heard. */
+  callSound(): void {}
+
   start(onEvent: (event: ServerEvent) => void): void {
     this.#emit = onEvent
-    if (this.#voice) this.#workspace = { ...this.#workspace, voice: this.#voice.ask('voice').state === 'on' ? 'on' : 'off' }
+    if (this.#voice) {
+      const { state, parts } = this.#voice.ask('voice')
+      const calls = parts.some((part) => part.kind === 'live' && part.there) || undefined
+      this.#workspace = { ...this.#workspace, voice: state === 'on' ? 'on' : 'off', calls }
+    }
+    if (this.#call) {
+      this.#conversations.set(callConversation.id, callConversation)
+      const { id, title, agentIds } = callConversation
+      this.#workspace = { ...this.#workspace, conversations: [{ id, title, agentIds, latest: title }, ...this.#workspace.conversations] }
+    }
     onEvent({ type: 'workspace', workspace: this.#workspace })
     if (this.#scene === 'offline') onEvent({ type: 'link', link: { state: 'offline', retryAt: Date.now() + 3000 } })
   }
@@ -236,6 +257,12 @@ export class DemoServer implements Connection {
       case 'voiceCancel':
       case 'voiceRemove':
         return this.#voice?.ask(question.type)
+      case 'callStart':
+      case 'callBack':
+      case 'callHangUp':
+      case 'callPlayed':
+      case 'callCardShown':
+        return this.#call?.ask(question.type)
       case 'older':
         return olderThan(question.before, question.until)
       case 'search':

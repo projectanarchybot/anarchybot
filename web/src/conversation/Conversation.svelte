@@ -1,5 +1,5 @@
 <script module lang="ts">
-  import { later } from '../lib/lazy'
+  import { later, lazy } from '../lib/lazy'
 
   const attachmentsSheet = later(() => import('./AttachmentsSheet.svelte'))
   const changesDrawer = later(() => import('./ChangesDrawer.svelte'))
@@ -9,18 +9,25 @@
   const stopRun = later(() => import('../flows/StopRun.svelte'))
   // Only while two or more requests wait.
   const joinedRequests = later(() => import('./JoinedRequests.svelte'))
+  // Only where there is a call, or one was made.
+  const callPart = later(() => import('../calls/session.svelte'))
+  const callBar = later(() => import('../calls/CallBar.svelte'))
+  const callCard = later(() => import('../calls/CallCard.svelte'))
+  const voiceDialog = lazy(() => import('../voice/VoiceDialog.svelte'))
   // Only while a file is being sent.
   const uploads = later(() => import('./Uploads.svelte'))
 </script>
 
 <script lang="ts">
   import { tick, untrack } from 'svelte'
+  import { SvelteSet } from 'svelte/reactivity'
   import { narrow, short, touch, useApp, wide } from '../lib/app.svelte'
   import type { ConversationView } from '../lib/conversation.svelte'
   import { choosable } from '../lib/agents'
   import { list } from '../lib/format'
   import { takesFiles } from '../lib/files'
   import { CHATS, newAgentHref, newConversationHref } from '../lib/route'
+  import { thread } from '../lib/thread'
   import { t } from '../lib/texts'
   import { panelPart } from '../panels/load'
 
@@ -62,6 +69,18 @@
     conversation.activities.find((activity) => activity.state === 'working' || activity.state === 'waiting')?.agentId,
   )
   let when = $state<'now' | 'after'>('now')
+
+  /** The calls whose messages are on screen. */
+  const opened = new SvelteSet<string>()
+  const rows = $derived(thread(conversation.messages, conversation.calls, opened, conversation.hasOlder))
+  /** The person wanted to call before the voice of calls was on. */
+  let turningOn = $state(false)
+
+  async function phone(agentId: string) {
+    if (!app.workspace?.calls) return void (turningOn = true)
+    const { startCall } = await callPart()
+    startCall(app, conversation.id, agentId)
+  }
 
   const follower = new Follower(() => untrack(() => conversation.messages[0]?.id))
 
@@ -184,6 +203,10 @@
           <LineCount {...totals} class="gap-1.5 font-semibold" />
         </Button>
       {/if}
+      {#if app.participates && app.voice && agents.length === 1 && agents[0]}
+        {const agentId = $derived(agents[0]!.id)}
+        <IconButton icon="phone" label={t.phone} size={narrow.current ? 44 : 40} iconSize={narrow.current ? 20 : 18} look={narrow.current ? 'bare' : 'outline'} onclick={() => phone(agentId)} />
+      {/if}
       {#if !narrow.current && app.participates}
         <IconButton icon="userPlus" label={t.callAgent} look="outline" onclick={callSomeone} />
       {/if}
@@ -206,8 +229,16 @@
                 <p class="text-center text-13 text-muted" {@attach whenNear(() => void app.loadOlder(conversation))}>{t.loadingOlder}</p>
               {/key}
             {/if}
-            {#each conversation.messages as message (message.id)}
-              <MessageRow {conversation} {message} newest={message.id === newest} joined={joined.some((one) => one.approval.id === message.approval?.id)} />
+            {#each rows as row (row.call?.id ?? row.message!.id)}
+              {#if row.call}
+                {const call = $derived(row.call)}
+                {#await callCard() then { default: CallCard }}
+                  <CallCard {call} open={opened.has(call.id)} ontoggle={() => (opened.has(call.id) ? opened.delete(call.id) : opened.add(call.id))} />
+                {/await}
+              {:else}
+                {const message = $derived(row.message!)}
+                <MessageRow {conversation} {message} newest={message.id === newest} joined={joined.some((one) => one.approval.id === message.approval?.id)} />
+              {/if}
             {/each}
           </div>
         </div>
@@ -224,6 +255,10 @@
         <div bind:this={asks}>
           {#await joinedRequests() then { default: JoinedRequests }}<JoinedRequests requests={joined} />{/await}
         </div>
+      {/if}
+      {#if app.call}
+        {const call = $derived(app.call!)}
+        {#await callBar() then { default: CallBar }}<CallBar {call} />{/await}
       {/if}
       {#if conversation.uploads.length > 0}
         {#await uploads() then { default: Uploads }}<Uploads {conversation} />{/await}
@@ -288,6 +323,10 @@
   {/await}
 {/if}
 
+
+{#if turningOn}
+  {#await voiceDialog() then { default: VoiceDialog }}<VoiceDialog onclose={() => (turningOn = false)} />{/await}
+{/if}
 
 {#if reviewing && conversation.changes}
   {#await changesDrawer() then { default: ChangesDrawer }}

@@ -17,8 +17,10 @@ async function connect(): Promise<Connection> {
     return new LiveServer(liveAddress(location))
   }
   const { DemoServer, readScene } = await import('./lib/demo/server')
+  const { CALL_STATES } = await import('./lib/demo/call')
   const voice = address.get('voice')
-  return new DemoServer(readScene(scene), voice === 'off' || voice === 'on' || voice === 'unable' ? voice : undefined)
+  const call = CALL_STATES.find((state) => state === address.get('call'))
+  return new DemoServer(readScene(scene), voice === 'off' || voice === 'on' || voice === 'old' || voice === 'unable' ? voice : undefined, call)
 }
 
 /** The service worker keeps the files of the program, and tells what was clicked in a notice. */

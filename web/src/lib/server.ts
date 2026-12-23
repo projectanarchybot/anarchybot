@@ -15,6 +15,9 @@ import {
   type ServerFrame,
   type TabFrame,
   type BrowserEvents,
+  type CallListener,
+  MICROPHONE_FRAME,
+  SPEECH_FRAME,
   type BrowserLine,
   type OpenBrowser,
   type TerminalEvents,
@@ -31,6 +34,8 @@ const LONGEST_WAIT_MS = 10_000
 const SPREAD = 0.3
 /** Only a connection that stayed this long counts as the server being back. */
 const STEADY_MS = 5000
+/** The waits between tries while a call is on. */
+const CALL_WAITS_MS = [1000, 2000, 4000, 8000, 15_000]
 /** Under which the tab keeps the project the person chose. */
 const PROJECT_KEY = 'project'
 /** Kept once this browser was in, to tell an expired session from a first visit. */
@@ -80,6 +85,7 @@ export class LiveServer implements Connection {
   #failures = 0
   #welcomedAt: number | undefined
   #retry: ReturnType<typeof setTimeout> | undefined
+  #call: CallListener | undefined
 
   constructor(address: string) {
     this.#address = address
@@ -196,8 +202,21 @@ export class LiveServer implements Connection {
     return connectTerminal(this.#address, id, events, (question) => this.ask(question))
   }
 
+  onCall(listener?: CallListener): void {
+    this.#call = listener
+  }
+
+  callSound(samples: ArrayBuffer): void {
+    if (this.#socket?.readyState !== WebSocket.OPEN) return
+    const frame = new Uint8Array(samples.byteLength + 1)
+    frame[0] = MICROPHONE_FRAME
+    frame.set(new Uint8Array(samples), 1)
+    this.#socket.send(frame)
+  }
+
   reconnect(): void {
     this.#failures = 0
+    clearTimeout(this.#retry)
     this.#connect()
   }
 
@@ -205,12 +224,16 @@ export class LiveServer implements Connection {
     this.#retry = undefined
     const socket = new WebSocket(this.#address)
     this.#socket = socket
+    socket.binaryType = 'arraybuffer'
     socket.onopen = () => {
       this.#write({ type: 'start', run: this.#run, projectId: this.#projectId, zone: Intl.DateTimeFormat().resolvedOptions().timeZone, open: [...this.#shown].map(([id, seq]) => ({ id, seq })) })
       if (this.#watched !== undefined) this.#writeWatched()
       for (const { frame } of this.#waiting.values()) this.#write(frame)
     }
-    socket.onmessage = ({ data }) => this.#receive(JSON.parse(data as string) as ServerFrame)
+    socket.onmessage = ({ data }: MessageEvent<string | ArrayBuffer>) => {
+      if (typeof data === 'string') this.#receive(JSON.parse(data) as ServerFrame)
+      else if (new Uint8Array(data, 0, 1)[0] === SPEECH_FRAME) this.#call?.sound(data.slice(1))
+    }
     socket.onclose = ({ code }) => void this.#fell(code)
   }
 
@@ -226,7 +249,8 @@ export class LiveServer implements Connection {
   #reconnectLater(): void {
     if (this.#welcomedAt !== undefined && Date.now() - this.#welcomedAt >= STEADY_MS) this.#failures = 0
     this.#welcomedAt = undefined
-    const wait = Math.min(LONGEST_WAIT_MS, FIRST_WAIT_MS * 2 ** this.#failures) * (1 - SPREAD * Math.random())
+    const usual = Math.min(LONGEST_WAIT_MS, FIRST_WAIT_MS * 2 ** this.#failures) * (1 - SPREAD * Math.random())
+    const wait = this.#call ? CALL_WAITS_MS[Math.min(this.#failures, CALL_WAITS_MS.length - 1)]! : usual
     this.#failures++
     this.#retry = setTimeout(this.#connect, wait)
     this.#emit({ type: 'link', link: { state: 'offline', retryAt: Date.now() + wait } })
@@ -321,6 +345,8 @@ export class LiveServer implements Connection {
       this.#emit({ type: 'link', link: { state: 'online' } })
     } else if (frame.type === 'reply') {
       this.#settle(frame)
+    } else if (frame.type === 'call') {
+      this.#call?.news(frame)
     } else {
       if (frame.type === 'conversation') this.#shown.set(frame.conversation.id, frame.seq)
       else if (frame.type === 'workspace') {

@@ -11,14 +11,16 @@
     end?: Snippet
     /** In place of all the rest, for what is not about a bot, as a recording. */
     children?: Snippet
+    /** Taller and as wide as what it holds, for the controls of a call. */
+    island?: boolean
   }
-  let { lit = false, lead, title, detail, end, children }: Props = $props()
+  let { lit = false, lead, title, detail, end, children, island = false }: Props = $props()
 </script>
 
-<div class={['edge', lit && 'lit']}>
+<div class={['edge', lit && 'lit', island && 'island']}>
   {#if lit}<Light />{/if}
   <div class="pill @container">
-    <div class="flex h-16 items-center gap-3 px-3">
+    <div class={['flex items-center', island ? 'justify-center gap-2 px-6 py-4 max-mid:gap-1 max-mid:py-4.5' : 'h-16 gap-3 px-3']}>
       {#if children}
         {@render children()}
       {:else}
@@ -38,6 +40,11 @@
     position: relative;
     flex: none;
     border-radius: 36px;
+  }
+
+  .island,
+  .island .pill {
+    border-radius: 42px;
   }
 
   .lit {

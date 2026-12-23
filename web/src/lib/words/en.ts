@@ -44,6 +44,7 @@ const en: Words = {
   newGroup: 'New group',
   conversations: 'Conversations',
   newSubject: 'New subject',
+  phone: 'Call',
   newConversation: 'New conversation',
   newFolder: 'New folder',
   openSearch: 'Search',

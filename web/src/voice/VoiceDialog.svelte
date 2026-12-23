@@ -21,16 +21,24 @@
   const looks = {
     hearing: { icon: 'mic', tone: 'blue', name: t.voice.hearing, by: t.voice.hearingBy },
     speaking: { icon: more.volume, tone: 'violet', name: t.voice.speaking, by: t.voice.speakingBy },
+    live: { icon: 'phone', tone: 'green', name: t.voice.live, by: t.voice.liveBy },
+    english: { icon: more.languages, tone: 'orange', name: t.voice.english, by: t.voice.englishBy },
   } as const
 
+  const english = !t.language.startsWith('pt')
+
   let status = $state.raw<VoiceStatus>()
+  /** The voice of English is only offered to who reads in it. */
+  const parts = $derived(status?.parts.filter((part) => english || part.kind !== 'english') ?? [])
+  /** What a call needs and the voice, on already, does not have. */
+  const lacking = $derived(status?.state === 'on' ? status.parts.find((part) => part.kind === 'live' && !part.there) : undefined)
   /** A download asked from here, which the server may not be saying yet. */
   let started = $state(false)
   let failed = $state(false)
 
   async function ask(type: Extract<Question['type'], `voice${string}`>) {
     try {
-      status = await app.ask({ type })
+      status = await app.ask(type === 'voiceInstall' ? { type, english } : { type })
       failed = false
     } catch {
       failed = true
@@ -41,7 +49,7 @@
   // Asked again while there is a download to follow.
   $effect(() => {
     const now = status
-    if (!now || now.state === 'on' || now.state === 'unable') return
+    if (!now || (now.state === 'on' && !(started && lacking)) || now.state === 'unable') return
     if (now.state === 'off' && (!started || now.failed)) return
     const next = setTimeout(() => void ask('voice'), 1000)
     return () => clearTimeout(next)
@@ -65,7 +73,7 @@
     </div>
     {#if status}
       <section class="card flex-none gap-3.5! p-4!" aria-label={t.voice.downloads}>
-        {#each status.parts as part (part.kind)}
+        {#each parts as part (part.kind)}
           {const look = $derived(looks[part.kind])}
           <div class="flex items-center gap-3">
             <IconTile icon={look.icon} tone={look.tone} size={40} />
@@ -83,6 +91,17 @@
         {#if !failed}<span class="self-center"><Spinner label={t.settingsPage.loading} /></span>{/if}
       {:else if status.state === 'on'}
         <p class="text-center font-medium" role="status">{t.voice.on}</p>
+        {#if lacking && app.owns}
+          <p class="text-center text-muted">{t.voice.callNeeds(t.voice.size(lacking.bytes))}</p>
+          <Button
+            look="strong"
+            class="h-13 text-15"
+            onclick={() => {
+              started = true
+              void ask('voiceInstall')
+            }}>{t.voice.download}</Button
+          >
+        {/if}
         {#if app.owns}<Button look="quiet" class="h-12" onclick={() => ask('voiceRemove')}>{t.voice.remove}</Button>{/if}
       {:else if status.state === 'unable'}
         <Alert>{t.voice.unable[status.why]}</Alert>

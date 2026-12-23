@@ -36,9 +36,17 @@ impl Speaker {
                 }
                 match client.speak(sentence, language).await {
                     Ok(mut speech) => {
+                        // A sample may arrive halved between two pieces.
+                        let mut half = None;
                         while let Some(piece) = speech.next().await {
                             match piece {
-                                Ok(piece) => {
+                                Ok(mut piece) => {
+                                    if let Some(byte) = half.take() {
+                                        piece.insert(0, byte);
+                                    }
+                                    if piece.len() % 2 == 1 {
+                                        half = piece.pop();
+                                    }
                                     if made.send(Voiced::Sound(piece)).await.is_err() {
                                         return;
                                     }
