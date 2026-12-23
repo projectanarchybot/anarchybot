@@ -33,6 +33,7 @@ const END_SILENCE: usize = HEARD_RATE as usize * 6 / 10;
 
 struct Fake {
     mark: PathBuf,
+    says: PathBuf,
     installing: AtomicBool,
 }
 
@@ -124,7 +125,9 @@ impl Engine for Fake {
             } else if loud > 0 {
                 quiet += samples;
                 if quiet >= END_SILENCE {
-                    told.push(Heard::Said(HEARD.to_owned()));
+                    // What a test wrote here is heard instead.
+                    let said = fs::read_to_string(&self.says);
+                    told.push(Heard::Said(said.unwrap_or_else(|_| HEARD.to_owned())));
                     (loud, quiet) = (0, 0);
                 }
             }
@@ -142,6 +145,7 @@ impl Engine for Fake {
 async fn main() -> ExitCode {
     program("fake-voice", |data| Fake {
         mark: data.join("fake-voice-on"),
+        says: data.join("fake-voice-says"),
         installing: AtomicBool::new(false),
     })
     .await

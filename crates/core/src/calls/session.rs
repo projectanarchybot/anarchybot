@@ -143,7 +143,8 @@ impl Session {
                     Some(order) => if let Some(end) = self.obey(order).await {
                         break end;
                     },
-                    None => break CallEnd::Gone,
+                    // The server is closing: the call stays open, for the next start to end.
+                    None => return,
                 },
                 heard = listening.next() => match heard {
                     Some(Ok(heard)) => self.hear(heard).await,

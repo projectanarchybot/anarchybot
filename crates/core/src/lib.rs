@@ -469,6 +469,7 @@ impl Core {
         // Failing means it panicked, and then it holds nothing anymore.
         let _ = self.scheduler.await;
         self.inner.connectors.stop().await;
+        self.inner.calls.close();
         self.inner.tasks.close();
         self.inner.tasks.wait().await;
         self.inner.browsers.shutdown().await;

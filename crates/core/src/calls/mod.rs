@@ -230,6 +230,11 @@ impl Calls {
         }
     }
 
+    /// Lets go of every call, which stops it where it is.
+    pub(crate) fn close(&self) {
+        lock(&self.live).clear();
+    }
+
     fn remove(&self, id: &CallId) {
         lock(&self.live).remove(id);
     }
