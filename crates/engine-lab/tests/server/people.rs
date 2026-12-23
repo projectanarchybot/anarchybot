@@ -224,7 +224,7 @@ async fn a_role_that_does_not_answer_writes_in_no_request() -> Result<()> {
     let Joined {
         running,
         mut owner,
-        mut bia,
+        cookie,
         ..
     } = Running::with_bia().await?;
     let id = person(&mut owner, "Bia").await?;
@@ -237,6 +237,7 @@ async fn a_role_that_does_not_answer_writes_in_no_request() -> Result<()> {
         .done(json!({"type": "setRole", "id": id, "role": "member", "roleId": role}))
         .await?;
 
+    let (mut bia, _) = running.greeted(&cookie).await?;
     let pay = json!({"type": "writePayment", "approvalId": "a", "code": "123"});
     assert_eq!(bia.refusal(pay).await?.1, "role");
     let sign_in = json!({

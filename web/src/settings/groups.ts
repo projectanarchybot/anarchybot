@@ -28,6 +28,7 @@ export const ADVANCED_GROUPS: SettingsGroup[] = ['servicos', 'ferramentas', 'con
 export const KEPT_GROUPS: SettingsGroup[] = ['senhas', 'dados']
 
 /** The ones with something for who is not the owner. */
+const SHARED_GROUPS: SettingsGroup[] = ['avisos', 'acesso', ...KEPT_GROUPS]
 
 export const groupLooks: Record<CardName, Look> = {
   modelos: { icon: more.cpu, tone: 'blue' },
