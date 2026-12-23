@@ -67,7 +67,7 @@ test('a call: what is heard, spoken over, muted, minimized, written, a fall of t
 
     await press(page, 'Microfone')
     await expect(page.getByRole('button', { name: 'Mudo' })).toHaveAttribute('aria-pressed', 'true')
-    await expect(page.getByText('Você está sem som')).toBeVisible()
+    await expect(page.locator('footer').getByText('Você está sem som')).toBeVisible()
     await press(page, 'Ligar')
     await expect(page.getByRole('button', { name: 'Microfone' })).toBeVisible()
 
