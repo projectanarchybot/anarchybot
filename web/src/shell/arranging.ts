@@ -11,8 +11,11 @@ const HOLD_MS = 500
 /** How far a finger may tremble and still be holding. */
 const STILL_PX = 10
 
-/** Where one stands among those that move, ahead of which and whether pinned. */
-type Place = Move & { at: number }
+/**
+ * Where one stands among those that move, ahead of which and whether pinned. `folder` is that of
+ * its list, empty out of every folder and absent where there are none.
+ */
+export type Place = Move & { at: number; folder?: string }
 
 const movable = (list: Element): HTMLElement[] => [...list.querySelectorAll<HTMLElement>(':scope > li[data-arrange]')]
 const isPinned = (row: HTMLElement): boolean => row.dataset.pinned !== undefined
@@ -102,7 +105,8 @@ function pick(kind: Arrangeable, row: HTMLElement, event: DragEvent): void {
 
   const rows = movable(row.parentElement!)
   const at = rows.indexOf(row)
-  const from = { at, before: rows[at + 1]?.dataset.arrange, pinned: kind === 'app' || isPinned(row) }
+  const folder = row.parentElement!.dataset.folder
+  const from = { at, before: rows[at + 1]?.dataset.arrange, pinned: kind === 'app' || isPinned(row), folder }
   held = { kind, row, ghost, spot, grab: { x: event.clientX - box.left, y: event.clientY - box.top }, from, landing: from }
   document.body.append(ghost)
   follow(event)
@@ -126,11 +130,12 @@ function letGo(): void {
 }
 
 /** Puts the blue place ahead of the line at `index` among the others, or after the last. */
-function land(others: HTMLElement[], index: number, pinned: boolean): void {
+function land(row: HTMLElement, others: HTMLElement[], index: number, pinned: boolean): void {
   const next = others[index]
   if (next) next.prepend(held!.spot)
-  else (others.at(-1) ?? held!.row).append(held!.spot)
-  held!.landing = { at: index, before: next?.dataset.arrange, pinned }
+  // With no other line that moves in the list, under the one the pointer is over.
+  else (others.at(-1) ?? row).append(held!.spot)
+  held!.landing = { at: index, before: next?.dataset.arrange, pinned, folder: row.parentElement!.dataset.folder }
 }
 
 /** Where what is held would land, by the line the pointer is over. */
@@ -143,21 +148,22 @@ function over(list: HTMLElement, event: DragEvent): void {
   const others = movable(list).filter((one) => one !== held!.row)
   if (row.dataset.arrange === undefined) {
     // Over the main bot, or home, is right under it; over the page of apps, the end.
-    const ahead = rows.indexOf(row) < rows.indexOf(others[0]!)
-    land(others, ahead ? 0 : others.length, true)
+    const ahead = others.length > 0 && rows.indexOf(row) < rows.indexOf(others[0]!)
+    // A bot keeps its pin in a list that has no other.
+    land(row, others, ahead ? 0 : others.length, others.length > 0 || from.pinned)
     return
   }
   const box = row.querySelector(':scope > a')!.getBoundingClientRect()
   const upper = event.clientY < box.top + box.height / 2
   const index = others.indexOf(row) + (upper ? 0 : 1)
   if (kind !== 'group') {
-    land(others, index, kind === 'app' || isPinned(row))
+    land(row, others, index, kind === 'app' || isPinned(row))
     return
   }
   const top = others.filter(isPinned).length
   // With none pinned yet, above the first is where the pinned go.
-  if (isPinned(row) || (top === 0 && upper && row === others[0])) land(others, index, true)
-  else if (from.pinned) land(others, top, false)
+  if (isPinned(row) || (top === 0 && upper && row === others[0])) land(row, others, index, true)
+  else if (from.pinned) land(row, others, top, false)
   else {
     // Among those that go by their use there is nothing to choose: it stays where it was.
     held.row.prepend(held.spot)
@@ -166,8 +172,8 @@ function over(list: HTMLElement, event: DragEvent): void {
 }
 
 const lists = new WeakSet<HTMLElement>()
-/** What each line does with where it was taken. */
-const taken = new WeakMap<HTMLElement, (to: Place) => void>()
+/** What each line does with where it was taken, and with the folder it was let go on. */
+const taken = new WeakMap<HTMLElement, Pick<Line, 'moved' | 'shelved'>>()
 
 type Line = {
   kind: Arrangeable
@@ -176,10 +182,12 @@ type Line = {
   drags: boolean
   open: (how: 'pointer' | 'keys') => void
   moved: (to: Place) => void
+  /** Let go on the name of a folder, which only a bot can be. */
+  shelved: (folderId: string) => void
 }
 
 /** Lets a line be dragged and open what can be done with it, until the function returned is called. */
-export function wire({ kind, row, drags, open, moved }: Line): () => void {
+export function wire({ kind, row, drags, open, moved, shelved }: Line): () => void {
   listen()
   const events = new AbortController()
   const { signal } = events
@@ -189,10 +197,13 @@ export function wire({ kind, row, drags, open, moved }: Line): () => void {
   const link = row.querySelector<HTMLElement>(':scope > a')!
   link.draggable = drags
 
-  taken.set(row, moved)
-  if (!lists.has(list)) {
-    lists.add(list)
-    takesDrop(list, dataOf(kind), () => commit(), new AbortController().signal, (event) => over(list, event))
+  taken.set(row, { moved, shelved })
+  // A bot goes from folder to folder, and out to a list that may hold no line that moves.
+  const zones = list.dataset.folder === undefined ? [list] : list.closest('nav')!.querySelectorAll<HTMLElement>('ul[data-folder]')
+  for (const zone of zones) {
+    if (lists.has(zone)) continue
+    lists.add(zone)
+    takesDrop(zone, dataOf(kind), () => commit(), new AbortController().signal, (event) => over(zone, event))
   }
   on('dragstart', (event) => drags && pick(kind, row, event))
   on('dragend', letGo)
@@ -256,5 +267,15 @@ export function wire({ kind, row, drags, open, moved }: Line): () => void {
 function commit(): void {
   if (!held) return
   const { row, from, landing } = held
-  if (landing.before !== from.before || landing.pinned !== from.pinned) taken.get(row)?.(landing)
+  const { before, pinned, folder } = from
+  if (landing.before !== before || landing.pinned !== pinned || landing.folder !== folder) taken.get(row)?.moved(landing)
+}
+
+/** The name of a folder, which takes the bot let go on it. */
+export function takesBot(folderId: string) {
+  return (element: HTMLElement) => {
+    const events = new AbortController()
+    takesDrop(element, dataOf('bot'), () => held && taken.get(held.row)?.shelved(folderId), events.signal)
+    return () => events.abort()
+  }
 }

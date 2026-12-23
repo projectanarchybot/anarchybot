@@ -6,7 +6,7 @@ pub(crate) mod tools;
 
 use anarchy_store::{
     Agent, AgentId, ApprovalId, Asked, Askers, ConversationId, Flow, FlowId, FlowRun, FlowRunId,
-    FlowStep, Message, PathStep, ProjectId, Starting, next_in_line,
+    FlowStep, Message, PathStep, ProjectId, Sight, Starting, next_in_line,
 };
 
 use crate::{
@@ -33,8 +33,12 @@ impl Core {
     /// # Errors
     ///
     /// Fails when the database cannot be read.
-    pub async fn flow_runs(&self, project_id: ProjectId) -> Result<Vec<FlowRun>, CoreError> {
-        Ok(self.inner.store.flow_runs(project_id).await?)
+    pub async fn flow_runs(
+        &self,
+        project_id: ProjectId,
+        sight: Sight,
+    ) -> Result<Vec<FlowRun>, CoreError> {
+        Ok(self.inner.store.flow_runs(project_id, sight).await?)
     }
 
     /// Creates a flow in a project, or changes it.
@@ -221,28 +225,13 @@ impl Inner {
         self.tell(Event::Message {
             conversation_id: asked.conversation_id.clone(),
             message: Box::new(Message {
-                id: asked.message_id.clone(),
-                agent_id: Some(asked.agent_id.clone()),
-                routine: None,
-                automation: None,
-                at: asked.at,
-                text: String::new(),
-                open: false,
-                steps: Vec::new(),
                 approval: Some(asked.approval.clone()),
-                answered: None,
-                read_by: None,
-                switched: None,
-                asked: None,
-                by: None,
-                adjustments: Vec::new(),
-                quotes: Vec::new(),
-                reactions: Vec::new(),
-                next: None,
-                news: None,
-                app: None,
-                sourced: false,
-                spent: None,
+                ..Message::plain(
+                    asked.message_id.clone(),
+                    Some(asked.agent_id.clone()),
+                    asked.at,
+                    String::new(),
+                )
             }),
         });
         self.tell_approval(asked).await;

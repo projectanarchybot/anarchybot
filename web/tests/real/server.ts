@@ -226,18 +226,27 @@ export async function slowly(page: Page, server: RealServer): Promise<void> {
   await expect(page.locator('article').last()).toContainText('...')
 }
 
+/** Another browser, in by this link under this name. */
+export async function joined(browser: Browser, link: string, name: string): Promise<{ context: BrowserContext; page: Page }> {
+  const context = await browser.newContext()
+  const page = await context.newPage()
+  await page.goto(link)
+  await page.getByRole('textbox', { name: 'Nome' }).fill(name)
+  await page.getByRole('button', { name: 'Entrar' }).click()
+  await expect(page).not.toHaveURL(/invite/)
+  return { context, page }
+}
+
+/** The link of an invitation for one person, made where the people are. */
+export async function invitation(page: Page, address: string): Promise<string> {
+  await page.getByRole('textbox', { name: 'Nome ou e-mail' }).fill(address)
+  await page.getByRole('button', { name: 'Criar convite' }).click()
+  return (await page.locator('code', { hasText: '#invite=' }).textContent()) ?? ''
+}
+
 /** Invites Bia from the settings of the owner, who comes in by the link in a browser of their own. */
 export async function bringIn(page: Page, browser: Browser): Promise<{ bia: Page; context: BrowserContext }> {
   await page.evaluate(() => (location.hash = '#/configuracoes/pessoas'))
-  await page.getByRole('textbox', { name: 'Nome ou e-mail' }).fill('bia@exemplo.com')
-  await page.getByRole('button', { name: 'Criar convite' }).click()
-  const link = await page.locator('code', { hasText: '#invite=' }).textContent()
-
-  const context = await browser.newContext()
-  const bia = await context.newPage()
-  await bia.goto(link ?? '')
-  await bia.getByRole('textbox', { name: 'Nome' }).fill('Bia')
-  await bia.getByRole('button', { name: 'Entrar' }).click()
-  await expect(bia).not.toHaveURL(/invite/)
+  const { context, page: bia } = await joined(browser, await invitation(page, 'bia@exemplo.com'), 'Bia')
   return { bia, context }
 }

@@ -70,7 +70,7 @@ impl Core {
         if learned.name.is_empty() || learned.steps.is_empty() {
             return Err(CoreError::Unanswered);
         }
-        let known = inner.store.skills().await?.skills;
+        let known = inner.store.skills(Some(person)).await?.skills;
         learned.name = free_name(&learned.name, |name| {
             let taken = name.to_lowercase();
             Ok(known.iter().any(|one| one.name.to_lowercase() == taken))

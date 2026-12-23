@@ -1,5 +1,7 @@
 //! Invitations and the people they bring in.
 
+use std::sync::Arc;
+
 use anarchy_store::{Browser, BrowserId, Invitation, InvitationId, PersonId, Role, Store};
 use anyhow::Result;
 
@@ -12,6 +14,8 @@ async fn an_ended_invitation_lets_nobody_in() -> Result<()> {
         label: "bia".to_owned(),
         role: Role::Member,
         ends_at: 100,
+        places: 1,
+        used: 0,
     };
     store.add_invitation(invitation, [1; 32], 0).await?;
     let browser = |seen_at| Browser {
@@ -39,5 +43,47 @@ async fn an_ended_invitation_lets_nobody_in() -> Result<()> {
     let ended = store.remove_person(entered.person_id, 101).await?;
     assert_eq!(ended, [entered.id]);
     assert_eq!(store.browser([2; 32], 0).await?, None);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_link_for_several_stops_at_its_places_even_all_at_once() -> Result<()> {
+    let folder = tempfile::tempdir()?;
+    let store = Arc::new(Store::open(&folder.path().join("team.db"))?);
+    let invitation = Invitation {
+        id: InvitationId::random(),
+        label: String::new(),
+        role: Role::Viewer,
+        ends_at: 100,
+        places: 5,
+        used: 0,
+    };
+    store.add_invitation(invitation, [1; 32], 0).await?;
+
+    let mut entering = tokio::task::JoinSet::new();
+    for number in 0..20_u8 {
+        let store = Arc::clone(&store);
+        entering.spawn(async move {
+            let browser = Browser {
+                id: BrowserId::random(),
+                name: "Firefox".to_owned(),
+                seen_at: 50,
+                person_id: PersonId::random(),
+            };
+            let token = [number.saturating_add(2); 32];
+            store
+                .accept_invitation([1; 32], format!("Bia {number}"), token, browser, 0)
+                .await
+        });
+    }
+    let mut came_in = 0;
+    while let Some(entered) = entering.join_next().await {
+        came_in += u32::from(entered??);
+    }
+
+    assert_eq!(came_in, 5);
+    let (people, invitations) = store.people(50).await?;
+    assert_eq!(people.len(), 6, "the owner and the five");
+    assert!(invitations.is_empty(), "a full link is gone");
     Ok(())
 }

@@ -611,7 +611,7 @@ impl<'a> Draft<'a> {
         };
         let (verdict, sites) = self.judged(&toolbox, &doing).await;
         if let Some(Use::Browse(browse)) = &mut wanted.run {
-            browse.using.sites = sites;
+            browse.sites = sites;
         }
         let verdict = match toolbox.researcher() {
             Some(researcher)

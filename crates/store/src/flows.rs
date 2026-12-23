@@ -8,9 +8,11 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     AgentId, ApprovalId, Asked, AutomationState, ConversationId, FlowId, FlowRunId, Guard,
-    MessageId, NewMessage, ProjectId, RoutineId, RunState, Sent, StepKind, Store, StoreError,
-    TurnId, TurnState, approvals,
-    conversations::{author, insert, join, receive},
+    MessageId, NewMessage, ProjectId, RoutineId, RunState, Sent, Sight, StepKind, Store,
+    StoreError, TurnId, TurnState,
+    access::{owner_of_new, seen, used},
+    approvals,
+    conversations::{author, insert, join, receive, sender},
     items::{json, written},
     proposals::MOST_WAITING,
 };
@@ -302,7 +304,24 @@ impl Store {
                 .query_row(sql, [flow_id], |row| row.get(0))
                 .optional()?
                 .ok_or(StoreError::NotFound("flow"))?;
-            insert(connection, conversation_id, &project_id, title, message.at)?;
+            let by = sender(message);
+            let kept = format!(
+                "SELECT 1 FROM flow_steps s JOIN agents a ON a.id = s.agent_id
+                    WHERE s.flow_id = ?1 AND NOT {} LIMIT 1",
+                used("a", "?2")
+            );
+            let mut query = connection.prepare_cached(&kept)?;
+            if query.exists(params![flow_id, by])? {
+                return Err(StoreError::NotFound("agent"));
+            }
+            insert(
+                connection,
+                conversation_id,
+                &project_id,
+                title,
+                message.at,
+                owner_of_new(connection, &by)?.as_ref(),
+            )?;
             if matches!(
                 receive(connection, conversation_id, message, &[], author(message))?,
                 Sent::Repeated
@@ -432,20 +451,28 @@ impl Store {
     /// # Errors
     ///
     /// Fails when the database cannot be read.
-    pub async fn flow_runs(&self, project_id: ProjectId) -> Result<Vec<FlowRun>, StoreError> {
+    pub async fn flow_runs(
+        &self,
+        project_id: ProjectId,
+        sight: Sight,
+    ) -> Result<Vec<FlowRun>, StoreError> {
         self.read(move |connection| {
-            let sql = "SELECT r.id, r.flow_id, r.conversation_id, r.name, r.state, r.step,
+            let seen = seen("c", 2);
+            let sql = format!(
+                "SELECT r.id, r.flow_id, r.conversation_id, r.name, r.state, r.step,
                     EXISTS (SELECT 1 FROM turns t JOIN approvals a ON a.turn = t.id
                         WHERE t.run = r.id AND a.answer IS NULL)
                 FROM flow_runs r JOIN conversations c ON c.id = r.conversation_id
-                WHERE c.project_id = ?1 AND c.removed_at IS NULL
+                WHERE c.project_id = ?1 AND c.removed_at IS NULL AND {seen}
                     AND r.rowid = (SELECT max(rowid) FROM flow_runs
                         WHERE conversation_id = r.conversation_id)
                     AND (r.state = 'running' OR r.state <> 'done' AND NOT EXISTS (
                         SELECT 1 FROM messages m WHERE m.conversation_id = r.conversation_id
-                            AND m.agent_id IS NULL AND m.seq > r.request))";
-            let mut query = connection.prepare_cached(sql)?;
-            let runs = query.query_map([&project_id], |row| read_run(connection, row))?;
+                            AND m.agent_id IS NULL AND m.seq > r.request))"
+            );
+            let mut query = connection.prepare_cached(&sql)?;
+            let runs =
+                query.query_map(params![project_id, sight], |row| read_run(connection, row))?;
             Ok(runs.collect::<Result<_, _>>()?)
         })
         .await

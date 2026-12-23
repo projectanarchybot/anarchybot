@@ -1,0 +1,672 @@
+//! What a command names that may be somebody's, so that the one rule is asked about each before
+//! it is done. A thing one may not see answers exactly as one that does not exist: its id is
+//! changed for one nothing has.
+
+use anarchy_store::{
+    AgentId, ApprovalId, AttachmentId, BotList, ConversationId, FlowRunId, FolderId, Named, PageId,
+    ProposalId, RoutineId,
+};
+
+use crate::{
+    team_care::TeamCareCommand,
+    wire::{CareCommand, Command, GeneralCommand},
+};
+
+pub(crate) enum Thing<'a> {
+    Conversation(&'a mut ConversationId),
+    /// One the command creates when it is not there: another's is refused, as no id can be taken.
+    Made(Named),
+    Bot(&'a mut AgentId),
+    ChangedBot(&'a mut AgentId),
+    /// Those of a list that are not usable are left out of it. When the list replaces one that
+    /// is kept, the ones of that one out of sight stay in it.
+    Bots(&'a mut Vec<AgentId>, Option<BotList>),
+    Routine(&'a mut RoutineId),
+    Folder(&'a mut FolderId),
+    Page(&'a mut PageId),
+    Approval(&'a mut ApprovalId),
+    FlowRun(&'a mut FlowRunId),
+    Attachment(&'a mut AttachmentId),
+    SkillProposal(&'a mut ProposalId),
+}
+
+impl Thing<'_> {
+    /// What to ask about.
+    pub(crate) fn named(&self) -> Vec<Named> {
+        match self {
+            Self::Conversation(id) => vec![Named::Conversation((*id).clone())],
+            Self::Made(named) => vec![named.clone()],
+            Self::Bot(id) | Self::ChangedBot(id) => vec![Named::Agent((*id).clone())],
+            Self::Bots(ids, _) => ids.iter().cloned().map(Named::Agent).collect(),
+            Self::Routine(id) => vec![Named::Routine((*id).clone())],
+            Self::Folder(id) => vec![Named::Folder((*id).clone())],
+            Self::Page(id) => vec![Named::Page((*id).clone())],
+            Self::Approval(id) => vec![Named::Approval((*id).clone())],
+            Self::FlowRun(id) => vec![Named::FlowRun((*id).clone())],
+            Self::Attachment(id) => vec![Named::Attachment((*id).clone())],
+            Self::SkillProposal(id) => vec![Named::SkillProposal((*id).clone())],
+        }
+    }
+
+    /// Makes it name nothing.
+    pub(crate) fn vanish(&mut self) {
+        match self {
+            Self::Conversation(id) => **id = ConversationId::random(),
+            Self::Bot(id) | Self::ChangedBot(id) => **id = AgentId::random(),
+            Self::Routine(id) => **id = RoutineId::random(),
+            Self::Folder(id) => **id = FolderId::random(),
+            Self::Page(id) => **id = PageId::random(),
+            Self::Approval(id) => **id = ApprovalId::random(),
+            Self::FlowRun(id) => **id = FlowRunId::random(),
+            Self::Attachment(id) => **id = AttachmentId::random(),
+            Self::SkillProposal(id) => **id = ProposalId::random(),
+            // Refused whole, and filtered one by one.
+            Self::Made(_) | Self::Bots(..) => {}
+        }
+    }
+}
+
+/// Takes out of a list that is shown the bots the person does not use.
+pub(crate) fn out_of_sight(ids: &mut Vec<AgentId>, unused: &[AgentId]) {
+    ids.retain(|id| !unused.contains(id));
+}
+
+/// Everything of somebody's that `command` names. Without a wildcard, so that a new command does
+/// not build until someone says what it names.
+pub(crate) fn things(command: &mut Command) -> Vec<Thing<'_>> {
+    use Thing::{
+        Approval, Attachment, Bot, Bots, ChangedBot, Conversation, FlowRun, Folder, Made, Page,
+        Routine, SkillProposal,
+    };
+    match command {
+        Command::Open { conversation_id }
+        | Command::Older {
+            conversation_id, ..
+        }
+        | Command::Sources {
+            conversation_id, ..
+        }
+        | Command::Send {
+            conversation_id, ..
+        }
+        | Command::Topics { conversation_id }
+        | Command::KeepHere {
+            conversation_id, ..
+        }
+        | Command::RenameConversation {
+            conversation_id, ..
+        }
+        | Command::RemoveConversation { conversation_id }
+        | Command::CallStart {
+            conversation_id, ..
+        }
+        | Command::Typing {
+            conversation_id, ..
+        }
+        | Command::LearnFrom {
+            conversation_id, ..
+        }
+        | Command::WholeFile {
+            conversation_id, ..
+        }
+        | Command::React {
+            conversation_id, ..
+        }
+        | Command::BringBack {
+            conversation_id, ..
+        }
+        | Command::LinkCard {
+            conversation_id, ..
+        } => vec![Conversation(conversation_id)],
+        Command::TakeAside {
+            conversation_id,
+            new_conversation_id,
+            ..
+        } => vec![
+            Made(Named::Conversation(new_conversation_id.clone())),
+            Conversation(conversation_id),
+        ],
+        Command::TeamCare(command) => of_team_care(command),
+        Command::Watching { conversation_id } => {
+            conversation_id.iter_mut().map(Conversation).collect()
+        }
+        Command::Separate {
+            conversation_id,
+            new_conversation_id,
+            ..
+        } => vec![
+            Made(Named::Conversation(new_conversation_id.clone())),
+            Conversation(conversation_id),
+        ],
+        Command::Steer {
+            conversation_id,
+            agent_id,
+            ..
+        }
+        | Command::Reassign {
+            conversation_id,
+            agent_id,
+            ..
+        }
+        | Command::Stop {
+            conversation_id,
+            agent_id,
+        }
+        | Command::Resume {
+            conversation_id,
+            agent_id,
+        }
+        | Command::WaitReset {
+            conversation_id,
+            agent_id,
+        }
+        | Command::StopAndSend {
+            conversation_id,
+            agent_id,
+            ..
+        } => vec![Conversation(conversation_id), Bot(agent_id)],
+        Command::Create {
+            conversation_id,
+            agent_ids,
+            folder_id,
+            ..
+        } => {
+            let mut things = vec![
+                Made(Named::Conversation(conversation_id.clone())),
+                Bots(agent_ids, None),
+            ];
+            things.extend(folder_id.iter_mut().map(Folder));
+            things
+        }
+        Command::MoveConversation {
+            conversation_id,
+            folder_id,
+        } => {
+            let mut things = vec![Conversation(conversation_id)];
+            things.extend(folder_id.iter_mut().map(Folder));
+            things
+        }
+        Command::RemoveAttachment {
+            conversation_id,
+            id,
+        } => vec![Conversation(conversation_id), Attachment(id)],
+        Command::KeepDocument { attachment_id, .. } => vec![Attachment(attachment_id)],
+        Command::StartAssistant {
+            bot,
+            conversation_id,
+            ..
+        } => vec![
+            Made(Named::Agent(bot.agent_id.clone())),
+            Made(Named::Conversation(conversation_id.clone())),
+        ],
+        Command::RunFlow {
+            conversation_id, ..
+        } => vec![Made(Named::Conversation(conversation_id.clone()))],
+        Command::TestAutomation {
+            automation,
+            conversation_id,
+        } => {
+            let mut things = vec![Made(Named::Conversation(conversation_id.clone()))];
+            things.extend(
+                automation
+                    .steps
+                    .iter_mut()
+                    .map(|step| Bot(&mut step.agent_id)),
+            );
+            things
+        }
+        Command::PutAutomation { automation } => automation
+            .steps
+            .iter_mut()
+            .map(|step| Bot(&mut step.agent_id))
+            .collect(),
+        Command::PutFlow { steps, .. } => steps
+            .iter_mut()
+            .filter_map(|step| step.agent_id.as_mut().map(Bot))
+            .collect(),
+        Command::PutRoutine { routine } => vec![
+            Made(Named::Routine(routine.id.clone())),
+            Bot(&mut routine.agent_id),
+        ],
+        Command::RemoveRoutine { id }
+        | Command::RunRoutine { id }
+        | Command::NewCallAddress { id } => vec![Routine(id)],
+        Command::Answer { approval_id, .. }
+        | Command::CallCardShown { approval_id, .. }
+        | Command::WriteSignIn { approval_id, .. }
+        | Command::WritePayment { approval_id, .. } => {
+            vec![Approval(approval_id)]
+        }
+        Command::StopFlow { run_id } => vec![FlowRun(run_id)],
+        Command::PutFolder { id, .. } => vec![Made(Named::Folder(id.clone()))],
+        Command::RemoveFolder { id } => vec![Folder(id)],
+        Command::MemoryPage { id }
+        | Command::RemoveMemoryPage { id }
+        | Command::MemoryVersions { id }
+        | Command::RestoreMemoryVersion { id, .. } => vec![Page(id)],
+        Command::PutMemoryPage { page } => vec![Made(Named::Page(page.id.clone()))],
+        Command::AcceptBots { agent_id, .. } => vec![Made(Named::Agent(agent_id.clone()))],
+        // A copy carries the whole way of a bot, which is for who may change it.
+        Command::DuplicateBot {
+            agent_id, new_id, ..
+        } => vec![Made(Named::Agent(new_id.clone())), ChangedBot(agent_id)],
+        Command::UpdateAgent { agent_id, .. }
+        | Command::BotFile { agent_id, .. }
+        | Command::RemoveAgent { agent_id }
+        | Command::SetTrust { agent_id, .. } => vec![ChangedBot(agent_id)],
+        Command::Profile { agent_id }
+        | Command::BotPeople { agent_id }
+        | Command::SetBotPeople { agent_id, .. }
+        | Command::MadeBy { agent_id }
+        | Command::MemoryNotes { agent_id }
+        | Command::Trust { agent_id } => vec![Bot(agent_id)],
+        Command::Deeds { agent_id } | Command::Items { agent_id, .. } => {
+            agent_id.iter_mut().map(Bot).collect()
+        }
+        Command::PutGroup { id, agent_ids, .. } => {
+            vec![Bots(agent_ids, Some(BotList::Group(id.clone())))]
+        }
+        Command::PutSecret { id, agent_ids, .. } => {
+            vec![Bots(agent_ids, Some(BotList::Secret(id.clone())))]
+        }
+        Command::PutSitePassword { id, agent_ids, .. } => {
+            vec![Bots(agent_ids, Some(BotList::SitePassword(id.clone())))]
+        }
+        Command::PutRole { named } => {
+            let list = BotList::Role(named.id.clone());
+            let bots = named.bots.iter_mut();
+            bots.map(|bots| Bots(bots, Some(list.clone()))).collect()
+        }
+        Command::PutSkill { skill, answers } => {
+            let list = BotList::Skill(skill.id.clone());
+            let mut things = vec![Bots(&mut skill.agent_ids, Some(list))];
+            things.extend(answers.iter_mut().map(SkillProposal));
+            things
+        }
+        Command::RefuseSkillProposal { id } => vec![SkillProposal(id)],
+        Command::Shelve {
+            agent_id,
+            folder_id,
+        } => {
+            let mut things = vec![Bot(agent_id)];
+            things.extend(folder_id.iter_mut().map(Folder));
+            things
+        }
+        Command::General(GeneralCommand::SetBotDefault { agents, .. }) => {
+            vec![Bots(agents, None)]
+        }
+        // A key reaches only bots its maker uses.
+        Command::Care(CareCommand::MakeAppKey { bots, .. }) => vec![Bots(bots, None)],
+        // What these name is theirs who asks by the query that does them, is everybody's, or is
+        // made anew.
+        // By name, so that a new one finds its place.
+        Command::AcceptFlow { .. }
+        | Command::AccountLimits
+        | Command::AddBot { .. }
+        | Command::AddCalendar { .. }
+        | Command::AddMailAccount { .. }
+        | Command::AddProject { .. }
+        | Command::AddRule { .. }
+        | Command::Agenda { .. }
+        | Command::AnswerFinding { .. }
+        | Command::AnswerImports { .. }
+        | Command::AnswerProposal { .. }
+        | Command::Answered
+        | Command::Arrange { .. }
+        | Command::Mute { .. }
+        | Command::Assemble { .. }
+        | Command::Automations
+        | Command::BackUp
+        | Command::BotLater
+        | Command::Calendars
+        | Command::CallBack { .. }
+        | Command::CallHangUp { .. }
+        | Command::CallPlayed { .. }
+        | Command::CancelWait { .. }
+        | Command::ChangeList { .. }
+        | Command::CloseTerminal { .. }
+        | Command::ConfirmFact { .. }
+        | Command::Computer
+        | Command::Connect { .. }
+        | Command::ConnectTelegram { .. }
+        | Command::ConnectWhatsapp { .. }
+        | Command::CorrectFact { .. }
+        | Command::CreateAgent { .. }
+        | Command::DisconnectTelegram
+        | Command::DisconnectWhatsapp
+        | Command::DocumentFiles
+        | Command::EndCalendarFeed
+        | Command::EndSession { .. }
+        | Command::Export { .. }
+        | Command::ExportPlan
+        | Command::FactHistory { .. }
+        | Command::Facts { .. }
+        | Command::FinishItem { .. }
+        | Command::FinishSignIn { .. }
+        | Command::Flows
+        | Command::Folders { .. }
+        | Command::Handoffs { .. }
+        | Command::Home
+        | Command::ImportMemory { .. }
+        | Command::InstallTool { .. }
+        | Command::Invite { .. }
+        | Command::InviteLink { .. }
+        | Command::ItemChanges { .. }
+        | Command::ItemHistory { .. }
+        | Command::ItemLists
+        | Command::KeepPage { .. }
+        | Command::KeepRoutines { .. }
+        | Command::LinkPage { .. }
+        | Command::LivePage { .. }
+        | Command::LivePages
+        | Command::MailAccounts
+        | Command::MailAwaited
+        | Command::MailDrafts
+        | Command::MailList { .. }
+        | Command::MailMessage { .. }
+        | Command::Memory
+        | Command::MemoryFindings
+        | Command::Money { .. }
+        | Command::MoveItem { .. }
+        | Command::NewCalendarFeed
+        | Command::NewCode
+        | Command::NewTelegramCode
+        | Command::NewWhatsappCode
+        | Command::OpenPreview { .. }
+        | Command::OpenTerminal { .. }
+        | Command::Pair
+        | Command::People
+        | Command::Persona
+        | Command::PinFact { .. }
+        | Command::Places
+        | Command::PreviewPorts
+        | Command::PrivateConversations
+        | Command::Project { .. }
+        | Command::PutAccount { .. }
+        | Command::PutConnector { .. }
+        | Command::PutEvent { .. }
+        | Command::PutMailDraft { .. }
+        | Command::PutProvider { .. }
+        | Command::Quiet { .. }
+        | Command::ReadBots { .. }
+        | Command::ReadyBots
+        | Command::RefreshCalendars
+        | Command::RefreshMail
+        | Command::RemoveAccount { .. }
+        | Command::RemoveAutomation { .. }
+        | Command::RemoveCalendar { .. }
+        | Command::RemoveConnector { .. }
+        | Command::RemoveFlow { .. }
+        | Command::RemoveGroup { .. }
+        | Command::RemoveInvite { .. }
+        | Command::RemoveItem { .. }
+        | Command::RemoveMailAccount { .. }
+        | Command::RemoveMailDraft { .. }
+        | Command::RemoveMemoryNote { .. }
+        | Command::RemovePage { .. }
+        | Command::RemovePerson { .. }
+        | Command::RemoveProvider { .. }
+        | Command::RemoveRole { .. }
+        | Command::RemoveRule { .. }
+        | Command::RemoveSecret { .. }
+        | Command::KeptForPages
+        | Command::RemoveSitePassword { .. }
+        | Command::ImportSitePasswords { .. }
+        | Command::PutCard { .. }
+        | Command::RemoveCard
+        | Command::PutPersonalData { .. }
+        | Command::RemoveSkill { .. }
+        | Command::RemoveTool { .. }
+        | Command::Rename { .. }
+        | Command::ResizeTerminal { .. }
+        | Command::RestoreFact { .. }
+        | Command::RestorePage { .. }
+        | Command::RestoreSkillVersion { .. }
+        | Command::RevealItemField { .. }
+        | Command::Routines
+        | Command::Rules
+        | Command::SaveItem { .. }
+        | Command::SaveTool { .. }
+        | Command::Search { .. }
+        | Command::SearchMemory { .. }
+        | Command::SendMailDraft { .. }
+        | Command::SetAccountChoices { .. }
+        | Command::SetAutostart { .. }
+        | Command::SetBotsFolder { .. }
+        | Command::SetDailyBackup { .. }
+        | Command::SetAutomation { .. }
+        | Command::SetDayLimit { .. }
+        | Command::SetDevice { .. }
+        | Command::SetKeptPercent { .. }
+        | Command::SetKey { .. }
+        | Command::SetLimit { .. }
+        | Command::SetLinkCards { .. }
+        | Command::SetMode { .. }
+        | Command::SetNetwork { .. }
+        | Command::SetNewBot { .. }
+        | Command::SetNoticeText { .. }
+        | Command::SetNotices { .. }
+        | Command::SetPersona { .. }
+        | Command::SetPrivate { .. }
+        | Command::SetRole { .. }
+        | Command::SetShare { .. }
+        | Command::SetSpare { .. }
+        | Command::SetTerminal { .. }
+        | Command::SetTidying { .. }
+        | Command::Settings
+        | Command::SharePage { .. }
+        | Command::Shares
+        | Command::SignIn { .. }
+        | Command::SignOut { .. }
+        | Command::Skill { .. }
+        | Command::SkillFolder { .. }
+        | Command::SkillVersions { .. }
+        | Command::Skills
+        | Command::SortMail { .. }
+        | Command::Start { .. }
+        | Command::StartItem { .. }
+        | Command::StartMenu { .. }
+        | Command::StopAssembly
+        | Command::StopAwaitingMail { .. }
+        | Command::StopInstalling
+        | Command::Subscribe { .. }
+        | Command::Terminals
+        | Command::TestProvider { .. }
+        | Command::TickPage { .. }
+        | Command::Tools { .. }
+        | Command::TryTool { .. }
+        | Command::UndoAdjustment { .. }
+        | Command::UndoDeed { .. }
+        | Command::UndoItem { .. }
+        | Command::UndoMailSort
+        | Command::UnlinkPage { .. }
+        | Command::Unsubscribe
+        | Command::UnsubscribeMail { .. }
+        | Command::UntieChat { .. }
+        | Command::Upkeep
+        | Command::Prepare { .. }
+        | Command::UpdateTool { .. }
+        | Command::Usage { .. }
+        | Command::UseAccount { .. }
+        | Command::Voice
+        | Command::VoiceCancel
+        | Command::VoiceInstall { .. }
+        | Command::VoiceRemove
+        | Command::Waits
+        | Command::WriteFrom { .. }
+        | Command::Care(
+            CareCommand::Space
+            | CareCommand::CleanSpace
+            | CareCommand::Moments
+            | CareCommand::GoBack { .. }
+            | CareCommand::ToolsInDay
+            | CareCommand::SetToolsInDay { .. }
+            | CareCommand::Checkup
+            | CareCommand::Repair { .. }
+            | CareCommand::AppKeys
+            | CareCommand::RemoveAppKey { .. }
+            | CareCommand::AppAsks { .. }
+            | CareCommand::ConnectorUses
+            | CareCommand::LimitConnector { .. },
+        )
+        | Command::General(
+            GeneralCommand::Read
+            | GeneralCommand::SetPace { .. }
+            | GeneralCommand::SetTimeZone { .. }
+            | GeneralCommand::LookProgram
+            | GeneralCommand::UpdateProgram
+            | GeneralCommand::SetSelfUpdate { .. }
+            | GeneralCommand::Restart { .. }
+            | GeneralCommand::StopProgram { .. }
+            | GeneralCommand::UndoBotDefault,
+        ) => Vec::new(),
+    }
+}
+
+/// Looking after a bot changes it for everybody who uses it. Only the list is one's own.
+fn of_team_care(command: &mut TeamCareCommand) -> Vec<Thing<'_>> {
+    use Thing::{Bot, Bots, ChangedBot, FlowRun};
+    match command {
+        TeamCareCommand::Pause { agent_ids, .. } => agent_ids.iter_mut().map(ChangedBot).collect(),
+        TeamCareCommand::PauseRun { run_id, .. } => vec![FlowRun(run_id)],
+        TeamCareCommand::Hide { agent_ids, .. } => vec![Bots(agent_ids, None)],
+        TeamCareCommand::Retiring { agent_id } | TeamCareCommand::Unretire { agent_id } => {
+            vec![ChangedBot(agent_id)]
+        }
+        TeamCareCommand::Retire { agent_id, heir } => {
+            let mut things = vec![ChangedBot(agent_id)];
+            things.extend(heir.iter_mut().map(Bot));
+            things
+        }
+        TeamCareCommand::ChangeBots { changes, .. } => changes
+            .iter_mut()
+            .map(|change| ChangedBot(change.agent_id_mut()))
+            .collect(),
+        // Cards are looked up as theirs who asks.
+        TeamCareCommand::LineUp { .. } | TeamCareCommand::BoardLine => Vec::new(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeMap;
+
+    use anyhow::{Context, Result};
+    use serde_json::Value;
+
+    use super::*;
+
+    /// Commands whose ids this place does not ask about, each for one of these reasons.
+    const ELSEWHERE: &[&str] = &[
+        // Looked up for the person who asks, by the query that does them: pages, things, mail,
+        // calendars and what is known of each.
+        "livePage",
+        "tickPage",
+        "keepPage",
+        "sharePage",
+        "restorePage",
+        "removePage",
+        "linkPage",
+        "unlinkPage",
+        "itemHistory",
+        "moveItem",
+        "startItem",
+        "finishItem",
+        "removeItem",
+        "undoItem",
+        "revealItemField",
+        "removeCalendar",
+        "removeMailAccount",
+        "mailMessage",
+        "removeMailDraft",
+        "sendMailDraft",
+        "unsubscribeMail",
+        "stopAwaitingMail",
+        "answerProposal",
+        "removeMemoryNote",
+        "correctFact",
+        "restoreFact",
+        "pinFact",
+        "confirmFact",
+        "factHistory",
+        "answerFinding",
+        "arrange",
+        "mute",
+        "lineUp",
+        "undoAdjustment",
+        "endSession",
+        "removeRule",
+        "undoDeed",
+        "cancelWait",
+        "callBack",
+        "callHangUp",
+        "callPlayed",
+        // Of everybody.
+        "project",
+        "skill",
+        "skillVersions",
+        "restoreSkillVersion",
+        "removeSkill",
+        "removeGroup",
+        "acceptFlow",
+        "removeFlow",
+        "setAutomation",
+        "removeAutomation",
+        // Made anew.
+        "createAgent",
+        "addBot",
+        // Of the installation, which the role holds.
+        "setRole",
+        "inviteLink",
+        "removeInvite",
+        "removePerson",
+        "removeRole",
+        "putAccount",
+        "useAccount",
+        "removeAccount",
+        "putProvider",
+        "removeProvider",
+        "installTool",
+        "updateTool",
+        "removeTool",
+        "putConnector",
+        "removeConnector",
+        "signIn",
+        "signOut",
+        "removeSecret",
+        "resizeTerminal",
+        "closeTerminal",
+        "connectWhatsapp",
+        // Made by who takes care of the installation, whose alone these commands are.
+        "removeAppKey",
+        "appAsks",
+        "limitConnector",
+        // What each person keeps is looked up as theirs.
+        "removeSitePassword",
+    ];
+
+    fn carries_an_id(written: &Value) -> bool {
+        match written {
+            Value::Object(fields) => fields.iter().any(|(name, value)| {
+                let id = name == "id" || name.ends_with("Id") || name.ends_with("Ids");
+                (id && !value.is_null()) || carries_an_id(value)
+            }),
+            Value::Array(values) => values.iter().any(carries_an_id),
+            _ => false,
+        }
+    }
+
+    #[test]
+    fn every_command_that_carries_an_id_asks_about_it() -> Result<()> {
+        let table: BTreeMap<String, Vec<Value>> = serde_json::from_str(include_str!("roles.json"))?;
+        for written in table.values().flatten() {
+            let kind = written["type"].as_str().context("no type")?;
+            let mut command: Command = serde_json::from_value(written.clone())?;
+            let asks = !things(&mut command).is_empty();
+            if carries_an_id(written) {
+                assert!(asks || ELSEWHERE.contains(&kind), "{kind} asks nothing");
+            }
+        }
+        Ok(())
+    }
+}

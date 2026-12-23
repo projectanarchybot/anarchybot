@@ -6,8 +6,8 @@ use serde::Serialize;
 
 use crate::{
     AttachmentKind, ItemId, Sight, Store, StoreError,
+    access::SEEN,
     fuzzy::{self, Vocabulary},
-    items::SEEN,
     search::{AROUND, END, MOST, START, parts},
 };
 

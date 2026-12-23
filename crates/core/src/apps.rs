@@ -1,8 +1,8 @@
 //! Other programs that ask the bots with a key: what they may do is in `turn.rs` and `gate.rs`.
 
 use anarchy_store::{
-    AgentId, AppAnswer, AppAsk, AppKey, Conversation, ConversationId, MessageId, RestorePoint,
-    StoreError,
+    Agent, AgentId, AppAnswer, AppAsk, AppKey, Conversation, ConversationId, MessageId,
+    RestorePoint, StoreError,
 };
 use tokio::sync::watch;
 
@@ -46,6 +46,19 @@ impl Core {
         Ok(self.inner.store.app_key(hash, crate::now()).await?)
     }
 
+    /// The bots a key may ask: those it was given that its person still uses.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn app_bots(&self, key: &AppKey) -> Result<Vec<Agent>, CoreError> {
+        let store = &self.inner.store;
+        let unused = store.bot_limits(Some(key.person.clone())).await?.unused;
+        let mut bots = store.agents().await?;
+        bots.retain(|bot| !bot.removed && key.bots.contains(&bot.id) && !unused.contains(&bot.id));
+        Ok(bots)
+    }
+
     /// Takes a key away. What bots were answering for it stops, and goes with the key.
     ///
     /// # Errors
@@ -77,8 +90,9 @@ impl Core {
             by,
             quotes: Vec::new(),
         })?;
+        let reached = self.app_bots(&key).await?;
         let store = &self.inner.store;
-        let Some(bot) = bot.filter(|bot| key.bots.contains(bot)) else {
+        let Some(bot) = bot.filter(|bot| reached.iter().any(|one| one.id == *bot)) else {
             store.app_refused(key.id, message.at, message.text).await?;
             return Err(CoreError::Invalid("this key may not ask that bot"));
         };

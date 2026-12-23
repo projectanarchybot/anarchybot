@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { choosable } from '../lib/agents'
+  import { changeable } from '../lib/agents'
   import { useApp } from '../lib/app.svelte'
   import { t } from '../lib/page-texts'
   import type { Workspace } from '../lib/protocol'
@@ -11,7 +11,7 @@
   let { workspace }: Props = $props()
 
   const app = useApp()
-  const paused = $derived(choosable(workspace.agents).filter((one) => one.pausedUntil !== undefined))
+  const paused = $derived(changeable(workspace.agents).filter((one) => one.pausedUntil !== undefined))
   let open = $state<'pause' | 'change'>()
 
   const items = $derived([

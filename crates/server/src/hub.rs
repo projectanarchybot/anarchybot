@@ -95,8 +95,8 @@ struct State {
     working: HashMap<ConversationId, Doing>,
     tabs: HashMap<u64, Follower>,
     last_tab: u64,
-    /// The latest workspace of each project some tab looks at.
-    workspaces: HashMap<ProjectId, Utf8Bytes>,
+    /// The latest workspace of each project some tab looks at, as each person sees it.
+    workspaces: HashMap<(ProjectId, PersonId), Utf8Bytes>,
     /// Browsers that may not come back in.
     ended: HashSet<BrowserId>,
     /// The roles given while running, so that a tab let in under an older one is not joined.
@@ -500,21 +500,33 @@ impl Hub {
             .collect()
     }
 
-    /// The projects some tab looks at.
-    pub(crate) fn watched_projects(&self) -> HashSet<ProjectId> {
-        self.lock()
+    /// The projects some tab looks at, each with who looks, once for each person.
+    pub(crate) fn watched(&self) -> Vec<(ProjectId, Who)> {
+        let state = self.lock();
+        let mut seen = HashSet::new();
+        state
             .tabs
             .values()
-            .filter_map(|tab| tab.project.clone())
+            .filter_map(|tab| Some((tab.project.clone()?, &tab.who)))
+            .filter(|(project, who)| seen.insert((project.clone(), who.person.clone())))
+            .map(|(project, who)| (project, who.clone()))
             .collect()
     }
 
-    /// Tells the tabs of a project about its workspace, when it is not what they have.
-    pub(crate) fn show_workspace(&self, project: &ProjectId, workspace: Utf8Bytes) {
+    /// Tells the tabs of a person about the workspace of a project, when it is not what they have.
+    pub(crate) fn show_workspace(
+        &self,
+        project: &ProjectId,
+        person: &PersonId,
+        workspace: Utf8Bytes,
+    ) {
         let mut state = self.lock();
-        if state.workspaces.get(project) != Some(&workspace) {
-            state.send_where(&workspace, |tab| tab.project.as_ref() == Some(project));
-            state.workspaces.insert(project.clone(), workspace);
+        let key = (project.clone(), person.clone());
+        if state.workspaces.get(&key) != Some(&workspace) {
+            state.send_where(&workspace, |tab| {
+                tab.project.as_ref() == Some(project) && tab.who.person == *person
+            });
+            state.workspaces.insert(key, workspace);
         }
     }
 
@@ -570,9 +582,9 @@ impl State {
     /// A workspace no tab looks at would go stale unnoticed.
     fn forget_unwatched(&mut self) {
         let tabs = &self.tabs;
-        self.workspaces.retain(|project, _| {
+        self.workspaces.retain(|(project, person), _| {
             tabs.values()
-                .any(|tab| tab.project.as_ref() == Some(project))
+                .any(|tab| tab.project.as_ref() == Some(project) && tab.who.person == *person)
         });
     }
 
@@ -653,7 +665,8 @@ impl Tab {
         };
         tab.project = Some(project.clone());
         tab.push(workspace.clone());
-        state.workspaces.insert(project, workspace);
+        let key = (project, tab.who.person.clone());
+        state.workspaces.insert(key, workspace);
         state.forget_unwatched();
     }
 
@@ -790,6 +803,7 @@ mod tests {
             browser: BrowserId::random(),
             person: PersonId::owner(),
             role: Role::Owner,
+            answers: true,
         };
         hub.join("{}".into(), who)
     }
@@ -836,28 +850,8 @@ mod tests {
 
     fn message(id: &MessageId, text: &str, open: bool) -> Message {
         Message {
-            id: id.clone(),
-            agent_id: Some(AgentId::random()),
-            routine: None,
-            automation: None,
-            by: None,
-            at: 1,
-            text: text.to_owned(),
             open,
-            steps: Vec::new(),
-            approval: None,
-            answered: None,
-            read_by: None,
-            switched: None,
-            asked: None,
-            adjustments: Vec::new(),
-            quotes: Vec::new(),
-            reactions: Vec::new(),
-            next: None,
-            news: None,
-            app: None,
-            sourced: false,
-            spent: None,
+            ..Message::plain(id.clone(), Some(AgentId::random()), 1, text.to_owned())
         }
     }
 
@@ -997,6 +991,7 @@ mod tests {
             browser: BrowserId::random(),
             person: PersonId::random(),
             role: Role::Viewer,
+            answers: true,
         };
         let person = bia.person.clone();
         let (_tab, mut inbox) = hub.join("".into(), bia).context("no room")?;

@@ -75,7 +75,8 @@ SELECT * FROM (
             THEN 'undo' ELSE 'never' END
     FROM item_changes c
     JOIN agents a ON a.id = (SELECT id FROM agents WHERE name = c.author
-        ORDER BY removed_at IS NOT NULL, created_at DESC LIMIT 1)
+        -- Of two of a name, the one that is not somebody else's.
+        ORDER BY ifnull(owner = ?1, 1) DESC, removed_at IS NOT NULL, created_at DESC LIMIT 1)
     LEFT JOIN items i ON i.id = c.item
     WHERE ifnull(c.owner = ?1, 1) AND ifnull(a.id = ?2, 1)
     ORDER BY c.at DESC LIMIT ?3)

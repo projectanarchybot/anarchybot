@@ -4,7 +4,7 @@ pub(crate) mod tools;
 
 use anarchy_store::{
     AgentId, Fact, FactSubject, Former, MemoryOverview, MemoryPage, Note, NoteId, Origin,
-    PageDraft, PageFound, PageId, PageVersion, ProjectId, ProposalAnswer, Sight,
+    PageDraft, PageFound, PageId, PageVersion, PersonId, ProjectId, ProposalAnswer, Sight,
 };
 
 use crate::{Core, CoreError, Event, now};
@@ -32,8 +32,16 @@ impl Core {
     /// # Errors
     ///
     /// Fails when the database cannot be read.
-    pub async fn proposals_waiting(&self, project_id: ProjectId) -> Result<u32, CoreError> {
-        Ok(self.inner.store.proposals_waiting(project_id).await?)
+    pub async fn proposals_waiting(
+        &self,
+        project_id: ProjectId,
+        sight: Sight,
+    ) -> Result<u32, CoreError> {
+        Ok(self
+            .inner
+            .store
+            .proposals_waiting(project_id, sight)
+            .await?)
     }
 
     /// # Errors
@@ -57,12 +65,17 @@ impl Core {
         &self,
         project_id: ProjectId,
         draft: PageDraft,
+        person: PersonId,
     ) -> Result<MemoryPage, CoreError> {
         let draft = checked(draft)?;
         let id = draft.id.clone();
         let store = &self.inner.store;
+        let origin = Origin {
+            person: Some(person),
+            ..Origin::default()
+        };
         store
-            .save_page(project_id.clone(), draft, Origin::default(), now())
+            .save_page(project_id.clone(), draft, origin, now())
             .await?;
         // One that was renamed begins its sessions anew.
         self.inner.engines.forget_warm();
@@ -121,8 +134,13 @@ impl Core {
         &self,
         project_id: ProjectId,
         text: &str,
+        sight: Sight,
     ) -> Result<Vec<PageFound>, CoreError> {
-        Ok(self.inner.store.search_pages(project_id, text).await?)
+        Ok(self
+            .inner
+            .store
+            .search_pages(project_id, text, sight)
+            .await?)
     }
 
     /// # Errors

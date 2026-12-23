@@ -13,15 +13,18 @@ async fn a_request_is_shown_answered_and_looked_back_at() -> Result<()> {
 
     tab.done(create(&id, &nina, "use bash make")).await?;
 
+    // The lists are read side by side: the count may come one telling after the request.
     let workspace = tab
-        .workspace_where(|it| it["requests"][0]["approval"]["command"] == "make")
+        .workspace_where(|it| {
+            it["requests"][0]["approval"]["command"] == "make"
+                && it["conversations"][0]["waiting"] == 1
+        })
         .await?;
     let request = &workspace["requests"][0];
     assert_eq!(request["conversationId"], id.as_str());
     assert_eq!(request["agentId"], nina.as_str());
     assert_eq!(request["approval"]["kind"], "command");
     assert!(request["projectId"].is_string() && request["title"].is_string());
-    assert_eq!(workspace["conversations"][0]["waiting"], 1);
     let approval_id = request["approval"]["id"].clone();
 
     let answer = json!({"type": "answer", "approvalId": approval_id, "answer": "once"});

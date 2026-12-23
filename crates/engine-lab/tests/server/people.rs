@@ -3,8 +3,12 @@
 use std::collections::BTreeMap;
 
 use engine_lab::{Came, Watching};
+use jiff::Timestamp;
 
-use super::*;
+use super::{
+    browser::{asked_to_open, with_site},
+    *,
+};
 
 /// The same file the test of the table reads.
 const TABLE: &str = include_str!("../../../server/src/roles.json");
@@ -55,13 +59,17 @@ impl Running {
 
     /// A server with Bia taking part and a tab of theirs open.
     pub(super) async fn with_bia() -> Result<Joined> {
-        let running = Self::start().await?;
-        let mut owner = running.tab().await?;
-        let cookie = running.joined(&mut owner, "Bia", "member").await?;
-        let (bia, me) = running.greeted(&cookie).await?;
+        Self::start().await?.with_bia_in().await
+    }
+
+    /// Lets Bia into this server.
+    async fn with_bia_in(self) -> Result<Joined> {
+        let mut owner = self.tab().await?;
+        let cookie = self.joined(&mut owner, "Bia", "member").await?;
+        let (bia, me) = self.greeted(&cookie).await?;
         assert_eq!(me["role"], "member");
         Ok(Joined {
-            running,
+            running: self,
             owner,
             cookie,
             bia,
@@ -96,8 +104,9 @@ async fn each_role_is_refused_what_is_not_its_own() -> Result<()> {
     let mut owner = running.tab().await?;
     let table: BTreeMap<String, Vec<Value>> = serde_json::from_str(TABLE)?;
     let refused = [
-        ("viewer", vec!["member", "owner"]),
-        ("member", vec!["owner"]),
+        ("viewer", vec!["member", "admin", "owner"]),
+        ("member", vec!["admin", "owner"]),
+        ("admin", vec!["owner"]),
     ];
 
     for (role, above) in refused {
@@ -226,6 +235,35 @@ async fn a_change_of_role_reaches_the_open_tab() -> Result<()> {
 }
 
 #[tokio::test]
+async fn a_role_that_does_not_answer_writes_in_no_request() -> Result<()> {
+    let Joined {
+        running,
+        mut owner,
+        cookie,
+        ..
+    } = Running::with_bia().await?;
+    let id = person(&mut owner, "Bia").await?;
+    let role = new_id();
+    let named = json!({"id": role, "name": "Filhos", "role": "member", "answers": false});
+    owner
+        .done(json!({"type": "putRole", "named": named}))
+        .await?;
+    owner
+        .done(json!({"type": "setRole", "id": id, "role": "member", "roleId": role}))
+        .await?;
+
+    let (mut bia, _) = running.greeted(&cookie).await?;
+    let pay = json!({"type": "writePayment", "approvalId": "a", "code": "123"});
+    assert_eq!(bia.refusal(pay).await?.1, "role");
+    let sign_in = json!({
+        "type": "writeSignIn", "approvalId": "a", "user": "a", "password": "a", "keep": false
+    });
+    assert_eq!(bia.refusal(sign_in).await?.1, "role");
+    running.server.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test]
 async fn a_removed_person_does_not_come_back() -> Result<()> {
     let Joined {
         running,
@@ -268,6 +306,386 @@ async fn what_an_agent_may_spend_is_the_owners_to_say() -> Result<()> {
     assert_eq!(bia.refusal(create.clone()).await?.1, "role");
 
     owner.done(create).await?;
+    running.server.shutdown().await;
+    Ok(())
+}
+
+/// The kinds whose `id` is of a memory page, of a folder or of a routine.
+const OF_A_PAGE: [&str; 4] = [
+    "memoryPage",
+    "memoryVersions",
+    "removeMemoryPage",
+    "restoreMemoryVersion",
+];
+const OF_A_ROUTINE: [&str; 3] = ["removeRoutine", "runRoutine", "newCallAddress"];
+
+/// These make the thing whose id they carry, so another's is refused: no id can be taken.
+const MAKING: [&str; 7] = [
+    "create",
+    "separate",
+    "createAgent",
+    "acceptBots",
+    "startAssistant",
+    "runFlow",
+    "testAutomation",
+];
+
+struct Things {
+    conversation: String,
+    bot: String,
+    page: String,
+    folder: String,
+    routine: String,
+}
+
+/// `written` naming these things, or `None` when it names none of them.
+fn naming(written: &Value, of: &Things) -> Option<Value> {
+    fn swap(value: &mut Value, of: &Things) -> bool {
+        let mut found = false;
+        match value {
+            Value::Object(fields) => {
+                for (name, value) in fields.iter_mut() {
+                    let with = match name.as_str() {
+                        "conversationId" => json!(of.conversation),
+                        "agentId" => json!(of.bot),
+                        "agentIds" => json!([of.bot]),
+                        "folderId" => json!(of.folder),
+                        _ => {
+                            found |= swap(value, of);
+                            continue;
+                        }
+                    };
+                    // What names nothing goes on naming nothing.
+                    if !value.is_null() {
+                        *value = with;
+                        found = true;
+                    }
+                }
+            }
+            Value::Array(values) => {
+                for value in values {
+                    found |= swap(value, of);
+                }
+            }
+            _ => {}
+        }
+        found
+    }
+
+    let mut command = written.clone();
+    let mut found = swap(&mut command, of);
+    let kind = written["type"].as_str()?;
+    let id = match kind {
+        kind if OF_A_PAGE.contains(&kind) => Some(&of.page),
+        kind if OF_A_ROUTINE.contains(&kind) => Some(&of.routine),
+        "removeFolder" => Some(&of.folder),
+        _ => None,
+    };
+    if let Some(id) = id {
+        command["id"] = json!(id);
+        found = true;
+    }
+    found.then_some(command)
+}
+
+/// How a command was answered, leaving out what differs from one request to another.
+async fn answer_to(tab: &mut Tab, command: Value) -> Result<(Value, Value)> {
+    let frames = tab.answered(command).await?;
+    let reply = frames.last().context("no reply")?;
+    Ok((reply["type"].clone(), reply["reason"].clone()))
+}
+
+#[tokio::test]
+async fn what_is_of_another_answers_as_what_does_not_exist() -> Result<()> {
+    let Joined {
+        running,
+        mut owner,
+        mut bia,
+        ..
+    } = Running::with_bia().await?;
+    let hers = Things {
+        conversation: new_id(),
+        bot: bia.new_agent("Dora").await?,
+        page: new_id(),
+        folder: new_id(),
+        routine: new_id(),
+    };
+    bia.done(create(&hers.conversation, &hers.bot, "hello"))
+        .await?;
+    let table: BTreeMap<String, Vec<Value>> = serde_json::from_str(TABLE)?;
+    let written = |kind: &str| {
+        let mut all = table.values().flatten();
+        all.find(|command| command["type"] == kind)
+            .cloned()
+            .with_context(|| format!("no {kind} in the table"))
+    };
+    let mut page = written("putMemoryPage")?;
+    page["page"]["id"] = json!(hers.page);
+    bia.done(page).await?;
+    let mut folder = written("putFolder")?;
+    folder["id"] = json!(hers.folder);
+    folder["projectId"] = owner.workspace["project"]["id"].clone();
+    bia.done(folder).await?;
+
+    let caio = running.joined(&mut owner, "Caio", "member").await?;
+    let (mut caio, _) = running.greeted(&caio).await?;
+    let viewer = running.joined(&mut owner, "Eva", "viewer").await?;
+    let (mut viewer, _) = running.greeted(&viewer).await?;
+
+    let mut asked = 0;
+    for command in table.values().flatten() {
+        let kind = command["type"].as_str().context("no type")?;
+        let nothing = Things {
+            conversation: new_id(),
+            bot: new_id(),
+            page: new_id(),
+            folder: new_id(),
+            routine: new_id(),
+        };
+        let pair = naming(command, &hers).zip(naming(command, &nothing));
+        let Some((of_hers, of_nothing)) = pair else {
+            continue;
+        };
+        if MAKING.contains(&kind) {
+            continue;
+        }
+        for tab in [&mut owner, &mut caio, &mut viewer] {
+            let answer = answer_to(tab, of_hers.clone()).await?;
+            assert_eq!(answer, answer_to(tab, of_nothing.clone()).await?, "{kind}");
+        }
+        asked += 1;
+    }
+    assert!(asked > 40, "only {asked} commands name something");
+    // And hers is still there for her.
+    bia.done(json!({"type": "open", "conversationId": hers.conversation}))
+        .await?;
+    running.server.shutdown().await;
+    Ok(())
+}
+
+/// Leaves a bot to who created it.
+fn restrict(bot: &str) -> Value {
+    json!({"type": "setBotPeople", "agentId": bot, "audience": "mine", "people": []})
+}
+
+/// Allows the one time a bot asks to open a site in this conversation, and waits for it to be done.
+async fn let_browse(tab: &mut Tab, conversation: &str) -> Result<()> {
+    let of_it = |request: &&Value| {
+        request["conversationId"] == conversation && request["approval"]["kind"] == "web"
+    };
+    let asked = |it: &Value| {
+        let requests = it["requests"].as_array();
+        requests.into_iter().flatten().find(of_it).cloned()
+    };
+    let mut came = Vec::new();
+    let request = loop {
+        if let Some(request) = asked(&tab.workspace) {
+            break request;
+        }
+        let frame = tab.next().await;
+        let frame = frame.with_context(|| format!("nothing asked to open: {came:?}"))?;
+        ensure!(
+            frame["activities"][0]["state"] != "done",
+            "it did not ask: {came:?} {frame}"
+        );
+        if frame["type"] != "workspace" {
+            came.push(frame);
+        }
+    };
+    let id = request["approval"]["id"].clone();
+    tab.done(json!({"type": "answer", "approvalId": id, "answer": "once"}))
+        .await
+        .context("not answered")?;
+    tab.until(|told| told["activities"][0]["state"] == "done")
+        .await
+        .context("never opened")?;
+    Ok(())
+}
+
+#[tokio::test]
+async fn each_person_of_a_shared_bot_browses_apart() -> Result<()> {
+    // The page tells whether this browser had been there before.
+    let page = "<title>Orders</title><script>\
+        document.title = localStorage.seen ? 'Again' : 'First'; localStorage.seen = 1</script>";
+    let (running, _site, url) = with_site(page).await?;
+    let Joined {
+        running,
+        mut owner,
+        cookie,
+        mut bia,
+    } = running.with_bia_in().await?;
+    let (nina, his, _) = asked_to_open(&mut owner, &url).await?;
+    let_browse(&mut owner, &his).await.context("the owner")?;
+    let mut of_owner = Watching::open(&running.host, &his, &running.cookie).await?;
+    of_owner.state(|state| state["title"] == "First").await?;
+
+    // The same conversation, seen by Bia, has no page of the owner, nor a way to take it over.
+    let mut beside = Watching::open(&running.host, &his, &cookie).await?;
+    let state = beside.state(|_| true).await?;
+    assert_eq!((&state["open"], &state["url"]), (&json!(false), &json!("")));
+    beside.say(json!({"type": "take"})).await?;
+    told(&mut beside, "refused").await?;
+
+    // Bia's browser never was there, and what Bia does is out of the owner's sight.
+    let hers = new_id();
+    let open = format!("tool browser_open {}", json!({"url": url}));
+    bia.done(create(&hers, &nina, &open)).await?;
+    let_browse(&mut bia, &hers).await.context("Bia")?;
+    let mut of_bia = Watching::open(&running.host, &hers, &cookie).await?;
+    let state = of_bia.state(|state| state["title"] == "First").await?;
+    assert_eq!(state["agentId"], json!(nina));
+    let peeking = Watching::open(&running.host, &hers, &running.cookie).await;
+    assert!(peeking.is_err());
+
+    // Without the bot, Bia's browser closes at once.
+    owner.done(restrict(&nina)).await.context("restricting")?;
+    of_bia.state(|state| state["open"] == false).await?;
+    running.server.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn an_automation_stops_when_its_person_loses_the_bot() -> Result<()> {
+    let Joined {
+        running,
+        mut owner,
+        mut bia,
+        ..
+    } = Running::with_bia().await?;
+    let nina = owner.new_agent("Nina").await?;
+    let automation = json!({
+        "id": new_id(), "name": "Aviso", "event": "item_made",
+        "steps": [{"agentId": nina, "task": "echo ok", "wait": false}],
+        "ask": "outside", "on": true
+    });
+    bia.done(json!({"type": "putAutomation", "automation": automation}))
+        .await?;
+    owner.done(restrict(&nina)).await?;
+
+    let item = json!({"kind": "task", "title": "x"});
+    bia.done(json!({"type": "saveItem", "item": item})).await?;
+
+    let stopped = async {
+        loop {
+            let ask = json!({"type": "automations"});
+            let kept = bia.reply_to(ask, "automations").await?;
+            if kept["list"][0]["off"] == "access" {
+                return anyhow::Ok(());
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    };
+    timeout(PATIENCE, stopped).await??;
+    running.server.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn saving_a_list_of_bots_keeps_the_ones_out_of_sight() -> Result<()> {
+    let Joined {
+        running,
+        mut owner,
+        mut bia,
+        ..
+    } = Running::with_bia().await?;
+    let nina = owner.new_agent("Nina").await?;
+    let dora = bia.new_agent("Dora").await?;
+    let id = new_id();
+    let skill = |bots: &[&str], version: &Value| {
+        let skill = json!({
+            "id": id, "name": "Receitas", "about": "a", "text": "x", "icon": "book",
+            "color": "blue", "version": version, "agentIds": bots
+        });
+        json!({"type": "putSkill", "skill": skill})
+    };
+    let hers = skill(&[&dora, &nina], &json!(0));
+    let saved = bia.reply_to(hers, "skill").await?;
+    let bots_of = async |tab: &mut Tab| {
+        let kept = tab.reply_to(json!({"type": "skills"}), "skills").await?;
+        let found = kept["skills"]
+            .as_array()
+            .and_then(|all| all.iter().find(|one| one["id"] == id.as_str()));
+        let bots = &found.context("no such skill")?["agentIds"];
+        anyhow::Ok(bots.as_array().context("no bots")?.clone())
+    };
+
+    // The owner does not see Dora, and saving what the owner sees does not take it away.
+    assert_eq!(bots_of(&mut owner).await?, [json!(nina)]);
+    owner.done(skill(&[&nina], &saved["version"])).await?;
+
+    let kept = bots_of(&mut bia).await?;
+    assert!(kept.contains(&json!(dora)) && kept.contains(&json!(nina)));
+    running.server.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn who_does_not_take_care_sees_only_what_they_spent() -> Result<()> {
+    let Joined {
+        running,
+        mut owner,
+        mut bia,
+        ..
+    } = Running::with_bia().await?;
+    let nina = owner.new_agent("Nina").await?;
+    let mut view = View::default();
+    let (his, hers) = (new_id(), new_id());
+    owner
+        .converse(&his, &mut view, create(&his, &nina, "echo ok"), 2)
+        .await?;
+    let mut view = View::default();
+    bia.converse(&hers, &mut view, create(&hers, &nina, "echo ok"), 2)
+        .await?;
+
+    let month: String = Timestamp::now().to_string().chars().take(7).collect();
+    let ask = json!({"type": "usage", "month": month, "offset": 0});
+    let turns = async |tab: &mut Tab| {
+        let usage = tab.reply_to(ask.clone(), "usage").await?;
+        let bots = usage["agents"].as_array().context("no bots")?;
+        anyhow::Ok(
+            bots.iter()
+                .filter_map(|bot| bot["turns"].as_u64())
+                .sum::<u64>(),
+        )
+    };
+    // A turn is counted when it ends, a little after its answer is whole.
+    let counted = async {
+        while turns(&mut owner).await? < 2 {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        anyhow::Ok(())
+    };
+    timeout(PATIENCE, counted).await??;
+    assert_eq!(turns(&mut bia).await?, 1);
+    running.server.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_side_conversation_stays_of_whom_it_left() -> Result<()> {
+    let Joined {
+        running,
+        mut owner,
+        mut bia,
+        ..
+    } = Running::with_bia().await?;
+    let nina = owner.new_agent("Nina").await?;
+    let (hers, aside) = (new_id(), new_id());
+    let mut view = View::default();
+    bia.converse(&hers, &mut view, create(&hers, &nina, "echo ok"), 2)
+        .await?;
+    let answer = view.messages[1].0.clone();
+
+    bia.done(json!({
+        "type": "takeAside", "conversationId": hers, "messageId": answer,
+        "newConversationId": aside
+    }))
+    .await?;
+
+    let open = |id: &str| json!({"type": "open", "conversationId": id});
+    let nothing = answer_to(&mut owner, open(&new_id())).await?;
+    assert_eq!(answer_to(&mut owner, open(&aside)).await?, nothing);
+    bia.done(open(&aside)).await?;
     running.server.shutdown().await;
     Ok(())
 }

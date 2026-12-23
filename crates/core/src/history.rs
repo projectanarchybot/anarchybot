@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use anarchy_store::{Found, Month, MonthUsage, ProjectId};
+use anarchy_store::{Found, Month, MonthUsage, ProjectId, Sight};
 
 use crate::{Core, CoreError, Inner, log};
 
@@ -12,7 +12,8 @@ const LONGEST_SEARCH: usize = 200;
 const FURTHEST_OFFSET: u32 = 18 * 60;
 
 impl Core {
-    /// The messages with these words, of one project or of all. What was searched is never logged.
+    /// The messages with these words that `sight` sees, of one project or of all. What was searched
+    /// is never logged.
     ///
     /// # Errors
     ///
@@ -21,21 +22,22 @@ impl Core {
         &self,
         text: &str,
         project_id: Option<ProjectId>,
+        sight: Sight,
     ) -> Result<Vec<Found>, CoreError> {
         if text.len() > LONGEST_SEARCH {
             return Err(CoreError::Invalid("the search is too long"));
         }
-        Ok(self.inner.store.search(text, project_id).await?)
+        Ok(self.inner.store.search(text, project_id, sight).await?)
     }
 
     /// # Errors
     ///
     /// Fails when the month is not one, or the database cannot be read.
-    pub async fn usage(&self, month: Month) -> Result<MonthUsage, CoreError> {
+    pub async fn usage(&self, month: Month, sight: Sight) -> Result<MonthUsage, CoreError> {
         if !is_month(&month.name) || month.offset_minutes.unsigned_abs() > FURTHEST_OFFSET {
             return Err(CoreError::Invalid("there is no such month"));
         }
-        Ok(self.inner.store.usage(month).await?)
+        Ok(self.inner.store.usage(month, sight).await?)
     }
 }
 

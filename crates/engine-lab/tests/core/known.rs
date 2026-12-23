@@ -195,9 +195,19 @@ async fn a_conversation_that_keeps_nothing_leaves_no_trace() -> Result<()> {
     let attempt = ask(&team, &id, &nina, &note("Segredo", "told")).await?;
     assert!(attempt.starts_with("error: Nothing is kept"), "{attempt}");
 
-    assert!(team.core.search(secret, None).await?.is_empty());
+    assert!(
+        team.core
+            .search(secret, None, Some(PersonId::owner()))
+            .await?
+            .is_empty()
+    );
     let project = team.project_id.clone();
-    assert!(team.core.conversations(project.clone()).await?.is_empty());
+    assert!(
+        team.core
+            .conversations(project.clone(), Some(PersonId::owner()))
+            .await?
+            .is_empty()
+    );
     let mine = team
         .core
         .unkept_conversations(project.clone(), PersonId::owner())
@@ -205,7 +215,7 @@ async fn a_conversation_that_keeps_nothing_leaves_no_trace() -> Result<()> {
     assert_eq!(mine.len(), 1);
     assert_eq!(mine[0].conversation.title, "");
     let other = joined(&team, "Lia").await?;
-    assert!(team.core.reach(&other, &id).is_err());
+    assert!(team.core.reach(&other, &id).await.is_err());
     // Nor is it heard into nor spoken out for them.
     let heard = team.core.upload(id.clone(), "voz.wav", other.clone()).await;
     assert!(heard.is_err());

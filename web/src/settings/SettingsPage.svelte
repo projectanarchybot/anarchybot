@@ -1,7 +1,7 @@
 <script module lang="ts">
   import { later } from '../lib/lazy'
 
-  // Only for the owner, who may never open it.
+  // Only for who has people to live with, who may never open it.
   const peoplePage = later(() => import('../people/PeoplePage.svelte'))
 </script>
 
@@ -139,7 +139,7 @@
   {#if !narrow.current}<p class="text-13 text-muted">{t.settingsPage.keptHere}</p>{/if}
 {/snippet}
 
-{#if group === 'pessoas' && app.owns}
+{#if group === 'pessoas' && app.participates}
   {#await peoplePage() then { default: PeoplePage }}<PeoplePage {workspace} />{/await}
 {:else}
   <SectionPage
@@ -181,9 +181,9 @@
           <ModeCard />
           {@render program()}
           {@render card('backup')}
-          {#if app.owns}
+          {#if app.participates}
             <div class="flex-none rounded-3xl surface">
-              <LinkRow href={settingsHref('pessoas')} {...groupLooks.pessoas} title={t.settingsPage.groups.pessoas} note={t.people.note} />
+              <LinkRow href={settingsHref('pessoas')} {...groupLooks.pessoas} title={t.settingsPage.groups.pessoas} note={app.manages ? t.people.note : t.divides.title} />
             </div>
           {/if}
           {@render card('acesso')}

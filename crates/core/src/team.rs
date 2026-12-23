@@ -12,7 +12,7 @@ use std::{
 use anarchy_engine::{OfferedTool, ToolReply};
 use anarchy_store::{
     Agent, AgentId, Askers, Ceiling, ConversationId, DEEPEST, FailureKind, Handing, Handoff,
-    NoHandoff, Outcome, Profile, SecretId, StartedTurn, StoreError, TurnId,
+    NoHandoff, Outcome, Profile, SecretId, Sight, StartedTurn, StoreError, TurnId,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -281,9 +281,24 @@ impl Envoy {
         self.mates.named(name).map(|mate| mate.name.clone())
     }
 
+    /// The bots the person this turn acts for does not use.
+    async fn kept_from_asker(&self) -> Result<Vec<AgentId>, StoreError> {
+        let asker = self.inner.store.turn_asker(self.turn).await?;
+        Ok(self.inner.store.bot_limits(asker).await?.unused)
+    }
+
     pub(crate) async fn ask(self: Arc<Self>, request: AskRequest) -> ToolReply {
         let AskRequest { name, task } = request;
-        let Some(mate) = self.mates.named(&name) else {
+        // Read at each request: who may use a bot changes while a turn runs.
+        let kept = match self.kept_from_asker().await {
+            Ok(kept) => kept,
+            Err(error) => {
+                log("could not read who may be asked", &error);
+                return ToolReply::failed(FAILED);
+            }
+        };
+        let usable = |mate: &&Mate| !kept.contains(&mate.id);
+        let Some(mate) = self.mates.named(&name).filter(usable) else {
             return ToolReply::failed(format!(
                 "There is no teammate called {name} that you can ask. You can ask: {}.",
                 self.mates.names()
@@ -323,7 +338,7 @@ impl Envoy {
                     return ToolReply::failed(FAILED);
                 }
             };
-            let other = self.mates.fallback.as_ref().filter(|other| {
+            let other = self.mates.fallback.as_ref().filter(usable).filter(|other| {
                 instead_of.is_none()
                     && other.id != mate.id
                     && !self.ceiling.chain.contains(&other.id)
@@ -479,7 +494,7 @@ impl Core {
     /// # Errors
     ///
     /// Fails when the database cannot be read.
-    pub async fn handoffs(&self, since: i64) -> Result<Vec<Handoff>, CoreError> {
-        Ok(self.inner.store.handoffs(since).await?)
+    pub async fn handoffs(&self, since: i64, sight: Sight) -> Result<Vec<Handoff>, CoreError> {
+        Ok(self.inner.store.handoffs(since, sight).await?)
     }
 }

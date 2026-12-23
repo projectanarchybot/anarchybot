@@ -9,7 +9,7 @@ use std::{
 };
 
 use anarchy_browser::{Area, Did, Frame, Input, Seen, Size, View, Viewer};
-use anarchy_core::Who;
+use anarchy_core::{Who, bot_of_profile};
 use anarchy_engine::Deed;
 use anarchy_store::{BrowserId, ConversationId};
 use axum::extract::ws::{Message, WebSocket};
@@ -112,7 +112,7 @@ impl<'a> From<&'a Did> for Line<'a> {
 
 fn state(view: &View) -> Message {
     Message::Text(wire::frame(&Told::State {
-        agent_id: view.agent.as_deref(),
+        agent_id: view.agent.as_deref().map(bot_of_profile),
         url: &view.place.url,
         title: &view.place.title,
         can_back: view.place.back,
@@ -158,6 +158,29 @@ impl Pictures {
     }
 }
 
+/// Whose browser the window shows, to hide from who takes part the one of somebody else: with it
+/// they would act as that person. Who only looks sees what the conversation shows.
+#[derive(Default)]
+struct Shows {
+    profile: Option<String>,
+    another: bool,
+}
+
+impl Shows {
+    async fn note(&mut self, app: &App, who: &Who, profile: Option<&str>) {
+        if who.role < roles::least_in_browser(&Command::Take) || self.profile.as_deref() == profile
+        {
+            return;
+        }
+        self.another = match profile {
+            // When it cannot be told whose it is, it is not shown.
+            Some(profile) => !matches!(app.core.browses_as(profile, &who.person).await, Ok(true)),
+            None => false,
+        };
+        self.profile = profile.map(str::to_owned);
+    }
+}
+
 /// Does what was asked. Returns what to answer, if anything.
 async fn obey(
     app: &App,
@@ -165,8 +188,17 @@ async fn obey(
     viewer: &mut Viewer,
     pictures: &mut Pictures,
     who: &Who,
+    another: bool,
     command: Command,
 ) -> Option<Message> {
+    if another {
+        match command {
+            // What the screen says by itself is left unanswered.
+            Command::Size(_) => return None,
+            Command::Shown | Command::Give => {}
+            _ => return Some(Message::Text(wire::frame(&Told::Refused))),
+        }
+    }
     if who.role < roles::least_in_browser(&command) {
         return Some(Message::Text(wire::frame(&Told::Refused)));
     }
@@ -219,6 +251,7 @@ pub(crate) async fn serve(
     let ended = app.viewers.of(&who.browser);
     let (mut sink, mut stream) = socket.split();
     let mut pictures = Pictures::default();
+    let mut shows = Shows::default();
     let ping_every = app.ping_every;
     let mut ping = interval_at(Instant::now() + ping_every, ping_every);
     // A browser that answers no ping is gone.
@@ -228,7 +261,21 @@ pub(crate) async fn serve(
         loop {
             let message = tokio::select! {
                 seen = viewer.next() => match seen {
-                    Seen::View(view) => Some(state(&view)),
+                    Seen::View(view) => {
+                        shows.note(&app, &who, view.agent.as_deref()).await;
+                        Some(match shows.another {
+                            true => state(&View {
+                                size: view.size,
+                                held: view.held,
+                                ..View::default()
+                            }),
+                            false => state(&view),
+                        })
+                    }
+                    Seen::Frame(frame) if shows.another => {
+                        viewer.received(&frame);
+                        None
+                    }
                     Seen::Frame(frame) => pictures.came(&viewer, frame),
                 },
                 received = stream.next() => {
@@ -236,7 +283,8 @@ pub(crate) async fn serve(
                     match received {
                         Some(Ok(Message::Text(text))) => match serde_json::from_str(&text) {
                             Ok(command) => {
-                                obey(&app, &conversation, &mut viewer, &mut pictures, &who, command).await
+                                let another = shows.another;
+                                obey(&app, &conversation, &mut viewer, &mut pictures, &who, another, command).await
                             }
                             Err(_) => break,
                         },

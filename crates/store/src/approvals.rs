@@ -4,7 +4,8 @@ use rusqlite::{Connection, OptionalExtension, Params, Row, params};
 
 use crate::{
     AgentId, Answer, Answered, Approval, ApprovalId, Asked, ConversationId, Exact, FlowRunId,
-    MessageId, PersonId, StepKind, Store, StoreError, TurnId, board, flows, team,
+    MessageId, PersonId, Sight, StepKind, Store, StoreError, TurnId, access::seen, board, flows,
+    team,
 };
 
 const SELECT_ASKED: &str = "SELECT c.project_id, c.title, a.conversation_id, m.id, a.agent_id,
@@ -315,18 +316,31 @@ impl Store {
         .await
     }
 
-    /// Every request waiting for the person, the oldest first.
+    /// Every request waiting for anybody, the oldest first. For the server alone: a person is
+    /// shown [`Self::seen_requests`].
     ///
     /// # Errors
     ///
     /// Fails when the database cannot be read.
     pub async fn waiting_requests(&self) -> Result<Vec<Asked>, StoreError> {
         self.read(|connection| {
-            Ok(many(
-                connection,
-                "a.answer IS NULL AND c.unkept_of IS NULL ORDER BY a.asked_at",
-                [],
-            )?)
+            let which = "a.answer IS NULL AND c.unkept_of IS NULL ORDER BY a.asked_at";
+            Ok(many(connection, which, [])?)
+        })
+        .await
+    }
+
+    /// The requests waiting in the conversations a person sees, the oldest first.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn seen_requests(&self, sight: Sight) -> Result<Vec<Asked>, StoreError> {
+        self.read(move |connection| {
+            let seen = seen("c", 1);
+            let which =
+                format!("a.answer IS NULL AND c.unkept_of IS NULL AND {seen} ORDER BY a.asked_at");
+            Ok(many(connection, &which, [sight])?)
         })
         .await
     }
@@ -336,11 +350,18 @@ impl Store {
     /// # Errors
     ///
     /// Fails when the database cannot be read.
-    pub async fn settled_requests(&self, most: u32) -> Result<Vec<Asked>, StoreError> {
+    pub async fn settled_requests(
+        &self,
+        most: u32,
+        sight: Sight,
+    ) -> Result<Vec<Asked>, StoreError> {
         self.read(move |connection| {
-            let which = "a.answer IS NOT NULL AND c.unkept_of IS NULL
-                ORDER BY a.answered_at DESC, a.rowid DESC LIMIT ?1";
-            Ok(many(connection, which, [most])?)
+            let seen = seen("c", 2);
+            let which = format!(
+                "a.answer IS NOT NULL AND c.unkept_of IS NULL AND {seen}
+                ORDER BY a.answered_at DESC, a.rowid DESC LIMIT ?1"
+            );
+            Ok(many(connection, &which, params![most, sight])?)
         })
         .await
     }

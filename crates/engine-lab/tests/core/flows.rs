@@ -35,7 +35,10 @@ pub(super) async fn run(team: &Team, steps: Vec<impl Into<PathStep>>) -> Result<
 }
 
 pub(super) async fn kept_run(team: &Team) -> Result<FlowRun> {
-    let mut runs = team.core.flow_runs(team.project_id.clone()).await?;
+    let mut runs = team
+        .core
+        .flow_runs(team.project_id.clone(), Some(PersonId::owner()))
+        .await?;
     runs.pop().context("no run")
 }
 
@@ -46,7 +49,10 @@ async fn state_of_run(team: &Team) -> Result<(RunState, u32)> {
 
 /// A run that got to its end is shown no more.
 async fn assert_over(team: &Team) -> Result<()> {
-    let runs = team.core.flow_runs(team.project_id.clone()).await?;
+    let runs = team
+        .core
+        .flow_runs(team.project_id.clone(), Some(PersonId::owner()))
+        .await?;
     assert_eq!(runs, []);
     Ok(())
 }

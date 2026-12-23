@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { choosable } from '../lib/agents'
+  import { changeable } from '../lib/agents'
   import { useApp } from '../lib/app.svelte'
   import { now } from '../lib/clock.svelte'
   import { t } from '../lib/page-texts'
@@ -20,7 +20,7 @@
 
   const app = useApp()
   const titleId = $props.id()
-  const bots = $derived(choosable(workspace.agents))
+  const bots = $derived(changeable(workspace.agents))
   let chosen = $state<Record<string, boolean>>({})
   const picked = $derived(bots.filter((one) => chosen[one.id]))
   let time = $state<string>()

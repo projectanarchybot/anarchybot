@@ -46,7 +46,9 @@ async fn waiting(team: &Team) -> Result<Vec<Proposal>> {
 
 async fn save(team: &Team, draft: PageDraft) -> Result<()> {
     let project = team.project_id.clone();
-    team.core.save_memory_page(project, draft).await?;
+    team.core
+        .save_memory_page(project, draft, PersonId::owner())
+        .await?;
     Ok(())
 }
 
@@ -151,7 +153,9 @@ async fn an_agent_reaches_only_its_project_and_its_notes() -> Result<()> {
     let other = other.to_str().context("a folder without a name")?;
     let elsewhere = team.core.add_project(other).await?.id;
     let draft = page("Cobrança de fora", "cobranca");
-    team.core.save_memory_page(elsewhere, draft).await?;
+    team.core
+        .save_memory_page(elsewhere, draft, PersonId::owner())
+        .await?;
     save(&team, page("Cobrança daqui", "uma cobranca só")).await?;
 
     let id = converse_and_wait(&team, &nina, r#"tool search_memory {"query":"cobranca"}"#).await?;

@@ -19,7 +19,7 @@ async fn a_browser_not_seen_for_too_long_is_gone() -> Result<()> {
 
     assert_eq!(
         store.browser([1; 32], 99).await?,
-        Some((old.clone(), Role::Owner))
+        Some((old.clone(), Role::Owner, true))
     );
     assert_eq!(store.browser([1; 32], 100).await?, None);
     assert_eq!(store.browser([2; 32], 0).await?, None);

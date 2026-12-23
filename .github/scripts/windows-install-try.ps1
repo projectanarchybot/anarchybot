@@ -24,7 +24,8 @@ function Quietly([string]$file, [string[]]$arguments) {
 
 function Install([string[]]$more) {
     $quiet = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART') + $more
-    Check ((Quietly $Setup $quiet) -eq 0) "installed $more"
+    $code = Quietly $Setup $quiet
+    Check ($code -eq 0) "installed $more, with $code"
 }
 
 function Healthy {
@@ -71,6 +72,7 @@ Check ((Get-Content "$data\kept") -eq 'mine') 'an update keeps the data'
 # Turned off and on as the screen of the program does, an update keeps it so.
 & $program autostart off
 Check ($LASTEXITCODE -eq 0 -and -not (AutoStarts)) 'the program no longer starts with Windows'
+# At once, with the server of the last update perhaps still starting.
 Install @()
 Check (-not (AutoStarts)) 'an update leaves it off'
 & $program autostart on

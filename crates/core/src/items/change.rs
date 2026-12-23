@@ -2,8 +2,8 @@
 //! each takes the thing as it is and says what it is to be.
 
 use anarchy_store::{
-    AgentId, Author, ConversationId, Item, ItemId, Period, PersonId, Progress, Repeat, Sight,
-    Stage, StoreError,
+    AgentId, Author, ConversationId, Item, ItemId, Period, PersonId, Progress, Repeat, Share,
+    Sight, Stage, StoreError,
 };
 use jiff::{ToSpan, civil::Date, tz::TimeZone};
 use serde::Deserialize;
@@ -58,6 +58,8 @@ pub struct ItemInput {
 #[derive(Debug, Clone)]
 pub(crate) struct Writing {
     pub(crate) sight: Sight,
+    /// What the one asking divides with the house. Absent: nobody in particular asks.
+    pub(crate) divides: Option<Vec<Share>>,
     pub(crate) zone: TimeZone,
     pub(crate) zone_name: String,
     pub(crate) now: i64,
@@ -124,7 +126,7 @@ impl Writing {
         item.owner = match input.everybody {
             Some(true) => None,
             Some(false) => Some(self.asker()?),
-            None if is_new && !kind.shared => Some(self.asker()?),
+            None if is_new && !self.of_the_house(kind) => Some(self.asker()?),
             None => item.owner,
         };
         item.insist = input.insist.unwrap_or(item.insist);
@@ -133,6 +135,15 @@ impl Writing {
         self.repeat(kind, input, before.as_ref(), &mut item)?;
         self.reminder(kind, input, before.as_ref(), &mut item)?;
         Ok(item)
+    }
+
+    /// Whether a new thing of this kind is everybody's when nothing says whose it is.
+    fn of_the_house(&self, kind: &Kind) -> bool {
+        match (&self.divides, Share::of(kind.name)) {
+            // What of a calendar is of the house is only what is marked so.
+            (Some(divides), Some(share)) if share != Share::Calendar => divides.contains(&share),
+            _ => kind.shared,
+        }
     }
 
     /// Who a thing of one person's own is for. When nobody in particular asked, it is nobody's to
