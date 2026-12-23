@@ -9,6 +9,8 @@ runner=-Pandroid.testInstrumentationRunnerArguments
 read -r -a flags <<< "${GRADLE_FLAGS:-}"
 out=build/ci
 mkdir -p "$out"
+# A system app that is slow on the emulator must not put its box over what is being tried.
+adb shell settings put global hide_error_dialogs 1
 adb logcat -v time > "$out/logcat-$1.txt" &
 logcat=$!
 

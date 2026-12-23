@@ -58,7 +58,13 @@ fun AppsScreen(
                 Alignment.CenterHorizontally,
             ) {
                 Icon(look.icon, colors.named(look.color), size = 64.dp, lit = true)
-                Say(w.apps["conversas"].orEmpty(), size = LetterSizes.s13, weight = FontWeight.SemiBold, align = TextAlign.Center, lines = 1)
+                Say(
+                    w.apps["conversas"].orEmpty(),
+                    size = LetterSizes.s13,
+                    weight = FontWeight.SemiBold,
+                    align = TextAlign.Center,
+                    lines = 1,
+                )
             }
         }
         Tabs(way, waiting)

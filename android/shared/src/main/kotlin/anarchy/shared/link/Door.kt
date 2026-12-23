@@ -49,7 +49,8 @@ class Door(
     private val device: String,
     private val print: String? = null,
 ) {
-    val client: OkHttpClient =
+    // Made at the first use, away from the screen: reading what the system trusts holds the first frame.
+    val client: OkHttpClient by lazy {
         OkHttpClient
             .Builder()
             .trusting(print)
@@ -65,6 +66,7 @@ class Door(
                         .build(),
                 )
             }.build()
+    }
 
     fun request(
         origin: String,

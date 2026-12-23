@@ -139,8 +139,6 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_6
-          # All the machine has: a phone has more than the two the emulator takes by itself.
-          cores: 4
           disable-animations: true
           script: android/ci/emulator flows
       - name: Profile and measures
@@ -152,7 +150,6 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_6
-          cores: 4
           disable-animations: true
           script: android/ci/emulator measures
 
