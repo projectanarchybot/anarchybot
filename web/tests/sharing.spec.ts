@@ -72,4 +72,5 @@ test('from another program, what to bring is chosen and then read', async ({ pag
   await dialog.getByRole('button', { name: 'Trazer 1' }).click()
   await dialog.getByRole('button', { name: 'Aceitar' }).click()
   await expect(page.getByRole('textbox', { name: 'Nome' })).toHaveValue('Ajudante da casa')
+  expect(problems).toEqual([])
 })

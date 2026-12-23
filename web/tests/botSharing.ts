@@ -26,6 +26,10 @@ export async function bringingFolder(page: Page): Promise<void> {
   const folder = test.info().outputDir
   await mkdir(folder, { recursive: true })
   await writeFile(`${folder}/AGENTS.md`, '# Ajudante da casa\n')
+  // Chrome opens no chooser of folders in a window under 400 wide, and a phone is narrower.
+  const size = page.viewportSize()!
+  await page.setViewportSize({ ...size, width: Math.max(size.width, 400) })
   await page.getByLabel('Trazer de outro programa').setInputFiles(folder)
   await expect(page.getByRole('dialog').getByRole('checkbox', { name: /Ajudante da casa/ })).toBeChecked()
+  await page.setViewportSize(size)
 }

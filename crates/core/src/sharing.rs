@@ -7,7 +7,7 @@ use anarchy_store::{
     Condition, FlowStep, MAIL_FROM, PersonId, Profile, ProjectId, Routine, RoutineId, RoutinePlan,
     Rules, Shape, SkillDraft, SkillId, Teamwork, Tools, When,
 };
-use anarchy_tools::{scrub::Scrubber, text::clean};
+use anarchy_tools::{Scrubber, text::clean};
 use jiff::civil::Date;
 use serde::Serialize;
 
@@ -615,7 +615,7 @@ const LEFT_OUT: &str = "…";
 fn without_words(text: &str, words: &[String]) -> String {
     let mut kept = String::with_capacity(text.len());
     let mut word = String::new();
-    let mut put = |word: &mut String, kept: &mut String| {
+    let put = |word: &mut String, kept: &mut String| {
         let named = words.binary_search(&word.to_lowercase()).is_ok();
         kept.push_str(if named { LEFT_OUT } else { word });
         word.clear();

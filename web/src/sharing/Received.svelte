@@ -68,6 +68,6 @@
 {@render knows(loose, '')}
 {#if read.ignored.length > 0}<p class="text-13 text-muted [overflow-wrap:anywhere]">{t.sharing.ignored(read.ignored.join(', '))}</p>{/if}
 {#if bots.length > 0}
-  {const only = bots.length === 1 ? bots[0] : undefined}
+  {const only = $derived(bots.length === 1 ? bots[0] : undefined)}
   <LockNote text={only ? t.sharing.noPermission(only.name) : t.sharing.noPermissions} />
 {/if}
