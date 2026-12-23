@@ -14,11 +14,13 @@
   const listen = later(() => import('../voice/Listen.svelte'))
   // Only under a message whose answerer the server chose.
   const chosenLine = lazy(() => import('./ChosenLine.svelte'))
+  /** Characters under which no answer is folded, so that nothing is downloaded to say so. */
+  const SHORT = 600
 </script>
 
 <script lang="ts">
   import { narrow, useApp } from '../lib/app.svelte'
-  import type { ConversationView, MessageView } from '../lib/conversation.svelte'
+  import { whole, type ConversationView, type MessageView } from '../lib/conversation.svelte'
   import type { BotState } from '../lib/state'
   import { timeOfDay } from '../lib/format'
   import { engineNames, t } from '../lib/texts'
@@ -27,6 +29,7 @@
   import Markdown from '../ui/Markdown.svelte'
   import Tag from '../ui/Tag.svelte'
   import Aside from './Aside.svelte'
+  import { loadLong } from './loadLong'
   import Steps from './Steps.svelte'
 
   /** `newest`: the last thing the person said. `joined`: what it asks is with the others, above the field. */
@@ -41,6 +44,9 @@
   // Who it asked is shown in the box of the parts, which says more than the step of asking.
   const shares = $derived(message.steps.some((step) => step.kind === 'ask'))
   const steps = $derived(shares ? message.steps.filter((step) => step.kind !== 'ask' || step.status !== 'done') : message.steps)
+
+  // One seen being written stays as it was drawn.
+  const mayFold = $derived(!message.open && message.plainText.length > SHORT && !whole.has(message.id))
 
   const recording = $derived(conversation.attachments.find((one) => one.saidIn === message.id))
   // A bot is listened to once it is done writing. Asked aloud, the button is in sight.
@@ -103,7 +109,9 @@
           {#if instead !== undefined}<span>{t.insteadOf(app.agent(instead).name)}</span>{/if}
         </Aside>
       {/if}
-      {#if message.blocks.length > 0}
+      {#if mayFold}
+        {#await loadLong() then { LongAnswer }}<LongAnswer {conversation} {message} />{/await}
+      {:else if message.blocks.length > 0}
         <Markdown blocks={message.blocks} caret={message.open && message.coming ? `var(--${agent.color})` : undefined} fresh={message.fresh} />
       {/if}
       {#if message.open && !message.approval}

@@ -7,6 +7,7 @@ import { openPanel } from './conversationMenu'
 import { demoApp } from './demoApp'
 import { atDrawingHour } from './drawingDay'
 import { Server, showCart, workspace } from './imitated'
+import { jumpList, showTrip, trip } from './longScene'
 import { makeFolder, saveGroup } from './organize'
 import { problemsOf } from './problems'
 import { publicCopy } from './publicCopy'
@@ -816,6 +817,28 @@ for (const theme of ['light', 'dark'] as const) {
         if (list) await expect(page.locator('.dots').first()).toBeVisible()
         else await moment(page, server, which)
         await looked(page, name, problems)
+      })
+    }
+  }
+}
+
+// The long conversation, to be compared with its drawings.
+for (const theme of ['light', 'dark'] as const) {
+  for (const size of [undefined, phone]) {
+    for (const list of [false, true]) {
+      const name = `${size ? 'celular-' : ''}longa${list ? '-pular' : ''}`
+      test(`${name}, ${theme}`, async ({ page }) => {
+        const problems = problemsOf(page)
+        await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
+        if (size) await page.setViewportSize(size)
+        const server = await Server.on(page)
+        await page.goto('/#/conversa/c1')
+        await server.welcome()
+        await showTrip(server, page, trip())
+        await expect(page.getByRole('button', { name: 'Ver tudo' })).toBeVisible()
+        if (list) await jumpList(server, page)
+        else server.tell({ type: 'offer', conversationId: 'c1', messageId: 'q2', state: 'open' })
+        await looked(page, `${name}-${theme}`, problems)
       })
     }
   }

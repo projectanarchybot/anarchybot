@@ -625,6 +625,16 @@ export class App {
       case 'gone':
         conversation.remove(event.messageId)
         break
+      case 'offer':
+        if (event.state !== 'open') {
+          conversation.beside = { ...conversation.beside, offer: undefined }
+          if (event.state === 'separated') conversation.remove(event.messageId)
+        } else if ((event.by ?? OWNER) === (this.workspace?.me?.id ?? OWNER)) {
+          conversation.beside = { ...conversation.beside, offer: event.messageId }
+          // Nobody answers it yet.
+          conversation.expected = undefined
+        }
+        break
       case 'activities':
         conversation.setActivities(event.activities)
         break

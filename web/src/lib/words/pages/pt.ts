@@ -14,6 +14,18 @@ const pt = {
     unreachable: 'Não consegui falar com o programa. Tente de novo.',
     link: 'O link que o programa abre já entra sozinho, sem código.',
   },
+  long: {
+    all: 'Ver tudo',
+    more: (pages: number) => (pages === 1 ? 'mais 1 página' : `mais ${pages} páginas`),
+    recap: (days: number) => `Onde paramos, há ${days} dias`,
+    today: (time: string) => `Hoje, ${time}`,
+    nowhere: 'Ainda não há para onde pular.',
+    other: 'Isto parece outro assunto',
+    otherNote: 'Leva só o que importa',
+    separate: 'Separar',
+    stay: 'Continuar aqui',
+    from: 'Separada de',
+  },
   tomorrow: 'amanhã',
   share: {
     title: 'O que faço com isto?',

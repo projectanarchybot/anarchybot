@@ -1,8 +1,8 @@
-import type { Token } from 'marked'
 import { onNextFrame } from './frames'
 import { MarkdownStream } from './markdown'
+import type { Block } from './markdown-blocks'
 import { portion } from './pace'
-import type { Activity, Adjustment, Approval, Attachment, Call, Changes, Conversation, Message, Reason, Step, Upload } from './protocol'
+import type { Activity, Adjustment, Approval, Attachment, Beside, Call, Changes, Conversation, Message, Reason, Step, Upload } from './protocol'
 
 /** Messages loaded at a time: enough to fill a tall screen, few enough to open at once. */
 export const PAGE = 15
@@ -18,6 +18,9 @@ const DRAW_EVERY_MS = 30
 /** A piece of the answer that just came, by the characters it added. */
 export type Piece = { id: number; length: number; at: number }
 
+/** The answers this tab shows whole: the ones it saw being written, and the ones opened here. */
+export const whole = new Set<string>()
+
 export class MessageView {
   readonly id: string
   readonly agentId: string | undefined
@@ -29,7 +32,7 @@ export class MessageView {
   readonly at: number
   /** What the person wrote, shown as it is. Agents write markdown, shown through `blocks`. */
   readonly plainText: string
-  blocks = $state.raw<Token[]>([])
+  blocks = $state.raw<Block[]>([])
   steps = $state.raw<Step[]>([])
   /** The request on screen. One answered before it was ever shown is only told by its step. */
   approval = $state.raw<Approval | undefined>()
@@ -117,6 +120,7 @@ export class MessageView {
     this.#markdown.close()
     this.#show()
     this.open = false
+    whole.add(this.id)
   }
 
   putStep(step: Step): void {
@@ -157,6 +161,7 @@ export class ConversationView {
   changes = $state.raw<Changes | undefined>()
   attachments = $state.raw<Attachment[]>([])
   calls = $state.raw<Call[]>([])
+  beside = $state.raw<Beside>({})
   /** Files being sent from this tab, and the ones refused until the person has seen why. */
   uploads = $state.raw<Upload[]>([])
   /** What the person was writing, kept while they look at another conversation. */
@@ -182,6 +187,8 @@ export class ConversationView {
     this.changes = conversation.changes
     this.attachments = conversation.attachments ?? []
     this.calls = conversation.calls ?? []
+    const { recap, offer, from } = conversation
+    this.beside = { recap, offer, from }
   }
 
   /** One that arrived is listed with the attachments, by the server. */
@@ -204,8 +211,12 @@ export class ConversationView {
   add(message: Message): void {
     if (message.agentId !== undefined) this.expected = undefined
     const known = this.message(message.id)
-    if (!known) this.messages = [...this.messages, new MessageView(message)]
-    else if (message.answered) known.answered = message.answered
+    if (!known) {
+      // Where the person stopped is behind them, and what waited is read with this.
+      const written = message.agentId === undefined && message.routine === undefined
+      if (written && (this.beside.recap || this.beside.offer)) this.beside = { from: this.beside.from }
+      this.messages = [...this.messages, new MessageView(message)]
+    } else if (message.answered) known.answered = message.answered
   }
 
   mark(messageId: string, { answered, readBy }: Pick<Message, 'answered' | 'readBy'>): void {
@@ -259,9 +270,9 @@ export class ConversationView {
   }
 
   /** Forgets what was loaded by scrolling back, so returning here is as fast as the first time. An answer still being written stays, as the server would send it again. */
-  trim(): void {
+  trim(keep = PAGE): void {
     const writing = this.messages.findIndex((message) => message.open)
-    const from = Math.min(this.messages.length - PAGE, writing < 0 ? Infinity : writing)
+    const from = Math.min(this.messages.length - keep, writing < 0 ? Infinity : writing)
     if (from <= 0) return
     this.messages = this.messages.slice(from)
     this.hasOlder = true

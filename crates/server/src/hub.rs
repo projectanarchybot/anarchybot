@@ -320,6 +320,7 @@ impl Hub {
             | Event::Gone { .. }
             | Event::Step { .. }
             | Event::Marked { .. }
+            | Event::Offer { .. }
             | Event::Approval { .. }
             | Event::Adjusted { .. } => {}
             Event::Arranged {
