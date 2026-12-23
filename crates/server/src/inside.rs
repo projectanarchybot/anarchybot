@@ -128,10 +128,10 @@ impl InsideCommand {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct RoomView {
     agent_id: AgentId,
-    used: u64,
-    window: u64,
-    memory: u64,
-    files: u64,
+    used: u32,
+    window: u32,
+    memory: u32,
+    files: u32,
     summarizes: bool,
 }
 
