@@ -1,6 +1,7 @@
 -- Who sees and does what. `owner` follows the one rule of the things: a person, or NULL for
--- everybody. What was there before stays NULL, so it goes on being seen by who saw it; what is
--- made from now on is of the person it is made for.
+-- everybody. What was there before stays NULL, so it goes on being seen by who saw it. What is
+-- made from now on is of the person it is made for when they keep to themselves, and of
+-- everybody, as before, when they were already in.
 
 ALTER TABLE conversations ADD COLUMN owner TEXT;
 ALTER TABLE conversation_folders ADD COLUMN owner TEXT;
@@ -41,6 +42,10 @@ CREATE TABLE roles (
 
 ALTER TABLE people ADD COLUMN role_id TEXT;
 ALTER TABLE people ADD COLUMN answers INTEGER NOT NULL DEFAULT 1;
+
+-- Whether what a person makes is theirs alone, as for whoever comes in from now on.
+ALTER TABLE people ADD COLUMN keeps_private INTEGER NOT NULL DEFAULT 1;
+UPDATE people SET keeps_private = 0;
 
 -- What a person divides with the house, a bit for each: 1 shopping list, 2 calendar, 4 bills,
 -- 8 spending. Who is already in goes on as it was, with the shopping list and what is marked as of

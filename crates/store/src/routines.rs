@@ -12,7 +12,7 @@ use crate::{
     AgentId, ConversationId, FailureKind, FlowId, FlowRunId, MadeFile, MessageId, NewMessage, News,
     OffReason, PersonId, Place, ProjectId, RoutineId, Sealed, Sent, Sight, Store, StoreError,
     TurnId, TurnState, Watch, WatchState,
-    access::seen,
+    access::{owner_of_new, seen},
     conversations::{insert, receive},
     flows,
 };
@@ -314,7 +314,7 @@ impl Store {
                     schedule, zone, place, next_at, created_at, flow_id, person_id, ends_on,
                     only_news, check_first, watch, owner)
                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16,
-                    ?17, ?13)
+                    ?17, ?18)
                 ON CONFLICT (id) DO UPDATE SET person_id = iif(task = ?5 AND flow_id IS ?12,
                         person_id, ?13), agent_id = ?3, name = ?4, task = ?5, enabled = ?6,
                     off_reason = NULL, schedule = ?7, zone = ?8, place = ?9, next_at = ?10,
@@ -340,7 +340,8 @@ impl Store {
                     plan.rules.until,
                     plan.rules.only_news,
                     check,
-                    watch
+                    watch,
+                    owner_of_new(connection, &by)?
                 ],
             )?;
             // Whoever saves a routine is there: nothing is left to be answered.

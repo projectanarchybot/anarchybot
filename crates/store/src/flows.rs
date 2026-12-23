@@ -10,7 +10,7 @@ use crate::{
     AgentId, ApprovalId, Asked, AutomationState, ConversationId, FlowId, FlowRunId, Guard,
     MessageId, NewMessage, ProjectId, RoutineId, RunState, Sent, Sight, StepKind, Store,
     StoreError, TurnId, TurnState,
-    access::{seen, used},
+    access::{owner_of_new, seen, used},
     approvals,
     conversations::{author, insert, join, receive, sender},
     items::{json, written},
@@ -299,14 +299,14 @@ impl Store {
                 .query_row(sql, [flow_id], |row| row.get(0))
                 .optional()?
                 .ok_or(StoreError::NotFound("flow"))?;
-            let owner = Some(sender(message));
+            let by = sender(message);
             let kept = format!(
                 "SELECT 1 FROM flow_steps s JOIN agents a ON a.id = s.agent_id
                     WHERE s.flow_id = ?1 AND NOT {} LIMIT 1",
                 used("a", "?2")
             );
             let mut query = connection.prepare_cached(&kept)?;
-            if query.exists(params![flow_id, owner])? {
+            if query.exists(params![flow_id, by])? {
                 return Err(StoreError::NotFound("agent"));
             }
             insert(
@@ -315,7 +315,7 @@ impl Store {
                 &project_id,
                 title,
                 message.at,
-                owner.as_ref(),
+                owner_of_new(connection, &by)?.as_ref(),
             )?;
             if matches!(
                 receive(connection, conversation_id, message, &[], author(message))?,

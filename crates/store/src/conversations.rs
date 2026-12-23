@@ -3,8 +3,10 @@ use rusqlite::{Connection, OptionalExtension, params, types::Type};
 use crate::{
     AgentId, Attachment, Chosen, Conversation, ConversationId, ConversationSummary, Engine,
     Message, MessageId, NewMessage, News, Page, PersonId, ProjectId, Sight, Store, StoreError,
-    SwitchWhy, Switched, TurnId, Why, access::seen, approvals, attachments, board, long, steps,
-    team, turns::enqueue,
+    SwitchWhy, Switched, TurnId, Why,
+    access::{owner_of_new, seen},
+    approvals, attachments, board, long, steps, team,
+    turns::enqueue,
 };
 
 /// How much of the last message a summary carries.
@@ -279,14 +281,17 @@ pub(crate) fn create(
     if connection.query_row(sql, [&message.id], |row| row.get(0))? {
         return Ok(false);
     }
-    let owner = unkept_of.cloned().unwrap_or_else(|| sender(message));
+    let owner = match unkept_of {
+        Some(person) => Some(person.clone()),
+        None => owner_of_new(connection, &sender(message))?,
+    };
     if !insert(
         connection,
         &id,
         &project_id,
         &title,
         message.at,
-        Some(&owner),
+        owner.as_ref(),
     )? {
         return Ok(false);
     }
@@ -389,7 +394,8 @@ impl Store {
                 title,
                 agent_ids,
             } = conversation;
-            if !insert(connection, &id, &project_id, &title, at, Some(&person))? {
+            let owner = owner_of_new(connection, &person)?;
+            if !insert(connection, &id, &project_id, &title, at, owner.as_ref())? {
                 return Ok(());
             }
             for agent_id in &agent_ids {

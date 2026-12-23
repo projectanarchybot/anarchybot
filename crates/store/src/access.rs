@@ -18,6 +18,19 @@ pub(crate) fn seen(table: &str, at: u32) -> String {
     format!("({table}.owner IS NULL OR {table}.owner = ?{at})")
 }
 
+/// Whom what `person` makes is of: theirs alone, for who came in to keep to themselves, and
+/// everybody's for who was already in, as what they had.
+pub(crate) fn owner_of_new(
+    connection: &Connection,
+    person: &PersonId,
+) -> rusqlite::Result<Option<PersonId>> {
+    let sql = "SELECT EXISTS (SELECT 1 FROM people WHERE id = ?1 AND NOT keeps_private)";
+    let shared: bool = connection
+        .prepare_cached(sql)?
+        .query_row([person], |row| row.get(0))?;
+    Ok((!shared).then(|| person.clone()))
+}
+
 /// The condition for the bot of `table` to be used by `person`, a bound value or a column: it is
 /// theirs, everybody's or one of those chosen for them, and their role does not keep them from it.
 pub(crate) fn used(table: &str, person: &str) -> String {

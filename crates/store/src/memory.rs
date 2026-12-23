@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     AgentId, ConversationId, PageId, PersonId, ProjectId, Sight, Store, StoreError,
-    access::seen,
+    access::{owner_of_new, seen},
     briefing::{self, Whose},
     fuzzy::{self, Vocabulary},
     search::{AROUND, END, MOST, RANKED, START, parts},
@@ -373,7 +373,10 @@ pub(crate) fn written_for(
     origin: &Origin,
 ) -> rusqlite::Result<Option<PersonId>> {
     let Some(conversation_id) = &origin.conversation_id else {
-        return Ok(origin.person.clone());
+        return match &origin.person {
+            Some(person) => owner_of_new(connection, person),
+            None => Ok(None),
+        };
     };
     let sql = "SELECT owner FROM conversations WHERE id = ?1";
     Ok(connection

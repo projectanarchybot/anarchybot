@@ -4,7 +4,9 @@ use rusqlite::{Connection, OptionalExtension, Row, Statement, params, types::Typ
 
 use crate::{
     Agent, AgentId, InvalidId, PersonId, Profile, Project, Removal, Store, StoreError, Teamwork,
-    Tools, TurnId, access::used, approvals, board, preferences,
+    Tools, TurnId,
+    access::{owner_of_new, used},
+    approvals, board, preferences,
 };
 
 /// Every agent, or only one.
@@ -80,10 +82,9 @@ impl Store {
             insert.raw_bind_parameter(22, &id)?;
             insert.raw_bind_parameter(23, at)?;
             insert.raw_bind_parameter(24, &owner)?;
-            let audience = if owner.is_owner() {
-                "everybody"
-            } else {
-                "mine"
+            let audience = match owner_of_new(connection, &owner)? {
+                Some(_) => "mine",
+                None => "everybody",
             };
             insert.raw_bind_parameter(25, audience)?;
             if insert.raw_execute()? > 0 {

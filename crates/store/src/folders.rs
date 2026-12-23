@@ -4,7 +4,8 @@ use rusqlite::{Connection, params};
 use serde::Serialize;
 
 use crate::{
-    ConversationId, FolderId, PersonId, ProjectId, Sight, Store, StoreError, access::SEEN,
+    ConversationId, FolderId, PersonId, ProjectId, Sight, Store, StoreError,
+    access::{SEEN, owner_of_new},
 };
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -54,6 +55,7 @@ impl Store {
             let sql = "INSERT INTO conversation_folders (id, project_id, name, owner)
                 VALUES (?1, ?2, ?3, ?4)
                 ON CONFLICT (id) DO UPDATE SET name = excluded.name";
+            let owner = owner_of_new(connection, &owner)?;
             let values = params![folder.id, folder.project_id, folder.name, owner];
             connection.execute(sql, values)?;
             Ok(())

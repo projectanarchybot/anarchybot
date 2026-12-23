@@ -196,7 +196,7 @@ mod tests {
         let sql = "SELECT group_concat(author, ' ') FROM (SELECT author FROM items ORDER BY id)";
         let authors: String = connection.query_row(sql, [], |row| row.get(0))?;
         assert_eq!(authors, "bia bia", "each thing goes back to who it is of");
-        let sql = "SELECT count(*) FROM people WHERE shares = 3 AND answers";
+        let sql = "SELECT count(*) FROM people WHERE shares = 3 AND answers AND NOT keeps_private";
         let divided: i64 = connection.query_row(sql, [], |row| row.get(0))?;
         assert_eq!(divided, 2);
         Ok(())
