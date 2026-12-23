@@ -103,6 +103,9 @@ class Graph(
 
     private var holders = 0
 
+    /** The one call of the car, while there is one: as the web keeps one in a tab. */
+    @Volatile var carCall: CarCall? = null
+
     /** Whether a screen of the app is in front of the person. */
     @Volatile var visible = false
 
@@ -177,7 +180,7 @@ class Graph(
 
     fun leave() {
         val before = session ?: return
-        CarCall.hangUp()
+        carCall?.hangUp()
         Library.quiet()
         carTrial(false)
         session = null

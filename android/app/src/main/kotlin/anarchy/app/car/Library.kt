@@ -17,8 +17,8 @@ import anarchy.shared.generated.Icons
 import anarchy.shared.look.iconPicture
 import anarchy.shared.look.named
 import android.graphics.Bitmap
-import android.net.Uri
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.core.net.toUri
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -210,7 +210,7 @@ class Library : MediaLibraryService() {
         return MediaItem
             .Builder()
             .setMediaId(piece.id)
-            .setUri(Uri.parse("${session?.server?.origin}/listen/${piece.id}?language=${graph.spoken()}"))
+            .setUri("${session?.server?.origin}/listen/${piece.id}?language=${graph.spoken()}".toUri())
             .setMediaMetadata(
                 MediaMetadata
                     .Builder()

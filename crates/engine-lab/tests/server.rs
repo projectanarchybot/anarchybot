@@ -357,6 +357,19 @@ impl Running {
     }
 }
 
+/// A server with the imitated voice, on, and a tab of it.
+async fn voiced() -> Result<(Running, Tab)> {
+    let folders = Folders::new()?;
+    let mut config = folders.config(PING_EVERY);
+    config.voice = Some(env!("CARGO_BIN_EXE_fake-voice").into());
+    let running = Running::configured(folders, config).await?;
+    let mut tab = running.tab().await?;
+    tab.done(json!({"type": "voiceInstall", "english": false}))
+        .await?;
+    tab.workspace_where(|it| it["calls"] == true).await?;
+    Ok((running, tab))
+}
+
 struct Tab {
     socket: WebSocketStream<MaybeTlsStream<TcpStream>>,
     requests: u64,

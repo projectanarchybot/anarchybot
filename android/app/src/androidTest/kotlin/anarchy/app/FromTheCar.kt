@@ -3,17 +3,6 @@
 // a car can tell (how it draws, its own voice and sound) is not tried here.
 package anarchy.app
 
-import android.app.Instrumentation
-import android.app.NotificationManager
-import android.content.ComponentName
-import android.content.Intent
-import android.os.Bundle
-import androidx.core.app.NotificationCompat
-import androidx.core.app.RemoteInput
-import androidx.media3.common.MediaItem
-import androidx.media3.common.Player
-import androidx.media3.session.MediaBrowser
-import androidx.media3.session.SessionToken
 import anarchy.app.car.CarCall
 import anarchy.app.car.Library
 import anarchy.app.notify.AnswerReceiver
@@ -25,6 +14,17 @@ import anarchy.shared.link.LinkState
 import anarchy.shared.link.Listener
 import anarchy.shared.link.Outbox
 import anarchy.shared.link.Server
+import android.app.Instrumentation
+import android.app.NotificationManager
+import android.content.ComponentName
+import android.content.Intent
+import android.os.Bundle
+import androidx.core.app.NotificationCompat
+import androidx.core.app.RemoteInput
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+import androidx.media3.session.MediaBrowser
+import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -174,7 +174,11 @@ class FromTheCar(
 
     private fun MediaBrowser.rows() = requireNotNull(answered { getChildren("root", 0, 20, null) }.value)
 
-    private fun MediaBrowser.firstTitle() = rows().first().mediaMetadata.title?.toString()
+    private fun MediaBrowser.firstTitle() =
+        rows()
+            .first()
+            .mediaMetadata.title
+            ?.toString()
 
     fun playsWhatThereIsToHear() {
         val token = SessionToken(context, ComponentName(context, Library::class.java))
@@ -213,7 +217,7 @@ class FromTheCar(
         var failed = false
         assertTrue("the call did not start", CarCall.start(context, talk, name) { failed = true })
         until("no notice of the call") { notice("calls") != null }
-        CarCall.hangUp()
+        graph.carCall?.hangUp()
         until("the call did not end") { notice("calls") == null }
         assertTrue("the server did not take the call", !failed)
     }

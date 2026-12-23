@@ -93,16 +93,21 @@ class CarCall private constructor(
             ) {
                 // The system gives the app the standing of a call only while this notice is up.
                 Notices.calling(context, graph.words(), name)
-                launch {
-                    setActive()
-                    ask()
-                }
-                launch { isMuted.collect { muted = it } }
-                launch(Dispatchers.IO) { listen() }
-                launch(Dispatchers.IO) { speak() }
-                launch { comeBack() }
+                val work =
+                    listOf(
+                        launch {
+                            setActive()
+                            ask()
+                        },
+                        launch { isMuted.collect { muted = it } },
+                        launch(Dispatchers.IO) { listen() },
+                        launch(Dispatchers.IO) { speak() },
+                        launch { comeBack() },
+                    )
                 launch {
                     over.await()
+                    // None of them ends by itself, and the system waits for all to let the call go.
+                    work.forEach { it.cancel() }
                     disconnect(DisconnectCause(DisconnectCause.LOCAL))
                 }
             }
@@ -262,12 +267,14 @@ class CarCall private constructor(
             id?.let { callHangUp(it) }
         }
         Notices.hungUp(context)
-        current = null
+        graph.carCall = null
+    }
+
+    fun hangUp() {
+        over.complete(Unit)
     }
 
     companion object {
-        @Volatile private var current: CarCall? = null
-
         /** Whether the call was started: not without the microphone and the notice the system asks for. */
         fun start(
             context: Context,
@@ -279,15 +286,11 @@ class CarCall private constructor(
             val graph = app.graph
             val session = graph.session ?: return false
             val allowed = app.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-            if (current != null || !allowed || !Notices.allowed(app)) return false
+            if (graph.carCall != null || !allowed || !Notices.allowed(app)) return false
             val call = CarCall(app, graph, session, conversationId, name, failed)
-            current = call
+            graph.carCall = call
             call.scope.launch { call.run() }
             return true
-        }
-
-        fun hangUp() {
-            current?.over?.complete(Unit)
         }
     }
 }

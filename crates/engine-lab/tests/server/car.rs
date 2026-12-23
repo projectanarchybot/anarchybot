@@ -7,16 +7,16 @@ fn said(approval: &str, said: &str) -> Value {
     json!({"type": "answerSaid", "approvalId": approval, "said": said, "language": "pt"})
 }
 
+async fn with_nina() -> Result<(Running, Tab, String)> {
+    let running = Running::start().await?;
+    let mut tab = running.tab().await?;
+    let nina = tab.new_agent("Nina").await?;
+    Ok((running, tab, nina))
+}
+
 #[tokio::test]
 async fn a_thing_kept_to_read_later_is_spoken_once_and_goes_when_it_is_done() -> Result<()> {
-    let folders = Folders::new()?;
-    let mut config = folders.config(PING_EVERY);
-    config.voice = Some(env!("CARGO_BIN_EXE_fake-voice").into());
-    let running = Running::configured(folders, config).await?;
-    let mut tab = running.tab().await?;
-    tab.done(json!({"type": "voiceInstall", "english": false}))
-        .await?;
-    tab.workspace_where(|it| it["calls"] == true).await?;
+    let (running, mut tab) = voiced().await?;
     let item = json!({"kind": "bookmark", "title": "Receita de pão"});
     tab.done(json!({"type": "saveItem", "item": item})).await?;
 
@@ -51,9 +51,7 @@ async fn a_thing_kept_to_read_later_is_spoken_once_and_goes_when_it_is_done() ->
 
 #[tokio::test]
 async fn a_voice_never_allows_a_command_and_a_no_refuses_it() -> Result<()> {
-    let running = Running::start().await?;
-    let mut tab = running.tab().await?;
-    let nina = tab.new_agent("Nina").await?;
+    let (running, mut tab, nina) = with_nina().await?;
     let conversation = new_id();
     tab.done(create(&conversation, &nina, "use bash make"))
         .await?;
@@ -78,21 +76,18 @@ async fn a_voice_never_allows_a_command_and_a_no_refuses_it() -> Result<()> {
 
 #[tokio::test]
 async fn who_drives_is_told_to_the_bot_with_that_message_alone() -> Result<()> {
-    let running = Running::start().await?;
-    let mut tab = running.tab().await?;
-    let nina = tab.new_agent("Nina").await?;
+    let (running, mut tab, nina) = with_nina().await?;
     let conversation = new_id();
-    tab.done(create(&conversation, &nina, "echo um")).await?;
     let mut view = View::default();
-    tab.whole(&conversation, &mut view, 2).await?;
+    let first = create(&conversation, &nina, "echo um");
+    tab.converse(&conversation, &mut view, first, 2).await?;
 
     let mut message = written("echo dois");
     message["driving"] = json!(true);
-    tab.done(json!({"type": "send", "conversationId": conversation, "message": message}))
-        .await?;
-    tab.whole(&conversation, &mut view, 4).await?;
-    tab.done(send(&conversation, "echo tres")).await?;
-    tab.whole(&conversation, &mut view, 6).await?;
+    let second = json!({"type": "send", "conversationId": conversation, "message": message});
+    tab.converse(&conversation, &mut view, second, 4).await?;
+    let third = send(&conversation, "echo tres");
+    tab.converse(&conversation, &mut view, third, 6).await?;
 
     let answers = [&view.messages[3].1, &view.messages[5].1];
     assert!(answers[0].contains("driving"), "{answers:?}");

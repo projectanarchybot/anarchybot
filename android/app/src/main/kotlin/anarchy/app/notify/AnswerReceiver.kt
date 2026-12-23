@@ -3,7 +3,6 @@
 package anarchy.app.notify
 
 import anarchy.app.Graph
-import anarchy.app.car.CarCall
 import anarchy.app.graph
 import anarchy.shared.state.Session
 import android.app.KeyguardManager
@@ -26,7 +25,7 @@ class AnswerReceiver : BroadcastReceiver() {
         intent: Intent,
     ) {
         if (intent.action == HANG_UP) {
-            CarCall.hangUp()
+            context.graph.carCall?.hangUp()
             return
         }
         val tag = intent.getStringExtra(TAG) ?: return
