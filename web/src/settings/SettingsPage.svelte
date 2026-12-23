@@ -32,6 +32,7 @@
   import ThemeCard from './ThemeCard.svelte'
   import TightCard from './TightCard.svelte'
   import VaultCard from './VaultCard.svelte'
+  import VoiceCard from './VoiceCard.svelte'
 
   type Props = { workspace: Workspace }
   let { workspace }: Props = $props()
@@ -106,6 +107,7 @@
           {@render card('servicos')}
           {@render card('conectores')}
           <LanguageCard />
+          <VoiceCard />
         </div>
         <div class="flex flex-col gap-3.5">
           {@render card('avisos')}

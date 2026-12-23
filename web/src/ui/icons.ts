@@ -30,6 +30,7 @@ import logIn from 'lucide-static/icons/log-in.svg?raw'
 import menu from 'lucide-static/icons/menu.svg?raw'
 import messageCircle from 'lucide-static/icons/message-circle.svg?raw'
 import messages from 'lucide-static/icons/messages-square.svg?raw'
+import mic from 'lucide-static/icons/mic.svg?raw'
 import paperclip from 'lucide-static/icons/paperclip.svg?raw'
 import pencil from 'lucide-static/icons/pencil.svg?raw'
 import play from 'lucide-static/icons/play.svg?raw'
@@ -88,6 +89,7 @@ export const icons = {
   menu,
   messageCircle,
   messages,
+  mic,
   paperclip,
   pencil,
   play,

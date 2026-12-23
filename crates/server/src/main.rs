@@ -24,6 +24,7 @@ const USAGE: &str = "usage: anarchy-bot [--port 4317] [--data <folder>] [--proje
                    [--assistant <folder>]
                    [--accounts <folder>] [--sign-in-with <command>] [--keys-only] [--search-tools]
                    [--browser <program>] [--browser-data <folder>] [--no-browser-sandbox]
+                   [--voice <program>]
        anarchy-bot health [--port 4317]
        anarchy-bot link [--data <folder>] [--address http://127.0.0.1:4317]
        anarchy-bot backup [--data <folder>] [--files <folder>]
@@ -211,6 +212,7 @@ fn config(mut args: impl Iterator<Item = OsString>) -> Result<Config> {
     let mut browser = None;
     let mut browser_data = None;
     let mut browser_sandbox = true;
+    let mut voice = None;
     while let Some(option) = args.next() {
         if option == "--no-browser-sandbox" {
             if !in_a_container() {
@@ -233,6 +235,7 @@ fn config(mut args: impl Iterator<Item = OsString>) -> Result<Config> {
         match option.to_str() {
             Some("--browser") => browser = Some(program(value)?),
             Some("--browser-data") => browser_data = Some(value.into()),
+            Some("--voice") => voice = Some(program(value)?),
             Some("--port") => at = port(&value)?,
             Some("--listen") => {
                 let given = value.to_str().and_then(|value| value.parse().ok());
@@ -265,6 +268,7 @@ fn config(mut args: impl Iterator<Item = OsString>) -> Result<Config> {
         browser: found,
         browser_data,
         browser_sandbox,
+        voice: voice.or_else(voice_beside),
         port: at,
         listen,
         address,
@@ -287,6 +291,12 @@ fn config(mut args: impl Iterator<Item = OsString>) -> Result<Config> {
         telegram_api: None,
         push_service: None,
     })
+}
+
+/// The voice program that is shipped beside this one.
+fn voice_beside() -> Option<PathBuf> {
+    let beside = env::current_exe().ok()?.with_file_name("anarchy-voice");
+    beside.is_file().then_some(beside)
 }
 
 /// Docker and Podman leave one of these.

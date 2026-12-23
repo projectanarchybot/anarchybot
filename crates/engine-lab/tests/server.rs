@@ -126,6 +126,7 @@ impl Folders {
             browser: None,
             browser_data: None,
             browser_sandbox: true,
+            voice: None,
         }
     }
 }

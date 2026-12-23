@@ -7,7 +7,9 @@ use crate::{
     Store, StoreError, TurnId, automations, conversations::is_removed,
 };
 
-const COLUMNS: &str = "id, name, bytes, kind, extension";
+const COLUMNS: &str = "id, name, bytes, kind, extension, heard, said_in";
+/// How many they are, for what is selected after them.
+const COUNT: usize = 7;
 
 /// What one conversation may hold.
 const MOST_FILES: u32 = 100;
@@ -20,8 +22,8 @@ pub(crate) fn insert(
     at: i64,
 ) -> rusqlite::Result<()> {
     let sql = "INSERT INTO attachments
-        (id, conversation_id, name, extension, kind, bytes, at)
-        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)";
+        (id, conversation_id, name, extension, kind, bytes, at, heard, said_in)
+        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)";
     connection.prepare_cached(sql)?.execute(params![
         attachment.id,
         conversation_id,
@@ -29,7 +31,9 @@ pub(crate) fn insert(
         attachment.extension,
         attachment.kind,
         attachment.bytes,
-        at
+        at,
+        attachment.heard,
+        attachment.said_in
     ])?;
     Ok(())
 }
@@ -59,6 +63,10 @@ impl Store {
                 return Err(StoreError::Full);
             }
             insert(connection, &conversation_id, &attachment, at)?;
+            // What the person said is a message, not a file given.
+            if attachment.said_in.is_some() {
+                return Ok(());
+            }
             let happening = Happening {
                 event: FILE_ARRIVED,
                 owner: Some(by.as_str()),
@@ -107,7 +115,7 @@ impl Store {
             let sql = format!("SELECT {COLUMNS}, conversation_id FROM attachments WHERE id = ?1");
             connection
                 .prepare_cached(&sql)?
-                .query_row([&id], |row| Ok((row.get(5)?, read(row)?)))
+                .query_row([&id], |row| Ok((row.get(COUNT)?, read(row)?)))
                 .optional()?
                 .ok_or(StoreError::NotFound("attachment"))
         })
@@ -190,7 +198,7 @@ pub(crate) fn for_turn(
             |row| {
                 Ok(Attached {
                     attachment: read(row)?,
-                    is_new: row.get(5)?,
+                    is_new: row.get(COUNT)?,
                 })
             },
         )?
@@ -204,5 +212,7 @@ fn read(row: &Row<'_>) -> rusqlite::Result<Attachment> {
         bytes: row.get(2)?,
         kind: row.get(3)?,
         extension: row.get(4)?,
+        heard: row.get(5)?,
+        said_in: row.get(6)?,
     })
 }

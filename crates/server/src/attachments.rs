@@ -2,7 +2,7 @@
 
 use std::{fmt::Write as _, io, sync::Arc};
 
-use anarchy_core::{CoreError, LARGEST_FILE, Who};
+use anarchy_core::{CoreError, LARGEST_FILE, Upload, Who};
 use anarchy_store::{AttachmentId, AttachmentKind, ConversationId, PersonId, StoreError};
 use axum::{
     Extension,
@@ -35,10 +35,7 @@ pub(crate) async fn upload(
     headers: HeaderMap,
     body: Body,
 ) -> Response {
-    let declared = headers
-        .get(header::CONTENT_LENGTH)
-        .and_then(|length| length.to_str().ok()?.parse::<u64>().ok());
-    if declared.is_some_and(|length| length > LARGEST_FILE) {
+    if too_big(&headers) {
         return StatusCode::PAYLOAD_TOO_LARGE.into_response();
     }
     match receive(&app, sent, who.person, body).await {
@@ -52,6 +49,26 @@ pub(crate) async fn upload(
     }
 }
 
+/// Writes a body into an upload. `false` when the connection was cut.
+pub(crate) async fn take(upload: &mut Upload, body: Body) -> Result<bool, CoreError> {
+    let mut pieces = body.into_data_stream();
+    while let Some(piece) = pieces.next().await {
+        let Ok(piece) = piece else {
+            return Ok(false);
+        };
+        upload.write(&piece).await?;
+    }
+    Ok(true)
+}
+
+/// Whether what is announced is more than one file may weigh.
+pub(crate) fn too_big(headers: &HeaderMap) -> bool {
+    headers
+        .get(header::CONTENT_LENGTH)
+        .and_then(|length| length.to_str().ok()?.parse::<u64>().ok())
+        .is_some_and(|length| length > LARGEST_FILE)
+}
+
 /// The attachment as JSON, or nothing when the upload was cut.
 async fn receive(
     app: &App,
@@ -60,12 +77,8 @@ async fn receive(
     body: Body,
 ) -> Result<Option<String>, CoreError> {
     let mut upload = app.core.upload(conversation, &name, by).await?;
-    let mut pieces = body.into_data_stream();
-    while let Some(piece) = pieces.next().await {
-        let Ok(piece) = piece else {
-            return Ok(None);
-        };
-        upload.write(&piece).await?;
+    if !take(&mut upload, body).await? {
+        return Ok(None);
     }
     let attachment = app.core.attach(upload).await?;
     Ok(Some(
@@ -127,7 +140,7 @@ pub(crate) async fn download(
 }
 
 /// The kind of refusal the screen has words for is told by the status.
-fn refuse(error: &CoreError) -> Response {
+pub(crate) fn refuse(error: &CoreError) -> Response {
     let status = match error {
         CoreError::TooBig => StatusCode::PAYLOAD_TOO_LARGE,
         CoreError::Store(StoreError::Full) => StatusCode::CONFLICT,
@@ -135,6 +148,7 @@ fn refuse(error: &CoreError) -> Response {
         CoreError::Files(files) if files.kind() == io::ErrorKind::StorageFull => {
             StatusCode::INSUFFICIENT_STORAGE
         }
+        CoreError::Voice(_) => StatusCode::SERVICE_UNAVAILABLE,
         _ => {
             tracing::error!(error = error as &dyn std::error::Error, "a file failed");
             StatusCode::INTERNAL_SERVER_ERROR

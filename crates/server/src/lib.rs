@@ -24,6 +24,7 @@ mod roles;
 mod session;
 mod settings;
 mod terminal;
+mod voice;
 mod wire;
 mod workspace;
 
@@ -125,6 +126,8 @@ pub struct Config {
     pub browser_data: Option<PathBuf>,
     /// Off only inside a container.
     pub browser_sandbox: bool,
+    /// The program that hears and speaks. Without one, nothing is offered to talk with.
+    pub voice: Option<PathBuf>,
 }
 
 /// What the parts of a running server share.
@@ -238,6 +241,7 @@ impl Server {
             home: config.home.clone(),
             added: Vec::new(),
         };
+        settings.voice = config.voice;
         settings.browsing.program = config.browser;
         settings.browsing.sandbox = config.browser_sandbox;
         settings.browsing.find.clone_from(&config.find);

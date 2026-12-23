@@ -890,6 +890,12 @@ pub struct Attachment {
     /// The extension of the copy kept, chosen from the content.
     #[serde(skip)]
     pub extension: String,
+    /// What was understood in it, when it is a recording that was heard.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub heard: Option<String>,
+    /// The message it is the voice of, when the person spoke instead of writing.
+    #[serde(rename = "saidIn", skip_serializing_if = "Option::is_none")]
+    pub said_in: Option<MessageId>,
 }
 
 impl Attachment {

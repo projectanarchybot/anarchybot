@@ -839,6 +839,8 @@ async fn a_backup_shares_the_files_that_did_not_change() -> Result<()> {
         bytes: 4,
         kind: AttachmentKind::Text,
         extension: "txt".to_owned(),
+        heard: None,
+        said_in: None,
     };
     let file = files.join(id.to_string()).join(attachment.file_name());
     std::fs::create_dir_all(files.join(id.to_string()))?;
