@@ -47,6 +47,11 @@
   const readyPage = lazy(() => import('./ready/open').then((part) => part.openReady()))
   const homePage = later(() => import('./home/HomePage.svelte'))
   const browserPage = later(() => import('./browser/BrowserPage.svelte'))
+  // What is inside a conversation and what a bot keeps there.
+  const subjectsPage = later(() => import('./inside/SubjectsPage.svelte'))
+  const pinsPage = later(() => import('./inside/PinsPage.svelte'))
+  const tablesPage = later(() => import('./inside/TablesPage.svelte'))
+  const tablePage = later(() => import('./inside/TablePage.svelte'))
   const search = later(() => import('./search/Search.svelte'))
   const emptyProject = lazy(() => import('./EmptyProject.svelte'))
   const openFolder = later(() => import('./folders/FolderPage.svelte'))
@@ -89,7 +94,8 @@
 
   /** The pages that show whom to talk to beside them. */
   const talking = $derived(
-    ['home', 'share', 'chats', 'conversation', 'browser', 'folder'].includes(app.route.page) || (app.route.page === 'agents' && !app.advanced),
+    ['home', 'share', 'chats', 'conversation', 'browser', 'folder', 'subjects', 'pins', 'tables', 'table'].includes(app.route.page) ||
+      (app.route.page === 'agents' && !app.advanced),
   )
   /** On a phone the contacts are a screen of their own. */
   const listing = $derived(narrow.current && app.route.page === 'chats')
@@ -246,6 +252,17 @@
             {#key app.current}<BrowserPage conversation={app.current} />{/key}
           {/await}
         {/if}
+      {:else if app.route.page === 'subjects'}
+        {const id = $derived(app.route.id)}
+        {#await subjectsPage() then { default: SubjectsPage }}<SubjectsPage agentId={id} />{/await}
+      {:else if app.route.page === 'tables'}
+        {const id = $derived(app.route.id)}
+        {#await tablesPage() then { default: TablesPage }}<TablesPage agentId={id} />{/await}
+      {:else if app.route.page === 'table'}
+        {const id = $derived(app.route.id)}
+        {#await tablePage() then { default: TablePage }}<TablePage {id} />{/await}
+      {:else if app.route.page === 'pins' && app.current}
+        {#await pinsPage() then { default: PinsPage }}<PinsPage conversation={app.current} />{/await}
       {:else if app.route.page === 'call' && app.call && app.current}
         {const call = $derived(app.call!)}
         {#await callScreen() then { default: CallScreen }}<CallScreen conversation={app.current} {call} />{/await}

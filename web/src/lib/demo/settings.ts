@@ -127,11 +127,11 @@ function chosen(settings: Settings, id: string): Settings {
   return signedIn({ ...settings, accounts }, engine, { account: next.account, keyEnd: next.keyEnd })
 }
 
-export function replaced<T extends { id: string }>(list: T[], next: T): T[] {
+export function replaced<T extends { id: string | number }>(list: T[], next: T): T[] {
   return list.some((one) => one.id === next.id) ? list.map((one) => (one.id === next.id ? next : one)) : [...list, next]
 }
 
-export const without = <T extends { id: string }>(list: T[], id: string): T[] => list.filter((one) => one.id !== id)
+export const without = <T extends { id: string | number }>(list: T[], id: T['id']): T[] => list.filter((one) => one.id !== id)
 
 /** What a made-up service says when tried: the silent address answers nothing. */
 export const triedService = (address: string): ServiceReport =>

@@ -136,6 +136,10 @@ export type ConversationSummary = {
   waiting?: number
   /** Absent for a loose one. */
   folderId?: string
+  /** When the latest thing happened in it. */
+  updatedAt?: number
+  /** The first conversation this bot had alone: its main one. */
+  first?: true
 }
 
 /** This month, of everyone. */
@@ -315,6 +319,8 @@ export type Workspace = {
   mailRev?: number
   /** Another one means the routines are to be asked for again. */
   routinesRev?: number
+  /** The same for the tables of the bots. */
+  tablesRev?: number
   /** The same for the automations. */
   automationsRev?: number
   /** The same for the flows. */
@@ -527,6 +533,19 @@ export type Message = {
   reactions?: Reaction[]
   /** What it suggests the person ask next. */
   next?: string
+  /** The skills and apps asked for with it. */
+  uses?: Picked[]
+  /** How long the answer took, once it ended. */
+  tookMs?: number
+}
+
+/** A skill or an app picked for one message. It gives the bot nothing it could not use already. */
+export type Picked = {
+  kind: 'skill' | 'app'
+  /** Of an app: `calendar`, `mail` or the id of a connected one. */
+  id: string
+  /** As the person saw it. The server says it. */
+  name?: string
 }
 
 export type Quote = { messageId: string; piece: string }
@@ -639,6 +658,8 @@ export type Conversation = Beside & {
   attachments?: Attachment[]
   /** The ended calls, the oldest first. */
   calls?: Call[]
+  /** The ids of the pinned messages. */
+  pins?: string[]
 }
 
 /** A call that ended, as its conversation shows it. */
@@ -1555,7 +1576,9 @@ export type ConversationEvent =
   | { type: 'text'; conversationId: string; messageId: string; text: string }
   | { type: 'step'; conversationId: string; messageId: string; step: Step }
   | { type: 'approval'; conversationId: string; messageId: string; approval: Approval }
-  | { type: 'closed'; conversationId: string; messageId: string; next?: string }
+  | { type: 'closed'; conversationId: string; messageId: string; next?: string; tookMs?: number }
+  /** Every pinned message: it replaces the ones before. */
+  | { type: 'pins'; conversationId: string; messageIds: string[] }
   | { type: 'reacted'; conversationId: string; messageId: string; reactions: Reaction[] }
   /** Every line: it replaces the ones before. */
   | { type: 'trips'; conversationId: string; trips: Trip[] }
@@ -1633,7 +1656,7 @@ export type ServerFrame =
   | Appearance
   | (ConversationEvent & { seq: number })
 
-export type NewMessage = Pick<Message, 'id' | 'text' | 'quotes'>
+export type NewMessage = Pick<Message, 'id' | 'text' | 'quotes' | 'uses'>
 
 /** A command whose answer, or whose refusal, the screen waits for, because the person can do something about it. */
 /** What is done to the bots, and the line of the board: the screen waits to say it could not. */
@@ -1658,6 +1681,7 @@ export type Question =
   | { type: 'bringBack'; conversationId: string; messageId: string }
   | { type: 'linkCard'; conversationId: string; messageId: string; url: string }
   | TeamCareQuestion
+  | InsideQuestion
   /** Where an answer came from. */
   | { type: 'sources'; conversationId: string; messageId: string }
   /** `until` is an older message that has to come, with everything in between. */
@@ -1764,6 +1788,46 @@ export type Question =
   | { type: 'export'; code?: string }
   | PeopleQuestion
   | DeskQuestion
+
+/** What is inside a conversation, and what a bot keeps of itself there. */
+export type InsideQuestion =
+  /** The skills and apps a message to these bots may ask for. */
+  | { type: 'offered'; agentIds: string[] }
+  | { type: 'room' | 'summarizeNow' | 'pins'; conversationId: string }
+  | { type: 'pin'; conversationId: string; messageId: string; pinned: boolean }
+  /** Answered when the bot has answered. `id` is what the screen knows the question by. */
+  | { type: 'askApart'; id: string; conversationId: string; text: string }
+  /** The question apart and its answer go into the conversation. */
+  | { type: 'keepApart'; id: string }
+  | { type: 'botRules'; agentId: string }
+  | { type: 'setBotFolders'; agentId: string; folders: string[] }
+  | { type: 'setNoticeChoice'; agentId: string; about: NoticeAbout }
+  | { type: 'tables'; agentId: string }
+  | { type: 'table' | 'removeTable'; id: string }
+  | { type: 'putTable'; id: string; agentId: string; name: string; columns: Column[] }
+  /** Values by the place of their columns. Without an id the row is new. */
+  | { type: 'putRows'; tableId: string; rows: { id?: number; values: [number, Cell][] }[] }
+  | { type: 'removeRows'; tableId: string; ids: number[] }
+  | { type: 'tableCsv'; id: string; language: Language }
+
+export type Offered = {
+  skills: Pick<SkillCard, 'id' | 'name' | 'about' | 'icon' | 'color'>[]
+  apps: Picked[]
+}
+/** How much of what a bot reads at once is taken, in its own units. `memory` and `files` are estimates. */
+export type Room = { agentId: string; used: number; window: number; memory: number; files: number; summarizes: boolean }
+/** `by` is which person wrote it, when it was not a bot nor the owner. */
+export type Pin = { messageId: string; agentId?: string; by?: string; at: number; text: string }
+/** What a person is told of one bot. A request for permission is told all the same. */
+export type NoticeAbout = 'all' | 'waiting' | 'nothing'
+/** `folders` is empty when the bot sees every one. */
+export type BotRules = { folders: string[]; about: NoticeAbout }
+export type ColumnKind = 'text' | 'number' | 'money' | 'date' | 'yesno'
+export type Column = { name: string; kind: ColumnKind; currency?: string }
+/** Money in whole cents, a date as `YYYY-MM-DD`. */
+export type Cell = string | number | boolean | null
+export type BotTable = { id: string; agentId: string; name: string; columns: Column[]; changedAt: number; rows: number }
+export type TableRow = { id: number; cells: Cell[] }
 
 /** The owner's alone. Each is answered with how the people stand after it, or with a link. */
 /** About the other tools. All but `tryTool` are answered with how they stand. */
@@ -2288,6 +2352,15 @@ export type BotChange =
 export type Command = Order | Question
 
 type ReplyData = {
+  offered: Offered
+  /** `null` while the size is not known. */
+  room: Room | null
+  pins: Pin[]
+  aside: { agentId: string; text: string }
+  botRules: BotRules
+  tables: BotTable[]
+  table: { table: BotTable; rows: TableRow[] }
+  csv: { name: string; text: string }
   older: Older
   folders: Folders
   projectId: string
@@ -2383,6 +2456,14 @@ type ReplyData = {
 
 /** Where in its `reply` the answer to a question comes. The questions not listed here are only done or refused. */
 export const ANSWERED_IN = {
+  offered: 'offered',
+  room: 'room',
+  pins: 'pins',
+  askApart: 'aside',
+  botRules: 'botRules',
+  tables: 'tables',
+  table: 'table',
+  tableCsv: 'csv',
   voice: 'voice',
   voiceInstall: 'voice',
   voiceCancel: 'voice',

@@ -1,3 +1,4 @@
+import { startOfDay } from './format'
 import type { Call } from './protocol'
 
 export type Row<T> = { message: T; call?: undefined } | { call: Call; message?: undefined }
@@ -18,4 +19,23 @@ export function thread<T extends { at: number }>(messages: T[], calls: Call[], o
     if (!folded) rows.push({ message })
   }
   return rows.concat(waiting.slice(next).map((call) => ({ call })))
+}
+
+/**
+ * The messages that begin a day, and the answers that end what a routine asked for, by the name of
+ * the routine. With older ones still to come, the first loaded may be of a day already begun.
+ */
+export function marks(messages: { id: string; at: number; agentId?: string; routine?: string }[], hasOlder: boolean) {
+  const days = new Set<string>()
+  const ended = new Map<string, string>()
+  let day = hasOlder && messages[0] ? startOfDay(messages[0].at) : undefined
+  let routine: string | undefined
+  messages.forEach((message, index) => {
+    const own = startOfDay(message.at)
+    if (own !== day) days.add(message.id)
+    day = own
+    if (message.agentId === undefined) routine = message.routine
+    else if (routine !== undefined && messages[index + 1]?.agentId === undefined) ended.set(message.id, routine)
+  })
+  return { days, ended }
 }

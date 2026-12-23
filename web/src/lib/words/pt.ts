@@ -54,6 +54,7 @@ const pt = {
   waitingForYou: 'espera você',
   unread: 'Não lida',
   messageOptions: 'Opções da mensagem',
+  saidOptions: 'Opções do que você disse',
   spendOf: (month: string) => `Gasto de ${month}`,
   outOf: (limit: string) => `de ${limit}`,
   estimated: (amount: string) => `${amount} (estimado)`,
@@ -172,7 +173,9 @@ const pt = {
   conversationMenu: {
     keepIn: 'Guardar em',
     more: 'Mais opções',
-    attachments: (n: number) => (n === 0 ? 'Anexos' : `Anexos, ${n}`),
+    attachments: 'Anexos',
+    pinned: 'Mensagens fixadas',
+    apart: 'Pergunta à parte',
     addAttachment: 'Anexar',
     rename: 'Mudar o nome',
     remove: 'Apagar conversa',

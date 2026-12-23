@@ -12,6 +12,7 @@ import type {
   Arrangeable,
   Arrangement,
   Connection,
+  ConversationSummary,
   DiffLine,
   Found,
   Item,
@@ -49,6 +50,8 @@ const BACK_STAYS_MS = 4000
 const MARK_STAYS_MS = 2500
 /** The id of whoever enters with the code of the server. */
 const OWNER = 'owner'
+/** What goes with a message of the field: what it is about, and what it asks the bot to use. */
+export type Asked = Pick<Message, 'quotes' | 'uses'>
 /** A first message that did not come from the field: a recording written down, or what was shared. */
 type Written = { conversationId?: string; messageId?: string; text: string }
 /** When the person last looked at each bot, and when this device started to keep it. */
@@ -95,6 +98,8 @@ export class App {
   wantsToWrite = false
   /** A message to go to, once its conversation is on screen. */
   sought = $state.raw<Pick<Found, 'conversationId' | 'messageId'> | undefined>()
+  /** The bot whose details are open over the conversation. */
+  details = $state<string | undefined>()
   /** The message just gone to, marked for a moment. */
   marked = $state<string>()
   /** Why the server did not take the new conversation, until another one is started. */
@@ -122,7 +127,7 @@ export class App {
   /** On a wide screen, the page of conversations is already the latest one. */
   currentId = $derived.by(() => {
     const { page } = this.route
-    if (page === 'conversation' || page === 'browser' || page === 'call') return this.route.id
+    if (page === 'conversation' || page === 'browser' || page === 'call' || page === 'pins') return this.route.id
     const latest = this.route.page === 'chats' || this.route.page === 'folder'
     if (latest && !narrow.current) return this.workspace?.conversations[0]?.id
     return undefined
@@ -215,6 +220,7 @@ export class App {
     }
     markVisited()
     this.#address = address
+    this.details = undefined
     this.route = readRoute(address)
     // Opening it is reading it. Marked while open, it stays marked until opened again.
     const { route } = this
@@ -309,7 +315,13 @@ export class App {
     const conversation = this.workspace?.conversations.find((one) => one.id === conversationId)
     if (!conversation) return
     for (const agentId of conversation.agentIds) this.#seen.agents.set(agentId, Date.now())
-    remembered.write(SEEN, JSON.stringify({ since: this.#seen.since, agents: [...this.#seen.agents] }))
+    this.#seen.conversations.set(conversation.id, Date.now())
+    keepSeen(this.#seen)
+  }
+
+  /** Something happened in it since this device last showed it, or the person marked it unread. */
+  hasNews({ id, updatedAt = 0 }: ConversationSummary): boolean {
+    return (this.order.unread?.includes(id) ?? false) || updatedAt > (this.#seen.conversations.get(id) ?? this.#seen.since)
   }
 
   /** What a visible tab shows, so that no notice is sent about it. */
@@ -427,8 +439,8 @@ export class App {
   }
 
   /** `to` is who is answering now and is to be told at once; without it the message waits its turn. */
-  send(conversation: ConversationView, text: string, to?: string, id?: string, quotes?: Quote[]): void {
-    const message = this.#written(text, id, quotes)
+  send(conversation: ConversationView, text: string, to?: string, id?: string, asked?: Asked): void {
+    const message = this.#written(text, id, asked)
     const first = unsent(conversation)
     conversation.refused = undefined
     conversation.add(message)
@@ -471,14 +483,14 @@ export class App {
     return this.#connection.keepFile(file)
   }
 
-  #written(text: string, id = newId(), quotes?: Quote[]): Message {
+  #written(text: string, id = newId(), { quotes, uses }: Asked = {}): Message {
     const by = this.workspace?.me?.id
-    return { id, at: Date.now(), text, ...(by && { by }), ...(quotes?.length && { quotes }) }
+    return { id, at: Date.now(), text, ...(by && { by }), ...(quotes?.length && { quotes }), ...(uses?.length && { uses }) }
   }
 
   /** The bot stops and is told this in the place of what it was doing. */
-  stopAndSend(conversation: ConversationView, text: string, agentId: string, quotes?: Quote[]): void {
-    const message = this.#written(text, undefined, quotes)
+  stopAndSend(conversation: ConversationView, text: string, agentId: string, asked?: Asked): void {
+    const message = this.#written(text, undefined, asked)
     conversation.refused = undefined
     conversation.add(message)
     this.#connection.stopAndSend(conversation.id, message, agentId)
@@ -513,8 +525,9 @@ export class App {
     if (!text) return false
     if (typeof to === 'string') this.startConversation([to], { written: { conversationId, messageId, text } })
     else {
-      this.send(to, text, answering, messageId, to.quoting)
+      this.send(to, text, answering, messageId, { quotes: to.quoting, uses: to.using })
       to.quoting = []
+      to.using = []
     }
     return true
   }
@@ -663,7 +676,7 @@ export class App {
         conversation.mark(event.messageId, event)
         break
       case 'closed':
-        conversation.close(event.messageId, event.next)
+        conversation.close(event.messageId, event.next, event.tookMs)
         break
       case 'reacted': {
         const message = conversation.message(event.messageId)
@@ -697,6 +710,9 @@ export class App {
         break
       case 'calls':
         conversation.calls = event.calls
+        break
+      case 'pins':
+        conversation.pins = event.messageIds
         break
       case 'upload':
         conversation.putUpload(event.upload)
@@ -745,14 +761,20 @@ function readBar(): string[] | undefined {
 function readSeen() {
   let since = Date.now()
   let agents: [string, number][] = []
+  let conversations: [string, number][] = []
   try {
-    const kept = JSON.parse(remembered.read(SEEN) ?? 'null') as { since: number; agents: [string, number][] } | null
-    if (kept) ({ since, agents } = kept)
+    const kept = JSON.parse(remembered.read(SEEN) ?? 'null') as { since: number; agents: [string, number][]; conversations?: [string, number][] } | null
+    if (kept) ({ since, agents, conversations = [] } = kept)
   } catch {
     // What was kept cannot be read: it starts again.
   }
-  remembered.write(SEEN, JSON.stringify({ since, agents }))
-  return { since, agents: new SvelteMap(agents) }
+  const seen = { since, agents: new SvelteMap(agents), conversations: new SvelteMap(conversations) }
+  keepSeen(seen)
+  return seen
+}
+
+function keepSeen({ since, agents, conversations }: { since: number; agents: Map<string, number>; conversations: Map<string, number> }): void {
+  remembered.write(SEEN, JSON.stringify({ since, agents: [...agents], conversations: [...conversations] }))
 }
 
 export const [useApp, provideApp] = createContext<App>()

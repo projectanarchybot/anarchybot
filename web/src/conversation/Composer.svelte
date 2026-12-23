@@ -1,3 +1,10 @@
+<script module lang="ts">
+  import { later } from '../lib/lazy'
+
+  // Opened from the field: it is there before it is likely to be pressed.
+  const plusMenu = later(() => import('../inside/PlusMenu.svelte'))
+</script>
+
 <script lang="ts">
   import { untrack } from 'svelte'
   import { touch, useApp } from '../lib/app.svelte'
@@ -5,6 +12,7 @@
   import { callsIn } from '../lib/mention'
   import { t } from '../lib/texts'
   import Alert from '../ui/Alert.svelte'
+  import FieldForm from '../ui/FieldForm.svelte'
   import IconButton from '../ui/IconButton.svelte'
   import Talk from '../voice/Talk.svelte'
   import MentionField from './MentionField.svelte'
@@ -15,10 +23,10 @@
     onsend: (text: string) => void
     /** A recording to be sent as a message. `false` when nothing was understood. Absent in a call. */
     onspeak?: (recording: File) => Promise<boolean>
-    /** Absent when files cannot be attached. */
-    onattach?: () => void
+    /** What the "+" opens. Absent in a call. `pick` is absent when files cannot be attached. */
+    plus?: { pick?: (accept?: string, camera?: boolean) => void }
   }
-  let { conversation, field = $bindable(), onsend, onspeak, onattach }: Props = $props()
+  let { conversation, field = $bindable(), onsend, onspeak, plus }: Props = $props()
 
   const app = useApp()
 
@@ -49,14 +57,16 @@
 {#if conversation.refused}<Alert>{t.notDelivered(t.refusal[conversation.refused])}</Alert>{/if}
 <Talk ondictate={write} {onspeak}>
   {#snippet children(end, talking)}
-    <form
-      class={[talking ? 'hidden' : 'flex', 'relative min-h-16 items-end gap-2.5 rounded-[32px] bg-card p-2.5 shadow-[0_6px_20px_#0000000f] outline-1 -outline-offset-1 outline-outline focus-within:outline-2 focus-within:-outline-offset-2 focus-within:outline-blue max-mid:gap-1.5']}
-      onsubmit={(event) => {
-        event.preventDefault()
-        send()
-      }}
-    >
-      <IconButton icon="plus" label={t.attach} size={44} disabled={!onattach} onclick={onattach} />
+    <FieldForm hidden={talking} onsend={send}>
+      {#if plus}
+        {#await plusMenu()}
+          <IconButton icon="plus" label={t.attach} size={44} disabled />
+        {:then { default: PlusMenu }}
+          <PlusMenu {conversation} pick={plus.pick} />
+        {/await}
+      {:else}
+        <IconButton icon="plus" label={t.attach} size={44} disabled />
+      {/if}
       <MentionField
         class="my-[11px] max-h-40 min-h-[22px] min-w-0 flex-1 text-16"
         rows={1}
@@ -69,6 +79,6 @@
         onsend={send}
       />
       {@render end(conversation.draft.trim() === '')}
-    </form>
+    </FieldForm>
   {/snippet}
 </Talk>

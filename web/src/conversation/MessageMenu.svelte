@@ -7,6 +7,7 @@
   import type { Agent } from '../lib/protocol'
   import { conversationHref, newId } from '../lib/route'
   import { t } from '../lib/page-texts'
+  import { pinItem } from '../inside/pin'
   import IconButton from '../ui/IconButton.svelte'
   import { more } from '../ui/moreIcons'
   import RowMenu from '../ui/RowMenu.svelte'
@@ -67,6 +68,8 @@
           ...(from ? [{ name: t.conversing.back, icon: more.cornerDownLeft, chosen: () => void bringBack(from.id) }] : []),
         ]
       : []),
+    // One that keeps nothing has no list to find it in.
+    ...(app.participates && conversation.title !== '' ? [{ ...pinItem(app, conversation, message.id), icon: more.pin }] : []),
     ...(listens ? [{ name: t.voice.listen, icon: more.volume, chosen: () => listenTo(app, message.id) }] : []),
     // What is not kept leaves nothing behind, so nothing is learned from it.
     ...(app.participates && conversation.title !== '' ? [{ name: t.sharing.learn, icon: 'bookOpen' as const, chosen: () => (learning = true) }] : []),
