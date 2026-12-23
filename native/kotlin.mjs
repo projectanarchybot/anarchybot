@@ -11,6 +11,12 @@ const list = (values) => `listOf(${values.map(text).join(', ')})`
 
 const KOTLIN_TYPES = { string: 'String', number: 'Int' }
 
+// A name of the web may be a word of Kotlin, which takes it only between backticks.
+const KEYWORDS = new Set(
+  'as break class continue do else false for fun if in interface is null object package return super this throw true try typealias typeof val var when while'.split(' '),
+)
+const id = (name) => (KEYWORDS.has(name) ? `\`${name}\`` : name)
+
 /** The Kotlin of a formula. `types` knows what each name holds, since Kotlin does not take a text for a yes. */
 function formulaBody({ parameters, body }, types) {
   const held = new Map(types)
@@ -38,7 +44,7 @@ function formulaBody({ parameters, body }, types) {
   const expression = (node) => {
     if ('text' in node) return text(node.text)
     if ('number' in node) return node.number
-    if ('name' in node) return node.name
+    if ('name' in node) return id(node.name)
     if ('group' in node) return `(${expression(node.group)})`
     if ('join' in node) return node.join.length === 0 ? '""' : `("" + ${node.join.map(expression).join(' + ')})`
     if ('show' in node) return `(${expression(node.show)}).toString()`
@@ -46,7 +52,7 @@ function formulaBody({ parameters, body }, types) {
     if ('lower' in node) return `(${expression(node.lower)}).lowercase()`
     if ('if' in node) return `(if (${truth(node.if)}) ${expression(node.then)} else ${expression(node.else)})`
     if ('pick' in node) return `listOf(${node.pick.map(expression).join(', ')}).getOrNull(${expression(node.at)})`
-    if ('call' in node) return `${node.call}(${node.args.map(expression).join(', ')})`
+    if ('call' in node) return `${id(node.call)}(${node.args.map(expression).join(', ')})`
     const { op, left, right } = node
     if (op === '&&' && kindOf(left) === 'string') return `(if (${truth(left)}) ${expression(right)} else "")`
     if (op === '||' && kindOf(left) === 'string') return `(${expression(left)}).ifEmpty { ${expression(right)} }`
@@ -60,10 +66,10 @@ function formulaBody({ parameters, body }, types) {
     if ('give' in one) return `return ${expression(one.give)}`
     if ('let' in one) {
       held.set(one.let, kindOf(one.value))
-      return `val ${one.let} = ${expression(one.value)}`
+      return `val ${id(one.let)} = ${expression(one.value)}`
     }
-    const takes = one.parameters.map((each) => `${each.name}: ${KOTLIN_TYPES[each.type]}`).join(', ')
-    return `fun ${one.fun}(${takes}): String {\n${formulaBody(one, held)}\n}`
+    const takes = one.parameters.map((each) => `${id(each.name)}: ${KOTLIN_TYPES[each.type]}`).join(', ')
+    return `fun ${id(one.fun)}(${takes}): String {\n${formulaBody(one, held)}\n}`
   }
   return body.map(statement).join('\n')
 }
@@ -75,7 +81,7 @@ function signature(name, word) {
     const lists = Object.values(word.value).some(Array.isArray)
     return `val ${name}: Map<String, ${lists ? 'List<String>' : 'String'}>`
   }
-  return `fun ${name}(${word.parameters.map((one) => `${one.name}: ${KOTLIN_TYPES[one.type]}`).join(', ')}): String`
+  return `fun ${name}(${word.parameters.map((one) => `${id(one.name)}: ${KOTLIN_TYPES[one.type]}`).join(', ')}): String`
 }
 
 function definition(name, word) {
@@ -134,7 +140,7 @@ class Art(val sign: String? = null, val parts: String = "", val body: String = "
 
 object Icons {
 ${Object.entries(icons)
-  .map(([name, one]) => `    val ${name} = ${art(one)}`)
+  .map(([name, one]) => `    val ${id(name)} = ${art(one)}`)
   .join('\n')}
 }
 
@@ -159,7 +165,7 @@ ${logo.map((one) => `    Dot(${one.x}f, ${one.y}f, ${one.r}f, ${one.stroke}f, ${
 class AppLook(val icon: Art, val color: String)
 
 val AppLooks = mapOf(
-${apps.map(({ key, icon, color: tone }) => `    ${text(key)} to AppLook(Icons.${icon}, ${text(tone)}),`).join('\n')}
+${apps.map(({ key, icon, color: tone }) => `    ${text(key)} to AppLook(Icons.${id(icon)}, ${text(tone)}),`).join('\n')}
 )
 `
 }

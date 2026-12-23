@@ -179,7 +179,7 @@ class Session(
         }
     }
 
-    fun askHome() =
+    fun askHome(): Unit =
         link.tell(Commands.home()) { reply ->
             val home = reply.body["home"]?.let { Wire.decodeFromJsonElement(Home.serializer(), it) }
             if (home != null) {
@@ -189,7 +189,7 @@ class Session(
         }
 
     /** The key of this server, which some deliverers ask for to take its messages. */
-    fun pushKey(done: (String?) -> Unit) =
+    fun pushKey(done: (String?) -> Unit): Unit =
         link.tell(Commands.settings()) { reply ->
             val notices = (reply.body["settings"] as? JsonObject)?.get("notices") as? JsonObject
             done((notices?.get("pushKey") as? JsonPrimitive)?.content)
