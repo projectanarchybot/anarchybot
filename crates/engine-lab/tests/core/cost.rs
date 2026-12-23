@@ -84,14 +84,10 @@ async fn what_the_person_erases_is_in_no_kept_text() -> Result<()> {
         let other = told_the_safe(&team, &nina, &id).await?;
         let session = say(&team, &nina, &other, "session").await?;
 
-        let owner = Some(PersonId::owner());
-        let note = team
-            .core
-            .memory_notes(nina.clone(), owner.clone())
-            .await?
-            .pop();
-        let note = note.context("no note")?;
-        team.core.remove_memory_note(owner, note.id).await?;
+        let note = only_note(&team, &nina).await?;
+        team.core
+            .remove_memory_note(Some(PersonId::owner()), note)
+            .await?;
         // The new session is first told what was said, the bot's own words among it.
         say(&team, &nina, &other, "echo oi").await?;
         let after = say(&team, &nina, &other, "told").await?;
@@ -302,8 +298,8 @@ async fn claude_code_looks_for_tools_only_when_the_server_says_so() -> Result<()
 /// that makes it grow says so by changing these numbers.
 const FIRST_REQUEST: [(&str, usize); 4] = [
     ("instructions", 595),
-    ("tools", 5403),
-    ("memory", 265),
+    ("tools", 5679),
+    ("memory", 282),
     ("day", 186),
 ];
 

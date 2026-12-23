@@ -97,7 +97,7 @@ mod tests {
     #[test]
     fn what_was_remembered_before_gets_an_owner_and_a_confirmation() -> Result<()> {
         /// The migrations before the one of what is known of each person.
-        const BEFORE: usize = 34;
+        const BEFORE: usize = 33;
         let connection = upgraded(
             BEFORE,
             "INSERT INTO agents (id, name, role, instructions, engine, model, shape, color,
