@@ -53,7 +53,8 @@ const goUp = async (page: Page) => {
   }).toPass()
 }
 
-const appears = (role: 'dialog' | 'textbox' | 'heading' | 'link' | 'gridcell', name: string | RegExp) => (page: Page) => expect(page.getByRole(role, { name })).toBeVisible()
+const appears = (role: 'dialog' | 'textbox' | 'heading' | 'link', name: string | RegExp) => (page: Page) => expect(page.getByRole(role, { name })).toBeVisible()
+const inTheFolderOfTheTrip = async (page: Page) => page.getByRole('button', { name: /^Viagem/ }).click()
 const newConversation = appears('dialog', 'Nova conversa')
 const form = appears('textbox', 'Nome')
 
@@ -746,8 +747,18 @@ const screens: Screen[] = [
     { name: 'tablet-arquivos', size: tablet },
     { name: 'celular-arquivos', size: phone },
   ].flatMap(({ name, size }): Screen[] => [
-    { name, size, path: '/?scene=things#/arquivos', setup: atDrawingHour, prepare: appears('link', /^Pousadas em Recife/) },
-    { name: `${name}-planilha`, size, path: '/?scene=things#/arquivos/pousadas', setup: atDrawingHour, prepare: appears('gridcell', '640') },
+    { name, size, path: '/?scene=things#/arquivos', setup: atDrawingHour, prepare: inTheFolderOfTheTrip },
+    {
+      name: `${name}-planilha`,
+      size,
+      path: '/?scene=things#/arquivos/pousadas',
+      setup: atDrawingHour,
+      prepare: async (page) => {
+        // On a phone the open file is alone on the screen.
+        if (size !== phone) await inTheFolderOfTheTrip(page)
+        await page.getByRole('gridcell', { name: '640' }).click()
+      },
+    },
   ]),
   { name: 'nota', path: '/?scene=things#/listas', setup: atDrawingHour, prepare: noting },
   { name: 'celular-nota', path: '/?scene=things#/listas', size: phone, setup: atDrawingHour, prepare: noting },
