@@ -292,5 +292,7 @@ async fn a_file_of_a_conversation_of_another_person_is_not_listed() -> Result<()
     assert_eq!(own.files.len(), 1);
     let others = listed(&team, me(), FilesAsked::default()).await?;
     assert!(others.files.is_empty(), "{others:?}");
+    let id = own.files[0].id.clone();
+    assert!(team.core.file_text(&me(), mine(), id).await.is_err());
     Ok(())
 }

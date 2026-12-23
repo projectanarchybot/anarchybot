@@ -178,7 +178,15 @@ impl Core {
         let kept = self.inner.store.shelf_file(sight, id).await?;
         let path = match &kept.conversation_id {
             Some(conversation) => {
-                self.reach(person, conversation).await?;
+                // One that may not be seen answers as one that does not exist.
+                self.reach(person, conversation)
+                    .await
+                    .map_err(|error| match error {
+                        CoreError::Store(StoreError::NotFound(_)) => {
+                            StoreError::NotFound("file").into()
+                        }
+                        other => other,
+                    })?;
                 let name = format!("{}.{}", kept.id, kept.extension);
                 self.inner.files.of(conversation).join(name)
             }
@@ -265,7 +273,9 @@ impl Core {
         id: FileId,
         seq: i64,
     ) -> Result<TextView, CoreError> {
-        let history = self.inner.store.shelf_changes(id.clone()).await?;
+        let history = self
+            .file_history(&hand.person, sight.clone(), id.clone())
+            .await?;
         let change = history.iter().find(|change| change.seq == seq);
         // Zero is the text as it arrived.
         let text = match (change, seq) {
