@@ -65,7 +65,7 @@ use tokio_util::{sync::CancellationToken, task::TaskTracker};
 pub use anarchy_core::Programs;
 pub use health::check;
 pub use https::{CertificateSource, Https};
-pub use links::link;
+pub use links::{code, link};
 pub use moving::{Carried, Plan, PlanFolder};
 
 use access::{Access, Encrypted};
@@ -277,7 +277,7 @@ impl Server {
             .flatten()
             .filter_map(|address| Some(address.parse::<Uri>().ok()?.host()?.to_owned()))
             .collect();
-        let access = Access::new(port, address, ports.is_some())?;
+        let access = Access::new(port, address, ports.is_some(), data.join(links::FOLDER))?;
         access.set_private(private);
         let mut settings = Settings::new(config.programs, data.clone(), turns_at_once());
         if let Some(api) = config.telegram_api {

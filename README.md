@@ -51,11 +51,11 @@ Os três jeitos valem juntos: cada endereço entra e é conferido por si, e qual
 - **Abre:** nada na rede. Só `127.0.0.1`, nas portas 4317 (o anarchy) e 4318 (a prévia).
 - **Backup e atualização:** o backup é diário, na pasta de dados; para atualizar, ponha o programa novo no lugar (no Windows, rode o instalador novo). Vale também para a rede particular.
 
-No Linux e no macOS, como no Windows, `anarchy-bot start` liga o programa sem janela e abre o navegador, `anarchy-bot open` abre de novo e `anarchy-bot stop` desliga. `anarchy-bot autostart on` faz ele ligar quando você entra no computador (uma unidade do systemd da sua conta, ou um LaunchAgent no macOS), sem administrador; `autostart off` desfaz. No Linux, para continuar ligado depois de você sair, rode uma vez `loginctl enable-linger`. O que você quer em todo início vai em `options.txt`, na pasta de dados, uma coisa por linha.
+No Linux e no macOS, como no Windows, `anarchy-bot start` liga o programa sem janela e abre o navegador, `anarchy-bot open` abre de novo e `anarchy-bot stop` desliga. Quando a tela pedir o código da janela e não houver janela, `anarchy-bot code` mostra um que vale por cinco minutos, uma vez só. `anarchy-bot autostart on` faz ele ligar quando você entra no computador (uma unidade do systemd da sua conta, ou um LaunchAgent no macOS), sem administrador; `autostart off` desfaz. No Linux, para continuar ligado depois de você sair, rode uma vez `loginctl enable-linger`. O que você quer em todo início vai em `options.txt`, na pasta de dados, uma coisa por linha.
 
 ### De qualquer lugar, pela rede particular
 
-Com o [Tailscale](https://tailscale.com) instalado neste computador e no celular, na mesma conta, e os [certificados HTTPS](https://tailscale.com/kb/1153/enabling-https) ligados na sua rede, o botão **Ligar** da tela dá um endereço `https://nome.sua-rede.ts.net`. Ele pede o código da janela do programa.
+Com o [Tailscale](https://tailscale.com) instalado neste computador e no celular, na mesma conta, e os [certificados HTTPS](https://tailscale.com/kb/1153/enabling-https) ligados na sua rede, o botão **Ligar** da tela dá um endereço `https://nome.sua-rede.ts.net`. Ele pede o código da janela do programa; sem janela, o de `anarchy-bot code`.
 
 - **Custa:** o Tailscale é grátis para uso pessoal.
 - **Abre:** só para os aparelhos da sua rede particular. O anarchy usa apenas o `tailscale serve`, na porta 443 da rede particular; nunca o `funnel`, que abriria para a internet, e não instala nada.
@@ -87,13 +87,13 @@ Ele atende na porta 443, pede o certificado ao Let's Encrypt (o que também acei
 
 ## No Windows
 
-Para Windows x64 há um instalador, `anarchy-bot-setup-x64.exe`, e o mesmo programa num `.zip`. O instalador vale só para a sua conta, não pede administrador e põe o **anarchy-bot** no menu Iniciar: abrir por ali liga o programa sem janela e abre o navegador. **Parar o anarchy-bot** o desliga, e tudo o que ele abriu. **Iniciar com o Windows** vem desmarcado; marque se quiser, e desligue quando quiser em Configurações do Windows › Aplicativos › Inicialização. Rodar um instalador mais novo atualiza e mantém os dados. Desinstalar também os mantém, a não ser que você diga que não.
+Para Windows x64 há um instalador, `anarchy-bot-setup-x64.exe`, e o mesmo programa num `.zip`. O instalador vale só para a sua conta, não pede administrador e põe o **anarchy-bot** no menu Iniciar: abrir por ali liga o programa sem janela e abre o navegador. **Parar o anarchy-bot** o desliga, e tudo o que ele abriu. **Ver o código do anarchy-bot** mostra o código que a tela pede antes do que é sensível, já que não há janela. **Iniciar com o Windows** vem desmarcado; marque se quiser, e desligue quando quiser em Configurações do Windows › Aplicativos › Inicialização. Rodar um instalador mais novo atualiza e mantém os dados. Desinstalar também os mantém, a não ser que você diga que não.
 
 Instale antes o Claude Code ou o Codex, e o [Git para Windows](https://git-scm.com/download/win) para ver as mudanças. O navegador dos agentes usa o Chrome ou o Edge instalados. Sem `--project`, os agentes trabalham na pasta `anarchy-bot` dentro da sua pasta de usuário.
 
 O programa **não é assinado**, então o SmartScreen avisa na primeira vez: confira de onde veio o arquivo antes de escolher **Mais informações › Executar assim mesmo**.
 
-No terminal, `anarchy-bot start`, `open` e `stop` fazem o mesmo que o menu. O que você quer em todo início vai em `options.txt`, na pasta de dados (`%LOCALAPPDATA%\anarchy-bot`), uma coisa por linha. Para atender outros aparelhos da casa ou do escritório, por exemplo:
+No terminal, `anarchy-bot start`, `open`, `stop` e `code` fazem o mesmo que o menu. O que você quer em todo início vai em `options.txt`, na pasta de dados (`%LOCALAPPDATA%\anarchy-bot`), uma coisa por linha. Para atender outros aparelhos da casa ou do escritório, por exemplo:
 
 ```
 --listen

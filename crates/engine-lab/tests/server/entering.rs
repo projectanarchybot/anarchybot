@@ -202,6 +202,31 @@ async fn whoever_watches_over_it_knows_it_is_well() -> Result<()> {
 }
 
 #[tokio::test]
+async fn a_code_made_beside_a_server_without_a_window_is_good_once() -> Result<()> {
+    let running = Running::start().await?;
+    let data = running.folders.root.path().join("data");
+
+    let code = anarchy_server::code(&data)?;
+    assert!(code.len() == 6 && code.bytes().all(|byte| byte.is_ascii_digit()));
+    assert_eq!(running.type_code(&code, &[]).await?.status, 204);
+    if code != running.server.code() {
+        assert_ne!(running.type_code(&code, &[]).await?.status, 204);
+    }
+
+    let late = anarchy_server::code(&data)?;
+    for kept in fs::read_dir(data.join("links"))? {
+        let file = fs::File::options().write(true).open(kept?.path())?;
+        file.set_modified(SystemTime::now() - Duration::from_secs(360))?;
+    }
+    if late != running.server.code() {
+        assert_ne!(running.type_code(&late, &[]).await?.status, 204);
+    }
+    assert!(anarchy_server::code(&data.join("nothing")).is_err());
+    running.server.shutdown().await;
+    Ok(())
+}
+
+#[tokio::test]
 async fn a_link_made_beside_the_server_enters_once_and_not_for_long() -> Result<()> {
     let running = Running::start().await?;
     let data = running.folders.root.path().join("data");

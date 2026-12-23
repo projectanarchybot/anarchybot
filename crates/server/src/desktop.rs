@@ -1,4 +1,4 @@
-//! What a person does with a program left running with no window: `anarchy-bot start|open|stop`,
+//! What a person does with a program left running with no window: `anarchy-bot start|open|stop|code`,
 //! with the options the server takes. Those the person wants every time, such as serving the
 //! other machines of the house, are written one on each line in `options.txt` in the data folder.
 //! `autostart on|off` starts it, or no longer does, when the person signs in.
@@ -13,7 +13,7 @@ use std::{
 };
 
 use anarchy_platform::{files::create_private_folder, program, signals, start_apart};
-use anarchy_server::{check, link};
+use anarchy_server::{check, code, link};
 use anyhow::{Context, Result, bail};
 
 const OPTIONS: &str = "options.txt";
@@ -35,6 +35,7 @@ pub(crate) async fn run(args: &[OsString]) -> Option<ExitCode> {
             .map(|()| ExitCode::SUCCESS),
         "open" => open(given).map(|()| ExitCode::SUCCESS),
         "stop" => stop(given).await,
+        "code" => show_code(given).map(|()| ExitCode::SUCCESS),
         "autostart" => autostart(given).map(|()| ExitCode::SUCCESS),
         _ => return None,
     };
@@ -146,6 +147,17 @@ fn open(given: &[OsString]) -> Result<()> {
         None => format!("http://127.0.0.1:{}", asked.port),
     };
     program::open_in_browser(&link(&asked.data, &address)?)?;
+    Ok(())
+}
+
+/// Shows a code that does once what the one of the window does. With `--wait <words>`, for a window
+/// opened only for it, it also says them and stays until Enter.
+fn show_code(given: &[OsString]) -> Result<()> {
+    println!("{}", code(&asked(given)?.data)?);
+    if let Some(words) = value_of(given, "--wait") {
+        println!("{}", words.to_string_lossy());
+        std::io::stdin().read_line(&mut String::new())?;
+    }
     Ok(())
 }
 
