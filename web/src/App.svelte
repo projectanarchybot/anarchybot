@@ -43,6 +43,7 @@
   const usagePage = later(() => import('./usage/UsagePage.svelte'))
   const limitsView = later(() => import('./limits/LimitsView.svelte'))
   const appsPage = later(() => import('./apps/AppsPage.svelte'))
+  const readyPage = lazy(() => import('./ready/open').then((part) => part.openReady()))
   const homePage = later(() => import('./home/HomePage.svelte'))
   const browserPage = later(() => import('./browser/BrowserPage.svelte'))
   const search = later(() => import('./search/Search.svelte'))
@@ -224,6 +225,8 @@
         {@render memory(workspace)}
       {:else if app.route.page === 'money' || app.route.page === 'lists' || app.route.page === 'health' || app.route.page === 'paginas'}
         {#await ofLife[app.route.page]() then { default: Page }}<Page {workspace} />{/await}
+      {:else if app.route.page === 'prontos'}
+        {#await readyPage() then { default: ReadyPage }}<ReadyPage {workspace} />{/await}
       {:else if app.route.page === 'folder' && narrow.current}
         {#await openFolder() then { default: FolderPage }}<FolderPage {workspace} id={app.route.id} />{/await}
       {:else if app.route.page === 'settings'}

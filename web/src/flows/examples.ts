@@ -8,7 +8,7 @@ export type FlowExample = keyof typeof t.flows.samples
 
 /** Who does each step, by the colour of the bot that suits it, `null` for the person, and the
  * ways of those that do not just go on to the next. */
-const SHAPES: Record<FlowExample, { who: (AgentColor | null)[]; ways?: Record<number, number[]> }> = {
+export const SHAPES: Record<FlowExample, { who: (AgentColor | null)[]; ways?: Record<number, number[]> }> = {
   trip: { who: ['yellow', 'blue', null, 'yellow', 'orange'], ways: { 1: [2, 3], 2: [4] } },
   birthday: { who: ['pink', null, 'orange'] },
   month: { who: ['blue', 'green'] },

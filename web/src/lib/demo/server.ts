@@ -108,15 +108,18 @@ import { usageOf } from './usage'
 import { DemoPlaces, type PlacesStart } from './places'
 import { DemoVoice, HEARD, type VoiceStart } from './voice'
 
+/** A ready bot that only writes in the lists of the person. */
+const NOTHING = { web: false, files: false, calendar: false, mail: false }
+
 const READY_BOTS: ReadyBot[] = [
   { key: 'agenda', shape: 'arch', color: 'orange', later: false },
-  { key: 'money', shape: 'clover', color: 'blue', later: false },
+  { key: 'money', shape: 'clover', color: 'blue', later: false, shelf: { shape: 'clover', color: 'blue', ...NOTHING, mail: true } },
   { key: 'mail', shape: 'leaf', color: 'green', later: false },
-  { key: 'home', shape: 'shield', color: 'pink', later: false },
+  { key: 'home', shape: 'shield', color: 'pink', later: false, shelf: { shape: 'shield', color: 'pink', ...NOTHING } },
   { key: 'research', shape: 'burst', color: 'yellow', later: false },
-  { key: 'study', shape: 'clover', color: 'violet', later: true },
+  { key: 'study', shape: 'clover', color: 'violet', later: true, shelf: { shape: 'arch', color: 'orange', ...NOTHING, files: true } },
   { key: 'language', shape: 'leaf', color: 'yellow', later: true },
-  { key: 'trip', shape: 'burst', color: 'blue', later: true },
+  { key: 'trip', shape: 'burst', color: 'blue', later: true, shelf: { shape: 'burst', color: 'yellow', ...NOTHING, web: true } },
   { key: 'menu', shape: 'arch', color: 'green', later: true },
   { key: 'health', shape: 'shield', color: 'orange', later: true },
 ]

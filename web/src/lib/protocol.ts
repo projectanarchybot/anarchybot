@@ -233,9 +233,12 @@ export type Persona = {
   subjects: string[]
 }
 
+/** How a ready bot is kept among the ready things: its face there and the only things it arrives able to do. */
+export type Shelf = { shape: AgentShape; color: AgentColor; web: boolean; files: boolean; calendar: boolean; mail: boolean }
+
 /** A bot offered ready on the first use. Its name and job are words of the screen. */
 /** The ones with `later` are offered where a bot is made, the others on the first use. */
-export type ReadyBot = { shape: AgentShape; color: AgentColor } & (
+export type ReadyBot = { shape: AgentShape; color: AgentColor; shelf?: Shelf } & (
   | { key: 'agenda' | 'money' | 'mail' | 'home' | 'research'; later: false }
   | { key: 'study' | 'language' | 'trip' | 'menu' | 'health'; later: true }
 )
@@ -2021,8 +2024,8 @@ export type SharingQuestion =
   | { type: 'botFile'; agentId: string; skills: boolean; tasks: boolean }
   | { type: 'duplicateBot'; agentId: string; newId: string; skills: boolean; tasks: boolean }
   | { type: 'readBots'; files: BotSource[] }
-  /** `chosen` counts over the bots first and then the skills of nobody. `agentId` is of the first bot. */
-  | { type: 'acceptBots'; files: BotSource[]; chosen: number[]; agentId: string }
+  /** `chosen` counts over the bots first and then the skills of nobody. `agentId` is of the first bot, and `ready` names the ready thing it is. */
+  | { type: 'acceptBots'; files: BotSource[]; chosen: number[]; agentId: string; ready?: string }
   | { type: 'learnFrom'; conversationId: string; messageId: string }
 
 export type SkillQuestion =

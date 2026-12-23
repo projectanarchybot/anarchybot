@@ -1,7 +1,7 @@
 //! A bot that is duplicated, taken as a file and received from one; and a skill learned from an
 //! answer.
 
-use anarchy_core::{Accepted, Along, BotSource, FileProblem, Secret};
+use anarchy_core::{Accepted, Along, BotSource, FileProblem, READY_BOTS, Secret};
 use anarchy_store::{
     Agent, AgentId, Autonomy, Color, PersonId, SecretId, SkillDraft, SkillIcon, SkillId, Tools,
     When,
@@ -79,11 +79,21 @@ fn file(text: &str) -> Vec<BotSource> {
 }
 
 async fn accept(team: &Team, files: Vec<BotSource>, chosen: &[usize]) -> Result<AgentId> {
+    accept_as(team, files, chosen, None).await
+}
+
+async fn accept_as(
+    team: &Team,
+    files: Vec<BotSource>,
+    chosen: &[usize],
+    ready: Option<&str>,
+) -> Result<AgentId> {
     let agent_id = AgentId::random();
     let accepted = Accepted {
         sources: files,
         chosen: chosen.to_vec(),
         agent_id: agent_id.clone(),
+        ready: ready.map(str::to_owned),
     };
     let project = team.project_id.clone();
     team.core
@@ -162,6 +172,7 @@ async fn the_same_file_accepted_twice_makes_two_bots_that_may_only_read() -> Res
         sources: file(&text),
         chosen: vec![0],
         agent_id: first,
+        ready: None,
     };
     let project = team.project_id.clone();
     team.core
@@ -315,5 +326,50 @@ async fn an_answer_that_went_well_teaches_a_skill_the_person_still_has_to_save()
     skill(&team, &learned.name, Some(&lia)).await?;
     let again = team.core.learn(owner, id, answer.id).await?;
     assert_eq!(again.name, "Conferir a conta de luz 2");
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_ready_bot_arrives_able_to_do_only_what_is_said_of_it() -> Result<()> {
+    let (team, _) = started().await?;
+    let owner = PersonId::owner();
+    let text = r#"{"anarchyBots":1,"bots":[{"name":"Nico","role":"Estudo"}]}"#;
+    for ready in READY_BOTS {
+        let Some(shelf) = ready.shelf else {
+            let unknown = accept_as(&team, file(text), &[0], Some(ready.key)).await;
+            assert!(unknown.is_err(), "{}", ready.key);
+            continue;
+        };
+        assert_eq!(team.core.read_bots(file(text)).await?.problem, None);
+
+        let id = accept_as(&team, file(text), &[0], Some(ready.key)).await?;
+        let second = accept_as(&team, file(text), &[0], Some(ready.key)).await?;
+
+        let all = agents(&team).await?;
+        let made = all.into_iter().find(|agent| agent.id == id);
+        let profile = made.context("the bot did not arrive")?.profile;
+        assert_eq!(profile.autonomy, Autonomy::Ask);
+        let tools = Tools {
+            web: shelf.web,
+            files: shelf.files,
+            calendar: shelf.calendar,
+            mail: shelf.mail,
+            commands: false,
+            browser: false,
+            skills: Vec::new(),
+            connectors: Vec::new(),
+        };
+        assert_eq!(profile.tools, tools, "{}", ready.key);
+        for made in [id, second] {
+            team.core.remove_agent(made).await?;
+        }
+    }
+    assert!(
+        accept_as(&team, file(text), &[0], Some("nothing"))
+            .await
+            .is_err()
+    );
+    assert_eq!(names(&team).await?, ["Lia"]);
+    assert!(team.core.automations(Some(owner)).await?.is_empty());
     Ok(())
 }

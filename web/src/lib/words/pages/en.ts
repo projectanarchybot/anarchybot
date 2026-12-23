@@ -1267,6 +1267,7 @@ const en: PageWords = {
   },
   appNotes: {
     paginas: 'What the bots put together and keep up to date for you',
+    prontos: 'Bots, routines and flows ready to use',
     inicio: '',
     conversas: 'Talk to one bot, or to several together',
     quadro: 'See what is left, what is moving and what waits for you',
