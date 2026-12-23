@@ -5,6 +5,7 @@
 //! server.
 
 use std::{
+    path::PathBuf,
     sync::{Mutex, MutexGuard, PoisonError, RwLock},
     time::{Duration, Instant},
 };
@@ -14,7 +15,7 @@ use anyhow::{Result, anyhow, ensure};
 use axum::http::{HeaderMap, header};
 use sha2::{Digest, Sha256};
 
-use crate::{App, lockout::Lockout};
+use crate::{App, links, lockout::Lockout};
 
 const COOKIE: &str = "anarchy";
 /// The headers a proxy says it is passing a request on with.
@@ -31,6 +32,8 @@ const COOKIE_SECONDS: u32 = 400 * 24 * 60 * 60;
 
 pub(crate) struct Access {
     codes: Mutex<Codes>,
+    /// Where the codes made beside the server wait.
+    made: PathBuf,
     /// The address given at the start, where people reach the server from other machines.
     given: Option<String>,
     /// The program serves `given` with its own HTTPS, so nothing else answers to it.
@@ -86,7 +89,13 @@ pub(crate) enum Attempt {
 impl Access {
     /// `given` is where people reach the server when it is not by this machine, and `encrypts`
     /// says that the program serves it with its own HTTPS.
-    pub(crate) fn new(port: u16, given: Option<String>, encrypts: bool) -> Result<Self> {
+    /// Codes made beside the server wait in `made`.
+    pub(crate) fn new(
+        port: u16,
+        given: Option<String>,
+        encrypts: bool,
+        made: PathBuf,
+    ) -> Result<Self> {
         let here = ["127.0.0.1", "localhost"].map(|name| format!("http://{name}:{port}"));
         Ok(Self {
             codes: Mutex::new(Codes {
@@ -96,6 +105,7 @@ impl Access {
                 lockout: Lockout::default(),
                 pair: None,
             }),
+            made,
             given,
             encrypts,
             private: RwLock::default(),
@@ -223,32 +233,38 @@ impl Access {
             .is_some_and(|code| same(code, &self.codes().link))
     }
 
-    /// A code typed to enter: the one of the window, or one made to bring another device in.
+    /// A code typed to enter: the one of the window, one made beside the server, or one made to
+    /// bring another device in.
     pub(crate) fn try_code(&self, code: &str, now: Instant) -> Attempt {
         self.check(code, now, true)
     }
 
-    fn check(&self, code: &str, now: Instant, pairs: bool) -> Attempt {
+    /// `entering`, or else proving, for which a code that a browser saw is not good.
+    fn check(&self, code: &str, now: Instant, entering: bool) -> Attempt {
         // One lock for the whole try, so that many at once are counted one by one.
         let mut codes = self.codes();
         if let Some(wait) = codes.lockout.wait(now) {
             return Attempt::Locked(wait);
         }
-        let paired = pairs
+        let paired = entering
             && codes
                 .pair
                 .take_if(|pair| now < pair.until && same(code, &pair.code))
                 .is_some();
-        if paired || same(code, &codes.typed) {
+        let typed = same(code, &codes.typed) && (entering || !codes.shown);
+        if paired || typed || links::spend_code(&self.made, code) {
             codes.lockout = Lockout::default();
             return Attempt::Accepted;
         }
         codes.lockout.wrong(now);
-        if pairs && let Some(pair) = &mut codes.pair {
+        if entering && let Some(pair) = &mut codes.pair {
             pair.wrong += 1;
             if pair.wrong >= PAIR_TRIES {
                 codes.pair = None;
             }
+        }
+        if !entering && codes.shown {
+            return Attempt::Shown;
         }
         Attempt::Wrong
     }
@@ -256,9 +272,6 @@ impl Access {
     /// Proves that whoever asks reads the window of the program: more than being in, which a
     /// stolen session is too. Wrong tries count with those of entering.
     pub(crate) fn prove(&self, code: &str, now: Instant) -> Attempt {
-        if self.codes().shown {
-            return Attempt::Shown;
-        }
         self.check(code, now, false)
     }
 
@@ -426,7 +439,7 @@ pub(crate) fn hex(bytes: &[u8]) -> String {
 }
 
 /// Six digits, each code as likely as any other.
-fn random_code() -> Result<String> {
+pub(crate) fn random_code() -> Result<String> {
     // Numbers above the last whole group of codes would favour the small ones.
     let fair = u32::MAX - u32::MAX % CODES;
     loop {
@@ -443,7 +456,7 @@ mod tests {
 
     #[test]
     fn a_wait_shuts_out_even_the_right_code() -> Result<()> {
-        let access = Access::new(1, None, false)?;
+        let access = Access::new(1, None, false, PathBuf::new())?;
         let now = Instant::now();
         let code = access.code();
         for _ in 0..5 {
@@ -459,7 +472,7 @@ mod tests {
 
     #[test]
     fn a_new_code_ends_the_old_one_and_the_old_link() -> Result<()> {
-        let access = Access::new(1, None, false)?;
+        let access = Access::new(1, None, false, PathBuf::new())?;
         let (link, old) = (access.link(), access.code());
 
         let new = access.new_code()?;
@@ -474,7 +487,7 @@ mod tests {
 
     #[test]
     fn a_code_shown_to_a_browser_proves_nothing() -> Result<()> {
-        let access = Access::new(1, None, false)?;
+        let access = Access::new(1, None, false, PathBuf::new())?;
         let now = Instant::now();
         assert_eq!(access.prove(&access.code(), now), Attempt::Accepted);
 
@@ -514,7 +527,7 @@ mod tests {
     #[test]
     fn only_its_own_addresses_are_answered() -> Result<()> {
         let given = address("https://Team.example.com/")?;
-        let access = Access::new(4317, Some(given), false)?;
+        let access = Access::new(4317, Some(given), false, PathBuf::new())?;
         let team = |here| Some(("https://team.example.com".to_owned(), here));
         let local = Some(("http://localhost:4317".to_owned(), true));
 
@@ -534,7 +547,7 @@ mod tests {
     #[test]
     fn each_port_answers_only_to_its_own_addresses() -> Result<()> {
         let given = address("https://team.example.com")?;
-        let access = Access::new(4317, Some(given), true)?;
+        let access = Access::new(4317, Some(given), true, PathBuf::new())?;
         let private = "https://house.example.ts.net";
         assert_eq!(at(&access, "house.example.ts.net", false), None);
 
@@ -560,7 +573,7 @@ mod tests {
 
     #[test]
     fn a_pairing_enters_once_and_ends_after_five_wrong_tries() -> Result<()> {
-        let access = Access::new(1, None, false)?;
+        let access = Access::new(1, None, false, PathBuf::new())?;
         let now = Instant::now();
         let (code, link) = access.pair(now)?;
         let query = format!("pair={link}");
