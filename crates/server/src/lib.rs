@@ -62,7 +62,12 @@ use axum::{
     http::{HeaderValue, Uri},
     serve::ListenerExt,
 };
-use tokio::{net::TcpListener, sync::Mutex, task::JoinHandle, time::timeout};
+use tokio::{
+    net::TcpListener,
+    sync::Mutex,
+    task::JoinHandle,
+    time::{sleep, timeout},
+};
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
 
 pub use anarchy_core::Programs;
@@ -526,6 +531,16 @@ impl Server {
         for task in self.background {
             // Failing means it panicked, and then it holds nothing anymore.
             let _ = task.await;
+        }
+        // A connection that just ended may still be letting go of the server, and only the last to
+        // hold it closes the data: left open, what starts in its place cannot open it.
+        let alone = async {
+            while Arc::strong_count(&self.app) > 1 {
+                sleep(Duration::from_millis(5)).await;
+            }
+        };
+        if timeout(GOODBYE, alone).await.is_err() {
+            tracing::warn!("the data is still held, and is not closed");
         }
         if let Some(app) = Arc::into_inner(self.app) {
             app.core.shutdown().await;
