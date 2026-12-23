@@ -223,7 +223,7 @@ async fn a_yes_lets_the_turn_go_on_and_every_use_is_a_step() -> Result<()> {
         assert_eq!(request.kind, StepKind::Command, "{engine:?}");
         assert_eq!(request.command.as_deref(), Some("make"));
         asking.waiting().await?;
-        let pending = asking.team.core.requests().await?;
+        let pending = asking.team.core.requests(Some(PersonId::owner())).await?;
         assert_eq!(pending.len(), 1);
 
         let core = &asking.team.core;
@@ -250,8 +250,23 @@ async fn a_yes_lets_the_turn_go_on_and_every_use_is_a_step() -> Result<()> {
         assert!(message.steps[0].added.is_some_and(|added| added > 0));
         let approval = message.approval.and_then(|approval| approval.answer);
         assert_eq!(approval, Some(Answer::Once));
-        assert!(asking.team.core.requests().await?.is_empty());
-        assert_eq!(asking.team.core.answered().await?.len(), 1);
+        assert!(
+            asking
+                .team
+                .core
+                .requests(Some(PersonId::owner()))
+                .await?
+                .is_empty()
+        );
+        assert_eq!(
+            asking
+                .team
+                .core
+                .answered(Some(PersonId::owner()))
+                .await?
+                .len(),
+            1
+        );
     }
     Ok(())
 }
@@ -313,7 +328,14 @@ async fn a_request_expires() -> Result<()> {
 
     assert!(!told.is_empty());
     asking.team.core.answer(request.id, Answer::Once).await?;
-    assert!(asking.team.core.requests().await?.is_empty());
+    assert!(
+        asking
+            .team
+            .core
+            .requests(Some(PersonId::owner()))
+            .await?
+            .is_empty()
+    );
     Ok(())
 }
 
@@ -330,7 +352,15 @@ async fn stopping_while_it_waits_ends_the_request() -> Result<()> {
             .await?;
 
         until_stopped(&mut asking.events, &asking.id, &asking.nina).await?;
-        assert!(asking.team.core.requests().await?.is_empty(), "{engine:?}");
+        assert!(
+            asking
+                .team
+                .core
+                .requests(Some(PersonId::owner()))
+                .await?
+                .is_empty(),
+            "{engine:?}"
+        );
         converse_and_wait(&asking.team, &asking.nina, "echo depois").await?;
     }
     Ok(())
@@ -346,7 +376,7 @@ async fn whoever_waits_for_the_person_takes_no_place_in_line() -> Result<()> {
 
     converse_and_wait(&team, &nina, "echo ao mesmo tempo").await?;
 
-    assert_eq!(team.core.requests().await?.len(), 1);
+    assert_eq!(team.core.requests(Some(PersonId::owner())).await?.len(), 1);
     Ok(())
 }
 

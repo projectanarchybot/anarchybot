@@ -3,7 +3,7 @@
 
 use rusqlite::params;
 
-use crate::{AgentId, Store, StoreError};
+use crate::{AgentId, Sight, Store, StoreError, access::seen};
 
 /// How the bots go about their work.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -36,20 +36,24 @@ pub struct KeptDefaults {
 }
 
 impl Store {
-    /// The bots running a turn that waits for nobody, each with the name of its conversation.
+    /// The bots running a turn that waits for nobody, each with the name of its conversation,
+    /// empty when `sight` does not see it.
     ///
     /// # Errors
     ///
     /// Fails when the database cannot be read.
-    pub async fn at_work(&self) -> Result<Vec<(AgentId, String)>, StoreError> {
-        self.read(|connection| {
-            let sql = "SELECT t.agent_id, c.title FROM turns t
+    pub async fn at_work(&self, sight: Sight) -> Result<Vec<(AgentId, String)>, StoreError> {
+        self.read(move |connection| {
+            let seen = seen("c", 1);
+            let sql = format!(
+                "SELECT t.agent_id, iif({seen}, c.title, '') FROM turns t
                 JOIN conversations c ON c.id = t.conversation_id
                 WHERE t.state = 'running' AND NOT EXISTS (
                     SELECT 1 FROM approvals a WHERE a.turn = t.id AND a.answer IS NULL)
-                ORDER BY t.id";
-            let mut query = connection.prepare_cached(sql)?;
-            let bots = query.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
+                ORDER BY t.id"
+            );
+            let mut query = connection.prepare_cached(&sql)?;
+            let bots = query.query_map([sight], |row| Ok((row.get(0)?, row.get(1)?)))?;
             Ok(bots.collect::<Result<_, _>>()?)
         })
         .await

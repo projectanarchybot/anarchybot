@@ -518,7 +518,10 @@ async fn summaries_show_the_latest_message_and_order_by_use() -> Result<()> {
     fixture.finish(&turn, done("pronto")).await?;
 
     let project_id = fixture.conversation.project_id.clone();
-    let summaries = fixture.store.conversations(project_id).await?;
+    let summaries = fixture
+        .store
+        .conversations(project_id, Some(PersonId::owner()))
+        .await?;
 
     assert_eq!(summaries[0].conversation, fixture.conversation);
     let latest = Some((Some(fixture.nina.clone()), "pronto".to_owned()));
@@ -810,8 +813,17 @@ async fn a_deleted_conversation_takes_its_contents_and_leaves_what_was_spent() -
     assert_eq!(fixture.next().await?, None);
     assert!(fixture.texts().await?.is_empty());
     let project = fixture.conversation.project_id.clone();
-    assert!(fixture.store.conversations(project).await?.is_empty());
-    assert_eq!(fixture.store.project_uses().await?[0].conversations, 0);
+    assert!(
+        fixture
+            .store
+            .conversations(project, Some(PersonId::owner()))
+            .await?
+            .is_empty()
+    );
+    assert_eq!(
+        fixture.store.project_uses(Some(PersonId::owner())).await?[0].conversations,
+        0
+    );
     assert!(matches!(
         fixture.store.conversation(id.clone()).await,
         Err(StoreError::Removed)
@@ -855,14 +867,22 @@ async fn renaming_keeps_the_place_in_the_list() -> Result<()> {
     let fixture = Fixture::new().await?;
     let id = fixture.conversation.id.clone();
     let project = fixture.conversation.project_id.clone();
-    let used_at = fixture.store.conversations(project.clone()).await?[0].updated_at;
+    let used_at = fixture
+        .store
+        .conversations(project.clone(), Some(PersonId::owner()))
+        .await?[0]
+        .updated_at;
 
     fixture
         .store
         .rename_conversation(id.clone(), "Cobrança".to_owned())
         .await?;
 
-    let summary = fixture.store.conversations(project).await?.remove(0);
+    let summary = fixture
+        .store
+        .conversations(project, Some(PersonId::owner()))
+        .await?
+        .remove(0);
     assert_eq!(summary.conversation.title, "Cobrança");
     assert_eq!(summary.updated_at, used_at);
     let unknown = ConversationId::random();

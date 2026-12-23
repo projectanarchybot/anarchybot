@@ -62,9 +62,12 @@ impl Session {
         let mut listed = Vec::with_capacity(people.len());
         for person in people {
             let here = present.get(&person.id);
+            // Where they are is named only to who sees that conversation.
             let at = match here.and_then(Option::as_ref) {
-                Some(id) => core.conversation_title(id.clone()).await?,
-                None => None,
+                Some(id) if core.reach(&self.who.person, id).await.is_ok() => {
+                    core.conversation_title(id.clone()).await?
+                }
+                _ => None,
             };
             listed.push(PersonInfo {
                 seen_at: here.is_none().then_some(person.seen_at),

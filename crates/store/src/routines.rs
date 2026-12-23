@@ -10,8 +10,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     AgentId, ConversationId, FailureKind, FlowId, FlowRunId, MadeFile, MessageId, NewMessage, News,
-    OffReason, PersonId, Place, ProjectId, RoutineId, Sealed, Sent, Store, StoreError, TurnId,
-    TurnState, Watch, WatchState,
+    OffReason, PersonId, Place, ProjectId, RoutineId, Sealed, Sent, Sight, Store, StoreError,
+    TurnId, TurnState, Watch, WatchState,
+    access::seen,
     conversations::{insert, receive},
     flows,
 };
@@ -197,10 +198,15 @@ impl Store {
     /// # Errors
     ///
     /// Fails when the database cannot be read.
-    pub async fn routines(&self, project_id: ProjectId) -> Result<Vec<Routine>, StoreError> {
+    pub async fn routines(
+        &self,
+        project_id: ProjectId,
+        sight: Sight,
+    ) -> Result<Vec<Routine>, StoreError> {
         self.read(move |connection| {
-            let filter = "project_id = ?1 ORDER BY created_at, id";
-            Ok(select(connection, filter, [project_id])?)
+            let seen = seen("routines", 2);
+            let filter = format!("project_id = ?1 AND {seen} ORDER BY created_at, id");
+            Ok(select(connection, &filter, params![project_id, sight])?)
         })
         .await
     }
@@ -306,9 +312,9 @@ impl Store {
             // Saved by the person, it starts over: no failures counted, and not paused.
             let sql = "INSERT INTO routines (id, project_id, agent_id, name, task, enabled,
                     schedule, zone, place, next_at, created_at, flow_id, person_id, ends_on,
-                    only_news, check_first, watch)
+                    only_news, check_first, watch, owner)
                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16,
-                    ?17)
+                    ?17, ?13)
                 ON CONFLICT (id) DO UPDATE SET person_id = iif(task = ?5 AND flow_id IS ?12,
                         person_id, ?13), agent_id = ?3, name = ?4, task = ?5, enabled = ?6,
                     off_reason = NULL, schedule = ?7, zone = ?8, place = ?9, next_at = ?10,
@@ -644,12 +650,16 @@ fn fire(connection: &Connection, firing: &Firing) -> Result<Fired, StoreError> {
     let conversation_id = match kept {
         Some(kept) => kept,
         None => {
+            let sql = "SELECT owner FROM routines WHERE id = ?1";
+            let owner: Option<PersonId> =
+                connection.query_row(sql, [routine_id], |row| row.get(0))?;
             insert(
                 connection,
                 conversation_id,
                 &routine.project_id,
                 &plan.name,
                 message.at,
+                owner.as_ref(),
             )?;
             let sql = "UPDATE routines SET conversation_id = ?2 WHERE id = ?1";
             connection.execute(sql, params![routine_id, conversation_id])?;

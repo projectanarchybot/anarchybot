@@ -14,6 +14,7 @@ pub use views::{KindCount, ListChange, Money, MoneyMonth, Subscriptions};
 use crate::{
     AgentId, ConversationId, Happening, ITEM_DONE, ITEM_MADE, ItemId, PersonId, Stage, Store,
     StoreError,
+    access::SEEN,
     automations::{self, item_data},
     board, documents,
     fuzzy::{self, Vocabulary},
@@ -33,9 +34,6 @@ const DUE_AT_ONCE: u32 = 100;
 const COLUMNS: &str = "id, kind, owner, list, title, text, data, day, due_at, zone, repeat,
     remind_at, insist, done_at, version, made_by, conversation_id, created_at, changed_at, stage,
     agent_id, position, steps_done, steps_total, reason";
-
-/// The condition that keeps a row from whoever may not see it, `?1` being the person.
-pub(crate) const SEEN: &str = "(owner IS NULL OR owner = ?1)";
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

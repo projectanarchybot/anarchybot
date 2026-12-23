@@ -340,7 +340,7 @@ impl Adjuster {
                 "the role of who asked does not reach this",
             ));
         }
-        let to = self.value(setting, &change.to).await?;
+        let to = self.value(setting, &of.person, &change.to).await?;
         let target = self.target(setting, &of, change.which.as_deref()).await?;
         let now = self.inner.current(setting, &of, target.as_deref()).await?;
         Ok(Plan {
@@ -353,7 +353,12 @@ impl Adjuster {
     }
 
     /// The value as it is kept, when the setting takes it.
-    async fn value(&self, setting: Setting, asked: &str) -> Result<String, CoreError> {
+    async fn value(
+        &self,
+        setting: Setting,
+        person: &PersonId,
+        asked: &str,
+    ) -> Result<String, CoreError> {
         let refused = CoreError::Invalid("it does not take this value");
         let asked = asked.trim();
         let lower = asked.to_lowercase();
@@ -401,7 +406,7 @@ impl Adjuster {
                 Ok(days.iter().map(u8::to_string).collect::<Vec<_>>().join(","))
             }
             Setting::RoutineBot | Setting::AutomationBot => {
-                let id = self.inner.bot_named(asked).await?;
+                let id = self.inner.bot_named(person, asked).await?;
                 let agents = self.inner.store.agents().await?;
                 let found = agents.into_iter().find(|agent| agent.id == id);
                 Ok(found.map(|agent| agent.profile.name).unwrap_or_default())
@@ -445,7 +450,7 @@ impl Adjuster {
             | Setting::RoutineBot => self
                 .inner
                 .store
-                .routines(of.project.clone())
+                .routines(of.project.clone(), Some(of.person.clone()))
                 .await?
                 .into_iter()
                 .map(|routine| {
@@ -651,7 +656,13 @@ impl Adjuster {
             }
         }
         if asks(Setting::Routine) {
-            for routine in self.inner.store.routines(of.project.clone()).await? {
+            let person = Some(of.person.clone());
+            for routine in self
+                .inner
+                .store
+                .routines(of.project.clone(), person)
+                .await?
+            {
                 let plan = routine.plan;
                 let _ = write!(told, "routine \"{}\": {}", plan.name, switched(plan.on));
                 if let When::Clock { at, .. } = plan.when {

@@ -1,0 +1,59 @@
+-- Who sees and does what. `owner` follows the one rule of the things: a person, or NULL for
+-- everybody. What was there before stays NULL, so it goes on being seen by who saw it; what is
+-- made from now on is of the person it is made for.
+
+ALTER TABLE conversations ADD COLUMN owner TEXT;
+ALTER TABLE conversation_folders ADD COLUMN owner TEXT;
+ALTER TABLE memory_pages ADD COLUMN owner TEXT;
+ALTER TABLE skill_proposals ADD COLUMN owner TEXT;
+ALTER TABLE routines ADD COLUMN owner TEXT;
+
+-- A bot: whose it is (NULL: from before people had their own) and who uses it.
+ALTER TABLE agents ADD COLUMN owner TEXT;
+ALTER TABLE agents ADD COLUMN audience TEXT NOT NULL DEFAULT 'everybody'
+    CHECK (audience IN ('mine', 'everybody', 'chosen'));
+
+-- Who uses a bot besides its owner, when they are chosen one by one.
+CREATE TABLE agent_people (
+    agent_id TEXT NOT NULL REFERENCES agents (id),
+    person_id TEXT NOT NULL,
+    changes INTEGER NOT NULL,
+    PRIMARY KEY (agent_id, person_id)
+) STRICT, WITHOUT ROWID;
+
+CREATE INDEX agent_people_by_person ON agent_people (person_id);
+
+-- A name is one for whoever sees the bots: what another keeps to themselves does not take it.
+DROP INDEX agents_by_name;
+CREATE UNIQUE INDEX agents_by_name ON agents (name, ifnull(owner, '')) WHERE removed_at IS NULL;
+
+-- A role with a name: a set of what exists. Its level and `answers` are copied to who has it,
+-- so that asking what a person may do reads one row.
+CREATE TABLE roles (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    role TEXT NOT NULL CHECK (role IN ('viewer', 'member', 'admin')),
+    answers INTEGER NOT NULL,
+    -- JSON list of the bots they talk to. NULL: every bot they may use.
+    bots TEXT,
+    made_at INTEGER NOT NULL
+) STRICT, WITHOUT ROWID;
+
+ALTER TABLE people ADD COLUMN role_id TEXT;
+ALTER TABLE people ADD COLUMN answers INTEGER NOT NULL DEFAULT 1;
+
+-- What a person divides with the house, a bit for each: 1 shopping list, 2 calendar, 4 bills,
+-- 8 spending. Who is already in goes on as it was; who comes in begins with nothing divided.
+ALTER TABLE people ADD COLUMN shares INTEGER NOT NULL DEFAULT 0;
+UPDATE people SET shares = 7;
+
+-- Who a thing is of, even while everybody sees it: what stops being divided goes back to them.
+ALTER TABLE items ADD COLUMN author TEXT NOT NULL DEFAULT 'owner';
+UPDATE items SET author = owner WHERE owner IS NOT NULL;
+UPDATE items SET author = made_by
+    WHERE owner IS NULL AND made_by IN (SELECT id FROM people);
+
+-- A link for several: how many it lets in, and how many it did.
+ALTER TABLE invitations ADD COLUMN places INTEGER NOT NULL DEFAULT 1 CHECK (places > 0);
+ALTER TABLE invitations ADD COLUMN used INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE invitations ADD COLUMN role_id TEXT;

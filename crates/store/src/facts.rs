@@ -9,7 +9,7 @@ use serde::Serialize;
 
 use crate::{
     AgentId, ConversationId, FactSubject, Learned, NoteId, Sight, Source, Store, StoreError,
-    briefing::Told, items::SEEN,
+    access::SEEN, briefing::Told,
 };
 
 const DAY: i64 = 24 * 60 * 60 * 1000;

@@ -149,7 +149,7 @@ async fn each_ready_bot_is_made_with_what_its_job_needs_and_answers() -> Result<
             color: ready.color,
         };
         let id = new.agent_id.clone();
-        team.core.add_bot(new).await?;
+        team.core.add_bot(PersonId::owner(), new).await?;
 
         let conversation = converse_and_wait(&team, &id, "told").await?;
         let told = last_text(&team, &conversation).await?;

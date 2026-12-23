@@ -19,8 +19,8 @@ use std::{
 
 use anarchy_store::{
     AgentId, ApprovalId, Asked, BrowserId, ConnectorError, ConversationId, FailureKind, Item,
-    ItemId, Language, NoticeKinds, NoticePreferences, NoticeWay, PersonId, Proposed,
-    PushSubscription, Sealed, StepKind,
+    ItemId, Language, Named, NoticeKinds, NoticePreferences, NoticeWay, PersonId, Proposed,
+    PushSubscription, RoutineId, Sealed, StepKind,
 };
 use anarchy_tools::{Delivery, Http, PushMessage, Subscription, VapidKey, text::clean};
 use jiff::{Timestamp, civil::DateTime};
@@ -71,6 +71,7 @@ pub(crate) enum Happened {
     },
     /// A routine turned itself off.
     RoutineOff {
+        routine_id: RoutineId,
         name: String,
         conversation_id: Option<ConversationId>,
     },
@@ -135,6 +136,8 @@ impl Kind {
 struct Notice {
     kind: Kind,
     conversation_id: Option<ConversationId>,
+    /// The routine it is of, when that decides who hears of it before there is a conversation.
+    routine_id: Option<RoutineId>,
     /// The agent, the routine or the program.
     who: String,
     /// What was said or asked.
@@ -174,6 +177,7 @@ impl Notice {
         Self {
             kind,
             conversation_id: None,
+            routine_id: None,
             who: who.into(),
             about: String::new(),
             approval_id: None,
@@ -374,10 +378,12 @@ impl Inner {
                 }
             }
             Happened::RoutineOff {
+                routine_id,
                 name,
                 conversation_id,
             } => Notice {
                 conversation_id,
+                routine_id: Some(routine_id),
                 ..Notice::of(Kind::RoutineFailed, name)
             },
             Happened::WatchStopped {
@@ -468,6 +474,8 @@ impl Inner {
         if chats.is_empty() {
             return Ok(());
         }
+        let people = chats.iter().map(|chat| chat.person.clone()).collect();
+        let hearing = self.hearing(notice, people).await?;
         let asker = match &notice.conversation_id {
             Some(id) => self.store.conversation_asker(id.clone()).await?,
             None => None,
@@ -483,6 +491,7 @@ impl Inner {
                 .any(|(way, person)| *way == chat.way && *person == chat.person);
             if notice.kind.wanted(kinds)
                 && !told
+                && hearing.contains(&chat.person)
                 && concerns(notice, &chat.person, asker.as_ref())
                 && !self
                     .held_by_quiet(notice, chat.person.clone(), chat.way.as_str())
@@ -493,6 +502,20 @@ impl Inner {
             }
         }
         Ok(())
+    }
+
+    /// Those of `people` who may hear of a notice: what it is about is theirs to see.
+    async fn hearing(
+        &self,
+        notice: &Notice,
+        people: Vec<PersonId>,
+    ) -> Result<Vec<PersonId>, CoreError> {
+        let thing = match (&notice.conversation_id, &notice.routine_id) {
+            (Some(id), _) => Named::Conversation(id.clone()),
+            (None, Some(id)) => Named::Routine(id.clone()),
+            (None, None) => return Ok(people),
+        };
+        Ok(self.store.seeing(thing, people).await?)
     }
 
     /// Whether the quiet hours of this person hold the notice for later, and then it is counted.
@@ -576,9 +599,14 @@ impl Inner {
         if subscriptions.is_empty() {
             return Ok(());
         }
+        let people = subscriptions.iter().map(|(person, _)| person.clone());
+        let hearing = self.hearing(notice, people.collect()).await?;
         let key = Arc::new(self.push_identity().await?);
         let mut quiet = HashMap::new();
         for (person, subscription) in subscriptions {
+            if !hearing.contains(&person) {
+                continue;
+            }
             // Counted once for a person, however many browsers they have.
             let held = match quiet.get(&person) {
                 Some(held) => *held,
@@ -662,8 +690,7 @@ impl Inner {
     }
 }
 
-/// Whether a notice is for a person who has a chat: the owner hears of everything but what is
-/// another's alone, and anyone else only of their own things and of what they asked.
+/// Whether a notice is for a person who has a chat: the owner hears of everything they see, and anyone else only of their own things and of what they asked.
 fn concerns(notice: &Notice, person: &PersonId, asker: Option<&PersonId>) -> bool {
     if let Some(item) = &notice.item {
         return item.owner.as_ref().is_none_or(|owner| owner == person);

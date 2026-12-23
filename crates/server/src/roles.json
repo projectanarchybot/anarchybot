@@ -170,11 +170,20 @@
     {"type": "removeSkill", "id": "a"},
     {"type": "refuseSkillProposal", "id": "a"}
   ],
+  "admin": [
+    {"type": "addBot", "agentId": "a", "ready": null, "name": "a", "role": "a", "instructions": "a", "shape": "arch", "color": "blue"},
+    {"type": "invite", "label": "l", "role": "member"},
+    {"type": "setRole", "id": "a", "role": "viewer"},
+    {"type": "rename", "name": "n"},
+    {"type": "inviteLink", "id": "a"},
+    {"type": "removeInvite", "id": "a"},
+    {"type": "removePerson", "id": "a"},
+    {"type": "people"}
+  ],
   "owner": [
     {"type": "voiceInstall"},
     {"type": "voiceCancel"},
     {"type": "voiceRemove"},
-    {"type": "addBot", "agentId": "a", "ready": null, "name": "a", "role": "a", "instructions": "a", "shape": "arch", "color": "blue"},
     {"type": "setPersona", "persona": {"callsMe": "", "manner": "close", "length": "medium", "remember": "", "subjects": []}},
     {"type": "startAssistant", "agentId": "a", "conversationId": "a", "messageId": "a", "name": "a", "shape": "arch", "color": "blue", "persona": {"callsMe": "", "manner": "close", "length": "medium", "remember": "", "subjects": []}, "greeting": "x"},
     {"type": "setLimit", "limitUsd": null},
@@ -217,9 +226,6 @@
     {"type": "setBotDefault", "way": "web", "value": true},
     {"type": "undoBotDefault"},
     {"type": "connectTelegram", "token": "t", "language": "en"},
-    {"type": "invite", "label": "l", "role": "member"},
-    {"type": "setRole", "id": "a", "role": "viewer"},
-    {"type": "rename", "name": "n"},
     {"type": "useAccount", "id": "a"},
     {"type": "removeAccount", "id": "a"},
     {"type": "removeProvider", "id": "a"},
@@ -227,9 +233,6 @@
     {"type": "removeConnector", "id": "a"},
     {"type": "signOut", "id": "a"},
     {"type": "closeTerminal", "id": "a"},
-    {"type": "inviteLink", "id": "a"},
-    {"type": "removeInvite", "id": "a"},
-    {"type": "removePerson", "id": "a"},
     {"type": "terminals"},
     {"type": "backUp"},
     {"type": "exportPlan"},
@@ -240,7 +243,6 @@
     {"type": "pair"},
     {"type": "disconnectTelegram"},
     {"type": "connectWhatsapp", "token": "t", "secret": "s", "phoneId": "1", "language": "pt"},
-    {"type": "disconnectWhatsapp"},
-    {"type": "people"}
+    {"type": "disconnectWhatsapp"}
   ]
 }

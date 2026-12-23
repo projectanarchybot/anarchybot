@@ -242,6 +242,8 @@ text_enums! {
         Viewer = "viewer",
         /// Gives orders to the agents.
         Member = "member",
+        /// Also looks after the people and the general settings, without seeing what is private.
+        Admin = "admin",
         /// Also holds the accounts, the keys and the computer.
         Owner = "owner",
     }

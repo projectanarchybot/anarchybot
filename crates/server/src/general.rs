@@ -53,14 +53,14 @@ async fn running(app: &Arc<App>) -> Vec<Program> {
 }
 
 /// What a person is shown of the general settings: all of them to who takes care of the
-/// installation, and their own clock to anyone.
+/// installation, how the bots work to an administrator, and their own clock to anyone.
 pub(crate) async fn read(app: &Arc<App>, who: &Who) -> Result<General, CoreError> {
     let time = app.core.person_time(who.person.clone()).await?;
     let time = TimeState {
         fixed: time.fixed,
         zone: time.zone,
     };
-    if who.role != Role::Owner {
+    if who.role < Role::Admin {
         return Ok(General {
             time,
             program: None,
@@ -74,13 +74,25 @@ pub(crate) async fn read(app: &Arc<App>, who: &Who) -> Result<General, CoreError
         pace: app.core.pace().await?,
         automatic: app.core.automatic_at_once(),
     };
-    let at_work = app.core.at_work().await?;
+    let defaults = app.core.bot_defaults().await?;
+    // The program and the computer it runs on are of who holds them.
+    if who.role < Role::Owner {
+        return Ok(General {
+            time,
+            program: None,
+            pace: Some(pace),
+            defaults: Some(defaults),
+            at_work: Vec::new(),
+            running: Vec::new(),
+        });
+    }
+    let at_work = app.core.at_work(Some(who.person.clone())).await?;
     let running = running(app).await;
     Ok(General {
         time,
         program: Some(app.program.report(&app.core).await?),
         pace: Some(pace),
-        defaults: Some(app.core.bot_defaults().await?),
+        defaults: Some(defaults),
         at_work: at_work
             .into_iter()
             .map(|(agent_id, title)| AtWork { agent_id, title })

@@ -187,7 +187,13 @@ async fn pausing_is_at_once_turning_on_is_shown_and_what_is_removed_comes_back()
     at.say_and_answer(&change_of("routine", "removed", "Avisos"), Answer::Once)
         .await?;
     let project = at.team.project_id.clone();
-    assert!(at.team.core.routines(project).await?.is_empty());
+    assert!(
+        at.team
+            .core
+            .routines(project, Some(PersonId::owner()))
+            .await?
+            .is_empty()
+    );
 
     let row = at.last_row().await?;
     at.team

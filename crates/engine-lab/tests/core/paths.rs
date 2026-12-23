@@ -57,7 +57,7 @@ fn choose(way: &str) -> String {
 async fn over(team: &Team, events: &mut Receiver<Event>) -> Result<()> {
     while !team
         .core
-        .flow_runs(team.project_id.clone())
+        .flow_runs(team.project_id.clone(), Some(PersonId::owner()))
         .await?
         .is_empty()
     {
@@ -254,7 +254,10 @@ async fn a_routine_runs_a_path() -> Result<()> {
         .await?;
     over(&team, &mut events).await?;
 
-    let routines = team.core.routines(team.project_id.clone()).await?;
+    let routines = team
+        .core
+        .routines(team.project_id.clone(), Some(PersonId::owner()))
+        .await?;
     let run = routines.first().and_then(|routine| routine.runs.first());
     let id = run.context("no run")?.conversation_id.clone();
     assert_told(&team, &id, "caber", "passar").await

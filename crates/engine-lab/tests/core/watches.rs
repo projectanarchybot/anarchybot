@@ -140,7 +140,10 @@ async fn a_watch_a_bot_proposes_begins_only_after_the_yes() -> Result<()> {
         team.core.answer(asked.id, answer).await?;
         until_done(&mut events, &id, &nina).await?;
 
-        let routines = team.core.routines(team.project_id.clone()).await?;
+        let routines = team
+            .core
+            .routines(team.project_id.clone(), Some(PersonId::owner()))
+            .await?;
         assert_eq!(routines.len(), made, "{}", last_text(&team, &id).await?);
     }
     Ok(())

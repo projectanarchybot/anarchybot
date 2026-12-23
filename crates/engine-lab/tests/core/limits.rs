@@ -158,7 +158,10 @@ async fn what_is_kept_for_the_person_holds_the_rest_until_the_limit_renews() -> 
     // The person goes on.
     converse_and_wait(&team, &nina, "echo oi").await?;
     let mut events = run_a_routine(&team, &nina).await?;
-    let routines = team.core.routines(team.project_id.clone()).await?;
+    let routines = team
+        .core
+        .routines(team.project_id.clone(), Some(PersonId::owner()))
+        .await?;
     let id = routines
         .into_iter()
         .find_map(|one| one.conversation_id)

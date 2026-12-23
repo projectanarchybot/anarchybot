@@ -81,7 +81,10 @@ async fn a_routine_of_another_person_reaches_their_things_and_not_the_owners() -
     }
 
     assert_eq!(titles(&team, Some(bia)).await?, ["da Bia"]);
-    let listed = team.core.conversations(team.project_id.clone()).await?;
+    let listed = team
+        .core
+        .conversations(team.project_id.clone(), Some(PersonId::owner()))
+        .await?;
     let mut said = Vec::new();
     for conversation in listed {
         said.push(last_text(&team, &conversation.conversation.id).await?);

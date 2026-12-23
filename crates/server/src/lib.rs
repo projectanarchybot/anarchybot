@@ -20,6 +20,7 @@ mod links;
 mod live_pages;
 mod lockout;
 mod moving;
+mod named;
 mod oauth;
 mod people;
 mod places;

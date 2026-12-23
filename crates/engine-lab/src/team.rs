@@ -11,7 +11,7 @@ use std::{
 
 use anarchy_core::{Core, Event, Programs, Request, Settings, Vault};
 use anarchy_store::{
-    AgentId, Color, ConversationId, Engine, MessageId, Profile, ProjectId, Shape, Store,
+    AgentId, Color, ConversationId, Engine, MessageId, PersonId, Profile, ProjectId, Shape, Store,
 };
 use anyhow::{Context, Result};
 use tempfile::TempDir;
@@ -132,7 +132,9 @@ impl Team {
         };
         adjust(&mut profile);
         let id = AgentId::random();
-        self.core.create_agent(id.clone(), profile).await?;
+        self.core
+            .create_agent(PersonId::owner(), id.clone(), profile)
+            .await?;
         Ok(id)
     }
 

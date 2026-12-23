@@ -287,7 +287,7 @@ impl Core {
         name: &str,
         by: PersonId,
     ) -> Result<Upload, CoreError> {
-        self.reach(&by, &conversation_id)?;
+        self.reach(&by, &conversation_id).await?;
         self.receive(Some(conversation_id), name, by).await
     }
 
@@ -372,7 +372,7 @@ impl Core {
         id: AttachmentId,
     ) -> Result<(Attachment, PathBuf), CoreError> {
         let (conversation_id, attachment) = self.inner.store.attachment(id).await?;
-        self.reach(person, &conversation_id)?;
+        self.reach(person, &conversation_id).await?;
         let path = self.inner.files.path(&conversation_id, &attachment);
         Ok((attachment, path))
     }

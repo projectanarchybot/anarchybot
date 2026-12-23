@@ -988,6 +988,7 @@ fn open(
         project_id,
         &plan.name,
         message.at,
+        Some(person_id),
     )?;
     // The first step brings its own agent in; whoever else is asked joins at theirs.
     receive(connection, conversation_id, message, &[], author(message))?;

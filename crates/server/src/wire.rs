@@ -12,7 +12,7 @@ use anarchy_core::{
 use anarchy_store::{
     AccountId, Adjustment, Agent, AgentId, AgentSpending, Answer, Approval, ApprovalId,
     Arrangeable, Arrangement, Asked, Attachment, AttachmentId, Automation, AutomationId,
-    AutomationPlan, BrowserId, CalendarId, Call, CallId, Chosen, Color, ConnectorError,
+    AutomationPlan, BotLimits, BrowserId, CalendarId, Call, CallId, Chosen, Color, ConnectorError,
     ConnectorId, ConversationFolder, ConversationId, Deed, Document, Engine, Fact, FactSubject,
     Finding, FindingId, Flow, FlowId, FlowRun, FlowRunId, FolderId, Former, Found, Group, GroupId,
     Handoff, Home, InvitationId, Item, ItemChange, ItemId, KindCount, Language, ListChange,
@@ -975,79 +975,6 @@ pub(crate) enum GeneralCommand {
     UndoBotDefault,
 }
 
-impl Command {
-    /// The conversation a command is about, when it is about one.
-    pub(crate) fn conversation(&self) -> Option<&ConversationId> {
-        match self {
-            Self::Open { conversation_id }
-            | Self::CallStart {
-                conversation_id, ..
-            }
-            | Self::Older {
-                conversation_id, ..
-            }
-            | Self::Sources {
-                conversation_id, ..
-            }
-            | Self::Topics { conversation_id }
-            | Self::KeepHere {
-                conversation_id, ..
-            }
-            | Self::Separate {
-                conversation_id, ..
-            }
-            | Self::Create {
-                conversation_id, ..
-            }
-            | Self::Send {
-                conversation_id, ..
-            }
-            | Self::Steer {
-                conversation_id, ..
-            }
-            | Self::Reassign {
-                conversation_id, ..
-            }
-            | Self::RenameConversation {
-                conversation_id, ..
-            }
-            | Self::RemoveConversation { conversation_id }
-            | Self::Stop {
-                conversation_id, ..
-            }
-            | Self::Resume {
-                conversation_id, ..
-            }
-            | Self::WaitReset {
-                conversation_id, ..
-            }
-            | Self::Typing {
-                conversation_id, ..
-            }
-            | Self::StartAssistant {
-                conversation_id, ..
-            }
-            | Self::RemoveAttachment {
-                conversation_id, ..
-            }
-            | Self::WholeFile {
-                conversation_id, ..
-            }
-            | Self::MoveConversation {
-                conversation_id, ..
-            }
-            | Self::RunFlow {
-                conversation_id, ..
-            }
-            | Self::TestAutomation {
-                conversation_id, ..
-            } => Some(conversation_id),
-            Self::Watching { conversation_id } => conversation_id.as_ref(),
-            _ => None,
-        }
-    }
-}
-
 #[derive(Debug, Deserialize)]
 pub(crate) struct ClientTyped {
     pub(crate) id: String,
@@ -1802,6 +1729,9 @@ pub(crate) struct Member<'a> {
     color: Color,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     removed: bool,
+    /// Who looks uses it and may not change it.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    use_only: bool,
     /// Whether it has a browser of its own.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     browses: bool,
@@ -1825,6 +1755,7 @@ impl<'a> Member<'a> {
         agent: &'a Agent,
         free_since: Option<i64>,
         spent: Option<&AgentSpending>,
+        limits: &BotLimits,
     ) -> Self {
         let profile = &agent.profile;
         Self {
@@ -1835,7 +1766,9 @@ impl<'a> Member<'a> {
             model: &profile.model,
             shape: profile.shape,
             color: profile.color,
-            removed: agent.removed,
+            // One they do not use is there only as the one who said something they see.
+            removed: agent.removed || limits.unused.contains(&agent.id),
+            use_only: limits.use_only.contains(&agent.id),
             browses: profile.tools.browser,
             free_since,
             spent_usd: spent.map(|spent| spent.used_usd),

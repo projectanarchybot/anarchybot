@@ -143,7 +143,7 @@ impl Core {
         profile.tools.mail = true;
         let store = &self.inner.store;
         store
-            .create_agent(new.agent_id.clone(), profile, now())
+            .create_agent(person_id.clone(), new.agent_id.clone(), profile, now())
             .await?;
         store
             .set_persona(person_id, Some(new.agent_id.clone()), persona)
@@ -159,7 +159,13 @@ impl Core {
             agent_ids: vec![new.agent_id],
         };
         store
-            .open_with_greeting(conversation, new.message_id, new.greeting, now())
+            .open_with_greeting(
+                person_id.clone(),
+                conversation,
+                new.message_id,
+                new.greeting,
+                now(),
+            )
             .await?;
         self.inner.tell(Event::Workspace);
         Ok(())
@@ -170,7 +176,7 @@ impl Core {
     /// # Errors
     ///
     /// Fails when no account is connected or what was chosen is not valid.
-    pub async fn add_bot(&self, new: NewBot) -> Result<(), CoreError> {
+    pub async fn add_bot(&self, owner: PersonId, new: NewBot) -> Result<(), CoreError> {
         let mut profile = self
             .assistant_profile(new.name, new.shape, new.color)
             .await?;
@@ -187,7 +193,7 @@ impl Core {
         let profile = checked(profile).await?;
         self.inner
             .store
-            .create_agent(new.agent_id, profile, now())
+            .create_agent(owner, new.agent_id, profile, now())
             .await?;
         self.inner.tell(Event::Workspace);
         Ok(())

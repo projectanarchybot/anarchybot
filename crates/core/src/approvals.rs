@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use anarchy_store::{Answer, ApprovalId, Asked, PersonId, Spending, StepKind};
+use anarchy_store::{Answer, ApprovalId, Asked, PersonId, Sight, Spending, StepKind};
 
 use crate::{Core, CoreError, Event, Inner, amount, log, notices::Happened, now};
 
@@ -39,8 +39,8 @@ impl Core {
     /// # Errors
     ///
     /// Fails when the database cannot be read.
-    pub async fn requests(&self) -> Result<Vec<Asked>, CoreError> {
-        Ok(self.inner.store.waiting_requests().await?)
+    pub async fn requests(&self, sight: Sight) -> Result<Vec<Asked>, CoreError> {
+        Ok(self.inner.store.seen_requests(sight).await?)
     }
 
     /// The latest requests answered or expired, the newest first.
@@ -48,8 +48,12 @@ impl Core {
     /// # Errors
     ///
     /// Fails when the database cannot be read.
-    pub async fn answered(&self) -> Result<Vec<Asked>, CoreError> {
-        Ok(self.inner.store.settled_requests(SHOWN_ANSWERED).await?)
+    pub async fn answered(&self, sight: Sight) -> Result<Vec<Asked>, CoreError> {
+        Ok(self
+            .inner
+            .store
+            .settled_requests(SHOWN_ANSWERED, sight)
+            .await?)
     }
 
     /// What was spent this month, and the limit of the whole workspace.

@@ -11,8 +11,8 @@ use anarchy_core::{
     CoreError, NewAssistant, NewBot, OpenConversation, READY_BOTS, Request, Secret, Who,
 };
 use anarchy_store::{
-    AgentId, BrowserId, Choices, ConnectorId, ConversationId, Engine, ItemFilter, LongView,
-    MessageId, Month, Move, NoticeWay, Profile, ProjectId, ProposalAnswer, ProviderId,
+    AgentId, BrowserId, Choices, ConnectorId, ConversationId, Engine, ItemFilter, LongView, May,
+    MessageId, Month, Move, Named, NoticeWay, Profile, ProjectId, ProposalAnswer, ProviderId,
     PushSubscription, Role, RoutineId, StoreError,
 };
 use axum::extract::ws::{Utf8Bytes, close_code};
@@ -23,6 +23,7 @@ use crate::{
     access::Place,
     folders, general, http,
     hub::{Moment, Tab},
+    named::{self, Thing},
     oauth, roles, settings, talking, tools,
     wire::{
         CallAddress, CameFrom, Change, ClientTyped, Command, Conversation, Doing, Findings,
@@ -115,6 +116,24 @@ impl Session {
             .iter()
             .filter_map(|shown| Some((shown.id.clone(), shown.seq.filter(|_| same_run)?)))
             .collect();
+        // Only what the person still sees is followed again.
+        let asked = open
+            .iter()
+            .map(|shown| Named::Conversation(shown.id.clone()))
+            .collect();
+        let may = match self.app.core.may(&self.who.person, asked).await {
+            Ok(may) => may,
+            Err(error) => {
+                explain(&error);
+                return false;
+            }
+        };
+        let mut seen = seen;
+        for (shown, may) in open.iter().zip(may) {
+            if may == May::Nothing {
+                seen.remove(&shown.id);
+            }
+        }
         let lost = self.tab.resume(&seen);
         let outdated: Vec<_> = open
             .into_iter()
@@ -143,10 +162,11 @@ impl Session {
         self.tab.send(reply(request, Err(unknown)));
     }
 
-    pub(crate) async fn handle(&mut self, request: u64, command: Command) {
+    pub(crate) async fn handle(&mut self, request: u64, mut command: Command) {
         self.note_use().await;
         // The one place where a role is held to what it may ask.
-        if self.who.role < roles::least(&command) {
+        if self.who.role < roles::least(&command) || !self.who.answers && roles::is_answer(&command)
+        {
             return self.tab.send(refused(request, Reason::Role, NOT_YOURS));
         }
         match self.beyond_member(&command).await {
@@ -156,11 +176,11 @@ impl Session {
         }
         let app = Arc::clone(&self.app);
         let core = &app.core;
-        // One that keeps nothing is there for whose it is alone.
-        if let Some(id) = command.conversation()
-            && let Err(error) = core.reach(&self.who.person, id)
-        {
-            return self.tab.send(reply(request, Err(error)));
+        // And what it names is held to what the person sees.
+        match self.hold(&mut command).await {
+            Ok(false) => {}
+            Ok(true) => return self.tab.send(refused(request, Reason::Role, NOT_YOURS)),
+            Err(error) => return self.tab.send(reply(request, Err(error))),
         }
         let done = match command {
             // Only comes first, and the connection sees to it.
@@ -574,7 +594,9 @@ impl Session {
                 core.remove_conversation(conversation_id).await?;
             }
             Command::Handoffs { since } => {
-                return Ok(Some(Payload::Handoffs(core.handoffs(since).await?)));
+                return Ok(Some(Payload::Handoffs(
+                    core.handoffs(since, Some(self.who.person.clone())).await?,
+                )));
             }
             Command::StopAssembly => core.stop_assembling(),
             Command::Stop {
@@ -620,7 +642,9 @@ impl Session {
                 return Ok(Some(Payload::Home(home)));
             }
             Command::Answered => {
-                return Ok(Some(Payload::Answered(core.answered().await?)));
+                return Ok(Some(Payload::Answered(
+                    core.answered(Some(self.who.person.clone())).await?,
+                )));
             }
             Command::Sources {
                 conversation_id,
@@ -631,14 +655,21 @@ impl Session {
                 return Ok(Some(Payload::Sources(sources)));
             }
             Command::Search { text, project_id } => {
-                return Ok(Some(Payload::Found(core.search(&text, project_id).await?)));
+                return Ok(Some(Payload::Found(
+                    core.search(&text, project_id, Some(self.who.person.clone()))
+                        .await?,
+                )));
             }
             Command::Usage { month, offset } => {
                 let month = Month {
                     name: month,
                     offset_minutes: offset,
                 };
-                return Ok(Some(Payload::Usage(core.usage(month).await?)));
+                let mut usage = core.usage(month).await?;
+                // The money is of the whole installation; a bot one does not use has no line.
+                let unused = core.bot_limits(&self.who.person).await?.unused;
+                usage.agents.retain(|one| !unused.contains(&one.agent_id));
+                return Ok(Some(Payload::Usage(usage)));
             }
             Command::Typing {
                 conversation_id,
@@ -654,7 +685,9 @@ impl Session {
                 });
             }
             Command::CreateAgent { agent_id, profile } => {
-                core.create_agent(agent_id, self.typed(profile)).await?;
+                let owner = self.who.person.clone();
+                core.create_agent(owner, agent_id, self.typed(profile))
+                    .await?;
             }
             Command::UpdateAgent { agent_id, profile } => {
                 core.update_agent(agent_id, self.typed(profile)).await?;
@@ -713,7 +746,7 @@ impl Session {
                     shape,
                     color,
                 };
-                core.add_bot(new).await?;
+                core.add_bot(self.who.person.clone(), new).await?;
             }
             Command::StartAssistant {
                 agent_id,
@@ -778,7 +811,10 @@ impl Session {
                 project_id,
                 id,
                 name,
-            } => core.save_folder(project_id, id, &name).await?,
+            } => {
+                core.save_folder(project_id, id, &name, self.who.person.clone())
+                    .await?;
+            }
             Command::RemoveFolder { id } => core.remove_folder(id).await?,
             Command::MoveConversation {
                 conversation_id,
@@ -1047,7 +1083,9 @@ impl Session {
                 return Ok(Some(Payload::MemoryPage(page)));
             }
             Command::PutMemoryPage { page } => {
-                let page = core.save_memory_page(self.project()?, page).await?;
+                let page = core
+                    .save_memory_page(self.project()?, page, self.who.person.clone())
+                    .await?;
                 return Ok(Some(Payload::MemoryPage(page)));
             }
             Command::RemoveMemoryPage { id } => {
@@ -1063,7 +1101,9 @@ impl Session {
                 return Ok(Some(Payload::MemoryPage(page)));
             }
             Command::SearchMemory { text } => {
-                let found = core.search_memory(self.project()?, &text).await?;
+                let found = core
+                    .search_memory(self.project()?, &text, self.who.sight())
+                    .await?;
                 return Ok(Some(Payload::MemoryFound(found)));
             }
             Command::MemoryNotes { agent_id } => {
@@ -1110,7 +1150,9 @@ impl Session {
             | Command::Deeds { .. }
             | Command::UndoDeed { .. }
             | Command::WriteFrom { .. }) => return self.trusting(command).await,
-            Command::Skills => return Ok(Some(Payload::Skills(core.skills().await?))),
+            Command::Skills => {
+                return Ok(Some(Payload::Skills(core.skills(self.who.sight()).await?)));
+            }
             Command::Skill { id } => return Ok(Some(Payload::Skill(core.skill(id).await?))),
             Command::PutSkill { skill, answers } => {
                 let skill = core.save_skill(skill, answers).await?;
@@ -1222,6 +1264,36 @@ impl Session {
 
     /// Whether this changes of an agent what only the owner decides: what it may spend, and which
     /// folders of the machine are worked in.
+    /// Asks the one rule about everything of somebody's the command names. What may not be seen
+    /// is made to name nothing, so that it answers as what does not exist. `true` when it is a bot
+    /// the person uses and may not change.
+    async fn hold(&self, command: &mut Command) -> Result<bool, CoreError> {
+        let mut things = named::things(command);
+        let asked: Vec<Named> = things.iter().flat_map(Thing::named).collect();
+        if asked.is_empty() {
+            return Ok(false);
+        }
+        let may = self.app.core.may(&self.who.person, asked).await?;
+        let mut may = may.into_iter();
+        for thing in &mut things {
+            if let Thing::Bots(ids) = thing {
+                let asked: Vec<_> = may.by_ref().take(ids.len()).collect();
+                let mut asked = asked.into_iter();
+                ids.retain(|_| asked.next().is_some_and(|may| may > May::Nothing));
+                continue;
+            }
+            match (may.next().unwrap_or(May::Nothing), thing) {
+                (May::Nothing, Thing::Made(_)) => {
+                    return Err(StoreError::NotFound("conversation").into());
+                }
+                (May::Nothing, thing) => thing.vanish(),
+                (May::Use, Thing::ChangedBot(_)) => return Ok(true),
+                _ => {}
+            }
+        }
+        Ok(false)
+    }
+
     async fn beyond_member(&self, command: &Command) -> Result<bool, CoreError> {
         let (agent_id, profile) = match command {
             Command::CreateAgent { profile, .. } => (None, profile),
@@ -1295,7 +1367,11 @@ impl Session {
 
     async fn routines(&self) -> Result<Option<Payload>, CoreError> {
         let routines = Listed {
-            list: self.app.core.routines(self.project()?).await?,
+            list: self
+                .app
+                .core
+                .routines(self.project()?, Some(self.who.person.clone()))
+                .await?,
             public: self.app.access.is_public(),
         };
         Ok(Some(Payload::Routines(routines)))
@@ -1314,7 +1390,7 @@ impl Session {
     }
 
     async fn switch(&mut self, project_id: Option<&ProjectId>) -> Result<ProjectId, CoreError> {
-        let chosen = workspace::switch(&self.app, &self.tab, project_id).await?;
+        let chosen = workspace::switch(&self.app, &self.tab, &self.who, project_id).await?;
         self.project = Some(chosen.clone());
         Ok(chosen)
     }
@@ -1528,7 +1604,7 @@ impl Session {
             let mut frames = Vec::with_capacity(conversation_ids.len());
             let mut failed = Ok(());
             for id in conversation_ids {
-                let opened = match self.app.core.reach(&self.who.person, id) {
+                let opened = match self.app.core.reach(&self.who.person, id).await {
                     Ok(()) => tokio::try_join!(
                         self.app.core.open(id.clone(), PAGE),
                         self.app.core.long_view(id.clone(), self.who.person.clone()),

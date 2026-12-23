@@ -3,8 +3,8 @@ use std::str::FromStr;
 use rusqlite::{Connection, OptionalExtension, Row, Statement, params, types::Type};
 
 use crate::{
-    Agent, AgentId, InvalidId, Profile, Project, Removal, Store, StoreError, Teamwork, Tools,
-    TurnId, approvals, board, preferences,
+    Agent, AgentId, InvalidId, PersonId, Profile, Project, Removal, Store, StoreError, Teamwork,
+    Tools, TurnId, access::used, approvals, board, preferences,
 };
 
 /// Every agent, or only one.
@@ -52,13 +52,15 @@ impl Store {
         .await
     }
 
-    /// Creating one that already exists changes nothing.
+    /// Creating one that already exists changes nothing. It is `owner`'s: one made by whoever
+    /// takes care of the installation is everybody's to use, one of another person is theirs.
     ///
     /// # Errors
     ///
-    /// Fails with [`StoreError::Taken`] when another agent has this name.
+    /// Fails with [`StoreError::Taken`] when a bot `owner` uses has this name.
     pub async fn create_agent(
         &self,
+        owner: PersonId,
         id: AgentId,
         profile: Profile,
         at: i64,
@@ -67,14 +69,23 @@ impl Store {
             let sql = "INSERT INTO agents
                 (name, role, instructions, engine, model, folder, shape, color, autonomy,
                     tool_files, tool_commands, tool_web, limit_usd, delegates, calls, depth,
-                    fallback, tool_browser, tool_calendar, tool_mail, care, id, created_at)
+                    fallback, tool_browser, tool_calendar, tool_mail, care, id, created_at, owner,
+                    audience)
                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16,
-                    ?17, ?18, ?19, ?20, ?21, ?22, ?23)
+                    ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25)
                 ON CONFLICT (id) DO NOTHING";
+            free_name(connection, &profile.name, &id, &owner)?;
             let mut insert = connection.prepare(sql)?;
             bind_profile(&mut insert, &profile)?;
             insert.raw_bind_parameter(22, &id)?;
             insert.raw_bind_parameter(23, at)?;
+            insert.raw_bind_parameter(24, &owner)?;
+            let audience = if owner.is_owner() {
+                "everybody"
+            } else {
+                "mine"
+            };
+            insert.raw_bind_parameter(25, audience)?;
             if insert.raw_execute()? > 0 {
                 equip(connection, &id, &profile.tools)?;
             }
@@ -92,6 +103,13 @@ impl Store {
         let change = move |connection: &Connection| {
             // A Codex thread keeps what it was allowed when it began.
             let before = agent(connection, &id).optional()?;
+            let sql = "SELECT ifnull(owner, 'owner') FROM agents WHERE id = ?1";
+            if let Some(owner) = connection
+                .query_row(sql, [&id], |row| row.get(0))
+                .optional()?
+            {
+                free_name(connection, &profile.name, &id, &owner)?;
+            }
             let changed = before.is_some_and(|before| {
                 let before = before.profile;
                 (before.autonomy, &before.tools, &before.folder)
@@ -304,4 +322,24 @@ fn read_agent(row: &Row<'_>) -> rusqlite::Result<Agent> {
             None => None,
         },
     })
+}
+
+/// Two bots one person uses never have the same name. What another keeps to themselves does not
+/// count, or the name would tell that it exists.
+fn free_name(
+    connection: &Connection,
+    name: &str,
+    id: &AgentId,
+    owner: &PersonId,
+) -> Result<(), StoreError> {
+    let used = used("a", 3);
+    let sql = format!(
+        "SELECT EXISTS (SELECT 1 FROM agents a
+            WHERE a.name = ?1 AND a.id <> ?2 AND a.removed_at IS NULL AND {used})"
+    );
+    let taken: bool = connection.query_row(&sql, params![name, id, owner], |row| row.get(0))?;
+    match taken {
+        true => Err(StoreError::Taken),
+        false => Ok(()),
+    }
 }

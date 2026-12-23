@@ -268,7 +268,7 @@ impl Core {
         conversation_id: ConversationId,
         caller: Caller,
     ) -> Result<(CallId, mpsc::Receiver<CallNews>), CoreError> {
-        self.reach(&caller.person, &conversation_id)?;
+        self.reach(&caller.person, &conversation_id).await?;
         let inner = &self.inner;
         let conversation = inner.store.conversation(conversation_id.clone()).await?;
         let [agent_id] = conversation.agent_ids.as_slice() else {

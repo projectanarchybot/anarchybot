@@ -8,7 +8,8 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    AgentId, Color, ProposalId, SkillIcon, SkillId, Store, StoreError,
+    AgentId, Color, ConversationId, ProposalId, Sight, SkillIcon, SkillId, Store, StoreError,
+    access::{SEEN, seen},
     agents::joined_ids,
     memory::{KEPT_VERSIONS, title_key},
     proposals::make_room,
@@ -121,20 +122,23 @@ impl Store {
     /// # Errors
     ///
     /// Fails when the database cannot be read.
-    pub async fn skills(&self) -> Result<SkillsOverview, StoreError> {
-        self.read(|connection| {
+    pub async fn skills(&self, sight: Sight) -> Result<SkillsOverview, StoreError> {
+        self.read(move |connection| {
             let sql = format!("SELECT {CARD} FROM skills s ORDER BY s.name_key");
             let skills = connection
                 .prepare_cached(&sql)?
                 .query_map([], read_card)?
                 .collect::<Result<_, _>>()?;
-            let sql = "SELECT p.id, p.agent_id, p.at, p.skill_id, p.name, p.about, p.text,
+            let seen = seen("p", 1);
+            let sql = format!(
+                "SELECT p.id, p.agent_id, p.at, p.skill_id, p.name, p.about, p.text,
                     p.reason, p.skill_id IS NOT NULL AND p.base_version != s.version
-                FROM skill_proposals p LEFT JOIN skills s ON s.id = p.skill_id
-                ORDER BY p.at, p.id";
+                FROM skill_proposals p LEFT JOIN skills s ON s.id = p.skill_id WHERE {seen}
+                ORDER BY p.at, p.id"
+            );
             let proposals = connection
-                .prepare_cached(sql)?
-                .query_map([], read_proposal)?
+                .prepare_cached(&sql)?
+                .query_map([sight], read_proposal)?
                 .collect::<Result<_, _>>()?;
             Ok(SkillsOverview { skills, proposals })
         })
@@ -146,12 +150,12 @@ impl Store {
     /// # Errors
     ///
     /// Fails when the database cannot be read.
-    pub async fn skill_proposals_waiting(&self) -> Result<u32, StoreError> {
-        self.read(|connection| {
-            let sql = "SELECT count(*) FROM skill_proposals";
+    pub async fn skill_proposals_waiting(&self, sight: Sight) -> Result<u32, StoreError> {
+        self.read(move |connection| {
+            let sql = format!("SELECT count(*) FROM skill_proposals WHERE {SEEN}");
             Ok(connection
-                .prepare_cached(sql)?
-                .query_row([], |row| row.get(0))?)
+                .prepare_cached(&sql)?
+                .query_row([sight], |row| row.get(0))?)
         })
         .await
     }
@@ -377,6 +381,7 @@ impl Store {
     pub async fn propose_skill(
         &self,
         agent_id: AgentId,
+        conversation_id: ConversationId,
         skill: ProposedSkill,
         at: i64,
     ) -> Result<(), StoreError> {
@@ -401,8 +406,12 @@ impl Store {
             let sql = "DELETE FROM skill_proposals WHERE agent_id = ?1 AND name_key = ?2";
             connection.execute(sql, params![agent_id, key])?;
             make_room(connection, "skill_proposals", Some(&agent_id))?;
+            // Who sees the conversation it was proposed in sees it.
             let sql = "INSERT INTO skill_proposals
-                VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)";
+                    (id, agent_id, at, skill_id, base_version, name, name_key, about, text, reason,
+                    owner)
+                VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10,
+                    (SELECT owner FROM conversations WHERE id = ?11))";
             connection.execute(
                 sql,
                 params![
@@ -415,7 +424,8 @@ impl Store {
                     key,
                     skill.about,
                     skill.text,
-                    skill.reason
+                    skill.reason,
+                    conversation_id
                 ],
             )?;
             Ok(())

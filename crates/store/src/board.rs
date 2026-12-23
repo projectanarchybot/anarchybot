@@ -81,6 +81,7 @@ impl Store {
                 &start.project_id,
                 &start.title,
                 at,
+                sight.as_ref(),
             )?;
             let asker = sight.as_ref().map_or("", |person| person.as_str());
             let answering = std::slice::from_ref(&agent);

@@ -289,9 +289,11 @@ fn move_apart(
     if !conversations::create(connection, conversation, message, answering, None)? {
         return Err(StoreError::Taken);
     }
+    // It is seen by who saw the one it came from.
     let sql = "UPDATE conversations SET came_from = ?2, carried = (SELECT recap
             FROM sessions WHERE conversation_id = ?2 AND asker = ?3 AND recap IS NOT NULL
-            ORDER BY recap_upto DESC LIMIT 1)
+            ORDER BY recap_upto DESC LIMIT 1),
+            owner = (SELECT owner FROM conversations WHERE id = ?2)
         WHERE id = ?1";
     let asker = conversations::author(message);
     connection.execute(sql, params![to, from, asker])?;

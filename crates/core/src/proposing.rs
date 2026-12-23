@@ -191,7 +191,8 @@ impl Proposer {
             None => None,
         };
         let by = asker.ok_or(CoreError::Invalid("nobody is known to have asked"))?;
-        Ok((by, store.agents().await?))
+        let team = self.inner.team_of(Some(by.clone())).await?;
+        Ok((by, team))
     }
 
     async fn automation(&self, mut proposal: Proposal) -> Result<String, CoreError> {

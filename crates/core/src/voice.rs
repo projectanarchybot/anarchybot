@@ -173,7 +173,7 @@ impl Core {
     ) -> Result<(String, Option<Attachment>), CoreError> {
         let client = self.inner.voice_client()?;
         let file = upload.path().await?;
-        let names = self.names().await?;
+        let names = self.names(&person).await?;
         let mut heard = client.hear(vec![file], names).await?;
         let heard = heard.pop().ok_or(ClientError::Gone)?;
         let kept = if keep {
@@ -187,8 +187,8 @@ impl Core {
     }
 
     /// The names of the bots and of the people, for whoever writes speech down.
-    async fn names(&self) -> Result<Vec<String>, CoreError> {
-        let agents = self.inner.store.agents().await?;
+    async fn names(&self, person: &PersonId) -> Result<Vec<String>, CoreError> {
+        let agents = self.inner.team_of(Some(person.clone())).await?;
         let people = self.person_names();
         let agents = agents.into_iter().filter(|agent| !agent.removed);
         Ok(agents
@@ -209,7 +209,7 @@ impl Core {
         language: Language,
     ) -> Result<Speech, CoreError> {
         let (conversation_id, text) = self.inner.store.message_text(id).await?;
-        self.reach(&person, &conversation_id)?;
+        self.reach(&person, &conversation_id).await?;
         self.inner.want_voice_of(&text).await;
         let client = self.inner.voice_client()?;
         Ok(client.speak(text, language).await?)

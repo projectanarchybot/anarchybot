@@ -136,7 +136,7 @@ impl Core {
         }
         let inner = &self.inner;
         let helper = inner.helper_of(&person).await?;
-        let mut agents = inner.store.agents().await?;
+        let mut agents = inner.team_of(Some(person.clone())).await?;
         agents.retain(|agent| !agent.removed);
         let names: Vec<_> = agents.iter().map(|one| one.profile.name.as_str()).collect();
         let (tool, label) = match kind {

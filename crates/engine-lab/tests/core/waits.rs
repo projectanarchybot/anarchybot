@@ -364,7 +364,10 @@ async fn a_run_with_nothing_new_leaves_only_its_history() -> Result<()> {
         .map(|run| (run.status, run.quiet))
         .collect();
     assert_eq!(runs, [(TurnState::Done, true)]);
-    let listed = team.core.conversations(team.project_id.clone()).await?;
+    let listed = team
+        .core
+        .conversations(team.project_id.clone(), Some(PersonId::owner()))
+        .await?;
     assert!(listed.is_empty(), "{listed:?}");
     Ok(())
 }
@@ -414,7 +417,10 @@ async fn nobody_there_is_asked_once_and_then_the_routines_pause() -> Result<()> 
 
     team.core.run_due_routines(gone).await?;
     team.core.run_due_routines(gone + DAY).await?;
-    let listed = team.core.conversations(team.project_id.clone()).await?;
+    let listed = team
+        .core
+        .conversations(team.project_id.clone(), Some(PersonId::owner()))
+        .await?;
     assert_eq!(listed.len(), 0, "no assistant, no conversation to ask in");
     assert!(kept(&team).await?.plan.on);
 
@@ -442,7 +448,10 @@ async fn the_answer_given_to_the_assistant_keeps_the_routines_on() -> Result<()>
     save(&team, &plan(&new.agent_id, "echo oi", When::Call)).await?;
     let gone = now() + 14 * DAY + MINUTE;
     team.core.run_due_routines(gone).await?;
-    let listed = team.core.conversations(team.project_id.clone()).await?;
+    let listed = team
+        .core
+        .conversations(team.project_id.clone(), Some(PersonId::owner()))
+        .await?;
     let asked = listed
         .into_iter()
         .map(|one| one.conversation.id)

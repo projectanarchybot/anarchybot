@@ -7,8 +7,8 @@ use std::{
 };
 
 use anarchy_store::{
-    Conversation, ConversationId, MessageId, NewMessage, Origin, PageDraft, PageId, Project,
-    ProjectId, Store,
+    Conversation, ConversationId, MessageId, NewMessage, Origin, PageDraft, PageId, PersonId,
+    Project, ProjectId, Store,
 };
 use anyhow::{Result, ensure};
 use futures_util::future::try_join_all;
@@ -121,7 +121,9 @@ pub(crate) async fn run(limit: Option<Duration>) -> Result<()> {
         let mut times = Vec::with_capacity(TIMES);
         for _ in 0..TIMES {
             let started = Instant::now();
-            let found = store.search(&text, project_id.clone()).await?;
+            let found = store
+                .search(&text, project_id.clone(), Some(PersonId::owner()))
+                .await?;
             times.push(started.elapsed());
             ensure!(!found.is_empty(), "{name}: nothing found");
         }
@@ -145,7 +147,7 @@ async fn mistyped(store: &Store) -> Result<()> {
     let mut times = Vec::with_capacity(TIMES);
     for _ in 0..TIMES {
         let started = Instant::now();
-        let found = store.search(&text, None).await?;
+        let found = store.search(&text, None, Some(PersonId::owner())).await?;
         times.push(started.elapsed());
         ensure!(!found.is_empty(), "a mistyped word: nothing found");
     }
@@ -178,7 +180,9 @@ async fn memory(store: &Store, project: &Project) -> Result<Duration> {
         let mut times = Vec::with_capacity(TIMES);
         for _ in 0..TIMES {
             let started = Instant::now();
-            let found = store.search_pages(project.id.clone(), &text).await?;
+            let found = store
+                .search_pages(project.id.clone(), &text, Some(PersonId::owner()))
+                .await?;
             times.push(started.elapsed());
             ensure!(!found.is_empty(), "{name}: nothing found");
         }

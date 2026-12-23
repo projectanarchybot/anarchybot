@@ -89,8 +89,9 @@ async fn each_role_is_refused_what_is_not_its_own() -> Result<()> {
     let mut owner = running.tab().await?;
     let table: BTreeMap<String, Vec<Value>> = serde_json::from_str(TABLE)?;
     let refused = [
-        ("viewer", vec!["member", "owner"]),
-        ("member", vec!["owner"]),
+        ("viewer", vec!["member", "admin", "owner"]),
+        ("member", vec!["admin", "owner"]),
+        ("admin", vec!["owner"]),
     ];
 
     for (role, above) in refused {

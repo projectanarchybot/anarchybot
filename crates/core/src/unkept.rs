@@ -6,38 +6,32 @@
 //! holds); the engines are only asked not to save a session of it here.
 
 use std::{
-    collections::HashMap,
+    collections::HashSet,
     sync::{Arc, PoisonError, RwLock},
 };
 
-use anarchy_store::{
-    AgentId, ConversationId, ConversationSummary, PersonId, ProjectId, StoreError,
-};
+use anarchy_store::{AgentId, ConversationId, ConversationSummary, PersonId, ProjectId};
 
 use crate::{Core, CoreError, Inner, Request, log, now};
 
 /// One left alone this long ends.
 pub(crate) const LEFT_FOR: i64 = 12 * 60 * 60 * 1000;
 
-/// The open ones, each with whose it is.
+/// The open ones.
 #[derive(Debug, Default)]
-pub(crate) struct Unkept(RwLock<HashMap<ConversationId, PersonId>>);
+pub(crate) struct Unkept(RwLock<HashSet<ConversationId>>);
 
 impl Unkept {
     pub(crate) fn has(&self, id: &ConversationId) -> bool {
-        self.read(|open| open.contains_key(id))
+        self.read(|open| open.contains(id))
     }
 
-    fn may_reach(&self, person: &PersonId, id: &ConversationId) -> bool {
-        self.read(|open| open.get(id).is_none_or(|owner| owner == person))
-    }
-
-    fn read<T>(&self, read: impl FnOnce(&HashMap<ConversationId, PersonId>) -> T) -> T {
+    fn read<T>(&self, read: impl FnOnce(&HashSet<ConversationId>) -> T) -> T {
         // Nothing done under this lock can panic.
         read(&self.0.read().unwrap_or_else(PoisonError::into_inner))
     }
 
-    fn change(&self, change: impl FnOnce(&mut HashMap<ConversationId, PersonId>)) {
+    fn change(&self, change: impl FnOnce(&mut HashSet<ConversationId>)) {
         change(&mut self.0.write().unwrap_or_else(PoisonError::into_inner));
     }
 
@@ -64,9 +58,9 @@ impl Core {
         person: PersonId,
     ) -> Result<(), CoreError> {
         // Marked before anything of it can be told or queued.
-        self.inner
-            .unkept
-            .change(|open| drop(open.insert(id.clone(), person.clone())));
+        self.inner.unkept.change(|open| {
+            open.insert(id.clone());
+        });
         let created = self
             .start_conversation(id.clone(), project_id, agent_ids, request, Some(person))
             .await;
@@ -91,20 +85,6 @@ impl Core {
             .store
             .unkept_conversations(project_id, person)
             .await?)
-    }
-
-    /// Holds a person to the conversations they may see: one that keeps nothing only shows to
-    /// whose it is, and to anybody else it does not exist.
-    ///
-    /// # Errors
-    ///
-    /// Fails when it is another's.
-    pub fn reach(&self, person: &PersonId, id: &ConversationId) -> Result<(), CoreError> {
-        if self.inner.unkept.may_reach(person, id) {
-            Ok(())
-        } else {
-            Err(StoreError::NotFound("conversation").into())
-        }
     }
 }
 

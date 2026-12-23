@@ -4,8 +4,8 @@
 use std::sync::Arc;
 
 use anarchy_store::{
-    Agent, AnswerLength, AutomationId, FlowId, Manner, NoticeKinds, NoticeWay, Persona, Quiet,
-    Removable, Routine, RoutineId, StoreError, When,
+    Agent, AnswerLength, AutomationId, FlowId, Manner, NoticeKinds, NoticeWay, PersonId, Persona,
+    Quiet, Removable, Routine, RoutineId, StoreError, When,
 };
 use serde_json::{Value, json};
 
@@ -332,7 +332,7 @@ impl Inner {
                         return Ok(None);
                     }
                     Setting::Routine => plan.on = value == "on",
-                    Setting::RoutineBot => plan.agent_id = self.bot_named(value).await?,
+                    Setting::RoutineBot => plan.agent_id = self.bot_named(&person, value).await?,
                     _ => {
                         let When::Clock { days, at, .. } = &mut plan.when else {
                             return Err(CoreError::Invalid("this routine does not run at an hour"));
@@ -356,7 +356,7 @@ impl Inner {
                         .map(|()| None);
                 };
                 if setting == Setting::AutomationBot {
-                    let bot = self.bot_named(value).await?;
+                    let bot = self.bot_named(&person, value).await?;
                     let mut plan = automation.plan;
                     for step in &mut plan.steps {
                         step.agent_id = bot.clone();
@@ -400,7 +400,7 @@ impl Inner {
     /// The quiet hours `value` asks for, keeping the days there were.
     async fn quiet_of(
         &self,
-        person: &anarchy_store::PersonId,
+        person: &PersonId,
         value: &str,
         kept: Option<&Value>,
     ) -> Result<Quiet, CoreError> {
@@ -438,9 +438,13 @@ impl Inner {
         })
     }
 
-    pub(crate) async fn bot_named(&self, name: &str) -> Result<anarchy_store::AgentId, CoreError> {
+    pub(crate) async fn bot_named(
+        &self,
+        person: &PersonId,
+        name: &str,
+    ) -> Result<anarchy_store::AgentId, CoreError> {
         let name = name.trim().to_lowercase();
-        let agents = self.store.agents().await?;
+        let agents = self.team_of(Some(person.clone())).await?;
         agents
             .into_iter()
             .find(|agent| !agent.removed && agent.profile.name.to_lowercase() == name)

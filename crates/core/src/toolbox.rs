@@ -868,6 +868,7 @@ impl Inner {
         let skills = SkillDesk::new(Arc::clone(self), agent.id.clone());
         let sight = desk.sight().await;
         let whose = sight.as_ref().map(ToString::to_string).unwrap_or_default();
+        let whose_bots = sight.clone();
         let mut brief = desk.brief(sight.clone()).await + &skills.brief().await;
         brief.push_str(&self.rules_brief(sight).await);
         let mut offered = memory_tools();
@@ -987,7 +988,7 @@ impl Inner {
         });
         // Nothing is read for an agent that asks nobody.
         let mates = match agent.profile.team.delegates {
-            true => match self.store.agents().await {
+            true => match self.team_of(whose_bots).await {
                 Ok(agents) => Mates::of(agent, &agents),
                 Err(error) => {
                     log("could not read the team", &error);

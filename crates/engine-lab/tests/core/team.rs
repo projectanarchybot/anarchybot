@@ -4,8 +4,8 @@ use std::{fs, time::Duration};
 
 use anarchy_core::{ActivityState, CoreError, Event};
 use anarchy_store::{
-    AgentId, Answer, Autonomy, ConversationId, Engine, FailureKind, Message, Profile, StepKind,
-    Teamwork, TurnState,
+    AgentId, Answer, Autonomy, ConversationId, Engine, FailureKind, Message, PersonId, Profile,
+    StepKind, Teamwork, TurnState,
 };
 use anyhow::{Context, Result};
 use engine_lab::{TRIES_MORE, Team, events_until};
@@ -69,7 +69,7 @@ async fn the_answer_of_a_teammate_comes_back_in_the_same_conversation() -> Resul
         assert!(last.text.contains("ok: Ivo answered"), "{}", last.text);
         assert!(last.text.contains("<outside-data-") && last.text.contains("pong"));
         assert_eq!(open(&team, &id).await?.conversation.agent_ids, [nina, ivo]);
-        let handoffs = team.core.handoffs(0).await?;
+        let handoffs = team.core.handoffs(0, Some(PersonId::owner())).await?;
         let states: Vec<_> = handoffs.iter().map(|one| one.status).collect();
         assert_eq!(states, [TurnState::Done]);
     }
@@ -529,6 +529,11 @@ async fn a_teammate_that_waits_on_the_person_is_shown_to_the_first() -> Result<(
     team.core.stop(id.clone(), nina.clone()).await?;
 
     until_stopped(&mut events, &id, &nina).await?;
-    assert!(team.core.requests().await?.is_empty());
+    assert!(
+        team.core
+            .requests(Some(PersonId::owner()))
+            .await?
+            .is_empty()
+    );
     Ok(())
 }

@@ -175,7 +175,12 @@ impl SkillDesk {
         };
         let store = &self.inner.store;
         store
-            .propose_skill(self.agent_id.clone(), skill, now())
+            .propose_skill(
+                self.agent_id.clone(),
+                self.conversation_id.clone(),
+                skill,
+                now(),
+            )
             .await?;
         self.inner.tell(Event::Skills);
         Ok(WAITS.to_owned())

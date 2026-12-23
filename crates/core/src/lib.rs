@@ -1,5 +1,6 @@
 //! Decides who answers, runs the turns and tells what happens. It knows nothing about HTTP.
 
+mod access;
 mod accounts;
 mod acp_tools;
 mod adjusting;
@@ -96,7 +97,7 @@ use anarchy_platform::files;
 use anarchy_store::{
     Agent, AgentId, Answer, ApprovalId, Askers, Attachment, Call, Chosen, Conversation,
     ConversationId, ConversationSummary, DEEPEST, Engine, MessageId, NewMessage, Page, PersonId,
-    PersonName, Profile, Project, ProjectId, Sent, Store, StoreError, TurnId, model_of,
+    PersonName, Profile, Project, ProjectId, Sent, Sight, Store, StoreError, TurnId, model_of,
 };
 use anarchy_tools::{Fetcher, Http, TELEGRAM_API, WHATSAPP_API, text::is_hidden};
 use tokio::{
@@ -593,14 +594,23 @@ impl Core {
         Ok(self.inner.store.agents().await?)
     }
 
-    /// The caller makes the id, so that asking again after a lost answer is harmless.
+    /// A bot of `owner`. The caller makes the id, so that asking again after a lost answer is
+    /// harmless.
     ///
     /// # Errors
     ///
     /// Fails when the profile is not valid, or the name is taken.
-    pub async fn create_agent(&self, id: AgentId, profile: Profile) -> Result<(), CoreError> {
+    pub async fn create_agent(
+        &self,
+        owner: PersonId,
+        id: AgentId,
+        profile: Profile,
+    ) -> Result<(), CoreError> {
         let profile = checked(profile).await?;
-        self.inner.store.create_agent(id, profile, now()).await?;
+        self.inner
+            .store
+            .create_agent(owner, id, profile, now())
+            .await?;
         self.inner.tell(Event::Workspace);
         Ok(())
     }
@@ -657,8 +667,9 @@ impl Core {
     pub async fn conversations(
         &self,
         project_id: ProjectId,
+        sight: Sight,
     ) -> Result<Vec<ConversationSummary>, CoreError> {
-        Ok(self.inner.store.conversations(project_id).await?)
+        Ok(self.inner.store.conversations(project_id, sight).await?)
     }
 
     /// A conversation with its latest messages.
@@ -736,7 +747,7 @@ impl Core {
         unkept_of: Option<PersonId>,
     ) -> Result<(), CoreError> {
         let message = accepted(request)?;
-        let agents = self.inner.store.agents().await?;
+        let agents = self.inner.team_of(Some(sender(&message))).await?;
         agent_ids.retain(|id| agents.iter().any(|agent| agent.id == *id && !agent.removed));
         let (answering, answered) = answering(&message.text, &agents, &agent_ids, None);
         let message = NewMessage {
@@ -789,9 +800,10 @@ impl Core {
     pub async fn send_typed(&self, id: ConversationId, request: Request) -> Result<(), CoreError> {
         let message = accepted(request)?;
         let inner = &self.inner;
-        let store = &inner.store;
-        let (conversation, agents) =
-            tokio::try_join!(store.conversation(id.clone()), store.agents())?;
+        let (conversation, agents) = tokio::try_join!(
+            inner.store.conversation(id.clone()),
+            inner.team_of(Some(sender(&message))),
+        )?;
         let order = inner.order.lock().await;
         if inner.held_apart(&conversation, &agents, &message).await? {
             return Ok(());
@@ -871,21 +883,26 @@ impl Inner {
     async fn answerers(
         &self,
         id: &ConversationId,
-        text: &str,
+        message: &NewMessage,
     ) -> Result<(Conversation, (Vec<AgentId>, Option<Chosen>)), CoreError> {
         let store = &self.store;
         let (conversation, agents, last) = tokio::try_join!(
             store.conversation(id.clone()),
-            store.agents(),
+            self.team_of(Some(sender(message))),
             store.last_asked(id.clone()),
         )?;
-        let who = answering(text, &agents, &conversation.agent_ids, last.as_ref());
+        let who = answering(
+            &message.text,
+            &agents,
+            &conversation.agent_ids,
+            last.as_ref(),
+        );
         Ok((conversation, who))
     }
 
     async fn send(&self, id: ConversationId, message: NewMessage) -> Result<(), CoreError> {
         let store = &self.store;
-        let (conversation, (answering, answered)) = self.answerers(&id, &message.text).await?;
+        let (conversation, (answering, answered)) = self.answerers(&id, &message).await?;
         let message = NewMessage {
             answered,
             ..message
@@ -998,12 +1015,28 @@ fn answering(
     }
     let there: Vec<&Agent> = present
         .iter()
-        .filter_map(|id| agents.iter().find(|agent| agent.id == *id))
+        .filter_map(|id| {
+            agents
+                .iter()
+                .find(|agent| agent.id == *id && !agent.removed)
+        })
         .collect();
     match choose(text, &there, last) {
         Some(chosen) => (vec![chosen.agent_id.clone()], Some(chosen)),
-        None => (present.first().cloned().into_iter().collect(), None),
+        None => (
+            there
+                .first()
+                .map(|agent| agent.id.clone())
+                .into_iter()
+                .collect(),
+            None,
+        ),
     }
+}
+
+/// Who sent a message: the one who takes care of the installation says nothing of themselves.
+fn sender(message: &NewMessage) -> PersonId {
+    message.by.clone().unwrap_or_else(PersonId::owner)
 }
 
 fn accepted(Request { id, text, by }: Request) -> Result<NewMessage, CoreError> {

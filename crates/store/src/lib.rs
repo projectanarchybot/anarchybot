@@ -3,6 +3,7 @@
 //! One thread writes and groups what arrives together; reads use connections of their own. Every
 //! rule that keeps the queue right lives in the database itself: see `migrations`.
 
+mod access;
 mod accounts;
 mod acp_tools;
 mod adjustments;
@@ -85,6 +86,7 @@ use std::{
 use anarchy_platform::files::private_options;
 use rusqlite::Connection;
 
+pub use access::{BotLimits, May, Named};
 pub use accounts::{Account, Choices, Provider, Via, model_of};
 pub use acp_tools::{AcpRelease, AcpTool};
 pub use adjustments::{Adjusted, Adjusting, Adjustment, Held, Removable};

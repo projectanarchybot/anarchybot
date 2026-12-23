@@ -44,7 +44,7 @@ async fn a_long_result_goes_in_cut_and_the_rest_is_asked_for() -> Result<()> {
         version: 0,
     };
     team.core
-        .save_memory_page(team.project_id.clone(), draft)
+        .save_memory_page(team.project_id.clone(), draft, PersonId::owner())
         .await?;
 
     let id = converse_and_wait(&team, &nina, r#"tool read_memory {"title":"Longa"}"#).await?;
@@ -75,7 +75,10 @@ async fn run_at_once(team: &Team, plans: &[(RoutinePlan, PersonId)]) -> Result<(
             .save_routine(team.project_id.clone(), plan.clone(), by.clone())
             .await?;
     }
-    let routines = team.core.routines(team.project_id.clone()).await?;
+    let routines = team
+        .core
+        .routines(team.project_id.clone(), Some(PersonId::owner()))
+        .await?;
     let due = routines.iter().filter_map(|one| one.next).max();
     Ok(team.core.run_due_routines(due.context("never")?).await?)
 }
@@ -83,7 +86,10 @@ async fn run_at_once(team: &Team, plans: &[(RoutinePlan, PersonId)]) -> Result<(
 /// Waits until every run ended, and says how, with the last text of its conversation.
 async fn outcomes(team: &Team) -> Result<Vec<(String, TurnState, String)>> {
     for _ in 0..1000 {
-        let routines = team.core.routines(team.project_id.clone()).await?;
+        let routines = team
+            .core
+            .routines(team.project_id.clone(), Some(PersonId::owner()))
+            .await?;
         let ended = |state: TurnState| matches!(state, TurnState::Done | TurnState::Failed);
         if routines
             .iter()
