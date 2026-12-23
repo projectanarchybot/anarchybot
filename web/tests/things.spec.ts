@@ -175,14 +175,20 @@ test('what is said goes to the field of a list, and is added only when sent', as
   for (const one of ['Chá', 'Sal']) await expect(said(page, one)).toBeVisible()
 })
 
-test('a spending said aloud is shown before it is kept, and the list says how each one came', async ({ page }) => {
-  await open(page, '&voice=on&heard=paguei 42 de estacionamento hoje.#/dinheiro')
-  await expect(said(page, 'Hoje, pela foto da nota')).toBeVisible()
-  await expect(said(page, 'Ontem, por áudio')).toBeVisible()
+/** Opens the quick note and records into it, up to the choice of what to do with it. */
+async function saidInNote(page: Page) {
   await page.keyboard.press('n')
   const note = dialog(page, 'Anotar')
   await note.getByRole('button', { name: 'Falar', exact: true }).click()
   await recorded(page)
+  return note
+}
+
+test('a spending said aloud is shown before it is kept, and the list says how each one came', async ({ page }) => {
+  await open(page, '&voice=on&heard=paguei 42 de estacionamento hoje.#/dinheiro')
+  await expect(said(page, 'Hoje, pela foto da nota')).toBeVisible()
+  await expect(said(page, 'Ontem, por áudio')).toBeVisible()
+  const note = await saidInNote(page)
   await press(page, 'Pôr no campo')
   await expect(note.getByRole('button', { name: /Estacionamento.*42,00.*Gasto, hoje, Transporte/ })).toBeVisible()
   await note.getByRole('button', { name: 'Guardar' }).click()
@@ -193,10 +199,7 @@ test('a spending said aloud is shown before it is kept, and the list says how ea
 test('Escape throws a recording away and leaves the note open', async ({ page }) => {
   await open(page, '&voice=on#/dinheiro')
   await expect(page.getByText(/3\.418,20/)).toBeVisible()
-  await page.keyboard.press('n')
-  const note = dialog(page, 'Anotar')
-  await note.getByRole('button', { name: 'Falar', exact: true }).click()
-  await recorded(page)
+  const note = await saidInNote(page)
   await page.keyboard.press('Escape')
   await expect(note.getByRole('textbox', { name: 'Anotar' })).toBeVisible()
 })

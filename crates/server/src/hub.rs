@@ -857,6 +857,7 @@ mod tests {
             news: None,
             app: None,
             sourced: false,
+            spent: None,
         }
     }
 

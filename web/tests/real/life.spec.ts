@@ -61,8 +61,8 @@ test('a calendar and an e-mail account are linked, written in and sent from', as
     await expect(page.getByRole('textbox', { name: 'Texto', exact: true })).toHaveCount(0)
     await expect(page.getByRole('alert')).toHaveCount(0)
 
-    // What leaves is asked every time, so its request offers no "always". The first bot has the calendar.
-    await createAgent(page, 'Nina')
+    // What leaves is asked every time, so its request offers no "always". Only a bot given the calendar writes in it.
+    await createAgent(page, 'Nina', { calendar: true })
     await begin(page, `tool calendar_put {"title":"Jantar","start":"${new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10)}T20:00"}`)
     await expect(page.getByRole('button', { name: 'Só neste pedido' })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Sempre nesta conversa' })).toHaveCount(0)
