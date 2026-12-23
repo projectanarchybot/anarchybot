@@ -331,16 +331,20 @@ impl Tab {
         let welcome = self.next().await?;
         ensure!(welcome["type"] == "welcome", "first came {welcome}");
         self.run = welcome["run"].as_str().context("no run")?.to_owned();
+        // The order the person gave comes first, so that no list is drawn and then moved.
+        let order = self.next().await?;
+        ensure!(order["type"] == "arranged", "then came {order}");
         let workspace = self.next().await?;
         ensure!(workspace["type"] == "workspace", "then came {workspace}");
         Ok(self)
     }
 
-    /// The next frame about a conversation: the workspace may change at any time.
+    /// The next frame about a conversation: the workspace may change at any time, and a tab
+    /// that only was greeted still has to read what comes as it opens.
     async fn next_change(&mut self) -> Result<Value> {
         loop {
             let frame = self.next().await?;
-            if frame["type"] != "workspace" {
+            if frame["type"] != "workspace" && frame["type"] != "arranged" {
                 return Ok(frame);
             }
         }
@@ -365,7 +369,9 @@ impl Tab {
         loop {
             match timeout(PATIENCE, self.socket.next()).await? {
                 Some(Ok(Message::Ping(_))) => {}
-                Some(Ok(Message::Text(text))) if text.contains(r#""type":"workspace""#) => {}
+                Some(Ok(Message::Text(text)))
+                    if text.contains(r#""type":"workspace""#)
+                        || text.contains(r#""type":"arranged""#) => {}
                 Some(Ok(Message::Close(close))) => {
                     return Ok(close.map(|close| close.code.into()));
                 }

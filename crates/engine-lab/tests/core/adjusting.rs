@@ -464,6 +464,8 @@ async fn with_bots() -> Result<(Assistant, [AgentId; 3])> {
     let mut bots = Vec::new();
     for name in ["Nina", "Tobias", "Ivo"] {
         bots.push(at.team.agent(name, Engine::Claude).await?);
+        // Two made in the same millisecond would stand in the order of their ids.
+        tokio::time::sleep(std::time::Duration::from_millis(2)).await;
     }
     let bots = bots.try_into().map_err(|_| anyhow::anyhow!("not three"))?;
     Ok((at, bots))

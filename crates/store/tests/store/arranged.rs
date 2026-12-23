@@ -43,12 +43,19 @@ async fn another(store: &Store, name: &str, at: i64) -> Result<AgentId> {
     Ok(id)
 }
 
+/// Nina and Ivo, and Dora made after them, with the owner who puts them in order.
+async fn with_dora() -> Result<(Fixture, PersonId, AgentId)> {
+    let fixture = Fixture::new().await?;
+    let dora = another(&fixture.store, "Dora", 3).await?;
+    Ok((fixture, PersonId::owner(), dora))
+}
+
 #[tokio::test]
 async fn the_order_survives_bots_that_go_and_come() -> Result<()> {
-    let fixture = Fixture::new().await?;
-    let (store, nina, ivo) = (&fixture.store, &fixture.nina, &fixture.ivo);
-    let owner = PersonId::owner();
-    let dora = another(store, "Dora", 3).await?;
+    let (fixture, owner, dora) = with_dora().await?;
+    let Fixture {
+        store, nina, ivo, ..
+    } = &fixture;
     assert!(order(store, &owner).await?.is_empty());
 
     assert!(store.arrange(owner.clone(), bot(&dora, true, None)).await?);
@@ -68,10 +75,10 @@ async fn the_order_survives_bots_that_go_and_come() -> Result<()> {
 
 #[tokio::test]
 async fn the_pinned_stay_ahead_of_the_others() -> Result<()> {
-    let fixture = Fixture::new().await?;
-    let (store, nina, ivo) = (&fixture.store, &fixture.nina, &fixture.ivo);
-    let owner = PersonId::owner();
-    let dora = another(store, "Dora", 3).await?;
+    let (fixture, owner, dora) = with_dora().await?;
+    let Fixture {
+        store, nina, ivo, ..
+    } = &fixture;
 
     store.arrange(owner.clone(), bot(ivo, true, None)).await?;
     // Ahead of an unpinned one, a pinned one goes no further than the last pinned.
@@ -91,7 +98,9 @@ async fn the_pinned_stay_ahead_of_the_others() -> Result<()> {
 #[tokio::test]
 async fn each_person_has_an_order_and_the_assistant_is_in_none() -> Result<()> {
     let fixture = Fixture::new().await?;
-    let (store, nina, ivo) = (&fixture.store, &fixture.nina, &fixture.ivo);
+    let Fixture {
+        store, nina, ivo, ..
+    } = &fixture;
     let (owner, bia) = (PersonId::owner(), PersonId::random());
     let persona = Persona::default();
     store
@@ -109,10 +118,10 @@ async fn each_person_has_an_order_and_the_assistant_is_in_none() -> Result<()> {
 
 #[tokio::test]
 async fn two_devices_at_once_lose_no_bot() -> Result<()> {
-    let fixture = Fixture::new().await?;
-    let (store, nina, ivo) = (&fixture.store, &fixture.nina, &fixture.ivo);
-    let owner = PersonId::owner();
-    let dora = another(store, "Dora", 3).await?;
+    let (fixture, owner, dora) = with_dora().await?;
+    let Fixture {
+        store, nina, ivo, ..
+    } = &fixture;
 
     tokio::try_join!(
         store.arrange(owner.clone(), bot(&dora, true, None)),
@@ -126,7 +135,9 @@ async fn two_devices_at_once_lose_no_bot() -> Result<()> {
 #[tokio::test]
 async fn only_a_group_everybody_sees_is_pinned_and_it_goes_with_the_conversation() -> Result<()> {
     let fixture = Fixture::new().await?;
-    let (store, nina, ivo) = (&fixture.store, &fixture.nina, &fixture.ivo);
+    let Fixture {
+        store, nina, ivo, ..
+    } = &fixture;
     let owner = PersonId::owner();
     let group = Conversation {
         id: ConversationId::random(),

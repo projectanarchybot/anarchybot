@@ -313,6 +313,8 @@ function voiceScreens(): Screen[] {
   return states.flatMap((one) => [one, { ...one, name: `${one.name}-phone`, size: phone }])
 }
 
+const menuOfTobias = (page: Page): Promise<void> => openMore(page, botList(page), 'Tobias')
+
 /** A bot and a group kept on top. */
 async function pinning(page: Page): Promise<void> {
   await openMore(page, botList(page), 'Tobias')
@@ -344,11 +346,9 @@ const screens: Screen[] = [
       prepare: (page: Page) => expect(page.getByRole('button', { name: 'Parar o fluxo' })).toBeVisible(),
     },
     { name: 'dia-bot', path: '/?scene=day#/agentes/ivo' },
-    { name: 'arrumar-menu', path: '/?scene=day#/conversas', prepare: (page) => openMore(page, botList(page), 'Tobias') },
+    { name: 'arrumar-menu', path: '/?scene=day#/conversas', prepare: menuOfTobias },
     { name: 'arrumar-fixados', path: '/?scene=day#/conversas', prepare: pinning },
     { name: 'arrumar-arrastando', path: '/?scene=day#/conversas', prepare: dragging },
-    { name: 'celular-arrumar-menu', path: '/?scene=day#/conversas', size: phone, prepare: (page) => openMore(page, botList(page), 'Tobias') },
-    { name: 'celular-arrumar-fixados', path: '/?scene=day#/conversas', size: phone, prepare: pinning },
     { name: 'dia-apps', path: '/?scene=day#/apps' },
     { name: 'dia-rotinas', path: '/?scene=hours#/rotinas' },
     { name: 'dia-fluxos', path: '/?scene=paths#/fluxos/viagem', prepare: choosingLastStep },

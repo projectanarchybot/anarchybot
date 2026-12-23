@@ -1,13 +1,15 @@
 import { expect, type Page } from '@playwright/test'
 import { appBar, botList, inOrder, itemOf, openMore } from '../arranged'
 import { problemsOf } from '../problems'
-import { createAgent, meetAssistant, say, test } from './server'
+import { createAgent, enter, meetAssistant, say, test } from './server'
 
 const chats = (page: Page) => page.evaluate(() => (location.hash = '#/conversas'))
 
 test('what is pinned in one tab is seen in the other, and a move asked in words is undone', async ({ page, context, server }) => {
   const problems = problemsOf(page)
   await meetAssistant(page, server)
+  // Where the form of a new bot opens what it made.
+  await enter(page, server)
   await createAgent(page, 'Nina')
   await createAgent(page, 'Tobias')
 
