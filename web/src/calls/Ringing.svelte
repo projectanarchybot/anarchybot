@@ -56,7 +56,8 @@
   <div class="flex h-full flex-col items-center justify-center gap-5 px-3 pt-6 pb-[max(24px,env(safe-area-inset-bottom))]">
     <div class="flex min-h-0 flex-1 flex-col items-center justify-center gap-5">
       <Face {agent} call={still} />
-      <h2 id="ringing" class="text-center text-[24px] leading-[34px] font-medium">{t.call.ringing(agent.name)}</h2>
+      <!-- The focus starts here, so that a key pressed by chance neither answers nor puts off. -->
+      <h2 id="ringing" class="text-center text-[24px] leading-[34px] font-medium outline-none" tabindex="-1" data-autofocus>{t.call.ringing(agent.name)}</h2>
     </div>
     <Pill lit island>
       <Control icon={more.phoneOff} label={t.call.notNow} press={decline} look="bg-red text-white" />

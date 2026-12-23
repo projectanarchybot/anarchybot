@@ -7,7 +7,8 @@
   let { icon, label, press, look = 'bg-pill-field text-white', pressed }: Props = $props()
 </script>
 
-<button type="button" class="flex w-21 flex-col items-center gap-1.5 max-mid:w-19" aria-pressed={pressed} onclick={press}>
+<!-- Kept at the top, so that the circles stay in line where a name takes two lines. -->
+<button type="button" class="flex w-21 self-start flex-col items-center gap-1.5 max-mid:w-19" aria-pressed={pressed} onclick={press}>
   <span class={['flex size-14 items-center justify-center rounded-full max-mid:size-15', look]}><Icon name={icon} size={22} /></span>
   <span class="text-12 font-medium text-pill-muted">{label}</span>
 </button>

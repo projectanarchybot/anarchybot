@@ -632,7 +632,19 @@ function callScreens(): Screen[] {
       await expect(page.getByText('Você está mostrando a câmera')).toBeVisible()
     },
   }
-  return [...states, ...onPhones.filter((one) => one.name !== 'call-showing-phone'), camera, { name: 'tablet-call-speaking', path: call('speaking'), size: tablet, prepare: answered }]
+  const voice: Screen = {
+    name: 'bot-voz',
+    path: '/?scene=still&voice=on#/agentes/dora',
+    prepare: (page) => page.getByRole('combobox', { name: 'Voz' }).scrollIntoViewIfNeeded(),
+  }
+  return [
+    ...states,
+    ...onPhones.filter((one) => one.name !== 'call-showing-phone'),
+    camera,
+    { name: 'tablet-call-speaking', path: call('speaking'), size: tablet, prepare: answered },
+    voice,
+    { ...voice, name: 'celular-bot-voz', size: phone },
+  ]
 }
 
 const menuOfTobias = (page: Page): Promise<void> => openMore(page, botList(page), 'Tobias')

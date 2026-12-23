@@ -10,8 +10,10 @@
   let { agent, call, width }: Props = $props()
 
   const still = new MediaQuery('(prefers-reduced-motion: reduce)')
+  // A screen not as tall as the drawing's has no room for the whole face over what is said.
+  const low = new MediaQuery('(max-height: 820px)')
   const speaking = $derived(call.state === 'speaking')
-  const size = $derived(width ?? (narrow.current ? 320 : 440))
+  const size = $derived(width ?? (narrow.current ? 320 : low.current ? 360 : 440))
   /** The echoes of the shape, each with its share of the face and how strong it is. */
   const echoes = $derived(
     speaking

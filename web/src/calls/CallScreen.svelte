@@ -247,7 +247,7 @@
       {/if}
       {#if call.showing}
         {const { kind, stream } = $derived(call.showing!)}
-        <div class="card flex w-full max-w-105 items-center gap-3">
+        <div class="card w-full max-w-105 flex-row items-center gap-3">
           <video
             class="h-20 w-28 flex-none rounded-xl bg-pill-field object-cover"
             aria-label={t.call.showingPreview}
@@ -258,7 +258,7 @@
           ></video>
           <p class="min-w-0 flex-1">
             <span class="block font-semibold">{kind === 'screen' ? t.call.showingScreen : t.call.showingCamera}</span>
-            <span class="block truncate text-13 text-muted">{t.call.seeing(agent.name)}</span>
+            <span class="block text-13 text-muted">{t.call.seeing(agent.name)}</span>
           </p>
           <Button look="strong" class="h-11 px-4.5" onclick={() => call.show(kind)}>{t.call.stopShowing}</Button>
         </div>
