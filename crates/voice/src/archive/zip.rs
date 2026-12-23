@@ -11,7 +11,9 @@ pub(crate) fn entry(archive: &Path, name: &str, take: Take<'_>) -> io::Result<()
     let mut archive = ZipArchive::new(File::open(archive)?).map_err(io::Error::other)?;
     for at in 0..archive.len() {
         let mut entry = archive.by_index(at).map_err(io::Error::other)?;
-        let named = Path::new(entry.name()).file_name() == Some(name.as_ref());
+        let inside = entry.name().map_err(io::Error::other)?;
+        let named = Path::new(&*inside).file_name() == Some(name.as_ref());
+        drop(inside);
         if named && entry.is_file() {
             return take(&mut entry);
         }
