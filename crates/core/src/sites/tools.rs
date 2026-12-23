@@ -32,12 +32,15 @@ const NO_PAGE: &str =
     "Open the page of the site first, and get to where it is typed. It takes https.";
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
-#[serde(rename_all = "snake_case")]
 pub(crate) enum SiteRequest {
-    SiteSignIn {},
-    SiteNewPassword { user: Option<String> },
-    SitePay {},
-    SiteFillDetails {},
+    #[serde(rename = "site_sign_in")]
+    SignIn {},
+    #[serde(rename = "site_new_password")]
+    NewPassword { user: Option<String> },
+    #[serde(rename = "site_pay")]
+    Pay {},
+    #[serde(rename = "site_fill_details")]
+    FillDetails {},
 }
 
 /// The tools as they are offered. They never change.
@@ -180,7 +183,7 @@ impl SiteDesk {
         let inner = &self.inner;
         let mut amount = None;
         let (deed, ask) = match request {
-            SiteRequest::SiteSignIn {} => {
+            SiteRequest::SignIn {} => {
                 let kept = inner
                     .store
                     .site_secret(person, site.clone(), self.agent.clone())
@@ -199,7 +202,7 @@ impl SiteDesk {
                 };
                 (SiteDeed::SignIn, ask)
             }
-            SiteRequest::SiteNewPassword { .. } => {
+            SiteRequest::NewPassword { .. } => {
                 if inner.unkept.has(&self.conversation) {
                     return Err("Nothing is kept in this conversation.".to_owned());
                 }
@@ -208,7 +211,7 @@ impl SiteDesk {
                 }
                 (SiteDeed::NewPassword, SiteAsk::Nothing)
             }
-            SiteRequest::SitePay {} => {
+            SiteRequest::Pay {} => {
                 let card = inner.store.card(person).await;
                 if card
                     .map_err(|error| failed("could not look for a card", &error.into()))?
@@ -230,7 +233,7 @@ impl SiteDesk {
                 }
                 (SiteDeed::Pay, SiteAsk::Form)
             }
-            SiteRequest::SiteFillDetails {} => {
+            SiteRequest::FillDetails {} => {
                 self.details(person.clone()).await?;
                 self.survey(&site, Want::Details).await?;
                 let known = inner.store.knows_site(person, site.clone()).await;
@@ -288,7 +291,7 @@ impl SiteDesk {
             SiteDeed::SignIn => self.sign_in(person, &site).await,
             SiteDeed::NewPassword => {
                 let user = match request {
-                    SiteRequest::SiteNewPassword { user } => user,
+                    SiteRequest::NewPassword { user } => user,
                     _ => None,
                 };
                 self.create(person, &site, user.unwrap_or_default()).await

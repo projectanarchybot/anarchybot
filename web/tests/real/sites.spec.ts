@@ -1,6 +1,7 @@
+import { spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { createServer } from 'node:http'
-import type { AddressInfo } from 'node:net'
+import { join } from 'node:path'
+import { createInterface } from 'node:readline'
 import { expect } from '@playwright/test'
 import { begin, enter, go, press, say, test } from './server'
 
@@ -21,12 +22,22 @@ form.addEventListener('submit', (event) => {
 
 const PASSWORD = 'senha "com" aspas'
 
+/** Serves the page from a program of its own, and says at which port. */
+const SERVE = `require('node:http')
+  .createServer((_, response) => response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(process.env.PAGE))
+  .listen(0, '127.0.0.1', function () { console.log(this.address().port) })`
+
 test('a password written in the request reaches the page and nothing else', async ({ page, server }) => {
-  const site = createServer((_, response) => response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(PAGE))
-  site.listen(0, '127.0.0.1')
-  await once(site, 'listening')
-  const address = `http://127.0.0.1:${(site.address() as AddressInfo).port}`
+  // A bot reaches the pages of this computer that its project serves: the program works in its folder.
+  const site = spawn(process.execPath, ['-e', SERVE], {
+    cwd: join(server.home, 'loja'),
+    env: { ...process.env, PAGE },
+    stdio: ['ignore', 'pipe', 'inherit'],
+  })
+  const ended = once(site, 'exit')
   try {
+    const [port] = (await once(createInterface({ input: site.stdout }), 'line')) as [string]
+    const address = `http://127.0.0.1:${port}`
     await enter(page, server)
     await go(page, '#/agentes/novo')
     await page.getByRole('textbox', { name: 'Nome' }).fill('Nina')
@@ -50,7 +61,7 @@ test('a password written in the request reaches the page and nothing else', asyn
     await go(page, '#/configuracoes/senhas')
     await expect(page.getByRole('region', { name: 'Senhas dos sites' })).toContainText('marina, usada por Nina')
   } finally {
-    site.closeAllConnections()
-    site.close()
+    site.kill()
+    await ended
   }
 })

@@ -32,6 +32,13 @@ pub fn site_of_address(text: &str) -> Option<String> {
     let end = whole[after..]
         .find(['/', '?', '#'])
         .map_or(whole.len(), |found| after + found);
+    // Without a scheme an address is a host and maybe a port, and `javascript:` is neither.
+    let port_is_number = whole[after..end].rsplit_once(':').is_none_or(|(_, port)| {
+        port.ends_with(']') || (!port.is_empty() && port.bytes().all(|byte| byte.is_ascii_digit()))
+    });
+    if !port_is_number {
+        return None;
+    }
     let address = Address::parse(&whole[..end]).ok()?;
     if !address.is_private() || !address.host().is_ascii() {
         return None;
@@ -317,13 +324,17 @@ async fn write(page: &Page, site: &str, fill: Fill<'_>) -> Result<Filled, Unfill
         _ => {}
     }
     // Hidden from every reading before anything is written, also if the writing stops halfway.
-    for field in &found.fields {
+    for (role, field) in found.roles.iter().zip(&found.fields) {
+        // A name the page already had is left there: nothing of the person is written over it.
+        let left =
+            matches!(fill, Fill::NewPassword { .. }) && role == "user" && !found.user.is_empty();
+        if left || matches!(fill, Fill::Details(_)) {
+            continue;
+        }
         let described = page
             .call("DOM.describeNode", json!({"objectId": field}))
             .await?;
-        if let Some(backend) = described["node"]["backendNodeId"].as_i64()
-            && !matches!(fill, Fill::Details(_))
-        {
+        if let Some(backend) = described["node"]["backendNodeId"].as_i64() {
             page.keep_secret(backend);
         }
     }
