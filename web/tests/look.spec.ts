@@ -252,6 +252,8 @@ const browsing = (prefix: string, size?: Screen['size']): Screen[] =>
 /** The browser logs the answer that asks for the code. */
 const REFUSED_SESSION = /status of 401/
 
+const joinedRequests = (page: Page) => expect(page.getByRole('group', { name: '3 pedidos esperam você' })).toBeVisible()
+
 const screens: Screen[] = [
   // The day of the drawings, to be compared with them.
   ...[
@@ -264,6 +266,7 @@ const screens: Screen[] = [
     },
     { name: 'dia-bot', path: '/?scene=day#/agentes/ivo' },
     { name: 'dia-apps', path: '/?scene=day#/apps' },
+    { name: 'dia-pedidos', path: '/?scene=asks#/conversa/escola', prepare: joinedRequests },
   ].flatMap((screen): Screen[] => [
     { ...screen, setup: drawingDay },
     { ...screen, name: `celular-${screen.name}`, size: phone, setup: drawingDay },

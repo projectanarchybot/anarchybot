@@ -71,6 +71,37 @@ const send: Request = {
   },
 }
 
+/** The same day when one bot asks for more than one thing at once. */
+const askedToSend = (id: string, target: string, reason: string): Request => ({
+  ...send,
+  title: 'E-mails de hoje',
+  approval: { ...send.approval, id, target, reason },
+})
+
+const mailRequests = [
+  askedToSend('escola-envio', 'Responder à escola do Théo', 'Confirmo a presença na reunião de quinta, às 18:00.'),
+  askedToSend('clinica-envio', 'Responder à Clínica Sorriso', 'Pode ser terça, às 10:30. Obrigada!'),
+  askedToSend('loja-envio', 'Responder à Loja Aurora', 'Recebi o pedido. Falta só a nota fiscal.'),
+]
+
+const mail: Conversation = {
+  id: 'escola',
+  title: 'E-mails de hoje',
+  agentIds: ['ivo'],
+  hasOlder: false,
+  messages: [
+    { id: 'escola-1', at: at(9, 28), text: 'Responda os e-mails de hoje.' },
+    {
+      id: 'escola-2',
+      agentId: 'ivo',
+      at: at(9, 32),
+      text: 'Li os 14 e-mails de hoje. Três pedem resposta e deixei os textos prontos.\n\nSó envio com o seu sim.',
+      approval: mailRequests[0]?.approval,
+    },
+  ],
+  activities: [{ agentId: 'ivo', state: 'waiting', since: at(9, 32), messageId: 'escola-2', approval: { kind: 'press', target: 'Responder à escola do Théo' } }],
+}
+
 const run: FlowRun = {
   id: 'run-viagem',
   flowId: 'viagem',
@@ -108,6 +139,13 @@ export const dayWorkspace: Workspace = {
     { conversationId: 'viagem', activity: { agentId: 'tobias', state: 'working', writing: true, since: Date.now() - 46_000 } },
     { conversationId: 'compras', activity: { agentId: 'dora', state: 'working', writing: true, since: Date.now() - 20_000 } },
   ],
+}
+
+export const askingConversations: Conversation[] = [mail]
+export const askingWorkspace: Workspace = {
+  ...dayWorkspace,
+  conversations: dayWorkspace.conversations.map((one) => (one.id === mail.id ? { ...one, title: mail.title, waiting: mailRequests.length } : one)),
+  requests: mailRequests,
 }
 
 export const dayHome: Omit<Home, 'callsMe'> = {
