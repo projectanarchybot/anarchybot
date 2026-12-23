@@ -68,6 +68,9 @@ test('with neither program of an account, the check says what is missing and doe
   }
 })
 
+/** What starts with the computer is changed by programs of the system, slow on a busy one. */
+const CHANGED = { timeout: 20_000 }
+
 test('starting with the computer is turned on and off for real', async ({ page }) => {
   test.skip(!process.env.CI, 'it changes what the computer of whoever runs it starts')
   const server = await RealServer.start(undefined, { ownHome: true })
@@ -80,12 +83,12 @@ test('starting with the computer is turned on and off for real', async ({ page }
     const asked = page.getByRole('dialog', { name: 'Começar junto com o computador?' })
     await asked.getByRole('textbox', { name: 'Código da janela do programa' }).fill(server.code)
     await asked.getByRole('button', { name: 'Ligar' }).click()
-    await expect(start).toBeChecked()
+    await expect(start).toBeChecked(CHANGED)
     // What is shown is what the computer says, asked anew.
     await page.reload()
-    await expect(start).toBeChecked()
+    await expect(start).toBeChecked(CHANGED)
     await start.click()
-    await expect(start).not.toBeChecked()
+    await expect(start).not.toBeChecked(CHANGED)
   } finally {
     await server.remove()
   }

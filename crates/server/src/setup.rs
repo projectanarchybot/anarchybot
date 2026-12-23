@@ -76,19 +76,22 @@ pub(crate) struct Upkeep {
 
 impl Session {
     pub(crate) async fn setup(&self, request: u64, command: Command) {
+        // Whether it now starts with the computer, when that is what was changed.
         let done = match command {
             Command::Computer | Command::Upkeep => return self.ask_computer(request, command),
-            Command::SetAutostart { on, code } => self.set_autostart(on, code).await,
+            Command::SetAutostart { on, code } => {
+                self.set_autostart(on, code).await.map(|()| Some(on))
+            }
             Command::SetBotsFolder { path } => {
                 let path = self.app.home.expand(&path);
                 let chosen = self.app.core.set_bots_folder(&path).await;
-                chosen.map_err(Refused::from)
+                chosen.map(|()| None).map_err(Refused::from)
             }
             // The connection brings no other here.
             _ => return,
         };
         let done = match done {
-            Ok(()) => upkeep(&self.app, self.needs_code())
+            Ok(turned) => upkeep(&self.app, self.needs_code(), turned)
                 .await
                 .map_err(Refused::from),
             Err(refused) => Err(refused),
@@ -103,7 +106,7 @@ impl Session {
         let needs_code = self.needs_code();
         self.app.spawn(async move {
             let done = match command {
-                Command::Upkeep => upkeep(&app, needs_code).await.map(Payload::Upkeep),
+                Command::Upkeep => upkeep(&app, needs_code, None).await.map(Payload::Upkeep),
                 _ => Ok(Payload::Computer(computer(&app).await)),
             };
             sender.send(reply(request, done.map(Some)));
@@ -126,13 +129,15 @@ impl Session {
     }
 }
 
-async fn upkeep(app: &App, needs_code: bool) -> Result<Upkeep, CoreError> {
-    let autostart = match app.autostart {
-        Some(_) => {
+/// `turned` is what was just done, which the computer is not asked again: on Windows each question
+/// starts a program, and takes seconds on a busy one.
+async fn upkeep(app: &App, needs_code: bool, turned: Option<bool>) -> Result<Upkeep, CoreError> {
+    let autostart = match (turned, &app.autostart) {
+        (None, Some(_)) => {
             let told = spawn_blocking(program::starts_with_computer).await;
             told.ok().and_then(Result::ok)
         }
-        None => None,
+        (turned, _) => turned,
     };
     let folder = app.core.bots_folder().await?;
     Ok(Upkeep {
