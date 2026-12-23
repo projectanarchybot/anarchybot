@@ -7,7 +7,7 @@
 
 <script lang="ts">
   import { useApp } from '../lib/app.svelte'
-  import { appOfPage, inBar } from '../lib/apps'
+  import { inBar, marked } from '../lib/apps'
   import { SETTINGS } from '../lib/route'
   import { t } from '../lib/texts'
   import Icon from '../ui/Icon.svelte'
@@ -16,7 +16,7 @@
 
   const app = useApp()
   const shown = $derived(inBar(app.advanced, app.bar).filter((one) => !one.needs || app.linked[one.needs]))
-  const current = $derived(appOfPage(app.route.page)?.key)
+  const current = $derived(marked(app.route.page, shown.map((one) => one.key)))
   const me = $derived(app.myName || t.owner)
   /** More apps than a common screen has room for at the full size. */
   const tight = $derived(shown.length > 8)

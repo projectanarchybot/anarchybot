@@ -29,8 +29,11 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::EndSession { .. }
         | Command::Flows
         | Command::Handoffs { .. }
+        | Command::ItemChanges { .. }
         | Command::ItemHistory { .. }
+        | Command::ItemLists
         | Command::Items { .. }
+        | Command::Money { .. }
         | Command::MailAccounts
         | Command::Memory
         | Command::MemoryNotes { .. }
@@ -81,6 +84,7 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::SetTidying { .. }
         | Command::Assemble { .. }
         | Command::CancelWait { .. }
+        | Command::ChangeList { .. }
         | Command::Create { .. }
         | Command::CreateAgent { .. }
         | Command::EndCalendarFeed
@@ -237,7 +241,7 @@ mod tests {
             }
         }
         // One of each, so that none is left out of the file.
-        assert_eq!(kinds.len(), 179);
+        assert_eq!(kinds.len(), 183);
         Ok(())
     }
 }

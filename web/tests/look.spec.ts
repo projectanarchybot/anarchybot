@@ -101,6 +101,17 @@ const searching = async (page: Page) => {
   await expect(page.getByRole('option').first()).toBeVisible()
 }
 
+/** The page of an app of the person is loaded once its own words are on screen. */
+const appLoaded = (app: string) => (page: Page) =>
+  expect(page.getByText(app === 'dinheiro' ? 'A vencer' : app === 'saude' ? 'Como você se sentiu' : 'Mala para Recife').first()).toBeVisible()
+
+const noting = async (page: Page) => {
+  await appLoaded('listas')(page)
+  if ((page.viewportSize()?.width ?? 0) < 500) await press(page, 'Anotar')
+  else await page.keyboard.press('n')
+  await page.getByRole('dialog').getByRole('textbox').fill('paguei 180 de combustível ontem')
+}
+
 const opening = (button: string | RegExp) => async (page: Page) => {
   await press(page, button)
   await expect(page.getByRole('dialog')).toBeVisible()
@@ -334,6 +345,20 @@ const screens: Screen[] = [
     { ...screen, setup: atDrawingHour },
     { ...screen, name: `celular-${screen.name}`, size: phone, setup: atDrawingHour },
   ]),
+  ...['dinheiro', 'listas', 'saude'].flatMap((app): Screen[] => [
+    { name: app, path: `/?scene=things#/${app}`, setup: atDrawingHour, prepare: appLoaded(app) },
+    { name: `tablet-${app}`, path: `/?scene=things#/${app}`, size: tablet, setup: atDrawingHour, prepare: appLoaded(app) },
+    { name: `celular-${app}`, path: `/?scene=things#/${app}`, size: phone, setup: atDrawingHour, prepare: appLoaded(app) },
+    { name: `vazio-${app}`, path: `/?scene=day#/${app}`, setup: atDrawingHour },
+  ]),
+  { name: 'celular-compras', path: '/?scene=things#/listas/Compras', size: phone, setup: atDrawingHour, prepare: (page) => expect(page.getByText('Tomate')).toBeVisible() },
+  { name: 'contatos', path: '/?scene=things#/listas/@contact', setup: atDrawingHour, prepare: appears('heading', 'Contatos') },
+  { name: 'encomendas', path: '/?scene=things#/listas/@parcel', setup: atDrawingHour, prepare: appears('heading', 'Encomendas') },
+  { name: 'habitos', path: '/?scene=things#/listas/@habit', setup: atDrawingHour, prepare: appears('heading', 'Hábitos') },
+  { name: 'gasto-novo', path: '/?scene=things#/dinheiro', setup: atDrawingHour, prepare: opening('Anotar um gasto') },
+  { name: 'remedio-novo', path: '/?scene=things#/saude', setup: atDrawingHour, prepare: opening('Anotar') },
+  { name: 'nota', path: '/?scene=things#/listas', setup: atDrawingHour, prepare: noting },
+  { name: 'celular-nota', path: '/?scene=things#/listas', size: phone, setup: atDrawingHour, prepare: noting },
   { name: 'tablet-quadro', path: '/?scene=board#/quadro', size: tablet, setup: atDrawingHour },
   { name: 'tablet-automacoes', path: '/?scene=board#/automacoes', size: tablet, setup: atDrawingHour },
   { name: 'tablet-agenda', path: '/?scene=life#/agenda', size: tablet, setup: atDrawingHour, prepare: agendaLoaded },

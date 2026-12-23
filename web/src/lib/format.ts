@@ -59,6 +59,10 @@ export const monthTitle = (first: Date, now: number): string =>
 
 export const shortDay = (at: number | Date): string => day.format(at)
 
+const fullDay = new Intl.DateTimeFormat(t.language, { day: 'numeric', month: 'long' })
+/** A day with the whole name of its month, "5 de janeiro". */
+export const longDay = (at: number): string => fullDay.format(at)
+
 /** When a message was written, as told in a list of them. `brief` where room is short. */
 export function writtenAt(at: number, now: number, brief: boolean): string {
   const days = daysBetween(at, now)

@@ -698,8 +698,34 @@ impl Session {
                 let saved = core.save_item(self.who.person.clone(), item).await?;
                 return Ok(Some(Payload::Item(Box::new(saved))));
             }
-            Command::FinishItem { id, done } => {
-                core.finish_item(self.who.person.clone(), id, done).await?;
+            Command::FinishItem { id, done, at } => {
+                let person = self.who.person.clone();
+                match at {
+                    Some(time) => core.finish_dose(person, id, time, done).await?,
+                    None => core.finish_item(person, id, done).await?,
+                }
+            }
+            Command::Money { month } => {
+                let money = core.money(self.who.sight(), &month).await?;
+                return Ok(Some(Payload::Money(Box::new(money))));
+            }
+            Command::ItemLists => {
+                let lists = core.item_lists(self.who.sight()).await?;
+                return Ok(Some(Payload::ItemLists(lists)));
+            }
+            Command::ItemChanges { kind, list } => {
+                let changes = core.item_changes(self.who.sight(), kind, list).await?;
+                return Ok(Some(Payload::ItemChanges(changes)));
+            }
+            Command::ChangeList {
+                list,
+                to,
+                everybody,
+                remove,
+            } => {
+                let person = self.who.person.clone();
+                core.change_list(person, list, to, everybody, remove)
+                    .await?;
             }
             Command::MoveItem { id, stage, before } => {
                 core.move_item(self.who.person.clone(), id, stage, before)

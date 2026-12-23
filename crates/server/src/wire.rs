@@ -10,13 +10,13 @@ use anarchy_store::{
     Attachment, AttachmentId, Automation, AutomationId, AutomationPlan, BrowserId, CalendarId,
     Chosen, Color, ConnectorError, ConnectorId, ConversationFolder, ConversationId, Engine, Fact,
     FactSubject, Finding, FindingId, Flow, FlowId, FlowRun, FlowRunId, FolderId, Former, Found,
-    Group, GroupId, Handoff, Home, InvitationId, Item, ItemChange, ItemId, Language, MailAccountId,
-    MailAwaited, MailDraft, MailDraftId, MemoryOverview, MemoryPage, Message, MessageId, Mode,
-    MonthUsage, Note, NoteId, NoticeKinds, NoticePreferences, NoticeWay, PageDraft, PageFound,
-    PageId, PageVersion, PathStep, PersonId, PersonName, Persona, Profile, ProjectId, ProposalId,
-    ProviderId, Quiet, Role, Routine, RoutineId, RoutinePlan, SecretId, Shape, Skill, SkillDraft,
-    SkillId, SkillVersion, SkillsOverview, Spare, Stage, Step, StepKind, Teamwork, Verdict, Wait,
-    WaitId,
+    Group, GroupId, Handoff, Home, InvitationId, Item, ItemChange, ItemId, KindCount, Language,
+    ListChange, MailAccountId, MailAwaited, MailDraft, MailDraftId, MemoryOverview, MemoryPage,
+    Message, MessageId, Mode, Money, MonthUsage, Note, NoteId, NoticeKinds, NoticePreferences,
+    NoticeWay, PageDraft, PageFound, PageId, PageVersion, PathStep, PersonId, PersonName, Persona,
+    Profile, ProjectId, ProposalId, ProviderId, Quiet, Role, Routine, RoutineId, RoutinePlan,
+    SecretId, Shape, Skill, SkillDraft, SkillId, SkillVersion, SkillsOverview, Spare, Stage, Step,
+    StepKind, Teamwork, Verdict, Wait, WaitId,
 };
 use axum::extract::ws::Utf8Bytes;
 use serde::{Deserialize, Serialize};
@@ -369,6 +369,27 @@ pub(crate) enum Command {
     FinishItem {
         id: ItemId,
         done: bool,
+        /// Which dose of a medicine, `HH:MM`.
+        at: Option<String>,
+    },
+    /// What was spent in a month, `YYYY-MM`.
+    Money {
+        month: String,
+    },
+    /// How many things each list holds.
+    ItemLists,
+    /// What changed lately among the things of a kind and list.
+    ItemChanges {
+        kind: String,
+        list: String,
+    },
+    /// Renames a list, says who sees it or removes it.
+    ChangeList {
+        list: String,
+        to: Option<String>,
+        everybody: Option<bool>,
+        #[serde(default)]
+        remove: bool,
     },
     RemoveItem {
         id: ItemId,
@@ -934,6 +955,9 @@ pub(crate) enum Payload {
     Waits(Vec<Wait>),
     Items(Vec<Item>),
     Item(Box<Item>),
+    Money(Box<Money>),
+    ItemLists(Vec<KindCount>),
+    ItemChanges(Vec<ListChange>),
     ItemHistory(Vec<ItemChange>),
     Revealed(String),
     Quiet(Option<Quiet>),

@@ -1,17 +1,13 @@
 <script lang="ts">
   import { useApp } from '../lib/app.svelte'
-  import { appOf, appOfPage, type AppKey } from '../lib/apps'
+  import { appOf, marked, type AppKey } from '../lib/apps'
   import { t } from '../lib/texts'
   import Count from '../ui/Count.svelte'
   import Icon from '../ui/Icon.svelte'
 
   const app = useApp()
   const tabs: AppKey[] = ['inicio', 'conversas', 'quadro', 'apps']
-  // What is reached from the page of apps is marked there.
-  const current = $derived.by(() => {
-    const key = appOfPage(app.route.page)?.key
-    return key === undefined || tabs.includes(key) ? key : 'apps'
-  })
+  const current = $derived(marked(app.route.page, tabs))
 </script>
 
 <!-- The apps of a phone, where the bar beside does not fit. -->

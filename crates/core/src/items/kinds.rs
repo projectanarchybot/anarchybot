@@ -192,7 +192,7 @@ const fn kind(name: &'static str, fields: &'static [Field]) -> Kind {
     }
 }
 
-pub(crate) const KINDS: [Kind; 17] = [
+pub(crate) const KINDS: [Kind; 18] = [
     Kind {
         warns: Some(0),
         staged: true,
@@ -245,6 +245,7 @@ pub(crate) const KINDS: [Kind; 17] = [
                 needed("amount", Type::Money),
                 needed("every", Type::Choice(&["month", "year"])),
                 field("how_to_cancel", Type::Text),
+                field("used", Type::Date),
             ],
         )
     },
@@ -288,6 +289,7 @@ pub(crate) const KINDS: [Kind; 17] = [
         )
     },
     Kind {
+        marks: true,
         warns: Some(0),
         ..kind(
             "medicine",
@@ -328,6 +330,8 @@ pub(crate) const KINDS: [Kind; 17] = [
         dated: Dated::Today,
         ..kind("diary", &[])
     },
+    // A list of its own, kept though empty; the things in it say its name.
+    kind("list", &[]),
 ];
 
 pub(crate) fn of(name: &str) -> Result<&'static Kind, String> {

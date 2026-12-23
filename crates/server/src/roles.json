@@ -27,6 +27,9 @@
     {"type": "agenda", "from": "2026-12-01", "to": "2026-12-31"},
     {"type": "items"},
     {"type": "itemHistory", "id": "a"},
+    {"type": "money", "month": "2026-12"},
+    {"type": "itemLists"},
+    {"type": "itemChanges", "kind": "entry", "list": "a"},
     {"type": "quiet"},
     {"type": "setDevice", "look": {"theme": "dark", "language": "pt", "letters": "normal"}},
     {"type": "undoAdjustment", "id": "a"},
@@ -42,6 +45,7 @@
     {"type": "endSession", "id": "a"}
   ],
   "member": [
+    {"type": "changeList", "list": "a"},
     {"type": "addCalendar", "calendar": {"kind": "ics", "address": "a"}},
     {"type": "removeCalendar", "id": "a"},
     {"type": "refreshCalendars"},

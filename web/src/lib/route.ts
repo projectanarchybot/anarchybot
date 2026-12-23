@@ -35,6 +35,10 @@ export type Route =
   | { page: 'agenda'; id?: string }
   /** `id` is a message or a draft, and `LINK_ID` where an account is linked. */
   | { page: 'email'; id?: string }
+  | { page: 'money' }
+  | { page: 'health' }
+  /** `id` is a list of the person, or `@` and a kind for one of the ready ones; absent for the lists. */
+  | { page: 'lists'; id?: string }
   /** Every app, and which are in the bar. */
   | { page: 'apps' }
   /** What was shared to the program, waiting to be told what to do with, over home. */
@@ -71,6 +75,12 @@ export const USAGE = '#/uso'
 export const LIMITS = '#/limites'
 export const CHATS = '#/conversas'
 export const APPS = '#/apps'
+export const MONEY = '#/dinheiro'
+export const LISTS = '#/listas'
+export const HEALTH = '#/saude'
+/** Before the kind of a list that comes ready, so that it is none of the person's. */
+export const READY_LIST = '@'
+export const listHref = (id: string): string => `${LISTS}/${encodeURIComponent(id)}`
 export const SHARE = '#/compartilhar'
 /** Home, with the microphone already open: the shortcut of the installed program. */
 export const TALK = '#/falar'
@@ -117,6 +127,10 @@ export function readRoute(hash: string): Route {
   if (hash === LIMITS) return { page: 'limits' }
   if (hash === CHATS) return { page: 'chats' }
   if (hash === APPS) return { page: 'apps' }
+  if (hash === MONEY) return { page: 'money' }
+  if (hash === HEALTH) return { page: 'health' }
+  const lists = /^#\/listas(?:\/(.+))?$/.exec(hash)
+  if (lists) return { page: 'lists', id: lists[1] && decodeURIComponent(lists[1]) }
   if (hash === SHARE) return { page: 'share' }
   if (hash === panelHref('terminal')) return { page: 'panel', name: 'terminal' }
   if (hash === panelHref('preview')) return { page: 'panel', name: 'preview' }

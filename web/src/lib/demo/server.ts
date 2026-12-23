@@ -17,6 +17,7 @@ import {
   type Folder,
   type Message,
   type Profile,
+  type ItemQuestion,
   type Question,
   type ReplyTo,
   type ServerEvent,
@@ -68,6 +69,7 @@ import { changeAutomations, demoAutomations, drawnAutomations } from './automati
 import { changeRoutines, comingAfter, dayRoutines, demoRoutines } from './routines'
 import { searchIn } from './search'
 import { DemoLife, lifeThings, lifeWorkspace } from './life'
+import { DemoThings, thingsWorkspace } from './things'
 import {
   changeSettings,
   demoSettings,
@@ -96,8 +98,8 @@ const READY_BOTS: ReadyBot[] = [
 
 type Started = Extract<Question, { type: 'startAssistant' }>
 
-/** `live` keeps going by itself. The others stand still, to be looked at and measured. `first` is before any choice, `keys` the same where only API keys are taken, `viewer` is someone who only reads, `day` a day of the simple screens, `asks` the same when a bot asks for three things, `board` the same with what the drawings of its apps show, `crowd` a board with hundreds of cards, `hours` and `paths` the same as the drawings of Rotinas and Fluxos show it, and `life` with a calendar and e-mail linked, as those of Agenda and E-mail. */
-export type Scene = 'live' | 'still' | 'states' | 'limits' | 'offline' | 'hostile' | 'first' | 'keys' | 'team' | 'viewer' | 'day' | 'asks' | 'board' | 'crowd' | 'hours' | 'paths' | 'life'
+/** `things` has the money, the lists and the health of their drawings. `live` keeps going by itself. The others stand still, to be looked at and measured. `first` is before any choice, `keys` the same where only API keys are taken, `viewer` is someone who only reads, `day` a day of the simple screens, `asks` the same when a bot asks for three things, `board` the same with what the drawings of its apps show, `crowd` a board with hundreds of cards, `hours` and `paths` the same as the drawings of Rotinas and Fluxos show it, and `life` with a calendar and e-mail linked, as those of Agenda and E-mail. */
+export type Scene = 'live' | 'still' | 'states' | 'limits' | 'offline' | 'hostile' | 'first' | 'keys' | 'team' | 'viewer' | 'day' | 'asks' | 'board' | 'crowd' | 'hours' | 'paths' | 'life' | 'things'
 
 type Turn = { conversationId: string; agentId: string; text: string }
 
@@ -123,6 +125,7 @@ export class DemoServer implements Connection {
   ]
   #desk = new DemoDesk()
   #life: DemoLife
+  #things: DemoThings
   #board: DemoBoard
   #browser = new DemoBrowser()
   #memory: DemoMemory
@@ -153,7 +156,7 @@ export class DemoServer implements Connection {
         ? [{ ...hostile, id: pix.id }]
         : scene === 'team'
           ? [teamwork]
-          : scene === 'day' || scene === 'board' || scene === 'hours' || scene === 'life'
+          : scene === 'day' || scene === 'board' || scene === 'hours' || scene === 'life' || scene === 'things'
             ? dayConversations
             : scene === 'paths'
               ? drawnConversations
@@ -164,6 +167,7 @@ export class DemoServer implements Connection {
     const isNew = scene === 'first' || scene === 'keys'
     this.#board = new DemoBoard(isNew ? [] : scene === 'life' ? lifeThings() : scene === 'crowd' ? crowdItems : boardItems, (name) => this.#workspace.agents.find((one) => one.name === name)?.id)
     this.#life = new DemoLife(scene === 'life')
+    this.#things = new DemoThings(scene === 'things')
     this.#memory = new DemoMemory(isNew)
     this.#skills = new DemoSkills(isNew)
     if (scene === 'board') this.#automations = drawnAutomations
@@ -175,6 +179,12 @@ export class DemoServer implements Connection {
     }
     if (scene === 'life') {
       this.#workspace = lifeWorkspace
+      this.#flows = []
+      this.#routines = dayRoutines
+      return
+    }
+    if (scene === 'things') {
+      this.#workspace = thingsWorkspace
       this.#flows = []
       this.#routines = dayRoutines
       return
@@ -420,12 +430,19 @@ export class DemoServer implements Connection {
       case 'rename':
         return this.#people.answer(question)
       case 'items':
-        return question.stage ? this.#board.list(question) : dueToday
+        if (question.stage) return this.#board.list(question)
+        return question.kind === undefined && question.text === undefined ? dueToday : this.#things.list(question)
+      case 'money':
+      case 'itemLists':
+      case 'itemChanges':
+        return this.#things.answer(question)
       case 'saveItem':
       case 'moveItem':
       case 'finishItem':
-      case 'removeItem': {
-        const item = this.#board.change(question)
+      case 'removeItem':
+      case 'undoItem':
+      case 'changeList': {
+        const item = this.#changeThing(question)
         this.#itemsChanged()
         return item
       }
@@ -463,7 +480,6 @@ export class DemoServer implements Connection {
       }
       case 'newCalendarFeed':
       case 'endCalendarFeed':
-      case 'undoItem':
       case 'itemHistory':
       case 'revealItemField':
       case 'quiet':
@@ -488,6 +504,19 @@ export class DemoServer implements Connection {
         ? { calendarRev: (this.#workspace.calendarRev ?? 0) + 1, calendarOf: owner(this.#life.calendars.length > 0) }
         : { mailRev: (this.#workspace.mailRev ?? 0) + 1, mailOf: owner(this.#life.accounts.length > 0) },
     )
+  }
+
+  /** A task is the board's; every other kind is of the things. */
+  #changeThing(question: Extract<ItemQuestion, { type: 'saveItem' | 'moveItem' | 'finishItem' | 'removeItem' | 'undoItem' | 'changeList' }>) {
+    if (question.type === 'moveItem') return this.#board.change(question)
+    if (question.type === 'changeList' || question.type === 'undoItem') return this.#things.answer(question)
+    const ofThings =
+      question.type === 'saveItem'
+        ? question.item.kind === undefined
+          ? this.#things.has(question.item.id ?? '')
+          : question.item.kind !== 'task'
+        : this.#things.has(question.id)
+    return ofThings ? this.#things.answer(question) : this.#board.change(question)
   }
 
   #itemsChanged(): void {
@@ -951,7 +980,7 @@ export class DemoServer implements Connection {
   }
 }
 
-const SCENES: readonly Scene[] = ['board', 'life', 'crowd', 'live', 'still', 'states', 'limits', 'offline', 'hostile', 'first', 'keys', 'team', 'viewer', 'day', 'asks', 'hours', 'paths']
+const SCENES: readonly Scene[] = ['board', 'life', 'crowd', 'live', 'still', 'states', 'limits', 'offline', 'hostile', 'first', 'keys', 'team', 'viewer', 'day', 'asks', 'hours', 'paths', 'things']
 
 export function readScene(wanted: string): Scene {
   return SCENES.find((scene) => scene === wanted) ?? 'live'

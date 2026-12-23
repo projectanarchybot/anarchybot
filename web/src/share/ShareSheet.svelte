@@ -27,7 +27,7 @@
     if (helper) {
       offered.push(
         { value: 'decide', icon: 'sparkle', tone: 'violet', name: t.share.decides(helper.name), detail: t.share.decidesDetail },
-        { value: 'task', icon: more.listChecks, tone: 'green', name: t.share.task, detail: t.share.taskDetail },
+        { value: 'task', icon: 'listChecks', tone: 'green', name: t.share.task, detail: t.share.taskDetail },
       )
     }
     if (workspace.conversations.length > 0) {

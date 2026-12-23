@@ -4,7 +4,7 @@
  */
 import type { IconName } from '../ui/icons'
 import type { AgentColor } from './protocol'
-import { AGENDA, APPS, AGENTS, AUTOMATIONS, BOARD, CHATS, EMAIL, FLOWS, MEMORY, panelHref, ROUTINES, settingsHref, SKILLS, USAGE, type Route } from './route'
+import { AGENDA, APPS, AGENTS, AUTOMATIONS, BOARD, CHATS, EMAIL, FLOWS, HEALTH, LISTS, MEMORY, MONEY, panelHref, ROUTINES, settingsHref, SKILLS, USAGE, type Route } from './route'
 
 export type AppKey =
   | 'inicio'
@@ -15,6 +15,9 @@ export type AppKey =
   | 'fluxos'
   | 'agenda'
   | 'email'
+  | 'dinheiro'
+  | 'listas'
+  | 'saude'
   | 'apps'
   | 'sobre'
   | 'agentes'
@@ -50,6 +53,9 @@ export const apps: readonly AppEntry[] = [
   { key: 'fluxos', icon: 'waypoints', color: 'pink', group: 'work', href: FLOWS, pages: ['flows'], starts: true },
   { key: 'agenda', icon: 'calendar', color: 'red', group: 'life', href: AGENDA, pages: ['agenda'], starts: true, needs: 'calendar' },
   { key: 'email', icon: 'mail', color: 'blue', group: 'life', href: EMAIL, pages: ['email'], needs: 'mail' },
+  { key: 'dinheiro', icon: 'wallet', color: 'green', group: 'life', href: MONEY, pages: ['money'] },
+  { key: 'listas', icon: 'listChecks', color: 'yellow', group: 'life', href: LISTS, pages: ['lists'] },
+  { key: 'saude', icon: 'heartPulse', color: 'red', group: 'life', href: HEALTH, pages: ['health'] },
   { key: 'sobre', icon: 'bookHeart', color: 'pink', group: 'life', href: MEMORY, pages: ['memory'] },
   { key: 'agentes', icon: 'users', color: 'violet', group: 'more', href: AGENTS, pages: ['agents'], advanced: true, starts: true },
   { key: 'uso', icon: 'chartColumn', color: 'blue', group: 'more', href: USAGE, pages: ['usage', 'limits'], advanced: true, starts: true },
@@ -68,5 +74,11 @@ export const inBar = (advanced: boolean, chosen?: readonly string[]): AppEntry[]
   appsFor(advanced).filter((one) => one.group === 'fixed' || (chosen ? chosen.includes(one.key) : one.starts))
 
 export const appOfPage = (page: Route['page']): AppEntry | undefined => apps.find((one) => one.pages.includes(page))
+
+/** Which of the apps in view a page marks: one that is not among them is reached from the page of apps. */
+export function marked(page: Route['page'], inView: readonly AppKey[]): AppKey | undefined {
+  const key = appOfPage(page)?.key
+  return key === undefined || inView.includes(key) ? key : 'apps'
+}
 
 export const appOf = (key: AppKey): AppEntry => apps.find((one) => one.key === key)!
