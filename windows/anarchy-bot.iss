@@ -6,6 +6,7 @@ AppId={{C30866E4-B454-4019-A0BC-5657584BAA41}
 AppName=anarchy-bot
 AppVersion={#Version}
 DefaultDirName={localappdata}\Programs\anarchy-bot
+DefaultGroupName=anarchy-bot
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
