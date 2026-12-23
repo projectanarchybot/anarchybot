@@ -1,5 +1,9 @@
 //! Conversations that keep nothing. Which ones are open is held here, not read from the database
 //! at each turn: all of them end when the server starts, so this begins empty and complete.
+//!
+//! "Keeps nothing" is about this program and its machine. What is said still reaches the AI
+//! provider of the bot, which may hold it for as long as its own terms say (abuse review, legal
+//! holds); the engines are only asked not to save a session of it here.
 
 use std::{
     collections::HashMap,

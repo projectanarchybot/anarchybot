@@ -129,9 +129,29 @@ pub(crate) async fn run(limit: Option<Duration>) -> Result<()> {
         let what = format!("search: {name}");
         slowest = slowest.max(report_percentiles(&what, &times, &[50, 95])?);
     }
+    mistyped(&store).await?;
     slowest = slowest.max(memory(&store, &large).await?);
     store.close();
+    // Forgiving a mistyped letter reads the index's own words, so it takes nothing of this.
+    let size = std::fs::metadata(&path)?.len() / (1024 * 1024);
+    println!("search: database on disk {size:>25} MiB");
     within(slowest, limit)
+}
+
+/// A word nothing has, one letter off a rare one, which is looked for among the words there are.
+/// Reported apart: it is only paid when the words as typed find little.
+async fn mistyped(store: &Store) -> Result<()> {
+    let text = format!("{}x", spelled(WORDS - 7));
+    let mut times = Vec::with_capacity(TIMES);
+    for _ in 0..TIMES {
+        let started = Instant::now();
+        let found = store.search(&text, None).await?;
+        times.push(started.elapsed());
+        ensure!(!found.is_empty(), "a mistyped word: nothing found");
+    }
+    times.sort_unstable();
+    report_percentiles("search: a mistyped word", &times, &[50, 95])?;
+    Ok(())
 }
 
 /// Searches the pages of a project, and returns the slowest 95th percentile.

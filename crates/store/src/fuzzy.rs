@@ -127,7 +127,10 @@ fn close_words(connection: &Connection, table: &str, word: &str) -> rusqlite::Re
     let sql =
         format!("SELECT term FROM {table} WHERE length(term) BETWEEN ?1 AND ?2 ORDER BY doc DESC");
     let mut statement = connection.prepare_cached(&sql)?;
-    let mut rows = statement.query(params![letters.len() - allowed, letters.len() + allowed])?;
+    let mut rows = statement.query(params![
+        (letters.len() - allowed) as u32,
+        (letters.len() + allowed) as u32
+    ])?;
     let mut close = Vec::new();
     while let Some(row) = rows.next()? {
         let term: &str = row.get_ref(0)?.as_str()?;

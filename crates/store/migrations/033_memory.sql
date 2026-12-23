@@ -142,19 +142,18 @@ CREATE VIEW unkept AS SELECT id FROM conversations WHERE unkept_of IS NOT NULL;
 
 CREATE TRIGGER messages_indexed AFTER INSERT ON messages
 WHEN new.conversation_id NOT IN unkept BEGIN
-    INSERT INTO message_words (rowid, text) VALUES (new.seq, new.text);
+    INSERT INTO message_words (rowid, text) SELECT new.seq, new.text;
 END;
 
 CREATE TRIGGER messages_unindexed AFTER DELETE ON messages
 WHEN old.conversation_id NOT IN unkept
     AND (SELECT old.seq <= done OR old.seq > last FROM search_fill) BEGIN
-    INSERT INTO message_words (message_words, rowid, text)
-        VALUES ('delete', old.seq, old.text);
+    INSERT INTO message_words (message_words, rowid, text) SELECT 'delete', old.seq, old.text;
 END;
 
 CREATE TRIGGER messages_reindexed AFTER UPDATE OF text ON messages
 WHEN old.conversation_id NOT IN unkept
     AND (SELECT old.seq <= done OR old.seq > last FROM search_fill) BEGIN
     INSERT INTO message_words (message_words, rowid, text) VALUES ('delete', old.seq, old.text);
-    INSERT INTO message_words (rowid, text) VALUES (new.seq, new.text);
+    INSERT INTO message_words (rowid, text) SELECT new.seq, new.text;
 END;
