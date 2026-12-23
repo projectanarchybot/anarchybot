@@ -430,7 +430,8 @@ async fn a_change_asked_on_telegram_works_the_same() -> Result<()> {
     fake.hear("message", typed(PERSON, &message)).await?;
     let answer = fake.called("sendMessage", 3).await?;
     let text = answer["text"].as_str().context("no text")?;
-    assert!(text.contains("ok: Done"), "{text}");
+    let sent = fake.calls("sendMessage");
+    assert!(text.contains("ok: Done"), "{sent:?}");
 
     // The chat is no device: there is no theme to change.
     let change = json!({"what": "theme", "to": "dark"});
