@@ -81,6 +81,9 @@ class FlowsTest {
 
     private fun tap(matcher: SemanticsMatcher) = node(matcher).performClick()
 
+    /** By the arrow on the screen: the back of the system first closes the keyboard, when there is one. */
+    private fun goBack() = tap(hasContentDescription(words.back))
+
     private fun tag(name: String) = hasTestTag(name)
 
     private fun say(text: String) {
@@ -220,7 +223,8 @@ class FlowsTest {
         compose.waitForIdle()
         node(tag("send")).assertIsDisplayed()
         picture("conversa-letras-grandes")
-        device.pressBack()
+        goBack()
+        tap(hasText(words.apps["inicio"]!!))
         await(tag("ask"))
         picture("inicio-letras-grandes")
         node(tag("ask")).assertIsDisplayed()
@@ -276,7 +280,7 @@ class FlowsTest {
     }
 
     private fun leaving() {
-        device.pressBack()
+        goBack()
         tap(hasText(words.apps["apps"]!!))
         tap(hasContentDescription(words.settings))
         node(tag("leave")).performScrollTo().performClick()
