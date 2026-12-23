@@ -6,6 +6,8 @@ mod assistant;
 mod backups;
 #[path = "server/browser.rs"]
 mod browser;
+#[path = "server/calls.rs"]
+mod calls;
 #[path = "server/conversations.rs"]
 mod conversations;
 #[path = "server/entering.rs"]
