@@ -81,6 +81,27 @@ jobs:
           if [[ $RUNNER_OS == Windows ]]; then program=$(cygpath -w "$program"); fi
           echo "PEBBLE=$program" >> "$GITHUB_ENV"
       - run: cargo test --workspace --locked --no-fail-fast
+      - name: Start, stop and start with the computer, by the systemd of a person
+        if: runner.os == 'Linux'
+        run: |
+          cargo build --locked --bin anarchy-bot
+          program=$PWD/target/debug/anarchy-bot
+          answers() { "$program" health 2> /dev/null; }
+          sudo loginctl enable-linger "$USER"
+          export XDG_RUNTIME_DIR=/run/user/$(id -u)
+          for _ in $(seq 100); do [ -S "$XDG_RUNTIME_DIR/systemd/private" ] && break; sleep 0.1; done
+          "$program" start --data "$HOME/own"
+          answers
+          "$program" stop --data "$HOME/own"
+          if answers; then echo "still up after stop" && exit 1; fi
+          "$program" autostart on --data "$HOME/own"
+          systemctl --user is-enabled anarchy-bot
+          systemctl --user start anarchy-bot
+          answers
+          systemctl --user stop anarchy-bot
+          if answers; then echo "still up after the unit stopped" && exit 1; fi
+          "$program" autostart off --data "$HOME/own"
+          if systemctl --user is-enabled anarchy-bot; then exit 1; fi
 
   measure:
     name: Measure on ${{ matrix.os }}
@@ -112,6 +133,24 @@ jobs:
             $program --data data --web web > /dev/null &
             until $program health 2> /dev/null; do sleep 0.01; done
             echo "start $run: $((($(date +%s%N) - before) / 1000000)) ms"
+            kill %1
+            wait %1 || true
+          done
+      - name: First answer through HTTPS, from the start and then again
+        if: runner.os == 'Linux'
+        run: |
+          sudo sysctl -qw net.ipv4.ip_unprivileged_port_start=80
+          openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 2 -subj /CN=team.localhost \
+            -addext subjectAltName=DNS:team.localhost -keyout key.pem -out chain.pem
+          asks() {
+            curl --silent --insecure --resolve team.localhost:443:127.0.0.1 --output /dev/null "$@" https://team.localhost/health
+          }
+          for run in 1 2 3 4 5; do
+            before=$(date +%s%N)
+            target/release/anarchy-bot --data data --web web --domain team.localhost \
+              --certificate chain.pem --certificate-key key.pem > /dev/null &
+            until asks --fail; do sleep 0.01; done
+            echo "start $run: $((($(date +%s%N) - before) / 1000000)) ms, one more: $(asks --write-out '%{time_total}') s"
             kill %1
             wait %1 || true
           done
