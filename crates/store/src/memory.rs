@@ -10,7 +10,7 @@ use crate::{
     AgentId, ConversationId, PageId, ProjectId, Store, StoreError,
     briefing::{self, Whose},
     fuzzy::{self, Vocabulary},
-    search::{AROUND, END, MOST, RANKED, START, parts, query},
+    search::{AROUND, END, MOST, RANKED, START, parts},
 };
 
 /// Versions kept of each page, besides the current one.

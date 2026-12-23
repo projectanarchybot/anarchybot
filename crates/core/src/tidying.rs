@@ -270,12 +270,7 @@ impl Taker for Judged {
 }
 
 fn report_tool() -> OfferedTool {
-    OfferedTool {
-        name: REPORT.to_owned(),
-        description: "Reports which pairs repeat or clash.".to_owned(),
-        input_schema: json!({
-            "type": "object",
-            "properties": {"pairs": {
+    let pairs = json!({
                 "type": "array",
                 "items": {
                     "type": "object",
@@ -286,8 +281,11 @@ fn report_tool() -> OfferedTool {
                     },
                     "required": ["n", "kind"],
                 },
-            }},
-            "required": ["pairs"],
-        }),
-    }
+    });
+    OfferedTool::new(
+        REPORT,
+        "Reports which pairs repeat or clash.",
+        &[("pairs", pairs)],
+        &["pairs"],
+    )
 }

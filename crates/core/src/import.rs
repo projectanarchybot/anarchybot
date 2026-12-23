@@ -218,12 +218,7 @@ impl Taker for Split {
 }
 
 fn sentences_tool() -> OfferedTool {
-    OfferedTool {
-        name: SENTENCES.to_owned(),
-        description: "Shows the person the sentences to review.".to_owned(),
-        input_schema: json!({
-            "type": "object",
-            "properties": {"items": {
+    let items = json!({
                 "type": "array",
                 "items": {
                     "type": "object",
@@ -234,10 +229,13 @@ fn sentences_tool() -> OfferedTool {
                     },
                     "required": ["text", "subject"],
                 },
-            }},
-            "required": ["items"],
-        }),
-    }
+    });
+    OfferedTool::new(
+        SENTENCES,
+        "Shows the person the sentences to review.",
+        &[("items", items)],
+        &["items"],
+    )
 }
 
 #[cfg(test)]
