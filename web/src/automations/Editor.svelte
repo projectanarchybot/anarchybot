@@ -6,7 +6,7 @@
   import type { Automation, AutomationPlan, Automations, CallAddress, Workspace } from '../lib/protocol'
   import { AUTOMATIONS, automationHref, conversationHref, newId } from '../lib/route'
   import { t } from '../lib/page-texts'
-  import { engineNames } from '../lib/texts'
+  import { engineName } from '../lib/texts'
   import Alert from '../ui/Alert.svelte'
   import Bot from '../ui/Bot.svelte'
   import Button from '../ui/Button.svelte'
@@ -128,7 +128,7 @@
         {:else}
           <p class="text-13 text-muted">{words.never}</p>
         {/if}
-        {#if latest?.state === 'failed'}<p class="text-13 text-red-ink">{words.failedLast(reasonOf(latest, engineNames[first.engine]))}</p>{/if}
+        {#if latest?.state === 'failed'}<p class="text-13 text-red-ink">{words.failedLast(reasonOf(latest, engineName(first, app.workspace)))}</p>{/if}
       </div>
       {#if app.participates}
         {#if automation?.proposed}
@@ -205,7 +205,7 @@
 
 <Unsaved {dirty} />
 {#if showing && automation}
-  <RunsDialog runs={automation.runs} engine={engineNames[first.engine]} onclose={() => (showing = false)} />
+  <RunsDialog runs={automation.runs} engine={engineName(first, app.workspace)} onclose={() => (showing = false)} />
 {/if}
 {#if removing}
   <Confirm

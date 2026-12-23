@@ -71,6 +71,8 @@ import { changeRoutines, comingAfter, dayRoutines, demoRoutines } from './routin
 import { searchIn } from './search'
 import { DemoLife, lifeThings, lifeWorkspace } from './life'
 import { DemoThings, thingsWorkspace } from './things'
+import { DemoTools } from './tools'
+import { offersSignIn } from '../../engines/signIn'
 import {
   changeSettings,
   demoSettings,
@@ -125,6 +127,7 @@ export class DemoServer implements Connection {
     { id: 'volta', conversationId: 'agenda', agentId: 'nina', note: 'Ver se o boleto chegou.', until: at(18, 0), createdAt: at(9, 0) },
   ]
   #desk = new DemoDesk()
+  #tools = new DemoTools()
   #life: DemoLife
   #things: DemoThings
   #board: DemoBoard
@@ -483,6 +486,18 @@ export class DemoServer implements Connection {
       case 'revealItemField':
       case 'quiet':
         throw new Refusal('invalid')
+      case 'tools':
+      case 'installTool':
+      case 'updateTool':
+      case 'removeTool':
+      case 'stopInstalling':
+      case 'tryTool':
+      case 'saveTool':
+        return this.#tools.answer(question, offersSignIn(this.#settings))
+      case 'setNewBot': {
+        const { engine, model } = question
+        return this.#setWorkspace({ models: { ...this.#workspace.models, newBot: { engine, model } } })
+      }
       // Nothing is asked in the demonstration, so there is nothing to keep.
       case 'keepRoutines':
         return undefined

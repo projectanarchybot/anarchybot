@@ -3,8 +3,9 @@
   import { Asking } from '../lib/asking.svelte'
   import type { Engine, Settings, Workspace } from '../lib/protocol'
   import { t } from '../lib/page-texts'
-  import { engineNames } from '../lib/texts'
+  import { engineName } from '../lib/texts'
   import ModelChoice from '../agents/ModelChoice.svelte'
+  import { modelName } from '../lib/page-agents'
   import Alert from '../ui/Alert.svelte'
   import Button from '../ui/Button.svelte'
   import Dialog from '../ui/Dialog.svelte'
@@ -34,7 +35,7 @@
     if (!spare) return undefined
     const [, id, own] = /^@([^:]+):(.+)$/.exec(spare.model) ?? []
     const service = settings.providers.find((one) => one.id === id)
-    return service ? `${service.name}, ${own}` : `${engineNames[spare.engine]}, ${spare.model}`
+    return service ? `${service.name}, ${own}` : [engineName(spare, workspace), modelName(spare.model)].filter(Boolean).join(', ')
   })
 
   function keep() {
@@ -45,7 +46,7 @@
 
   function choose() {
     engine = spare?.engine ?? 'codex'
-    model = spare?.model ?? workspace.models[engine][0] ?? ''
+    model = spare?.model ?? workspace.models.codex[0] ?? ''
     asking.failure = undefined
     changing = 'spare'
   }

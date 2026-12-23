@@ -1,12 +1,17 @@
-import type { Engine } from './protocol'
+import type { CliEngine, Engine, Workspace } from './protocol'
 import type { Words } from './words/pt'
 
 /** Product names, the same in every language. */
-export const engineNames: Record<Engine, string> = { claude: 'Claude', codex: 'Codex' }
+export const engineNames: Record<CliEngine, string> = { claude: 'Claude', codex: 'Codex' }
 export const engineOptions = (['claude', 'codex'] as const).map((value) => ({ value, label: engineNames[value] }))
 /** The programs that run the models. */
-export const toolNames: Record<Engine, string> = { claude: 'Claude Code', codex: 'Codex' }
-export const installCommands: Record<Engine, string> = {
+export const toolNames: Record<CliEngine, string> = { claude: 'Claude Code', codex: 'Codex' }
+/** What an agent runs on, by name: another tool goes by the name the person knows it by. */
+export function engineName({ engine, model }: { engine: Engine; model: string }, workspace?: Pick<Workspace, 'models'>): string {
+  if (engine !== 'acp') return engineNames[engine]
+  return workspace?.models.tools?.find((tool) => model.startsWith(`@${tool.id}:`))?.name ?? ''
+}
+export const installCommands: Record<CliEngine, string> = {
   claude: 'npm install -g @anthropic-ai/claude-code',
   codex: 'npm install -g @openai/codex',
 }

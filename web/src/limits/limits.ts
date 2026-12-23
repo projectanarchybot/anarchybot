@@ -1,5 +1,5 @@
 /** What the limits of the accounts say, worked out. What is absent stays unknown: never 0% nor 100%. */
-import type { AccountLimit, Engine, LimitWindow } from '../lib/protocol'
+import type { AccountLimit, CliEngine, LimitWindow } from '../lib/protocol'
 
 export type Tone = 'green' | 'orange' | 'red'
 
@@ -21,7 +21,7 @@ export function timeLeft({ resetsAt, minutes }: LimitWindow, now: number): numbe
 }
 
 /** How little is left of the account an engine is using. */
-export type Ring = { engine: Engine; left: number; tone: Tone }
+export type Ring = { engine: CliEngine; left: number; tone: Tone }
 
 /** One per engine whose account in use has something known. A window of a model or a bucket does not stop the rest. */
 export function ringsOf(accounts: AccountLimit[]): Ring[] {

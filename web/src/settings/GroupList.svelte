@@ -25,6 +25,7 @@
   const summaries: Record<SettingsGroup, string> = $derived({
     modelos: connected.length > 0 ? t.models.areConnected(list(connected), connected.length) : t.models.noneConnected,
     servicos: t.services.count(settings.providers.length),
+    ferramentas: t.otherTools.count((app.workspace?.models.tools ?? []).length),
     limite: settings.limitUsd === undefined ? t.form.used(usd(used, estimated)) : `${usd(used, estimated)} ${t.outOf(usd(settings.limitUsd))}`,
     avisos: settings.notices.bot?.tied ? t.notices.onTelegram : settings.notices.subscribed ? t.notices.onBrowser : t.notices.off,
     conectores: broken > 0 ? t.connectors.needAttention(broken) : t.connectors.count(settings.connectors.length),
@@ -52,7 +53,7 @@
   </ul>
 {/snippet}
 
-{@render group(['modelos', 'servicos', 'limite', 'avisos'])}
+{@render group(['modelos', 'servicos', 'ferramentas', 'limite', 'avisos'])}
 {@render group(['conectores', 'cofre', 'backup'])}
 <ThemeCard />
 <LanguageCard />

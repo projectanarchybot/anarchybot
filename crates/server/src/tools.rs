@@ -5,7 +5,7 @@ use anarchy_core::{
     ToolsStatus,
 };
 
-use crate::wire::{self, Command, InstallationInfo, ModelPick, NewerInfo, Payload};
+use crate::wire::{self, Command, InstallationInfo, NewerInfo, Payload};
 
 pub(crate) async fn answer(core: &Core, command: Command) -> Result<Payload, CoreError> {
     let mut look = false;
@@ -32,9 +32,6 @@ fn status(status: ToolsStatus) -> wire::Tools {
         offers: status.offers.into_iter().map(offer).collect(),
         installing: status.installing.map(installation),
         own_allowed: status.own_allowed,
-        new_bot: status
-            .new_bot
-            .map(|(engine, model)| ModelPick { engine, model }),
     }
 }
 

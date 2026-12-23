@@ -203,7 +203,7 @@ pub(super) struct Notified<'a> {
 
 #[derive(Debug, Deserialize)]
 #[serde(tag = "sessionUpdate", rename_all = "snake_case")]
-pub(super) enum Update {
+pub(super) enum News {
     AgentMessageChunk {
         content: Block,
     },

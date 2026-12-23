@@ -27,7 +27,7 @@ use tokio_util::sync::{CancellationToken, DropGuard};
 
 use self::{
     calls::Call,
-    wire::{CallFields, CreateTerminal, PermissionOption, ReadFile, Update, WriteFile},
+    wire::{CallFields, CreateTerminal, News, PermissionOption, ReadFile, WriteFile},
 };
 use crate::{
     Action, Conversation, Decision, EngineError, EngineEvent, ExitInfo, FailureKind,
@@ -565,17 +565,17 @@ impl AcpConversation {
 
     fn update(&mut self, params: Option<&RawValue>) {
         let update = params
-            .and_then(|params| parse::<wire::Notified>(params))
-            .and_then(|notified| parse::<Update>(notified.update));
+            .and_then(parse::<wire::Notified>)
+            .and_then(|notified| parse::<News>(notified.update));
         match update {
-            Some(Update::AgentMessageChunk { content }) if !content.text.is_empty() => {
+            Some(News::AgentMessageChunk { content }) if !content.text.is_empty() => {
                 self.events.push_back(EngineEvent::Text(content.text));
             }
-            Some(Update::AgentThoughtChunk { content }) if !content.text.is_empty() => {
+            Some(News::AgentThoughtChunk { content }) if !content.text.is_empty() => {
                 self.events.push_back(EngineEvent::Thinking(content.text));
             }
-            Some(Update::ToolCall(fields) | Update::ToolCallUpdate(fields)) => self.track(fields),
-            Some(Update::UsageUpdate { used, cost }) => {
+            Some(News::ToolCall(fields) | News::ToolCallUpdate(fields)) => self.track(fields),
+            Some(News::UsageUpdate { used, cost }) => {
                 self.context = used;
                 if let Some(cost) = cost.filter(|cost| cost.currency == "USD") {
                     self.cost = cost.amount;

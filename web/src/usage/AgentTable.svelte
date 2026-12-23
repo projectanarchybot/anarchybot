@@ -1,14 +1,17 @@
 <script lang="ts">
+  import { useApp } from '../lib/app.svelte'
   import { modelName } from '../lib/page-agents'
   import { workTime } from '../lib/page-format'
   import { t } from '../lib/page-texts'
-  import { engineNames } from '../lib/texts'
+  import { engineName } from '../lib/texts'
   import Meter from '../ui/Meter.svelte'
   import AgentName from './AgentName.svelte'
   import { type Row, share, spentOf } from './rows'
 
   type Props = { rows: Row[] }
   let { rows }: Props = $props()
+
+  const app = useApp()
 </script>
 
 <table class="w-full border-collapse tabular-nums" aria-label={t.usagePage.byAgent}>
@@ -26,7 +29,7 @@
       {const used = $derived(share(row))}
       <tr class="h-16 border-b border-line last:border-b-0">
         <th scope="row" class="max-w-0 px-1">
-          <AgentName agent={row.agent} detail={row.agent ? `${engineNames[row.agent.engine]}, ${modelName(row.agent.model)}` : ''} />
+          <AgentName agent={row.agent} detail={row.agent ? [engineName(row.agent, app.workspace), modelName(row.agent.model)].filter(Boolean).join(', ') : ''} />
         </th>
         <td class="px-3 text-right">{row.turns}</td>
         <td class="px-3 text-right whitespace-nowrap text-muted">{workTime(row.tookMs)}</td>

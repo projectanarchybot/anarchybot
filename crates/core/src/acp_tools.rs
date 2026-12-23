@@ -103,8 +103,6 @@ pub struct ToolsStatus {
     /// Whether the person may add one of their own, which is not so where only keys are taken:
     /// there the computer is not theirs.
     pub own_allowed: bool,
-    /// What a new bot answers with, when the person chose.
-    pub new_bot: Option<(Engine, String)>,
 }
 
 /// How a tool of the person is started, from its program and words.
@@ -289,7 +287,6 @@ impl Core {
     pub async fn tools_status(&self, look: bool) -> Result<ToolsStatus, CoreError> {
         let inner = &self.inner;
         let tools = inner.store.acp_tools().await?;
-        let new_bot = inner.store.new_bot().await?;
         if look && !tools.is_empty() {
             inner.spawn(Arc::clone(inner).look_at_tools());
         }
@@ -313,7 +310,6 @@ impl Core {
             offers,
             installing: inner.installation(),
             own_allowed: !inner.accounts.keys_only(),
-            new_bot,
         })
     }
 
@@ -353,6 +349,15 @@ impl Core {
                 Ok(())
             }
         }
+    }
+
+    /// What a new bot answers with, when the person chose.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn new_bot(&self) -> Result<Option<(Engine, String)>, CoreError> {
+        Ok(self.inner.store.new_bot().await?)
     }
 
     /// Keeps what a new bot answers with.

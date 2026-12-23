@@ -1,5 +1,5 @@
 /** The settings of the made-up computer, changed as the server would change them. */
-import { Refusal, type AccountInfo, type Engine, type MovePlan, type Notices, type ServiceReport, type Settings, type SettingsQuestion } from '../protocol'
+import { Refusal, type AccountInfo, type CliEngine, type MovePlan, type Notices, type ServiceReport, type Settings, type SettingsQuestion } from '../protocol'
 import { offersSignIn } from '../../engines/signIn'
 
 const DAY = 86_400_000
@@ -105,8 +105,8 @@ export function signedTo(settings: Settings, id: string | undefined, signedIn: b
 }
 
 /** The way the account in use of an engine answers, which the engine tells as its own. */
-function signedIn(settings: Settings, engine: Engine, change: Pick<AccountInfo, 'account' | 'keyEnd'>): Settings {
-  const changed = <T extends { engine: Engine; chosen?: true }>(one: T, chosen: boolean): T =>
+function signedIn(settings: Settings, engine: CliEngine, change: Pick<AccountInfo, 'account' | 'keyEnd'>): Settings {
+  const changed = <T extends { engine: CliEngine; chosen?: true }>(one: T, chosen: boolean): T =>
     one.engine === engine && chosen ? { ...one, ...change } : one
   return {
     ...settings,

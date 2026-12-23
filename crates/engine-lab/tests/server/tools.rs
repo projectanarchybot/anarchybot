@@ -1,6 +1,8 @@
 //! Other tools beside Claude Code and Codex, added by their command: the fake one, by the Agent
 //! Client Protocol.
 
+use std::mem::take;
+
 use super::*;
 
 const FAKE: &str = env!("CARGO_BIN_EXE_fake-cli");
@@ -10,6 +12,8 @@ struct Tooled {
     running: Running,
     tab: Tab,
     nina: String,
+    /// What came with the reply to the last message said, where the end of a turn may be.
+    said: Vec<Value>,
 }
 
 /// A server where our tools can be carried to another tool.
@@ -39,7 +43,13 @@ impl Tooled {
         profile["model"] = format!("@{id}:").into();
         let nina = new_id();
         tab.done(create_agent(&nina, &profile)).await?;
-        Ok(Self { running, tab, nina })
+        let said = Vec::new();
+        Ok(Self {
+            running,
+            tab,
+            nina,
+            said,
+        })
     }
 
     fn project(&self) -> PathBuf {
@@ -50,8 +60,8 @@ impl Tooled {
     async fn say(&mut self, text: &str) -> Result<(String, View)> {
         let id = new_id();
         let mut view = View::default();
-        let frames = self.tab.done(create(&id, &self.nina, text)).await?;
-        view.take_all(&id, &frames);
+        self.said = self.tab.done(create(&id, &self.nina, text)).await?;
+        view.take_all(&id, &self.said);
         Ok((id, view))
     }
 
@@ -62,18 +72,30 @@ impl Tooled {
         Ok(view.answer().context("no answer")?.to_owned())
     }
 
+    /// Follows a conversation until the workspace is as expected, so that nothing said meanwhile
+    /// is lost.
+    async fn follow(
+        &mut self,
+        id: &str,
+        view: &mut View,
+        matches: impl Fn(&Value) -> bool,
+    ) -> Result<()> {
+        while !matches(&self.tab.workspace) {
+            let frame = self.tab.next().await?;
+            view.take(id, &frame);
+        }
+        Ok(())
+    }
+
     /// Answers the request that waits, and returns it.
-    async fn decide(&mut self, answer: &str) -> Result<Value> {
-        let workspace = self
-            .tab
-            .workspace_where(|it| it["requests"][0]["approval"]["id"].is_string())
-            .await?;
-        let asked = workspace["requests"][0]["approval"].clone();
+    async fn decide(&mut self, id: &str, view: &mut View, answer: &str) -> Result<Value> {
+        let waits = |it: &Value| it["requests"][0]["approval"]["id"].is_string();
+        self.follow(id, view, waits).await?;
+        let asked = self.tab.workspace["requests"][0]["approval"].clone();
         let answer = json!({"type": "answer", "approvalId": asked["id"], "answer": answer});
-        self.tab.done(answer).await?;
-        self.tab
-            .workspace_where(|it| it["requests"] == json!([]))
-            .await?;
+        view.take_all(id, &self.tab.done(answer).await?);
+        let none = |it: &Value| it["requests"] == json!([]);
+        self.follow(id, view, none).await?;
         Ok(asked)
     }
 
@@ -83,8 +105,11 @@ impl Tooled {
             let state = frame["activities"][0]["state"].as_str();
             matches!(state, Some("done" | "failed" | "stopped"))
         };
-        let frames = self.tab.until(over).await?;
-        let activity = &frames.last().context("no end")?["activities"][0];
+        let end = match take(&mut self.said).into_iter().find(over) {
+            Some(end) => end,
+            None => self.tab.until(over).await?.pop().context("no end")?,
+        };
+        let activity = &end["activities"][0];
         let text = |name: &str| activity[name].as_str().unwrap_or_default().to_owned();
         Ok((text("state"), text("kind")))
     }
@@ -114,13 +139,13 @@ async fn what_a_tool_asks_waits_for_the_person() -> Result<()> {
     let mut tooled = Tooled::start().await?;
 
     let (id, mut view) = tooled.say("bash make").await?;
-    let asked = tooled.decide("once").await?;
+    let asked = tooled.decide(&id, &mut view, "once").await?;
     tooled.tab.whole(&id, &mut view, 2).await?;
     assert_eq!(asked["command"], "make");
     assert_eq!(view.answer(), Some("yes "));
 
     let (id, mut view) = tooled.say("write made.txt").await?;
-    tooled.decide("refuse").await?;
+    tooled.decide(&id, &mut view, "refuse").await?;
     tooled.tab.whole(&id, &mut view, 2).await?;
     assert_eq!(view.answer(), Some("no "));
     assert!(!tooled.project().join("made.txt").exists());
@@ -136,12 +161,12 @@ async fn files_and_commands_go_through_the_same_rules() -> Result<()> {
     assert_eq!(tooled.answer("read note.txt").await?, "kept here");
 
     let (id, mut view) = tooled.say("read ../secret.txt").await?;
-    tooled.decide("refuse").await?;
+    tooled.decide(&id, &mut view, "refuse").await?;
     tooled.tab.whole(&id, &mut view, 2).await?;
     assert_eq!(view.answer(), Some("refused"));
 
     let (id, mut view) = tooled.say("save out.txt").await?;
-    tooled.decide("once").await?;
+    tooled.decide(&id, &mut view, "once").await?;
     tooled.tab.whole(&id, &mut view, 2).await?;
     assert_eq!(view.answer(), Some("saved"));
     assert_eq!(
@@ -150,7 +175,7 @@ async fn files_and_commands_go_through_the_same_rules() -> Result<()> {
     );
 
     let (id, mut view) = tooled.say("run mkdir made; echo over").await?;
-    tooled.decide("once").await?;
+    tooled.decide(&id, &mut view, "once").await?;
     tooled.tab.whole(&id, &mut view, 2).await?;
     assert!(view.answer().context("no answer")?.ends_with("over"));
     assert!(tooled.project().join("made").is_dir());
@@ -259,7 +284,7 @@ async fn a_tool_is_ready_once_signed_in() -> Result<()> {
     let added = save(&format!("\"login={}\"", signed.display()));
 
     let tools = tab.reply_to(added, "tools").await?;
-    assert_eq!(tools["added"][0]["signedIn"], false);
+    assert!(tools["added"][0]["signedIn"].is_null());
     assert!(tab.workspace["models"]["tools"].is_null());
 
     fs::write(&signed, "")?;

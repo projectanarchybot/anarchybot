@@ -1405,6 +1405,9 @@ pub(crate) struct Choices<'a> {
     /// The other tools that can answer.
     #[serde(skip_serializing_if = "<[_]>::is_empty")]
     pub(crate) tools: &'a [ProviderModels],
+    /// What a new bot answers with, when the person chose.
+    #[serde(rename = "newBot", skip_serializing_if = "Option::is_none")]
+    pub(crate) new_bot: Option<&'a ModelPick>,
 }
 
 /// The models of one service, which run through Codex, or of another tool.
@@ -1918,8 +1921,6 @@ pub(crate) struct Tools {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) installing: Option<InstallationInfo>,
     pub(crate) own_allowed: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) new_bot: Option<ModelPick>,
 }
 
 #[derive(Debug, Serialize)]

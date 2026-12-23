@@ -4,7 +4,10 @@ import type { Language } from './preferences'
 
 export type AgentShape = 'petals' | 'arch' | 'clover' | 'leaf' | 'shield' | 'burst'
 export type AgentColor = 'orange' | 'blue' | 'green' | 'violet' | 'pink' | 'yellow'
-export type Engine = 'claude' | 'codex'
+/** The programs of the two companies, which have accounts. */
+export type CliEngine = 'claude' | 'codex'
+/** `acp` is any other tool; which one is said by the model, `@id:model`. */
+export type Engine = CliEngine | 'acp'
 
 export type Agent = {
   id: string
@@ -217,8 +220,11 @@ export type Workspace = {
   project?: Project
   projects: (Project & { conversations: number })[]
   /** What can be chosen for an agent. */
-  /** `providers`: the services of models added by the person, whose models run through Codex. */
-  models: Record<Engine, string[]> & { providers?: ProviderModels[] }
+  /**
+   * `providers`: the services of models added by the person, whose models run through Codex.
+   * `tools`: the other tools that are ready, with the models each says it has.
+   */
+  models: Record<CliEngine, string[]> & { providers?: ProviderModels[]; tools?: ProviderModels[]; newBot?: Spare }
   /** The machine of the server has a browser to give to agents. */
   browser?: true
   /** The server can hear and speak, once its voice is on. Absent where it cannot. */
@@ -346,7 +352,7 @@ export type LimitWindow = {
 export type AccountLimit = {
   id: string
   /** Absent for a service of models. */
-  engine?: Engine
+  engine?: CliEngine
   /** Empty while the person has given it none. */
   name: string
   plan?: string
@@ -432,7 +438,7 @@ export type Switched = { account: string; why: 'limit' | 'changed' | 'spare' | '
 
 export type Chosen = { agentId: string; why: 'last' | 'role' | 'only' }
 
-export type FailureKind = 'signedOut' | 'quotaExceeded' | 'overloaded' | 'contextFull' | 'serverStopped' | 'silent' | 'other'
+export type FailureKind = 'signedOut' | 'quotaExceeded' | 'overloaded' | 'contextFull' | 'serverStopped' | 'silent' | 'unasked' | 'other'
 
 /** What one agent is doing in a conversation. An agent with nothing to show has no activity. */
 export type Activity = { agentId: string } & (
@@ -945,7 +951,7 @@ export class Refusal extends Error {
 export type Refused = { type: 'refused'; command: 'create' | 'send' | 'steer'; conversationId: string; message: NewMessage; reason: Reason }
 
 export type EngineInfo = {
-  engine: Engine
+  engine: CliEngine
   installed: boolean
   version?: string
   account?: 'login' | 'key'
@@ -956,7 +962,7 @@ export type EngineInfo = {
 /** One of the accounts of a tool. Only one of each tool is in use. */
 export type AccountInfo = {
   id: string
-  engine: Engine
+  engine: CliEngine
   /** Empty while the person has given it none. */
   name: string
   chosen?: true
@@ -1220,6 +1226,7 @@ export type Question =
   | { type: 'assemble'; goal: string; engine: Engine; model: string }
   | { type: 'stopAssembly' }
   | SettingsQuestion
+  | ToolQuestion
   | RoutineQuestion
   | WaitQuestion
   | AutomationQuestion
@@ -1244,6 +1251,55 @@ export type Question =
   | DeskQuestion
 
 /** The owner's alone. Each is answered with how the people stand after it, or with a link. */
+/** About the other tools. All but `tryTool` are answered with how they stand. */
+export type ToolQuestion =
+  /** When `look`, those not signed in are asked again and newer versions are looked for. */
+  | { type: 'tools'; look?: boolean }
+  | { type: 'installTool' | 'updateTool' | 'removeTool'; id: string }
+  /** Stops the installation that runs, or puts away one that failed. */
+  | { type: 'stopInstalling' }
+  | { type: 'tryTool'; command: string }
+  | { type: 'saveTool'; id?: string; name: string; command: string }
+  /** What a new bot answers with. */
+  | { type: 'setNewBot'; engine: Engine; model: string }
+
+export type ToolInfo = {
+  id: string
+  name: string
+  version?: string
+  signedIn?: true
+  /** It changed something without asking, and now only reads, or runs only where it is held. */
+  unasked?: true
+  newer?: { version: string; bytes?: number; summed: boolean }
+  /** Of a tool of the person. */
+  command?: string
+  /** What the person types to sign it in. */
+  signIn?: string
+  licence?: string
+  from?: string
+}
+
+export type ToolOffer = { id: string; name: string; licence: string; from: string; bytes: number; lacksNode?: true }
+
+export type Installation = {
+  id: string
+  name: string
+  done: number
+  total?: number
+  step: 'download' | 'check'
+  failed?: 'network' | 'checksum' | 'disk' | 'broken'
+}
+
+export type ToolsStatus = {
+  added: ToolInfo[]
+  offers: ToolOffer[]
+  installing?: Installation
+  /** The person may add one of their own. */
+  ownAllowed: boolean
+}
+
+export type ToolTrial = { answered: boolean; signedIn: boolean; asks?: boolean }
+
 export type PeopleQuestion =
   | { type: 'people' }
   | { type: 'invite'; label: string; role: Role }
@@ -1488,11 +1544,11 @@ export type KnownQuestion =
 export type SettingsQuestion =
   | { type: 'settings' }
   /** Without a key, removes the one there is. */
-  | { type: 'setKey'; engine: Engine; key?: string }
+  | { type: 'setKey'; engine: CliEngine; key?: string }
   /** Opens the login of the tool on the computer of the server; answered when it ends. */
-  | { type: 'connect'; engine: Engine }
+  | { type: 'connect'; engine: CliEngine }
   /** Creates an account, or changes its name or key. Without a key keeps it, and an empty one removes it. */
-  | { type: 'putAccount'; id: string; engine: Engine; name: string; key?: string }
+  | { type: 'putAccount'; id: string; engine: CliEngine; name: string; key?: string }
   | { type: 'useAccount'; id: string }
   | { type: 'removeAccount'; id: string }
   | { type: 'setAccountChoices'; autoSwitch: boolean; autoWait: boolean }
@@ -1601,6 +1657,8 @@ type ReplyData = {
   link: string
   exportPlan: MovePlan
   voice: VoiceStatus
+  tools: ToolsStatus
+  toolTrial: ToolTrial
 }
 
 /** Where in its `reply` the answer to a question comes. The questions not listed here are only done or refused. */
@@ -1609,6 +1667,14 @@ export const ANSWERED_IN = {
   voiceInstall: 'voice',
   voiceCancel: 'voice',
   voiceRemove: 'voice',
+  tools: 'tools',
+  installTool: 'tools',
+  updateTool: 'tools',
+  stopInstalling: 'tools',
+  removeTool: 'tools',
+  tryTool: 'toolTrial',
+  saveTool: 'tools',
+  setNewBot: 'tools',
   older: 'older',
   search: 'found',
   usage: 'usage',

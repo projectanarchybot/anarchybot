@@ -117,6 +117,26 @@ const opening = (button: string | RegExp) => async (page: Page) => {
   await expect(page.getByRole('dialog')).toBeVisible()
 }
 
+const picking = opening('Pôr outra ferramenta')
+const consenting = async (page: Page) => {
+  await picking(page)
+  await page.getByRole('dialog').getByRole('button', { name: 'Instalar' }).first().click()
+  await expect(page.getByRole('dialog', { name: 'Instalar o Goose?' })).toBeVisible()
+}
+const installing = async (page: Page) => {
+  await consenting(page)
+  await page.getByRole('dialog').getByRole('button', { name: 'Instalar' }).click()
+  await expect(page.locator('[aria-current="step"]')).toContainText('Conferir')
+}
+const tried = async (page: Page) => {
+  await picking(page)
+  await press(page, /Uma ferramenta sua/)
+  await page.getByRole('textbox', { name: 'Nome' }).fill('Assistente da loja')
+  await page.getByRole('textbox', { name: 'Comando' }).fill('/opt/loja/assistente --acp')
+  await press(page, 'Testar')
+  await expect(page.getByRole('dialog').getByRole('status')).toContainText('pede permissão')
+}
+
 const signingIn = async (page: Page) => {
   await press(page, 'Entrar: Agenda')
   await expect(page.getByRole('dialog')).toContainText('contas.example.com')
@@ -472,6 +492,18 @@ const screens: Screen[] = [
   { name: 'config', path: '/?scene=still#/configuracoes', prepare: settingsLoaded },
   { name: 'tablet-config', path: '/?scene=still#/configuracoes', size: tablet, prepare: settingsLoaded },
   { name: 'celular-config', path: '/?scene=still#/configuracoes', size: phone, prepare: settingsLoaded },
+  ...[
+    { name: 'config-ferramentas', size: undefined },
+    { name: 'tablet-config-ferramentas', size: tablet },
+    { name: 'celular-config-ferramentas', size: phone },
+  ].flatMap(({ name, size }): Screen[] =>
+    Object.entries({ '': undefined, '-escolher': picking, '-instalar': consenting, '-instalando': installing, '-sua': tried }).map(([state, prepare]) => ({
+      name: `${name}${state}`,
+      path: '/?scene=still#/configuracoes/ferramentas',
+      size,
+      prepare: prepare ?? appears('heading', 'Outras ferramentas'),
+    })),
+  ),
   ...(['modelos', 'servicos', 'limite', 'avisos', 'conectores', 'cofre', 'backup', 'acesso'] as const).map(
     (group): Screen => ({ name: `celular-config-${group}`, path: `/?scene=still#/configuracoes/${group}`, size: phone }),
   ),
