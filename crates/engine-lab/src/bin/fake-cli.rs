@@ -401,7 +401,7 @@ impl Turn<'_> {
             .run();
         }
         // What a teammate or the person asked for is what picks what the turn does.
-        if let Some(task) = asked(self.prompt).or_else(|| setting_asked_by_name(self.prompt)) {
+        if let Some(task) = asked(self.prompt).or_else(|| asked_by_name(self.prompt)) {
             return Turn {
                 prompt: task,
                 ..*self
@@ -674,13 +674,19 @@ fn asked(prompt: &str) -> Option<&str> {
     outside(rest)
 }
 
-/// The use of a setting tool asked by somebody other than the owner: the last message told, with
-/// their name around it, after all that they had not read.
-fn setting_asked_by_name(prompt: &str) -> Option<&str> {
+/// What is asked where more than one person is in the house: the last message told, with the name
+/// of who wrote it around it, after all that they had not read.
+fn asked_by_name(prompt: &str) -> Option<&str> {
     let (_, last) = prompt.rsplit_once("<message from=\"")?;
     let (name, told) = last.split_once("\">\n")?;
     let (text, _) = told.split_once("\n</message>")?;
-    (name != "the person" && text.starts_with("tool settings_")).then_some(text)
+    let used = [
+        "tool settings_",
+        "tool note_to_person ",
+        "tool ask_teammate ",
+    ];
+    let asked = text == "slow" || used.iter().any(|tool| text.starts_with(tool));
+    (name != "the person" && asked).then_some(text)
 }
 
 /// What the first block of outside data in a prompt holds.

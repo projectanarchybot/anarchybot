@@ -191,11 +191,19 @@ async fn read(
             .collect()
     };
     let (calendar_of, mail_of) = (mine(&common.calendar_of), mine(&common.mail_of));
+    // Of another's, only whether they use the advanced way: the rest is what is known of them.
     let modes: Vec<Mode> = common
         .modes
         .iter()
-        .filter(|mode| mode.person_id == who.person)
-        .cloned()
+        .map(|mode| match mode.person_id == who.person {
+            true => mode.clone(),
+            false => Mode {
+                person_id: mode.person_id.clone(),
+                advanced: mode.advanced,
+                assistant_id: None,
+                calls_me: String::new(),
+            },
+        })
         .collect();
     let listing = |one: &ProjectUse| ProjectListing {
         project: Project {

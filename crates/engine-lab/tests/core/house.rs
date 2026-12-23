@@ -71,6 +71,9 @@ async fn a_bot_is_not_called_for_who_may_not_use_it() -> Result<()> {
         .await?;
     until_done(&mut events, &id, &nina).await?;
 
+    // It tried, and was told no.
+    let told = last_text(&team, &id).await?;
+    assert!(told.starts_with("error:"), "{told}");
     let answered = messages(&team, &id).await?;
     assert!(
         answered

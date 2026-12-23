@@ -3,7 +3,9 @@
 
 use std::{collections::HashSet, time::Duration};
 
-use anarchy_store::{PageDraft, PageId, PersonId, Place, RoutinePlan, StepKind, TurnState, When};
+use anarchy_store::{
+    PageDraft, PageId, PersonId, Place, Routine, RoutinePlan, StepKind, TurnState, When,
+};
 use engine_lab::Team;
 use rusqlite::Connection;
 use serde_json::json;
@@ -75,21 +77,31 @@ async fn run_at_once(team: &Team, plans: &[(RoutinePlan, PersonId)]) -> Result<(
             .save_routine(team.project_id.clone(), plan.clone(), by.clone())
             .await?;
     }
-    let routines = team
-        .core
-        .routines(team.project_id.clone(), Some(PersonId::owner()))
-        .await?;
+    let routines = routines_of_all(team).await?;
     let due = routines.iter().filter_map(|one| one.next).max();
     Ok(team.core.run_due_routines(due.context("never")?).await?)
+}
+
+/// Every routine, each asked of who sees it: what a person keeps to themselves is theirs alone.
+async fn routines_of_all(team: &Team) -> Result<Vec<Routine>> {
+    let names = team.core.person_names();
+    let people = names.iter().map(|one| one.id.clone());
+    let mut all: Vec<Routine> = Vec::new();
+    for person in people.chain([PersonId::owner()]) {
+        let project = team.project_id.clone();
+        for one in team.core.routines(project, Some(person)).await? {
+            if all.iter().all(|kept| kept.plan.id != one.plan.id) {
+                all.push(one);
+            }
+        }
+    }
+    Ok(all)
 }
 
 /// Waits until every run ended, and says how, with the last text of its conversation.
 async fn outcomes(team: &Team) -> Result<Vec<(String, TurnState, String)>> {
     for _ in 0..1000 {
-        let routines = team
-            .core
-            .routines(team.project_id.clone(), Some(PersonId::owner()))
-            .await?;
+        let routines = routines_of_all(team).await?;
         let ended = |state: TurnState| matches!(state, TurnState::Done | TurnState::Failed);
         if routines
             .iter()
