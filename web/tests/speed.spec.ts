@@ -85,14 +85,15 @@ test('text arriving never holds the page', async ({ page }) => {
 /** What a long answer costs the page while the person goes on typing. */
 for (const [name, css] of Object.entries({
   asIs: '',
-  noFade: '.fresh { animation: none !important }',
-  steppedFade: '.fresh { animation-timing-function: steps(3) !important }',
-  stillFaces: '.eyes { animation: none !important }',
-  neither: '.fresh, .eyes { animation: none !important }',
+  noFade: '.fresh.fresh.fresh { animation: none !important }',
+  steppedFade: '.fresh.fresh.fresh { animation-timing-function: steps(3) !important }',
+  stillFaces: '.eyes.eyes.eyes { animation: none !important }',
+  neither: '@media all { .fresh.fresh.fresh, .eyes.eyes.eyes { animation: none !important } }',
 }))
 test(`a long answer: ${name}`, async ({ page }) => {
   const server = await openConversation(page)
-  await page.addStyleTag({ content: css })
+  // The policy of the page takes no style written into it.
+  await page.evaluate((rule) => rule && document.styleSheets[0]?.insertRule(rule), css)
   server.tell({ type: 'message', conversationId: 'c1', message: { id: 'r1', agentId: 'nina', at: Date.now(), text: '', open: true } })
   server.activities({ agentId: 'nina', state: 'working', since: Date.now() })
   await composer(page).focus()

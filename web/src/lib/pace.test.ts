@@ -15,7 +15,7 @@ test('does not stop in the middle of a link, of code, of a table or of a fence',
   expect(shown('rode `', 'cargo test agora` e pronto')).toBe('cargo test agora`')
   expect(shown('| a | ', 'b c d e | f |\n| g |')).toBe('b c d e | f |\n')
   expect(shown('```', 'rust ignore\nfn main() {}')).toBe('rust ignore\n')
-  expect(shown('', 'veja [o guia')).toBe('veja [o guia')
+  expect(shown('veja ', '[o guia')).toBe('[o guia')
 })
 
 test('splits the end of a text into what just came', () => {
