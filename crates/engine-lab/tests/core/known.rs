@@ -53,6 +53,19 @@ fn starts(record: &Path) -> Result<usize> {
     Ok(fs::read_to_string(record)?.lines().count())
 }
 
+/// Waits for the process that names a new conversation, then forgets that it started.
+async fn named(record: &Path) -> Result<()> {
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while starts(record)? == 0 {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        Ok::<_, anyhow::Error>(())
+    })
+    .await
+    .context("the conversation was not named")??;
+    Ok(fs::write(record, "")?)
+}
+
 #[tokio::test]
 async fn what_a_bot_only_supposed_is_told_as_supposed_until_confirmed() -> Result<()> {
     let (team, nina) = keeping().await?;
@@ -81,6 +94,8 @@ async fn tidying_asks_only_with_candidates_and_only_once_a_week() -> Result<()> 
     let record = requests(&team)?;
     let id = converse_and_wait(&team, &nina, &note("Gosta de caminhar cedo", "told")).await?;
     let week = i64::try_from(engine_lab::unix_nanos() / 1_000_000)? + WEEK + 1;
+    // The first answer also has the conversation named, which is not tidying.
+    named(&record).await?;
 
     team.core.tidy_memory(week).await?;
     assert_eq!(starts(&record)?, 0, "one sentence has nothing to repeat");

@@ -1,6 +1,8 @@
 <script lang="ts">
   import type { Attachment } from '../lib/protocol'
   import { t } from '../lib/page-texts'
+  import Icon from '../ui/Icon.svelte'
+  import { icons } from '../ui/icons'
 
   /** The photos and the PDFs that went with a message, seen without being downloaded. */
   let { files }: { files: Attachment[] } = $props()
@@ -9,6 +11,13 @@
   const papers = $derived(files.filter((one) => one.pages !== undefined || /\.pdf$/i.test(one.name)))
   /** The lines that stand for the words of a first page. */
   const LINES = [70, 80, 80, 56, 80, 76, 46]
+  const TILES = [
+    { color: 'blue', ground: 'bg-blue-soft' },
+    { color: 'green', ground: 'bg-green-soft' },
+    { color: 'orange', ground: 'bg-orange-soft' },
+  ] as const
+  /** The photos that would not open, which keep their place under their tile. */
+  let broken = $state<string[]>([])
 </script>
 
 {#each papers as paper (paper.id)}
@@ -20,7 +29,7 @@
       {/each}
     </span>
     <span class="min-w-0">
-      <span class="block font-semibold [overflow-wrap:anywhere]">{paper.name}</span>
+      <span class="block font-semibold [overflow-wrap:anywhere]">{paper.name.replace(/\.pdf$/i, '')}</span>
       <span class="block text-13 text-muted">{t.conversing.pdf(paper.pages)}</span>
       <a class="mt-2.5 inline-flex h-11 items-center rounded-full px-4 font-medium surface" href="/files/{paper.id}" download={paper.name}
         >{t.conversing.open}</a
@@ -30,10 +39,16 @@
 {/each}
 {#if photos.length > 0}
   <ul class="flex w-full max-w-[500px] gap-1.5">
-    {#each photos as photo (photo.id)}
+    {#each photos as photo, index (photo.id)}
+      {const tile = $derived(TILES[index % TILES.length]!)}
       <li class="min-w-0 flex-1">
-        <a class="block h-23 overflow-hidden rounded-[14px] bg-blue-soft" href="/files/{photo.id}" target="_blank" rel="noopener">
-          <img class="size-full object-cover" src="/files/{photo.id}" alt={photo.name} loading="lazy" />
+        <a class={['flex h-23 items-center justify-center overflow-hidden rounded-[14px]', tile.ground]} href="/files/{photo.id}" target="_blank" rel="noopener">
+          {#if broken.includes(photo.id)}
+            <Icon name={icons.image} color={tile.color} size={24} />
+            <span class="sr-only">{photo.name}</span>
+          {:else}
+            <img class="size-full object-cover" src="/files/{photo.id}" alt={photo.name} loading="lazy" onerror={() => broken.push(photo.id)} />
+          {/if}
         </a>
       </li>
     {/each}

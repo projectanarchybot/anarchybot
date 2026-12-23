@@ -100,7 +100,7 @@
           {#each SIGNS as sign (sign)}
             <button
               type="button"
-              class={['flex size-11 flex-none items-center justify-center rounded-full text-20 hover:bg-field', given === sign && 'bg-field']}
+              class={['flex size-11 flex-none items-center justify-center rounded-full font-emoji text-20 hover:bg-field', given === sign && 'bg-field']}
               aria-label={t.conversing.sign(sign)}
               aria-pressed={given === sign}
               onclick={() => {

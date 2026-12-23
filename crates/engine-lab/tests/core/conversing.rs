@@ -154,6 +154,8 @@ async fn a_piece_goes_to_a_side_subject_and_what_it_found_comes_back() -> Result
     team.core
         .take_aside(id.clone(), answer, aside.clone())
         .await?;
+    // The first thing said there also tells what came before, which is not what was found.
+    ask(&team, &aside, &nina, "echo bom dia").await?;
     let found = ask(&team, &aside, &nina, "echo 3 passeios escolhidos").await?;
     let chosen = last(&team, &aside).await?.id;
     team.core.bring_back(aside.clone(), chosen).await?;

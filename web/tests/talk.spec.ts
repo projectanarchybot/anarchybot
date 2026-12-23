@@ -139,3 +139,13 @@ test.describe('with a finger', () => {
     await expect(page.getByRole('button', { name: 'Responder a esta' })).toBeVisible()
   })
 })
+
+test('a PDF and its photos are seen in the message, and a photo that will not open keeps its place', async ({ page }) => {
+  await open(page, 'viagem')
+  const sent = messageOf(page, 'v1')
+  await expect(sent.getByText('Contrato do aluguel', { exact: true })).toBeVisible()
+  await expect(sent.getByText('PDF, 12 páginas')).toBeVisible()
+  // The demonstration has no file behind a picture.
+  await expect(sent.getByRole('link', { name: 'quarto.jpg' })).toBeVisible()
+  await expect(sent.getByRole('img', { name: 'quarto.jpg' })).toHaveCount(0)
+})

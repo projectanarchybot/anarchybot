@@ -12,6 +12,6 @@
 
 <ul class="flex gap-1.5">
   {#each counted as { sign, count } (sign)}
-    <li class="flex h-7 items-center rounded-full bg-field px-2.5 text-13 tabular-nums">{t.conversing.given(sign, count)}</li>
+    <li class="flex h-7 items-center rounded-full bg-field px-2.5 font-emoji text-13 tabular-nums">{t.conversing.given(sign, count)}</li>
   {/each}
 </ul>
