@@ -12,7 +12,7 @@
 <h2 class="px-2 text-13 text-muted">{t.browser.tabs(tabs.length)}</h2>
 <ul class="flex flex-col gap-2">
   {#each tabs as tab (tab.id)}
-    {@const name = tab.title || bare(tab.url)}
+    {const name = $derived(tab.title || bare(tab.url))}
     <li class={['flex items-center gap-1 rounded-[20px] bg-field pr-2', tab.shown && 'ring-2 ring-blue ring-inset']}>
       <button type="button" class="flex min-h-16 min-w-0 flex-1 items-center gap-3 pl-3.5 text-left" aria-current={tab.shown ? 'page' : undefined} onclick={() => send({ type: 'switchTab', id: tab.id })}>
         <Icon name="globe" size={28} color={tab.shown ? 'blue' : undefined} class={tab.shown ? undefined : 'text-muted'} />

@@ -29,6 +29,7 @@ pub(crate) const PERSONS: &str = "Nothing was done: passwords, codes and payment
     person, never by you. Hand the browser over to them.";
 const COVERED: &str = "Nothing was pressed: something else is over it. Read the page again.";
 const NOT_A_FIELD: &str = "Nothing was written: this is not a field of text.";
+const NOT_A_LIST: &str = "This is not a list: press on it instead.";
 
 /// The focused element, through shadows and frames.
 pub(crate) const FOCUSED: &str = "(() => { let e = document.activeElement; for (;;) { \
@@ -517,20 +518,18 @@ async fn choose(
     option: &str,
 ) -> Result<(Done, Option<Area>), BrowserError> {
     let (dom, secrets) = page.dom().await?;
-    let Some(element) = backend_of(mark).and_then(|at| dom.element(at)) else {
-        return Ok((Done::failed(NO_MARK), None));
+    let found = backend_of(mark).and_then(|at| dom.element(at));
+    let (backend, refusal) = match found {
+        None => (0, Some(NO_MARK)),
+        Some(one) if secrets.contains(&one.backend()) => (0, Some(PERSONS)),
+        Some(one) if one.name() != "SELECT" => (0, Some(NOT_A_LIST)),
+        Some(one) => (one.backend(), None),
     };
-    if secrets.contains(&element.backend()) {
-        return Ok((Done::failed(PERSONS), None));
+    if let Some(why) = refusal {
+        return Ok((Done::failed(why), None));
     }
-    if element.name() != "SELECT" {
-        let not = "This is not a list: press on it instead.";
-        return Ok((Done::failed(not), None));
-    }
-    let area = area_of(page, element.backend()).await?;
-    let chosen = page
-        .on_node(element.backend(), CHOOSE, json!(option))
-        .await?;
+    let area = area_of(page, backend).await?;
+    let chosen = page.on_node(backend, CHOOSE, json!(option)).await?;
     let done = match chosen {
         Value::Bool(true) => {
             page.settle().await;

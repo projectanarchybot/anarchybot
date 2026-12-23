@@ -4,8 +4,9 @@
 
 use std::{fmt, net::SocketAddr, sync::Arc, time::Duration};
 
+use anarchy_tools::provider;
 use base64::{Engine as _, engine::general_purpose::STANDARD};
-use rustls::{ClientConfig, RootCertStore, crypto::ring, pki_types::ServerName};
+use rustls::{ClientConfig, RootCertStore, pki_types::ServerName};
 use tokio::{
     io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt},
     net::{TcpStream, lookup_host},
@@ -133,7 +134,7 @@ fn secure() -> Option<TlsConnector> {
     let roots = RootCertStore {
         roots: webpki_roots::TLS_SERVER_ROOTS.to_vec(),
     };
-    let config = ClientConfig::builder_with_provider(Arc::new(ring::default_provider()))
+    let config = ClientConfig::builder_with_provider(Arc::new(provider()))
         .with_safe_default_protocol_versions()
         .ok()?
         .with_root_certificates(roots)

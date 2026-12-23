@@ -50,7 +50,7 @@ const goUp = async (page: Page) => {
   }).toPass()
 }
 
-const appears = (role: 'dialog' | 'textbox' | 'heading', name: string) => (page: Page) => expect(page.getByRole(role, { name })).toBeVisible()
+const appears = (role: 'button' | 'dialog' | 'textbox' | 'heading', name: string) => (page: Page) => expect(page.getByRole(role, { name })).toBeVisible()
 const newConversation = appears('dialog', 'Nova conversa')
 const form = appears('textbox', 'Nome')
 

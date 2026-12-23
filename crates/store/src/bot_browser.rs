@@ -6,8 +6,8 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde::Serialize;
 
 use crate::{
-    AgentId, Color, ConversationId, PersonId, ProfileId, Sealed, Store, StoreError, TaughtId,
-    secrets::granted_to, turns::folder,
+    AgentId, Color, PersonId, ProfileId, Sealed, Store, StoreError, TaughtId,
+    routines::sealed_address, secrets::granted_to,
 };
 
 /// A profile of the browser, without the password of its other address.
@@ -128,7 +128,9 @@ impl Store {
                     'first')"
             );
             let profile = connection.query_row(&sql, params![agent_id, person], profile_of)?;
-            let sealed = sealed_of(connection, &profile.id)?;
+            let sql =
+                "SELECT nonce, value FROM browser_profiles WHERE id = ?1 AND value IS NOT NULL";
+            let sealed = sealed_address(connection, sql, &profile.id)?;
             Ok((profile, sealed))
         })
         .await
@@ -235,21 +237,6 @@ impl Store {
         self.writer.write(change).await
     }
 
-    /// The folder a bot works in when it is in a conversation.
-    ///
-    /// # Errors
-    ///
-    /// Fails when there is no such conversation or bot.
-    pub async fn work_folder(
-        &self,
-        conversation_id: ConversationId,
-        agent_id: AgentId,
-    ) -> Result<String, StoreError> {
-        let agent = self.agent(agent_id).await?;
-        self.read(move |connection| Ok(folder(connection, &conversation_id, &agent)?))
-            .await
-    }
-
     /// What this person taught the bot.
     ///
     /// # Errors
@@ -314,12 +301,7 @@ impl Store {
     ///
     /// Fails when the database cannot be read.
     pub async fn browser_whole(&self) -> Result<Vec<String>, StoreError> {
-        self.read(|connection| {
-            let mut query = connection.prepare_cached("SELECT site FROM browser_whole")?;
-            let found = query.query_map([], |row| row.get(0))?;
-            Ok(found.collect::<Result<_, _>>()?)
-        })
-        .await
+        self.column("SELECT site FROM browser_whole").await
     }
 
     /// # Errors
@@ -337,17 +319,4 @@ impl Store {
         };
         self.writer.write(change).await
     }
-}
-
-fn sealed_of(connection: &Connection, id: &ProfileId) -> rusqlite::Result<Option<Sealed>> {
-    let sql = "SELECT nonce, value FROM browser_profiles WHERE id = ?1 AND value IS NOT NULL";
-    connection
-        .query_row(sql, [id], |row| {
-            Ok(Sealed {
-                nonce: row.get(0)?,
-                value: row.get(1)?,
-                tail: String::new(),
-            })
-        })
-        .optional()
 }

@@ -142,7 +142,7 @@ export class DemoServer implements Connection {
   #settings: Settings = demoSettings
   #signingIn: string | undefined
   #answered: AnsweredRequest[] = answeredBefore
-  #profiles = nearbyProfiles
+  #browserProfiles = nearbyProfiles
   #people = new DemoPeople()
   #routines = demoRoutines
   #persona: Persona = { callsMe: 'Marina', manner: 'close', length: 'medium', remember: '', subjects: [] }
@@ -495,7 +495,7 @@ export class DemoServer implements Connection {
       case 'browserProfiles':
       case 'putBrowserProfile':
       case 'removeBrowserProfile':
-        return (this.#profiles = changedProfiles(this.#profiles, question))
+        return (this.#browserProfiles = changedProfiles(this.#browserProfiles, question))
       case 'writeSignIn':
         return this.#answer(question.approvalId, 'once')
       case 'writePayment':

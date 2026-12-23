@@ -95,7 +95,9 @@
     {#if refused}<Alert>{t.crop.refused}</Alert>{/if}
     <div class={['flex min-h-37.5 justify-center overflow-hidden rounded-2xl bg-field', refused && 'hidden']}>
       <div class="relative">
-        <canvas bind:this={shown} class="block max-h-[60vh] max-w-full" aria-label={t.crop.picture} role="img"></canvas>
+        <div role="img" aria-label={t.crop.picture}>
+          <canvas bind:this={shown} class="block max-h-[60vh] max-w-full"></canvas>
+        </div>
         <!-- A drag chooses; the arrows move the piece, and with Shift they grow it. -->
         <div
           class="absolute inset-0 cursor-crosshair touch-none"

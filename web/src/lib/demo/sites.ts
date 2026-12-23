@@ -78,6 +78,7 @@ export const nearbyConversations: Conversation[] = [
       { id: 'farmacia-1', at: at(9, 40), text: 'Ache uma farmácia aberta perto de mim.' },
       { id: 'farmacia-2', agentId: 'dora', at: at(9, 41), text: 'Preciso saber onde você está.', approval: whereabouts },
     ],
+    activities: [],
   },
 ]
 

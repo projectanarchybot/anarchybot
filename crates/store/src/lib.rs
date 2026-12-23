@@ -92,7 +92,7 @@ use std::{
 };
 
 use anarchy_platform::files::private_options;
-use rusqlite::Connection;
+use rusqlite::{Connection, types::FromSql};
 
 pub use accounts::{Account, Choices, Provider, Via, model_of};
 pub use acp_tools::{AcpRelease, AcpTool};
@@ -253,6 +253,19 @@ impl Store {
         tokio::task::spawn_blocking(move || readers.read(query))
             .await
             .map_err(|_| StoreError::Stopped)?
+    }
+
+    /// The first column of every row of a query that asks nothing.
+    async fn column<T: FromSql + Send + 'static>(
+        &self,
+        sql: &'static str,
+    ) -> Result<Vec<T>, StoreError> {
+        self.read(move |connection| {
+            let mut query = connection.prepare_cached(sql)?;
+            let found = query.query_map([], |row| row.get(0))?;
+            Ok(found.collect::<Result<_, _>>()?)
+        })
+        .await
     }
 }
 
