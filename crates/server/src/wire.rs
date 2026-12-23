@@ -1,5 +1,8 @@
 //! What goes through the socket. The other side of it is `web/src/lib/protocol.ts`.
 
+use anarchy_core::{BotDefaults, Pace, Way};
+
+use crate::updating::{Busy, Problem};
 use anarchy_core::{
     AccountLimit, Activity, ActivityState, Agenda, CalendarSummary, Changes, DiffLine, DraftInput,
     Event, EventInput, FoundSkill, ItemInput, LinkCard, Look, MailAccountSummary, MailList,
@@ -916,6 +919,47 @@ pub(crate) enum Command {
     Rename {
         name: String,
     },
+    /// The general settings, apart so that they are one everywhere else.
+    #[serde(untagged)]
+    General(GeneralCommand),
+}
+
+/// What is asked about the general settings. Each is answered with [`General`].
+#[derive(Debug, Deserialize)]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub(crate) enum GeneralCommand {
+    #[serde(rename = "general")]
+    Read,
+    SetPace {
+        pace: Pace,
+    },
+    /// The zone the person picks over the one of their browser. Absent follows the browser.
+    SetTimeZone {
+        zone: Option<String>,
+    },
+    LookProgram,
+    UpdateProgram,
+    SetSelfUpdate {
+        on: bool,
+    },
+    /// Once no bot is at work, unless `atOnce`.
+    Restart {
+        at_once: bool,
+    },
+    StopProgram {
+        pid: u32,
+    },
+    SetBotDefault {
+        #[serde(flatten)]
+        way: Way,
+        #[serde(default)]
+        agents: Vec<AgentId>,
+    },
+    UndoBotDefault,
 }
 
 impl Command {
@@ -1179,6 +1223,7 @@ pub(crate) enum Payload {
     ItemHistory(Vec<ItemChange>),
     Revealed(String),
     Quiet(Option<Quiet>),
+    General(General),
     Flows(Vec<Flow>),
     CallAddress(CallAddress),
     Memory(MemoryOverview),
@@ -1348,6 +1393,74 @@ pub(crate) struct Settings {
     /// Whether links are looked at for their cards.
     #[serde(rename = "linkCards")]
     pub(crate) link_cards: bool,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct General {
+    pub(crate) time: TimeState,
+    /// This and what follows are of who takes care of the installation.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) program: Option<ProgramState>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) pace: Option<PaceState>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) defaults: Option<BotDefaults>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) at_work: Vec<AtWork>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) running: Vec<RunningProgram>,
+}
+
+#[derive(Debug, Serialize)]
+pub(crate) struct TimeState {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) fixed: Option<String>,
+    /// The one in use, when known.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) zone: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+pub(crate) struct PaceState {
+    #[serde(flatten)]
+    pub(crate) pace: Pace,
+    /// How many work at once when no number is picked.
+    pub(crate) automatic: usize,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ProgramState {
+    pub(crate) version: &'static str,
+    /// A newer one, when there is one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) latest: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) looked_at: Option<i64>,
+    pub(crate) self_update: bool,
+    pub(crate) contained: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) busy: Option<Busy>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) problem: Option<Problem>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct AtWork {
+    pub(crate) agent_id: AgentId,
+    pub(crate) title: String,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct RunningProgram {
+    pub(crate) pid: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) agent_id: Option<AgentId>,
+    pub(crate) seconds: u64,
+    pub(crate) command: String,
 }
 
 fn is_no_part(percent: &u8) -> bool {
@@ -1563,6 +1676,9 @@ pub(crate) struct Workspace<'a> {
     /// What a call needs is there.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub(crate) calls: bool,
+    /// Pictures from outside are loaded without a touch.
+    #[serde(rename = "loadsOutside", skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) loads_outside: bool,
     pub(crate) conversations: Vec<Summary>,
     /// The saved groups of every project: a new conversation may be in another one.
     #[serde(skip_serializing_if = "<[_]>::is_empty")]

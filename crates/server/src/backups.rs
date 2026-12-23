@@ -1,7 +1,7 @@
 //! A copy of the database every day, and when asked. The key of the vault is not copied with it.
 
 use std::{
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::Arc,
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
@@ -34,6 +34,10 @@ impl Backups {
             folder,
             failed: Mutex::new(false),
         }
+    }
+
+    pub(crate) fn folder(&self) -> &Path {
+        &self.folder
     }
 
     pub(crate) async fn make(&self, core: &Core) {

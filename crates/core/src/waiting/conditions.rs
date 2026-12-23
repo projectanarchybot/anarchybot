@@ -147,7 +147,7 @@ pub(crate) fn check_written(
 
 impl Inner {
     /// Only what is out on the web: never this machine nor its network, whatever the name.
-    fn may_watch(&self, address: &Address, written: &str) -> bool {
+    pub(crate) fn may_watch(&self, address: &Address, written: &str) -> bool {
         let tested = self.watched_origin.as_deref();
         tested.is_some_and(|origin| written.starts_with(origin))
             || address.reach() == Reach::World && !address.is_metadata()
@@ -202,15 +202,19 @@ impl Inner {
         })
     }
 
+    /// The status and the beginning of what an address answers, when it may be watched.
+    pub(crate) async fn fetch_page(&self, target: &str) -> Option<(u16, Vec<u8>)> {
+        let address = Address::parse(target).ok()?;
+        if !self.may_watch(&address, target) {
+            return None;
+        }
+        let guarded = &self.connectors.guarded;
+        guarded.look(&address, LARGEST_PAGE, PAGE_PATIENCE).await
+    }
+
     /// Whether it answered well, a mark of what it answered, and its text.
     async fn look_at_page(&self, target: &str) -> (bool, Option<String>, String) {
-        let address = Address::parse(target).ok();
-        let Some(address) = address.filter(|address| self.may_watch(address, target)) else {
-            return (false, None, String::new());
-        };
-        let guarded = &self.connectors.guarded;
-        let answer = guarded.look(&address, LARGEST_PAGE, PAGE_PATIENCE).await;
-        let Some((status, body)) = answer else {
+        let Some((status, body)) = self.fetch_page(target).await else {
             return (false, None, String::new());
         };
         let mut mark = Sha256::new_with_prefix(status.to_be_bytes());

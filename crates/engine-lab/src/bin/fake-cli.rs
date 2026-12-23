@@ -831,6 +831,7 @@ fn claude_use(answers: &Answers, kind: &str, target: &str) -> bool {
         "write" => ("Write", json!({"file_path": target, "content": "new\n"})),
         "bash" => ("Bash", json!({"command": target, "description": "because"})),
         "fetch" => ("WebFetch", json!({"url": target, "prompt": "read"})),
+        "search" => ("WebSearch", json!({"query": target})),
         _ => ("Mystery", json!({"target": target})),
     };
     let id = claude_tells(tool, &input);

@@ -853,6 +853,7 @@ mod tests {
             quotes: Vec::new(),
             reactions: Vec::new(),
             next: None,
+            news: None,
         }
     }
 

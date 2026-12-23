@@ -3,7 +3,7 @@ use serde::de::DeserializeOwned;
 
 use crate::{
     AgentId, Attachment, Chosen, Conversation, ConversationId, ConversationSummary, Engine,
-    Message, MessageId, NewMessage, Page, PersonId, ProjectId, Store, StoreError, SwitchWhy,
+    Message, MessageId, NewMessage, News, Page, PersonId, ProjectId, Store, StoreError, SwitchWhy,
     Switched, TurnId, Why, approvals, attachments, board, conversing, long, steps, team,
     turns::enqueue,
 };
@@ -195,7 +195,9 @@ impl Store {
                             'name', a.name, 'before', a.before, 'after', a.after, 'undone',
                             json(iif(a.undone_at IS NULL, 'false', 'true'))))
                         FROM (SELECT * FROM adjustments WHERE message = m.seq
-                            ORDER BY at, id) a)
+                            ORDER BY at, id) a),
+                    (SELECT r.news FROM routine_runs r CROSS JOIN turns x ON x.id = r.turn
+                        WHERE r.news IS NOT NULL AND x.answer = m.seq)
                 FROM messages m LEFT JOIN turns t
                     ON t.conversation_id = m.conversation_id AND t.state = 'running'
                     AND t.answer = m.seq
@@ -237,6 +239,7 @@ impl Store {
                     quotes: listed(row, 14)?,
                     reactions: listed(row, 15)?,
                     next: row.get(16)?,
+                    news: row.get::<_, Option<News>>(18)?.map(Box::new),
                 });
             }
             messages.reverse();

@@ -40,7 +40,10 @@ pub struct Quiet {
 /// What tells the time of one person.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct PersonTime {
+    /// The one they picked, or the one their browser says.
     pub zone: Option<String>,
+    /// The one they picked. Absent follows the browser.
+    pub fixed: Option<String>,
     pub quiet: Option<Quiet>,
 }
 
@@ -133,15 +136,23 @@ impl Store {
     /// Fails when the database cannot be read.
     pub async fn person_time(&self, id: PersonId) -> Result<PersonTime, StoreError> {
         self.read(move |connection| {
-            let sql = "SELECT zone, quiet FROM people WHERE id = ?1 AND removed_at IS NULL";
+            let sql =
+                "SELECT zone, quiet, fixed_zone FROM people WHERE id = ?1 AND removed_at IS NULL";
             let kept = connection
                 .prepare_cached(sql)?
                 .query_row([id], |row| {
+                    let fixed: Option<String> = row.get(2)?;
                     let quiet: Option<String> = row.get(1)?;
+                    // One that cannot be read is as none.
+                    let quiet = quiet.and_then(|quiet| serde_json::from_str::<Quiet>(&quiet).ok());
                     Ok(PersonTime {
-                        zone: row.get(0)?,
-                        // One that cannot be read is as none.
-                        quiet: quiet.and_then(|quiet| serde_json::from_str(&quiet).ok()),
+                        zone: fixed.clone().or(row.get(0)?),
+                        // The hours of quiet are of the same clock.
+                        quiet: quiet.map(|quiet| Quiet {
+                            zone: fixed.clone().unwrap_or(quiet.zone),
+                            ..quiet
+                        }),
+                        fixed,
                     })
                 })
                 .optional()?;
@@ -160,6 +171,23 @@ impl Store {
             let sql = "UPDATE people SET zone = ?2 WHERE id = ?1 AND zone IS NOT ?2";
             connection.prepare_cached(sql)?.execute(params![id, zone])?;
             Ok(())
+        };
+        self.writer.write(change).await
+    }
+
+    /// The zone a person picked, over the one of their browser. `None` follows the browser again.
+    ///
+    /// # Errors
+    ///
+    /// Fails when there is no such person, or the database cannot be written.
+    pub async fn set_fixed_zone(
+        &self,
+        id: PersonId,
+        zone: Option<String>,
+    ) -> Result<(), StoreError> {
+        let change = move |connection: &Connection| {
+            let sql = "UPDATE people SET fixed_zone = ?2 WHERE id = ?1 AND removed_at IS NULL";
+            found(connection.execute(sql, params![id, zone])?, "person")
         };
         self.writer.write(change).await
     }

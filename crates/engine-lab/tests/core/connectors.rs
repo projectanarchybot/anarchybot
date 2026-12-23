@@ -17,9 +17,9 @@ use super::{ENGINES, ask, converse_and_wait, fake, last_text, messages, next_req
 const KEY: &str = "chave-do-conector";
 const VALUE: &str = "v4lue-muito-secreto";
 /// What every agent is offered, before what is given to it.
-const MEMORY: &str = "tools: search_memory read_memory propose_memory read_skill propose_skill things_find things_put things_done things_remove things_undo come_back wait_for page_make page_change";
+const MEMORY: &str = "tools: search_memory read_memory propose_memory read_skill propose_skill things_find things_put things_done things_remove things_undo come_back wait_for page_make page_change plan_show";
 /// And with the two tools of the connector.
-const WITH_CRM: &str = "tools: search_memory read_memory propose_memory read_skill propose_skill things_find things_put things_done things_remove things_undo come_back wait_for page_make page_change crm_say crm_fail";
+const WITH_CRM: &str = "tools: search_memory read_memory propose_memory read_skill propose_skill things_find things_put things_done things_remove things_undo come_back wait_for page_make page_change plan_show crm_say crm_fail";
 
 pub(super) async fn connect(
     team: &Team,
@@ -81,7 +81,12 @@ async fn an_agent_is_offered_the_tools_of_its_connectors_and_each_use_is_judged(
             let what = format!("{engine:?} {way} {autonomy:?}");
 
             let (_, listed, _) = allowing_all(&team, &nina, "tools").await?;
-            assert_eq!(listed, WITH_CRM, "{what}");
+            // One that only reads changes nothing, so it has no plan to show.
+            let offered = match autonomy {
+                Autonomy::Read => WITH_CRM.replace(" plan_show", ""),
+                _ => WITH_CRM.to_owned(),
+            };
+            assert_eq!(listed, offered, "{what}");
 
             let text = r#"tool crm_say {"text":"oi"}"#;
             let (asked, answered, id) = allowing_all(&team, &nina, text).await?;

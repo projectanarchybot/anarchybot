@@ -1,0 +1,11 @@
+<script lang="ts">
+  import Switch from '../../ui/Switch.svelte'
+  import ItemRow from '../ItemRow.svelte'
+
+  type Props = { title: string; help: string; on: boolean; set: (on: boolean) => void }
+  let { title, help, on, set }: Props = $props()
+</script>
+
+<ItemRow {title} detail={help} wrap>
+  {#snippet end()}<Switch aria-label={title} bind:checked={() => on, set} />{/snippet}
+</ItemRow>

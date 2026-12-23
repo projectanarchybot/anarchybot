@@ -240,6 +240,7 @@ impl Inner {
                 quotes: Vec::new(),
                 reactions: Vec::new(),
                 next: None,
+                news: None,
             }),
         });
         self.tell_approval(asked).await;

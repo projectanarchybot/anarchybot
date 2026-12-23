@@ -6,7 +6,7 @@ use rusqlite::{
 };
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de::Error};
 
-use crate::{Adjustment, KeptBriefing, Over, Quote, Reaction, Recalled, StepBrief, Via};
+use crate::{Adjustment, KeptBriefing, News, Over, Quote, Reaction, Recalled, StepBrief, Via};
 
 const LONGEST_ID: usize = 64;
 
@@ -340,6 +340,8 @@ text_enums! {
         Adjust = "adjust",
         /// A flow that asks before its next step.
         Step = "step",
+        /// A plan shown before a long work.
+        Plan = "plan",
     }
     StepStatus {
         Running = "running",
@@ -721,6 +723,9 @@ pub struct Message {
     /// What it suggests the person ask next.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub next: Option<String>,
+    /// Of an answer of a watch, the change that began it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub news: Option<Box<News>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -971,6 +976,25 @@ pub struct Attachment {
     /// How many pages a PDF has, when that can be told.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pages: Option<u32>,
+    /// Of a file a bot made.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub made: Option<MadeFile>,
+}
+
+/// Where a file a bot delivered belongs and where it came from.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MadeFile {
+    /// The answer it was delivered with.
+    pub message: MessageId,
+    /// What it is, in one line.
+    pub detail: String,
+    pub sources: Vec<Site>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Site {
+    pub url: String,
+    pub title: String,
 }
 
 impl Attachment {

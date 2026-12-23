@@ -12,10 +12,11 @@
   import Examples from '../ui/Examples.svelte'
   import DayLine from './DayLine.svelte'
   import { fromExample, ROUTINE_EXAMPLES, SHOWN_EXAMPLES, suited } from './examples'
-  import { planOf } from './plan'
+  import { newWatch, planOf } from './plan'
   import RoutineCards from './RoutineCards.svelte'
   import RoutineForm from './RoutineForm.svelte'
   import Waits from './Waits.svelte'
+  import Watches from './Watches.svelte'
   import { briefWhen } from './words'
 
   type Props = { workspace: Workspace }
@@ -33,6 +34,9 @@
 
   const id = $derived(app.route.page === 'routines' ? app.route.id : undefined)
   const selected = $derived(routines?.list.find((one) => one.id === id))
+  // What is watched has a card of its own.
+  const watches = $derived(routines?.list.filter((one) => one.watch) ?? [])
+  const others = $derived(routines?.list.filter((one) => !one.watch) ?? [])
   const open = $derived(id !== undefined && (id === NEW_ROUTINE_ID || selected !== undefined))
   const examples = $derived(
     ROUTINE_EXAMPLES.slice(0, all ? undefined : SHOWN_EXAMPLES).flatMap(({ key, color, when }) => {
@@ -63,10 +67,12 @@
     void changing.run(async () => (routines = await app.ask({ type: 'putRoutine', routine: { ...planOf(routine), on } })))
   }
 
-  function use(key: string) {
-    example = fromExample(workspace, key as keyof typeof t.routinesPage.examples, newId())
+  function begin(plan: RoutinePlan) {
+    example = plan
     location.hash = routineHref(NEW_ROUTINE_ID)
   }
+
+  const use = (key: string) => begin(fromExample(workspace, key as keyof typeof t.routinesPage.examples, newId()))
 </script>
 
 {#snippet add()}
@@ -79,9 +85,9 @@
     <div class="flex flex-col gap-5">
       {#if changing.failure}<Alert>{changing.failure}</Alert>{/if}
       {#if routines}
-        {#if routines.list.length > 0}
-          <DayLine routines={routines.list} />
-          <RoutineCards routines={routines.list} selected={id} onturn={turn} />
+        {#if others.length > 0}
+          <DayLine routines={others} />
+          <RoutineCards routines={others} selected={id} onturn={turn} />
         {:else}
           <p class="text-muted">{t.routinesPage.none}</p>
         {/if}
@@ -97,6 +103,9 @@
           </section>
         {/if}
         <Waits {workspace} />
+        {#if app.participates || watches.length > 0}
+          <Watches {watches} selected={id} onturn={turn} onadd={() => begin(newWatch(workspace, newId()))} />
+        {/if}
       {/if}
     </div>
   </SectionPage>

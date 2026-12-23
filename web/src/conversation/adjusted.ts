@@ -3,7 +3,7 @@ import { appOf, type AppKey } from '../lib/apps'
 import { capitalized } from '../lib/page-format'
 import { t } from '../lib/page-texts'
 import type { AgentColor, Proposed } from '../lib/protocol'
-import { AGENTS, EMAIL, settingsHref, type SettingsGroup } from '../lib/route'
+import { AGENTS, EMAIL, SETTINGS, settingsHref, type SettingsGroup } from '../lib/route'
 import type { IconName } from '../ui/icons'
 
 const NOTICES = 'notices'
@@ -42,6 +42,7 @@ export function valueOf(setting: string, value: string): string {
     return t.adjust.hours(hour(from), hour(to))
   }
   if (setting === 'calls_me' || setting.endsWith('_bot') || setting === 'routine_time') return value
+  if (setting === 'time_zone' && value !== 'auto') return value.replaceAll('_', ' ')
   return t.adjust.values[value] ?? value
 }
 
@@ -68,10 +69,14 @@ const GROUPS: Record<string, SettingsGroup> = {
   spending: 'limite',
 }
 
+/** What is changed in the cards of the general settings, which are on the page itself. */
+const GENERAL = ['outside_content', 'program', 'restart', 'running', 'bot_defaults']
+
 /** Where only the person changes it, and how that place is named. Absent for what is not of a screen. */
 export function placeOf(setting: string): { href: string; where: string } | undefined {
   if (setting === 'mail_account') return { href: EMAIL, where: t.adjust.inPage(t.adjust.mail) }
   if (setting === 'autonomy') return { href: AGENTS, where: t.adjust.inPage(t.adjust.bots) }
+  if (GENERAL.includes(setting)) return { href: SETTINGS, where: t.adjust.inSettings }
   const group = GROUPS[setting]
   return group && { href: settingsHref(group), where: t.adjust.inSettings }
 }

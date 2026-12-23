@@ -16,6 +16,7 @@ mod offered;
 mod pool;
 mod process;
 mod rpc;
+mod running;
 mod tool;
 mod tool_call;
 
@@ -28,6 +29,7 @@ pub use event::{
 pub use offered::{OfferedTool, ToolReply, text_property, tool_use};
 pub use pool::{ClaudePool, PoolLimits};
 pub use process::{Launch, StderrTail};
+pub use running::{BOT_VARIABLE, Program, programs, stop};
 pub use tool::{ToolOutput, run_tool};
 pub use tool_call::{Action, Decision, Deed, LineChanges, Needs, ToolCall};
 

@@ -4,8 +4,7 @@
   import { SETTINGS_GROUPS } from '../lib/route'
   import { t } from '../lib/page-texts'
   import IconTile from '../ui/IconTile.svelte'
-  import type { IconSource } from '../ui/icons'
-  import { groupLooks, type CardName } from './groups'
+  import { groupLooks, type CardName, type Look } from './groups'
 
   type Props = {
     group: CardName
@@ -19,7 +18,7 @@
   const id = $props.id()
   // The cards that share a screen of a phone keep their names there.
   const alone = $derived(narrow.current && SETTINGS_GROUPS.some((name) => name === group))
-  const look: { icon: IconSource; tone: 'blue' | 'violet' | 'green' | 'orange' } = $derived(groupLooks[group])
+  const look: Look = $derived(groupLooks[group])
 
   function show(card: HTMLElement) {
     if (!wanted || narrow.current) return

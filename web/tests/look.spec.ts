@@ -157,6 +157,27 @@ const installing = async (page: Page) => {
 const tried = async (page: Page) => {
   await tryOwnTool(page, 'Assistente da loja', '/opt/loja/assistente --acp')
 }
+/** The card of what is watched, brought into view under the routines. */
+const watchesShown = async (page: Page) => {
+  await page.getByRole('region', { name: 'De olho' }).scrollIntoViewIfNeeded()
+  await expect(page.getByText('Página da escola. Nada mudou')).toBeVisible()
+}
+const newsShown = async (page: Page) => {
+  await expect(page.getByText('A passagem caiu para R$ 534')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Abrir', exact: true })).toBeVisible()
+}
+const comparisonFile = async (page: Page) => {
+  await atDrawingHour(page)
+  await page.route('**/files/pousadas', (route) => route.fulfill({ contentType: 'text/csv', body: '"Pousada","Preço"\n"Pousada do Sol","R$ 370"\n' }))
+}
+const comparisonOpened = async (page: Page) => {
+  await press(page, 'Abrir')
+  await expect(page.getByRole('cell', { name: 'Pousada do Sol' })).toBeVisible()
+}
+const watching = async (page: Page) => {
+  await press(page, 'Vigiar algo')
+  await expect(page.getByRole('textbox', { name: 'Endereço da página' })).toBeVisible()
+}
 
 /** The app of what is known, once the list and the question beside it are on screen. */
 const aboutLoaded = async (page: Page) => {
@@ -626,6 +647,19 @@ const screens: Screen[] = [
     { ...screen, name: `tablet-${screen.name}`, size: tablet, setup: atDrawingHour },
     { ...screen, name: `celular-${screen.name}`, size: phone, setup: atDrawingHour },
   ]),
+  // What is watched and compared, to be compared with the drawings.
+  ...[
+    { name: 'de-olho', path: '/?scene=watch#/rotinas', prepare: watchesShown },
+    { name: 'quando-muda', path: '/?scene=watch#/conversa/viagem', prepare: newsShown },
+    { name: 'arquivo-aberto', path: '/?scene=watch#/conversa/viagem', setup: comparisonFile, prepare: comparisonOpened },
+    { name: 'vigiar-algo', path: '/?scene=watch#/rotinas', prepare: watching },
+  ].flatMap((screen): Screen[] =>
+    [
+      { ...screen, size: undefined },
+      { ...screen, name: `tablet-${screen.name}`, size: tablet },
+      { ...screen, name: `celular-${screen.name}`, size: phone },
+    ].map((one) => ({ ...one, setup: one.setup ?? atDrawingHour })),
+  ),
   { name: 'rotina-endereco', path: '/?scene=still#/rotinas/site', prepare: opening('Criar novo endereço') },
   { name: 'rotina-segredo', path: '/?scene=still#/rotinas/site', prepare: newAddress },
   { name: 'tablet-rotinas', path: '/?scene=still#/rotinas/testes', size: tablet, prepare: form },
@@ -715,6 +749,18 @@ const screens: Screen[] = [
   ].map((screen): Screen => ({ ...screen, path: '/?scene=still#/configuracoes/avisos', prepare: telegram })),
   { name: 'config-whatsapp', path: '/?scene=still#/configuracoes/avisos', prepare: linkingNumber },
   { name: 'celular-config-whatsapp', path: '/?scene=still#/configuracoes/avisos', size: phone, prepare: linkingNumber },
+  // Tall enough for every card of the general settings, and each of their dialogs.
+  { name: 'config-geral', path: '/?scene=still#/configuracoes', size: { width: 1440, height: 1900 }, prepare: settingsLoaded },
+  { name: 'tablet-config-geral', path: '/?scene=still#/configuracoes', size: { width: tablet.width, height: 2600 }, prepare: settingsLoaded },
+  { name: 'celular-config-geral', path: '/?scene=still#/configuracoes', size: { width: phone.width, height: 4200 }, prepare: settingsLoaded },
+  ...[
+    { name: 'config-reiniciar', prepare: opening('Reiniciar') },
+    { name: 'config-ritmo', prepare: opening('Mudar quantos ao mesmo tempo') },
+    { name: 'config-padrao', prepare: opening('Ver: Mexer em arquivos') },
+  ].flatMap(({ name, prepare }): Screen[] => [
+    { name, path: '/?scene=still#/configuracoes', prepare },
+    { name: `celular-${name}`, path: '/?scene=still#/configuracoes', size: phone, prepare },
+  ]),
   ...voiceScreens(),
   ...callScreens(),
   ...(

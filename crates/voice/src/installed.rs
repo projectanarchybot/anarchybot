@@ -148,7 +148,9 @@ impl Installed {
                 .map_err(|error| match error {
                     DownloadError::Checksum => Failure::Checksum,
                     DownloadError::Write(error) => written(&error),
-                    DownloadError::Network | DownloadError::Cancelled => Failure::Network,
+                    DownloadError::Network | DownloadError::Missing | DownloadError::Cancelled => {
+                        Failure::Network
+                    }
                 })?;
         }
         let folder = self.folder.clone();
