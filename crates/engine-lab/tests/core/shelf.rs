@@ -221,9 +221,10 @@ impl CloudFiles for Drive {
         Ok(b"aluguel".to_vec())
     }
 
-    async fn store(&self, name: &str, content: &[u8]) -> Result<(), CoreError> {
+    async fn store(&self, name: &str, from: &Path) -> Result<(), CoreError> {
+        let content = tokio::fs::read(from).await?;
         if let Ok(mut kept) = self.0.lock() {
-            kept.push((name.to_owned(), content.to_vec()));
+            kept.push((name.to_owned(), content));
         }
         Ok(())
     }

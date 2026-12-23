@@ -2,7 +2,7 @@
 //! each needs is an account only the owner of the server can register, and nothing is sent
 //! outside until then.
 
-use std::future::Future;
+use std::{future::Future, path::Path};
 
 use anarchy_store::{FileId, Item, Sight};
 
@@ -19,11 +19,8 @@ pub struct CloudFile {
 pub trait CloudFiles: Send + Sync {
     fn list(&self) -> impl Future<Output = Result<Vec<CloudFile>, CoreError>> + Send;
     fn fetch(&self, key: &str) -> impl Future<Output = Result<Vec<u8>, CoreError>> + Send;
-    fn store(
-        &self,
-        name: &str,
-        content: &[u8],
-    ) -> impl Future<Output = Result<(), CoreError>> + Send;
+    /// Takes the file from where it is, so that a big one is never whole in memory.
+    fn store(&self, name: &str, from: &Path) -> impl Future<Output = Result<(), CoreError>> + Send;
 }
 
 /// Who makes a picture from words.
@@ -64,8 +61,7 @@ impl Core {
         id: FileId,
     ) -> Result<(), CoreError> {
         let opened = self.file_of(&hand.person, sight, id).await?;
-        let content = tokio::fs::read(&opened.path).await?;
-        cloud.store(&opened.kept.name, &content).await
+        cloud.store(&opened.kept.name, &opened.path).await
     }
 
     /// A picture made of `words`, kept among the documents of the person.
