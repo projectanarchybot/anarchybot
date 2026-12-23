@@ -588,14 +588,13 @@ fn asked(prompt: &str) -> Option<&str> {
     outside(rest)
 }
 
-/// The use of a setting tool asked by somebody other than the owner, whose message comes with
-/// their name around it.
+/// The use of a setting tool asked by somebody other than the owner: the last message told, with
+/// their name around it, after all that they had not read.
 fn setting_asked_by_name(prompt: &str) -> Option<&str> {
-    let (_, told) = prompt
-        .strip_prefix("<message from=\"")?
-        .split_once("\">\n")?;
+    let (_, last) = prompt.rsplit_once("<message from=\"")?;
+    let (name, told) = last.split_once("\">\n")?;
     let (text, _) = told.split_once("\n</message>")?;
-    text.starts_with("tool settings_").then_some(text)
+    (name != "the person" && text.starts_with("tool settings_")).then_some(text)
 }
 
 /// What the first block of outside data in a prompt holds.
