@@ -20,7 +20,7 @@
 <!-- svelte-ignore a11y_no_static_element_interactions (with something to open it is a real button) -->
 <svelte:element
   this={onopen ? 'button' : 'div'}
-  class="flex min-h-15 w-full items-center gap-2.5 rounded-[18px] bg-field py-2 pr-2.5 pl-3.5 text-left"
+  class="flex min-h-15 w-full items-center gap-2 rounded-[18px] bg-field py-2 pr-1.5 pl-3 text-left"
   type={onopen ? 'button' : undefined}
   onclick={onopen}
 >
