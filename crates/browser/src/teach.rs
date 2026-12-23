@@ -213,13 +213,22 @@ impl Recording {
 
     async fn pressed(&mut self, page: &Page, x: f64, y: f64) -> Result<(), BrowserError> {
         self.flush(page).await?;
-        let Some(hit) = page.node_of(format!("{AT_POINT}({x}, {y})")).await? else {
+        let hit = page.node_of(format!("{AT_POINT}({x}, {y})")).await?;
+        let seen = page.evaluate("document.visibilityState + ' ' + innerWidth + ' ' + location.href + ' ' + document.body?.innerHTML.slice(0, 120)".into()).await;
+        tracing::warn!(?hit, ?seen, "PROBE at");
+        let Some(hit) = hit else {
             return Ok(());
         };
         let (dom, _) = page.dom().await?;
         let Some(element) = dom.element(hit).map(Element::control) else {
+            tracing::warn!("PROBE not in the tree");
             return Ok(());
         };
+        tracing::warn!(
+            name = element.name(),
+            typed = element.is_typed_in(),
+            "PROBE element"
+        );
         match element.name() {
             "HTML" | "BODY" => {}
             // Another site's, which cannot be looked into.
