@@ -100,7 +100,15 @@ test('what is read in the middle stays in place while a long answer is written',
       return { id: read.id, at: Math.round(read.getBoundingClientRect().top - edge) }
     })
   await expect.poll(async () => (await top()).id).not.toBe('message-m0')
-  const read = await top()
+  // The rows that came near take their own height a moment later: what is read is where it rests.
+  let read = await top()
+  await expect
+    .poll(async () => {
+      const before = read
+      read = await top()
+      return read.id === before.id && read.at === before.at
+    })
+    .toBe(true)
   server.tell({ type: 'message', conversationId: 'c1', message: { id: 'r1', agentId: 'nina', at: Date.now(), text: '', open: true } })
   server.tell({ type: 'text', conversationId: 'c1', messageId: 'r1', text: TALL })
   server.tell({ type: 'closed', conversationId: 'c1', messageId: 'r1' })
