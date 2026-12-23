@@ -911,7 +911,12 @@ impl Inner {
         if turn.is_some_and(|turn| turn.only_news && turn.joined.is_empty()) {
             offered.push(nothing_new_tool());
         }
-        offered.push(why_tool().rare());
+        // With nothing but what was asked of it, the conversation itself says why.
+        match self.store.has_causes(agent.id.clone()).await {
+            Ok(true) => offered.push(why_tool().rare()),
+            Ok(false) => {}
+            Err(error) => log("could not read what a bot has done", &error),
+        }
         if let Some(turn) = turn {
             match self.store.answered_by_another(turn.id).await {
                 Ok(true) => offered.push(stay_quiet_tool()),

@@ -356,6 +356,25 @@ impl Store {
         self.writer.write(change).await
     }
 
+    /// Whether this bot ever did something that came of more than what was just asked of it:
+    /// a routine, an automation, a change of a thing or something said yes to.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database cannot be read.
+    pub async fn has_causes(&self, agent: AgentId) -> Result<bool, StoreError> {
+        self.read(move |connection| {
+            let sql = "SELECT EXISTS (SELECT 1 FROM routine_runs WHERE agent_id = ?1)
+                OR EXISTS (SELECT 1 FROM approvals WHERE agent_id = ?1)
+                OR EXISTS (SELECT 1 FROM flow_run_steps s JOIN flow_runs f ON f.id = s.run_id
+                    JOIN automations a ON a.id = f.flow_id WHERE s.agent_id = ?1)
+                OR EXISTS (SELECT 1 FROM item_changes
+                    WHERE author = (SELECT name FROM agents WHERE id = ?1))";
+            Ok(connection.query_row(sql, [&agent], |row| row.get(0))?)
+        })
+        .await
+    }
+
     /// Whether another bot already answered what the person last said where this turn answers.
     ///
     /// # Errors

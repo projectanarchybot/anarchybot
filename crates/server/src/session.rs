@@ -660,7 +660,7 @@ impl Session {
                 core.update_agent(agent_id, self.typed(profile)).await?;
             }
             Command::RemoveAgent { agent_id } => core.remove_agent(agent_id).await?,
-            Command::Care(command) => return Ok(care::run(core, &self.who, command).await?),
+            Command::Care(command) => return care::run(core, &self.who, command).await,
             Command::SetDevice { look } => {
                 core.device(self.who.browser.clone(), self.tab.id(), look);
             }
