@@ -4,7 +4,7 @@
   import { COLORS, SHAPES } from '../lib/agents'
   import { nameProblem, type NameProblem } from '../lib/page-agents'
   import { Asking } from '../lib/asking.svelte'
-  import type { AgentColor, AgentShape, ReadyBot } from '../lib/protocol'
+  import type { AgentColor, AgentShape, FirstBot } from '../lib/protocol'
   import { newId } from '../lib/route'
   import { t } from '../lib/page-texts'
   import EngineList from '../engines/EngineList.svelte'
@@ -24,12 +24,12 @@
   let step = $state(1)
   let main = $state<Main>({ name: t.firstUse.mainName, shape: SHAPES[0]!, color: COLORS[0]!, talk: 'warm', callsMe: '' })
   let helpers = $state<Helpers>({ chosen: [], own: undefined })
-  let ready = $state.raw<ReadyBot[]>([])
+  let ready = $state.raw<FirstBot[]>([])
   let nameError = $state<NameProblem>()
   const connected = $derived(app.settings?.engines.some((engine) => engine.account) === true)
 
   app.ask({ type: 'readyBots' }).then(
-    (bots) => (ready = bots),
+    (bots) => (ready = bots.filter((bot) => !bot.later)),
     () => {},
   )
 

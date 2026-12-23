@@ -80,6 +80,18 @@ test('a name nobody has leads to a new agent with it', async ({ page }) => {
   await expect(name(page)).toHaveValue('zeca')
 })
 
+test('a ready bot is made where bots are made, with a first request written', async ({ page }) => {
+  await page.goto('/?scene=still#/agentes/novo')
+  await page.getByRole('button', { name: 'Usar Nico' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Nova conversa' })
+  await expect(dialog.getByRole('textbox', { name: 'O que você precisa' })).toHaveValue('Montar um plano de estudo')
+  await dialog.getByRole('button', { name: 'Cancelar' }).click()
+  // Now in the team, it is not offered again.
+  await page.goto('/?scene=still#/agentes/novo')
+  await expect(page.getByRole('button', { name: 'Usar Lou' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Usar Nico' })).toHaveCount(0)
+})
+
 test('on the phone, the list and the form are one screen each', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/?scene=still#/apps')
