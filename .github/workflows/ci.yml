@@ -123,3 +123,8 @@ jobs:
         if: ${{ !cancelled() }}
         shell: bash
         run: target/release/measure signed-out codex "$(command -v codex)"
+      # A service that only speaks Chat Completions, imitated, answers the real Codex.
+      - name: Codex by a service of the older protocol
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: target/release/measure translate "$(command -v codex)"

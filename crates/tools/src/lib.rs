@@ -19,6 +19,7 @@ mod service;
 mod sse;
 mod telegram;
 pub mod text;
+mod translate;
 mod wall;
 
 pub use anarchy_engine::{OfferedTool, ToolReply};
@@ -45,5 +46,6 @@ pub use telegram::{
     Bot, Button, Incoming, MESSAGE_LIMIT, Press, TELEGRAM_API, TelegramError, Update, fits,
     within_limit,
 };
+pub use translate::Translator;
 pub use wall::Reach;
 pub use wall::is_public;

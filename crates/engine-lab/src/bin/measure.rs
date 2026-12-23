@@ -11,6 +11,7 @@
 //! measure codex <program>                       real turns: first and following
 //! measure tool-search <program> <model>         a "hi" without and with the search for tools
 //! measure signed-out claude|codex <program>     checks the protocol of a real tool, signed out
+//! measure translate <codex>                     the real Codex by a Chat Completions service
 //! ```
 
 #[path = "measure/brief.rs"]
@@ -21,6 +22,8 @@ mod browser;
 mod search;
 #[path = "measure/tool_search.rs"]
 mod tool_search;
+#[path = "measure/translate.rs"]
+mod translate;
 
 use std::{
     hint::black_box,
@@ -69,6 +72,7 @@ async fn main() -> Result<()> {
         ["claude", program, model] => claude(Path::new(program), model).await,
         ["codex", program] => codex(Path::new(program)).await,
         ["tool-search", program, model] => tool_search::run(Path::new(program), model).await,
+        ["translate", program] => translate::run(Path::new(program)).await,
         ["signed-out", "claude", program] => signed_out_claude(Path::new(program)).await,
         ["signed-out", "codex", program] => signed_out_codex(Path::new(program)).await,
         _ => bail!("see the top of measure.rs for the commands"),
