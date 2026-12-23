@@ -685,3 +685,89 @@ impl Book {
         Ok(written.finish().map_err(unwritten)?.into_inner())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use anyhow::{Context, Result};
+
+    use super::*;
+
+    fn packed(parts: &[(&str, &str)]) -> Result<Vec<u8>> {
+        let mut written = ZipWriter::new(Cursor::new(Vec::new()));
+        for (name, content) in parts {
+            written.start_file(*name, SimpleFileOptions::default())?;
+            written.write_all(content.as_bytes())?;
+        }
+        Ok(written.finish()?.into_inner())
+    }
+
+    const TAB: &str = concat!(
+        "<worksheet><sheetData><row r=\"1\"><c r=\"A1\" s=\"0\"><v>1</v></c></row>",
+        "</sheetData><mergeCells><mergeCell ref=\"B1:C2\"/></mergeCells></worksheet>",
+    );
+
+    fn book(extra: &[(&str, &str)]) -> Result<Book> {
+        let mut parts = vec![
+            (
+                WORKBOOK,
+                "<workbook><workbookPr date1904=\"1\"/><sheets><sheet name=\"Um\" r:id=\"r1\"/>\
+                 </sheets></workbook>",
+            ),
+            (
+                RELATIONS,
+                "<Relationships><Relationship Id=\"r1\" Target=\"worksheets/sheet1.xml\"/>\
+                 </Relationships>",
+            ),
+            ("xl/worksheets/sheet1.xml", TAB),
+        ];
+        parts.extend_from_slice(extra);
+        Ok(Book::open(packed(&parts)?)?)
+    }
+
+    fn part_of(bytes: &[u8], name: &str) -> Result<Option<String>> {
+        Ok(part(&mut open(bytes)?, name)?)
+    }
+
+    #[test]
+    fn what_is_not_understood_is_still_there_after_a_change() -> Result<()> {
+        let book = book(&[("xl/charts/chart1.xml", "<chart>kept</chart>")])?;
+        assert!(book.from_1904);
+        assert_eq!(book.grid(0)?.merges.len(), 1);
+
+        let cell = Cell {
+            value: Value::Number(2.0),
+            ..Cell::default()
+        };
+        let done = book.patched(0, (0, 0), Replacement::Cell(&cell))?;
+        assert!(!done.lossy);
+        let chart = part_of(&done.bytes, "xl/charts/chart1.xml")?;
+        assert_eq!(chart.as_deref(), Some("<chart>kept</chart>"));
+        let tab = part_of(&done.bytes, "xl/worksheets/sheet1.xml")?.context("the tab")?;
+        assert!(tab.contains("<v>2</v>") && tab.contains("mergeCell ref=\"B1:C2\""));
+        Ok(())
+    }
+
+    #[test]
+    fn a_macro_is_never_saved_and_the_change_goes_to_a_copy() -> Result<()> {
+        let book = book(&[("xl/vbaProject.bin", "run")])?;
+        assert!(book.has_macros());
+
+        let done = book.patched(0, (0, 0), Replacement::Cell(&Cell::default()))?;
+        assert!(done.lossy);
+        assert_eq!(part_of(&done.bytes, "xl/vbaProject.bin")?, None);
+        Ok(())
+    }
+
+    #[test]
+    fn a_file_that_opens_to_too_much_is_refused_before_it_is_read() -> Result<()> {
+        let mut written = ZipWriter::new(Cursor::new(Vec::new()));
+        written.start_file(WORKBOOK, SimpleFileOptions::default())?;
+        let nothing = vec![0; 1024 * 1024];
+        for _ in 0..=MOST_OPENED / (1024 * 1024) {
+            written.write_all(&nothing)?;
+        }
+        let bytes = written.finish()?.into_inner();
+        assert!(matches!(Book::open(bytes), Err(CoreError::TooBig)));
+        Ok(())
+    }
+}

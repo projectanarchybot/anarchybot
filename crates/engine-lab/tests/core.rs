@@ -52,6 +52,8 @@ mod permissions;
 mod routines;
 #[path = "core/sharing.rs"]
 mod sharing;
+#[path = "core/shelf.rs"]
+mod shelf;
 #[path = "core/skills.rs"]
 mod skills;
 #[path = "core/sources.rs"]
