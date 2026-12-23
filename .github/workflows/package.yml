@@ -234,6 +234,8 @@ jobs:
   server:
     name: Server of one's own on ${{ matrix.system }}
     needs: program
+    # A system GitHub had no machine for does not stop the trying of the others.
+    if: ${{ !cancelled() }}
     strategy:
       fail-fast: false
       matrix:
