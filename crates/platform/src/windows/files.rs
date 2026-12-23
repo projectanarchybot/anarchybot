@@ -96,17 +96,19 @@ pub fn sync_folder_of(_file: &Path) -> io::Result<()> {
 }
 
 /// Holds a folder for one at a time, until what is returned is dropped: another waits. A folder
-/// cannot be locked here, and so a file in it is.
+/// cannot be locked here, and so a file beside it is.
 ///
 /// # Errors
 ///
 /// Fails when that file cannot be opened or locked.
 pub fn lock_folder(folder: &Path) -> io::Result<File> {
+    let mut beside = folder.as_os_str().to_owned();
+    beside.push(".turn");
     let turn = OpenOptions::new()
         .create(true)
         .truncate(false)
         .write(true)
-        .open(folder.join(".turn"))?;
+        .open(beside)?;
     turn.lock()?;
     Ok(turn)
 }

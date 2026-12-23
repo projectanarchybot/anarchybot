@@ -8,7 +8,7 @@ use std::{
 
 use anarchy_core::{CoreError, Event};
 use anarchy_store::{ConversationId, PersonId, StoreError};
-use anyhow::{Context, Result, bail, ensure};
+use anyhow::{Context, Result, ensure};
 use engine_lab::{Team, events_until};
 
 use super::*;

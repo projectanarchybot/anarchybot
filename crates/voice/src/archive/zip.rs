@@ -23,7 +23,7 @@ pub(crate) fn entry(archive: &Path, name: &str, take: Take<'_>) -> io::Result<()
 
 #[cfg(test)]
 mod tests {
-    use std::io::{Read as _, Write as _};
+    use std::io::Write as _;
 
     use anyhow::{Result, ensure};
     use zip::{ZipWriter, write::SimpleFileOptions};

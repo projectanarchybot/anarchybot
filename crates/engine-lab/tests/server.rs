@@ -118,7 +118,7 @@ impl Folders {
     /// Takes away one of the tools.
     fn uninstall(&self, tool: &str) -> std::io::Result<()> {
         let program = self.root.path().join(tool);
-        std::fs::remove_file(program.with_extension(std::env::consts::EXE_EXTENSION))
+        fs::remove_file(program.with_extension(std::env::consts::EXE_EXTENSION))
     }
 
     fn config(&self, ping_every: Duration) -> Config {

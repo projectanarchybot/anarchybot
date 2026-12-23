@@ -221,7 +221,9 @@ async fn a_link_made_beside_the_server_enters_once_and_not_for_long() -> Result<
     // Three minutes go by.
     for kept in fs::read_dir(data.join("links"))? {
         let old = SystemTime::now() - Duration::from_secs(180);
-        fs::File::open(kept?.path())?.set_modified(old)?;
+        // Setting a time takes the right to write, on some systems.
+        let file = fs::File::options().write(true).open(kept?.path())?;
+        file.set_modified(old)?;
     }
     assert_eq!(running.get(&second, &[]).await?.status, 401);
     assert_eq!(running.get("/enter?once=", &[]).await?.status, 401);

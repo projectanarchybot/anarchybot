@@ -13,21 +13,23 @@ sherpa = ["dep:sherpa-onnx"]
 [dependencies]
 anarchy-platform.workspace = true
 anarchy-tools.workspace = true
-flate2.workspace = true
 http-body-util.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sherpa-onnx = { workspace = true, optional = true }
-tar.workspace = true
 thiserror.workspace = true
 tokio = { workspace = true, features = ["io-std", "net"] }
 tokio-util.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 
-# The program of the speaking comes as a zip there.
+# How the program of the speaking is packed for each system.
+[target.'cfg(unix)'.dependencies]
+flate2.workspace = true
+tar.workspace = true
+
 [target.'cfg(windows)'.dependencies]
-zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
+zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 
 [dev-dependencies]
 anyhow.workspace = true
