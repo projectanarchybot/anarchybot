@@ -376,6 +376,12 @@ impl Page {
         // Of any window of this page, shown or not.
         match event.method.as_str() {
             "Fetch.requestPaused" => return self.paused(session, params),
+            "Page.loadEventFired" => {
+                if let Err(error) = self.retitle(session).await {
+                    tracing::debug!(%error, "could not ask what a tab is called");
+                }
+                return;
+            }
             "Page.javascriptDialogOpening" => {
                 if !self.state().tabs.iter().any(|tab| &tab.session == session) {
                     return;

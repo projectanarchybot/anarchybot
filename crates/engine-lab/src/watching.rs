@@ -73,20 +73,45 @@ impl Watching {
         }
     }
 
+    /// The next thing said that is as expected. Other news coming meanwhile does not make the
+    /// wait any longer.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the connection fell, or it does not come.
+    pub async fn until(&mut self, matches: impl Fn(&Value) -> bool) -> Result<Value> {
+        let mut last = Value::Null;
+        let came = timeout(PATIENCE, async {
+            loop {
+                if let Came::Told(told) = self.next().await? {
+                    if matches(&told) {
+                        return anyhow::Ok(told);
+                    }
+                    last = told;
+                }
+            }
+        })
+        .await;
+        came.with_context(|| format!("it did not come; last said: {last}"))?
+    }
+
+    /// The next thing of this kind it says.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the connection fell, or it does not come.
+    pub async fn told(&mut self, kind: &str) -> Result<Value> {
+        self.until(|said| said["type"] == kind).await
+    }
+
     /// The next state that is as expected.
     ///
     /// # Errors
     ///
     /// Fails when the connection fell, or it does not come.
     pub async fn state(&mut self, matches: impl Fn(&Value) -> bool) -> Result<Value> {
-        loop {
-            if let Came::Told(told) = self.next().await?
-                && told["type"] == "state"
-                && matches(&told)
-            {
-                return Ok(told);
-            }
-        }
+        self.until(|told| told["type"] == "state" && matches(told))
+            .await
     }
 
     /// The next picture.

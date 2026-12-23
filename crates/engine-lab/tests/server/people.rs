@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use engine_lab::{Came, Watching};
+use engine_lab::Watching;
 
 use super::*;
 
@@ -106,17 +106,6 @@ async fn each_role_is_refused_what_is_not_its_own() -> Result<()> {
     Ok(())
 }
 
-/// The next thing the socket of a browser says about one kind.
-async fn told(watching: &mut Watching, kind: &str) -> Result<Value> {
-    loop {
-        if let Came::Told(told) = watching.next().await?
-            && told["type"] == kind
-        {
-            return Ok(told);
-        }
-    }
-}
-
 #[tokio::test]
 async fn a_viewer_only_looks_at_a_browser() -> Result<()> {
     let running = Running::start().await?;
@@ -141,12 +130,10 @@ async fn a_viewer_only_looks_at_a_browser() -> Result<()> {
     ];
     for act in acts {
         watching.say(act.clone()).await?;
-        told(&mut watching, "refused")
-            .await
-            .context(act.to_string())?;
+        watching.told("refused").await.context(act.to_string())?;
     }
     watching.say(json!({"type": "read"})).await?;
-    told(&mut watching, "text").await?;
+    watching.told("text").await?;
 
     // Who takes part takes it over, which the viewer sees.
     let cookie = running.joined(&mut owner, "Caio", "member").await?;

@@ -144,10 +144,15 @@ impl Page {
             let stop = !awake.contains(&tab.target);
             if tab.stopped != stop {
                 tab.stopped = stop;
+                let at = Some(tab.session.as_str());
+                // Freezing also hides the window, and going on does not show it again: emulated
+                // focus does, and is dropped first so that it can be hidden.
+                let focus = json!({"enabled": !stop});
+                self.cdp
+                    .tell(at, "Emulation.setFocusEmulationEnabled", focus);
                 let life = if stop { "frozen" } else { "active" };
                 let life = json!({"state": life});
-                self.cdp
-                    .tell(Some(&tab.session), "Page.setWebLifecycleState", life);
+                self.cdp.tell(at, "Page.setWebLifecycleState", life);
             }
         }
     }
@@ -282,22 +287,7 @@ impl Page {
                 entered
             }
             "Target.targetInfoChanged" => {
-                let url = info["url"].as_str().unwrap_or_default();
-                let target = info["targetId"].as_str().unwrap_or_default();
-                let changed = {
-                    let mut state = self.state();
-                    let tab = state.tabs.iter_mut().find(|tab| tab.target == target);
-                    tab.is_some_and(|tab| {
-                        self.running.rule.at(&tab.target, site_of(url).as_deref());
-                        let title = text_of(&info["title"]);
-                        let changed = tab.url != url || tab.title != title;
-                        (tab.url, tab.title) = (url.to_owned(), title);
-                        changed
-                    })
-                };
-                if changed {
-                    self.changed.send_replace(());
-                }
+                self.located(info["targetId"].as_str().unwrap_or_default(), info);
                 Ok(())
             }
             "Target.targetDestroyed" => {
@@ -308,6 +298,41 @@ impl Page {
         };
         if let Err(error) = done {
             tracing::debug!(%error, "could not follow the windows of a page");
+        }
+    }
+
+    /// Asks what a tab is called once it loaded: the browser only says where it went.
+    pub(super) async fn retitle(&self, session: &str) -> Result<(), BrowserError> {
+        let target = {
+            let state = self.state();
+            let tab = state.tabs.iter().find(|tab| tab.session == session);
+            tab.map(|tab| tab.target.clone())
+        };
+        let Some(target) = target else {
+            return Ok(());
+        };
+        let which = json!({"targetId": target});
+        let asked = self.cdp.call(None, "Target.getTargetInfo", which).await?;
+        self.located(&target, &asked["targetInfo"]);
+        Ok(())
+    }
+
+    /// Takes where a tab is and what it is called.
+    fn located(&self, target: &str, info: &Value) {
+        let url = info["url"].as_str().unwrap_or_default();
+        let changed = {
+            let mut state = self.state();
+            let tab = state.tabs.iter_mut().find(|tab| tab.target == target);
+            tab.is_some_and(|tab| {
+                self.running.rule.at(&tab.target, site_of(url).as_deref());
+                let title = text_of(&info["title"]);
+                let changed = tab.url != url || tab.title != title;
+                (tab.url, tab.title) = (url.to_owned(), title);
+                changed
+            })
+        };
+        if changed {
+            self.changed.send_replace(());
         }
     }
 

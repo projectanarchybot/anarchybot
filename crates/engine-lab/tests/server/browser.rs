@@ -1,7 +1,7 @@
 //! The browser of an agent through the whole server: the agent asks to open a page, the person
 //! allows it, watches it, takes it over and gives it back.
 
-use engine_lab::{Browser, Came, Watching, serve_folder};
+use engine_lab::{Browser, serve_folder};
 use tokio::process::Child;
 
 use super::*;
@@ -102,17 +102,6 @@ async fn an_agent_browses_and_the_person_watches_and_takes_over() -> Result<()> 
 const BUTTON: &str = "<title>Orders</title><body style='margin:0'>\
     <button style='width:200px;height:100px' onclick=\"document.title = 'Pressed'\">Greet</button>";
 
-/// The next thing of this kind the browser socket says.
-async fn told(watching: &mut Watching, kind: &str) -> Result<Value> {
-    loop {
-        if let Came::Told(said) = watching.next().await?
-            && said["type"] == kind
-        {
-            return Ok(said);
-        }
-    }
-}
-
 #[tokio::test]
 async fn what_the_person_shows_is_kept_repeated_and_forgotten() -> Result<()> {
     let (running, _site, url) = with_site(BUTTON).await?;
@@ -128,27 +117,27 @@ async fn what_the_person_shows_is_kept_repeated_and_forgotten() -> Result<()> {
     watching.state(|state| state["title"] == "Orders").await?;
 
     watching.say(json!({"type": "teach"})).await?;
-    told(&mut watching, "teaching").await?;
+    watching.told("teaching").await?;
     let press = |kind: &str| {
         json!({"type": "input", "input":
             {"type": "mouse", "kind": kind, "x": 100, "y": 50, "button": "left", "count": 1}})
     };
     watching.say(press("down")).await?;
-    let noted = told(&mut watching, "teaching").await?;
+    let noted = watching.told("teaching").await?;
     assert_eq!(noted["steps"][1]["target"]["name"], "Greet", "{noted}");
     watching.say(press("up")).await?;
     watching.state(|state| state["title"] == "Pressed").await?;
     watching
         .say(json!({"type": "taught", "name": "Greet"}))
         .await?;
-    let learned = told(&mut watching, "learned").await?;
+    let learned = watching.told("learned").await?;
     assert_eq!(learned["learned"][0]["name"], "Greet", "{learned}");
     let id = learned["learned"][0]["id"].clone();
 
     watching.say(json!({"type": "reload"})).await?;
     watching.state(|state| state["title"] == "Orders").await?;
     watching.say(json!({"type": "copy"})).await?;
-    assert_eq!(told(&mut watching, "copied").await?["text"], "");
+    assert_eq!(watching.told("copied").await?["text"], "");
     watching.say(json!({"type": "newTab"})).await?;
     let state = watching
         .state(|state| state["tabs"].as_array().is_some_and(|tabs| tabs.len() == 2))
@@ -165,19 +154,21 @@ async fn what_the_person_shows_is_kept_repeated_and_forgotten() -> Result<()> {
 
     watching.say(json!({"type": "repeat", "id": id})).await?;
     loop {
-        let said = told(&mut watching, "state").await?;
-        if said["title"] == "Pressed" && said["replay"].is_null() {
-            break;
-        }
+        let said = watching
+            .state(|state| {
+                state["replay"]["waiting"]["for"].is_string()
+                    || state["title"] == "Pressed" && state["replay"].is_null()
+            })
+            .await?;
         match said["replay"]["waiting"]["for"].as_str() {
             Some("yes") => watching.say(json!({"type": "allow", "yes": true})).await?,
             Some(_) => bail!("it waits for the person: {said}"),
-            None => {}
+            None => break,
         }
     }
 
     watching.say(json!({"type": "forget", "id": id})).await?;
-    let learned = told(&mut watching, "learned").await?;
+    let learned = watching.told("learned").await?;
     assert_eq!(learned["learned"], json!([]));
     running.server.shutdown().await;
     Ok(())
@@ -233,10 +224,13 @@ async fn where_the_person_is_is_asked_in_their_browser_and_rounded() -> Result<(
         &conversation,
         &tab.done(create(&conversation, &agent, ask)).await?,
     );
-    let asked = |it: &Value| it["requests"][0]["approval"]["kind"] == "location";
-    let workspace = tab.workspace_where(asked).await?;
+    // What is said of the conversation while the request comes is part of it.
+    while tab.workspace["requests"][0]["approval"]["kind"] != "location" {
+        let frame = tab.next().await?;
+        view.take(&conversation, &frame);
+    }
     let share = json!({"type": "shareLocation",
-        "approvalId": workspace["requests"][0]["approval"]["id"],
+        "approvalId": tab.workspace["requests"][0]["approval"]["id"],
         "latitude": -23.55052, "longitude": -46.633308});
     view.take_all(&conversation, &tab.done(share).await?);
     tab.whole(&conversation, &mut view, 2).await?;

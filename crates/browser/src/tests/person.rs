@@ -15,9 +15,9 @@ const SHOP: &str = r#"<title>Shop</title>
 
 const INSIDE: &str = r#"<button onclick="parent.said.textContent = 'inside'">Inside</button>"#;
 
-/// Counts in its title while nothing stops it.
-const TICKING: &str = "<title>0</title><script>\
-    let at = 0; setInterval(() => document.title = ++at, 100)</script>";
+/// Notes that it was stopped.
+const STILL: &str = "<title>Still</title><script>\
+    document.addEventListener('freeze', () => window.froze = 'yes')</script>";
 
 /// A notice with both ways out, which says which one was taken.
 const NOTICE: &str = r#"<title>Notice</title><p id="said">nothing</p>
@@ -35,6 +35,8 @@ const KEEPS: &str = "<title>Keeps</title><script>\
 const SHOWS: &str = "<title>Shows</title><p id=\"said\"></p><script>\
     said.textContent = 'cookies: ' + document.cookie</script>";
 
+const VISIBILITY: &str = "document.visibilityState";
+
 async fn shop() -> Result<Ground> {
     let router = Router::new()
         .route("/", get(|| async { Html(SHOP) }))
@@ -43,7 +45,7 @@ async fn shop() -> Result<Ground> {
             "/next",
             get(|| async { Html("<title>Next</title><p>Second page</p>") }),
         )
-        .route("/ticking", get(|| async { Html(TICKING) }))
+        .route("/still", get(|| async { Html(STILL) }))
         .route("/notice", get(|| async { Html(NOTICE) }))
         .route("/accept", get(|| async { Html(ONLY_ACCEPT) }))
         .route("/keeps", get(|| async { Html(KEEPS) }))
@@ -182,20 +184,22 @@ async fn tabs_are_listed_frozen_when_unseen_and_the_bot_keeps_its_own() -> Resul
 
     assert!(viewer.new_tab().await?);
     viewer.next().await;
-    viewer.go(&ground.url("/ticking")).await?;
+    viewer.go(&ground.url("/still")).await?;
     sleep(Duration::from_secs(1)).await;
     // A third: the second is seen by nobody and is not the one the bot works in.
     assert!(viewer.new_tab().await?);
     viewer.next().await;
     sleep(Duration::from_millis(500)).await;
-    let ticked = view_of(&ground).await.tabs[1].title.clone();
-    assert!(ticked.parse::<u32>().is_ok_and(|at| at > 0), "{ticked}");
-    sleep(Duration::from_millis(2500)).await;
-    assert_eq!(view_of(&ground).await.tabs[1].title, ticked);
-
     let tabs = view_of(&ground).await.tabs;
     let shown: Vec<_> = tabs.iter().map(|tab| tab.shown).collect();
     assert_eq!(shown, [false, false, true]);
+    assert_eq!(tabs[1].title, "Still");
+
+    // It was stopped, and is going again once it is shown.
+    viewer.switch_tab(&tabs[1].id).await?;
+    sleep(Duration::from_millis(500)).await;
+    assert_eq!(run_script(&ground, "window.froze ?? 'no'").await?, "yes");
+    assert_eq!(run_script(&ground, VISIBILITY).await?, "visible");
     viewer.close_tab(&tabs[1].id).await?;
     assert_eq!(view_of(&ground).await.tabs.len(), 2);
 
@@ -208,6 +212,33 @@ async fn tabs_are_listed_frozen_when_unseen_and_the_bot_keeps_its_own() -> Resul
     viewer.give_back();
     assert!(ground.read("nina").await?.contains("Other window"));
     assert!(view_of(&ground).await.tabs[0].shown);
+    ground.browsers.shutdown().await;
+    Ok(())
+}
+
+/// A turn that ends with nobody looking stops all of it: whoever comes next finds it going.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_page_that_rested_goes_on_for_the_bot_and_for_the_person() -> Result<()> {
+    let ground = shop().await?;
+    let page = ground.open("nina", "/").await?;
+    let window = ground.browsers.window("with-nina");
+
+    window.rest("nina");
+    sleep(Duration::from_millis(500)).await;
+    let add = Request::Click {
+        r#ref: mark(&page, "\"Add\"")?,
+    };
+    let done = ground.run("nina", add).await;
+    assert!(done.page.context("no reading")?.contains("bread"));
+    assert_eq!(run_script(&ground, VISIBILITY).await?, "visible");
+
+    window.rest("nina");
+    sleep(Duration::from_millis(500)).await;
+    let mut viewer = looking(&ground).await;
+    viewer.take_over();
+    press(&ground, &mut viewer, &["li:nth-child(2) button"]).await?;
+    assert_eq!(run_script(&ground, "said.textContent").await?, "milk");
+    assert_eq!(run_script(&ground, VISIBILITY).await?, "visible");
     ground.browsers.shutdown().await;
     Ok(())
 }
