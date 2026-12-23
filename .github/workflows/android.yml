@@ -141,13 +141,15 @@ jobs:
           profile: pixel_6
           disable-animations: true
           script: android/ci/emulator flows
+      # The system without Google's services, which work by themselves just after it starts and would
+      # be measured together with the app.
       - name: Profile and measures
         if: ${{ !cancelled() && env.MEASURE_CODE != '' }}
         timeout-minutes: 40
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
           api-level: 34
-          target: google_apis
+          target: default
           arch: x86_64
           profile: pixel_6
           # All the machine has: a phone has more than the two the emulator takes by itself.

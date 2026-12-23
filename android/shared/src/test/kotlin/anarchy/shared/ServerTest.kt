@@ -80,7 +80,7 @@ class ServerTest {
             ?.trim()
 
     @Test
-    fun theAppTalksWithTheRealServer() =
+    fun theAppTalksWithTheRealServer(): Unit =
         runBlocking {
             val address = addressOf(requireNotNull(System.getenv("ANARCHY_ORIGIN")) { "set ANARCHY_ORIGIN" }) as Address.Good
             val code = requireNotNull(System.getenv("ANARCHY_CODE")) { "set ANARCHY_CODE" }
