@@ -127,7 +127,7 @@ impl CliProcess {
 
         let (stdin, stdout, stderr) = tree
             .take_pipes()
-            .ok_or_else(|| spawn_error(std::io::Error::other("a pipe is missing")))?;
+            .ok_or_else(|| spawn_error(io::Error::other("a pipe is missing")))?;
         Ok(Self {
             tree,
             stderr: StderrTail::start(stderr),

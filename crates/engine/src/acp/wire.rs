@@ -9,7 +9,7 @@ use serde_json::{Value, value::RawValue};
 /// The version of the protocol spoken here.
 pub(super) const VERSION: u64 = 1;
 /// What a tool answers when it wants to be signed in first.
-pub(super) const AUTH_REQUIRED: i64 = -32000;
+pub const AUTH_REQUIRED: i64 = -32000;
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]

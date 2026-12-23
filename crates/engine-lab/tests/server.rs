@@ -44,6 +44,8 @@ mod skills;
 mod team;
 #[path = "server/terminal.rs"]
 mod terminal;
+#[path = "server/tools.rs"]
+mod tools;
 
 use std::{
     collections::HashMap,

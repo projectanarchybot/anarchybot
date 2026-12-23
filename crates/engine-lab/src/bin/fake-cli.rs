@@ -1,6 +1,7 @@
 //! Imitates the parts of Claude Code and Codex that the engine relies on.
 //!
-//! It runs as Codex when started with `app-server`, and as Claude Code otherwise. The first word
+//! It runs as Codex when started with `app-server`, as a tool of the Agent Client Protocol
+//! when started with `acp`, and as Claude Code otherwise. The first word
 //! of the prompt picks what the turn does; see [`Turn::run`]. It also answers for the version and
 //! the account, which is kept in a file in the folder of the account when one is given, and next
 //! to the program it was started as otherwise.
@@ -20,7 +21,10 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
-use engine_lab::{FOR_EVER, LOST_SESSIONS, RECORD_STARTS, TRIES_MORE, unix_nanos};
+use anarchy_engine::acp::{BRIDGE_COMMAND, tools_bridge};
+use engine_lab::{
+    FOR_EVER, LOST_SESSIONS, RECORD_STARTS, TRIES_MORE, fake_acp, unix_nanos, without_the_day,
+};
 use serde_json::{Value, json};
 
 fn main() -> io::Result<()> {
@@ -60,6 +64,12 @@ fn main() -> io::Result<()> {
             fs::write(account(variable), "")?;
         }
         ["app-server", ..] => return codex(),
+        ["acp", words @ ..] => fake_acp::run(words),
+        // The fake also carries our tools for the server, where a test has one.
+        [BRIDGE_COMMAND] => {
+            let mut runtime = tokio::runtime::Builder::new_current_thread();
+            return runtime.enable_all().build()?.block_on(tools_bridge());
+        }
         // What a turn leaves behind: a program that goes on by itself.
         ["linger"] => thread::sleep(Duration::from_secs(300)),
         _ => return claude(),
@@ -128,13 +138,6 @@ fn told(said: &mpsc::Receiver<Told>, stop: &AtomicBool) -> Option<Told> {
         }
     }
     None
-}
-
-/// What it was asked, and apart from it what ends every turn: the day, which begins with the time
-/// no test can know.
-fn without_the_day(prompt: &str) -> (&str, &str) {
-    let day = prompt.rsplit_once("\n\n[Now for the person: ");
-    day.unwrap_or((prompt, ""))
 }
 
 /// Tells one use of a tool from another, in the whole process.
