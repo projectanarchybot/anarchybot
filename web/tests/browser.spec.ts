@@ -195,7 +195,7 @@ test('a piece of the screen is chosen and attached', async ({ page }) => {
   const problems = problemsOf(page)
   await page.addInitScript(sharedScreen, false)
   await page.goto('/?scene=still#/conversa/pix')
-  await page.getByRole('button', { name: 'Anexar arquivo' }).click()
+  await page.getByRole('button', { name: 'Anexar arquivo' }).first().click()
   await page.getByRole('button', { name: 'Pedaço da tela' }).click()
   const dialog = page.getByRole('dialog', { name: 'Mostrar um pedaço da tela' })
   await dialog.getByRole('button', { name: 'Usar' }).click()
@@ -207,7 +207,7 @@ test('a piece of the screen is chosen and attached', async ({ page }) => {
 test('a screen that may not be seen is said', async ({ page }) => {
   await page.addInitScript(sharedScreen, true)
   await page.goto('/?scene=still#/conversa/pix')
-  await page.getByRole('button', { name: 'Anexar arquivo' }).click()
+  await page.getByRole('button', { name: 'Anexar arquivo' }).first().click()
   await page.getByRole('button', { name: 'Pedaço da tela' }).click()
   await expect(page.getByRole('alert')).toContainText('O navegador não deixou ver a tela.')
   await page.getByRole('button', { name: 'Cancelar' }).click()
