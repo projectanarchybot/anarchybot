@@ -435,8 +435,8 @@ impl Authority {
             .env("PEBBLE_VA_NOSLEEP", "1")
             .env("PEBBLE_WFE_NONCEREJECT", "0")
             .env("PEBBLE_AUTHZREUSE", "0")
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
+            .stdout(Stdio::inherit())
+            .stderr(Stdio::inherit())
             .kill_on_drop(true)
             .spawn()?;
         let until = Instant::now() + PATIENCE;
@@ -457,7 +457,7 @@ impl Authority {
         let answer = exchange_over(stream, &host, "GET", "/roots/0", &[], b"").await?;
         let start = answer.body.find("-----BEGIN").context("no certificate")?;
         Ok(CertificateDer::from_pem_slice(
-            answer.body[start..].as_bytes(),
+            &answer.body.as_bytes()[start..],
         )?)
     }
 }

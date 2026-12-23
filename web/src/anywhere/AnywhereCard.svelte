@@ -69,7 +69,8 @@
   <Button class="h-11 px-4" onclick={press}>{t.places.see}</Button>
 {/snippet}
 
-<SettingsCard group="lugar" {wanted}>
+<!-- Shown once it has its size, or the bottom of it stays out of sight. -->
+<SettingsCard group="lugar" wanted={wanted && (places !== undefined || asking.failure !== undefined)}>
   {#if asking.failure && open !== 'on' && open !== 'off'}<Alert>{asking.failure}</Alert>{/if}
   {#if !places || !network}
     {#if asking.busy}<Spinner label={t.settingsPage.loading} />{/if}
@@ -113,9 +114,9 @@
       {/if}
     </ul>
     {#if network.on || places.own}
-      <div class="flex gap-2">
-        <Button class="h-11 min-w-0 flex-1 px-4" onclick={() => (open = 'pair')}>{t.places.pair}</Button>
-        {#if network.on}<Button look="quiet" class="h-11 px-3" onclick={turnOff}>{t.places.turnOff}</Button>{/if}
+      <div class="flex flex-wrap gap-2">
+        <Button class="h-11 flex-1 px-4 whitespace-nowrap" onclick={() => (open = 'pair')}>{t.places.pair}</Button>
+        {#if network.on}<Button look="quiet" class="ml-auto h-11 px-3" onclick={turnOff}>{t.places.turnOff}</Button>{/if}
       </div>
     {/if}
     {#if trouble || lock}
