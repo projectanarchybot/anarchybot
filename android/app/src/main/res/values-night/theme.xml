@@ -1,0 +1,6 @@
+<resources>
+    <color name="first_window">#08090a</color>
+    <style name="Theme.Anarchy" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/first_window</item>
+    </style>
+</resources>

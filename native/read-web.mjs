@@ -1,0 +1,212 @@
+// Reads the sources of the web into a shape that says nothing of any system.
+
+import { readFileSync } from 'node:fs'
+import { createRequire, registerHooks, stripTypeScriptTypes } from 'node:module'
+
+const WEB = new URL('../web/', import.meta.url)
+// The parser Svelte reads with: the TypeScript of the web has none to give from JavaScript.
+const { parse } = createRequire(new URL('package.json', WEB))('acorn')
+const parsed = (source) => parse(source, { ecmaVersion: 'latest', sourceType: 'module', preserveParens: true })
+
+// The files of the web import each other without the ending of the name.
+registerHooks({
+  resolve(specifier, context, next) {
+    try {
+      return next(specifier, context)
+    } catch (error) {
+      if (specifier.startsWith('.')) return next(`${specifier}.ts`, context)
+      throw error
+    }
+  },
+})
+
+const read = (path) => readFileSync(new URL(path, WEB), 'utf8')
+const load = (path) => import(new URL(path, WEB))
+
+/** What the apps say. A path takes everything under it. */
+const SAID = [
+  'language', 'yesterday', 'today', 'back', 'remove', 'you', 'owner', 'ask', 'attach', 'send', 'settings', 'sections',
+  'waitingForYou', 'openSearch', 'conversations', 'yourBots', 'createBot', 'groupsTitle', 'olderSubjects', 'mayISend',
+  'apps', 'botState', 'agentState', 'askedBy', 'insteadOf', 'fromRoutine', 'fromApp', 'stepsDone', 'stepStatus', 'step',
+  'requestNames', 'pill', 'refusal', 'notDelivered', 'atTime', 'onDay', 'loadingOlder', 'onlyReading',
+  'conversationMenu', 'enter', 'homePage', 'requests', 'themes', 'settingsPage.groups', 'people.roles', 'form.name',
+  'form.does', 'form.newAgent', 'attachments', 'authorize', 'authorizeAlways', 'authorizeTurn', 'sendingAnswer',
+  'refuse', 'answers', 'goOn', 'stopHere', 'wants', 'appsPage.work', 'appsPage.note', 'appsPage.search', 'appsPage.tip',
+  'appNotes', 'form.shape', 'form.color', 'form.shapes', 'form.colors', 'unreachable', 'sayNow', 'sayAfter',
+  'newConversation', 'askMe', 'readBy', 'cancel', 'close', 'copy', 'copied', 'toEnd', 'emptyTitle', 'notStarted', 'tomorrow', 'app',
+]
+/** Looked up by a name that comes from the server, so they stay tables. */
+const TABLES = ['requestNames', 'stepStatus', 'step', 'botState', 'agentState', 'refusal', 'appNotes', 'answers', 'themes', 'people.roles', 'form.shapes', 'form.colors', 'apps', 'settingsPage.groups']
+
+async function readWords(language) {
+  const first = (await load(`src/lib/words/${language}.ts`)).default
+  const pages = (await load(`src/lib/words/pages/${language}.ts`)).default
+  const app = (await load(`src/lib/words/app/${language}.ts`)).default
+  return { ...first, ...pages, app }
+}
+
+const at = (words, path) => path.split('.').reduce((held, key) => held?.[key], words)
+
+/** Every word as `name`, `kind` and what it holds. */
+function flatten(words) {
+  const found = new Map()
+  const add = (path, value) => {
+    const name = path.replaceAll('.', '_')
+    if (TABLES.includes(path)) found.set(name, { kind: 'table', value })
+    else if (typeof value === 'string') found.set(name, { kind: 'text', value })
+    else if (typeof value === 'function') found.set(name, { kind: 'formula', ...formula(value, name) })
+    else if (Array.isArray(value)) found.set(name, { kind: 'list', value })
+    else if (value && typeof value === 'object') for (const [key, under] of Object.entries(value)) add(`${path}.${key}`, under)
+    else throw new Error(`no word at ${path}`)
+  }
+  for (const path of SAID) add(path, at(words, path))
+  return found
+}
+
+/** A function of the words, as a tree of the few things such functions do. Its types are already gone. */
+function formula(written, name) {
+  const source = `const f = ${written.toString()}`
+  const fail = (node) => {
+    throw new Error(`${name}: cannot carry to an app: ${source.slice(node.start, node.end)}`)
+  }
+  const expression = (node) => {
+    switch (node.type) {
+      case 'Literal':
+        return typeof node.value === 'string' ? { text: node.value } : { number: node.raw }
+      case 'Identifier':
+        return { name: node.name }
+      case 'ParenthesizedExpression':
+        return { group: expression(node.expression) }
+      case 'TemplateLiteral': {
+        const parts = node.quasis.flatMap((quasi, at) => {
+          const after = node.expressions[at]
+          return after ? [{ text: quasi.value.cooked }, { show: expression(after) }] : [{ text: quasi.value.cooked }]
+        })
+        return { join: parts.filter((part) => part.text !== '') }
+      }
+      case 'ConditionalExpression':
+        return { if: expression(node.test), then: expression(node.consequent), else: expression(node.alternate) }
+      case 'BinaryExpression':
+      case 'LogicalExpression':
+        return { op: node.operator, left: expression(node.left), right: expression(node.right) }
+      case 'MemberExpression':
+        if (node.computed && node.object.type === 'ArrayExpression') {
+          return { pick: node.object.elements.map(expression), at: expression(node.property) }
+        }
+        return fail(node)
+      case 'CallExpression': {
+        const { callee } = node
+        const args = node.arguments.map(expression)
+        const called = source.slice(callee.start, callee.end)
+        if (called === 'String') return { show: args[0] }
+        if (called === 'Math.round') return { round: args[0] }
+        if (callee.type === 'MemberExpression' && callee.property.name === 'toLowerCase') return { lower: expression(callee.object) }
+        if (callee.type === 'Identifier') return { call: called, args }
+        return fail(node)
+      }
+      default:
+        return fail(node)
+    }
+  }
+  const parameters = (arrow) => arrow.params.map((one) => ({ name: one.name, type: typeOf(one.name) }))
+  const statements = (body) => {
+    if (body.type !== 'BlockStatement') return [{ give: expression(body) }]
+    return body.body.flatMap((statement) => {
+      if (statement.type === 'ReturnStatement') return [{ give: expression(statement.argument) }]
+      if (statement.type === 'IfStatement' && statement.consequent.type === 'ReturnStatement') {
+        return [{ giveIf: expression(statement.test), give: expression(statement.consequent.argument) }]
+      }
+      if (statement.type === 'VariableDeclaration') {
+        return statement.declarations.map((one) =>
+          one.init.type === 'ArrowFunctionExpression'
+            ? { fun: one.id.name, parameters: parameters(one.init), body: statements(one.init.body) }
+            : { let: one.id.name, value: expression(one.init) },
+        )
+      }
+      return fail(statement)
+    })
+  }
+  const arrow = parsed(source).body[0].declarations[0].init
+  return { parameters: parameters(arrow), body: statements(arrow.body) }
+}
+
+/** Built code no longer says the types: the name of the parameter does. */
+const NUMBERS = new Set(['n', 'seconds', 'minutes', 'hour', 'working', 'waiting', 'days', 'pages', 'routines', 'inDays', 'added', 'removed', 'helpers', 'step', 'bytes', 'done', 'total', 'left'])
+const typeOf = (name) => (NUMBERS.has(name) ? 'number' : 'string')
+
+/** The colours and the sizes of the letters of the web. */
+function readColors() {
+  const css = read('src/app.css')
+  const block = css.slice(css.indexOf(':root,\n.always-dark {'), css.indexOf('/* What is drawn dark in both themes'))
+  const light = {}
+  const dark = {}
+  for (const [, name, value] of block.matchAll(/--([a-z-]+):\s*(light-dark\(([^)]*)\)|#[0-9a-f]+);/g)) {
+    const both = value.startsWith('#') ? [value, value] : value.slice('light-dark('.length, -1).split(',').map((one) => one.trim())
+    ;[light[name], dark[name]] = both
+  }
+  const sizes = {}
+  for (const [, size, font, line] of css.matchAll(/--text-(\d+): calc\(([\d.]+)px[^\n]*\n\s*--text-\d+--line-height: calc\(([\d.]+)px/g)) {
+    sizes[size] = { font: +font, line: +line }
+  }
+  return { light, dark, sizes }
+}
+
+/** The script of a Svelte component, run for the names asked of it. */
+function fromComponent(path, names) {
+  const script = /<script module lang="ts">([\s\S]*?)<\/script>/.exec(read(path))[1]
+  const js = stripTypeScriptTypes(script.replace(/^\s*import .*$/gm, ''))
+  return new Function(`${js.replace(/^export .*$/gm, '')}\nreturn { ${names.join(', ')} }`)()
+}
+
+/** Each drawing of an icon, cut in the parts that take colours of their own. */
+async function readIcons() {
+  const { icons } = await load('src/ui/icons.ts')
+  const { more } = await load('src/ui/moreIcons.ts')
+  const all = { ...icons }
+  for (const [name, one] of Object.entries(more)) all[name] = one.svg
+  return Object.fromEntries(
+    Object.entries(all).map(([name, svg]) => {
+      if (svg.includes('class="sign"')) return [name, { sign: /<path d="([^"]*)"/.exec(svg)[1] }]
+      // The first path has no class and holds the parts that stand apart.
+      const part = (of) => new RegExp(`<path${of && ` class="${of}"`} d="([^"]*)"`)
+      return [name, { parts: part('').exec(svg)[1], body: part('body').exec(svg)[1], piece: part('piece').exec(svg)[1], mark: part('mark').exec(svg)[1] }]
+    }),
+  )
+}
+
+/** The circles of a mark drawn as an svg. */
+function circles(svg) {
+  return [...svg.matchAll(/<circle([^>]*)\/>/g)].map(([, attributes]) => {
+    const get = (name) => new RegExp(`\\b${name}="([^"]*)"`).exec(attributes)?.[1]
+    return {
+      x: +get('cx'),
+      y: +get('cy'),
+      r: +get('r'),
+      stroke: get('stroke') ? +get('stroke-width') : 0,
+      color: get('class')?.replace('fill-', '') ?? get('fill') ?? 'ink',
+      strokeColor: get('stroke'),
+    }
+  })
+}
+
+export async function readWeb() {
+  const [pt, en] = await Promise.all([readWords('pt'), readWords('en')])
+  const words = { pt: Object.fromEntries(flatten(pt)), en: Object.fromEntries(flatten(en)) }
+  const missing = Object.keys(words.pt).filter((name) => !(name in words.en))
+  if (missing.length > 0) throw new Error(`said in one language only: ${missing.join(', ')}`)
+
+  const { BODIES, EYES } = fromComponent('src/ui/Bot.svelte', ['BODIES', 'EYES'])
+  const { apps } = await load('src/lib/apps.ts')
+  const launcher = read('public/icon.svg')
+  const tokens = {
+    ...readColors(),
+    icons: await readIcons(),
+    bodies: BODIES,
+    eyes: EYES,
+    logo: circles(read('src/ui/Logo.svelte')),
+    launcher: { circles: circles(launcher), background: /<rect[^>]*fill="(#[0-9a-f]+)"/.exec(launcher)[1] },
+    apps: apps.map(({ key, icon, color, group }) => ({ key, icon, color, group })),
+  }
+  return { words, tokens }
+}
+

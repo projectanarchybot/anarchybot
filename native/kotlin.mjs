@@ -1,0 +1,221 @@
+// Writes what Android reads, out of the neutral shape of `read-web.mjs`.
+
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+
+const PACKAGE = 'anarchy.shared.generated'
+const HEADER = `// Made from the web by native/from-web.mjs. Never edit it here.\n@file:Suppress("ktlint", "REDUNDANT_CALL_OF_CONVERSION_METHOD")\n\npackage ${PACKAGE}\n\n`
+
+const text = (value) => JSON.stringify(value).replaceAll('$', '\\$')
+const list = (values) => `listOf(${values.map(text).join(', ')})`
+
+const KOTLIN_TYPES = { string: 'String', number: 'Int' }
+
+// A name of the web may be a word of Kotlin, which takes it only between backticks.
+const KEYWORDS = new Set(
+  'as break class continue do else false for fun if in interface is null object package return super this throw true try typealias typeof val var when while'.split(' '),
+)
+const id = (name) => (KEYWORDS.has(name) ? `\`${name}\`` : name)
+
+/** The Kotlin of a formula. `types` knows what each name holds, since Kotlin does not take a text for a yes. */
+function formulaBody({ parameters, body }, types) {
+  const held = new Map(types)
+  for (const one of parameters) held.set(one.name, one.type)
+
+  const kindOf = (node) => {
+    if ('text' in node || 'join' in node || 'show' in node || 'lower' in node) return 'string'
+    if ('number' in node || 'round' in node) return 'number'
+    if ('name' in node) return held.get(node.name) ?? 'string'
+    if ('group' in node) return kindOf(node.group)
+    if ('if' in node) return kindOf(node.then)
+    if ('pick' in node || 'call' in node) return 'string'
+    if (['===', '!==', '<', '>', '<=', '>='].includes(node.op)) return 'boolean'
+    if (node.op === '+') return kindOf(node.left) === 'number' && kindOf(node.right) === 'number' ? 'number' : 'string'
+    if (node.op === '-' || node.op === '*' || node.op === '/') return 'number'
+    return kindOf(node.right)
+  }
+
+  const truth = (node) => {
+    const kind = kindOf(node)
+    if (kind === 'boolean') return expression(node)
+    return kind === 'string' ? `(${expression(node)}).isNotEmpty()` : `(${expression(node)}) != 0`
+  }
+
+  const expression = (node) => {
+    if ('text' in node) return text(node.text)
+    if ('number' in node) return node.number
+    if ('name' in node) return id(node.name)
+    if ('group' in node) return `(${expression(node.group)})`
+    if ('join' in node) return node.join.length === 0 ? '""' : `("" + ${node.join.map(expression).join(' + ')})`
+    if ('show' in node) return `(${expression(node.show)}).toString()`
+    if ('round' in node) return `Math.round((${expression(node.round)}).toDouble()).toInt()`
+    if ('lower' in node) return `(${expression(node.lower)}).lowercase()`
+    if ('if' in node) return `(if (${truth(node.if)}) ${expression(node.then)} else ${expression(node.else)})`
+    if ('pick' in node) return `listOf(${node.pick.map(expression).join(', ')}).getOrNull(${expression(node.at)})`
+    if ('call' in node) return `${id(node.call)}(${node.args.map(expression).join(', ')})`
+    const { op, left, right } = node
+    if (op === '&&' && kindOf(left) === 'string') return `(if (${truth(left)}) ${expression(right)} else "")`
+    if (op === '||' && kindOf(left) === 'string') return `(${expression(left)}).ifEmpty { ${expression(right)} }`
+    const kotlin = { '===': '==', '!==': '!=', '??': '?:' }[op] ?? op
+    const space = op === '??' || op === '&&' || op === '||'
+    return space ? `(${expression(left)} ${kotlin} ${expression(right)})` : `${expression(left)} ${kotlin} ${expression(right)}`
+  }
+
+  const statement = (one) => {
+    if ('giveIf' in one) return `if (${truth(one.giveIf)}) return ${expression(one.give)}`
+    if ('give' in one) return `return ${expression(one.give)}`
+    if ('let' in one) {
+      held.set(one.let, kindOf(one.value))
+      return `val ${id(one.let)} = ${expression(one.value)}`
+    }
+    const takes = one.parameters.map((each) => `${id(each.name)}: ${KOTLIN_TYPES[each.type]}`).join(', ')
+    return `fun ${id(one.fun)}(${takes}): String {\n${formulaBody(one, held)}\n}`
+  }
+  return body.map(statement).join('\n')
+}
+
+function signature(name, word) {
+  if (word.kind === 'text') return `val ${name}: String`
+  if (word.kind === 'list') return `val ${name}: List<String>`
+  if (word.kind === 'table') {
+    const lists = Object.values(word.value).some(Array.isArray)
+    return `val ${name}: Map<String, ${lists ? 'List<String>' : 'String'}>`
+  }
+  return `fun ${name}(${word.parameters.map((one) => `${id(one.name)}: ${KOTLIN_TYPES[one.type]}`).join(', ')}): String`
+}
+
+function definition(name, word) {
+  const head = `override ${signature(name, word)}`
+  if (word.kind === 'text') return `${head} = ${text(word.value)}`
+  if (word.kind === 'list') return `${head} = ${list(word.value)}`
+  if (word.kind === 'table') {
+    const entries = Object.entries(word.value).map(([key, value]) => `${text(key)} to ${Array.isArray(value) ? list(value) : text(value)}`)
+    return `${head} = mapOf(${entries.join(', ')})`
+  }
+  return `${head} {\n${formulaBody(word, [])}\n}`
+}
+
+function words({ pt, en }) {
+  const contract = Object.entries(pt).map(([name, word]) => `    ${signature(name, word)}`)
+  const language = (object, said) =>
+    `object ${object} : Words {\n${Object.entries(said)
+      .map(([name, word]) => definition(name, word))
+      .join('\n\n')}\n}\n`
+  return `${HEADER}interface Words {\n${contract.join('\n')}\n}\n\n${language('PtWords', pt)}\n${language('EnWords', en)}`
+}
+
+const camel = (name) => name.replace(/-(\w)/g, (_, letter) => letter.toUpperCase())
+const color = (value) => `Color(0x${value.length === 9 ? value.slice(7) + value.slice(1, 7) : `ff${value.slice(1)}`})`
+
+function colors({ light, dark, sizes }) {
+  const names = Object.keys(light)
+  const palette = (name, held) => `val ${name} = Palette(\n${names.map((one) => `    ${camel(one)} = ${color(held[one])},`).join('\n')}\n)\n`
+  const letters = Object.entries(sizes).map(([size, { font, line }]) => `    val s${size} = LetterSize(${font}f, ${line}f)`)
+  return `${HEADER}import androidx.compose.ui.graphics.Color
+
+class Palette(
+${names.map((one) => `    val ${camel(one)}: Color,`).join('\n')}
+)
+
+${palette('LightPalette', light)}
+${palette('DarkPalette', dark)}
+/** In sp, so that the letters of the system make them larger. */
+class LetterSize(val font: Float, val line: Float)
+
+object LetterSizes {
+${letters.join('\n')}
+}
+`
+}
+
+const art = (one) => (one.sign === undefined ? `Art(parts = ${text(one.parts)}, body = ${text(one.body)}, piece = ${text(one.piece)}, mark = ${text(one.mark)})` : `Art(sign = ${text(one.sign)})`)
+
+function drawings({ icons, bodies, eyes, logo, apps }) {
+  const eye = ([state, one]) =>
+    `    ${text(state)} to Eyes(${text(one.d)}, ${color(one.color.length === 4 ? `#${[...one.color.slice(1)].map((c) => c + c).join('')}` : one.color)}, ${one.width ?? 0}f, ${one.least === true})`
+  return `${HEADER}import androidx.compose.ui.graphics.Color
+
+/** An icon on a grid of 40: a sign is a thick line, an object a body with one dark piece. */
+class Art(val sign: String? = null, val parts: String = "", val body: String = "", val piece: String = "", val mark: String = "")
+
+object Icons {
+${Object.entries(icons)
+  .map(([name, one]) => `    val ${id(name)} = ${art(one)}`)
+  .join('\n')}
+}
+
+class Eyes(val path: String, val color: Color, val width: Float, val least: Boolean)
+
+val Bodies = mapOf(
+${Object.entries(bodies)
+  .map(([shape, path]) => `    ${text(shape)} to ${text(path)},`)
+  .join('\n')}
+)
+
+val EyesByState = mapOf(
+${Object.entries(eyes).map(eye).join(',\n')},
+)
+
+class Dot(val x: Float, val y: Float, val radius: Float, val stroke: Float, val color: String)
+
+val MarkDots = listOf(
+${logo.map((one) => `    Dot(${one.x}f, ${one.y}f, ${one.r}f, ${one.stroke}f, ${text(one.color === 'none' ? 'ink' : one.color)}),`).join('\n')}
+)
+
+class AppLook(val icon: Art, val color: String)
+
+val AppLooks = mapOf(
+${apps.map(({ key, icon, color: tone }) => `    ${text(key)} to AppLook(Icons.${id(icon)}, ${text(tone)}),`).join('\n')}
+)
+`
+}
+
+const ring = ({ x, y, r }) => `M${x - r},${y}a${r},${r} 0 1,0 ${2 * r},0a${r},${r} 0 1,0 ${-2 * r},0z`
+
+/** The circles of the mark as a vector, with a size of `of` dp and the drawing filling `filled` of it. */
+function mark(circles, of, filled, paint) {
+  const left = Math.min(...circles.map((one) => one.x - one.r - one.stroke / 2))
+  const right = Math.max(...circles.map((one) => one.x + one.r + one.stroke / 2))
+  const top = Math.min(...circles.map((one) => one.y - one.r - one.stroke / 2))
+  const bottom = Math.max(...circles.map((one) => one.y + one.r + one.stroke / 2))
+  const scale = filled / Math.max(right - left, bottom - top)
+  const moved = (side, from, to) => (side - (to - from) * scale) / 2 - from * scale
+  const paths = circles.map((one) =>
+    one.stroke
+      ? `        <path android:pathData="${ring(one)}" android:strokeWidth="${one.stroke}" android:strokeColor="${paint(one.strokeColor)}" />`
+      : `        <path android:pathData="${ring(one)}" android:fillColor="${paint(one.color)}" />`,
+  )
+  return `<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="${of}dp" android:height="${of}dp" android:viewportWidth="${of}" android:viewportHeight="${of}">
+    <group android:scaleX="${scale}" android:scaleY="${scale}" android:translateX="${moved(of, left, right)}" android:translateY="${moved(of, top, bottom)}">
+${paths.join('\n')}
+    </group>
+</vector>
+`
+}
+
+function resources({ launcher: { circles, background } }) {
+  const white = () => '#ffffff'
+  return {
+    'values/launcher.xml': `<resources>\n    <color name="launcher_background">${background}</color>\n</resources>\n`,
+    'drawable/launcher_front.xml': mark(circles, 108, 56, (held) => held),
+    'drawable/launcher_one_color.xml': mark(circles, 108, 56, white),
+    'drawable/notice_mark.xml': mark(circles, 24, 22, white),
+    'mipmap-anydpi/launcher.xml': `<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/launcher_background" />
+    <foreground android:drawable="@drawable/launcher_front" />
+    <monochrome android:drawable="@drawable/launcher_one_color" />
+</adaptive-icon>
+`,
+  }
+}
+
+export function writeAndroid(out, said, tokens) {
+  const write = (path, content) => {
+    mkdirSync(dirname(join(out, path)), { recursive: true })
+    writeFileSync(join(out, path), content)
+  }
+  write('kotlin/anarchy/shared/generated/Words.kt', words(said))
+  write('kotlin/anarchy/shared/generated/Colors.kt', colors(tokens))
+  write('kotlin/anarchy/shared/generated/Drawings.kt', drawings(tokens))
+  for (const [path, content] of Object.entries(resources(tokens))) write(`res/${path}`, content)
+}

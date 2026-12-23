@@ -1,0 +1,151 @@
+// The client of the app against the real server with the imitated engine, as the End to end workflow has it.
+// ANARCHY_ORIGIN and ANARCHY_CODE say where it is.
+package anarchy.shared
+
+import anarchy.shared.contract.Command
+import anarchy.shared.contract.Conversation
+import anarchy.shared.contract.Home
+import anarchy.shared.contract.Workspace
+import anarchy.shared.link.Address
+import anarchy.shared.link.Door
+import anarchy.shared.link.Entry
+import anarchy.shared.link.LinkState
+import anarchy.shared.link.addressOf
+import anarchy.shared.state.Kept
+import anarchy.shared.state.Session
+import anarchy.shared.state.Store
+import anarchy.shared.state.TeamState
+import anarchy.shared.state.messageId
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+private const val PATIENCE_MS = 30_000L
+
+private class Memory : Store {
+    private val waiting = mutableListOf<Command>()
+
+    override fun load() = Kept(null, null, emptyList())
+
+    override fun keep(workspace: Workspace) = Unit
+
+    override fun keep(home: Home) = Unit
+
+    override fun keep(conversation: Conversation) = Unit
+
+    override fun keepOnly(conversationIds: Set<String>) = Unit
+
+    override fun erase() = waiting.clear()
+
+    override fun all() = waiting.toList()
+
+    override fun put(command: Command) {
+        if (waiting.none { it.messageId() == command.messageId() }) waiting.add(command)
+    }
+
+    override fun remove(command: Command) {
+        waiting.removeAll { it.messageId() == command.messageId() }
+    }
+}
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class ServerTest {
+    private val one = Dispatchers.Default.limitedParallelism(1)
+    private val scope = CoroutineScope(SupervisorJob() + one)
+
+    private suspend fun Session.until(
+        what: String,
+        holds: (TeamState) -> Boolean,
+    ): TeamState =
+        runCatching { withTimeout(PATIENCE_MS) { state.first(holds) } }
+            .getOrElse { throw AssertionError("never $what; last: ${state.value}", it) }
+
+    private suspend fun <T> Session.run(deed: Session.() -> T): T = withContext(one) { deed() }
+
+    private fun TeamState.answer(id: String) =
+        conversations[id]
+            ?.messages
+            ?.lastOrNull { it.agentId != null && !it.open }
+            ?.text
+            ?.trim()
+
+    @Test
+    fun theAppTalksWithTheRealServer(): Unit =
+        runBlocking {
+            val address = addressOf(requireNotNull(System.getenv("ANARCHY_ORIGIN")) { "set ANARCHY_ORIGIN" }) as Address.Good
+            val code = requireNotNull(System.getenv("ANARCHY_CODE")) { "set ANARCHY_CODE" }
+            val door = Door("anarchy-android (Android; test)")
+            assertEquals(Entry.Wrong, door.enter(address, if (code == "000000") "000001" else "000000"))
+            val server = (door.enter(address, code) as Entry.In).server
+            val session = Session(door, server, Memory(), scope, "America/Sao_Paulo")
+            try {
+                session.run { start() }
+                session.until("online") { it.link == LinkState.Online && it.workspace != null }
+
+                var refused: String? = "unanswered"
+                session.run { addBot("Nina", "Ajuda no dia", "arch", "orange") { refused = it } }
+                val bot = session.until("with a bot") { state -> state.bots.any { it.name == "Nina" } }.bots.first()
+                assertNull(refused)
+
+                val talk = session.run { create(listOf(bot.id), "echo bom dia") }
+                session.until("answered") { it.answer(talk) == "bom dia" }
+
+                session.run { send(talk, "use bash make") }
+                val request =
+                    session
+                        .until("asked") { it.workspace?.requests?.isNotEmpty() == true }
+                        .workspace!!
+                        .requests
+                        .single()
+                session.run { answer(request.approval.id, "once") }
+                session.until("allowed") { it.answer(talk) == "yes" && it.workspace?.requests?.isEmpty() == true }
+
+                session.run { send(talk, "slow") }
+                session.until("answering") {
+                    it.conversations[talk]
+                        ?.messages
+                        ?.last()
+                        ?.text
+                        ?.startsWith("..") == true
+                }
+                session.run { stop(talk, bot.id) }
+                session.until("stopped") { state ->
+                    state.conversations[talk]
+                        ?.messages
+                        ?.last()
+                        ?.open == false
+                }
+
+                // Falling and coming back loses and repeats nothing; what was written meanwhile goes once.
+                session.run { stop() }
+                session.run { send(talk, "echo depois") }
+                session.run { start() }
+                val back = session.until("back") { it.answer(talk) == "depois" && it.queued.isEmpty() }
+                val said =
+                    back.conversations[talk]!!
+                        .messages
+                        .filter { it.agentId == null }
+                        .map { it.text }
+                assertEquals(listOf("echo bom dia", "use bash make", "slow", "echo depois"), said)
+
+                session.run { attach(talk, listOf("nota.txt" to "uma nota".toByteArray().toRequestBody())) }
+                // The server may tell of the file before it answers who sent it.
+                session.until("attached") { state ->
+                    state.conversations[talk]?.attachments?.any { it.name == "nota.txt" } == true && state.sending.isEmpty()
+                }
+            } finally {
+                session.run { stop() }
+                scope.cancel()
+            }
+        }
+}

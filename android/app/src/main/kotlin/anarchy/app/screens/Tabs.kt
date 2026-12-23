@@ -1,0 +1,82 @@
+// The bar at the foot of the three screens one goes between.
+package anarchy.app.screens
+
+import anarchy.app.ui.Count
+import anarchy.app.ui.Say
+import anarchy.shared.generated.AppLooks
+import anarchy.shared.generated.LetterSizes
+import anarchy.shared.look.Icon
+import anarchy.shared.look.LocalColors
+import anarchy.shared.look.LocalWords
+import anarchy.shared.look.named
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+
+private val TABS = listOf("inicio" to Place.Home, "conversas" to Place.Chats, "apps" to Place.Apps)
+
+@Composable
+fun Tabs(
+    way: Way,
+    waiting: Int,
+) {
+    val colors = LocalColors.current
+    val w = LocalWords.current
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .background(colors.panel, CircleShape)
+            .border(1.dp, colors.line, CircleShape)
+            .padding(7.dp)
+            .selectableGroup(),
+        Arrangement.spacedBy(4.dp),
+    ) {
+        TABS.forEach { (key, place) ->
+            val look = AppLooks.getValue(key)
+            val current = way.here == place
+            val count = if (place == Place.Home) waiting else 0
+            Box(
+                Modifier
+                    .weight(1f)
+                    .heightIn(min = 50.dp)
+                    .clip(CircleShape)
+                    .background(if (current) colors.field else colors.panel)
+                    .selectable(current, role = Role.Tab) { way.tab(place) }
+                    .semantics { if (count > 0) stateDescription = "$count ${w.waitingForYou}" },
+                Alignment.Center,
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Icon(look.icon, if (current) colors.named(look.color) else colors.muted, size = 20.dp, lit = current)
+                    Say(
+                        w.apps[key].orEmpty(),
+                        size = LetterSizes.s12,
+                        color = if (current) colors.ink else colors.muted,
+                        weight = if (current) FontWeight.SemiBold else FontWeight.Medium,
+                        lines = 1,
+                    )
+                }
+                if (count > 0) Count(count, Modifier.align(Alignment.TopCenter).offset(x = 18.dp, y = 2.dp))
+            }
+        }
+    }
+}
