@@ -113,8 +113,8 @@ pub fn to_move(database: &Path, forget: Forget) -> Result<ToMove, StoreError> {
     Ok(ToMove {
         projects: names("SELECT path FROM projects ORDER BY path")?,
         agent_folders: names(
-            "SELECT DISTINCT folder FROM agents
-             WHERE folder IS NOT NULL AND removed_at IS NULL ORDER BY folder",
+            "SELECT folder FROM agents WHERE folder IS NOT NULL AND removed_at IS NULL
+             UNION SELECT bots_folder FROM settings WHERE bots_folder IS NOT NULL ORDER BY 1",
         )?,
         assistant_folders,
         attachments: attached_files(&connection)?,
@@ -234,7 +234,13 @@ fn forget_sealed_fields(connection: &Connection, forget: Forget) -> rusqlite::Re
 const MOVED: char = '\u{1}';
 
 /// Where each table keeps a folder: what lists them, what moves one and what unmarks them all.
-const FOLDERS: [[&str; 3]; 4] = [
+const FOLDERS: [[&str; 3]; 5] = [
+    [
+        "SELECT bots_folder FROM settings WHERE bots_folder IS NOT NULL",
+        "UPDATE settings SET bots_folder = ?2 WHERE bots_folder = ?1",
+        "UPDATE settings SET bots_folder = substr(bots_folder, 2)
+         WHERE bots_folder >= char(1) AND bots_folder < char(2)",
+    ],
     [
         "SELECT path FROM projects",
         "UPDATE projects SET path = ?2 WHERE path = ?1",

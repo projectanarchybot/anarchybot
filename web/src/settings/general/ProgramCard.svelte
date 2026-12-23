@@ -3,6 +3,7 @@
   import AutostartSwitch from '../../preparing/AutostartSwitch.svelte'
   import BotsFolderDialog from '../../preparing/BotsFolderDialog.svelte'
   import { useApp } from '../../lib/app.svelte'
+  import { Asking } from '../../lib/asking.svelte'
   import { now as clock } from '../../lib/clock.svelte'
   import { timeOfDay } from '../../lib/format'
   import { dayOf } from '../../lib/page-format'
@@ -28,7 +29,9 @@
   /** What the preparing of the server asked about, changed here afterwards. */
   let care = $state.raw<Care>()
   let choosing = $state(false)
-  onMount(() => void general.asking.run(async () => (care = await app.ask({ type: 'care' }))))
+  // Apart from the changes of the other cards, which are dropped while one of their asking is on its way.
+  const looking = new Asking()
+  onMount(() => void looking.run(async () => (care = await app.ask({ type: 'care' }))))
 
   const updating = $derived(program.busy === 'updating')
   const restarting = $derived(program.busy === 'restarting')
@@ -61,7 +64,7 @@
       <Tag tone="green"><span class="size-2 flex-none rounded-full bg-green" aria-hidden="true"></span>{t.general.upToDate}</Tag>
     {/if}
   {/snippet}
-  {#if general.asking.failure}<Alert>{general.asking.failure}</Alert>{/if}
+  {#if general.asking.failure ?? looking.failure}<Alert>{general.asking.failure ?? looking.failure}</Alert>{/if}
   <ul class="flex flex-col gap-3">
     {#if !program.contained}
       <SwitchRow

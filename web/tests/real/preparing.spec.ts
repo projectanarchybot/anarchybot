@@ -25,8 +25,8 @@ test('the preparing is where it was left, after closing and on a phone brought i
   await expect(heading(phone, 'Seu servidor está pronto')).toBeVisible()
   await page.reload()
   await press(page, 'Entrar sem criar')
-  // Ending in one ends in all.
-  await expect(composer(phone)).toBeVisible()
+  // Ending in one ends in all, on a home that says there is no bot yet.
+  await expect(phone.getByText('Nenhum bot ainda').first()).toBeVisible()
   await context.close()
 })
 
@@ -51,7 +51,7 @@ test('a server somebody already uses has nothing to prepare', async ({ page, ser
   await page.getByRole('textbox', { name: 'Nome' }).fill('Nina')
   await page.getByRole('button', { name: 'Salvar' }).click()
   await expect(page.getByRole('link', { name: 'Nina' })).toHaveAttribute('aria-current', 'page')
-  await page.goto(`${new URL(server.link).origin}/#/conversas`)
+  await page.goto(new URL(server.link).origin)
   await expect(composer(page)).toBeVisible()
 })
 

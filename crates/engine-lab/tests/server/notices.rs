@@ -428,10 +428,10 @@ async fn a_change_asked_on_telegram_works_the_same() -> Result<()> {
     team.tab
         .done(json!({"type": "setKey", "engine": "claude", "key": key}))
         .await?;
-    let (lia, id) = (new_id(), new_id());
-    team.tab.done(start_assistant(&lia, &id)).await?;
-    // What is told of a conversation is where the chat writes to.
-    team.tab.done(send(&id, "echo oi")).await?;
+    // What is told of a conversation is where the chat writes to. Nina, the first bot, is the
+    // main one.
+    let id = new_id();
+    team.tab.done(create(&id, &team.nina, "echo oi")).await?;
     fake.called("sendMessage", 2).await?;
 
     let change = json!({"what": "mode", "to": "complete"});
