@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { atDrawingHour } from './drawingDay'
 import { dialog, heading, press } from './named'
 import { problemsOf } from './problems'
+import { recorded } from './talking'
 
 const said = (page: Page, text: string) => page.getByText(text, { exact: true })
 
@@ -82,6 +83,9 @@ test('an empty app offers ready ones to begin from', async ({ page }) => {
   await page.goto('/?scene=day#/saude')
   await press(page, 'Usar Remédio')
   await expect(dialog(page, 'Novo remédio').getByLabel('Nome')).toHaveValue('Remédio')
+
+  await page.goto('/?scene=day#/dinheiro')
+  await expect(page.getByRole('list', { name: 'Para começar' }).getByRole('button')).toHaveCount(3)
 })
 
 test('the month goes back and forward, a code is copied and a subscription cancelled by a bot', async ({ page, context }) => {
@@ -132,6 +136,43 @@ test('a dose is marked and unmarked, and the summary for the doctor is asked of 
 
   await press(page, 'Preparar resumo')
   await expect(page.getByRole('textbox', { name: 'O que você precisa' })).toHaveValue(/resumo para levar ao médico/)
+})
+
+test('what is said goes to the field of a list, and is added only when sent', async ({ page }) => {
+  await open(page, '&voice=on&heard=Chá e sal.#/listas')
+  const composer = page.getByRole('textbox', { name: 'Anotar em Compras' })
+  await press(page, 'Falar')
+  await recorded(page)
+  await press(page, 'Pôr no campo')
+  await expect(composer).toHaveValue('Chá e sal')
+  await expect(said(page, 'Chá')).toHaveCount(0)
+  await composer.press('Enter')
+  for (const one of ['Chá', 'Sal']) await expect(said(page, one)).toBeVisible()
+})
+
+test('a spending said aloud is shown before it is kept, and the list says how each one came', async ({ page }) => {
+  await open(page, '&voice=on&heard=paguei 42 de estacionamento hoje.#/dinheiro')
+  await expect(said(page, 'Hoje, pela foto da nota')).toBeVisible()
+  await expect(said(page, 'Ontem, por áudio')).toBeVisible()
+  await page.keyboard.press('n')
+  const note = dialog(page, 'Anotar')
+  await note.getByRole('button', { name: 'Falar', exact: true }).click()
+  await recorded(page)
+  await press(page, 'Pôr no campo')
+  await expect(note.getByRole('button', { name: /Estacionamento.*42,00.*Gasto, hoje, Transporte/ })).toBeVisible()
+  await note.getByRole('button', { name: 'Guardar' }).click()
+  await expect(note).toHaveCount(0)
+  await expect(said(page, 'Hoje, por áudio')).toBeVisible()
+})
+
+test('Escape throws a recording away and leaves the note open', async ({ page }) => {
+  await open(page, '&voice=on#/dinheiro')
+  await page.keyboard.press('n')
+  const note = dialog(page, 'Anotar')
+  await note.getByRole('button', { name: 'Falar', exact: true }).click()
+  await recorded(page)
+  await page.keyboard.press('Escape')
+  await expect(note.getByRole('textbox', { name: 'Anotar' })).toBeVisible()
 })
 
 test('the key N takes a quick note on any page, but never while typing', async ({ page }) => {

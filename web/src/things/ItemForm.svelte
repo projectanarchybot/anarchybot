@@ -81,9 +81,11 @@
   async function save() {
     const fields = Object.fromEntries(look.fields.map((field) => [field.name, valueOf(field)]).filter(([, value]) => opened || value !== null))
     const dated = look.day !== undefined
+    // Where a new spending came from is not asked: what was not said aloud was written.
+    const came = kind === 'expense' && !opened && { from: (given.data?.from as string | undefined) ?? 'written' }
     const written: ItemInput = {
       title: title.trim(),
-      data: fields,
+      data: { ...fields, ...came },
       ...(dated && day !== (opened?.day ?? '') && { date: day }),
       ...(look.insists && { insist }),
     }

@@ -2330,6 +2330,8 @@ const pt = {
     insistHelp: 'De novo em 10, 30 e 60 minutos',
     usePhoto: 'Usar a foto da nota',
     photoRequest: 'Anote o gasto desta nota. Vou anexar a foto.',
+    fromPhoto: 'pela foto da nota',
+    fromVoice: 'por áudio',
     removeText: 'Dá para desfazer em "O que mudou" ou pedindo a um bot.',
     you: 'Você',
     changed: 'O que mudou',

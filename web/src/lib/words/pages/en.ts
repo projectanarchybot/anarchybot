@@ -2322,6 +2322,8 @@ const en: PageWords = {
     insistHelp: 'Again in 10, 30 and 60 minutes',
     usePhoto: 'Use a photo of the receipt',
     photoRequest: 'Note the expense on this receipt. I will attach the photo.',
+    fromPhoto: 'from a photo of the receipt',
+    fromVoice: 'by voice',
     removeText: 'It can be undone in "What changed", or by asking a bot.',
     you: 'You',
     changed: 'What changed',
