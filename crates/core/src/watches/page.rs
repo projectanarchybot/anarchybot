@@ -83,7 +83,7 @@ impl Shown {
             // What is inside of these is not markup.
             if matches!(name.as_str(), "script" | "style") {
                 let close = format!("</{name}");
-                let inside = rest.find(&close).map_or(rest.len(), |at| at);
+                let inside = rest.find(&close).unwrap_or(rest.len());
                 if tag.contains("ld+json") {
                     shown.declare(&rest[..inside]);
                 }

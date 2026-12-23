@@ -214,6 +214,12 @@ async fn a_file_is_awaited_until_it_is_there_or_changes() -> Result<()> {
     Ok(())
 }
 
+/// A bot that may search and open pages, without which it watches and researches nothing.
+pub(super) async fn online(team: &Team) -> Result<AgentId> {
+    team.agent_with("Nina", Engine::Claude, |profile| profile.tools.web = true)
+        .await
+}
+
 /// A team of one that may watch a page on this machine.
 pub(super) async fn watching() -> Result<(Team, AgentId, FakePage)> {
     let page = FakePage::start().await?;
@@ -222,7 +228,7 @@ pub(super) async fn watching() -> Result<(Team, AgentId, FakePage)> {
         settings.watched_origin = Some(watched);
     })
     .await?;
-    let nina = team.agent("Nina", Engine::Claude).await?;
+    let nina = online(&team).await?;
     Ok((team, nina, page))
 }
 

@@ -1,6 +1,6 @@
 //! What is watched and what is searched, from the look at a page to what reaches the person.
 
-use std::fs;
+use std::{fs, time::Duration};
 
 use anarchy_store::{
     Answer, Attachment, Check, PersonId, Price, Routine, RoutinePlan, Rules, Trouble, Watch,
@@ -10,11 +10,12 @@ use anyhow::Context;
 use engine_lab::FakePage;
 use jiff::Timestamp;
 use serde_json::{Value, json};
+use tokio::time::timeout;
 
 use super::{
     items::tool,
     routines::{kept, plan, save},
-    waits::watching,
+    waits::{online, watching},
     *,
 };
 
@@ -145,6 +146,13 @@ async fn a_watch_a_bot_proposes_begins_only_after_the_yes() -> Result<()> {
     Ok(())
 }
 
+/// A team of one whose bot may search.
+async fn researching() -> Result<(Team, AgentId)> {
+    let team = Team::start(fake(), 4).await?;
+    let nina = online(&team).await?;
+    Ok((team, nina))
+}
+
 fn research() -> String {
     tool("research_begin", &json!({"question": "Pousadas em Recife"}))
 }
@@ -164,7 +172,7 @@ async fn made_file(team: &Team, id: &ConversationId) -> Result<(Attachment, Stri
 
 #[tokio::test]
 async fn a_report_is_kept_as_a_file_under_the_answer_with_its_sources() -> Result<()> {
-    let (team, nina) = team_of_one(Engine::Claude, 4).await?;
+    let (team, nina) = researching().await?;
     let report: Value = json!({
         "title": "Pousadas em Recife",
         "summary": "Três pousadas.",
@@ -187,18 +195,20 @@ async fn a_report_is_kept_as_a_file_under_the_answer_with_its_sources() -> Resul
 
 #[tokio::test]
 async fn a_research_stops_at_its_ceiling_and_a_stopped_one_delivers_what_it_found() -> Result<()> {
-    let (team, nina) = team_of_one(Engine::Claude, 4).await?;
+    let (team, nina) = researching().await?;
     let searches = vec!["search pousadas"; 9].join(" ; ");
     let asked = format!("all {} && use {searches} && slow", research());
     let mut events = team.core.watch();
     let id = team.converse(&[&nina], &asked).await?;
     let refused = "yes ".repeat(8) + "no ";
-    loop {
-        events_until(&mut events, |_| true).await?;
-        if last_text(&team, &id).await?.contains(&refused) {
-            break;
+    // The bot never stops talking, so the patience is for the whole of it.
+    timeout(Duration::from_secs(30), async {
+        while !last_text(&team, &id).await?.contains(&refused) {
+            events_until(&mut events, |_| true).await?;
         }
-    }
+        anyhow::Ok(())
+    })
+    .await??;
 
     stop(&team, &mut events, &id, &nina).await?;
 

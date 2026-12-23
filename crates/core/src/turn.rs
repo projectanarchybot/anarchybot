@@ -377,11 +377,13 @@ impl Inner {
             Ok(answer) if answer.outcome.status == TurnStatus::Completed
         );
         if !finished && let Some(researcher) = draft.toolbox.researcher() {
-            let read = draft.steps.values().filter_map(|(step, ..)| {
-                (step.kind == StepKind::Web && step.status == StepStatus::Done)
-                    .then(|| step.target.clone())
-            });
-            researcher.deliver_found(&draft.text, read.collect()).await;
+            let read = draft
+                .steps
+                .values()
+                .filter(|(step, ..)| step.kind == StepKind::Web && step.status == StepStatus::Done)
+                .map(|(step, ..)| step.target.clone())
+                .collect();
+            researcher.deliver_found(&draft.text, read).await;
         }
         let quiet = draft.toolbox.quiet();
         if let Some(whole) = draft.whole.take() {

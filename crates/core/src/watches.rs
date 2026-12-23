@@ -258,7 +258,7 @@ pub(crate) fn money_of(money: &Price, language: Language) -> String {
     let digits = (money.cents / 100).to_string();
     let mut whole = String::with_capacity(digits.len() + digits.len() / 3);
     for (at, digit) in digits.chars().enumerate() {
-        if at > 0 && (digits.len() - at) % 3 == 0 {
+        if at > 0 && (digits.len() - at).is_multiple_of(3) {
             whole.push(group);
         }
         whole.push(digit);
