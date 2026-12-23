@@ -74,6 +74,7 @@ import {
   TYPED_CLIENT_ADDRESS,
   without,
 } from './settings'
+import { drawnConversations, drawnFlows, drawnMonthly, drawnRoutines, drawnWorkspace } from './drawings'
 import { changeFlows, demoFlows, startedRun } from './flows'
 import { usageOf } from './usage'
 
@@ -87,8 +88,8 @@ const READY_BOTS: ReadyBot[] = [
 
 type Started = Extract<Question, { type: 'startAssistant' }>
 
-/** `live` keeps going by itself. The others stand still, to be looked at and measured. `first` is before any choice, `keys` the same where only API keys are taken, `viewer` is someone who only reads, `day` a day of the simple screens, and `asks` the same when a bot asks for three things. */
-export type Scene = 'live' | 'still' | 'states' | 'limits' | 'offline' | 'hostile' | 'first' | 'keys' | 'team' | 'viewer' | 'day' | 'asks'
+/** `live` keeps going by itself. The others stand still, to be looked at and measured. `first` is before any choice, `keys` the same where only API keys are taken, `viewer` is someone who only reads, `day` a day of the simple screens, `asks` the same when a bot asks for three things, and `hours` and `paths` the same as the drawings of Rotinas and Fluxos show it. */
+export type Scene = 'live' | 'still' | 'states' | 'limits' | 'offline' | 'hostile' | 'first' | 'keys' | 'team' | 'viewer' | 'day' | 'asks' | 'hours' | 'paths'
 
 type Turn = { conversationId: string; agentId: string; text: string }
 
@@ -133,8 +134,10 @@ export class DemoServer implements Connection {
         ? [{ ...hostile, id: pix.id }]
         : scene === 'team'
           ? [teamwork]
-          : scene === 'day'
+          : scene === 'day' || scene === 'hours'
             ? dayConversations
+            : scene === 'paths'
+              ? drawnConversations
             : scene === 'asks'
               ? askingConversations
               : conversations
@@ -146,6 +149,12 @@ export class DemoServer implements Connection {
       this.#workspace = scene === 'day' ? dayWorkspace : askingWorkspace
       this.#flows = []
       this.#routines = dayRoutines
+      return
+    }
+    if (scene === 'hours' || scene === 'paths') {
+      this.#workspace = drawnWorkspace
+      this.#flows = drawnFlows
+      this.#routines = scene === 'hours' ? drawnRoutines() : drawnMonthly
       return
     }
     if (!isNew) {
@@ -792,7 +801,7 @@ export class DemoServer implements Connection {
   }
 }
 
-const SCENES: readonly Scene[] = ['live', 'still', 'states', 'limits', 'offline', 'hostile', 'first', 'keys', 'team', 'viewer', 'day', 'asks']
+const SCENES: readonly Scene[] = ['live', 'still', 'states', 'limits', 'offline', 'hostile', 'first', 'keys', 'team', 'viewer', 'day', 'asks', 'hours', 'paths']
 
 export function readScene(wanted: string): Scene {
   return SCENES.find((scene) => scene === wanted) ?? 'live'

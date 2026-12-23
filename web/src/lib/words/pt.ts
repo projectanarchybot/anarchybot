@@ -132,6 +132,7 @@ const pt = {
   authorizeAlways: 'Sempre nesta conversa',
   goOn: 'Seguir',
   stopHere: 'Parar',
+  chooseWay: 'Escolha o caminho',
   addForStep: 'Acrescentar algo (opcional)',
   wentOn: 'Seguiu',
   refuse: 'Recusar',

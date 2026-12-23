@@ -252,6 +252,12 @@ const browsing = (prefix: string, size?: Screen['size']): Screen[] =>
 /** The browser logs the answer that asks for the code. */
 const REFUSED_SESSION = /status of 401/
 
+/** The step the drawing of the flows has open. */
+const choosingLastStep = async (page: Page) => {
+  await page.getByRole('button', { name: /Pôr na agenda/ }).click()
+  await expect(page.getByRole('textbox', { name: /O que fazer/ })).toBeVisible()
+}
+
 const joinedRequests = (page: Page) => expect(page.getByRole('group', { name: '3 pedidos esperam você' })).toBeVisible()
 
 const screens: Screen[] = [
@@ -266,11 +272,17 @@ const screens: Screen[] = [
     },
     { name: 'dia-bot', path: '/?scene=day#/agentes/ivo' },
     { name: 'dia-apps', path: '/?scene=day#/apps' },
+    { name: 'dia-rotinas', path: '/?scene=hours#/rotinas' },
+    { name: 'dia-fluxos', path: '/?scene=paths#/fluxos/viagem', prepare: choosingLastStep },
     { name: 'dia-pedidos', path: '/?scene=asks#/conversa/escola', prepare: joinedRequests },
   ].flatMap((screen): Screen[] => [
     { ...screen, setup: drawingDay },
     { ...screen, name: `celular-${screen.name}`, size: phone, setup: drawingDay },
   ]),
+  { name: 'tablet-dia-rotinas', path: '/?scene=hours#/rotinas', size: tablet, setup: drawingDay },
+  { name: 'tablet-dia-fluxos', path: '/?scene=paths#/fluxos/viagem', size: tablet, setup: drawingDay, prepare: choosingLastStep },
+  { name: 'fluxo-proposto', path: '/?scene=still#/fluxos/semana', prepare: appears('textbox', 'Nome do fluxo') },
+  { name: 'celular-fluxo-proposto', path: '/?scene=still#/fluxos/semana', size: phone, prepare: appears('textbox', 'Nome do fluxo') },
   { name: 'conversa', path: '/?scene=still#/conversas' },
   ...conversationMenu(''),
   ...conversationMenu('tablet-', tablet),

@@ -7,6 +7,7 @@
   import Icon from './Icon.svelte'
   import { more } from './moreIcons'
   import type { StripItem } from './strip'
+  import You from './You.svelte'
 
   /** `small` where there is little room, as on a phone: smaller drawings, bare arrowheads and no running time. */
   type Props = { items: StripItem[]; label: string; small?: boolean }
@@ -33,9 +34,7 @@
       {#if item.agent}
         <Bot agent={item.agent} size={small ? 48 : 56} state={face(item)} />
       {:else}
-        <span class={['flex items-center justify-center rounded-full border-2 bg-panel text-13 font-semibold', small ? 'size-12' : 'size-14', item.waiting ? 'border-orange' : 'border-outline']}>
-          {t.you}
-        </span>
+        <You size={small ? 48 : 56} waiting={item.waiting} />
       {/if}
       <span class="line-clamp-2 text-14 leading-[19px] font-semibold">{item.label}</span>
       {#if item.agent}<span class="sr-only">{item.agent.name}</span>{/if}

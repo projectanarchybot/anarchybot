@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte'
+  import Light from './Light.svelte'
 
   type Props = {
     /** Light around the edge. Only for who is working right now. */
@@ -13,7 +14,7 @@
 </script>
 
 <div class={['edge', lit && 'lit']}>
-  {#if lit}<span class="light animate-orbit" aria-hidden="true"></span>{/if}
+  {#if lit}<Light />{/if}
   <div class="pill @container">
     <div class="flex h-16 items-center gap-3 px-3">
       {@render lead()}
@@ -38,26 +39,6 @@
     padding: 2px;
     background: #33383e;
     box-shadow: 0 6px 22px #8b72ff47;
-  }
-
-  /* A disc behind the pill turns, and only its rim shows. Turning is cheap: nothing is painted again. */
-  .light {
-    position: absolute;
-    top: 50%;
-    left: -20px;
-    width: calc(100% + 40px);
-    aspect-ratio: 1;
-    border-radius: 50%;
-    background: conic-gradient(
-      from 90deg,
-      #33383e 0 38%,
-      #3b8bff 52%,
-      #8b72ff 64%,
-      #ff5fa2 76%,
-      #ff8a3d 88%,
-      #33383e
-    );
-    translate: 0 -50%;
   }
 
   .pill {

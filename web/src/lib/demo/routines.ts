@@ -5,7 +5,7 @@ import { replaced, without } from './settings'
 
 const monday = (): number => at(9, 0) + (8 - (new Date().getDay() || 7)) * DAY
 
-const ran = (when: number, status: Run['status'], conversationId: string): Run => ({
+export const ran = (when: number, status: Run['status'], conversationId: string): Run => ({
   at: when,
   status,
   conversationId,
@@ -13,7 +13,7 @@ const ran = (when: number, status: Run['status'], conversationId: string): Run =
   ...(status === 'done' && { tookMs: 120_000, spentUsd: 0.04 }),
 })
 
-function routine(id: string, name: string, agentId: string, when: Routine['when'], more: Partial<Routine> = {}): Routine {
+export function routine(id: string, name: string, agentId: string, when: Routine['when'], more: Partial<Routine> = {}): Routine {
   const task = 'Rode os testes. Se algum falhar, ache a causa e me diga em três linhas o que mudou desde ontem.'
   return { id, name, agentId, task, on: true, when, zone: 'America/Sao_Paulo', where: 'same', projectId: 'agenda', runs: [], ...more }
 }

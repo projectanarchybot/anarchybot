@@ -4,6 +4,7 @@
   import type { Answer, Approval } from '../lib/protocol'
   import { why } from '../lib/refusal'
   import { browserHref } from '../lib/route'
+  import { choicesOf } from '../flows/path'
   import { t } from '../lib/texts'
   import ActionButton from '../ui/ActionButton.svelte'
   import Alert from '../ui/Alert.svelte'
@@ -32,6 +33,11 @@
   const allowing = $derived(home?.allow ?? (step ? t.goOn : t.authorize))
   const refusing = $derived(home?.refuse ?? (step ? t.stopHere : t.refuse))
   let added = $state('')
+  /** The ways a flow waits for the person to choose between, by what each says. */
+  const choices = $derived.by(() => {
+    const run = step && app.workspace?.runs?.find((one) => one.conversationId === (conversationId ?? app.currentId))
+    return run ? choicesOf(run) : []
+  })
 
   let sent = $state<Answer | undefined>()
   let failure = $state<string | undefined>()
@@ -41,11 +47,11 @@
   const phase = $derived(allowed ? 'done' : sent && sent !== 'refuse' ? 'busy' : 'idle')
   const other = $derived(allowed ? app.otherPerson(approval.by) : undefined)
 
-  function reply(value: Answer) {
+  function reply(value: Answer, way?: number) {
     if (answer) return
     sent = value
     failure = undefined
-    app.ask({ type: 'answer', approvalId: approval.id, answer: value, text: added.trim() || undefined }).catch((error: unknown) => {
+    app.ask({ type: 'answer', approvalId: approval.id, answer: value, text: added.trim() || undefined, way }).catch((error: unknown) => {
       sent = undefined
       failure = why(error)
     })
@@ -76,6 +82,15 @@
 {#if approval.answer === 'expired'}
   <p class="text-muted" role="status">{t.answers.expired}</p>
 {:else if !app.participates}
+  {@render more?.()}
+{:else if choices.length > 0 && !approval.answer}
+  {@render word()}
+  <div class="flex flex-col gap-2" role="group" aria-label={t.chooseWay}>
+    {#each choices as choice (choice.to)}
+      <Button class="min-h-11 px-4.5 py-2" inert={answer !== undefined} onclick={() => reply('once', choice.to)}>{choice.if}</Button>
+    {/each}
+  </div>
+  <Button look="quiet" class="h-10" data-safe inert={answer !== undefined} onclick={() => reply('refuse')}>{refusing}</Button>
   {@render more?.()}
 {:else if home}
   {@render word()}
