@@ -7,7 +7,7 @@ const offered = (page: Page) => page.getByRole('main').getByRole('button', { nam
 
 /** Removes what was just put, from the page it opened on. */
 async function remove(page: Page): Promise<void> {
-  await page.getByRole('button', { name: /^Apagar( automação)?$/ }).click()
+  await page.getByRole('button', { name: /^Apagar/ }).click()
   await page.getByRole('dialog').getByRole('button', { name: /^Apagar/ }).click()
   await expect(page.getByRole('dialog')).toHaveCount(0)
 }
