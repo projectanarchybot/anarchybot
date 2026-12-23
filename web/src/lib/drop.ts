@@ -1,5 +1,14 @@
-/** Lets an element take what is dragged over it and is of a kind, until `signal` ends it. */
-export function takesDrop(element: HTMLElement, kind: string, take: (data: DataTransfer) => void, signal: AbortSignal): void {
+/**
+ * Lets an element take what is dragged over it and is of a kind, until `signal` ends it. `over`
+ * is told each time it moves there.
+ */
+export function takesDrop(
+  element: HTMLElement,
+  kind: string,
+  take: (data: DataTransfer) => void,
+  signal: AbortSignal,
+  over?: (event: DragEvent) => void,
+): void {
   const carries = (data: DataTransfer | null): data is DataTransfer => data?.types.includes(kind) ?? false
   const leave = () => delete element.dataset.dropping
 
@@ -11,6 +20,7 @@ export function takesDrop(element: HTMLElement, kind: string, take: (data: DataT
       // The innermost that takes it wins.
       event.stopPropagation()
       element.dataset.dropping = ''
+      over?.(event)
     },
     { signal },
   )

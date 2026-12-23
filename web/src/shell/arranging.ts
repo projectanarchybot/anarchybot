@@ -1,0 +1,259 @@
+/**
+ * The lines of a list the person puts in order: the bots, the groups and the apps of the menu.
+ * A list is read from the page: each line that moves is an `li` with its id in `data-arrange`,
+ * and one without it, such as the main bot, never moves.
+ */
+import { takesDrop } from '../lib/drop'
+import type { Arrangeable, Move } from '../lib/protocol'
+
+/** How long a finger holds a line before it opens what can be done with it. */
+const HOLD_MS = 500
+/** How far a finger may tremble and still be holding. */
+const STILL_PX = 10
+
+/** Where one stands among those that move, ahead of which and whether pinned. */
+type Place = Move & { at: number }
+
+const movable = (list: Element): HTMLElement[] => [...list.querySelectorAll<HTMLElement>(':scope > li[data-arrange]')]
+const isPinned = (row: HTMLElement): boolean => row.dataset.pinned !== undefined
+
+/** What the menu of a line offers. One that would change nothing is left out. */
+export function movesOf(kind: Arrangeable, row: HTMLElement) {
+  const rows = movable(row.parentElement!)
+  const at = rows.indexOf(row)
+  const others = rows.filter((one) => one !== row)
+  const pinned = isPinned(row)
+  /** Among the others, ahead of the one in that position. */
+  const to = (index: number, stays: boolean): Place => ({ at: index, before: others[index]?.dataset.arrange, pinned: stays })
+  const top = others.filter(isPinned).length
+  const above = rows[at - 1]
+  const below = rows[at + 1]
+  // The groups that are not pinned go by when they were last used: nothing else orders them.
+  const free = kind !== 'group' || pinned
+  return {
+    pin: kind !== 'app' && !pinned ? to(top, true) : undefined,
+    unpin: kind !== 'app' && pinned ? to(top, false) : undefined,
+    up: free && above ? to(at - 1, kind === 'app' || isPinned(above)) : undefined,
+    down: free && below && (kind !== 'group' || isPinned(below)) ? to(at + 1, kind === 'app' || isPinned(below)) : undefined,
+  }
+}
+
+/** The position of a place counted from the top of the list, the lines that never move included. */
+export function positionOf(row: HTMLElement, { at }: Place): number {
+  const list = row.parentElement!
+  const lead = [...list.children].indexOf(movable(list)[0]!)
+  return at + lead + 1
+}
+
+let said: HTMLElement | undefined
+
+/** Tells a screen reader what moved. */
+export function say(text: string): void {
+  said!.textContent = text
+}
+
+function listen(): void {
+  if (said) return
+  said = document.createElement('p')
+  said.className = 'sr-only'
+  said.setAttribute('role', 'status')
+  document.body.append(said)
+}
+
+type Held = {
+  kind: Arrangeable
+  row: HTMLElement
+  /** The row as it follows the pointer, and the blue place where it would land. */
+  ghost: HTMLElement
+  spot: HTMLElement
+  grab: { x: number; y: number }
+  from: Place
+  landing: Place
+}
+
+let held: Held | undefined
+
+const dataOf = (kind: Arrangeable): string => `application/x-anarchy-${kind}-order`
+
+/** What a drag shows is drawn here, so the picture the browser would carry is an empty one. */
+const nothing = (): HTMLCanvasElement => Object.assign(document.createElement('canvas'), { width: 1, height: 1 })
+
+function follow({ clientX, clientY }: DragEvent): void {
+  if (!held) return
+  held.ghost.style.left = `${clientX - held.grab.x}px`
+  held.ghost.style.top = `${clientY - held.grab.y}px`
+}
+
+function pick(kind: Arrangeable, row: HTMLElement, event: DragEvent): void {
+  const link = row.querySelector<HTMLElement>(':scope > a')!
+  const box = link.getBoundingClientRect()
+  event.dataTransfer!.setData(dataOf(kind), row.dataset.arrange!)
+  event.dataTransfer!.setDragImage(nothing(), 0, 0)
+
+  const ghost = link.cloneNode(true) as HTMLElement
+  ghost.dataset.inHand = ''
+  ghost.inert = true
+  ghost.ariaHidden = 'true'
+  Object.assign(ghost.style, { width: `${box.width}px`, height: `${box.height}px` })
+  const spot = document.createElement('span')
+  spot.dataset.spot = ''
+  spot.className = `block flex-none border-[1.5px] border-blue bg-blue-soft ${kind === 'app' ? 'rounded-[18px]' : 'rounded-[20px]'}`
+  spot.style.height = `${box.height}px`
+
+  const rows = movable(row.parentElement!)
+  const at = rows.indexOf(row)
+  const from = { at, before: rows[at + 1]?.dataset.arrange, pinned: kind === 'app' || isPinned(row) }
+  held = { kind, row, ghost, spot, grab: { x: event.clientX - box.left, y: event.clientY - box.top }, from, landing: from }
+  document.body.append(ghost)
+  follow(event)
+  document.addEventListener('dragover', follow)
+  // A browser gives up a drag whose line goes away while it starts.
+  setTimeout(() => {
+    if (held?.row !== row) return
+    row.prepend(spot)
+    row.dataset.held = ''
+  })
+}
+
+function letGo(): void {
+  if (!held) return
+  document.removeEventListener('dragover', follow)
+  held.ghost.remove()
+  held.spot.remove()
+  delete held.row.dataset.held
+  held = undefined
+}
+
+/** Puts the blue place ahead of the line at `index` among the others, or after the last. */
+function land(others: HTMLElement[], index: number, pinned: boolean): void {
+  const next = others[index]
+  if (next) next.prepend(held!.spot)
+  else (others.at(-1) ?? held!.row).append(held!.spot)
+  held!.landing = { at: index, before: next?.dataset.arrange, pinned }
+}
+
+/** Where what is held would land, by the line the pointer is over. */
+function over(list: HTMLElement, event: DragEvent): void {
+  if (!held || event.target === held.spot) return
+  const rows = [...list.children] as HTMLElement[]
+  const row = rows.find((one) => one.contains(event.target as Node))
+  if (!row || row === held.row) return
+  const { kind, from } = held
+  const others = movable(list).filter((one) => one !== held!.row)
+  if (row.dataset.arrange === undefined) {
+    // Over the main bot, or home, is right under it; over the page of apps, the end.
+    const ahead = rows.indexOf(row) < rows.indexOf(others[0]!)
+    land(others, ahead ? 0 : others.length, true)
+    return
+  }
+  const box = row.querySelector(':scope > a')!.getBoundingClientRect()
+  const upper = event.clientY < box.top + box.height / 2
+  const index = others.indexOf(row) + (upper ? 0 : 1)
+  if (kind !== 'group') {
+    land(others, index, kind === 'app' || isPinned(row))
+    return
+  }
+  const top = others.filter(isPinned).length
+  // With none pinned yet, above the first is where the pinned go.
+  if (isPinned(row) || (top === 0 && upper && row === others[0])) land(others, index, true)
+  else if (from.pinned) land(others, top, false)
+  else {
+    // Among those that go by their use there is nothing to choose: it stays where it was.
+    held.row.prepend(held.spot)
+    held.landing = from
+  }
+}
+
+const lists = new WeakSet<HTMLElement>()
+/** What each line does with where it was taken. */
+const taken = new WeakMap<HTMLElement, (to: Place) => void>()
+
+type Line = {
+  kind: Arrangeable
+  row: HTMLElement
+  /** Whether it can be dragged: not on a phone, where the finger scrolls and holds. */
+  drags: boolean
+  open: (how: 'pointer' | 'keys') => void
+  moved: (to: Place) => void
+}
+
+/** Lets a line be dragged and open what can be done with it, until the function returned is called. */
+export function wire({ kind, row, drags, open, moved }: Line): () => void {
+  listen()
+  const events = new AbortController()
+  const { signal } = events
+  const on = <K extends keyof HTMLElementEventMap>(type: K, listener: (event: HTMLElementEventMap[K]) => void, capture = false) =>
+    row.addEventListener(type, listener, { signal, capture })
+  const list = row.parentElement!
+  const link = row.querySelector<HTMLElement>(':scope > a')!
+  link.draggable = drags
+
+  taken.set(row, moved)
+  if (!lists.has(list)) {
+    lists.add(list)
+    takesDrop(list, dataOf(kind), () => commit(), new AbortController().signal, (event) => over(list, event))
+  }
+  on('dragstart', (event) => drags && pick(kind, row, event))
+  on('dragend', letGo)
+
+  /** In the menu itself, which lives in the line, nothing of this holds. */
+  const inMenu = (event: Event): boolean => (event.target as Element).closest('[popover]') !== null
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let start = { x: 0, y: 0 }
+  let finger = false
+  let opened = false
+  const release = () => clearTimeout(timer)
+  const hold = () => {
+    release()
+    if (opened) return
+    opened = true
+    open('pointer')
+  }
+  on('pointerdown', (event) => {
+    release()
+    opened = false
+    finger = event.pointerType === 'touch'
+    if (!finger || inMenu(event)) return
+    start = { x: event.clientX, y: event.clientY }
+    timer = setTimeout(hold, HOLD_MS)
+  })
+  on('pointermove', (event) => {
+    if (Math.hypot(event.clientX - start.x, event.clientY - start.y) > STILL_PX) release()
+  })
+  on('pointerup', release)
+  on('pointercancel', release)
+  // Lifting the finger that opened the menu does not open the bot.
+  on('click', (event) => {
+    if (!opened || inMenu(event)) return
+    event.preventDefault()
+    event.stopPropagation()
+    opened = false
+  }, true)
+  on('contextmenu', (event) => {
+    event.preventDefault()
+    if (inMenu(event)) return
+    if (finger) hold()
+    // Where the menu of the button comes as it goes down, lifting it would close ours at once.
+    else if (event.buttons) window.addEventListener('pointerup', () => setTimeout(() => open('pointer')), { once: true, signal })
+    else open('pointer')
+  })
+  on('keydown', (event) => {
+    if (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')) return
+    event.preventDefault()
+    finger = false
+    open('keys')
+  })
+
+  return () => {
+    release()
+    events.abort()
+    taken.delete(row)
+    if (held?.row === row) letGo()
+  }
+}
+
+function commit(): void {
+  if (!held) return
+  const { row, from, landing } = held
+  if (landing.before !== from.before || landing.pinned !== from.pinned) taken.get(row)?.(landing)
+}

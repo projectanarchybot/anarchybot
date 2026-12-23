@@ -1160,7 +1160,13 @@ type WorkspaceEvent = { type: 'workspace'; workspace: Workspace }
 export type Appearance = { type: 'appearance'; setting: keyof Look; value: string }
 
 /** How the app looks in one browser. */
-export type Look = { theme: 'light' | 'dark' | 'system'; language: Language; letters: 'normal' | 'large' | 'larger' }
+export type Look = {
+  theme: 'light' | 'dark' | 'system'
+  language: Language
+  letters: 'normal' | 'large' | 'larger'
+  /** The apps of the menu as this browser shows it. */
+  menu?: string[]
+}
 
 /** One row under a message. With `before` and `after` it is a change; without, a place to open or, as `examples`, things to ask for. */
 export type Adjustment = { id: string; setting: string; name?: string; before?: string; after?: string; undone: boolean }
@@ -1168,7 +1174,26 @@ export type Adjustment = { id: string; setting: string; name?: string; before?: 
 /** A change that waits for a yes. */
 export type Proposed = { setting: string; name?: string; before: string; after: string }
 
+/** What can be put in order. */
+export type Arrangeable = 'bot' | 'group' | 'app'
+
+/** The order of one person, each list in it. */
+export type Arrangement = {
+  /** Every bot but the main one, the pinned first. Empty until the person moves one. */
+  bots: { id: string; pinned?: boolean }[]
+  /** The pinned groups only: the others go by when they were last used. */
+  groups: string[]
+  /** The apps of the menu. Empty until the person chooses. */
+  apps: string[]
+}
+
+export type Arranged = { type: 'arranged'; order: Arrangement }
+
+/** Where one thing is taken: ahead of `before`, or last. */
+export type Move = { pinned: boolean; before?: string }
+
 export type ServerEvent =
+  | Arranged
   | { type: 'link'; link: Link }
   | { type: 'upload'; conversationId: string; upload: Upload }
   | Refused
@@ -1181,6 +1206,7 @@ export type ServerFrame =
   | { type: 'welcome'; run: string; me?: Me }
   | ({ type: 'reply'; request: number; error?: string; reason?: Reason } & Partial<ReplyData>)
   | WorkspaceEvent
+  | Arranged
   | Appearance
   | (ConversationEvent & { seq: number })
 
@@ -1208,6 +1234,10 @@ export type Question =
   | { type: 'removeAgent'; agentId: string }
   /** Everything the program has, or the simple screens, for whoever asks. */
   | { type: 'setMode'; advanced: boolean }
+  /** `pinned` keeps a bot or a group on top, and for an app says whether it is in the menu. */
+  | ({ type: 'arrange'; kind: Arrangeable; id: string } & Move)
+  /** The menu this browser already had, taken when the person has none on the server. */
+  | { type: 'startMenu'; keys: string[] }
   | { type: 'wholeFile'; conversationId: string; path: string }
   /** `way` is the step of a flow to go to, where the person has to choose. */
   | { type: 'answer'; approvalId: string; answer: Answer; text?: string; way?: number }

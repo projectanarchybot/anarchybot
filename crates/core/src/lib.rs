@@ -4,6 +4,7 @@ mod accounts;
 mod adjusting;
 mod agent_browser;
 mod approvals;
+mod arranging;
 mod assemble;
 mod assistant;
 mod attachments;
@@ -306,6 +307,9 @@ struct Inner {
     watched_origin: Option<String>,
     /// Held from a change until it is told, so that events come in the order things happened.
     order: Mutex<()>,
+    /// Held while the order of a person is changed or read and then told, so that what is told
+    /// last is what is kept.
+    arranging: Mutex<()>,
     /// Something new may be waiting in the queue.
     wake: Notify,
     /// Where the coordinator, which has no project, runs.
@@ -408,6 +412,7 @@ impl Core {
             ),
             events: broadcast::Sender::new(EVENT_QUEUE),
             order: Mutex::default(),
+            arranging: Mutex::default(),
             wake: Notify::new(),
             ended: watch::Sender::new(()),
             browsers: settings.browsing.start()?,

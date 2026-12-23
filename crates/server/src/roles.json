@@ -32,6 +32,8 @@
     {"type": "itemChanges", "kind": "entry", "list": "a"},
     {"type": "quiet"},
     {"type": "setDevice", "look": {"theme": "dark", "language": "pt", "letters": "normal"}},
+    {"type": "arrange", "kind": "bot", "id": "a", "pinned": true},
+    {"type": "startMenu", "keys": ["quadro"]},
     {"type": "undoAdjustment", "id": "a"},
     {"type": "flows"},
     {"type": "memory"},

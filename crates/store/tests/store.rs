@@ -1,5 +1,7 @@
 //! The rules of the queue and of what is kept, on a real database file.
 
+#[path = "store/arranged.rs"]
+mod arranged;
 #[path = "store/automations.rs"]
 mod automations;
 #[path = "store/firm.rs"]

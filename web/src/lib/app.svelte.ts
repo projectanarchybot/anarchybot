@@ -6,11 +6,14 @@ import { ConversationView, type MessageView } from './conversation.svelte'
 import type {
   AccountLimit,
   Agent,
+  Arrangeable,
+  Arrangement,
   Connection,
   DiffLine,
   Found,
   Link,
   Message,
+  Move,
   Question,
   Reason,
   Refused,
@@ -26,6 +29,7 @@ import type {
   Workspace,
   Sound,
 } from './protocol'
+import { apps, menuOf, type AppKey } from './apps'
 import { Newest } from './newest'
 import { CHATS, composingIn, conversationHref, LIMITS, NEW_CONVERSATION, newId, panelHref, readRoute, type PanelName, type Route } from './route'
 import { botState, type BotState } from './state'
@@ -126,6 +130,9 @@ export class App {
   assistantId = $derived(this.#mode?.assistantId)
   /** What the person likes to be called, or else the name they entered with. */
   myName = $derived(this.#mode?.callsMe || this.workspace?.people?.find((one) => one.id === (this.workspace?.me?.id ?? OWNER))?.name || '')
+  /** The order this person gave to their bots, groups and apps, as the server keeps it. */
+  order = $state.raw<Arrangement>({ bots: [], groups: [], apps: [] })
+  /** The menu as last seen on this device, so that it is drawn in place before the server says. */
   bar = $state.raw<string[] | undefined>(readBar())
   /** What this person has linked: the apps that need it are in the bar only then. */
   linked = $derived.by(() => {
@@ -139,7 +146,7 @@ export class App {
     this.#connection = connection
     this.canAttach = connection.attach !== undefined
     connection.start((event) => this.#receive(event))
-    watchLook((look) => connection.device?.(look))
+    watchLook((look) => connection.device?.({ ...look, menu: menuOf(this.bar) }))
   }
 
   /** An id the workspace does not know yet gets a stand-in, so the rest of the page still shows. */
@@ -198,9 +205,33 @@ export class App {
     this.route = readRoute(address)
   }
 
-  chooseBar(keys: string[]): void {
-    this.bar = keys
-    remembered.write(BAR, JSON.stringify(keys))
+  /** A refusal is already logged by the connection, and everything stays where it was. */
+  async arrange(kind: Arrangeable, id: string, move: Move): Promise<void> {
+    // The menu is moved on the server, which has to hold it first.
+    if (kind === 'app' && this.order.apps.length === 0) this.#startMenu()
+    await this.ask({ type: 'arrange', kind, id, ...move }).catch(() => {})
+  }
+
+  /** Puts an app in the menu, where the list of all has it, or takes it out. */
+  putInMenu(key: AppKey, inIt: boolean): void {
+    const place = (one: string) => apps.findIndex((app) => app.key === one)
+    const before = menuOf(this.bar).find((one) => place(one) > place(key))
+    void this.arrange('app', key, { pinned: inIt, before })
+  }
+
+  #startMenu(): void {
+    void this.ask({ type: 'startMenu', keys: menuOf(this.bar) }).catch(() => {})
+  }
+
+  #arranged(order: Arrangement): void {
+    this.order = order
+    if (order.apps.length > 0) {
+      this.bar = order.apps
+      remembered.write(BAR, JSON.stringify(order.apps))
+    } else if (this.bar) {
+      // What the person had chosen on this device, before the choice was kept for them.
+      this.#startMenu()
+    }
   }
 
   /** Until released, leaving the page asks the person first. */
@@ -478,6 +509,7 @@ export class App {
       return
     }
     if (event.type === 'appearance') return wear(event)
+    if (event.type === 'arranged') return this.#arranged(event.order)
     if (event.type === 'link') {
       const back = event.link.state === 'online' && this.link.state === 'offline'
       this.link = event.link

@@ -12,7 +12,8 @@ use anarchy_core::{
 };
 use anarchy_store::{
     AgentId, BrowserId, Choices, ConnectorId, ConversationId, Engine, ItemFilter, MessageId, Month,
-    Profile, ProjectId, ProposalAnswer, ProviderId, PushSubscription, Role, RoutineId, StoreError,
+    Move, Profile, ProjectId, ProposalAnswer, ProviderId, PushSubscription, Role, RoutineId,
+    StoreError,
 };
 use axum::extract::ws::{Utf8Bytes, close_code};
 use tokio_util::task::AbortOnDropHandle;
@@ -88,6 +89,14 @@ impl Session {
         if let Some(zone) = zone
             && let Err(error) = self.app.core.set_zone(self.who.person.clone(), zone).await
         {
+            explain(&error);
+        }
+        // Ahead of the workspace, so that the lists are first drawn in their order.
+        let tab = &self.tab;
+        let told = self.app.core.arrangement(self.who.person.clone(), |order| {
+            tab.send(frame(&Notice::Arranged { order }));
+        });
+        if let Err(error) = told.await {
             explain(&error);
         }
         if let Err(error) = self.switch(project_id.as_ref()).await {
@@ -547,6 +556,23 @@ impl Session {
             Command::RemoveAgent { agent_id } => core.remove_agent(agent_id).await?,
             Command::SetDevice { look } => {
                 core.device(self.who.browser.clone(), self.tab.id(), look);
+            }
+            Command::Arrange {
+                kind,
+                id,
+                pinned,
+                before,
+            } => {
+                let moved = Move {
+                    kind,
+                    id,
+                    pinned,
+                    before,
+                };
+                core.arrange(self.who.person.clone(), moved).await?;
+            }
+            Command::StartMenu { keys } => {
+                core.start_menu(self.who.person.clone(), keys).await?;
             }
             Command::UndoAdjustment { id } => {
                 let changed = core.undo_adjustment(self.who.person.clone(), id).await?;

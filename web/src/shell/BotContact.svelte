@@ -12,8 +12,8 @@
   import Count from '../ui/Count.svelte'
   import ContactRow from './ContactRow.svelte'
 
-  type Props = { workspace: Workspace; agent: Agent }
-  let { workspace, agent }: Props = $props()
+  type Props = { workspace: Workspace; agent: Agent; pinned: boolean }
+  let { workspace, agent, pinned }: Props = $props()
 
   const app = useApp()
   const state = $derived(app.stateOf(agent.id))
@@ -38,6 +38,7 @@
   current={conversation !== undefined && conversation.id === app.currentId}
   name={agent.name}
   {when}
+  {pinned}
 >
   {#snippet lead()}<Bot {agent} size={44} {state} />{/snippet}
   <span class={['min-w-0 flex-1 truncate text-13', STATE_TINTS[state]]}>
