@@ -7,6 +7,8 @@ const offered = (page: Page) => page.getByRole('main').getByRole('button', { nam
 
 /** Removes what was just put, from the page it opened on. */
 async function remove(page: Page): Promise<void> {
+  // An automation keeps it in the menu of what sets it off.
+  if (page.url().includes('#/automacoes/')) await page.getByRole('button', { name: 'Mais sobre Quando' }).click()
   await page.getByRole('button', { name: /^Apagar/ }).click()
   await page.getByRole('dialog').getByRole('button', { name: /^Apagar/ }).click()
   await expect(page.getByRole('dialog')).toHaveCount(0)
