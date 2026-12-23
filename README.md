@@ -1,3 +1,5 @@
+<img src="web/public/icon.svg" width="72" alt="">
+
 # anarchy-bot
 
 Um assistente pessoal no navegador, feito de bots que trabalham juntos, usando o Claude Code e o Codex instalados no seu computador.
