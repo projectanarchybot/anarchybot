@@ -76,15 +76,17 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::AddCalendar { .. }
         | Command::AddMailAccount { .. }
         | Command::Answer { .. }
-        | Command::KeptForPages
-        | Command::PutSitePassword { .. }
-        | Command::RemoveSitePassword { .. }
-        | Command::ImportSitePasswords { .. }
-        | Command::PutCard { .. }
-        | Command::RemoveCard
-        | Command::PutPersonalData { .. }
+        // What is written in a request answers it.
         | Command::WriteSignIn { .. }
         | Command::WritePayment { .. }
+        // What each person keeps of their own to be filled into pages.
+        | Command::KeptForPages
+        | Command::PutSitePassword { .. }
+        | Command::PutPersonalData { .. }
+        | Command::PutCard { .. }
+        | Command::ImportSitePasswords { .. }
+        | Command::RemoveSitePassword { .. }
+        | Command::RemoveCard
         | Command::AnswerProposal { .. }
         | Command::AnswerFinding { .. }
         | Command::AnswerImports { .. }

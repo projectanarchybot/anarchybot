@@ -10,8 +10,8 @@ const PASSWORD: &str = "s3cr\"et 'pass\\word";
 
 const PAGE: &str = r#"<title>Sign in</title>
 <form method="post">
-<label>User <input name="user" autocomplete="username"></label>
-<label>Password <input type="password" name="pass"></label>
+<input name="user" autocomplete="username" aria-label="User">
+<input type="password" name="pass" aria-label="Password">
 <button>Enter</button>
 </form>
 <p id="state">waiting</p>
