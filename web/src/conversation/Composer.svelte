@@ -1,3 +1,10 @@
+<script module lang="ts">
+  import { lazy } from '../lib/lazy'
+
+  // Few messages carry a piece of the screen.
+  const screenPiece = lazy(() => import('./ScreenPiece.svelte'))
+</script>
+
 <script lang="ts">
   import { untrack } from 'svelte'
   import { touch, useApp } from '../lib/app.svelte'
@@ -5,7 +12,10 @@
   import { callsIn } from '../lib/mention'
   import { t } from '../lib/texts'
   import Alert from '../ui/Alert.svelte'
+  import { hangOver } from '../ui/hang'
   import IconButton from '../ui/IconButton.svelte'
+  import { more } from '../ui/moreIcons'
+  import RowMenu from '../ui/RowMenu.svelte'
   import Talk from '../voice/Talk.svelte'
   import MentionField from './MentionField.svelte'
 
@@ -17,8 +27,14 @@
     onspeak?: (recording: File) => Promise<boolean>
     /** Absent when files cannot be attached. */
     onattach?: () => void
+    /** Takes what was made here to be attached. */
+    onadd?: (files: File[]) => void
   }
-  let { conversation, field = $bindable(), onsend, onspeak, onattach }: Props = $props()
+  let { conversation, field = $bindable(), onsend, onspeak, onattach, onadd }: Props = $props()
+
+  let cropping = $state(false)
+  // Where the screen can be shared, which a phone does not do.
+  const screens = $derived(!touch.current && navigator.mediaDevices !== undefined && 'getDisplayMedia' in navigator.mediaDevices)
 
   const app = useApp()
 
@@ -56,7 +72,21 @@
         send()
       }}
     >
-      <IconButton icon="plus" label={t.attach} size={44} disabled={!onattach} onclick={onattach} />
+      {#if screens && onattach && onadd}
+        <RowMenu
+          label={t.attach}
+          icon="plus"
+          size={44}
+          place={hangOver}
+          onopen={() => void screenPiece()}
+          items={[
+            { name: t.attachFiles, icon: 'folder', chosen: onattach },
+            { name: t.attachScreen, icon: more.monitor, chosen: () => (cropping = true) },
+          ]}
+        />
+      {:else}
+        <IconButton icon="plus" label={t.attach} size={44} disabled={!onattach} onclick={onattach} />
+      {/if}
       <MentionField
         class="my-[11px] max-h-40 min-h-[22px] min-w-0 flex-1 text-16"
         rows={1}
@@ -72,3 +102,7 @@
     </form>
   {/snippet}
 </Talk>
+
+{#if cropping && onadd}
+  {#await screenPiece() then { default: ScreenPiece }}<ScreenPiece onclose={() => (cropping = false)} onuse={(file) => onadd([file])} />{/await}
+{/if}

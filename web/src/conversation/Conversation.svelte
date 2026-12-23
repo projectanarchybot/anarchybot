@@ -307,7 +307,7 @@
         {#await loadLong() then { SubjectOffer }}<SubjectOffer {conversation} offer={conversation.beside.offer!} onleave={() => field?.focus()} />{/await}
       {/if}
       {#if app.participates}
-        <Composer {conversation} bind:field onsend={send} onspeak={speak} onattach={attach} />
+        <Composer {conversation} bind:field onsend={send} onspeak={speak} onattach={attach} onadd={add} />
       {:else}
         <p class="text-center text-13 text-muted">{t.onlyReading}</p>
       {/if}

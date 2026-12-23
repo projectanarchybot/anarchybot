@@ -90,6 +90,8 @@ const en: Words = {
   ask: 'Ask, note or wonder',
   talk: 'Talk',
   attach: 'Attach a file',
+  attachFiles: 'Files',
+  attachScreen: 'Piece of the screen',
   send: 'Send',
   loadingOlder: 'Loading earlier messages',
   stepsDone: (n) => (n === 1 ? '1 step' : `${n} steps`),
@@ -111,6 +113,7 @@ const en: Words = {
     signIn: ['Signing in to', 'Signed in to', 'Sign in to'],
     pay: ['Paying on', 'Paid on', 'Pay on'],
     details: ['Filling in your details on', 'Filled in your details on', 'Fill in your details on'],
+    location: ['Asking where you are:', 'Asked where you are:', 'Ask where you are:'],
   },
   requestNames: {
     step: 'Begin the step',
@@ -129,6 +132,7 @@ const en: Words = {
     signIn: 'Sign in to a site',
     pay: 'Pay on a site',
     details: 'Fill in your details',
+    location: 'Know where you are',
   },
   panelNames: { terminal: 'Terminal', preview: 'App preview', browser: 'Browser' },
   refusal: {

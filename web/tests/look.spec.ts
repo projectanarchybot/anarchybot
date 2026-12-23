@@ -417,11 +417,57 @@ const watched = async (page: Page) => {
   await pictureFillsRoom(page)
 }
 
-const browsing = (prefix: string, size?: Screen['size']): Screen[] =>
-  [
-    { name: 'navegador', prepare: watched },
-    { name: 'navegador-assumido', prepare: takeOver },
-  ].map((screen) => ({ ...screen, name: `${prefix}${screen.name}`, path: '/?scene=still#/navegador/pix', size }))
+/** A phone has the page over the whole screen, and what was beside it behind a button. */
+const watchedOnPhone = async (page: Page) => {
+  await appears('button', 'Como usar')(page)
+  await pictureFillsRoom(page)
+}
+
+const pressed =
+  (...names: (string | RegExp)[]) =>
+  async (page: Page) => {
+    for (const name of names) await press(page, name)
+  }
+
+const teaching = async (page: Page) => {
+  await press(page, 'Ensinar mostrando')
+  await expect(page.getByRole('region', { name: 'Mostre para Nina' })).toBeVisible()
+}
+
+const repeating = async (page: Page) => {
+  await press(page, 'Repetir Baixar a conta de luz')
+  await expect(page.getByRole('region', { name: 'Baixar a conta de luz' })).toBeVisible()
+}
+
+const profileOpened = async (page: Page) => {
+  await page.getByRole('button', { name: /Trabalho/ }).click()
+  await expect(page.getByRole('dialog', { name: 'Trabalho' })).toBeVisible()
+}
+
+const browsing = (prefix: string, size?: Screen['size']): Screen[] => {
+  const onPhone = size?.width === phone.width
+  const own: Screen[] = [
+    { name: 'navegador', path: '', prepare: onPhone ? watchedOnPhone : watched },
+    { name: 'navegador-assumido', path: '', prepare: takeOver },
+    ...(onPhone
+      ? [
+          { name: 'navegador-abas', path: '', prepare: pressed('Assumir', '2 abas') },
+          { name: 'navegador-como-usar', path: '', prepare: pressed('Como usar') },
+          { name: 'navegador-mais', path: '', prepare: pressed('Mais') },
+        ]
+      : [
+          { name: 'navegador-abas', path: '', prepare: pressed('2 abas') },
+          { name: 'navegador-ensinando', path: '', prepare: teaching },
+          { name: 'navegador-repetindo', path: '', prepare: repeating },
+        ]),
+  ].map((screen) => ({ ...screen, path: '/?scene=still#/navegador/pix' }))
+  const nearby: Screen[] = [
+    { name: 'localizacao', path: '/?scene=nearby#/conversa/farmacia', prepare: (page) => expect(page.getByRole('heading', { name: 'Usar sua localização agora?' })).toBeVisible() },
+    { name: 'perfis', path: '/?scene=nearby#/configuracoes/senhas', prepare: (page) => expect(page.getByRole('button', { name: /Trabalho/ })).toBeVisible() },
+    { name: 'perfil', path: '/?scene=nearby#/configuracoes/senhas', prepare: profileOpened },
+  ]
+  return [...own, ...nearby].map((screen) => ({ ...screen, name: `${prefix}${screen.name}`, size }))
+}
 
 const limitsWindow = async (page: Page) => {
   await press(page, 'Limites das contas')

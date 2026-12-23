@@ -5,15 +5,17 @@
   import type { IconSource } from '../ui/icons'
 
   type Props = {
-    icon: IconSource
-    tone: AgentColor
+    /** Drawn before the words: an icon in a tone, or what `lead` draws. */
+    icon?: IconSource
+    tone?: AgentColor
+    lead?: Snippet
     title: string
     detail: string
     /** Makes the whole row open something. */
     onopen?: () => void
     end: Snippet
   }
-  let { icon, tone, title, detail, onopen, end }: Props = $props()
+  let { icon, tone, lead, title, detail, onopen, end }: Props = $props()
 </script>
 
 <!-- One thing kept, on a ground of its own. -->
@@ -24,7 +26,8 @@
   type={onopen ? 'button' : undefined}
   onclick={onopen}
 >
-  <IconTile {icon} {tone} />
+  {#if icon && tone}<IconTile {icon} {tone} />{/if}
+  {@render lead?.()}
   <!-- Read whole, also in a narrow column: who may use it and which site are the point of the row. -->
   <span class="flex min-w-0 flex-1 flex-col [overflow-wrap:anywhere]">
     <span class="leading-5 font-semibold">{title}</span>

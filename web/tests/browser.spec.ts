@@ -36,3 +36,180 @@ test('the browser of an agent is watched, taken over and given back', async ({ p
   await expect(page).toHaveURL(/#\/conversa\/pix$/)
   expect(problems).toEqual([])
 })
+
+const WATCHED = '/?scene=still#/navegador/pix'
+const phone = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }
+
+test('the tabs are listed, opened, gone to and closed, and a site is fetched whole', async ({ page }) => {
+  const problems = problemsOf(page)
+  await page.goto(WATCHED)
+  await page.getByRole('button', { name: '2 abas' }).click()
+  await expect(page.getByRole('button', { name: /^Pedidos/ })).toHaveAttribute('aria-current', 'page')
+  await page.getByRole('button', { name: 'Nova aba' }).click()
+  await expect(page.getByRole('button', { name: '3 abas' })).toBeVisible()
+  await page.getByRole('button', { name: /^Como enviar/ }).click()
+  await expect(page.getByRole('textbox', { name: 'Endereço' })).toHaveValue('loja-da-ana.exemplo/ajuda')
+  await page.getByRole('button', { name: 'Fechar Como enviar' }).click()
+  await expect(page.getByRole('button', { name: '2 abas' })).toBeVisible()
+  const whole = page.getByRole('switch', { name: 'Carregar propaganda neste site' })
+  await whole.click()
+  await expect(whole).toBeChecked()
+  expect(problems).toEqual([])
+})
+
+test('what is shown is noted, named and repeated', async ({ page }) => {
+  const problems = problemsOf(page)
+  await page.goto(WATCHED)
+  await page.getByRole('button', { name: 'Ensinar mostrando' }).click()
+  const card = page.getByRole('region', { name: 'Mostre para Nina' })
+  await expect(card.getByRole('listitem')).toHaveText(['Abriu luz.exemplo.com', 'Entrou na conta', 'Abriu “Segunda via”', 'Esperando o próximo passo'])
+  await expect(card).toContainText('Senhas e códigos não são gravados.')
+  await card.getByRole('button', { name: 'Terminei' }).click()
+  await page.getByRole('dialog').getByRole('textbox').fill('Segunda via da água')
+  await page.getByRole('dialog').getByRole('button', { name: 'Salvar' }).click()
+  await expect(card).toHaveCount(0)
+  await expect(page.getByRole('region', { name: 'O que Nina aprendeu' })).toContainText('Segunda via da água')
+
+  await page.getByRole('button', { name: 'Repetir Baixar a conta de luz' }).click()
+  const repeating = page.getByRole('region', { name: 'Baixar a conta de luz' })
+  await expect(repeating).toContainText('Passo 3 de 4, sem gasto')
+  await repeating.getByRole('button', { name: 'Parar de repetir' }).click()
+  await expect(repeating).toHaveCount(0)
+  await page.getByRole('button', { name: 'Esquecer Segunda via da água' }).click()
+  await expect(page.getByText('Segunda via da água')).toHaveCount(0)
+  expect(problems).toEqual([])
+})
+
+test('what is selected in the page is copied, and what the device holds is pasted', async ({ page, context }) => {
+  const problems = problemsOf(page)
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await page.goto(WATCHED)
+  // Only who has the browser copies and pastes.
+  await expect(page.getByRole('button', { name: 'Copiar e colar' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Assumir' }).click()
+  await page.getByRole('button', { name: 'Copiar e colar' }).click()
+  await page.getByRole('button', { name: 'Copiar da página' }).click()
+  await expect(page.getByRole('status').filter({ hasText: 'Copiado.' })).toBeVisible()
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('1043 · Clara')
+  expect(problems).toEqual([])
+})
+
+test('on a phone the page takes the screen, with what acts on it under the thumb', async ({ browser }) => {
+  const page = await browser.newPage(phone)
+  const problems = problemsOf(page)
+  await page.goto(WATCHED)
+  await expect(page.getByText('Nina está nesta página')).toBeVisible()
+  await pictureFillsRoom(page)
+  await page.getByRole('button', { name: 'Assumir' }).click()
+  await expect(page.getByRole('status').filter({ hasText: 'Você está no controle' })).toBeVisible()
+  await pictureFillsRoom(page)
+  await page.getByRole('button', { name: 'Teclado', exact: true }).click()
+  await expect(page.getByRole('textbox', { name: 'Teclado da página' })).toBeFocused()
+
+  await page.getByRole('button', { name: '2 abas' }).click()
+  await expect(page.getByRole('button', { name: 'Colar do celular' })).toBeVisible()
+  await page.getByRole('button', { name: /^Como enviar/ }).click()
+  await page.getByRole('button', { name: '2 abas' }).click()
+  await expect(page.getByRole('textbox', { name: 'Endereço' })).toHaveValue('loja-da-ana.exemplo/ajuda')
+  await page.keyboard.press('Escape')
+
+  await page.getByRole('button', { name: 'Como usar' }).click()
+  await expect(page.getByRole('heading', { name: 'Como usar' })).toBeVisible()
+  await page.getByRole('button', { name: 'Fechar' }).click()
+  await page.getByRole('button', { name: 'Mais', exact: true }).click()
+  await expect(page.getByRole('switch', { name: 'Mover o ponteiro com o dedo' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'O que Nina fez' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'Devolver' }).click()
+  await expect(page.getByRole('button', { name: 'Assumir' })).toBeVisible()
+  await page.getByRole('button', { name: 'Voltar à conversa' }).click()
+  await expect(page).toHaveURL(/#\/conversa\/pix$/)
+  expect(problems).toEqual([])
+  await page.close()
+})
+
+test('the profiles of the browser are listed, changed, made and removed', async ({ page }) => {
+  const problems = problemsOf(page)
+  await page.goto('/?scene=nearby#/configuracoes')
+  const card = page.getByRole('region', { name: 'Navegador dos bots' })
+  await expect(card.getByRole('button', { name: /Pessoal/ })).toContainText('Tobias, Dora e Rui')
+  await expect(card.getByRole('button', { name: /Trabalho/ })).toContainText('Ivo, sai por outro endereço')
+
+  await card.getByRole('button', { name: /Trabalho/ }).click()
+  const dialog = page.getByRole('dialog', { name: 'Trabalho' })
+  await expect(dialog.getByRole('textbox', { name: 'Sair por outro endereço' })).toHaveValue('https://saida.exemplo.com:8080')
+  await expect(dialog.getByRole('switch', { name: /Só eu uso/ })).toBeChecked()
+  await dialog.getByRole('textbox', { name: 'Nome' }).fill('Escritório')
+  await dialog.getByRole('button', { name: 'Salvar' }).click()
+  await expect(card.getByRole('button', { name: /Escritório/ })).toBeVisible()
+
+  await card.getByRole('button', { name: 'Criar perfil' }).click()
+  await page.getByRole('dialog').getByRole('textbox', { name: 'Nome' }).fill('Casa')
+  await page.getByRole('dialog').getByRole('button', { name: 'Salvar' }).click()
+  await expect(card.getByRole('button', { name: /Casa/ })).toContainText('Nenhum bot')
+
+  await card.getByRole('button', { name: /Casa/ }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Apagar' }).click()
+  await page.getByRole('dialog', { name: 'Apagar Casa?' }).getByRole('button', { name: 'Apagar' }).click()
+  await expect(card.getByRole('button', { name: /Casa/ })).toHaveCount(0)
+  expect(problems).toEqual([])
+})
+
+const WHEREABOUTS = '/?scene=nearby#/conversa/farmacia'
+
+test('where the person is goes only when they say so, this once', async ({ page, context }) => {
+  const problems = problemsOf(page)
+  await context.grantPermissions(['geolocation'])
+  await context.setGeolocation({ latitude: -23.561684, longitude: -46.655981 })
+  await page.goto(WHEREABOUTS)
+  const card = page.getByRole('region', { name: 'Usar sua localização agora?' })
+  await expect(card).toContainText('Para achar uma farmácia aberta perto')
+  await card.getByRole('button', { name: 'Só desta vez' }).click()
+  await expect(card).toHaveCount(0)
+  expect(problems).toEqual([])
+})
+
+test('a browser that does not let the place be seen is said, and nothing goes', async ({ page }) => {
+  await page.goto(WHEREABOUTS)
+  const card = page.getByRole('region', { name: 'Usar sua localização agora?' })
+  await card.getByRole('button', { name: 'Só desta vez' }).click()
+  await expect(card.getByRole('alert')).toContainText('O navegador não deixou ver onde você está.')
+  await card.getByRole('button', { name: 'Não' }).click()
+  await expect(card).toHaveCount(0)
+})
+
+/** A screen that is shared without the question only a person can answer. */
+function sharedScreen(refused: boolean) {
+  navigator.mediaDevices.getDisplayMedia = async () => {
+    if (refused) throw new DOMException('denied', 'NotAllowedError')
+    const canvas = document.createElement('canvas')
+    canvas.width = 800
+    canvas.height = 600
+    // A picture comes only of what is drawn.
+    setInterval(() => canvas.getContext('2d')?.fillRect(0, 0, 800, 600), 50)
+    return canvas.captureStream()
+  }
+}
+
+test('a piece of the screen is chosen and attached', async ({ page }) => {
+  const problems = problemsOf(page)
+  await page.addInitScript(sharedScreen, false)
+  await page.goto('/?scene=still#/conversa/pix')
+  await page.getByRole('button', { name: 'Anexar arquivo' }).click()
+  await page.getByRole('button', { name: 'Pedaço da tela' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Mostrar um pedaço da tela' })
+  await dialog.getByRole('button', { name: 'Usar' }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(page.getByText('tela.png').first()).toBeVisible()
+  expect(problems).toEqual([])
+})
+
+test('a screen that may not be seen is said', async ({ page }) => {
+  await page.addInitScript(sharedScreen, true)
+  await page.goto('/?scene=still#/conversa/pix')
+  await page.getByRole('button', { name: 'Anexar arquivo' }).click()
+  await page.getByRole('button', { name: 'Pedaço da tela' }).click()
+  await expect(page.getByRole('alert')).toContainText('O navegador não deixou ver a tela.')
+  await page.getByRole('button', { name: 'Cancelar' }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+})

@@ -91,6 +91,8 @@ const pt = {
   ask: 'Peça, anote ou pergunte',
   talk: 'Falar',
   attach: 'Anexar arquivo',
+  attachFiles: 'Arquivos',
+  attachScreen: 'Pedaço da tela',
   send: 'Enviar',
   loadingOlder: 'Buscando mensagens anteriores',
   stepsDone: (n: number) => (n === 1 ? '1 passo' : `${n} passos`),
@@ -112,6 +114,7 @@ const pt = {
     signIn: ['Entrando em', 'Entrou em', 'Entrar em'],
     pay: ['Pagando em', 'Pagou em', 'Pagar em'],
     details: ['Preenchendo seus dados em', 'Preencheu seus dados em', 'Preencher seus dados em'],
+    location: ['Perguntando onde você está:', 'Perguntou onde você está:', 'Perguntar onde você está:'],
   } as Record<StepKind, [string, string, string]>,
   requestNames: {
     step: 'Começar o passo',
@@ -130,6 +133,7 @@ const pt = {
     signIn: 'Entrar em um site',
     pay: 'Pagar em um site',
     details: 'Preencher seus dados',
+    location: 'Saber onde você está',
   } as Record<StepKind, string>,
   panelNames: { terminal: 'Terminal', preview: 'Prévia do app', browser: 'Navegador' },
   refusal: {

@@ -3,6 +3,7 @@
 
   // Few requests are answered by writing.
   const requestForm = lazy(() => import('../sites/RequestForm.svelte'))
+  const locationButtons = lazy(() => import('./LocationButtons.svelte'))
 </script>
 
 <script lang="ts">
@@ -99,6 +100,13 @@
 {#if approval.answer === 'expired'}
   <p class="text-muted" role="status">{t.answers.expired}</p>
 {:else if !app.participates}
+  {@render more?.()}
+{:else if approval.kind === 'location'}
+  {#if !approval.answer}
+    {#await locationButtons() then { default: LocationButtons }}
+      <LocationButtons {approval} answered={answer !== undefined} onrefuse={() => reply('refuse')} />
+    {/await}
+  {/if}
   {@render more?.()}
 {:else if approval.kind === 'signIn' || approval.kind === 'pay'}
   {#await requestForm() then { default: RequestForm }}<RequestForm {approval} />{/await}
