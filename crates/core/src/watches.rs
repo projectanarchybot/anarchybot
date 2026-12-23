@@ -6,7 +6,7 @@ mod page;
 pub(crate) mod tools;
 
 use anarchy_store::{
-    Language, Money, News, PersonId, Routine, RoutinePlan, Trouble, Watch, WatchKind, WatchState,
+    Language, News, PersonId, Price, Routine, RoutinePlan, Trouble, Watch, WatchKind, WatchState,
     When,
 };
 use sha2::{Digest, Sha256};
@@ -32,7 +32,7 @@ const LONGEST_TOLD: usize = 160;
 
 /// What an address showed.
 struct Reading {
-    price: Option<Money>,
+    price: Option<Price>,
     excerpt: String,
 }
 
@@ -129,7 +129,7 @@ impl Inner {
             before_at: before.looked,
         };
         let value =
-            |money: &Option<Money>| money.as_ref().map(|money| money_of(money, Language::En));
+            |money: &Option<Price>| money.as_ref().map(|money| money_of(money, Language::En));
         let data = format!(
             "Address: {}\nBefore: {}\nNow: {}\n{excerpt}",
             check.of,
@@ -250,7 +250,7 @@ pub(crate) fn told_in(answer: &str) -> Vec<String> {
 }
 
 /// An amount as it is read, without cents when there are none.
-pub(crate) fn money_of(money: &Money, language: Language) -> String {
+pub(crate) fn money_of(money: &Price, language: Language) -> String {
     let (group, decimal) = match language {
         Language::Pt => ('.', ','),
         Language::En => (',', '.'),
@@ -280,8 +280,8 @@ pub(crate) fn money_of(money: &Money, language: Language) -> String {
 mod tests {
     use super::*;
 
-    fn money(cents: i64, currency: &str) -> Money {
-        Money {
+    fn money(cents: i64, currency: &str) -> Price {
+        Price {
             cents,
             currency: currency.to_owned(),
         }

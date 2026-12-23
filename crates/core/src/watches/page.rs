@@ -1,7 +1,7 @@
 //! What code reads of a watched page: the words it shows, without its menus and adverts, the price
 //! it asks and the lines about what is looked for. No model is asked.
 
-use anarchy_store::Money;
+use anarchy_store::Price;
 use serde_json::Value;
 
 /// Characters of the lines that are kept and told.
@@ -40,7 +40,7 @@ const BLOCKS: [&str; 17] = [
 pub(crate) struct Shown {
     lines: Vec<String>,
     /// The price the page declares for machines, which is surer than one in its words.
-    declared: Option<Money>,
+    declared: Option<Price>,
 }
 
 impl Shown {
@@ -146,7 +146,7 @@ impl Shown {
     }
 
     /// The price of what is looked for.
-    pub(crate) fn price(&self, look_for: Option<&str>) -> Option<Money> {
+    pub(crate) fn price(&self, look_for: Option<&str>) -> Option<Price> {
         let declared = self.declared.clone().filter(|_| look_for.is_none());
         declared.or_else(|| self.about(look_for).into_iter().find_map(price_in))
     }
@@ -205,7 +205,7 @@ fn decoded(text: &str) -> String {
 }
 
 /// The first price of a declared offer, wherever it is in what was declared.
-fn offer(value: &Value) -> Option<Money> {
+fn offer(value: &Value) -> Option<Price> {
     match value {
         Value::Array(many) => many.iter().find_map(offer),
         Value::Object(fields) => {
@@ -217,7 +217,7 @@ fn offer(value: &Value) -> Option<Money> {
                 let written = price
                     .as_str()
                     .map_or_else(|| price.to_string(), str::to_owned);
-                return Some(Money {
+                return Some(Price {
                     cents: cents(&written)?,
                     currency: currency.to_ascii_uppercase(),
                 });
@@ -239,7 +239,7 @@ const MARKS: [(&str, &str); 6] = [
 ];
 
 /// The first price written in a line.
-fn price_in(line: &str) -> Option<Money> {
+fn price_in(line: &str) -> Option<Price> {
     let found = MARKS.iter().filter_map(|(mark, currency)| {
         line.match_indices(mark).find_map(|(at, _)| {
             let after = line[at + mark.len()..].trim_start();
@@ -251,7 +251,7 @@ fn price_in(line: &str) -> Option<Money> {
     // The first in the line, and of the marks that begin there the longest.
     let (_, _, cents, currency) =
         found.min_by_key(|(at, length, ..)| (*at, usize::MAX - length))?;
-    Some(Money {
+    Some(Price {
         cents,
         currency: currency.to_owned(),
     })
@@ -354,8 +354,8 @@ mod tests {
 
     use super::*;
 
-    fn money(cents: i64, currency: &str) -> Money {
-        Money {
+    fn money(cents: i64, currency: &str) -> Price {
+        Price {
             cents,
             currency: currency.to_owned(),
         }

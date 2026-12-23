@@ -1,10 +1,10 @@
 /** What is watched and what was compared, as the drawings show them. */
-import type { Conversation, Money, Routine } from '../protocol'
+import type { Conversation, Price, Routine } from '../protocol'
 import { at, yesterday } from './data'
 import { dayConversations } from './day'
 import { routine } from './routines'
 
-const reais = (amount: number): Money => ({ cents: amount * 100, currency: 'BRL' })
+const reais = (amount: number): Price => ({ cents: amount * 100, currency: 'BRL' })
 
 const TICKET = { kind: 'price' as const, below: reais(550), subject: 'A passagem', detail: 'Ida 12 e volta 16 de fevereiro' }
 const PAGE = 'https://passagens.example/recife'

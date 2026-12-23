@@ -1,7 +1,7 @@
 // The ways of writing dates and amounts that only what opens later uses, so that the first screen
 // does not download them.
 import { comingAt, day, daysBetween, duration, month, oneDecimal, since, timeOfDay, whole } from './format'
-import type { Money } from './protocol'
+import type { Price } from './protocol'
 import { t } from './texts'
 
 const monthAndYear = new Intl.DateTimeFormat(t.language, { month: 'long', year: 'numeric' })
@@ -21,7 +21,7 @@ export const amountIn = (cents: number, currency: string): string =>
   new Intl.NumberFormat(t.language, { style: 'currency', currency }).format(cents / 100)
 
 /** As a price is said: without cents when it has none. */
-export const priceOf = ({ cents, currency }: Money): string =>
+export const priceOf = ({ cents, currency }: Price): string =>
   new Intl.NumberFormat(t.language, { style: 'currency', currency, ...(cents % 100 === 0 && { minimumFractionDigits: 0, maximumFractionDigits: 0 }) }).format(
     cents / 100,
   )

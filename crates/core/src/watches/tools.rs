@@ -5,7 +5,7 @@ use std::{fmt::Write as _, sync::Arc};
 
 use anarchy_engine::{OfferedTool, ToolReply, text_property};
 use anarchy_store::{
-    AgentId, Check, ConversationId, Language, Money, Place, RoutineId, RoutinePlan, Rules, TurnId,
+    AgentId, Check, ConversationId, Language, Place, Price, RoutineId, RoutinePlan, Rules, TurnId,
     Watch, WatchKind, When,
 };
 use serde::Deserialize;
@@ -86,12 +86,12 @@ impl WatchRequest {
         self.name.clone()
     }
 
-    fn below(&self) -> Option<Money> {
+    fn below(&self) -> Option<Price> {
         let cents = (self.below? * 100.0).round();
         // A price no page asks is refused with the rest of what cannot be kept.
         let cents = format!("{cents:.0}").parse().unwrap_or(0);
         let currency = self.currency.as_deref().unwrap_or("BRL");
-        Some(Money {
+        Some(Price {
             cents,
             currency: currency.to_ascii_uppercase(),
         })

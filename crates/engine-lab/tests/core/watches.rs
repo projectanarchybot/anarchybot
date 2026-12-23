@@ -3,7 +3,7 @@
 use std::fs;
 
 use anarchy_store::{
-    Answer, Attachment, Check, Money, PersonId, Routine, RoutinePlan, Rules, Trouble, Watch,
+    Answer, Attachment, Check, PersonId, Price, Routine, RoutinePlan, Rules, Trouble, Watch,
     WatchKind, When,
 };
 use anyhow::Context;
@@ -69,8 +69,8 @@ async fn look(team: &Team, time: i64) -> Result<Routine> {
     Ok(kept(team).await?)
 }
 
-fn reais(reais: i64) -> Money {
-    Money {
+fn reais(reais: i64) -> Price {
+    Price {
         cents: reais * 100,
         currency: "BRL".to_owned(),
     }

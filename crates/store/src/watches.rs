@@ -10,7 +10,7 @@ const MOST_TOLD: usize = 60;
 
 /// An amount of money, in hundredths.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Money {
+pub struct Price {
     pub cents: i64,
     /// Three letters, as `BRL`.
     pub currency: String,
@@ -36,7 +36,7 @@ pub struct Watch {
     pub look_for: Option<String>,
     /// A price is only told under this.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub below: Option<Money>,
+    pub below: Option<Price>,
     /// What is watched, as a sentence begins with it: "A passagem".
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub subject: Option<String>,
@@ -63,7 +63,7 @@ pub enum Trouble {
 #[serde(default, rename_all = "camelCase")]
 pub struct WatchState {
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub price: Option<Money>,
+    pub price: Option<Price>,
     /// Tells one reading of a page from another.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub mark: Option<String>,
@@ -89,9 +89,9 @@ pub struct News {
     pub watch: Watch,
     pub address: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub before: Option<Money>,
+    pub before: Option<Price>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub after: Option<Money>,
+    pub after: Option<Price>,
     /// When the value before was last seen.
     pub before_at: i64,
 }
