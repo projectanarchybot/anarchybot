@@ -72,7 +72,11 @@ for _ in $(seq 30); do
     compose exec -T https cat /data/caddy/pki/authorities/local/root.crt >"$work/root.crt" && break
     sleep 1
 done
-https() { curl --silent --show-error --cacert "$work/root.crt" --retry 30 --retry-all-errors --retry-delay 1 "$@"; }
+# Said again to curl, which takes a name of `.localhost` for this computer, whatever its hosts say.
+https() {
+    curl --silent --show-error --cacert "$work/root.crt" --resolve "$name:443:$address" \
+        --retry 30 --retry-all-errors --retry-delay 1 "$@"
+}
 link=$(grep -o "https://$name/enter?once=[0-9a-f]*" "$work/said")
 cookie=$(https --fail --output /dev/null --dump-header - "$link" | tr -d '\r' |
     sed -n 's/^set-cookie: \([^;]*\).*/\1/Ip')

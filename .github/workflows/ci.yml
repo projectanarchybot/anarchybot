@@ -91,11 +91,15 @@ jobs:
           sudo loginctl enable-linger "$USER"
           export XDG_RUNTIME_DIR=/run/user/$(id -u)
           for _ in $(seq 100); do [ -S "$XDG_RUNTIME_DIR/systemd/private" ] && break; sleep 0.1; done
-          "$program" start --data "$HOME/own"
+          # A program built this way carries no screen.
+          mkdir screen && echo '<title>t</title>' > screen/index.html
+          screen=$PWD/screen
+          trap 'cat "$HOME/own/server.log" || true' ERR
+          "$program" start --data "$HOME/own" --web "$screen"
           answers
           "$program" stop --data "$HOME/own"
           if answers; then echo "still up after stop" && exit 1; fi
-          "$program" autostart on --data "$HOME/own"
+          "$program" autostart on --data "$HOME/own" --web "$screen"
           systemctl --user is-enabled anarchy-bot
           systemctl --user start anarchy-bot
           answers
