@@ -231,7 +231,7 @@ impl Waiter {
             folder: folder.await?,
         };
         let look = inner
-            .look(condition, &target, &onlooker, None, false)
+            .look_at(condition, &target, &onlooker, None, false)
             .await?;
         if condition.change && look.seen.is_none() {
             return Err(CoreError::Invalid("that address did not answer"));

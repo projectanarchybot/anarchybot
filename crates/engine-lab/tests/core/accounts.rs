@@ -19,7 +19,7 @@ use super::*;
 
 const KEY: &str = "sk-test-account-7788";
 
-async fn add_account(team: &Team, engine: Engine, name: &str) -> Result<AccountId> {
+pub(super) async fn add_account(team: &Team, engine: Engine, name: &str) -> Result<AccountId> {
     let id = AccountId::random();
     let key = Some(Secret::new(KEY.to_owned()));
     team.core.put_account(id.clone(), engine, name, key).await?;
@@ -27,7 +27,7 @@ async fn add_account(team: &Team, engine: Engine, name: &str) -> Result<AccountI
 }
 
 /// Where the test keeps everything that is not the project.
-fn root(team: &Team) -> Result<PathBuf> {
+pub(super) fn root(team: &Team) -> Result<PathBuf> {
     let folder = team.folder();
     Ok(folder.parent().context("no folder above")?.to_owned())
 }

@@ -173,10 +173,13 @@ impl Engines {
                     )
                 };
                 let server = self.codex(access).await?;
+                let mut limits = server.quota();
+                limits.mark_unchanged();
                 let mut conversation = server.open(turn.folder.as_ref(), &options).await?;
                 let outcome = converse(&mut conversation, prompt, stop, draft).await?;
                 if draft.quota.is_empty() {
-                    draft.quota.clone_from(&server.quota().borrow());
+                    draft.quota.clone_from(&limits.borrow());
+                    draft.quota_is_old = !limits.has_changed().unwrap_or(false);
                 }
                 let thread = conversation.thread_id();
                 let session = if tools.is_empty() {

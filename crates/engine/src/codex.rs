@@ -5,6 +5,7 @@
 mod access;
 mod account;
 mod items;
+mod limits;
 
 use std::{
     collections::HashMap,
@@ -533,8 +534,8 @@ fn notify(method: &str, params: &str, shared: &Shared, quota: &watch::Sender<Vec
             (params.thread_id, turn_id, NoteKind::Ended(params.turn))
         }),
         "account/rateLimits/updated" => {
-            if let Some(params) = parse::<QuotaParams>(params) {
-                quota.send_replace(params.rate_limits.into_windows());
+            if let Some(windows) = parse::<limits::Updated>(params).map(limits::Updated::windows) {
+                quota.send_replace(windows);
             }
             None
         }
@@ -1124,44 +1125,6 @@ impl From<TurnError> for TurnFailure {
             kind: error.kind(),
             message: error.message,
         }
-    }
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct QuotaParams {
-    rate_limits: RateLimits,
-}
-
-#[derive(Deserialize)]
-struct RateLimits {
-    #[serde(default)]
-    primary: Option<RateLimitWindow>,
-    #[serde(default)]
-    secondary: Option<RateLimitWindow>,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct RateLimitWindow {
-    used_percent: f64,
-    #[serde(default)]
-    window_duration_mins: Option<u64>,
-    #[serde(default)]
-    resets_at: Option<u64>,
-}
-
-impl RateLimits {
-    fn into_windows(self) -> Vec<QuotaWindow> {
-        [self.primary, self.secondary]
-            .into_iter()
-            .flatten()
-            .map(|window| QuotaWindow {
-                minutes: window.window_duration_mins,
-                used_percent: window.used_percent,
-                resets_at: window.resets_at,
-            })
-            .collect()
     }
 }
 

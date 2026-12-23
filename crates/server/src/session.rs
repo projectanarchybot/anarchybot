@@ -310,6 +310,19 @@ impl Session {
                 let done = core.set_limit(limit_usd).await;
                 return self.settings_later(request, false, ready(done));
             }
+            Command::SetDayLimit { limit_usd } => {
+                let done = core.set_day_limit(limit_usd).await;
+                return self.settings_later(request, false, ready(done));
+            }
+            Command::SetKeptPercent { percent } => {
+                let done = core.set_kept_percent(percent).await;
+                return self.settings_later(request, false, ready(done));
+            }
+            Command::SetSpare { spare } => {
+                let done = core.set_spare(spare).await;
+                return self.settings_later(request, false, ready(done));
+            }
+            Command::AccountLimits => return self.account_limits(request),
             command @ (Command::Terminals
             | Command::OpenTerminal { .. }
             | Command::ResizeTerminal { .. }
@@ -854,6 +867,10 @@ impl Session {
             | Command::WholeFile { .. }
             | Command::Assemble { .. }
             | Command::SetLimit { .. }
+            | Command::SetDayLimit { .. }
+            | Command::SetKeptPercent { .. }
+            | Command::SetSpare { .. }
+            | Command::AccountLimits
             | Command::Subscribe { .. }
             | Command::Unsubscribe
             | Command::SetNotices { .. }
@@ -1064,6 +1081,19 @@ impl Session {
             sender.send(reply(
                 request,
                 tried.map(|tried| Some(Payload::Service(tried.into()))),
+            ));
+        });
+    }
+
+    /// The tools are asked, and the tab goes on meanwhile.
+    fn account_limits(&self, request: u64) {
+        let app = Arc::clone(&self.app);
+        let sender = self.tab.sender();
+        self.app.spawn(async move {
+            let limits = app.core.account_limits().await;
+            sender.send(reply(
+                request,
+                limits.map(|limits| Some(Payload::AccountLimits(limits))),
             ));
         });
     }

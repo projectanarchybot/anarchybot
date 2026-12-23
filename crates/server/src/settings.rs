@@ -17,16 +17,18 @@ pub(crate) async fn read(app: &App, who: &Who, ask_again: bool) -> Result<Settin
         return read_shared(app, who).await;
     }
     let asking = &who.browser;
-    let (accounts, providers, choices, connectors, secrets, browsers, spending, notices) = tokio::try_join!(
-        app.core.account_statuses(ask_again),
-        app.core.providers(),
-        app.core.choices(),
-        app.core.connectors(),
-        app.core.secrets(),
-        app.core.browsers(),
-        app.core.spending(),
-        app.core.notices(asking),
-    )?;
+    let (accounts, providers, choices, limits, connectors, secrets, browsers, spending, notices) =
+        tokio::try_join!(
+            app.core.account_statuses(ask_again),
+            app.core.providers(),
+            app.core.choices(),
+            app.core.limit_choices(),
+            app.core.connectors(),
+            app.core.secrets(),
+            app.core.browsers(),
+            app.core.spending(),
+            app.core.notices(asking),
+        )?;
     let sessions = browsers.into_iter().map(|browser| session(browser, who));
     let engines = accounts.iter().filter(|status| status.account.chosen);
     let at = now();
@@ -51,6 +53,9 @@ pub(crate) async fn read(app: &App, who: &Who, ask_again: bool) -> Result<Settin
             needs_code: app.access.is_public(),
         },
         limit_usd: spending.limit_usd,
+        day_limit_usd: limits.day_usd,
+        kept_percent: limits.kept_percent,
+        spare: limits.spare,
     })
 }
 
@@ -107,6 +112,9 @@ async fn read_shared(app: &App, who: &Who) -> Result<Settings, CoreError> {
             needs_code: false,
         },
         limit_usd: None,
+        day_limit_usd: None,
+        kept_percent: 0,
+        spare: None,
     })
 }
 

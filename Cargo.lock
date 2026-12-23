@@ -71,6 +71,7 @@ dependencies = [
 name = "anarchy-engine"
 version = "0.0.0"
 dependencies = [
+ "jiff",
  "memchr",
  "nix",
  "serde",

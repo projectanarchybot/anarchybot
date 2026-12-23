@@ -72,6 +72,18 @@ impl Core {
         self.inner.tell(Event::Workspace);
         Ok(())
     }
+
+    /// Sets what the whole workspace may spend in a day.
+    ///
+    /// # Errors
+    ///
+    /// Fails when it is not an amount, or cannot be saved.
+    pub async fn set_day_limit(&self, limit_usd: Option<f64>) -> Result<(), CoreError> {
+        amount(limit_usd)?;
+        self.inner.store.set_day_limit(limit_usd).await?;
+        self.inner.tell(Event::Workspace);
+        Ok(())
+    }
 }
 
 impl Inner {

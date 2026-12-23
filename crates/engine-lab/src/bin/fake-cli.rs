@@ -71,6 +71,23 @@ fn emit(line: &str) {
     }
 }
 
+/// What the account is told of its limits: what the file `limits.json` of its folder says, and
+/// nothing when there is none. Each question is written down beside it. `None` is a tool that
+/// never answers, which the file asks for with `silent`.
+fn limits_answer(variable: &str) -> Option<Value> {
+    let Some(folder) = std::env::var_os(variable).map(PathBuf::from) else {
+        return Some(json!({}));
+    };
+    let record = fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(folder.join("asked-limits"));
+    // Failing shows in the test as a question that was not asked.
+    let _ = record.and_then(|mut record| writeln!(record, "asked"));
+    let told = fs::read_to_string(folder.join("limits.json")).unwrap_or_else(|_| "{}".to_owned());
+    (told.trim() != "silent").then(|| serde_json::from_str(&told).unwrap_or_default())
+}
+
 /// What the engine answered to each request of the tool, by the id of the request.
 #[derive(Clone, Default)]
 struct Answers(Arc<Mutex<HashMap<String, mpsc::Sender<Value>>>>);
@@ -125,6 +142,8 @@ enum End {
     Completed,
     Interrupted,
     SignedOut,
+    /// The provider is overloaded.
+    Overloaded,
     /// A usage limit was reached, which comes back at this Unix time when told.
     Limited(Option<u64>),
 }
@@ -144,6 +163,8 @@ struct Turn<'a> {
     told: &'a str,
     /// The service of models, its address and the model, when told.
     service: &'a str,
+    /// The model it was told to answer with.
+    model: &'a str,
     /// Sends one piece of the answer.
     say: &'a dyn Fn(&str),
     /// Uses a tool on something, asking first. Returns whether it was allowed.
@@ -389,6 +410,24 @@ impl Turn<'_> {
                 (self.say)("fine");
             }
             "signed-out" => return End::SignedOut,
+            // The provider of this model fails, and any other answers with its own name:
+            // `down <model> <command>`, where the command is done before failing.
+            "down" | "spent" => {
+                let (model, script) = argument.split_once(' ').unwrap_or((argument, ""));
+                if self.model != model {
+                    (self.say)(self.model);
+                    return End::Completed;
+                }
+                if !script.is_empty() {
+                    shell(self.folder, script);
+                    (self.say)("did ");
+                }
+                return if command == "down" {
+                    End::Overloaded
+                } else {
+                    End::Limited(None)
+                };
+            }
             "crash" => {
                 eprintln!("fake failure");
                 exit(3);
@@ -478,6 +517,11 @@ fn claude() -> io::Result<()> {
         .find(|pair| pair[0] == "--system-prompt")
         .map(|pair| pair[1].clone())
         .unwrap_or_default();
+    let model = args
+        .windows(2)
+        .find(|pair| pair[0] == "--model")
+        .map(|pair| pair[1].clone())
+        .unwrap_or_default();
     let stop = Arc::new(AtomicBool::new(false));
     let answers = Answers::default();
     let mut turns = 0_u32;
@@ -487,12 +531,20 @@ fn claude() -> io::Result<()> {
     for line in io::stdin().lock().lines() {
         let message: Value = serde_json::from_str(&line?)?;
         if message["type"] == "control_request" {
-            if message["request"]["subtype"] == "initialize" {
-                has_tools = message["request"]["sdkMcpServers"][0] == SERVER;
-            } else {
-                stop.store(true, Ordering::Release);
+            let mut told = Value::Null;
+            match message["request"]["subtype"].as_str() {
+                Some("initialize") => {
+                    has_tools = message["request"]["sdkMcpServers"][0] == SERVER;
+                }
+                Some("get_usage") => match limits_answer("CLAUDE_CONFIG_DIR") {
+                    Some(limits) => told = limits,
+                    None => continue,
+                },
+                _ => stop.store(true, Ordering::Release),
             }
-            let response = json!({"subtype": "success", "request_id": message["request_id"]});
+            let response = json!({
+                "subtype": "success", "request_id": message["request_id"], "response": told,
+            });
             emit(&json!({"type": "control_response", "response": response}).to_string());
             continue;
         }
@@ -532,6 +584,7 @@ fn claude() -> io::Result<()> {
         let session = session.clone();
         let read_also = read_also.clone();
         let told = told.clone();
+        let model = model.clone();
         let answers = answers.clone();
         let (sender, said) = mpsc::channel();
         saying = Some(sender);
@@ -543,6 +596,7 @@ fn claude() -> io::Result<()> {
                 session: &session,
                 read_also: &read_also,
                 told: &told,
+                model: &model,
                 number: turns,
                 has_tools,
                 said,
@@ -674,6 +728,7 @@ struct ClaudeGiven<'a> {
     session: &'a str,
     read_also: &'a [String],
     told: &'a str,
+    model: &'a str,
     number: u32,
     has_tools: bool,
     said: mpsc::Receiver<Told>,
@@ -699,6 +754,7 @@ fn claude_turn(prompt: &str, given: &ClaudeGiven, stop: &AtomicBool, answers: &A
         read_also: given.read_also,
         told: given.told,
         service: "own",
+        model: given.model,
         say: &say,
         act: &|kind, target| claude_use(answers, kind, target),
         offered: &|| {
@@ -718,6 +774,10 @@ fn claude_turn(prompt: &str, given: &ClaudeGiven, stop: &AtomicBool, answers: &A
         End::SignedOut => {
             emit(&json!({"type": "assistant", "error": "authentication_failed"}).to_string());
             ("success", true, "Please sign in")
+        }
+        End::Overloaded => {
+            emit(&json!({"type": "assistant", "error": "server_error"}).to_string());
+            ("success", true, "Overloaded")
         }
         End::Limited(resets_at) => {
             if let Some(resets_at) = resets_at {
@@ -787,6 +847,10 @@ fn codex() -> io::Result<()> {
                 key = params["apiKey"].as_str().map(str::to_owned);
                 json!({"type": "apiKey"})
             }
+            Some("account/rateLimits/read") => match limits_answer("CODEX_HOME") {
+                Some(limits) => limits,
+                None => continue,
+            },
             Some("model/list") => json!({"data": [
                 {"model": "fake-codex", "hidden": false},
                 {"model": "fake-hidden", "hidden": true},
@@ -997,6 +1061,8 @@ fn codex_turn(params: &Value, turn: &str, given: &Given, stop: &AtomicBool, answ
         read_also: &[],
         told: given.told,
         service: given.service,
+        // The last word of what the service of the thread is described by.
+        model: given.service.rsplit(' ').next().unwrap_or_default(),
         say: &|text| {
             notify(
                 "item/agentMessage/delta",
@@ -1023,6 +1089,10 @@ fn codex_turn(params: &Value, turn: &str, given: &Given, stop: &AtomicBool, answ
             used["usedPercent"] = 100.into();
             used["resetsAt"] = json!(resets_at);
             error = json!({"message": "limit", "codexErrorInfo": "usageLimitExceeded"});
+            "failed"
+        }
+        End::Overloaded => {
+            error = json!({"message": "overloaded", "codexErrorInfo": "serverOverloaded"});
             "failed"
         }
         End::Completed => "completed",

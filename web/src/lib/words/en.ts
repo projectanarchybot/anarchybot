@@ -188,6 +188,8 @@ const en: Words = {
   switched: {
     limit: (account: string) => `Went on in ${account}: the account before reached its limit`,
     changed: (account: string) => `Account changed: the conversation goes on in ${account}, with the history kept here`,
+    spare: (account: string) => `Went on in ${account}, the spare one: the first could not answer`,
+    back: (account: string) => `Back to ${account}`,
   },
   pill: {
     working: (name) => `${name} working`,

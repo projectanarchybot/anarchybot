@@ -58,7 +58,7 @@ async fn one_process_serves_conversations_side_by_side() -> Result<()> {
     assert!(stopped);
     assert_eq!(slow_status, TurnStatus::Interrupted);
     assert!(slow_text.chars().all(|c| c == '.'), "{slow_text}");
-    assert_eq!(server.quota().borrow()[0].used_percent, 12.0);
+    assert_eq!(server.quota().borrow()[0].used_percent, Some(12.0));
     Ok(())
 }
 

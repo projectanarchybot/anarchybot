@@ -8,7 +8,7 @@ use crate::{
     agents::agent,
     approvals, asker, attachments, automations, board,
     conversations::{is_removed, touch},
-    flows, routines, spending, steering, team,
+    flows, limits, routines, spending, steering, team,
 };
 
 /// Messages an agent receives at most when it has to catch up.
@@ -37,7 +37,7 @@ impl Store {
     ) -> Result<Option<Next>, StoreError> {
         let change = move |connection: &Connection| {
             // What a teammate waits for starts beside it, but never beside who is speaking.
-            let sql = "SELECT id, conversation_id, agent_id FROM turns t
+            let sql = "SELECT id, conversation_id, agent_id, asked FROM turns t
                 WHERE state = 'queued' AND NOT EXISTS (
                     SELECT 1 FROM turns r
                     WHERE r.conversation_id = t.conversation_id AND r.state = 'running'
@@ -45,14 +45,29 @@ impl Store {
                 ORDER BY id LIMIT 1";
             let next = connection
                 .prepare_cached(sql)?
-                .query_row([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
+                .query_row([], |row| {
+                    Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
+                })
                 .optional()?;
-            let Some((id, conversation_id, agent_id)) = next else {
+            let Some((id, conversation_id, agent_id, asked)): Option<(_, _, _, bool)> = next else {
                 return Ok(None);
             };
-            if spending::over(connection, &agent_id, at)?.is_some() {
+            if spending::over(connection, Some(&agent_id), at)?.is_some() {
                 let sql = "UPDATE turns SET state = 'limit' WHERE id = ?1";
                 connection.prepare_cached(sql)?.execute([TurnId(id).0])?;
+                return Ok(Some(Next::OverLimit(conversation_id)));
+            }
+            // What a teammate waits for was let through when it was asked.
+            if !asked
+                && let Some(until) = limits::held(connection, &conversation_id, &agent_id, at)?
+            {
+                let sql = "UPDATE turns SET state = 'paused', failure = ?2, failure_message = '',
+                    resets_at = ?3 WHERE id = ?1";
+                connection.prepare_cached(sql)?.execute(params![
+                    TurnId(id).0,
+                    FailureKind::Kept,
+                    until
+                ])?;
                 return Ok(Some(Next::OverLimit(conversation_id)));
             }
             begin(
@@ -88,7 +103,7 @@ impl Store {
                 .query_row([&conversation_id], |row| row.get(0))?;
             if busy
                 || is_removed(connection, &conversation_id)?
-                || spending::over(connection, &agent_id, at)?.is_some()
+                || spending::over(connection, Some(&agent_id), at)?.is_some()
             {
                 return Ok(None);
             }
@@ -234,20 +249,35 @@ impl Store {
         let change = move |connection: &Connection| {
             let sql = "UPDATE turns SET state = 'failed'
                 WHERE state = 'paused' AND resets_at <= ?1
-                RETURNING id, conversation_id, agent_id";
+                RETURNING id, conversation_id, agent_id, failure IS ?2";
             let mut query = connection.prepare_cached(sql)?;
             let due = query
-                .query_map([at], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
-                .collect::<rusqlite::Result<Vec<(i64, ConversationId, AgentId)>>>()?;
+                .query_map(params![at, FailureKind::Kept], |row| {
+                    Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
+                })?
+                .collect::<rusqlite::Result<Vec<(i64, ConversationId, AgentId, bool)>>>()?;
             let mut changed = Vec::with_capacity(due.len());
-            for (id, conversation_id, agent_id) in due {
+            for (id, conversation_id, agent_id, kept) in due {
                 // What was asked of the agent after it takes its place.
                 let sql = "SELECT max(id) = ?3 FROM turns
                     WHERE conversation_id = ?1 AND agent_id = ?2 AND asked = 0";
                 let is_latest: bool = connection
                     .prepare_cached(sql)?
                     .query_row(params![conversation_id, agent_id, id], |row| row.get(0))?;
-                if is_latest {
+                // One held back never ran: it goes back in line as it was, unless what was
+                // asked after it took its place.
+                if kept {
+                    let state = if is_latest {
+                        TurnState::Queued
+                    } else {
+                        TurnState::Stopped
+                    };
+                    let sql = "UPDATE turns SET state = ?2, failure = NULL,
+                        failure_message = NULL, resets_at = NULL WHERE id = ?1";
+                    connection
+                        .prepare_cached(sql)?
+                        .execute(params![id, state])?;
+                } else if is_latest {
                     team::again(connection, TurnId(id), &conversation_id, &agent_id)?;
                 }
                 changed.push(conversation_id);
@@ -313,7 +343,7 @@ impl Store {
                     None => None,
                 };
                 let over = match state {
-                    TurnState::Limit => spending::over(connection, &agent_id, at)?,
+                    TurnState::Limit => spending::over(connection, Some(&agent_id), at)?,
                     _ => None,
                 };
                 Ok(AgentTurn {
@@ -431,11 +461,12 @@ fn begin(
     let via = via(connection, &agent)?;
     let account = via.id();
     let unpriced = model_of(&agent.profile.model).0.is_some();
+    let unattended = limits::unattended(connection, &conversation_id, latest)?;
     let sql = "UPDATE turns SET state = 'running', attempts = attempts + 1, started_at = ?2,
-        seen = ?3, answer = ?4, account = ?5, unpriced = ?6 WHERE id = ?1";
-    connection
-        .prepare_cached(sql)?
-        .execute(params![id.0, at, latest, answer_seq, account, unpriced])?;
+        seen = ?3, answer = ?4, account = ?5, unpriced = ?6, unattended = ?7 WHERE id = ?1";
+    connection.prepare_cached(sql)?.execute(params![
+        id.0, at, latest, answer_seq, account, unpriced, unattended
+    ])?;
 
     let errand = team::errand(connection, id)?;
     let step = flows::brief(connection, id)?;
@@ -539,6 +570,8 @@ struct Cut {
     /// A usage limit ended it.
     limited: bool,
     account: Option<String>,
+    /// The spare one answered it.
+    spare: bool,
 }
 
 fn before(
@@ -547,7 +580,7 @@ fn before(
     agent_id: &AgentId,
     id: TurnId,
 ) -> rusqlite::Result<Option<Cut>> {
-    let sql = "SELECT answer, failure IS ?4, account FROM turns
+    let sql = "SELECT answer, failure IS ?4, account, spare FROM turns
         WHERE conversation_id = ?1 AND agent_id = ?2 AND id < ?3 AND asked = 0
         ORDER BY id DESC LIMIT 1";
     let limit = FailureKind::QuotaExceeded;
@@ -558,6 +591,7 @@ fn before(
                 answer: row.get(0)?,
                 limited: row.get(1)?,
                 account: row.get(2)?,
+                spare: row.get(3)?,
             })
         })
         .optional()
@@ -570,7 +604,16 @@ fn switched(
     before: Option<&Cut>,
     via: &Via,
 ) -> rusqlite::Result<Option<Switched>> {
-    let (Some(cut), Via::Account(account)) = (before, via) else {
+    let Some(cut) = before else {
+        return Ok(None);
+    };
+    if cut.spare {
+        return Ok(Some(Switched {
+            account: limits::label(via),
+            why: SwitchWhy::Back,
+        }));
+    }
+    let Via::Account(account) = via else {
         return Ok(None);
     };
     let Some(earlier) = &cut.account else {

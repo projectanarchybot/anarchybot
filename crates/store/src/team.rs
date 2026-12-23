@@ -5,7 +5,7 @@ use serde::Serialize;
 
 use crate::{
     AgentId, AskedBy, Ceiling, ConversationId, Errand, FailureKind, ProjectId, Store, StoreError,
-    TurnId, TurnState, approvals, conversations::join, spending,
+    TurnId, TurnState, approvals, conversations::join, limits, spending,
 };
 
 /// The requests one turn may make.
@@ -44,6 +44,8 @@ pub enum NoHandoff {
     TooMany,
     /// The one asked, or someone in the chain, may spend no more.
     OverLimit,
+    /// What is left of the usage limit is kept for the person, and they did not ask for this.
+    Kept,
     /// What the chain spent reached the lowest limit of those in it.
     OutOfBudget,
 }
@@ -300,11 +302,18 @@ fn refused(connection: &Connection, handing: &Handing) -> Result<Option<NoHandof
     if handing.instead_of.is_none() && made >= MOST_REQUESTS {
         return Ok(Some(NoHandoff::TooMany));
     }
+    let sql = "SELECT conversation_id FROM turns WHERE id = ?1";
+    let conversation_id = connection
+        .prepare_cached(sql)?
+        .query_row([handing.from_turn.0], |row| row.get(0))?;
+    if limits::held(connection, &conversation_id, &handing.to, handing.at)?.is_some() {
+        return Ok(Some(NoHandoff::Kept));
+    }
     let involved = handing.ceiling.chain.iter().chain([&handing.to]);
     let sql = "SELECT limit_usd FROM agents WHERE id = ?1";
     let mut budget: Option<f64> = None;
     for agent_id in involved {
-        if spending::over(connection, agent_id, handing.at)?.is_some() {
+        if spending::over(connection, Some(agent_id), handing.at)?.is_some() {
             return Ok(Some(NoHandoff::OverLimit));
         }
         let limit: Option<f64> = connection

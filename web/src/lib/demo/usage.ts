@@ -1,5 +1,5 @@
 /** What the made-up team spent: this month as drawn, the ones before with a deleted agent. */
-import type { MonthUsage } from '../protocol'
+import type { MonthUsage, SourceUsage } from '../protocol'
 
 /** How tall each day was in the drawing, repeated for as long as needed. */
 const PACE = [2.2, 4.9, 6.5, 1.6, 0, 6, 4.3, 4.3, 7.6, 7, 1.1, 0.5, 7.6, 7.6, 6.5, 4.9, 8.1, 2.2, 0, 6, 4.9, 6]
@@ -19,6 +19,8 @@ const worked = (agentId: string, turns: number, minutes: number, spentUsd: numbe
   limitUsd,
 })
 
+const from = (source: SourceUsage['source'], turns: number, spentUsd: number) => ({ source, turns, spentUsd })
+
 export function usageOf(month: string, now: Date): MonthUsage {
   const [year = 0, number = 1] = month.split('-').map(Number)
   const length = new Date(year, number, 0).getDate()
@@ -34,6 +36,7 @@ export function usageOf(month: string, now: Date): MonthUsage {
         worked('dora', 23, 52, 3.2),
         worked('tobias', 18, 40, 2.1, 10),
       ],
+      sources: [from('conversation', 98, 12.6), from('unattended', 31, 4.2), from('team', 17, 1.6)],
     }
   }
   const before = year < now.getFullYear() || number < now.getMonth() + 1
@@ -45,5 +48,6 @@ export function usageOf(month: string, now: Date): MonthUsage {
     agents: before
       ? [worked('nina', 30, 70, 7, 10), { ...worked('tobias', 9, 12, 3), estimated: true }, worked('gone', 4, 6, 2)]
       : [],
+    sources: before ? [from('conversation', 43, 12)] : [],
   }
 }

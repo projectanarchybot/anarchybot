@@ -16,6 +16,8 @@ mod conversations;
 mod flows;
 #[path = "core/items.rs"]
 mod items;
+#[path = "core/limits.rs"]
+mod limits;
 #[path = "core/mail.rs"]
 mod mail;
 #[path = "core/memory.rs"]

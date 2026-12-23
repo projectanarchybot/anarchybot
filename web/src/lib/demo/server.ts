@@ -77,6 +77,7 @@ import {
   without,
 } from './settings'
 import { changeFlows, demoFlows, startedRun } from './flows'
+import { limitsOf } from './limits'
 import { usageOf } from './usage'
 
 const READY_BOTS: ReadyBot[] = [
@@ -193,6 +194,8 @@ export class DemoServer implements Connection {
         return this.#search(question.text, question.projectId)
       case 'usage':
         return usageOf(question.month, new Date())
+      case 'accountLimits':
+        return limitsOf(this.#settings, Date.now())
       case 'signIn':
         return this.#signIn(question.id, question.client !== undefined)
       case 'finishSignIn':

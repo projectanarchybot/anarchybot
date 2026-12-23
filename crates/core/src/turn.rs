@@ -11,8 +11,8 @@ use anarchy_engine::{
 };
 use anarchy_store::{
     Autonomy, ConversationId, Engine, Failure, FailureKind, Guard, Message, MessageId, Next,
-    StartedTurn, Step, StepStatus, StoreError, TurnEnd, TurnResult, Usage, Via, is_not_so,
-    model_of,
+    StartedTurn, Step, StepStatus, StoreError, SwitchWhy, Switched, TurnEnd, TurnResult, Usage,
+    Via, is_not_so, model_of,
 };
 use tokio::{
     task::JoinSet,
@@ -104,6 +104,8 @@ pub(crate) struct Draft<'a> {
     pub(crate) toolbox: Arc<Toolbox>,
     /// How much of the usage limits was used, when the tool said.
     pub(crate) quota: Vec<QuotaWindow>,
+    /// It was said before this turn, by a process that serves many.
+    pub(crate) quota_is_old: bool,
     /// All that was said, over every message, for a teammate that waits for it.
     pub(crate) whole: Option<String>,
 }
@@ -149,6 +151,12 @@ impl<'a> Draft<'a> {
         if !self.read_more || is_busy() {
             return;
         }
+        self.open_page(None).await;
+    }
+
+    /// Closes the message being written and begins another, saying on it that the spare one
+    /// answers from here on, when it does.
+    async fn open_page(&mut self, spare: Option<Via>) {
         let (next, at) = (MessageId::random(), now());
         let inner = self.inner;
         let _order = inner.order.lock().await;
@@ -158,6 +166,18 @@ impl<'a> Draft<'a> {
         if let Err(error) = split.await {
             log("could not begin another message", &error);
             return;
+        }
+        let mut switched = None;
+        if let Some(via) = spare {
+            match inner.store.use_spare(self.turn.id, via).await {
+                Ok(account) => {
+                    switched = Some(Switched {
+                        account,
+                        why: SwitchWhy::Spare,
+                    });
+                }
+                Err(error) => log("could not note the spare engine", &error),
+            }
         }
         self.read_more = false;
         self.text.clear();
@@ -172,7 +192,7 @@ impl<'a> Draft<'a> {
             message: Box::new(Message {
                 id: next,
                 at,
-                switched: None,
+                switched,
                 asked: None,
                 ..self.turn.answer.clone()
             }),
@@ -276,9 +296,21 @@ impl Inner {
                 .toolbox(&turn.agent, &turn.conversation_id, true, Some(&turn))
                 .await,
             quota: Vec::new(),
+            quota_is_old: false,
             whole: turn.errand.is_some().then(String::new),
         };
-        let answer = self.answer(&turn, &stop, &mut draft).await;
+        let mut answer = self.answer(&turn, &stop, &mut draft).await;
+        let spared = self.go_to_spare(&turn, &answer, &stop, &mut draft).await;
+        if let Some(next) = &spared {
+            answer = self.answer(next, &stop, &mut draft).await;
+        }
+        // Who in the end was asked, which what it cost and the session it left are of.
+        let ran = spared.as_ref().unwrap_or(&turn);
+        if let Via::Account(account) = &ran.via
+            && !draft.quota_is_old
+        {
+            self.note_limits(&account.id, &draft.quota).await;
+        }
         let quiet = draft.toolbox.quiet();
         if let Some(whole) = draft.whole.take() {
             self.store.keep_answer(turn.id, team::cut_answer(whole));
@@ -288,7 +320,7 @@ impl Inner {
         let (text, gave_up, answer_id) = (draft.text, draft.gave_up, draft.answer_id);
 
         let at = now();
-        let mut end = conclude(&turn, answer, text, at);
+        let mut end = conclude(ran, answer, text, at);
         let mut switch_to = None;
         if let TurnResult::Failed(failure) = &mut end.result
             && failure.kind == FailureKind::QuotaExceeded
@@ -298,7 +330,7 @@ impl Inner {
             failure.resets_at = resets_at;
             // What it already did is in the session, where it goes on without doing it again.
             end.session = end.session.filter(|_| did_something);
-            match self.at_limit(&turn.via, resets_at).await {
+            match self.at_limit(&ran.via, resets_at).await {
                 AtLimit::Stop => {}
                 AtLimit::Wait => end.result = TurnResult::Paused(failure.clone()),
                 AtLimit::Switch(account) => switch_to = Some(account),
@@ -349,7 +381,7 @@ impl Inner {
         if quiet.is_some() {
             end.session = None;
         }
-        let engine = turn.agent.profile.engine;
+        let engine = ran.agent.profile.engine;
         let session = end.session.clone();
         // So that the next answer of this conversation is never told before the end of this one.
         let order = self.order.lock().await;
@@ -439,6 +471,48 @@ impl Inner {
         {
             log("could not take away an empty conversation", &error);
         }
+    }
+
+    /// Puts the spare engine in the place of one whose provider failed before the bot did
+    /// anything, and returns the turn it is asked with.
+    async fn go_to_spare(
+        &self,
+        turn: &StartedTurn,
+        answer: &Result<Answer, EngineError>,
+        stop: &CancellationToken,
+        draft: &mut Draft<'_>,
+    ) -> Option<StartedTurn> {
+        let failure = match answer {
+            Ok(Answer {
+                outcome:
+                    TurnOutcome {
+                        status: TurnStatus::Failed(failure),
+                        ..
+                    },
+                ..
+            }) => failure.kind,
+            _ => return None,
+        };
+        // A teammate that fails has another to answer in its place.
+        if draft.did_something() || turn.errand.is_some() || stop.is_cancelled() {
+            return None;
+        }
+        let next = self.spare_for(turn, failure).await?;
+        if let Via::Account(account) = &turn.via
+            && failure == EngineFailure::QuotaExceeded
+        {
+            let at = now();
+            let resets_at = reset_of(&draft.quota, at);
+            let noted = self.store.limit_reached(account.id.clone(), at, resets_at);
+            if let Err(error) = noted.await {
+                log("could not note a limit", &error);
+            }
+            self.note_limits(&account.id, &draft.quota).await;
+        }
+        draft.quota.clear();
+        draft.quota_is_old = false;
+        draft.open_page(Some(next.via.clone())).await;
+        Some(next)
     }
 
     async fn answer(

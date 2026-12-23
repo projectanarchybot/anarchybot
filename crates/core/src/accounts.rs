@@ -142,7 +142,7 @@ impl Inner {
         }
     }
 
-    fn account_access(&self, account: &Account) -> Access {
+    pub(crate) fn account_access(&self, account: &Account) -> Access {
         let key = self.unsealed(&key_id(&account.id), account.key.as_ref());
         self.engines
             .account_access(&account.id, account.engine, key)
@@ -153,6 +153,8 @@ impl Inner {
         let engine = self.engine_of(&id).await?;
         let before = self.store.chosen_account(engine).await?;
         self.store.choose_account(id.clone()).await?;
+        // What the part kept for the person held may have room now.
+        self.wake.notify_one();
         if before.id != id {
             self.engines.discard(engine, before.id.as_str()).await;
             self.tell(Event::Workspace);
@@ -313,6 +315,7 @@ impl Core {
             .await?;
         if key.is_some() {
             inner.engines.discard(engine, id.as_str()).await;
+            inner.quotas.forget(&id);
         }
         inner.tell(Event::Workspace);
         Ok(())
@@ -337,6 +340,7 @@ impl Core {
         let engine = inner.store.remove_account(id.clone()).await?;
         inner.engines.discard(engine, id.as_str()).await;
         inner.accounts.probes.lock().await.remove(&id);
+        inner.quotas.forget(&id);
         let access = inner.engines.account_access(&id, engine, None);
         let launch = inner.engines.launch(&access, env::temp_dir());
         let args: &[&str] = match engine {
@@ -405,6 +409,7 @@ impl Core {
         };
         let ended = run_tool(&launch, args, SIGN_IN).await;
         self.inner.accounts.probes.lock().await.remove(&first);
+        self.inner.quotas.forget(&first);
         // The next turn starts over, with the account there is now.
         self.inner.engines.discard(engine, first.as_str()).await;
         match ended {

@@ -416,8 +416,12 @@ fn why(went: &Went, name: &str) -> String {
                                               may. Go on with what you have."
             .to_owned(),
         Went::Refused(NoHandoff::OverLimit) | Went::Ended(Outcome::OverLimit) => {
-            format!("{name} could not be asked: the spending limit of the month was reached.")
+            format!("{name} could not be asked: the spending limit was reached.")
         }
+        Went::Refused(NoHandoff::Kept) => format!(
+            "{name} could not be asked: what is left of the usage limit is kept for the person. \
+             Go on without it, or say what you need."
+        ),
         Went::Refused(NoHandoff::OutOfBudget) => "This chain of requests spent all it may. \
                                                   Answer with what you have."
             .to_owned(),
@@ -434,7 +438,7 @@ fn why(went: &Went, name: &str) -> String {
                 FailureKind::QuotaExceeded => "reached the usage limit of its account",
                 FailureKind::Overloaded => "found its provider overloaded",
                 FailureKind::ContextFull => "could not fit the conversation",
-                FailureKind::ServerStopped | FailureKind::Other => "failed",
+                FailureKind::ServerStopped | FailureKind::Kept | FailureKind::Other => "failed",
             };
             format!("{name} {what}, and did not answer.")
         }
