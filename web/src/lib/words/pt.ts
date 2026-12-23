@@ -49,6 +49,7 @@ const pt = {
   sections: 'Seções',
   project: 'Projeto',
   waitingForYou: 'espera você',
+  unread: 'Não lida',
   spendOf: (month: string) => `Gasto de ${month}`,
   outOf: (limit: string) => `de ${limit}`,
   estimated: (amount: string) => `${amount} (estimado)`,

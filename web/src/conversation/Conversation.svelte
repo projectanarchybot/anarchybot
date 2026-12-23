@@ -43,6 +43,7 @@
   import LineCount from '../ui/LineCount.svelte'
   import Composer from './Composer.svelte'
   import { yesOrNo } from './describe'
+  import { loadConversing } from './loadConversing'
   import { loadLong } from './loadLong'
   import { Follower, whenNear } from './follow.svelte'
   import MessageRow from './MessageRow.svelte'
@@ -134,10 +135,26 @@
     app.mark(messageId)
   }
 
+  /** The pieces quoted go with what is sent, and leave the field. */
+  function quoted() {
+    const quotes = conversation.quoting
+    conversation.quoting = []
+    return quotes
+  }
+
+  function stopAndSend() {
+    const text = conversation.draft.trim()
+    if (!answering || text === '') return
+    conversation.draft = ''
+    app.stopAndSend(conversation, text, answering, quoted())
+    follower.toEnd()
+    if (!touch.current) field?.focus()
+  }
+
   function send(text: string) {
     // Files still on their way reach an agent only in its next answer.
     const now = when === 'now' && conversation.uploads.length === 0
-    app.send(conversation, text, now ? answering : undefined)
+    app.send(conversation, text, now ? answering : undefined, undefined, quoted())
     follower.toEnd()
   }
 
@@ -154,6 +171,13 @@
     await tick()
     field?.focus()
   }
+
+  /** What the last answer suggests asking next, while nothing is being written. */
+  const suggested = $derived.by(() => {
+    const last = conversation.messages.at(-1)
+    return conversation.draft === '' && !answering && app.participates && last?.agentId !== undefined && !last.open ? last.next : undefined
+  })
+  const trips = $derived(conversation.beside.trips ?? [])
 
   /** One that keeps nothing has no title, a header of its own and a notice before what is said. */
   const unkept = $derived(conversation.title === '')
@@ -252,7 +276,14 @@
             {@render recap('')}
             {#snippet messageRow(message: MessageView)}
               <MessageRow {conversation} {message} newest={message.id === newest} joined={joined.some((one) => one.approval.id === message.approval?.id)} />
+              {@render tripLines(message.id)}
               {@render recap(message.id)}
+            {/snippet}
+            {#snippet tripLines(after: string | undefined)}
+              {const here = $derived(trips.filter((trip) => trip.after === after))}
+              {#if here.length > 0}
+                {#await loadConversing() then { TripLines }}<TripLines trips={here} />{/await}
+              {/if}
             {/snippet}
             {#if conversation.calls.length > 0}
               {#await callThread() then { default: CallThread }}<CallThread {conversation} row={messageRow} />{/await}
@@ -261,6 +292,7 @@
                 {@render messageRow(message)}
               {/each}
             {/if}
+            {@render tripLines(undefined)}
             {#if conversation.expected && app.link.state === 'online'}
               <MessageRow {conversation} message={conversation.expected.answer} newest={false} joined={false} />
             {/if}
@@ -302,9 +334,16 @@
             />
           {/await}
         </div>
+        {#await loadConversing() then { StopAndSend }}<StopAndSend onstop={stopAndSend} />{/await}
       {/if}
       {#if conversation.beside.offer}
         {#await loadLong() then { SubjectOffer }}<SubjectOffer {conversation} offer={conversation.beside.offer!} onleave={() => field?.focus()} />{/await}
+      {/if}
+      {#if suggested}
+        {#await loadConversing() then { Suggestion }}<Suggestion text={suggested} onuse={startWith} />{/await}
+      {/if}
+      {#if conversation.quoting.length > 0}
+        {#await loadConversing() then { Quotes }}<Quotes {conversation} />{/await}
       {/if}
       {#if app.participates}
         <Composer {conversation} bind:field onsend={send} onspeak={speak} onattach={attach} />

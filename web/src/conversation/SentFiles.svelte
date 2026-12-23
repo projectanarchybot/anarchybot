@@ -1,0 +1,41 @@
+<script lang="ts">
+  import type { Attachment } from '../lib/protocol'
+  import { t } from '../lib/page-texts'
+
+  /** The photos and the PDFs that went with a message, seen without being downloaded. */
+  let { files }: { files: Attachment[] } = $props()
+
+  const photos = $derived(files.filter((one) => one.kind === 'image'))
+  const papers = $derived(files.filter((one) => one.pages !== undefined || /\.pdf$/i.test(one.name)))
+  /** The lines that stand for the words of a first page. */
+  const LINES = [70, 80, 80, 56, 80, 76, 46]
+</script>
+
+{#each papers as paper (paper.id)}
+  <div class="flex max-w-full items-start gap-3.5">
+    <!-- A drawing of a page: the file runs under a policy that lets no page inside this one draw it. -->
+    <span class="flex h-43 w-33 flex-none flex-col gap-2 rounded-xl border border-line bg-paper p-3.5" aria-hidden="true">
+      {#each LINES as width, index (index)}
+        <span class={['rounded-xs', index === 0 ? 'h-2.5 bg-paper-title' : 'h-1.5 bg-paper-line']} style:width="{width}px"></span>
+      {/each}
+    </span>
+    <span class="min-w-0">
+      <span class="block font-semibold [overflow-wrap:anywhere]">{paper.name}</span>
+      <span class="block text-13 text-muted">{t.conversing.pdf(paper.pages)}</span>
+      <a class="mt-2.5 inline-flex h-11 items-center rounded-full px-4 font-medium surface" href="/files/{paper.id}" download={paper.name}
+        >{t.conversing.open}</a
+      >
+    </span>
+  </div>
+{/each}
+{#if photos.length > 0}
+  <ul class="flex w-full max-w-[500px] gap-1.5">
+    {#each photos as photo (photo.id)}
+      <li class="min-w-0 flex-1">
+        <a class="block h-23 overflow-hidden rounded-[14px] bg-blue-soft" href="/files/{photo.id}" target="_blank" rel="noopener">
+          <img class="size-full object-cover" src="/files/{photo.id}" alt={photo.name} loading="lazy" />
+        </a>
+      </li>
+    {/each}
+  </ul>
+{/if}

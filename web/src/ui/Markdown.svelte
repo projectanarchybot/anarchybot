@@ -1,9 +1,17 @@
+<script module lang="ts">
+  import { later } from '../lib/lazy'
+
+  // Only for a table on a narrow screen.
+  const tableCards = later(() => import('./TableCards.svelte'))
+</script>
+
 <script lang="ts">
   import type { Snippet } from 'svelte'
   import type { Piece } from '../lib/conversation.svelte'
   import { decodeEntities, safeHref } from '../lib/markdown'
   import type { Block } from '../lib/markdown-blocks'
   import type { Inline } from '../lib/markdown-inline'
+  import { narrow } from '../lib/app.svelte'
   import { newest } from '../lib/pace'
 
   type Props = {
@@ -14,8 +22,10 @@
     fresh?: Piece[]
     /** Draws a `[[Title]]`, in a text that was read for them. */
     wiki?: Snippet<[string]>
+    /** On a narrow screen each line of a table becomes a card. */
+    cards?: boolean
   }
-  let { blocks, caret, fresh = [], wiki }: Props = $props()
+  let { blocks, caret, fresh = [], wiki, cards = false }: Props = $props()
 
   const lastBlock = $derived(blocks.findLastIndex((block) => block.type !== 'space'))
 </script>
@@ -100,6 +110,8 @@
     <blockquote>
       {#each token.tokens as child, index (index)}{@render block(child, false)}{/each}
     </blockquote>
+  {:else if token.type === 'table' && cards && narrow.current && token.header.length > 1 && token.rows.length > 0}
+    {#await tableCards() then { default: TableCards }}<TableCards header={token.header} rows={token.rows} {inline} />{/await}
   {:else if token.type === 'table'}
     <!-- svelte-ignore a11y_no_noninteractive_tabindex (reachable by keyboard so it can be scrolled) -->
     <div class="table" tabindex="0">

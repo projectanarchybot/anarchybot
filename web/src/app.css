@@ -110,6 +110,10 @@
   --color-thumb: var(--thumb);
   --color-veil: var(--veil);
   --color-white: #ffffff;
+  /* The sheet that stands for a page of a PDF: paper in both themes. */
+  --color-paper: #ffffff;
+  --color-paper-title: #3a3f47;
+  --color-paper-line: #d5d9e0;
   --color-blue: var(--blue);
   --color-orange: var(--orange);
   --color-green: var(--green);

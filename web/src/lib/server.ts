@@ -7,6 +7,8 @@ import {
   type DiffLine,
   LARGEST_FILE,
   type Message,
+  type NewMessage,
+  type Sign,
   type Item,
   type Order,
   type Question,
@@ -114,10 +116,10 @@ export class LiveServer implements Connection {
     })
   }
 
-  create(conversationId: string, agentIds: string[], { id, text }: Message, files: File[] = [], folderId?: string, keepsNothing?: boolean): void {
+  create(conversationId: string, agentIds: string[], message: Message, files: File[] = [], folderId?: string, keepsNothing?: boolean): void {
     this.#shown.set(conversationId, undefined)
     this.attach(conversationId, files)
-    this.#command({ type: 'create', conversationId, agentIds, message: { id, text }, folderId, keepsNothing })
+    this.#command({ type: 'create', conversationId, agentIds, message: written(message), folderId, keepsNothing })
   }
 
   async keepFile(file: File): Promise<Item> {
@@ -183,12 +185,20 @@ export class LiveServer implements Connection {
     if (this.#look) this.#write({ type: 'setDevice', look: this.#look, request: ++this.#requests })
   }
 
-  send(conversationId: string, { id, text }: Message): void {
-    this.#command({ type: 'send', conversationId, message: { id, text } })
+  send(conversationId: string, message: Message): void {
+    this.#command({ type: 'send', conversationId, message: written(message) })
   }
 
-  steer(conversationId: string, { id, text }: Message, agentId: string): void {
-    this.#command({ type: 'steer', conversationId, agentId, message: { id, text } })
+  steer(conversationId: string, message: Message, agentId: string): void {
+    this.#command({ type: 'steer', conversationId, agentId, message: written(message) })
+  }
+
+  stopAndSend(conversationId: string, message: Message, agentId: string): void {
+    this.#command({ type: 'stopAndSend', conversationId, agentId, message: written(message) })
+  }
+
+  react(conversationId: string, messageId: string, sign?: Sign, say?: NewMessage): void {
+    this.#command({ type: 'react', conversationId, messageId, sign, say })
   }
 
   reassign(conversationId: string, messageId: string, agentId: string): void {
@@ -341,7 +351,7 @@ export class LiveServer implements Connection {
   }
 
   #command(command: Command, asker?: Waiting['asker']): void {
-    if (command.type === 'create' || command.type === 'send' || command.type === 'steer') {
+    if (command.type === 'create' || command.type === 'send' || command.type === 'steer' || command.type === 'stopAndSend') {
       const held = this.#held.get(command.conversationId)
       if (held) {
         held.commands.push(command)
@@ -412,11 +422,14 @@ export class LiveServer implements Connection {
     if (type === 'create') this.#shown.delete(conversationId)
     // Asking again for what could not be opened would go on forever.
     else if (type !== 'open') this.open(conversationId)
-    if (order.type === 'create' || order.type === 'send' || order.type === 'steer') {
+    if (order.type === 'create' || order.type === 'send' || order.type === 'steer' || order.type === 'stopAndSend') {
       this.#emit({ type: 'refused', command: order.type, conversationId, message: order.message, reason })
     }
   }
 }
+
+/** What of a message of the person goes to the server. */
+const written = ({ id, text, quotes }: Message): NewMessage => ({ id, text, ...(quotes?.length && { quotes }) })
 
 const hearAddress = (name: string, keep?: Keep): string =>
   `/hear?${new URLSearchParams({

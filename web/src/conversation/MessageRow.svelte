@@ -29,6 +29,7 @@
   import Markdown from '../ui/Markdown.svelte'
   import Tag from '../ui/Tag.svelte'
   import Aside from './Aside.svelte'
+  import { loadConversing } from './loadConversing'
   import { loadLong } from './loadLong'
   import Steps from './Steps.svelte'
 
@@ -69,6 +70,10 @@
 
   let row = $state<HTMLElement>()
 
+  // Never while it is being written, nor in a conversation that keeps nothing.
+  const link = $derived(message.open || conversation.title === '' ? undefined : /https?:\/\/[^\s<>()[\]"'`|*]+/.exec(message.said)?.[0].replace(/[.,;:!?]+$/, ''))
+  const files = $derived(conversation.attachments.filter((one) => one.messageId === message.id && !one.saidIn))
+
   function forgetApproval() {
     // The button that had the focus is going away with the card.
     const hadFocus = row?.contains(document.activeElement)
@@ -96,6 +101,9 @@
       {#if listens}
         {#await listen() then { default: Listen }}<Listen messageId={message.id} {spoken} menu />{/await}
       {/if}
+      {#if app.participates && !message.open && message.blocks.length > 0 && row}
+        {#await loadConversing() then { MessageMenu }}<MessageMenu {conversation} {message} row={row!} />{/await}
+      {/if}
     </header>
     <div class="flex min-w-0 flex-col gap-2.5 pt-2.5 max-mid:col-span-2">
       {#if message.switched}
@@ -112,7 +120,15 @@
       {#if mayFold}
         {#await loadLong() then { LongAnswer }}<LongAnswer {conversation} {message} />{/await}
       {:else if message.blocks.length > 0}
-        <Markdown blocks={message.blocks} caret={message.open && message.coming ? `var(--${agent.color})` : undefined} fresh={message.fresh} />
+        <Markdown blocks={message.blocks} caret={message.open && message.coming ? `var(--${agent.color})` : undefined} fresh={message.fresh} cards />
+      {/if}
+      {#if link}
+        {#key link}
+          {#await loadConversing() then { LinkCard }}<LinkCard {conversation} messageId={message.id} url={link} />{/await}
+        {/key}
+      {/if}
+      {#if message.reactions.length > 0}
+        {#await loadConversing() then { Signs }}<Signs reactions={message.reactions} />{/await}
       {/if}
       {#if message.open && !message.approval}
         {#await answering() then { default: Answering }}<Answering {message} />{/await}
@@ -140,6 +156,9 @@
   <article class="flex flex-col items-end gap-1.5" id="message-{message.id}" data-found={found} tabindex="-1">
     <h2 class={writer ? 'text-13 text-muted' : 'sr-only'}>{writer ?? t.you}, {at}</h2>
     {#if message.routine !== undefined}<Tag><Icon name="calendarClock" size={14} />{t.fromRoutine(message.routine)}</Tag>{/if}
+    {#if message.quotes.length > 0}
+      {#await loadConversing() then { QuotedAbove }}<QuotedAbove quotes={message.quotes} />{/await}
+    {/if}
     <div class="flex items-center justify-end gap-2.5 self-stretch">
       <!-- There from the start, so that screen readers hear the change. -->
       <span class="flex-none text-13 text-muted empty:hidden" role="status">{message.readBy ? t.readBy(app.agent(message.readBy).name) : ''}</span>
@@ -157,6 +176,9 @@
         {:else}{message.plainText}{/if}
       </svelte:element>
     </div>
+    {#if files.length > 0}
+      {#await loadConversing() then { SentFiles }}<SentFiles {files} />{/await}
+    {/if}
     {#if message.answered}
       {#await chosenLine() then { default: ChosenLine }}<ChosenLine {conversation} {message} {newest} />{/await}
     {/if}

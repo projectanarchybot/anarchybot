@@ -48,6 +48,7 @@ const en: Words = {
   sections: 'Sections',
   project: 'Project',
   waitingForYou: 'waiting for you',
+  unread: 'Unread',
   spendOf: (month) => `Spent in ${month}`,
   outOf: (limit) => `of ${limit}`,
   estimated: (amount) => `${amount} (estimate)`,

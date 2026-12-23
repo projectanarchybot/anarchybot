@@ -1346,6 +1346,7 @@ pub(crate) struct Settings {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) spare: Option<Spare>,
     /// Whether links are looked at for their cards.
+    #[serde(rename = "linkCards")]
     pub(crate) link_cards: bool,
 }
 

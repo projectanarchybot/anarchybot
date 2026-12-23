@@ -1,7 +1,7 @@
 //! What a conversation keeps beside its messages: the pieces quoted, the signs given, the pieces
 //! taken to a side subject, the next thing to ask and the cards of links.
 
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, OptionalExtension, params, types::FromSql};
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -122,13 +122,8 @@ impl Store {
             }
             let sql = "SELECT seq, agent_id, text FROM messages
                 WHERE id = ?1 AND conversation_id = ?2 AND agent_id IS NOT NULL";
-            let (seq, agent, text): (i64, AgentId, String) = connection
-                .prepare_cached(sql)?
-                .query_row(params![message_id, conversation_id], |row| {
-                    Ok((row.get(0)?, row.get(1)?, row.get(2)?))
-                })
-                .optional()?
-                .ok_or(StoreError::NotFound("message"))?;
+            let (seq, agent, text): (i64, AgentId, String) =
+                of_message(connection, sql, &message_id, &conversation_id)?;
             if holds_request(connection, seq, true)? {
                 return Err(StoreError::Refused(
                     "a request is answered by its own buttons".to_owned(),
@@ -190,13 +185,8 @@ impl Store {
                 JOIN conversations c ON c.id = m.conversation_id
                 WHERE m.id = ?1 AND c.id = ?2 AND c.removed_at IS NULL AND c.unkept_of IS NULL
                     AND m.agent_id IS NOT NULL AND m.text <> ''";
-            let (agent, text, project): (AgentId, String, String) = connection
-                .prepare_cached(sql)?
-                .query_row(params![message_id, conversation_id], |row| {
-                    Ok((row.get(0)?, row.get(1)?, row.get(2)?))
-                })
-                .optional()?
-                .ok_or(StoreError::NotFound("message"))?;
+            let (agent, text, project): (AgentId, String, String) =
+                of_message(connection, sql, &message_id, &conversation_id)?;
             let sql = "INSERT INTO conversations (id, project_id, title, updated_at, came_from)
                 VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT (id) DO NOTHING";
             let title = first_line(&text);
@@ -579,6 +569,22 @@ fn reactions(connection: &Connection, seq: i64) -> rusqlite::Result<Vec<Reaction
 }
 
 /// Whether a message holds a request for permission: with `waiting`, one not answered yet.
+/// Three things of the message `?1` of the conversation `?2`, as `sql` asks for them.
+fn of_message<A: FromSql, B: FromSql, C: FromSql>(
+    connection: &Connection,
+    sql: &str,
+    message_id: &MessageId,
+    conversation_id: &ConversationId,
+) -> Result<(A, B, C), StoreError> {
+    connection
+        .prepare_cached(sql)?
+        .query_row(params![message_id, conversation_id], |row| {
+            Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+        })
+        .optional()?
+        .ok_or(StoreError::NotFound("message"))
+}
+
 fn holds_request(connection: &Connection, seq: i64, waiting: bool) -> rusqlite::Result<bool> {
     let sql = "SELECT EXISTS (SELECT 1 FROM approvals WHERE message = ?1
         AND (NOT ?2 OR answer IS NULL))";

@@ -2,6 +2,10 @@
 import { object, sign } from './drawing'
 
 export const more = {
+  cornerDownLeft: { svg: sign('M33 7V15Q33 23 25 23H7M15.5 14L6.5 23L15.5 32') },
+  cornerUpLeft: { svg: sign('M33 33V25Q33 17 25 17H7M15.5 8L6.5 17L15.5 26') },
+  maximize: { svg: sign('M24 7H33V16M33 7L23 17M16 33H7V24M7 33L17 23') },
+  textQuote: { svg: sign('M8 9H32M16 20H32M16 31H27M8 19V32') },
   archive: { svg: object('R5 16.5 30 20 7', 'R13.4 21.6 13.2 5.4 2.7', '', 'R2.5 4.5 35 10 4') },
   arrowLeft: { svg: sign('M33 20H7M19 8L7 20L19 32') },
   arrowRight: { svg: sign('M7 20H33M21 8L33 20L21 32') },

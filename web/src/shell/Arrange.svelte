@@ -13,8 +13,9 @@
   import RowMenu from '../ui/RowMenu.svelte'
   import { movesOf, positionOf, say, wire } from './arranging'
 
-  type Props = { kind: Arrangeable; id: string; name: string }
-  let { kind, id, name }: Props = $props()
+  /** `conversationId`: what is marked as not read. Absent for an app and for a bot never spoken to. */
+  type Props = { kind: Arrangeable; id: string; name: string; conversationId?: string }
+  let { kind, id, name, conversationId }: Props = $props()
 
   const app = useApp()
   /** A line of the list has a button for its menu; an app of the bar only the right button. */
@@ -40,6 +41,10 @@
       { name: t.board.up, to: moves.up, pins: false },
       { name: t.board.down, to: moves.down, pins: false },
     ].flatMap(({ name, to, pins }) => (to ? [{ name, chosen: () => move(to, pins) }] : []))
+    if (conversationId === undefined) return
+    const unread = app.order.unread?.includes(conversationId) ?? false
+    const mark = () => void app.arrange('unread', conversationId, { pinned: !unread })
+    items = [...items, { name: unread ? t.arrange.seen : t.arrange.unread, chosen: mark }]
   }
 
   /** Beside the icon of the bar, or under the button of a line, and always whole on screen. */
