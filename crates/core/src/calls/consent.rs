@@ -1,17 +1,19 @@
 //! What a spoken yes may allow. Only what reads or looks: whatever sends, changes, spends or
 //! comes from outside asks for a touch.
 
-use anarchy_engine::{Action, Needs};
+use anarchy_engine::{Action, Needs, ToolCall};
 use anarchy_voice::Language;
 
+use crate::toolbox;
+
 /// Whether a request for this may be answered by voice.
-pub(super) fn may_be_spoken(action: &Action) -> bool {
-    match action {
+pub(super) fn may_be_spoken(call: &ToolCall) -> bool {
+    match &call.action {
         Action::Read { .. }
         | Action::Search { .. }
-        | Action::Own { .. }
         | Action::Ask { .. }
         | Action::WebSearch { .. } => true,
+        Action::Own { .. } => toolbox::only_reads(&call.tool),
         Action::Browser { deed, needs, .. } => !deed.changes() && matches!(needs, Needs::Nothing),
         Action::Write { .. }
         | Action::Command { .. }
@@ -94,9 +96,20 @@ mod tests {
             (Action::Outside { shown: text() }, false),
             (Action::Other, false),
         ];
+        let spoken = |tool: &str, action| {
+            may_be_spoken(&ToolCall {
+                id: text(),
+                tool: tool.to_owned(),
+                input: serde_json::Value::Null,
+                action,
+                reason: None,
+            })
+        };
         for (action, may) in cases {
-            assert_eq!(may_be_spoken(&action), may, "{action:?}");
+            let named = format!("{action:?}");
+            assert_eq!(spoken("search_memory", action), may, "{named}");
         }
+        assert!(!spoken("things_remove", Action::Own { about: text() }));
     }
 
     #[test]

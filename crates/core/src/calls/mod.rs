@@ -13,7 +13,7 @@ use std::{
     time::Duration,
 };
 
-use anarchy_engine::Action;
+use anarchy_engine::ToolCall;
 use anarchy_store::{AgentId, ApprovalId, BrowserId, CallId, CallStart, ConversationId, PersonId};
 use anarchy_voice::{Failure, Language, Microphone, PartKind};
 use tokio::sync::mpsc;
@@ -190,11 +190,11 @@ impl Calls {
     }
 
     /// Decides, as a request is made in a call, whether a spoken yes may answer it.
-    pub(crate) fn weigh(&self, conversation_id: &ConversationId, id: &ApprovalId, action: &Action) {
+    pub(crate) fn weigh(&self, conversation_id: &ConversationId, id: &ApprovalId, call: &ToolCall) {
         let in_call = lock(&self.live)
             .values()
-            .any(|call| call.conversation_id == *conversation_id);
-        if in_call && consent::may_be_spoken(action) {
+            .any(|live| live.conversation_id == *conversation_id);
+        if in_call && consent::may_be_spoken(call) {
             lock(&self.speakable).insert(id.clone());
         }
     }
