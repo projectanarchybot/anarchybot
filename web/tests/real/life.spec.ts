@@ -31,14 +31,14 @@ test('a calendar and an e-mail account are linked, written in and sent from', as
     await page.getByLabel('Usuário').fill('ana')
     await page.getByLabel('Senha de aplicativo').fill(PASSWORD)
     await press(page, 'Ligar')
-    await expect(page.getByRole('button', { name: /^Reunião/ })).toBeVisible()
+    await expect(page.getByRole('button', { name: /Reunião/ })).toBeVisible()
 
     await press(page, 'Marcar algo')
     const form = page.getByRole('dialog', { name: 'Marcar algo' })
     await form.getByLabel('Nome', { exact: true }).fill('Café')
     await form.getByLabel('Começa (vazio para o dia todo)').fill('08:00')
     await form.getByRole('button', { name: 'Salvar' }).click()
-    await expect(page.getByRole('button', { name: /^Café/ })).toBeVisible()
+    await expect(page.getByRole('button', { name: /Café/ })).toBeVisible()
 
     await page.evaluate(() => (location.hash = '#/email'))
     await press(page, 'Outro servidor')

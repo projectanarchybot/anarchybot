@@ -8,11 +8,11 @@ use std::{
 
 use anyhow::Result;
 use engine_lab::{FakeCalendar, FakeMail};
-use jiff::{Timestamp, tz::TimeZone};
+use jiff::{ZonedDateTime, tz::TimeZone};
 
 #[tokio::main]
 async fn main() -> Result<()> {
-    let today = Timestamp::now().to_zoned(TimeZone::UTC).date();
+    let today = ZonedDateTime::now().with_time_zone(TimeZone::UTC).date();
     let day = today.strftime("%Y%m%d");
     let calendar = FakeCalendar::start().await?;
     calendar.put(

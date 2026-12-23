@@ -175,7 +175,7 @@
 {/if}
 
 {#if removing}
-  {const entry = removing}
+  {const entry = $derived(removing)}
   <Confirm
     icon="trash"
     title={t.agendaPage.removeTitle(entry.title)}

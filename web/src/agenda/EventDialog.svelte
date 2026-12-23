@@ -2,7 +2,6 @@
   import { untrack } from 'svelte'
   import { useApp } from '../lib/app.svelte'
   import { Asking } from '../lib/asking.svelte'
-  import { dateOf } from '../lib/format'
   import { t } from '../lib/page-texts'
   import type { Calendar, Question } from '../lib/protocol'
   import { newId } from '../lib/route'

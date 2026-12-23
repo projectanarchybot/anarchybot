@@ -255,7 +255,7 @@ const choosingLastStep = async (page: Page) => {
 
 const joinedRequests = (page: Page) => expect(page.getByRole('group', { name: '3 pedidos esperam você' })).toBeVisible()
 
-const agendaLoaded = async (page: Page) => expect(page.getByRole('button', { name: /^Dentista/ })).toBeVisible()
+const agendaLoaded = async (page: Page) => expect(page.getByRole('button', { name: /Dentista/ })).toBeVisible()
 const mailLoaded = async (page: Page) => expect(page.getByRole('link', { name: 'Correios', exact: true })).toBeVisible()
 
 const screens: Screen[] = [

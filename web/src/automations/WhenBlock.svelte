@@ -5,7 +5,6 @@
   import type { AutomationPlan, CallAddress, Workspace } from '../lib/protocol'
   import CallSecret from '../routines/CallSecret.svelte'
   import Button from '../ui/Button.svelte'
-  import { more } from '../ui/moreIcons'
   import Select from '../ui/Select.svelte'
   import Block from './Block.svelte'
   import { FIELDS, known, type Field } from './plan'

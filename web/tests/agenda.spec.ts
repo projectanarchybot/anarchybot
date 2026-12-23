@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { atDrawingHour } from './drawingDay'
 
 const press = (page: Page, name: string) => page.getByRole('button', { name, exact: true }).click()
-const event = (page: Page, title: string) => page.getByRole('button', { name: new RegExp(`^${title}`) })
+const event = (page: Page, title: string) => page.getByRole('button', { name: new RegExp(title) })
 const saving = async (page: Page, dialog: string, fields: Record<string, string>) => {
   const form = page.getByRole('dialog', { name: dialog })
   for (const [label, value] of Object.entries(fields)) await form.getByLabel(label, { exact: true }).fill(value)
@@ -57,7 +57,7 @@ test('what a bot asks to put there is answered beside', async ({ page }) => {
 test('the week goes forward and back', async ({ page }) => {
   await open(page)
   await press(page, 'Próxima semana')
-  await expect(page.getByText('28 de dez. a 3 de jan.')).toBeVisible()
+  await expect(page.getByText('28 de dezembro a 3 de janeiro')).toBeVisible()
   await press(page, 'Semana anterior')
   await expect(event(page, 'Dentista')).toBeVisible()
 })

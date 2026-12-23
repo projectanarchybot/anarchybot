@@ -170,7 +170,7 @@
       {/snippet}
     </Row>
   {:else if one.kind === 'waiting'}
-    {const { awaited: sent } = one}
+    {const sent = $derived(one.awaited)}
     <Row
       name={sent.name || sent.recipient}
       subject={t.mailPage.since(sent.subject, daysBetween(sent.sentAt, roughNow()))}
@@ -305,7 +305,7 @@
 {/if}
 
 {#if leaving}
-  {const heads = leaving}
+  {const heads = $derived(leaving)}
   <Confirm
     icon="mail"
     title={heads.length === 1 && !heads[0]!.newsletter ? t.mailPage.leaveOneTitle(heads[0]!.from.name) : t.mailPage.leaveTitle(heads.length)}

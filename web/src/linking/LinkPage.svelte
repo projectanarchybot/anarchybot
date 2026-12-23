@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte'
-  import { narrow, useApp } from '../lib/app.svelte'
+  import { useApp } from '../lib/app.svelte'
   import { appOf, type AppKey } from '../lib/apps'
   import { t } from '../lib/page-texts'
   import { APPS } from '../lib/route'
@@ -83,15 +83,15 @@
 </main>
 
 {#if unlinking}
-  {const one = unlinking}
+  {const one = $derived(unlinking)}
   <Confirm
     icon="trash"
     title={t.linking.removeTitle(one.name)}
     text={t.linking.removeText}
     confirmLabel={t.linking.remove(one.name)}
     onconfirm={() => {
-      unlinking = undefined
       onunlink(one.id)
+      unlinking = undefined
     }}
     oncancel={() => (unlinking = undefined)}
   />
