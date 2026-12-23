@@ -78,6 +78,8 @@ pub enum Action {
         /// The page it is done on, or the address to open.
         at: String,
         needs: Needs,
+        /// Of a press that needs [`Needs::Confirm`].
+        last: Option<Box<LastPress>>,
     },
     /// Something the server writes into the page a bot has open, for a person. The model is
     /// told no value of it.
@@ -152,8 +154,23 @@ pub enum Needs {
     NewSite,
     /// It sends something to the site, or takes a file from it.
     Sends,
+    /// It is the last button of something: it sends, buys, books or signs. Asked every time.
+    Confirm,
     /// Only the person does it: a password, a code or a payment.
     Person,
+}
+
+/// What a last button would send, as the person is asked about it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct LastPress {
+    /// What was filled in, each with its name.
+    pub rows: Vec<(String, String)>,
+    /// The one total the page shows.
+    pub total: Option<String>,
+    /// Tells what the page holds now from what it held when asked.
+    pub stamp: String,
+    /// The page as JPEG in base64, when one could be taken.
+    pub picture: Option<String>,
 }
 
 /// What a tool did to the lines of a file, when the engine says.

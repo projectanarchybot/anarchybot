@@ -14,11 +14,16 @@
 
   const titleId = $props.id()
 
+  /** The lines of a sheet that are drawn: the rest is in the file. */
+  const ROWS = 500
+
   async function blocks(of: Attachment) {
-    const answer = await fetch(`/files/${of.id}`)
+    // Of a file that is not text, the server keeps a reading beside it.
+    const reading = /\.(docx|xlsx|pdf)$/.test(of.name) ? '?read=1' : ''
+    const answer = await fetch(`/files/${of.id}${reading}`)
     if (!answer.ok) throw new Error(String(answer.status))
     const written = await answer.text()
-    return parse(of.name.endsWith('.csv') ? tableOf(written) : written)
+    return parse(of.name.endsWith('.csv') ? tableOf(written.split('\n', ROWS).join('\n')) : written)
   }
 
   const read = $derived(blocks(file))

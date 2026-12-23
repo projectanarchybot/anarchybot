@@ -169,11 +169,11 @@ struct Notice {
 }
 
 /// Whether only the person at the screen does what is asked: a password, a code, a payment or a
-/// new account.
+/// new account, and a last button, whose page they see before they say yes.
 fn by_hand(asked: &Asked) -> bool {
     matches!(
         asked.approval.kind,
-        StepKind::Handover | StepKind::SignIn | StepKind::Pay
+        StepKind::Handover | StepKind::SignIn | StepKind::Pay | StepKind::Confirm
     )
 }
 

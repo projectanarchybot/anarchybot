@@ -54,6 +54,7 @@ mod tests {
             on: text(),
             at: text(),
             needs,
+            last: None,
         };
         let cases = [
             (Action::Read { path: text() }, true),

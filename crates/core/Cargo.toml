@@ -29,6 +29,7 @@ tokio-util = { workspace = true, features = ["rt"] }
 tracing.workspace = true
 uuid.workspace = true
 zeroize.workspace = true
+zip.workspace = true
 
 # Windows has no database of time zones: one goes inside the program there.
 [target.'cfg(windows)'.dependencies]

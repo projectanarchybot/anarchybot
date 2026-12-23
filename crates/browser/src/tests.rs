@@ -32,6 +32,7 @@ use crate::{
     AT_ONCE, Browsers, Direction, Done, IDLE, LocalPorts, Request, Seen, Setup, Use, find,
 };
 
+mod booking;
 mod filling;
 
 const FORM: &str = r#"<title>Orders</title><h1>Orders</h1>
@@ -197,7 +198,10 @@ impl Ground {
 
     async fn allowed(&self, using: Use) -> Done {
         let intent = self.browsers.inspect(&using).await;
-        self.browsers.act(using, intent.needs, &intent.at).await
+        let stamp = intent.last.as_ref().map(|last| last.stamp.as_str());
+        self.browsers
+            .act(using, intent.needs, &intent.at, stamp)
+            .await
     }
 
     async fn open(&self, agent: &str, path: &str) -> Result<String> {
@@ -262,7 +266,7 @@ async fn an_agent_reads_and_acts_on_a_page() -> Result<()> {
         r#ref: mark(&page, "\"Send order\"")?,
     };
     let using = ground.using("nina", send);
-    assert_eq!(ground.browsers.inspect(&using).await.needs, Needs::Sends);
+    assert_eq!(ground.browsers.inspect(&using).await.needs, Needs::Confirm);
 
     let link = mark(&page, "\"Get the report\"")?;
     let report = Request::Download {
@@ -534,7 +538,8 @@ async fn taken_over_the_tools_wait_and_then_are_told() -> Result<()> {
     let using = ground.using("nina", greet);
     let intent = ground.browsers.inspect(&using).await;
     let browsers = Arc::clone(&ground.browsers);
-    let waiting = tokio::spawn(async move { browsers.act(using, intent.needs, &intent.at).await });
+    let waiting =
+        tokio::spawn(async move { browsers.act(using, intent.needs, &intent.at, None).await });
     sleep(Duration::from_millis(500)).await;
     assert!(!waiting.is_finished());
 

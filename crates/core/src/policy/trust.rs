@@ -79,7 +79,7 @@ impl Doing<'_> {
                 Some(("app", format!("{connector} · {tool}")))
             }
             Action::Browser {
-                needs: Needs::Sends | Needs::Person,
+                needs: Needs::Sends | Needs::Confirm | Needs::Person,
                 deed,
                 at,
                 ..
@@ -96,7 +96,9 @@ impl Doing<'_> {
             Action::Connector { .. } => self
                 .app
                 .is_none_or(|(.., tool)| apps::needed(tool) != Reach::Reads),
-            Action::Browser { needs, .. } => matches!(needs, Needs::Sends | Needs::Person),
+            Action::Browser { needs, .. } => {
+                matches!(needs, Needs::Sends | Needs::Confirm | Needs::Person)
+            }
             Action::Outside { .. } | Action::Site { .. } => true,
             Action::Command { command, .. } => command
                 .split(|c: char| !c.is_alphanumeric() && c != '-' && c != '>')
@@ -130,7 +132,7 @@ impl Doing<'_> {
             Action::Command { .. } if !self.only_tells() => vec![Area::Files],
             // What is sent by a page may be a message or a purchase.
             Action::Browser {
-                needs: Needs::Sends | Needs::Person,
+                needs: Needs::Sends | Needs::Confirm | Needs::Person,
                 ..
             } => vec![Area::Messages, Area::Purchases],
             Action::Site {
@@ -320,6 +322,7 @@ mod tests {
             on: String::new(),
             at: "https://loja.example/".to_owned(),
             needs,
+            last: None,
         }
     }
 

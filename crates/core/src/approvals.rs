@@ -2,7 +2,8 @@
 
 use std::sync::Arc;
 
-use anarchy_store::{Answer, ApprovalId, Asked, PersonId, Spending, StepKind};
+use anarchy_store::{Answer, ApprovalId, Asked, PersonId, Spending, StepKind, StoreError};
+use base64::{Engine as _, engine::general_purpose::STANDARD};
 
 use crate::{Core, CoreError, Event, Inner, amount, log, notices::Happened, now};
 
@@ -32,6 +33,23 @@ impl Core {
         by: Option<PersonId>,
     ) -> Result<(), CoreError> {
         self.inner.answer_request(id, answer, by).await
+    }
+
+    /// The page a waiting request was made about, as JPEG.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the request has no picture any more, or the person does not reach it.
+    pub async fn picture_of(
+        &self,
+        person: &PersonId,
+        id: ApprovalId,
+    ) -> Result<Vec<u8>, CoreError> {
+        let missing = || CoreError::from(StoreError::NotFound("picture"));
+        let found = self.inner.store.approval_picture(id).await?;
+        let (conversation_id, picture) = found.ok_or_else(missing)?;
+        self.reach(person, &conversation_id)?;
+        STANDARD.decode(picture).map_err(|_| missing())
     }
 
     /// Every request waiting for the person, in all projects, the oldest first.

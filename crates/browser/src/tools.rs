@@ -163,8 +163,24 @@ pub fn browser_tools(changes: bool) -> Vec<OfferedTool> {
         tools.extend([
             tool(
                 "click",
-                "Presses on something.",
-                &[("ref", mark())],
+                "Presses on something. Before a last button, which sends, buys, books or signs, \
+                 the person is shown the page and asked: say what they are asked in `question` \
+                 and `details`, in their language.",
+                &[
+                    ("ref", mark()),
+                    (
+                        "question",
+                        text_property("Of a last button, such as: Book the room at Pousada do Sol?"),
+                    ),
+                    (
+                        "details",
+                        json!({
+                            "type": "array", "items": {"type": "array", "items": {"type": "string"}},
+                            "description": "Of a last button, what was filled in and how to give \
+                                it up, each as [name, value]",
+                        }),
+                    ),
+                ],
                 &["ref"],
             ),
             tool(
