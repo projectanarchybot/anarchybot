@@ -45,7 +45,7 @@
   const homePage = later(() => import('./home/HomePage.svelte'))
   const browserPage = later(() => import('./browser/BrowserPage.svelte'))
   const search = later(() => import('./search/Search.svelte'))
-  const emptyProject = later(() => import('./EmptyProject.svelte'))
+  const emptyProject = lazy(() => import('./EmptyProject.svelte'))
   const openFolder = later(() => import('./folders/FolderPage.svelte'))
   const newConversation = later(() => import('./NewConversation.svelte'))
   const folderDialog = later(() => import('./projects/FolderDialog.svelte'))

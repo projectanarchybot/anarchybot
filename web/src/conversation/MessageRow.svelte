@@ -1,5 +1,5 @@
 <script module lang="ts">
-  import { later } from '../lib/lazy'
+  import { later, lazy } from '../lib/lazy'
 
   // Only while an agent asks for something.
   const approvalCard = later(() => import('./ApprovalCard.svelte'))
@@ -7,7 +7,7 @@
   const audioMessage = later(() => import('../voice/AudioMessage.svelte'))
   const listen = later(() => import('../voice/Listen.svelte'))
   // Only under a message whose answerer the server chose.
-  const chosenLine = later(() => import('./ChosenLine.svelte'))
+  const chosenLine = lazy(() => import('./ChosenLine.svelte'))
 </script>
 
 <script lang="ts">
