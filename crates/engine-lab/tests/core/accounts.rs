@@ -291,8 +291,34 @@ async fn a_model_of_a_service_runs_through_codex_and_its_cost_is_not_known() -> 
     Ok(())
 }
 
-/// A service that lists its models to who has the key: `good` speaks the Responses API, `chat`
-/// does not, and `moved` sends elsewhere.
+#[tokio::test]
+async fn a_service_of_the_older_protocol_reaches_codex_by_the_translator() -> Result<()> {
+    let team = Team::start(fake(), 4).await?;
+    let service = ProviderId::random();
+    let address = format!("{}/old", fake_service().await?);
+    let key = Some(Secret::new("sk-good".to_owned()));
+    let models = vec!["local-1".to_owned()];
+    team.core
+        .put_provider(service.clone(), "Old", &address, key, models)
+        .await?;
+    let model = format!("@{service}:local-1");
+    let nina = team
+        .agent_with("Nina", Engine::Codex, |profile| profile.model = model)
+        .await?;
+
+    let id = converse_and_wait(&team, &nina, "service").await?;
+
+    let told = last_text(&team, &id).await?;
+    assert!(
+        told.starts_with("anarchy http://127.0.0.1:")
+            && told.ends_with(&format!("/{service} local-1")),
+        "{told}"
+    );
+    Ok(())
+}
+
+/// A service that lists its models to who has the key: `good` speaks the Responses API, `old` only
+/// Chat Completions, `neither` neither of them, and `moved` sends elsewhere.
 async fn fake_service() -> Result<String> {
     let models = get(async |headers: HeaderMap| {
         let given = headers.get(AUTHORIZATION).and_then(|key| key.to_str().ok());
@@ -305,7 +331,12 @@ async fn fake_service() -> Result<String> {
     let app = Router::new()
         .route("/good/models", models.clone())
         .route("/good/responses", post(async || StatusCode::BAD_REQUEST))
-        .route("/chat/models", models)
+        .route("/old/models", models.clone())
+        .route(
+            "/old/chat/completions",
+            post(async || StatusCode::BAD_REQUEST),
+        )
+        .route("/neither/models", models)
         .route(
             "/moved/models",
             get(async || Redirect::temporary("http://example.com/v1/models")),
@@ -326,11 +357,13 @@ async fn testing_a_service_says_what_is_wrong_with_it() -> Result<()> {
     };
     let service = |problem| Err(ProviderProblem::Service(problem));
 
-    let good = test(format!("{base}/good"), "sk-good").await?;
-    assert_eq!(good, Ok(vec!["local-1".to_owned()]));
+    for path in ["good", "old"] {
+        let said = test(format!("{base}/{path}"), "sk-good").await?;
+        assert_eq!(said, Ok(vec!["local-1".to_owned()]), "{path}");
+    }
     for (path, key, problem) in [
         ("good", "sk-bad", ServiceProblem::Refused),
-        ("chat", "sk-good", ServiceProblem::NoResponses),
+        ("neither", "sk-good", ServiceProblem::NoResponses),
         ("moved", "sk-good", ServiceProblem::Redirects),
     ] {
         let said = test(format!("{base}/{path}"), key).await?;

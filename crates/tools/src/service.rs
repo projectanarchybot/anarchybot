@@ -1,5 +1,6 @@
-//! Asking a service of models whether it can be used: what it has, and whether it speaks the one
-//! protocol of OpenAI the tool that runs its models speaks.
+//! Asking a service of models whether it can be used: what it has, and which of the protocols of
+//! OpenAI it speaks. The tool that runs its models speaks the Responses API, so one that has only
+//! Chat Completions is reached through the translator.
 
 use std::time::Duration;
 
@@ -30,16 +31,24 @@ pub enum ServiceProblem {
     Redirects,
     /// It refused the key, or wants one.
     Refused,
-    /// It does not speak the Responses API.
+    /// It speaks neither the Responses API nor Chat Completions.
     NoResponses,
     /// It answers with an error of its own.
     Failing,
 }
 
-/// Asks a service which models it has, and whether it takes requests of the Responses API. One
-/// that does not list its models gives none, for the person to type them.
+/// What a service was found to have.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Service {
+    /// None when it does not list them, for the person to type them.
+    pub models: Vec<String>,
+    /// It has no Responses API, only Chat Completions.
+    pub chat_only: bool,
+}
+
+/// Asks a service which models it has, and which requests it takes.
 ///
-/// Nothing is generated: what is asked of the second kind is empty, which the service turns down.
+/// Nothing is generated: what is asked is empty, which the service turns down.
 ///
 /// # Errors
 ///
@@ -48,7 +57,7 @@ pub async fn check_service(
     http: &Http,
     address: &Address,
     key: Option<&str>,
-) -> Result<Vec<String>, ServiceProblem> {
+) -> Result<Service, ServiceProblem> {
     let models = address.join("models").ok_or(ServiceProblem::Unreachable)?;
     let (status, body) = ask(http, Method::GET, models, key, "").await?;
     let models = match status {
@@ -57,15 +66,27 @@ pub async fn check_service(
         StatusCode::NOT_FOUND | StatusCode::METHOD_NOT_ALLOWED => Vec::new(),
         other => return Err(problem(other)),
     };
-    let responses = address
-        .join("responses")
-        .ok_or(ServiceProblem::Unreachable)?;
-    let (status, _) = ask(http, Method::POST, responses, key, "{}").await?;
+    let chat_only = !takes(http, address, "responses", key).await?;
+    if chat_only && !takes(http, address, "chat/completions", key).await? {
+        return Err(ServiceProblem::NoResponses);
+    }
+    Ok(Service { models, chat_only })
+}
+
+/// Whether requests are taken at a path of the service. An error says it cannot be used at all.
+async fn takes(
+    http: &Http,
+    address: &Address,
+    path: &str,
+    key: Option<&str>,
+) -> Result<bool, ServiceProblem> {
+    let uri = address.join(path).ok_or(ServiceProblem::Unreachable)?;
+    let (status, _) = ask(http, Method::POST, uri, key, "{}").await?;
     match status {
-        StatusCode::NOT_FOUND | StatusCode::METHOD_NOT_ALLOWED => Err(ServiceProblem::NoResponses),
+        StatusCode::NOT_FOUND | StatusCode::METHOD_NOT_ALLOWED => Ok(false),
         status if status.is_redirection() || status.is_server_error() => Err(problem(status)),
         StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => Err(ServiceProblem::Refused),
-        _ => Ok(models),
+        _ => Ok(true),
     }
 }
 

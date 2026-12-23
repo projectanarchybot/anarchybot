@@ -7,7 +7,7 @@ use crate::{AccountId, AcpTool, Engine, ProviderId, Sealed, Store, StoreError, a
 
 const SELECT_ACCOUNTS: &str = "SELECT id, engine, name, nonce, value, tail, chosen, limited_at,
     resets_at FROM accounts";
-const SELECT_PROVIDERS: &str = "SELECT id, name, address, nonce, value, tail, models
+const SELECT_PROVIDERS: &str = "SELECT id, name, address, nonce, value, tail, models, chat_only
     FROM providers";
 
 /// An account of one tool.
@@ -35,7 +35,7 @@ impl Account {
     }
 }
 
-/// A service that speaks the Responses API of OpenAI.
+/// A service that speaks an API of OpenAI.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Provider {
     pub id: ProviderId,
@@ -43,6 +43,8 @@ pub struct Provider {
     pub address: String,
     pub key: Option<Sealed>,
     pub models: Vec<String>,
+    /// It has only Chat Completions.
+    pub chat_only: bool,
 }
 
 /// What a turn works with.
@@ -244,13 +246,16 @@ impl Store {
                 name,
                 address,
                 models,
+                chat_only,
                 ..
             } = provider;
             let models = serde_json::to_string(&models)
                 .map_err(|error| rusqlite::Error::ToSqlConversionFailure(Box::new(error)))?;
-            let sql = "INSERT INTO providers (id, name, address, models) VALUES (?1, ?2, ?3, ?4)
-                ON CONFLICT (id) DO UPDATE SET name = ?2, address = ?3, models = ?4";
-            connection.execute(sql, params![id, name, address, models])?;
+            let sql = "INSERT INTO providers (id, name, address, models, chat_only)
+                VALUES (?1, ?2, ?3, ?4, ?5)
+                ON CONFLICT (id) DO UPDATE SET name = ?2, address = ?3, models = ?4,
+                    chat_only = ?5";
+            connection.execute(sql, params![id, name, address, models, chat_only])?;
             if let Some(key) = key {
                 let (nonce, value, tail) = sealed_columns(key);
                 let sql = "UPDATE providers SET nonce = ?2, value = ?3, tail = ?4 WHERE id = ?1";
@@ -390,6 +395,7 @@ fn read_provider(row: &Row<'_>) -> rusqlite::Result<Provider> {
                 Box::new(error),
             )
         })?,
+        chat_only: row.get(7)?,
     })
 }
 

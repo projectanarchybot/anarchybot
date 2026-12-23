@@ -17,6 +17,9 @@ CREATE TABLE acp_tools (
     looked_at INTEGER
 ) STRICT, WITHOUT ROWID;
 
+-- A service that has no Responses API, only Chat Completions, which is translated for it.
+ALTER TABLE providers ADD COLUMN chat_only INTEGER NOT NULL DEFAULT 0;
+
 -- What a new bot answers with: both or neither.
 ALTER TABLE settings ADD COLUMN new_engine TEXT;
 ALTER TABLE settings ADD COLUMN new_model TEXT;

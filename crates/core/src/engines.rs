@@ -19,7 +19,8 @@ use anarchy_store::{
     Agent, AgentId, Autonomy, Briefing, Care, ConversationId, Engine, Profile, ReadyToStart,
     Resting, StartedTurn, make_folder, model_of,
 };
-use tokio::sync::Mutex;
+use anarchy_tools::Translator;
+use tokio::sync::{Mutex, OnceCell};
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
@@ -69,6 +70,8 @@ pub(crate) struct Engines {
     acp: AcpPool,
     /// One process for each account or service in use.
     codex: Mutex<HashMap<String, Arc<CodexServer>>>,
+    /// Stands between Codex and the services that have only Chat Completions.
+    translator: OnceCell<Translator>,
 }
 
 /// A process of a session no conversation has yet.
@@ -115,6 +118,7 @@ impl Engines {
             claude: ClaudePool::default(),
             acp: AcpPool::default(),
             codex: Mutex::default(),
+            translator: OnceCell::new(),
         }
     }
 
@@ -222,7 +226,7 @@ impl Engines {
                 }
                 let options = CodexOptions {
                     offered: draft.toolbox.offered(),
-                    provider: access.provider.clone(),
+                    provider: self.provider_of(access).await?,
                     ephemeral: draft.toolbox.keeps_nothing(),
                     ..codex_options(&turn.agent, briefing, kept.map(|(thread, _)| thread), files)
                 };
@@ -327,7 +331,7 @@ impl Engines {
             Engine::Codex => {
                 let options = CodexOptions {
                     model: Some(model_of(model).1.to_owned()),
-                    provider: access.provider.clone(),
+                    provider: self.provider_of(access).await?,
                     instructions: Some(system.to_owned()),
                     resume: None,
                     access: CodexAccess::ReadFolder,

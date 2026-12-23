@@ -151,14 +151,8 @@ impl Inner {
         match via {
             Via::Account(account) => Some(self.account_access(account)),
             Via::Provider(provider) => {
-                let id = &provider.id;
-                let key = self.unsealed(&providers::key_id(id), provider.key.as_ref());
-                Some(self.engines.service_access(
-                    id.as_str(),
-                    &provider.name,
-                    &provider.address,
-                    key,
-                ))
+                let key = self.unsealed(&providers::key_id(&provider.id), provider.key.as_ref());
+                Some(self.engines.service_access(provider, key))
             }
             Via::Tool(tool) => self.tool_access(tool),
             Via::Gone => None,

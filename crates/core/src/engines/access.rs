@@ -16,7 +16,8 @@ use anarchy_engine::{
     codex::{CodexProvider, CodexServer, PROVIDER_KEY, clean_home, private_home},
 };
 use anarchy_platform::files;
-use anarchy_store::{AccountId, Engine, model_of};
+use anarchy_store::{AccountId, Engine, Provider, model_of};
+use anarchy_tools::{Address, Http, Translator};
 
 use super::Engines;
 use crate::vault::Secret;
@@ -42,6 +43,8 @@ pub(crate) struct Access {
     home: Home,
     pub(crate) key: Option<Secret>,
     pub(crate) provider: Option<CodexProvider>,
+    /// The service has only Chat Completions, which is translated for Codex.
+    translated: bool,
     /// Of another tool, how it is started.
     started: Option<Arc<Started>>,
 }
@@ -98,6 +101,7 @@ impl Engines {
             home,
             key,
             provider: None,
+            translated: false,
             started: None,
         }
     }
@@ -110,6 +114,7 @@ impl Engines {
             home: Home::Own(self.folder_of(id)),
             key: None,
             provider: None,
+            translated: false,
             started: Some(Arc::new(started)),
         }
     }
@@ -121,25 +126,40 @@ impl Engines {
 
     /// A service of models runs through Codex, in a folder that holds nobody's sign-in: none may
     /// ever be sent to a third party.
-    pub(crate) fn service_access(
-        &self,
-        id: &str,
-        name: &str,
-        address: &str,
-        key: Option<Secret>,
-    ) -> Access {
+    pub(crate) fn service_access(&self, service: &Provider, key: Option<Secret>) -> Access {
+        let id = service.id.as_str();
         Access {
             id: id.to_owned(),
             engine: Engine::Codex,
             home: Home::Own(self.folder_of(id)),
             provider: Some(CodexProvider {
-                name: name.to_owned(),
-                base_url: address.to_owned(),
+                name: service.name.clone(),
+                base_url: service.address.clone(),
                 has_key: key.is_some(),
             }),
+            translated: service.chat_only,
             key,
             started: None,
         }
+    }
+
+    /// The service Codex is pointed at: one that is translated, by way of the translator of this
+    /// machine, started when first needed.
+    pub(crate) async fn provider_of(
+        &self,
+        access: &Access,
+    ) -> Result<Option<CodexProvider>, EngineError> {
+        let Some(mut provider) = access.provider.clone() else {
+            return Ok(None);
+        };
+        if access.translated {
+            let start =
+                || async { Translator::start(Http::new().map_err(io::Error::other)?).await };
+            let translator = self.translator.get_or_try_init(start).await?;
+            let address = Address::parse(&provider.base_url).map_err(io::Error::other)?;
+            provider.base_url = translator.address_for(&access.id, address);
+        }
+        Ok(Some(provider))
     }
 
     pub(crate) fn folder_of(&self, id: &str) -> PathBuf {

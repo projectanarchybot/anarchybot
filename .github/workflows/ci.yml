@@ -69,7 +69,7 @@ jobs:
       fail-fast: false
       matrix:
         # Windows takes a quarter of an hour to measure, and so only what was joined is.
-        os: ${{ fromJSON(contains(fromJSON('["main", "servidor-nucleo"]'), github.ref_name) && '["ubuntu-24.04", "windows-2025"]' || '["ubuntu-24.04"]') }}
+        os: ${{ fromJSON(contains(fromJSON('["main", "servidor-nucleo", "provedores"]'), github.ref_name) && '["ubuntu-24.04", "windows-2025"]' || '["ubuntu-24.04"]') }}
     timeout-minutes: 30
     env:
       # The versions the engine was written against. Change them only together with a green run.
@@ -128,3 +128,8 @@ jobs:
         if: ${{ !cancelled() }}
         shell: bash
         run: target/release/measure translate "$(command -v codex)"
+      # Three of the other tools, from where their makers publish them. One needs the Node here.
+      - name: Other tools, signed out
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: target/release/measure tools goose opencode gemini
