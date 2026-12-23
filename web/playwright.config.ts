@@ -1,5 +1,11 @@
 import { defineConfig } from '@playwright/test'
 
+/**
+ * The recorder of traces reads every element to picture the page, which draws all that a long
+ * conversation leaves undrawn: seconds, in which what is measured or what only stays a moment is gone.
+ */
+export const withoutPictures = { mode: 'retain-on-failure', snapshots: false } as const
+
 export default defineConfig({
   testDir: 'tests',
   fullyParallel: true,
@@ -22,7 +28,7 @@ export default defineConfig({
     // The real server, with the fake tools. It needs the programs built by cargo.
     { name: 'real', testMatch: 'real/**/*.spec.ts' },
     // On a machine of its own, one at a time, so that nothing competes with what is measured.
-    { name: 'speed', testMatch: 'speed.spec.ts', fullyParallel: false, workers: 1 },
+    { name: 'speed', testMatch: 'speed.spec.ts', fullyParallel: false, workers: 1, use: { trace: withoutPictures } },
   ],
   webServer: { command: 'npx vite preview --host 127.0.0.1 --port 4173 --strictPort', url: 'http://127.0.0.1:4173' },
 })

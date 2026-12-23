@@ -23,12 +23,6 @@
   // Only in a conversation that keeps nothing.
   const unkeptHeader = lazy(() => import('./UnkeptHeader.svelte'))
   const unkeptNotice = lazy(() => import('./UnkeptNotice.svelte'))
-  // Only in a long conversation.
-  const longKeeping = later(() => import('./LongKeeping.svelte'))
-  // Only after days away, in one separated from another, or with a message offered apart.
-  const recapCard = lazy(() => import('./Recap.svelte'))
-  const cameFrom = lazy(() => import('./CameFrom.svelte'))
-  const subjectOffer = lazy(() => import('./SubjectOffer.svelte'))
   /** Messages in the page past which only what is near the screen is drawn. */
   const LONG = 30
 </script>
@@ -49,6 +43,7 @@
   import LineCount from '../ui/LineCount.svelte'
   import Composer from './Composer.svelte'
   import { yesOrNo } from './describe'
+  import { loadLong } from './loadLong'
   import { Follower, whenNear } from './follow.svelte'
   import MessageRow from './MessageRow.svelte'
   import MoreMenu from './MoreMenu.svelte'
@@ -243,15 +238,15 @@
               {/key}
             {/if}
             {#if conversation.messages.length > LONG}
-              {#await longKeeping() then { default: LongKeeping }}<LongKeeping {conversation} {follower} />{/await}
+              {#await loadLong() then { LongKeeping }}<LongKeeping {conversation} {follower} />{/await}
             {/if}
             {#if conversation.beside.from && !conversation.hasOlder}
-              {#await cameFrom() then { default: CameFrom }}<CameFrom from={conversation.beside.from!} />{/await}
+              {#await loadLong() then { CameFrom }}<CameFrom from={conversation.beside.from!} />{/await}
             {/if}
             <!-- Above what is new; above all that was loaded when that is all new. -->
             {#snippet recap(after: string)}
               {#if after === recapAfter}
-                {#await recapCard() then { default: Recap }}<Recap recap={conversation.beside.recap!} />{/await}
+                {#await loadLong() then { Recap }}<Recap recap={conversation.beside.recap!} />{/await}
               {/if}
             {/snippet}
             {@render recap('')}
@@ -309,7 +304,7 @@
         </div>
       {/if}
       {#if conversation.beside.offer}
-        {#await subjectOffer() then { default: SubjectOffer }}<SubjectOffer {conversation} offer={conversation.beside.offer!} onleave={() => field?.focus()} />{/await}
+        {#await loadLong() then { SubjectOffer }}<SubjectOffer {conversation} offer={conversation.beside.offer!} onleave={() => field?.focus()} />{/await}
       {/if}
       {#if app.participates}
         <Composer {conversation} bind:field onsend={send} onspeak={speak} onattach={attach} />

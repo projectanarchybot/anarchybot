@@ -1,4 +1,8 @@
 import { expect, test, type Page } from '@playwright/test'
+import { withoutPictures } from '../playwright.config'
+
+// The long conversation here is one the recorder of traces takes seconds to picture.
+test.use({ trace: withoutPictures })
 
 const field = (page: Page) => page.getByRole('combobox', { name: 'Buscar nas conversas' })
 const results = (page: Page) => page.getByRole('option')

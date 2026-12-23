@@ -4,7 +4,6 @@
   const confirm = later(() => import('../ui/Confirm.svelte'))
   const renameDialog = later(() => import('./RenameDialog.svelte'))
   const moveDialog = later(() => import('../folders/MoveDialog.svelte'))
-  const jumpList = later(() => import('./JumpList.svelte'))
 </script>
 
 <script lang="ts">
@@ -12,6 +11,7 @@
   import type { ConversationView } from '../lib/conversation.svelte'
   import { foldersOf } from '../folders/folders'
   import { browserHref } from '../lib/route'
+  import { loadLong } from './loadLong'
   import { t } from '../lib/texts'
   import Icon from '../ui/Icon.svelte'
   import { hangUnder } from '../ui/hang'
@@ -103,7 +103,7 @@
 </Popover>
 
 {#if jumping && opener}
-  {#await jumpList() then { default: JumpList }}
+  {#await loadLong() then { JumpList }}
     <JumpList {conversation} {opener} onclose={() => (jumping = false)} />
   {/await}
 {/if}

@@ -14,8 +14,6 @@
   const listen = later(() => import('../voice/Listen.svelte'))
   // Only under a message whose answerer the server chose.
   const chosenLine = lazy(() => import('./ChosenLine.svelte'))
-  // Only under an answer long enough to be folded.
-  const longAnswer = later(() => import('./LongAnswer.svelte'))
   /** Characters under which no answer is folded, so that nothing is downloaded to say so. */
   const SHORT = 600
 </script>
@@ -31,6 +29,7 @@
   import Markdown from '../ui/Markdown.svelte'
   import Tag from '../ui/Tag.svelte'
   import Aside from './Aside.svelte'
+  import { loadLong } from './loadLong'
   import Steps from './Steps.svelte'
 
   /** `newest`: the last thing the person said. `joined`: what it asks is with the others, above the field. */
@@ -108,7 +107,7 @@
         </Aside>
       {/if}
       {#if !message.open && message.plainText.length > SHORT}
-        {#await longAnswer() then { default: LongAnswer }}<LongAnswer {conversation} {message} />{/await}
+        {#await loadLong() then { LongAnswer }}<LongAnswer {conversation} {message} />{/await}
       {:else if message.blocks.length > 0}
         <Markdown blocks={message.blocks} caret={message.open && message.coming ? `var(--${agent.color})` : undefined} fresh={message.fresh} />
       {/if}

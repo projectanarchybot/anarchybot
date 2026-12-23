@@ -2,8 +2,7 @@
 //! message of another subject apart. No AI is asked for any of it.
 
 use anarchy_store::{
-    Agent, AgentId, Chosen, Conversation, ConversationId, LongView, MessageId, NewMessage,
-    PersonId, SoFar, Topic,
+    Agent, Conversation, ConversationId, LongView, MessageId, NewMessage, PersonId, SoFar, Topic,
 };
 
 use crate::{Core, CoreError, Event, Inner, choose::word_set, mention, now, title};

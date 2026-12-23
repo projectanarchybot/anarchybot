@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte'
+  import { onMount, tick } from 'svelte'
   import { useApp } from '../lib/app.svelte'
   import type { ConversationView } from '../lib/conversation.svelte'
   import { daysBetween, timeOfDay } from '../lib/format'
@@ -24,6 +24,7 @@
   onMount(async () => {
     // A refusal is already logged by the connection, and there is nothing to jump to.
     topics = await app.ask({ type: 'topics', conversationId: conversation.id }).catch(() => [])
+    await tick()
     if (!list) return
     hangUnder(list, opener)
     list.showPopover()
