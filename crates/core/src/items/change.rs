@@ -10,7 +10,7 @@ use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
 use super::{
-    kinds::{self, Dated, Kind, MARKS},
+    kinds::{self, Dated, Kind, MARKS, MEDICINE},
     schedule::{self, HOUR},
 };
 
@@ -230,8 +230,8 @@ impl Writing {
             (item.day, item.due_at) = (Some(day.to_string()), None);
             item.zone.clone_from(&self.zone_name);
         }
-        let times = item.data.get("times");
-        if times.is_some() && before.is_none_or(|before| before.data.get("times") != times) {
+        let changed = |name: &str| before.is_none_or(|before| before.data.get(name) != item.data.get(name));
+        if item.data.contains_key("times") && (changed("times") || changed("until")) {
             self.first_dose(item)?;
         }
         Ok(())
@@ -253,32 +253,39 @@ impl Writing {
         schedule::date(&next)
     }
 
-    /// The first of the times of the day still to come.
+    /// The first of the times of the day still to come. Past its last day a medicine is done, and on
+    /// it, with every time gone by, it is kept until the day ends.
     fn first_dose(&self, item: &mut Item) -> Result<(), StoreError> {
         let times: Vec<String> = item
             .data
             .get("times")
             .and_then(|times| serde_json::from_value(times.clone()).ok())
             .unwrap_or_default();
+        let until = item
+            .data
+            .get("until")
+            .and_then(Value::as_str)
+            .map(str::to_owned);
         let daily = Repeat {
             every: Period::Day,
             weekdays: Vec::new(),
             month_day: None,
             month: None,
             times,
-            until: item
-                .data
-                .get("until")
-                .and_then(Value::as_str)
-                .map(str::to_owned),
+            until: until.clone(),
         };
-        let today = self.today().map(|today| today.to_string());
-        let next = today.and_then(|today| {
-            // From this instant of today on.
-            schedule::following(&self.zone, &daily, &today, Some(self.now))
-        });
-        let (day, due_at) = next.ok_or_else(|| refused("the medicine already ended"))?;
-        (item.day, item.due_at) = (Some(day), due_at);
+        let today = self
+            .today()
+            .map(|today| today.to_string())
+            .ok_or_else(|| refused("the day of today is not known"))?;
+        // From this instant of today on.
+        let next = schedule::following(&self.zone, &daily, &today, Some(self.now));
+        let ended = next.is_none() && until.is_some_and(|until| until < today);
+        (item.day, item.due_at) = match next {
+            Some((day, due_at)) => (Some(day), due_at),
+            None => (Some(today), None),
+        };
+        item.done_at = ended.then_some(self.now);
         item.zone.clone_from(&self.zone_name);
         item.repeat = Some(daily);
         Ok(())
@@ -401,6 +408,12 @@ impl Writing {
 
     /// When a thing is told because of its date, as its kind warns.
     fn planned(&self, kind: &Kind, item: &Item) -> Option<i64> {
+        // With no time left on its last day, a medicine only waits for the day to end.
+        if kind.name == MEDICINE && item.due_at.is_none() {
+            return item.data.get("until").and_then(Value::as_str).and_then(|until| {
+                schedule::end_of(&self.zone, until)
+            });
+        }
         let (day, warns) = item.day.as_deref().zip(kind.warns)?;
         schedule::first_reminder(&self.zone, day, item.due_at, warns, self.now)
     }

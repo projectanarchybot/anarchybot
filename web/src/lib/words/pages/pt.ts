@@ -2290,6 +2290,7 @@ const pt = {
       habit: { name: 'Hábito', add: 'Criar um hábito', change: 'Mudar o hábito', title: 'Nome' },
     } as Record<KindName, { name: string; add: string; change: string; title: string; fields?: Record<string, string> }>,
     fields: {
+      until: 'Até quando',
       amount: 'Quanto',
       category: 'Assunto',
       pay_code: 'Código para pagar',

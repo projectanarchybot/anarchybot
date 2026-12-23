@@ -2282,6 +2282,7 @@ const en: PageWords = {
       habit: { name: 'Habit', add: 'Make a habit', change: 'Change the habit', title: 'Name' },
     },
     fields: {
+      until: 'Until',
       amount: 'How much',
       category: 'Subject',
       pay_code: 'Code to pay',

@@ -175,6 +175,21 @@ test('Escape throws a recording away and leaves the note open', async ({ page })
   await expect(note.getByRole('textbox', { name: 'Anotar' })).toBeVisible()
 })
 
+test('a medicine is given a last day in its form, and the day can be taken back', async ({ page }) => {
+  await open(page, '#/saude')
+  const row = page.getByRole('button', { name: /^Losartana 1 comprimido/ })
+  await row.click()
+  const form = dialog(page, 'Mudar o remédio')
+  await form.getByLabel('Até quando').fill('2099-01-10')
+  await form.getByRole('button', { name: 'Guardar' }).click()
+  await expect(page.getByText(/1 comprimido, até/)).toBeVisible()
+
+  await row.click()
+  await form.getByLabel('Até quando').fill('')
+  await form.getByRole('button', { name: 'Guardar' }).click()
+  await expect(said(page, '1 comprimido, todo dia')).toBeVisible()
+})
+
 test('the key N takes a quick note on any page, but never while typing', async ({ page }) => {
   await open(page, '#/dinheiro')
   await expect(page.getByText(/3\.418,20/)).toBeVisible()

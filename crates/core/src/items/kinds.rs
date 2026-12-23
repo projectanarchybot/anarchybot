@@ -161,6 +161,8 @@ impl Kind {
     }
 }
 
+/// The kind with times of the day, a last day and, when it insists, no quiet hours.
+pub(crate) const MEDICINE: &str = "medicine";
 /// The days a habit was done, kept in its data.
 pub(crate) const MARKS: &str = "marks";
 
