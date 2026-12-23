@@ -1,6 +1,6 @@
-//! Imitates the parts of the `tailscale` program that the server uses: `status --json` and
-//! `serve`, as its documentation says them. What it says and what it has on is kept in a file
-//! beside the program it was started as, and every start is noted in another.
+//! Imitates the parts of the `tailscale` program that the server uses: `status --json`,
+//! `serve` and `cert`, as its documentation says them. What it says and what it has on is kept in
+//! a file beside the program it was started as, and every start is noted in another.
 
 use std::{
     env, fs,
@@ -48,6 +48,7 @@ fn main() -> io::Result<()> {
             }
             return Ok(());
         }
+        ["cert", "--cert-file", "-", "--key-file", "-", asked] if *asked == name => return Ok(()),
         _ if state["denied"] == true => {
             eprintln!("Access denied: serve config denied");
             exit(1);
