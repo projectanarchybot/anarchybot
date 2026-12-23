@@ -274,57 +274,7 @@ impl Store {
         at: i64,
     ) -> Result<(), StoreError> {
         let change = move |connection: &Connection| {
-            let mut plan = plan;
-            if let Some(flow_id) = &plan.flow_id {
-                let sql = "SELECT s.agent_id FROM flow_steps s JOIN flows f ON f.id = s.flow_id
-                    WHERE f.id = ?1 AND f.project_id = ?2 AND NOT f.proposed AND s.position = 0";
-                plan.agent_id = connection
-                    .query_row(sql, params![flow_id, project_id], |row| row.get(0))
-                    .optional()?
-                    .ok_or(StoreError::NotFound("flow"))?;
-            }
-            let sql = "SELECT EXISTS (SELECT 1 FROM agents WHERE id = ?1 AND removed_at IS NULL)";
-            if !connection.query_row(sql, [&plan.agent_id], |row| row.get::<_, bool>(0))? {
-                return Err(StoreError::NotFound("agent"));
-            }
-            let schedule = serde_json::to_string(&plan.when).unwrap_or_default();
-            let check = plan.rules.check.as_ref();
-            // Only strings, which always become JSON.
-            let check = check.and_then(|check| serde_json::to_string(check).ok());
-            // Saved by the person, it starts over: no failures counted, and not paused.
-            let sql = "INSERT INTO routines (id, project_id, agent_id, name, task, enabled,
-                    schedule, zone, place, next_at, created_at, flow_id, person_id, ends_on,
-                    only_news, check_first)
-                VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)
-                ON CONFLICT (id) DO UPDATE SET person_id = iif(task = ?5 AND flow_id IS ?12,
-                        person_id, ?13), agent_id = ?3, name = ?4, task = ?5, enabled = ?6,
-                    off_reason = NULL, schedule = ?7, zone = ?8, place = ?9, next_at = ?10,
-                    flow_id = ?12, ends_on = ?14, only_news = ?15, failures = 0, rested = 0,
-                    check_seen = iif(check_first IS ?16, check_seen, NULL), check_first = ?16";
-            connection.execute(
-                sql,
-                params![
-                    plan.id,
-                    project_id,
-                    plan.agent_id,
-                    plan.name,
-                    plan.task,
-                    plan.on,
-                    schedule,
-                    plan.zone,
-                    plan.place,
-                    next,
-                    at,
-                    plan.flow_id,
-                    by,
-                    plan.rules.until,
-                    plan.rules.only_news,
-                    check
-                ],
-            )?;
-            // Whoever saves a routine is there: nothing is left to be answered.
-            connection.execute("DELETE FROM away WHERE person_id = ?1", params![by])?;
-            Ok(())
+            write_routine(connection, plan, project_id, next, by, at)
         };
         self.writer.write(change).await
     }
@@ -853,4 +803,65 @@ pub(crate) fn sealed_address(
             })
         })
         .optional()
+}
+
+/// Saves a routine as [`Store::save_routine`] does.
+pub(crate) fn write_routine(
+    connection: &Connection,
+    mut plan: RoutinePlan,
+    project_id: ProjectId,
+    next: Option<i64>,
+    by: PersonId,
+    at: i64,
+) -> Result<(), StoreError> {
+    if let Some(flow_id) = &plan.flow_id {
+        let sql = "SELECT s.agent_id FROM flow_steps s JOIN flows f ON f.id = s.flow_id
+            WHERE f.id = ?1 AND f.project_id = ?2 AND NOT f.proposed AND s.position = 0";
+        plan.agent_id = connection
+            .query_row(sql, params![flow_id, project_id], |row| row.get(0))
+            .optional()?
+            .ok_or(StoreError::NotFound("flow"))?;
+    }
+    let sql = "SELECT EXISTS (SELECT 1 FROM agents WHERE id = ?1 AND removed_at IS NULL)";
+    if !connection.query_row(sql, [&plan.agent_id], |row| row.get::<_, bool>(0))? {
+        return Err(StoreError::NotFound("agent"));
+    }
+    let schedule = serde_json::to_string(&plan.when).unwrap_or_default();
+    let check = plan.rules.check.as_ref();
+    // Only strings, which always become JSON.
+    let check = check.and_then(|check| serde_json::to_string(check).ok());
+    // Saved by the person, it starts over: no failures counted, and not paused.
+    let sql = "INSERT INTO routines (id, project_id, agent_id, name, task, enabled,
+            schedule, zone, place, next_at, created_at, flow_id, person_id, ends_on,
+            only_news, check_first)
+        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)
+        ON CONFLICT (id) DO UPDATE SET person_id = iif(task = ?5 AND flow_id IS ?12,
+                person_id, ?13), agent_id = ?3, name = ?4, task = ?5, enabled = ?6,
+            off_reason = NULL, schedule = ?7, zone = ?8, place = ?9, next_at = ?10,
+            flow_id = ?12, ends_on = ?14, only_news = ?15, failures = 0, rested = 0,
+            check_seen = iif(check_first IS ?16, check_seen, NULL), check_first = ?16";
+    connection.execute(
+        sql,
+        params![
+            plan.id,
+            project_id,
+            plan.agent_id,
+            plan.name,
+            plan.task,
+            plan.on,
+            schedule,
+            plan.zone,
+            plan.place,
+            next,
+            at,
+            plan.flow_id,
+            by,
+            plan.rules.until,
+            plan.rules.only_news,
+            check
+        ],
+    )?;
+    // Whoever saves a routine is there: nothing is left to be answered.
+    connection.execute("DELETE FROM away WHERE person_id = ?1", params![by])?;
+    Ok(())
 }

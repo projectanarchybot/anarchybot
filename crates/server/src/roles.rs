@@ -108,6 +108,11 @@ pub(crate) fn least(command: &Command) -> Role {
         | Command::ChangeList { .. }
         | Command::Create { .. }
         | Command::CreateAgent { .. }
+        | Command::BotFile { .. }
+        | Command::DuplicateBot { .. }
+        | Command::ReadBots { .. }
+        | Command::AcceptBots { .. }
+        | Command::LearnFrom { .. }
         | Command::EndCalendarFeed
         | Command::FinishItem { .. }
         | Command::KeepRoutines { .. }

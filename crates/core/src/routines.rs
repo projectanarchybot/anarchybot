@@ -622,7 +622,7 @@ fn firing(
 }
 
 /// The plan as it is kept, with its time zone.
-fn checked(mut plan: RoutinePlan) -> Result<(RoutinePlan, TimeZone), CoreError> {
+pub(crate) fn checked(mut plan: RoutinePlan) -> Result<(RoutinePlan, TimeZone), CoreError> {
     plan.name = plan.name.trim().to_owned();
     if !(1..=LONGEST_NAME).contains(&plan.name.chars().count())
         || plan.name.contains(char::is_control)

@@ -340,39 +340,45 @@ impl Inner {
         &self,
         mut plan: AutomationPlan,
     ) -> Result<AutomationPlan, CoreError> {
-        plan.name = named(&plan.name)?;
-        let trigger =
-            Trigger::of(&plan.event).ok_or(CoreError::Invalid("nothing is set off by this"))?;
-        plan.with.retain(|_, value| {
-            *value = value.trim().to_owned();
-            !value.is_empty()
-        });
-        for (name, value) in &plan.with {
-            if !trigger.fields.contains(&name.as_str()) || value.len() > LONGEST_FIELD {
-                return Err(CoreError::Invalid("this event does not carry that"));
-            }
-            if [AFTER, BEFORE].contains(&name.as_str()) && value.parse::<u32>().is_err() {
-                return Err(CoreError::Invalid("say how long with a number"));
-            }
-        }
-        match &mut plan.only_if {
-            Some(Condition::Sentence { text }) => {
-                *text = text.split_whitespace().collect::<Vec<_>>().join(" ");
-                if text.is_empty() || text.len() > LONGEST_CONDITION {
-                    return Err(CoreError::Invalid("say what has to be so, in fewer words"));
-                }
-            }
-            Some(Condition::Compare { field, value, .. })
-                if field.is_empty() || value.len() > LONGEST_FIELD =>
-            {
-                return Err(CoreError::Invalid("this comparison cannot be used"));
-            }
-            Some(Condition::Compare { .. }) => {}
-            None => {}
-        }
+        checked_event(&mut plan)?;
         self.check_steps(&mut plan.steps).await?;
         Ok(plan)
     }
+}
+
+/// Everything of a plan but its steps, whose bots may not be there yet.
+pub(crate) fn checked_event(plan: &mut AutomationPlan) -> Result<(), CoreError> {
+    plan.name = named(&plan.name)?;
+    let trigger =
+        Trigger::of(&plan.event).ok_or(CoreError::Invalid("nothing is set off by this"))?;
+    plan.with.retain(|_, value| {
+        *value = value.trim().to_owned();
+        !value.is_empty()
+    });
+    for (name, value) in &plan.with {
+        if !trigger.fields.contains(&name.as_str()) || value.len() > LONGEST_FIELD {
+            return Err(CoreError::Invalid("this event does not carry that"));
+        }
+        if [AFTER, BEFORE].contains(&name.as_str()) && value.parse::<u32>().is_err() {
+            return Err(CoreError::Invalid("say how long with a number"));
+        }
+    }
+    match &mut plan.only_if {
+        Some(Condition::Sentence { text }) => {
+            *text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+            if text.is_empty() || text.len() > LONGEST_CONDITION {
+                return Err(CoreError::Invalid("say what has to be so, in fewer words"));
+            }
+        }
+        Some(Condition::Compare { field, value, .. })
+            if field.is_empty() || value.len() > LONGEST_FIELD =>
+        {
+            return Err(CoreError::Invalid("this comparison cannot be used"));
+        }
+        Some(Condition::Compare { .. }) => {}
+        None => {}
+    }
+    Ok(())
 }
 
 /// What the event brought, as the message that opens the run: the name, then the data marked as

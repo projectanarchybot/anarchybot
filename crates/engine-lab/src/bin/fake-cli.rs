@@ -229,12 +229,16 @@ impl Turn<'_> {
         }
     }
 
-    /// A short request the server makes on its own: the first pair is taken to repeat, and a
-    /// text is split at its full stops.
+    /// A short request the server makes on its own: the first pair is taken to repeat, a part of
+    /// a conversation teaches a skill, and any other text is split at its full stops.
     fn short_request(&self, data: &str) {
         let (tool, input) = if data.starts_with("Pair 0:") {
             let pair = json!({"n": 0, "kind": "repeated", "joined": "Junto"});
             ("report_pairs", json!({"pairs": [pair]}))
+        } else if data.contains("Bot: ") {
+            let skill = json!({"name": "Conferir a conta de luz", "about": "Confere a conta",
+                "steps": ["Entrar na página da luz", "Comparar com os três últimos meses"]});
+            ("report_skill", skill)
         } else {
             let items: Vec<_> = data
                 .split('.')
